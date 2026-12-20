@@ -754,3 +754,151 @@ fn functions_of_one_name_in_two_modules_and_a_generic_over_their_types_run_in_ev
     let committed = FixesReadings::first_commit("owner_names.msl", "BenchD", "BenchD.lv");
     assert_eq!(committed, vec![(NS, CarrierBytes::real(expected))], "the reaction commits the same value at the first rising edge");
 }
+
+#[test]
+fn a_derive_over_a_generic_part_reads_the_part_at_the_instance() {
+    // H.8 rules 4 and 6: `#[derive(Default)] struct Wrap<T> { g: G<T> }` has `Default` at an instance when each part, read at that
+    // instance, has it: `Wrap<f64>` has `Wrap { g: G::<f64>::default() }` by the `impl Default for G<f64>` written (`f64` itself
+    // has none), so `x.g.v + Wrap::<f64>::default().g.v * 10` is 2.5 + 25 = 27.5 in a param value, an analog body and a reaction,
+    // the items written before the modules and after; `Wrap<u8>` is one `E0187` naming the part `G<u8>` and `Default`
+    for file in ["derive_generic_part.msl", "derive_generic_part_after.msl"] {
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 27.5, FixesReadings::source_op(file, top));
+        }
+        let committed = FixesReadings::first_commit(file, "BenchD", "BenchD.lv");
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(27.5))], "{file}: the reaction commits the same value at the first rising edge");
+    }
+    let refused = FixesModels::project("derive_generic_part_refused.msl").elaborate("BenchP").err().expect("`Wrap<u8>` has no default");
+    let found: Vec<(String, String)> = refused.diagnostics.iter().map(|found| (found.diagnostic.code.to_string(), found.diagnostic.message.clone())).collect();
+    assert_eq!(found, [("E0187".to_string(), "`Wrap<u8>` does not implement `Default`: its field `g` has the type `G<u8>`, which does not implement `Default` (H.8 rule 4)".to_string())]);
+}
+
+#[test]
+fn a_fixed_receiver_narrows_by_the_arguments_that_have_a_type() {
+    // §3.7.8 (merge point 4g round 6): with `impl Tr<f32> for G<f32>` and `impl Tr<f64> for G<f32>`, a fixed receiver's two
+    // impls are narrowed by the arguments that have a type of their own, as every choice among impls weighs them: a `None`
+    // or a closure takes its type from the choice and vetoes nothing. `.m(1.0f32, None) + .m(1.0f64, None) * 10` is
+    // 32 + 640 = 672 and `.n(1.0f32, |a| a + 1.0) + .n(1.0f64, |a| a) * 10` is 33 + 640 = 673: 672 * 1000 + 673 = 672 673, in a
+    // param value, an analog body and a reaction, the two impls in either order and the items before and after the modules
+    let files = ["fixed_receiver_narrowing.msl", "fixed_receiver_narrowing_after.msl", "fixed_receiver_narrowing_swapped.msl", "fixed_receiver_narrowing_swapped_after.msl"];
+    for file in files {
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 672_673.0, FixesReadings::source_op(file, top));
+        }
+        let committed = FixesReadings::first_commit(file, "BenchD", "BenchD.lv");
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(672_673.0))], "{file}: the reaction commits the same value at the first rising edge");
+    }
+}
+
+#[test]
+fn a_generic_default_over_a_blanket_impl_reads_its_arguments() {
+    // §3.7.4, §3.8.10 (merge point 4g round 6): the default `m(self, o: R)` of `trait Tr<R>`, given by the blanket
+    // `impl<T> Tr<T> for G<T>`, reads `R` as the impl's arguments once its own `T` is solved from the receiver: `f32` for a
+    // `G<f32>`, `f64` for a `G<f64>`, `u8` for a `G<u8>`, each 5: 5 + 50 + 500 = 555 by the dot and 555 by the path
+    // (`Tr::m(g, r)`), 555 * 1000 + 555 = 555 555, in a param value, an analog body and a reaction, the items before and after
+    for file in ["blanket_default_arguments.msl", "blanket_default_arguments_after.msl"] {
+        for top in ["BenchP", "BenchB"] {
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 555_555.0, FixesReadings::source_op(file, top));
+        }
+        let committed = FixesReadings::first_commit(file, "BenchD", "BenchD.lv");
+        assert_eq!(committed, vec![(NS, CarrierBytes::real(555_555.0))], "{file}: the reaction commits the same value at the first rising edge");
+    }
+}
+
+impl FixesReadings {
+    /// Asserts each row `a<k>` of BenchP and BenchB and `lv<k>` of BenchD of every file in `files` has the value `values[k - 1]`.
+    fn assert_rows(files: &[&str], values: &[f64]) {
+        let every: Vec<usize> = (1..=values.len()).collect();
+        Self::assert_rows_in(files, values, &every);
+    }
+
+    /// Asserts each row `a<k>` of BenchB and `lv<k>` of BenchD of every file in `files` has the value `values[k - 1]`, and the
+    /// rows `in_param` the same as a node of BenchP.
+    fn assert_rows_in(files: &[&str], values: &[f64], in_param: &[usize]) {
+        for file in files {
+            for (row, value) in values.iter().enumerate() {
+                let node = format!("a{}", row + 1);
+                let tops: &[&str] = if in_param.contains(&(row + 1)) { &["BenchP", "BenchB"] } else { &["BenchB"] };
+                for top in tops {
+                    ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, &format!("v({node})"), Coordinate::OperatingPoint), *value, Self::node_op(file, top, &node));
+                }
+                let committed = Self::first_commit(file, "BenchD", &format!("BenchD.lv{}", row + 1));
+                assert_eq!(committed, vec![(NS, CarrierBytes::real(*value))], "{file} row {}: the reaction commits the same value", row + 1);
+            }
+        }
+    }
+}
+
+#[test]
+fn integer_literals_take_the_impl_their_width_settles() {
+    // §1.4.9 (T539): an unsuffixed integer literal is an inference variable weighed by every integer type its value fits, in a
+    // param value, an analog body and a reaction, the items before and after the modules. With `Lift<u8>` and `Lift<i64>` (the
+    // `i64` impl adds 100): `-3` (97), `3 + 1` (104, an `Int<_>`) and `300` (400) take the `i64` impl; `-3` as the amount of a
+    // shift with `Shl<u8>` and `Shl<i64>` (97); `1u8 << 9` is 0 (5); a `fold` over `u8` with a literal `init` (6); `-3` into the
+    // one `Lift<i8>` (-3); a `let` the later use settles at `u8` (200) and at `u32` by `+=` (5); and with `Tk<u8>` and `Tk<i32>`
+    // the default `i32` decides `7` and `300` fits it alone (32 + 3 200); a literal in a bound's arguments (`T: Tb<N>`) takes the
+    // one impl `Tb<u8>` (8), and a float literal the one `Tf<f32>` (32; both were `P0004`, the literal defaulted past the impl)
+    let values = [97.0, 104.0, 400.0, 97.0, 5.0, 6.0, -3.0, 200.0, 5.0, 3_232.0, 8.0, 32.0];
+    FixesReadings::assert_rows(&["integer_literals.msl", "integer_literals_after.msl"], &values);
+}
+
+#[test]
+fn an_integer_literal_is_weighed_by_every_type_it_fits() {
+    // §1.4.9 (T539, the six rows of merge point 4g round 6): beside an open float receiver, an integer literal is weighed by every
+    // integer type its value fits. `7` fits `u8` and `i32`, so with `Sp<u8> for G<f32>` and `Sp<i32> for G<f64>` the default
+    // `i32` decides (64), by a written method, a trait default and the operator `+` alike; one impl with an `n: u8` takes `7`
+    // (7) and the tuple `(7, 2.5)` (2.5); two impls whose `n` is `u8` both are chosen by the other argument (32 + 640). In a
+    // param value, an analog body and a reaction, the impls in both orders
+    let values = [64.0, 64.0, 64.0, 7.0, 2.5, 672.0];
+    FixesReadings::assert_rows(&["integer_weighing.msl", "integer_weighing_reversed.msl"], &values);
+}
+
+#[test]
+fn an_impl_on_a_tuple_is_chosen_by_its_item_types() {
+    // §3.7.6 (merge point 4g round 6): an impl on a tuple is matched by the tuple's item types, as an impl on a generic type by
+    // its arguments, never by its arity alone. `Sa` for `(f64, f64)` (the sum) and `(f32, f32)` (100 + the first), `Sb` for
+    // `(f64, f64)` and `(u8, u8)`: each form gives 101 + 7 * 1 000 by the method, by the trait path and through a bound (they
+    // were `E0164` and `E0180` by the method, `E0164` by the path, `P0004` through a bound in a body and `P0001` in a param
+    // value), and `(1, 2)` of integer literals takes the `(u8, u8)` impl alone (101). In a param value, an analog body and a
+    // reaction, the impls in both orders
+    let values = [7_101.0, 7_101.0, 7_101.0, 7_101.0, 7_101.0, 101.0];
+    FixesReadings::assert_rows(&["tuple_impls.msl", "tuple_impls_reversed.msl"], &values);
+}
+
+#[test]
+fn an_enum_tag_is_read_at_one_width_everywhere() {
+    // §2 rule 5: the tag of `E { A = 3, B = 7 }` and of `F { A, B = 5, C }` is 3 levels, the bits of the largest discriminant,
+    // and `decode`, `encode` and `WIDTH` read that one width. `decode([true, true, true])` is `B` (it was `E0180` "expected
+    // `[bool; 1]`", the width the variant count gave), so 7 + 3 * 10 + 3 * 100; through a parameter `[bool; 3]` (7); `F`'s `C`
+    // (6 + 300); `WIDTH` through a bound (3) and of both (33); `encode` of `B` and `A` (111). In an analog body and a reaction,
+    // and the `WIDTH` rows in a param value too (in a param value a derived `decode` is `P0004` and `encode` `P0001`
+    // today, at the base as at head: a find for a later task), the items before and after the modules
+    let values = [337.0, 7.0, 306.0, 3.0, 33.0, 111.0];
+    FixesReadings::assert_rows_in(&["enum_tag_width.msl", "enum_tag_width_after.msl"], &values, &[4, 5]);
+}
+
+#[test]
+fn a_literal_binds_the_const_width_of_its_parameter() {
+    // §1.4.9 (v4h-checker2, R1 and P2): a literal given to `Int<M>` binds `M` to its own width, which the end of the body settles
+    // at 32, and an impl that writes `Int<M>` takes part in the choice of the literal beside `u8` as every impl does: each
+    // form gives `100 * M + n` (the function, the dot, the trait path, the operator, the lift and a bound were `E0181` "cannot
+    // infer the const parameter `M`", or `P0004` and `P0001` in a body). A default of a generic trait called by its path is
+    // chosen by its arguments, as by the dot (`E0164` "`Tg::td` and `Tg::td`"). In a param value, an analog body and a
+    // reaction, the impls in both orders
+    let values = [3_207.0, 3_193.0, 3_207.0, 3_207.0, 3_207.0, 3_207.0, 3_207.0, 3_264.0];
+    FixesReadings::assert_rows(&["const_width_literals.msl", "const_width_literals_reversed.msl"], &values);
+}
+
+#[test]
+fn literals_given_to_one_const_width_are_one_width() {
+    // §1.4.9 (v4h-checker3, N1): two literals given to one `Int<M>` are one width, so the use that fixes either fixes `M` and
+    // the other with it. Each row gives `100 * M` and its arguments: two `let`s, the second fixed as `i8` later (803; it was
+    // 3 203 in a param value, `M` read as the first literal's 32, and `P0004` "argument of a call must be i32, found i8" in a
+    // body and a reaction), a literal and such a `let` (803), the first one fixed (803), `Int<M>` returned at `i8` (100 + 100
+    // wraps to -56; it was 200), the dot of an impl over `Int<M>` (803), `3000000000` with a `let` fixed as `i64` later
+    // (3 000 006 402; it was `E0909`, the second one alone settling `M` at 32), a suffixed `7i16` and a `let` fixed as `i16`
+    // (1 609), three `let`s (1 606), `UInt<M>` fixed as `u8` (803) and two open literals (3 203). In a param value, an analog
+    // body and a reaction, the items before and after the modules
+    let values = [803.0, 803.0, 803.0, -56.0, 803.0, 3_000_006_402.0, 1_609.0, 1_606.0, 803.0, 3_203.0];
+    FixesReadings::assert_rows(&["literals_sharing_a_width.msl", "literals_sharing_a_width_after.msl"], &values);
+}

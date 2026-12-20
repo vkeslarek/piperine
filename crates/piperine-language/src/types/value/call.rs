@@ -139,6 +139,9 @@ impl ExpressionTyping<'_, '_> {
     /// `(if c { f } else { g })(x)`): its value is called by the type it has (§1.5). A function type takes the arguments; any other
     /// type is `E0180`. A callee that did not type has its own diagnostic.
     fn value_call(&mut self, expr: BodyExpressionId, callee: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+        if let Some(closure) = self.closure_expression(callee).filter(|closure| self.has_open_parameter(*closure)) {
+            return self.closure_called_where_written(callee, closure, args);
+        }
         match self.infer(callee) {
             Some(CheckedType::Fn(params, result, _)) => {
                 self.apply_function_value(expr, "the function value".to_string(), &params, args)?;
@@ -156,6 +159,19 @@ impl ExpressionTyping<'_, '_> {
                 None
             }
         }
+    }
+
+    /// `(|x| q(x))(a)`: a closure called where it is written, a parameter of it with no written type, takes its parameters'
+    /// types from the arguments of this call, as a closure bound by `let` takes them from its first call (§1.4.4): the
+    /// arguments are typed first, then the closure's body against them. The callee `callee`, the closure through parentheses
+    /// or a block, has the closure's type; the call has its result.
+    fn closure_called_where_written(&mut self, callee: BodyExpressionId, closure: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
+        let given: Vec<Option<CheckedType>> = args.iter().map(|argument| self.infer(argument.value)).collect();
+        let declared: Vec<CheckedType> = given.into_iter().collect::<Option<_>>()?;
+        let result = self.closure_typed(closure, &declared, None)?;
+        let typed = self.state.result.expressions[closure.index()].clone();
+        self.state.result.expressions[callee.index()] = typed;
+        Some(result)
     }
 
     /// A call of a function of the reachable set: arguments against the declared parameters,
@@ -571,6 +587,8 @@ impl ExpressionTyping<'_, '_> {
         // of the iterator it is (H.6 rule 3)
         // a float literal's width in the receiver is read as every choice reads it, and the one float type that has the method
         // settles it (`method_of_open_float`); the methods every float has (`impl<const N: usize> Float<N>`) leave it open
+        // the receiver as found, before a choice reads its widths: a `let`-defaulted width is still a variable in it
+        let as_found = declared.clone();
         let Ok(declared) = self.method_of_open_float(expr, &declared, name, args) else {
             for arg in args {
                 self.infer(arg.value);
@@ -581,7 +599,16 @@ impl ExpressionTyping<'_, '_> {
             found @ Some(_) => found,
             None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name)),
         };
-        let Some((function, receiver)) = found else { return self.method_not_found(node, &declared, file) };
+        let Some((function, receiver)) = found else {
+            // a method the receiver's `let`-defaulted width keeps out is a later use that needs another float type
+            if self.refused_by_a_let_default(*recv, &as_found, |this| this.method_taking(expr, &as_found, name)) {
+                for arg in args {
+                    self.infer_refused_argument(arg.value);
+                }
+                return None;
+            }
+            return self.method_not_found(node, &declared, file);
+        };
         // an `Event` whose method `bool` gave is read as that `bool` (§13 rule 2)
         if declared == CheckedType::Event && receiver == CheckedType::Bool {
             let read = self.carriers().event_read_as_bool(*recv);
@@ -635,12 +662,12 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The receiver type the method `name` is looked up on, `declared` read by the one choice of a float width
-    /// (`FloatVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2), so only an `f64` receiver's methods reach it.
+    /// (`LiteralVariables::choose`): a width a `let` defaulted is `f64` (§1.4.2), so only an `f64` receiver's methods reach it.
     /// The alternatives are the `impl`s that give `name`: the one that takes the receiver settles the widths it fixes and
     /// leaves those it keeps generic open (`impl<T> P2<T, T>` ties them); two are `E0181` at the call naming them (§1.4.4):
     /// `Err` after it; none leaves the default `f64` for `E0161`.
     fn method_of_open_float(&mut self, expr: BodyExpressionId, declared: &CheckedType, name: &str, args: &[BodyArgument]) -> Result<CheckedType, ()> {
-        let Some(lookups) = self.state.floats.lookups(declared) else { return Ok(self.state.floats.read_for_choice(declared)) };
+        let Some(lookups) = self.state.literals.lookups(declared) else { return Ok(self.state.literals.read_for_choice(declared)) };
         let lookup = std::rc::Rc::clone(&self.state.lookup);
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
         let mut candidates: Vec<(DeclarationId, DeclarationId)> = Vec::new();
@@ -658,7 +685,8 @@ impl ExpressionTyping<'_, '_> {
     pub(super) fn method_not_found(&mut self, node: &ExpressionNode, recv_ty: &CheckedType, file: FileId) -> Option<CheckedType> {
         let BodyExpressionKind::MethodCall { method, arguments: args, .. } = &node.kind else { return None };
         let name = method.text.as_str();
-        let type_name = recv_ty.name(self.state.design);
+        // the type as its source writes it (`P`, `G<f32>`), quoted once
+        let type_name = recv_ty.source_name(self.state.design);
         // a method the language took out (§1.4.6, §3.3) is no method of any type: the help names what replaced it
         let removed_help = if self.state.lookup.project_defines(name) { None } else { crate::msl::diagnostic::RemovedNames::method_help(name) };
         let message = format!("no method `{name}` on `{type_name}`");
@@ -699,7 +727,7 @@ impl ExpressionTyping<'_, '_> {
                 continue;
             };
             if let Some((annotation, written)) = self.written_closure_type(param.value_type, Some(ty))
-                && !self.state.floats.takes(&written, ty)
+                && !self.state.literals.takes(&written, ty)
             {
                 let span = self.state.design.type_node(annotation).span;
                 self.mismatch(file, span, ty, &written);
@@ -709,7 +737,7 @@ impl ExpressionTyping<'_, '_> {
         }
         let written = self.written_closure_type(*ret, result);
         if let (Some(result), Some((annotation, written))) = (result, &written)
-            && !self.state.floats.takes(written, result)
+            && !self.state.literals.takes(written, result)
         {
             let span = self.state.design.type_node(*annotation).span;
             self.mismatch(file, span, result, written);

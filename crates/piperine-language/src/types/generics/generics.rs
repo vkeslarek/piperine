@@ -205,7 +205,9 @@ impl GenericSignature {
                 },
                 Some(LanguageItem::Repr) => Some(GenericBound::Repr),
                 Some(LanguageItem::Resolve) => Some(GenericBound::Resolve { arguments: written() }),
-                Some(item) if DerivedTrait::of_item(item).is_some() => Some(GenericBound::Library(item)),
+                // a trait of H.8 written bare is the core's (`T: PartialEq`); with arguments (`T: PartialEq<f64>`) it is read
+                // as any trait is, its arguments picking the impl
+                Some(item) if DerivedTrait::of_item(item).is_some() && all().is_empty() => Some(GenericBound::Library(item)),
                 _ => Some(GenericBound::Trait { declaration: decl, arguments: all() }),
             },
             _ => None,

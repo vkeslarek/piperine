@@ -33,6 +33,25 @@ impl ExpressionTyping<'_, '_> {
         inference.found().clone()
     }
 
+    /// The arguments of the generic `impl` of the `Lift` function `function` that lifts a value of type `found` into `ty`: those
+    /// its self type gives (`impl_substitution_for`), then those only the type it accepts, `accepts`, writes, learned from
+    /// `found` as a call learns its parameters (`M` of `impl<const M: usize> Lift<Int<M>> for L` given `7i16` is `16`; given
+    /// an integer literal no use fixed, the literal's own width, which the end of the body settles, §1.4.9).
+    pub(in crate::types) fn lift_arguments_for(&mut self, function: DeclarationId, (ty, accepts): (&CheckedType, &CheckedType), found: &CheckedType) -> Vec<GenericValue> {
+        let mut substitution = self.impl_substitution_for(function, ty);
+        if let Some(owner) = self.generic_impl_owner(function) {
+            let signature = self.generics().generic_signature(owner);
+            let mut inference = Inference::new(&signature);
+            inference.unify(accepts, found);
+            for (parameter, value) in inference.found().entries() {
+                if substitution.get(parameter).is_none() {
+                    substitution.bind(parameter, value.clone());
+                }
+            }
+        }
+        self.impl_arguments_of(function, &substitution)
+    }
+
     /// The arguments `substitution` gives the parameters of the generic `impl` `function` is written in, in their order;
     /// none for a function of an `impl` with no parameters.
     pub(in crate::types) fn impl_arguments_of(&mut self, function: DeclarationId, substitution: &Substitution) -> Vec<GenericValue> {

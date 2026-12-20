@@ -32,9 +32,12 @@ pub enum ImplTarget {
     Float,
     /// An array of any element type and length: `impl<T, const N: usize> [T; N]`.
     Array,
+    /// A tuple of this many items, of any types: `impl Sum2 for (f64, f64)`. Which item types the `impl` takes is its self
+    /// type's to say, read as for an array.
+    Tuple(usize),
     /// Every type that satisfies these bounds (`impl<T: Repr> Known for T`).
     Blanket(Vec<GenericBound>),
-    /// A type the table does not index (a tuple, an array, an unresolved name).
+    /// A type the table does not index (an unresolved name, a form no `impl` names).
     Other,
 }
 
@@ -109,16 +112,17 @@ impl<'d> ImplTable<'d> {
         entries.filter_map(|entry| self.item(entry.declaration, &name.text)).collect()
     }
 
-    /// Whether a project's `impl PartialEq` for `ty` is the plain `PartialEq<Self, bool>` (H.8): its `Rhs` is the
-    /// type itself (or left out) and its `Out` is `bool` (or left out). The derived `==` of a struct holding `ty`
-    /// is defined only then.
-    pub fn has_plain_partial_eq(&self, ty: &CheckedType) -> bool {
+    /// Whether a project's `impl` of the trait of H.8 `item` for `ty` is the plain one a bound `T: Tr` asks (H.8):
+    /// `PartialEq<Self, bool>`, `PartialOrd<Self>`, a trait with no argument as written: its `Rhs` is the type itself (or left
+    /// out) and its `Out` is `bool` (or left out). The derived `==` of a struct holding `ty` is defined only then, and a
+    /// written impl satisfies the bound as a derive does.
+    pub fn has_plain_impl(&self, item: LanguageItem, ty: &CheckedType) -> bool {
         let is_bool = |argument: &GenericArgumentNode| matches!(argument, GenericArgumentNode::Type(ty) if self.design.language_items().names(self.design.type_resolution(*ty), LanguageItem::Bool));
         let is_self = |entry: &ImplEntry, argument: &GenericArgumentNode| match (&entry.target, argument) {
             (ImplTarget::Declared(own), GenericArgumentNode::Type(ty)) => self.design.type_resolution(*ty) == PomResolution::Declaration(*own),
             _ => false,
         };
-        self.impls.iter().filter(|entry| entry.language_trait == Some(LanguageItem::PartialEq) && self.targets(entry, ty)).any(|entry| {
+        self.impls.iter().filter(|entry| entry.language_trait == Some(item) && self.targets(entry, ty)).any(|entry| {
             let rhs_is_self = entry.trait_arguments.first().is_none_or(|rhs| is_self(entry, rhs));
             let out_is_bool = entry.trait_arguments.get(1).is_none_or(|out| is_bool(out));
             rhs_is_self && out_is_bool
@@ -227,6 +231,7 @@ impl<'d> ImplTable<'d> {
             (ImplTarget::Primitive(first), ImplTarget::Primitive(second)) => first == second,
             (ImplTarget::Integer { signed: first }, ImplTarget::Integer { signed: second }) => first == second,
             (ImplTarget::Float, ImplTarget::Float) | (ImplTarget::Array, ImplTarget::Array) => true,
+            (ImplTarget::Tuple(first), ImplTarget::Tuple(second)) => first == second,
             _ => false,
         }
     }
@@ -243,7 +248,7 @@ impl<'d> ImplTable<'d> {
             ImplTarget::Primitive(ty) => Some(ty.clone()),
             ImplTarget::Integer { signed } => Some(if *signed { CheckedType::Integer(1) } else { CheckedType::UnsignedInteger(1) }),
             ImplTarget::Float => Some(CheckedType::F64),
-            ImplTarget::Array | ImplTarget::Blanket(_) | ImplTarget::Other => None,
+            ImplTarget::Array | ImplTarget::Tuple(_) | ImplTarget::Blanket(_) | ImplTarget::Other => None,
         }
     }
 
@@ -264,11 +269,16 @@ impl<'d> ImplTable<'d> {
             // a module type is a template of the module (§3.1.4)
             (ImplTarget::Declared(decl), CheckedType::Module(module)) => module.declaration == *decl,
             (ImplTarget::Declared(decl), CheckedType::Carrier { nature, value }) => nature == decl && entry.carried.as_ref().is_none_or(|carried| carried.holds(value)),
+            // an integer literal whose sign nothing fixed may be any integer type: each `impl` for one is a candidate the choice
+            // weighs (§1.4.2)
+            (ImplTarget::Primitive(primitive), CheckedType::OpenInteger(_)) => primitive.is_integer(),
+            (ImplTarget::Integer { .. }, CheckedType::OpenInteger(_)) => true,
             (ImplTarget::Primitive(primitive), other) => primitive == other,
             (ImplTarget::Integer { signed: false }, CheckedType::UnsignedInteger(_) | CheckedType::GenericInteger { signed: false, .. }) => true,
             (ImplTarget::Integer { signed: true }, CheckedType::Integer(_) | CheckedType::GenericInteger { signed: true, .. }) => true,
             (ImplTarget::Float, CheckedType::F16 | CheckedType::F32 | CheckedType::F64 | CheckedType::F128 | CheckedType::GenericFloat { .. }) => true,
             (ImplTarget::Array, CheckedType::Array(..)) => true,
+            (ImplTarget::Tuple(arity), CheckedType::Tuple(items)) => items.len() == *arity,
             // `Range` and `Iterator` are declarations of `std` the checker holds as its own types
             (ImplTarget::Declared(decl), CheckedType::Range { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Range),
             (ImplTarget::Declared(decl), CheckedType::Iterator { .. }) => self.design.language_items().item(*decl) == Some(LanguageItem::Iterator),
@@ -337,6 +347,7 @@ impl<'d> ImplTable<'d> {
         let path = match &design.type_node(self_ty).kind {
             BodyTypeKind::Path(path) => path,
             BodyTypeKind::Array { .. } => return ImplTarget::Array,
+            BodyTypeKind::Tuple(items) => return ImplTarget::Tuple(items.len()),
             // `T?` is `Option<T>` in every type position (Appendix B, `type`)
             BodyTypeKind::Optional(_) => return design.language_items().optional_type_declaration().map_or(ImplTarget::Other, ImplTarget::Declared),
             _ => return ImplTarget::Other,

@@ -26,6 +26,32 @@
 //! the one it leaves (32 by the default, 640 by the written method); a default of a generic trait reads the trait's
 //! parameters as the arguments of the `impl` that gives it (`Ts<f32>`, `Ts<f64>`), so `s(1.0f32)` and `s(1.0f64)` run the
 //! two `impl`s (672), and an open argument both take is `E0181`.
+//!
+//! The `integer` cells (§1.4.9) weigh an unsuffixed integer literal by every integer type its value fits, over
+//! `Tk<N>` (written and default), a generic function over `T: Tk<N>`, `Add` and `Lift`, each written for `u8` (2) and `i32` (1),
+//! in both orders, or for `u8` and `u16` (1). `7` fits `u8` and `i32`: the default `i32` decides (1); `300` and `-3` fit `i32`
+//! alone (1); `7u8` runs the `u8` impl (2). Over `u8` and `u16`, `7` fits both and neither is `i32`: `E0181`; `300` fits `u16`
+//! alone (1). A literal whose values no impl's type holds is skipped, weighed by its type alone: `-3` over `u8` and `u16` is
+//! taken by both and neither takes `i32`, so it is `E0181` by every form. A suffixed `7i64` no impl takes is refused at the
+//! argument, `E0180`, by the dot (written or default), the path, the operator and the lift, one mistake one diagnostic, and
+//! through a bound by `E0187` (`T: Tk<i64>` is not met). The `integer_weighing` cells are the six rows of round 6 (64, 7, 2.5
+//! and 672, each compared to its value).
+//!
+//! The `integer_generic` cells weigh the literal against an `impl` that writes a const parameter (`impl<const M: usize>
+//! Tk<Int<M>>`), which takes part in the choice as every `impl` does, over the same six forms and a function over `Int<M>`
+//! that tells whether `M` is 32 (`const_fn`). Beside `u8` (2): `Int<M>` takes `7`, `300` and `-3` (1; the default `i32` decides
+//! `7`), `7u8` runs the `u8` impl (2), and `7i64` is an `Int<64>` (1); a literal given to `Int<M>` binds `M` to its own width,
+//! which the end of the body settles at 32 (1), `7i64` gives `M = 64` (2), and `7u8` is no `Int<M>` (`E0180`). The
+//! `integer_generic_unsigned` cells write `UInt<M>` (1) beside `i64` (2): `7` and `300` are held by both and neither is
+//! `i32`, `E0181`; `-3` is held by `i64` alone (2); `7u8` is a `UInt<8>` (1) and `7i64` runs the `i64` impl (2); the function over
+//! `UInt<M>` gives `M = 32` to every unsuffixed literal (1), `M = 8` to `7u8` (2), and refuses `7i64` (`E0180`). Two
+//! arguments given to one `Int<M>`, by a function and by the dot (`const_fn_two`, `dot_two`, whether `M` is 32), are one width:
+//! two open literals settle at 32 (1); a `let` either of them is held in, fixed later as `i8` or `i64`, fixes `M` with it (2);
+//! a suffixed `7i16` or `7i64` fixes `M` and the other literal with it (2); `1000` fixed with the other as `i8` is out of range
+//! (`E0909`), and a `let` taken as `i16` by the call and later used as `i8` is refused (`E0180`). A literal given to `Int<M>`
+//! fixes only its sign there, so a later use as `i64` gives `M = 64` (`let_i64_later`, 2). A function over `Float<M>`
+//! (`const_fn_float`, whether `M` is 32) gives `M = 64` to an open float literal (2) and `M = 32` to `1.5f32` (1), and an
+//! integer literal is no float (§1.4.3), so `7` does not unify with `Float<M>` (`E0180`, the part I row of `E0180`).
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -44,7 +70,7 @@ const OSC: &str = "module Osc(out clk: Bit = false) {\n    f: f64 = 500M where f
 
 /// One cell of the matrix: the impls it runs over, what it is called, the call and what the rule gives it.
 struct MatrixCell {
-    /// The items file the cell runs over: `one`, `two` or `two_reversed`.
+    /// The items file the cell runs over: `one`, `two`, `two_reversed`, `mixed` or one of the `integer` sets.
     impls: String,
     /// The cell's name: form, method and width.
     name: String,
@@ -134,7 +160,7 @@ impl CallMatrix {
 #[test]
 fn every_call_form_of_the_matrix_meets_the_rule() {
     let cells = MatrixCell::all();
-    assert_eq!(cells.len(), 479, "thirty-one calls × five widths × three impl sets, and fourteen mixed cells");
+    assert_eq!(cells.len(), 667, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6, seven const-generic integer forms × five widths × two impl sets, two two-argument const-generic forms × nine widths, a literal fixed after its `Int<M>` and three `Float<M>` widths");
     // every cell is judged, and every miss is listed at once: the matrix is read whole
     let mut misses: Vec<String> = Vec::new();
     // the cells with a code: each one alone, refused by that one code in every bench
@@ -147,7 +173,7 @@ fn every_call_form_of_the_matrix_meets_the_rule() {
         }
     }
     // the cells with a value: all of one impl set in one design, by value in a param value, an analog body and a reaction
-    for impls in ["one", "two", "two_reversed", "mixed"] {
+    for impls in ["one", "two", "two_reversed", "mixed", "integer", "integer_reversed", "integer_unsigned", "integer_weighing", "integer_generic", "integer_generic_unsigned"] {
         let rows: Vec<&MatrixCell> = cells.iter().filter(|cell| cell.impls == impls && cell.value().is_some()).collect();
         let project = CallMatrix::project(impls, &CallMatrix::items(impls), &rows);
         for top in ["BenchP", "BenchB"] {

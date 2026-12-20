@@ -1,0 +1,26 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+fn pick() -> f64 { let x: Wrap<f64> = Wrap::default(); x.g.v + Wrap::<f64>::default().g.v * 10.0 }
+module P(p: Electrical) { level: f64 = pick(); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> pick(); }
+module BenchP() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }
+
+/// The same in a digital reaction, committed at the first rising edge.
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.rise() { lv <- pick(); } }
+module BenchD() {
+    signal clk: Bit;
+    signal lv: Bit<f64>;
+    let o = Osc(clk);
+    let d = Drive(clk, lv);
+}
+struct G<T> { v: T }
+impl Default for G<f64> { fn default() -> G<f64> { G { v: 2.5 } } }
+#[derive(Default)] struct Wrap<T> { g: G<T> }

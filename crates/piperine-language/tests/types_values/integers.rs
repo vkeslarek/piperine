@@ -439,8 +439,11 @@ fn a_bare_literal_takes_the_type_its_later_uses_fix() {
 }
 
 #[test]
-fn a_read_that_requires_no_type_closes_the_literal_at_i32() {
-    // §1.4.2: `i32` when the position requires none; a later `u32` use is then the mismatch it was.
-    let (src, d) = CheckedSource::body_diagnostics("", "let t = 0; let a = t; let n: u32 = 4; t += n;");
-    assert_eq!(CheckedSource::codes(&d), ["E0180"], "{src}");
+fn a_read_that_requires_no_type_keeps_the_literal_open() {
+    // re-pinned (T539, §1.4.9): a read that requires no type, `let a = t`, binds and does not settle the literal, so the later
+    // `t += n` over `u32` settles `t` and `a` at `u32` and the body checks clean; before, the read closed the literal at `i32`
+    // and the `u32` use was `E0180`
+    let source = CheckedSource::source("", "let t = 0; let a = t; let n: u32 = 4; t += n;");
+    CheckedSource::assert_clean(&source);
+    assert_eq!(CheckedSource::local_type(&source, "a").name(&CheckedSource::design_of(&source)), "u32", "{source}");
 }

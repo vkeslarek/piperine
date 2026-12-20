@@ -12,7 +12,7 @@ use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, Decla
 use crate::types::value::aggregate::FieldType;
 use super::TraitTyping;
 use crate::types::generics::bounds::BoundCheck;
-use crate::types::{GenericValue, Nominal, CheckedType};
+use crate::types::{Nominal, CheckedType};
 
 /// One trait of the table of H.8.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -102,17 +102,14 @@ impl TraitTyping<'_, '_> {
             return structural;
         }
         match ty {
-            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::GenericFloat { .. } | CheckedType::Str => {
+            CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::GenericFloat { .. } | CheckedType::Str => {
                 BoundCheck::new(&mut *self.checker).impl_exists(which.item(), ty)
             }
-            // H.8 rule 6: a generic type implements a trait when it derives it and its arguments do, or when an `impl` is
-            // written for it (that `impl` states what its arguments must have)
+            // H.8 rules 4 and 6: a type implements a trait when it derives it and each of its parts, read at the instance's
+            // arguments, does (`Wrap<f64>` with a field `G<T>` reads `G<f64>`), or when an `impl` is written for it (that `impl`
+            // states what its arguments must have)
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
-                let derived = self.expressions().derives(nominal.declaration, which.item())
-                    && nominal.arguments.iter().all(|argument| match argument {
-                        GenericValue::Type(ty) => self.implements(ty, which),
-                        _ => true,
-                    });
+                let derived = self.expressions().derives(nominal.declaration, which.item()) && self.part_without(nominal, which).is_none();
                 derived || self.written_impl(ty, which)
             }
             // the structural types are answered above, by `structural_implements`
@@ -124,13 +121,46 @@ impl TraitTyping<'_, '_> {
         }
     }
 
+    /// The first part of the instance `nominal` of a struct or an enum that derives `which` that lacks the trait, read at the
+    /// instance's arguments: a field's name and type (a variant's field is named `Variant.field`). `None` when every part has
+    /// it. A part that reaches the instance being judged again holds by that derive (H.8 rule 6).
+    pub(in crate::types) fn part_without(&mut self, nominal: &Nominal, which: DerivedTrait) -> Option<(String, CheckedType)> {
+        let key = (nominal.declaration, which.item());
+        if self.state.generics.derives_judged.contains(&key) {
+            return None;
+        }
+        self.state.generics.derives_judged.push(key);
+        let missing = self.parts_of(nominal).into_iter().find(|(_, part)| !self.implements(part, which));
+        self.state.generics.derives_judged.retain(|judged| *judged != key);
+        missing
+    }
+
+    /// The parts of the instance `nominal`, each named and read at its arguments: a struct's fields, an enum's variants' fields.
+    fn parts_of(&mut self, nominal: &Nominal) -> Vec<(String, CheckedType)> {
+        let substitution = self.generics().nominal_substitution(nominal);
+        let owners: Vec<(Option<String>, DeclarationId)> = match self.state.design.declaration_data(nominal.declaration).kind {
+            DeclarationKind::Enum(_) => self.expressions().variants_of(nominal.declaration).into_iter().map(|variant| (self.state.design.declaration_data(variant).name.as_ref().map(|name| name.text.clone()), variant)).collect(),
+            _ => vec![(None, nominal.declaration)],
+        };
+        let mut parts = Vec::new();
+        for (variant, owner) in owners {
+            for (index, field) in self.expressions().fields_of(owner).unwrap_or_default().into_iter().enumerate() {
+                // a positional field is named by its index (`Some.0`)
+                let own = field.name.clone().unwrap_or_else(|| index.to_string());
+                let name = variant.as_ref().map_or_else(|| own.clone(), |variant| format!("{variant}.{own}"));
+                parts.push((name, self.generics().substitute(&substitution, &field.value_type)));
+            }
+        }
+        parts
+    }
+
     /// Whether the project writes the `impl` that gives `ty` the trait `which` itself: `impl Default for T`, or the plain
     /// `impl PartialEq for T` whose `==` gives a `bool` (H.8). No other trait of H.8 is written by hand.
     fn written_impl(&mut self, ty: &CheckedType, which: DerivedTrait) -> bool {
+        // a written impl is an impl of the trait as a derive is (H.8 rule 6): `Default` by its function, any other by its plain form
         let written = match which {
             DerivedTrait::Default => self.state.traits.has_written_default(ty),
-            DerivedTrait::PartialEq => self.state.traits.has_plain_partial_eq(ty),
-            _ => false,
+            other => self.state.traits.has_plain_impl(other.item(), ty),
         };
         // an `impl` written for one instance of a generic type (`impl PartialEq for G<f32>`) gives the trait to the types its
         // self type takes, never to every instance of the head (`G<f64>` has none)
@@ -217,12 +247,21 @@ impl TraitTyping<'_, '_> {
         if self.implements(ty, which) {
             return;
         }
-        let found = ty.name(self.state.design);
+        let found = ty.source_name(self.state.design);
         if let CheckedType::Param(_) = ty {
             let message = format!("mismatched types: `{found}` has no `{}`: the bounds of `{found}` do not give it (§3 rule 9), add `{found}: {}`", which.name(), which.name());
             self.coded(file, "E0180", span, message, "an operation no bound gives");
         } else if which == DerivedTrait::Default {
-            self.coded(file, "E0187", span, format!("`{found}` does not implement `Default`: `{found}::default()` has no value (H.8 rule 4)"), "a type without a default");
+            // a derive that holds but for a part names the part, read at the instance (`G<u8>` of `Wrap<u8>`)
+            let part = match ty {
+                CheckedType::Struct(nominal) | CheckedType::Enum(nominal) if self.expressions().derives(nominal.declaration, which.item()) => self.part_without(nominal, which),
+                _ => None,
+            };
+            let message = match part {
+                Some((name, part)) => format!("`{found}` does not implement `Default`: its field `{name}` has the type `{}`, which does not implement `Default` (H.8 rule 4)", part.source_name(self.state.design)),
+                None => format!("`{found}` does not implement `Default`: `{found}::default()` has no value (H.8 rule 4)"),
+            };
+            self.coded(file, "E0187", span, message, "a type without a default");
         } else {
             self.mismatch_text(file, span, &format!("a type that derives `{}`", which.name()), &found);
         }
@@ -293,12 +332,12 @@ impl TraitTyping<'_, '_> {
     /// type without `Repr`.
     pub(in crate::types) fn repr_levels(&mut self, ty: &CheckedType) -> Option<u32> {
         // a float literal's width nothing fixed has its default (§1.4.2): the layout needs a width
-        let ty = &self.state.floats.defaulted(ty);
+        let ty = &self.state.literals.defaulted(ty);
         if let Some(structural) = self.structural_repr_levels(ty) {
             return structural;
         }
         match ty {
-            CheckedType::Bool | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => ty.levels(self.state.design),
+            CheckedType::Bool | CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => ty.levels(),
             CheckedType::Struct(_) | CheckedType::Enum(_) if self.hand_written_levels(ty).is_some() => self.hand_written_levels(ty),
             CheckedType::Struct(nominal) if self.expressions().derives(nominal.declaration, LanguageItem::Repr) => {
                 let substitution = self.generics().nominal_substitution(nominal);
@@ -323,11 +362,8 @@ impl TraitTyping<'_, '_> {
         }
         let substitution = self.generics().nominal_substitution(nominal);
         let variants = self.expressions().variants_of(decl);
-        let tag = match self.expressions().repr_width(decl) {
-            None => usize::BITS - variants.len().saturating_sub(1).leading_zeros(),
-            Some(Some(width)) => width,
-            Some(None) => return None,
-        };
+        // the tag the enum's declaration settles (§2 rules 2 and 5): its discriminants, or `#[repr(uN)]`, size it
+        let tag = self.expressions().settled_tag_levels(decl)?;
         let mut widest = 0u32;
         for variant in variants {
             let fields: Vec<CheckedType> = self.expressions().fields_of(variant)?.into_iter().map(|f| self.generics().substitute(&substitution, &f.value_type)).collect();

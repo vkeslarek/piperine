@@ -1442,6 +1442,7 @@ implementors
 implements
 implicit
 implied
+implies
 imply
 import
 imported
@@ -3388,6 +3389,7 @@ waves
 way
 ways
 weak
+weighed
 weight
 weights
 welcome

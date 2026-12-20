@@ -343,6 +343,71 @@ fn a_float_literal_default_is_settled_as_an_inference_variable() {
     assert_eq!(CheckedSource::codes(&CheckedSource::standard_body_diagnostics("", "let y: f32 = 1e40.abs();").1), ["E0909"]);
 }
 
+/// The items the integer literal rows run over: `Lift` written from `u8` and from `i64` (the `i64` impl adds 100), `Shl` written
+/// for `u8` and for `i64` amounts (the same), and `Lift<i8>` for `Bx<i8>` alone.
+const INTEGER_LIFTS: &str = "pub struct II(f64);
+impl Lift<u8> for II { fn lift(x: u8) -> II { II(x as f64) } }
+impl Lift<i64> for II { fn lift(x: i64) -> II { II(100.0 + (x as f64)) } }
+fn ii(a: II) -> f64 { a.0 }
+pub struct GI { a: f64 }
+impl Shl<u8, GI> for GI { fn shl(self, x: u8) -> GI { GI { a: x as f64 } } }
+impl Shl<i64, GI> for GI { fn shl(self, x: i64) -> GI { GI { a: 100.0 + (x as f64) } } }
+pub struct Bx<T> { v: T }
+impl Lift<i8> for Bx<i8> { fn lift(x: i8) -> Bx<i8> { Bx { v: x } } }
+fn oi(b: Bx<i8>) -> f64 { b.v as f64 }";
+
+/// Reads one expression over `INTEGER_LIFTS`: its value as a param, and its diagnostics as a param and in an `analog` block.
+struct IntegerLifts;
+
+impl IntegerLifts {
+    /// The value of the param `k: f64 = value`.
+    fn value(value: &str) -> TypeConstant {
+        IrReading::default_of(&SourceElaboration::ir(&format!("{INTEGER_LIFTS}\nmodule Top() {{ k: f64 = {value}; }}"), "Top"), "k")
+    }
+
+    /// The code and message of each diagnostic of `value` as the param `k: f64` and as a local of an `analog` block.
+    fn messages(value: &str) -> [Vec<(String, String)>; 2] {
+        let param = format!("{INTEGER_LIFTS}\nmodule Top() {{ k: f64 = {value}; }}");
+        let body = CheckedSource::source(INTEGER_LIFTS, &format!("let k: f64 = {value};"));
+        [&param, &body].map(|src| match Types::check(&CheckedSource::standard_design_of(src), "Top") {
+            Ok(_) => Vec::new(),
+            Err(found) => CheckedSource::messages(&found),
+        })
+    }
+}
+
+#[test]
+fn an_integer_literal_is_settled_as_an_inference_variable() {
+    // §1.4.9 (T539): an unsuffixed integer literal is an inference variable weighed by every integer type its value fits. The
+    // literal `-3` fits `i64` and not `u8`, so the `Lift<i64>` impl alone takes it (100 - 3), in a param and in a body
+    assert_eq!(IntegerLifts::value("ii(-3)"), TypeConstant::Real(97.0.into()));
+    assert_eq!(IntegerLifts::messages("ii(-3)"), [Vec::new(), Vec::new()]);
+    // `3 + 1` is an `Int<_>` by the operator's `impl Add for Int<N>`: of the two impls only `Lift<i64>` takes a signed value
+    assert_eq!(IntegerLifts::value("ii(3 + 1)"), TypeConstant::Real(104.0.into()));
+    // `300` fits `i64` and not `u8` (400), and `-3` as a shift amount takes the `i64` impl (97)
+    assert_eq!(IntegerLifts::value("ii(300)"), TypeConstant::Real(400.0.into()));
+    assert_eq!(IntegerLifts::value("(GI { a: 0.0 } << -3).a"), TypeConstant::Real(97.0.into()));
+    // `3` fits `u8` and `i64` and neither is the default `i32`: two impls take it, `E0181` naming both, in a param and a body
+    for found in IntegerLifts::messages("(GI { a: 0.0 } << 3).a") {
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0181"], "{found:?}");
+        assert!(found[0].1.contains("u8") && found[0].1.contains("i64"), "the message names both impls: {found:?}");
+    }
+    // a literal `init` of `fold` over `u8` is settled at `u8` by the closure's `acc + x`, and `-3` into the one `Lift<i8>` of
+    // `Bx<i8>` is an `i8`: both check clean
+    let fold = CheckedSource::source("", "let r = [1u8, 2].iter().fold(0, |acc, x| acc + x);");
+    assert_eq!(CheckedSource::local_type(&fold, "r").name(&CheckedSource::design_of(&fold)), "u8");
+    assert_eq!(IntegerLifts::messages("oi(-3)"), [Vec::new(), Vec::new()]);
+    assert_eq!(IntegerLifts::value("oi(-3)"), TypeConstant::Real((-3.0).into()));
+    // a literal the arguments of a bound hold (`T: Tk<N>`, `N` the literal's type) chooses among the impls of the bound's trait
+    // as every choice does: with `Tk<f32>` and `Tk<f64>` for `H`, `f_t(H { a: 0.0 }, 1.0)` is `E0181` (it ran the `f64` impl,
+    // the literal's default, with no diagnostic), and with `Tk<u8>` and `Tk<u16>` the integer `7` is `E0181` too
+    for (first, second, literal) in [("f32", "f64", "1.0"), ("u8", "u16", "7")] {
+        let items = format!("struct H {{ a: f64 }}\ntrait Tk<N> {{ fn t(self, n: N) -> f64; }}\nimpl Tk<{first}> for H {{ fn t(self, n: {first}) -> f64 {{ 1.0 }} }}\nimpl Tk<{second}> for H {{ fn t(self, n: {second}) -> f64 {{ 2.0 }} }}\nfn f_t<N, T: Tk<N>>(x: T, n: N) -> f64 {{ x.t(n) }}");
+        let (src, found) = CheckedSource::standard_body_diagnostics(&items, &format!("let k = f_t(H {{ a: 0.0 }}, {literal});"));
+        assert_eq!(CheckedSource::codes(&found), ["E0181"], "{src}");
+    }
+}
+
 #[test]
 fn two_fitting_alternatives_are_e0181_at_every_site() {
     // §3.2.3, §1.4.4 (T534): where two alternatives fit one value and nothing written chooses, the value is `E0181`, never the
@@ -541,9 +606,11 @@ fn a_choice_of_a_float_width_settles_it() {
         assert_eq!(LiftedValues::value("f64", value), TypeConstant::Real(f64::from(0.1f32).into()), "{value}");
     }
     assert_eq!(LiftedValues::value("f64", "Gen { v: 2.5 + 1.0 }.gb()"), TypeConstant::Real(3.5.into()));
-    // a binding is the default `f64` (ruling c): `Gen<f64>` has no `gb`, a true message, never a silent `f32`
+    // a binding is the default `f64` (ruling c), never a silent `f32`: re-pinned from `E0161` ("no method `gb` on `Gen<f64>`")
+    // to the `E0181` §1.4.2 and the `E0181` row give a later use that needs another float type than the `let` settled, naming
+    // the local, as the operator and a bound give it
     for found in LiftedValues::messages("{ let g = Gen { v: 1.5 }; g.gb() }") {
-        assert!(matches!(found.as_slice(), [(code, message)] if code == "E0161" && message.starts_with("no method `gb` on ") && message.contains("`Gen<f64>`")), "{found:?}");
+        assert_eq!(found, [("E0181".to_string(), "the type of `g` is fixed only by a later use, as `Gen<f32>`: a float literal has its default type `f64` (write the literal where `Gen<f32>` is required, or type `g`, §1.4.4)".to_string())]);
     }
     // a trait called by its path chooses as the method form does: a binding's `f64` takes the `f64` impl (it was `E0187`,
     // "`f64` does not implement the trait that gives `wd`", a false message); checked clean here, its value read in a body by
@@ -609,5 +676,35 @@ fn an_operator_whose_receiver_two_impls_take_is_e0181_naming_their_self_types() 
     // one operand fixes the width: no error
     for value in ["(Og { v: 1.0 } + Og { v: 2.0f32 }).v as f64", "(Og { v: 1.0f64 } + Og { v: 2.0 }).v", "(-Og { v: 1.0f32 }).v as f64", "(Oh { lit: true, v: 1.0 } || Oh { lit: false, v: 2.0f64 }).v", "if equal(Og { v: 2.0 }, Og { v: 1.0f32 }) { 1.0 } else { 0.0 }", "sum2(Og { v: 2.0 }, Og { v: 1.0f64 }).v", "if (Om { k: 1.0 }).same(Og { v: 2.0 }, Og { v: 1.0f32 }) { 1.0 } else { 0.0 }", "if (Ow { g: Og { v: 2.0 } }).same(Og { v: 1.0f32 }) { 1.0 } else { 0.0 }", "if equal(Some(Og { v: 2.0 }), Some(Og { v: 1.0f32 })) { 1.0 } else { 0.0 }", "if PartialEq::eq(Og { v: 2.0 }, Og { v: 1.0f32 }) { 1.0 } else { 0.0 }", "if (Og { v: 2.0 }).eq(Og { v: 1.0f32 }) { 1.0 } else { 0.0 }"] {
         assert_eq!(LiftedValues::messages(value), [Vec::new(), Vec::new()], "{value}");
+    }
+}
+
+/// Three forms inference types as the spec gives them (§1.4.4, §1.6.3): a `for` over an array literal of open floats with an
+/// accumulator; a struct pattern of a generic struct, its field bound at the instance's type; and a closure called where it is
+/// written, its parameter typed by the call's argument and its body (`(|x| q(x))(0.1)` reads `0.1` as `f32`, as `q` takes it).
+/// Each by value in a param value, and an analog body over the same items elaborates.
+#[test]
+fn loops_struct_patterns_and_closure_parameters_are_inferred() {
+    let items = "struct Gen<T> { v: T }\nfn q(x: f32) -> f64 { (x as f64) * 10.0 }\nfn sum() -> f64 { let acc = 0.0; for x in [1.5, 2.5, 3.0] { acc = acc + x; } acc }\nfn field() -> f64 { match (Gen { v: 2.5f32 }) { Gen { v } => v as f64 } }";
+    let params = "a: f64 = sum(); b: f64 = field(); c: f64 = (|x| q(x))(0.1); d: f64 = q((|x| x)(0.1));";
+    let src = format!("{items}\nmodule Top() {{ {params} }}");
+    let tenth = f64::from(0.1f32) * 10.0;
+    assert_eq!(IrReading::param_values(&src), ["7.0".to_string(), "2.5".to_string(), tenth.to_string(), tenth.to_string()], "the sum, the field at `f32`, and `0.1` read as an `f32` through the closure");
+    SourceElaboration::ir(&format!("{items}\nmodule Top() {{ signal o: Electrical; }}\nanalog for Top {{ i(o) +> sum() + field() + (|x| q(x))(0.1) + q((|x| x)(0.1)); }}"), "Top");
+}
+
+/// §1.4.2, §1.4.4: `let a = G { v: 1.0 }` settles the field at the default `f64`, so a later use that needs `G<f32>` (the one
+/// `impl Add` is written for) is `E0181` naming `a`, whether the use is the operator, the method form `.add(..)`, or a bound
+/// `T: Add` the argument `a` gives; in a param value and in an analog body alike.
+#[test]
+fn an_operator_a_let_settled_width_denies_is_e0181() {
+    let items = "struct G<T> { v: T }\nimpl Add for G<f32> { fn add(self, o: G<f32>) -> G<f32> { G { v: self.v + o.v } } }\nfn s<T: Add>(a: T, b: T) -> T { a + b }\n";
+    let wanted = "the type of `a` is fixed only by a later use, as `G<f32>`: a float literal has its default type `f64` (write the literal where `G<f32>` is required, or type `a`, §1.4.4)";
+    for use_ in ["(a + G { v: 2.0f32 }).v", "a.add(G { v: 2.0f32 }).v", "s(a, G { v: 2.0f32 }).v"] {
+        let block = format!("{{ let a = G {{ v: 1.0 }}; {use_} as f64 }}");
+        for module in [format!("module Top() {{ x: f64 = {block}; }}\n"), format!("module Top() {{ signal o: Electrical; }}\nanalog for Top {{ i(o) +> {block}; }}\n")] {
+            let src = format!("{items}{module}");
+            assert_eq!(CheckedSource::standard_findings(&src), [("E0181".to_string(), wanted.to_string())], "{src}");
+        }
     }
 }

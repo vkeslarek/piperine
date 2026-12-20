@@ -7,6 +7,7 @@
 use crate::pom::{Declaration, DeclarationId, DeclarationKind, LanguageItem, Reflect, PomResolution};
 
 use super::TraitTyping;
+use super::derives::DerivedTrait;
 use crate::types::CheckedType;
 
 impl TraitTyping<'_, '_> {
@@ -168,7 +169,10 @@ impl TraitTyping<'_, '_> {
             let given_by_a_bound = matches!(self_ty, crate::types::CheckedType::Param(param) if crate::types::generics::bounds::BoundCheck::new(self).supertrait_of_a_bound(*param, supertrait));
             // `Nature` the engine implements for each nature (§4): the bound it gives says which types have it
             let given_by_the_engine = self.state.design.language_items().item(supertrait) == Some(crate::pom::LanguageItem::NatureBound) && crate::types::generics::bounds::BoundCheck::new(self).satisfies(self_ty, &crate::types::generics::generics::GenericBound::Nature);
-            if !given_by_a_bound && !given_by_the_engine && !table.implements(self_ty, supertrait, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
+            // a derive is an impl of the trait it names, here as for coherence (H.8): `#[derive(PartialEq)]` gives the supertrait of
+            // a written `impl PartialOrd`, as does a structural type's (H.8 rule 7)
+            let given_by_a_derive = self.state.design.language_items().item(supertrait).and_then(DerivedTrait::of_item).is_some_and(|which| self.trait_typing().implements(self_ty, which));
+            if !given_by_a_bound && !given_by_the_engine && !given_by_a_derive && !table.implements(self_ty, supertrait, &mut |ty, bound| crate::types::generics::bounds::BoundCheck::new(self).satisfies(ty, bound)) {
                 let name = self.state.design.declaration_data(supertrait).name.as_ref().map_or_else(String::new, |n| n.text.clone());
                 self.checker.coded(file, "E0187", span, format!("{head}: `{}` does not implement the supertrait `{name}` (§3.7.3)", self_ty.source_name(self.checker.state.design)), "a supertrait that is not implemented");
             }

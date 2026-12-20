@@ -188,7 +188,7 @@ impl PartialEq for Types<'_> {
 }
 
 impl Types<'_> {
-    /// Replaces every float width variable (§1.4.4) the tables hold by the width it settled to, through `settled`: once the
+    /// Replaces every literal variable (§1.4.4) the tables hold by the width it settled to, through `settled`: once the
     /// check is done no variable is left, and the elaborator reads float types alone.
     pub(super) fn settle_float_widths(&mut self, settled: &Substitution) {
         for ty in self.expressions.iter_mut().flatten() {
@@ -662,7 +662,7 @@ impl Types<'_> {
                 let widest = variants.map(|variant| sum(&self.instance_fields(variant, nominal).into_iter().map(|field| field.value_type).collect::<Vec<_>>())).try_fold(0u32, |widest, payload| Some(widest.max(payload?)))?;
                 tag.checked_add(widest)
             }
-            other => other.levels(self.design),
+            other => other.levels(),
         }
     }
 }

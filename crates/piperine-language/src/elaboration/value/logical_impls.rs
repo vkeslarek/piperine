@@ -8,7 +8,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::functions::variants::Half;
 use crate::pom::{BodyExpressionId, DeclarationId};
-use crate::refusal::forms::{GenericsForm, ValueForm};
+use crate::refusal::forms::ValueForm;
 use crate::types::{Capture, CheckedType};
 
 impl ValueLowering<'_, '_, '_> {
@@ -38,8 +38,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(super) fn lower_bound_logical_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: DeclarationId, operands: (BodyExpressionId, BodyExpressionId), origin: IrOrigin) -> Option<LoweredExpr> {
         let receiver_type = self.typed(operands.0)?;
         let Some(function) = self.bound_implementation(expr, item, &receiver_type) else {
-            let span = self.state.design.expression_node(expr).span;
-            self.refuse(scope.values.file, span, GenericsForm::MethodCallThroughBoundThatNoImpl);
+            self.internal_error("the checker met this bound with an impl the instance does not have");
             return None;
         };
         self.lower_logical_call(scope, expr, function, operands, origin)

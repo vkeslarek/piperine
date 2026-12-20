@@ -24,6 +24,7 @@ impl ExpressionTyping<'_, '_> {
         let scrut = self.infer(*scrutinee).map(|found| self.opened(&found));
         if let Some(t) = &scrut
             && !t.is_float()
+            && !t.is_open_integer()
             && !matches!(t, CheckedType::Enum(_) | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::Tuple(_) | CheckedType::Struct(_) | CheckedType::Array(..))
         {
             let span = self.state.design.expression_node(*scrutinee).span;

@@ -1554,68 +1554,6 @@ impl From<StructureForm> for RefusedForm {
     }
 }
 
-/// The generics forms the front end refuses.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GenericsForm {
-    /// a discriminant of `{}` that is not an integer literal, a `const` or integer arithmetic of them
-    DiscriminantOfThatIsNotIntegerLiteral,
-    /// a method call through a bound that no impl gives for this type
-    MethodCallThroughBoundThatNoImpl,
-    /// a method of a generic impl whose parameters the receiver leaves open
-    MethodOfGenericImplWhoseParametersReceiver,
-    /// an operator other than a comparison on `Option`s
-    OperatorOtherThanComparisonOnOptions,
-    /// `Option::default()` without the payload type written as `Option::<T>::default()`
-    OptionDefaultWithoutPayloadTypeWrittenAs,
-    /// a placement of a generic module whose arguments the checker did not record
-    PlacementOfGenericModuleWhoseArgumentsChecker,
-    /// `#[repr(..)]` other than `#[repr(uN)]` with `N` from 1 to 64
-    ReprOtherThanSizedInteger,
-    /// `Self` outside an `impl` or a trait
-    SelfOutsideImplOrTrait,
-    /// the template parameter `{}` of `{}`, bounded by `Fn`
-    TemplateParameterOfBoundedByFn,
-}
-
-impl GenericsForm {
-    /// Every form of the family, in declaration order.
-    pub const ALL: &[GenericsForm] = &[
-        GenericsForm::DiscriminantOfThatIsNotIntegerLiteral,
-        GenericsForm::MethodCallThroughBoundThatNoImpl,
-        GenericsForm::MethodOfGenericImplWhoseParametersReceiver,
-        GenericsForm::OperatorOtherThanComparisonOnOptions,
-        GenericsForm::OptionDefaultWithoutPayloadTypeWrittenAs,
-        GenericsForm::PlacementOfGenericModuleWhoseArgumentsChecker,
-        GenericsForm::ReprOtherThanSizedInteger,
-        GenericsForm::SelfOutsideImplOrTrait,
-        GenericsForm::TemplateParameterOfBoundedByFn,
-    ];
-
-    /// The rows of the family, one per form in declaration order.
-    const ROWS: &[RefusalRow] = &[
-        RefusalRow { form: RefusedForm::Generics(GenericsForm::DiscriminantOfThatIsNotIntegerLiteral), text: "a discriminant of `{}` that is not an integer literal, a `const` or integer arithmetic of them", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Generics(GenericsForm::MethodCallThroughBoundThatNoImpl), text: "a method call through a bound that no impl gives for this type", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Generics(GenericsForm::MethodOfGenericImplWhoseParametersReceiver), text: "a method of a generic impl whose parameters the receiver leaves open", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Generics(GenericsForm::OperatorOtherThanComparisonOnOptions), text: "an operator other than a comparison on `Option`s", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Generics(GenericsForm::OptionDefaultWithoutPayloadTypeWrittenAs), text: "`Option::default()` without the payload type written as `Option::<T>::default()`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Generics(GenericsForm::PlacementOfGenericModuleWhoseArgumentsChecker), text: "a placement of a generic module whose arguments the checker did not record", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Generics(GenericsForm::ReprOtherThanSizedInteger), text: "`#[repr(..)]` other than `#[repr(uN)]` with `N` from 1 to 64", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Generics(GenericsForm::SelfOutsideImplOrTrait), text: "`Self` outside an `impl` or a trait", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Generics(GenericsForm::TemplateParameterOfBoundedByFn), text: "the template parameter `{}` of `{}`, bounded by `Fn`", owner: RefusalOwner::Unswept },
-    ];
-
-    /// The row of the form: its words and its owner.
-    pub fn row(self) -> &'static RefusalRow {
-        &Self::ROWS[self as usize]
-    }
-}
-
-impl From<GenericsForm> for RefusedForm {
-    fn from(form: GenericsForm) -> RefusedForm {
-        RefusedForm::Generics(form)
-    }
-}
-
 /// The constant forms the front end refuses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConstantForm {

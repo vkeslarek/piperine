@@ -9,6 +9,7 @@ use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::AmbiguousCall;
 use crate::types::{CheckedType, Instantiation};
 
+use super::literal_variables::LiteralVariables;
 use super::tables::{LiftAlternatives, LiftChoice, LiftSite};
 use super::ExpressionTyping;
 
@@ -87,8 +88,9 @@ impl ExpressionTyping<'_, '_> {
                 return;
             }
             // a literal with no suffix, written as the argument or as the value of a part of it, that the types of two impls
-            // may take with every other part: the lift is ambiguous (§3.2.3)
-            if choice.impls.len() > 1 {
+            // may take with every other part: the lift is ambiguous (§3.2.3), unless the integer literals' default `i32` is
+            // taken by one of them alone (§1.4.2)
+            if choice.impls.len() > 1 && !self.chosen_by_the_integer_default(&found, &choice, &candidates) {
                 let accepted: Vec<CheckedType> = choice.impls.iter().filter_map(|index| candidates.get(*index)).map(|candidate| candidate.accepts.clone()).collect();
                 self.two_lifts(expr, expected, &accepted);
                 return;
@@ -98,17 +100,13 @@ impl ExpressionTyping<'_, '_> {
             self.settle_checked(expr, Some(found), expected);
             return;
         }
-        let accepting = self.fitting(std::slice::from_ref(&found), &candidates, |this, found, candidate: &LiftCandidate| this.generics().compatible(expr, &found[0], &candidate.accepts));
+        let accepting = self.fitting(std::slice::from_ref(&found), &candidates, |this, found, candidate: &LiftCandidate| this.generics().compatible(expr, &found[0], &candidate.accepts) && this.state.literals.admits(&found[0], &candidate.accepts));
         // a part refused while it was typed is the one diagnostic of the argument
         if accepting.len() > 1 && self.state.diagnostics.count() > reported {
             return;
         }
         match &accepting[..] {
-            [only] => {
-                // the one impl that accepts the argument fixes the float literals it carries (§1.4.4)
-                self.meet_floats(expr, &found, &only.accepts);
-                self.record_lift(expr, expected, only.lift.clone());
-            }
+            [only] => self.lift_by(expr, expected, &found, only),
             [] => {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
                 self.report_found_mismatch(expr, file, span, Some(found.clone()), expected, "E0180");
@@ -124,11 +122,10 @@ impl ExpressionTyping<'_, '_> {
     /// The type of `expr`, typed once where a `Lift` position (§3.2.3) wants one of `alternatives`: the type the parameter's
     /// own type gives it first, then the type each `Lift` impl of it accepts. A form that takes its type from its position (`None`, `..`, a
     /// path, a call or a constructor generic over its result, `Some(e)`, whose `e` is typed the same way) is typed against
-    /// the first, and a generic call learns from all of them after its own arguments (`learn_from_expected`); an integer
-    /// literal with no suffix takes the one alternative of its kind; a form whose type is read from its parts (a block, a
-    /// branch, a `match`, a tuple, an array) is inferred with each value part typed at the position (`lift_parts`); any other
-    /// literal, a loop and a closure are inferred, a float literal with no suffix as `Float<_>` (§1.4.4), whose width the one
-    /// type that accepts the whole argument fixes. Nothing is reported when the type found is not the first: the position
+    /// the first, and a generic call learns from all of them after its own arguments (`learn_from_expected`); a form whose
+    /// type is read from its parts (a block, a branch, a `match`, a tuple, an array) is inferred with each value part typed at
+    /// the position (`lift_parts`); a literal, a loop and a closure are inferred, a literal with no suffix as `Float<_>` or
+    /// `{integer}` (§1.4.4), whose type the one type that accepts the whole argument fixes. Nothing is reported when the type found is not the first: the position
     /// judges it. Recorded as found.
     pub(in crate::types) fn typed_at_lift_site(&mut self, expr: BodyExpressionId, alternatives: LiftAlternatives) -> Option<CheckedType> {
         let Some(first) = alternatives.first().cloned() else { return self.infer(expr) };
@@ -141,9 +138,6 @@ impl ExpressionTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let found = match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.typed_at_lift_site(*inner, alternatives.clone()),
-            // an integer literal with no suffix takes one of the types the position may take; a float literal with no suffix is
-            // `Float<_>`, its width fixed once the whole argument is read, by the one type that accepts it (§1.4.4)
-            BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) => return self.literal_at_lift_site(expr, &alternatives),
             BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } => return self.parts_at_lift_site(expr, &node.kind, &alternatives),
             BodyExpressionKind::Loop { .. } | BodyExpressionKind::Closure { .. } | BodyExpressionKind::Literal(_) => {
                 let found = self.infer(expr);
@@ -170,7 +164,8 @@ impl ExpressionTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
             BodyExpressionKind::Parenthesized(inner) => self.narrow_by_parts(*inner, alternatives, choice),
-            BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) || self.bare_float_literal(expr) => match self.waiting_form(expr) {
+            BodyExpressionKind::Literal(_) if self.integer_literal_waits(expr) => self.narrow_by_integer_literal(expr, alternatives, choice),
+            BodyExpressionKind::Literal(_) if self.bare_float_literal(expr) => match self.waiting_form(expr) {
                 Some(form) => choice.narrow_by_form(alternatives, &form),
                 None => self.narrow_by_type(expr, alternatives, choice),
             },
@@ -189,45 +184,56 @@ impl ExpressionTyping<'_, '_> {
     /// Narrows `choice` by the type `expr` was found to be, where it may take `alternatives`.
     fn narrow_by_type(&self, expr: BodyExpressionId, alternatives: &LiftAlternatives, choice: &mut LiftChoice) {
         if let Some(found) = &self.state.result.expressions[expr.index()] {
-            choice.narrow(alternatives, &self.state.floats.read_for_choice(found));
+            let read = self.state.literals.read_for_choice(found);
+            choice.narrow(alternatives, |ty| self.part_takes(&read, ty));
         }
+    }
+
+    /// Narrows `choice` by the integer literal with no suffix `expr`, where it may take `alternatives`: by the integer types its
+    /// value fits (§1.4.2); one its parameter's own type does not take took the type of an impl.
+    fn narrow_by_integer_literal(&self, expr: BodyExpressionId, alternatives: &LiftAlternatives, choice: &mut LiftChoice) {
+        let Some(found) = &self.state.result.expressions[expr.index()] else { return };
+        let read = self.state.literals.read_for_choice(found);
+        let own = alternatives.own.as_ref().is_some_and(|own| self.part_takes(&read, own));
+        choice.narrow(alternatives, |ty| self.part_takes(&read, ty));
+        choice.literal |= !own;
+    }
+
+    /// Whether a part of the type `read`, as a choice reads it, may be of the type `ty`: it fits it, and an integer literal's
+    /// open type in it holds its values there (§1.4.2).
+    fn part_takes(&self, read: &CheckedType, ty: &CheckedType) -> bool {
+        read.fits(ty) && self.state.literals.admits(read, ty)
     }
 
     /// `found`, the type of a part of an argument typed where it may take `alternatives`, after it narrows the argument's
     /// `lift_choice`.
     fn narrowed_by_part(&mut self, found: Option<CheckedType>, alternatives: &LiftAlternatives) -> Option<CheckedType> {
         if let Some(found) = found.as_ref() {
-            let read = self.state.floats.read_for_choice(found);
-            if let Some(choice) = self.state.values.lift_choice.as_mut() {
-                choice.narrow(alternatives, &read);
+            let read = self.state.literals.read_for_choice(found);
+            let mut choice = self.state.values.lift_choice.take();
+            if let Some(choice) = choice.as_mut() {
+                choice.narrow(alternatives, |ty| self.part_takes(&read, ty));
             }
+            self.state.values.lift_choice = choice;
         }
         found
     }
 
-    /// `typed_at_lift_site` of an integer literal with no suffix, the argument or a part of it: the type the parameter's own
-    /// type gives it when the literal may be one (§3.2.3), else the one integer type the `Lift` impls accept; with none it has
-    /// its default type, which the position
-    /// then judges; with more than one, the first that every part typed so far leaves (`lift_choice`), and the lift is
-    /// ambiguous when the parts typed after leave two (`E0181` at the argument). A part the parameter's type has no part for
-    /// (an item of a tuple for a parameter that is no tuple) has no own type.
-    fn literal_at_lift_site(&mut self, expr: BodyExpressionId, alternatives: &LiftAlternatives) -> Option<CheckedType> {
-        let Some(form) = self.waiting_form(expr) else { return self.infer(expr) };
-        let own = alternatives.own.clone().filter(|own| form.fits(own));
-        let fitting: Vec<(usize, CheckedType)> = alternatives.accepted.iter().filter(|(_, ty)| form.fits(ty)).cloned().collect();
-        let left = self.state.values.lift_choice.as_ref().map(|choice| choice.impls.clone());
-        let chosen = own.clone().or_else(|| {
-            let mut kept = fitting.iter().filter(|(index, _)| left.as_ref().is_none_or(|left| left.contains(index)));
-            kept.next().or(fitting.first()).map(|(_, ty)| ty.clone())
-        });
-        let Some(first) = chosen else { return self.infer(expr) };
-        if let Some(choice) = self.state.values.lift_choice.as_mut() {
-            choice.own &= own.is_some();
-            choice.impls.retain(|index| fitting.iter().any(|(at, _)| at == index));
-            choice.literal |= own.is_none();
+    /// Whether exactly one of the impls `choice` leaves, of the `candidates`, accepts the argument of type `found` with its
+    /// integer literals read as their default `i32` (`LiteralVariables::by_the_integer_default`, §1.4.2): two that take an integer
+    /// literal are told apart by it.
+    fn chosen_by_the_integer_default(&mut self, found: &CheckedType, choice: &LiftChoice, candidates: &[LiftCandidate]) -> bool {
+        let taking: Vec<&LiftCandidate> = choice.impls.iter().filter_map(|index| candidates.get(*index)).collect();
+        let by_default = LiteralVariables::by_the_integer_default(self, std::slice::from_ref(found), taking, |this, defaulted, candidate| this.state.literals.takes_as(&defaulted[0], &candidate.accepts));
+        by_default.len() == 1
+    }
+
+    /// The expression whose value is the value of `block`: its last statement, an expression with no `;`.
+    fn block_value(&self, block: &crate::pom::BlockNode) -> Option<BodyExpressionId> {
+        match &self.state.design.statement_node(*block.statements.last()?).kind {
+            crate::pom::BodyStatementKind::Expression { expression, semi: false } => Some(*expression),
+            _ => None,
         }
-        self.check(expr, &first);
-        Some(first)
     }
 
     /// `typed_at_lift_site` of a form whose type is read from its parts: the form is inferred, each of its value parts
@@ -330,6 +336,15 @@ impl ExpressionTyping<'_, '_> {
             None => String::new(),
         };
         format!("the impls {listed} of `{}`", expected.source_name(self.state.design))
+    }
+
+    /// The argument `expr`, found of type `found`, lifted into `expected` by the one impl `only` that accepts it: the impl fixes
+    /// the literals the argument carries (§1.4.4), and the lift records the parameters of a generic impl the argument gives.
+    fn lift_by(&mut self, expr: BodyExpressionId, expected: &CheckedType, found: &CheckedType, only: &LiftCandidate) {
+        self.meet_literals(expr, found, &only.accepts);
+        let found = self.resolved(found);
+        let arguments = self.lift_arguments_for(only.lift.item, (expected, &only.accepts), &found);
+        self.record_lift(expr, expected, Instantiation { item: only.lift.item, arguments });
     }
 
     /// Records that the argument `expr` is passed as `lift(expr)` for a parameter of type `expected`; the lift of `std` into

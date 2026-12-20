@@ -8,6 +8,8 @@ use piperine_language::types::{Capture, CheckedType, Types};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::generic_sources::GenericSources;
 use piperine_language_fixtures::pom::PomSource;
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
 
 // ---- T11: places, `let mut` and assignment -------------------------------------------------
 
@@ -534,4 +536,15 @@ fn an_underscore_in_a_let_or_closure_annotation_is_inferred() {
         let outcome = CheckedSource::outcome(&CheckedSource::source("", body));
         assert_eq!(outcome, [(code.to_string(), message.to_string())], "{body}");
     }
+}
+
+/// A range pattern meets the float width of its scrutinee as a literal pattern does (§1.4.2, §1.6.4): over an `f16`, an
+/// `f32`, an `f64` and an `f128` its bounds take that width, by value in a param value, and an analog body over the same
+/// functions elaborates.
+#[test]
+fn a_range_pattern_meets_the_float_width_of_its_scrutinee() {
+    let items = "fn h(x: f16) -> f64 { match x { 1.0..=2.0 => 1.0, _ => 0.0 } }\nfn s(x: f32) -> f64 { match x { 1.0..2.0 => 2.0, _ => 0.0 } }\nfn d(x: f64) -> f64 { match x { ..=2.0 => 3.0, _ => 0.0 } }\nfn q(x: f128) -> f64 { match x { 1.0.. => 4.0, _ => 0.0 } }";
+    let params = "a: f64 = h(1.5) + s(1.5f32) + d(1.5) + q(1.5); b: f64 = match 1.5f32 { 1.0..=2.0 => 10.0, _ => 0.0 }; c: f64 = s(2.5f32);";
+    assert_eq!(IrReading::param_values(&ElaborationForms::with_params(items, params)), ["10.0", "10.0", "0.0"], "each width's range holds 1.5, `1.0..2.0` does not hold 2.5");
+    SourceElaboration::ir(&ElaborationForms::analog_calling(items, "h(1.5) + s(1.5f32) + d(1.5) + q(1.5) + (match 1.5f32 { 1.0..=2.0 => 1.0, _ => 0.0 })"), "Top");
 }

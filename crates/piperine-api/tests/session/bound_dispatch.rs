@@ -611,3 +611,48 @@ fn a_derived_order_over_float_fields_decides_at_the_first_difference_in_every_po
     ].join(" + ");
     BoundDispatchDesign::assert_in_every_position(items, &ordered, 220_111_111.0);
 }
+
+/// A written `impl PartialOrd` satisfies `T: PartialOrd` as a derive does, and its order is what `less` runs (H.8 rule 6): with
+/// `PartialEq` derived (`H`) and written (`K`), on a struct and on `G<f32>` with a suffixed and an open literal; every written
+/// order is reversed, so the derived order would give the other arm. In a param, an analog body and a digital body, the items
+/// written before and after the modules.
+#[test]
+fn a_written_partial_ord_satisfies_its_bound() {
+    let reversed = |ty: &str| format!("impl PartialOrd for {ty} {{ fn lt(self, o: {ty}) -> bool {{ self.v > o.v }} fn le(self, o: {ty}) -> bool {{ self.v >= o.v }} fn gt(self, o: {ty}) -> bool {{ self.v < o.v }} fn ge(self, o: {ty}) -> bool {{ self.v <= o.v }} }}");
+    let equal = |ty: &str| format!("impl PartialEq for {ty} {{ fn eq(self, o: {ty}) -> bool {{ self.v == o.v }} fn ne(self, o: {ty}) -> bool {{ self.v != o.v }} }}");
+    let items = format!(
+        "#[derive(PartialEq)] struct H {{ v: f64 }}\n{}\nstruct K {{ v: f64 }}\n{}\n{}\nstruct G<T> {{ v: T }}\n{}\n{}\nfn less<T: PartialOrd>(a: T, b: T) -> bool {{ a < b }}",
+        reversed("H"), equal("K"), reversed("K"), equal("G<f32>"), reversed("G<f32>")
+    );
+    let expression = "(if less(H { v: 0.1 }, H { v: 0.2 }) { 1.0 } else { 2.0 }) + (if less(K { v: 0.1 }, K { v: 0.2 }) { 10.0 } else { 20.0 }) + (if less(G { v: 2.0f32 }, G { v: 3.0f32 }) { 100.0 } else { 200.0 }) + (if less(G { v: 2.0 }, G { v: 3.0 }) { 1000.0 } else { 2000.0 })";
+    BoundDispatchDesign::assert_in_every_position(&items, expression, 2222.0);
+}
+
+/// An impl written for the tuple type `(f64, f64)` is matched as one for any other type (§3.7.8, §3.8.7): its method on a tuple
+/// receiver, the bound `T: Sum2` a tuple meets through it, and an operator whose right operand is that tuple (an operator's trait
+/// is the library's, so its impl for a tuple of the library's types is written for a type of the project, §3.7.7). In a param
+/// value, an analog body and a digital body, the items written before and after the modules.
+#[test]
+fn an_impl_on_a_tuple_type_runs() {
+    let items = "trait Sum2 { fn sum2(self) -> f64; }\nimpl Sum2 for (f64, f64) { fn sum2(self) -> f64 { self.0 + 10.0 * self.1 } }\n\
+                 fn total<T: Sum2>(t: T) -> f64 { t.sum2() }\nstruct K { k: f64 }\n\
+                 impl Mul<(f64, f64), f64> for K { fn mul(self, o: (f64, f64)) -> f64 { self.k * o.sum2() } }";
+    BoundDispatchDesign::assert_in_every_position(items, "(1.5, 2.0).sum2() + 100.0 * total((3.0, 4.0)) + 1000.0 * (K { k: 2.0 } * (1.0, 0.5))", 21.5 + 4300.0 + 12000.0);
+}
+
+/// A bound on a trait of H.8 keeps the arguments written on it, which pick the impl as for any trait (§3.8.7): `T: PartialEq<f64>`
+/// meets `M`'s `impl PartialEq<f64>`, `T: PartialEq<T, u8>` meets `impl PartialEq<M, u8>` whose `==` gives a `u8`, and
+/// `T: LogicalOr<T, T>` meets `bool`'s, each through the operator and through the method. In a param value, an analog body and a
+/// digital body, the items written before and after the modules.
+#[test]
+fn a_library_bound_with_arguments_picks_its_impl() {
+    let items = "struct M { v: f64 }\n\
+                 impl PartialEq<f64> for M { fn eq(self, o: f64) -> bool { self.v == o } fn ne(self, o: f64) -> bool { self.v != o } }\n\
+                 impl PartialEq<M, u8> for M { fn eq(self, o: M) -> u8 { if self.v == o.v { 7 } else { 3 } } fn ne(self, o: M) -> u8 { 0 } }\n\
+                 fn is<T: PartialEq<f64>>(a: T, b: f64) -> f64 { (if a == b { 1.0 } else { 0.0 }) + (if a.eq(b + 1.0) { 10.0 } else { 0.0 }) }\n\
+                 fn count<T: PartialEq<T, u8>>(a: T, b: T, c: T) -> f64 { ((a == b) as f64) * 100.0 + (a.eq(c) as f64) * 1000.0 }\n\
+                 fn either<T: LogicalOr<T, T>>(a: T, b: T) -> T { a || b }\n\
+                 fn either_called<T: LogicalOr<T, T>>(a: T, b: T) -> T { a.logical_or(|| b) }";
+    let expression = "is(M { v: 2.0 }, 2.0) + count(M { v: 1.0 }, M { v: 1.0 }, M { v: 5.0 }) + (if either(false, true) { 10000.0 } else { 0.0 }) + (if either_called(false, false) { 0.0 } else { 100000.0 })";
+    BoundDispatchDesign::assert_in_every_position(items, expression, 1.0 + 700.0 + 3000.0 + 10000.0 + 100000.0);
+}

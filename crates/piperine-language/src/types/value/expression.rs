@@ -45,11 +45,6 @@ impl ExpressionTyping<'_, '_> {
             if *expected == CheckedType::Event {
                 self.state.values.event_slot = Some(expr);
             }
-            // A local bound to a bare literal takes the integer type its first use requires (§1.4.4).
-            if self.fix_open_literal(expr, expected) {
-                self.state.result.expressions[expr.index()] = Some(expected.clone());
-                return;
-            }
             // An item read through a template takes the value type the context wants (§8.4.8, `template_items.rs`).
             if self.modules().template_read_of(expr).is_some() && expected.is_value() {
                 self.infer(expr);
@@ -72,7 +67,7 @@ impl ExpressionTyping<'_, '_> {
         }
         // the value takes the type wanted: a float literal's width either carries is fixed by the other (§1.4.4)
         if let Some(found) = &found {
-            self.meet_floats(expr, found, expected);
+            self.meet_literals(expr, found, expected);
         }
         let (found, expected) = (found.map(|found| self.resolved(&found)), self.resolved(expected));
         let own = found.as_ref().is_some_and(|found| self.generics().length_is_written_in_the_definition(found, &expected));
@@ -124,7 +119,7 @@ impl ExpressionTyping<'_, '_> {
             BodyExpressionKind::Literal(lit) if expected.is_float() && matches!(&lit.kind, LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty()) => {
                 let LiteralKind::Float { raw, .. } = &lit.kind else { return None };
                 self.check_float_literal(file, node.span, raw, expected);
-                self.state.floats.literal_of(file, node.span, raw, expected);
+                self.state.literals.literal_of(file, node.span, raw, expected);
                 Some(expected.clone())
             }
             // `-1.5` where a float type other than `f64` is expected: the minus takes the expected type.
@@ -374,9 +369,10 @@ impl ExpressionTyping<'_, '_> {
                     OperatorTyping::BuiltIn(first_ty) => self.operands_of(first_ty, lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float() || t.is_open_float()),
                     OperatorTyping::Untouched => self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float() || t.is_open_float()),
                 };
-                let ty = match typed {
-                    Some(t) => t,
-                    None => CheckedType::F64,
+                let ty = match (typed, OperatorTrait::of_binary(op)) {
+                    (Some(t), Some(operator)) => self.operands_chosen_by_trait(operator, &t),
+                    (Some(t), None) => t,
+                    (None, _) => CheckedType::F64,
                 };
                 Some(if comparison { CheckedType::Bool } else { ty })
             }
@@ -398,7 +394,7 @@ impl ExpressionTyping<'_, '_> {
                     return self.operator_call(whole, operator, lhs, &CheckedType::Param(*param), Some(rhs));
                 }
                 match first_ty {
-                    Some(t @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::GenericFloat { .. } | CheckedType::Str)) => self.check(second, &t),
+                    Some(t @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::GenericFloat { .. } | CheckedType::Str)) => self.check(second, &t),
                     // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array, `()` or an `Option` compares
                     // when it implements `PartialEq`.
                     Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_) | CheckedType::Unit) => {
@@ -428,7 +424,7 @@ impl ExpressionTyping<'_, '_> {
                     OperatorTyping::Untouched => self.infer(first),
                 };
                 match self.operands_of(first_ty, lhs, rhs, false, |t| t.is_integer() || (bitwise && *t == CheckedType::Bool) || (!bitwise && t.is_float())) {
-                    Some(t) => Some(t),
+                    Some(t) => Some(OperatorTrait::of_binary(op).map_or_else(|| t.clone(), |operator| self.operands_chosen_by_trait(operator, &t))),
                     // `%` of operands that are not numbers of one type has its error already (`E0180`), and reads as the
                     // M1 operators do, an `f64`
                     None if !bitwise => Some(CheckedType::F64),
@@ -495,7 +491,7 @@ impl ExpressionTyping<'_, '_> {
             }
             found => {
                 if let Some(found) = found
-                    && !self.state.floats.takes(&found, &CheckedType::F64)
+                    && !self.state.literals.takes(&found, &CheckedType::F64)
                 {
                     let file = self.file_of_expression(first);
                     let span = self.state.design.expression_node(first).span;
@@ -515,7 +511,7 @@ impl ExpressionTyping<'_, '_> {
         if lhs_read != rhs_read {
             return if lhs_read { (rhs, lhs) } else { (lhs, rhs) };
         }
-        let bare = |this: &mut Self, e: BodyExpressionId| this.expressions().integer_literal_text(e).is_some_and(|t| NumberLiteral::new(&t).integer_suffix_text().is_empty()) || this.expressions().open_literal_local(e).is_some();
+        let bare = |this: &mut Self, e: BodyExpressionId| this.expressions().integer_literal_text(e).is_some_and(|t| NumberLiteral::new(&t).integer_suffix_text().is_empty());
         // a bare float literal takes the type of the other operand (`2.0 * b` with `b: f16`), unless that operand is a bare integer
         // literal: `1 + 1.0` is typed from the float, so the integer literal is the one that does not convert
         if bare(self, lhs) && !bare(self, rhs) || self.bare_float_literal(lhs) && !self.bare_float_literal(rhs) && !bare(self, rhs) { (rhs, lhs) } else { (lhs, rhs) }
@@ -588,15 +584,18 @@ impl ExpressionTyping<'_, '_> {
         })
     }
 
-    /// Whether a bound of the type parameter `param` is `As<target>`: the `cast` the bound gives, with the target its argument.
+    /// Whether a bound of the type parameter `param` gives `As<target>`: written (`T: As<u8>`), or by an `impl` a bound implies
+    /// (`T: EnumWithoutFields` and the blanket `As<UInt<M>>` of `std`), the `cast` with the target its argument.
     fn bound_gives_cast(&mut self, param: DeclarationId, target: &CheckedType) -> bool {
         let design = self.state.design;
         let (Some(trait_declaration), Some(function)) = (design.language_items().declaration(LanguageItem::As), design.language_items().declaration(LanguageItem::AsCastFunction)) else { return false };
         let name = design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let given = self.generics().trait_member_candidates(param, crate::types::AssociatedName::function(&name));
-        given.into_iter().any(|(item, arguments)| {
+        let written = given.into_iter().any(|(item, arguments)| {
             design.declaration_data(item).parent == Some(trait_declaration) && arguments.is_some_and(|arguments| matches!(arguments.values.first(), Some(GenericValue::Type(wanted)) if wanted == target))
-        })
+        });
+        // an `impl` a bound implies gives the cast too, read as the bound check reads it (`T: EnumWithoutFields` has `As<u8>`)
+        written || BoundCheck::new(self).implements_trait(&CheckedType::Param(param), trait_declaration, vec![GenericValue::Type(target.clone())])
     }
 
     /// `if cond { then } else { else_ }`: with an `else` the common type of the two blocks;
@@ -654,7 +653,7 @@ impl ExpressionTyping<'_, '_> {
             }
             // an unsuffixed literal with no expected type is `Float<_>`, its width a variable its uses fix, `f64` when none
             // does (§1.4.2, §1.4.4); its range is judged in the width it settles to (`E0909`, A.8 rule 8, QD5)
-            LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty() => Some(self.state.floats.literal(file, span, raw)),
+            LiteralKind::Float { raw, .. } if NumberLiteral::new(raw).float_suffix().is_empty() => Some(self.state.literals.float_literal(file, span, raw)),
             // an SI-suffixed literal is always an `f64` (A.2 rule 1)
             LiteralKind::Float { .. } => Some(CheckedType::F64),
             LiteralKind::Bool(_) => Some(CheckedType::Bool),
@@ -670,14 +669,31 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The type of the integer literal `text`: its suffix, else `expected`, else `i32` (§1 rule
-    /// 7). A suffix of another type than `expected` is a mismatch; a value outside the type's
-    /// range is `E0909`; a suffix outside the subset (`u128`, `f32`) is `P0001` naming it. With
+    /// The type of the integer literal `text`: its suffix, else `expected`, else `{integer}`, an inference variable whose sign
+    /// and width its uses fix and the end of the body gives the default `i32` (§1.4.2, §1.4.4). A suffix of another type than
+    /// `expected` is a mismatch; a value outside the type's range is `E0909`, judged where the type is known (at the end of the
+    /// body for a literal typed by a variable); a suffix outside the subset (`u128`, `f32`) is `P0001` naming it. With
     /// `negated` the literal is the operand of a unary `-`.
     pub(super) fn integer_literal(&mut self, file: FileId, span: Span, text: &str, expected: Option<&CheckedType>, negated: bool) -> Option<CheckedType> {
         let suffix = NumberLiteral::new(text).integer_suffix_text();
         let ty = match suffix {
-            _ if suffix.is_empty() => expected.cloned().unwrap_or(CheckedType::Integer(32)),
+            // no type, or an open one, expected: the literal's own variable, met with the open type
+            _ if suffix.is_empty() && expected.is_none_or(CheckedType::is_open_integer) => {
+                let value = NumberLiteral::new(text).integer_value().unwrap_or(u128::MAX);
+                let own = self.state.literals.integer_literal(file, span, text, (value, negated));
+                return match expected {
+                    Some(expected) => {
+                        let _met = self.state.literals.meet(&own, expected);
+                        Some(expected.clone())
+                    }
+                    None => Some(own),
+                };
+            }
+            _ if suffix.is_empty() => {
+                let expected = expected.cloned().unwrap_or(CheckedType::Integer(32));
+                self.state.literals.integer_literal_takes(file, span, &expected);
+                expected
+            }
             _ => {
                 match NumberFamily::of_name(suffix) {
                     Some((NumberFamily::Unsigned, width)) => CheckedType::UnsignedInteger(u32::from(width)),
@@ -698,6 +714,13 @@ impl ExpressionTyping<'_, '_> {
         {
             return Some(ty);
         }
+        self.check_integer_literal_range(file, span, text, &ty, negated);
+        Some(ty)
+    }
+
+    /// `E0909` at `span` of `file` when the integer literal `text`, the operand of a unary `-` when `negated`, is beyond the
+    /// range of its type `ty` (A.8 rule 8).
+    pub(super) fn check_integer_literal_range(&mut self, file: FileId, span: Span, text: &str, ty: &CheckedType, negated: bool) {
         let value = NumberLiteral::new(text).integer_value();
         if let (Some(value), Some(max)) = (value, ty.literal_max(negated))
             && value > max
@@ -706,7 +729,6 @@ impl ExpressionTyping<'_, '_> {
             let message = format!("`{text}` is out of range: an integer literal beyond the range of `{name}`");
             self.report(file, Diagnostic::new("E0909", message, span, "literal out of range").with_help("write a value the type holds, or a wider type"));
         }
-        Some(ty)
     }
 
     /// The text of `expr` when it is an integer literal without an `f64` suffix, through parens.
@@ -840,8 +862,6 @@ impl ExpressionTyping<'_, '_> {
             return Some(read);
         }
         let local = whole.map(|whole| self.modules().generated_local(expr, decl, whole));
-        // A read that requires no type gives the literal its default `i32` (§1.4.2).
-        self.state.values.open_literals.remove(&decl);
         if self.read_before_assignment(file, span, decl) {
             return local;
         }
@@ -999,9 +1019,8 @@ impl ExpressionTyping<'_, '_> {
         match bound {
             Some(t) => {
                 // the local has its initializer's type: a float literal's width nothing fixed takes its default (§1.4.4)
-                let t = self.state.floats.bound(&t);
+                let t = self.state.literals.bound(&t);
                 if let (None, Some(init)) = (ty, init) {
-                    self.wait_for_use(*binding, init);
                     self.modules().wait_for_template_use(*binding, init);
                 }
                 self.state.result.locals.insert(*binding, t);

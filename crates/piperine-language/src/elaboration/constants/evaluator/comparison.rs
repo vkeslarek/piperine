@@ -134,7 +134,7 @@ impl ConstEval<'_, '_> {
 
     /// The order of `a` and `b`, values of `own` when it is known, under the derived `PartialOrd`: field by field, each part as its
     /// own type orders it, the first difference deciding.
-    fn ordering_of(&self, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Option<Ordering> {
+    pub(super) fn ordering_of(&self, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Option<Ordering> {
         let Some(own) = own else { return self.ordering(a, b) };
         let (Some(first), Some(second)) = (self.composite_of(a), self.composite_of(b)) else {
             return self.float_order(own, a, b).unwrap_or_else(|| self.ordering(a, b));

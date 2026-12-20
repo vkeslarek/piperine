@@ -26,7 +26,7 @@ use piperine_numbers::quad::Float128;
 use super::floats::Ieee754;
 use piperine_numbers::dynamic::DynamicInteger;
 use super::{ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm, GenericsForm};
+use crate::refusal::forms::ConstantForm;
 use super::operator_plan::OperatorImplementation;
 use crate::msl::lexer::NumberLiteral;
 use crate::pom::{BinaryOperator, BodyExpressionId, LiteralKind, SyntaxUnaryOperator};
@@ -428,7 +428,7 @@ impl ConstEval<'_, '_> {
         if matches!(op, BinaryOperator::And | BinaryOperator::Or) {
             match self.operator_implementation(expr, lhs) {
                 Some(OperatorImplementation::Written) if let Some(function) = self.operator_function(expr, lhs) => return self.logical_impl(expr, function, lhs, rhs, bindings),
-                Some(OperatorImplementation::Missing) => return Err(ConstFault::refused(expr, GenericsForm::MethodCallThroughBoundThatNoImpl)),
+                Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),
                 _ => {}
             }
         }
@@ -444,7 +444,7 @@ impl ConstEval<'_, '_> {
         // gives is refused by name, never read as the structural operator
         match self.operator_implementation(expr, lhs) {
             Some(OperatorImplementation::Written) => return self.method(expr, lhs, &[rhs], bindings),
-            Some(OperatorImplementation::Missing) => return Err(ConstFault::refused(expr, GenericsForm::MethodCallThroughBoundThatNoImpl)),
+            Some(OperatorImplementation::Missing) => return Err(ConstFault::internal(expr, "the checker met this bound with an impl the instance does not have")),
             Some(OperatorImplementation::Structural) | None => {}
         }
         if self.composite_of(left).is_some() || self.composite_of(right).is_some() {

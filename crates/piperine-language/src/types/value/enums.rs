@@ -5,7 +5,6 @@
 //! itself through them is `E0186` (§1.3.8). A discriminant is allowed only where no variant has a
 //! field, must fit the tag's levels, and is never repeated (`E0111`).
 
-use crate::refusal::forms::GenericsForm;
 use crate::msl::Span;
 use crate::pom::{AttributeArgumentNode, AttributeInputNode, DeclarationId, DeclarationKind, DeclaredFieldsForm, FileId};
 
@@ -50,6 +49,19 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The levels of the tag the declaration of the enum `decl` settles (§2 rules 2 and 5): `#[repr(uN)]` gives `N`, else its
+    /// largest discriminant does. The enum is declared first when nothing has read it yet, so every reader of its width, the
+    /// `[bool; Self::WIDTH]` of `decode` included, reads this one tag. `None` while it is being declared and for an enum whose
+    /// tag is refused.
+    pub(in crate::types) fn settled_tag_levels(&mut self, decl: DeclarationId) -> Option<u32> {
+        if self.state.result.enum_tag(decl).is_none() && !self.state.values.declaring.contains(&decl) {
+            let data = self.state.design.declaration_data(decl);
+            let (file, span) = (data.file, data.span);
+            self.enum_type(decl, file, span);
+        }
+        self.state.result.enum_tag(decl).map(|tag| tag.tag_levels)
+    }
+
     /// The variants of the enum `decl`, in declaration order.
     pub(in crate::types) fn variants_of(&self, decl: DeclarationId) -> Vec<DeclarationId> {
         self.state.design.declaration_data(decl).children.iter().copied().filter(|c| matches!(self.state.design.declaration_data(*c).kind, DeclarationKind::Variant(_))).collect()
@@ -83,44 +95,25 @@ impl ExpressionTyping<'_, '_> {
         ok && self.judge_tag(decl, &variants, file, span) & self.trait_typing().judge_repr(decl, file, &typed_fields) & self.trait_typing().judge_derives(decl, file, span, &typed_fields)
     }
 
-    /// The tag of the enum `decl` (§2 rule 5): `#[repr(uN)]` gives `N` levels, else
-    /// `ceil(log2(V))`. A discriminant on an enum with a field is `E0186`, one that does not fit
-    /// the levels or repeats is `E0111`.
+    /// The tag of the enum `decl` (§2 rules 2 and 5): `#[repr(uN)]` gives `N` levels, else as many as its largest discriminant
+    /// needs (`ceil(log2(V))` when none is written). A discriminant on an enum with a field is `E0186`, one that does not fit
+    /// the levels of `#[repr(uN)]` or repeats is `E0111`.
     fn judge_tag(&mut self, decl: DeclarationId, variants: &[DeclarationId], file: FileId, span: Span) -> bool {
-        let payload = self.has_payload(decl);
-        let Some(levels) = self.tag_levels(decl, variants.len(), file, span) else { return false };
+        let Some(taken) = self.discriminants(decl, variants) else { return false };
+        let largest = taken.iter().map(|(value, _)| *value).max().unwrap_or(0);
+        let Some(levels) = self.tag_levels(decl, largest, file, span) else { return false };
         let mut ok = true;
-        let mut taken: Vec<(u128, String)> = Vec::new();
-        let mut next: u128 = 0;
-        for variant in variants {
+        for (index, (value, variant)) in taken.iter().enumerate() {
             let data = self.state.design.declaration_data(*variant).clone();
             let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            let DeclarationKind::Variant(vd) = &data.kind else { continue };
-            let value = match vd.discriminant {
-                Some(_) if payload => {
-                    self.coded(data.file, "E0186", data.span, format!("the variant `{name}` has a discriminant, and an enum with a variant that has fields has none (§1.3.7)"), "discriminant on an enum with fields");
-                    ok = false;
-                    continue;
-                }
-                Some(expr) => match self.fold_integer(expr, 16) {
-                    Some(value) => value,
-                    None => {
-                        self.refuse_with(data.file, data.span, GenericsForm::DiscriminantOfThatIsNotIntegerLiteral, [name.to_string()]);
-                        ok = false;
-                        continue;
-                    }
-                },
-                None => next,
-            };
-            next = value + 1;
             if value >> levels != 0 {
                 self.coded(data.file, "E0111", data.span, format!("the discriminant {value} of `{name}` does not fit the {levels} levels of the tag (§2 rule 5)"), "does not fit the tag");
                 ok = false;
-            } else if let Some((_, first)) = taken.iter().find(|(v, _)| *v == value) {
+            } else if let Some((_, first)) = taken[..index].iter().find(|(earlier, _)| earlier == value) {
+                let first = self.state.design.declaration_data(*first).name.as_ref().map_or_else(String::new, |n| n.text.clone());
                 self.coded(data.file, "E0111", data.span, format!("`{name}` has the discriminant {value}, which `{first}` has too (§1.3.7)"), "repeated discriminant");
                 ok = false;
             }
-            taken.push((value, name));
         }
         if ok {
             let discriminants = taken.iter().map(|(value, _)| *value as i128).collect();
@@ -129,13 +122,50 @@ impl ExpressionTyping<'_, '_> {
         ok
     }
 
-    /// The levels of the tag of the enum `decl` with `count` variants.
-    fn tag_levels(&mut self, decl: DeclarationId, count: usize, file: FileId, span: Span) -> Option<u32> {
+    /// The discriminant of each variant of `decl` in declaration order (§1.3.7): the one written, else the one before plus one,
+    /// the first 0. A discriminant on an enum with a field is `E0186`, one the fold does not reach `E0180`; `None` then.
+    fn discriminants(&mut self, decl: DeclarationId, variants: &[DeclarationId]) -> Option<Vec<(u128, DeclarationId)>> {
+        let payload = self.has_payload(decl);
+        let mut ok = true;
+        let mut taken: Vec<(u128, DeclarationId)> = Vec::new();
+        let mut next: u128 = 0;
+        for variant in variants {
+            let data = self.state.design.declaration_data(*variant).clone();
+            let DeclarationKind::Variant(vd) = &data.kind else { continue };
+            let value = match vd.discriminant {
+                Some(_) if payload => {
+                    let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
+                    self.coded(data.file, "E0186", data.span, format!("the variant `{name}` has a discriminant, and an enum with a variant that has fields has none (§1.3.7)"), "discriminant on an enum with fields");
+                    ok = false;
+                    continue;
+                }
+                Some(expr) => match self.fold_integer(expr, 16) {
+                    Some(value) => value,
+                    None => {
+                        // a discriminant is folded as an array length is (§1.3.7, D6): what the fold does not reach is `E0180`
+                        let (span, what) = (self.state.design.expression_node(expr).span, self.expression_name(expr));
+                        self.mismatch_text(data.file, span, "a constant integer discriminant", &what);
+                        ok = false;
+                        continue;
+                    }
+                },
+                None => next,
+            };
+            next = value + 1;
+            taken.push((value, *variant));
+        }
+        ok.then_some(taken)
+    }
+
+    /// The levels of the tag of the enum `decl` whose largest discriminant is `largest`: `N` of `#[repr(uN)]`, else the
+    /// levels `largest` needs (§2 rules 2 and 5).
+    fn tag_levels(&mut self, decl: DeclarationId, largest: u128, file: FileId, span: Span) -> Option<u32> {
         match self.repr_width(decl) {
-            None => Some(usize::BITS - count.saturating_sub(1).leading_zeros()),
+            None => Some(u128::BITS - largest.leading_zeros()),
             Some(Some(width)) => Some(width),
             Some(None) => {
-                self.refuse(file, span, GenericsForm::ReprOtherThanSizedInteger);
+                let message = "`#[repr(..)]` takes `uN` with `N` from 1 to 64 (A.1, §2): this argument is not a listed form of the attribute".to_string();
+                self.coded(file, "E0904", span, message, "an attribute form A.1 does not list");
                 None
             }
         }

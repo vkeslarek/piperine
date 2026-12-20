@@ -1,0 +1,27 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+fn pick() -> f64 { ((G { v: 0.1f32 }).m(1.0f32, None) + (G { v: 0.1f32 }).m(1.0f64, None) * 10.0) * 1000.0 + (G { v: 0.1f32 }).n(1.0f32, |a| a + 1.0) + (G { v: 0.1f32 }).n(1.0f64, |a| a) * 10.0 }
+module P(p: Electrical) { level: f64 = pick(); }
+analog for P { v(p, gnd) +> level; }
+module B(p: Electrical) {}
+analog for B { v(p, gnd) +> pick(); }
+module BenchP() { signal a: Electrical; let s = P(a); let r = Resistor { r: 1k }(a, gnd); }
+module BenchB() { signal a: Electrical; let s = B(a); let r = Resistor { r: 1k }(a, gnd); }
+
+/// The same in a digital reaction, committed at the first rising edge.
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive { on clk.rise() { lv <- pick(); } }
+module BenchD() {
+    signal clk: Bit;
+    signal lv: Bit<f64>;
+    let o = Osc(clk);
+    let d = Drive(clk, lv);
+}
+struct G<T> { v: T }
+trait Tr<R> { fn m(self, o: R, x: Option<f64>) -> f64; fn n<F: Fn(f64) -> f64>(self, o: R, f: F) -> f64; }
+impl Tr<f64> for G<f32> { fn m(self, o: f64, x: Option<f64>) -> f64 { 64.0 } fn n<F: Fn(f64) -> f64>(self, o: f64, f: F) -> f64 { f(64.0) } }
+impl Tr<f32> for G<f32> { fn m(self, o: f32, x: Option<f64>) -> f64 { 32.0 } fn n<F: Fn(f64) -> f64>(self, o: f32, f: F) -> f64 { f(32.0) } }

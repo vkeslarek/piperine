@@ -26,7 +26,7 @@ impl TraitTyping<'_, '_> {
             (_, PomResolution::Declaration(alias)) if matches!(design.declaration_data(alias).kind, DeclarationKind::Alias(_)) && declared_here(alias) => return,
             (ImplTarget::Declared(target), _) => format!("the type `{}` of another crate", design.declaration_data(*target).name.as_ref().map_or("", |name| name.text.as_str())),
             (ImplTarget::Primitive(_) | ImplTarget::Integer { .. } | ImplTarget::Float, _) => "a primitive type".to_string(),
-            (ImplTarget::Array | ImplTarget::Other | ImplTarget::Blanket(_), _) => "a type form".to_string(),
+            (ImplTarget::Array | ImplTarget::Tuple(_) | ImplTarget::Other | ImplTarget::Blanket(_), _) => "a type form".to_string(),
         };
         let item = design.declaration_data(decl);
         let (file, span) = (item.file, design.type_node(data.self_value_type).span);

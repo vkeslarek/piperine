@@ -282,7 +282,7 @@ impl ExpressionTyping<'_, '_> {
     /// `E0164` naming each trait with its arguments, none is no item of a trait.
     fn one_bound_candidate(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: AssociatedName<'_>, arguments: &[BodyArgument], candidates: Vec<(DeclarationId, Option<TraitArguments>)>) -> AssociatedLookup {
         let reads: Vec<AssociatedRead> = candidates.into_iter().map(|(item, arguments)| AssociatedRead { item, receiver: receiver.clone(), arguments: arguments.unwrap_or_default(), implementation: None }).collect();
-        let mut reads = self.narrowed(reads, name, arguments);
+        let (mut reads, taken) = self.narrowed(reads, name, arguments);
         if reads.len() > 1 {
             let design = self.state.design;
             let named: Vec<String> = reads.iter().map(|read| {
@@ -293,7 +293,7 @@ impl ExpressionTyping<'_, '_> {
                 }
             }).collect();
             let help = format!("bound the type by one use of each trait that gives the {}", Self::noun(name));
-            self.report_ambiguous(expr, receiver, name.text, &named, &help);
+            self.report_not_narrowed(expr, receiver, name.text, &named, taken, &help);
             return AssociatedLookup::Refused;
         }
         reads.pop().into()
@@ -313,11 +313,11 @@ impl ExpressionTyping<'_, '_> {
             let declared = self.state.traits.item(trait_declaration, name.text).unwrap_or(*item);
             Some(AssociatedRead { item: declared, receiver: owner_type.clone(), arguments: TraitArguments::default(), implementation: Some(*entry) })
         }).collect();
-        let mut reads = self.narrowed(reads, name, arguments);
+        let (mut reads, taken) = self.narrowed(reads, name, arguments);
         if reads.len() > 1 {
             let named: Vec<String> = reads.iter().filter_map(|read| Some((read.implementation?, self.trait_declaring(read.item)?))).collect::<Vec<_>>().into_iter().map(|(entry, trait_declaration)| self.implementation_name(entry, trait_declaration, owner_type)).collect();
             let help = format!("{} it through a bound that writes the trait's arguments (`X: Tr<..>`) to select one", Self::action(name));
-            self.report_ambiguous(expr, owner_type, name.text, &named, &help);
+            self.report_not_narrowed(expr, owner_type, name.text, &named, taken, &help);
             return AssociatedLookup::Refused;
         }
         reads.pop().into()
@@ -336,7 +336,10 @@ impl ExpressionTyping<'_, '_> {
             return match own {
                 CheckedType::Param(parameter) => self.item_through_bounds(expr, parameter, name, arguments),
                 own => match self.item_through_type(expr, &own, name, arguments) {
-                    AssociatedLookup::AsNamed => self.derived_read(item, &own).map_or(AssociatedLookup::AsNamed, AssociatedLookup::Read),
+                    AssociatedLookup::AsNamed => match self.derived_read(item, &own) {
+                        Some(read) => AssociatedLookup::Read(read),
+                        None => self.unimplemented_for_expected(call, &own, item),
+                    },
                     found => found,
                 },
             };
@@ -352,6 +355,17 @@ impl ExpressionTyping<'_, '_> {
         };
         let message = format!("`{}` is {} through a trait, which names no type for `Self`: {} it through a type that implements the trait, `{written}` (§3.7.1)", name.text, Self::action_done(name), Self::action(name));
         self.coded(file, "E0181", span, message, "no type for `Self`");
+        AssociatedLookup::Refused
+    }
+
+    /// `E0187` at the call `call` of the trait function `item` through its trait, whose `Self` the type expected of it gives as
+    /// `own`, which does not implement the trait (`let x: f64 = Default::default()`, H.8 rule 4): named by that type and the trait.
+    fn unimplemented_for_expected(&mut self, call: BodyExpressionId, own: &CheckedType, item: DeclarationId) -> AssociatedLookup {
+        let design = self.state.design;
+        let (file, span) = (self.file_of_expression(call), design.expression_node(call).span);
+        let trait_name = self.trait_declaring(item).and_then(|declaration| design.declaration_data(declaration).name.as_ref()).map_or_else(|| "its trait".to_string(), |name| format!("`{}`", name.text));
+        let message = format!("`{}` does not implement {trait_name}, which the type expected here gives `Self` (§1.4.4, §3.7.8)", own.name(design));
+        self.coded(file, "E0187", span, message, "a type that does not implement the trait");
         AssociatedLookup::Refused
     }
 
@@ -373,19 +387,35 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Of the candidates `reads`, those whose parameters take a call's arguments `arguments`, when that leaves one (as an operator's
-    /// right operand picks among the `impl`s of one trait, §3.7.8); all of them otherwise, and always for a constant.
-    fn narrowed(&mut self, reads: Vec<AssociatedRead>, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> Vec<AssociatedRead> {
-        if reads.len() < 2 || name.kind != AssociatedKind::Function {
-            return reads;
+    /// Of the candidates `reads`, those whose parameters take a call's arguments `arguments` (as an operator's right operand picks
+    /// among the `impl`s of one trait, §3.7.8), with `true` when one does, or several and which does turns on a width nothing
+    /// fixes; all of them with `false` otherwise, and always for a constant or a call without arguments.
+    fn narrowed(&mut self, reads: Vec<AssociatedRead>, name: AssociatedName<'_>, arguments: &[BodyArgument]) -> (Vec<AssociatedRead>, bool) {
+        if reads.len() < 2 || name.kind != AssociatedKind::Function || arguments.is_empty() {
+            return (reads, false);
         }
         let given: Option<Vec<CheckedType>> = arguments.iter().map(|argument| self.infer(argument.value)).collect();
-        let Some(given) = given else { return reads };
+        let Some(given) = given else { return (reads, false) };
         let taking: Vec<bool> = reads.iter().map(|read| self.takes_arguments(read, &given)).collect();
-        if taking.iter().filter(|taken| **taken).count() != 1 {
-            return reads;
+        let taken: Vec<AssociatedRead> = reads.iter().zip(&taking).filter(|(_, taken)| **taken).map(|(read, _)| read.clone()).collect();
+        match taken.len() {
+            0 => (reads, false),
+            1 => (taken, true),
+            count => {
+                let open = self.turns_on_open_widths(&given, count, |this, reading| taken.iter().filter(|read| this.takes_arguments(read, reading)).count());
+                if open { (taken, true) } else { (reads, false) }
+            }
         }
-        reads.into_iter().zip(taking).filter(|(_, taken)| *taken).map(|(read, _)| read).collect()
+    }
+
+    /// Two or more candidates `named` of `name` on `receiver` that the call `expr` did not narrow to one: `E0181` when each takes
+    /// the call's arguments (`taken`: nothing fixes the type the choice turns on, §1.4.4), else `E0164` with `help` (§3.7.8).
+    fn report_not_narrowed(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: &str, named: &[String], taken: bool, help: &str) {
+        if taken {
+            self.report_taken_by_several(expr, receiver, name, named);
+        } else {
+            self.report_ambiguous(expr, receiver, name, named, help);
+        }
     }
 
     /// Whether the function the candidate `read` calls takes arguments of the types `given`: the function its `impl` writes, or

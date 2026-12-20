@@ -155,7 +155,7 @@ fn payload_enums_build_and_match() {
 #[test]
 fn a_discriminant_that_does_not_fit_or_repeats_is_e0111() {
     // §1.3.7 and §2 rule 5: explicit discriminants count from 0 in order unless written, must fit the
-    // tag's levels (`N` of `#[repr(uN)]`, else `ceil(log2(StandardValue))`) and are never repeated.
+    // levels of `#[repr(uN)]` (without it the tag holds the largest) and are never repeated.
     let clean = "#[derive(Repr)]\n#[repr(u8)]\nenum Op { Add = 0, Sub = 1, Mul = 0x80 }\nfn f(o: Op) -> u8 { o as u8 }";
     CheckedSource::assert_clean(&CheckedSource::source(clean, "let h = f;"));
     let narrow = "#[derive(Repr)]\n#[repr(u2)]\nenum Op { A = 0, B = 4 }\nfn f(o: Op) {}";
@@ -165,9 +165,10 @@ fn a_discriminant_that_does_not_fit_or_repeats_is_e0111() {
     // an implicit discriminant is the one before plus one: `B = 0` then `C` is 1 again
     let implicit = "#[derive(Repr)]\n#[repr(u8)]\nenum Op { A = 1, B = 0, C }\nfn f(o: Op) {}";
     CheckedSource::assert_refused(&CheckedSource::source(implicit, "let h = f;"), "E0111", "`C` has the discriminant 1");
-    // without `#[repr]` the tag has `ceil(log2(StandardValue))` levels: two variants, one level, so 2 does not fit
+    // re-pinned with the reading of §2 rules 2 and 5 (explicit discriminants choose the tag): without `#[repr]` the tag has the
+    // levels its largest discriminant needs, so `B = 2` widens it to two levels and fits; only `#[repr(uN)]` can be too narrow
     let tag = "#[derive(Repr)]\nenum Op { A, B = 2 }\nfn f(o: Op) {}";
-    CheckedSource::assert_refused(&CheckedSource::source(tag, "let h = f;"), "E0111", "1 levels");
+    CheckedSource::assert_clean(&CheckedSource::source(tag, "let h = f;"));
     // §1.3.7: a discriminant only where no variant has a field
     let fields = "#[derive(Repr)]\nenum Op { A = 0, B(u8) }\nfn f(o: Op) {}";
     CheckedSource::assert_refused(&CheckedSource::source(fields, "let h = f;"), "E0186", "has a discriminant");

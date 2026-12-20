@@ -11,7 +11,6 @@ use crate::elaboration::constants::EqualityPlan;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::variants::Half;
 use crate::pom::{BinaryOperator, BodyExpressionId, DeclarationId};
-use crate::refusal::forms::GenericsForm;
 use crate::types::{CheckedType, Length};
 
 /// How a part of a value is read.
@@ -62,7 +61,6 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The parts of `own` compared one by one: the fields of a struct or of a tuple, the elements of an array, the variants of an enum.
     fn equal_parts(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, own: &CheckedType, operands: (LoweredExpr, LoweredExpr), origin: &IrOrigin) -> Option<LoweredExpr> {
-        let span = self.state.design.expression_node(expr).span;
         match own {
             CheckedType::Struct(_) | CheckedType::Tuple(_) => {
                 let parts = self.state.constants.equality_parts(own);
@@ -78,7 +76,7 @@ impl ValueLowering<'_, '_, '_> {
                 self.equal_variants(scope, expr, own, &variants, operands, origin)
             }
             _ => {
-                self.refuse(scope.values.file, span, GenericsForm::MethodCallThroughBoundThatNoImpl);
+                self.internal_error("the checker met this bound with an impl the instance does not have");
                 None
             }
         }

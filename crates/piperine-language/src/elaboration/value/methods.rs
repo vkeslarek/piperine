@@ -11,7 +11,7 @@ use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::variants::Half;
 use crate::elaboration::constants::OperatorImplementation;
-use crate::refusal::forms::{GenericsForm, ValueForm};
+use crate::refusal::forms::ValueForm;
 use crate::elaboration::constants::ConstFault;
 use crate::pom::{BodyExpressionKind, DeclarationId, DeclarationKind, BodyExpressionId, LanguageItem};
 use crate::types::CheckedType;
@@ -87,7 +87,7 @@ impl ValueLowering<'_, '_, '_> {
         let receiver_type = self.typed(receiver)?;
         let span = self.state.design.expression_node(expr).span;
         let Some(values) = self.call_impl_arguments(expr, function, &receiver_type) else {
-            self.refuse(scope.values.file, span, GenericsForm::MethodOfGenericImplWhoseParametersReceiver);
+            self.internal_error("the checker recorded no arguments of the generic impl of this method");
             return None;
         };
         values.iter().map(|value| self.functions().concrete_argument(value, scope.values.file, span)).collect()
@@ -154,10 +154,9 @@ impl ValueLowering<'_, '_, '_> {
     /// receiver's type is concrete in the instance being lowered, so the call is the `impl`'s item for that type, or
     /// the trait's default body with `Self` bound to it (static dispatch). `None` after a diagnostic.
     pub(super) fn lower_bound_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, item: DeclarationId, receiver: BodyExpressionId, arguments: &[BodyExpressionId], origin: piperine_ir::IrOrigin) -> Option<LoweredExpr> {
-        let span = self.state.design.expression_node(expr).span;
         let receiver_type = self.typed(receiver)?;
         let Some(target) = self.bound_implementation(expr, item, &receiver_type) else {
-            self.refuse(scope.values.file, span, GenericsForm::MethodCallThroughBoundThatNoImpl);
+            self.internal_error("the checker met this bound with an impl the instance does not have");
             return None;
         };
         self.lower_method_call(scope, expr, target, receiver, arguments, origin)

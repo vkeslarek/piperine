@@ -1,0 +1,16 @@
+// The const-generic unsigned items of the call matrix (§1.4.9): the trait `Tk<N>`, whose `t` every impl writes and whose `td`
+// is its default over `k`, a generic function over `T: Tk<N>`, `Add` with an integer right operand and `Lift` into `L`, each
+// written for `UInt<M>` of any width (true, 1) and for `i64` (false, 2), and a function over `UInt<M>` that tells whether `M`
+// is 32.
+struct H { a: f64 }
+trait Tk<N> { fn t(self, n: N) -> bool; fn k(self) -> bool; fn td(self, n: N) -> bool { self.k() } }
+pub struct L(bool);
+fn lf(x: L) -> bool { x.0 }
+fn f_t<N, T: Tk<N>>(x: T, n: N) -> bool { x.t(n) }
+fn g_w<const M: usize>(x: UInt<M>) -> bool { M == 32 }
+impl<const M: usize> Tk<UInt<M>> for H { fn t(self, n: UInt<M>) -> bool { true } fn k(self) -> bool { true } }
+impl<const M: usize> Add<UInt<M>, bool> for H { fn add(self, n: UInt<M>) -> bool { true } }
+impl<const M: usize> Lift<UInt<M>> for L { fn lift(n: UInt<M>) -> L { L(true) } }
+impl Tk<i64> for H { fn t(self, n: i64) -> bool { false } fn k(self) -> bool { false } }
+impl Add<i64, bool> for H { fn add(self, n: i64) -> bool { false } }
+impl Lift<i64> for L { fn lift(n: i64) -> L { L(false) } }

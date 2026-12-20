@@ -84,11 +84,13 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
     }
 
     /// Whether an `impl`'s self type `declared` fits the type `given` it is met by (§3.7.6): two uses of one generic type by
-    /// their arguments, a free parameter bound to the other's (`W<N>` meets `W<2>`, `W<2>` does not meet `W<3>`); any other
+    /// their arguments, two tuples or arrays by their items, a free parameter bound to the other's (`W<N>` meets `W<2>`, `W<2>`
+    /// does not meet `W<3>`); any other
     /// pair is the `impl` table's to judge, by the type it is written for.
     pub fn self_types(&mut self, declared: &CheckedType, given: &CheckedType) -> bool {
         let fits = match (declared, given) {
-            (CheckedType::Struct(_), CheckedType::Struct(_)) | (CheckedType::Enum(_), CheckedType::Enum(_)) | (CheckedType::Module(_), CheckedType::Module(_)) => self.types(declared, given),
+            // a tuple and an array by their item types, as a generic type by its arguments (`(f64, f64)` does not meet `(u8, u8)`)
+            (CheckedType::Struct(_), CheckedType::Struct(_)) | (CheckedType::Enum(_), CheckedType::Enum(_)) | (CheckedType::Module(_), CheckedType::Module(_)) | (CheckedType::Tuple(_), CheckedType::Tuple(_)) | (CheckedType::Array(..), CheckedType::Array(..)) => self.types(declared, given),
             // `impl Float<16>` is not written for `f64`, nor `impl<const N: usize> UInt<N>` for `i8`: the family and the width both count
             (declared, given) if given.is_number_width_type() && declared.is_number_type() => {
                 let settled = self.bound.apply(declared);
@@ -202,7 +204,26 @@ impl<'d, 'a> ArgumentMatch<'d, 'a> {
             (CheckedType::Array(given, given_length), CheckedType::Array(wanted, wanted_length)) => self.types(given, wanted) && self.lengths(given_length, wanted_length),
             (CheckedType::Tuple(given), CheckedType::Tuple(wanted)) => given.len() == wanted.len() && given.iter().zip(wanted).all(|(given, wanted)| self.types(given, wanted)),
             (CheckedType::Struct(given), CheckedType::Struct(wanted)) | (CheckedType::Enum(given), CheckedType::Enum(wanted)) | (CheckedType::Module(given), CheckedType::Module(wanted)) => self.named_types(given, wanted),
+            (CheckedType::GenericInteger { signed, width: ConstTerm::Param(parameter) }, other) | (other, CheckedType::GenericInteger { signed, width: ConstTerm::Param(parameter) }) if self.free.contains(parameter) => match Self::integer_width(other, *signed) {
+                Some(width) => self.constants(&ConstTerm::Param(*parameter), &width),
+                None => false,
+            },
+            (CheckedType::GenericFloat { width: ConstTerm::Param(parameter) }, other) | (other, CheckedType::GenericFloat { width: ConstTerm::Param(parameter) }) if self.free.contains(parameter) => match other {
+                CheckedType::GenericFloat { width } => self.constants(&ConstTerm::Param(*parameter), width),
+                other => other.float_width().is_some_and(|width| self.constants(&ConstTerm::Param(*parameter), &ConstTerm::Value(i128::from(width)))),
+            },
             (given, wanted) => given.fits(wanted),
+        }
+    }
+
+    /// The width an integer type of sign `signed` written with a free width (`Int<M>`) reads from `other`: `16` from `i16`, `N`
+    /// from `Int<N>`, the literal's own width variable from an integer literal no use fixed yet, whose sign the choice among
+    /// `impl`s weighs (§1.4.9); `None` when `other` is no integer type of that sign.
+    fn integer_width(other: &CheckedType, signed: bool) -> Option<ConstTerm> {
+        match other {
+            CheckedType::GenericInteger { signed: other_signed, width } if *other_signed == signed => Some(width.clone()),
+            CheckedType::OpenInteger(variable) => Some(ConstTerm::Inferred(*variable)),
+            other => other.integer_shape().filter(|(_, other_signed)| *other_signed == signed).map(|(width, _)| ConstTerm::Value(i128::from(width))),
         }
     }
 

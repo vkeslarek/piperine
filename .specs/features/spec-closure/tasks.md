@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**574 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**577 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T577, 2026-12-19, and its third round T578 and T579; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -141,7 +141,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4e | Method lookup and coherence | T152–T161, T524, T163–T168, T475, T502, T509 | 20 |
 | 4f | The one binder and expected types | T525–T527, T169–T176, T503 | 12 |
 | 4g | Operators, casts and Appendix H as calls | T177–T195, T528–T537 | 29 |
-| 4h | Phase 4's forms on today's lowering | T196–T201, T504, T539–T558, T561–T576 | 43 |
+| 4h | Phase 4's forms on today's lowering | T196–T201, T504, T539–T558, T561–T579 | 46 |
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
 | 5b | One position, one code | T213–T223 | 11 |
 | 5c | Structural params, the content stage, deletions | T224–T230 | 7 |
@@ -1076,16 +1076,22 @@ T573 -> T201
 T574 -> T201
 T575 -> T201
 T576 -> T201
+T557 -> T577
+T577 -> T201
+T557 -> T578
+T578 -> T201
+T557 -> T579
+T579 -> T201
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T561, T562, T196, T197, T198, T504, T540, T541, T544, T545, T547, T550, T551, T553, T554, T558, T563, T565, T566, T567, T572, T573 | — |
+| front end: elaboration | T561, T562, T196, T197, T198, T504, T540, T541, T544, T545, T547, T550, T551, T553, T554, T558, T563, T565, T566, T567, T572, T573, T579 | — |
 | piperine-transpile | T199, T542, T570, T576 | — |
 | piperine-ir | T548 | — |
 | piperine-api | T569 | — |
-| front end: checker | T200, T539, T543, T546, T549, T552, T555, T556, T557, T564, T568, T571, T574, T575 | — |
-| front-end tests and ledgers | T201 | T197, T198, T199, T200, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576 |
+| front end: checker | T200, T539, T543, T546, T549, T552, T555, T556, T557, T564, T568, T571, T574, T575, T577, T578 | — |
+| front-end tests and ledgers | T201 | T197, T198, T199, T200, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576, T577, T578, T579 |
 
 **Merge point 4h**: after T504 and T201, every lane of 4h is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -7095,7 +7101,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C322 (REF-08 AC 1): `generics::ref08_ac1_row_generics_family_reached_run_form_default` passes (`lang-types-generics`)
+- [x] C322 (REF-08 AC 1): `generics::ref08_ac1_row_generics_family_reached_run_form_default` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/generics.rs`
 **Gate**: Build; Run lang-types-generics
@@ -7107,7 +7113,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **What**: Run every target the phase touched; each test whose outcome changed against the census is a row of `compat/phase-4.md` and of `compat_ledger.tsv` with its pinning test; the refusal rows the ledger gives this phase are gone and `unswept_count.txt` is re-pinned to the new count.
 **Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
-**Depends on**: T148, T150, T151, T154, T155, T157, T158, T159, T163, T164, T165, T167, T168, T172, T175, T176, T178, T179, T180, T184, T185, T187, T189, T190, T191, T193, T195, T197, T198, T199, T200, T467, T474, T475, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576
+**Depends on**: T148, T150, T151, T154, T155, T157, T158, T159, T163, T164, T165, T167, T168, T172, T175, T176, T178, T179, T180, T184, T185, T187, T189, T190, T191, T193, T195, T197, T198, T199, T200, T467, T474, T475, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576, T577, T578, T579
 **Requirement**: COMPAT-01, REF-10
 **Touches**: front end
 **Executor**: Sonnet
@@ -7154,9 +7160,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `expected_types::an_integer_literal_is_settled_as_an_inference_variable` passes: `ii(-3)`, `ii(3 + 1)` give the impl their width settles, `GI << 3` is `E0181` naming both impls, `fold(0, ..)` over `u8` and `oi(-3)` into `Box<i8>` check clean (`lang-types-values`)
-- [ ] `fixes::integer_literals_take_the_impl_their_width_settles` passes, the same forms by value in a param value and in an analog body (`parity-values`)
-- [ ] `fixes::an_integer_literal_is_weighed_by_every_type_it_fits` passes, by value or by its one code in a param value, an analog body and a reaction, both impl orders (`v-merge-4g6`, merge point 4g round 6; the first three give 64 today, the `i32` reading, the last three a code): `(G { v: 0.1 }).s(7)` over `Sc<u8> for G<f32>` and `Sc<i32> for G<f64>` with `s` written, and with `s` the trait's default; `G { v: 0.1 } + 7` over `Add<u8, f64> for G<f32>` and `Add<i32, f64> for G<f64>`; `(G { v: 0.1 }).s(7)` with one impl and `fn s(self, n: u8)` (7, today `E0161`); `.s((7, 2.5))` with `fn s(self, n: (u8, f64))` (2.5, today `E0161`); two impls both `n: u8`, `.s(G { v: 0.1f32 }, 7) + Sc::s(G { v: 0.1 }, G { v: 0.1f64 }, 7) * 10.0` (672, today `E0180`). The first three are `E0181` when both `u8` and `i32` take the literal, unless the ruling on `1u8 << 9` says otherwise (`parity-values`)
+- [x] `expected_types::an_integer_literal_is_settled_as_an_inference_variable` passes: `ii(-3)`, `ii(3 + 1)` give the impl their width settles, `GI << 3` is `E0181` naming both impls, `fold(0, ..)` over `u8` and `oi(-3)` into `Box<i8>` check clean (`lang-types-values`)
+- [x] `fixes::integer_literals_take_the_impl_their_width_settles` passes, the same forms by value in a param value and in an analog body (`parity-values`)
+- [x] `fixes::an_integer_literal_is_weighed_by_every_type_it_fits` passes, by value or by its one code in a param value, an analog body and a reaction, both impl orders (`v-merge-4g6`, merge point 4g round 6; the first three give 64 today, the `i32` reading, the last three a code): `(G { v: 0.1 }).s(7)` over `Sc<u8> for G<f32>` and `Sc<i32> for G<f64>` with `s` written, and with `s` the trait's default; `G { v: 0.1 } + 7` over `Add<u8, f64> for G<f32>` and `Add<i32, f64> for G<f64>`; `(G { v: 0.1 }).s(7)` with one impl and `fn s(self, n: u8)` (7, today `E0161`); `.s((7, 2.5))` with `fn s(self, n: (u8, f64))` (2.5, today `E0161`); two impls both `n: u8`, `.s(G { v: 0.1f32 }, 7) + Sc::s(G { v: 0.1 }, G { v: 0.1f64 }, 7) * 10.0` (672, today `E0180`). The first three are `E0181` when both `u8` and `i32` take the literal, unless the ruling on `1u8 << 9` says otherwise (`parity-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`, `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run lang-types-values; Run parity-values
@@ -7237,7 +7243,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `control::a_range_pattern_meets_the_float_width_of_its_scrutinee` passes: `f16`, `f32`, `f64` and `f128` scrutinees, by value in a param value and an analog body (`lang-types-patterns`)
+- [x] `control::a_range_pattern_meets_the_float_width_of_its_scrutinee` passes: `f16`, `f32`, `f64` and `f128` scrutinees, by value in a param value and an analog body (`lang-types-patterns`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_patterns/control.rs`
 **Gate**: Build; Run lang-types-patterns
@@ -7305,7 +7311,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `expected_types::loops_struct_patterns_and_closure_parameters_are_inferred` passes: each form checks clean and gives its value in a param value and an analog body (`lang-types-values`)
+- [x] `expected_types::loops_struct_patterns_and_closure_parameters_are_inferred` passes: each form checks clean and gives its value in a param value and an analog body (`lang-types-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values
@@ -7366,7 +7372,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_written_partial_ord_satisfies_its_bound` passes: the written order (not the derived one) is what `less(a, b)` gives, with `PartialEq` derived and with it written, for a struct and for `G<f32>` (a suffixed and an open literal), in a param value, an analog body and a digital body, in both item orders (`api-session`)
+- [x] `bound_dispatch::a_written_partial_ord_satisfies_its_bound` passes: the written order (not the derived one) is what `less(a, b)` gives, with `PartialEq` derived and with it written, for a struct and for `G<f32>` (a suffixed and an open literal), in a param value, an analog body and a digital body, in both item orders (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -7426,7 +7432,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `lookup::two_fitting_impls_of_a_method_are_e0181` passes, and the `E0161` message of a struct receiver is pinned exactly (`lang-types-generics`)
+- [x] `lookup::two_fitting_impls_of_a_method_are_e0181` passes, and the `E0161` message of a struct receiver is pinned exactly (`lang-types-generics`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_generics/lookup.rs`
 **Gate**: Build; Run lang-types-generics
@@ -7486,7 +7492,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::an_impl_on_a_tuple_type_runs` passes: a method, an operator and a bound served by an impl on `(f64, f64)`, by value in a param value and an analog body (`api-session`)
+- [x] `bound_dispatch::an_impl_on_a_tuple_type_runs` passes: a method, an operator and a bound served by an impl on `(f64, f64)`, by value in a param value and an analog body (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -7506,7 +7512,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_library_bound_with_arguments_picks_its_impl` passes: both bounds and `T: LogicalOr<T, T>` met by `bool`, operator and method form, by value in a param value, an analog body and a digital body (`api-session`)
+- [x] `bound_dispatch::a_library_bound_with_arguments_picks_its_impl` passes: both bounds and `T: LogicalOr<T, T>` met by `bool`, operator and method form, by value in a param value, an analog body and a digital body (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -7526,7 +7532,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `traits::a_repr_enum_tag_holds_its_largest_discriminant` passes: the width and `encode` of `E` by value, carried in a signal (`lang-types-generics`)
+- [x] `traits::a_repr_enum_tag_holds_its_largest_discriminant` passes: the width and `encode` of `E` by value, carried in a signal (`lang-types-generics`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_generics/traits.rs`
 **Gate**: Build; Run lang-types-generics
@@ -7587,7 +7593,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `types_values::a_cast_through_a_bound_reads_the_impls_it_implies` passes: the cast through `T: EnumWithoutFields` checks clean and a target no implied impl gives is `E0182` (`lang-types-values`)
+- [x] `types_values::a_cast_through_a_bound_reads_the_impls_it_implies` passes: the cast through `T: EnumWithoutFields` checks clean and a target no implied impl gives is `E0182` (`lang-types-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/casts.rs`
 **Gate**: Build; Run lang-types-values
@@ -7667,7 +7673,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `types_values::an_operator_a_let_settled_width_denies_is_e0181` passes: the operator, the method form `.add(..)` and a bound each give `E0181` naming the local, in a param and in a body (`lang-types-values`)
+- [x] `types_values::an_operator_a_let_settled_width_denies_is_e0181` passes: the operator, the method form `.add(..)` and a bound each give `E0181` naming the local, in a param and in a body (`lang-types-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values
@@ -7729,7 +7735,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_derive_over_a_generic_part_reads_the_part_at_the_instance` passes: `Wrap<f64>::default().g.v` by value in a param value, an analog body and a reaction, and `Wrap<u8>::default()` is one `E0187` naming `G<u8>` and `Default` (`parity-values`)
+- [x] `fixes::a_derive_over_a_generic_part_reads_the_part_at_the_instance` passes: `Wrap<f64>::default().g.v` by value in a param value, an analog body and a reaction, and `Wrap<u8>::default()` is one `E0187` naming `G<u8>` and `Default` (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -7789,7 +7795,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_fixed_receiver_narrows_by_the_arguments_that_have_a_type` passes: the two rows by value (672, 673) in a param value, an analog body and a reaction, both impl orders (`parity-values`)
+- [x] `fixes::a_fixed_receiver_narrows_by_the_arguments_that_have_a_type` passes: the two rows by value (672, 673) in a param value, an analog body and a reaction, both impl orders (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -7809,7 +7815,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_generic_default_over_a_blanket_impl_reads_its_arguments` passes: the row by value (555) in a param value, an analog body and a reaction, by the dot and by the path (`parity-values`)
+- [x] `fixes::a_generic_default_over_a_blanket_impl_reads_its_arguments` passes: the row by value (555) in a param value, an analog body and a reaction, by the dot and by the path (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -7834,6 +7840,66 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
 **Commit**: `fix(transpile): a float literal receiver keeps its width`
+
+---
+
+#### T577: `T::WIDTH` of an `Option` of a `Repr` enum through a bound
+
+**What**: `fn w<T: Repr>(x: T) -> f64 { T::WIDTH as f64 }` called as `w(Some(E::A))`, with `#[derive(Repr, PartialEq)] enum E { A = 3, B = 7 }`, gives 4 in a param value (the tag bit of `Option` and the 3 bits of `E`) and `P0001` "an expression the type checker gave no value type" in an analog body and a reaction (`v4h-checker2`, finding P4; the same on the base `dc00d6233`). The instance of `w` for `T = Option<E>` reads `T::WIDTH` with no levels for `Option<E>`. The width of an `Option` of a `Repr` type is read by the one width rule (§2 rules 2 to 6, `Types::repr_levels`) in every position.
+**Where**: `crates/piperine-language/src/types/result_table.rs`
+**Depends on**: T557
+**Requirement**: NAME-08
+**Touches**: front end
+**Owner**: front end: checker lane of 4h
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::the_width_of_an_option_of_a_repr_enum_is_read_through_a_bound` passes: `w(Some(E::A))` by value (4) in a param value, an analog body and a reaction (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): the width of an option of a repr enum is read through a bound`
+
+---
+
+#### T578: An `Int<N>` of a generic function lifts through `Lift<Int<M>>`
+
+**What**: `fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }`, with `fn lf(a: L) -> f64` and `impl<const M: usize> Lift<Int<M>> for L` beside `impl Lift<u8> for L`, is refused `E0180` "expected `L`, found `Int<N>`" (`v4h-checker3`, finding Q2; `E0180` and `E0181` on the base `b71d7f867`). §1.4.9 and the lift rule take it: `Int<N>` is an `Int<M>` with `M = N`, and `u8` is no `Int<N>`, so the one impl left is `Lift<Int<M>>` and `w(7i8) + w(7) * 1000` is 807 + 3 207 000. The lift weighs a const-generic argument against an impl over a const width as a call does.
+**Where**: `crates/piperine-language/src/types/value/lift.rs`
+**Depends on**: T557
+**Requirement**: NAME-07
+**Touches**: front end
+**Owner**: front end: checker lane of 4h
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::an_int_of_a_generic_function_lifts_through_a_const_width_impl` passes: `w(7i8) + w(7) * 1000.0` by value (3 207 807) in a param value, an analog body and a reaction (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): an int of a generic function lifts through a const width`
+
+---
+
+#### T579: A const-generic impl through a bound and an operator in a param value
+
+**What**: `fn w<const N: usize>(x: Int<N>) -> f64 { fk(H { a: 0.0 }, x) + (H { a: 0.0 }).tk(x) * 10.0 }`, over `impl<const M: usize> Tk<Int<M>> for H` beside `impl Tk<u8> for H` and `fn fk<N, T: Tk<N>>(x: T, n: N) -> f64 { x.tk(n) }`, and the operator form over `impl<const M: usize> Add<Int<M>, f64> for H`, give the rule's values in an analog body and a reaction (`w(7i8) + w(7) * 100000` is 352 778 877) but `P0001` "a param value that reads a param is not supported yet" in a param value (`v4h-checker3`, finding Q3; `E0181` and `E0187` on the base `b71d7f867`). The param value reads no param: the instance of the impl's method for `M = N` is evaluated as a body evaluates it.
+**Where**: `crates/piperine-language/src/elaboration/constants/evaluator.rs`
+**Depends on**: T557
+**Requirement**: NAME-07
+**Touches**: front end
+**Owner**: front end: elaboration lane of 4h
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::a_const_generic_impl_runs_in_a_param_value_inside_a_generic_function` passes: the bound and the operator rows by value in a param value, as in an analog body and a reaction (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): a const generic impl runs in a param value in a generic fn`
 
 ---
 
@@ -15077,8 +15143,8 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | NAME-04 | 5 | C53–C57 | T133, T160, T161, T163, T475, T525, T526 | 4c, 4e, 4f |
 | NAME-05 | 5 | C58–C62 | T129, T149, T150 | 4b, 4d |
 | NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532, T535, T536, T537, T549, T555, T564, T568 | 4e, 4g, 4h |
-| NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199, T548, T556, T558, T561, T562, T563, T565, T566, T567, T569, T571, T572, T573, T574, T575, T559 | 4c, 4g, 4h, 6h |
-| NAME-08 | 4 | C78–C81 | T194, T195, T557 | 4g, 4h |
+| NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199, T548, T556, T558, T561, T562, T563, T565, T566, T567, T569, T571, T572, T573, T574, T575, T578, T579, T559 | 4c, 4g, 4h, 6h |
+| NAME-08 | 4 | C78–C81 | T194, T195, T557, T577 | 4g, 4h |
 | NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508, T550 | 4c, 4g, 4h |
 | NAME-10 | 3 | C85–C87 | T141, T190, T261, T368, T551 | 4c, 4g, 6c, 9a, 4h |
 | NAME-11 | 8 | C88–C95 | T135, T181, T182, T183, T184, T185, T541, T542, T576 | 4c, 4g, 4h |

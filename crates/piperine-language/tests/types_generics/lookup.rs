@@ -767,3 +767,28 @@ fn default_through_an_owner_type_gives_the_value_or_the_right_code() {
     let source = "#[derive(Repr, Default)] struct P4(i32);\nfn read() -> f64 { let p: P4 = Default::default(); 1.0 }\n";
     assert_eq!(GenericSources::standard_codes(source), ["E0187"], "P4");
 }
+
+#[test]
+fn two_fitting_impls_of_a_method_are_e0181() {
+    // `Tk<f32>` and `Tk<f64>` both take an unsuffixed float: nothing fixes the type the choice turns on, so the method form,
+    // the path through the type and the path through the trait are each `E0181` naming both impls (§1.4.4), in either order
+    // of the items; a suffixed argument chooses one and checks clean
+    let items = "pub trait Tk<T> { fn take(self, x: T) -> f64; }\npub trait Mk<T> { fn mk(x: T) -> Self; }\npub struct SA(f64);\n\
+                 impl Tk<f32> for SA { fn take(self, x: f32) -> f64 { 1000.0 } }\nimpl Tk<f64> for SA { fn take(self, x: f64) -> f64 { 1.0 } }\n\
+                 impl Mk<f32> for SA { fn mk(x: f32) -> SA { SA(1000.0) } }\nimpl Mk<f64> for SA { fn mk(x: f64) -> SA { SA(1.0) } }\n";
+    let module = |body: &str| format!("module Top() {{ signal o: Electrical; }}\nanalog for Top {{ i(o) +> {body}; }}\n");
+    for (body, wanted) in [
+        ("SA(0.0).take(1.5)", "the impls `Tk<f32>::take` and `Tk<f64>::take` of `SA` each take the arguments of `take`, whose types nothing fixes: the call is ambiguous (§1.4.4)"),
+        ("SA::mk(1.5).0", "the impls `Mk<f32>::mk` and `Mk<f64>::mk` of `SA` each take the arguments of `mk`, whose types nothing fixes: the call is ambiguous (§1.4.4)"),
+        ("{ let s: SA = Mk::mk(1.5); s.0 }", "the impls `Mk<f32>::mk` and `Mk<f64>::mk` of `SA` each take the arguments of `mk`, whose types nothing fixes: the call is ambiguous (§1.4.4)"),
+    ] {
+        for src in [format!("{items}{}", module(body)), format!("{}{items}", module(body))] {
+            let found = CheckedSource::standard_findings(&src);
+            assert_eq!(found, [("E0181".to_string(), wanted.to_string())], "{src}");
+        }
+    }
+    assert_eq!(CheckedSource::standard_findings(&format!("{items}{}", module("SA(0.0).take(1.5f32) + SA::mk(1.5f64).0"))), []);
+    // a method no rank gives a struct names the struct once quoted
+    let missing = CheckedSource::standard_findings(&format!("{items}{}", module("SA(0.0).nope()")));
+    assert_eq!(missing, [("E0161".to_string(), "no method `nope` on `SA`".to_string())]);
+}

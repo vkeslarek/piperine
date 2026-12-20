@@ -43,13 +43,13 @@ impl WaitingForm {
         }
     }
 
-    /// Whether the form is a float literal with no suffix, or a variant holding one (`Some(1.5)`): it has the type `Float<_>`
-    /// (or the enum over it) of its own, whose width is an inference variable (§1.4.4), so only the enum's choice waits in it.
-    pub(in crate::types) fn is_float_literal(&self) -> bool {
+    /// Whether the form is a literal with no suffix, or a variant holding one (`Some(1.5)`, `Some(3)`): it has a type of its
+    /// own, `Float<_>` or `{integer}` (or the enum over it), an inference variable (§1.4.4), so only the enum's choice waits in it.
+    pub(in crate::types) fn is_literal(&self) -> bool {
         match self {
-            WaitingForm::Float => true,
-            WaitingForm::Variant { payload: Some((_, form)), .. } => form.is_float_literal(),
-            WaitingForm::Integer | WaitingForm::Variant { payload: None, .. } | WaitingForm::Tuple(_) | WaitingForm::Array(_) => false,
+            WaitingForm::Float | WaitingForm::Integer => true,
+            WaitingForm::Variant { payload: Some((_, form)), .. } => form.is_literal(),
+            WaitingForm::Variant { payload: None, .. } | WaitingForm::Tuple(_) | WaitingForm::Array(_) => false,
         }
     }
 
@@ -95,12 +95,12 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Whether `expr` needs the type its position gives before it can be typed: a form that waits other than a float literal
-    /// (`None`, `[]`, an integer literal, a generic call whose result only its position gives) and a closure, whose parameters
+    /// Whether `expr` needs the type its position gives before it can be typed: a form that waits other than a literal
+    /// (`None`, `[]`, a generic call whose result only its position gives) and a closure, whose parameters
     /// of no written type take theirs from the type expected of it (§1.5.14). Such an argument is typed only against its
     /// parameter, never ahead of it with no type expected.
     pub(in crate::types) fn waits_for_its_type(&mut self, expr: BodyExpressionId) -> bool {
-        self.closure_expression(expr).is_some() || self.waiting_form(expr).is_some_and(|form| !form.is_float_literal())
+        self.closure_expression(expr).is_some() || self.waiting_form(expr).is_some_and(|form| !form.is_literal())
     }
 
     /// The form of each of `parts`, a tuple's or an array's; `None` when no part waits, for then the whole has a type of its own.
