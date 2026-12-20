@@ -257,7 +257,7 @@ impl ModuleTyping<'_, '_> {
     fn run_primitive(&self, callee: BodyExpressionId) -> Option<String> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-            Some(PomResolution::Declaration(function)) if self.state.design.core_function_class(function).is_some() => self.state.design.declaration_data(function).name.as_ref().map(|name| name.text.clone()),
+            Some(PomResolution::Declaration(function)) if self.state.design.is_core_primitive(function) => self.state.design.declaration_data(function).name.as_ref().map(|name| name.text.clone()),
             _ => None,
         }
     }

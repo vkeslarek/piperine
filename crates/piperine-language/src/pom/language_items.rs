@@ -987,21 +987,6 @@ pub enum PrimitiveType {
     },
 }
 
-/// Where a core function of `std/core.msl` may be called, or a core module placed (§14 table, "Allowed in"; §3's function
-/// classes), read from the namespace its declaration sits in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CoreFunctionClass {
-    /// Declared in `std::core`: constant during an analysis, allowed in every position a run evaluates (§14.4.1).
-    Constant,
-    /// Declared in `std::core::solve`: reads the solve, so a call is continuous and solve-reading (§14.4.2, §3).
-    Solve,
-    /// Declared in `std::core::analog`: allowed in `analog` alone (§14.2.1, §14.3.1, §14.10.1).
-    Analog,
-    /// Declared in `std::core::structure`: placed where instances go and an `analog` block reads them, a module body or an
-    /// `analog` block (§14 table, §8.3.4).
-    Structure,
-}
-
 /// The declarations of the language items of one design, found once from `std`'s own files.
 ///
 /// A `std` written for a test may declare only some of them: an item it does not declare is absent here, and a use

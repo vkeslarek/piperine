@@ -3,7 +3,7 @@
 //! it names or calls, and the chain from an expression to what sets its stage. Each task of the stage appends its own tests.
 
 use piperine_language::pom::{Design, StandardLibrary};
-use piperine_language::types::{Stage, StageLink, Types};
+use piperine_language::types::{PlacementClass, Stage, StageContract, StageLink, Types};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::pom::PomSource;
 
@@ -23,6 +23,30 @@ impl StagedSource {
         let design = builder.source("top.msl", src).build();
         assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
         design
+    }
+
+    /// The design of `src` over the embedded library whose `core.msl` reads `to` where it reads `from`.
+    fn design_edited(from: &str, to: &str, src: &str) -> Design {
+        let mut builder = Design::builder();
+        for path in StandardLibrary::paths() {
+            let text = StandardLibrary::file(path).expect("an embedded file").to_string();
+            let text = if path == "std/core.msl" { assert!(text.contains(from), "core.msl holds no `{from}`"); text.replacen(from, to, 1) } else { text };
+            builder = builder.std_source(path.trim_start_matches("std/"), text);
+        }
+        let design = builder.source("top.msl", src).build();
+        assert!(design.diagnostics().is_empty(), "{:?}", PomSource::codes(&design));
+        design
+    }
+
+    /// The declaration of the one function, module or trait method `name` of `std`.
+    fn std_item(design: &Design, name: &str) -> piperine_language::pom::DeclarationId {
+        let found: Vec<_> = (0..design.declaration_count())
+            .map(|index| piperine_language::pom::DeclarationId(index as u32))
+            .filter(|declaration| design.is_declared_in_std(*declaration) && design.declaration_data(*declaration).name.as_ref().is_some_and(|written| written.text == name))
+            .filter(|declaration| matches!(design.declaration_data(*declaration).kind, piperine_language::pom::DeclarationKind::Fn(_) | piperine_language::pom::DeclarationKind::Module(_)))
+            .collect();
+        assert!(!found.is_empty(), "std declares no `{name}`");
+        found[0]
     }
 
     /// `text` with `attribute` in front of the line that holds `line`, unless the line before it already writes a stage.
@@ -179,4 +203,56 @@ fn stage01_ac2_classify_temperature_simparam_analysis_multiplicity_analysis_read
         assert!(!found.is_empty(), "no expression reads `{text}`");
         assert!(found.iter().all(|expr| types.stage(*expr) == Some(expected)), "`{text}` is of stage {expected:?}, not {:?}", found.iter().map(|expr| types.stage(*expr)).collect::<Vec<_>>());
     }
+}
+
+#[test]
+fn stage04_ac1_read_stage_intrinsic_s_result_latest_stage() {
+    // the stage of a result and the limit of each parameter are what `#[stage]` writes on the declaration, read by the contract
+    let src = IntrinsicStages::source();
+    let marks: [(&str, &str); 0] = [];
+    let design = StagedSource::design(&marks, &src);
+    let contract = |name: &str| StageContract::of(&design, StagedSource::std_item(&design, name));
+    assert_eq!(contract("ddt").result(), Some(Stage::Continuous));
+    assert_eq!(contract("now").result(), Some(Stage::Solve));
+    assert_eq!(contract("ddx").result(), Some(Stage::Linearized));
+    // a parameter's `#[stage]` is its limit and never the stage of the result
+    let convolve = StagedSource::std_item(&design, "convolve");
+    let steady = design.declaration_data(convolve).children.iter().copied().find(|child| design.declaration_data(*child).name.as_ref().is_some_and(|name| name.text == "steady")).expect("convolve takes `steady`");
+    assert_eq!(contract("convolve").limit(steady), Some(Stage::Analysis));
+    assert_eq!(contract("convolve").result(), Some(Stage::Continuous));
+    let cross = StagedSource::std_item(&design, "cross");
+    let limits: Vec<Option<Stage>> = design.declaration_data(cross).children.iter().map(|child| contract("cross").limit(*child)).collect();
+    assert!(limits.contains(&Some(Stage::Param)), "`ttol` and `etol` are limited to `param`: {limits:?}");
+    assert_eq!(contract("cross").result(), None, "a limit on a parameter does not stage the result");
+}
+
+#[test]
+fn stage04_ac2_stage_left_out_intrinsic_item_result_have() {
+    // `cross` writes no stage on the item: its result has the latest stage of its arguments
+    let src = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; }\n\
+        module Top(a: E) { p: f64 = 1.0; let e = cross(p, None, None); let f = cross(1.0, None, None); }\n";
+    let marks: [(&str, &str); 0] = [];
+    let design = StagedSource::design(&marks, src);
+    let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
+    assert_eq!(StagedSource::stage_of(&design, &types, src, "cross(p, None, None)"), Some(Stage::Param));
+    assert_eq!(StagedSource::stage_of(&design, &types, src, "cross(1.0, None, None)"), Some(Stage::Const));
+}
+
+#[test]
+fn stage04_ac3_not_derive_any_rule_namespace_std_core() {
+    // `now` is declared in `std::core::solve`; written `#[stage(param)]` it is a `param` and places as a constant, so the
+    // namespace carries no rule
+    let src = "module Top() { }\nanalog for Top { let n = now(); }\n";
+    let from = "#[stage(solve)]\n    pub extern \"intrinsic\" fn now()";
+    let to = "#[stage(param)]\n    pub extern \"intrinsic\" fn now()";
+    let design = StagedSource::design_edited(from, to, src);
+    let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
+    assert_eq!(StagedSource::stage_of(&design, &types, src, "now()"), Some(Stage::Param));
+    assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "now")).placement(), PlacementClass::Constant);
+    // the same declaration at `solve` reads the solve, in the same namespace
+    let design = StagedSource::design(&[], src);
+    assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "now")).placement(), PlacementClass::Solve);
+    // a module of the `structure` namespace places by its stage: `ddt` is a `Structure` module, `last_accepted` too
+    assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "ddt")).placement(), PlacementClass::Structure);
+    assert_eq!(StageContract::of(&design, StagedSource::std_item(&design, "bound_step")).placement(), PlacementClass::Analog);
 }

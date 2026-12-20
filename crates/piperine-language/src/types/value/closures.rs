@@ -8,10 +8,11 @@
 use std::collections::BTreeSet;
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
 
 use super::ExpressionTyping;
 use super::class::FunctionClass;
+use crate::types::stage::{PlacementClass, StageContract};
 use crate::types::{Capture, CheckedType};
 
 /// What the checker knows of one closure beyond its type.
@@ -143,10 +144,10 @@ impl ExpressionTyping<'_, '_> {
                 // a probe reads the solve: through a handle a function may write one (§3 rule 7, GN-12)
                 BodyExpressionKind::Call { .. } if self.state.design.call_is_probe(*e) => class.solve_reading = true,
                 BodyExpressionKind::Call { callee, .. } => match self.callee_resolution(*callee) {
-                    // a core function reads the solve when `std::core::solve` declares it (§3 table, §14.4); `analysis` and
+                    // a core function reads the solve when its `#[stage]` says so (§3 table, §14.4); `analysis` and
                     // `temperature()` are constant during an analysis, so a function that reads only them is pure
-                    Some(PomResolution::Declaration(decl)) if let Some(core) = self.state.design.core_function_class(decl) => {
-                        class.solve_reading |= core == CoreFunctionClass::Solve;
+                    Some(PomResolution::Declaration(decl)) if self.state.design.is_core_primitive(decl) => {
+                        class.solve_reading |= StageContract::of(self.state.design, decl).placement() == PlacementClass::Solve;
                     }
                     // a call of `emit`, `finish` or `check` writes a record (§19 rule 10)
                     Some(PomResolution::Declaration(decl)) if self.state.design.language_items().item(decl).is_some_and(LanguageItem::writes_record) => class.emitting = true,

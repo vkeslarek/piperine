@@ -8040,9 +8040,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C194 (STAGE-04 AC 1): `stages::stage04_ac1_read_stage_intrinsic_s_result_latest_stage` passes (`lang-types-analog`)
-- [ ] C195 (STAGE-04 AC 2): `stages::stage04_ac2_stage_left_out_intrinsic_item_result_have` passes (`lang-types-analog`)
-- [ ] C196 (STAGE-04 AC 3): `stages::stage04_ac3_not_derive_any_rule_namespace_std_core` passes (`lang-types-analog`)
+- [x] C194 (STAGE-04 AC 1): `stages::stage04_ac1_read_stage_intrinsic_s_result_latest_stage` passes (`lang-types-analog`)
+- [x] C195 (STAGE-04 AC 2): `stages::stage04_ac2_stage_left_out_intrinsic_item_result_have` passes (`lang-types-analog`)
+- [x] C196 (STAGE-04 AC 3): `stages::stage04_ac3_not_derive_any_rule_namespace_std_core` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/stages.rs`
 **Gate**: Build; Run lang-types-analog

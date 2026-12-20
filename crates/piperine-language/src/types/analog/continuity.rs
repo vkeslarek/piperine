@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::pom::{CallClass, CoreFunctionClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{CallClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::AnalogTyping;
 use crate::types::stage::BindingValues;
@@ -87,13 +87,8 @@ impl AnalogTyping<'_, '_> {
                         Some(PomResolution::Declaration(f)) if Stage::declared_by(self.state.design, f).is_some() => {
                             return Stage::declared_by(self.state.design, f).is_some_and(|stage| stage.reads_the_solve());
                         }
-                        // a core function of `std::core::solve` reads the solve (§14.4.2); `analysis(Analysis::Dc)` and the
-                        // other kinds are constant during an analysis (§14.4.1)
-                        Some(PomResolution::Declaration(f)) if self.state.design.core_function_class(f).is_some() => {
-                            if self.state.design.core_function_class(f) == Some(CoreFunctionClass::Solve) {
-                                return true;
-                            }
-                        }
+                        // a core function without a `#[stage]` (`cross`, `at`) is constant during an analysis (§14.4.1)
+                        Some(PomResolution::Declaration(f)) if self.state.design.is_core_primitive(f) => {}
                         Some(PomResolution::Declaration(f)) if matches!(self.state.design.declaration_data(f).kind, DeclarationKind::Fn(_)) && self.function_continuous(f) => return true,
                         _ => {}
                     }

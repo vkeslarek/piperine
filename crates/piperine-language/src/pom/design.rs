@@ -12,7 +12,7 @@ use super::declaration::{DeclarationData, DeclarationKind, FnParamData, Namespac
 use super::crates::{CrateData, CrateGraph, DependencyData};
 use super::ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::index::ImplementationIndex;
-use super::language_items::{CoreFunctionClass, LanguageItem, LanguageItems};
+use super::language_items::{LanguageItem, LanguageItems};
 use super::resolution::PomResolution;
 use super::lower::Lowerer;
 use super::source::{DiskSources, MemorySources, SourceProvider};
@@ -196,17 +196,10 @@ impl Design {
         matches!(&self.declaration_data(parent).kind, DeclarationKind::Impl(implementation) if implementation.trait_.is_some())
     }
 
-    /// The class of the core function or the core module `declaration` (§14), read from the namespace that declares it;
-    /// `None` when it is neither.
-    pub fn core_function_class(&self, declaration: DeclarationId) -> Option<CoreFunctionClass> {
-        self.language_items().item(declaration).filter(|item| item.is_core_function() || item.is_core_module())?;
-        let namespace = self.declaration_data(declaration).parent.and_then(|parent| self.language_items().item(parent));
-        Some(match namespace {
-            Some(LanguageItem::CoreSolve) => CoreFunctionClass::Solve,
-            Some(LanguageItem::CoreAnalog) => CoreFunctionClass::Analog,
-            Some(LanguageItem::CoreStructure) => CoreFunctionClass::Structure,
-            _ => CoreFunctionClass::Constant,
-        })
+    /// Whether `declaration` is a core function or a core module of `std` (§14): one the compiler knows by the identity of its
+    /// declaration. What it declares of stages is read from its `#[stage]` and nowhere else.
+    pub fn is_core_primitive(&self, declaration: DeclarationId) -> bool {
+        self.language_items().item(declaration).is_some_and(|item| item.is_core_function() || item.is_core_module())
     }
 
     /// Whether the declaration `declaration` is `outer` or is declared inside it, at any depth.

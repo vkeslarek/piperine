@@ -95,7 +95,7 @@ impl ExpressionTyping<'_, '_> {
         // other `extern` functions keep their refusal
         let typed_as_declared = self.state.design.language_items().item(decl).is_some_and(LanguageItem::is_typed_as_declared);
         let intrinsic_of_std = f.is_intrinsic() && self.state.design.is_function_of_a_trait_impl_in_std(decl);
-        if f.abi.is_some() && data.generics_span.is_none() && !typed_as_declared && !intrinsic_of_std && self.state.design.core_function_class(decl).is_none() {
+        if f.abi.is_some() && data.generics_span.is_none() && !typed_as_declared && !intrinsic_of_std && !self.state.design.is_core_primitive(decl) {
             self.refuse(data.file, data.span, ValueForm::ExternFunction);
             ok = false;
         }

@@ -1392,7 +1392,7 @@ The declarations of the language items of one design, found once from `std`'s ow
 | `prelude_family(name)` | What a prelude name of a family resolves to (`u8` is `PreludeFamily` of `UInt` with the width 8), `None` for any other name or when `std` declares no such family. |
 | `carrier_method(design, name)` | The declaration of the method `name` of the carrier traits (`changed`, `prev`, `others`, `inflow`), `None` for any other name. |
 
-`Design::is_library_member(segment, item)` says whether a path segment names a member of a library trait (`T::WIDTH`), and `Design::is_library_name(name, item)` whether a method name is the name of one (`x.encode()`). `Design::core_function_class(declaration)` is the class of a core function, read from the namespace that declares it, `None` for any other declaration.
+`Design::is_library_member(segment, item)` says whether a path segment names a member of a library trait (`T::WIDTH`), and `Design::is_library_name(name, item)` whether a method name is the name of one (`x.encode()`). `Design::is_core_primitive(declaration)` says whether a declaration is a core function or a core module of `std`; what it declares of stages is read from its `#[stage]` (`Design::written_stage`), never from the namespace that declares it.
 
 ### `ItemShape`
 
@@ -1411,18 +1411,6 @@ The kind of declaration a language item is in `std`, the third column of `Langua
 | `Variant` | — | A variant of an `enum`. |
 | `Namespace` | — | A namespace (`mod`). |
 | `Method` | — | A `fn` of an inherent `impl`; its path is the namespace of the `impl`, the head of the type it is written for, then the method (`numbers::Float::sqrt`). |
-
-### `CoreFunctionClass`
-
-*enum* in `src/pom/language_items.rs`.
-
-Where a core function of `std/core.msl` may be called (§14 table, "Allowed in"), read from the namespace its declaration sits in.
-
-| Variant | Payload | Meaning |
-| --- | --- | --- |
-| `Constant` | — | Declared in `std::core`: constant during an analysis, allowed in every position a run evaluates (§14.4.1). |
-| `Solve` | — | Declared in `std::core::solve`: reads the solve, so a call is continuous and solve-reading (§14.4.2, §3). |
-| `Analog` | — | Declared in `std::core::analog`: allowed in `analog` alone (§14.2.1, §14.3.1). |
 
 ### `Design::written_stage`
 

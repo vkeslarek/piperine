@@ -84,9 +84,6 @@ spec-closure	C190	run lang-types-analog names no test stages::stage02_ac2_emit_w
 spec-closure	C191	run lang-types-analog names no test positions::stage03_ac1_expression_exceeds_stage_position_admits_report_code
 spec-closure	C192	run lang-types-analog names no test positions::stage03_ac2_not_raise_e0122_cases_carry_code_position
 spec-closure	C193	run lang-types-analog names no test positions::stage03_ac3_function_impl_module_called_judge_what_reads
-spec-closure	C194	run lang-types-analog names no test stages::stage04_ac1_read_stage_intrinsic_s_result_latest_stage
-spec-closure	C195	run lang-types-analog names no test stages::stage04_ac2_stage_left_out_intrinsic_item_result_have
-spec-closure	C196	run lang-types-analog names no test stages::stage04_ac3_not_derive_any_rule_namespace_std_core
 spec-closure	C197	run lang-types-modules names no test structural_params::stage05_ac1_param_read_position_admits_only_const_row
 spec-closure	C198	run lang-types-modules names no test structural_params::stage05_ac2_selector_branch_has_potential_contribution_depends_params
 spec-closure	C199	run lang-types-analog names no test positions::stage06_ac1_ddx_ac_stim_bound_step_written_body

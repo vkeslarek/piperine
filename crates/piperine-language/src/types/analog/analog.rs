@@ -3,10 +3,10 @@
 //! environment functions of §14.4).
 
 use crate::refusal::forms::AnalogForm;
-use crate::msl::Span;
-use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, FnParamData, LanguageItem, ProbeRole, PomResolution};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, LanguageItem, ProbeRole, PomResolution};
 
 use crate::types::check::TypeCheckContext;
+use crate::types::stage::{PlacementClass, StageContract};
 use crate::types::module::tables::OpenPlacement;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
@@ -183,31 +183,31 @@ impl AnalogTyping<'_, '_> {
         false
     }
 
-    /// Judge the place the core primitive `name` is written in against `class`, the class of the namespace that declares
+    /// Judge the place the core primitive `name` is written in against `class`, the placement its declared stage gives
     /// it: a diagnostic of the place (`E0323`, `E0350`, `E0352` or `E0450`) when it may not stand there.
-    fn judge_core_place(&mut self, name: &str, class: CoreFunctionClass, file: crate::pom::FileId, span: crate::msl::Span) {
+    fn judge_core_place(&mut self, name: &str, class: PlacementClass, file: crate::pom::FileId, span: crate::msl::Span) {
         match (class, self.state.values.context()) {
-            (CoreFunctionClass::Constant | CoreFunctionClass::Solve, TypeCheckContext::Const) => {
+            (PlacementClass::Constant | PlacementClass::Solve, TypeCheckContext::Const) => {
                 let message = format!("`{name}` is an environment function and is not allowed in a const context");
                 self.coded(file, "E0323", span, message, "environment function in a const context");
             }
-            (CoreFunctionClass::Constant | CoreFunctionClass::Solve, _) | (CoreFunctionClass::Structure, TypeCheckContext::Analog | TypeCheckContext::Module) | (CoreFunctionClass::Analog, TypeCheckContext::Analog) => {}
+            (PlacementClass::Constant | PlacementClass::Solve, _) | (PlacementClass::Structure, TypeCheckContext::Analog | TypeCheckContext::Module) | (PlacementClass::Analog, TypeCheckContext::Analog) => {}
             // §8.3: a core module placed in a reaction body is `E0350` as well.
-            (CoreFunctionClass::Structure, TypeCheckContext::Reaction) => {
+            (PlacementClass::Structure, TypeCheckContext::Reaction) => {
                 let message = format!("`{name}` is a core module and cannot be placed in a reaction body");
                 self.coded(file, "E0350", span, message, "placement in a reaction body");
             }
             // §14 errors (§8.3) and §8.3.4: `ddt` and `limit` are core modules, so a placement in
             // a `fn` or a closure is `E0350` and one in a const context is `E0352`.
-            (CoreFunctionClass::Structure, TypeCheckContext::Function) => {
+            (PlacementClass::Structure, TypeCheckContext::Function) => {
                 let message = format!("`{name}` is a core module and cannot be placed in a `fn` or a closure");
                 self.coded(file, "E0350", span, message, "placement in a `fn` or a closure");
             }
-            (CoreFunctionClass::Structure, TypeCheckContext::Const) => {
+            (PlacementClass::Structure, TypeCheckContext::Const) => {
                 let message = format!("`{name}` is a core module and cannot be placed in a const context");
                 self.coded(file, "E0352", span, message, "placement in a const context");
             }
-            (CoreFunctionClass::Analog, context) => {
+            (PlacementClass::Analog, context) => {
                 let place = match context {
                     TypeCheckContext::Function => "a `fn` or a closure",
                     TypeCheckContext::Reaction => "a reaction body",
@@ -238,7 +238,7 @@ impl AnalogTyping<'_, '_> {
         None
     }
 
-    /// A placement of a core module of `std/core.msl` (§14): where it may stand is the class of the namespace that declares
+    /// A placement of a core module of `std/core.msl` (§14): where it may stand is the placement its declared stage gives
     /// it (`E0350`, `E0352`, `E0450`, `E0323`), a module with an `Event` result stands in an event position only (`E0443`,
     /// §13 rule 10), and its arguments bind to the ports its declaration writes (§3.2). The arguments of a core module are
     /// read through a result with a direct dependence (§8.3.6): a `let` that reads itself through one is a cycle with no
@@ -252,7 +252,7 @@ impl AnalogTyping<'_, '_> {
             self.carriers().core_event_out_of_place(expr, &name, args);
             return None;
         }
-        let class = self.core_class(module, &name, file, span)?;
+        let class = StageContract::of(self.state.design, module).placement();
         self.judge_core_place(&name, class, file, span);
         self.state.result.callees.insert(expr, Callee::CoreModule(item));
         let parameters = CallParameters::declared(&mut self.expressions(), module, 0, &params);
@@ -301,25 +301,14 @@ impl AnalogTyping<'_, '_> {
         params.zip(result)
     }
 
-    /// The class of the core function or core module `declaration` (§14). Every core item sits in a classed namespace of
-    /// `std/core.msl`, so a declaration with none is `P0004` (a defect of that `std`), never read as "allowed everywhere".
-    fn core_class(&mut self, declaration: DeclarationId, name: &str, file: FileId, span: Span) -> Option<CoreFunctionClass> {
-        let class = self.state.design.core_function_class(declaration);
-        if class.is_none() {
-            let message = format!("internal error: `{name}` is a core primitive with no class of namespace in the standard library");
-            self.coded(file, "P0004", span, message, "this is a bug in the standard library, not in the model");
-        }
-        class
-    }
-
-    /// A call of a core function of `std/core.msl` (§14): where it may stand is the class of the namespace that declares
+    /// A call of a core function of `std/core.msl` (§14): where it may stand is the placement its declared stage gives
     /// it (`E0450`, `E0323`), and its arguments bind to the parameters its declaration writes (§3.2). `ddx` and
     /// `analysis` judge their argument themselves (`E0451`, `P0001`).
     pub(in crate::types) fn core_function_call(&mut self, expr: BodyExpressionId, function: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        let class = self.core_class(function, &name, file, span)?;
+        let class = StageContract::of(self.state.design, function).placement();
         self.judge_core_place(&name, class, file, span);
         self.state.result.callees.insert(expr, Callee::CoreFunction(item));
         match item {

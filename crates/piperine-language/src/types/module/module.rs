@@ -9,6 +9,7 @@ use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
 
 use crate::types::check::TypeCheckContext;
+use crate::types::stage::{PlacementClass, StageContract};
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
 use crate::types::carrier::coverage::ElementCoverage;
@@ -788,7 +789,7 @@ impl ModuleTyping<'_, '_> {
             let BodyExpressionKind::Call { callee, .. } = &node.kind else { continue };
             let BodyExpressionKind::Path(path) = &self.state.design.expression_node(*callee).kind else { continue };
             let Some(PomResolution::Declaration(function)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { continue };
-            if !matches!(self.state.design.core_function_class(function), Some(crate::pom::CoreFunctionClass::Constant | crate::pom::CoreFunctionClass::Solve)) {
+            if !self.state.design.is_core_primitive(function) || !matches!(StageContract::of(self.state.design, function).placement(), PlacementClass::Constant | PlacementClass::Solve) {
                 continue;
             }
             let name = self.state.design.declaration_data(function).name.as_ref().map_or("", |name| name.text.as_str()).to_string();

@@ -21,7 +21,7 @@ use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, 
 use crate::stack::Stack;
 use crate::types::{Callee, CheckedType, Types};
 
-use super::{BindingValues, Stage};
+use super::{BindingValues, Stage, StageContract};
 
 /// Why an expression has its stage: the one part, declaration or value that set it. The first part of the latest stage is
 /// the one kept.
@@ -171,7 +171,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
     fn decide(&mut self, expr: BodyExpressionId) -> Staged {
         let design = self.design;
         let mut staged = self.own(expr);
-        let declared = self.called(expr).is_some_and(|callee| Stage::declared_by(design, callee).is_some());
+        let declared = self.called(expr).is_some_and(|callee| StageContract::of(design, callee).result().is_some());
         for part in BodyWalk::new(design).expression_children(&design.expression_node(expr).kind) {
             let stage = self.staged(part).stage;
             if !declared {
@@ -231,7 +231,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
 
     /// The stage a call of `declaration` carries, its arguments aside.
     fn contract(&mut self, declaration: DeclarationId) -> Staged {
-        if let Some(stage) = Stage::declared_by(self.design, declaration) {
+        if let Some(stage) = StageContract::of(self.design, declaration).result() {
             return Staged { stage, cause: StageCause::Declared(declaration) };
         }
         let design = self.design;
