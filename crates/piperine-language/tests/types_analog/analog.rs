@@ -265,8 +265,14 @@ fn a_declared_stage_is_the_result_stage() {
     let src = "module Top() { let e = at(ddt(1.0, None)); }";
     let found = MarkedCore::diagnostics("#[stage(solve)]", src);
     assert_eq!(CheckedSource::codes(&found), ["E0442"], "{found:?}");
-    // a result declared `#[stage(param)]` is discrete, whatever the argument is
+    // re-pinned with the merge of the 5a fix round (B2): a call of an item that declares its stage has the later of that stage and
+    // its inputs that write no limit, so a result declared `#[stage(param)]` over `v(p)` is still `continuous` and `at` is E0442
+    // (the judge of row 14 of T1 reports it, the continuity check that said "whatever the argument is" is gone); an argument
+    // that is itself discrete keeps the call discrete
     let src = "module Top(p: Electrical) { let e = at(ddt(v(p), None)); }";
+    let found = MarkedCore::diagnostics("#[stage(param)]", src);
+    assert_eq!(CheckedSource::codes(&found), ["E0442"], "{found:?}");
+    let src = "module Top(p: Electrical) { let e = at(ddt(1.0, None)); }";
     let found = MarkedCore::diagnostics("#[stage(param)]", src);
     assert!(found.is_empty(), "{found:?}");
 }
