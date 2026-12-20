@@ -8384,7 +8384,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::self_in_a_generic_impl_calls_the_item_of_its_instance` passes: `(G { v: 1.0 }).m()` with `Self::k()` in `impl<T> G<T>` (8), and with `impl Nm for G<f32>` beside it (7), by value in a param value, an analog body and a reaction, both item orders; `G::k()` with nothing giving `T` is one `E0181` (`parity-values`)
+- [x] `fixes::self_in_a_generic_impl_calls_the_item_of_its_instance` passes: `(G { v: 1.0 }).m()` with `Self::k()` in `impl<T> G<T>` (8), and with `impl Nm for G<f32>` beside it (7), by value in a param value, an analog body and a reaction, both item orders; `G::k()` with nothing giving `T` is one `E0181` (`parity-values`) Lane C, 2026-12-20: `Self` gives the arguments of the enclosing `impl`'s self type to the type segment (`learn_from_type_segment`, `associated.rs`). The row "with `impl Nm for G<f32>` beside it (7)" cannot be 7 under §3.7.8 (the inherent `k` covers `G<f32>`, F15), so it is pinned as 8 + 80 = 88 for `Gn<f64>` and `Gn<f32>`; the 7 is the rank-2 row, `Self::k()` in an `impl<T> Gr<T>` that does not write `k` beside `impl Nm for Gr<f32>`.
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

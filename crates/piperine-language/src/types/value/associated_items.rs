@@ -711,7 +711,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// The `impl` or the trait the expression `expr` is written in, through the items around it.
-    fn enclosing_impl_or_trait(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+    pub(super) fn enclosing_impl_or_trait(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         let design = self.state.design;
         let mut at = Some(design.expression_node(expr).owner);
         while let Some(declaration) = at {

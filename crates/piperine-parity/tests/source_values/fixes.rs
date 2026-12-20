@@ -988,6 +988,19 @@ fn an_integer_of_a_generic_function_lifts_through_a_const_width_impl() {
 }
 
 #[test]
+fn self_in_a_generic_impl_calls_the_item_of_its_instance() {
+    // §3.7.9, §3.7.8 (v4h-elab3, v4h-elab6 L3): `Self` in `impl<T> G<T>` is `G<T>`, so `Self::k()` is the `k` of the instance the
+    // method runs for (8; it was `E0181` "cannot infer the type parameter `T` of `G::k`"); beside `impl Nm for Gn<f32>` (7),
+    // which the inherent `k` covers, `Gn<f64>` and `Gn<f32>` both run the inherent `k` (88); `Self::k()` in an `impl<T> Gr<T>`
+    // that does not write `k` reaches `impl Nm for Gr<f32>` (7). In a param value, an analog body and a reaction, both item
+    // orders. `G::k()` with neither an argument nor an expected type that gives `T` stays one `E0181` (§1.4.4)
+    FixesReadings::assert_rows(&["self_generic_impl.msl", "self_generic_impl_after.msl"], &[8.0, 88.0, 7.0]);
+    let refused = FixesModels::project("self_generic_impl_refused.msl").elaborate("BenchP").err().expect("nothing gives `T`");
+    let found: Vec<(String, String)> = refused.diagnostics.iter().map(|found| (found.diagnostic.code.to_string(), found.diagnostic.message.clone())).collect();
+    assert_eq!(found, [("E0181".to_string(), "cannot infer the type parameter `T` of `G::k`: no argument or expected type gives it; write it as `G::<..>::k` (§3.8.7)".to_string())]);
+}
+
+#[test]
 fn a_closure_a_method_returns_is_called_in_a_param_value() {
     // §3.9.2: `((Y { g: |a: f64| a * 2.0 }).put(|a| a * 3.0))(1.0)` calls the closure `put` returns, which reads no carrier, so
     // row 2 of `call_fresh.msl` is 3 in a param value, as in an analog body and a reaction
