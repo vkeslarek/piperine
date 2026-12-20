@@ -292,7 +292,8 @@ fn e0430_a_comparison_is_a_bool_and_the_crossing_is_the_event() {
 fn e0336_a_definition_cannot_read_a_probe() {
     // mixed~4bcf1b1d: "E0336 hit = v(vin) > 0.1; in a module body": a definition is digital
     let faulty = Faulty::elaborating("mixed~4bcf1b1d", "module Top() { signal vin: Electrical; signal hit: Bit; hit = v(vin) > 0.1; }\n", "Top");
-    assert!(faulty.first("E0336").message.starts_with("a definition reads a probe, `now()`"), "{}", faulty.first("E0336").message);
+    // re-pinned with T218: the judge of row 12 of T1 says it, naming the position and the read
+    assert!(faulty.first("E0336").message.starts_with("a definition admits at most `discrete`") && faulty.first("E0336").message.contains("it reads `potential` through `v`"), "{}", faulty.first("E0336").message);
 }
 
 #[test]
@@ -300,7 +301,8 @@ fn e0316_an_in_port_takes_a_digital_expression_only() {
     // mixed~4bc81b1d: "E0316 EdgeCounter(v(vin) > 0.1, count)": the same mistake through a port
     let source = "module EdgeCounter(in pulse: Bit, out count: Bit<u16> = 0) {}\nmodule Top() { signal vin: Electrical; signal count: Bit<u16>; let c = EdgeCounter(v(vin) > 0.1, count); }\n";
     let faulty = Faulty::elaborating("mixed~4bc81b1d", source, "Top");
-    assert!(faulty.first("E0316").message.starts_with("a continuous expression is connected to an `in` port"), "{}", faulty.first("E0316").message);
+    // re-pinned with T218: the judge of row 13 of T1 says it, naming the position and the read
+    assert!(faulty.first("E0316").message.starts_with("an argument of an `in` port admits at most `discrete`") && faulty.first("E0316").message.contains("it reads `potential` through `v`"), "{}", faulty.first("E0316").message);
 }
 
 #[test]
@@ -319,7 +321,8 @@ fn a_bit_control_in_a_division_is_read_as_its_value() {
 fn e0442_at_takes_a_discrete_time() {
     // mixed~54d4401d: "E0442 on at(v(vin)) { ... }": at takes a time computed from digital values
     let faulty = Faulty::elaborating("mixed~54d4401d", "module Top() { signal vin: Electrical; }\ndigital for Top { on at(v(vin)) { } }\n", "Top");
-    assert!(faulty.first("E0442").message.starts_with("the argument of `at` reads a probe"), "{}", faulty.first("E0442").message);
+    // re-pinned with T218: the judge of row 14 of T1 says it, naming the position and the read
+    assert!(faulty.first("E0442").message.starts_with("the argument of `at` admits at most `discrete`") && faulty.first("E0442").message.contains("it reads `potential` through `v`"), "{}", faulty.first("E0442").message);
 }
 
 #[test]
