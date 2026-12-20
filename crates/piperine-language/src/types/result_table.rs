@@ -186,6 +186,9 @@ pub struct InherentDispatch {
     pub name: String,
     /// Each inherent `impl` that writes the name, with the item it writes and the type it is written for.
     pub candidates: Vec<InherentCandidate>,
+    /// Rank 2 (§3.7.8): each trait `impl` for the type whose trait gives the name, read through it when no inherent `impl`
+    /// fits the instance's `Self`.
+    pub fallbacks: Vec<AssociatedRead>,
 }
 
 /// One inherent `impl` an [`InherentDispatch`] may choose.

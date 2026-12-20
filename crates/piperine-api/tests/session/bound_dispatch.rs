@@ -609,6 +609,26 @@ fn a_constant_that_holds_a_function_value_is_read_in_every_position() {
     BoundDispatchDesign::assert_in_every_position(items, "C.k + (C.g)(3.0) * 10.0 + (D.g)(2.0) * 100.0 + run(D, 2.0) * 1000.0 + FS[1](3.0) * 10000.0", 72064.0);
 }
 
+/// `Self::k()` inside `impl<T> G<T>` for an instance no inherent `impl` writes `k` for reads it through a trait `impl` for the type,
+/// rank 2 (§3.7.8): with `impl<T> Kk for G<T>` giving 1, `G::<u8>::m()` is 1 while `G::<f32>` and `G::<f64>` keep their inherent 32 and
+/// 64 (64321 in all); with `impl Kk for G<u8>` alone, `G::<u8>::m()` is its 1 (321 beside `G::<f32>`'s 32). In a param value, an
+/// analog body and a reaction, both orders of the `impl`s and of the items; never `E0161`.
+#[test]
+fn self_in_a_generic_implementation_falls_to_a_trait_for_an_instance_no_inherent_item_covers() {
+    let trait_item = "trait Kk { fn k() -> f64; }\n";
+    let narrow = "impl G<f32> { fn k() -> f64 { 32.0 } }\n";
+    let wide = "impl G<f64> { fn k() -> f64 { 64.0 } }\n";
+    let generic = "impl<T> G<T> { fn m() -> f64 { Self::k() } }\n";
+    for (first, second) in [(narrow, wide), (wide, narrow)] {
+        let items = format!("struct G<T> {{ v: T }}\n{trait_item}impl<T> Kk for G<T> {{ fn k() -> f64 {{ 1.0 }} }}\n{first}{second}{generic}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<u8>::m() + G::<f32>::m() * 10.0 + G::<f64>::m() * 1000.0", 64321.0);
+    }
+    for (first, second) in [("impl Kk for G<u8> { fn k() -> f64 { 1.0 } }\n", narrow), (narrow, "impl Kk for G<u8> { fn k() -> f64 { 1.0 } }\n")] {
+        let items = format!("struct G<T> {{ v: T }}\n{trait_item}{first}{second}{generic}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<u8>::m() + G::<f32>::m() * 10.0", 321.0);
+    }
+}
+
 /// `G::k()` and `G::K` with no arguments written on `G`, when `impl G<f32>` and `impl G<f64>` both write them: nothing chooses one
 /// (§3.7.8), so the read is `E0181` in a param value, an analog body and a reaction, in both orders of the `impl`s and of the
 /// items, never the first `impl` written; with one `impl` that writes `k`, `G::k()` reads it (32).

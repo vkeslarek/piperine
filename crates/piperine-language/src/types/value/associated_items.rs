@@ -338,34 +338,58 @@ impl ExpressionTyping<'_, '_> {
 
     /// `Self::k` at `expr` in an `impl` written for `receiver`, whose arguments are parameters, when every inherent `impl` that
     /// writes `k` is written for arguments of its own (`impl G<f32>`, `impl G<f64>`): no one of them is chosen here, so each
-    /// instance's `Self` chooses the one whose self type it fits, recorded for the instance (§3.7.8), and the first stands for
-    /// the typing. Each of them is reached. `None` when none writes `k`, or one is written over parameters and serves every
-    /// instance.
+    /// instance's `Self` chooses the one whose self type it fits, recorded for the instance (§3.7.8), and a `Self` none fits
+    /// reads `k` through a trait `impl` for the type, rank 2. Each candidate is reached. `None` when no inherent `impl` writes
+    /// `k`, or one is written over parameters and serves every instance.
     fn inherent_item_by_instance(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: AssociatedName<'_>) -> Option<AssociatedLookup> {
-        let design = self.state.design;
         let (CheckedType::Struct(own) | CheckedType::Enum(own)) = receiver else { return None };
-        let mut candidates = Vec::new();
-        for index in 0..design.declaration_count() {
-            let entry = DeclarationId(index as u32);
-            let DeclarationKind::Impl(data) = &design.declaration_data(entry).kind else { continue };
-            if data.trait_.is_some() {
-                continue;
-            }
-            let Some(item) = self.own_item(entry, name) else { continue };
-            let Some(self_type) = self.lower_type_quietly(data.self_value_type) else { continue };
-            if matches!(&self_type, CheckedType::Struct(written) | CheckedType::Enum(written) if written.declaration == own.declaration) {
-                candidates.push(InherentCandidate { entry, item, self_type });
-            }
-        }
+        let owner = own.declaration;
+        let candidates: Vec<InherentCandidate> = self.implementations_of(owner, false).into_iter().filter_map(|(entry, self_type)| Some(InherentCandidate { entry, item: self.own_item(entry, name)?, self_type })).collect();
         let first = candidates.first()?.item;
         if candidates.iter().any(|candidate| candidate.self_type.has_param()) {
             return None;
         }
-        for candidate in &candidates {
-            self.reach(candidate.item);
+        let fallbacks = self.trait_fallbacks(owner, receiver, name);
+        let mut items: Vec<(DeclarationId, CheckedType)> = candidates.iter().map(|candidate| (candidate.item, candidate.self_type.clone())).collect();
+        items.extend(fallbacks.iter().filter_map(|(read, self_type)| Some((read.implementation.and_then(|entry| self.own_item(entry, name)).unwrap_or(read.item), self_type.clone()))));
+        for (item, _) in &items {
+            self.reach(*item);
         }
-        self.state.result.inherent_dispatches.insert(expr, InherentDispatch { receiver: receiver.clone(), name: name.text.to_string(), candidates });
+        let fallbacks = fallbacks.into_iter().map(|(read, _)| read).collect();
+        self.state.result.inherent_dispatches.insert(expr, InherentDispatch { receiver: receiver.clone(), name: name.text.to_string(), candidates, fallbacks });
         Some(AssociatedLookup::Inherent(first))
+    }
+
+    /// The `impl`s written for the struct or enum `owner`, trait `impl`s when `traits`, else inherent ones, each with the type
+    /// it is written for.
+    fn implementations_of(&mut self, owner: DeclarationId, traits: bool) -> Vec<(DeclarationId, CheckedType)> {
+        let design = self.state.design;
+        let mut found = Vec::new();
+        for index in 0..design.declaration_count() {
+            let entry = DeclarationId(index as u32);
+            let DeclarationKind::Impl(data) = &design.declaration_data(entry).kind else { continue };
+            if data.trait_.is_some() != traits {
+                continue;
+            }
+            let Some(self_type) = self.lower_type_quietly(data.self_value_type) else { continue };
+            if matches!(&self_type, CheckedType::Struct(written) | CheckedType::Enum(written) if written.declaration == owner) {
+                found.push((entry, self_type));
+            }
+        }
+        found
+    }
+
+    /// Rank 2 of `Self::k` read through `receiver`, a type of `owner` (§3.7.8): each trait `impl` for the type whose trait
+    /// declares `k`, as the read through it, with the type the `impl` is written for.
+    fn trait_fallbacks(&mut self, owner: DeclarationId, receiver: &CheckedType, name: AssociatedName<'_>) -> Vec<(AssociatedRead, CheckedType)> {
+        self.implementations_of(owner, true)
+            .into_iter()
+            .filter_map(|(entry, self_type)| {
+                let trait_declaration = self.state.traits.trait_of_impl(entry)?;
+                let item = self.state.traits.item(trait_declaration, name.text)?;
+                Some((AssociatedRead { item, receiver: receiver.clone(), arguments: TraitArguments::default(), implementation: Some(entry) }, self_type))
+            })
+            .collect()
     }
 
     /// `G::k` at `expr`, the owner `G` written with no arguments though its type has parameters: `E0181` when two inherent
