@@ -81,6 +81,7 @@ impl ModuleTyping<'_, '_> {
         }
         if let Some(cond) = m.where_ {
             // Part III §8 errors: the `where` after the port list that is not a `bool` const expression.
+            self.state.positions.note_clause(cond, 9, "E0304", "the `where` of a module");
             self.within(TypeCheckContext::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0304"));
         }
         // Ports, params and signals first, then the `let`s in order, then definitions: every
@@ -113,6 +114,7 @@ impl ModuleTyping<'_, '_> {
             // a placement inside generation is typed with generation itself (T72); until then its loop variable has no type
             let in_generation = self.inside_generation(self.state.design.expression_node(instance).owner);
             if self.state.result.expressions[instance.index()].is_none() && !in_generation {
+                self.state.positions.note(instance, 20, "a placement of a module body");
                 self.expressions().infer(instance);
             }
         }

@@ -158,9 +158,11 @@ impl CarrierTyping<'_, '_> {
 
     /// `place = value [after delay];`
     pub(in crate::types) fn definition(&mut self, data: &DefinitionData) {
-        self.state.carriers.in_definition += 1;
+        self.state.positions.note(data.value, 12, "a definition");
+        if let Some(after) = data.after {
+            self.state.positions.note(after, 12, "the delay of a definition's `after`");
+        }
         self.definition_parts(data);
-        self.state.carriers.in_definition -= 1;
     }
 
     /// The parts of a definition, checked with the position recorded (`definition`).

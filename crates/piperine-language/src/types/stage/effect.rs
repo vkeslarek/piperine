@@ -2,46 +2,56 @@
 //! closure it calls. The stage inference tracks it beside the stage, by the same walk over the same declarations, so a call
 //! carries it the way it carries a stage. `emit` may stand in a reaction, in `analog` and in a `fn` (whose callers then
 //! carry the effect); written, or reached, in a module body or in a const context it is `E0601` (Appendix B.2.1: the rows
-//! whose "Emits" is no).
+//! whose "Emits" is no), which the judge of the positions (`judge.rs`) asks of each.
 
-use crate::pom::{BodyExpressionId, DeclarationId};
+use std::collections::BTreeSet;
+
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId};
 use crate::types::check::Checker;
 
-use super::inference::{EmitCause, StageInference};
+use super::inference::{EmitCause, StageTable};
 use super::StageLink;
 
-/// The judge of the effect *emits*: it reads what the stage inference found of the calls written where `emit` may not stand.
-pub(in crate::types) struct EmissionJudge<'c, 'd> {
-    /// The check whose calls are judged and whose diagnostics take the findings.
+/// The judge of the effect *emits* at a position whose "Emits" is no: it reads what the stage inference found of the
+/// expression standing there.
+pub(in crate::types) struct EmissionJudge<'c, 'd, 't> {
+    /// The check whose positions are judged and whose diagnostics take the findings.
     checker: &'c mut Checker<'d>,
+    /// The stages and effects the inference decided.
+    table: &'t StageTable,
 }
 
-impl<'c, 'd> EmissionJudge<'c, 'd> {
-    /// A judge over `checker`, after every declaration is typed.
-    pub(in crate::types) fn new(checker: &'c mut Checker<'d>) -> Self {
-        EmissionJudge { checker }
+impl<'c, 'd, 't> EmissionJudge<'c, 'd, 't> {
+    /// A judge over `checker`, after every declaration is typed, reading `table`.
+    pub(in crate::types) fn new(checker: &'c mut Checker<'d>, table: &'t StageTable) -> Self {
+        EmissionJudge { checker, table }
     }
 
-    /// `E0601` for every call written outside a reaction, `analog` and a `fn` that emits: the one that writes `emit`, or the
-    /// one that calls the function reaching it, named with the chain. A call that emits only because a part of it does is
-    /// reported at that part.
-    pub(in crate::types) fn judge(&mut self) {
-        let written: Vec<BodyExpressionId> = self.checker.state.values.calls_outside_emission().collect();
-        if written.is_empty() {
-            return;
+    /// `E0601` at the call in `root` that emits: the one that writes `emit`, or the one that calls the function reaching
+    /// it, named with the chain. A closure written there is a function body (Appendix B.2.1, row 24), which emits only
+    /// where it is called, so the walk never enters one.
+    pub(in crate::types) fn judge_site(&mut self, root: BodyExpressionId) {
+        let mut at = root;
+        let mut visited = BTreeSet::new();
+        while visited.insert(at) {
+            match self.table.emission(at) {
+                None => return,
+                Some(EmitCause::Part(_)) if matches!(self.checker.state.design.expression_node(at).kind, BodyExpressionKind::Closure { .. }) => return,
+                Some(EmitCause::Part(part)) => at = part,
+                Some(cause) => return self.report(at, cause),
+            }
         }
-        let state = &self.checker.state;
-        let table = StageInference::new(state.design, &state.result, state.analog.bindings()).of_every(written.iter().copied());
-        for expr in written {
-            let Some(cause) = table.emission(expr).filter(|cause| !matches!(cause, EmitCause::Part(_))) else { continue };
-            let message = match cause {
-                EmitCause::Called(_) => "`emit` is written in a reaction, in `analog` or in a `fn` only (§19 rule 10)".to_string(),
-                _ => format!("`emit` is reached through {}, where it may not be written: only a reaction, `analog` and a `fn` may emit (§19 rule 10)", self.chain_text(&table.emit_chain(expr))),
-            };
-            let file = self.checker.file_of_expression(expr);
-            let span = self.checker.state.design.expression_node(expr).span;
-            self.checker.coded(file, "E0601", span, message, "`emit` out of place");
-        }
+    }
+
+    /// `E0601` at the call `expr`, which emits for `cause`.
+    fn report(&mut self, expr: BodyExpressionId, cause: EmitCause) {
+        let message = match cause {
+            EmitCause::Called(_) => "`emit` is written in a reaction, in `analog` or in a `fn` only (§19 rule 10)".to_string(),
+            _ => format!("`emit` is reached through {}, where it may not be written: only a reaction, `analog` and a `fn` may emit (§19 rule 10)", self.chain_text(&self.table.emit_chain(expr))),
+        };
+        let file = self.checker.file_of_expression(expr);
+        let span = self.checker.state.design.expression_node(expr).span;
+        self.checker.coded(file, "E0601", span, message, "`emit` out of place");
     }
 
     /// The text of a chain of an emission: the functions it is read through, each calling the next, as `` `f` calling `g` ``.

@@ -2,8 +2,8 @@
 //! a row of Appendix H, to `limit` or to a parameter of function type. A closure's parameters take
 //! their types from annotations, from the type its position expects, or from the first call in the
 //! same body (D17); one never called with a parameter left open is `E0181`. The checker keeps each
-//! closure's captures and function class beside its type: a call where the class is not allowed is
-//! `E0122`, and a closure that captures something is no function pointer.
+//! closure's captures and function class beside its type; where a call of one may stand is the judge of its position's
+//! (`types/stage/judge.rs`), and a closure that captures something is no function pointer.
 
 use std::collections::BTreeSet;
 
@@ -191,21 +191,9 @@ impl ExpressionTyping<'_, '_> {
         class
     }
 
-    /// A call of the named function `function` where its class is not allowed (§3 table): a
-    /// solve-reading function in a const context, an emitting one in a const context or a module body, is
-    /// `E0122` naming the function and the class. `emit` written directly stays `E0601`.
-    pub(super) fn refuse_outside_class(&mut self, expr: BodyExpressionId, function: DeclarationId) {
-        let Some(class) = self.function_class(function, &mut BTreeSet::new()).refused_in(self.state.values.context) else { return };
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
-        let name = self.state.design.declaration_data(function).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-        let message = format!("the function `{name}` is {class} and is called where that class is not allowed (§3)");
-        self.coded(file, "E0122", span, message, "a call out of its class");
-    }
-
     /// A call of the local `decl` whose type is `fn(..) -> R`, a closure or a function pointer:
-    /// the arguments against its parameters, and, for a closure, `E0122` where its class is not
-    /// allowed. There is no named function to record as the callee.
+    /// the arguments against its parameters; where it may be called is the judge of its position's (`types/stage/judge.rs`).
+    /// There is no named function to record as the callee.
     pub(in crate::types) fn local_call(&mut self, expr: BodyExpressionId, decl: DeclarationId, args: &[BodyArgument]) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
@@ -240,13 +228,6 @@ impl ExpressionTyping<'_, '_> {
             }
             return None;
         };
-        if let Some(info) = self.state.values.closure_locals.get(&decl).and_then(|c| self.state.values.closures.get(c)).cloned()
-            && let Some(class) = info.class.refused_in(self.state.values.context)
-        {
-            let name = self.state.design.declaration_data(decl).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-            let message = format!("the closure `{name}` is {class} and is called where that class is not allowed (§3)");
-            self.coded(file, "E0122", span, message, "a call out of its class");
-        }
         // the callee is a read of the local: it has the local's function type, which the elaborator lowers and calls
         if let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind {
             self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), result.clone(), capture));

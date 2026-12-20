@@ -62,6 +62,7 @@ impl ModuleTyping<'_, '_> {
             (Some(array @ CheckedType::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
                 self.carriers().initial_reads(default);
                 let value = array.read_value();
+                self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, &value, "E0210"));
             }
             // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3)
@@ -77,6 +78,7 @@ impl ModuleTyping<'_, '_> {
             // An `in` port of a top level starts at its written value too (§3.3.4, §23.1 rule 9).
             (Some(CheckedType::Carrier { value, .. }), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) => {
                 self.carriers().initial_reads(default);
+                self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, value, "E0210"));
             }
             _ => {
@@ -112,9 +114,11 @@ impl ModuleTyping<'_, '_> {
                 CheckedType::Param(parameter) => self.generics().type_default_of(*parameter).unwrap_or_else(|| ty.clone()),
                 _ => ty.clone(),
             };
+            self.state.positions.note(default, 7, "the default of a param");
             self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
         }
         if let Some(cond) = param.where_ {
+            self.state.positions.note(cond, 9, "the `where` of a param");
             self.within(TypeCheckContext::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0318"));
             self.where_reads_later_param(decl, cond);
         }
@@ -170,6 +174,7 @@ impl ModuleTyping<'_, '_> {
             CheckedType::Array(_, length) => CheckedType::Array(Box::new(CheckedType::F64), length.clone()),
             _ => CheckedType::F64,
         };
+        self.state.positions.note(init, 10, "the initial value of a signal");
         self.within(TypeCheckContext::Const, |this| this.expressions().check_as(init, &value, "E0210"));
     }
 
@@ -181,6 +186,7 @@ impl ModuleTyping<'_, '_> {
         }
         let DeclarationKind::Let(data) = self.state.design.declaration_data(decl).kind.clone() else { return };
         // typed as the body types it, whatever position reads it first (a param default, a `where`)
+        self.state.positions.note(data.value, 20, "a body `let`");
         self.within(crate::types::check::TypeCheckContext::Module, |this| this.modules().module_let(decl, &data));
     }
 

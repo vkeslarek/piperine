@@ -20,7 +20,7 @@ use super::module::ModuleTyping;
 use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
 use super::pattern::PatternTyping;
-use super::stage::{EmissionJudge, StageInference};
+use super::stage::{PositionJudge, PositionSites, StageInference};
 use super::{CheckedType, Types};
 
 /// Where the expression being checked is written: the §14 table allows a core primitive by it.
@@ -74,6 +74,9 @@ pub(super) struct CheckState<'d> {
     /// The literal variables of the check (§1.4.4): the open types of unsuffixed float and integer literals, kept across the
     /// declarations a declaration checks ahead.
     pub(super) literals: super::value::literal_variables::LiteralVariables,
+    /// The expressions standing at a position of T1 (Appendix B.2.1), which the judge of the positions reads once every
+    /// declaration is typed.
+    pub(super) positions: PositionSites,
     /// The tables the elaborator reads once the check is done: types, callees, layouts, instantiations.
     pub(super) result: Types<'d>,
 }
@@ -114,6 +117,7 @@ impl<'d> CheckState<'d> {
             traits: std::rc::Rc::clone(&traits),
             lookup: std::rc::Rc::new(super::MethodLookup::new(design, traits)),
             literals: Default::default(),
+            positions: PositionSites::default(),
             result: Types::empty(design),
         }
     }
@@ -181,7 +185,7 @@ impl<'d> Checker<'d> {
         }
         self.modules().report_unread_template_locals();
         self.modules().judge_node_choices();
-        EmissionJudge::new(&mut self).judge();
+        PositionJudge::new(&mut self).judge();
         if !self.state.diagnostics.list.is_empty() {
             return Err(self.sorted_diagnostics());
         }
@@ -208,7 +212,7 @@ impl<'d> Checker<'d> {
             self.reach(*item);
         }
         self.drain();
-        EmissionJudge::new(&mut self).judge();
+        PositionJudge::new(&mut self).judge();
         self.generic_lists_of_types();
         self.sorted_diagnostics()
     }

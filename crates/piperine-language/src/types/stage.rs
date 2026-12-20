@@ -4,18 +4,20 @@
 //! function's body, a module's result). The compiler knows no item by its name or its namespace.
 //!
 //! Each concern of the stage is a file of its own and adds one `mod` line here: `inference.rs` (the one rule) and
-//! `bindings.rs` (the value a binding stands for) and `contract.rs` (what an intrinsic's `#[stage]` says), `effect.rs` (the one effect, *emits*) and `positions.rs` (the table of Appendix B.2.1 as data) now; the judge of each position next to them.
+//! `bindings.rs` (the value a binding stands for) and `contract.rs` (what an intrinsic's `#[stage]` says), `effect.rs` (the one effect, *emits*), `positions.rs` (the table of Appendix B.2.1 as data), `judge.rs` (one code per position) and `rows.rs` (what each row family adds to the judge, one file under `rows/` each).
 
 mod bindings;
 mod contract;
 mod effect;
 mod inference;
+mod judge;
 mod positions;
+mod rows;
 
 pub(in crate::types) use bindings::BindingValues;
 pub use contract::{PlacementClass, StageContract};
-pub(in crate::types) use effect::EmissionJudge;
 pub(in crate::types) use inference::{StageInference, StageTable};
+pub(in crate::types) use judge::{PositionJudge, PositionSites};
 pub use inference::StageLink;
 pub use positions::{Admits, Emits, InstancePlacement, PositionRow, POSITIONS};
 

@@ -244,9 +244,6 @@ impl ExpressionTyping<'_, '_> {
                 ty = Some(self.carriers().event_out_of_place(expr));
             }
             self.modules().record_node_choice(expr, ty.as_ref());
-            if matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. }) {
-                self.state.values.note_call_position(expr);
-            }
             self.state.result.expressions[expr.index()] = ty.clone();
             ty
         })

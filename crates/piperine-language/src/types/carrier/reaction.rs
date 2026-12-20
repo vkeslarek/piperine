@@ -15,6 +15,7 @@ impl CarrierTyping<'_, '_> {
     /// `on head { body }`.
     pub(super) fn reaction(&mut self, reaction: &ReactionData, file: FileId) {
         let span = self.state.design.expression_node(reaction.event).span;
+        self.state.positions.note(reaction.event, 20, "the event head of `on`");
         match self.infer_event_position(reaction.event) {
             Some(CheckedType::Event) | None => {}
             Some(other) => {

@@ -8103,9 +8103,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C191 (STAGE-03 AC 1): `positions::stage03_ac1_expression_exceeds_stage_position_admits_report_code` passes (`lang-types-analog`)
-- [ ] C192 (STAGE-03 AC 2): `positions::stage03_ac2_not_raise_e0122_cases_carry_code_position` passes (`lang-types-analog`)
-- [ ] C193 (STAGE-03 AC 3): `positions::stage03_ac3_function_impl_module_called_judge_what_reads` passes (`lang-types-analog`)
+- [x] C191 (STAGE-03 AC 1): `positions::stage03_ac1_expression_exceeds_stage_position_admits_report_code` passes (`lang-types-analog`)
+- [x] C192 (STAGE-03 AC 2): `positions::stage03_ac2_not_raise_e0122_cases_carry_code_position` passes (`lang-types-analog`)
+- [x] C193 (STAGE-03 AC 3): `positions::stage03_ac3_function_impl_module_called_judge_what_reads` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog

@@ -150,8 +150,9 @@ fn every_error_code_is_defined_exactly_once() {
 /// retires it and by G.71, and by no defining row; `E0456`, retired by analog-operators (user decision
 /// 2026-11-23, `simparam(name)` is an `Option<f64>`), is named by §14.4.6; `E0351`, retired by spec-closure phase 2 (§11 rule 12 is one
 /// rule with one code, `E0416`), is named by the Resolution under §8.3's errors; `E0205`, retired by spec-closure amendment A4 (a
-/// nature has no `access` name), is named by the Resolution of §4; `E0206`, retired by it too (a probe on a nature without the capability is an unsatisfied bound, `E0187`); `E0132` and `E0134`, retired by spec-closure (an `impl` holds any item its trait or its type allows), are named by the Resolution of §3.1.
-const RETIRED_CODES: [&str; 13] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456", "E0351", "E0205", "E0206", "E0132", "E0134"];
+/// nature has no `access` name), is named by the Resolution of §4; `E0206`, retired by it too (a probe on a nature without the capability is an unsatisfied bound, `E0187`); `E0132` and `E0134`, retired by spec-closure (an `impl` holds any item its trait or its type allows), are named by the Resolution of §3.1; `E0122`, retired by spec-closure (a call later than its position has the code of that position), is
+/// named by §3 rule 0.
+const RETIRED_CODES: [&str; 14] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456", "E0351", "E0205", "E0206", "E0132", "E0134", "E0122"];
 
 #[test]
 fn construct_counts_64_constructs() {

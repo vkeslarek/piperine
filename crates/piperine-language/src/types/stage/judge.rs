@@ -1,0 +1,205 @@
+//! The judge of a position (Part I §3 rule 0, P4.3, Appendix B.2.1): one code per position. Each check site that types an
+//! expression standing at a position of T1 records it (`PositionSites::note`); once every declaration is typed the judge asks
+//! the stage inference the stage of each, and an expression later than its row admits is reported with the code of that row,
+//! the message naming the chain of `let`s, functions and results it is read through. The same pass asks the one effect of
+//! every row whose "Emits" is no (`effect.rs`).
+//!
+//! What a row adds to its data is a rule of its own under `rows/` (`RowRule`): the code of a clause of the row, or that the
+//! row judges an excess written in place. Until a row's rule says so, an excess written in place is still judged by that
+//! row's own check where it is typed, and the judge reports only the one it alone sees, an excess reached through a call.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind};
+use crate::types::check::Checker;
+
+use super::effect::EmissionJudge;
+use super::inference::{StageCause, StageInference, StageTable};
+use super::rows::RowRules;
+use super::{Admits, Emits, PositionRow, Stage, StageLink, POSITIONS};
+
+/// One expression standing at a position of T1: its row, the code of the clause of the row it is, and the words that name the
+/// position in a message.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::types) struct PositionSite {
+    /// The expression at the position, the root of what the position holds.
+    pub(in crate::types) expression: BodyExpressionId,
+    /// The row of T1 it stands at.
+    pub(in crate::types) row: &'static PositionRow,
+    /// The code of its clause of the row: the row's own, or another its cell names (`E0304` for the `where` of a module).
+    pub(in crate::types) code: &'static str,
+    /// The position in the words of a message (`the default of a param`).
+    pub(in crate::types) words: &'static str,
+}
+
+/// The positions a check records, each expression once, at the first position it is typed at.
+#[derive(Debug, Default)]
+pub(in crate::types) struct PositionSites {
+    /// The site of each expression recorded.
+    sites: BTreeMap<BodyExpressionId, PositionSite>,
+}
+
+impl PositionSites {
+    /// Record that `expression` stands at the row `row` of T1, named `words`, with the row's own code.
+    pub(in crate::types) fn note(&mut self, expression: BodyExpressionId, row: u8, words: &'static str) {
+        let position = Self::row(row);
+        if let Some(code) = position.code() {
+            self.note_clause(expression, row, code, words);
+        }
+    }
+
+    /// Record that `expression` stands at the row `row` of T1, named `words`, as the clause of the row whose code is `code`.
+    pub(in crate::types) fn note_clause(&mut self, expression: BodyExpressionId, row: u8, code: &'static str, words: &'static str) {
+        let position = Self::row(row);
+        debug_assert!(position.codes.contains(&code), "row {row} of T1 names no `{code}`");
+        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code, words });
+    }
+
+    /// The row numbered `number` of T1 (rows are numbered from 1, in order).
+    fn row(number: u8) -> &'static PositionRow {
+        let row = &POSITIONS[usize::from(number) - 1];
+        debug_assert_eq!(row.number, number, "the rows of T1 are numbered in order");
+        row
+    }
+}
+
+/// How what exceeds a position reaches it: the parts of its expression later than the row admits, followed down to what
+/// sets their stage.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+struct StageReach {
+    /// The expression that reads an excess through a call: of a function's body, a closure, a module's result, an `impl`
+    /// function of a module type included; `None` when no excess is read through one.
+    call: Option<BodyExpressionId>,
+    /// Some excess is written in the position, or read through a `let` whose value is: the row's own check sees it where it is
+    /// typed. One read through a `const` is neither, since the `const` is judged where it is written (row 1).
+    written: bool,
+}
+
+/// The judge of every position a check recorded: the stage against what the row admits, and the effect against its
+/// "Emits" column.
+pub(in crate::types) struct PositionJudge<'c, 'd> {
+    /// The check whose positions are judged and whose diagnostics take the findings.
+    checker: &'c mut Checker<'d>,
+}
+
+impl<'c, 'd> PositionJudge<'c, 'd> {
+    /// A judge over `checker`, after every declaration is typed.
+    pub(in crate::types) fn new(checker: &'c mut Checker<'d>) -> Self {
+        PositionJudge { checker }
+    }
+
+    /// Judge every recorded position: the code of its row for an expression later than the row admits, `E0601` for one
+    /// that emits where the row does not.
+    pub(in crate::types) fn judge(&mut self) {
+        let sites: Vec<PositionSite> = std::mem::take(&mut self.checker.state.positions).sites.into_values().collect();
+        if sites.is_empty() {
+            return;
+        }
+        let state = &self.checker.state;
+        let table = StageInference::new(state.design, &state.result, state.analog.bindings()).of_every(sites.iter().map(|site| site.expression));
+        for site in &sites {
+            self.judge_stage(&table, site);
+            if site.row.emits == Emits::No {
+                EmissionJudge::new(self.checker, &table).judge_site(site.expression);
+            }
+        }
+    }
+
+    /// The code of the row of `site` when its expression is later than the row admits and the judge is the one to say so.
+    fn judge_stage(&mut self, table: &StageTable, site: &PositionSite) {
+        let (Some(limit), Some(stage)) = (Self::limit(site.row), table.stage(site.expression)) else { return };
+        if stage <= limit {
+            return;
+        }
+        let judges_written = RowRules::of(site.row.number).any(|rule| rule.judges_written());
+        let reach = self.reach(table, site.expression, limit);
+        if reach.call.is_none() && !(reach.written && judges_written) {
+            return;
+        }
+        let code = RowRules::of(site.row.number).find_map(|rule| rule.code(site, stage)).unwrap_or(site.code);
+        let structural = if site.row.structural { " (a param read there is structural)" } else { "" };
+        let message = format!(
+            "{} admits at most `{}`{structural}, and this expression is `{}`: {} (Appendix B.2.1, row {})",
+            site.words,
+            Self::admitted(site.row).spelling(),
+            stage.spelling(),
+            self.chain_text(&table.chain(reach.call.unwrap_or(site.expression))),
+            site.row.number
+        );
+        let file = self.checker.file_of_expression(site.expression);
+        let span = self.checker.state.design.expression_node(site.expression).span;
+        self.checker.coded(file, code, span, message, "later than its position admits");
+    }
+
+    /// The latest stage the "Admits" cell of `row` writes; `const` for a row that admits a reference.
+    fn admitted(row: &PositionRow) -> Stage {
+        match row.admits {
+            Admits::Stage(stage) | Admits::CallSite(stage) => stage,
+            Admits::Reference => Stage::Const,
+        }
+    }
+
+    /// The latest stage the judge lets stand at `row`; `None` for a row that admits a reference, whose value is never read. A
+    /// param read at a row marked † is structural (§8.1.2), so such a row lets a param stand.
+    fn limit(row: &PositionRow) -> Option<Stage> {
+        if row.admits == Admits::Reference {
+            return None;
+        }
+        let admitted = Self::admitted(row);
+        Some(if row.structural { admitted.latest(Stage::Param) } else { admitted })
+    }
+
+    /// How what is later than `limit` in `root` reaches it: every part later than `limit` is followed to what sets its stage
+    /// (a `let` read through leads to its value), and the walk ends at the first one read through a call.
+    fn reach(&self, table: &StageTable, root: BodyExpressionId, limit: Stage) -> StageReach {
+        let design = self.checker.state.design;
+        let mut reach = StageReach::default();
+        let mut pending = vec![root];
+        let mut visited = BTreeSet::new();
+        while let Some(at) = pending.pop() {
+            if !visited.insert(at) || table.stage(at).is_none_or(|stage| stage <= limit) {
+                continue;
+            }
+            match table.cause(at) {
+                Some(StageCause::Through(declaration)) if self.is_called(declaration) => return StageReach { call: Some(at), ..reach },
+                Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Const(_)) => {}
+                Some(StageCause::Through(declaration)) => match table.value_root(declaration) {
+                    Some(value) => pending.push(value),
+                    None => reach.written = true,
+                },
+                Some(StageCause::Declared(_)) => reach.written = true,
+                Some(StageCause::Part(_) | StageCause::Nothing) | None => {}
+            }
+            pending.extend(BodyWalk::new(design).expression_children(&design.expression_node(at).kind));
+        }
+        reach
+    }
+
+    /// Whether a read of `declaration` is a call: a function, a module (its result), or a binding that holds a closure.
+    fn is_called(&self, declaration: DeclarationId) -> bool {
+        let state = &self.checker.state;
+        match state.design.declaration_data(declaration).kind {
+            DeclarationKind::Fn(_) | DeclarationKind::Module(_) => true,
+            _ => state.analog.bindings().value_of(declaration).is_some_and(|value| matches!(state.design.expression_node(value).kind, BodyExpressionKind::Closure { .. })),
+        }
+    }
+
+    /// The chain in words: what sets the stage and what it is read through, as `` it reads `now` through `later` then `clock` ``.
+    fn chain_text(&self, chain: &[StageLink]) -> String {
+        let mut through = Vec::new();
+        let mut leaf = None;
+        for link in chain {
+            match link {
+                StageLink::Through(declaration) => through.push(format!("`{}`", self.declaration_name(*declaration))),
+                StageLink::Leaf { declaration, .. } => leaf = Some(self.declaration_name(*declaration)),
+            }
+        }
+        let read = leaf.map_or_else(|| "it reads a later value".to_string(), |name| format!("it reads `{name}`"));
+        if through.is_empty() { read } else { format!("{read} through {}", through.join(" then ")) }
+    }
+
+    /// The name `declaration` is written with, empty for an anonymous one.
+    fn declaration_name(&self, declaration: DeclarationId) -> String {
+        self.checker.state.design.declaration_data(declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone())
+    }
+}

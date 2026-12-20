@@ -1048,7 +1048,7 @@ that position.
 - **§3 rule 0.** The "Callable where T1 admits" of the table is T1. A call whose stage exceeds its position has the code of that
   position, whether it is written there or reached through a function, a `let` or a value input, and the message names the chain: a
   solve-reading function in a definition is `E0336`; in a param default, a bound param value or an array length it is
-  `E0321`/`E0323` or `E0188`. `E0122` is replaced by those codes; the checker still raises it, naming the function, until the stage judge of phase 5b gives every position its code (pending: T213 retires the code and its row).
+  `E0321`/`E0323` or `E0188`. `E0122` is retired.
 - **§3 rule 1.** Inside `analog`, calls are differentiated through
   ([§11](part_iv_behavior.md#11-analog) rule 5).
 - **§3 rule 2.** `extern "C" fn` and `extern "intrinsic" fn` are implemented outside the language
@@ -1132,7 +1132,6 @@ that position.
 | --- | --- | --- |
 | [§8.3](part_iii_structure.md#83-instances-inside-expressions) | a function places an instance: it calls a module with a result, core or not (`E0350`) | elaboration |
 | `E0121` | a function body, a closure inside it included, contains a form excluded by rule 6. `E0121` is the code reported, never `E0404` | parse |
-| `E0122` | a function is called where its stage exceeds the position's. Replaced by the code of the position (rule 0); raised until T213 | elaboration |
 | `E0123` | an `extern` function without `#[derivative]` is called inside `analog` | elaboration |
 | `E0124` | `#[derivative]` names a function with the wrong signature, or the wrong number of functions | elaboration |
 | `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, an ABI string other than `"intrinsic"` on a struct or a trait, the ABI `"intrinsic"` on a function, a module, a struct or a trait outside the crate `std`, `#[stage]` outside the crate `std` (on an intrinsic item, a parameter of one or a trait), an `extern "intrinsic"` struct with fields, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |

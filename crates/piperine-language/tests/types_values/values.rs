@@ -552,17 +552,21 @@ fn a_named_emitting_fn_where_emit_is_not_allowed_is_e0122() {
 #[test]
 fn a_named_solve_reading_fn_in_a_const_is_e0122() {
     // PI-12 AC 3 (§3 table): a named function that reads the solve (`now()`, directly or through another function), called in a
-    // const context, is `E0122` naming the function and the class; `now()` written there is `E0323`, and the call is allowed in `analog`.
+    // const context, was `E0122` naming the function and the class; since spec-closure T213 it is the code of the position
+    // (Appendix B.2.1): `E0188` in the initializer of a `const` (row 1), `E0321` in a param default (row 7), the message naming
+    // the chain and no class. The name of the test is kept, which the ledgers of earlier features cite; the call is allowed in
+    // `analog`.
     let items = "fn clock() -> f64 { now() }\nfn later() -> f64 { clock() }\n";
-    for (src, at, name) in [
-        (format!("{items}const C: f64 = clock();\nmodule Top() {{ k: f64 = C; }}"), "clock()", "clock"),
-        (format!("{items}module Top() {{ k: f64 = later(); }}"), "later()", "later"),
+    for (src, at, name, code) in [
+        (format!("{items}const C: f64 = clock();\nmodule Top() {{ k: f64 = C; }}"), "clock()", "clock", "E0188"),
+        (format!("{items}module Top() {{ k: f64 = later(); }}"), "later()", "later", "E0321"),
     ] {
         let design = CheckedSource::design_of(&src);
         let found = Types::check(&design, "Top").expect_err("the call is refused");
-        assert_eq!(CheckedSource::codes(&found), ["E0122"], "{src}");
+        assert_eq!(CheckedSource::codes(&found), [code], "{src}");
         assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{src}");
-        assert!(found[0].diagnostic.message.contains(&format!("`{name}`")) && found[0].diagnostic.message.contains("solve-reading"), "{}", found[0].diagnostic.message);
+        let message = &found[0].diagnostic.message;
+        assert!(message.contains(&format!("`{name}`")) && message.contains("`now`") && !message.contains("solve-reading"), "{message}");
     }
     let src = CheckedSource::source(items, "let t = clock();");
     Types::check(&CheckedSource::design_of(&src), "Top").expect("a solve-reading function is callable in `analog`");

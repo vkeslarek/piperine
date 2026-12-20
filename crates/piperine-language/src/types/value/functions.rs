@@ -23,7 +23,10 @@ impl ExpressionTyping<'_, '_> {
         let DeclarationKind::Const(data) = self.state.design.declaration_data(decl).kind.clone() else { return };
         let Some(ty) = self.lower_type(data.value_type) else { return };
         match data.value {
-            Some(value) => self.within(TypeCheckContext::Const, |this| this.expressions().check(value, &ty)),
+            Some(value) => {
+                self.state.positions.note(value, 1, "the initializer of a `const`");
+                self.within(TypeCheckContext::Const, |this| this.expressions().check(value, &ty))
+            }
             None => {
                 let d = self.state.design.declaration_data(decl);
                 let (file, span) = (d.file, d.span);
@@ -151,6 +154,7 @@ impl ExpressionTyping<'_, '_> {
                 self.generics().defer(Obligation::Where { item: decl, condition: cond });
             }
             self.state.values.set_fn_where(true);
+            self.state.positions.note(cond, 1, "the `where` of a `fn`");
             self.within(TypeCheckContext::Const, |this| this.expressions().check(cond, &CheckedType::Bool));
             self.state.values.set_fn_where(false);
         }

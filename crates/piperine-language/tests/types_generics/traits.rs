@@ -358,11 +358,16 @@ fn a_trait_impl_on_a_module_type_is_accepted_and_binds_self_to_the_template() {
 
 #[test]
 fn a_module_impl_function_that_reads_the_solve_is_e0122() {
-    // §3.1.4 (DD3): a function of an `impl` on a module type is a pure function of the template, so one that reads time is `E0122`
+    // §3.1.4: a function of an `impl` on a module type reads what its call site admits (T1 row 24). One that reads time was
+    // `E0122` in the function (DD3); since spec-closure T213 it is no error in itself, and a call of it where its position
+    // admits less is the code of that position: `E0321` in a param default (Appendix B.2.1, row 7), naming the function. The
+    // name of the test is kept, which the ledgers of earlier features cite.
     let src = "module Bsim4(d: Electrical) { vth0: f64 = 0.4; }\nimpl Bsim4 { fn late(self) -> f64 { now() } }\n";
-    let found = GenericSources::standard_found(src);
-    assert_eq!(GenericSources::codes_of(&found), ["E0122"], "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
-    assert!(found[0].diagnostic.message.contains("late"), "names the function: {}", found[0].diagnostic.message);
+    assert_eq!(GenericSources::standard_codes(src), Vec::<String>::new());
+    let called = format!("{src}const N1: Bsim4 = Bsim4 {{ vth0: 0.3 }};\nmodule Top() {{ vt: f64 = N1.late(); }}\n");
+    let found = GenericSources::standard_found(&called);
+    assert_eq!(GenericSources::codes_of(&found), ["E0321"], "{:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+    assert!(found[0].diagnostic.message.contains("`late`"), "names the function: {}", found[0].diagnostic.message);
 }
 
 #[test]

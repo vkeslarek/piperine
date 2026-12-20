@@ -131,6 +131,7 @@ impl ModuleTyping<'_, '_> {
         let file = self.state.design.declaration_data(decl).file;
         match generation {
             GenerationData::For { pattern: pat, iter, .. } => {
+                self.state.positions.note(*iter, 3, "the range of a generation `for`");
                 let element = self.const_position(*iter, "a generation range").then(|| self.within(TypeCheckContext::Const, |this| this.modules().generation_element(*iter))).flatten();
                 match element {
                     Some(element) => {
@@ -140,6 +141,7 @@ impl ModuleTyping<'_, '_> {
                 }
             }
             GenerationData::If { condition: cond, .. } => {
+                self.state.positions.note(*cond, 3, "the condition of a generation `if`");
                 if self.const_position(*cond, "a generation condition") {
                     self.within(TypeCheckContext::Const, |this| this.expressions().check(*cond, &CheckedType::Bool));
                 }

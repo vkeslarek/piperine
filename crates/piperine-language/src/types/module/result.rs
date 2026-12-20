@@ -17,6 +17,9 @@ impl ModuleTyping<'_, '_> {
     pub(in crate::types) fn module_result(&mut self, decl: DeclarationId, module: &ModuleData) {
         let data = self.state.design.declaration_data(decl);
         let (file, name_span) = (data.file, data.name.as_ref().map_or(data.span, |n| n.span));
+        if let Some(result) = module.result {
+            self.state.positions.note(result, 20, "a result expression");
+        }
         match (module.return_type, module.result) {
             (Some(ret), Some(result)) => match self.expressions().lower_type(ret) {
                 Some(ty) => self.expressions().check_as(result, &ty, "E0301"),

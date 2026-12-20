@@ -26,7 +26,7 @@ use super::{BindingValues, Stage, StageContract};
 /// Why an expression has its stage: the one part, declaration or value that set it. The first part of the latest stage is
 /// the one kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum StageCause {
+pub(in crate::types) enum StageCause {
     /// Nothing the expression reads is later than `const`.
     Nothing,
     /// A part of the compound expression has the stage.
@@ -122,6 +122,16 @@ impl StageTable {
     /// The stage of `expr`; `None` for an expression the inference did not reach.
     pub(in crate::types) fn stage(&self, expr: BodyExpressionId) -> Option<Stage> {
         self.expressions.get(&expr).map(|staged| staged.stage)
+    }
+
+    /// Why `expr` has its stage; `None` for an expression the inference did not reach.
+    pub(in crate::types) fn cause(&self, expr: BodyExpressionId) -> Option<StageCause> {
+        self.expressions.get(&expr).map(|staged| staged.cause)
+    }
+
+    /// The root of the value of `declaration` that sets its stage; `None` when the value is `const` or was not decided.
+    pub(in crate::types) fn value_root(&self, declaration: DeclarationId) -> Option<BodyExpressionId> {
+        self.values.get(&declaration).and_then(|value| value.root)
     }
 
     /// Why `expr` emits; `None` when it does not.
