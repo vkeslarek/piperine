@@ -111,7 +111,7 @@ so a reduction reports the value it computed, not the one it stored.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0601` | `emit` written, or reached through a function, outside a reaction and `analog`; `emit("s");` as a statement of a module body is `E0404` (§10 rule 8). (`E0122` is retired) | elaboration |
+| `E0601` | `emit` written, or reached through a function or a function value (a closure, a function named as a value) called there or given to a call, outside a reaction and `analog`; `emit("s");` as a statement of a module body is `E0404` (§10 rule 8). | elaboration |
 | `E0602` | The stream of an `emit` is not a `str` known at elaboration (Appendix B.2.1, row 5), reported when the call is elaborated. | elaboration |
 | `E0603` | A site reached from `analog` writes `sim` or `checks`, or an `emit` names either. | elaboration |
 | `E0604` | A field name is repeated in one `emit`, or in one call of a function that declares a named variadic (§3.2.12), forwarded fields included. | elaboration |

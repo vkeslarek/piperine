@@ -473,7 +473,7 @@ claim	modules~85f8dd48	85f8dd48131db07e	holds	piperine/book::modules::a_ladder_w
 claim	modules~8b927a42	8b927a42685fb21f	holds	piperine/book::modules::the_lowpass_module_runs_over_the_generic_integrator	-	At each instance they stand for the expressions the caller wrote, here v(a) and 1u.
 claim	modules~ca384a57	ca384a570243c413	holds	piperine/book::modules::the_book_shows_the_integrator_the_standard_library_gives	-	idt(e) is the time integral of e, itself a library module that returns a value.
 claim	modules~93efd115	93efd1155317fe74	holds	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	Placed as Resistor(a, b) { r: 1k, m: Some(4.0) } this resistor behaves as four in parallel; placed with no m it follows the run, so --simparam multiplicity=3 reaches every instance that leaves m unset.
-claim	modules~007f1097	007f109759d32249	holds	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	Read in a param default, multiplicity() is E0321: the default is fixed before the run.
+claim	modules~b26ce4bf	b26ce4bfeea1d37f	holds	piperine/book::modules::the_multiplicity_listing_runs_as_four_in_parallel	-	Read in a param default, multiplicity() is E0323: the default is fixed before the run.
 claim	modules~4bd2871d	4bd2871dc689f513	holds	piperine/book::modules::e0320_a_block_names_a_param_the_module_does_not_have	-	E0320
 claim	modules~0d2be82e	0d2be82e6d92b89d	holds	piperine/book::modules::e0320_a_block_names_a_param_the_module_does_not_have	-	RcSection(a, b) { res: 1k }
 claim	modules~4bc8171d	4bc8171dc680e23e	holds	piperine/book::modules::e0312_a_port_is_left_unconnected	-	E0312

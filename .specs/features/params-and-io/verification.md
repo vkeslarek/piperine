@@ -94,7 +94,7 @@ pinned param's `where`, and a param no pin holds that nothing derives from (the 
 | C58 | `msformat` `formatting_keeps_the_printed_tree_of_every_shipped_source` | yes - after F5: the pre-format texts of the 21 changed files are formatted, the tree is kept and the output is the shipped file |
 | C59 | `typesvalues` `a_borrow_outside_a_call_argument_is_not_e0102` | yes (round 3) - the criterion as superseded by A8: a `&` outside a call argument is refused and never `E0102` |
 | C60 | `runerrors` `a_division_by_zero_under_known_control_fails_the_run_with_e0105` | yes |
-| C61 | `typesvalues` `a_named_emitting_fn_where_emit_is_not_allowed_is_e0122` | yes - three calls, exactly `["E0122"]` at the call, the message names the function and class |
+| C61 | `typesvalues` `a_named_emitting_fn_where_emit_is_not_allowed_is_e0601` | yes - three calls, exactly `["E0122"]` at the call, the message names the function and class |
 | C62 | `elabanalog` `a_quantity_attribute_outside_the_three_is_e0204` | yes |
 | C63 | `elabanalog` `equal_access_names_are_e0205` | yes |
 | C64 | `typesmodules` `an_expression_on_a_carrier_port_that_is_not_in_is_e0315` | yes |

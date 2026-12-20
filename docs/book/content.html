@@ -2700,7 +2700,7 @@ analog for Resistor {
     i(p, n) +> count * v(p, n) / r;
 }</pre>
 
-<p>Placed as <code>Resistor(a, b) { r: 1k, m: Some(4.0) }</code> this resistor behaves as four in parallel; placed with no <code>m</code> it follows the run, so <code>--simparam multiplicity=3</code> reaches every instance that leaves <code>m</code> unset. Read in a param default, <code>multiplicity()</code> is <code>E0321</code>: the default is fixed before the run.</p>
+<p>Placed as <code>Resistor(a, b) { r: 1k, m: Some(4.0) }</code> this resistor behaves as four in parallel; placed with no <code>m</code> it follows the run, so <code>--simparam multiplicity=3</code> reaches every instance that leaves <code>m</code> unset. Read in a param default, <code>multiplicity()</code> is <code>E0323</code>: the default is fixed before the run.</p>
 
 <div class="callout mistake">
   <p class="callout-label">Common mistakes</p>

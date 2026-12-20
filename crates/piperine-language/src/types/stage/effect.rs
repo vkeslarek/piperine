@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId};
+use crate::pom::{BodyExpressionId, DeclarationId};
 use crate::types::check::Checker;
 
 use super::inference::{EmitCause, StageTable};
@@ -27,16 +27,15 @@ impl<'c, 'd, 't> EmissionJudge<'c, 'd, 't> {
         EmissionJudge { checker, table }
     }
 
-    /// `E0601` at the call in `root` that emits: the one that writes `emit`, or the one that calls the function reaching
-    /// it, named with the chain. A closure written there is a function body (Appendix B.2.1, row 24), which emits only
-    /// where it is called, so the walk never enters one.
+    /// `E0601` at the call in `root` that emits: the one that writes `emit`, the one that calls the function reaching it, or
+    /// the one given (or calling) a function value that reaches it, named with the chain. A closure written there is a
+    /// function body (Appendix B.2.1, row 24), which emits only where it is called.
     pub(in crate::types) fn judge_site(&mut self, root: BodyExpressionId) {
         let mut at = root;
         let mut visited = BTreeSet::new();
         while visited.insert(at) {
             match self.table.emission(at) {
                 None => return,
-                Some(EmitCause::Part(_)) if matches!(self.checker.state.design.expression_node(at).kind, BodyExpressionKind::Closure { .. }) => return,
                 Some(EmitCause::Part(part)) => at = part,
                 Some(cause) => return self.report(at, cause),
             }
@@ -60,7 +59,7 @@ impl<'c, 'd, 't> EmissionJudge<'c, 'd, 't> {
             StageLink::Through(declaration) => Some(format!("`{}`", self.declaration_name(*declaration))),
             StageLink::Leaf { .. } => None,
         }).collect();
-        names.join(" calling ")
+        if names.is_empty() { "a function value it is given or calls".to_string() } else { names.join(" calling ") }
     }
 
     /// The name `declaration` is written with, empty for an anonymous one.

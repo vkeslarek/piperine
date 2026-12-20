@@ -821,7 +821,8 @@ them. Examples of the declarations (P4.5): `#[stage(solve)] fn now() -> f64;`
 `#[stage(analysis)] fn temperature() -> Option<f64>;` `#[stage(linearized)] fn ddx<P: Probe>(e: f64, probe: P) -> f64;`
 `module at(#[stage(discrete)] t: f64) -> Event {}`
 `module cross(e: f64, #[stage(param)] ttol: Option<f64>, #[stage(param)] etol: Option<f64>) -> Event {}`
-`module last_accepted(x: f64) -> Option<f64>` with `#[stage(solve)]` on its result.
+`#[stage(solve)] module last_accepted(#[stage(continuous)] x: f64) -> Option<f64> {}`: the limit of its input is row 20 of
+Appendix B.2.1 (pending user review: the limit on `x` is written since the 5a fix round).
 
 **Static semantics**
 
@@ -1247,7 +1248,7 @@ analog for Lowpass { v(b) +> y; }
 
 ### 14.15 `last_accepted`
 
-`#[stage(solve)] module last_accepted(x: f64) -> Option<f64>` is `x` as it stood at the last accepted time point, a state of
+`#[stage(solve)] module last_accepted(#[stage(continuous)] x: f64) -> Option<f64>` is `x` as it stood at the last accepted time point, a state of
 the module.
 
 **Static semantics**

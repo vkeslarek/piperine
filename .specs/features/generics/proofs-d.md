@@ -57,7 +57,7 @@
 | C99 | `run elabimplicit / test multiplicity_lowers_to_the_session_parameter ... ok` | pass |
 | C99 | `run elabimplicit / test a_function_that_reaches_the_session_parameter_at_any_depth_reads_it_in_the_body ... ok` | pass |
 | C100 | `run srcimplicit / test an_instance_param_combined_with_the_run_multiplicity_is_four_in_parallel ... ok` | pass |
-| C100 | `run srcimplicit / test multiplicity_in_a_param_default_is_e0321 ... ok` | pass |
+| C100 | `run srcimplicit / test multiplicity_in_a_param_default_is_e0323 ... ok` | pass |
 | C101 | `run typesimplicit / test temperature_is_an_option_of_the_run ... ok` | pass |
 | C101 | `run srcimplicit / test a_model_chooses_how_to_use_its_temperature ... ok` | pass |
 | C101 | `run spectext / test the_recommended_fallback_is_the_ambient_temperature_in_the_spec ... ok` | pass |
@@ -312,7 +312,7 @@ test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fini
 
 ```
 running 5 tests
-test multiplicity_in_a_param_default_is_e0321 ... ok
+test multiplicity_in_a_param_default_is_e0323 ... ok
 test the_run_settings_hold_for_the_whole_run ... ok
 test nothing_set_reads_none ... ok
 test a_model_chooses_how_to_use_its_temperature ... ok

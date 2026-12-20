@@ -533,7 +533,7 @@ fn a_borrow_outside_a_call_argument_is_not_e0102() {
 }
 
 #[test]
-fn a_named_emitting_fn_where_emit_is_not_allowed_is_e0122() {
+fn a_named_emitting_fn_where_emit_is_not_allowed_is_e0601() {
     // PI-12 AC 3 (§3 table, §6), re-pinned by spec-closure T211: a named function that reaches `emit`, called in a module body
     // or a const context, is `E0601` (the effect *emits*, Appendix B.2.1), as `emit` written there is, and the message names
     // the chain of functions; the same call is allowed in `analog` and in reactions (`types_events`). The test keeps its name,

@@ -43,6 +43,11 @@ fn stage03_ac1_expression_exceeds_stage_position_admits_report_code() {
     assert!(message.contains("the default of a param admits at most `const` (a param read there is structural)") && message.contains("`solve`") && message.contains("row 7"), "{message}");
     // the initializer of a `const` admits `const` (row 1): `E0188`, the operand read through a function
     PositionSource::assert_refused(&format!("{items}const K: f64 = 2.0 * clock();\nmodule Top() {{ k: f64 = K; }}"), "E0188", "2.0 * clock()", &["clock", "now"]);
+    // a function named as a value, given to a call or bound by a `let` and called, is read where it is called (B1 of the 5a
+    // verification): the `const` that holds the call is `E0188`
+    let apply = "fn apply<F: Fn() -> f64>(f: F) -> f64 { f() }\n";
+    PositionSource::assert_refused(&format!("{apply}const C: f64 = apply(now);\nmodule Top() {{ k: f64 = C; }}"), "E0188", "apply(now)", &["now"]);
+    PositionSource::assert_refused(&format!("{apply}const C: f64 = {{ let g = now; g() }};\nmodule Top() {{ k: f64 = C; }}"), "E0188", "{ let g = now; g() }", &["g", "now"]);
     // a read of that `const` is judged where the `const` is written, once
     let found = CheckedSource::standard_expected_diagnostics(&format!("{items}const K: f64 = clock();\nmodule Top() {{ k: f64 = K; }}"));
     assert_eq!(CheckedSource::codes(&found), ["E0188"], "{:?}", CheckedSource::messages(&found));
@@ -55,7 +60,7 @@ fn stage03_ac2_not_raise_e0122_cases_carry_code_position() {
     // STAGE-03 AC 2, CODE-01 AC 1: each case `E0122` was raised for carries the code of its position instead: a `const` (row 1,
     // `E0188`), a param default (row 7, `E0321`), the `where` of a param (row 9, `E0318`) and of a module (row 9, `E0304`), the
     // initial value of a signal (row 10, `E0210`), a closure and a recursion read through; a function that reaches `emit`
-    // called in a module body is the effect's `E0601` (rows 20 and 12)
+    // called in a module body, or a function value that does given to a call or called, is the effect's `E0601` (rows 20 and 12)
     let items = "fn tick() -> f64 { now() }\nfn a(n: u8) -> f64 { if n == 0 { now() } else { b(n - 1) } }\nfn b(n: u8) -> f64 { a(n) }\nfn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\n";
     for (body, code, at) in [
         ("const C: f64 = tick();\nmodule Top() { k: f64 = C; }", "E0188", "tick()"),
@@ -66,6 +71,11 @@ fn stage03_ac2_not_raise_e0122_cases_carry_code_position() {
         ("module Top() { r: f64 = { let f = || b(3); f() }; }", "E0321", "{ let f = || b(3); f() }"),
         ("module Top() { let y = note(1.0); }", "E0601", "note(1.0)"),
         ("module Top(out q: Bit<f64>) { q = note(1.0); }", "E0601", "note(1.0)"),
+        // a function value carries its effect to where it is called or given to a call (B3 of the 5a verification): a closure
+        // given to a function, a closure called where it is written, a function named as a value
+        ("fn run<F: Fn(f64) -> f64>(f: F) -> f64 { f(1.0) }\nmodule Top() { let y = run(|x| { emit(\"trace\", v: x); x }); }", "E0601", "run(|x| { emit(\"trace\", v: x); x })"),
+        ("module Top() { let y = (|x: f64| { emit(\"trace\", v: x); x })(1.0); }", "E0601", "(|x: f64| { emit(\"trace\", v: x); x })(1.0)"),
+        ("fn run<F: Fn(f64) -> f64>(f: F) -> f64 { f(1.0) }\nmodule Top() { let y = run(note); }", "E0601", "run(note)"),
     ] {
         let src = format!("{items}{body}");
         let found = CheckedSource::standard_expected_diagnostics(&src);
