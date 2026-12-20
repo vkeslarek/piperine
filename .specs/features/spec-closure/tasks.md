@@ -8073,6 +8073,7 @@ A function with no `self` and a constant of a trait reached through a type param
 #### T212: T1 as data
 
 **What**: `POSITIONS`: the 24 rows of T1 as `PositionRow`s (no macro); a guard compares them with the spec's table.
+**Note** (lane A, 2026-12-20): the rows match B.2.1 as written. Row 17's code is `E0444` (restored when T205 landed the code). Two cells still leave out a code that is not yet defined: the `E0231` clauses at row 11 (T330) and `E0607` at row 5 (T360). Add each one when its task lands.
 **Where**: `crates/piperine-language/src/types/stage/positions.rs`
 **Depends on**: T208
 **Requirement**: STAGE-03
