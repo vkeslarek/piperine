@@ -675,3 +675,11 @@ integer_generic	dot_float	written	f32	(H { a: 0.0 }).tf(1.5f32)	1
 integer_generic	dot_float	written	open	(H { a: 0.0 }).tf(1.5)	2
 integer_generic	lift_generic	written	i8	w_lf(7i8)	1
 integer_generic	lift_generic	written	open	w_lf(7)	1
+owner_path	method_by_owner	written	f32	G::<f32>::k(G { v: 1.0f32 })	1
+owner_path	method_by_owner	written	open_f32	G::<f32>::k(G { v: 1.0 })	1
+owner_path	method_by_owner	written	open_f64	G::<f64>::k(G { v: 1.0 })	2
+owner_path	method_by_receiver	written	f32	G::k(G { v: 1.0f32 })	1
+owner_path	method_by_receiver	written	f64	G::k(G { v: 1.0f64 })	2
+owner_path	method_by_receiver	written	open	G::k(G { v: 1.0 })	E0181
+owner_path	method_by_owner	written	u8	G::<u8>::k(G { v: 1u8 })	E0161
+owner_path	self_in_generic_impl	written	open	(Gs { v: 1.0 }).m()	1

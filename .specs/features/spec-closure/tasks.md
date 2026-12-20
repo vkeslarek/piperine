@@ -8424,7 +8424,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_method_called_by_path_through_an_owner_with_arguments_runs_its_impl` passes: `G::<f32>::k(G { v: 1.0f32 }) + 100 G::<f64>::k(G { v: 1.0 })` with `fn k(self)` in `impl G<f32>` (32) and `impl G<f64>` (64) is 6432, by value in a param value, an analog body and a reaction, in both orders of the `impl`s and of the items (`api-session`)
+- [x] `bound_dispatch::a_method_called_by_path_through_an_owner_with_arguments_runs_its_impl` passes: `G::<f32>::k(G { v: 1.0f32 }) + 100 G::<f64>::k(G { v: 1.0 })` with `fn k(self)` in `impl G<f32>` (32) and `impl G<f64>` (64) is 6432, by value in a param value, an analog body and a reaction, in both orders of the `impl`s and of the items (`api-session`) Lane C, 2026-12-20: also with no arguments written, `G::k(G { v: 1.0f32 }) + 100 G::k(G { v: 1.0f64 })` is 6432 (the receiver's type chooses as by the dot; an open float two `impl`s take is `E0181`); eight `owner_path` call-matrix cells.
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session

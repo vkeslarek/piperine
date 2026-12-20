@@ -666,7 +666,7 @@ impl ExpressionTyping<'_, '_> {
     /// The alternatives are the `impl`s that give `name`: the one that takes the receiver settles the widths it fixes and
     /// leaves those it keeps generic open (`impl<T> P2<T, T>` ties them); two are `E0181` at the call naming them (§1.4.4):
     /// `Err` after it; none leaves the default `f64` for `E0161`.
-    fn method_of_open_float(&mut self, expr: BodyExpressionId, declared: &CheckedType, name: &str, args: &[BodyArgument]) -> Result<CheckedType, ()> {
+    pub(super) fn method_of_open_float(&mut self, expr: BodyExpressionId, declared: &CheckedType, name: &str, args: &[BodyArgument]) -> Result<CheckedType, ()> {
         let Some(lookups) = self.state.literals.lookups(declared) else { return Ok(self.state.literals.read_for_choice(declared)) };
         let lookup = std::rc::Rc::clone(&self.state.lookup);
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);

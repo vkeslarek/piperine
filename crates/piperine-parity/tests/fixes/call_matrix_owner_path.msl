@@ -1,0 +1,8 @@
+// The owner-path items of the call matrix (§3.7.8, §3.7.9): `k(self)` written by `impl G<f32>` (true, 1) and `impl G<f64>`
+// (false, 2), called by a path through `G` with arguments written or with none; and `Self::s()` in `impl<T> Gs<T>`, the item of
+// the instance the method runs for (true, 1).
+struct G<T> { v: T }
+impl G<f32> { fn k(self) -> bool { true } }
+impl G<f64> { fn k(self) -> bool { false } }
+struct Gs<T> { v: T }
+impl<T> Gs<T> { fn s() -> bool { true } fn m(self) -> bool { Self::s() } }

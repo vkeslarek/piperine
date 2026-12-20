@@ -59,6 +59,10 @@
 //! default 64 (2).
 //! An `Int<N>` of a generic function lifts through `Lift<Int<M>>` (`w_lf`), whose `M` takes `N`, and never through `Lift<u8>`:
 //! `w_lf(7i8)` and `w_lf(7)` are 1.
+//! A method with `self` that `impl G<f32>` and `impl G<f64>` write, called by a path through `G`, runs the `impl` the owner's
+//! arguments choose (`G::<f32>::k(G { v: 1.0 })` makes the `1.0` an `f32`, 1; `G::<f64>::k(..)` 2; `G::<u8>::k(..)` is `E0161`),
+//! and with none written the receiver's type, as by the dot (`f32` 1, `f64` 2, an open float `E0181`). `Self::s()` in
+//! `impl<T> Gs<T>` is the `s` of the method's instance (1).
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -167,7 +171,7 @@ impl CallMatrix {
 #[test]
 fn every_call_form_of_the_matrix_meets_the_rule() {
     let cells = MatrixCell::all();
-    assert_eq!(cells.len(), 676, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6, seven const-generic integer forms × five widths × two impl sets, two two-argument const-generic forms × nine widths, a literal fixed after its `Int<M>`, three `Float<M>` widths three literals of both signs given to one const width four calls of the one `Float<M>` impl and two lifts of an `Int<N>` of a generic function");
+    assert_eq!(cells.len(), 684, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6, seven const-generic integer forms × five widths × two impl sets, two two-argument const-generic forms × nine widths, a literal fixed after its `Int<M>`, three `Float<M>` widths three literals of both signs given to one const width four calls of the one `Float<M>` impl two lifts of an `Int<N>` of a generic function and eight owner paths");
     // every cell is judged, and every miss is listed at once: the matrix is read whole
     let mut misses: Vec<String> = Vec::new();
     // the cells with a code: each one alone, refused by that one code in every bench
@@ -180,7 +184,7 @@ fn every_call_form_of_the_matrix_meets_the_rule() {
         }
     }
     // the cells with a value: all of one impl set in one design, by value in a param value, an analog body and a reaction
-    for impls in ["one", "two", "two_reversed", "mixed", "integer", "integer_reversed", "integer_unsigned", "integer_weighing", "integer_generic", "integer_generic_unsigned"] {
+    for impls in ["one", "two", "two_reversed", "mixed", "integer", "integer_reversed", "integer_unsigned", "integer_weighing", "integer_generic", "integer_generic_unsigned", "owner_path"] {
         let rows: Vec<&MatrixCell> = cells.iter().filter(|cell| cell.impls == impls && cell.value().is_some()).collect();
         let project = CallMatrix::project(impls, &CallMatrix::items(impls), &rows);
         for top in ["BenchP", "BenchB"] {
