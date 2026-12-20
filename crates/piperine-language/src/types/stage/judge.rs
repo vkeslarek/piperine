@@ -6,17 +6,19 @@
 //!
 //! What a row adds to its data is a rule of its own under `rows/` (`RowRule`): the code of a clause of the row, or that the
 //! row judges an excess written in place. Until a row's rule says so, an excess written in place is still judged by that
-//! row's own check where it is typed, and the judge reports only the one it alone sees, an excess reached through a call.
+//! row's own check where it is typed, and the judge reports only the one it alone sees, an excess reached through a call. The
+//! "Places" column is read the same way: a row whose rule says `judges_placements` has each instance placed in its position
+//! reported with the code of its cell.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, PomResolution};
 use crate::types::check::Checker;
 
 use super::effect::EmissionJudge;
 use super::inference::{StageCause, StageInference, StageTable};
 use super::rows::RowRules;
-use super::{Admits, Emits, PositionRow, Stage, StageLink, POSITIONS};
+use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
 
 /// One expression standing at a position of T1: its row, the code of the clause of the row it is, and the words that name the
 /// position in a message.
@@ -98,10 +100,68 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let state = &self.checker.state;
         let table = StageInference::new(state.design, &state.result, state.analog.bindings()).of_every(sites.iter().map(|site| site.expression));
         for site in &sites {
-            self.judge_stage(&table, site);
+            if !self.judge_placements(site) {
+                self.judge_stage(&table, site);
+            }
             if site.row.emits == Emits::No {
                 EmissionJudge::new(self.checker, &table).judge_site(site.expression);
             }
+        }
+    }
+
+    /// Report each instance placed in the expression of `site`, written there, when the row refuses placements and a rule
+    /// of the row says the judge is the one to say so: the code the "Places" cell names, else the row's own. A placement in
+    /// a closure literal is a position of its own (row 24). Whether any was found: such an expression is not judged again for its
+    /// stage, the placement being the fault.
+    fn judge_placements(&mut self, site: &PositionSite) -> bool {
+        if !RowRules::of(site.row.number).any(|rule| rule.judges_placements()) {
+            return false;
+        }
+        let code = match site.row.places {
+            InstancePlacement::Refused(code, _) => code,
+            InstancePlacement::No => site.code,
+            InstancePlacement::Allowed | InstancePlacement::NotApplicable => return false,
+        };
+        let placed = self.placements_in(site.expression);
+        for (expression, name) in &placed {
+            let message = format!("`{name}` is placed in {}, which admits no instance (Appendix B.2.1, row {})", site.words, site.row.number);
+            let file = self.checker.file_of_expression(*expression);
+            let span = self.checker.state.design.expression_node(*expression).span;
+            self.checker.coded(file, code, span, message, "an instance where none may be placed");
+        }
+        !placed.is_empty()
+    }
+
+    /// The placements written in `root`, each with the name of the module it places, not entering a closure literal.
+    fn placements_in(&self, root: BodyExpressionId) -> Vec<(BodyExpressionId, String)> {
+        let design = self.checker.state.design;
+        let mut found = Vec::new();
+        let mut pending = vec![root];
+        while let Some(at) = pending.pop() {
+            let kind = &design.expression_node(at).kind;
+            if matches!(kind, BodyExpressionKind::Closure { .. }) {
+                continue;
+            }
+            if let Some(module) = self.placed_module(kind) {
+                found.push((at, self.declaration_name(module)));
+            }
+            pending.extend(BodyWalk::new(design).expression_children(kind));
+        }
+        found.sort();
+        found
+    }
+
+    /// The module a call places: the one the POM classifies it as, or the intrinsic module its callee names.
+    fn placed_module(&self, kind: &BodyExpressionKind) -> Option<DeclarationId> {
+        let design = self.checker.state.design;
+        let BodyExpressionKind::Call { callee, class, .. } = kind else { return None };
+        if let CallClass::Instance { module: Some(module), .. } = class {
+            return Some(*module);
+        }
+        let BodyExpressionKind::Path(path) = &design.expression_node(*callee).kind else { return None };
+        match design.path_node(*path).segments.last()?.resolution {
+            PomResolution::Declaration(module) if matches!(design.declaration_data(module).kind, DeclarationKind::Module(_)) => Some(module),
+            _ => None,
         }
     }
 

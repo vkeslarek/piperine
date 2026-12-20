@@ -9,7 +9,6 @@ use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
 
-use crate::types::check::TypeCheckContext;
 use super::ExpressionTyping;
 use crate::types::traits::derives::DerivedTrait;
 use super::flow::Assigned;

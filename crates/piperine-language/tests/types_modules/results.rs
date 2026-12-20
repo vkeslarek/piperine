@@ -101,21 +101,23 @@ fn trailing_option_inputs_may_be_left_out() {
 #[test]
 fn a_placement_in_a_const_context_is_e0352() {
     // DIG-06 AC 4 (§8.3.4): a placement in a param default, a `where`, a `const` item and a bound
-    // param value is `E0352`, at the placement.
+    // param value is `E0352`, at the placement. Re-pinned: Appendix B.2.1 names `E0352` for the rows of a `const` (1), the default
+    // of a param (7) and a bound param value (8) only; the `where` of a param is row 9, whose "Places" cell names no code, so
+    // the placement there has the row's own, `E0318`.
     let items = format!("{TWICE}module Child() {{ x: f64 = 1.0; }}\n");
-    for (rest, at) in [
-        ("module Top() { d: f64 = twice(1.0); }", "twice(1.0)"),
-        ("module Top() { d: f64 = 1.0 where twice(d) > 0.0; }", "twice(d)"),
-        ("const C: f64 = twice(1.0);\nmodule Top() { d: f64 = C; }", "twice(1.0)"),
-        ("module Top() { let c = Child() { x: twice(2.0) }; }", "twice(2.0)"),
-        ("module Top() { let c = Child { x: twice(2.0) }(); }", "twice(2.0)"),
-        ("module Top(p: Electrical) { }\nanalog for Top { let a = 1.0; }\nmodule Other() { d: f64 = ddt(1.0); }\nmodule Use() { let o = Other(); }", "ddt(1.0)"),
+    for (rest, at, code) in [
+        ("module Top() { d: f64 = twice(1.0); }", "twice(1.0)", "E0352"),
+        ("module Top() { d: f64 = 1.0 where twice(d) > 0.0; }", "twice(d)", "E0318"),
+        ("const C: f64 = twice(1.0);\nmodule Top() { d: f64 = C; }", "twice(1.0)", "E0352"),
+        ("module Top() { let c = Child() { x: twice(2.0) }; }", "twice(2.0)", "E0352"),
+        ("module Top() { let c = Child { x: twice(2.0) }(); }", "twice(2.0)", "E0352"),
+        ("module Top(p: Electrical) { }\nanalog for Top { let a = 1.0; }\nmodule Other() { d: f64 = ddt(1.0); }\nmodule Use() { let o = Other(); }", "ddt(1.0)", "E0352"),
     ] {
         let src = format!("{items}{rest}");
         let design = CheckedSource::standard_design_of(&src);
         let top = if rest.contains("module Use") { "Use" } else { "Top" };
         let d = Types::check(&design, top).expect_err(rest);
-        assert_eq!(CheckedSource::codes(&d), ["E0352"], "{rest}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(CheckedSource::codes(&d), [code], "{rest}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &d[0]), at, "{rest}");
     }
 }

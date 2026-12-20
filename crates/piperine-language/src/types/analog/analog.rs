@@ -188,21 +188,17 @@ impl AnalogTyping<'_, '_> {
     fn judge_core_place(&mut self, name: &str, class: PlacementClass, file: crate::pom::FileId, span: crate::msl::Span) {
         match (class, self.state.values.context()) {
             // where a call stands in a const position is the position's own row (Appendix B.2.1): the judge reports it
-            (PlacementClass::Constant | PlacementClass::Solve, _) | (PlacementClass::Structure, TypeCheckContext::Analog | TypeCheckContext::Module) | (PlacementClass::Analog, TypeCheckContext::Analog) => {}
+            (PlacementClass::Constant | PlacementClass::Solve, _) | (PlacementClass::Structure, TypeCheckContext::Analog | TypeCheckContext::Module | TypeCheckContext::Const) | (PlacementClass::Analog, TypeCheckContext::Analog) => {}
             // §8.3: a core module placed in a reaction body is `E0350` as well.
             (PlacementClass::Structure, TypeCheckContext::Reaction) => {
                 let message = format!("`{name}` is a core module and cannot be placed in a reaction body");
                 self.coded(file, "E0350", span, message, "placement in a reaction body");
             }
             // §14 errors (§8.3) and §8.3.4: `ddt` and `limit` are core modules, so a placement in
-            // a `fn` or a closure is `E0350` and one in a const context is `E0352`.
+            // a `fn` or a closure is `E0350`; one in a const context is judged by its row of T1.
             (PlacementClass::Structure, TypeCheckContext::Function) => {
                 let message = format!("`{name}` is a core module and cannot be placed in a `fn` or a closure");
                 self.coded(file, "E0350", span, message, "placement in a `fn` or a closure");
-            }
-            (PlacementClass::Structure, TypeCheckContext::Const) => {
-                let message = format!("`{name}` is a core module and cannot be placed in a const context");
-                self.coded(file, "E0352", span, message, "placement in a const context");
             }
             (PlacementClass::Analog, context) => {
                 let place = match context {

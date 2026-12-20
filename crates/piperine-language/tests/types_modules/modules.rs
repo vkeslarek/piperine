@@ -188,11 +188,11 @@ fn a_core_primitive_is_checked_where_it_is_written() {
         assert_eq!(CheckedSource::codes(&d), [code], "{body}");
         assert_eq!(CheckedSource::snippet(&src, &d[0]), text, "{body}");
     }
-    // re-pinned: `ddt` in the `where` of a module is a placement in a const context (`E0352`) and a read of the solve where
-    // row 9 of T1 admits `param` (`E0304`, at the whole condition): two faults, two codes
+    // re-pinned: `ddt` in the `where` of a module is a placement where row 9 of T1 admits none and names no code of its own, so it
+    // is the row's `E0304`, at the placement, once
     let (src, d) = NatureSource::diagnostics("module Top() where ddt(1.0) > 0.0 { }");
-    assert_eq!(CheckedSource::codes(&d), ["E0352", "E0304"]);
-    assert_eq!((CheckedSource::snippet(&src, &d[0]), CheckedSource::snippet(&src, &d[1])), ("ddt(1.0)", "ddt(1.0) > 0.0"));
+    assert_eq!(CheckedSource::codes(&d), ["E0304"]);
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "ddt(1.0)");
 
     // A probe is not allowed in a param default either: re-pinned, the default of a param is row 7 of T1 and a probe reads
     // the solve, so it is `E0321`.

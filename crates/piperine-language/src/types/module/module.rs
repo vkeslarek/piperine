@@ -267,13 +267,11 @@ impl ModuleTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, params, .. } = &node.kind else { return None };
-        // §8.3.4: a function, a closure and a reaction body place no instance, nor does a const
-        // context.
+        // §8.3.4: a function, a closure and a reaction body place no instance, nor does a const context: a placement in a
+        // const position is the position's own row of T1 (Appendix B.2.1, "Places"), which the judge reports
         if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Reaction | TypeCheckContext::Const) {
-            let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-            if self.state.values.context() == TypeCheckContext::Const {
-                self.coded(file, "E0352", node.span, format!("`{name}` is placed in a const context: a result is not fixed during a solve (§8.3.4)"), "placement in a const context");
-            } else {
+            if self.state.values.context() != TypeCheckContext::Const {
+                let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
                 let place = if self.state.values.context() == TypeCheckContext::Reaction { "a reaction body" } else { "a `fn` or a closure" };
                 self.coded(file, "E0350", node.span, format!("`{name}` is placed in {place}: it places no instance (§8.3.4)"), "placement out of place");
             }

@@ -167,3 +167,37 @@ mod include_str_row {
         CheckedSource::assert_standard_top_clean(&format!("const T: str = include_str(\"a.txt\");\nfn read() -> f64 {{ let t = include_str(\"a.txt\"); 1.0 }}\n{top}"), "Top");
     }
 }
+
+/// The param default row of T1 (row 7) and the placements the table refuses.
+mod param_default_row {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos01_ac5_default_param_later_than_const_report_e0321() {
+        // POS-01 AC 5, row 7: the default of a param admits `const` (a param read there is structural): a later read is `E0321`,
+        // `E0323` for an `analysis`-stage one, written in the default, through a function, a closure or an operand
+        let items = "fn clock() -> f64 { now() }\nfn env() -> Option<f64> { temperature() }\n";
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = now(); }}"), "E0321", "now()", &[]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = clock(); }}"), "E0321", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = 2.0 * clock(); }}"), "E0321", "2.0 * clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: Option<f64> = temperature(); }}"), "E0323", "temperature()", &[]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: Option<f64> = env(); }}"), "E0323", "env()", &["env", "temperature"]);
+        PositionSource::assert_refused(&format!("{items}module Top(a: Electrical) {{ k: f64 = v(a); }}"), "E0321", "v(a)", &[]);
+        CheckedSource::assert_standard_top_clean("module Top() { n: f64 = 3.0; k: f64 = n * 2.0; }", "Top");
+    }
+
+    #[test]
+    fn pos01_ac6_module_placed_const_row_param_position_report() {
+        // POS-01 AC 6, rows 1, 7 and 9: an instance placed in a const position or in the default of a param is `E0352`, the
+        // code the "Places" cell names; a row that names none (the `where` of a module) reports the row's own code, once. A core
+        // module is a placement too
+        let items = "module Leaf(a: Electrical) { }\nconst N: usize = 3;\n";
+        PositionSource::assert_refused(&format!("{items}module Top() {{ signal x: Electrical; k: f64 = Leaf(x); }}"), "E0352", "Leaf(x)", &["Leaf"]);
+        PositionSource::assert_refused("module Top() { k: f64 = ddt(1.0); }", "E0352", "ddt(1.0)", &["ddt"]);
+        PositionSource::assert_refused("module Top() where ddt(1.0) > 0.0 { }", "E0304", "ddt(1.0)", &["ddt"]);
+        PositionSource::assert_refused("fn two(x: f64) -> f64 { x }\nmodule Top() { signal x: Electrical; k: f64 = two(ddt(1.0)); }", "E0352", "ddt(1.0)", &["ddt"]);
+        // a closure literal in the default is a position of row 24, and places nothing here
+        CheckedSource::assert_standard_top_clean("module Top() { k: f64 = 1.0; }", "Top");
+    }
+}

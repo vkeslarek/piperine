@@ -8163,8 +8163,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C205 (POS-01 AC 5): `positions::pos01_ac5_default_param_later_than_const_report_e0321` passes (`lang-types-analog`)
-- [ ] C206 (POS-01 AC 6): `positions::pos01_ac6_module_placed_const_row_param_position_report` passes (`lang-types-analog`)
+- [x] C205 (POS-01 AC 5): `positions::param_default_row::pos01_ac5_default_param_later_than_const_report_e0321` passes (`lang-types-analog`)
+- [x] C206 (POS-01 AC 6): `positions::param_default_row::pos01_ac6_module_placed_const_row_param_position_report` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -14811,10 +14811,10 @@ Proof: run lang-types-values | test streams::pos01_ac3_stream_name_emit_later_th
 Proof: run lang-types-analog | test positions::include_str_row::pos01_ac4_argument_include_str_later_than_const_report ... ok
 
 **C205** - IF the default of a param is later than `const` THEN the system SHALL report `E0321`, or `E0323` when the excess is an `analysis`-stage read at any depth. (POS-01, AC 5)
-Proof: run lang-types-analog | test positions::pos01_ac5_default_param_later_than_const_report_e0321 ... ok
+Proof: run lang-types-analog | test positions::param_default_row::pos01_ac5_default_param_later_than_const_report_e0321 ... ok
 
 **C206** - IF a module is placed in a `const` row or in a param position THEN the system SHALL report `E0352`. (POS-01, AC 6)
-Proof: run lang-types-analog | test positions::pos01_ac6_module_placed_const_row_param_position_report ... ok
+Proof: run lang-types-analog | test positions::param_default_row::pos01_ac6_module_placed_const_row_param_position_report ... ok
 
 **C207** - IF a bound param value (a placement's block, an alias's block, a template) is later than `param` THEN the system SHALL report `E0321`, or `E0323` for an `analysis`-stage read. (POS-02, AC 1)
 Proof: run lang-types-analog | test positions::pos02_ac1_bound_param_value_placement_s_block_alias ... ok
