@@ -67,7 +67,7 @@
 | C58 | `run msformat / test formatting_keeps_the_printed_tree_of_every_shipped_source ... ok` | pass |
 | C59 | `run typesvalues / test a_borrow_outside_a_call_argument_is_not_e0102 ... ok` | pass |
 | C60 | `run runerrors / test a_division_by_zero_under_known_control_fails_the_run_with_e0105 ... ok` | pass |
-| C61 | `run typesvalues / test a_named_emitting_fn_where_emit_is_not_allowed_is_e0122 ... ok` | pass |
+| C61 | `run typesvalues / test a_named_emitting_fn_where_emit_is_not_allowed_is_e0601 ... ok` | pass |
 | C62 | `run elabanalog / test a_quantity_attribute_outside_the_three_is_e0204 ... ok` | pass |
 | C63 | `run elabanalog / test equal_access_names_are_e0205 ... ok` | pass |
 | C64 | `run typesmodules / test an_expression_on_a_carrier_port_that_is_not_in_is_e0315 ... ok` | pass |
@@ -293,7 +293,7 @@ test values::diagnostics_come_in_source_order_one_per_expression ... ok
 test values::literals_are_f64_or_bool ... ok
 test values::comparing_an_enum_without_partial_ord_is_e0180 ... ok
 test values::operators_type_as_rust_types_them ... ok
-test values::a_named_emitting_fn_where_emit_is_not_allowed_is_e0122 ... ok
+test values::a_named_emitting_fn_where_emit_is_not_allowed_is_e0601 ... ok
 test values::include_str_in_a_const_is_a_str ... ok
 test values::the_std_pnjlim_checks_clean ... ok
 test values::include_str_outside_a_const_is_e0610 ... ok

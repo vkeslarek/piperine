@@ -246,7 +246,7 @@ test values::comparing_an_enum_without_partial_ord_is_e0180 ... ok
 test values::operators_type_as_rust_types_them ... ok
 test values::the_std_pnjlim_checks_clean ... ok
 test values::include_str_in_a_const_is_a_str ... ok
-test values::a_named_emitting_fn_where_emit_is_not_allowed_is_e0122 ... ok
+test values::a_named_emitting_fn_where_emit_is_not_allowed_is_e0601 ... ok
 test values::include_str_outside_a_const_is_e0610 ... ok
 
 test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 57 filtered out; finished in 2.34s
