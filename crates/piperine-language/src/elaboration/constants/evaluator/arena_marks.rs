@@ -8,14 +8,15 @@
 //! live on (the locals of the frame, the value the scope gives) are the roots: the tail entries they reach are kept, in
 //! their order, and moved down over the rest, and the roots are rewritten to the places their entries moved to.
 //!
-//! A scope in which a `const` item was folded and kept, or a named `fn` was first held as a value, keeps its tail: the kept
-//! constant and the interned function name entries of it. That happens once per item, so what is kept that way is bounded by
-//! the design.
+//! What lives on past every scope, a `const` folded once or a named `fn` held as a value, is copied into a region of its
+//! own (`kept_region.rs`), which no tail holds and no kept entry reaches out of: every scope releases its tail, with no
+//! exception.
 
 use piperine_ir::{AggregateId, TypeConstant};
 
 use super::composite::Composite;
 use super::control::FnValue;
+use super::kept_region::KeptRegion;
 use super::{CompositeKind, ConstEval};
 
 /// The ends of the evaluator's arenas where a scope opened: what the scope makes lies past them.
@@ -25,10 +26,6 @@ pub(super) struct ArenaMark {
     composites: usize,
     /// The number of function values.
     functions: usize,
-    /// The number of `const` items folded and kept.
-    constants: usize,
-    /// The number of named `fn`s held as values.
-    named_functions: usize,
 }
 
 /// The tail of the arenas past a mark, with which of its entries the roots reach and where each kept one moves to.
@@ -50,14 +47,14 @@ impl ReachedTail {
     /// The position in the tail of the composite `value` names, when it names one of the tail.
     fn composite_in_tail(&self, value: TypeConstant) -> Option<usize> {
         match value {
-            TypeConstant::Aggregate(id) => id.index().checked_sub(self.mark.composites),
+            TypeConstant::Aggregate(id) if !KeptRegion::holds(id.0) => id.index().checked_sub(self.mark.composites),
             _ => None,
         }
     }
 
     /// The position in the tail of the function value at `index`, when it is one of the tail.
     fn function_in_tail(&self, index: u32) -> Option<usize> {
-        (index as usize).checked_sub(self.mark.functions)
+        if KeptRegion::holds(index) { None } else { (index as usize).checked_sub(self.mark.functions) }
     }
 
     /// Numbers the reached entries of each arena in their order, from the mark up.
@@ -94,16 +91,13 @@ impl ReachedTail {
 impl ConstEval<'_, '_> {
     /// The mark of the arenas as they are now, where a scope opens.
     pub(super) fn arena_mark(&self) -> ArenaMark {
-        ArenaMark { composites: self.composites.len(), functions: self.functions.len(), constants: self.constants.len(), named_functions: self.named_functions.len() }
+        ArenaMark { composites: self.composites.len(), functions: self.functions.len() }
     }
 
     /// Ends the scope opened at `mark`: of what it made, only what the locals and `kept` reach stays, moved down to the
     /// mark; `kept` and the locals are rewritten to where their entries moved.
     pub(super) fn release(&mut self, mark: ArenaMark, kept: &mut [TypeConstant]) {
         if self.composites.len() == mark.composites && self.functions.len() == mark.functions {
-            return;
-        }
-        if self.constants.len() != mark.constants || self.named_functions.len() != mark.named_functions {
             return;
         }
         let mut tail = ReachedTail::new(mark, self.composites.len(), self.functions.len());

@@ -19,6 +19,7 @@
 use piperine_ir::{AggregateId, TypeConstant};
 
 use super::control::{ControlArgument};
+use super::kept_region::KeptRegion;
 use super::{Bindings, ConstEval, ConstFault};
 use crate::refusal::forms::{ConstantForm};
 use crate::pom::{DeclarationId, BodyExpressionId};
@@ -83,6 +84,7 @@ impl ConstEval<'_, '_> {
     /// The composite `value` names, when it names one.
     pub(super) fn composite_of(&self, value: TypeConstant) -> Option<&Composite> {
         match value {
+            TypeConstant::Aggregate(id) if KeptRegion::holds(id.0) => self.kept.composite(id.0),
             TypeConstant::Aggregate(id) => self.composites.get(id.index()),
             _ => None,
         }

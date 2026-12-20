@@ -19,6 +19,7 @@ mod parsed;
 mod patterns;
 mod places;
 mod arena_marks;
+mod kept_region;
 mod sequences;
 mod levels;
 mod table_cells;
@@ -49,8 +50,12 @@ pub struct ConstEval<'d, 't> {
     open_lets: Vec<DeclarationId>,
     /// The function values the evaluation holds, each named by a composite of the kind `CompositeKind::Function` (`control.rs`).
     functions: Vec<FnValue>,
-    /// The value that holds each named `fn` held as a value so far: a name is held by one entry, however often it is read.
+    /// The value that holds each named `fn` held as a value so far: a name is held by one entry of the kept region, however
+    /// often it is read.
     named_functions: BTreeMap<DeclarationId, TypeConstant>,
+    /// The composites and function values kept for the whole run: the constants folded once and the named `fn`s held as
+    /// values (`kept_region.rs`).
+    kept: kept_region::KeptRegion,
     /// The value a `break` or `return` on its way to its target carries; `None` for none.
     leaving: Option<TypeConstant>,
     /// The `const` items being folded, innermost last: a read of one of them is a cycle (§3.9.2).
@@ -204,7 +209,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design) }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design) }
     }
 
     /// How many `const` items this evaluator has folded, each counted once however many times
@@ -270,9 +275,11 @@ impl<'d, 't> ConstEval<'d, 't> {
             other => other,
         })?;
         self.evaluations += 1;
-        if once {
-            self.constants.insert(decl, value);
+        if !once {
+            return Ok(value);
         }
+        let value = self.kept_value(value);
+        self.constants.insert(decl, value);
         Ok(value)
     }
 

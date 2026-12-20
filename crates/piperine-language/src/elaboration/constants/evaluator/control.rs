@@ -21,6 +21,7 @@ use piperine_ir::TypeConstant;
 
 use super::{Bindings, CompositeKind, ConstEval, ConstFault, FaultExit};
 use super::arena_marks::ArenaMark;
+use super::kept_region::KeptRegion;
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
 
@@ -653,24 +654,25 @@ impl ConstEval<'_, '_> {
 
     /// The value that holds the function value `function`: a composite of the kind `CompositeKind::Function` naming its entry
     /// in this evaluator's arena of functions.
-    /// A named `fn` is held by one entry however often it is read.
+    /// A named `fn` is held by one entry of the kept region however often it is read (`kept_region.rs`).
     pub(super) fn function_constant(&mut self, function: FnValue) -> TypeConstant {
-        if let FnValue::Named(name) = function
-            && let Some(value) = self.named_functions.get(&name)
-        {
-            return *value;
-        }
-        self.functions.push(function.clone());
-        let value = self.make(CompositeKind::Function((self.functions.len() - 1) as u32), Vec::new());
         if let FnValue::Named(name) = function {
+            if let Some(value) = self.named_functions.get(&name) {
+                return *value;
+            }
+            let index = self.kept.push_function(function);
+            let value = self.kept.push_composite(CompositeKind::Function(index), Vec::new());
             self.named_functions.insert(name, value);
+            return value;
         }
-        value
+        self.functions.push(function);
+        self.make(CompositeKind::Function((self.functions.len() - 1) as u32), Vec::new())
     }
 
     /// The function value `value` holds, when it holds one.
     pub(super) fn held_function(&self, value: TypeConstant) -> Option<FnValue> {
         match self.composite_of(value)?.kind {
+            CompositeKind::Function(index) if KeptRegion::holds(index) => self.kept.function(index).cloned(),
             CompositeKind::Function(index) => self.functions.get(index as usize).cloned(),
             _ => None,
         }
