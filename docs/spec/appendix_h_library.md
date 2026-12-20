@@ -355,7 +355,7 @@ The number types get their operators from impls in `std` with intrinsic bodies (
 
 **Static semantics**
 
-1. An operator on operands is the function of the one `impl` whose type is the left operand's and whose `Rhs` is the right operand's; with none it is `E0180`, naming the missing impl and, in a generic body, the missing bound.
+1. An operator on operands is the function of the one `impl` whose type is the left operand's and whose `Rhs` is the right operand's, chosen by the one call check of §3.2.18 (the left operand is the receiver); with none it is `E0180`, naming the missing impl and, in a generic body, the missing bound.
 2. For one operator trait, one type and one `Rhs`, at most one `impl` exists (`E0187`). `Out` is inferred as §1.5.1 to §1.5.5 say.
 3. The built-in types implement these traits with the meaning §1.5 gives; §1.5 is unchanged.
 4. A compound assignment `a &= b` is `a = a & b`.

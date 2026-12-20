@@ -404,8 +404,8 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
   destructuring `let`, a `match` arm, an `if let`) take the value's type with each open width
   settled at `f64`, and a later use that requires another float type is `E0181` (§1.4.4); a literal
   pattern or a range pattern binds nothing and meets the scrutinee's width (§1.6.3, §1.6.4);
-  **otherwise a choice weighs the candidate `impl`s, never readings**: where a position chooses
-  among `impl`s (a `Lift`, §3.2.3; an operator, §1.5; a method, §3.7.8; a bound, §3.8; a trait
+  **otherwise a choice weighs the candidate `impl`s, never readings**, by the one call check of
+  [§3.2.18](#32-parameters-and-calls): where a position chooses among `impl`s (a `Lift`, §3.2.3; an operator, §1.5; a method, §3.7.8; a bound, §3.8; a trait
   called by its path, §3.7.9), each candidate `impl` is unified with the type, the open widths
   inference variables (a width the `impl` writes fixes one, a parameter it writes twice ties two);
   when exactly one `impl` fits, its substitution is applied, in one write, so the widths it fixes
@@ -490,7 +490,7 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
   type `UInt<N>` or `Int<N>` of a chosen `impl`) makes it `UInt<_>` or `Int<_>`. **A binding does
   not settle it**: a `let` without a type and a name a pattern binds keep it open, and a later use
   fixes it (§1.4.4). **Otherwise a choice weighs the candidate `impl`s** at the positions of
-  §1.4.2, each unified with the open type, and an `impl` takes the literal only when its integer
+  §1.4.2, by the one call check (§3.2.18), each unified with the open type, and an `impl` takes the literal only when its integer
   type holds every value the literal holds: when exactly one takes it, that one is chosen in one
   write; when two or more take it, the one among them that takes the literal read as the default
   `i32` is chosen when it is the only one, and the choice is otherwise `E0181`; when none holds
@@ -614,8 +614,9 @@ floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the inte
   are const expressions. The other range forms index alike: `e[a..=b]`, and `e[..b]`,
   `e[a..]` and `e[..]`, where a bound left out is 0 or the length. A range index is not a
   place.
-- **§1.5.10** A call and a method call follow [§3.2](#32-parameters-and-calls). A method `e.f(args)` is looked up by the one rule
-  of [§3.7.8](#37-traits), on the type of `e`; a name none of its candidates has does not resolve (`E0161`).
+- **§1.5.10** A call and a method call follow [§3.2](#32-parameters-and-calls) and its one call check (§3.2.18). A method `e.f(args)` is looked up by the one rule
+  of [§3.7.8](#37-traits), on the type of `e`; a name none of its candidates has does not resolve (`E0161`), and so does a
+  method none of whose candidates the call check leaves.
 - **§1.5.11** A range expression is `a..b` (from `a`, below `b`), `a..=b` (from `a` through
   `b`), `a..`, `..b`, `..=b` or `..`. Both bounds have one integer or float type `T`. A range is a
   value of the type `Range<T>`, declared in the standard library
@@ -1295,6 +1296,26 @@ argument       ::= expr | IDENT ':' expr | '..' IDENT                           
   `F: RecordFields` may pass it whole as the named variadic of another call, written `..name`,
   alone or after other fields; a field of the same name written twice is an error.
 - **§3.2.16** A call through a closure or a generic `Fn` bound is positional only (§3.2.4).
+- **§3.2.18** **The call check, stated once** (spec amendment, pending user review). Every call form is typed by one
+  check: a function or a generic function by its path, a method by the dot (§3.7.8), a trait's function or an associated
+  function by a path (§3.7.9), a method of a generic `impl`, a function reached through a bound (§3.8.7) and an operator
+  ([§1.5](#15-expressions), [H.10](appendix_h_library.md)). A **candidate is an `impl`**: the inherent `impl` that writes the
+  function, or each `impl` of the trait the call names or its lookup reaches; a trait's default method counts as the method of
+  each `impl` that does not write it, with `Self` that `impl`'s self type. When an `impl` is weighed, every parameter of the
+  callee is a fresh inference variable: `Self` is the `impl`'s self type, the trait's parameters are the `impl`'s trait
+  arguments, and the parameters of a generic `impl` and the method's own come from the receiver and the arguments. The check
+  runs three steps, in this order:
+  1. the receiver, where the call has one, meets `Self`;
+  2. every argument meets its parameter as step 1 leaves it; an argument that waits for its type (a closure, `None`, any form
+     that takes its type from its position, §1.4.4) is skipped, vetoes no candidate, and is typed from the choice;
+  3. the bounds choose: the candidates whose bounds hold of what steps 1 and 2 gave are left, open literals weighed as
+     §1.4.2 and §1.4.9 say.
+
+  One candidate left: its substitution is applied in one write. Two or more left: `E0181` where they differ by an open
+  literal (§1.4.2, §1.4.9), `E0164` for two candidates of one rank (§3.7.8). No candidate left: an open float width is `f64`
+  (§1.4.2) and the call is refused by the code of its form: `E0187` for a call by a trait's path or through a bound, `E0161`
+  for a method by the dot (§1.5.10), `E0180` for an operator (H.10 rule 1). The check is the same in a param value, an analog
+  body and a reaction; there is no second choice and no second substitution.
 
 > **Resolution.** §3.2.14 in detail: a record type is no runtime value, so the instance a call
 > makes is inlined where the call stands, its fields bound once, in the order written, as an
@@ -1771,7 +1792,7 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   crate or in a crate it depends on). If `x` is a reference that reads a value of type `V`, the same two ranks follow for `V`.
   An `Event` in a guard or a reaction body takes that second step as a reference does (the ranks of `Event`, then those of
   `bool`). The candidates that several `impl`s of one trait give
-  are first narrowed by the call's arguments, as an operator's right operand chooses its `impl` (`Shl<UInt<M>>`, `Shl<Int<M>>`);
+  are narrowed by the one call check of §3.2.18 (the receiver, then the arguments, then the bounds), as an operator's right operand chooses its `impl` (`Shl<UInt<M>>`, `Shl<Int<M>>`);
   two candidates left in one rank are `E0164` naming both; the call is then written by path. A function of a trait is also called by a path, `Tr::f(x)` or `T::f(x)`, where the trait
   need not be in scope; the path form chooses among `Tr`'s impls the nature's first, then the value's. Rank 2 holds only what the
   calling crate can see, so `self.changed()` inside `std` has `std`'s candidates alone.
@@ -1779,7 +1800,7 @@ impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
   associated function and is called by a path, `Logic::wired(d)`. `self` is written first and
   only in an `impl` or a trait. A trait's associated function is called through a type, `S::f(..)`, `W::f(..)` or
   `Self::f(..)`, by the lookup, the dispatch and the instance a trait's constant is read by (§3.7.1): the candidates the
-  call's arguments leave, two of them `E0164`, and in each instance the function of the one `impl` chosen or the trait's
+  one call check leaves (§3.2.18), two of them `E0164`, and in each instance the function of the one `impl` chosen or the trait's
   default for it. `Tr::f(..)`, called through the trait itself, takes `Self` from the type its position expects, as
   `Default::default()` does (§1.4.4), and is `E0181` where the position gives no type.
 - **§3.7.10** A trait is named in three places: after a generic parameter as a bound
@@ -1878,7 +1899,8 @@ generic_arg    ::= type | literal | '-' literal | block
 - **§3.8.7** An argument **MUST** satisfy every bound of its parameter. An argument that is
   left out takes the parameter's default; in an expression, one with no default is inferred
   from the arguments and the required type of the call
-  ([§1.4.4](#14-typing-inference-and-conversion)).
+  ([§1.4.4](#14-typing-inference-and-conversion)). The bounds choose an `impl` only after the receiver and every argument
+  have met their parameters, by the one call check of §3.2.18.
 - **§3.8.8** Bounds are written in the parameter list. `where` holds a boolean const
   expression ([§3](#3-functions) rule 8), not a bound.
 - **§3.8.9** A generic item is checked at each instantiation, with its parameters replaced by
