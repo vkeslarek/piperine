@@ -450,7 +450,8 @@ fn emit_where_it_is_not_allowed_is_e0601() {
         (format!("{items}module Top(in a: Bit) {{ let x = check(a); }}"), "check(a)", "E0601"),
         (format!("{items}const C: bool = check(true);\nmodule Top() {{ k: bool = C; }}"), "check(true)", "E0601"),
         (format!("module Top(in a: Bit) {{ let x = emit(\"s\", f: 1.0); }}"), "emit(\"s\", f: 1.0)", "E0601"),
-        // the operand is a `bool` function, so the only fault is the emission (`require` gives `()`, a second fault the effect judge reports after)
+        // the operand is a `bool` function, so the only fault is the emission (with `require`'s `()` as the operand, the type fault
+        // would come first and the emission at the same span would be dropped, one diagnostic per span)
         (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = !check(true); }}"), "check(true)", "E0601"),
     ] {
         let d = CheckedSource::standard_expected_diagnostics(&src);
