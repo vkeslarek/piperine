@@ -597,6 +597,18 @@ fn self_in_a_generic_implementation_reads_the_item_of_the_instance() {
     }
 }
 
+/// A `const` whose value holds a function value is a value in every position (§3.9.2): a field beside the function is read
+/// (`C.k`, 4), the function a field holds is called (`(C.g)(3.0)`, 6), a closure held by a field too (`(D.g)(2.0)`, 10), the whole
+/// value is passed (`run(D, 2.0)`, 11), and an array of `fn`s is indexed and called (`FS[1](3.0)`, 6), 72064 in all, in a param
+/// value, an analog body and a reaction, both orders of the items; never `E0188` for a body.
+#[test]
+fn a_constant_that_holds_a_function_value_is_read_in_every_position() {
+    let items = "fn h1(a: f64) -> f64 { a }\nfn h2(a: f64) -> f64 { 2.0 * a }\nstruct S { g: fn(f64) -> f64, k: f64 }\n\
+                 const C: S = S { g: h2, k: 4.0 };\nconst D: S = S { g: |a: f64| a * 5.0, k: 1.0 };\nconst FS: [fn(f64) -> f64; 2] = [h1, h2];\n\
+                 fn run(s: S, x: f64) -> f64 { (s.g)(x) + s.k }";
+    BoundDispatchDesign::assert_in_every_position(items, "C.k + (C.g)(3.0) * 10.0 + (D.g)(2.0) * 100.0 + run(D, 2.0) * 1000.0 + FS[1](3.0) * 10000.0", 72064.0);
+}
+
 /// `G::k()` and `G::K` with no arguments written on `G`, when `impl G<f32>` and `impl G<f64>` both write them: nothing chooses one
 /// (§3.7.8), so the read is `E0181` in a param value, an analog body and a reaction, in both orders of the `impl`s and of the
 /// items, never the first `impl` written; with one `impl` that writes `k`, `G::k()` reads it (32).

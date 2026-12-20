@@ -150,11 +150,15 @@ impl ConstEval<'_, '_> {
         Ok(self.export(value))
     }
 
-    /// The tree of the value of the `const` item `decl`; a value that holds a function value has none.
+    /// The tree of the value of the `const` item `decl`. A value that holds a function value has no constant form: a body
+    /// reads such a `const` as its expression (`function_constants.rs`), so reaching here with one is the elaborator's bug.
     pub fn constant_tree(&mut self, decl: DeclarationId) -> Result<ConstTree, ConstFault> {
         let value = self.fold_constant(decl)?;
         if self.holds_function(value) {
-            return Err(ConstFault::NoValue { declaration: decl });
+            return Err(match &self.design.declaration_data(decl).kind {
+                crate::pom::DeclarationKind::Const(crate::pom::ConstData { value: Some(expr), .. }) => ConstFault::internal(*expr, "a `const` that holds a function value is read as its expression"),
+                _ => ConstFault::NoValue { declaration: decl },
+            });
         }
         Ok(self.export(value))
     }

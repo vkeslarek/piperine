@@ -7,6 +7,7 @@ mod composite;
 mod control;
 pub(in crate::elaboration) mod dispatch;
 mod floats;
+mod function_constants;
 mod function_results;
 mod generated;
 mod methods;

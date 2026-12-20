@@ -1061,6 +1061,11 @@ impl ValueLowering<'_, '_, '_> {
     /// The read `expr` of the `const` item `decl`, folded under the substitution in force: a composite one written out where it
     /// is read (`consts/imported.rs`).
     fn lower_constant(&mut self, scope: &mut ElaboratorScope, decl: crate::pom::DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        // a value that holds a function value has no constant form: the `const` is read as its expression, which gives the
+        // value it folds to wherever it is evaluated (§3.9.2)
+        if let Some(value) = self.state.constants.function_constant_expression(decl) {
+            return self.lower_expression(scope, value);
+        }
         if self.state.constants.is_composite_constant(decl) {
             return self.lower_composite_constant(scope, decl, expr, ty, origin);
         }
