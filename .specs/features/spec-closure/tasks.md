@@ -7878,7 +7878,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] compat/phase-5.md lists each changing test with its row, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] compat/phase-5.md lists each changing test with its row, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: the compatibility ledger's guard: `crates/piperine-language/tests/spec_structure/compatibility.rs`
 **Gate**: Build; Run lang-spec
@@ -7897,9 +7897,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -7918,9 +7918,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -7960,9 +7960,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
@@ -7981,9 +7981,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
-- [ ] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
-- [ ] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
+- [x] `codes::every_spec_code_is_raised_or_owned` passes (`lang-spec`)
+- [x] `structure::every_error_code_is_defined_exactly_once` passes (`lang-spec`)
+- [x] `complete_examples::every_marked_example_checks` passes (`lang-spec`)
 
 **Tests**: the specification's guards
 **Gate**: Build; Run lang-spec
