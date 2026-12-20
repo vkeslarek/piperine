@@ -13,7 +13,7 @@ language refers to another value ([§1.4.6](#14-typing-inference-and-conversion)
 
 Error codes of this part: `E01xx`.
 
-**Terms defined here:** value, value type, level, `Repr`, function class, closure, handle,
+**Terms defined here:** value, value type, level, `Repr`, stage, position, closure, handle,
 uncertainty, absence, initial value, panic, optional parameters, namespace
 module, prelude, crate, crate root, dependency name, package, manifest, dependency,
 lockfile, copy, identity, place, local, irrefutable pattern, refutable pattern, const expression.
@@ -1029,38 +1029,43 @@ fn_param       ::= 'self' | IDENT ':' type | '..' IDENT ':' type
 
 **Static semantics**
 
-A **function class** is a property of a function, inferred from its body and from the classes
-of the functions it calls. A function may belong to several classes; the restrictions add up.
+A function has no declared class; what it may do is **inferred** from its body, and what a call site
+admits is **T1** ([B.2.1](appendix_b_grammar.md#b21-positions), the one place a position is described). The stages are ordered `const` < `param` < `analysis` < `discrete` < `solve` < `continuous` < `linearized`. The stage of a
+function's result is the latest stage of what the call reads; a call is checked at the position it stands in, by the code of
+that position.
 
-| Class | The body… | Callable in |
+| The body … | Its stage | Callable where T1 admits |
 | --- | --- | --- |
-| pure | uses values, reads discrete carriers and the environment that is constant during an analysis ([§14](part_iv_behavior.md#14-core-primitives)) | anywhere |
-| solve-reading | probes (`v(a)`, `i(a, b)`) or reads the environment of the solve (`now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`) | `analog`, event expressions, reaction bodies, body `let`s, value inputs of instances |
-| event | returns `Event` ([§13](part_iv_behavior.md#13-events)) | event positions; as `bool` inside a reaction |
-| emitting | calls `emit` ([§19](part_vi_io.md#19-streams-and-checks)) | reactions, `analog` |
+| uses values and `const` items | `const` | every position |
+| reads a `param` | `param` | `param` positions and later |
+| reads `temperature()`, `simparam(..)`, `analysis(..)`, `multiplicity()` | `analysis` | `analysis` positions and later |
+| reads a discrete carrier, `prev()`, `others()` | `discrete` | `discrete` positions and later |
+| reads `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, `last_accepted(..)` | `solve` | `solve` positions and later |
+| probes (`v(a)`, `i(a, b)`), `inflow()`, calls `ddt`, `delay`, `limit`, `noise`, `convolve` | `continuous` | `continuous` positions and later |
+| returns `Event` ([§13](part_iv_behavior.md#13-events)) | the content stage of its event ([§13](part_iv_behavior.md#13-events)) | where an event stands; as `bool` in a guard or a reaction body |
+| calls `emit` | adds the effect *emits*, which the call carries | a reaction body and `analog` (`E0601` elsewhere) |
 
-- **§3 rule 0.** *(Amendment, generics fix round, 2026-11-23, approved by the user 2026-11-23.)* The
-  `Callable in` column is a list of the positions of a behavior. A definition (`f = clock();`) is not
-  a behavior position: a call of a solve-reading function there is `E0336`, the code that names
-  definitions ([§8.2.5](part_iii_structure.md)), not `E0122`; `E0122` is for the const contexts
-  (a `where`, a param default, a `const`).
+- **§3 rule 0.** The "Callable where T1 admits" of the table is T1. A call whose stage exceeds its position has the code of that
+  position, whether it is written there or reached through a function, a `let` or a value input, and the message names the chain: a
+  solve-reading function in a definition is `E0336`; in a param default, a bound param value or an array length it is
+  `E0321`/`E0323` or `E0188`. `E0122` is replaced by those codes; the checker still raises it, naming the function, until the stage judge of phase 5b gives every position its code (pending: T213 retires the code and its row).
 - **§3 rule 1.** Inside `analog`, calls are differentiated through
   ([§11](part_iv_behavior.md#11-analog) rule 5).
 - **§3 rule 2.** `extern "C" fn` and `extern "intrinsic" fn` are implemented outside the language
   and have no body; a function that is neither `extern` nor a trait item has a body. Either mismatch is `E0125`. An
   `extern` function called inside `analog` needs `#[derivative(f)]`.
 - **§3 rule 3.** A **closure** `|a, b| expr` is a value and may be passed to functions. It
-  captures by value. Its class is that of its body.
+  captures by value. Its stage is that of its body.
 - **§3 rule 4.** Something with state is a module with a result
   ([§8.3](part_iii_structure.md#83-instances-inside-expressions)), never a function. A
   function cannot call one: `fn f(x: f64) -> f64 { ddt(x) }` is an error. Write
   `module f(x: f64) -> f64 { ddt(x) }`.
 - **§3 rule 5.** A function may call `emit`: output never feeds back into the simulation.
-- **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>` and no
-  `on`; a closure inside a function follows the same rule. `bound_step` is a function of the
-  analog class ([§14.10](part_iv_behavior.md#1410-bound_step)), judged where it is called. Such a form in a
-  function body is `E0121`, never `E0404`. The placement matrix is
-  [Appendix B.2](appendix_b_grammar.md).
+- **§3 rule 6.** A function body contains no `signal`, no definition, no `<-`, no `+>` and no `on`; a closure inside a function
+  follows the same rule. `ddx`, `ac_stim` and `bound_step` are written in the `analog` block only
+  ([§14.2](part_iv_behavior.md#142-ddx)): the stage `linearized` is admitted only there, and in a function body such a
+  form is `E0450`. A body form excluded by this rule is `E0121`, never `E0404`. The placement matrix is T1
+  ([Appendix B.2.1](appendix_b_grammar.md#b21-positions)).
 - **§3 rule 7.** A parameter of a nature or bundle type is a handle
   ([§3.1](#31-impl)). A function reads a carrier only through a handle.
 - **§3 rule 8.** `where expr` on a function is a boolean const expression over its const
@@ -1092,7 +1097,7 @@ of the functions it calls. A function may belong to several classes; the restric
 - **§3 rule 12.** Recursion is allowed. In a function called from `analog`, the recursion
   depth **MUST** be decided by params and constants, so that elaboration can unroll it.
 
-> **Resolution.** The class is inferred, never declared: the design gives the table and no
+> **Resolution.** The stage is inferred, never declared: the design gives the table and no
 > syntax for it. An `extern "C" fn` is pure by rule 10.
 
 > **Resolution.** Rule 11 extends the one-argument example of the design to several
@@ -1118,7 +1123,7 @@ of the functions it calls. A function may belong to several classes; the restric
 - **§3 rule 15.** An argument, a local and a result are values of their types
   ([§3.3.1](#33-uncertainty-and-absence)). An `extern` function receives and returns the bytes
   of the types it declares.
-- **§3 rule 16.** A function of class event, used as a `bool` inside a reaction, says whether
+- **§3 rule 16.** A function that returns `Event`, used as a `bool` inside a reaction, says whether
   its event fired in this microstep ([§13](part_iv_behavior.md#13-events) rule 2).
 
 **Errors**
@@ -1127,7 +1132,7 @@ of the functions it calls. A function may belong to several classes; the restric
 | --- | --- | --- |
 | [§8.3](part_iii_structure.md#83-instances-inside-expressions) | a function places an instance: it calls a module with a result, core or not (`E0350`) | elaboration |
 | `E0121` | a function body, a closure inside it included, contains a form excluded by rule 6. `E0121` is the code reported, never `E0404` | parse |
-| `E0122` | a function is called where one of its classes is not allowed. A core primitive or `emit` written directly in such a position is `E0450` or `E0601` | elaboration |
+| `E0122` | a function is called where its stage exceeds the position's. Replaced by the code of the position (rule 0); raised until T213 | elaboration |
 | `E0123` | an `extern` function without `#[derivative]` is called inside `analog` | elaboration |
 | `E0124` | `#[derivative]` names a function with the wrong signature, or the wrong number of functions | elaboration |
 | `E0125` | an ABI string other than `"C"` and `"intrinsic"` on a function, an ABI string other than `"intrinsic"` on a struct or a trait, the ABI `"intrinsic"` on a function, a module, a struct or a trait outside the crate `std`, `#[stage]` outside the crate `std`, an `extern "intrinsic"` struct with fields, a non-scalar type in its signature, an `extern` function with a body, or a function without a body that is neither `extern` nor a trait item | elaboration |
@@ -1174,11 +1179,11 @@ only reference a function holds, and it is not a value.
 - **§3.1.3** A function named `changed`, `prev`, `others` or `inflow` is legal in any `impl`, of a value type too. On a nature
   it is an inherent function in rank 1 of the lookup of §3.7.8 and hides the carrier method of that name, which stays reachable by path
   (`Changes::changed(x)`).
-- **§3.1.4** A module type takes `impl Tr for M { … }` and an inherent `impl M { … }`. `self`
-  is the template. Its functions are pure functions of the template: they read its params,
-  compute, and return values or templates; they run at elaboration. A function that probes a
-  node, reads a quantity or time is `E0122`. What a module's blocks share is still a `let` in
-  its body ([§8.2](part_iii_structure.md#82-the-body)).
+- **§3.1.4** A module type takes `impl Tr for M { … }` and an inherent `impl M { … }`. `self` is the template. Its
+  functions are functions like any: they read its params, compute and return values or templates, and they read what their call
+  site admits (T1 row 24): a function that probes is no error in itself, and `E0450` or the code of the caller's position is
+  raised at the call, never in the function. What a module's blocks share is a named expression of its body
+  ([§8.2](part_iii_structure.md#82-the-body)).
 - **§3.1.5** A handle may be read, probed, passed to another function, and have carrier
   methods called on it. It **MUST NOT** be returned, stored in a value, or written through.
 - **§3.1.6** Reading a handle of a discrete carrier yields the carrier's value

@@ -358,7 +358,7 @@ Each term has one defining occurrence. The table points at it.
 | event, `Event` | [§13](part_iv_behavior.md#13-events) |
 | extern module, implicit param | [§8.5](part_iii_structure.md#85-run-settings-and-extern-modules) |
 | `force`, `release` | [§23.1](part_viii_host.md#231-testbenches) |
-| function class | [§3](part_i_values.md#3-functions) |
+| stage, position | [§3](part_i_values.md#3-functions) |
 | generation | [§8.2.7](part_iii_structure.md#82-the-body) |
 | `gnd` | [§6](part_ii_carriers.md#6-continuous-carriers) rule 1 |
 | gradient param | [§21](part_vi_io.md#21-metadata) rule 7 |
