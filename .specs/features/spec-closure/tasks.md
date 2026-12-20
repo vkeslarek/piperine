@@ -8344,7 +8344,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_const_width_ties_the_width_of_its_literals_not_the_sign` passes: `hu(1) + 2` (3) and `gx(1, 2u8)` (803), by value in a param value, an analog body and a reaction (`parity-values`)
+- [x] `fixes::a_const_width_ties_the_width_of_its_literals_not_the_sign` passes: `hu(1) + 2` (3) and `gx(1, 2u8)` (803), by value in a param value, an analog body and a reaction (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

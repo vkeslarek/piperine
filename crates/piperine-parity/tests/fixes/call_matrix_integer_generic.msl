@@ -2,7 +2,9 @@
 // is its default over `k`, a generic function over `T: Tk<N>`, `Add` with an integer right operand and `Lift` into `L`, each
 // written for `Int<M>` of any width (true, 1) and for `u8` (false, 2), and a function over `Int<M>` that tells whether `M` is
 // 32; and two arguments given to one `Int<M>`, by a function (`g_two`) and by the dot of `T2<N>` (one impl, for `Int<M>`), each
-// telling whether `M` is 32; and a function over `Float<M>` that tells whether `M` is 32.
+// telling whether `M` is 32; and a function over `Float<M>` that tells whether `M` is 32. `hu_w` takes `Int<M>` and gives
+// `UInt<M>`, and `gx_w` takes one of each and tells whether `M` is 32: a const width ties the widths of its literals, never
+// their signs (T589).
 struct H { a: f64 }
 trait Tk<N> { fn t(self, n: N) -> bool; fn k(self) -> bool; fn td(self, n: N) -> bool { self.k() } }
 pub struct L(bool);
@@ -11,6 +13,8 @@ fn f_t<N, T: Tk<N>>(x: T, n: N) -> bool { x.t(n) }
 fn g_w<const M: usize>(x: Int<M>) -> bool { M == 32 }
 fn g_f<const M: usize>(x: Float<M>) -> bool { M == 32 }
 fn g_two<const M: usize>(x: Int<M>, y: Int<M>) -> bool { M == 32 }
+fn hu_w<const M: usize>(x: Int<M>) -> UInt<M> { x as UInt<M> }
+fn gx_w<const M: usize>(a: Int<M>, b: UInt<M>) -> bool { M == 32 }
 trait T2<N> { fn t2(self, x: N, y: N) -> bool; }
 impl<const M: usize> T2<Int<M>> for H { fn t2(self, x: Int<M>, y: Int<M>) -> bool { M == 32 } }
 impl<const M: usize> Tk<Int<M>> for H { fn t(self, n: Int<M>) -> bool { true } fn k(self) -> bool { true } }

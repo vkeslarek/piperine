@@ -966,6 +966,17 @@ fn literals_given_to_one_const_width_are_one_width() {
 }
 
 #[test]
+fn a_const_width_ties_the_width_of_its_literals_not_the_sign() {
+    // §1.4.9 (T589, v4h-checker4 F1): a const parameter ties the widths of the literals given to it and never their signs; each
+    // literal takes the sign of its own position. Over `hu(x: Int<M>) -> UInt<M>`, `hs(x: UInt<M>) -> Int<M>` and
+    // `gx(a: Int<M>, b: UInt<M>)`: `hu(1) + 2` (3), `gx(1, 2u8)` (3 + 800), `hu(1) + 2u32` (3), `hu(-1)` read as `u8` (255) and
+    // `hs(1) + 2` (3); each was `E0180` "expected `u32`, found `u32`" (or `i32`). In a param value, an analog body and a
+    // reaction, the items before and after the modules
+    let values = [3.0, 803.0, 3.0, 255.0, 3.0];
+    FixesReadings::assert_rows(&["const_width_signs.msl", "const_width_signs_after.msl"], &values);
+}
+
+#[test]
 fn a_closure_a_method_returns_is_called_in_a_param_value() {
     // §3.9.2: `((Y { g: |a: f64| a * 2.0 }).put(|a| a * 3.0))(1.0)` calls the closure `put` returns, which reads no carrier, so
     // row 2 of `call_fresh.msl` is 3 in a param value, as in an analog body and a reaction
