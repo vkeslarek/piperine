@@ -2,7 +2,8 @@
 //! declaration names the stage `linearized` (`#[stage(linearized)]`) in it is `E0450`: the solver evaluates the input at
 //! every accepted solution, where nothing is linearized.
 
-use crate::pom::{BodyArgument, BodyExpressionKind, BodyWalk, DeclaredStage, PomResolution};
+use crate::pom::{BodyArgument, BodyExpressionKind, BodyWalk, PomResolution};
+use crate::types::Stage;
 
 use super::AnalogTyping;
 
@@ -17,7 +18,7 @@ impl AnalogTyping<'_, '_> {
             let BodyExpressionKind::Call { callee, .. } = &self.state.design.expression_node(expr).kind else { continue };
             let BodyExpressionKind::Path(path) = &self.state.design.expression_node(*callee).kind else { continue };
             let Some(PomResolution::Declaration(item)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { continue };
-            if self.state.design.declared_stage(item) != Some(DeclaredStage::Linearized) {
+            if Stage::declared_by(self.state.design, item) != Some(Stage::Linearized) {
                 continue;
             }
             let span = self.state.design.expression_node(expr).span;

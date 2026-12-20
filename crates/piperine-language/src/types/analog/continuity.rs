@@ -8,44 +8,27 @@
 
 use std::collections::BTreeMap;
 
-use crate::pom::{CallClass, CoreFunctionClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementKind};
+use crate::pom::{CallClass, CoreFunctionClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::AnalogTyping;
-use crate::types::Builtin;
+use crate::types::stage::BindingValues;
+use crate::types::{Builtin, Stage};
 
 /// What the checker knows of continuity, filled as it goes.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub(super) struct AnalogContinuity {
     expressions: BTreeMap<BodyExpressionId, bool>,
     functions: BTreeMap<DeclarationId, bool>,
     /// The expression each binding stands for: a `let`, a pattern of an `if let`, a `match` arm.
-    initializers: BTreeMap<DeclarationId, BodyExpressionId>,
+    bindings: BindingValues,
     /// What is being decided, so a cycle does not recurse for ever.
     open: Vec<BodyExpressionId>,
 }
 
 impl AnalogContinuity {
-    /// Builds the binding initializer map used to follow value reads during continuity analysis.
+    /// The continuity of nothing yet, over the bindings of `design`.
     pub(in crate::types) fn new(design: &Design) -> Self {
-        let mut inits = BTreeMap::new();
-        for i in 0..design.declaration_count() {
-            if let DeclarationKind::Let(l) = &design.declaration_data(DeclarationId(i as u32)).kind {
-                Self::bind_pattern(design, l.pattern, l.value, &mut inits);
-            }
-        }
-        for i in 0..design.statement_count() {
-            if let BodyStatementKind::Let { pattern: pat, initial_value: Some(init), .. } = &design.statement_node(crate::pom::BodyStatementId(i as u32)).kind {
-                Self::bind_pattern(design, *pat, *init, &mut inits);
-            }
-        }
-        for i in 0..design.expression_count() {
-            match &design.expression_node(BodyExpressionId(i as u32)).kind {
-                BodyExpressionKind::Let { pattern: pat, expression: expr } => Self::bind_pattern(design, *pat, *expr, &mut inits),
-                BodyExpressionKind::Match { scrutinee, arms } => arms.iter().for_each(|a| Self::bind_pattern(design, a.pattern, *scrutinee, &mut inits)),
-                _ => {}
-            }
-        }
-        AnalogContinuity { expressions: BTreeMap::new(), functions: BTreeMap::new(), initializers: inits, open: Vec::new() }
+        AnalogContinuity { expressions: BTreeMap::new(), functions: BTreeMap::new(), bindings: BindingValues::new(design), open: Vec::new() }
     }
 
     /// Every expression decided continuous so far.
@@ -53,30 +36,16 @@ impl AnalogContinuity {
         self.expressions.iter().filter(|(_, c)| **c).map(|(e, _)| *e)
     }
 
-    /// Every binding of `pat` stands for `init`; the components of a tuple pattern for the matching
-    /// components of a tuple expression.
-    fn bind_pattern(design: &Design, pat: PatternId, init: BodyExpressionId, out: &mut BTreeMap<DeclarationId, BodyExpressionId>) {
-        match &design.pattern_node(pat).kind {
-            BodyPatternKind::Identifier { binding, sub, .. } => {
-                out.insert(*binding, init);
-                if let Some(sub) = sub {
-                    Self::bind_pattern(design, *sub, init, out);
-                }
-            }
-            BodyPatternKind::Tuple(items) => match &design.expression_node(init).kind {
-                BodyExpressionKind::Tuple(values) if values.len() == items.len() => items.iter().zip(values).for_each(|(p, v)| Self::bind_pattern(design, *p, *v, out)),
-                _ => items.iter().for_each(|p| Self::bind_pattern(design, *p, init, out)),
-            },
-            BodyPatternKind::TupleStruct { patterns: items, .. } | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) => items.iter().for_each(|p| Self::bind_pattern(design, *p, init, out)),
-            BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Struct { .. } | BodyPatternKind::Range { .. } => {}
-        }
+    /// The expression each binding of the design stands for, which the stage inference follows as continuity does.
+    pub(super) fn bindings(&self) -> &BindingValues {
+        &self.bindings
     }
 }
 
 impl AnalogTyping<'_, '_> {
     /// The expression a `let` or a pattern binding stands for.
     pub(in crate::types) fn binding_initial_value(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
-        self.state.analog.continuity.initializers.get(&binding).copied()
+        self.state.analog.continuity.bindings.value_of(binding)
     }
 
     /// Whether `expr` is a continuous expression.
@@ -103,7 +72,7 @@ impl AnalogTyping<'_, '_> {
             BodyExpressionKind::MethodCall { resolution, .. } if Builtin::resolved(self.state.design, *resolution) == Some(Builtin::Inflow) => return true,
             BodyExpressionKind::Path(path) => {
                 return match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                    Some(PomResolution::Declaration(d)) => match self.state.analog.continuity.initializers.get(&d).copied() {
+                    Some(PomResolution::Declaration(d)) => match self.state.analog.continuity.bindings.value_of(d) {
                         Some(init) => self.continuous(init),
                         None => false,
                     },
@@ -115,8 +84,8 @@ impl AnalogTyping<'_, '_> {
                     match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
                         // an intrinsic whose declaration names the stage of its result (`#[stage(S)]`) has that stage, whatever
                         // its arguments are
-                        Some(PomResolution::Declaration(f)) if self.state.design.declared_stage(f).is_some() => {
-                            return self.state.design.declared_stage(f).is_some_and(|stage| stage.reads_the_solve());
+                        Some(PomResolution::Declaration(f)) if Stage::declared_by(self.state.design, f).is_some() => {
+                            return Stage::declared_by(self.state.design, f).is_some_and(|stage| stage.reads_the_solve());
                         }
                         // a core function of `std::core::solve` reads the solve (§14.4.2); `analysis(Analysis::Dc)` and the
                         // other kinds are constant during an analysis (§14.4.1)

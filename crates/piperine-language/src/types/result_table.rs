@@ -110,6 +110,8 @@ pub struct Types<'d> {
     /// The type the context gave each read of an item of a child placed through a template (§8.4.8, `template_items.rs`).
     pub(super) template_items: BTreeMap<BodyExpressionId, CheckedType>,
     pub(super) continuous: BTreeSet<BodyExpressionId>,
+    /// The stage of each typed expression and of each value read through (`stage/inference.rs`).
+    pub(super) stages: super::stage::StageTable,
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
     pub(super) assigned: BTreeSet<DeclarationId>,
@@ -290,6 +292,7 @@ impl<'d> Types<'d> {
             record_arguments: BTreeMap::new(),
             template_items: BTreeMap::new(),
             continuous: BTreeSet::new(),
+            stages: super::stage::StageTable::default(),
             emits: BTreeMap::new(),
             assigned: BTreeSet::new(),
         }
@@ -446,6 +449,18 @@ impl<'d> Types<'d> {
     pub fn continuity(&self, expr: BodyExpressionId) -> Option<ResultTableContinuity> {
         self.value_type(expr)?;
         Some(if self.continuous.contains(&expr) { ResultTableContinuity::Continuous } else { ResultTableContinuity::Discrete })
+    }
+
+    /// The stage of an expression of the reachable set (Part I §3, P4.1): the latest stage of its parts and of what it names
+    /// or calls; `None` outside it.
+    pub fn stage(&self, expr: BodyExpressionId) -> Option<super::Stage> {
+        self.stages.stage(expr)
+    }
+
+    /// The chain from `expr` to what sets its stage, outermost first: each `let`, `const`, function or module read through,
+    /// then the expression that names or calls the declaration carrying the stage. Empty for a `const` expression.
+    pub fn stage_chain(&self, expr: BodyExpressionId) -> Vec<super::StageLink> {
+        self.stages.chain(expr)
     }
 
     /// The streams a function of the reachable set writes, directly or through the functions it

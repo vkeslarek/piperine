@@ -50,6 +50,6 @@ impl<'design> StdPrivilege<'design> {
     /// Whether the item or one of its parameters is written with `#[stage(S)]`.
     fn is_staged(&self, declaration: DeclarationId) -> bool {
         let data = self.design.declaration_data(declaration);
-        self.design.declared_stage(declaration).is_some() || data.children.iter().any(|child| self.design.declared_stage(*child).is_some())
+        self.design.written_stage(declaration).is_some() || data.children.iter().any(|child| self.design.written_stage(*child).is_some())
     }
 }

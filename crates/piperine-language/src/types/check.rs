@@ -20,6 +20,7 @@ use super::module::ModuleTyping;
 use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
 use super::pattern::PatternTyping;
+use super::stage::StageInference;
 use super::{CheckedType, Types};
 
 /// Where the expression being checked is written: the §14 table allows a core primitive by it.
@@ -184,13 +185,15 @@ impl<'d> Checker<'d> {
             return Err(self.sorted_diagnostics());
         }
         let typed: Vec<BodyExpressionId> = (0..self.state.result.expressions.len()).map(|i| BodyExpressionId(i as u32)).filter(|e| self.state.result.expressions[e.index()].is_some()).collect();
-        for expr in typed {
+        for expr in typed.iter().copied() {
             self.analog().continuous(expr);
         }
         let continuous: BTreeSet<BodyExpressionId> = self.state.analog.continuous_set().collect();
+        let stages = StageInference::new(self.state.design, &self.state.result, self.state.analog.bindings()).of_every(typed);
         let emits = self.state.modules.emitting();
         let mut result = self.state.result;
         result.continuous = continuous;
+        result.stages = stages;
         result.emits = emits;
         result.assigned = self.state.values.into_assigned();
         Ok(result)

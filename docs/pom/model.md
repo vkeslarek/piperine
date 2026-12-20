@@ -1424,21 +1424,13 @@ Where a core function of `std/core.msl` may be called (§14 table, "Allowed in")
 | `Solve` | — | Declared in `std::core::solve`: reads the solve, so a call is continuous and solve-reading (§14.4.2, §3). |
 | `Analog` | — | Declared in `std::core::analog`: allowed in `analog` alone (§14.2.1, §14.3.1). |
 
-### `DeclaredStage`
+### `Design::written_stage`
 
-*enum* in `src/pom/declared_stage.rs`.
+*method* in `src/pom/declared_stage.rs`.
 
-The stage `#[stage(S)]` on an `extern "intrinsic"` item gives to its result (Appendix A.1), read from the attribute as written by `Design::declared_stage(declaration)`; nothing is stored. `DeclaredStage::named(name)` spells a stage and `reads_the_solve()` is true for `Solve`, `Continuous` and `Linearized`.
-
-| Variant | Payload | Meaning |
-| --- | --- | --- |
-| `Const` | — | Known at elaboration. |
-| `Param` | — | Fixed once per run. |
-| `Analysis` | — | Fixed by the analysis in progress. |
-| `Discrete` | — | Changes at discrete events only. |
-| `Solve` | — | Read from the solve. |
-| `Continuous` | — | A continuous quantity. |
-| `Linearized` | — | A continuous quantity with a small-signal linearization. |
+The stage `#[stage(S)]` on an item of `std` names, read from the attribute as written by `Design::written_stage(declaration)`:
+the name `S` (`"solve"`), nothing stored. What the name means, the ordered stages, is the checker's `Stage`
+(`src/types/stage.rs`), which `Stage::declared_by(design, declaration)` reads from it.
 
 ### `StandardLibrary`
 

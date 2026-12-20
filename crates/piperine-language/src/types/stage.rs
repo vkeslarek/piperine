@@ -1,0 +1,64 @@
+//! Stages (Part I §3, P4.1): when a value is fixed, on one ordered list. Every typed expression has a stage, the latest stage
+//! of its parts and of what it names or calls; where a stage comes from is a declaration of `std` (`#[stage(S)]` on an
+//! intrinsic item, or on a trait a carrier's nature implements), a param, or a value read through (a `let`, a `const`, a
+//! function's body, a module's result). The compiler knows no item by its name or its namespace.
+//!
+//! Each concern of the stage is a file of its own and adds one `mod` line here: `inference.rs` (the one rule) and
+//! `bindings.rs` (the value a binding stands for) now; the contract of an intrinsic, the effect, the position table and the
+//! judge of each position next to them.
+
+mod bindings;
+mod inference;
+
+pub(in crate::types) use bindings::BindingValues;
+pub(in crate::types) use inference::{StageInference, StageTable};
+pub use inference::StageLink;
+
+use crate::pom::{DeclarationId, Design};
+
+/// When a value is fixed (P4.1). The order of the variants is the language's: a later stage is fixed later, and a position
+/// that admits a stage admits every earlier one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Stage {
+    /// Known at elaboration: a literal, a `const`, a function of them.
+    Const,
+    /// Fixed once per run: a param.
+    Param,
+    /// Fixed by the analysis in progress: `temperature()`, `simparam(..)`, `analysis(..)`, `multiplicity()`.
+    Analysis,
+    /// Changes at discrete events only: a read of a discrete carrier, `prev()`, `others()`.
+    Discrete,
+    /// Read from the solve at an instant: `now()`, `freq()`, `gmin()`, `last_accepted(..)`.
+    Solve,
+    /// A continuous quantity: a probe, `ddt`, `delay`, `noise`.
+    Continuous,
+    /// A continuous quantity with a small-signal linearization: `ddx`, `ac_stim`, `bound_step`.
+    Linearized,
+}
+
+impl Stage {
+    /// Every stage, from the earliest to the latest.
+    const ALL: [Stage; 7] = [Stage::Const, Stage::Param, Stage::Analysis, Stage::Discrete, Stage::Solve, Stage::Continuous, Stage::Linearized];
+
+    /// The stage a name spells, as `#[stage(S)]` writes it (a variant's name in lower case); `None` for a name that is no
+    /// stage.
+    pub fn named(name: &str) -> Option<Stage> {
+        Self::ALL.into_iter().find(|stage| format!("{stage:?}").eq_ignore_ascii_case(name))
+    }
+
+    /// The stage `#[stage(S)]` on the declaration of `std` gives it; `None` when it writes none, or names no stage (the
+    /// attribute catalogue reports that form).
+    pub fn declared_by(design: &Design, declaration: DeclarationId) -> Option<Stage> {
+        design.written_stage(declaration).and_then(Stage::named)
+    }
+
+    /// The later of the two stages: the stage of an expression with both as parts.
+    pub fn latest(self, other: Stage) -> Stage {
+        self.max(other)
+    }
+
+    /// Whether a value of this stage reads the solve: `solve`, `continuous` and `linearized` (§8.2).
+    pub fn reads_the_solve(self) -> bool {
+        self >= Stage::Solve
+    }
+}
