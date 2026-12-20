@@ -57,6 +57,8 @@
 //! With one impl `Tf<Float<M>>`, the integer `7` is no `Float<M>`, so the choice leaves no impl and the argument is
 //! refused where it is written, `E0180`, by the dot and the trait path; `1.5f32` gives `M = 32` (1) and an open `1.5` its
 //! default 64 (2).
+//! An `Int<N>` of a generic function lifts through `Lift<Int<M>>` (`w_lf`), whose `M` takes `N`, and never through `Lift<u8>`:
+//! `w_lf(7i8)` and `w_lf(7)` are 1.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -165,7 +167,7 @@ impl CallMatrix {
 #[test]
 fn every_call_form_of_the_matrix_meets_the_rule() {
     let cells = MatrixCell::all();
-    assert_eq!(cells.len(), 674, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6, seven const-generic integer forms × five widths × two impl sets, two two-argument const-generic forms × nine widths, a literal fixed after its `Int<M>`, three `Float<M>` widths three literals of both signs given to one const width and four calls of the one `Float<M>` impl");
+    assert_eq!(cells.len(), 676, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6, seven const-generic integer forms × five widths × two impl sets, two two-argument const-generic forms × nine widths, a literal fixed after its `Int<M>`, three `Float<M>` widths three literals of both signs given to one const width four calls of the one `Float<M>` impl and two lifts of an `Int<N>` of a generic function");
     // every cell is judged, and every miss is listed at once: the matrix is read whole
     let mut misses: Vec<String> = Vec::new();
     // the cells with a code: each one alone, refused by that one code in every bench

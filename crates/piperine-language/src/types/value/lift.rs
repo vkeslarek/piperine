@@ -100,7 +100,11 @@ impl ExpressionTyping<'_, '_> {
             self.settle_checked(expr, Some(found), expected);
             return;
         }
-        let accepting = self.fitting(std::slice::from_ref(&found), &candidates, |this, found, candidate: &LiftCandidate| this.generics().compatible(expr, &found[0], &candidate.accepts) && this.state.literals.admits(&found[0], &candidate.accepts));
+        // each impl is weighed with its own parameters fresh: what the argument holds at their place gives them (§3.2.18)
+        let accepting = self.fitting(std::slice::from_ref(&found), &candidates, |this, found, candidate: &LiftCandidate| {
+            let accepts = this.accepted_for(candidate.lift.item, &candidate.accepts, &found[0]);
+            this.generics().compatible(expr, &found[0], &accepts) && this.state.literals.admits(&found[0], &accepts)
+        });
         // a part refused while it was typed is the one diagnostic of the argument
         if accepting.len() > 1 && self.state.diagnostics.count() > reported {
             return;

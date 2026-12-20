@@ -673,3 +673,5 @@ integer_generic	dot_float	written	integer	(H { a: 0.0 }).tf(7)	E0180
 integer_generic	path_float	written	integer	Tf::tf(H { a: 0.0 }, 7)	E0180
 integer_generic	dot_float	written	f32	(H { a: 0.0 }).tf(1.5f32)	1
 integer_generic	dot_float	written	open	(H { a: 0.0 }).tf(1.5)	2
+integer_generic	lift_generic	written	i8	w_lf(7i8)	1
+integer_generic	lift_generic	written	open	w_lf(7)	1

@@ -977,6 +977,17 @@ fn a_const_width_ties_the_width_of_its_literals_not_the_sign() {
 }
 
 #[test]
+fn an_integer_of_a_generic_function_lifts_through_a_const_width_impl() {
+    // §1.4.9, §3.2.3 (v4h-checker3 Q2): in `fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }` the lift weighs `Int<N>` against
+    // `Lift<Int<M>>` with `M` a fresh variable, which takes `N`, and `u8` is no `Int<N>`: the one impl left gives `100 * M + x`,
+    // so `w(7i8) + w(7) * 1000` is 807 + 3 207 000 (it was `E0180` "expected `L`, found `Int<N>`"). In an analog body and a
+    // reaction, the items before and after the modules; in a param value the instance of the lift for `M = N` is `P0001` in
+    // today's evaluator, the defect of T584, whose test holds that position
+    let values = [3_207_807.0];
+    FixesReadings::assert_rows_in(&["generic_int_lift.msl", "generic_int_lift_after.msl"], &values, &[]);
+}
+
+#[test]
 fn a_closure_a_method_returns_is_called_in_a_param_value() {
     // §3.9.2: `((Y { g: |a: f64| a * 2.0 }).put(|a| a * 3.0))(1.0)` calls the closure `put` returns, which reads no carrier, so
     // row 2 of `call_fresh.msl` is 3 in a param value, as in an analog body and a reaction

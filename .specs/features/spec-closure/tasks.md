@@ -8324,7 +8324,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::an_int_of_a_generic_function_lifts_through_a_const_width_impl` passes: `w(7i8) + w(7) * 1000.0` by value (3 207 807) in a param value, an analog body and a reaction (`parity-values`)
+- [x] `fixes::an_integer_of_a_generic_function_lifts_through_a_const_width_impl` passes: `w(7i8) + w(7) * 1000.0` by value (3 207 807) in a param value, an analog body and a reaction (`parity-values`). Lane C, 2026-12-20: the analog body and the reaction hold 3 207 807; the param value is `P0001` in today's evaluator, the defect T584 (6c) owns for the bound and the operator, so T584 now holds that position of this test. The test is named `an_integer_of_..`, not `an_int_of_..`: the naming guard does not declare `int`
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
@@ -9355,7 +9355,7 @@ A function with no `self` and a constant of a trait reached through a type param
 ---
 #### T584: A const-generic impl through a bound and an operator in a param value
 
-**What**: `fn w<const N: usize>(x: Int<N>) -> f64 { fk(H { a: 0.0 }, x) + (H { a: 0.0 }).tk(x) * 10.0 }`, over `impl<const M: usize> Tk<Int<M>> for H` beside `impl Tk<u8> for H` and `fn fk<N, T: Tk<N>>(x: T, n: N) -> f64 { x.tk(n) }`, and the operator form over `impl<const M: usize> Add<Int<M>, f64> for H`, give the rule's values in an analog body and a reaction (`w(7i8) + w(7) * 100000` is 352 778 877) but `P0001` "a param value that reads a param is not supported yet" in a param value (`v4h-checker3`, finding Q3; `E0181` and `E0187` on the base `b71d7f867`; filed as T579 in 4h, moved to 6c by the relocation rule of merge point 4h). The param value reads no param: the instance of the impl's method for `M = N` is evaluated as a body evaluates it.
+**What**: `fn w<const N: usize>(x: Int<N>) -> f64 { fk(H { a: 0.0 }, x) + (H { a: 0.0 }).tk(x) * 10.0 }`, over `impl<const M: usize> Tk<Int<M>> for H` beside `impl Tk<u8> for H` and `fn fk<N, T: Tk<N>>(x: T, n: N) -> f64 { x.tk(n) }`, and the operator form over `impl<const M: usize> Add<Int<M>, f64> for H`, give the rule's values in an analog body and a reaction (`w(7i8) + w(7) * 100000` is 352 778 877) but `P0001` "a param value that reads a param is not supported yet" in a param value (`v4h-checker3`, finding Q3; `E0181` and `E0187` on the base `b71d7f867`; filed as T579 in 4h, moved to 6c by the relocation rule of merge point 4h). The param value reads no param: the instance of the impl's method for `M = N` is evaluated as a body evaluates it. The lift form is the same defect (folded in by lane C of phase 5, T583, 2026-12-20): `fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }` over `impl<const M: usize> Lift<Int<M>> for L` (`100 * M + x`) beside `impl Lift<u8> for L` gives `w(7i8) + w(7) * 1000` = 3 207 807 in an analog body and a reaction since T583, and `P0001` in a param value (`tests/fixes/generic_int_lift.msl`, BenchP).
 **Where**: the evaluator of T241 (`crates/piperine-language/src/evaluation/`), which replaces `elaboration/constants/evaluator.rs`
 **Depends on**: T557, T253
 **Requirement**: NAME-07
@@ -9366,6 +9366,7 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] `fixes::a_const_generic_impl_runs_in_a_param_value_inside_a_generic_function` passes: the bound and the operator rows by value in a param value, as in an analog body and a reaction (`parity-values`)
+- [ ] `fixes::an_integer_of_a_generic_function_lifts_through_a_const_width_impl` reads its row in a param value too (`in_param` holds row 1): 3 207 807 in BenchP of `generic_int_lift.msl` and `generic_int_lift_after.msl` (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

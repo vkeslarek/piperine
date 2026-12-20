@@ -5,11 +5,12 @@
 // telling whether `M` is 32; and a function over `Float<M>` that tells whether `M` is 32. `hu_w` takes `Int<M>` and gives
 // `UInt<M>`, and `gx_w` takes one of each and tells whether `M` is 32: a const width ties the widths of its literals, never
 // their signs. `Tf<N>` has one impl, for `Float<M>`, telling whether `M` is 32: an integer literal no impl takes is
-// refused at the argument.
+// refused at the argument. `w_lf` lifts its `Int<N>` into `L`: the impl over `Int<M>` takes it, `u8` does not.
 struct H { a: f64 }
 trait Tk<N> { fn t(self, n: N) -> bool; fn k(self) -> bool; fn td(self, n: N) -> bool { self.k() } }
 pub struct L(bool);
 fn lf(x: L) -> bool { x.0 }
+fn w_lf<const N: usize>(x: Int<N>) -> bool { lf(x) }
 fn f_t<N, T: Tk<N>>(x: T, n: N) -> bool { x.t(n) }
 fn g_w<const M: usize>(x: Int<M>) -> bool { M == 32 }
 fn g_f<const M: usize>(x: Float<M>) -> bool { M == 32 }

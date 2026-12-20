@@ -52,6 +52,18 @@ impl ExpressionTyping<'_, '_> {
         self.impl_arguments_of(function, &substitution)
     }
 
+    /// The type `accepts`, which the `Lift` function `function` takes, read for an argument of type `found`: each parameter of
+    /// its generic `impl` that the self type left open is a fresh variable that takes what `found` holds at its place, as a
+    /// call learns its parameters (`Int<M>` of `impl<const M: usize> Lift<Int<M>> for L` weighed for an `Int<N>` is `Int<N>`,
+    /// §3.2.3, §1.4.9). Nothing else in `accepts` is opened.
+    pub(in crate::types) fn accepted_for(&mut self, function: DeclarationId, accepts: &CheckedType, found: &CheckedType) -> CheckedType {
+        let Some(owner) = self.generic_impl_owner(function) else { return accepts.clone() };
+        let signature = self.generics().generic_signature(owner);
+        let mut inference = Inference::new(&signature);
+        inference.unify(accepts, found);
+        inference.found().apply(accepts)
+    }
+
     /// The arguments `substitution` gives the parameters of the generic `impl` `function` is written in, in their order;
     /// none for a function of an `impl` with no parameters.
     pub(in crate::types) fn impl_arguments_of(&mut self, function: DeclarationId, substitution: &Substitution) -> Vec<GenericValue> {
