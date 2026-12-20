@@ -8226,7 +8226,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C215 (POS-03 AC 4): `positions::pos03_ac4_td_delay_whose_max_left_out_later` passes (`lang-types-analog`)
+- [x] C215 (POS-03 AC 4): `positions::delay_row::pos03_ac4_td_delay_whose_max_left_out_later` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -14841,7 +14841,7 @@ Proof: run lang-types-analog | test positions::discrete_rows::pos03_ac2_argument
 Proof: run lang-types-analog | test positions::discrete_rows::pos03_ac3_argument_later_than_discrete_written_there_through ... ok
 
 **C215** - IF the `td` of a `delay` whose `max` is left out is later than `analysis` THEN the system SHALL report `E0452`, and WHEN `max` is given THEN a varying `td` SHALL be legal. (POS-03, AC 4)
-Proof: run lang-types-analog | test positions::pos03_ac4_td_delay_whose_max_left_out_later ... ok
+Proof: run lang-types-analog | test positions::delay_row::pos03_ac4_td_delay_whose_max_left_out_later ... ok
 
 **C216** - IF the selector of a contribution to a branch that has a potential contribution is later than `solve` THEN the system SHALL report `E0414`; two kinds enabled together SHALL be `E0415` at elaboration when every selector is at most `param`, else `E0418` in the run. (POS-03, AC 5)
 Proof: run lang-types-analog | test positions::pos03_ac5_selector_contribution_branch_has_potential_contribution_later ... ok

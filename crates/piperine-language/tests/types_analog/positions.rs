@@ -295,3 +295,21 @@ mod discrete_rows {
         CheckedSource::assert_standard_top_clean(&format!("{items}module Top(in x: Bit<f64>) {{ let e = at(x + 1.0); }}"), "Top");
     }
 }
+
+/// The `delay` row of T1 (row 15): the `td` of a `delay` that has no `max`.
+mod delay_row {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos03_ac4_td_delay_whose_max_left_out_later() {
+        // POS-03 AC 4, row 15: the `td` of a `delay` with no `max` admits `analysis`: a later read is `E0452`, written there or
+        // reached through a `let` or a function; with a `max` the `td` is free, and an `analysis` read is allowed
+        let items = "fn clock() -> f64 { now() }\n";
+        let top = |call: &str| format!("{items}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o, gnd) +> {call}; }}");
+        PositionSource::assert_refused(&top("delay(v(a, gnd), v(a, gnd) * 1n)"), "E0452", "v(a, gnd) * 1n", &["v"]);
+        PositionSource::assert_refused(&top("delay(v(a, gnd), clock())"), "E0452", "clock()", &["clock", "now"]);
+        CheckedSource::assert_standard_top_clean(&top("delay(v(a, gnd), v(a, gnd) * 1n, 1m)"), "Top");
+        CheckedSource::assert_standard_top_clean(&top("delay(v(a, gnd), temperature().unwrap_or(1.0) * 1p)"), "Top");
+    }
+}

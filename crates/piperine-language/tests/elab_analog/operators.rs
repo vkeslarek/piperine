@@ -115,12 +115,12 @@ fn ddx_against_a_flow_with_no_potential_contribution_differentiates_the_expressi
 #[test]
 fn a_delay_without_max_whose_delay_varies_is_e0452() {
     // AO-02 AC 5 (§14.6.2): without `max`, `td` is constant during an analysis: params, constants,
-    // `temperature()`. A `td` that reads a probe or `now()` is `E0452` naming the placement (the
-    // module); with a `max` any `td` is allowed.
+    // `temperature()`. A `td` that reads a probe or `now()` is `E0452`; with a `max` any `td` is allowed. Re-pinned by POS-03
+    // AC 4: the checker judges the `td` as row 15 of T1 and its message names the position and the chain, in place of the module.
     for td in ["v(a, gnd) * 1n", "now()", "freq()"] {
         let err = SourceElaboration::run(&Sources::design(&format!("v(o, gnd) +> delay(v(a, gnd), {td});")), "Top").expect_err(td);
         assert_eq!(SourceElaboration::codes(&err), ["E0452"], "{td}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
-        assert!(err[0].diagnostic.message.contains("module `M`"), "{td}: {}", err[0].diagnostic.message);
+        assert!(err[0].diagnostic.message.contains("the `td` of a `delay` with no `max`") && err[0].diagnostic.message.contains("row 15"), "{td}: {}", err[0].diagnostic.message);
     }
     for td in ["1n", "k * 1n", "temperature().unwrap_or(1.0) * 1p"] {
         let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> delay(v(a, gnd), {td});")), "Top");
