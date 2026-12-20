@@ -3,9 +3,10 @@
 //! it names or calls, and the chain from an expression to what sets its stage. Each task of the stage appends its own tests.
 
 use piperine_language::pom::{Design, StandardLibrary};
-use piperine_language::types::{PlacementClass, Stage, StageContract, StageLink, Types};
+use piperine_language::types::{PlacementClass, Stage, StageContract, StageLink, Types, POSITIONS};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::pom::PomSource;
+use piperine_language_fixtures::spec_tables::SpecTables;
 
 /// A source checked over the embedded standard library, some of whose intrinsic items are written with `#[stage(S)]`.
 struct StagedSource;
@@ -326,4 +327,39 @@ fn stage02_ac2_emit_written_reached_through_function_outside_reaction() {
     }
     let allowed = format!("{items}module Top(in clk: Bit, a: Electrical) {{ }}\ndigital for Top {{ on clk.rise() {{ through(1.0); emit(\"r\", f: 1.0); }} }}\nanalog for Top {{ note(2.0); }}");
     CheckedSource::assert_standard_top_clean(&allowed, "Top");
+}
+
+/// Every diagnostic code a cell of the position table names, in the order it writes them.
+struct CodeWords;
+
+impl CodeWords {
+    /// The codes (`E` and four digits) in `cell`.
+    fn of(cell: &str) -> Vec<String> {
+        let bytes = cell.as_bytes();
+        (0..bytes.len().saturating_sub(4))
+            .filter(|at| bytes[*at] == b'E' && bytes[at + 1..at + 5].iter().all(u8::is_ascii_digit) && !bytes.get(at + 5).is_some_and(u8::is_ascii_digit))
+            .map(|at| cell[at..at + 5].to_string())
+            .collect()
+    }
+}
+
+#[test]
+fn the_position_table_is_the_spec_table() {
+    // STAGE-03: the 24 rows of B.2.1 are `POSITIONS`, in order, each cell as written: the position (with its dagger), what it
+    // admits, whether it emits, whether it places (and the code of a refusal), and the codes of the last cell.
+    let appendix = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/spec/appendix_b_grammar.md")).expect("the appendix of the grammar");
+    let rows = SpecTables::table_rows(&SpecTables::section(&appendix, "### B.2.1"));
+    assert_eq!(rows.len(), POSITIONS.len(), "B.2.1 has {} rows", rows.len());
+    for (spec, row) in rows.iter().zip(POSITIONS.iter()) {
+        assert_eq!(spec.len(), 6, "row {} has six cells", row.number);
+        assert_eq!(spec[0], row.number.to_string(), "the rows are in order");
+        assert_eq!(spec[1], row.position_cell(), "row {}: position", row.number);
+        assert_eq!(spec[2], row.admits_cell(), "row {}: admits", row.number);
+        assert_eq!(spec[3], row.emits_cell(), "row {}: emits", row.number);
+        assert_eq!(spec[4], row.places_cell(), "row {}: places", row.number);
+        assert_eq!(CodeWords::of(&spec[5]), row.codes, "row {}: the codes of the last cell", row.number);
+    }
+    // the code B.2.1 restored at row 17, and the two it leaves out until their tasks define them
+    assert!(POSITIONS[16].codes.contains(&"E0444"), "row 17 names E0444");
+    assert!(!POSITIONS.iter().any(|row| row.codes.contains(&"E0231") || row.codes.contains(&"E0607")), "E0231 (T330) and E0607 (T360) are not in the table yet");
 }

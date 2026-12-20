@@ -64,6 +64,10 @@ crates/piperine-language/src/types/result_table.rs::Types::drive_impl	-
 crates/piperine-language/src/types/result_table.rs::Types::stage_chain	kept: the chain from an expression to what sets its stage, which the stage judge names in the message of a position (P4.3, T213)
 crates/piperine-language/src/types/result_table.rs::Types::expression_emits	kept: whether an expression emits, which the effect judge reads through the stage table and a host of the checker may ask (P4.2)
 crates/piperine-language/src/types/result_table.rs::Types::written_instantiation	-
+crates/piperine-language/src/types/stage/positions.rs::PositionRow::admits_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
+crates/piperine-language/src/types/stage/positions.rs::PositionRow::emits_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
+crates/piperine-language/src/types/stage/positions.rs::PositionRow::places_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
+crates/piperine-language/src/types/stage/positions.rs::PositionRow::position_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
 crates/piperine-numbers/src/convert.rs::NumberConversion::signed_to_float	-
 crates/piperine-numbers/src/convert.rs::NumberConversion::unsigned_to_float	-
 crates/piperine-numbers/src/decimal.rs::DecimalText::shortest_scientific	-

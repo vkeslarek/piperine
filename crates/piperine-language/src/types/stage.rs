@@ -4,18 +4,20 @@
 //! function's body, a module's result). The compiler knows no item by its name or its namespace.
 //!
 //! Each concern of the stage is a file of its own and adds one `mod` line here: `inference.rs` (the one rule) and
-//! `bindings.rs` (the value a binding stands for) and `contract.rs` (what an intrinsic's `#[stage]` says), `effect.rs` (the one effect, *emits*) now; the position table and the judge of each position next to them.
+//! `bindings.rs` (the value a binding stands for) and `contract.rs` (what an intrinsic's `#[stage]` says), `effect.rs` (the one effect, *emits*) and `positions.rs` (the table of Appendix B.2.1 as data) now; the judge of each position next to them.
 
 mod bindings;
 mod contract;
 mod effect;
 mod inference;
+mod positions;
 
 pub(in crate::types) use bindings::BindingValues;
 pub use contract::{PlacementClass, StageContract};
 pub(in crate::types) use effect::EmissionJudge;
 pub(in crate::types) use inference::{StageInference, StageTable};
 pub use inference::StageLink;
+pub use positions::{Admits, Emits, InstancePlacement, PositionRow, POSITIONS};
 
 use crate::pom::{DeclarationId, Design};
 
@@ -42,6 +44,11 @@ pub enum Stage {
 impl Stage {
     /// Every stage, from the earliest to the latest.
     const ALL: [Stage; 7] = [Stage::Const, Stage::Param, Stage::Analysis, Stage::Discrete, Stage::Solve, Stage::Continuous, Stage::Linearized];
+
+    /// The name `#[stage(S)]` writes for this stage, the variant's name in lower case.
+    pub fn spelling(self) -> String {
+        format!("{self:?}").to_ascii_lowercase()
+    }
 
     /// The stage a name spells, as `#[stage(S)]` writes it (a variant's name in lower case); `None` for a name that is no
     /// stage.
