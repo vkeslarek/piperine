@@ -20,7 +20,7 @@ use std::collections::BTreeMap;
 use piperine_ir::TypeConstant;
 
 use super::{Bindings, CompositeKind, ConstEval, ConstFault, FaultExit};
-use super::reclaim::ArenaMark;
+use super::arena_marks::ArenaMark;
 use crate::refusal::forms::{ConstantForm, ValueForm};
 use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
 
@@ -251,7 +251,7 @@ impl ConstEval<'_, '_> {
 
     /// One run of a loop body: it goes on (also after a `continue`) or it ends with the value of
     /// its `break`. What the loop made since it opened at `mark` and no local holds now is reclaimed after each run, so the
-    /// loop holds no more than its locals do, however many times it runs (`reclaim.rs`).
+    /// loop holds no more than its locals do, however many times it runs (`arena_marks.rs`).
     fn iterate(&mut self, expr: BodyExpressionId, body: &BlockNode, trips: &mut u64, mark: ArenaMark, bindings: &Bindings) -> Result<IterationOutcome, ConstFault> {
         *trips += 1;
         if *trips > TRIPS {
@@ -259,13 +259,13 @@ impl ConstEval<'_, '_> {
         }
         match self.exec_block(expr, &body.statements, bindings) {
             Ok(_) | Err(ConstFault::Leaves { exit: FaultExit::Continue, .. }) => {
-                self.reclaim(mark, &mut []);
+                self.release(mark, &mut []);
                 Ok(IterationOutcome::Next)
             }
             Err(ConstFault::Leaves { exit: FaultExit::Break, .. }) => Ok(IterationOutcome::Done(match self.leaving.take() {
-                Some(value) => Some(self.reclaimed(mark, value)),
+                Some(value) => Some(self.released(mark, value)),
                 None => {
-                    self.reclaim(mark, &mut []);
+                    self.release(mark, &mut []);
                     None
                 }
             })),
@@ -462,7 +462,7 @@ impl ConstEval<'_, '_> {
                 self.depth -= 1;
                 self.locals = outer;
                 let value = self.returned(expr, result)?;
-                Ok(self.reclaimed(mark, value))
+                Ok(self.released(mark, value))
             }
         }
     }
@@ -634,13 +634,13 @@ impl ConstEval<'_, '_> {
         self.depth -= 1;
         self.locals = outer;
         let value = self.returned(expr, result)?;
-        Ok(self.reclaimed(mark, value))
+        Ok(self.released(mark, value))
     }
 
-    /// `value`, the value a scope opened at `mark` gives, once what else the scope made is reclaimed (`reclaim.rs`).
-    fn reclaimed(&mut self, mark: ArenaMark, value: TypeConstant) -> TypeConstant {
+    /// `value`, the value a scope opened at `mark` gives, once what else the scope made is reclaimed (`arena_marks.rs`).
+    fn released(&mut self, mark: ArenaMark, value: TypeConstant) -> TypeConstant {
         let mut kept = [value];
-        self.reclaim(mark, &mut kept);
+        self.release(mark, &mut kept);
         kept[0]
     }
 

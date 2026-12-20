@@ -18,7 +18,7 @@ mod options;
 mod parsed;
 mod patterns;
 mod places;
-mod reclaim;
+mod arena_marks;
 mod sequences;
 mod levels;
 mod table_cells;

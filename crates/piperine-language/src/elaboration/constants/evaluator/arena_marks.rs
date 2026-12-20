@@ -99,7 +99,7 @@ impl ConstEval<'_, '_> {
 
     /// Ends the scope opened at `mark`: of what it made, only what the locals and `kept` reach stays, moved down to the
     /// mark; `kept` and the locals are rewritten to where their entries moved.
-    pub(super) fn reclaim(&mut self, mark: ArenaMark, kept: &mut [TypeConstant]) {
+    pub(super) fn release(&mut self, mark: ArenaMark, kept: &mut [TypeConstant]) {
         if self.composites.len() == mark.composites && self.functions.len() == mark.functions {
             return;
         }

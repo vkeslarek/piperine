@@ -340,7 +340,7 @@ impl ExpressionTyping<'_, '_> {
     /// writes `k` is written for arguments of its own (`impl G<f32>`, `impl G<f64>`): no one of them is chosen here, so each
     /// instance's `Self` chooses the one whose self type it fits, recorded for the instance (§3.7.8), and a `Self` none fits
     /// reads `k` through a trait `impl` for the type, rank 2. The use of `k` is typed by the first item; one whose
-    /// signature another candidate does not share is refused here, as each instance would refuse it (`agreeing_candidates`).
+    /// signature another candidate does not share is refused here, as each instance would refuse it (`candidates_agree`).
     /// Each candidate is reached. `None` when no inherent `impl` writes `k`, or one is written over parameters and serves
     /// every instance.
     fn inherent_item_by_instance(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: AssociatedName<'_>) -> Option<AssociatedLookup> {
@@ -351,17 +351,17 @@ impl ExpressionTyping<'_, '_> {
         if candidates.iter().any(|candidate| candidate.self_type.has_param()) {
             return None;
         }
-        let fallbacks = self.trait_fallbacks(owner, receiver, name);
+        let trait_reads = self.trait_reads_of(owner, receiver, name);
         let mut items: Vec<(DeclarationId, CheckedType)> = candidates.iter().map(|candidate| (candidate.item, candidate.self_type.clone())).collect();
-        items.extend(fallbacks.iter().filter_map(|(read, self_type)| Some((read.implementation.and_then(|entry| self.own_item(entry, name)).unwrap_or(read.item), self_type.clone()))));
-        if !self.agreeing_candidates(expr, receiver, name, &items) {
+        items.extend(trait_reads.iter().filter_map(|(read, self_type)| Some((read.implementation.and_then(|entry| self.own_item(entry, name)).unwrap_or(read.item), self_type.clone()))));
+        if !self.candidates_agree(expr, receiver, name, &items) {
             return Some(AssociatedLookup::Refused);
         }
         for (item, _) in &items {
             self.reach(*item);
         }
-        let fallbacks = fallbacks.into_iter().map(|(read, _)| read).collect();
-        self.state.result.inherent_dispatches.insert(expr, InherentDispatch { receiver: receiver.clone(), name: name.text.to_string(), candidates, fallbacks });
+        let trait_reads = trait_reads.into_iter().map(|(read, _)| read).collect();
+        self.state.result.inherent_dispatches.insert(expr, InherentDispatch { receiver: receiver.clone(), name: name.text.to_string(), candidates, trait_reads });
         Some(AssociatedLookup::Inherent(first))
     }
 
@@ -386,7 +386,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// Rank 2 of `Self::k` read through `receiver`, a type of `owner` (§3.7.8): each trait `impl` for the type whose trait
     /// declares `k`, as the read through it, with the type the `impl` is written for.
-    fn trait_fallbacks(&mut self, owner: DeclarationId, receiver: &CheckedType, name: AssociatedName<'_>) -> Vec<(AssociatedRead, CheckedType)> {
+    fn trait_reads_of(&mut self, owner: DeclarationId, receiver: &CheckedType, name: AssociatedName<'_>) -> Vec<(AssociatedRead, CheckedType)> {
         self.implementations_of(owner, true)
             .into_iter()
             .filter_map(|(entry, self_type)| {
@@ -401,7 +401,7 @@ impl ExpressionTyping<'_, '_> {
     /// the use `Self::k` at `expr` was typed: as many parameters (else `E0141`), and the same parameter and
     /// result types, `Self` read as `receiver` (else `E0180`). A type written over an `impl`'s own parameters is compared by
     /// the instance that chooses it, never here.
-    fn agreeing_candidates(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: AssociatedName<'_>, items: &[(DeclarationId, CheckedType)]) -> bool {
+    fn candidates_agree(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: AssociatedName<'_>, items: &[(DeclarationId, CheckedType)]) -> bool {
         let Some(((first, first_self), rest)) = items.split_first() else { return true };
         let Some(typed) = self.candidate_signature(*first, first_self, receiver) else { return true };
         for (item, self_type) in rest {

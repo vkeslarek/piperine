@@ -183,7 +183,7 @@ impl ConstEval<'_, '_> {
     /// the one trait `impl` for the type that `receiver` fits. None is `E0161`; two, of two traits, are `E0164`.
     fn trait_item_of_instance(&self, expr: BodyExpressionId, dispatch: &InherentDispatch, receiver: &CheckedType) -> Result<AssociatedItem, ConstFault> {
         let fitting: Vec<&AssociatedRead> = dispatch
-            .fallbacks
+            .trait_reads
             .iter()
             .filter(|read| read.implementation.and_then(|entry| Some((entry, self.types.impl_header(entry)?))).is_some_and(|(entry, header)| self.self_type_fits(entry, &header.self_type, receiver).is_some()))
             .collect();
