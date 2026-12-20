@@ -2,8 +2,8 @@
 //! of the declaration it names or calls. What a declaration carries:
 //!
 //! - called, written `#[stage(S)]` (an intrinsic item of `std`): `S`, whatever its arguments are: they are judged against
-//!   the limit of their parameter, not folded into the result; named as a value, an item is `const` (a function
-//!   value has the stage of its environment);
+//!   the limit of their parameter, not folded into the result;
+//! - a function named as a value: the stage its call would have, as a closure value has the stage of what its body reads;
 //! - a param: `param`;
 //! - a `let`, a pattern binding, a `const`: the stage of the value it stands for;
 //! - a function with a body: the stage of what its body reads, each of its parameters `const`, since the arguments of a call
@@ -295,6 +295,8 @@ impl<'a, 'd> StageInference<'a, 'd> {
             DeclarationKind::Param(_) => Staged { stage: Stage::Param, cause: StageCause::Declared(declaration), emits: None },
             DeclarationKind::Const(constant) => constant.value.map_or(Staged::CONST, |value| self.through(declaration, vec![value])),
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.carrier(declaration),
+            // a function named as a value is a function value, as a closure is: it carries what its call would read
+            DeclarationKind::Fn(_) => self.contract_stage(declaration),
             _ => Staged::CONST,
         }
     }

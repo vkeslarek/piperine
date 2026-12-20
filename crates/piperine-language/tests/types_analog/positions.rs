@@ -43,6 +43,11 @@ fn stage03_ac1_expression_exceeds_stage_position_admits_report_code() {
     assert!(message.contains("the default of a param admits at most `const` (a param read there is structural)") && message.contains("`solve`") && message.contains("row 7"), "{message}");
     // the initializer of a `const` admits `const` (row 1): `E0188`, the operand read through a function
     PositionSource::assert_refused(&format!("{items}const K: f64 = 2.0 * clock();\nmodule Top() {{ k: f64 = K; }}"), "E0188", "2.0 * clock()", &["clock", "now"]);
+    // a function named as a value, given to a call or bound by a `let` and called, is read where it is called (B1 of the 5a
+    // verification): the `const` that holds the call is `E0188`
+    let apply = "fn apply<F: Fn() -> f64>(f: F) -> f64 { f() }\n";
+    PositionSource::assert_refused(&format!("{apply}const C: f64 = apply(now);\nmodule Top() {{ k: f64 = C; }}"), "E0188", "apply(now)", &["now"]);
+    PositionSource::assert_refused(&format!("{apply}const C: f64 = {{ let g = now; g() }};\nmodule Top() {{ k: f64 = C; }}"), "E0188", "{ let g = now; g() }", &["g", "now"]);
     // a read of that `const` is judged where the `const` is written, once
     let found = CheckedSource::standard_expected_diagnostics(&format!("{items}const K: f64 = clock();\nmodule Top() {{ k: f64 = K; }}"));
     assert_eq!(CheckedSource::codes(&found), ["E0188"], "{:?}", CheckedSource::messages(&found));
