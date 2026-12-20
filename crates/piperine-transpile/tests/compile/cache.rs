@@ -10,7 +10,7 @@ use std::sync::{Arc, Barrier};
 use std::time::Duration;
 
 use piperine_ir::{Addend, BinaryOp, BodyNode, BodySpec, Branch, BranchKind, IrBuilder, IrOrigin, NodeRole, Operator, QuantityRole, Statement, Terminal};
-use piperine_transpile::{AbiSource, Cache, CacheEntry, TranspileError, Key, Settings, Transpiler};
+use piperine_transpile::{AbiSource, Cache, CacheEntry, CacheLimit, TranspileError, Key, Settings, Transpiler};
 
 use piperine_ir_fixtures::devices;
 
@@ -64,7 +64,9 @@ fn two_racing_builds_leave_one_entry_and_no_staging() {
     let entries: Vec<CacheEntry> = handles.into_iter().map(|h| h.join().unwrap().expect("every build completes")).collect();
     assert!(entries.windows(2).all(|w| w[0] == w[1]), "all builds return the one entry");
 
-    assert_eq!(CacheStaging::names(cache.rust_directory()), vec![key.as_str().to_string()], "one entry, no staging directory");
+    // The lock file beside the entry is what the cache holds an entry by; it is the only other file.
+    let lock = format!("{}.lock", key.as_str());
+    assert_eq!(CacheStaging::names(cache.rust_directory()), vec![key.as_str().to_string(), lock], "one entry and its lock file, no staging directory");
     let entry = cache.entry(&key).expect("the entry is complete");
     assert_eq!(CacheStaging::names(entry.directory()).len(), 5, "design.rs, tables.bin, runtime.rs, library, manifest");
     // the manifest belongs to the library that stayed (RS-04 AC 5)
@@ -81,7 +83,7 @@ fn two_racing_builds_leave_one_entry_and_no_staging() {
     // another's rename; a build that finds no entry removes nothing, so each one completes and
     // loads, and one complete entry stays
     let root = tempfile::tempdir().unwrap();
-    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let settings = Settings::new(None, root.path().to_path_buf());
     let mut b = IrBuilder::new();
     let body = Devices::resistor(&mut b);
     let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
@@ -99,8 +101,8 @@ fn two_racing_builds_leave_one_entry_and_no_staging() {
         h.join().unwrap().unwrap_or_else(|e| panic!("compile {i} of 8 completes and loads: {e}"));
     }
     let rust = Cache::at(root.path()).unwrap();
-    let left: Vec<String> = CacheStaging::names(rust.rust_directory()).into_iter().filter(|n| !n.starts_with("abi-")).collect();
-    assert_eq!(left.len(), 1, "one design entry, no staging directory: {left:?}");
+    let left: Vec<String> = CacheStaging::names(rust.rust_directory()).into_iter().filter(|n| !n.starts_with("abi-") && !n.ends_with(".lock")).collect();
+    assert_eq!(left.len(), 1, "one design entry (its lock file aside), no staging directory: {left:?}");
     assert!(CacheStaging::names(rust.rust_directory()).iter().all(|n| !n.starts_with('.')), "no staging directory left");
 }
 
@@ -163,7 +165,7 @@ fn the_key_changes_with_any_part() {
 #[test]
 fn an_entry_of_the_earlier_contract_is_rebuilt() {
     let root = tempfile::tempdir().unwrap();
-    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let settings = Settings::new(None, root.path().to_path_buf());
     let mut b = IrBuilder::new();
     let body = Devices::resistor(&mut b);
     let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
@@ -227,7 +229,7 @@ impl BaseTagAbi {
 #[test]
 fn a_library_compiled_before_the_layout_changed_has_another_key() {
     let root = tempfile::tempdir().unwrap();
-    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let settings = Settings::new(None, root.path().to_path_buf());
     let mut b = IrBuilder::new();
     let body = Devices::resistor(&mut b);
     let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
@@ -334,7 +336,7 @@ impl CachedResistor {
 #[test]
 fn a_changed_table_is_another_cache_entry() {
     let root = tempfile::tempdir().unwrap();
-    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let settings = Settings::new(None, root.path().to_path_buf());
     let transpiler = CachedResistor::transpiler();
     let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
     assert!(!compiled.report().cache_hit, "the first compile builds");
@@ -360,7 +362,7 @@ fn a_changed_table_is_another_cache_entry() {
 #[test]
 fn the_manifest_records_the_hash_of_the_table_file() {
     let root = tempfile::tempdir().unwrap();
-    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let settings = Settings::new(None, root.path().to_path_buf());
     let transpiler = CachedResistor::transpiler();
     let compiled = transpiler.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
     let entry = compiled.entry();
@@ -379,7 +381,7 @@ fn the_manifest_records_the_hash_of_the_table_file() {
 #[test]
 fn a_design_without_rows_loads_with_an_empty_table() {
     let root = tempfile::tempdir().unwrap();
-    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let settings = Settings::new(None, root.path().to_path_buf());
     let transpiler = CachedResistor::fixed();
     let printed = transpiler.printed().expect("the design prints");
     let tables = piperine_transpile::runtime::tables::LibraryTables::open(&printed.tables).unwrap_or_else(|f| panic!("{}", f.message));
@@ -396,7 +398,7 @@ fn a_design_without_rows_loads_with_an_empty_table() {
 #[test]
 fn a_cold_open_prints_the_design_once() {
     let root = tempfile::tempdir().unwrap();
-    let settings = Settings { rustc: None, cache: root.path().to_path_buf() };
+    let settings = Settings::new(None, root.path().to_path_buf());
     let mut b = IrBuilder::new();
     let body = Devices::resistor(&mut b);
     let top = Devices::alone(&mut b, body, "R", 1, vec![1000.0]);
@@ -412,4 +414,168 @@ fn a_cold_open_prints_the_design_once() {
     let fresh = Transpiler::new(Arc::new(transpiler.ir().clone())).unwrap_or_else(|e| panic!("{e}"));
     fresh.compile(&settings).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!(fresh.prints(), 1, "the compile's own print");
+}
+
+/// A cache of stand-in entries bounded by a number of bytes.
+struct BoundedCache {
+    root: tempfile::TempDir,
+    cache: Cache,
+}
+
+impl BoundedCache {
+    /// The bytes of a library of a stand-in entry; with the other files and the manifest an entry holds a little more.
+    const LIBRARY_BYTES: usize = 1000;
+
+    /// An empty cache bounded by `limit` bytes.
+    fn of(limit: u64) -> BoundedCache {
+        let root = tempfile::tempdir().unwrap();
+        let cache = Cache::bounded(root.path(), CacheLimit::of(limit)).unwrap();
+        BoundedCache { root, cache }
+    }
+
+    /// The key of the stand-in entry `number`.
+    fn key(number: u8) -> Key {
+        Key::of(&[&[number]])
+    }
+
+    /// Stores the entry `number`, which a caller holds for as long as it keeps the result.
+    fn store(&self, number: u8) -> CacheEntry {
+        let tag = "x".repeat(Self::LIBRARY_BYTES);
+        self.cache.build(&Self::key(number), "rustc 1.98.0", &["--edition", "2024"], |staging| CacheStaging::fill(staging, &tag)).unwrap()
+    }
+
+    /// Whether the entry `number` is on disk.
+    fn present(&self, number: u8) -> bool {
+        self.root.path().join("rust").join(Self::key(number).as_str()).is_dir()
+    }
+}
+
+#[test]
+fn a_cache_over_its_bound_drops_the_least_recently_used_entries() {
+    // An entry holds a little over 1000 bytes, so three fit 4000 and a fourth does not.
+    let bounded = BoundedCache::of(4000);
+    for number in 1..=3 {
+        drop(bounded.store(number));
+    }
+    assert!((1..=3).all(|number| bounded.present(number)), "three entries fit the bound");
+    // entry 1 is the oldest; a load marks it used, so entry 2 is now the one used longest ago
+    drop(bounded.cache.entry(&BoundedCache::key(1)).expect("entry 1 is complete"));
+    drop(bounded.store(4));
+    assert!(!bounded.present(2), "the entry used longest ago is removed");
+    assert!([1, 3, 4].iter().all(|number| bounded.present(*number)), "the others stay");
+}
+
+#[test]
+fn an_entry_a_process_holds_is_never_dropped() {
+    // The bound holds no entry at all, so every entry nothing holds goes as soon as another is stored.
+    let bounded = BoundedCache::of(1);
+    let held = bounded.store(1);
+    drop(bounded.store(2));
+    let third = bounded.store(3);
+    assert!(bounded.present(1), "the entry a value holds stays, the oldest as it is");
+    assert!(!bounded.present(2), "the entry nothing holds goes");
+    assert!(bounded.present(3), "the entry just stored is held by its result");
+    assert!(held.library().is_file() && third.library().is_file());
+    drop(held);
+    drop(third);
+    drop(bounded.store(4));
+    assert!(!bounded.present(1) && !bounded.present(3), "released, they go at the next store");
+    assert!(bounded.present(4));
+    assert!(!CacheStaging::names(&bounded.root.path().join("rust")).iter().any(|name| name.starts_with(".staging-")), "no staging directory is left");
+}
+
+#[test]
+fn a_cache_limit_that_does_not_parse_is_named() {
+    let resolve = |limit: Option<&str>| {
+        Settings::resolve(&|name| match name {
+            "HOME" => Some("/home/u".to_string()),
+            "PIPERINE_CACHE_LIMIT" => limit.map(str::to_string),
+            _ => None,
+        })
+    };
+    assert_eq!(resolve(None).unwrap().limit, CacheLimit::DEFAULT);
+    assert_eq!(resolve(Some("")).unwrap().limit, CacheLimit::DEFAULT);
+    assert_eq!(resolve(Some("4096")).unwrap().limit.bytes(), 4096);
+    assert_eq!(resolve(Some("2K")).unwrap().limit.bytes(), 2048);
+    assert_eq!(resolve(Some("3M")).unwrap().limit.bytes(), 3 * 1024 * 1024);
+    assert_eq!(resolve(Some("1G")).unwrap().limit.bytes(), 1024 * 1024 * 1024);
+    for bad in ["many", "-1", "1.5G", "G", "12T", "99999999999999999999G"] {
+        match resolve(Some(bad)) {
+            Err(TranspileError::Setting { name: "PIPERINE_CACHE_LIMIT", value, .. }) => assert_eq!(value, bad),
+            other => panic!("{bad}: {other:?}"),
+        }
+    }
+}
+
+impl BoundedCache {
+    /// The key of the stand-in ABI library `number`.
+    fn abi_key(number: u8) -> Key {
+        Key::of(&[b"abi", &[number]])
+    }
+
+    /// Stores the stand-in ABI library `number`, held for as long as the caller keeps the result.
+    fn store_abi(&self, number: u8) -> piperine_transpile::AbiLibrary {
+        let bytes = vec![b'x'; Self::LIBRARY_BYTES];
+        self.cache.abi(&Self::abi_key(number), |staging| std::fs::write(staging.join("libpiperine_abi.rlib"), &bytes).map_err(|e| TranspileError::Cache { directory: staging.to_path_buf(), cause: e.to_string() })).unwrap()
+    }
+
+    /// Whether the stand-in ABI library `number` is on disk.
+    fn abi_present(&self, number: u8) -> bool {
+        self.root.path().join("rust").join(format!("abi-{}", Self::abi_key(number).as_str())).is_dir()
+    }
+
+    /// The names in the cache's entries directory.
+    fn names(&self) -> Vec<String> {
+        CacheStaging::names(&self.root.path().join("rust"))
+    }
+}
+
+#[test]
+fn no_lock_file_is_left_by_an_absent_entry_or_a_failed_build() {
+    let bounded = BoundedCache::of(1 << 30);
+    assert!(bounded.cache.entry(&BoundedCache::key(1)).is_none());
+    let failed = bounded.cache.build(&BoundedCache::key(2), "rustc 1.98.0", &[], |_| Err(TranspileError::Cache { directory: bounded.root.path().to_path_buf(), cause: "no compiler".into() }));
+    assert!(failed.is_err());
+    let unplaced = bounded.cache.build(&BoundedCache::key(3), "rustc 1.98.0", &[], |staging| std::fs::write(staging.join("note"), "no library").map_err(|e| TranspileError::Cache { directory: staging.to_path_buf(), cause: e.to_string() }));
+    assert!(unplaced.is_err());
+    drop(bounded.store(4));
+    bounded.cache.remove(&BoundedCache::key(4)).unwrap();
+    let locks: Vec<String> = bounded.names().into_iter().filter(|name| name.ends_with(".lock")).collect();
+    assert!(locks.is_empty(), "no lock file stays: {locks:?}");
+}
+
+#[test]
+fn an_abi_library_is_an_entry_of_the_bound_and_a_held_one_stays() {
+    // Each stand-in library holds 1000 bytes: three fit 3500, a fourth does not.
+    let bounded = BoundedCache::of(3500);
+    for number in 1..=3 {
+        drop(bounded.store_abi(number));
+    }
+    drop(bounded.store_abi(4));
+    assert!(!bounded.abi_present(1), "the library used longest ago is removed");
+    assert!((2..=4).all(|number| bounded.abi_present(number)));
+    let held = bounded.store_abi(5);
+    drop(bounded.store_abi(6));
+    let tight = BoundedCache::of(1);
+    let kept = tight.store_abi(1);
+    drop(tight.store_abi(2));
+    drop(tight.store_abi(3));
+    assert!(tight.abi_present(1) && kept.path().is_file(), "a library a value holds stays, over the bound");
+    assert!(!tight.abi_present(2), "one nothing holds goes");
+    assert!(held.path().is_file(), "a library held while others were stored stays");
+    assert!(!bounded.names().iter().any(|name| name.ends_with(".lock") && !name.starts_with("abi-")), "locks belong to libraries");
+}
+
+#[test]
+fn the_staging_of_a_process_that_is_gone_is_removed_and_a_live_one_stays() {
+    let bounded = BoundedCache::of(1 << 30);
+    let gone = std::process::Command::new("true").spawn().and_then(|mut child| child.wait().map(|_| child.id())).expect("a process that has ended");
+    let rust = bounded.root.path().join("rust");
+    let own = std::process::id();
+    for name in [format!(".staging-abc-{gone}-1"), format!(".probe-{gone}-2"), format!(".staging-abc-{own}-77777"), format!(".probe-{own}-77778")] {
+        std::fs::create_dir(rust.join(name)).unwrap();
+    }
+    drop(bounded.store(1));
+    let left: Vec<String> = bounded.names().into_iter().filter(|name| name.starts_with('.')).collect();
+    assert_eq!(left, [format!(".probe-{own}-77778"), format!(".staging-abc-{own}-77777")], "only the directories of this live process stay");
 }

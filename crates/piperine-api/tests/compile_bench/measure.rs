@@ -143,7 +143,7 @@ impl ColdCache {
 
     /// The settings that use this cache.
     pub fn settings(&self) -> Settings {
-        Settings { rustc: None, cache: self.directory.path().to_path_buf() }
+        Settings::new(None, self.directory.path().to_path_buf())
     }
 
     /// Copies a directory tree.
@@ -173,6 +173,6 @@ impl BaseCache {
     pub fn seed(smallest: &BenchCase) {
         let directory = BaseCache::directory();
         std::fs::create_dir_all(&directory).expect("the base cache");
-        BenchSession::open_with(smallest, 1, &Settings { rustc: None, cache: directory });
+        BenchSession::open_with(smallest, 1, &Settings::new(None, directory));
     }
 }

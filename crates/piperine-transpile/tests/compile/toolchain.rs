@@ -63,7 +63,7 @@ impl Fixture {
     }
 
     fn settings(&self, rustc: Option<PathBuf>) -> Settings {
-        Settings { rustc, cache: self.path("cache") }
+        Settings::new(rustc, self.path("cache"))
     }
 
     fn search(&self, on_path: PathBuf, provisioned: Option<(Mirror, Toolchain)>) -> CompilerSearch {
@@ -127,7 +127,7 @@ fn a_path_compiler_too_old_falls_through_and_the_toolchain_is_downloaded_once() 
 
     // with no toolchain pinned for the host, the PATH error stands
     let unpinned = fixture.search(old, None);
-    let error = Rustc::locate_with(&Settings { rustc: None, cache: fixture.path("other") }, &unpinned).expect_err("too old");
+    let error = Rustc::locate_with(&Settings::new(None, fixture.path("other")), &unpinned).expect_err("too old");
     assert!(matches!(error, TranspileError::CompilerTooOld { .. }), "{error:?}");
 }
 

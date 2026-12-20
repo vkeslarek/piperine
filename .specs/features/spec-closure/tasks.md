@@ -7076,7 +7076,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `value_semantics::every_surveyed_method_equals_its_rust_original` passes (`parity-values`)
+- [x] `value_semantics::every_surveyed_method_equals_its_rust_original` passes (`parity-values`)
 
 **Tests**: parity: `crates/piperine-parity/tests/source_values/value_semantics.rs`
 **Gate**: Build; Run parity-values
@@ -7217,7 +7217,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `digital::a_closure_that_emits_compiles_and_records` passes: an explicit closure and the right operand of a user `||` that emit, each record read (`transpile-digital`)
+- [x] `digital::a_closure_that_emits_compiles_and_records` passes: an explicit closure and the right operand of a user `||` that emit, each record read (`transpile-digital`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/digital/closures.rs`
 **Gate**: Build; Run transpile-digital
@@ -7345,8 +7345,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `generics::functions_of_one_name_in_two_owners_print_distinct_rust_names` passes: the three collisions compile and each runs its own item (`transpile-print`)
-- [ ] `fixes::a_path_qualified_struct_literal_runs_in_a_param_value` passes, by value (`parity-values`)
+- [x] `generics::functions_of_one_name_in_two_owners_print_distinct_rust_names` passes: the three collisions compile and each runs its own item (`transpile-print`)
+- [x] `fixes::a_path_qualified_struct_literal_runs_in_a_param_value` passes, by value (`parity-values`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/print/generics.rs`, `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run transpile-print; Run parity-values
@@ -7687,7 +7687,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `session::a_carrier_of_a_struct_with_an_f32_field_prints` passes: the table of a `Bit<K>` with an `f32` field and of a `Bit<G<f32>>` prints their values (`api-session`)
+- [x] `session::a_carrier_of_a_struct_with_an_f32_field_prints` passes: the table of a `Bit<K>` with an `f32` field and of a `Bit<G<f32>>` prints their values (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/session.rs`
 **Gate**: Build; Run api-session
@@ -7707,9 +7707,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cache::a_cache_over_its_bound_drops_the_least_recently_used_entries` passes: with a bound of three stand-in entries, storing a fourth removes the entry used longest ago, and an entry loaded since is kept (`cargo test -p piperine-transpile --test compile`)
-- [ ] `cache::an_entry_a_process_holds_is_never_dropped` passes: an entry that is held open survives an eviction that would otherwise take it (`cargo test -p piperine-transpile --test compile`)
-- [ ] `cache::a_cache_limit_that_does_not_parse_is_named` passes: `PIPERINE_CACHE_LIMIT` resolves to its bound, its absence to the default, and a value that does not parse is `TranspileError::Setting` naming it (`cargo test -p piperine-transpile --test compile`)
+- [x] `cache::a_cache_over_its_bound_drops_the_least_recently_used_entries` passes: with a bound of three stand-in entries, storing a fourth removes the entry used longest ago, and an entry loaded since is kept (`cargo test -p piperine-transpile --test compile`)
+- [x] `cache::an_entry_a_process_holds_is_never_dropped` passes: an entry that is held open survives an eviction that would otherwise take it (`cargo test -p piperine-transpile --test compile`)
+- [x] `cache::a_cache_limit_that_does_not_parse_is_named` passes: `PIPERINE_CACHE_LIMIT` resolves to its bound, its absence to the default, and a value that does not parse is `TranspileError::Setting` naming it (`cargo test -p piperine-transpile --test compile`)
 
 **Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
 **Gate**: Build; `cargo test -p piperine-transpile --test compile`
@@ -7829,7 +7829,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_float_literal_receiver_keeps_its_width_in_a_reaction` passes: `(0.5).min(0.25)` and `(-0.5).abs()` by value (0.25, 0.5) in a param value, an analog body and a reaction, and `(0.5f32).min(0.25)` at `f32` (`parity-values`)
+- [x] `fixes::a_float_literal_receiver_keeps_its_width_in_a_reaction` passes: `(0.5).min(0.25)` and `(-0.5).abs()` by value (0.25, 0.5) in a param value, an analog body and a reaction, and `(0.5f32).min(0.25)` at `f32` (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values

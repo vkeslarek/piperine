@@ -5,18 +5,26 @@
 
 use std::path::PathBuf;
 
+use crate::cache::CacheLimit;
 use crate::error::TranspileError;
 
-/// The compiler named by the user, if any, and the cache directory.
+/// The compiler named by the user, if any, the cache directory and the bytes it may hold.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settings {
     /// `PIPERINE_RUSTC`; `None` means `rustc` on `PATH`.
     pub rustc: Option<PathBuf>,
     /// The cache directory.
     pub cache: PathBuf,
+    /// `PIPERINE_CACHE_LIMIT`: the bytes the entries of the cache may hold.
+    pub limit: CacheLimit,
 }
 
 impl Settings {
+    /// Settings with the compiler `rustc` and the cache directory `cache`, bounded by the default.
+    pub fn new(rustc: Option<PathBuf>, cache: PathBuf) -> Settings {
+        Settings { rustc, cache, limit: CacheLimit::DEFAULT }
+    }
+
     /// The settings of the process environment.
     pub fn from_environment() -> Result<Settings, TranspileError> {
         Settings::resolve(&|name| std::env::var(name).ok())
@@ -25,7 +33,8 @@ impl Settings {
     /// The settings `lookup` gives; an empty value counts as unset. The cache directory is
     /// the first of: `PIPERINE_CACHE_DIR` itself, `$XDG_CACHE_HOME/piperine`,
     /// `$HOME/.cache/piperine`, `%LOCALAPPDATA%\piperine`; none of the four is an
-    /// `TranspileError::Setting`.
+    /// `TranspileError::Setting`. `PIPERINE_CACHE_LIMIT` is the bound of the cache, a value that does not parse a
+    /// `TranspileError::Setting` naming it, and the default when unset.
     pub fn resolve(lookup: &dyn Fn(&str) -> Option<String>) -> Result<Settings, TranspileError> {
         let get = |name: &str| lookup(name).filter(|v| !v.is_empty());
         let rustc = get("PIPERINE_RUSTC").map(PathBuf::from);
@@ -44,7 +53,11 @@ impl Settings {
                 valid: "a directory; or set XDG_CACHE_HOME, HOME or LOCALAPPDATA for the default",
             });
         };
-        Ok(Settings { rustc, cache })
+        let limit = match get(CacheLimit::SETTING) {
+            Some(text) => CacheLimit::parse(&text)?,
+            None => CacheLimit::DEFAULT,
+        };
+        Ok(Settings { rustc, cache, limit })
     }
 }
 

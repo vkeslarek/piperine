@@ -65,7 +65,9 @@ fn equal_arguments_share_one_body() {
     let ir = ModuleModels::project("modules.msl").elaborate("Bench").unwrap_or_else(|r| panic!("{r}"));
     let mut registers: Vec<String> = ir.bodies().map(|body| body.name().to_string()).filter(|name| name.starts_with("Reg")).collect();
     registers.sort();
-    assert_eq!(registers, ["Reg::<Mode>", "Reg::<Option<u8>>"]);
+    // a body is named by the path of each type in its arguments, as a function is, so the same name in two modules is two bodies:
+    // the library's `Option` is `std::option::Option`
+    assert_eq!(registers, ["Reg::<Mode>", "Reg::<std::option::Option<u8>>"]);
 }
 
 #[test]

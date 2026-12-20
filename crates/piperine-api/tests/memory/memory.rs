@@ -30,7 +30,7 @@ impl PeakHeap {
             ..RequestOverrides::default()
         };
         let spec = project.request(Some("step"), &overrides).unwrap_or_else(|f| panic!("{f}"));
-        let mut session = Session::open(&project, &spec, &Settings { rustc: None, cache: cache.to_path_buf() }).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &Settings::new(None, cache.to_path_buf())).unwrap_or_else(|f| panic!("{f}"));
         let base = HEAP.begin();
         let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("{f}"));
         let peak = HEAP.peak_since(base);

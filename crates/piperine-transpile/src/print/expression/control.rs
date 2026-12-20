@@ -145,12 +145,21 @@ impl<'a> ExpressionPrinter<'a> {
         if TypeItems::holds_function(self.ir, ty) { format!("{name}.clone()") } else { name.to_string() }
     }
 
+    /// The line a closure that makes commits (an `emit` in its body) opens with: it takes its own handle to the reaction's
+    /// `SharedCommits`, as it takes a copy of every function value it captures. A reaction or a kernel whose code holds this line
+    /// makes its commits in a `SharedCommits` (`ReactionCommits`).
+    pub(crate) const SHARE_COMMITS: &'static str = "let commits_ = commits_.clone();";
+
     /// The closure `e` as a function value: `std::rc::Rc::new(move |a: A, ..| ..)`. A `move` closure
     /// takes each local it reads, so each function value it captures from outside is cloned
     /// first (`{ let f = f.clone(); std::rc::Rc::new(move |..| f(..)) }`) and stays usable after.
     pub(super) fn closure_value(&self, e: ExpressionId) -> Result<ExpressionPiece, TranspileError> {
-        let value = format!("std::rc::Rc::new({})", self.typed_closure(e)?);
+        let closure = self.typed_closure(e)?;
+        let value = format!("std::rc::Rc::new({closure})");
         let mut lines = Vec::new();
+        if closure.contains("commits_") {
+            lines.push(Self::SHARE_COMMITS.to_string());
+        }
         for local in self.captured_function_values(e) {
             let Some(name) = self.local(local) else {
                 return Err(self.unsupported(e, "a captured local out of range"));

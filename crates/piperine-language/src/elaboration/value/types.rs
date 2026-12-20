@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 
 use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData, IrTypeId, ModelTypeKind, ValueType, TypeVariantData};
 
-use crate::pom::{DeclarationId, DeclarationKind, DeclaredFieldsForm as SourceForm, LanguageItem, Reflect};
-use crate::types::{FieldType, Length, Nominal, CheckedType};
+use crate::pom::{DeclarationId, DeclarationKind, DeclaredFieldsForm as SourceForm, LanguageItem};
+use crate::types::{FieldType, Length, Nominal, CheckedType, TypeSpelling};
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.
 #[derive(Debug, Default)]
@@ -183,20 +183,11 @@ impl ValueLowering<'_, '_, '_> {
     fn instance_data(&self, nominal: &Nominal) -> TypeData {
         let substitution = crate::types::Substitution::of(&crate::types::GenericSignature::of(self.state.design, nominal.declaration), &nominal.arguments);
         let mut data = self.type_data(nominal.declaration, &substitution);
-        let ty = if matches!(self.state.design.declaration_data(nominal.declaration).kind, DeclarationKind::Enum(_)) { CheckedType::Enum(nominal.clone()) } else { CheckedType::Struct(nominal.clone()) };
-        data.name = ty.source_name(self.state.design);
-        data.path = format!("{}{}", data.path, nominal.arguments_name(self.state.design));
-        data.instance = Some(piperine_ir::GenericInstance { item: self.state.design.declaration_data(nominal.declaration).name.as_ref().map_or_else(String::new, |n| n.text.clone()), arguments: nominal.arguments.iter().map(|argument| argument.name(self.state.design)).collect() });
+        let arguments = nominal.arguments_spelled(self.state.design, TypeSpelling::Path);
+        data.name = format!("{}{arguments}", data.name);
+        data.path = format!("{}{arguments}", data.path);
+        data.instance = Some(piperine_ir::GenericInstance { item: self.state.design.declaration_data(nominal.declaration).name.as_ref().map_or_else(String::new, |n| n.text.clone()), arguments: nominal.arguments.iter().map(|argument| argument.spell(self.state.design, TypeSpelling::Path)).collect() });
         data
-    }
-
-    /// The path of the declaration `decl` as the arena names it: its qualified name, prefixed with `std::` when the standard
-    /// library declares it, so a project's own `logic::Logic` is not the library's `std::logic::Logic` (a host that
-    /// recognises the library's type asks for that path).
-    fn declaration_path(&self, decl: DeclarationId) -> String {
-        let declaration = self.state.design.declaration(decl);
-        let qualified = declaration.qualified_name();
-        if declaration.owning_crate().is_std() { format!("std::{qualified}") } else { qualified }
     }
 
     /// The arena entry of the declaration `decl`: its name, path, origin, fields or variants and the
@@ -208,7 +199,7 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Struct(s) => ModelTypeKind::Struct { form: Self::fields_form(s.form), fields: self.field_list(decl, substitution) },
             _ => self.enum_kind(decl, substitution),
         };
-        TypeData { name, path: self.declaration_path(decl), origin: self.state.locator.declaration(decl), kind, derives: self.derives_of(decl, substitution), instance: None, repr: Default::default() }
+        TypeData { name, path: TypeSpelling::Path.declaration(self.state.design, decl).unwrap_or_default(), origin: self.state.locator.declaration(decl), kind, derives: self.derives_of(decl, substitution), instance: None, repr: Default::default() }
     }
 
     /// The source's way of writing fields as the IR's.

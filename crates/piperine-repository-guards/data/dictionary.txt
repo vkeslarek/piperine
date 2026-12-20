@@ -2058,6 +2058,7 @@ ordinals
 ordinary
 ordinate
 ordinates
+original
 origin
 origins
 oscillating
@@ -2396,6 +2397,7 @@ rebuilt
 received
 receiver
 receives
+recently
 recipe
 reciprocal
 recognise

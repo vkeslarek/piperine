@@ -5,7 +5,8 @@
 pub struct FunctionName;
 
 impl FunctionName {
-    /// The name of `item` of an `impl` for `owner`: `owner.item` for an inherent `impl`, and for an `impl` of a trait the path of
+    /// The name of `item` of an `impl` for `owner`, the path of the type with its generic arguments (`a::S`, `W<T>`, `a::Pair<b::S>`), so
+    /// two types of one name in two modules are two owners: `owner.item` for an inherent `impl`, and for an `impl` of a trait the path of
     /// the trait between the two, `owner.path::Trait.item`, so two traits that give one type an item of one name give two
     /// functions, and so do two traits of one name in two modules. `trait_arguments` is the written arguments of the trait,
     /// empty or `::<..>`, which tell two `impl`s of one trait apart.

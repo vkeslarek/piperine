@@ -6,6 +6,9 @@
 //! statements it ran. The first eight commits are held in a run on the stack, each with up to sixteen bytes inline,
 //! so a reaction that makes few small commits allocates nothing; the ninth and later spill to the heap, in order.
 
+use std::cell::RefCell;
+use std::rc::Rc;
+
 use piperine_abi::device::{Fault, ReactionOutcome};
 use piperine_abi::lens::ReactionFrameLens;
 use piperine_abi::shape::index::CommitSiteIndex;
@@ -78,15 +81,17 @@ struct InlineCommit {
     fires: bool,
     /// The delay, in seconds.
     after: f64,
+    /// Whether it is a record (`Commits::record`) rather than a commit to a carrier.
+    record: bool,
 }
 
 impl InlineCommit {
     /// No commit: what the free places of the run hold.
-    const EMPTY: InlineCommit = InlineCommit { statement: 0, element: None, offset: 0, bytes: CommitPayload::EMPTY, fires: false, after: 0.0 };
+    const EMPTY: InlineCommit = InlineCommit { statement: 0, element: None, offset: 0, bytes: CommitPayload::EMPTY, fires: false, after: 0.0, record: false };
 
     /// A commit of `bytes` through `statement` at `offset`, to `element` when one is named.
     fn of(statement: u32, element: Option<u64>, offset: u32, bytes: CommitPayload, after: f64) -> InlineCommit {
-        InlineCommit { statement, element, offset, bytes, fires: false, after }
+        InlineCommit { statement, element, offset, bytes, fires: false, after, record: false }
     }
 
     /// The commit of the value's pin bytes (`Carried::pin`), written straight into the entry; `driving` adds the plain
@@ -173,7 +178,7 @@ impl Commits {
     /// A record through statement `statement`: `bytes`, the whole layout of its stream's `RECORD`
     /// pin, due at the next microstep (ABI §4.2: a record is a commit to that pin).
     pub fn record(&mut self, statement: u32, bytes: &[u8]) {
-        self.keep(InlineCommit::of(statement, None, 0, CommitPayload::copied(bytes), 0.0));
+        self.keep(InlineCommit { record: true, ..InlineCommit::of(statement, None, 0, CommitPayload::copied(bytes), 0.0) });
     }
 
     /// Arms a timer through statement `statement`, a `REPLACE` statement on an event pin (ABI
@@ -202,6 +207,18 @@ impl Commits {
         if self.finished { ReactionOutcome::Finish } else { ReactionOutcome::Continue }
     }
 
+    /// Hands every commit made, in order, to `visit` as `(statement, offset, bytes, after, record)`; a commit that fires an event pin
+    /// or names an element of an array is not one a fused member makes, and is the error `Err(statement)`.
+    pub fn each_plain_commit(&self, mut visit: impl FnMut(u32, u32, &[u8], f64, bool)) -> Result<(), u32> {
+        for entry in self.entries() {
+            if entry.fires || entry.element.is_some() {
+                return Err(entry.statement);
+            }
+            visit(entry.statement, entry.offset, entry.bytes.bytes(), entry.after, entry.record);
+        }
+        Ok(())
+    }
+
     /// Hands every commit to its commit site of `cx`, in order: an arming fires its event pin, an element commit
     /// names its element. The first refusal is the fault.
     pub fn flush(self, cx: &ReactionFrameLens<'_>) -> Result<(), Fault> {
@@ -221,6 +238,72 @@ impl Commits {
     }
 }
 
+/// The commits of one reaction that a closure can make: a handle that shares them, so a closure the reaction builds holds a copy
+/// of it (`let commits_ = commits_.clone();`) and an `emit` in the closure body makes its record among the reaction's. A reaction
+/// holds this and not `Commits` only when a closure in it makes commits, so the others keep the commits on the stack.
+#[derive(Clone, Debug, Default)]
+pub struct SharedCommits {
+    /// The commits every handle makes.
+    commits: Rc<RefCell<Commits>>,
+}
+
+impl SharedCommits {
+    /// The commits of a reaction, none made yet.
+    pub fn new() -> SharedCommits {
+        SharedCommits::default()
+    }
+
+    /// `carrier <- value after delay` through statement `statement`.
+    pub fn commit<T: Carried>(&self, statement: u32, value: T, after: f64) {
+        self.commits.borrow_mut().commit(statement, value, after);
+    }
+
+    /// `drive <- value after delay` through statement `statement`, a statement on the drive pin of a resolved carrier.
+    pub fn commit_drive<T: Carried>(&self, statement: u32, value: T, after: f64) {
+        self.commits.borrow_mut().commit_drive(statement, value, after);
+    }
+
+    /// `array[index] <- value after delay` through statement `statement`.
+    pub fn commit_element<T: Carried>(&self, statement: u32, index: i128, count: u64, carrier: &str, value: T, after: f64) {
+        self.commits.borrow_mut().commit_element(statement, index, count, carrier, value, after);
+    }
+
+    /// `st.n <- value`, `word[i] <- value`: the value's bytes at `offset` inside the range statement `statement` declares.
+    pub fn commit_range<T: Carried>(&self, statement: u32, offset: u32, value: T, after: f64) {
+        self.commits.borrow_mut().commit_range(statement, offset, value, after);
+    }
+
+    /// A record through statement `statement`.
+    pub fn record(&self, statement: u32, bytes: &[u8]) {
+        self.commits.borrow_mut().record(statement, bytes);
+    }
+
+    /// Arms a timer through statement `statement`.
+    pub fn arm(&self, statement: u32, at: f64, now: f64) {
+        self.commits.borrow_mut().arm(statement, at, now);
+    }
+
+    /// `finish(value)` (§19 Resolution): the analysis ends when `value` is true.
+    pub fn finish(&self, value: bool) {
+        self.commits.borrow_mut().finish(value);
+    }
+
+    /// What the reaction asks of the analysis.
+    pub fn outcome(&self) -> ReactionOutcome {
+        self.commits.borrow().outcome()
+    }
+
+    /// Hands every commit made so far to its commit site of `cx`, in order, and leaves none.
+    pub fn flush(&self, cx: &ReactionFrameLens<'_>) -> Result<(), Fault> {
+        std::mem::take(&mut *self.commits.borrow_mut()).flush(cx)
+    }
+
+    /// Hands every commit made so far, in order, to `visit` (`Commits::each_plain_commit`).
+    pub fn each_plain_commit(&self, visit: impl FnMut(u32, u32, &[u8], f64, bool)) -> Result<(), u32> {
+        self.commits.borrow().each_plain_commit(visit)
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use piperine_abi::device::ReactionOutcome;
@@ -228,7 +311,7 @@ pub(crate) mod tests {
     use piperine_abi::lens::{CommitSiteTarget, CommitTargets, ReactionFrameLens};
     use piperine_abi::raw::status;
 
-    use super::Commits;
+    use super::{Commits, SharedCommits};
     use crate::runtime::integer::UnsignedInteger;
 
     /// A reaction frame whose commits are recorded.
@@ -375,5 +458,19 @@ pub(crate) mod tests {
             assert!(body.is_err(), "the body faulted");
         });
         assert_eq!(made, [], "a faulting body commits nothing");
+    }
+
+    #[test]
+    fn a_copy_of_a_shared_handle_makes_commits_among_the_others_in_order() {
+        // a closure holds a copy of the reaction's handle: a record it makes lands between the commits before and after it
+        let made = RecordedReaction::react_with(vec![CommitSiteTarget::new(false, 0); 3], |cx| {
+            let commits = SharedCommits::new();
+            commits.commit(0, true, 0.0);
+            let held = commits.clone();
+            held.record(1, &[7]);
+            commits.commit(2, false, 0.0);
+            commits.flush(cx).expect("every commit accepted");
+        });
+        assert_eq!(made, [(0, vec![1], 0.0), (1, vec![7], 0.0), (2, LOW.to_vec(), 0.0)]);
     }
 }

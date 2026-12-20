@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Mutex;
 
-use piperine_api::{CompileStage, SessionBuilt, Failure, RequestOverrides, ParamValue, ApiProject, RunSpec, Session};
+use piperine_api::{CompileStage, SessionBuilt, Failure, RequestOverrides, ParamValue, ApiProject, RunSpec, Session, TableCell};
 use piperine_solver::prelude::{AnalysisContext, TransientAnalysisOptions};
 use piperine_transpile::Settings;
 use piperine_parity::compile_cache::CompileCache;
@@ -92,7 +92,7 @@ impl Counting {
         let text = format!("#!/bin/sh\nREAL=$(command -v rustc)\necho \"$@\" >> {}\nexec \"$REAL\" \"$@\"\n", log.display());
         fs::write(&program, text).expect("write the wrapper");
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).expect("chmod");
-        let settings = Settings { rustc: Some(program), cache: dir.path().join("cache") };
+        let settings = Settings::new(Some(program), dir.path().join("cache"));
         Counting { _directory: dir, log, settings }
     }
 
@@ -154,7 +154,7 @@ fn no_top_or_several_is_p0011_with_candidates() {
 fn a_missing_rustc_names_rustc() {
     // CLI-04 AC 5, IR-P2 AC 9: the failure names `rustc` and no other way to run the design
     let cache = tempfile::tempdir().expect("tmp");
-    let settings = Settings { rustc: Some(PathBuf::from("/nonexistent/bin/rustc")), cache: cache.path().to_path_buf() };
+    let settings = Settings::new(Some(PathBuf::from("/nonexistent/bin/rustc")), cache.path().to_path_buf());
     let text = format!("{DEVICES}\n{}", LoneSource::portless("Top"));
     match SessionOpening::open(&text, &SessionOpening::flags("op", None), &settings) {
         Err(Failure::Backend(message)) => assert!(message.contains("rustc") && message.contains("PIPERINE_RUSTC") && !message.contains("interp"), "{message}"),
@@ -649,7 +649,7 @@ fn describing_a_request_shows_the_values_a_run_derives_of_every_param_type() {
     let settings = CompileCache::shared().settings();
     let overrides = RequestOverrides { param_texts: vec![("Top.w.n".to_string(), "6".to_string()), ("Top.w.md".to_string(), "Slow".to_string())], ..SessionOpening::flags("op", Some("Top")) };
     let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
-    let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings { rustc: settings.rustc.clone(), cache: settings.cache.clone() })).unwrap_or_else(|f| panic!("{f}"));
+    let (_, metadata) = Session::describe(&project, &spec, &|| Ok(Settings::new(settings.rustc.clone(), settings.cache.clone()))).unwrap_or_else(|f| panic!("{f}"));
     let value = |path: &str| metadata.params.iter().find(|p| p.path == path).map(|p| p.value.clone());
     assert_eq!(value("Top.w.i.n"), Some(piperine_api::TableCell::Integer(6)));
     assert_eq!(value("Top.w.i.md"), Some(piperine_api::TableCell::Text("Slow".into())));
@@ -792,4 +792,32 @@ fn a_structural_param_overrides_before_the_run_and_is_refused_during_it() {
         Err(other) => panic!("E0803, found {other:?}"),
         Ok(_) => panic!("E0803, the sweep of a structural param opened"),
     }
+}
+
+/// Digital carriers whose value is a struct with an `f32` field, written at the first rising edge of a clock.
+const F32_CARRIERS: &str = "#[derive(Repr, PartialEq)]\nstruct K { v: f32 }\n#[derive(Repr, PartialEq)]\nstruct G<T> { v: T }\n\
+module Osc(out clk: Bit = false) { f: f64 = 500M where f > 0.0; }\ndigital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }\n\
+module Drive(in clk: Bit, out k: Bit<K> = K { v: 0.0 }, out g: Bit<G<f32>> = G { v: 0.0 }) {}\n\
+digital for Drive { on clk.rise() { k <- K { v: 2.5 }; g <- G { v: 1.5 }; } }\n\
+module Top() { signal clk: Bit; signal k: Bit<K>; signal g: Bit<G<f32>>; let o = Osc(clk); let d = Drive(clk, k, g); }\n";
+
+#[test]
+fn a_carrier_of_a_struct_with_an_f32_field_prints() {
+    // NAME-07 (merge point 4g round 3): the table of a `Bit<K>` with `struct K { v: f32 }` and of a `Bit<G<f32>>` prints the values the
+    // reaction committed, 2.5 and 1.5 (both exact in `f32`), where it failed with "cannot decode a value of type t0: no carrier holds it"
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(5e-9), max_step: Some(1e-9), print: vec!["k".into(), "g".into()], ..RequestOverrides::default() };
+    let mut session = SessionOpening::open(F32_CARRIERS, &overrides, &SessionOpening::shared()).unwrap_or_else(|f| panic!("{f}"));
+    let table = session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("the table prints: {f}"));
+    assert_eq!(table.columns, ["time", "Top.k", "Top.g"]);
+    let last = table.rows.last().expect("a row");
+    let leaf = |cell: &TableCell| match cell {
+        TableCell::Composite(value) => value.literal(&|leaf| match leaf {
+            TableCell::Float(float) => format!("{:?}", float.nearest_f64()),
+            other => format!("{other:?}"),
+        }),
+        other => panic!("a composite, found {other:?}"),
+    };
+    assert_eq!(leaf(&last[1]), "K { v: 2.5 }");
+    assert_eq!(leaf(&last[2]), "G<f32> { v: 1.5 }");
 }

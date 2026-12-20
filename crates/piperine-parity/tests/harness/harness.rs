@@ -1,8 +1,8 @@
 //! Scope: running the real ngspice binary: batch mode in an empty scratch directory of its
 //! own per run, removal on drop, parallel runs, and a failed run or a missing export naming the
 //! fixture with ngspice's output. Needs ngspice on `PATH`; it fails, as every parity test does,
-//! when it is absent. The compile cache every test target shares is held here too: its generations kept between
-//! runs, and two processes building one design into one cache directory leaving one complete entry and no staging
+//! when it is absent. The compile cache every test target shares is held here too: its directory kept between
+//! runs, its bound the one of the user's cache, and two processes building one design into one cache directory leaving one complete entry and no staging
 //! directory.
 
 use piperine_parity::panic_message::PanicMessage;
@@ -15,7 +15,7 @@ use piperine_ir_fixtures::devices::Devices;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::golden::Golden;
 use piperine_parity::ngspice::{Ngspice, NgspiceReference};
-use piperine_transpile::{Settings, Transpiler};
+use piperine_transpile::{CacheLimit, Settings, Transpiler};
 
 /// A fixture run by ngspice in batch, read as a golden.
 struct GoldenRun;
@@ -109,7 +109,7 @@ impl CacheWriters {
     /// The writer: compiles the resistor design into the directory the environment names.
     fn write(directory: &std::path::Path) {
         let (ir, _) = Alone::design(Devices::resistor);
-        let settings = Settings { rustc: None, cache: directory.to_path_buf() };
+        let settings = Settings::new(None, directory.to_path_buf());
         Transpiler::new(Arc::new(ir)).unwrap_or_else(|error| panic!("{error}")).compile(&settings).unwrap_or_else(|error| panic!("{error}"));
     }
 
@@ -138,115 +138,45 @@ fn a_process_that_writes_the_cache() {
 }
 
 #[test]
-fn two_calls_of_the_shared_cache_give_one_generation_under_the_target_directory() {
+fn two_calls_of_the_shared_cache_give_one_directory_under_the_target_directory() {
     let first = CompileCache::shared();
     let second = CompileCache::shared();
     assert!(std::ptr::eq(first, second));
     assert_eq!(first.path(), second.path());
-    let name = first.path().file_name().and_then(|name| name.to_str()).expect("the generation's name");
-    assert!(name.strip_prefix("generation-").is_some_and(|number| number.parse::<u64>().is_ok()), "{name}");
-    let base = first.path().parent().expect("the base directory");
-    assert_eq!(base.file_name().and_then(|name| name.to_str()), Some("piperine-compile-cache"));
-    // the base sits at the root of the target directory, whatever package the executable belongs to
-    assert!(base.parent().expect("the target directory").join("CACHEDIR.TAG").is_file(), "{}", base.display());
-}
-
-/// A base directory of the cache, planted for one test.
-struct PlantedCache {
-    base: tempfile::TempDir,
-}
-
-impl PlantedCache {
-    /// An empty base.
-    fn empty() -> PlantedCache {
-        PlantedCache { base: tempfile::tempdir().expect("a base directory") }
-    }
-
-    /// The directory of generation `number`.
-    fn generation(&self, number: u64) -> PathBuf {
-        self.base.path().join(format!("generation-{number}"))
-    }
-
-    /// Plants generation `number` holding one file of `bytes` bytes.
-    fn plant(&self, number: u64, bytes: usize) {
-        std::fs::create_dir_all(self.generation(number).join("rust")).expect("a planted generation");
-        std::fs::write(self.generation(number).join("rust").join("library"), vec![0u8; bytes]).expect("a planted library");
-    }
-
-    /// The cache opened on this base with `limit` bytes to a generation.
-    fn open(&self, limit: u64) -> CompileCache {
-        CompileCache::open(self.base.path(), limit)
-    }
+    assert_eq!(first.path().file_name().and_then(|name| name.to_str()), Some("piperine-compile-cache"));
+    // the cache sits at the root of the target directory, whatever package the executable belongs to
+    assert!(first.path().parent().expect("the target directory").join("CACHEDIR.TAG").is_file(), "{}", first.path().display());
 }
 
 #[test]
-fn a_second_run_finds_the_generation_the_first_left() {
-    let planted = PlantedCache::empty();
-    let first = planted.open(1024);
-    assert_eq!(first.path(), planted.generation(0));
-    std::fs::write(first.path().join("kept"), b"built").expect("an entry");
+fn the_cache_of_the_tests_is_bounded_by_the_limit_the_user_cache_reads() {
+    // One rule: the settings of the tests carry a `CacheLimit`, which `Transpiler::compile` hands to `Cache::bounded`.
+    assert_eq!(CompileCache::shared().settings().limit, CompileCache::LIMIT);
+    let base = tempfile::tempdir().expect("a base directory");
+    assert_eq!(CompileCache::open(base.path(), CacheLimit::of(4096)).settings().limit, CacheLimit::of(4096));
+}
+
+#[test]
+fn a_second_run_finds_what_the_first_left() {
+    let base = tempfile::tempdir().expect("a base directory");
+    let first = CompileCache::open(base.path(), CacheLimit::of(1024));
+    std::fs::create_dir_all(first.path().join("rust")).expect("the entries directory");
+    std::fs::write(first.path().join("rust").join("kept"), b"built").expect("an entry");
     drop(first);
-    let second = planted.open(1024);
-    assert_eq!(second.path(), planted.generation(0));
-    assert_eq!(std::fs::read(second.path().join("kept")).expect("the entry of the first run"), b"built");
+    let second = CompileCache::open(base.path(), CacheLimit::of(1024));
+    assert_eq!(std::fs::read(second.path().join("rust").join("kept")).expect("the entry of the first run"), b"built");
 }
 
 #[test]
-fn a_generation_over_the_limit_is_left_for_the_next_one_and_removed() {
-    let planted = PlantedCache::empty();
-    planted.plant(3, 2000);
-    let opened = planted.open(1999);
-    assert_eq!(opened.path(), planted.generation(4));
-    assert!(opened.path().is_dir());
-    assert!(!planted.generation(3).exists(), "no process holds generation 3");
-}
-
-#[test]
-fn a_generation_at_the_limit_is_used() {
-    let planted = PlantedCache::empty();
-    planted.plant(3, 2000);
-    assert_eq!(planted.open(2000).path(), planted.generation(3));
-}
-
-#[test]
-fn a_generation_a_process_holds_stays_when_another_opens_a_new_one() {
-    let planted = PlantedCache::empty();
-    let held = planted.open(1024);
-    std::fs::write(held.path().join("library"), vec![0u8; 2000]).expect("an entry over the limit");
-    let next = planted.open(1024);
-    assert_eq!(next.path(), planted.generation(1));
-    assert!(planted.generation(0).join("library").is_file(), "generation 0 is held and stays");
-    drop(held);
-    // a child another test of this process is starting holds a copy of the lock's descriptor between its fork and
-    // its exec, so the open that removes generation 0 is the first one made once no such child is left
-    for _ in 0..500 {
-        assert_eq!(planted.open(1024).path(), planted.generation(1));
-        if !planted.generation(0).exists() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    assert!(!planted.generation(0).exists(), "nothing holds generation 0 any more");
-}
-
-#[test]
-fn an_earlier_generation_nothing_holds_is_removed() {
-    let planted = PlantedCache::empty();
-    planted.plant(1, 10);
-    planted.plant(2, 10);
-    assert_eq!(planted.open(1024).path(), planted.generation(2));
-    assert!(!planted.generation(1).exists());
-}
-
-#[test]
-fn an_entry_of_the_base_that_is_no_generation_is_removed() {
-    let planted = PlantedCache::empty();
-    std::fs::create_dir_all(planted.base.path().join("2648787").join("rust")).expect("a folder of the old layout");
-    std::fs::write(planted.base.path().join("stray"), b"x").expect("a stray file");
-    let opened = planted.open(1024);
-    assert!(!planted.base.path().join("2648787").exists());
-    assert!(!planted.base.path().join("stray").exists());
-    assert!(opened.path().is_dir());
+fn what_the_earlier_layouts_left_beside_the_entries_is_removed() {
+    let base = tempfile::tempdir().expect("a base directory");
+    std::fs::create_dir_all(base.path().join("generation-3").join("rust")).expect("a generation");
+    std::fs::write(base.path().join("generation-3.lock"), b"").expect("its lock file");
+    std::fs::create_dir_all(base.path().join("2648787").join("rust")).expect("a folder of the oldest layout");
+    std::fs::create_dir_all(base.path().join("rust")).expect("the entries directory");
+    let opened = CompileCache::open(base.path(), CacheLimit::of(1024));
+    let left: Vec<String> = std::fs::read_dir(opened.path()).expect("the cache").map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).collect();
+    assert_eq!(left, vec!["rust".to_string()]);
 }
 
 #[test]
@@ -261,6 +191,6 @@ fn two_processes_share_one_cache() {
     let names: Vec<String> = std::fs::read_dir(directory.join("rust")).expect("the cache's rust directory").map(|entry| entry.expect("an entry").file_name().to_string_lossy().into_owned()).collect();
     assert!(names.iter().all(|name| !name.starts_with(".staging-")), "a staging directory was left: {names:?}");
     let entries = names.iter().filter(|name| name.len() == 32).count();
-    let libraries = names.iter().filter(|name| name.starts_with("abi-")).count();
+    let libraries = names.iter().filter(|name| name.starts_with("abi-") && !name.ends_with(".lock")).count();
     assert_eq!((entries, libraries), (1, 1), "one design, one entry and one ABI library: {names:?}");
 }

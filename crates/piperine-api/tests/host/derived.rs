@@ -188,7 +188,7 @@ fn a_set_neither_elaborates_nor_compiles() {
         names.sort();
         names
     };
-    let mut session = DerivedSession::open_with(&DerivedSource::source("rr", "1k"), DerivedSession::op(), &Settings { rustc: None, cache: private.path().to_path_buf() });
+    let mut session = DerivedSession::open_with(&DerivedSource::source("rr", "1k"), DerivedSession::op(), &Settings::new(None, private.path().to_path_buf()));
     let before = entries();
     assert!(!before.is_empty(), "the open compiled the design into the cache");
     session.set_at("Top.m.rr", 2000.0, 0.0).unwrap_or_else(|f| panic!("{f}"));

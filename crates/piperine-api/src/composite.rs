@@ -59,15 +59,25 @@ pub struct VariantShape {
 }
 
 impl CellShape {
-    /// The shape of a pin holding `ty` in `ir`; `None` for a type no pin holds.
+    /// The shape of a pin holding `ty` in `ir`; `None` for a type no pin holds, and for one of a number width (`f16`, `f32`, `f128`), which
+    /// the host reads as an exact number cell of its own.
     pub fn of(ir: &Ir, ty: &ValueType) -> Option<CellShape> {
         match ty {
-            ValueType::Bool | ValueType::F64 | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => Some(CellShape::Scalar(ty.clone())),
-            ValueType::Tuple(parts) => parts.iter().map(|part| CellShape::of(ir, part)).collect::<Option<Vec<_>>>().map(CellShape::Tuple),
+            ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => None,
+            other => Self::part(ir, other),
+        }
+    }
+
+    /// The shape of a part of a composite value: [`CellShape::of`], and a number width is a scalar leaf of the value (`struct K { v: f32 }`
+    /// holds the four bytes of an `f32`, which `CellShape::scalar` reads as the exact number).
+    fn part(ir: &Ir, ty: &ValueType) -> Option<CellShape> {
+        match ty {
+            ValueType::Bool | ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => Some(CellShape::Scalar(ty.clone())),
+            ValueType::Tuple(parts) => parts.iter().map(|part| CellShape::part(ir, part)).collect::<Option<Vec<_>>>().map(CellShape::Tuple),
             // `()` is the tuple of nothing: no bytes, written `()` (§2: a value of width 0)
             ValueType::Unit => Some(CellShape::Tuple(Vec::new())),
-            ValueType::Array(element, length) => Some(CellShape::Array(Box::new(CellShape::of(ir, element)?), usize::try_from(*length).ok()?)),
-            ValueType::Option(inner) => Some(CellShape::Option(Box::new(CellShape::of(ir, inner)?))),
+            ValueType::Array(element, length) => Some(CellShape::Array(Box::new(CellShape::part(ir, element)?), usize::try_from(*length).ok()?)),
+            ValueType::Option(inner) => Some(CellShape::Option(Box::new(CellShape::part(ir, inner)?))),
             ValueType::Struct(id) => {
                 let data = ir.type_data(*id);
                 let ModelTypeKind::Struct { form, fields } = &data.kind else { return None };
@@ -82,14 +92,13 @@ impl CellShape {
                     .collect::<Option<Vec<_>>>()?;
                 Some(CellShape::Enum { name: data.name.clone(), tag_width: CompositeTag::width(*tag_levels), variants })
             }
-            // a pin of a number-width type is no composite shape: the host reads it as an exact number cell
-            ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => None,
+            ValueType::Fn(..) => None,
         }
     }
 
     /// The named parts of a struct or a variant as shapes.
     fn fields(ir: &Ir, fields: &[(String, ValueType)]) -> Option<Vec<(String, CellShape)>> {
-        fields.iter().map(|(name, ty)| Some((name.clone(), CellShape::of(ir, ty)?))).collect()
+        fields.iter().map(|(name, ty)| Some((name.clone(), CellShape::part(ir, ty)?))).collect()
     }
 
     /// `N` when this is the library's `Logic<N>` (two integer planes `binary` and `value`), else `None`.
@@ -171,10 +180,7 @@ impl CellShape {
     /// The width of the value bytes of a value of this shape, which is the size of its pin.
     pub fn width(&self) -> usize {
         match self {
-            CellShape::Scalar(ValueType::Bool) => 1,
-            CellShape::Scalar(ValueType::F64) => 8,
-            CellShape::Scalar(ValueType::UnsignedInteger(n) | ValueType::Integer(n)) => CompositeTag::width(*n),
-            CellShape::Scalar(_) => 0,
+            CellShape::Scalar(ty) => Self::scalar_width(ty),
             CellShape::Struct { fields, .. } => fields.iter().map(|(_, shape)| shape.width()).sum(),
             CellShape::Tuple(parts) => parts.iter().map(CellShape::width).sum(),
             CellShape::Array(element, length) => element.width() * length,
@@ -246,20 +252,29 @@ impl CellShape {
         fields.iter().map(|(name, shape)| Some((name.clone(), shape.read(bytes, at)?))).collect()
     }
 
-    /// The scalar of type `ty` at `*at`, moving `*at` past it.
-    fn scalar(ty: &ValueType, bytes: &[u8], at: &mut usize) -> TableCell {
+    /// The bytes a scalar of type `ty` holds in a pin: an exact number of its width (`f16`, `f32`, `f128`, an integer of more than 64
+    /// bits, as `NumberCell` lays it out), else the byte of a `bool`, the eight of an `f64` or the integer's tag width.
+    fn scalar_width(ty: &ValueType) -> usize {
         if crate::number_cell::NumberCell::is_number_width(ty) {
-            let width = crate::number_cell::FloatFormat::of(ty).map_or_else(|| 8 * crate::number_cell::WideCell::limb_count(match ty { ValueType::UnsignedInteger(n) | ValueType::Integer(n) => *n, _ => 1 }), crate::number_cell::FloatFormat::bytes);
-            let cell = crate::number_cell::NumberCell::decode(ty, &bytes[*at..*at + width]);
-            *at += width;
-            return cell.unwrap_or(TableCell::Absent);
+            let limbs = |ty: &ValueType| crate::number_cell::WideCell::limb_count(match ty { ValueType::UnsignedInteger(n) | ValueType::Integer(n) => *n, _ => 1 });
+            return crate::number_cell::FloatFormat::of(ty).map_or_else(|| 8 * limbs(ty), crate::number_cell::FloatFormat::bytes);
         }
-        let width = match ty {
+        match ty {
             ValueType::Bool => 1,
             ValueType::F64 => 8,
             ValueType::UnsignedInteger(n) | ValueType::Integer(n) => CompositeTag::width(*n),
             _ => 0,
-        };
+        }
+    }
+
+    /// The scalar of type `ty` at `*at`, moving `*at` past it.
+    fn scalar(ty: &ValueType, bytes: &[u8], at: &mut usize) -> TableCell {
+        let width = Self::scalar_width(ty);
+        if crate::number_cell::NumberCell::is_number_width(ty) {
+            let cell = crate::number_cell::NumberCell::decode(ty, &bytes[*at..*at + width]);
+            *at += width;
+            return cell.unwrap_or(TableCell::Absent);
+        }
         let mut word = [0u8; 8];
         word[..width].copy_from_slice(&bytes[*at..*at + width]);
         *at += width;

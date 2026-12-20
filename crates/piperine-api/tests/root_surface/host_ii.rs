@@ -36,7 +36,7 @@ impl HostSurfaceRun {
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{failure}"));
         let cache = dir.path().join("cache");
-        Session::open(&project, &spec, &Settings { rustc: None, cache }).unwrap_or_else(|failure| panic!("{failure}"))
+        Session::open(&project, &spec, &Settings::new(None, cache)).unwrap_or_else(|failure| panic!("{failure}"))
     }
 
     /// Runs `session` and returns its table and the records it wrote.

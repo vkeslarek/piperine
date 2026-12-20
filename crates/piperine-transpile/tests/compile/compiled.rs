@@ -213,7 +213,7 @@ fn a_shape_that_differs_from_its_plan_is_refused() {
           *) set -- \"$@\" \"$a\";; esac; done\nexec \"$REAL\" \"$@\"\n";
     std::fs::write(&wrapper, script).unwrap();
     std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let settings = Settings { rustc: Some(wrapper), cache: work.path().join("cache") };
+    let settings = Settings::new(Some(wrapper), work.path().join("cache"));
 
     let mut b = IrBuilder::new();
     let body = Devices::resistor(&mut b);
@@ -249,7 +249,7 @@ fn a_panic_in_compiled_code_is_a_fault_and_the_instance_survives() {
     );
     std::fs::write(&wrapper, script).unwrap();
     std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let settings = Settings { rustc: Some(wrapper), cache: work.path().join("cache") };
+    let settings = Settings::new(Some(wrapper), work.path().join("cache"));
 
     let mut b = IrBuilder::new();
     let body = Devices::resistor(&mut b);

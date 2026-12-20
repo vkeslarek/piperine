@@ -159,7 +159,7 @@ impl Transpiler {
         let mut report = CompiledReport { plan: self.planned, transpile: started.elapsed(), ..CompiledReport::default() };
 
         let rustc = Rustc::locate(settings)?;
-        let cache = Cache::at(&settings.cache)?;
+        let cache = Cache::bounded(&settings.cache, settings.limit)?;
         let runtime = Runtime::files();
         let (key, abi_key) = Self::cache_keys(&printed.source, &printed.tables, &runtime, rustc.version_text(), AbiSource::FILES);
 
@@ -242,7 +242,7 @@ impl Transpiler {
                 }
                 Self::write(&file, text)?;
             }
-            warnings = rustc.cdylib(&entry.source(), &abi, &entry.library())?;
+            warnings = rustc.cdylib(&entry.source(), abi.path(), &entry.library())?;
             Self::write(&entry.warnings_path(), &warnings)
         })?;
         report.compile += at.elapsed();

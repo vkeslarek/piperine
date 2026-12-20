@@ -1,0 +1,196 @@
+//! The surveyed integer and float methods and the `Zero` and `IntoIterator` impls behind `sum` and `zip` (H.1, H.2), each row
+//! read in a param value (`ParamBench`), an analog body (`AnalogBench`) and a reaction (`Bench`); the expected values are computed by Rust in `value_semantics.rs`.
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+fn row_u_abs_diff() -> f64 { 200u8.abs_diff(77u8) as f64 }
+fn row_u_wadd() -> f64 { 200u8.wrapping_add(77u8) as f64 }
+fn row_u_wsub() -> f64 { 77u8.wrapping_sub(200u8) as f64 }
+fn row_u_wmul() -> f64 { 200u8.wrapping_mul(77u8) as f64 }
+fn row_u_lz() -> f64 { 5u8.leading_zeros() as f64 }
+fn row_u_tz() -> f64 { 40u8.trailing_zeros() as f64 }
+fn row_u_ones() -> f64 { 181u8.count_ones() as f64 }
+fn row_u_rotl() -> f64 { 129u8.rotate_left(3) as f64 }
+fn row_u_rotr() -> f64 { 129u8.rotate_right(3) as f64 }
+fn row_u_div() -> f64 { 200u8.div_euclid(7u8) as f64 }
+fn row_i_abs_diff() -> f64 { (-100i8).abs_diff(100i8) as f64 }
+fn row_i_wadd() -> f64 { 100i8.wrapping_add(100i8) as f64 }
+fn row_i_wsub() -> f64 { (-100i8).wrapping_sub(100i8) as f64 }
+fn row_i_wmul() -> f64 { (-100i8).wrapping_mul(3i8) as f64 }
+fn row_i_lz() -> f64 { 5i8.leading_zeros() as f64 }
+fn row_i_tz() -> f64 { (-8i8).trailing_zeros() as f64 }
+fn row_i_ones() -> f64 { (-1i8).count_ones() as f64 }
+fn row_i_rotl() -> f64 { (-127i8).rotate_left(3) as f64 }
+fn row_i_rotr() -> f64 { (-127i8).rotate_right(3) as f64 }
+fn row_i_div_neg() -> f64 { (-7i8).div_euclid(2i8) as f64 }
+fn row_i_div_negd() -> f64 { (-7i8).div_euclid(-2i8) as f64 }
+fn row_f_copysign() -> f64 { 2.5f64.copysign(-1.0f64) }
+fn row_f_mul_add() -> f64 { 2.0f64.mul_add(3.0f64, 0.1f64) }
+fn row_f_degrees() -> f64 { 1.0f64.to_degrees() }
+fn row_f_radians() -> f64 { 90.0f64.to_radians() }
+fn row_f_cbrt() -> f64 { (-27.0f64).cbrt() + 10.0f64.cbrt() }
+fn row_f_exp_m1() -> f64 { 1.0e-5f64.exp_m1() }
+fn row_f_ln_1p() -> f64 { 1.0e-5f64.ln_1p() }
+fn row_f_div_agree() -> f64 { (-7.5f64).div_euclid(2.0f64) }
+fn row_f_div_rule14() -> f64 { 3.924921247727865e16f64.div_euclid(-1.5273754171935228f64) }
+fn row_f_div_zero() -> f64 { if 1.0f64.div_euclid(0.0f64).is_nan() { 7.0 } else { 8.0 } }
+fn row_sum_zero() -> f64 { let e: [f64; 0] = []; let s: f64 = e.iter().sum(); s }
+fn row_sum_array() -> f64 { let a = [1.5f64, 2.5, 4.0]; let s: f64 = a.iter().sum(); s }
+fn row_zip_range() -> f64 { let a = [3u8, 1, 4]; let s: u8 = a.iter().zip(0..3u8).map(|(x, k)| x * k).sum(); s as f64 }
+fn row(k: u8) -> f64 {
+    match k {
+        0 => row_u_abs_diff(),
+        1 => row_u_wadd(),
+        2 => row_u_wsub(),
+        3 => row_u_wmul(),
+        4 => row_u_lz(),
+        5 => row_u_tz(),
+        6 => row_u_ones(),
+        7 => row_u_rotl(),
+        8 => row_u_rotr(),
+        9 => row_u_div(),
+        10 => row_i_abs_diff(),
+        11 => row_i_wadd(),
+        12 => row_i_wsub(),
+        13 => row_i_wmul(),
+        14 => row_i_lz(),
+        15 => row_i_tz(),
+        16 => row_i_ones(),
+        17 => row_i_rotl(),
+        18 => row_i_rotr(),
+        19 => row_i_div_neg(),
+        20 => row_i_div_negd(),
+        21 => row_f_copysign(),
+        22 => row_f_mul_add(),
+        23 => row_f_degrees(),
+        24 => row_f_radians(),
+        25 => row_f_cbrt(),
+        26 => row_f_exp_m1(),
+        27 => row_f_ln_1p(),
+        28 => row_f_div_agree(),
+        29 => row_f_div_rule14(),
+        30 => row_f_div_zero(),
+        31 => row_sum_zero(),
+        32 => row_sum_array(),
+        33 => row_zip_range(),
+        _ => 0.0,
+    }
+}
+module Probe(p: Electrical) { k: u8; }
+analog for Probe { v(p, gnd) +> 1000.0 + row(k); }
+module Rows(in clk: Bit, out u_abs_diff: Bit<f64> = 0.0, out u_wadd: Bit<f64> = 0.0, out u_wsub: Bit<f64> = 0.0, out u_wmul: Bit<f64> = 0.0, out u_lz: Bit<f64> = 0.0, out u_tz: Bit<f64> = 0.0, out u_ones: Bit<f64> = 0.0, out u_rotl: Bit<f64> = 0.0, out u_rotr: Bit<f64> = 0.0, out u_div: Bit<f64> = 0.0, out i_abs_diff: Bit<f64> = 0.0, out i_wadd: Bit<f64> = 0.0, out i_wsub: Bit<f64> = 0.0, out i_wmul: Bit<f64> = 0.0, out i_lz: Bit<f64> = 0.0, out i_tz: Bit<f64> = 0.0, out i_ones: Bit<f64> = 0.0, out i_rotl: Bit<f64> = 0.0, out i_rotr: Bit<f64> = 0.0, out i_div_neg: Bit<f64> = 0.0, out i_div_negd: Bit<f64> = 0.0, out f_copysign: Bit<f64> = 0.0, out f_mul_add: Bit<f64> = 0.0, out f_degrees: Bit<f64> = 0.0, out f_radians: Bit<f64> = 0.0, out f_cbrt: Bit<f64> = 0.0, out f_exp_m1: Bit<f64> = 0.0, out f_ln_1p: Bit<f64> = 0.0, out f_div_agree: Bit<f64> = 0.0, out f_div_rule14: Bit<f64> = 0.0, out f_div_zero: Bit<f64> = 0.0, out sum_zero: Bit<f64> = 0.0, out sum_array: Bit<f64> = 0.0, out zip_range: Bit<f64> = 0.0) {}
+digital for Rows {
+    on clk.rise() {
+        u_abs_diff <- 1000.0 + row_u_abs_diff();
+        u_wadd <- 1000.0 + row_u_wadd();
+        u_wsub <- 1000.0 + row_u_wsub();
+        u_wmul <- 1000.0 + row_u_wmul();
+        u_lz <- 1000.0 + row_u_lz();
+        u_tz <- 1000.0 + row_u_tz();
+        u_ones <- 1000.0 + row_u_ones();
+        u_rotl <- 1000.0 + row_u_rotl();
+        u_rotr <- 1000.0 + row_u_rotr();
+        u_div <- 1000.0 + row_u_div();
+        i_abs_diff <- 1000.0 + row_i_abs_diff();
+        i_wadd <- 1000.0 + row_i_wadd();
+        i_wsub <- 1000.0 + row_i_wsub();
+        i_wmul <- 1000.0 + row_i_wmul();
+        i_lz <- 1000.0 + row_i_lz();
+        i_tz <- 1000.0 + row_i_tz();
+        i_ones <- 1000.0 + row_i_ones();
+        i_rotl <- 1000.0 + row_i_rotl();
+        i_rotr <- 1000.0 + row_i_rotr();
+        i_div_neg <- 1000.0 + row_i_div_neg();
+        i_div_negd <- 1000.0 + row_i_div_negd();
+        f_copysign <- 1000.0 + row_f_copysign();
+        f_mul_add <- 1000.0 + row_f_mul_add();
+        f_degrees <- 1000.0 + row_f_degrees();
+        f_radians <- 1000.0 + row_f_radians();
+        f_cbrt <- 1000.0 + row_f_cbrt();
+        f_exp_m1 <- 1000.0 + row_f_exp_m1();
+        f_ln_1p <- 1000.0 + row_f_ln_1p();
+        f_div_agree <- 1000.0 + row_f_div_agree();
+        f_div_rule14 <- 1000.0 + row_f_div_rule14();
+        f_div_zero <- 1000.0 + row_f_div_zero();
+        sum_zero <- 1000.0 + row_sum_zero();
+        sum_array <- 1000.0 + row_sum_array();
+        zip_range <- 1000.0 + row_zip_range();
+    }
+}
+module Bench() { signal clk: Bit; signal u_abs_diff: Bit<f64>; signal u_wadd: Bit<f64>; signal u_wsub: Bit<f64>; signal u_wmul: Bit<f64>; signal u_lz: Bit<f64>; signal u_tz: Bit<f64>; signal u_ones: Bit<f64>; signal u_rotl: Bit<f64>; signal u_rotr: Bit<f64>; signal u_div: Bit<f64>; signal i_abs_diff: Bit<f64>; signal i_wadd: Bit<f64>; signal i_wsub: Bit<f64>; signal i_wmul: Bit<f64>; signal i_lz: Bit<f64>; signal i_tz: Bit<f64>; signal i_ones: Bit<f64>; signal i_rotl: Bit<f64>; signal i_rotr: Bit<f64>; signal i_div_neg: Bit<f64>; signal i_div_negd: Bit<f64>; signal f_copysign: Bit<f64>; signal f_mul_add: Bit<f64>; signal f_degrees: Bit<f64>; signal f_radians: Bit<f64>; signal f_cbrt: Bit<f64>; signal f_exp_m1: Bit<f64>; signal f_ln_1p: Bit<f64>; signal f_div_agree: Bit<f64>; signal f_div_rule14: Bit<f64>; signal f_div_zero: Bit<f64>; signal sum_zero: Bit<f64>; signal sum_array: Bit<f64>; signal zip_range: Bit<f64>; let o = Osc(clk); let r = Rows(clk, u_abs_diff, u_wadd, u_wsub, u_wmul, u_lz, u_tz, u_ones, u_rotl, u_rotr, u_div, i_abs_diff, i_wadd, i_wsub, i_wmul, i_lz, i_tz, i_ones, i_rotl, i_rotr, i_div_neg, i_div_negd, f_copysign, f_mul_add, f_degrees, f_radians, f_cbrt, f_exp_m1, f_ln_1p, f_div_agree, f_div_rule14, f_div_zero, sum_zero, sum_array, zip_range); }
+module AnalogBench() {
+    signal a0: Electrical; let p0 = Probe { k: 0 }(a0); let r0 = Resistor { r: 1k }(a0, gnd);
+    signal a1: Electrical; let p1 = Probe { k: 1 }(a1); let r1 = Resistor { r: 1k }(a1, gnd);
+    signal a2: Electrical; let p2 = Probe { k: 2 }(a2); let r2 = Resistor { r: 1k }(a2, gnd);
+    signal a3: Electrical; let p3 = Probe { k: 3 }(a3); let r3 = Resistor { r: 1k }(a3, gnd);
+    signal a4: Electrical; let p4 = Probe { k: 4 }(a4); let r4 = Resistor { r: 1k }(a4, gnd);
+    signal a5: Electrical; let p5 = Probe { k: 5 }(a5); let r5 = Resistor { r: 1k }(a5, gnd);
+    signal a6: Electrical; let p6 = Probe { k: 6 }(a6); let r6 = Resistor { r: 1k }(a6, gnd);
+    signal a7: Electrical; let p7 = Probe { k: 7 }(a7); let r7 = Resistor { r: 1k }(a7, gnd);
+    signal a8: Electrical; let p8 = Probe { k: 8 }(a8); let r8 = Resistor { r: 1k }(a8, gnd);
+    signal a9: Electrical; let p9 = Probe { k: 9 }(a9); let r9 = Resistor { r: 1k }(a9, gnd);
+    signal a10: Electrical; let p10 = Probe { k: 10 }(a10); let r10 = Resistor { r: 1k }(a10, gnd);
+    signal a11: Electrical; let p11 = Probe { k: 11 }(a11); let r11 = Resistor { r: 1k }(a11, gnd);
+    signal a12: Electrical; let p12 = Probe { k: 12 }(a12); let r12 = Resistor { r: 1k }(a12, gnd);
+    signal a13: Electrical; let p13 = Probe { k: 13 }(a13); let r13 = Resistor { r: 1k }(a13, gnd);
+    signal a14: Electrical; let p14 = Probe { k: 14 }(a14); let r14 = Resistor { r: 1k }(a14, gnd);
+    signal a15: Electrical; let p15 = Probe { k: 15 }(a15); let r15 = Resistor { r: 1k }(a15, gnd);
+    signal a16: Electrical; let p16 = Probe { k: 16 }(a16); let r16 = Resistor { r: 1k }(a16, gnd);
+    signal a17: Electrical; let p17 = Probe { k: 17 }(a17); let r17 = Resistor { r: 1k }(a17, gnd);
+    signal a18: Electrical; let p18 = Probe { k: 18 }(a18); let r18 = Resistor { r: 1k }(a18, gnd);
+    signal a19: Electrical; let p19 = Probe { k: 19 }(a19); let r19 = Resistor { r: 1k }(a19, gnd);
+    signal a20: Electrical; let p20 = Probe { k: 20 }(a20); let r20 = Resistor { r: 1k }(a20, gnd);
+    signal a21: Electrical; let p21 = Probe { k: 21 }(a21); let r21 = Resistor { r: 1k }(a21, gnd);
+    signal a22: Electrical; let p22 = Probe { k: 22 }(a22); let r22 = Resistor { r: 1k }(a22, gnd);
+    signal a23: Electrical; let p23 = Probe { k: 23 }(a23); let r23 = Resistor { r: 1k }(a23, gnd);
+    signal a24: Electrical; let p24 = Probe { k: 24 }(a24); let r24 = Resistor { r: 1k }(a24, gnd);
+    signal a25: Electrical; let p25 = Probe { k: 25 }(a25); let r25 = Resistor { r: 1k }(a25, gnd);
+    signal a26: Electrical; let p26 = Probe { k: 26 }(a26); let r26 = Resistor { r: 1k }(a26, gnd);
+    signal a27: Electrical; let p27 = Probe { k: 27 }(a27); let r27 = Resistor { r: 1k }(a27, gnd);
+    signal a28: Electrical; let p28 = Probe { k: 28 }(a28); let r28 = Resistor { r: 1k }(a28, gnd);
+    signal a29: Electrical; let p29 = Probe { k: 29 }(a29); let r29 = Resistor { r: 1k }(a29, gnd);
+    signal a30: Electrical; let p30 = Probe { k: 30 }(a30); let r30 = Resistor { r: 1k }(a30, gnd);
+    signal a31: Electrical; let p31 = Probe { k: 31 }(a31); let r31 = Resistor { r: 1k }(a31, gnd);
+    signal a32: Electrical; let p32 = Probe { k: 32 }(a32); let r32 = Resistor { r: 1k }(a32, gnd);
+    signal a33: Electrical; let p33 = Probe { k: 33 }(a33); let r33 = Resistor { r: 1k }(a33, gnd);
+}
+module ParamProbe(p: Electrical) { k: u8; val: f64 = row(k); }
+analog for ParamProbe { v(p, gnd) +> 1000.0 + val; }
+module ParamBench() {
+    signal a0: Electrical; let p0 = ParamProbe { k: 0 }(a0); let r0 = Resistor { r: 1k }(a0, gnd);
+    signal a1: Electrical; let p1 = ParamProbe { k: 1 }(a1); let r1 = Resistor { r: 1k }(a1, gnd);
+    signal a2: Electrical; let p2 = ParamProbe { k: 2 }(a2); let r2 = Resistor { r: 1k }(a2, gnd);
+    signal a3: Electrical; let p3 = ParamProbe { k: 3 }(a3); let r3 = Resistor { r: 1k }(a3, gnd);
+    signal a4: Electrical; let p4 = ParamProbe { k: 4 }(a4); let r4 = Resistor { r: 1k }(a4, gnd);
+    signal a5: Electrical; let p5 = ParamProbe { k: 5 }(a5); let r5 = Resistor { r: 1k }(a5, gnd);
+    signal a6: Electrical; let p6 = ParamProbe { k: 6 }(a6); let r6 = Resistor { r: 1k }(a6, gnd);
+    signal a7: Electrical; let p7 = ParamProbe { k: 7 }(a7); let r7 = Resistor { r: 1k }(a7, gnd);
+    signal a8: Electrical; let p8 = ParamProbe { k: 8 }(a8); let r8 = Resistor { r: 1k }(a8, gnd);
+    signal a9: Electrical; let p9 = ParamProbe { k: 9 }(a9); let r9 = Resistor { r: 1k }(a9, gnd);
+    signal a10: Electrical; let p10 = ParamProbe { k: 10 }(a10); let r10 = Resistor { r: 1k }(a10, gnd);
+    signal a11: Electrical; let p11 = ParamProbe { k: 11 }(a11); let r11 = Resistor { r: 1k }(a11, gnd);
+    signal a12: Electrical; let p12 = ParamProbe { k: 12 }(a12); let r12 = Resistor { r: 1k }(a12, gnd);
+    signal a13: Electrical; let p13 = ParamProbe { k: 13 }(a13); let r13 = Resistor { r: 1k }(a13, gnd);
+    signal a14: Electrical; let p14 = ParamProbe { k: 14 }(a14); let r14 = Resistor { r: 1k }(a14, gnd);
+    signal a15: Electrical; let p15 = ParamProbe { k: 15 }(a15); let r15 = Resistor { r: 1k }(a15, gnd);
+    signal a16: Electrical; let p16 = ParamProbe { k: 16 }(a16); let r16 = Resistor { r: 1k }(a16, gnd);
+    signal a17: Electrical; let p17 = ParamProbe { k: 17 }(a17); let r17 = Resistor { r: 1k }(a17, gnd);
+    signal a18: Electrical; let p18 = ParamProbe { k: 18 }(a18); let r18 = Resistor { r: 1k }(a18, gnd);
+    signal a19: Electrical; let p19 = ParamProbe { k: 19 }(a19); let r19 = Resistor { r: 1k }(a19, gnd);
+    signal a20: Electrical; let p20 = ParamProbe { k: 20 }(a20); let r20 = Resistor { r: 1k }(a20, gnd);
+    signal a21: Electrical; let p21 = ParamProbe { k: 21 }(a21); let r21 = Resistor { r: 1k }(a21, gnd);
+    signal a22: Electrical; let p22 = ParamProbe { k: 22 }(a22); let r22 = Resistor { r: 1k }(a22, gnd);
+    signal a23: Electrical; let p23 = ParamProbe { k: 23 }(a23); let r23 = Resistor { r: 1k }(a23, gnd);
+    signal a24: Electrical; let p24 = ParamProbe { k: 24 }(a24); let r24 = Resistor { r: 1k }(a24, gnd);
+    signal a25: Electrical; let p25 = ParamProbe { k: 25 }(a25); let r25 = Resistor { r: 1k }(a25, gnd);
+    signal a26: Electrical; let p26 = ParamProbe { k: 26 }(a26); let r26 = Resistor { r: 1k }(a26, gnd);
+    signal a27: Electrical; let p27 = ParamProbe { k: 27 }(a27); let r27 = Resistor { r: 1k }(a27, gnd);
+    signal a28: Electrical; let p28 = ParamProbe { k: 28 }(a28); let r28 = Resistor { r: 1k }(a28, gnd);
+    signal a29: Electrical; let p29 = ParamProbe { k: 29 }(a29); let r29 = Resistor { r: 1k }(a29, gnd);
+    signal a30: Electrical; let p30 = ParamProbe { k: 30 }(a30); let r30 = Resistor { r: 1k }(a30, gnd);
+    signal a31: Electrical; let p31 = ParamProbe { k: 31 }(a31); let r31 = Resistor { r: 1k }(a31, gnd);
+    signal a32: Electrical; let p32 = ParamProbe { k: 32 }(a32); let r32 = Resistor { r: 1k }(a32, gnd);
+    signal a33: Electrical; let p33 = ParamProbe { k: 33 }(a33); let r33 = Resistor { r: 1k }(a33, gnd);
+}

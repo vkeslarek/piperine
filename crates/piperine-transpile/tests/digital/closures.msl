@@ -1,0 +1,22 @@
+//! Closures that emit: an explicit closure and the right operand of a user `||` (which is a closure) that each `emit`, called in a
+//! reaction on the first rising edge of the clock.
+
+module Osc(out clk: Bit = false) { f: f64 = 200M where f > 0.0; }
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+
+#[derive(PartialEq)]
+struct Flag { lit: bool }
+impl LogicalOr for Flag {
+    fn logical_or<F: Fn() -> Flag>(self, rhs: F) -> Flag { if self.lit { self } else { rhs() } }
+}
+
+module Probe(in clk: Bit, out seen: Bit<u8> = 0) {}
+digital for Probe {
+    on clk.rise() {
+        let explicit = |k: u8| { emit("explicit", x: k); k + 1 };
+        let a = explicit(4);
+        let b = Flag { lit: false } || { emit("operand", x: 9u8); Flag { lit: true } };
+        seen <- if b.lit { a } else { 0 };
+    }
+}
+module Bench() { signal clk: Bit; signal seen: Bit<u8>; let o = Osc(clk); let p = Probe(clk, seen); }

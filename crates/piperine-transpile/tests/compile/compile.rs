@@ -84,7 +84,7 @@ impl Wrapper {
     }
 
     fn settings(&self, cache: &Path) -> Settings {
-        Settings { rustc: Some(self.program.clone()), cache: cache.to_path_buf() }
+        Settings::new(Some(self.program.clone()), cache.to_path_buf())
     }
 
     /// Every call, its arguments on one line.
@@ -248,7 +248,7 @@ fn a_corrupted_library_is_rebuilt() {
 #[test]
 fn the_source_is_kept_beside_the_library_and_reported() {
     let cache = tempfile::tempdir().unwrap();
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = Settings::new(None, cache.path().to_path_buf());
     let t = Compilation::transpiler(DeviceDesigns::resistor());
     let compiled = Compilation::compile(&t, &settings);
     let source = compiled.source_path();
@@ -264,7 +264,7 @@ fn the_source_is_kept_beside_the_library_and_reported() {
 #[test]
 fn a_build_reports_its_cost() {
     let cache = tempfile::tempdir().unwrap();
-    let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+    let settings = Settings::new(None, cache.path().to_path_buf());
     let t = Compilation::transpiler(DeviceDesigns::resistor());
 
     let built = Compilation::compile(&t, &settings);
@@ -291,7 +291,7 @@ fn a_hit_reports_the_warnings_of_the_build_that_made_the_entry() {
     let text = "#!/bin/sh\nREAL=$(command -v rustc)\ncase \"$*\" in *cdylib*) echo \"warning: said by the wrapper\" >&2;; esac\nexec \"$REAL\" \"$@\"\n";
     std::fs::write(&program, text).unwrap();
     std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let settings = Settings { rustc: Some(program), cache: work.path().join("cache") };
+    let settings = Settings::new(Some(program), work.path().join("cache"));
     let t = Compilation::transpiler(DeviceDesigns::resistor());
 
     let built = Compilation::compile(&t, &settings);

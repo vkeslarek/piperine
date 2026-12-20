@@ -310,3 +310,11 @@ msl-stdlib	C91	run resolve names no test the_core_rows_are_unchanged
 msl-stdlib	C95	run docs names no test the_builtin_table_doc_has_no_const_row
 value-semantics	C32	run resolve names no test resolve::builtin_table_matches_appendix_methods
 msl-digital	C165	run tcar names no test a_single_variant_enum_cannot_be_carried
+# test-suite-speed C5 to C9: the compile cache of the tests is no longer kept in generations; it is bounded by the least recently used entries, the one rule of the user's cache (its tests are in piperine-transpile, `cache::`). The finished feature's proofs still name the generation tests.
+test-suite-speed	C5	run harness names no test harness::two_calls_of_the_shared_cache_give_one_generation_under_the_target_directory
+test-suite-speed	C6	run harness names no test harness::a_generation_at_the_limit_is_used
+test-suite-speed	C6	run harness names no test harness::a_second_run_finds_the_generation_the_first_left
+test-suite-speed	C7	run harness names no test harness::a_generation_over_the_limit_is_left_for_the_next_one_and_removed
+test-suite-speed	C8	run harness names no test harness::an_earlier_generation_nothing_holds_is_removed
+test-suite-speed	C8	run harness names no test harness::an_entry_of_the_base_that_is_no_generation_is_removed
+test-suite-speed	C9	run harness names no test harness::a_generation_a_process_holds_stays_when_another_opens_a_new_one

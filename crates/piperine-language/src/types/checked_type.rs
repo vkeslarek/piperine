@@ -1,6 +1,6 @@
 //! The types of the supported subset, as data.
 
-use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, Design, NumberFamily, PrimitiveType};
+use crate::pom::{BodyExpressionId, CalleeMethod, DeclarationId, Design, NumberFamily, PrimitiveType, Reflect};
 
 /// A type of the subset. There is no inference variable but the capture of a function type ([`Capture`]): what is outside
 /// the subset is refused by the checker, never given a `CheckedType`. The one open type is [`CheckedType::Param`], a generic parameter of the
@@ -192,12 +192,43 @@ pub struct RecordField {
     pub value_type: CheckedType,
 }
 
+/// How a type spells the declaration of a struct, an enum or a module: as its author writes it in a message, or by its path, which tells
+/// two declarations of one name in two modules apart (the names the elaborator gives what it lowers).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TypeSpelling {
+    /// The bare name, for a message.
+    Message,
+    /// The path of the declaration, `std::` first for one the library declares.
+    Path,
+}
+
+impl TypeSpelling {
+    /// The name of the declaration `declaration`, `None` for one that has no name.
+    pub fn declaration(self, design: &Design, declaration: DeclarationId) -> Option<String> {
+        let data = design.declaration_data(declaration);
+        let name = data.name.as_ref()?;
+        match self {
+            TypeSpelling::Message => Some(name.text.clone()),
+            TypeSpelling::Path => {
+                let declared = design.declaration(declaration);
+                let qualified = declared.qualified_name();
+                Some(if declared.owning_crate().is_std() { format!("std::{qualified}") } else { qualified })
+            }
+        }
+    }
+}
+
 impl RecordType {
     /// The record as a model author would read it, for messages: `{ level: i32, msg: str, ..F }`.
     pub fn name(&self, design: &Design) -> String {
-        let mut parts: Vec<String> = self.fields.iter().map(|field| format!("{}: {}", field.name, field.value_type.name(design))).collect();
+        self.spell(design, TypeSpelling::Message)
+    }
+
+    /// The record with its field types spelled as `spelling` says.
+    pub fn spell(&self, design: &Design, spelling: TypeSpelling) -> String {
+        let mut parts: Vec<String> = self.fields.iter().map(|field| format!("{}: {}", field.name, field.value_type.spell(design, spelling))).collect();
         if let Some(given) = self.forward {
-            parts.push(format!("..{}", CheckedType::Param(given).name(design)));
+            parts.push(format!("..{}", CheckedType::Param(given).spell(design, spelling)));
         }
         format!("{{ {} }}", parts.join(", "))
     }
@@ -218,10 +249,15 @@ pub struct Nominal {
 impl Nominal {
     /// The generic arguments as written, `<f64, 4>`, or nothing for a type that has none.
     pub fn arguments_name(&self, design: &Design) -> String {
+        self.arguments_spelled(design, TypeSpelling::Message)
+    }
+
+    /// The generic arguments, `<f64, 4>`, each spelled as `spelling` says, or nothing for a type that has none.
+    pub fn arguments_spelled(&self, design: &Design, spelling: TypeSpelling) -> String {
         if self.arguments.is_empty() {
             return String::new();
         }
-        let names: Vec<String> = self.arguments.iter().map(|argument| argument.name(design)).collect();
+        let names: Vec<String> = self.arguments.iter().map(|argument| argument.spell(design, spelling)).collect();
         format!("<{}>", names.join(", "))
     }
 
@@ -502,8 +538,13 @@ pub enum GenericValue {
 impl GenericValue {
     /// The argument as a model author writes it, for messages.
     pub fn name(&self, design: &Design) -> String {
+        self.spell(design, TypeSpelling::Message)
+    }
+
+    /// The argument with the types in it spelled as `spelling` says.
+    pub fn spell(&self, design: &Design, spelling: TypeSpelling) -> String {
         match self {
-            GenericValue::Type(ty) => ty.source_name(design),
+            GenericValue::Type(ty) => ty.spell_source(design, spelling),
             GenericValue::Const(term) => Length::Generic(term.clone()).name(design),
             GenericValue::Function(function) => design.declaration_data(*function).name.as_ref().map_or_else(|| "fn".to_string(), |n| n.text.clone()),
             GenericValue::Closure(_) => "closure".to_string(),
@@ -772,19 +813,35 @@ impl CheckedType {
     /// The type as a path is written where it is an argument: a struct or an enum bare, with its
     /// own arguments (`Pair<f64>`); any other type as [`CheckedType::name`] gives it.
     pub fn source_name(&self, design: &Design) -> String {
+        self.spell_source(design, TypeSpelling::Message)
+    }
+
+    /// The type as a path is written where it is an argument, by the path of each declaration in it: `a::S` and `b::S` are two
+    /// names. What the elaborator names a lowered item by.
+    pub fn path_name(&self, design: &Design) -> String {
+        self.spell_source(design, TypeSpelling::Path)
+    }
+
+    /// [`CheckedType::source_name`] with the declarations in the type spelled as `spelling` says.
+    fn spell_source(&self, design: &Design, spelling: TypeSpelling) -> String {
         match self {
-            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => match &design.declaration_data(nominal.declaration).name {
-                Some(n) => format!("{}{}", n.text, nominal.arguments_name(design)),
-                None => self.name(design),
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => match spelling.declaration(design, nominal.declaration) {
+                Some(name) => format!("{name}{}", nominal.arguments_spelled(design, spelling)),
+                None => self.spell(design, spelling),
             },
             // a nature argument is spelled as written, `Electrical`
-            CheckedType::Node(nature) => design.declaration_data(*nature).name.as_ref().map_or_else(|| self.name(design), |n| n.text.clone()),
-            other => other.name(design),
+            CheckedType::Node(nature) => design.declaration_data(*nature).name.as_ref().map_or_else(|| self.spell(design, spelling), |n| n.text.clone()),
+            other => other.spell(design, spelling),
         }
     }
 
     /// The type as a model author writes it, for messages.
     pub fn name(&self, design: &Design) -> String {
+        self.spell(design, TypeSpelling::Message)
+    }
+
+    /// The type with the declarations in it spelled as `spelling` says.
+    pub fn spell(&self, design: &Design, spelling: TypeSpelling) -> String {
         match self {
             CheckedType::F64 => "f64".to_string(),
             CheckedType::F32 => "f32".to_string(),
@@ -798,8 +855,8 @@ impl CheckedType {
             },
             CheckedType::AnyNode => "node".to_string(),
             CheckedType::Fn(params, ret, _) => {
-                let params: Vec<String> = params.iter().map(|p| p.name(design)).collect();
-                format!("fn({}) -> {}", params.join(", "), ret.name(design))
+                let params: Vec<String> = params.iter().map(|p| p.spell(design, spelling)).collect();
+                format!("fn({}) -> {}", params.join(", "), ret.spell(design, spelling))
             }
             CheckedType::UnsignedInteger(n) => format!("u{n}"),
             CheckedType::Integer(n) => format!("i{n}"),
@@ -807,9 +864,9 @@ impl CheckedType {
             // a float literal's type still open is named by the type it has when nothing fixes it (§1.4.2)
             CheckedType::GenericFloat { width: ConstTerm::Inferred(_) } => "f64".to_string(),
             CheckedType::GenericFloat { width } => format!("Float<{}>", Length::Generic(width.clone()).name(design)),
-            CheckedType::Enum(_) => self.source_name(design),
+            CheckedType::Enum(_) => self.spell_source(design, spelling),
             CheckedType::Tuple(items) => {
-                let names: Vec<String> = items.iter().map(|t| t.name(design)).collect();
+                let names: Vec<String> = items.iter().map(|t| t.spell(design, spelling)).collect();
                 if items.len() == 1 { format!("({},)", names[0]) } else { format!("({})", names.join(", ")) }
             }
             CheckedType::Carrier { nature, value } => {
@@ -817,7 +874,7 @@ impl CheckedType {
                 let nature = data.name.as_ref().map_or("Bit", |n| n.text.as_str());
                 // A nature that takes no type argument is written bare, as its author wrote it.
                 match data.generics_span {
-                    Some(_) => format!("{nature}<{}>", value.name(design)),
+                    Some(_) => format!("{nature}<{}>", value.spell(design, spelling)),
                     None => nature.to_string(),
                 }
             }
@@ -825,21 +882,21 @@ impl CheckedType {
             CheckedType::Str => "str".to_string(),
             CheckedType::Never => "!".to_string(),
             CheckedType::Struct(nominal) => match &design.declaration_data(nominal.declaration).name {
-                Some(_) => format!("struct `{}`", self.source_name(design)),
+                Some(_) => format!("struct `{}`", self.spell_source(design, spelling)),
                 None => "struct".to_string(),
             },
-            CheckedType::Array(element, length) => format!("[{}; {}]", element.name(design), length.name(design)),
-            CheckedType::Range { element, .. } => format!("Range<{}>", element.name(design)),
-            CheckedType::Iterator { element, .. } => format!("Iterator<{}>", element.name(design)),
+            CheckedType::Array(element, length) => format!("[{}; {}]", element.spell(design, spelling), length.name(design)),
+            CheckedType::Range { element, .. } => format!("Range<{}>", element.spell(design, spelling)),
+            CheckedType::Iterator { element, .. } => format!("Iterator<{}>", element.spell(design, spelling)),
             CheckedType::Module(module) => match &design.declaration_data(module.declaration).name {
-                Some(n) => format!("module `{}{}`", n.text, module.arguments_name(design)),
+                Some(n) => format!("module `{}{}`", n.text, module.arguments_spelled(design, spelling)),
                 None => "module".to_string(),
             },
             CheckedType::Param(param) => match &design.declaration_data(*param).name {
                 Some(n) => n.text.clone(),
                 None => "type parameter".to_string(),
             },
-            CheckedType::Record(record) => record.name(design),
+            CheckedType::Record(record) => record.spell(design, spelling),
         }
     }
 }

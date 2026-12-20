@@ -43,7 +43,7 @@ fn the_memory_of_an_open_stage_by_stage() {
     for name in names.split(',').filter(|name| !name.is_empty()) {
         let case = CompileSeries::named(name).unwrap_or_else(|| panic!("no case named {name}"));
         let cache = tempfile::tempdir().expect("a temporary cache directory");
-        let settings = Settings { rustc: None, cache: cache.path().to_path_buf() };
+        let settings = Settings::new(None, cache.path().to_path_buf());
         println!("{}", StageMemory::measure(&case, &settings, &HEAP).line());
     }
 }
@@ -95,7 +95,7 @@ fn the_open_binds_without_the_plans() {
     let _turn = HEAP.alone();
     let case = CompileSeries::named("grid100000").expect("the case grid100000");
     let cache = tempfile::tempdir().expect("a temporary cache directory");
-    let memory = StageMemory::measure(&case, &Settings { rustc: None, cache: cache.path().to_path_buf() }, &HEAP);
+    let memory = StageMemory::measure(&case, &Settings::new(None, cache.path().to_path_buf()), &HEAP);
     let peak = |stage: &str| memory.rows.iter().find(|row| row.stage == stage).map_or(0, |row| row.peak_bytes);
     let ratio = peak("open") as f64 / peak("bind").max(1) as f64;
     assert!(ratio <= 0.9, "the open peaked at {} bytes, the staged bind at {}: {ratio:.3} times, over 0.9", peak("open"), peak("bind"));

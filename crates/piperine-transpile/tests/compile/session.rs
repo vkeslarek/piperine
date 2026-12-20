@@ -43,7 +43,7 @@ impl Counting {
     }
 
     fn compile(&self, ir: &Ir) -> Compiled {
-        let settings = Settings { rustc: Some(self.program.clone()), cache: self.cache.clone() };
+        let settings = Settings::new(Some(self.program.clone()), self.cache.clone());
         Transpiler::new(Arc::new(ir.clone())).unwrap_or_else(|e| panic!("{e}")).compile(&settings).unwrap_or_else(|e| panic!("{e}"))
     }
 
