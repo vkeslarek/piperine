@@ -351,7 +351,7 @@ An operator on a struct, an enum or a library type is the function of an operato
 | `a \|\| b` | `LogicalOr<Rhs = Self, Out = Self>` | `fn logical_or<F: Fn() -> Rhs>(self, rhs: F) -> Out` |
 | `a && b` | `LogicalAnd<Rhs = Self, Out = Self>` | `fn logical_and<F: Fn() -> Rhs>(self, rhs: F) -> Out` |
 
-The number types get their operators from impls in `std` with intrinsic bodies (`impl<const N: usize> Add for UInt<N> { extern "intrinsic" fn add(self, rhs: Self) -> Self; }`, and so on for `Int` and `Float`, with `Rem` for the four float widths), and `bool` and `str` for `PartialEq` and `PartialOrd`. What a type lacks, it lacks by having no impl: floats have no `Eq`, `Ord` or `Hash`.
+The number types get their operators from impls in `std` with intrinsic bodies (`impl<const N: usize> Add for UInt<N> { extern "intrinsic" fn add(self, rhs: Self) -> Self; }`, and so on for `Int` and `Float`, with `Rem` for the four float widths), `bool` for `PartialEq`, and `str` for `PartialEq` and `PartialOrd`. What a type lacks, it lacks by having no impl: floats have no `Eq`, `Ord` or `Hash`, and `bool` has no `PartialOrd`, so it is not ordered (§1.5.23, H.8 rule 7).
 
 **Static semantics**
 
