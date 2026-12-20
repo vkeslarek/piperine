@@ -8404,7 +8404,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::an_empty_array_takes_its_type_from_the_other_operand` passes: `[] == a` and `a == []` with `a: [T; 0]` through `T: PartialEq` give 1, by value in a param value, an analog body and a reaction (`api-session`)
+- [x] `bound_dispatch::an_empty_array_takes_its_type_from_the_other_operand` passes: `[] == a` and `a == []` with `a: [T; 0]` through `T: PartialEq` give 1, by value in a param value, an analog body and a reaction (`api-session`) Lane C, 2026-12-20: the change sits in `waiting.rs`, which `literal_last` reads for both operands of `==`: `[]` is a form that waits for its expected type, as `None` is, so the operand order puts it second.
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session

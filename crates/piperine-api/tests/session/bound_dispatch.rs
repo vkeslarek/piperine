@@ -1055,3 +1055,13 @@ fn a_net_read_where_it_is_declared_resolves_by_its_drivers_type() {
         }
     }
 }
+
+/// An empty array literal waits for its type, as `None` does, and takes it from the other operand of `==` (§1.4.4): `[] == a` and
+/// `a == []` with `a: [T; 0]` through `T: PartialEq` both hold, so the row is 1, in a param value, an analog body and a digital
+/// body, in both orders of the items; never `E0181` "an empty array has no element type".
+#[test]
+fn an_empty_array_takes_its_type_from_the_other_operand() {
+    let items = "fn left<T: PartialEq>(a: [T; 0]) -> bool { [] == a }\nfn right<T: PartialEq>(a: [T; 0]) -> bool { a == [] }\n\
+                 fn both() -> f64 { let e: [f64; 0] = []; if left(e) && right(e) { 1.0 } else { 2.0 } }";
+    BoundDispatchDesign::assert_in_every_position(items, "both()", 1.0);
+}
