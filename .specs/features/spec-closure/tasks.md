@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**598 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**599 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -147,7 +147,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 5c | Structural params, the content stage, deletions | T224–T230 | 7 |
 | 6a | Phase 6 opens; text and the evaluator's core | T231–T246 | 16 |
 | 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588 | 9 |
-| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597 | 20 |
+| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T620 | 21 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599 | 19 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**598 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 35, 6: 99, 7: 40, 8: 31, 9: 37, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**599 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 35, 6: 100, 7: 40, 8: 31, 9: 37, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1303,17 +1303,19 @@ T595 -> T265
 T596 -> T265
 T597 -> T265
 T253 -> T578
+T253 -> T620
+T620 -> T265
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505, T584, T595, T597, T578 | — |
+| front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505, T584, T595, T597, T578, T620 | — |
 | front end: syntax | T254 | T253 |
 | std | T255 | T254 |
 | front end: checker | T257, T594, T596 | T253 |
 | piperine-parity | T263 | T262 |
 | front end: refusal table | T264 | T255, T256, T257, T258, T259, T260 |
-| front end: elaboration | T265 | T263, T264, T594, T595, T596, T597 |
+| front end: elaboration | T265 | T263, T264, T594, T595, T596, T597, T620 |
 
 **Merge point 6c**: after T505, every lane of 6c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -9320,7 +9322,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **What**: Delete `elaboration/constants/evaluator*` (sixteen files) and `IntegerFolder` (`types/value/lengths.rs:72`); the tests of T109, T113 and T93 pass on the evaluator.
 **Where**: `crates/piperine-language/src/elaboration/constants/evaluator.rs`
-**Depends on**: T264, T263, T594, T595, T596, T597
+**Depends on**: T264, T263, T594, T595, T596, T597, T620
 **Requirement**: EVAL-01
 **Touches**: front end
 **Executor**: Sonnet
@@ -9451,6 +9453,26 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
 **Commit**: `fix(lang): a const of a function type is called`
+
+---
+
+#### T620: A const `include_str` path is read by the evaluator
+
+**What**: T215 made `include_str` legal wherever an expression is, with the path at stage `const`: a `const` path (`include_str(PATH)`) passes the checker, and the evaluator reads only a literal path, so a non-literal const path is `P0001` by name at elaboration (found by the step that landed T215, pre-existing in the evaluator). The evaluator folds the path expression through the same evaluator as every const position (T253) and reads that file; the `text_is_const` / `require_constant_text` check of `text_readers.rs`, which is keyed by language item and not by `#[stage(const)]`, is replaced by the stage of the parameter in `std`. The call paragraph of Part VI §20 that still says "string literal" is reworded with the code.
+**Where**: `crates/piperine-language/src/elaboration/`
+**Depends on**: T253
+**Requirement**: EVAL-04
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_const_path_is_read_by_include_str` passes: `include_str(PATH)` with `const PATH: str = "data.txt"` reads the file, in a param value, an analog body and a reaction (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a const include_str path is evaluated`
 
 ---
 
