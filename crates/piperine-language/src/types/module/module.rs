@@ -436,7 +436,7 @@ impl ModuleTyping<'_, '_> {
                 // A value input: any expression of its type, a probe included (§8.1.13).
                 Some(operand) => {
                     self.expressions().check_argument(value, &operand);
-                    self.carriers().definition_value_input(expr, module, port_decl, value);
+                    self.carriers().definition_value_input(module, port_decl, value);
                 }
                 None => {
                     self.expressions().infer(value);
@@ -504,11 +504,8 @@ impl ModuleTyping<'_, '_> {
             }
             (None, _) => {
                 let CheckedType::Carrier { value, .. } = port else { return };
+                self.state.positions.note(arg, 13, "an argument of an `in` port");
                 self.expressions().check_as(arg, value, "E0337");
-                if self.analog().continuous(arg) {
-                    let message = "a continuous expression is connected to an `in` port: it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()` (§8.1.12)".to_string();
-                    self.coded(file, "E0316", span, message, "a continuous expression at an `in` port");
-                }
             }
         }
     }

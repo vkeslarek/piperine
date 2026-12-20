@@ -8205,9 +8205,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C212 (POS-03 AC 1): `positions::pos03_ac1_definition_anonymous_definition_delay_after_later_than` passes (`lang-types-analog`)
-- [ ] C213 (POS-03 AC 2): `positions::pos03_ac2_argument_port_later_than_discrete_report_e0316` passes (`lang-types-analog`)
-- [ ] C214 (POS-03 AC 3): `positions::pos03_ac3_argument_later_than_discrete_written_there_through` passes (`lang-types-analog`)
+- [x] C212 (POS-03 AC 1): `positions::discrete_rows::pos03_ac1_definition_anonymous_definition_delay_after_later_than` passes (`lang-types-analog`)
+- [x] C213 (POS-03 AC 2): `positions::discrete_rows::pos03_ac2_argument_port_later_than_discrete_report_e0316` passes (`lang-types-analog`)
+- [x] C214 (POS-03 AC 3): `positions::discrete_rows::pos03_ac3_argument_later_than_discrete_written_there_through` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -14832,13 +14832,13 @@ Proof: run lang-types-analog | test positions::param_rows::pos02_ac4_initial_val
 Proof: run lang-types-carriers | test signal_where::pos02_ac5_where_signal_reads_anything_but_committed_value ... ok
 
 **C212** - IF a definition, an anonymous definition or the delay of its `after` is later than `discrete` (`y = idt(1.0) > 0.5 after 1n;`, a read of `gmin()`) THEN the system SHALL report `E0336`. (POS-03, AC 1)
-Proof: run lang-types-analog | test positions::pos03_ac1_definition_anonymous_definition_delay_after_later_than ... ok
+Proof: run lang-types-analog | test positions::discrete_rows::pos03_ac1_definition_anonymous_definition_delay_after_later_than ... ok
 
 **C213** - IF the argument of an `in` port is later than `discrete` THEN the system SHALL report `E0316`. (POS-03, AC 2)
-Proof: run lang-types-analog | test positions::pos03_ac2_argument_port_later_than_discrete_report_e0316 ... ok
+Proof: run lang-types-analog | test positions::discrete_rows::pos03_ac2_argument_port_later_than_discrete_report_e0316 ... ok
 
 **C214** - IF the argument of `at` is later than `discrete`, written there or through an operand THEN the system SHALL report `E0442`. (POS-03, AC 3)
-Proof: run lang-types-analog | test positions::pos03_ac3_argument_later_than_discrete_written_there_through ... ok
+Proof: run lang-types-analog | test positions::discrete_rows::pos03_ac3_argument_later_than_discrete_written_there_through ... ok
 
 **C215** - IF the `td` of a `delay` whose `max` is left out is later than `analysis` THEN the system SHALL report `E0452`, and WHEN `max` is given THEN a varying `td` SHALL be legal. (POS-03, AC 4)
 Proof: run lang-types-analog | test positions::pos03_ac4_td_delay_whose_max_left_out_later ... ok

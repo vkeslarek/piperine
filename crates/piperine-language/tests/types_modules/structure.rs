@@ -55,18 +55,20 @@ fn a_continuous_argument_read_by_a_callee_definition_is_e0336() {
     // no result and drives `out q`, so a device cannot have a result and `x` is `E0324` at its type. The call is still judged:
     // a probe passed as `x` is read by the definition `q = x`, so `E0336` at the call, naming the input `x`, as before. The
     // rule for a definition that reads the solve is held by `types_analog/analog.rs` and `types_carriers/carriers.rs`; a call of a module with a result takes no definition, so the operand form has no `E0336`.
-    for (items, call) in [
-        (HOLD, "Hold(v(a), q)"),
-        ("module Hold(x: f64, out q: Bit<f64>) { let y = x * 2.0; q = y; }\n", "Hold(v(a), q)"),
-        (HOLD, "Hold(now(), q)"),
+    // Re-pinned: the judge reports the argument as the position of row 12 of T1, at the argument and no longer at the call, and
+    // its message names the position and the chain (`it reads .. through ..`) in place of the input's name.
+    for (items, call, argument) in [
+        (HOLD, "Hold(v(a), q)", "v(a)"),
+        ("module Hold(x: f64, out q: Bit<f64>) { let y = x * 2.0; q = y; }\n", "Hold(v(a), q)", "v(a)"),
+        (HOLD, "Hold(now(), q)", "now()"),
     ] {
         let src = format!("{items}module Top(a: Electrical) {{ signal q: Bit<f64>; let h = {call}; }}");
         let found = CheckedSource::standard_expected_diagnostics(&src);
         let codes: Vec<&str> = found.iter().map(|d| &*d.diagnostic.code).collect();
         assert_eq!(codes, ["E0324", "E0336"], "{call}: {:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &found[0]), "f64", "the first error is at the type of the port");
-        assert_eq!(&src[found[1].diagnostic.span().range()], call, "the second is at the call");
-        assert!(found[1].diagnostic.message.contains("`x`"), "{call}: it names the input: {}", found[1].diagnostic.message);
+        assert_eq!(&src[found[1].diagnostic.span().range()], argument, "the second is at the argument of the call {call}");
+        assert!(found[1].diagnostic.message.contains("a value input a definition of the callee reads") && found[1].diagnostic.message.contains("row 12"), "{call}: it names the position: {}", found[1].diagnostic.message);
     }
 }
 

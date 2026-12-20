@@ -250,3 +250,48 @@ mod param_rows {
         CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ k: f64 = 2.0; signal s: Bit<f64> = k * 2.0; }}"), "Top");
     }
 }
+
+/// The `discrete` rows of T1 (rows 12 to 14): a definition and its `after`, an argument of an `in` port, the argument of `at`.
+mod discrete_rows {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos03_ac1_definition_anonymous_definition_delay_after_later_than() {
+        // POS-03 AC 1, row 12: a definition, an anonymous definition and the delay of its `after` admit `discrete`: a later
+        // read is `E0336`, written there or reached through a `let` or a function, and the message names the chain
+        let items = "fn clock() -> f64 { now() }\n";
+        let top = |body: &str| format!("{items}module Top(p: Electrical, in x: Bit, out f: Bit<f64>) {{ {body} }}");
+        let delayed = |body: &str| format!("{items}module Top(p: Electrical, in x: Bit, out s: Bit = false) {{ {body} }}");
+        PositionSource::assert_refused(&top("f = v(p);"), "E0336", "v(p)", &["v"]);
+        PositionSource::assert_refused(&top("f = clock();"), "E0336", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&top("let k = v(p) * 2.0; f = k;"), "E0336", "k", &["v"]);
+        PositionSource::assert_refused(&delayed("s = x after clock();"), "E0336", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&delayed("s = x after v(p);"), "E0336", "v(p)", &["v"]);
+        // a value input a definition of the callee reads is held by `types_modules/structure.rs`: the argument is the position
+        CheckedSource::assert_standard_top_clean(&top("f = 2.0 * 3.0;"), "Top");
+    }
+
+    #[test]
+    fn pos03_ac2_argument_port_later_than_discrete_report_e0316() {
+        // POS-03 AC 2, row 13: the argument of an `in` port is an anonymous definition and admits `discrete`: a later read is
+        // `E0316`, written there or reached through a `let` or a function
+        let items = "fn clock() -> f64 { now() }\nmodule Child(in a: Bit<f64>) { }\n";
+        let top = |body: &str| format!("{items}module Top(p: Electrical, in x: Bit<f64>) {{ {body} }}");
+        PositionSource::assert_refused(&top("let c = Child(v(p));"), "E0316", "v(p)", &["v"]);
+        PositionSource::assert_refused(&top("let c = Child(clock());"), "E0316", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&top("let k = v(p) * 2.0; let c = Child(k);"), "E0316", "k", &["v"]);
+        CheckedSource::assert_standard_top_clean(&top("let c = Child(2.0 * x + 1.0);"), "Top");
+    }
+
+    #[test]
+    fn pos03_ac3_argument_later_than_discrete_written_there_through() {
+        // POS-03 AC 3, row 14: the argument of `at` admits `discrete`: a later read is `E0442`, written in the call, through a
+        // `let` or a function, or read through a value input of the module that calls `at`
+        let items = "fn clock() -> f64 { now() }\n";
+        PositionSource::assert_refused(&format!("{items}module Top(p: Electrical) {{ let e = at(v(p)); }}"), "E0442", "v(p)", &["v"]);
+        PositionSource::assert_refused(&format!("{items}module Top(p: Electrical) {{ let e = at(clock()); }}"), "E0442", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top(p: Electrical) {{ let t = v(p) * 2.0; let e = at(t); }}"), "E0442", "t", &["v"]);
+        CheckedSource::assert_standard_top_clean(&format!("{items}module Top(in x: Bit<f64>) {{ let e = at(x + 1.0); }}"), "Top");
+    }
+}

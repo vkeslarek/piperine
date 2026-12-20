@@ -4,6 +4,7 @@
 
 mod analysis_reads;
 mod const_rows;
+mod discrete_rows;
 mod include_str;
 mod param_default;
 mod param_rows;
@@ -43,7 +44,7 @@ pub(super) struct RowRules;
 
 impl RowRules {
     /// Every rule, in the order the row tasks added them.
-    const ALL: &'static [&'static dyn RowRule] = &[&analysis_reads::AnalysisReads, &const_rows::ConstRows, &include_str::IncludePath, &param_default::ParamDefault, &param_rows::ParamRows];
+    const ALL: &'static [&'static dyn RowRule] = &[&analysis_reads::AnalysisReads, &const_rows::ConstRows, &include_str::IncludePath, &param_default::ParamDefault, &param_rows::ParamRows, &discrete_rows::DiscreteRows];
 
     /// The rules that speak for the row numbered `row`.
     pub(super) fn of(row: u8) -> impl Iterator<Item = &'static dyn RowRule> {
