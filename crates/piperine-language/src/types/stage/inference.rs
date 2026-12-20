@@ -1,8 +1,9 @@
 //! The stage of every typed expression (Part I §3, P4.1), by one rule: an expression has the latest stage of its parts and
 //! of the declaration it names or calls. What a declaration carries:
 //!
-//! - called, written `#[stage(S)]` (an intrinsic item of `std`): `S`, whatever its arguments are: they are judged against
-//!   the limit of their parameter, not folded into the result;
+//! - called, written `#[stage(S)]` (an intrinsic item of `std`): the later of `S` and the stage of each input whose
+//!   parameter writes no `#[stage]` limit, the receiver of a method included; an input with a limit is judged against it,
+//!   not folded into the result;
 //! - a function named as a value: the stage its call would have, as a closure value has the stage of what its body reads;
 //! - a param: `param`;
 //! - a `let`, a pattern binding, a `const`: the stage of the value it stands for;
@@ -237,11 +238,11 @@ impl<'a, 'd> StageInference<'a, 'd> {
     fn decide(&mut self, expr: BodyExpressionId) -> Staged {
         let design = self.design;
         let mut staged = self.own(expr);
-        let declared = self.called(expr).is_some_and(|callee| StageContract::of(design, callee).result().is_some());
+        let limited = self.limited_inputs(expr);
         for part in BodyWalk::new(design).expression_children(&design.expression_node(expr).kind) {
             let part_staged = self.staged(part);
             let stage = part_staged.stage;
-            if !declared {
+            if !limited.contains(&part) {
                 staged = staged.latest(Staged { stage, cause: StageCause::Part(part), emits: None });
             }
             if part_staged.emits.is_some() {
@@ -249,6 +250,21 @@ impl<'a, 'd> StageInference<'a, 'd> {
             }
         }
         staged
+    }
+
+    /// The inputs of the call `expr` that are not folded into its stage: when the item it calls declares the stage of its
+    /// result, each argument whose parameter writes a `#[stage]` limit, which is judged against that limit instead. Every
+    /// other input, the receiver of a method included, is a part like any.
+    fn limited_inputs(&self, expr: BodyExpressionId) -> BTreeSet<BodyExpressionId> {
+        let design = self.design;
+        let Some(callee) = self.called(expr) else { return BTreeSet::new() };
+        let contract = StageContract::of(design, callee);
+        if contract.result().is_none() {
+            return BTreeSet::new();
+        }
+        let Some(slots) = self.types.binding(expr) else { return BTreeSet::new() };
+        let parameters = design.declaration_data(callee).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_)));
+        slots.iter().zip(parameters).filter_map(|(slot, parameter)| slot.filter(|_| contract.limit(parameter).is_some())).collect()
     }
 
     /// The stage `expr` has of its own: the later of what the declaration it names carries and what the one it calls does.

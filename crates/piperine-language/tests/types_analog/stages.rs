@@ -139,6 +139,15 @@ fn stage01_ac1_give_expression_stage_list_const_param_analysis() {
     assert_eq!(stage("apply(now)"), Some(Stage::Solve), "a function value given to a call");
     assert_eq!(stage("apply(|| now())"), Some(Stage::Solve), "the closure that calls it, the same");
     assert_eq!(stage("g()"), Some(Stage::Solve), "a function value bound by a `let` and called");
+    // a call of an item that declares its result stage has the later of that stage and of each input with no `#[stage]`
+    // limit, the receiver of a method included (B2 of the 5a verification: the index read the solve and was dropped); an
+    // input with a limit is judged against it and not folded: `last_accepted(v(..))` stays `solve` (above)
+    let src = "module Top(in lines: [Bit; 4]) { }\ndigital for Top { on settle() { let k = (now() > 1.0) as u8; let c = lines[k].changed(); let d = lines[0].changed(); } }\n";
+    let design = StagedSource::design(&marks, src);
+    let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
+    let stage = |text: &str| StagedSource::stage_of(&design, &types, src, text);
+    assert_eq!(stage("lines[k].changed()"), Some(Stage::Solve), "the receiver is an input");
+    assert_eq!(stage("lines[0].changed()"), Some(Stage::Discrete), "the declared stage where the receiver is earlier");
 }
 
 #[test]
