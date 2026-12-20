@@ -650,6 +650,19 @@ fn self_in_a_generic_implementation_refuses_items_of_another_signature() {
     }
 }
 
+/// `Self::k()` in `impl<T> G<T>`, with `impl G<f32>` and `impl G<f64>` writing `k() -> f64` and `impl Nm for G<f32>` writing a
+/// `k` of another arity: rank 1 serves both instances, so the trait item is never reached and its signature is no candidate's
+/// (§3.7.8); 32 + 64 * 10 = 672 in a param value, an analog body and a reaction, both orders of the `impl`s and of the items.
+#[test]
+fn self_in_a_generic_implementation_leaves_out_a_trait_item_rank_one_covers() {
+    let unreachable = "trait Nm { fn k(x: u8) -> u8; }\nimpl Nm for G<f32> { fn k(x: u8) -> u8 { x } }\n";
+    let inherent = "impl G<f32> { fn k() -> f64 { 32.0 } }\nimpl G<f64> { fn k() -> f64 { 64.0 } }\n";
+    for (first, second) in [(unreachable, inherent), (inherent, unreachable)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}impl<T> G<T> {{ fn m() -> f64 {{ Self::k() }} }}\n");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::m() + G::<f64>::m() * 10.0", 672.0);
+    }
+}
+
 /// `G::k()` and `G::K` with no arguments written on `G`, when `impl G<f32>` and `impl G<f64>` both write them: nothing chooses one
 /// (§3.7.8), so the read is `E0181` in a param value, an analog body and a reaction, in both orders of the `impl`s and of the
 /// items, never the first `impl` written; with one `impl` that writes `k`, `G::k()` reads it (32).

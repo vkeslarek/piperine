@@ -339,7 +339,8 @@ impl ExpressionTyping<'_, '_> {
     /// `Self::k` at `expr` in an `impl` written for `receiver`, whose arguments are parameters, when every inherent `impl` that
     /// writes `k` is written for arguments of its own (`impl G<f32>`, `impl G<f64>`): no one of them is chosen here, so each
     /// instance's `Self` chooses the one whose self type it fits, recorded for the instance (§3.7.8), and a `Self` none fits
-    /// reads `k` through a trait `impl` for the type, rank 2. The use of `k` is typed by the first item; one whose
+    /// reads `k` through a trait `impl` for the type, rank 2; a trait `impl` for a type an inherent `impl` writes `k` for is
+    /// never reached, so it is no candidate. The use of `k` is typed by the first item; one whose
     /// signature another candidate does not share is refused here, as each instance would refuse it (`candidates_agree`).
     /// Each candidate is reached. `None` when no inherent `impl` writes `k`, or one is written over parameters and serves
     /// every instance.
@@ -351,7 +352,9 @@ impl ExpressionTyping<'_, '_> {
         if candidates.iter().any(|candidate| candidate.self_type.has_param()) {
             return None;
         }
-        let trait_reads = self.trait_reads_of(owner, receiver, name);
+        let mut trait_reads = self.trait_reads_of(owner, receiver, name);
+        // a trait `impl` for a type an inherent `impl` writes `k` for is never reached: rank 1 serves that instance
+        trait_reads.retain(|(_, self_type)| !candidates.iter().any(|candidate| &candidate.self_type == self_type));
         let mut items: Vec<(DeclarationId, CheckedType)> = candidates.iter().map(|candidate| (candidate.item, candidate.self_type.clone())).collect();
         items.extend(trait_reads.iter().filter_map(|(read, self_type)| Some((read.implementation.and_then(|entry| self.own_item(entry, name)).unwrap_or(read.item), self_type.clone()))));
         if !self.candidates_agree(expr, receiver, name, &items) {
