@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**598 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**601 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the verification of lane C of phase 5 (`v5c`) added T640 and T641 (6b) and T642 (9b), 2026-12-20; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -146,7 +146,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 5b | One position, one code | T213–T223, T579, T581, T583, T589, T590, T592 | 17 |
 | 5c | Structural params, the content stage, deletions | T224–T230 | 7 |
 | 6a | Phase 6 opens; text and the evaluator's core | T231–T246 | 16 |
-| 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588 | 9 |
+| 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588, T640, T641 | 11 |
 | 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597 | 20 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
@@ -161,7 +161,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 8b | `where` is the one check form (F2) | T344–T352 | 9 |
 | 8c | Fixed point is a library (F3) | T353–T358 | 6 |
 | 9a | Phase 9 opens; warnings | T359–T369 | 11 |
-| 9b | The grammar is the boundary; `P` codes; messages | T370–T378, T600 | 10 |
+| 9b | The grammar is the boundary; `P` codes; messages | T370–T378, T600, T642 | 11 |
 | 9c | Streams are global; what a record carries | T379–T386 | 8 |
 | 9d | The refusal table's end state and the code guard | T387–T393, T598 | 8 |
 | 10a | Phase 10 opens; the instant and time | T394–T403 | 10 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**598 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 35, 6: 99, 7: 40, 8: 31, 9: 37, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**601 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 35, 6: 101, 7: 40, 8: 31, 9: 38, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1255,16 +1255,18 @@ T249 -> T252
 T251 -> T252
 T250 -> T582
 T250 -> T577
+T250 -> T640
+T250 -> T641
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: evaluator | T247, T251, T252 | T249 |
 | piperine-ir | T248, T249, T250, T588 | T247 |
-| front end: checker | T582 | T250 |
+| front end: checker | T582, T640, T641 | T250 |
 | front end: elaboration | T577 | T250 |
 
-**Merge point 6b**: after T252, T577 and T582, every lane of 6b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 6b**: after T252, T577, T582, T640 and T641, every lane of 6b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 6c: Const contexts through the evaluator
 
@@ -1761,13 +1763,14 @@ T373 -> T376
 T364 -> T377
 T373 -> T378
 T373 -> T600
+T373 -> T642
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: syntax | T370, T371, T372, T377 | — |
 | front end: refusal table | T373 | — |
-| front end: checker | T374, T375, T378, T600 | T373 |
+| front end: checker | T374, T375, T378, T600, T642 | T373 |
 | front end: elaboration | T376 | T373 |
 
 **Merge point 9b**: after T378, every lane of 9b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
@@ -9039,6 +9042,44 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T640: A trait `impl` is reached by a path through an owner
+
+**What**: With `fn k(self)` written by `impl G<f32>` and `impl G<f64>` and `impl Kt for G<u8> { fn k(self) .. }`, `G::k(G { v: 1u8 })` and `G::<u8>::k(G { v: 1u8 })` are `E0180`, though the dot `(G { v: 1u8 }).k()` runs the trait `impl` (8) (`v5c`, later item 3; pre-existing at 997a8a62b, loud). The path through an owner reaches rank 2 of §3.7.8 as the dot does: no inherent `impl` writes `k` for `G<u8>`, so the trait `impl` for `G<u8>` is the item, chosen by the owner's arguments or, with none written, by the receiver's type.
+**Where**: `crates/piperine-language/src/types/value/associated_items.rs`
+**Depends on**: T250
+**Requirement**: NAME-06
+**Touches**: front end
+**Owner**: front end: checker lane of 6b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_trait_impl_is_reached_by_a_path_through_an_owner` passes: `G::k(G { v: 1u8 })` and `G::<u8>::k(G { v: 1u8 })` give 8, as the dot does, beside the two inherent `impl`s (32, 64), by value in a param value, an analog body and a reaction, both orders of the `impl`s and of the items (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(types): a trait impl is reached by a path through an owner`
+
+---
+#### T641: `Self::k(self)` in a concrete `impl` calls its own method
+
+**What**: In `impl G<f32> { fn k(self) -> f64 { 32.0 } fn m(self) -> f64 { Self::k(self) } }` beside `impl G<f64>` writing the same two, `(G { v: 1.0f32 }).m() + (G { v: 1.0 }).m() * 100` is `E0180` (`v5c`, later item 4; pre-existing at 997a8a62b, loud): the path `Self::k` takes the method of the first `impl` written. `Self` in an `impl` is the type that `impl` is written for (§3.7.9), so `Self::k(self)` is the method of that `impl`'s type, by the lookup of §3.7.8 with the owner's arguments those of `Self`; the result is 6432.
+**Where**: `crates/piperine-language/src/types/value/associated_items.rs`
+**Depends on**: T250
+**Requirement**: NAME-06
+**Touches**: front end
+**Owner**: front end: checker lane of 6b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::self_with_self_in_a_concrete_impl_calls_its_own_method` passes: the row gives 6432 by value in a param value, an analog body and a reaction, both orders of the `impl`s and of the items (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(types): self with self in a concrete impl calls its own method`
+
+---
 #### T588: A project function named like a library function prints as its own
 
 **What**: A project's free function named like a free function of a library or a dependency (`fn vt` beside `std::analog::vt`) is refused in an analog body and a reaction: "two functions that print as `vt`" (`v4h-back2`, merge point 4h item 4; T548 qualifies names shared within the project only). The set of shared names T548 reads holds the free functions of the libraries and dependencies the design reaches too, so each prints by its owner path, as two project functions of one name do.
@@ -12437,6 +12478,25 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values
 **Commit**: `fix(types): a capturing closure is no function pointer`
+
+---
+#### T642: An overlap of `impl`s is one `E0187`, without an `E0181` beside it
+
+**What**: With `impl<const M: usize> Lift<Int<M>> for L` and `impl Lift<i8> for L`, which overlap at `i8`, `w(7i8)` of `fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }` reports an `E0181` beside the `E0187` of the overlap (`v5c`, later item 5; since T583, base 997a8a62b gave `E0187` alone). One defect is one diagnostic: the overlap's `E0187` stands, and the choice of a lift over overlapping `impl`s reports nothing of its own.
+**Where**: `crates/piperine-language/src/types/value/lift.rs`
+**Depends on**: T373
+**Requirement**: DIAG-04
+**Touches**: front end
+**Owner**: front end: checker lane of 9b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `expected_types::an_overlap_of_lift_impls_is_one_diagnostic` passes: the design gives exactly one diagnostic, the `E0187` of the overlap, in a param value, an analog body and a reaction (`lang-types-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
+**Gate**: Build; Run lang-types-values
+**Commit**: `fix(types): an overlap of impls is one diagnostic`
 
 ---
 
