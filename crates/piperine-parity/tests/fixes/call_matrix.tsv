@@ -683,3 +683,8 @@ owner_path	method_by_receiver	written	f64	G::k(G { v: 1.0f64 })	2
 owner_path	method_by_receiver	written	open	G::k(G { v: 1.0 })	E0181
 owner_path	method_by_owner	written	u8	G::<u8>::k(G { v: 1u8 })	E0161
 owner_path	self_in_generic_impl	written	open	(Gs { v: 1.0 }).m()	1
+integer_generic	caller_width	written	uint_8	cw_w(2u8)	2
+integer_generic	caller_width	written	uint_32	cw_w(2u32)	1
+integer_generic	caller_width	written	int_16	cs_w(2i16)	2
+integer_generic	caller_width	written	int_32	cs_w(2i32)	1
+integer_generic	caller_width	written	out_of_range	cs_big(2i8)	E0909

@@ -1001,6 +1001,19 @@ fn self_in_a_generic_impl_calls_the_item_of_its_instance() {
 }
 
 #[test]
+fn a_literal_beside_a_callers_generic_width_shares_it() {
+    // §1.4.9 (v5c B1): in `fn cw<const N: usize>(b: UInt<N>) -> f64 { gx(1, b) }` the `1` takes the width `M` takes from `b`,
+    // `N`, in each instance (it was the default 32 in a param value, 32 021, and `P0004` in a body): `cw(2u8)` is 8021 and
+    // `cw(2u8) + cw(2u16) * 1e5` 1 602 108 021; the literal second (`gy(b, 1)`), and the same sign (`g2(1, b)`, `g2(b, 1)`) alike.
+    // In a param value, an analog body and a reaction, both item orders. A literal no instance's width holds (`g2(300, b)`
+    // with `N = 8`) is one `E0909` where that instance is made
+    FixesReadings::assert_rows(&["caller_width_literals.msl", "caller_width_literals_after.msl"], &[8021.0, 1_602_108_021.0, 1_602_108_021.0, 1_602_108_021.0, 1_601_208_012.0]);
+    let refused = FixesModels::project("caller_width_literals_refused.msl").elaborate("BenchP").err().expect("`300` is no `i8`");
+    let found: Vec<(String, String)> = refused.diagnostics.iter().map(|found| (found.diagnostic.code.to_string(), found.diagnostic.message.clone())).collect();
+    assert_eq!(found, [("E0909".to_string(), "`300` is out of range: an integer literal beyond the range of `i8` in this instance".to_string())]);
+}
+
+#[test]
 fn a_closure_a_method_returns_is_called_in_a_param_value() {
     // §3.9.2: `((Y { g: |a: f64| a * 2.0 }).put(|a| a * 3.0))(1.0)` calls the closure `put` returns, which reads no carrier, so
     // row 2 of `call_fresh.msl` is 3 in a param value, as in an analog body and a reaction

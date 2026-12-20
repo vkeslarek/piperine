@@ -6,6 +6,8 @@
 // `UInt<M>`, and `gx_w` takes one of each and tells whether `M` is 32: a const width ties the widths of its literals, never
 // their signs. `Tf<N>` has one impl, for `Float<M>`, telling whether `M` is 32: an integer literal no impl takes is
 // refused at the argument. `w_lf` lifts its `Int<N>` into `L`: the impl over `Int<M>` takes it, `u8` does not.
+// `cw_w` and `cs_w` give a literal beside their own `UInt<N>`/`Int<N>`: the literal shares `N` in each instance; `cs_big`'s `300`
+// is no `Int<8>`.
 struct H { a: f64 }
 trait Tk<N> { fn t(self, n: N) -> bool; fn k(self) -> bool; fn td(self, n: N) -> bool { self.k() } }
 pub struct L(bool);
@@ -17,6 +19,9 @@ fn g_f<const M: usize>(x: Float<M>) -> bool { M == 32 }
 fn g_two<const M: usize>(x: Int<M>, y: Int<M>) -> bool { M == 32 }
 fn hu_w<const M: usize>(x: Int<M>) -> UInt<M> { x as UInt<M> }
 fn gx_w<const M: usize>(a: Int<M>, b: UInt<M>) -> bool { M == 32 }
+fn cw_w<const N: usize>(b: UInt<N>) -> bool { gx_w(1, b) }
+fn cs_w<const N: usize>(b: Int<N>) -> bool { g_two(1, b) }
+fn cs_big<const N: usize>(b: Int<N>) -> bool { g_two(300, b) }
 trait T2<N> { fn t2(self, x: N, y: N) -> bool; }
 impl<const M: usize> T2<Int<M>> for H { fn t2(self, x: Int<M>, y: Int<M>) -> bool { M == 32 } }
 impl<const M: usize> Tk<Int<M>> for H { fn t(self, n: Int<M>) -> bool { true } fn k(self) -> bool { true } }

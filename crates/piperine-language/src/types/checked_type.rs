@@ -562,7 +562,7 @@ impl GenericValue {
 
 /// A const generic argument as the checker knows it: folded where it can be, else a name or an
 /// expression the elaborator folds per instantiation (§3.8.3).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum ConstTerm {
     /// An integer value.
     Value(i128),

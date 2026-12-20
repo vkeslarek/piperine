@@ -71,6 +71,9 @@ pub struct Types<'d> {
     pub(super) builtins: BTreeMap<BodyExpressionId, Builtin>,
     pub(super) event_reads: BTreeSet<BodyExpressionId>,
     pub(super) widths: BTreeMap<BodyExpressionId, u32>,
+    /// The integer literals whose type has a width of the enclosing generic item (`Int<N>`), by file and span, each with
+    /// whether it is the operand of a unary `-`: the check cannot judge their range, each instance does (§1.4.9, `E0909`).
+    pub(super) generic_width_literals: std::collections::HashMap<(FileId, Span), bool>,
     /// The typed fields of every struct and every enum variant the check reached.
     pub(super) layouts: BTreeMap<DeclarationId, Vec<super::FieldType>>,
     /// The tag of every enum the check reached.
@@ -270,6 +273,7 @@ impl<'d> Types<'d> {
             builtins: BTreeMap::new(),
             event_reads: BTreeSet::new(),
             widths: BTreeMap::new(),
+            generic_width_literals: std::collections::HashMap::new(),
             layouts: BTreeMap::new(),
             enum_tags: BTreeMap::new(),
             written: BTreeMap::new(),
@@ -509,6 +513,12 @@ impl<'d> Types<'d> {
             CheckedType::Param(param) => super::generics::generics::GenericSignature::is_nature_parameter(self.design, *param),
             _ => false,
         })
+    }
+
+    /// Whether the integer literal at `span` of `file` has a width of its generic item, which each instance judges its range in:
+    /// `Some` with whether it is the operand of a unary `-`, `None` for a literal the check judged (§1.4.9).
+    pub fn generic_width_literal(&self, file: FileId, span: Span) -> Option<bool> {
+        self.generic_width_literals.get(&(file, span)).copied()
     }
 
     /// What a call or a placement refers to.

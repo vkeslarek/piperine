@@ -8344,7 +8344,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [x] `fixes::a_const_width_ties_the_width_of_its_literals_not_the_sign` passes: `hu(1) + 2` (3) and `gx(1, 2u8)` (803), by value in a param value, an analog body and a reaction (`parity-values`)
+- [x] `fixes::a_const_width_ties_the_width_of_its_literals_not_the_sign` passes: `hu(1) + 2` (3) and `gx(1, 2u8)` (803), by value in a param value, an analog body and a reaction (`parity-values`) Round 2 (`v5c` B1, 2026-12-20): a literal beside a caller's own `UInt<N>` or `Int<N>` shares `N` through the same width tie (`join_caller_width`; only a parameter of the declaration being checked), so `cw(2u8)` with `gx(1, b)` is 8021 and `cw(2u8) + cw(2u16) * 1e5` 1 602 108 021, both argument orders and both signs; a literal no instance's width holds is `E0909` where the instance is made (`fixes::a_literal_beside_a_callers_generic_width_shares_it`).
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
