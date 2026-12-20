@@ -2,9 +2,9 @@
 removed	6c		`const fn` (the keyword); `Option::expect`; order on `bool` and `Option<bool>`
 removed	9b		Uppercase radix prefixes, digit-less prefixed literals, long `\u{}`, `(,)`, `1..=`, `S { a, .., }`, `flip flip`, a trailing expression in `analog`, non-canonical tuple indexes
 removed	6c		`None`, `[]` and float literals typed from later uses; sparse or negative discriminants without `#[repr(uN)]`
-refused-after	4d		A port, a signal, a `let` or a param named `gnd` (probes `g4`, `g5`, `g7`); the author renames it (`vss`, `gnd_pin`)
-refused-after	4d		A function parameter, a closure parameter, a loop variable or a pattern binding named `gnd` (probes `g3`, `g7`)
-refused-after	4f		A named argument in a call of a closure (`f(x: n)`, the name ignored today)
+refused-after	4d	crates/piperine-language/tests/pom/resolve.rs::name05_ac2_item_any_kind_port_signal_let_param	A port, a signal, a `let` or a param named `gnd` (probes `g4`, `g5`, `g7`); the author renames it (`vss`, `gnd_pin`)
+refused-after	4d	crates/piperine-language/tests/pom/resolve.rs::name05_ac2_item_any_kind_port_signal_let_param	A function parameter, a closure parameter, a loop variable or a pattern binding named `gnd` (probes `g3`, `g7`)
+refused-after	4f	crates/piperine-language/tests/types_values/calls.rs::call01_ac7_named_argument_given_function_value_fn_pointer	A named argument in a call of a closure (`f(x: n)`, the name ignored today)
 refused-after	7c		`alias D = ddt {};`
 refused-after	5b		A `fn` that places a module: `fn acc(x: f64) -> f64 { idt(x) }` called in an `analog` block
 refused-after	5b		A continuous definition: `y = idt(1.0) > 0.5 after 1n;`
@@ -12,9 +12,9 @@ refused-after	5c		Forms that pass today's constancy check of `delay` and `convol
 refused-after	8a		An initial value on a body node that an ideal source contradicts
 refused-after	8a		`= value` on a continuous port or on a bundle port
 refused-after	4e	crates/piperine-language/tests/types_generics/traits.rs::vis02_ac1_inherent_impl_written_outside_crate_declares_type	An inherent `impl` on a nature of another crate: `impl Bit<bool> { fn twice(self) -> bool { .. } }` in a user file (probe `h1`), the spec's `impl Thermal { fn celsius(self) .. }` example, the handle tests of three crates. The author writes a trait of the crate and implements it for the nature
-refused-after	4e		An inherent `impl T {}` outside `T`'s crate or on a built-in type; `impl Nature for T`; a repeated generic name; generic arguments on a non-generic alias; two overlapping impls
+refused-after	4e	crates/piperine-language/tests/types_generics/traits.rs::vis02_ac1_inherent_impl_written_outside_crate_declares_type	An inherent `impl T {}` outside `T`'s crate or on a built-in type; `impl Nature for T`; a repeated generic name; generic arguments on a non-generic alias; two overlapping impls
 refused-after	9b		`#[doc("x")]`, `#[derive = "Repr"]`; a quantity key written twice
-refused-after	4e		A private field read, struct expression or struct pattern from outside; an unused declaration with an error
+refused-after	4e	crates/piperine-language/tests/types_values/visibility.rs::vis01_ac1_private_field_read_written_struct_expression_named	A private field read, struct expression or struct pattern from outside; an unused declaration with an error
 refused-after	4e	crates/piperine-language/tests/types_generics/lookup.rs::name06_ac3_one_rank_holds_two_candidates_report_e0164	Two traits that both give a method to one receiver (the first in declaration order links silently today). One cause is new: the operator traits put `add`, `sub`, `mul`, `div`, `rem`, `neg`, `lt`, `le`, `gt`, `ge` and `cast` among the trait functions of the number types, `logical_or` and `logical_and` among those of `bool` and `Event`, and `branch`, `omitted` and `lift` among those of `Option`, so a user trait with one of these names implemented for one of these types meets them
 refused-after	4e	crates/piperine-language/tests/types_generics/lookup.rs::name06_ac4_two_inherent_impl_s_whose_headers_overlap	Two inherent `impl`s with overlapping headers that declare one function name (probes `d1`, `d3`)
 refused-after	9c		Two sites anywhere in the design that write one stream with a same-named field of different types (`emit("log", msg: 3u8)` beside `std`'s `log(severity, msg: str)`, probe `s1`, legal today because streams are per instance)
@@ -32,11 +32,11 @@ behaves-otherwise	5b		The code of a diagnostic, for a program refused before and
 behaves-otherwise	10b		A single root file named by a keyword (`module.msl`): `E0171` today, the crate `module_` after
 legal-after	4e	crates/piperine-language/tests/types_carriers/carrier_methods.rs::name06_ac5_function_named_changed_prev_others_inflow_declared	A function named `changed`, `prev`, `others` or `inflow` in any `impl`, of a value type too (`E0131` today, probe `o3`); on a nature it hides the carrier method, still called by path
 legal-after	6b		A literal index past the end of a commit target, `xs[7] <- 7;` (`E0104` today, probe `c3`): a panic in the run if reached
-legal-after	4g		`()` as a record field (`E0606` today), as a carried type (`E0112`) and as a field of a `#[derive(Repr)]` struct (`E0110`)
+legal-after	4g	crates/piperine-language/tests/elab_digital/zero_width.rs::name08_ac3_a_unit_field_is_a_record_field	`()` as a record field (`E0606` today), as a carried type (`E0112`) and as a field of a `#[derive(Repr)]` struct (`E0110`)
 legal-after	6f		A reference to a discrete carrier bound, passed or returned where the type is written: `let c: Bit<u8> = a;`, `fn pass(c: Bit<u8>) -> Bit<u8>` (`E0133` today, probe `l3`)
 legal-after	6f		A `cross` or an `at` placed in an `analog` block (`E0443` today, probe `ca`)
 legal-after	4e	crates/piperine-language/tests/types_generics/traits.rs::a_non_function_item_in_an_impl_on_a_nature_is_e0132	A constant or a trait `impl` on a nature or a bundle (`E0132`, `E0134` today)
-legal-after	4g		`T?` as a type in any type position (a parse error today); a model's own impl of `LogicalOr`, `LogicalAnd`, `Try`, `Omittable` or `Lift`
+legal-after	4g	crates/piperine-language/tests/msl/parser.rs::an_optional_type_parses_in_every_type_position	`T?` as a type in any type position (a parse error today); a model's own impl of `LogicalOr`, `LogicalAnd`, `Try`, `Omittable` or `Lift`
 not-a-change	6b		`ddx`, `ac_stim` and `bound_step` in a body `let`, an operand or a `fn` are refused today and stay refused (CD-64).
 not-a-change	6b		A field or a variant named `gnd` is legal and stays legal;
 not-a-change	6b		an item named `gnd`, a `mod` included, is `E0457` and stays so.
@@ -79,12 +79,12 @@ removed	4c	crates/piperine-language/tests/pom/resolve.rs::name14_ac3_model_names
 removed	4c;4e	crates/piperine-language/tests/elab_analog/natures.rs::name16_ac4_quantity_units_abstol_unknown_equal_bit_bit	A `nature` declared with fields (`potential:`, `flow:`, `value:`) and the quantity keys `access:`, `units:`, `abstol:`; the author writes `nature N;` and the impls of `Discrete<V>`, `Potential<Q>`, `Flow<Q>`, and a function for a probe name `std` does not declare
 refused-after	3b	crates/piperine-language/tests/types_modules/ports.rs::call06_ac1_module_without_result_value_type_port_e0324	A value type in the port list of a module with no result (`module Amp(p: Electrical, gain: f64)`); the author writes a param, or gives the module a result
 refused-after	3b	crates/piperine-language/tests/std/library.rs::the_sources_placed_as_written_on_main_are_refused	The placements of the sources of `std::spice` as written on `main`: `VoltageSource {}(a, gnd, None)`, `CurrentSource {}(a, gnd, pulse { .. }())`, `BehavioralVoltageSource {}(y, gnd, 2.0 * v(a))`; the waveform is a template param and the expression a closure param
-refused-after	4e		A probe or a carrier method on a value of type `N: Nature` in a generic module (`Short<N: Nature>` with `potential(a, b)`); the author writes the bound `Continuous`, `Conservative`, `Potential<Q>`, `Flow<Q>` or `Discrete<V>`
+refused-after	4e	crates/piperine-language/tests/types_generics/generic_modules.rs::name04_ac4_probe_carrier_method_checked_definition_bounds_n	A probe or a carrier method on a value of type `N: Nature` in a generic module (`Short<N: Nature>` with `potential(a, b)`); the author writes the bound `Continuous`, `Conservative`, `Potential<Q>`, `Flow<Q>` or `Discrete<V>`
 refused-after	4e	crates/piperine-language/tests/types_carriers/carriers.rs::exc01_ac3_connect_discrete_natures_name_continuous_natures_quantity	Two natures connected because their quantity names are spelt alike while each declares its own quantity; a quantity is a declared type and the two natures name one
 behaves-otherwise	7c		A device of `std::spice` that implements `InstanceMultiplicity` reports its named `let`s per copy where it reported totals, at `m` other than 1; node potentials and port flows do not move
 legal-after	4c;6f;7a		A closure that takes carriers and probes them (a parameter `a: Electrical` and the body `v(a)`), in an `analog` block and as the value of a param; a param of closure type called in `analog`; a model's own impl of `Potential<Q>`, `Flow<Q>`, `Discrete<V>` or `InstanceMultiplicity`, and its own probe function
 not-a-change	7a		Amendment A4 changes no call of an operator that holds its own state: `idt(x, 0.0)`, `idtmod`, `slew(v(a), 1M, 1M)`, `transition` and the filters are written and run as today.
-not-a-change	4c		Every probe call (`v(a, b)`, `i(p, n)`, `temp(t)`) is written as today and reads the same value.
+not-a-change	4c	crates/piperine-language/tests/pom/classify.rs::access_alias_resolves_by_first_argument	Every probe call (`v(a, b)`, `i(p, n)`, `temp(t)`) is written as today and reads the same value.
 not-a-change	7a		An `in` port given a discrete expression makes the anonymous definition it makes today.
 not-a-change	7a		A design with no `impl` of `InstanceMultiplicity` runs as today, and `multiplicity()` still reads the run's value.
 # amendment A4, decision A4.7 (a value has no memory; decided 2026-12-11); the tests are filled by the tasks of sub-phase 7d

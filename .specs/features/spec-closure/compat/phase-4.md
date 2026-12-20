@@ -57,3 +57,69 @@ None found.
   operators become trait calls with the same lowering (T196 to T199 hold the forms on today's lowering).
 - The tests of `E0112`/`E0110` for types other than `()` (`types_patterns/aggregates.rs`, `types_values/value_semantics.rs`,
   `types_generics/templates.rs`, `types_carriers/carriers.rs`) stay.
+
+## Close (T201): what phase 4 changed against this census
+
+Read against the census above, over the head of the 4h merge (`merge-4h`, the back, checker and elaboration lanes merged, 615
+commits past `cbac4bdf9`). Method: `git diff cbac4bdf9..HEAD` over `crates/*/tests/` and `tests/` (about 740 files, most of them
+new tests that pin new behaviour; no test file was deleted or renamed), reading the tests that existed at the base and changed
+their expectation (the `re-pinned` comments and the changed assertions). Nine of the ten rows of this phase that were empty in
+`compat_ledger.tsv` have their pinning test now; the guard `every_filled_row_names_a_test_that_exists` holds them.
+
+- **The census held for every row it named.** Each test of the table above still exists under its name and holds the re-pinned
+  expectation: `a_method_named_like_a_carrier_method_is_e0131`, `a_non_function_item_in_an_impl_on_a_nature_is_e0132` and
+  `impl_trait_for_a_bundle_is_e0134` keep their old names (the proof ledger of the generics feature cites them) and assert the
+  retired codes are gone. `a_trait_is_not_implemented_for_a_bundle` and `impl_trait_for_a_bundle_is_e0134` are narrower than the
+  row says: the `impl` is no `E0134`, but a bundle written as a type is still refused by name (`P0001`, "a bundle is not
+  supported yet"), a form `GAPS.md` owns, not a phase 4 change. The constants (T465 to T467), the bodiless `nature` (T468 to
+  T474) and the `N: Nature` bound (T475) held as listed; no expected number of any twin or golden moved.
+- **Rows now pinned by a test of the head** (filled in the ledger): the `gnd` rows (T149, both) by
+  `pom/resolve.rs::name05_ac2_item_any_kind_port_signal_let_param` (20 `E0457`, a field, a variant and a type generic keep the
+  name); the named argument of a closure (T169 to T172) by `types_values/calls.rs::call01_ac7_named_argument_given_function_value_fn_pointer`
+  (`E0140` at the name, `E0141` for an argument left out); the inherent `impl` outside its crate (T155, T165 to T168) by
+  `types_generics/traits.rs::vis02_ac1_inherent_impl_written_outside_crate_declares_type`; the private field (T167) by
+  `types_values/visibility.rs::vis01_ac1_private_field_read_written_struct_expression_named`; `()` as a field (T194) by
+  `elab_digital/zero_width.rs::name08_ac3_a_unit_field_is_a_record_field`; `T?` as a type (T130) by
+  `msl/parser.rs::an_optional_type_parses_in_every_type_position`; a probe on `N: Nature` (T475) by
+  `types_generics/generic_modules.rs::name04_ac4_probe_carrier_method_checked_definition_bounds_n`; the probe calls that stay as
+  written (4c) by `pom/classify.rs::access_alias_resolves_by_first_argument`. Four of these rows name several forms and the cell
+  names the test of the first; the others are pinned by `types_generics/traits.rs::name03_ac1_crate_other_than_std_writes_impl_intrinsic`
+  (`impl Nature for T`), `generics.rs::name03_ac4_generic_parameter_list_repeats_name_report_e0162` (a repeated generic name),
+  `types_generics/lookup.rs::name06_ac4_two_inherent_impl_s_whose_headers_overlap` (overlapping impls),
+  `elab_values/control.rs::name11_ac7_model_implements_logicalor_logicaland_type_crate_call`, `name12_ac4_model_implements_try_type_crate_value_type`
+  and `types_values/calls.rs` (`Omittable`, `Lift`) for the model's own traits.
+- **The refusal rows of this phase.** 24 `Value` rows of `refusal_ledger.tsv` carried phase `4`; none of them is emptied by a
+  phase 4 task (the forms are all live in `refusal/forms.rs`), so the cell was stale and is now `6`, the phase of the task that
+  empties each: the 13 `types` rows (ArrayOf .. VariantOutsideItsEnum) by T300, the 6 `AssignmentTo*` places by T301, the 4 rows
+  named with their codes (`GenericParameterReadAsValue`, `NodeOrPortReadAsValue`, `OutsideFunctionThatReturnsOption`,
+  `ValueParameterInWhereOfFn`) by T302, and `ItemInsideBlock` by T273. No row was deleted (the ledger names every live row), so
+  `unswept_count.txt` stays as it is. After this change no row of the ledger carries phase 4.
+
+## Tests whose outcome changed with no row of the census (COMPAT-01 AC 3)
+
+These existed at `cbac4bdf9` and changed their expectation in phase 4, and the census named no row for them. Each is a re-pin
+of a diagnostic's code or message, or of an IR name, to the rule the task states; none weakens an assertion and none moves a
+number. They are listed plainly for the user to rule on (the closest ledger row is the 5b `behaves-otherwise` row of "the code
+of a diagnostic" where one applies):
+
+- T145: `tests/book/cheat_sheet.rs`, `tests/book/core_std.rs` (the `E0457` message of `gnd` names the reference node).
+- T170, T171: `types_modules/entry_points.rs` (an `Option` parameter left out or passed through). T172:
+  `types_values/values.rs`, `types_patterns/control.rs` (`E0141` of a function value names the callee and its count).
+- T177, T181, T182: `types_values/operators.rs`, `types_analog/events.rs` (`E0180` of an operator on a struct names the missing trait
+  impl). T186: `types_patterns/control.rs` (`E0185` only for `?` outside a function). T188: `tests/book/types.rs` (`+` on an
+  `Option`).
+- T180, T533: `elab_analog/natures.rs`, `elab_structure/generics.rs`, `types_values/calls.rs`, `elab_values/control.rs` (the IR name
+  of an impl function carries its trait's path).
+- T192: `types_patterns/aggregates.rs` (`sum` needs `Add` and `Zero`; the tag of an enum with explicit discriminants).
+- T518, T521, T528, T539: `crates/piperine-plan/tests/circuit/fusion_names.rs`, `crates/piperine-parity/tests/source_structure/templates.rs`,
+  `types_values/calls.rs`, `types_values/integers.rs`, `types_values/values.rs` (a literal typed by its later use, a tuple
+  literal typed before the join).
+- CALL-06 AC 1: `elab_structure/structure.rs`, `elab_structure/refused_placements.rs`, `types_modules/structure.rs`,
+  `types_carriers/handles.rs` (a value input of a module and the cycle named at the read).
+
+## Rows with no test of the head that pins them
+
+- A closure that takes carriers and probes them, a param of closure type called in `analog`, and a model's own `Potential<Q>`,
+  `Flow<Q>`, `Discrete<V>` or `InstanceMultiplicity` (row `4c;6f;7a`): the phase 4 part (the traits and the probe function by
+  capability) is pinned by the generic tests above, but no test of the head writes a closure with a carrier parameter and a probe
+  in its body; the closure form is delivered by 6f and the multiplicity by 7a, so the cell stays empty until that phase.

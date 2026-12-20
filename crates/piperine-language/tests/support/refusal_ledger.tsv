@@ -1,21 +1,21 @@
 # family	variant	sub-family	outcome	phase
 # The fifth cell is the phase of spec-closure that empties the row (`outside`: re-owned by a feature outside it); the task that empties one of the twenty-one rows no sub-family names is in its outcome cell, in parentheses.
 Value	ArrayExpression	syntax kinds not typed here	unreachable, deleted	6
-Value	ArrayOf	types	implemented or the code of the type rule	4
-Value	ArrayOfCarriersAsFunctionParameter	types	implemented or the code of the type rule	4
-Value	ArrayOfCarriersAsLetType	types	implemented or the code of the type rule	4
+Value	ArrayOf	types	implemented or the code of the type rule	6
+Value	ArrayOfCarriersAsFunctionParameter	types	implemented or the code of the type rule	6
+Value	ArrayOfCarriersAsLetType	types	implemented or the code of the type rule	6
 Value	ArrayRepeatExpression	syntax kinds not typed here	unreachable, deleted	6
-Value	ArrayThatIsNotArrayValue	types	implemented or the code of the type rule	4
+Value	ArrayThatIsNotArrayValue	types	implemented or the code of the type rule	6
 Value	ArrayType	syntax kinds not typed here	unreachable, deleted	6
 Value	AsCast	syntax kinds not typed here	unreachable, deleted	6
-Value	AsStructExpression	types	implemented or the code of the type rule	4
+Value	AsStructExpression	types	implemented or the code of the type rule	6
 Value	Assignment	syntax kinds not typed here	unreachable, deleted	6
-Value	AssignmentToFieldOfTypeThatHas	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	4
-Value	AssignmentToFieldOrElement	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	4
-Value	AssignmentToLocalThatIsNotMutable	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	4
-Value	AssignmentToNameThatIsNotLocal	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	4
-Value	AssignmentToPlaceWhoseTypeHasNo	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	4
-Value	AssignmentToRangeIndex	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	4
+Value	AssignmentToFieldOfTypeThatHas	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	6
+Value	AssignmentToFieldOrElement	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	6
+Value	AssignmentToLocalThatIsNotMutable	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	6
+Value	AssignmentToNameThatIsNotLocal	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	6
+Value	AssignmentToPlaceWhoseTypeHasNo	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	6
+Value	AssignmentToRangeIndex	places (AssignmentTo*)	a field or element of a local is a place; anything else E0183	6
 Value	BinaryExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	BlockExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	Break	syntax kinds not typed here	unreachable, deleted	6
@@ -53,7 +53,7 @@ Value	DriveOfChildCarrierThatIsNot	reach	implemented; no such item E0161, not pu
 Value	EmptyStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	EnumOfOneVariantWhoseTagHas	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	EventPassedAsSelf	elaboration values	implemented (T279)	6
-Value	ExpectWithMessageThatIsNotString	types	implemented or the code of the type rule	4
+Value	ExpectWithMessageThatIsNotString	types	implemented or the code of the type rule	6
 Value	ExpressionStatement	syntax kinds not typed here	unreachable, deleted	6
 Value	ExpressionTypeCheckerGaveNoValueType	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	ExternFunction	the four extern rows	re-owned (foreign-models)	outside
@@ -63,7 +63,7 @@ Value	FieldAccessThatIsNotItemOf	reach	implemented; no such item E0161, not pub 
 Value	FieldOfChildOfChild	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	FieldOfElementOfArrayOfBundles	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	FieldOfSomethingThatIsNotName	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	FieldOfTypeInValueType	types	implemented or the code of the type rule	4
+Value	FieldOfTypeInValueType	types	implemented or the code of the type rule	6
 Value	FlipType	syntax kinds not typed here	unreachable, deleted	6
 Value	ForLoop	syntax kinds not typed here	unreachable, deleted	6
 Value	ForOverAnythingButArrayRangeOr	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -74,22 +74,22 @@ Value	FunctionReturningOptionWithNoTailValue	Option as a pair	implemented (Optio
 Value	FunctionType	syntax kinds not typed here	unreachable, deleted	6
 Value	FunctionWithOptionParameterOrResultUsed	Option as a pair	implemented (Option an IR enum)	6
 Value	FunctionWithoutBody	syntax kinds not typed here	unreachable, deleted	6
-Value	GenericArgumentsOnWhichHasNoGeneric	types	implemented or the code of the type rule	4
+Value	GenericArgumentsOnWhichHasNoGeneric	types	implemented or the code of the type rule	6
 Value	GenericFunction	syntax kinds not typed here	unreachable, deleted	6
-Value	GenericParameterReadAsValue	six rows named with their codes	E0161	4
+Value	GenericParameterReadAsValue	six rows named with their codes	E0161	6
 Value	IfExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	IfLetCondition	syntax kinds not typed here	unreachable, deleted	6
 Value	IndexExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	IndexOfValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	InferredType	syntax kinds not typed here	unreachable, deleted	6
-Value	InflowOfPortOfModuleThatIs	types	implemented or the code of the type rule	4
+Value	InflowOfPortOfModuleThatIs	types	implemented or the code of the type rule	6
 Value	InsideArray	syntax kinds not typed here	corrected in 3b: reachable; an array of nodes implemented (T515), a carrier or an event inside an array stays refused by name	6
 Value	InsideModule	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTuple	syntax kinds not typed here	unreachable, deleted	6
 Value	InsideTupleType	syntax kinds not typed here	unreachable, deleted	6
 Value	IntegerType	syntax kinds not typed here	unreachable, deleted	6
 Value	IsEmptyOfRangeWithMissingBound	unnamed by any sub-family (design D-1)	implemented (T302)	6
-Value	ItemInsideBlock	items in odd positions	implemented	4
+Value	ItemInsideBlock	items in odd positions	implemented	6
 Value	ItemOfChildPlacedInGenerationRead	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	IteratorConsumerWithOtherArgumentsThanRow	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	IteratorMethodOutsideAppendix	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -120,7 +120,7 @@ Value	NameWithNoValueHere	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NodeDeclaredInGenerationOfModuleParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	NodeOfChildReadAsValue	unnamed by any sub-family (design D-1)	E0180 (T302)	6
 Value	NodeOfChildReadByItsParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
-Value	NodeOrPortReadAsValue	six rows named with their codes	E0180	4
+Value	NodeOrPortReadAsValue	six rows named with their codes	E0180	6
 Value	OfWholeArrayOfCarriersOrOf	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	OperatorAdd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
 Value	OperatorBitAnd	syntax kinds not typed here (operators)	implemented as the trait call of P1.2 (operators are calls)	6
@@ -144,7 +144,7 @@ Value	OptionParameterWhosePayloadHasNoZero	Option as a pair	implemented (Option 
 Value	OptionRecordFieldWhosePayloadHasNo	Option as a pair	implemented (Option an IR enum)	6
 Value	OptionWhosePayloadHasNoValueIn	Option as a pair	implemented (Option an IR enum)	6
 Value	OptionWhosePayloadHasNoZeroIn	Option as a pair	implemented (Option an IR enum)	6
-Value	OutsideFunctionThatReturnsOption	six rows named with their codes	E0185 outside a function, E0180 with no Try impl	4
+Value	OutsideFunctionThatReturnsOption	six rows named with their codes	E0185 outside a function, E0180 with no Try impl	6
 Value	ParamBlockOnCall	syntax kinds not typed here	unreachable, deleted	6
 Value	ParamOfAnotherModule	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	ParamOfChildThatNoPlacementValue	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
@@ -168,9 +168,9 @@ Value	RowReadAsValue	reach	implemented; no such item E0161, not pub E0343, not e
 Value	RowReadAsValueRatherThanAs	Option as a pair	implemented (Option an IR enum)	6
 Value	SelfParameter	syntax kinds not typed here	unreachable, deleted	6
 Value	SignalStatement	syntax kinds not typed here	unreachable, deleted	6
-Value	SimparamNameThatIsNotTextLiteral	types	implemented or the code of the type rule	4
+Value	SimparamNameThatIsNotTextLiteral	types	implemented or the code of the type rule	6
 Value	Statement	syntax kinds not typed here	unreachable, deleted	6
-Value	StrThatIsNotTextAfterInlining	types	implemented or the code of the type rule	4
+Value	StrThatIsNotTextAfterInlining	types	implemented or the code of the type rule	6
 Value	StructExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	StructExpressionOfNameThatIsNo	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	StructExpressionThatNamesNeitherStructNor	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -188,7 +188,7 @@ Value	TuplePatternOverValueThatIsNot	unnamed by any sub-family (design D-1)	E018
 Value	TupleType	syntax kinds not typed here	unreachable, deleted	6
 Value	Type	syntax kinds not typed here	unreachable, deleted	6
 Value	TypeName	syntax kinds not typed here	unreachable, deleted	6
-Value	TypeThatHasNoValueInIr	types	implemented or the code of the type rule	4
+Value	TypeThatHasNoValueInIr	types	implemented or the code of the type rule	6
 Value	UnaryExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	UnderConditionThatBindsLocal	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
 Value	UnderIfLet	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
@@ -197,9 +197,9 @@ Value	UnitType	syntax kinds not typed here	unreachable, deleted	6
 Value	UnresolvedName	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	UsedAsType	syntax kinds not typed here	unreachable, deleted	6
 Value	UsedAsValue	syntax kinds not typed here	unreachable, deleted	6
-Value	ValueParameterInWhereOfFn	six rows named with their codes	E0188	4
+Value	ValueParameterInWhereOfFn	six rows named with their codes	E0188	6
 Value	ValueThatIsNotArray	unnamed by any sub-family (design D-1)	E0180 (T302)	6
-Value	VariantOutsideItsEnum	types	implemented or the code of the type rule	4
+Value	VariantOutsideItsEnum	types	implemented or the code of the type rule	6
 Value	WherePayloadHasNoZeroInIr	Option as a pair	implemented (Option an IR enum)	6
 Value	WhereThatIsNotBool	unnamed by any sub-family (design D-1)	E0318 (T302)	6
 Value	WhileLoop	syntax kinds not typed here	unreachable, deleted	6
