@@ -1014,6 +1014,18 @@ fn a_literal_beside_a_callers_generic_width_shares_it() {
 }
 
 #[test]
+fn self_in_a_generic_impl_reaches_the_trait_impl_of_its_instance() {
+    // §3.7.8, §3.7.9 (v5c later item 2): `Self::k()` in `impl<T> G<T>`, `k` written only by `impl Nm for G<f32>` (32) and
+    // `impl Nm for G<f64>` (64), is chosen by each instance's `Self`: 32 + 64 * 100 = 6432 (it was 3232, the first `impl` for
+    // both), in a param value, an analog body and a reaction, both item orders. With only `G<f32>`'s, the instance for `G<f64>`
+    // is one `E0161` (it was 7)
+    FixesReadings::assert_rows(&["self_rank_two.msl", "self_rank_two_after.msl"], &[6432.0]);
+    let refused = FixesModels::project("self_rank_two_refused.msl").elaborate("BenchP").err().expect("`G<f64>` has no `k`");
+    let found: Vec<(String, String)> = refused.diagnostics.iter().map(|found| (found.diagnostic.code.to_string(), found.diagnostic.message.clone())).collect();
+    assert_eq!(found, [("E0161".to_string(), "struct `G<f64>` has no `impl` that writes `k` (§3.7.8)".to_string())]);
+}
+
+#[test]
 fn a_closure_a_method_returns_is_called_in_a_param_value() {
     // §3.9.2: `((Y { g: |a: f64| a * 2.0 }).put(|a| a * 3.0))(1.0)` calls the closure `put` returns, which reads no carrier, so
     // row 2 of `call_fresh.msl` is 3 in a param value, as in an analog body and a reaction

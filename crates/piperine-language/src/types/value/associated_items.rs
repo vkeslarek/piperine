@@ -260,7 +260,15 @@ impl ExpressionTyping<'_, '_> {
         let (written, self_value_type) = (data.trait_, data.self_value_type);
         let Some(receiver) = self.lower_type_quietly(self_value_type) else { return AssociatedLookup::AsNamed };
         let implemented = written.and_then(|path| design.path_node(path).segments.last().map(|segment| segment.resolution));
-        let Some(PomResolution::Declaration(trait_declaration)) = implemented else { return self.item_through_type(expr, &receiver, name, arguments) };
+        let Some(PomResolution::Declaration(trait_declaration)) = implemented else {
+            // `Self::k` in `impl<T> G<T>`, `k` written by trait `impl`s for `G<f32>` and `G<f64>`: each instance's `Self` chooses
+            if receiver.has_param()
+                && let Some(lookup) = self.inherent_item_by_instance(expr, &receiver, name)
+            {
+                return lookup;
+            }
+            return self.item_through_type(expr, &receiver, name, arguments);
+        };
         // the `impl`'s own item first, then the inherent items of the type, then the trait's (§3.7.2)
         let writes_it = self.own_item(owner, name).is_some();
         if !writes_it && !matches!(receiver, CheckedType::Param(_)) && let Some(item) = self.inherent_item(&receiver, expr, name) {
@@ -397,19 +405,24 @@ impl ExpressionTyping<'_, '_> {
     /// reads `k` through a trait `impl` for the type, rank 2; a trait `impl` for a type an inherent `impl` writes `k` for is
     /// never reached, so it is no candidate. The use of `k` is typed by the first item; one whose
     /// signature another candidate does not share is refused here, as each instance would refuse it (`candidates_agree`).
-    /// Each candidate is reached. `None` when no inherent `impl` writes `k`, or one is written over parameters and serves
-    /// every instance.
+    /// Each candidate is reached. With no inherent `impl` writing `k`, the trait `impl`s written for arguments of their own
+    /// choose alone, per instance, and a `Self` none fits is `E0161` there. `None` when an inherent `impl` written over
+    /// parameters writes `k` and serves every instance, or neither rank gives `k` for arguments of its own.
     fn inherent_item_by_instance(&mut self, expr: BodyExpressionId, receiver: &CheckedType, name: AssociatedName<'_>) -> Option<AssociatedLookup> {
         let (CheckedType::Struct(own) | CheckedType::Enum(own)) = receiver else { return None };
         let owner = own.declaration;
         let candidates: Vec<InherentCandidate> = self.implementations_of(owner, false).into_iter().filter_map(|(entry, self_type)| Some(InherentCandidate { entry, item: self.own_item(entry, name)?, self_type })).collect();
-        let first = candidates.first()?.item;
         if candidates.iter().any(|candidate| candidate.self_type.has_param()) {
             return None;
         }
         let mut trait_reads = self.trait_reads_of(owner, receiver, name);
         // a trait `impl` for a type an inherent `impl` writes `k` for is never reached: rank 1 serves that instance
         trait_reads.retain(|(_, self_type)| !candidates.iter().any(|candidate| &candidate.self_type == self_type));
+        // with no inherent `impl` writing `k`, the trait `impl`s alone choose per instance, when each is written for arguments of
+        // its own; one written over parameters serves every instance as a read through the type does
+        if candidates.is_empty() && (trait_reads.is_empty() || trait_reads.iter().any(|(_, self_type)| self_type.has_param())) {
+            return None;
+        }
         let mut items: Vec<(DeclarationId, CheckedType)> = candidates.iter().map(|candidate| (candidate.item, candidate.self_type.clone())).collect();
         items.extend(trait_reads.iter().filter_map(|(read, self_type)| Some((read.implementation.and_then(|entry| self.own_item(entry, name)).unwrap_or(read.item), self_type.clone()))));
         if !self.candidates_agree(expr, receiver, name, &items) {
@@ -418,6 +431,7 @@ impl ExpressionTyping<'_, '_> {
         for (item, _) in &items {
             self.reach(*item);
         }
+        let first = items.first()?.0;
         let trait_reads = trait_reads.into_iter().map(|(read, _)| read).collect();
         self.state.result.inherent_dispatches.insert(expr, InherentDispatch { receiver: receiver.clone(), name: name.text.to_string(), candidates, trait_reads });
         Some(AssociatedLookup::Inherent(first))

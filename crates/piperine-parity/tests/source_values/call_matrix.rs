@@ -64,7 +64,8 @@
 //! and with none written the receiver's type, as by the dot (`f32` 1, `f64` 2, an open float `E0181`). `Self::s()` in
 //! `impl<T> Gs<T>` is the `s` of the method's instance (1).
 //! A literal beside a caller's `UInt<N>` or `Int<N>` shares `N` in each instance (`cw_w(2u8)` 2, `cw_w(2u32)` 1, `cs_w(2i16)` 2,
-//! `cs_w(2i32)` 1), and one no instance's width holds is `E0909` there (`cs_big(2i8)`).
+//! `cs_w(2i32)` 1), and one no instance's width holds is `E0909` there (`cs_big(2i8)`). `Self::r()` in `impl<T> Gr<T>`, `r` written
+//! by trait `impl`s alone, is chosen per instance (`Gr<f32>` 1, `Gr<f64>` 2), and an instance none writes `r` for is `E0161`.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -173,7 +174,7 @@ impl CallMatrix {
 #[test]
 fn every_call_form_of_the_matrix_meets_the_rule() {
     let cells = MatrixCell::all();
-    assert_eq!(cells.len(), 689, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6, seven const-generic integer forms × five widths × two impl sets, two two-argument const-generic forms × nine widths, a literal fixed after its `Int<M>`, three `Float<M>` widths three literals of both signs given to one const width four calls of the one `Float<M>` impl two lifts of an `Int<N>` of a generic function, eight owner paths and five literals beside a caller's width");
+    assert_eq!(cells.len(), 692, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6, seven const-generic integer forms × five widths × two impl sets, two two-argument const-generic forms × nine widths, a literal fixed after its `Int<M>`, three `Float<M>` widths three literals of both signs given to one const width four calls of the one `Float<M>` impl two lifts of an `Int<N>` of a generic function, eight owner paths, five literals beside a caller's width and three rank-2 `Self` reads");
     // every cell is judged, and every miss is listed at once: the matrix is read whole
     let mut misses: Vec<String> = Vec::new();
     // the cells with a code: each one alone, refused by that one code in every bench
