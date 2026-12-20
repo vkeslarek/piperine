@@ -538,7 +538,7 @@ Proof: run elabimplicit | test a_function_that_reaches_the_session_parameter_at_
 
 **C100** - A resistor with its own `m: Option<f64>` combined with `multiplicity()` in its body is four in parallel placed with `m: Some(4.0)` and follows the run's one multiplicity without it; reading `multiplicity()` in a param default is `E0321`, the code of §8.1.16 and §8.5.5 (`E0188` is the `const` item's). (GN-24, AC 4, AC 5; T100)
 Proof: run srcimplicit | test an_instance_param_combined_with_the_run_multiplicity_is_four_in_parallel ... ok
-Proof: run srcimplicit | test multiplicity_in_a_param_default_is_e0321 ... ok
+Proof: run srcimplicit | test multiplicity_in_a_param_default_is_e0323 ... ok
 
 **C101** - `temperature()` is `Some` of the run's temperature in kelvin or `None`, and the model chooses constant, initial or ignored; the docs recommend the ambient fallback. (GN-25, AC 1, AC 2; T94, T97, T98, T100) (retired by code-clarity T11: a pin on a sentence of the specification; the specification is the authority)
 Proof: run typesimplicit | test temperature_is_an_option_of_the_run ... ok

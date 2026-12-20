@@ -1,0 +1,8 @@
+//! A bench of `source_implicit.rs`: `multiplicity()` where a param default is evaluated (GN-24 AC 4). It is a file of its
+//! own because the checker judges every module of a file, so the refused default would refuse the benches of `runs.msl`.
+
+/// `multiplicity()` where a param default is evaluated: a const context.
+module DefaultReadsMultiplicity() {
+    k: f64 = multiplicity().unwrap_or(1.0);
+    signal o: Electrical;
+}
