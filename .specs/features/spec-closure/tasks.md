@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**577 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T577, 2026-12-19, and its third round T578 and T579; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**585 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -141,16 +141,16 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4e | Method lookup and coherence | T152–T161, T524, T163–T168, T475, T502, T509 | 20 |
 | 4f | The one binder and expected types | T525–T527, T169–T176, T503 | 12 |
 | 4g | Operators, casts and Appendix H as calls | T177–T195, T528–T537 | 29 |
-| 4h | Phase 4's forms on today's lowering | T196–T201, T504, T539–T558, T561–T579 | 46 |
+| 4h | Phase 4's forms on today's lowering | T196–T201, T504, T539–T558, T561–T576 | 43 |
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
-| 5b | One position, one code | T213–T223 | 11 |
+| 5b | One position, one code | T213–T223, T583, T589, T590, T592 | 15 |
 | 5c | Structural params, the content stage, deletions | T224–T230 | 7 |
 | 6a | Phase 6 opens; text and the evaluator's core | T231–T246 | 16 |
-| 6b | Elaboration values and their IR form | T247–T252 | 6 |
-| 6c | Const contexts through the evaluator | T253–T265, T505 | 14 |
+| 6b | Elaboration values and their IR form | T247–T252, T582, T588 | 8 |
+| 6c | Const contexts through the evaluator | T253–T265, T505, T584 | 15 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
-| 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478 | 14 |
+| 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591 | 18 |
 | 6g | `analog` and the body | T290–T296 | 7 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559 | 11 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**569 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 144, 5: 29, 6: 83, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**585 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 33, 6: 90, 7: 40, 8: 31, 9: 35, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1076,22 +1076,16 @@ T573 -> T201
 T574 -> T201
 T575 -> T201
 T576 -> T201
-T557 -> T577
-T577 -> T201
-T557 -> T578
-T578 -> T201
-T557 -> T579
-T579 -> T201
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T561, T562, T196, T197, T198, T504, T540, T541, T544, T545, T547, T550, T551, T553, T554, T558, T563, T565, T566, T567, T572, T573, T579 | — |
+| front end: elaboration | T561, T562, T196, T197, T198, T504, T540, T541, T544, T545, T547, T550, T551, T553, T554, T558, T563, T565, T566, T567, T572, T573 | — |
 | piperine-transpile | T199, T542, T570, T576 | — |
 | piperine-ir | T548 | — |
 | piperine-api | T569 | — |
-| front end: checker | T200, T539, T543, T546, T549, T552, T555, T556, T557, T564, T568, T571, T574, T575, T577, T578 | — |
-| front-end tests and ledgers | T201 | T197, T198, T199, T200, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576, T577, T578, T579 |
+| front end: checker | T200, T539, T543, T546, T549, T552, T555, T556, T557, T564, T568, T571, T574, T575 | — |
+| front-end tests and ledgers | T201 | T197, T198, T199, T200, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576 |
 
 **Merge point 4h**: after T504 and T201, every lane of 4h is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -1149,11 +1143,15 @@ T213 -> T220
 T213 -> T221
 T213 -> T222
 T213 -> T223
+T213 -> T583
+T213 -> T589
+T213 -> T590
+T213 -> T592
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: checker | T213, T214, T215, T216, T217, T218, T219, T220, T221, T222, T223 | — |
+| front end: checker | T213, T214, T215, T216, T217, T218, T219, T220, T221, T222, T223, T583, T589, T590, T592 | — |
 
 **Merge point 5b**: after T223, every lane of 5b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -1243,7 +1241,7 @@ T243 -> T246
 Leaf sets, selectors and environments; an elaboration value lowered as an IR enum over its leaves; `Option` an ordinary IR enum; specialisation.
 
 ```
-starts: T247
+starts: T247, T588
 T242 -> T247
 T247 -> T248
 T248 -> T249
@@ -1253,14 +1251,16 @@ T247 -> T251
 T245 -> T251
 T249 -> T252
 T251 -> T252
+T250 -> T582
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: evaluator | T247, T251, T252 | T249 |
-| piperine-ir | T248, T249, T250 | T247 |
+| piperine-ir | T248, T249, T250, T588 | T247 |
+| front end: checker | T582 | T250 |
 
-**Merge point 6b**: after T252, every lane of 6b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+**Merge point 6b**: after T252 and T582, every lane of 6b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 6c: Const contexts through the evaluator
 
@@ -1289,11 +1289,12 @@ T255 -> T264
 T264 -> T265
 T263 -> T265
 T253 -> T505
+T253 -> T584
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505 | — |
+| front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505, T584 | — |
 | front end: syntax | T254 | T253 |
 | std | T255 | T254 |
 | front end: checker | T257 | T253 |
@@ -1358,7 +1359,7 @@ T277 -> T278
 Binding, passing and returning closures, texts, events, references and templates; references read as values; the text leaf of a record; params of an elaboration-value type; function pointers. Amendment A4: a closure param called in `analog`, its environment at a host `set`, a read through a parameter (T476 to T478).
 
 ```
-starts: T279, T284
+starts: T279, T284, T585, T587, T591
 T252 -> T279
 T279 -> T280
 T279 -> T281
@@ -1374,6 +1375,7 @@ T287 -> T476
 T476 -> T477
 T282 -> T478
 T476 -> T478
+T585 -> T586
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
@@ -1384,7 +1386,7 @@ T476 -> T478
 | piperine-api | T477 | T476 |
 | piperine-ir | T284 | — |
 | piperine-abi | T285 | T284 |
-| piperine-transpile | T286 | T285 |
+| piperine-transpile | T286, T585, T586, T587, T591 | T285 |
 
 **Merge point 6f**: after T289 and T478, every lane of 6f is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -7113,7 +7115,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **What**: Run every target the phase touched; each test whose outcome changed against the census is a row of `compat/phase-4.md` and of `compat_ledger.tsv` with its pinning test; the refusal rows the ledger gives this phase are gone and `unswept_count.txt` is re-pinned to the new count.
 **Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
-**Depends on**: T148, T150, T151, T154, T155, T157, T158, T159, T163, T164, T165, T167, T168, T172, T175, T176, T178, T179, T180, T184, T185, T187, T189, T190, T191, T193, T195, T197, T198, T199, T200, T467, T474, T475, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576, T577, T578, T579
+**Depends on**: T148, T150, T151, T154, T155, T157, T158, T159, T163, T164, T165, T167, T168, T172, T175, T176, T178, T179, T180, T184, T185, T187, T189, T190, T191, T193, T195, T197, T198, T199, T200, T467, T474, T475, T539, T540, T541, T542, T543, T544, T545, T546, T547, T548, T549, T550, T551, T552, T553, T554, T555, T556, T557, T558, T561, T562, T563, T564, T565, T566, T567, T568, T569, T570, T571, T572, T573, T574, T575, T576
 **Requirement**: COMPAT-01, REF-10
 **Touches**: front end
 **Executor**: Sonnet
@@ -7843,66 +7845,6 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-#### T577: `T::WIDTH` of an `Option` of a `Repr` enum through a bound
-
-**What**: `fn w<T: Repr>(x: T) -> f64 { T::WIDTH as f64 }` called as `w(Some(E::A))`, with `#[derive(Repr, PartialEq)] enum E { A = 3, B = 7 }`, gives 4 in a param value (the tag bit of `Option` and the 3 bits of `E`) and `P0001` "an expression the type checker gave no value type" in an analog body and a reaction (`v4h-checker2`, finding P4; the same on the base `dc00d6233`). The instance of `w` for `T = Option<E>` reads `T::WIDTH` with no levels for `Option<E>`. The width of an `Option` of a `Repr` type is read by the one width rule (§2 rules 2 to 6, `Types::repr_levels`) in every position.
-**Where**: `crates/piperine-language/src/types/result_table.rs`
-**Depends on**: T557
-**Requirement**: NAME-08
-**Touches**: front end
-**Owner**: front end: checker lane of 4h
-**Executor**: Sonnet
-
-**Done when**:
-
-- [ ] `fixes::the_width_of_an_option_of_a_repr_enum_is_read_through_a_bound` passes: `w(Some(E::A))` by value (4) in a param value, an analog body and a reaction (`parity-values`)
-
-**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
-**Gate**: Build; Run parity-values
-**Commit**: `fix(lang): the width of an option of a repr enum is read through a bound`
-
----
-
-#### T578: An `Int<N>` of a generic function lifts through `Lift<Int<M>>`
-
-**What**: `fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }`, with `fn lf(a: L) -> f64` and `impl<const M: usize> Lift<Int<M>> for L` beside `impl Lift<u8> for L`, is refused `E0180` "expected `L`, found `Int<N>`" (`v4h-checker3`, finding Q2; `E0180` and `E0181` on the base `b71d7f867`). §1.4.9 and the lift rule take it: `Int<N>` is an `Int<M>` with `M = N`, and `u8` is no `Int<N>`, so the one impl left is `Lift<Int<M>>` and `w(7i8) + w(7) * 1000` is 807 + 3 207 000. The lift weighs a const-generic argument against an impl over a const width as a call does.
-**Where**: `crates/piperine-language/src/types/value/lift.rs`
-**Depends on**: T557
-**Requirement**: NAME-07
-**Touches**: front end
-**Owner**: front end: checker lane of 4h
-**Executor**: Sonnet
-
-**Done when**:
-
-- [ ] `fixes::an_int_of_a_generic_function_lifts_through_a_const_width_impl` passes: `w(7i8) + w(7) * 1000.0` by value (3 207 807) in a param value, an analog body and a reaction (`parity-values`)
-
-**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
-**Gate**: Build; Run parity-values
-**Commit**: `fix(lang): an int of a generic function lifts through a const width`
-
----
-
-#### T579: A const-generic impl through a bound and an operator in a param value
-
-**What**: `fn w<const N: usize>(x: Int<N>) -> f64 { fk(H { a: 0.0 }, x) + (H { a: 0.0 }).tk(x) * 10.0 }`, over `impl<const M: usize> Tk<Int<M>> for H` beside `impl Tk<u8> for H` and `fn fk<N, T: Tk<N>>(x: T, n: N) -> f64 { x.tk(n) }`, and the operator form over `impl<const M: usize> Add<Int<M>, f64> for H`, give the rule's values in an analog body and a reaction (`w(7i8) + w(7) * 100000` is 352 778 877) but `P0001` "a param value that reads a param is not supported yet" in a param value (`v4h-checker3`, finding Q3; `E0181` and `E0187` on the base `b71d7f867`). The param value reads no param: the instance of the impl's method for `M = N` is evaluated as a body evaluates it.
-**Where**: `crates/piperine-language/src/elaboration/constants/evaluator.rs`
-**Depends on**: T557
-**Requirement**: NAME-07
-**Touches**: front end
-**Owner**: front end: elaboration lane of 4h
-**Executor**: Sonnet
-
-**Done when**:
-
-- [ ] `fixes::a_const_generic_impl_runs_in_a_param_value_inside_a_generic_function` passes: the bound and the operator rows by value in a param value, as in an analog body and a reaction (`parity-values`)
-
-**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
-**Gate**: Build; Run parity-values
-**Commit**: `fix(lang): a const generic impl runs in a param value in a generic fn`
-
----
-
 ### Phase 5a: Phase 5 opens; the stage and the table
 
 #### T202: Phase 5 census of programs that change
@@ -8347,6 +8289,86 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
 **Commit**: `feat(lang): function bodies judged at their calls`
+
+---
+
+#### T583: An `Int<N>` of a generic function lifts through `Lift<Int<M>>`
+
+**What**: `fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }`, with `fn lf(a: L) -> f64` and `impl<const M: usize> Lift<Int<M>> for L` beside `impl Lift<u8> for L`, is refused `E0180` "expected `L`, found `Int<N>`" (`v4h-checker3`, finding Q2; `E0180` and `E0181` on the base `b71d7f867`; filed as T578 in 4h, moved to 5b by the relocation rule of merge point 4h). §1.4.9 and the lift rule take it: `Int<N>` is an `Int<M>` with `M = N`, and `u8` is no `Int<N>`, so the one impl left is `Lift<Int<M>>` and `w(7i8) + w(7) * 1000` is 807 + 3 207 000. The lift weighs a const-generic argument against an impl over a const width as a call does.
+**Where**: `crates/piperine-language/src/types/value/lift.rs`
+**Depends on**: T557, T213
+**Requirement**: NAME-07
+**Touches**: front end
+**Owner**: front end: checker lane of 5b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::an_int_of_a_generic_function_lifts_through_a_const_width_impl` passes: `w(7i8) + w(7) * 1000.0` by value (3 207 807) in a param value, an analog body and a reaction (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): an int of a generic function lifts through a const width`
+
+---
+
+#### T589: A const width shared by two literals ties the width, not the sign
+
+**What**: Literals given to one `Int<M>` are held as one variable, the first literal's, sign and width alike, so a signature that writes `M` under two signs fails: `hu(1) + 2` over `fn hu<const M: usize>(x: Int<M>) -> UInt<M>` is `E0180` "expected `u32`, found `u32`" (wanted 3), and `gx(1, 2u8)` over `Int<M>` and `UInt<M>` is `E0180` (wanted 803) (`v4h-checker4`, merge point 4h item 11; pre-existing). A const parameter ties the widths of the literals given to it; each literal's sign is its own position's (§1.4.9).
+**Where**: `crates/piperine-language/src/types/value/literals.rs`
+**Depends on**: T539, T213
+**Requirement**: CALL-02
+**Touches**: front end
+**Owner**: front end: checker lane of 5b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::a_const_width_ties_the_width_of_its_literals_not_the_sign` passes: `hu(1) + 2` (3) and `gx(1, 2u8)` (803), by value in a param value, an analog body and a reaction (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): a const width ties its literals' width, not the sign`
+
+---
+
+#### T590: An integer literal no impl takes is refused at the argument
+
+**What**: `x.tf(7)` where the one impl is `Tf<Float<M>>` is `E0181` (`v4h-checker4`, merge point 4h item 12; pre-existing). §1.4.9 says an argument no `impl` takes by its type is refused at the argument (`E0180`): `7` is an integer, which no `Float<M>` holds, so the choice leaves no impl and the one call check (§3.2.18) refuses it by the code of its form.
+**Where**: `crates/piperine-language/src/types/generics/inference.rs`
+**Depends on**: T539, T213
+**Requirement**: CALL-02
+**Touches**: front end
+**Owner**: front end: checker lane of 5b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `expected_types::an_integer_literal_no_impl_takes_is_refused_at_the_argument` passes: `x.tf(7)` with only `Tf<Float<M>>` is one `E0180` at the argument, by the dot and by the trait path (`lang-types-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
+**Gate**: Build; Run lang-types-values
+**Commit**: `fix(types): an integer literal no impl takes is refused at it`
+
+---
+
+#### T592: An associated function of a generic impl is called through its type
+
+**What**: `G::k()` where the only impl that writes `k` is `impl<T> G<T>`, and `Self::k()` inside it, are `E0181` "cannot infer `T`" (`v4h-elab3`, merge point 4h; pre-existing). §3.7.9 and §1.4.4 take the impl's parameters from the arguments and the expected type, and a parameter nothing fixes is `E0181` only when the function reads it; `Self::k()` inside the impl is the impl's own instance. Probe against the elaboration lane's round 4 of 4h first (`self in a generic impl reads the item of its instance`): what it fixes is not redone.
+**Where**: `crates/piperine-language/src/types/value/associated_items.rs`
+**Depends on**: T549, T213
+**Requirement**: NAME-06
+**Touches**: front end
+**Owner**: front end: checker lane of 5b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::an_associated_function_of_a_generic_impl_runs_through_its_type` passes: `G::<f32>::k()`, `G::k()` with the type expected, and `Self::k()` in a method of `impl<T> G<T>`, by value in a param value, an analog body and a reaction (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(types): an associated fn of a generic impl runs through its type`
 
 ---
 
@@ -8937,6 +8959,46 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T582: `T::WIDTH` of an `Option` of a `Repr` enum through a bound
+
+**What**: `fn w<T: Repr>(x: T) -> f64 { T::WIDTH as f64 }` called as `w(Some(E::A))`, with `#[derive(Repr, PartialEq)] enum E { A = 3, B = 7 }`, gives 4 in a param value (the tag bit of `Option` and the 3 bits of `E`) and `P0001` "an expression the type checker gave no value type" in an analog body and a reaction (`v4h-checker2`, finding P4; the same on the base `dc00d6233`; filed as T577 in 4h, moved to 6b by the relocation rule of merge point 4h). The instance of `w` for `T = Option<E>` reads `T::WIDTH` with no levels for `Option<E>`. The width of an `Option` of a `Repr` type is read by the one width rule (§2 rules 2 to 6, `Types::repr_levels`) in every position.
+**Where**: `crates/piperine-language/src/types/result_table.rs`
+**Depends on**: T557, T250
+**Requirement**: NAME-08
+**Touches**: front end
+**Owner**: front end: checker lane of 6b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::the_width_of_an_option_of_a_repr_enum_is_read_through_a_bound` passes: `w(Some(E::A))` by value (4) in a param value, an analog body and a reaction (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): the width of an option of a repr enum is read through a bound`
+
+---
+
+#### T588: A project function named like a library function prints as its own
+
+**What**: A project's free function named like a free function of a library or a dependency (`fn vt` beside `std::analog::vt`) is refused in an analog body and a reaction: "two functions that print as `vt`" (`v4h-back2`, merge point 4h item 4; T548 qualifies names shared within the project only). The set of shared names T548 reads holds the free functions of the libraries and dependencies the design reaches too, so each prints by its owner path, as two project functions of one name do.
+**Where**: `crates/piperine-ir/src/names.rs`
+**Depends on**: T548
+**Requirement**: NAME-07
+**Touches**: IR
+**Owner**: piperine-ir lane of 6b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::a_project_function_named_like_a_library_function_runs_its_own` passes: `fn vt() -> f64 { 3.0 }` beside a use of `std::analog::vt` gives both values, by value in a param value, an analog body and a reaction (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(ir): a function named like a library one prints as its own`
+
+---
+
 ### Phase 6c: Const contexts through the evaluator
 
 #### T253: Every const position calls the evaluator
@@ -9211,6 +9273,26 @@ A function with no `self` and a constant of a trait reached through a type param
 **Commit**: `feat(lang): a cast to its own type folds in a const`
 
 ---
+#### T584: A const-generic impl through a bound and an operator in a param value
+
+**What**: `fn w<const N: usize>(x: Int<N>) -> f64 { fk(H { a: 0.0 }, x) + (H { a: 0.0 }).tk(x) * 10.0 }`, over `impl<const M: usize> Tk<Int<M>> for H` beside `impl Tk<u8> for H` and `fn fk<N, T: Tk<N>>(x: T, n: N) -> f64 { x.tk(n) }`, and the operator form over `impl<const M: usize> Add<Int<M>, f64> for H`, give the rule's values in an analog body and a reaction (`w(7i8) + w(7) * 100000` is 352 778 877) but `P0001` "a param value that reads a param is not supported yet" in a param value (`v4h-checker3`, finding Q3; `E0181` and `E0187` on the base `b71d7f867`; filed as T579 in 4h, moved to 6c by the relocation rule of merge point 4h). The param value reads no param: the instance of the impl's method for `M = N` is evaluated as a body evaluates it.
+**Where**: the evaluator of T241 (`crates/piperine-language/src/evaluation/`), which replaces `elaboration/constants/evaluator.rs`
+**Depends on**: T557, T253
+**Requirement**: NAME-07
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::a_const_generic_impl_runs_in_a_param_value_inside_a_generic_function` passes: the bound and the operator rows by value in a param value, as in an analog body and a reaction (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(lang): a const generic impl runs in a param value in a generic fn`
+
+---
+
 ### Phase 6d: Structure: unrolling, required and residual
 
 #### T266: The unroller reads a structural param
@@ -9793,6 +9875,86 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: unit: `crates/piperine-language/tests/types_analog/closure_params.rs`; integration: `crates/piperine-language/tests/elab_digital/closure_params.rs`
 **Gate**: Build; Run lang-types-analog; Run lang-elab-digital
 **Commit**: `feat(lang): a read through a parameter is not content`
+
+---
+
+#### T585: A staging directory names its process by its start time too
+
+**What**: The staging directories and probes of a build are named by the process id (`.staging-<pid>-<n>`, `.probe-<pid>-<n>`, `cache.rs`), and a process that has ended is told by its id alone. When the id is reused, the dead process's staging is kept until the reusing process ends: a bounded leak (`v4h-back2`, merge point 4h item 1; pre-existing on the base). The name carries the process's start time as well (`/proc/<pid>/stat`, field 22), and a staging whose id is alive with another start time is the dead process's and is removed.
+**Where**: `crates/piperine-transpile/src/cache.rs`
+**Depends on**: T570
+**Requirement**: 
+**Touches**: TRANSPILER
+**Owner**: piperine-transpile lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `cache::a_staging_of_a_reused_process_id_is_removed` passes: a staging named by a live process id with another start time is removed when the cache opens, and the staging of the running process stays (`cargo test -p piperine-transpile --test compile`)
+
+**Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
+**Gate**: Build; `cargo test -p piperine-transpile --test compile`
+**Commit**: `fix(transpile): a staging names its process by its start time`
+
+---
+
+#### T586: A live staging is never removed when its process cannot be seen
+
+**What**: In another PID namespace, or with `/proc` mounted `hidepid`, a process that builds into the cache cannot be seen by another, which takes its live staging for a dead one and removes it, and the build fails loud (`v4h-back2`, merge point 4h item 2; pre-existing on the base). A staging is removed only when it is shown to be dead: each staging directory holds a lock its process keeps for the build, and a staging whose lock is held stays whatever `/proc` shows.
+**Where**: `crates/piperine-transpile/src/cache.rs`
+**Depends on**: T585
+**Requirement**: 
+**Touches**: TRANSPILER
+**Owner**: piperine-transpile lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `cache::a_staging_whose_lock_is_held_stays` passes: a staging whose lock another handle holds stays when the cache opens, though no process of its id is seen, and is removed once the lock is released (`cargo test -p piperine-transpile --test compile`)
+
+**Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
+**Gate**: Build; `cargo test -p piperine-transpile --test compile`
+**Commit**: `fix(transpile): a live staging stays when its process is unseen`
+
+---
+
+#### T587: Discarding a lock never removes a fresh entry's lock
+
+**What**: `Cache::discard_lock` checks that the entry is absent and then takes the lock to remove its file: between the two, another process can place the entry and take a new lock, and the check-then-lock removes the fresh entry's lock file (only an earlier eviction can follow; `v4h-back2`, merge point 4h item 3; pre-existing on the base). The lock is taken first and the entry is looked for while it is held, so a lock file is removed only while its entry is absent under the lock.
+**Where**: `crates/piperine-transpile/src/cache.rs`
+**Depends on**: T570
+**Requirement**: 
+**Touches**: TRANSPILER
+**Owner**: piperine-transpile lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `cache::a_discarded_lock_never_takes_a_placed_entrys_lock` passes: an entry placed between the look and the removal keeps its lock file, and an absent entry's lock file is removed (`cargo test -p piperine-transpile --test compile`)
+
+**Tests**: integration: `crates/piperine-transpile/tests/compile/cache.rs`
+**Gate**: Build; `cargo test -p piperine-transpile --test compile`
+**Commit**: `fix(transpile): discarding a lock never takes a fresh entry's lock`
+
+---
+
+#### T591: A suffixed float literal receiver runs in a reaction
+
+**What**: `4.0f32.sqrt()` in a reaction is rustc `E0689`, while a param value and an analog body give 2 (`v4h-checker4`, merge point 4h item 14; pre-existing). T576 writes the settled width as a suffix on an unsuffixed receiver; a suffixed literal receiver is printed so that rustc reads its type too.
+**Where**: `crates/piperine-transpile/src/print/expression.rs`
+**Depends on**: T576
+**Requirement**: NAME-11
+**Touches**: TRANSPILER
+**Owner**: piperine-transpile lane of 6f
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::a_suffixed_float_literal_receiver_runs_in_a_reaction` passes: `4.0f32.sqrt()` (2) and `2.25f64.sqrt()` (1.5), by value in a param value, an analog body and a reaction (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(transpile): a suffixed float literal receiver runs in a reaction`
 
 ---
 
@@ -15142,12 +15304,12 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | NAME-03 | 5 | C48–C52 | T132, T143, T155, T158, T159, T474, T527 | 4c, 4e, 4f |
 | NAME-04 | 5 | C53–C57 | T133, T160, T161, T163, T475, T525, T526 | 4c, 4e, 4f |
 | NAME-05 | 5 | C58–C62 | T129, T149, T150 | 4b, 4d |
-| NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532, T535, T536, T537, T549, T555, T564, T568 | 4e, 4g, 4h |
-| NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199, T548, T556, T558, T561, T562, T563, T565, T566, T567, T569, T571, T572, T573, T574, T575, T578, T579, T559 | 4c, 4g, 4h, 6h |
-| NAME-08 | 4 | C78–C81 | T194, T195, T557, T577 | 4g, 4h |
+| NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532, T535, T536, T537, T549, T555, T564, T568, T592 | 4e, 4g, 4h, 5b |
+| NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199, T548, T556, T558, T561, T562, T563, T565, T566, T567, T569, T571, T572, T573, T574, T575, T583, T584, T559, T588 | 4c, 4g, 4h, 5b, 6b, 6c, 6h |
+| NAME-08 | 4 | C78–C81 | T194, T195, T557, T582 | 4g, 4h, 6b |
 | NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508, T550 | 4c, 4g, 4h |
 | NAME-10 | 3 | C85–C87 | T141, T190, T261, T368, T551 | 4c, 4g, 6c, 9a, 4h |
-| NAME-11 | 8 | C88–C95 | T135, T181, T182, T183, T184, T185, T541, T542, T576 | 4c, 4g, 4h |
+| NAME-11 | 8 | C88–C95 | T135, T181, T182, T183, T184, T185, T541, T542, T576, T591 | 4c, 4g, 4h, 6f |
 | NAME-12 | 4 | C96–C99 | T136, T138, T186, T187, T540 | 4c, 4g, 4h |
 | NAME-13 | 4 | C100–C103 | T130, T138, T188, T189, T545 | 4b, 4c, 4g, 4h |
 | NAME-14 | 4 | C404–C407 | T465, T466, T467 | 4c |
@@ -15188,7 +15350,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | POS-03 | 5 | C212–C216 | T3, T218, T219, T220, T228 | 0a, 5b, 5c |
 | POS-04 | 6 | C217–C222 | T221, T222, T223 | 5b |
 | CALL-01 | 7 | C223–C229 | T137, T169, T170, T171, T172, T529, T544, T547 | 4c, 4f, 4g, 4h |
-| CALL-02 | 4 | C230–C233 | T173, T174, T175, T176, T528, T530, T534, T539, T543, T546, T552, T554 | 4f, 4g, 4h |
+| CALL-02 | 4 | C230–C233 | T173, T174, T175, T176, T528, T530, T534, T539, T543, T546, T552, T554, T589, T590 | 4f, 4g, 4h, 5b |
 | CALL-03 | 2 | C234–C235 | T310, T311, T312 | 7a |
 | CALL-04 | 3 | C236–C238 | T313 | 7a |
 | CALL-05 | 6 | C239–C244 | T321, T322, T323 | 7c |
