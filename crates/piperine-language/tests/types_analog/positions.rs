@@ -496,3 +496,41 @@ mod function_bodies {
         PositionSource::assert_refused("module Top(p: Electrical) { }\nanalog for Top { let f = |x: f64| ac_stim(x); v(p) +> f(1.0); }", "E0450", "ac_stim(x)", &["ac_stim"]);
     }
 }
+
+/// The content stage at a position (P2.6; Part III §8.1.19): a position judges the content stage of what stands there, so a
+/// function value is judged by what its call reads, its parameters `const`.
+mod content_stage {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// A `Top` that places `Mid`, whose param `s` is a function of an `f64`.
+    struct PlacedFunction;
+
+    impl PlacedFunction {
+        /// The source of `Top` placing `Mid` with `value` bound to `s`.
+        fn source(value: &str) -> String {
+            format!(
+                "fn env(x: f64) -> f64 {{ x * temperature().unwrap_or(300.0) }}\nfn clock(x: f64) -> f64 {{ x + now() }}\n\
+                 module Mid<C: Fn(f64) -> f64>(a: Electrical) {{ s: C; }}\n\
+                 module Top(a: Electrical) {{ k: f64 = 2.0; let m = Mid {{ s: {value} }}(a); }}"
+            )
+        }
+    }
+
+    #[test]
+    fn a_bound_param_value_is_judged_by_its_content() {
+        let placed = PlacedFunction::source;
+        // a bound param value admits `param` (row 8): a closure over params, constants and its own parameter is a param value
+        CheckedSource::assert_standard_top_clean(&placed("|x: f64| x * k + 1.0"), "Top");
+        CheckedSource::assert_standard_top_clean(&placed("if k > 1.0 { |x: f64| x } else { |x: f64| x * 2.0 }"), "Top");
+        // one whose call probes or reads the solve is `E0321`, one that reads `temperature()` `E0323`, written in the closure,
+        // reached through a function its body calls, or chosen by a selector that reads the solve
+        PositionSource::assert_refused(&placed("|x: f64| x * v(a, gnd)"), "E0321", "|x: f64| x * v(a, gnd)", &["v"]);
+        PositionSource::assert_refused(&placed("|x: f64| clock(x)"), "E0321", "|x: f64| clock(x)", &["clock", "now"]);
+        PositionSource::assert_refused(&placed("clock"), "E0321", "clock", &["clock", "now"]);
+        PositionSource::assert_refused(&placed("|x: f64| env(x)"), "E0323", "|x: f64| env(x)", &["env", "temperature"]);
+        PositionSource::assert_refused(&placed("if now() > 1.0 { |x: f64| x } else { |x: f64| x * 2.0 }"), "E0321", "if now() > 1.0 { |x: f64| x } else { |x: f64| x * 2.0 }", &["now"]);
+        let (_, _, message) = PositionSource::refused(&placed("|x: f64| x * v(a, gnd)"));
+        assert!(message.contains("admits at most `param`") && message.contains("`continuous`") && message.contains("row 8"), "{message}");
+    }
+}

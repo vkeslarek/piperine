@@ -236,12 +236,30 @@ impl StageTable {
         links
     }
 
+    /// The latest stage a call of a function value `expr` holds reads (`const` for a value that holds none); `None` for an
+    /// expression the inference did not reach. The content stage (`content.rs`) reads it.
+    pub(in crate::types) fn held_stage(&self, expr: BodyExpressionId) -> Option<Stage> {
+        self.expressions.get(&expr).map(|staged| staged.called_stage)
+    }
+
+    /// The chain from `expr` to what a call of the latest function value it holds reads, outermost first: each declaration
+    /// read through, then the leaf. Empty when it holds none that reads later than `const`.
+    pub(in crate::types) fn held_chain(&self, expr: BodyExpressionId) -> Vec<StageLink> {
+        self.chain_from(expr, true)
+    }
+
     /// The chain from `expr` to what sets its stage, outermost first: each declaration read through, then the leaf. Empty
     /// for a `const` expression. A function value called or given to a call is followed into what its call reads.
     pub(in crate::types) fn chain(&self, expr: BodyExpressionId) -> Vec<StageLink> {
+        self.chain_from(expr, false)
+    }
+
+    /// The chain from `expr` to what sets its stage (`called` false) or what a call of the function value it holds reads
+    /// (`called` true).
+    fn chain_from(&self, expr: BodyExpressionId, called: bool) -> Vec<StageLink> {
         let mut links = Vec::new();
         let mut visited = BTreeSet::new();
-        let (mut at, mut called) = (expr, false);
+        let (mut at, mut called) = (expr, called);
         while visited.insert((at, called)) {
             let Some(staged) = self.expressions.get(&at) else { break };
             match if called { staged.called_cause } else { staged.cause } {

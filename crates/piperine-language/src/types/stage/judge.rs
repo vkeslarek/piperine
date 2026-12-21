@@ -18,6 +18,7 @@ use crate::types::check::Checker;
 use crate::types::Callee;
 
 use super::effect::EmissionJudge;
+use super::content::ContentStage;
 use super::inference::{StageCause, StageInference, StageTable};
 use super::rows::RowRules;
 use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
@@ -128,7 +129,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         for site in &sites {
             let span = self.checker.state.design.expression_node(site.expression).span;
             let covered = reported.iter().any(|(row, outer)| *row == site.row.number && outer.start <= span.start && span.end <= outer.end);
-            if !self.judge_placements(site) && !covered && self.judge_stage(&table, site) {
+            if !self.judge_placements(site) && !covered && self.judge_stage(&table, site, &sites) {
                 reported.push((site.row.number, span));
             }
             if site.row.emits == Emits::No {
@@ -204,17 +205,29 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     }
 
     /// The code of the row of `site` when its expression is later than the row admits and the judge is the one to say so;
-    /// whether it reported.
-    fn judge_stage(&mut self, table: &StageTable, site: &PositionSite) -> bool {
-        let (Some(limit), Some(stage)) = (Self::limit(site.row), table.stage(site.expression)) else { return false };
+    /// whether it reported. What stands at a position is judged by its content stage (`content.rs`): the stage of an
+    /// expression, and for a function value what its call reads; `sites` are every position recorded, for an excess that
+    /// a position nested in this one says.
+    fn judge_stage(&mut self, table: &StageTable, site: &PositionSite, sites: &[PositionSite]) -> bool {
+        let content = ContentStage::new(table);
+        let (Some(limit), Some(stage)) = (Self::limit(site.row), content.of(site.expression)) else { return false };
         if stage <= limit {
             return false;
         }
         let judges_written = RowRules::of(site.row.number).any(|rule| rule.judges_written());
-        let reach = self.reach(table, site.expression, limit);
-        if reach.call.is_none() && !(reach.written && judges_written) {
-            return false;
-        }
+        let chain = if table.stage(site.expression).is_some_and(|own| own <= limit) {
+            let chain = content.chain(site.expression);
+            if !self.held_reaches(&chain, judges_written, site, sites, table) {
+                return false;
+            }
+            chain
+        } else {
+            let reach = self.reach(table, site.expression, limit);
+            if reach.call.is_none() && !(reach.written && judges_written) {
+                return false;
+            }
+            table.chain(reach.call.unwrap_or(site.expression))
+        };
         let code = RowRules::of(site.row.number).find_map(|rule| rule.code(site, stage)).unwrap_or(site.code);
         let structural = if site.row.structural { " (a param read there is structural)" } else { "" };
         let message = format!(
@@ -222,13 +235,48 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             site.words,
             Self::admitted(site.row).spelling(),
             stage.spelling(),
-            self.chain_text(&table.chain(reach.call.unwrap_or(site.expression))),
+            self.chain_text(&chain),
             site.row.number
         );
         let file = self.checker.file_of_expression(site.expression);
         let span = self.checker.state.design.expression_node(site.expression).span;
         self.checker.coded(file, code, span, message, "later than its position admits");
         true
+    }
+
+    /// Whether the judge says an excess of the content of `site` that only a call of a function value it holds reads, whose
+    /// `chain` is given: always when it is read through a function or a module, never through a `const` (judged where it is
+    /// written, row 1), and when it is written in the value or a `let` it reads only once the row judges what is written, and
+    /// unless a position nested in this one (the body of a closure, row 24) already says the leaf.
+    fn held_reaches(&self, chain: &[StageLink], judges_written: bool, site: &PositionSite, sites: &[PositionSite], table: &StageTable) -> bool {
+        let design = self.checker.state.design;
+        for link in chain {
+            match link {
+                StageLink::Through(declaration) => match design.declaration_data(*declaration).kind {
+                    DeclarationKind::Fn(_) | DeclarationKind::Module(_) => return true,
+                    DeclarationKind::Const(_) => return false,
+                    _ => {}
+                },
+                StageLink::Leaf { expression, .. } => return judges_written && !self.said_inside(*expression, site, sites, table),
+            }
+        }
+        false
+    }
+
+    /// Whether a position recorded inside `site`'s expression, and around `leaf`, is itself later than its row admits: the
+    /// excess is that position's fault, said there once.
+    fn said_inside(&self, leaf: BodyExpressionId, site: &PositionSite, sites: &[PositionSite], table: &StageTable) -> bool {
+        let content = ContentStage::new(table);
+        let encloses = |outer: BodyExpressionId, inner: BodyExpressionId| {
+            let (outer_span, inner_span) = (self.checker.state.design.expression_node(outer).span, self.checker.state.design.expression_node(inner).span);
+            self.checker.file_of_expression(outer) == self.checker.file_of_expression(inner) && outer_span.start <= inner_span.start && inner_span.end <= outer_span.end
+        };
+        sites.iter().any(|nested| {
+            nested.expression != site.expression
+                && encloses(site.expression, nested.expression)
+                && encloses(nested.expression, leaf)
+                && Self::limit(nested.row).zip(content.of(nested.expression)).is_some_and(|(limit, stage)| stage > limit)
+        })
     }
 
     /// The latest stage the "Admits" cell of `row` writes; `const` for a row that admits a reference.

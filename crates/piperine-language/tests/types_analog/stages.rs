@@ -382,3 +382,61 @@ fn the_position_table_is_the_spec_table() {
     assert!(POSITIONS[16].codes.contains(&"E0444"), "row 17 names E0444");
     assert!(!POSITIONS.iter().any(|row| row.codes.contains(&"E0231") || row.codes.contains(&"E0607")), "E0231 (T330) and E0607 (T360) are not in the table yet");
 }
+
+#[test]
+fn elab05_ac1_give_elaboration_value_latest_stage_selector_values() {
+    // ELAB-05 AC 1 (P2.6): an elaboration value has the latest stage of its selector, of the values of its environment and of
+    // what each leaf reads, a closure's parameters taken as `const`. Its own stage is what reading it reads (a closure is
+    // `const`), and its content stage adds what a call of a function value it holds reads.
+    let marks: [(&str, &str); 0] = [];
+    let src = "fn heat(x: f64) -> f64 { x * temperature().unwrap_or(300.0) }\nfn chill(x: f64) -> f64 { heat(x) }\n\
+        module Top(a: Electrical) { p: f64 = 1.0; }\n\
+        analog for Top {\n\
+        let own = |x: f64| x * x;\n\
+        let captured = |x: f64| x * p;\n\
+        let chosen = if p > 1.0 { |y: f64| y } else { |y: f64| y + 2.0 };\n\
+        let timed = if now() > 1.0 { |z: f64| z } else { |z: f64| z + 2.0 };\n\
+        let k = v(a, gnd);\n\
+        let probing = |w: f64| w * k;\n\
+        let warming = |u: f64| heat(u);\n\
+        let named = chill;\n\
+        let held = (|s: f64| s + now(), 1.0);\n\
+        let plain = p * 2.0;\n\
+        v(a, gnd) +> own(1.0) + captured(1.0) + chosen(1.0) + timed(1.0) + probing(1.0) + warming(1.0) + named(1.0) + plain;\n\
+        }\n";
+    let design = StagedSource::design(&marks, src);
+    let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", CheckedSource::messages(&found)));
+    let one = |text: &str| {
+        let found = CheckedSource::expressions_reading(&design, &types, src, text);
+        assert_eq!(found.len(), 1, "one expression `{text}`");
+        found[0]
+    };
+    let content = |text: &str| types.content_stage(one(text));
+    // the closure's parameters are `const`: a closure over its own parameter alone is `const`
+    assert_eq!(content("|x: f64| x * x"), Some(Stage::Const), "its parameters are `const`");
+    // the environment: what a closure captures
+    assert_eq!(content("|x: f64| x * p"), Some(Stage::Param), "a captured param");
+    assert_eq!(types.stage(one("|x: f64| x * p")), Some(Stage::Const), "reading the closure reads nothing: its own stage stays `const`");
+    assert_eq!(content("|w: f64| w * k"), Some(Stage::Continuous), "a captured `let` that probes");
+    // the selector: the condition that chooses the leaf, with the leaves
+    assert_eq!(content("if p > 1.0 { |y: f64| y } else { |y: f64| y + 2.0 }"), Some(Stage::Param), "a param selector over `const` leaves");
+    assert_eq!(content("if now() > 1.0 { |z: f64| z } else { |z: f64| z + 2.0 }"), Some(Stage::Solve), "a selector that reads the solve");
+    // what each leaf reads, through a function too, and a function named as a value
+    assert_eq!(content("|u: f64| heat(u)"), Some(Stage::Analysis), "a leaf that calls a function reading `temperature()`");
+    assert_eq!(content("chill"), Some(Stage::Analysis), "a function named as a value");
+    assert_eq!(types.stage(one("chill")), Some(Stage::Const), "named, it is not called");
+    // an aggregate with a function value as a part, and a value that holds none (its content is its stage)
+    assert_eq!(content("(|s: f64| s + now(), 1.0)"), Some(Stage::Solve), "a tuple that holds a closure reading `now()`");
+    assert_eq!(content("p * 2.0"), Some(Stage::Param), "no function value: the content stage is the stage");
+    // the chain of the content names what is read through, down to the leaf
+    assert!(types.stage_chain(one("|u: f64| heat(u)")).is_empty(), "the closure's own stage is `const`, read through nothing");
+    let content_chain: Vec<String> = types
+        .content_chain(one("|u: f64| heat(u)"))
+        .iter()
+        .map(|link| match link {
+            StageLink::Through(declaration) => design.declaration_data(*declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone()),
+            StageLink::Leaf { declaration, .. } => design.declaration_data(*declaration).name.as_ref().map_or_else(String::new, |name| name.text.clone()),
+        })
+        .collect();
+    assert_eq!(content_chain, ["heat", "temperature"], "the leaf through the function its body calls");
+}

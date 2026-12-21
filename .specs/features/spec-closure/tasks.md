@@ -8537,7 +8537,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C120 (ELAB-05 AC 1): `stages::elab05_ac1_give_elaboration_value_latest_stage_selector_values` passes (`lang-types-analog`)
+- [x] C120 (ELAB-05 AC 1): `stages::elab05_ac1_give_elaboration_value_latest_stage_selector_values` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/stages.rs`
 **Gate**: Build; Run lang-types-analog

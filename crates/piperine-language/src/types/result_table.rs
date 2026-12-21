@@ -461,6 +461,18 @@ impl<'d> Types<'d> {
         self.stages.stage(expr)
     }
 
+    /// The content stage of an expression of the reachable set (P2.6): the later of its stage and of what a call of
+    /// a function value it holds reads (a closure's body, its parameters `const`, over what it captures; one chosen by a
+    /// selector or held in an aggregate); `None` outside it.
+    pub fn content_stage(&self, expr: BodyExpressionId) -> Option<super::Stage> {
+        super::stage::ContentStage::new(&self.stages).of(expr)
+    }
+
+    /// The chain from `expr` to what sets its content stage, outermost first, as [`stage_chain`](Self::stage_chain) gives it.
+    pub fn content_chain(&self, expr: BodyExpressionId) -> Vec<super::StageLink> {
+        super::stage::ContentStage::new(&self.stages).chain(expr)
+    }
+
     /// Whether `expr` has the effect *emits* (P4.2): it calls `emit`, or a function, method or closure whose body does.
     pub fn expression_emits(&self, expr: BodyExpressionId) -> bool {
         self.stages.emission(expr).is_some()
