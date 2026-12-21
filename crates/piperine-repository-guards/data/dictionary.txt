@@ -409,6 +409,7 @@ change
 changed
 changes
 changing
+channel
 channels
 chapter
 chapters
@@ -841,6 +842,7 @@ differentiator
 differently
 differing
 differs
+digest
 digit
 digital
 digits
@@ -2578,6 +2580,7 @@ reuses
 reverse
 reversed
 reversible
+revised
 revoke
 rewind
 rewinds
@@ -2702,6 +2705,7 @@ sentences
 sequence
 sequencer
 sequences
+serial
 serialization
 serialize
 serialized
@@ -3545,3 +3549,5 @@ turbofish
 lexicographically
 interpolant
 encodings
+firmware
+lookahead

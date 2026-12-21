@@ -23,13 +23,13 @@ fn the_shipped_layouts_hold_the_value_only() {
     let sizes = [
         (leaf::BOOL, 1), (leaf::U8, 1), (leaf::U16, 2), (leaf::U32, 4), (leaf::U64, 8),
         (leaf::I8, 1), (leaf::I16, 2), (leaf::I32, 4), (leaf::I64, 8), (leaf::F32, 4),
-        (leaf::F64, 8),
+        (leaf::F64, 8), (leaf::TEXT, 1),
     ];
     for (l, size) in sizes {
         assert_eq!(ShapeField::leaf_size(l), Some(size), "leaf {l}");
     }
     assert_eq!(ShapeField::leaf_size(0), None);
-    assert_eq!(ShapeField::leaf_size(12), None);
+    assert_eq!(ShapeField::leaf_size(13), None);
 }
 
 #[test]

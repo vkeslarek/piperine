@@ -338,6 +338,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "48c757948c5ede0e46177b7add2e67155f70e33c07fea8284df6576da70b3719"
 
 [[package]]
+name = "embedded-hal"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "361a90feb7004eca4019fb28352a9465666b24f840f5c3cddf0ff13920590b89"
+
+[[package]]
 name = "enum-as-inner"
 version = "0.6.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1512,6 +1518,21 @@ version = "0.4.0"
 dependencies = [
  "piperine-ir",
  "piperine-language",
+]
+
+[[package]]
+name = "piperine-mcu"
+version = "0.4.0"
+dependencies = [
+ "embedded-hal",
+ "piperine-abi",
+]
+
+[[package]]
+name = "piperine-mcu-fixtures"
+version = "0.4.0"
+dependencies = [
+ "piperine-abi",
 ]
 
 [[package]]

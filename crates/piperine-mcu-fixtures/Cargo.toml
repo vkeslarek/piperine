@@ -1,0 +1,30 @@
+[package]
+name = "piperine-mcu-fixtures"
+version.workspace = true
+edition.workspace = true
+description = "The cosim device libraries the loader, descriptor-check and records tests open as files (dev-only)"
+publish = false
+
+[dependencies]
+piperine-abi = { path = "../piperine-abi" }
+
+# Each library is one example built as a `cdylib` by `McuFixtureLibrary::path`, in its own target directory.
+
+[[example]]
+name = "cosim_good"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "cosim_devices"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "cosim_no_entry"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "cosim_stale_revision"
+crate-type = ["cdylib"]
+
+[lints]
+workspace = true
