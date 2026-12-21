@@ -81,6 +81,14 @@ written with the recommended options.
 | D8 | The ADC reference | (a) a param `vref` (default 3.3 V), as a chip's internal reference; (b) ratiometric to `v(vdd, vss)` | (a). The bench supply's feedback should not move with the MCU's own supply. | as recommended (user, 2026-12-21) |
 | D9 | `"cosim"` ports as a bundle | (a) amend §8.5.11: a bundle port whose every field is a one-driver discrete carrier, or an array of them, with a direction, flattened in field order; (b) list the ~11 port arrays one by one in every user's `extern` line | (a). It is what makes the user's `extern` declaration one line (`extern "cosim" module Blink(io: McuIo) {}`). | as recommended (user, 2026-12-21) |
 
+### Amendments (orchestrator rulings, feature text, 2026-12-21)
+
+| # | Amendment | Why | Ruled by |
+| - | --------- | --- | -------- |
+| A1 | The analog error is `AnalogChannelError` (was `AnalogError`) in FW-05, PIN-09, the design and the tasks | the analog solver already declares `AnalogError`, and the naming guard keeps one declaration per type name | the orchestrator, after T21 (F3) |
+| A2 | A PWM effect carries the period in ticks **unrounded** and the duty as a fraction; each edge is rounded to its tick on its own, as PIN-10 writes it (design §3.2, §4.4 and T20 had an integer `{ period, high }`) | an integer period drifts from `k/f` when `1/f` is no whole number of ticks | the orchestrator, after T21 (F4) |
+| A3 | `Firmware` is `Sized + 'static`, not `Send` (design §5.1) | its handles share an `Rc` clock and it never leaves its thread | the orchestrator, after T21 |
+
 ---
 
 ## User Stories

@@ -532,7 +532,7 @@ T52 -> T53
 
 #### T13: The crate `piperine-mcu` and the analog traits
 
-**What**: Create `piperine-mcu` (workspace member, in `default-members`): feature `simulator` (default, turns on `std` and the optional `piperine-abi`), `embedded-hal = "1"`; with `default-features = false` it is `#![no_std]` and holds `analog::{AnalogInput, AnalogOutput, AnalogError}` only. Add its rows: members, `DEFAULT_MEMBERS`, `KEPT_CRATES`, `DOCUMENTED_ARROWS` (`piperine-abi`), `target_plan.tsv` (`piperine-mcu 1`), the `CLAUDE.md` and `ARCHITECTURE.md` crate tables.
+**What**: Create `piperine-mcu` (workspace member, in `default-members`): feature `simulator` (default, turns on `std` and the optional `piperine-abi`), `embedded-hal = "1"`; with `default-features = false` it is `#![no_std]` and holds `analog::{AnalogInput, AnalogOutput, AnalogChannelError}` only. Add its rows: members, `DEFAULT_MEMBERS`, `KEPT_CRATES`, `DOCUMENTED_ARROWS` (`piperine-abi`), `target_plan.tsv` (`piperine-mcu 1`), the `CLAUDE.md` and `ARCHITECTURE.md` crate tables.
 **Where**: `crates/piperine-mcu/src/analog.rs`
 **Depends on**: None
 **Requirement**: FW-05, FW-06, DOC-04
@@ -633,7 +633,7 @@ T52 -> T53
 
 #### T18: ADC, DAC and PWM handles
 
-**What**: `Mcu::adc(k)`, `dac(k)`, `pwm(n, frequency_hz)`: `AdcChannel: AnalogInput`, `DacChannel: AnalogOutput` (a code above `2^dac_bits − 1` returns `AnalogError::OutOfRange` and changes nothing), `PwmPin: embedded_hal::pwm::SetDutyCycle` with `max_duty_cycle() = u16::MAX`; a period under 2 ticks panics naming the frequency and the resolution; a channel out of range or taken twice panics naming it.
+**What**: `Mcu::adc(k)`, `dac(k)`, `pwm(n, frequency_hz)`: `AdcChannel: AnalogInput`, `DacChannel: AnalogOutput` (a code above `2^dac_bits − 1` returns `AnalogChannelError::OutOfRange` and changes nothing), `PwmPin: embedded_hal::pwm::SetDutyCycle` with `max_duty_cycle() = u16::MAX`; a period under 2 ticks panics naming the frequency and the resolution; a channel out of range or taken twice panics naming it.
 **Where**: `crates/piperine-mcu/src/channels.rs`
 **Depends on**: T16
 **Requirement**: FW-04, FW-08, PIN-09, PIN-10
@@ -673,7 +673,7 @@ T52 -> T53
 
 #### T20: `PwmGenerator`
 
-**What**: One generator per pin: `{ start, period, high }` in ticks; the edges `start + j·period` (high) and `start + j·period + high` (low) falling in `(now, next_wake]`, in increasing order; duty 0 or full gives a level and no edges; a later write to the pin ends the generator from its instant (design §4.4).
+**What**: One generator per pin: `{ start, period, duty }`, the period in ticks **not rounded** and the duty a fraction (PIN-10); the edges high at `start + round(k·period)` and low at `start + round((k + duty)·period)`, each instant rounded on its own, given by a cursor in windows up to the next wake (the first window includes `start`), in increasing order; two edges on one tick leave the later; duty 0 or full gives a level and no edges; a later write to the pin ends the generator from its instant (design §4.4).
 **Where**: `crates/piperine-mcu/src/pwm.rs`
 **Depends on**: T14
 **Requirement**: PIN-10, PIN-11
