@@ -71,11 +71,11 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-parity` | 12 | 875 | 75 | 0 | 22998 | 472 |
 | `piperine-plan` | 2 | 120 | 7 | 0 | 5259 | 0 |
 | `piperine-project` | 1 | 53 | 0 | 0 | 1358 | 0 |
-| `piperine-repository-guards` | 9 | 131 | 93 | 1 | 4034 | 27 |
+| `piperine-repository-guards` | 9 | 131 | 93 | 1 | 4045 | 27 |
 | `piperine-solver` | 7 | 318 | 40 | 1 | 10519 | 1 |
 | `piperine-transpile` | 6 | 210 | 84 | 1 | 12975 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **5208** | **717** | **5** | **167166** | **1377** |
+| **total** | **84** | **5208** | **717** | **5** | **167177** | **1377** |
 
 ## Difference
 
