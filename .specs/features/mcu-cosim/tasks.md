@@ -774,7 +774,7 @@ T52 -> T53
 
 #### T25: `Firmware` and the export
 
-**What**: The trait `Firmware: Sized + Send + 'static` with `setup`, `loop_once` and the provided `export()`; `McuLibraries`, the write-once registry keyed by `TypeId` that returns one `&'static RawLibrary` per firmware type (one device type `mcu`, its build string naming the ABI revision of T9).
+**What**: The trait `Firmware: Sized + 'static` (not `Send`: design §5.1) with `setup`, `loop_once` and the provided `export()`; `McuLibraries`, the write-once registry keyed by `TypeId` that returns one `&'static RawLibrary` per firmware type (one device type `mcu`, its build string naming the ABI revision of T9).
 **Where**: `crates/piperine-mcu/src/firmware.rs`
 **Depends on**: T24 (and T9, phase 2)
 **Requirement**: FW-01, FW-02
@@ -1512,7 +1512,7 @@ Proof: run api-mcu | adc_code_follows_the_quantize_formula ... ok
 **C45** - A DAC code `c` is a source of `c / (2^dac_bits − 1) · vref` behind `rdac`, moving in `tr` (PIN-08, AC 8)
 Proof: run api-mcu | dac_is_a_source_behind_rdac ... ok
 
-**C46** - A DAC code above range returns `AnalogError::OutOfRange` and changes nothing (PIN-09, AC 9)
+**C46** - A DAC code above range returns `AnalogChannelError::OutOfRange` and changes nothing (PIN-09, AC 9)
 Proof: run mcu | dac_code_above_range_is_out_of_range_and_changes_nothing ... ok
 
 **C47** - A PWM pin goes high at `t + k/f` and low at `t + (k + u/max)/f`, rounded to ticks, until the next write (PIN-10, AC 10)
