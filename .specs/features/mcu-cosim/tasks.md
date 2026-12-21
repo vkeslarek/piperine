@@ -290,9 +290,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `external_body_round_trips_through_print_and_parse` and `check_refuses_an_external_body_with_behavior_nodes_or_children` pass (Run ir-model)
-- [ ] `piperine-ir` has no new in-tree dependency
-- [ ] Gate passes; no test of `piperine-ir` removed
+- [x] `external_body_round_trips_through_print_and_parse` and `check_refuses_an_external_body_with_behavior_nodes_or_children` pass (Run ir-model)
+- [x] `piperine-ir` has no new in-tree dependency
+- [x] Gate passes; no test of `piperine-ir` removed
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-ir`

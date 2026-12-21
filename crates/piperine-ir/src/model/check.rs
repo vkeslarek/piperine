@@ -39,6 +39,7 @@ mod carrier_array;
 mod classes;
 mod code;
 mod expressions;
+mod external;
 mod ids;
 mod resolved;
 mod statements;
@@ -143,8 +144,9 @@ impl<'a> IrReader<'a> {
 
 /// The reference check (`ids.rs`, with the node and carrier arrays of `carrier_array.rs` and the
 /// net resolutions of `resolved.rs`): every id names an entry of its arena, every instance agrees with
-/// its body and its parent, a body's structure records are in range and kept by its instances, and
-/// no two instances, nodes or nets share a path.
+/// its body and its parent, a body's structure records are in range and kept by its instances, an
+/// external body (`external.rs`) holds ports and listed params only, and no two instances, nodes or
+/// nets share a path.
 struct IdCheck<'a> {
     reader: IrReader<'a>,
     findings: &'a mut BrokenInvariants,

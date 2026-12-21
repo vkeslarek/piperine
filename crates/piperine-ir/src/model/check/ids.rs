@@ -15,6 +15,7 @@ impl IdCheck<'_> {
         self.instances();
         self.resolutions();
         self.structure();
+        self.external_bodies();
         self.paths();
     }
 
