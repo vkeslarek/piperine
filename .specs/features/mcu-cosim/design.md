@@ -213,6 +213,14 @@ the firmware thread), which holds the time, the effect buffer and the sender.
 
 - Time is `Tick(u64)`, ticks of the session's `RESOLUTION` (SYNC-01). `call_cost`, `loop_cost` and `lookahead`
   are converted once at `start`, rounded **up**; under one tick is a fault (SYNC-05).
+- **Every conversion of time is exact integer arithmetic.** At `start` the resolution `f64` is read once as its
+  shortest round-trip decimal (`3e-15`, `1.127e-12`), an exact `a/10^k`; the units the HAL counts or waits in
+  are exact decimals (ms = 1/10^3, µs = 1/10^6, ns = 1/10^9; no conversion uses seconds, so none gets a ratio) and
+  so are the timing params. Each ratio of ticks per unit is reduced by its
+  gcd once and stored (`TickRatio`); a count (`millis`, `micros`) is `floor(tick · units / ticks)` and a span
+  (`delay_*`, a param) is `ceil(count · ticks / units)`, each a `u64 × u64 → u128` mul-div. A resolution whose
+  reduced ratio of one of these units does not fit two `u64` is a TIMING fault at `start` naming the unit; nothing is
+  approximated. So `delay_ms(n)` then `millis()` reads `n` back at any resolution of at least a tick per ms.
 - A call at `t` acts at `t` and advances the clock to `t + call_cost` (SYNC-02); `delay(d)` advances by `d`
   rounded up and costs nothing else (SYNC-03); `millis()`/`micros()` are calls and cost `call_cost` (that also
   makes a busy-wait on `millis()` advance time). After `loop_once` returns, the clock advances by `loop_cost`
@@ -265,7 +273,13 @@ blocks nor unwinds again (the port is released): a destructor that writes a pin 
 otherwise abort the process. A panic alone does not release the port: a destructor's calls while a panic unwinds,
 and every call after a panic the firmware catches, still reach the circuit and read it; a `Stop` that arrives
 while a panic unwinds releases the port instead of unwinding again. A panic keeps its own tick: the port records
-the firmware time when the unwind began, before any call a destructor makes.
+the firmware time when the unwind began, before any call a destructor makes. The port sees an unwind only through
+its calls (the first call made while unwinding records the time before it; a call made outside an unwind clears it),
+so one case is not exact: after a panic the firmware catches, a second panic **with no HAL call between the catch
+and it** reports the start of the first unwind (50, where the destructors of the first had moved the time to 60).
+This touches only the time in the text of the FIRMWARE fault; the effects and the run are exact. Making it exact
+would take a process-global panic hook (to see each panic begin on the thread), which a host library must not
+install, so the limit is kept and recorded here.
 
 ### 3.6 Failures (FAIL-01 to FAIL-04)
 
@@ -328,7 +342,10 @@ pub module GenericMcu<F: Fn(McuIo)>(gpio: [Electrical; 16], adc: [Electrical; 4]
 ```
 
 The text above is a sketch: names are final, the spelling of each line is the implementer's, held to the spec
-by the tests. `McuDrive` (a type of `std::mcu` with two functions) maps the byte codes: `driven(0) = strong(false)`,
+by the tests. As written (T41, risk R5): an array of resolved nets is refused (`P0001`), so each channel is a module
+of its own, placed by a generation `for` with the elements of `io`: `McuGpio` (the `McuPad` net, `Bidir`, the level
+and the switched pull), `McuAdc` (the handshake of 4.3) and `McuDac` (the source of 4.3). Each GPIO pad and ADC input
+also leaks `rleak` (1 TΩ) to `vss` (A6), so an unconnected pin is not a floating node. `McuDrive` (a type of `std::mcu` with two functions) maps the byte codes: `driven(0) = strong(false)`,
 `driven(1) = strong(true)`, `driven(2) = Driven::Z`; `level` gives 0 or 1 for a resolved 0 or 1 and 2 for X or Z.
 
 ### 4.2 GPIO, direction and pulls
@@ -488,7 +505,7 @@ nothing this feature makes is refused (interrupts, I2C and the rest are product 
 | Language | `piperine-language` tests: `elab_extern_cosim.rs` | `E0371`, `E0374` (an `Electrical` port, a port with no direction), `#[link]` missing, path resolution (relative, absolute, no directory), bundle flattening order, `"osdi"` stays `P0001` |
 | Plan | `piperine-plan` tests: `interface_shape.rs` | the interface shape of `McuIo` (positions, layouts, element counts, initial values, directions); fusion exclusion; every listed param passed |
 | Transpile | `piperine-transpile` tests: `external_library.rs`, `descriptor_check.rs` | each `E0372` cause and each `E0373` difference, with hand-written devices of `piperine-mcu-fixtures`; the content-addressed copy (rebuilt bytes load anew, EXT-12) |
-| `piperine-mcu` | unit tests of `Tick` arithmetic, `PwmGenerator`, `FirmwareClock`; `tests/device.rs` runs `McuDevice<F>` in-process through `piperine-device-fixtures` and the digital solver, with the scripted inputs of `scripted.rs` | SYNC-01 to SYNC-10, SYNC-12, SYNC-13, SYNC-15, FAIL-01 to FAIL-03, FW-03, FW-08, PIN-10, PIN-11 without a library |
+| `piperine-mcu` | unit tests of `Tick` arithmetic, `PwmGenerator`, `FirmwareClock`; `tests/device.rs` runs `McuDevice<F>` in-process through `piperine-device-fixtures` and the digital solver, with the scripted inputs of `scripted.rs` | SYNC-01 to SYNC-10, SYNC-12, SYNC-13, SYNC-15, SYNC-16, FAIL-01 to FAIL-03, FW-03, FW-08, PIN-10, PIN-11 without a library |
 | `piperine-mcu` no_std | `cargo build -p piperine-mcu --no-default-features` on the Build line | FW-05, FW-06 |
 | `std::mcu` | `piperine-api` tests: `generic_mcu.rs`, with a test firmware | PIN-01 to PIN-09, PIN-12 against the formulas |
 | Records | `piperine-api` tests: `extern_records.rs` | SER-01 to SER-04 |

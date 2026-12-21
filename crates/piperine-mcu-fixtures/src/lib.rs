@@ -11,6 +11,7 @@
 //! - `firmwares`: the test firmwares for the generic MCU (`Blink`, `InputReport`, `PwmSweep`, `SerialHello`,
 //!   `FlexToggle`, `DacRamp`, `PanicAtPass`, `Spinner`), each exported by an example `mcu_<name>`.
 //! - `heartbeat`: `Heartbeat`, a firmware generic over the `embedded-hal` traits, run against a mock in its tests.
+//! - `bench_designs`: `BenchDesigns`, the MSL sources of the end-to-end designs over a firmware library.
 //!
 //! Data path: `McuIoShape` (one difference) → `CosimDevice` (its factory) → `FixtureLibraries` (the exported library)
 //! → an example's `piperine_abi_1` → `McuFixtureLibrary::path` (the built file a test opens). A test firmware (one of
@@ -18,6 +19,7 @@
 
 #![deny(missing_docs)]
 
+pub mod bench_designs;
 pub mod cosim_device;
 pub mod fixture_libraries;
 pub mod firmwares;

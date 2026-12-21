@@ -255,9 +255,16 @@ impl ProductDependencies {
                 continue;
             }
             let Some((key, value)) = line.split_once('=') else { continue };
+            // A dotted key (`piperine-x.workspace = true`, `piperine-x.optional = true`) names the dependency before
+            // its first dot.
+            let (key, field) = key.trim().split_once('.').unwrap_or((key.trim(), ""));
             let key = key.trim().trim_matches('"').to_string();
             if inside {
-                found.push((key, value.replace(' ', "").contains("optional=true")));
+                let optional = value.replace(' ', "").contains("optional=true") || (field.trim() == "optional" && value.trim() == "true");
+                match found.iter_mut().find(|(named, _)| *named == key).filter(|_| !field.is_empty()) {
+                    Some(entry) => entry.1 |= optional,
+                    None => found.push((key, optional)),
+                }
             } else if key == "optional" && value.trim() == "true" {
                 // `optional = true` inside a dotted table marks the dependency that table named.
                 if let Some(last) = found.last_mut() {
@@ -339,6 +346,10 @@ fn piperine_mcu_depends_on_the_abi_and_embedded_hal_only() {
     // The reader catches a dependency added in any product table form, and leaves dev-dependencies out.
     let planted = "[dependencies]\nembedded-hal = \"1\"\n[dev-dependencies]\npiperine-solver = { path = \"../piperine-solver\" }\n[target.'cfg(unix)'.dependencies.piperine-ir]\npath = \"../piperine-ir\"\n[build-dependencies]\ncc = \"1\"\n";
     assert_eq!(ProductDependencies::names(planted), vec!["cc".to_string(), "embedded-hal".to_string(), "piperine-ir".to_string()]);
+    // A dotted key names the dependency before its first dot.
+    let dotted = "[dependencies]\npiperine-mcu.workspace = true\npiperine-abi.path = \"../piperine-abi\"\npiperine-abi.optional = true\n";
+    assert_eq!(ProductDependencies::names(dotted), vec![ABI.to_string(), MCU.to_string()]);
+    assert_eq!(ProductDependencies::always(dotted), vec![MCU.to_string()], "the dotted `optional` marks its dependency");
 }
 
 #[test]

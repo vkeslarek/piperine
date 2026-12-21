@@ -4,6 +4,7 @@ mod aliases;
 mod bindings;
 mod bound_dispatch;
 mod cosim;
+mod generic_mcu;
 mod deferred_where;
 mod event_arguments;
 mod fusion;

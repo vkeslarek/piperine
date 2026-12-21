@@ -106,6 +106,17 @@ fn cost_under_one_tick_faults_naming_param_and_resolution() {
 }
 
 #[test]
+fn a_resolution_with_no_exact_ratio_faults_naming_the_unit() {
+    // At 1e-23 s per tick a millisecond is 10^20 ticks: no exact ratio in 64 bits, so the run is refused.
+    let core = Core::of::<Greeter>("top.mcu", &[]).expect("the defaults create");
+    let mut bench = Bench::at(1e-23, vec![core]);
+    let (code, message, instance) = Seen::fault(bench.start(true));
+    assert_eq!((code, instance.as_str()), (McuFault::TIMING, "top.mcu"), "the fault of the core, at the start");
+    assert!(message.contains("resolution 1e-23 s") && message.contains("ticks per ms"), "{message}");
+    assert!(bench.lines("top.mcu").is_empty(), "the firmware never ran");
+}
+
+#[test]
 fn each_transient_restarts_from_setup() {
     let mut bench = Bench::of::<Greeter>();
     bench.start(true).expect("the first transient starts");

@@ -17,7 +17,7 @@ use piperine_abi::lens::ReactionFrameLens;
 use piperine_abi::raw::aspect;
 use piperine_abi::shape::index::{CommitSiteIndex, ReadPosition};
 
-use crate::link::{ADC_CHANNELS, AdcReading, ConverterBits, Effect, FirmwareLink, LinkFault, PIN_COUNT, Resume, Wait};
+use crate::link::{ADC_CHANNELS, AdcReading, ConverterBits, DetachedThreads, Effect, FirmwareLink, LinkFault, PIN_COUNT, Resume, Wait};
 use crate::pwm::PwmGenerator;
 use crate::serial::SERIAL_RECORD_BYTES;
 use crate::shape::{RunReads, RunSites};
@@ -41,10 +41,11 @@ impl McuFault {
     pub fn of_link(fault: LinkFault, resolution: TickLength) -> Fault {
         let message = match fault {
             LinkFault::Panicked { message, at } => format!("the firmware panicked at t = {:e} s: {message}", resolution.seconds_of(at)),
-            LinkFault::Hang { watchdog, at } => format!(
-                "the firmware made no HAL call for {} s of real time after t = {:e} s (a loop with no HAL call?)",
+            LinkFault::Hang { watchdog, at, detached } => format!(
+                "the firmware made no HAL call for {} s of real time after t = {:e} s (a loop with no HAL call?); {}",
                 watchdog.as_secs_f64(),
-                resolution.seconds_of(at)
+                resolution.seconds_of(at),
+                DetachedThreads::sentence(detached)
             ),
             LinkFault::Ended => "the firmware already failed and runs no more".to_string(),
         };
@@ -186,7 +187,7 @@ impl AdcRequests {
     /// either that one or the one before. Any other reply answers no request.
     fn check(&self, replies: &[u32; ADC_CHANNELS]) -> Result<(), Fault> {
         for (channel, (reply, sent)) in replies.iter().zip(self.sequence).enumerate() {
-            let pending = self.in_flight == Some(channel) && *reply == sent.wrapping_sub(1);
+            let pending = self.in_flight == Some(channel) && AdcRequests::precedes(*reply, sent);
             if *reply != sent && !pending {
                 return Err(McuFault::protocol(format!(
                     "`adc_reply[{channel}]` = {reply} answers no request: the last request of ADC channel {channel} is {sent}"
@@ -196,9 +197,21 @@ impl AdcRequests {
         Ok(())
     }
 
+    /// The sequence number after `sequence`. It wraps from `u32::MAX` to 1, skipping 0: 0 is the initial value of
+    /// `adc_request`, which `McuAdc` never answers (a request of 0 would wait for ever).
+    fn after(sequence: u32) -> u32 {
+        sequence.checked_add(1).unwrap_or(1)
+    }
+
+    /// Whether `reply` is the reply standing before the request `sent` is answered: the sequence `sent` follows. Before
+    /// 1 stand both 0, the initial reply before the first request, and `u32::MAX`, after a wrap.
+    fn precedes(reply: u32, sent: u32) -> bool {
+        AdcRequests::after(reply) == sent
+    }
+
     /// Plans the next request of `channel` at `now`, due at once.
     fn send(&mut self, channel: usize, now: Tick, site: CommitSiteIndex, plan: &mut CommitPlan) {
-        self.sequence[channel] = self.sequence[channel].wrapping_add(1);
+        self.sequence[channel] = AdcRequests::after(self.sequence[channel]);
         self.in_flight = Some(channel);
         plan.push(site, Some(channel as u64), self.sequence[channel].to_le_bytes().to_vec(), now);
     }
@@ -344,5 +357,28 @@ impl CoreRun {
                 *slot = None;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ADC_CHANNELS, AdcRequests};
+
+    #[test]
+    fn the_sequence_wraps_past_zero_and_the_reply_before_it_still_checks() {
+        // a run that started near the end of the range: the request after u32::MAX is 1, never 0, which McuAdc ignores
+        assert_eq!(AdcRequests::after(u32::MAX - 1), u32::MAX);
+        assert_eq!(AdcRequests::after(u32::MAX), 1);
+        assert_eq!(AdcRequests::after(0), 1);
+        let mut requests = AdcRequests { sequence: [u32::MAX; ADC_CHANNELS], in_flight: None };
+        requests.sequence[0] = AdcRequests::after(requests.sequence[0]);
+        requests.in_flight = Some(0);
+        // in flight, channel 0 still shows the reply to u32::MAX; once answered, it echoes 1
+        assert!(requests.check(&[u32::MAX; ADC_CHANNELS]).is_ok(), "the reply before the wrapped request");
+        assert!(requests.check(&[1, u32::MAX, u32::MAX, u32::MAX]).is_ok(), "the answer of the wrapped request");
+        assert!(requests.check(&[u32::MAX - 1, u32::MAX, u32::MAX, u32::MAX]).is_err(), "a reply two requests old answers none");
+        // the first request of a run: the initial reply 0 stands before it
+        let first = AdcRequests { sequence: [1, 0, 0, 0], in_flight: Some(0) };
+        assert!(first.check(&[0; ADC_CHANNELS]).is_ok());
     }
 }

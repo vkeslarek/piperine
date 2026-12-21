@@ -15,6 +15,7 @@ use crate::composite::CellShape;
 use crate::leaf_input::LeafInput;
 use crate::params::{Changed, Derive, Params};
 
+use crate::external_records::ExternalParams;
 use crate::failure::Failure;
 use piperine_language::types::LogicPattern;
 use crate::request::RequestAnalysis;
@@ -115,6 +116,7 @@ impl Session {
         let target = ParamTarget::resolve(self.ir(), self.ir().top().path(), path)?;
         let param = target.param.clone();
         param.refuse_structural(self.ir())?;
+        ExternalParams::refuse_structural(self.ir(), &self.compiled, &param)?;
         self.ready_for(at, &action)?;
         if target.leaf.is_none() {
             self.params.refuse_unfit(&param.instance, &param.param, value)?;
@@ -156,6 +158,7 @@ impl Session {
         let action = format!("the set of `{path}`");
         let param = ParamPath::resolve(self.ir(), self.ir().top().path(), path)?;
         param.refuse_structural(self.ir())?;
+        ExternalParams::refuse_structural(self.ir(), &self.compiled, &param)?;
         self.ready_for(0.0, &action)?;
         let ir = self.ir.clone();
         let derive = &self.compiled;

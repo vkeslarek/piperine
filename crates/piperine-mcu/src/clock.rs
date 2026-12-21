@@ -100,14 +100,20 @@ impl FirmwareClock {
 
     /// An ADC read of `channel`: yields `Wait::Analog` at the read's instant, returns the code the device resumes
     /// it with, then costs `call_cost`. A resume with no code, or the code of another channel, is a panic of the
-    /// firmware naming both.
+    /// firmware naming both (`misanswered`: a release of the port when the firmware already unwinds).
     pub fn read_adc(&self, channel: usize) -> u32 {
         let at = self.now();
         let resume = self.wait(Wait::Analog { channel, at });
         let code = match resume.adc {
             Some(reading) if reading.channel == channel => reading.code,
-            Some(reading) => panic!("the firmware waits for ADC channel {channel} and was resumed with channel {}", reading.channel),
-            None => panic!("the firmware waits for ADC channel {channel} and was resumed with no ADC code"),
+            Some(reading) => {
+                self.misanswered(format!("the firmware waits for ADC channel {channel} and was resumed with channel {}", reading.channel));
+                0
+            }
+            None => {
+                self.misanswered(format!("the firmware waits for ADC channel {channel} and was resumed with no ADC code"));
+                0
+            }
         };
         self.advance(self.timing.call_cost);
         code
@@ -148,12 +154,24 @@ impl FirmwareClock {
         };
         let at = ClockState::instant_of(wait);
         if resume.now != at {
-            panic!("the firmware waits for tick {} and was resumed at tick {}", at.0, resume.now.0);
+            self.misanswered(format!("the firmware waits for tick {} and was resumed at tick {}", at.0, resume.now.0));
+            return self.released(wait);
         }
         let mut state = self.state.borrow_mut();
         state.horizon = resume.horizon;
         state.bits = resume.bits;
         resume
+    }
+
+    /// A device answer the firmware cannot use: a panic of the firmware with `message`. When the firmware already
+    /// unwinds from a panic (a destructor's call), a second panic would abort the process, so the port is released
+    /// instead, the message logged, and the call answered as by a released port; the first panic is the fault.
+    pub(crate) fn misanswered(&self, message: String) {
+        if !std::thread::panicking() {
+            panic!("{message}");
+        }
+        eprintln!("piperine-mcu: {message}, while the firmware unwinds from a panic; the port is released and the panic is the fault");
+        self.port.release();
     }
 
     /// The answer of a released port, so the firmware goes on without the device: at the instant waited for,

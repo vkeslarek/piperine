@@ -1,9 +1,11 @@
 //! `piperine run` over a design with an `extern "cosim"` module (Part III §8.5, Part VI): the binary opens the module's
 //! library, runs the transient as `Session` does, and prints each serial record of the device as its time and its text,
-//! stamped where the line comes due; a line due after the stop is not printed.
+//! stamped where the line comes due; a line due after the stop is not printed. The same holds for a firmware on
+//! `std::mcu::GenericMcu` with its circuit.
 
 use std::path::Path;
 
+use piperine_mcu_fixtures::bench_designs::BenchDesigns;
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
 
@@ -31,12 +33,17 @@ struct McuIo {
     /// The record lines of `piperine run` of a transient to `stop` of the design whose `Core` links `library`, after
     /// checking the run exits 0.
     fn record_lines(library: &Path, stop: &str) -> Vec<String> {
-        let directory = tempfile::tempdir().expect("a directory for the design");
         let source = format!(
             "{}#[link(\"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ watchdog: f64 = 10.0; }}\nmodule Top() {{ signal io: McuIo; let core = Core(io); }}\n",
             CosimRun::MCU_IO,
             library.display()
         );
+        CosimRun::record_lines_of(&source, stop)
+    }
+
+    /// The record lines of `piperine run` of a transient to `stop` of the design `source`, after checking the run exits 0.
+    fn record_lines_of(source: &str, stop: &str) -> Vec<String> {
+        let directory = tempfile::tempdir().expect("a directory for the design");
         std::fs::write(directory.path().join("top.msl"), source).expect("the design is written");
         let args = ["run", "top.msl", "--top", "Top", "--analysis", "transient", "--stop", stop];
         let out = PiperineProcess::piperine_cached(directory.path(), CompileCache::shared().path(), &args);
@@ -57,6 +64,19 @@ fn run_shows_the_records_of_a_cosim_design() {
         "@2.000000e-6 Top.core serial text=\"hello 0\"".to_string(),
         "@1.004000e-3 Top.core serial text=\"hello 1\"".to_string(),
         "@2.006000e-3 Top.core serial text=\"hello 2\"".to_string(),
+    ];
+    assert_eq!(lines, expected);
+}
+
+#[test]
+fn run_prints_serial_time_and_text() {
+    // the reader firmware on `GenericMcu` with its circuit: each pass prints the level of GPIO 1 and the code of ADC 0, 3 µs
+    // after its toggle (at 4 µs, then each 1.005 ms); the square wave is low until 2.5 ms and the divider is 2.2 V
+    let lines = CosimRun::record_lines_of(&BenchDesigns::reader(), "3e-3");
+    let expected = [
+        "@7.000000e-6 Top.mcu.core serial text=\"gpio1=0 adc0=2730\"",
+        "@1.012000e-3 Top.mcu.core serial text=\"gpio1=0 adc0=2730\"",
+        "@2.017000e-3 Top.mcu.core serial text=\"gpio1=0 adc0=2730\"",
     ];
     assert_eq!(lines, expected);
 }

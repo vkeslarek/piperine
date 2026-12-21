@@ -14,16 +14,10 @@ use embedded_hal::delay::DelayNs;
 use crate::clock::FirmwareClock;
 use crate::link::Effect;
 use crate::mcu::Mcu;
+use crate::tick::TimeUnit;
 
 /// The most bytes of text one serial record holds.
 pub const SERIAL_RECORD_BYTES: usize = 256;
-
-/// Seconds per nanosecond.
-const NANOSECOND: f64 = 1e-9;
-/// Seconds per microsecond.
-pub(crate) const MICROSECOND: f64 = 1e-6;
-/// Seconds per millisecond.
-pub(crate) const MILLISECOND: f64 = 1e-3;
 
 /// The serial port of the generic MCU, output only: each line is a record of the stream `<core>.serial`.
 pub struct Serial {
@@ -97,11 +91,10 @@ impl McuDelay {
         McuDelay { clock }
     }
 
-    /// Waits `count` units of `unit` seconds: the time advances by them, rounded up to ticks, and by nothing else.
-    fn wait(&self, count: u32, unit: f64) {
-        let seconds = f64::from(count) * unit;
-        let Some(span) = self.clock.timing().resolution.ticks_up(seconds) else {
-            panic!("a delay of {seconds:e} s is more than {} ticks", u64::MAX);
+    /// Waits `count` `unit`s: the time advances by them, rounded up to ticks once, exactly, and by nothing else.
+    fn wait(&self, count: u32, unit: TimeUnit) {
+        let Some(span) = self.clock.timing().resolution.units_up(u64::from(count), unit) else {
+            panic!("a delay of {count} {unit:?} is more than {} ticks", u64::MAX);
         };
         self.clock.delay(span);
     }
@@ -110,17 +103,17 @@ impl McuDelay {
 impl DelayNs for McuDelay {
     /// Waits `ns` nanoseconds of simulated time.
     fn delay_ns(&mut self, ns: u32) {
-        self.wait(ns, NANOSECOND);
+        self.wait(ns, TimeUnit::Nanosecond);
     }
 
     /// Waits `us` microseconds of simulated time, rounded up once.
     fn delay_us(&mut self, us: u32) {
-        self.wait(us, MICROSECOND);
+        self.wait(us, TimeUnit::Microsecond);
     }
 
     /// Waits `ms` milliseconds of simulated time, rounded up once.
     fn delay_ms(&mut self, ms: u32) {
-        self.wait(ms, MILLISECOND);
+        self.wait(ms, TimeUnit::Millisecond);
     }
 }
 

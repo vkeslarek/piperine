@@ -12,6 +12,8 @@
 //! pin would otherwise abort the process); the firmware runs on alone. A thread that answers nothing
 //! within the watchdog is left alone: it cannot be stopped, and on drop it is detached and the log says so. A drop
 //! never waits longer than the watchdog: a thread that has not ended one watchdog after its stop is detached too.
+//! A detached thread holds one core until the process exits; `DetachedThreads` counts them for this library, and the
+//! fault of a hang states it.
 
 use std::any::Any;
 use std::cell::Cell;
@@ -19,7 +21,7 @@ use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
 use std::rc::Rc;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -186,15 +188,39 @@ pub enum LinkFault {
         /// The firmware time of the panic.
         at: Tick,
     },
-    /// The firmware answered nothing within the watchdog: a loop with no HAL call.
+    /// The firmware answered nothing within the watchdog: a loop with no HAL call. Its thread cannot be stopped
+    /// in-process: it is detached and holds one core until the process exits.
     Hang {
         /// The wall time waited.
         watchdog: Duration,
         /// The firmware time of its last call.
         at: Tick,
+        /// The firmware threads this library has detached so far, this one included.
+        detached: usize,
     },
     /// The firmware thread had already ended or hung: it runs no more.
     Ended,
+}
+
+/// The firmware threads this library has detached: a thread that made no HAL call within the watchdog, or that did not
+/// end one watchdog after its stop. Rust cannot stop such a thread in-process, so it holds one core until the process
+/// exits. The count is this library's (each firmware library is a `cdylib` with its own copy of this crate), not the
+/// process's.
+pub struct DetachedThreads;
+
+/// The count of `DetachedThreads`, shared by every core of this library.
+static DETACHED_THREADS: AtomicUsize = AtomicUsize::new(0);
+
+impl DetachedThreads {
+    /// Counts one more detached thread and returns the count, this one included.
+    pub fn detach() -> usize {
+        DETACHED_THREADS.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    /// What a hang's fault says of its thread, with the library's count `detached`.
+    pub fn sentence(detached: usize) -> String {
+        format!("its thread is detached and holds one core until the process exits ({detached} detached in this firmware library)")
+    }
 }
 
 impl fmt::Display for LinkFault {
@@ -202,11 +228,12 @@ impl fmt::Display for LinkFault {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             LinkFault::Panicked { message, at } => write!(formatter, "the firmware panicked at tick {}: {message}", at.0),
-            LinkFault::Hang { watchdog, at } => write!(
+            LinkFault::Hang { watchdog, at, detached } => write!(
                 formatter,
-                "the firmware made no HAL call for {} s of real time after tick {} (a loop with no HAL call?)",
+                "the firmware made no HAL call for {} s of real time after tick {} (a loop with no HAL call?); {}",
                 watchdog.as_secs_f64(),
-                at.0
+                at.0,
+                DetachedThreads::sentence(*detached)
             ),
             LinkFault::Ended => write!(formatter, "the firmware already failed and runs no more"),
         }
@@ -282,8 +309,9 @@ impl FirmwareLink {
                 Err(LinkFault::Panicked { message, at })
             }
             Err(RecvTimeoutError::Timeout) => {
+                // a spinning thread is never joined: it is detached from here on
                 self.state = ThreadState::Spinning;
-                Err(LinkFault::Hang { watchdog: self.watchdog, at: Tick(self.time.load(Ordering::Acquire)) })
+                Err(LinkFault::Hang { watchdog: self.watchdog, at: Tick(self.time.load(Ordering::Acquire)), detached: DetachedThreads::detach() })
             }
             Err(RecvTimeoutError::Disconnected) => {
                 self.state = ThreadState::Ended;
@@ -330,9 +358,10 @@ impl Drop for FirmwareLink {
         }
         if !self.ends_within_watchdog() {
             eprintln!(
-                "piperine-mcu: the firmware thread `mcu:{}` did not end within the watchdog of {} s after it was stopped (does the firmware catch the stop?); it is detached and runs until the process exits",
+                "piperine-mcu: the firmware thread `mcu:{}` did not end within the watchdog of {} s after it was stopped (does the firmware catch the stop?); {}",
                 self.instance,
-                self.watchdog.as_secs_f64()
+                self.watchdog.as_secs_f64(),
+                DetachedThreads::sentence(DetachedThreads::detach())
             );
             return;
         }
@@ -403,6 +432,12 @@ impl FirmwarePort {
     /// the circuit and read it.
     pub fn is_released(&self) -> bool {
         self.stopped.get()
+    }
+
+    /// Releases the port without a stop: from now on no call yields. For an answer that would panic a firmware that
+    /// already unwinds from a panic (a second panic would abort the process).
+    pub fn release(&self) {
+        self.stopped.set(true);
     }
 
     /// Marks the port stopped and unwinds the firmware with `Stopped`; when the thread already unwinds, returns
@@ -666,11 +701,18 @@ mod tests {
         let watchdog = Duration::from_millis(50);
         let mut link = FirmwareLink::spawn("top.mcu", watchdog, body).expect("the thread starts");
         let started = Instant::now();
-        assert_eq!(link.resume(Script::resume_at(0)), Err(LinkFault::Hang { watchdog, at: Tick(9) }));
+        // the count is this library's, shared by the tests that run at once: at least this one
+        match link.resume(Script::resume_at(0)) {
+            Err(LinkFault::Hang { watchdog: waited, at, detached }) => assert!(waited == watchdog && at == Tick(9) && detached >= 1, "{waited:?} {at:?} {detached}"),
+            other => panic!("a hang, not {other:?}"),
+        }
         assert!(started.elapsed() >= watchdog, "the hang was reported before the watchdog ran out");
         assert_eq!(link.resume(Script::resume_at(0)), Err(LinkFault::Ended), "a hung firmware is not resumed");
-        let text = LinkFault::Hang { watchdog: Duration::from_secs(10), at: Tick(9) }.to_string();
-        assert_eq!(text, "the firmware made no HAL call for 10 s of real time after tick 9 (a loop with no HAL call?)");
+        let text = LinkFault::Hang { watchdog: Duration::from_secs(10), at: Tick(9), detached: 2 }.to_string();
+        assert_eq!(
+            text,
+            "the firmware made no HAL call for 10 s of real time after tick 9 (a loop with no HAL call?); its thread is detached and holds one core until the process exits (2 detached in this firmware library)"
+        );
         // The drop detaches the hung thread: if it joined, this test would never end.
         drop(link);
         assert!(!unwound.load(Ordering::SeqCst), "the hung firmware was unwound while it still spun");

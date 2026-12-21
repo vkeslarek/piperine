@@ -35,7 +35,7 @@ impl McuFixtureLibrary {
     pub const NEWER_MINOR: &'static str = "cosim_newer_minor";
     /// The firmware library `mcu_blink`: toggles GPIO 0 every 1 ms.
     pub const BLINK: &'static str = "mcu_blink";
-    /// The firmware library `mcu_reader`: reads GPIO 1 and ADC 0 and prints both.
+    /// The firmware library `mcu_reader`: toggles GPIO 0, reads GPIO 1 and ADC 0 and prints both.
     pub const READER: &'static str = "mcu_reader";
     /// The firmware library `mcu_pwm`: a 1 kHz PWM on GPIO 2 whose duty steps.
     pub const PWM: &'static str = "mcu_pwm";

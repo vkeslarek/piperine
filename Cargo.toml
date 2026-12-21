@@ -57,6 +57,8 @@ piperine-abi = { path = "crates/piperine-abi" }
 # The Book's chapter "Writing a device" writes each device by hand and with the attributes (`tests/book/listings/`).
 piperine-abi-macros = { path = "crates/piperine-abi-macros" }
 piperine-device-fixtures = { path = "crates/piperine-device-fixtures" }
+# The integrated target runs a firmware library of `piperine-mcu-fixtures` on `std::mcu::GenericMcu` (`tests/integrated/mcu_cosim.rs`).
+piperine-mcu-fixtures = { path = "crates/piperine-mcu-fixtures" }
 tempfile = { workspace = true }
 num-complex = { workspace = true }
 

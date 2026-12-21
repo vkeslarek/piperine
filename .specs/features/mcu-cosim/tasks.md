@@ -556,7 +556,7 @@ T52 -> T53
 **What**: `Tick(u64)`, ticks of the session's `RESOLUTION`; the conversion of `call_cost`, `loop_cost` and `lookahead` rounded up; a cost under one tick is an error naming the param and the resolution; a param not finite or not positive is an error naming it.
 **Where**: `crates/piperine-mcu/src/tick.rs`
 **Depends on**: T13
-**Requirement**: SYNC-01, SYNC-05
+**Requirement**: SYNC-01, SYNC-05, SYNC-16
 **Touches**: `piperine-mcu`
 **Executor**: Sonnet
 
@@ -737,7 +737,7 @@ T52 -> T53
 **What**: `McuDevice<F>: DeviceImplementation`: `create` faults on a `panic = "abort"` build and on a param not finite or not positive; at `start` with `transient` false it commits nothing (the ports' initial values hold); with `transient` true it stops a thread left from an earlier analysis, checks the costs against the resolution (SYNC-05) and spawns a new thread whose first act is `F::setup`; `destroy` stops and joins (design §3.4 step 1, §3.5).
 **Where**: `crates/piperine-mcu/src/device.rs`
 **Depends on**: T22 (and T15, phase 3)
-**Requirement**: SYNC-05, SYNC-12, SYNC-13, SYNC-15, FAIL-03
+**Requirement**: SYNC-05, SYNC-12, SYNC-13, SYNC-15, SYNC-16, FAIL-03
 **Touches**: `piperine-mcu` (dev-dependency `piperine-device-fixtures`); test target `crates/piperine-mcu/tests/device/` (`main.rs`, `lifecycle.rs`)
 **Executor**: Opus (the lockstep core)
 
@@ -1113,9 +1113,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `generic_mcu_has_the_ports_and_firmware_param` and `generic_mcu_params_and_where_clauses` pass (Run lang-std)
-- [ ] `firmware_library_binds_as_mcu_io`, `driven_gpio_is_vdd_or_zero_behind_ron`, `released_gpio_draws_only_its_pull`, `pull_up_and_down_are_rpull_to_vdd_and_vss`, `gpio_read_thresholds_with_hysteresis_and_x_is_unknown` and `flex_pin_switches_at_the_call_instant` pass against the formulas (Run api-mcu)
-- [ ] Gate passes
+- [x] `generic_mcu_has_the_ports_and_firmware_param` and `generic_mcu_params_and_where_clauses` pass (Run lang-std)
+- [x] `firmware_library_binds_as_mcu_io`, `driven_gpio_is_vdd_or_zero_behind_ron`, `released_gpio_draws_only_its_pull`, `pull_up_and_down_are_rpull_to_vdd_and_vss`, `gpio_read_thresholds_with_hysteresis_and_x_is_unknown` and `flex_pin_switches_at_the_call_instant` pass against the formulas (Run api-mcu)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-language --test std && cargo test -p piperine-api --test session`
@@ -1134,8 +1134,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `adc_code_follows_the_quantize_formula` (below 0, inside, above `vref`), `adc_read_returns_the_code_of_the_accepted_solution`, `adc_read_and_edge_at_one_instant_follow_the_microstep` and `dac_is_a_source_behind_rdac` pass (Run api-mcu)
-- [ ] Gate passes
+- [x] `adc_code_follows_the_quantize_formula` (below 0, inside, above `vref`), `adc_read_returns_the_code_of_the_accepted_solution`, `adc_read_and_edge_at_one_instant_follow_the_microstep` and `dac_is_a_source_behind_rdac` pass (Run api-mcu)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-api --test session`
@@ -1154,8 +1154,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] §22.14 is in place with its mark; C60's Part VII half passes
-- [ ] `cargo test -p piperine-language --test spec_structure` and `cargo test -p piperine-repository-guards --test documentation` pass
+- [x] §22.14 is in place with its mark; C60's Part VII half passes
+- [x] `cargo test -p piperine-language --test spec_structure` and `cargo test -p piperine-repository-guards --test documentation` pass
 
 **Tests**: integration (the spec-text guards)
 **Gate**: quick - `cargo test -p piperine-language --test spec_structure && cargo test -p piperine-repository-guards --test documentation`
@@ -1195,8 +1195,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `firmware_panic_fails_with_path_time_and_message`, `spinning_firmware_trips_the_watchdog`, `abort_build_faults_at_create`, `stale_abi_revision_is_e0372_naming_both` and `host_set_of_a_core_param_is_e0803` pass (Run api-cosim)
-- [ ] Gate passes
+- [x] `firmware_panic_fails_with_path_time_and_message`, `spinning_firmware_trips_the_watchdog`, `abort_build_faults_at_create`, `stale_abi_revision_is_e0372_naming_both` and `host_set_of_a_core_param_is_e0803` pass (Run api-cosim)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-api --test session`
@@ -1206,7 +1206,7 @@ T52 -> T53
 
 #### T46: End to end through `Session`
 
-**What**: Root integrated module: the `reader` firmware on a `GenericMcu` in a 10 ms transient (a pin toggled every 1 ms, a pin fed by a pulse source, an ADC on a divider, the reads printed): edges at exact ticks, the expected levels and codes, the serial records at their instants, none after the stop time; two runs compare equal byte for byte.
+**What**: Root integrated module: the `reader` firmware (`InputReport`: GPIO 0 toggled, GPIO 1 and ADC 0 read) on a `GenericMcu` in a 10 ms transient (a pin toggled every 1 ms, a pin fed by a pulse source, an ADC on a divider, the reads printed): edges at exact ticks, the expected levels and codes, the serial records at their instants, none after the stop time; two runs compare equal byte for byte.
 **Where**: `tests/integrated/mcu_cosim.rs`
 **Depends on**: T42 (phase 7)
 **Requirement**: FW-03, SYNC-11, SER-04
@@ -1215,8 +1215,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `firmware_runs_through_session`, `two_runs_are_bit_identical` and `record_after_stop_time_is_not_delivered` pass (Run integrated)
-- [ ] Gate passes
+- [x] `firmware_runs_through_session`, `two_runs_are_bit_identical` and `record_after_stop_time_is_not_delivered` pass (Run integrated)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine --test integrated`
@@ -1235,8 +1235,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `run_prints_serial_time_and_text` passes (Run cli-commands)
-- [ ] Gate passes
+- [x] `run_prints_serial_time_and_text` passes (Run cli-commands)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-cli --test commands`
@@ -1580,6 +1580,9 @@ Proof: run api-mcu | adc_read_and_edge_at_one_instant_follow_the_microstep ... o
 
 **C67** - A cost, `lookahead` or `watchdog` not finite or not positive faults `create` naming the param (edge case 5)
 Proof: run mcu | non_finite_or_non_positive_param_faults_naming_it ... ok
+
+**C68** - A resolution with no exact 64-bit ratio of ticks per ms, µs or ns faults the run at the start naming the unit and the resolution (SYNC-16)
+Proof: run mcu | a_resolution_with_no_exact_ratio_faults_naming_the_unit ... ok
 
 ---
 
