@@ -428,6 +428,39 @@ mod tests {
         assert_eq!(*reads.lock().expect("one thread"), vec![1_127]);
     }
 
+    /// A guard that reads ADC channel 0 when dropped: a destructor whose read the device may answer wrongly.
+    struct ReadOnDrop {
+        /// ADC channel 0.
+        adc: crate::channels::AdcChannel,
+    }
+
+    impl Drop for ReadOnDrop {
+        /// Reads ADC channel 0.
+        fn drop(&mut self) {
+            let _ = self.adc.read();
+        }
+    }
+
+    #[test]
+    fn a_wrong_answer_to_a_read_while_a_panic_unwinds_releases_the_port() {
+        // A read in a destructor, answered at a later tick, with no code, or with a code above the range: each would
+        // panic a firmware that is not unwinding; here each releases the port, and the first panic is the fault.
+        let wrong_answers = [
+            (11, Some(AdcReading { channel: 0, code: 5 })),
+            (10, None),
+            (10, Some(AdcReading { channel: 0, code: 70_000 })),
+        ];
+        for (now, adc) in wrong_answers {
+            let mut solver = ScriptedSolver::run_mcu(|mcu: &mut Mcu| {
+                let _guard = ReadOnDrop { adc: mcu.adc(0) };
+                panic!("boom at 10");
+            });
+            assert_eq!(solver.resume(0).map(|answer| answer.wait), Ok(Wait::Analog { channel: 0, at: Tick(10) }));
+            let answer = solver.resume_with(solver.resume_at(now, [0; PIN_COUNT], adc));
+            assert_eq!(answer, Err(LinkFault::Panicked { message: "boom at 10".to_string(), at: Tick(10) }), "answered at {now} with {adc:?}");
+        }
+    }
+
     #[test]
     fn a_stop_while_a_panic_unwinds_releases_the_port_without_aborting() {
         let done = Arc::new(AtomicBool::new(false));

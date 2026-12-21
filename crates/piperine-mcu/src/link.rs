@@ -405,6 +405,12 @@ impl FirmwarePort {
         self.stopped.get()
     }
 
+    /// Releases the port without a stop: from now on no call yields. For an answer that would panic a firmware that
+    /// already unwinds from a panic (a second panic would abort the process).
+    pub fn release(&self) {
+        self.stopped.set(true);
+    }
+
     /// Marks the port stopped and unwinds the firmware with `Stopped`; when the thread already unwinds, returns
     /// `None` (the port released) instead.
     fn stop(&self) -> Option<Resume> {

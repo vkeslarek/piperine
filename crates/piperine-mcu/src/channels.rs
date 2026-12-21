@@ -51,7 +51,8 @@ impl AnalogInput for AdcChannel {
         let max_code = self.max_code();
         let code = self.clock.read_adc(self.channel);
         if code > u32::from(max_code) {
-            panic!("ADC channel {} was answered with the code {code}, above its largest code {max_code}", self.channel);
+            self.clock.misanswered(format!("ADC channel {} was answered with the code {code}, above its largest code {max_code}", self.channel));
+            return Ok(0);
         }
         Ok(code as u16)
     }
