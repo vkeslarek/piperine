@@ -8287,9 +8287,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C219 (POS-04 AC 3): `positions::pos04_ac3_expression_stands_out_port_report_e0314_carrier` passes (`lang-types-analog`)
-- [ ] C220 (POS-04 AC 4): `positions::pos04_ac4_site_reached_analog_writes_sim_checks_report` passes (`lang-types-analog`)
-- [ ] C221 (POS-04 AC 5): `positions::pos04_ac5_written_block_wrong_kind_report_e0404_fn` passes (`lang-types-analog`)
+- [x] C219 (POS-04 AC 3): `positions::port_rows::pos04_ac3_expression_stands_out_port_report_e0314_carrier` passes (`lang-types-analog`)
+- [x] C220 (POS-04 AC 4): `positions::port_rows::pos04_ac4_site_reached_analog_writes_sim_checks_report` passes (`lang-types-analog`)
+- [x] C221 (POS-04 AC 5): `positions::port_rows::pos04_ac5_written_block_wrong_kind_report_e0404_fn` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -14896,13 +14896,13 @@ Proof: run lang-types-analog | test positions::continuous_rows::pos04_ac1_body_l
 Proof: run lang-types-analog | test positions::continuous_rows::pos04_ac2_module_placed_reaction_body_body_fn_method ... ok
 
 **C219** - IF an expression stands at an `out` port THEN the system SHALL report `E0314`, and at a carrier port that is no `in` port `E0315`. (POS-04, AC 3)
-Proof: run lang-types-analog | test positions::pos04_ac3_expression_stands_out_port_report_e0314_carrier ... ok
+Proof: run lang-types-analog | test positions::port_rows::pos04_ac3_expression_stands_out_port_report_e0314_carrier ... ok
 
 **C220** - IF a site reached from `analog` writes `sim` or `checks` THEN the system SHALL report `E0603`. (POS-04, AC 4)
-Proof: run lang-types-analog | test positions::pos04_ac4_site_reached_analog_writes_sim_checks_report ... ok
+Proof: run lang-types-analog | test positions::port_rows::pos04_ac4_site_reached_analog_writes_sim_checks_report ... ok
 
 **C221** - IF `<-` or `+>` is written in a block of the wrong kind THEN the system SHALL report `E0404`, in a `fn` `E0121`, and a loose statement in a `digital` block SHALL be `E0434`. (POS-04, AC 5)
-Proof: run lang-types-analog | test positions::pos04_ac5_written_block_wrong_kind_report_e0404_fn ... ok
+Proof: run lang-types-analog | test positions::port_rows::pos04_ac5_written_block_wrong_kind_report_e0404_fn ... ok
 
 **C222** - WHEN a function is called THEN its body SHALL admit what the call site admits, at most `continuous`, and an excess SHALL carry the code of the caller's position. (POS-04, AC 6)
 Proof: run lang-types-analog | test positions::pos04_ac6_function_called_body_admit_what_call_site ... ok

@@ -396,3 +396,47 @@ mod continuous_rows {
         }
     }
 }
+
+/// The port and statement rows of T1 (rows 21 and 23): kind checks, not stages. The judge reads no stage at a reference row, and
+/// a trace in an `analog` block admits every stage, so each fault is said where its form is typed or parsed, once.
+mod port_rows {
+    use super::PositionSource;
+    use piperine_language_fixtures::pom::PomSource;
+
+    #[test]
+    fn pos04_ac3_expression_stands_out_port_report_e0314_carrier() {
+        // POS-04 AC 3, row 21: an expression at an `out` port is `E0314`, at a carrier port that is no `in` port `E0315`
+        let items = "module Source(out q: Bit = false) { }\nmodule Pair(p: Electrical, n: Electrical) { }\n";
+        PositionSource::assert_refused(&format!("{items}module Top(in x: Bit) {{ let a = Source(true); }}"), "E0314", "true", &[]);
+        PositionSource::assert_refused(&format!("{items}module Top(in x: Bit) {{ let a = Source(x); }}"), "E0314", "x", &[]);
+        PositionSource::assert_refused(&format!("{items}module Top(a: Electrical) {{ let r = Pair(1.0, gnd); }}"), "E0315", "1.0", &["p"]);
+        PositionSource::assert_refused(&format!("{items}module Top(a: Electrical) {{ let r = Pair(a, true); }}"), "E0315", "true", &["n"]);
+    }
+
+    #[test]
+    fn pos04_ac4_site_reached_analog_writes_sim_checks_report() {
+        // POS-04 AC 4, row 23: a site reached from `analog` that writes `sim` or `checks` is `E0603`, written there or through a
+        // `fn`; a trace on another stream is no such site
+        let items = "fn guard(ok: bool) { require(\"g\", ok); }\nmodule Top(p: Electrical) { }\n";
+        PositionSource::assert_refused(&format!("{items}analog for Top {{ require(\"n\", v(p) < 1.0); }}"), "E0603", "require(\"n\", v(p) < 1.0)", &[]);
+        PositionSource::assert_refused(&format!("{items}analog for Top {{ guard(v(p) < 1.0); }}"), "E0603", "guard(v(p) < 1.0)", &[]);
+        PositionSource::assert_refused(&format!("{items}analog for Top {{ emit(\"sim\", finish: true); }}"), "E0603", "emit(\"sim\", finish: true)", &[]);
+    }
+
+    #[test]
+    fn pos04_ac5_written_block_wrong_kind_report_e0404_fn() {
+        // POS-04 AC 5: `<-` or `+>` in a block of the wrong kind is `E0404`, `+>` in a `fn` is `E0121`, and a loose statement in
+        // a `digital` block is `E0434`
+        let items = "module Top(out q: Bit, p: Electrical) { }\n";
+        for (src, code) in [
+            (format!("{items}analog for Top {{ q <- true; }}"), "E0404"),
+            (format!("{items}digital for Top {{ on q.rise() {{ i(p) +> 1.0; }} }}"), "E0404"),
+            ("fn f(p: Electrical) { i(p) +> 1.0; }".to_string(), "E0121"),
+            (format!("{items}digital for Top {{ q <- true; }}"), "E0434"),
+        ] {
+            let design = PomSource::build(&src);
+            // the source is built with no library, so a type it names may be refused too: the code of the form is among them
+            assert!(PomSource::codes(&design).contains(&code.to_string()), "{src}: {:?}", PomSource::codes(&design));
+        }
+    }
+}
