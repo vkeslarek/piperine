@@ -8,12 +8,12 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine::{ApiProject, ApiRecordField, Record, RequestOverrides, Session, Table, TableCell};
-use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
+use piperine_mcu_fixtures::bench_designs::BenchDesigns;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Kept;
 
-/// The design: `GenericMcu` running `mcu_reader`, a square wave of period 5 ms (high from 2.5 ms) behind 1 kΩ on GPIO 1,
-/// and ADC 0 on a divider of 10 kΩ from the 3.3 V supply and 20 kΩ to ground.
+/// The design of `BenchDesigns::reader`: `GenericMcu` running `mcu_reader`, a square wave of period 5 ms (high from 2.5 ms)
+/// behind 1 kΩ on GPIO 1, and ADC 0 on a divider of 10 kΩ from the 3.3 V supply and 20 kΩ to ground.
 struct ReaderBench {
     /// The directory the source is written to, removed when the test ends.
     directory: tempfile::TempDir,
@@ -33,24 +33,7 @@ impl ReaderBench {
 
     /// The bench, written to a directory of its own.
     fn new() -> ReaderBench {
-        let library = McuFixtureLibrary::path(McuFixtureLibrary::READER);
-        let source = format!(
-            "use std::mcu::{{GenericMcu, McuIo}};\n\
-             module Resistor(p: Electrical, n: Electrical) {{ r: f64; }}\n\
-             analog for Resistor {{ i(p, n) +> v(p, n) / r; }}\n\
-             module Supply(p: Electrical) {{ volts: f64; }}\n\
-             analog for Supply {{ v(p) +> volts; }}\n\
-             module Square(p: Electrical) {{ half: f64; high: f64; signal up: Bit = false; }}\n\
-             digital for Square {{ on every(half, half) {{ up <- !up; }} }}\n\
-             analog for Square {{ v(p) +> if up {{ high }} else {{ 0.0 }}; }}\n\
-             #[link(\"{}\")]\nextern \"cosim\" module Reader(io: McuIo) {{}}\n\
-             module Top() {{\n    signal gpio: [Electrical; 16];\n    signal adc: [Electrical; 4];\n    signal dac: [Electrical; 2];\n    \
-             signal vdd: Electrical;\n    signal wave: Electrical;\n    let supply = Supply(vdd) {{ volts: 3.3 }};\n    \
-             let mcu = GenericMcu(gpio, adc, dac, vdd, gnd) {{ firmware: Reader }};\n    \
-             let square = Square(wave) {{ half: 2.5m, high: 3.3 }};\n    let feed = Resistor(wave, gpio[1]) {{ r: 1k }};\n    \
-             let upper = Resistor(vdd, adc[0]) {{ r: 10k }};\n    let lower = Resistor(adc[0], gnd) {{ r: 20k }};\n}}\n",
-            library.display()
-        );
+        let source = BenchDesigns::reader();
         let directory = tempfile::tempdir().expect("a directory for the design");
         std::fs::write(directory.path().join("top.msl"), source).expect("the design is written");
         ReaderBench { directory }
