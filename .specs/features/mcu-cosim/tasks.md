@@ -311,9 +311,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `unknown_abi_string_is_e0371` passes and reads the code and the span of the string (Run lang-pom)
-- [ ] `"osdi"`, `"cosim"` and the `std` `"intrinsic"` modules raise no `E0371`
-- [ ] Gate passes
+- [x] `unknown_abi_string_is_e0371` passes and reads the code and the span of the string (Run lang-pom)
+- [x] `"osdi"`, `"cosim"` and the `std` `"intrinsic"` modules raise no `E0371`
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-language --test pom`
