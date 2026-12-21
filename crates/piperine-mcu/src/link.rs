@@ -260,7 +260,7 @@ impl FirmwareLink {
         let thread = thread::Builder::new()
             .name(format!("mcu:{instance}"))
             .stack_size(FIRMWARE_STACK_BYTES)
-            .spawn(move || FirmwareThread::run(FirmwarePort { commands: command_receiver, answers: answer_sender, time: thread_time, stopped: Cell::new(false) }, body))?;
+            .spawn(move || FirmwareThread::run(FirmwarePort { commands: command_receiver, answers: answer_sender, time: thread_time, stopped: Cell::new(false), panicked_at: Cell::new(None) }, body))?;
         Ok(FirmwareLink { instance: instance.to_string(), commands: Some(commands), answers, thread: Some(thread), time, watchdog, state: ThreadState::Parked })
     }
 
@@ -351,6 +351,9 @@ pub struct FirmwarePort {
     time: Arc<AtomicU64>,
     /// Whether the stop has reached the thread: from then on no call yields or unwinds again.
     stopped: Cell<bool>,
+    /// The firmware time at which the panic unwinding the thread began: the time of the first call made while
+    /// unwinding. A call made while not unwinding clears it, so a panic the firmware catches leaves none behind.
+    panicked_at: Cell<Option<Tick>>,
 }
 
 impl FirmwarePort {
@@ -359,20 +362,34 @@ impl FirmwarePort {
         Tick(self.time.load(Ordering::Acquire))
     }
 
-    /// Records the firmware time of a call.
+    /// Records the firmware time of a call. The first call made while the thread unwinds keeps the time before it
+    /// as the time of the panic.
     pub fn set_now(&self, now: Tick) {
+        if !thread::panicking() {
+            self.panicked_at.set(None);
+        } else if self.panicked_at.get().is_none() {
+            self.panicked_at.set(Some(self.now()));
+        }
         self.time.store(now.0, Ordering::Release);
     }
 
+    /// The firmware time of the panic that ends the thread: the time when it began to unwind, before any call a
+    /// destructor made while unwinding.
+    fn time_of_panic(&self) -> Tick {
+        self.panicked_at.get().unwrap_or_else(|| self.now())
+    }
+
     /// Sends `answer` to the device and blocks until it resumes the firmware; returns that resume. A `Stop`, or a
-    /// device that is gone, unwinds the firmware with the payload `Stopped`, once. A released port (`is_released`)
-    /// sends nothing and returns `None` at once: the caller goes on without the device.
+    /// device that is gone, unwinds the firmware with the payload `Stopped`, once; when the thread already unwinds (a
+    /// destructor's call during a panic) it releases the port instead, since a second unwind would abort the process.
+    /// A released port (`is_released`) sends nothing and returns `None` at once: the caller goes on without the
+    /// device.
     pub fn yield_until_resumed(&self, answer: Yield) -> Option<Resume> {
         if self.is_released() {
             return None;
         }
         if self.answers.send(ThreadAnswer::Yield(answer)).is_err() {
-            self.stop();
+            return self.stop();
         }
         match self.commands.recv() {
             Ok(ThreadCommand::Resume(resume)) => Some(resume),
@@ -380,16 +397,21 @@ impl FirmwarePort {
         }
     }
 
-    /// Whether the firmware runs on without the device: the stop has reached it, or the thread is unwinding (a
-    /// panic, or the stop's own unwind). A HAL call in a destructor then must neither block nor unwind again, which
-    /// would abort the process; and the time of a panic stays the time of the panic.
+    /// Whether the firmware runs on without the device: the stop has reached it. A HAL call (in a destructor the stop
+    /// unwinds, or in a firmware that catches the stop) then neither blocks nor unwinds again. A panic alone does not
+    /// release the port: a destructor's calls during it, or the calls after a panic the firmware catches, still reach
+    /// the circuit and read it.
     pub fn is_released(&self) -> bool {
-        self.stopped.get() || thread::panicking()
+        self.stopped.get()
     }
 
-    /// Marks the port stopped and unwinds the firmware with `Stopped`.
-    fn stop(&self) -> ! {
+    /// Marks the port stopped and unwinds the firmware with `Stopped`; when the thread already unwinds, returns
+    /// `None` (the port released) instead.
+    fn stop(&self) -> Option<Resume> {
         self.stopped.set(true);
+        if thread::panicking() {
+            return None;
+        }
         panic::resume_unwind(Box::new(Stopped))
     }
 }
@@ -417,7 +439,7 @@ impl FirmwareThread {
             Err(payload) => FirmwareThread::message_of(payload.as_ref()),
         };
         // A device that is gone waits for nothing: the answer is dropped with the channel.
-        let _ = port.answers.send(ThreadAnswer::Panicked { message, at: port.now() });
+        let _ = port.answers.send(ThreadAnswer::Panicked { message, at: port.time_of_panic() });
     }
 
     /// The text of a panic's payload: the message of `panic!`, or a note that it carries no text.

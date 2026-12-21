@@ -397,9 +397,56 @@ mod tests {
             mcu.delay_ns(30);
             panic!("boom at 50");
         });
-        // The guard's read would yield at 60 if the unwinding firmware still waited for the device.
-        assert_eq!(solver.resume(0), Err(LinkFault::Panicked { message: "boom at 50".to_string(), at: Tick(50) }));
+        // The unwinding firmware's guard still reaches the circuit: its write at 50, then its read waits at 60.
+        let unwinding = solver.resume(0).expect("the guard's read yields");
+        assert_eq!(unwinding.wait, Wait::Digital { at: Tick(60) });
+        assert_eq!(unwinding.effects.last(), Some(&Expect::drive(0, 0, 50)), "the guard's write is delivered");
+        assert_eq!(solver.resume(60), Err(LinkFault::Panicked { message: "boom at 50".to_string(), at: Tick(50) }));
         assert!(done.load(Ordering::SeqCst), "the guard's calls returned during the unwind");
+    }
+
+    #[test]
+    fn a_stop_while_a_panic_unwinds_releases_the_port_without_aborting() {
+        let done = Arc::new(AtomicBool::new(false));
+        let firmware_done = Arc::clone(&done);
+        let mut solver = ScriptedSolver::run_mcu(move |mcu: &mut Mcu| {
+            let _guard = LowOnDrop::over(mcu, firmware_done);
+            panic!("boom at 20");
+        });
+        // The guard's read waits at 30, during the unwind; the device stops the firmware there.
+        assert_eq!(solver.resume(0).map(|answer| answer.wait), Ok(Wait::Digital { at: Tick(30) }));
+        drop(solver);
+        assert!(done.load(Ordering::SeqCst), "the stop released the port, the read returned and the thread was joined");
+    }
+
+    #[test]
+    fn a_panic_the_firmware_catches_leaves_its_calls_real() {
+        let reads = Arc::new(Mutex::new(Vec::new()));
+        let firmware_reads = Arc::clone(&reads);
+        let mut solver = ScriptedSolver::run_mcu(move |mcu: &mut Mcu| {
+            let mut led = mcu.output(2);
+            led.set_high().expect("a write cannot fail");
+            let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                let _guard = LowOnDrop::over(mcu, Arc::new(AtomicBool::new(false)));
+                panic!("a driver call failed");
+            }));
+            assert!(caught.is_err(), "the panic was caught");
+            let mut input = mcu.input(3, Pull::Floating);
+            firmware_reads.lock().expect("one thread").push(input.is_high().expect("the level is known"));
+            loop {
+                mcu.delay_us(1);
+            }
+        });
+        // Pad 2 taken at 0 and driven high at 10; the guard takes pads 0 and 1 at 20 and 30, the panic is at 40.
+        let guard = solver.resume(0).expect("the guard's read yields");
+        assert_eq!(guard.wait, Wait::Digital { at: Tick(50) }, "the guard reads the circuit during the unwind");
+        assert_eq!(guard.effects.last(), Some(&Expect::drive(0, 0, 40)), "the guard's write reaches the circuit");
+        // After the catch: pad 3 taken at 60, read at 70 against the levels the solver gives.
+        let read = solver.resume_with(solver.resume_at(50, Expect::levels(1), None)).expect("the firmware's read yields");
+        assert_eq!(read.wait, Wait::Digital { at: Tick(70) });
+        let parked = solver.resume_with(solver.resume_at(70, Expect::levels(1), None)).expect("the firmware delays");
+        assert_eq!(parked.wait, Wait::Time { at: Tick(1_080) }, "the horizon is the solver's, so the delay yields at its end");
+        assert_eq!(*reads.lock().expect("one thread"), vec![true], "the read after the catch is the circuit's level");
     }
 
     #[test]

@@ -254,9 +254,12 @@ that thread and says so in the log; the process keeps one spinning thread until 
 non-clean outcome, and it follows a run that already failed loud. The drop never waits longer than the watchdog
 (D4): after the `Stop` it waits for the thread's end of the channel to close at most one watchdog of wall time,
 and a thread still running then (a firmware that catches the `Stopped` unwind itself and calls the HAL no more)
-is detached the same way, the log naming its `mcu:<firmware type>` thread. From the stop on, and while the thread unwinds, a HAL call neither
-blocks nor unwinds again (the port is released): a destructor that writes a pin during the unwind would otherwise
-abort the process, and a panic keeps its own tick.
+is detached the same way, the log naming its `mcu:<firmware type>` thread. From the stop on, a HAL call neither
+blocks nor unwinds again (the port is released): a destructor that writes a pin during the stop's unwind would
+otherwise abort the process. A panic alone does not release the port: a destructor's calls while a panic unwinds,
+and every call after a panic the firmware catches, still reach the circuit and read it; a `Stop` that arrives
+while a panic unwinds releases the port instead of unwinding again. A panic keeps its own tick: the port records
+the firmware time when the unwind began, before any call a destructor makes.
 
 ### 3.6 Failures (FAIL-01 to FAIL-04)
 
