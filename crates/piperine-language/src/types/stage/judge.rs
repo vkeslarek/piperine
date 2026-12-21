@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::Span;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, FileId, PomResolution};
 use crate::types::check::Checker;
 use crate::types::Callee;
 
@@ -142,12 +142,13 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let state = &self.checker.state;
         let table = StageInference::new(state.design, &state.result, state.analog.bindings()).of_every(sites.iter().map(|site| site.expression));
         // the outer position first: an excess inside a position of the same row that already reported it is the same fault, said once
-        let mut reported: Vec<(u8, Span)> = Vec::new();
+        let mut reported: Vec<(FileId, u8, Span)> = Vec::new();
         for site in &sites {
             let span = self.checker.state.design.expression_node(site.expression).span;
-            let covered = reported.iter().any(|(row, outer)| *row == site.row.number && outer.start <= span.start && span.end <= outer.end);
+            let file = self.checker.file_of_expression(site.expression);
+            let covered = reported.iter().any(|(reported_file, row, outer)| *reported_file == file && *row == site.row.number && outer.start <= span.start && span.end <= outer.end);
             if !self.judge_placements(site) && !covered && self.judge_stage(&table, site) {
-                reported.push((site.row.number, span));
+                reported.push((file, site.row.number, span));
             }
             if site.row.emits == Emits::No {
                 EmissionJudge::new(self.checker, &table).judge_site(site.expression);

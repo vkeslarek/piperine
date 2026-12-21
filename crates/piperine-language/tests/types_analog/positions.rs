@@ -571,3 +571,24 @@ fn a_known_bad_cross_tolerance_is_e0510_at_elaboration() {
     }
     assert!(SourceElaboration::run(&top("cross(v(p), 1p, 1u)"), "Top").is_ok());
 }
+
+/// The positions a value input leads to, and the faults the judge says once.
+mod value_input_positions {
+    #[test]
+    fn a_fault_in_another_file_is_not_hidden_by_the_outer_first_skip() {
+        // T602 (F1): the faults already reported are keyed by file as well as by row and span; two files with a same-row fault
+        // whose byte offsets overlap say both
+        use piperine_language::pom::{Design, StandardLibrary};
+        use piperine_language::types::Types;
+        let lib = "mod two;\nmodule One() { let y = ac_stim(1.0) + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0; }\n";
+        let other = "module Two() { let y = ac_stim(2.0); }\n";
+        let mut builder = Design::builder();
+        for path in StandardLibrary::paths() {
+            builder = builder.std_source(path.trim_start_matches("std/"), StandardLibrary::file(path).expect("an embedded file").to_string());
+        }
+        let design = builder.source("one.msl", lib).source("two.msl", other).build();
+        let found = Types::check_model(&design).expect_err("both are refused");
+        let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
+        assert_eq!(codes, ["E0450", "E0450"], "one per file: {found:?}");
+    }
+}
