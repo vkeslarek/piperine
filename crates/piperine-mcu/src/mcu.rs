@@ -158,6 +158,8 @@ mod tests {
     use embedded_hal::digital::{Error, ErrorKind, InputPin, OutputPin, StatefulOutputPin};
     use embedded_hal::delay::DelayNs;
     use embedded_hal::pwm::SetDutyCycle;
+    use crate::digital::{InputPin as PadInput, OutputPin as PadOutput};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
 
     /// Generic users of the `embedded-hal` traits, as a driver written for any chip is.
@@ -342,6 +344,62 @@ mod tests {
         assert_eq!(*reads.lock().expect("one writer"), vec![[Err(unknown), Err(unknown)]]);
         assert_eq!(unknown.kind(), ErrorKind::Other);
         assert_eq!(unknown.to_string(), "the level of GPIO 5 is unknown (X or Z)");
+    }
+
+    /// A guard that writes pad 0 low and reads pad 1 when dropped, then raises its flag: an RAII guard over pins.
+    struct LowOnDrop {
+        /// The pad it writes.
+        pin: PadOutput,
+        /// The pad it reads.
+        input: PadInput,
+        /// Raised once both calls returned.
+        done: Arc<AtomicBool>,
+    }
+
+    impl Drop for LowOnDrop {
+        /// Writes pad 0 low, reads pad 1, then raises the flag.
+        fn drop(&mut self) {
+            self.pin.set_low().expect("a write cannot fail");
+            let _ = self.input.is_high();
+            self.done.store(true, Ordering::SeqCst);
+        }
+    }
+
+    impl LowOnDrop {
+        /// The guard over pads 0 and 1 of `mcu`.
+        fn over(mcu: &mut Mcu, done: Arc<AtomicBool>) -> LowOnDrop {
+            LowOnDrop { pin: mcu.output(0), input: mcu.input(1, Pull::Floating), done }
+        }
+    }
+
+    #[test]
+    fn a_hal_call_in_a_destructor_during_the_stop_neither_blocks_nor_aborts() {
+        let done = Arc::new(AtomicBool::new(false));
+        let firmware_done = Arc::clone(&done);
+        let mut solver = ScriptedSolver::run_mcu(move |mcu: &mut Mcu| {
+            let _guard = LowOnDrop::over(mcu, firmware_done);
+            loop {
+                mcu.delay_us(1);
+            }
+        });
+        // Pads 0 and 1 are taken at 0 and 10; the delay passes the horizon: the firmware parks at 1020.
+        assert_eq!(solver.resume(0).map(|answer| answer.wait), Ok(Wait::Time { at: Tick(1_020) }));
+        drop(solver);
+        assert!(done.load(Ordering::SeqCst), "the stop unwound the guard, whose calls returned, and the thread was joined");
+    }
+
+    #[test]
+    fn a_panic_keeps_its_tick_when_destructors_call_the_hal() {
+        let done = Arc::new(AtomicBool::new(false));
+        let firmware_done = Arc::clone(&done);
+        let mut solver = ScriptedSolver::run_mcu(move |mcu: &mut Mcu| {
+            let _guard = LowOnDrop::over(mcu, firmware_done);
+            mcu.delay_ns(30);
+            panic!("boom at 50");
+        });
+        // The guard's read would yield at 60 if the unwinding firmware still waited for the device.
+        assert_eq!(solver.resume(0), Err(LinkFault::Panicked { message: "boom at 50".to_string(), at: Tick(50) }));
+        assert!(done.load(Ordering::SeqCst), "the guard's calls returned during the unwind");
     }
 
     #[test]

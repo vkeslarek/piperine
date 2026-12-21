@@ -3562,3 +3562,6 @@ flex
 query
 simulated
 reply
+destructor
+destructors
+aborts

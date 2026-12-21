@@ -18,7 +18,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use crate::link::{ConverterBits, Effect, FirmwarePort, Resume, Wait, Yield};
+use crate::link::{AdcReading, ConverterBits, Effect, FirmwarePort, PIN_COUNT, Resume, Wait, Yield};
 use crate::tick::{FirmwareTiming, Tick};
 
 /// What the clock knows between two calls.
@@ -74,7 +74,10 @@ impl FirmwareClock {
     {
         let mut state = self.state.borrow_mut();
         let at = state.now;
-        state.effects.extend(effects(at));
+        // A released firmware runs on alone: what it writes reaches no device.
+        if !self.port.is_released() {
+            state.effects.extend(effects(at));
+        }
         drop(state);
         self.advance(self.timing.call_cost);
     }
@@ -126,7 +129,10 @@ impl FirmwareClock {
         state.now = state.now.after(span);
         let (now, horizon) = (state.now, state.horizon);
         drop(state);
-        self.port.set_now(now);
+        // A released firmware's time is its own: the time the device reports stays that of its last call.
+        if !self.port.is_released() {
+            self.port.set_now(now);
+        }
         if now > horizon {
             self.wait(Wait::Time { at: now });
         }
@@ -134,13 +140,13 @@ impl FirmwareClock {
 
     /// Hands the buffered effects and `wait` to the device and blocks until it resumes the firmware at the
     /// instant waited for; takes the resume's inputs and horizon. A resume at another instant is a panic of the
-    /// firmware naming both.
+    /// firmware naming both. A released port answers at once with `released`.
     fn wait(&self, wait: Wait) -> Resume {
         let effects = std::mem::take(&mut self.state.borrow_mut().effects);
-        let resume = self.port.yield_until_resumed(Yield { effects, wait });
-        let at = match wait {
-            Wait::Digital { at } | Wait::Analog { at, .. } | Wait::Time { at } => at,
+        let Some(resume) = self.port.yield_until_resumed(Yield { effects, wait }) else {
+            return self.released(wait);
         };
+        let at = ClockState::instant_of(wait);
         if resume.now != at {
             panic!("the firmware waits for tick {} and was resumed at tick {}", at.0, resume.now.0);
         }
@@ -148,6 +154,27 @@ impl FirmwareClock {
         state.horizon = resume.horizon;
         state.bits = resume.bits;
         resume
+    }
+
+    /// The answer of a released port, so the firmware goes on without the device: at the instant waited for,
+    /// every pad low, an ADC code 0 for the channel read, and no horizon, so it never waits again.
+    fn released(&self, wait: Wait) -> Resume {
+        let adc = match wait {
+            Wait::Analog { channel, .. } => Some(AdcReading { channel, code: 0 }),
+            Wait::Digital { .. } | Wait::Time { .. } => None,
+        };
+        let mut state = self.state.borrow_mut();
+        state.horizon = Tick(u64::MAX);
+        Resume { now: ClockState::instant_of(wait), levels: [0; PIN_COUNT], adc, bits: state.bits, horizon: state.horizon }
+    }
+}
+
+impl ClockState {
+    /// The instant `wait` waits for.
+    fn instant_of(wait: Wait) -> Tick {
+        match wait {
+            Wait::Digital { at } | Wait::Analog { at, .. } | Wait::Time { at } => at,
+        }
     }
 }
 

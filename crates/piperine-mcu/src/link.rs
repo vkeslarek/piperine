@@ -7,11 +7,14 @@
 //! command. So the firmware and the solver never run at once, and every commit is made on the reaction's thread.
 //!
 //! A `ThreadCommand::Stop` reaches the thread while it is parked in a HAL call; the call unwinds with the payload
-//! `Stopped`, which the thread's top `catch_unwind` recognises as an orderly end. A thread that answers nothing
+//! `Stopped`, which the thread's top `catch_unwind` recognises as an orderly end. The port unwinds once: from the
+//! stop on, and while the thread unwinds, a HAL call neither blocks nor unwinds again (a destructor that writes a
+//! pin would otherwise abort the process); the firmware runs on alone. A thread that answers nothing
 //! within the watchdog is left alone: it cannot be stopped, and on drop it is detached and the log says so. A drop
 //! never waits longer than the watchdog: a thread that has not ended one watchdog after its stop is detached too.
 
 use std::any::Any;
+use std::cell::Cell;
 use std::fmt;
 use std::panic::{self, AssertUnwindSafe};
 use std::rc::Rc;
@@ -257,7 +260,7 @@ impl FirmwareLink {
         let thread = thread::Builder::new()
             .name(format!("mcu:{instance}"))
             .stack_size(FIRMWARE_STACK_BYTES)
-            .spawn(move || FirmwareThread::run(FirmwarePort { commands: command_receiver, answers: answer_sender, time: thread_time }, body))?;
+            .spawn(move || FirmwareThread::run(FirmwarePort { commands: command_receiver, answers: answer_sender, time: thread_time, stopped: Cell::new(false) }, body))?;
         Ok(FirmwareLink { instance: instance.to_string(), commands: Some(commands), answers, thread: Some(thread), time, watchdog, state: ThreadState::Parked })
     }
 
@@ -346,6 +349,8 @@ pub struct FirmwarePort {
     answers: Sender<ThreadAnswer>,
     /// The firmware time of the last call, read by the device for a hang's message.
     time: Arc<AtomicU64>,
+    /// Whether the stop has reached the thread: from then on no call yields or unwinds again.
+    stopped: Cell<bool>,
 }
 
 impl FirmwarePort {
@@ -360,15 +365,32 @@ impl FirmwarePort {
     }
 
     /// Sends `answer` to the device and blocks until it resumes the firmware; returns that resume. A `Stop`, or a
-    /// device that is gone, unwinds the firmware with the payload `Stopped`.
-    pub fn yield_until_resumed(&self, answer: Yield) -> Resume {
+    /// device that is gone, unwinds the firmware with the payload `Stopped`, once. A released port (`is_released`)
+    /// sends nothing and returns `None` at once: the caller goes on without the device.
+    pub fn yield_until_resumed(&self, answer: Yield) -> Option<Resume> {
+        if self.is_released() {
+            return None;
+        }
         if self.answers.send(ThreadAnswer::Yield(answer)).is_err() {
-            panic::resume_unwind(Box::new(Stopped));
+            self.stop();
         }
         match self.commands.recv() {
-            Ok(ThreadCommand::Resume(resume)) => resume,
-            Ok(ThreadCommand::Stop) | Err(_) => panic::resume_unwind(Box::new(Stopped)),
+            Ok(ThreadCommand::Resume(resume)) => Some(resume),
+            Ok(ThreadCommand::Stop) | Err(_) => self.stop(),
         }
+    }
+
+    /// Whether the firmware runs on without the device: the stop has reached it, or the thread is unwinding (a
+    /// panic, or the stop's own unwind). A HAL call in a destructor then must neither block nor unwind again, which
+    /// would abort the process; and the time of a panic stays the time of the panic.
+    pub fn is_released(&self) -> bool {
+        self.stopped.get() || thread::panicking()
+    }
+
+    /// Marks the port stopped and unwinds the firmware with `Stopped`.
+    fn stop(&self) -> ! {
+        self.stopped.set(true);
+        panic::resume_unwind(Box::new(Stopped))
     }
 }
 
@@ -464,7 +486,7 @@ mod tests {
             let pass = thread_passes.fetch_add(1, Ordering::SeqCst) + 1;
             thread::sleep(Duration::from_millis(5));
             thread_running.store(false, Ordering::SeqCst);
-            let resume = port.yield_until_resumed(Script::wait_until(pass * 10));
+            let resume = port.yield_until_resumed(Script::wait_until(pass * 10)).expect("the device resumes the firmware");
             assert_eq!(resume.now, Tick(pass * 10), "the device resumes where the firmware waits");
         };
         let mut link = FirmwareLink::spawn("top.mcu", PATIENT, body).expect("the thread starts");
