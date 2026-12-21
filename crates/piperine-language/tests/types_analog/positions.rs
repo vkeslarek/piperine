@@ -323,3 +323,38 @@ mod delay_row {
         CheckedSource::assert_standard_top_clean(&top("delay(v(a, gnd), temperature().unwrap_or(1.0) * 1p)"), "Top");
     }
 }
+
+/// The selector row of T1 (row 16): judged at elaboration, where the branch of a contribution is known.
+mod selector_rows {
+    use piperine_language_fixtures::elaboration::SourceElaboration;
+
+    /// Sources of a device `M(p, n)` placed in `Top`.
+    struct SelectorSource;
+
+    impl SelectorSource {
+        /// A device `M(p, n)` with `analog` as its `analog` block and `items` ahead of it, placed in `Top`.
+        fn device(items: &str, analog: &str) -> String {
+            format!("{items}\nmodule M(p: Electrical, n: Electrical) {{ k: f64 = 1.0; }}\nanalog for M {{ {analog} }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}")
+        }
+
+        /// The codes elaborating the device refuses it with, empty when it elaborates.
+        fn codes(items: &str, analog: &str) -> Vec<String> {
+            SourceElaboration::run(&Self::device(items, analog), "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default()
+        }
+    }
+
+    #[test]
+    fn pos03_ac5_selector_contribution_branch_has_potential_contribution_later() {
+        // POS-03 AC 5, row 16: a selector later than `solve` (a probe) of a contribution to a branch that has a potential
+        // contribution is `E0414`, written in the condition, through a `let` or through a function; the same selector between
+        // the flow contributions of a branch with no potential one is clean
+        let items = "fn hot(x: f64) -> bool { x > 0.5 }";
+        for analog in ["if v(p) > 0.5 { v(p, n) +> 1.0; }", "let hot_probe = v(p) > 0.5; if hot_probe { v(p, n) +> 1.0; }", "if hot(v(p)) { v(p, n) +> 1.0; }", "v(p, n) +> 1.0; if hot(v(p)) { i(p, n) +> 1.0; }"] {
+            assert_eq!(SelectorSource::codes(items, analog), ["E0414"], "{analog}");
+        }
+        assert!(SelectorSource::codes(items, "if hot(v(p)) { i(p, n) +> 1.0; } else { i(p, n) +> 2.0; }").is_empty());
+        // a selector of stage `param` or earlier is no excess: both kinds enabled by one param are `E0415` at elaboration
+        assert_eq!(SelectorSource::codes(items, "if k > 0.5 { v(p, n) +> 1.0; } if k > 0.5 { i(p, n) +> 1.0; }"), ["E0415"]);
+        assert!(SelectorSource::codes(items, "if k > 0.5 { v(p, n) +> 1.0; } else { i(p, n) +> 1.0; }").is_empty());
+    }
+}
