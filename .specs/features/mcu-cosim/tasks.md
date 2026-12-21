@@ -763,8 +763,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `setup_once_then_loop_until_the_end`, `firmware_time_starts_at_zero_in_resolution_ticks`, `a_call_acts_at_t_and_returns_at_t_plus_call_cost`, `delay_returns_at_t_plus_d_rounded_up`, `next_loop_starts_at_loop_cost_after_return`, `an_output_lands_at_its_firmware_time_ahead_of_the_solver`, `digital_read_sees_the_level_of_its_microstep`, `adc_reply_answers_the_pending_read`, `run_ahead_is_bounded_by_lookahead`, `pwm_edges_are_committed_up_to_the_next_wake`, `setup_without_hal_call_starts_loop_at_loop_cost` and `device_runs_are_identical` pass (Run mcu)
-- [ ] Gate passes
+- [x] `setup_once_then_loop_until_the_end`, `firmware_time_starts_at_zero_in_resolution_ticks`, `a_call_acts_at_t_and_returns_at_t_plus_call_cost`, `delay_returns_at_t_plus_d_rounded_up`, `next_loop_starts_at_loop_cost_after_return`, `an_output_lands_at_its_firmware_time_ahead_of_the_solver`, `digital_read_sees_the_level_of_its_microstep`, `adc_reply_answers_the_pending_read`, `run_ahead_is_bounded_by_lookahead`, `pwm_edges_are_committed_up_to_the_next_wake`, `setup_without_hal_call_starts_loop_at_loop_cost` and `device_runs_are_identical` pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-mcu`

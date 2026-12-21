@@ -5,3 +5,4 @@
 mod adc_echo;
 mod bench;
 mod lifecycle;
+mod timing;

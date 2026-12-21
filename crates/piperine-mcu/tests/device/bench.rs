@@ -81,6 +81,12 @@ impl Bench {
 
     /// The engine around `cores`, each with an echo `<path>.echo` on its converter ports, at 1 ns per tick.
     pub(crate) fn with(cores: Vec<Core>) -> Bench {
+        Bench::at(RESOLUTION, cores)
+    }
+
+    /// The engine around `cores`, each with an echo `<path>.echo` on its converter ports, at `resolution` seconds
+    /// per tick.
+    pub(crate) fn at(resolution: f64, cores: Vec<Core>) -> Bench {
         let paths: Vec<String> = cores.iter().map(|core| core.path.clone()).collect();
         let echo_paths: Vec<String> = paths.iter().map(|path| format!("{path}.echo")).collect();
         let wires: Vec<Vec<(String, String)>> =
@@ -92,13 +98,13 @@ impl Bench {
             placed.push((echo_path.as_str(), echo, wired));
             placed.push((Box::leak(core.path.into_boxed_str()), core.handle, Vec::new()));
         }
-        let plan = PlanBinding::bind_by_name_with(placed, TickResolution { seconds_per_tick: RESOLUTION }, |nets| Bench::adjust(nets, &paths))
+        let plan = PlanBinding::bind_by_name_with(placed, TickResolution { seconds_per_tick: resolution }, |nets| Bench::adjust(nets, &paths, resolution))
             .expect("the bench binds");
         Bench { engine: EngineDigital::new(plan, DigitalLimits::default(), TimePointRule::default()), observed: Vec::new() }
     }
 
     /// Gives the array nets of each core their count, its converters 12 and 8 bits, and the resolution net its value.
-    fn adjust(nets: &mut [DigitalNetSpec], paths: &[String]) {
+    fn adjust(nets: &mut [DigitalNetSpec], paths: &[String], resolution: f64) {
         for net in nets.iter_mut() {
             for path in paths {
                 if let Some((_, count)) = ARRAYS.iter().find(|(port, _)| net.name == format!("{path}.{port}")) {
@@ -112,7 +118,7 @@ impl Bench {
                 }
             }
             if net.name == "global:6" {
-                net.initial_value = RESOLUTION.to_le_bytes().to_vec();
+                net.initial_value = resolution.to_le_bytes().to_vec();
             }
         }
     }
@@ -144,6 +150,12 @@ impl Bench {
         Ok(())
     }
 
+    /// Sets the level of pad `pin` of the core at `path` to `level` from tick `at`, as the circuit would.
+    pub(crate) fn set_level(&mut self, path: &str, pin: u64, level: u8, at: u64) {
+        let net = self.net(&format!("{path}.level"));
+        self.engine.host_commit_element(net, pin, 0, &[level], DigitalTick(at as i64)).expect("the level is an element of `level`");
+    }
+
     /// The net called `name`.
     fn net(&self, name: &str) -> DigitalNetId {
         PlanBinding::net_named(self.engine.plan(), name)
@@ -152,6 +164,22 @@ impl Bench {
     /// The bytes of element `element` of the array net `name` now.
     pub(crate) fn element(&self, name: &str, element: u64) -> Vec<u8> {
         self.engine.read_element(self.net(name), element).to_vec()
+    }
+
+    /// The changes of `name` (`net[element]` for an element) in this analysis: tick, microstep and bytes.
+    pub(crate) fn changes(&self, name: &str) -> Vec<(u64, u32, Vec<u8>)> {
+        self.observed
+            .iter()
+            .filter_map(|observation| match observation {
+                ObserveObservation::Change { net, at, bytes } if net == name => Some((at.0.0 as u64, at.1, bytes.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The level changes of pad `pin` of the core at `path`: tick and drive code.
+    pub(crate) fn drive(&self, path: &str, pin: u64) -> Vec<(u64, u8)> {
+        self.changes(&format!("{path}.drive[{pin}]")).into_iter().map(|(tick, _, bytes)| (tick, bytes[0])).collect()
     }
 
     /// The serial lines of the core at `path`: the tick each is due at and its text. The engine observes a record
@@ -181,5 +209,23 @@ impl Bench {
                 _ => None,
             })
             .collect()
+    }
+
+    /// The commits of the instance at `path` through its commit site `site`: made and due ticks.
+    pub(crate) fn commits_through(&self, path: &str, site: u32) -> Vec<(u64, u64)> {
+        self.observed
+            .iter()
+            .filter_map(|observation| match observation {
+                ObserveObservation::Commit { instance, statement, made, due: Some(due), .. } if instance == path && *statement == site => {
+                    Some((made.0.0 as u64, due.0.0 as u64))
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Every observation of the analysis, for a test that compares two runs whole.
+    pub(crate) fn observed(&self) -> &[ObserveObservation] {
+        &self.observed
     }
 }
