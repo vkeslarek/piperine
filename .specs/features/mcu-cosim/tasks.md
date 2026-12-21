@@ -1215,8 +1215,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `firmware_runs_through_session`, `two_runs_are_bit_identical` and `record_after_stop_time_is_not_delivered` pass (Run integrated)
-- [ ] Gate passes
+- [x] `firmware_runs_through_session`, `two_runs_are_bit_identical` and `record_after_stop_time_is_not_delivered` pass (Run integrated)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine --test integrated`

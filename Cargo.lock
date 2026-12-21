@@ -1377,6 +1377,7 @@ dependencies = [
  "piperine-device-fixtures",
  "piperine-ir",
  "piperine-language",
+ "piperine-mcu-fixtures",
  "piperine-parity",
  "piperine-plan",
  "piperine-solver",
