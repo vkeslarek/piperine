@@ -76,7 +76,8 @@ depends on `piperine-mcu`. The tests that load a firmware live in `piperine-tran
 root `tests/integrated/` (end to end); they reach the fixture **as a file**, never as a Rust dependency (section 8).
 
 `piperine-mcu` with `default-features = false` is `#![no_std]`: it is `analog::{AnalogInput, AnalogOutput,
-AnalogError}` only, so the ESP32 firmware may depend on it for these two traits (FW-05, FW-06). Everything else
+AnalogChannelError}` only (not `AnalogError`: the analog solver declares that name, and the naming guard keeps one
+declaration per type name), so the ESP32 firmware may depend on it for these two traits (FW-05, FW-06). Everything else
 is behind `simulator` (which turns on `std`).
 
 ## 2. From `extern "cosim"` to a bound instance (settles item 2)
@@ -174,8 +175,8 @@ new flag (EXT-13).
 | `resolution` | discrete, `RESOLUTION` | `F64` | SYNC-01, SYNC-05 |
 | `serial` | discrete, `PRIVATE`, `RECORD_STREAM` | `{ text: TEXT × 256 }` (D6) | SER-01 |
 | `start`, `wake`, `adc_ready` | event: `START`, `PRIVATE`, `PRIVATE` | — | triggers |
-| `adc_reply_changed` | digital function: reads `adc_reply` `CHANGED` (whole array), writes `adc_ready` | — | condition 1 of ABI §7.3 |
-| `run` | reaction, `IRREVERSIBLE`, triggered by `start`, `wake`, `adc_ready`; reads `level`, `adc_reply`, `adc_code`, the bits, the params, `transient`, `resolution`, `TIME`; commit sites on `drive`, `pull`, `adc_request`, `dac_code`, `serial`, `wake` (`REPLACES_PENDING`) | — | everything else |
+| `adc_reply_changed` | digital function: reads `adc_reply` `CHANGED`, one read per element (a whole-array read of `CHANGED` is refused at freeze: its view does not fit the aspect's one byte), writes `adc_ready` | — | condition 1 of ABI §7.3 |
+| `run` | reaction, `IRREVERSIBLE`, triggered by `start`, `wake`, `adc_ready`; reads `transient`, `resolution`, `TICK`, whether each of its three events fired, `level`, `adc_reply`, `adc_code` (whole arrays) and the bits; the params are read once, by `create` (they are `STRUCTURAL`: a change re-creates the instance); commit sites on `drive`, `pull`, `adc_request`, `dac_code`, `serial`, `wake` (`REPLACES_PENDING`) | — | everything else |
 
 Integer ports avoid tying the Rust side to the layout of an MSL enum or of `Logic`; `GenericMcu` maps them
 (section 4). The port order is the field order of `McuIo` (D9); `DescriptorCheck` holds the two together at
@@ -184,12 +185,14 @@ every open, and a test pins it (section 8).
 ### 3.2 The link
 
 `FirmwareLink` (one per instance, `link.rs`) is a pair of `std::sync::mpsc` channels between the solver thread
-and one firmware thread (`std::thread::Builder`, 8 MiB stack, named `mcu:<instance>`).
+and one firmware thread (`std::thread::Builder`, 8 MiB stack, named `mcu:<firmware type>`: a device never learns its
+instance path, which the solver adds to every fault it reports, ABI §13).
 
 - Device → thread: `Resume { now: Tick, levels: [u8; 16], adc: Option<(channel, code)>, settings, horizon: Tick }`
   or `Stop`.
 - Thread → device: `Yield { effects: Vec<Effect>, wait: Wait }`, `Panicked { message, at: Tick }`.
-- `Effect` = `Drive { pin, mode, at }`, `Pull { pin, pull, at }`, `Pwm { pin, period, high, at }`,
+- `Effect` = `Drive { pin, mode, at }`, `Pull { pin, pull, at }`, `Pwm { pin, period, duty, at }` (the period in
+  ticks, not rounded, and the duty as a fraction, section 4.4),
   `Dac { channel, code, at }`, `Line { text, at }`, in firmware order, so `at` never decreases.
 - `Wait` = `Digital { at }` (a read of `level`), `Analog { channel, at }`, `Time { at }` (lookahead or the end
   of a `delay` past the horizon).
@@ -209,6 +212,13 @@ the firmware thread), which holds the time, the effect buffer and the sender.
   makes a busy-wait on `millis()` advance time). After `loop_once` returns, the clock advances by `loop_cost`
   (SYNC-04). Since both costs are at least one tick, firmware time strictly increases at each call and each
   loop: **this is the zero-time loop guard**, and no loop that calls the HAL can spin at one instant.
+- **What is a call.** Taking a GPIO, ADC or DAC channel is a call: `output` drives low, `input` releases the pad
+  and sets its pull, `pwm` writes duty 0 (the pad goes low); `flex`, `adc` and `dac` write nothing. Every pin
+  write and read, a DAC write in range and a duty write are calls; a serial line is one call when its `\n`
+  arrives (the text before it costs nothing), whatever the number of records it makes. `serial()`, `delay()`,
+  `is_set_high`/`is_set_low` (the handle's own state), `max_code()` and a refused DAC write are not calls and
+  cost nothing. Every read yields, also a read at the very instant of the resume (the device then commits `wake`
+  with `after = 0`, one microstep later).
 - **Outputs** are buffered and never stop the firmware (SYNC-06). **Reads** stop it: the thread yields
   `Digital`/`Analog` and waits for `Resume`. **Run-ahead**: after any call whose new time passes `horizon`, the
   thread yields `Time { at }` (SYNC-09); this bounds the pending commits and stops a firmware that only writes
@@ -241,7 +251,15 @@ parked in a HAL call, receives it and unwinds with `std::panic::resume_unwind(Bo
 thread's top `catch_unwind` recognises as an orderly stop; the device joins it (SYNC-15). A thread that is not
 parked (it spins, D4) cannot be stopped: the device has already faulted by the watchdog, and on drop it detaches
 that thread and says so in the log; the process keeps one spinning thread until it exits. This is the one
-non-clean outcome, and it follows a run that already failed loud.
+non-clean outcome, and it follows a run that already failed loud. The drop never waits longer than the watchdog
+(D4): after the `Stop` it waits for the thread's end of the channel to close at most one watchdog of wall time,
+and a thread still running then (a firmware that catches the `Stopped` unwind itself and calls the HAL no more)
+is detached the same way, the log naming its `mcu:<firmware type>` thread. From the stop on, a HAL call neither
+blocks nor unwinds again (the port is released): a destructor that writes a pin during the stop's unwind would
+otherwise abort the process. A panic alone does not release the port: a destructor's calls while a panic unwinds,
+and every call after a panic the firmware catches, still reach the circuit and read it; a `Stop` that arrives
+while a panic unwinds releases the port instead of unwinding again. A panic keeps its own tick: the port records
+the firmware time when the unwind began, before any call a destructor makes.
 
 ### 3.6 Failures (FAIL-01 to FAIL-04)
 
@@ -348,15 +366,23 @@ core. DAC: `analog` contributes `i(dac[k], vss) +> (v(dac[k], vss) − transitio
 
 ### 4.4 PWM as a timed digital output
 
-PWM is a mode of a GPIO, run by the device, not by the firmware thread. `PwmGenerator` (one per pin, in the
-device) holds `{ start: Tick, period: Tick, high: Tick }` from the `Effect::Pwm` at its `at`. At each reaction,
-after the firmware's effects, it commits the edges `start + j·period` (high) and `start + j·period + high`
-(low) that fall in `(now, next_wake]` on `drive[k]`, in increasing order (3.4 step 5). While any PWM runs, the
-next wake is at most `now + lookahead`, so edges are committed in windows. A later write to the pin at `t`
-removes, by ABI §9.2, the edges committed for after `t`, and ends the generator from `t` (PIN-10). Duty 0 or
-full commits a level and no edges (PIN-11). `SetDutyCycle::max_duty_cycle()` is `u16::MAX`; `high =
-round(period · duty / max)` in ticks; `period = round(1 / (f · resolution))`, at least 2 ticks, else the
-`pwm(n, f)` call panics naming the frequency and the resolution.
+PWM is a mode of a GPIO, run by the device, not by the firmware thread. `pwm(n, f)` keeps the period in ticks
+**unrounded**, `period = 1 / (f · resolution)`; under 2 ticks (or `f` not finite and positive) the call panics
+naming the frequency and the resolution. `SetDutyCycle::max_duty_cycle()` is `u16::MAX`, and a duty write is
+`Effect::Pwm { pin, period, duty: u / max, at }`.
+
+`PwmGenerator` (one per pin, in the device) holds `{ start: Tick, period: f64, duty: f64 }` from that effect.
+Its wave goes high at `start + round(k · period)` and low at `start + round((k + duty) · period)`, `k = 0, 1, …`,
+**each instant rounded on its own** to the nearest tick, as PIN-10 writes it (an integer period would drift from
+`k/f` when `1/f` is not a whole number of ticks). `edges_until(next_wake)` gives the edges after its last window
+up to `next_wake`, in increasing order; its first window starts at `start` inclusive, and the edge at `start` is
+the wave's first level, so the device commits a PWM effect through its generator alone and no edge twice. Two
+edges that round to one tick leave the later one (a pulse under half a tick is no pulse), and an edge that does
+not change the level is not given. Duty 0 or full is one level at `start` and no edges (PIN-11). At each
+reaction, after the firmware's effects, the device commits the generator's edges on `drive[k]` (3.4 step 5);
+while any PWM runs, the next wake is at most `now + lookahead`, so edges are committed in windows. A later write
+to the pin at `t` removes, by ABI §9.2, the edges committed for after `t`, and `end_at(t)` drops every edge of
+the generator at or after `t` (PIN-10).
 
 ## 5. The firmware author's API (settles item 5)
 
@@ -364,7 +390,7 @@ round(period · duty / max)` in ticks; `period = round(1 / (f · resolution))`, 
 
 ```rust
 /// A program for the generic MCU: `setup` once, then `loop_once` until the analysis ends.
-pub trait Firmware: Sized + Send + 'static {
+pub trait Firmware: Sized + 'static {
     /// Takes the pins and channels the program uses and returns its state.
     fn setup(mcu: &mut Mcu) -> Self;
     /// One pass of the main loop.
@@ -373,6 +399,11 @@ pub trait Firmware: Sized + Send + 'static {
     fn export() -> *const RawLibrary { McuLibraries::of::<Self>() }
 }
 ```
+
+`Firmware` is not `Send`. The handles share the firmware's `Rc<FirmwareClock>` (3.2), so they are not `Send`,
+and a firmware that keeps its handles in its state, as every one does, could not be `Send`. Nothing needs it:
+the `Firmware` value is made by `setup` on the firmware thread and never leaves it; the closure sent to the thread
+holds no value of `F`, only the type.
 
 `McuLibraries` is a write-once registry keyed by `TypeId` (a `OnceLock<Mutex<Vec<(TypeId, &'static
 RawLibrary)>>>`): generic statics do not exist in Rust, and each entry, once written, is immutable and lives to

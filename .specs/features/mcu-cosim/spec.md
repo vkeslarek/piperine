@@ -59,6 +59,8 @@ MCU model. The user paused `spec-closure` for this ("Pausar a spec-closure", 202
 | Library reloaded after a rebuild in one process | the loader copies the file to a content-addressed path before opening it | `dlopen` of the same path returns the old mapping; the copy makes new bytes a new library | y - technical |
 | A digital read and an input edge at the same instant | the read sees the inputs of the microstep its wake fires in | the order is defined by the microstep, so it is deterministic | y - technical |
 | A call's time | a call made at firmware time `t` acts at `t` and returns at `t + call_cost`; `delay(d)` returns at `t + d` exactly | one rule for every call | y - technical |
+| What is a HAL call (each costs `call_cost`) | taking a GPIO, ADC or DAC channel (`output` drives low, `input` releases and sets its pull, `pwm` writes duty 0, `flex`, `adc`, `dac` write nothing); every pin write and read; a DAC write in range; a duty write; each finished serial line (at its `\n`; text before it costs nothing); `millis`, `micros`, `now_seconds`. Not calls: `serial()`, `delay()`, `is_set_high`/`is_set_low` (the handle's own state), `max_code()`, a refused DAC write; a delay costs its span alone | one rule: a call touches the core's ports or reads its time; every read yields, also at the instant it was resumed | y - technical (written from the code, 2026-12-21) |
+| The name of the analog error | `AnalogChannelError` | the analog solver already declares `AnalogError`, and the repository's naming guard keeps one declaration per type name | y - technical (2026-12-21) |
 | A serial line longer than the record | split into records of 256 bytes | the record has a fixed layout (ABI §4.2) | y - technical |
 | D1 to D9 | the recommendation of each, see "Decisions" | resolved as recommended by the user, 2026-12-21 | y - the user, 2026-12-21 |
 
@@ -78,6 +80,15 @@ written with the recommended options.
 | D7 | Guard against a library built against another ABI revision | (a) `piperine-abi` gains a `REVISION` number, held to its sources by a test; a Rust producer writes `piperine-abi r<N>` into `Library.build`; the loader refuses another revision (`E0372`); (b) only `size` and `minor` (ABI §11.3) | (a). The ABI is unreleased and changes in place with minor 0 (ABI §11.1), so (b) loads a stale firmware library and reads garbage. Libraries of other producers keep (b). ABI §11 amendment. | as recommended (user, 2026-12-21) |
 | D8 | The ADC reference | (a) a param `vref` (default 3.3 V), as a chip's internal reference; (b) ratiometric to `v(vdd, vss)` | (a). The bench supply's feedback should not move with the MCU's own supply. | as recommended (user, 2026-12-21) |
 | D9 | `"cosim"` ports as a bundle | (a) amend §8.5.11: a bundle port whose every field is a one-driver discrete carrier, or an array of them, with a direction, flattened in field order; (b) list the ~11 port arrays one by one in every user's `extern` line | (a). It is what makes the user's `extern` declaration one line (`extern "cosim" module Blink(io: McuIo) {}`). | as recommended (user, 2026-12-21) |
+
+### Amendments (orchestrator rulings, feature text, 2026-12-21)
+
+| # | Amendment | Why | Ruled by |
+| - | --------- | --- | -------- |
+| A1 | The analog error is `AnalogChannelError` (was `AnalogError`) in FW-05, PIN-09, the design and the tasks | the analog solver already declares `AnalogError`, and the naming guard keeps one declaration per type name | the orchestrator, after T21 (F3) |
+| A2 | A PWM effect carries the period in ticks **unrounded** and the duty as a fraction; each edge is rounded to its tick on its own, as PIN-10 writes it (design §3.2, §4.4 and T20 had an integer `{ period, high }`) | an integer period drifts from `k/f` when `1/f` is no whole number of ticks | the orchestrator, after T21 (F4) |
+| A3 | `Firmware` is `Sized + 'static`, not `Send` (design §5.1) | its handles share an `Rc` clock and it never leaves its thread | the orchestrator, after T21 |
+| A4 | SYNC-15: the firmware thread is stopped and joined at the device's next `start` (a new analysis) or at its `destroy` (the session dropped), not when an analysis ends; between analyses it stays parked at its last wait | a device sees no "analysis ended" event (design §3.4 step 1, §3.5), and a parked thread blocks on its channel and costs no CPU | the orchestrator, after T26 (F9) |
 
 ---
 
@@ -125,7 +136,7 @@ design, runs a transient through `Session`; each refusal is pinned by a design t
 2. WHEN a `cdylib` defines `#[unsafe(no_mangle)] pub extern "C" fn piperine_abi_1() -> *const RawLibrary { Blink::export() }` THEN the system SHALL load it as a library of one device type whose ports are those of `std::mcu::McuIo`.  <!-- FW-02 -->
 3. WHEN the core starts THEN the system SHALL call `setup` once and then `loop_once` repeatedly until the analysis ends.  <!-- FW-03 -->
 4. The pin handles of `Mcu` SHALL implement `embedded_hal::digital::{InputPin, OutputPin, StatefulOutputPin}`; the delay handle SHALL implement `embedded_hal::delay::DelayNs`; the PWM handle SHALL implement `embedded_hal::pwm::SetDutyCycle`.  <!-- FW-04 -->
-5. The crate SHALL provide traits `AnalogInput` (`read() -> Result<u16, _>`, `max_code()`) and `AnalogOutput` (`write(code) -> Result<(), _>`, `max_code()`) that compile with `default-features = false` in a `no_std` crate with no dependency on `piperine-abi`.  <!-- FW-05 -->
+5. The crate SHALL provide traits `AnalogInput` (`read() -> Result<u16, AnalogChannelError>`, `max_code()`) and `AnalogOutput` (`write(code) -> Result<(), AnalogChannelError>`, `max_code()`) that compile with `default-features = false` in a `no_std` crate with no dependency on `piperine-abi`.  <!-- FW-05 -->
 6. WHERE the feature `simulator` is off THEN `piperine-mcu` SHALL depend on `embedded-hal` alone.  <!-- FW-06 -->
 7. The serial handle SHALL implement `core::fmt::Write`, so `writeln!(serial, ...)` prints a line.  <!-- FW-07 -->
 8. IF the firmware takes a pin, an ADC or a DAC channel that does not exist, or one already taken THEN the system SHALL panic in the firmware with a message naming the channel (a run fault under FAIL-01).  <!-- FW-08 -->
@@ -158,7 +169,7 @@ circuit at that instant, and `delay` to wait simulated time, so that the loop se
 12. WHEN a transient starts THEN the system SHALL start the firmware from `setup` with a new state, even after an earlier analysis of the same session.  <!-- SYNC-12 -->
 13. WHILE an analysis other than a transient runs THE core SHALL hold its initial outputs: every pin released, no pull, every DAC code 0 (D3).  <!-- SYNC-13 -->
 14. The core's reaction SHALL carry `IRREVERSIBLE`, so it is never run in a step that can be rejected (§8.5, contract table).  <!-- SYNC-14 -->
-15. WHEN the session's analysis ends or the session is dropped THEN the system SHALL stop the firmware thread and join it.  <!-- SYNC-15 -->
+15. WHEN a new analysis starts on the core or the session is dropped THEN the system SHALL stop the firmware thread of the earlier run and join it; between the end of an analysis and that moment the thread SHALL stay parked at its last wait, using no CPU (A4).  <!-- SYNC-15 -->
 
 **Independent Test**: a firmware that toggles a pin every 1 ms by `delay` and reads a second pin fed by a
 known source shows edges at exact ticks and reads the expected levels; two runs compare equal.
@@ -182,7 +193,7 @@ reference pins, so that the firmware drives and senses my breadboard circuit.
 6. WHEN the firmware reads a GPIO THEN the level SHALL be the pad thresholded with `vth` and `hyst` as `Bidir` does, or the level it drives while it drives; IF the pad's resolved level is X or Z THEN the read SHALL return the error `PinError::Unknown`.  <!-- PIN-06 -->
 7. WHEN the firmware reads ADC channel `k` THEN the code SHALL be `round(clamp(v(adc[k], vss) / vref, 0, 1) · (2^adc_bits − 1))`.  <!-- PIN-07 -->
 8. WHEN the firmware writes DAC code `c` to channel `k` THEN `dac[k]` SHALL be a source of `c / (2^dac_bits − 1) · vref` (relative to `vss`) behind `rdac`, moving in `tr`.  <!-- PIN-08 -->
-9. IF the firmware writes a DAC code above `2^dac_bits − 1` THEN the write SHALL return `AnalogError::OutOfRange` and change nothing.  <!-- PIN-09 -->
+9. IF the firmware writes a DAC code above `2^dac_bits − 1` THEN the write SHALL return `AnalogChannelError::OutOfRange` and change nothing (no output, no firmware time).  <!-- PIN-09 -->
 10. WHEN the firmware sets a PWM channel on GPIO `n` with frequency `f` and duty `u / max_duty_cycle()` at firmware time `t` THEN pin `n` SHALL go high at `t + k/f` and low at `t + (k + u/max)/f`, for `k = 0, 1, …`, each instant rounded to the nearest tick, until the next write to pin `n`.  <!-- PIN-10 -->
 11. WHEN the duty is 0 or `max_duty_cycle()` THEN the PWM pin SHALL hold low or high with no edges.  <!-- PIN-11 -->
 12. WHEN a `FlexPin` switches between output, input and released THEN the pin SHALL change at the call's instant (SYNC-06).  <!-- PIN-12 -->

@@ -2,9 +2,7 @@ crates/piperine-abi/src/caller.rs::CallError::call_status	kept: the status a con
 crates/piperine-abi/src/caller.rs::DeviceHandle::locks_taken	kept: the diagnostic count of an instance's locks that proves an unshared handle takes none and a hold one per instant (digital-performance T24)
 crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of the authoring surface returns it from evaluate; the producers of step B (T28 onwards) call it
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::default_shape_pointer	kept: a device plugin host that calls the C `create` entry
-crates/piperine-abi/src/raw/library.rs::RawDeviceType::implemented_by	kept: the safe constructor of a device type the specification names; the worked examples and the hand-written test devices are made with it
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::made_by	kept: the safe constructor of a device type over a `&'static` factory; the fused-unit and digital test devices of piperine-plan and piperine-digital-solver are made with it
-crates/piperine-abi/src/raw/library.rs::RawLibrary::revised	kept: the library a Rust producer exports names its revision with it; the McuDevice export of piperine-mcu writes it (ABI §11.5; T25)
 crates/piperine-abi/src/raw/specified.rs::SpecifiedConstants::named_values	kept: the layout test that holds GROUND, SESSION_DEFAULT and WHOLE_ARRAY to the specification
 crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::written_unchecked	kept: a producer outside the authoring surface that hands out a shape the validator has not checked; the malformed fixture devices are written with it
 crates/piperine-abi/src/verify.rs::VerifyVerdict::of_partials	kept: the parity host that verifies a device's declared partials (`piperine-parity` `tests/source_tables.rs`)
@@ -138,4 +136,10 @@ crates/piperine-parity/src/marginal_cost.rs::MarginalCost::figure	kept: the FIGU
 crates/piperine-parity/src/marginal_cost.rs::MarginalCost::resolved_to	kept: the open gates of the compile bench resolve their lower decade to an open's spread (front-end-scaling A18, FS-P5.1 and FS-P6.3)
 crates/piperine-language/src/types/traits/lookup.rs::MethodLookup::rank_candidates	kept: the functions of one rank without their impls, the shape the lookup tests of types_generics read; the checker reads rank_entries, which holds each impl to the receiver's arguments
 crates/piperine-language/src/types/result_table.rs::Types::is_structural_param	kept: whether a param is structural by the position table, which a host of the checker may ask (§8.1.2)
-crates/piperine-mcu/src/analog.rs::::AnalogOutput	kept: the analog output a firmware writes against; the DAC channel of the simulator implements it (mcu-cosim T18)
+crates/piperine-mcu/src/digital.rs::FlexPin::set_as_input	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/digital.rs::FlexPin::set_as_open_drain	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/digital.rs::FlexPin::set_as_output	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/mcu.rs::Mcu::flex	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/mcu.rs::Mcu::micros	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/mcu.rs::Mcu::millis	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
+crates/piperine-mcu/src/mcu.rs::Mcu::now_seconds	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too

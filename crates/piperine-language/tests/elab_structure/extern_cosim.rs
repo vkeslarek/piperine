@@ -6,7 +6,7 @@
 use std::path::Path;
 
 use piperine_ir::{CarrierRole, ExternalAbi, Ir, IrReal, TypeConstant, ValueType};
-use piperine_language::elaboration::{Elaborator, LinkFault, LinkTarget};
+use piperine_language::elaboration::{Elaborator, ExternalLinkFault, LinkTarget};
 use piperine_language::pom::{DeclarationId, Design, Reflect};
 
 /// The designs of this module, each a virtual source at a path.
@@ -68,7 +68,7 @@ fn missing_link_is_e0372() {
     // §8.5.9: `#[link]` is required (E0372 at the module)
     let absent = "extern \"cosim\" module Core(out b: Bit<u8> = 0) { }\nmodule Top() { signal s: Bit<u8>; let c = Core(s); }\n";
     let design = CosimDesign::at("/designs/top.msl", absent);
-    assert_eq!(LinkTarget::of(&design, CosimDesign::module(&design, "Core")), Err(LinkFault::Missing));
+    assert_eq!(LinkTarget::of(&design, CosimDesign::module(&design, "Core")), Err(ExternalLinkFault::Missing));
     let found: Vec<_> = CosimDesign::elaboration_errors(&design, absent).into_iter().filter(|(code, _, _)| code == "E0372").collect();
     assert_eq!(found.len(), 1, "one E0372: {found:?}");
     assert!(found[0].1.starts_with("the extern module `Core` has no `#[link(\"file\")]`"), "{}", found[0].1);
@@ -76,7 +76,7 @@ fn missing_link_is_e0372() {
     // a relative path in a source with no directory: E0372 at the `#[link]`, naming the path; the working directory is never read
     let relative = "#[link(\"lib/libcore.so\")]\nextern \"cosim\" module Core(out b: Bit<u8> = 0) { }\nmodule Top() { signal s: Bit<u8>; let c = Core(s); }\n";
     let design = CosimDesign::at("top.msl", relative);
-    assert_eq!(LinkTarget::of(&design, CosimDesign::module(&design, "Core")), Err(LinkFault::NoDirectory { path: "lib/libcore.so".into() }));
+    assert_eq!(LinkTarget::of(&design, CosimDesign::module(&design, "Core")), Err(ExternalLinkFault::NoDirectory { path: "lib/libcore.so".into() }));
     let found: Vec<_> = CosimDesign::elaboration_errors(&design, relative).into_iter().filter(|(code, _, _)| code == "E0372").collect();
     assert_eq!(found.len(), 1, "one E0372: {found:?}");
     assert!(found[0].1.contains("`lib/libcore.so`") && found[0].1.contains("no directory"), "{}", found[0].1);
@@ -88,10 +88,10 @@ fn missing_link_is_e0372() {
     // a link with another key, or with no file
     let keyed = "#[link(\"/opt/libcore.so\", name = \"x\")]\nextern \"cosim\" module Core(out b: Bit<u8> = 0) { }\nmodule Top() { signal s: Bit<u8>; let c = Core(s); }\n";
     let design = CosimDesign::at("/designs/top.msl", keyed);
-    assert_eq!(LinkTarget::of(&design, CosimDesign::module(&design, "Core")), Err(LinkFault::UnknownArgument { written: "name = ..".into() }));
+    assert_eq!(LinkTarget::of(&design, CosimDesign::module(&design, "Core")), Err(ExternalLinkFault::UnknownArgument { written: "name = ..".into() }));
     let empty = "#[link(model = \"x\")]\nextern \"cosim\" module Core(out b: Bit<u8> = 0) { }\nmodule Top() { signal s: Bit<u8>; let c = Core(s); }\n";
     let design = CosimDesign::at("/designs/top.msl", empty);
-    assert_eq!(LinkTarget::of(&design, CosimDesign::module(&design, "Core")), Err(LinkFault::NoFile));
+    assert_eq!(LinkTarget::of(&design, CosimDesign::module(&design, "Core")), Err(ExternalLinkFault::NoFile));
 }
 
 #[test]

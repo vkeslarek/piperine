@@ -22,7 +22,7 @@ pub struct LinkTarget {
 
 /// Why an extern module has no [`LinkTarget`]: `E0372` (§8.5.9).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum LinkFault {
+pub enum ExternalLinkFault {
     /// The module has no `#[link]`.
     Missing,
     /// The `#[link]` names no file: its first argument is not a string.
@@ -39,17 +39,17 @@ pub enum LinkFault {
     },
 }
 
-impl LinkFault {
+impl ExternalLinkFault {
     /// The code of the diagnostic (§8.5 errors table).
     pub const CODE: &'static str = "E0372";
 
     /// The message of the diagnostic, naming the module `module`.
     pub fn message(&self, module: &str) -> String {
         match self {
-            LinkFault::Missing => format!("the extern module `{module}` has no `#[link(\"file\")]`: it names the library the module runs from (§8.5.9)"),
-            LinkFault::NoFile => format!("the `#[link]` of `{module}` names no file: its first argument is the library's path as a string (§8.5.9)"),
-            LinkFault::UnknownArgument { written } => format!("the `#[link]` of `{module}` has the argument `{written}`: it takes the file and `model = \"name\"` only (§8.5.9)"),
-            LinkFault::NoDirectory { path } => {
+            ExternalLinkFault::Missing => format!("the extern module `{module}` has no `#[link(\"file\")]`: it names the library the module runs from (§8.5.9)"),
+            ExternalLinkFault::NoFile => format!("the `#[link]` of `{module}` names no file: its first argument is the library's path as a string (§8.5.9)"),
+            ExternalLinkFault::UnknownArgument { written } => format!("the `#[link]` of `{module}` has the argument `{written}`: it takes the file and `model = \"name\"` only (§8.5.9)"),
+            ExternalLinkFault::NoDirectory { path } => {
                 format!("the library `{}` of `{module}` cannot be found: the source that declares it has no directory to resolve it against (§8.5.9)", path.display())
             }
         }
@@ -58,15 +58,15 @@ impl LinkFault {
 
 impl LinkTarget {
     /// The link of the extern module `module` of `design`, or why it has none.
-    pub fn of(design: &Design, module: DeclarationId) -> Result<LinkTarget, LinkFault> {
+    pub fn of(design: &Design, module: DeclarationId) -> Result<LinkTarget, ExternalLinkFault> {
         let data = design.declaration_data(module);
-        let link = data.meta.attributes.iter().find(|attribute| LinkTarget::is_link(design, attribute)).ok_or(LinkFault::Missing)?;
-        let AttributeInputNode::List(arguments) = &link.input else { return Err(LinkFault::NoFile) };
-        let Some(AttributeArgumentNode::Literal(file)) = arguments.first() else { return Err(LinkFault::NoFile) };
-        let written = file.str_value().ok_or(LinkFault::NoFile)?;
+        let link = data.meta.attributes.iter().find(|attribute| LinkTarget::is_link(design, attribute)).ok_or(ExternalLinkFault::Missing)?;
+        let AttributeInputNode::List(arguments) = &link.input else { return Err(ExternalLinkFault::NoFile) };
+        let Some(AttributeArgumentNode::Literal(file)) = arguments.first() else { return Err(ExternalLinkFault::NoFile) };
+        let written = file.str_value().ok_or(ExternalLinkFault::NoFile)?;
         let model = arguments.iter().skip(1).try_fold(None, |model, argument| LinkTarget::model_of(design, model, argument))?;
         let source = design.file_data(data.file).path.clone();
-        let library = IncludedFiles::resolved(source.as_deref(), &written).ok_or_else(|| LinkFault::NoDirectory { path: PathBuf::from(&written) })?;
+        let library = IncludedFiles::resolved(source.as_deref(), &written).ok_or_else(|| ExternalLinkFault::NoDirectory { path: PathBuf::from(&written) })?;
         Ok(LinkTarget { library, model })
     }
 
@@ -92,16 +92,16 @@ impl LinkTarget {
     const MODEL_KEY: &'static str = "model";
 
     /// `model` after one more argument: `model = "name"` gives it; any other argument, or a second `model`, is a fault.
-    fn model_of(design: &Design, model: Option<String>, argument: &AttributeArgumentNode) -> Result<Option<String>, LinkFault> {
+    fn model_of(design: &Design, model: Option<String>, argument: &AttributeArgumentNode) -> Result<Option<String>, ExternalLinkFault> {
         match argument {
             AttributeArgumentNode::NameValue(key, value) if key.text == LinkTarget::MODEL_KEY && model.is_none() => {
-                value.str_value().map(Some).ok_or_else(|| LinkFault::UnknownArgument { written: format!("{} = ..", key.text) })
+                value.str_value().map(Some).ok_or_else(|| ExternalLinkFault::UnknownArgument { written: format!("{} = ..", key.text) })
             }
-            AttributeArgumentNode::NameValue(key, _) => Err(LinkFault::UnknownArgument { written: format!("{} = ..", key.text) }),
+            AttributeArgumentNode::NameValue(key, _) => Err(ExternalLinkFault::UnknownArgument { written: format!("{} = ..", key.text) }),
             AttributeArgumentNode::Path(path) => {
-                Err(LinkFault::UnknownArgument { written: design.path_node(*path).segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::") })
+                Err(ExternalLinkFault::UnknownArgument { written: design.path_node(*path).segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::") })
             }
-            AttributeArgumentNode::Literal(literal) => Err(LinkFault::UnknownArgument { written: LinkTarget::literal_text(literal) }),
+            AttributeArgumentNode::Literal(literal) => Err(ExternalLinkFault::UnknownArgument { written: LinkTarget::literal_text(literal) }),
         }
     }
 
@@ -123,7 +123,7 @@ impl ValueLowering<'_, '_, '_> {
                 let name = data.name.as_ref().map_or("?", |name| name.text.as_str()).to_string();
                 let span: Span = data.meta.attributes.iter().find(|attribute| LinkTarget::is_link(self.state.design, attribute)).map_or(data.span, |link| link.span);
                 let file = data.file;
-                self.report(file, Diagnostic::new(LinkFault::CODE, fault.message(&name), span, "the library is named here"));
+                self.report(file, Diagnostic::new(ExternalLinkFault::CODE, fault.message(&name), span, "the library is named here"));
             }
         }
     }

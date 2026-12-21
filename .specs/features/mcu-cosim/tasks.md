@@ -532,7 +532,7 @@ T52 -> T53
 
 #### T13: The crate `piperine-mcu` and the analog traits
 
-**What**: Create `piperine-mcu` (workspace member, in `default-members`): feature `simulator` (default, turns on `std` and the optional `piperine-abi`), `embedded-hal = "1"`; with `default-features = false` it is `#![no_std]` and holds `analog::{AnalogInput, AnalogOutput, AnalogError}` only. Add its rows: members, `DEFAULT_MEMBERS`, `KEPT_CRATES`, `DOCUMENTED_ARROWS` (`piperine-abi`), `target_plan.tsv` (`piperine-mcu 1`), the `CLAUDE.md` and `ARCHITECTURE.md` crate tables.
+**What**: Create `piperine-mcu` (workspace member, in `default-members`): feature `simulator` (default, turns on `std` and the optional `piperine-abi`), `embedded-hal = "1"`; with `default-features = false` it is `#![no_std]` and holds `analog::{AnalogInput, AnalogOutput, AnalogChannelError}` only. Add its rows: members, `DEFAULT_MEMBERS`, `KEPT_CRATES`, `DOCUMENTED_ARROWS` (`piperine-abi`), `target_plan.tsv` (`piperine-mcu 1`), the `CLAUDE.md` and `ARCHITECTURE.md` crate tables.
 **Where**: `crates/piperine-mcu/src/analog.rs`
 **Depends on**: None
 **Requirement**: FW-05, FW-06, DOC-04
@@ -582,8 +582,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `firmware_runs_only_between_resume_and_yield`, `stop_unwinds_and_joins_the_thread`, `panic_becomes_panicked_with_message_and_time` and `no_yield_within_watchdog_is_reported` pass (Run mcu)
-- [ ] Gate passes
+- [x] `firmware_runs_only_between_resume_and_yield`, `stop_unwinds_and_joins_the_thread`, `panic_becomes_panicked_with_message_and_time` and `no_yield_within_watchdog_is_reported` pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`
@@ -602,8 +602,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] Unit tests drive the clock through a scripted solver side and pin each time rule and each `Wait`
-- [ ] Gate passes
+- [x] Unit tests drive the clock through a scripted solver side and pin each time rule and each `Wait`
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`
@@ -622,8 +622,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `handles_implement_the_embedded_hal_traits` (a generic function per trait, called with each handle), `taking_a_channel_twice_or_out_of_range_panics_naming_it`, `unknown_level_reads_as_pin_error_unknown` and `flex_pin_modes_map_to_drive_and_pull_codes` pass (Run mcu)
-- [ ] Gate passes
+- [x] `handles_implement_the_embedded_hal_traits` (a generic function per trait, called with each handle), `taking_a_channel_twice_or_out_of_range_panics_naming_it`, `unknown_level_reads_as_pin_error_unknown` and `flex_pin_modes_map_to_drive_and_pull_codes` pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`
@@ -633,7 +633,7 @@ T52 -> T53
 
 #### T18: ADC, DAC and PWM handles
 
-**What**: `Mcu::adc(k)`, `dac(k)`, `pwm(n, frequency_hz)`: `AdcChannel: AnalogInput`, `DacChannel: AnalogOutput` (a code above `2^dac_bits − 1` returns `AnalogError::OutOfRange` and changes nothing), `PwmPin: embedded_hal::pwm::SetDutyCycle` with `max_duty_cycle() = u16::MAX`; a period under 2 ticks panics naming the frequency and the resolution; a channel out of range or taken twice panics naming it.
+**What**: `Mcu::adc(k)`, `dac(k)`, `pwm(n, frequency_hz)`: `AdcChannel: AnalogInput`, `DacChannel: AnalogOutput` (a code above `2^dac_bits − 1` returns `AnalogChannelError::OutOfRange` and changes nothing), `PwmPin: embedded_hal::pwm::SetDutyCycle` with `max_duty_cycle() = u16::MAX`; a period under 2 ticks panics naming the frequency and the resolution; a channel out of range or taken twice panics naming it.
 **Where**: `crates/piperine-mcu/src/channels.rs`
 **Depends on**: T16
 **Requirement**: FW-04, FW-08, PIN-09, PIN-10
@@ -642,8 +642,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `dac_code_above_range_is_out_of_range_and_changes_nothing` and `pwm_period_under_two_ticks_panics_naming_it` pass (Run mcu); `handles_implement_the_embedded_hal_traits` covers the PWM and analog handles
-- [ ] Gate passes
+- [x] `dac_code_above_range_is_out_of_range_and_changes_nothing` and `pwm_period_under_two_ticks_panics_naming_it` pass (Run mcu); `handles_implement_the_embedded_hal_traits` covers the PWM and analog handles
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`
@@ -662,8 +662,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `writeln_prints_one_line` and `long_line_splits_into_256_byte_records_at_char_boundary` (a multi-byte character across byte 256) pass (Run mcu)
-- [ ] Gate passes
+- [x] `writeln_prints_one_line` and `long_line_splits_into_256_byte_records_at_char_boundary` (a multi-byte character across byte 256) pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`
@@ -673,7 +673,7 @@ T52 -> T53
 
 #### T20: `PwmGenerator`
 
-**What**: One generator per pin: `{ start, period, high }` in ticks; the edges `start + j·period` (high) and `start + j·period + high` (low) falling in `(now, next_wake]`, in increasing order; duty 0 or full gives a level and no edges; a later write to the pin ends the generator from its instant (design §4.4).
+**What**: One generator per pin: `{ start, period, duty }`, the period in ticks **not rounded** and the duty a fraction (PIN-10); the edges high at `start + round(k·period)` and low at `start + round((k + duty)·period)`, each instant rounded on its own, given by a cursor in windows up to the next wake (the first window includes `start`), in increasing order; two edges on one tick leave the later; duty 0 or full gives a level and no edges; a later write to the pin ends the generator from its instant (design §4.4).
 **Where**: `crates/piperine-mcu/src/pwm.rs`
 **Depends on**: T14
 **Requirement**: PIN-10, PIN-11
@@ -682,8 +682,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `edges_at_k_over_f_and_duty_until_next_write`, `duty_zero_or_full_holds_a_level` and `later_plain_write_wins_from_its_instant` pass (Run mcu)
-- [ ] Gate passes
+- [x] `edges_at_k_over_f_and_duty_until_next_write`, `duty_zero_or_full_holds_a_level` and `later_plain_write_wins_from_its_instant` pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`
@@ -723,8 +723,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `run_reaction_is_irreversible`, `params_are_structural` and `ports_follow_the_mcu_io_field_order` pass (Run mcu); the shape passes `piperine-abi` validation
-- [ ] Gate passes
+- [x] `run_reaction_is_irreversible`, `params_are_structural` and `ports_follow_the_mcu_io_field_order` pass (Run mcu); the shape passes `piperine-abi` validation
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`
@@ -743,8 +743,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `cost_under_one_tick_faults_naming_param_and_resolution`, `each_transient_restarts_from_setup`, `non_transient_analysis_holds_initial_outputs`, `abort_build_check_faults_at_create`, `non_finite_or_non_positive_param_faults_naming_it` and `two_instances_run_their_own_threads` pass (Run mcu)
-- [ ] Gate passes
+- [x] `cost_under_one_tick_faults_naming_param_and_resolution`, `each_transient_restarts_from_setup`, `non_transient_analysis_holds_initial_outputs`, `abort_build_check_faults_at_create`, `non_finite_or_non_positive_param_faults_naming_it` and `two_instances_run_their_own_threads` pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-mcu`
@@ -763,8 +763,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `setup_once_then_loop_until_the_end`, `firmware_time_starts_at_zero_in_resolution_ticks`, `a_call_acts_at_t_and_returns_at_t_plus_call_cost`, `delay_returns_at_t_plus_d_rounded_up`, `next_loop_starts_at_loop_cost_after_return`, `an_output_lands_at_its_firmware_time_ahead_of_the_solver`, `digital_read_sees_the_level_of_its_microstep`, `adc_reply_answers_the_pending_read`, `run_ahead_is_bounded_by_lookahead`, `pwm_edges_are_committed_up_to_the_next_wake`, `setup_without_hal_call_starts_loop_at_loop_cost` and `device_runs_are_identical` pass (Run mcu)
-- [ ] Gate passes
+- [x] `setup_once_then_loop_until_the_end`, `firmware_time_starts_at_zero_in_resolution_ticks`, `a_call_acts_at_t_and_returns_at_t_plus_call_cost`, `delay_returns_at_t_plus_d_rounded_up`, `next_loop_starts_at_loop_cost_after_return`, `an_output_lands_at_its_firmware_time_ahead_of_the_solver`, `digital_read_sees_the_level_of_its_microstep`, `adc_reply_answers_the_pending_read`, `run_ahead_is_bounded_by_lookahead`, `pwm_edges_are_committed_up_to_the_next_wake`, `setup_without_hal_call_starts_loop_at_loop_cost` and `device_runs_are_identical` pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-mcu`
@@ -774,7 +774,7 @@ T52 -> T53
 
 #### T25: `Firmware` and the export
 
-**What**: The trait `Firmware: Sized + Send + 'static` with `setup`, `loop_once` and the provided `export()`; `McuLibraries`, the write-once registry keyed by `TypeId` that returns one `&'static RawLibrary` per firmware type (one device type `mcu`, its build string naming the ABI revision of T9).
+**What**: The trait `Firmware: Sized + 'static` (not `Send`: design §5.1) with `setup`, `loop_once` and the provided `export()`; `McuLibraries`, the write-once registry keyed by `TypeId` that returns one `&'static RawLibrary` per firmware type (one device type `mcu`, its build string naming the ABI revision of T9).
 **Where**: `crates/piperine-mcu/src/firmware.rs`
 **Depends on**: T24 (and T9, phase 2)
 **Requirement**: FW-01, FW-02
@@ -783,8 +783,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `export_returns_one_device_type` and `export_is_stable_per_firmware_type` pass (Run mcu)
-- [ ] Gate passes
+- [x] `export_returns_one_device_type` and `export_is_stable_per_firmware_type` pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`
@@ -1092,9 +1092,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] The unit tests `every_firmware_library_builds` and `generic_firmware_runs_against_the_mock` pass (the second drives the generic firmware with a mock of the `embedded-hal` traits and reads what it did)
-- [ ] Every target of `piperine-repository-guards` passes
-- [ ] Gate passes
+- [x] The unit tests `every_firmware_library_builds` and `generic_firmware_runs_against_the_mock` pass (the second drives the generic firmware with a mock of the `embedded-hal` traits and reads what it did)
+- [x] Every target of `piperine-repository-guards` passes
+- [x] Gate passes
 
 **Tests**: unit (the `rlib`'s own unit tests; the firmwares are exercised by T41, T42 and phase 8)
 **Gate**: quick - `cargo test -p piperine-mcu-fixtures --lib && cargo test -p piperine-repository-guards`
@@ -1255,8 +1255,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `piperine_mcu_depends_on_the_abi_and_embedded_hal_only`, `piperine_mcu_without_simulator_depends_on_embedded_hal_alone` and `no_core_crate_depends_on_piperine_mcu` pass (Run guards-boundaries)
-- [ ] Every target of `piperine-repository-guards` passes
+- [x] `piperine_mcu_depends_on_the_abi_and_embedded_hal_only`, `piperine_mcu_without_simulator_depends_on_embedded_hal_alone` and `no_core_crate_depends_on_piperine_mcu` pass (Run guards-boundaries)
+- [x] Every target of `piperine-repository-guards` passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-repository-guards`
@@ -1484,7 +1484,7 @@ Proof: run mcu | non_transient_analysis_holds_initial_outputs ... ok
 **C36** - The core's reaction carries `IRREVERSIBLE` (SYNC-14, AC 14)
 Proof: run mcu | run_reaction_is_irreversible ... ok
 
-**C37** - The end of the analysis or the session stops and joins the firmware thread (SYNC-15, AC 15)
+**C37** - A new analysis on the core or the end of the session stops and joins the firmware thread of the earlier run (SYNC-15 as amended by A4, AC 15)
 Proof: run mcu | stop_unwinds_and_joins_the_thread ... ok
 
 **C38** - `GenericMcu` has the ports `gpio[16]`, `adc[4]`, `dac[2]`, `vdd`, `vss` and the param `firmware` (PIN-01, AC 1)
@@ -1512,7 +1512,7 @@ Proof: run api-mcu | adc_code_follows_the_quantize_formula ... ok
 **C45** - A DAC code `c` is a source of `c / (2^dac_bits − 1) · vref` behind `rdac`, moving in `tr` (PIN-08, AC 8)
 Proof: run api-mcu | dac_is_a_source_behind_rdac ... ok
 
-**C46** - A DAC code above range returns `AnalogError::OutOfRange` and changes nothing (PIN-09, AC 9)
+**C46** - A DAC code above range returns `AnalogChannelError::OutOfRange` and changes nothing (PIN-09, AC 9)
 Proof: run mcu | dac_code_above_range_is_out_of_range_and_changes_nothing ... ok
 
 **C47** - A PWM pin goes high at `t + k/f` and low at `t + (k + u/max)/f`, rounded to ticks, until the next write (PIN-10, AC 10)
