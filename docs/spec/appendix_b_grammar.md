@@ -146,6 +146,8 @@ param read there is structural (§8.1.2).
 | 23 | `analog` block: statements, the right side of `+>`, the field values of an `emit` | `linearized` | yes, a trace: never `sim`, `checks` (`E0603`) | yes | none |
 | 24 | body of a `fn`, a method, a closure | what the call site admits, at most `continuous` | if the call site does | no (`E0350`) | `E0450` for `linearized`; otherwise, at the call, the code of the caller's position |
 
+Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run); `T226` may move it to the stage judge. In row 20 the value inputs and the core-module inputs are those of a module placed in a module body: inside `analog` they are statements of row 23 and take `linearized` (§14.3.1), and the input of `last_accepted` is `E0450` wherever it stands. A `linearized` read in a definition is the code of row 12, `E0336`. *(PARA REVISÃO, pending user review)*
+
 `emit` where the position does not emit is `E0601`. `<-` and `+>` in a block of the wrong kind are `E0404`, in a `fn` `E0121`.
 
 ### B.2.2 What follows from the table

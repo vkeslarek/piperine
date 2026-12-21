@@ -695,7 +695,7 @@ Any of them is restricted to an analysis with a guard: `init() && analysis(Analy
 | `E0440` | retired (amendment A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180`, naming the missing impl (`Not for Event`, `LogicalAnd<Event> for bool`) (§13 rule 1); the check stays until it is removed (phase 4g) | elaboration |
 | `E0441` | an `Event` value outside an event position, a guard or a reaction body; an `Event` committed where a type other than `bool` is expected, or carried (§13 rule 8) | elaboration |
 | `E0442` | the argument of `at` is later than `discrete`, written there or reached through a function, a `let` or a value input (§13 rule 11) | elaboration |
-| `E0443` | `cross` or `at` placed outside an event position (§13 rule 10) | elaboration |
+| `E0443` | `cross` or `at` placed outside an event position in an `analog` block, in a definition or as an argument (§13 rule 10); in a `fn`, a closure or a reaction body it is `E0350` (Appendix B.2.1, rows 22 and 24). *(PARA REVISÃO, pending user review)* | elaboration |
 | `E0444` | the `ttol` or `etol` of `cross` reads a value later than `param`: a carrier, a probe or an `analysis`-stage read (§13 rule 21) | elaboration |
 | §12.1 | a `bool` as the head of `on` (`E0430`) | elaboration |
 | §5.3 | `changed()` or `prev()` on a node (`E0230`) | elaboration |
@@ -844,7 +844,7 @@ Appendix B.2.1 (pending user review: the limit on `x` is written since the 5a fi
   position admits `solve` (not in a definition, §8.2.5, nor the argument of `at`). No environment function stands in a `const`
   context (§8.1.21).
 - **§14 rule 5** The value inputs of `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are `f64` expressions read
-  by the solver, with stage at most `continuous` (Appendix B.2.1, row 20; `E0450` for `linearized`). A position takes any
+  by the solver, with stage at most `continuous` (Appendix B.2.1, row 20; `E0450` for `linearized`) when the module is placed in a module body; inside the `analog` block the inputs of `noise`, `delay` and `white_noise` take `ddx` and `ac_stim` (§14.3.1), and the input of `last_accepted` is `E0450` wherever it stands. *(PARA REVISÃO, pending user review)* A position takes any
   expression of its type and stage: `let`, `if let`, `match`, loops, a call of any function and an `Option` binding are legal
   wherever a block is (P3.6). A `Logic` reaches one through a function (§11 rule 13).
 
@@ -868,7 +868,7 @@ Appendix B.2.1 (pending user review: the limit on `x` is written since the 5a fi
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0450` | an expression of stage `linearized` outside `analog`, written there or reached through a function (a body `let`, a value input, a definition, a reaction, the body of a `fn`, an input of a core module); `emit` is `E0601` | elaboration |
+| `E0450` | an expression of stage `linearized` outside `analog`, written there or reached through a function (a body `let`, a value input or an input of a core module of a module placed in a module body, a reaction, the body of a `fn`; the input of `last_accepted` wherever it stands); `emit` is `E0601`. A `linearized` read in a definition is `E0336` (Appendix B.2.1, row 12). *(PARA REVISÃO, pending user review)* | elaboration |
 | `E0451` | the second argument of `ddx` is not a potential or flow probe of a branch (§14.2.2) | elaboration |
 | `E0452` | `delay` without `max` whose `td` is later than `analysis` (§14.6.2; Appendix B.2.1, row 15) | elaboration |
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
@@ -914,7 +914,7 @@ entering the module at its port `p`.
 **Static semantics**
 
 - **§14.2.1** `ddx`, `ac_stim` and `bound_step` are **written in the `analog` block**: they are the stage `linearized`, which
-  only the `analog` block admits (Appendix B.2.1, row 23), and a body `let`, a value input, a definition, a reaction and the body
+  only the `analog` block admits (Appendix B.2.1, row 23), and a body `let`, a value input of a module placed in a module body, a reaction and the body
   of a `fn` admit at most `continuous`. A `ddx` there is `E0450`, also when the `fn` is called from `analog`. This is the one
   exception to "the stage list alone decides", kept because the user decided it (exception 12).
 - **§14.2.2** The second argument **MUST** be a probe call: a potential or a flow of a branch of this module. A probe call
