@@ -1,0 +1,8 @@
+// `G::k()` with neither an argument nor an expected type that gives `T` of `impl<T> G<T>` is `E0181` (§1.4.4).
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+struct G<T> { v: T }
+impl<T> G<T> { fn k() -> f64 { 8.0 } }
+module P(p: Electrical) { level: f64 = 0.0; }
+analog for P { v(p, gnd) +> level; }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P { level: G::k() }(a1); }

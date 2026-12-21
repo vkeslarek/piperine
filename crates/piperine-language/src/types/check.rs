@@ -317,6 +317,7 @@ impl<'d> Checker<'d> {
         }
         self.state.values.begin_declaration(decl);
         let literals = self.state.literals.mark();
+        let outer_parameters = self.state.literals.enter_declaration(self.generic_parameters_of(decl));
         match &self.state.design.declaration_data(decl).kind {
             DeclarationKind::Module(_) => self.modules().module(decl),
             DeclarationKind::Fn(_) => self.expressions().function(decl),
@@ -330,6 +331,18 @@ impl<'d> Checker<'d> {
         }
         self.expressions().report_uncalled_closures();
         self.expressions().close_literals(literals);
+        self.state.literals.leave_declaration(outer_parameters);
+    }
+
+    /// The generic parameters a body of `decl` may name: its own, and those of the `impl` it is written in.
+    fn generic_parameters_of(&self, decl: DeclarationId) -> Vec<DeclarationId> {
+        let design = self.state.design;
+        let parameters_of = |item: DeclarationId| design.declaration_data(item).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::GenericParam(_))).collect::<Vec<_>>();
+        let mut parameters = parameters_of(decl);
+        if let Some(parent) = design.declaration_data(decl).parent.filter(|parent| matches!(design.declaration_data(*parent).kind, DeclarationKind::Impl(_))) {
+            parameters.extend(parameters_of(parent));
+        }
+        parameters
     }
 
     /// `P0001` at the declaration `decl`, naming `form`.

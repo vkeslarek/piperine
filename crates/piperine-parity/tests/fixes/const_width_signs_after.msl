@@ -1,0 +1,47 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// A const parameter ties the widths of the literals given to it, never their signs (§1.4.9): each literal takes the sign of its
+// own position. `hu` takes `Int<M>` and gives `UInt<M>`, `hs` the reverse, and `gx` takes one of each.
+// Each row is a node `a<k>` of BenchP and BenchB and a net `lv<k>` of BenchD. The items after the modules.
+// `hu(1) + 2`: the `2` is unsigned, of the width the `1` shares with `M` (32): 3
+fn row1() -> f64 { (hu(1) + 2) as f64 }
+// `gx(1, 2u8)`: `2u8` fixes `M` at 8 and the signed `1` with it: 3 + 800
+fn row2() -> f64 { gx(1, 2u8) }
+// `hu(1) + 2u32`: 3
+fn row3() -> f64 { (hu(1) + 2u32) as f64 }
+// `hu(-1)` read as `u8`: the signed `-1` takes the width 8, and `UInt<8>` of it is 255
+fn row4() -> f64 { let r = hu(-1); let j: u8 = r; j as f64 }
+// `hs(1) + 2`: the `2` is signed: 3
+fn row5() -> f64 { (hs(1) + 2) as f64 }
+module P(p: Electrical) { level: f64 = 0.0; }
+analog for P { v(p, gnd) +> level; }
+module B1(p: Electrical) {}
+analog for B1 { v(p, gnd) +> row1(); }
+module B2(p: Electrical) {}
+analog for B2 { v(p, gnd) +> row2(); }
+module B3(p: Electrical) {}
+analog for B3 { v(p, gnd) +> row3(); }
+module B4(p: Electrical) {}
+analog for B4 { v(p, gnd) +> row4(); }
+module B5(p: Electrical) {}
+analog for B5 { v(p, gnd) +> row5(); }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s1 = P { level: row1() }(a1); let s2 = P { level: row2() }(a2); let s3 = P { level: row3() }(a3); let s4 = P { level: row4() }(a4); let s5 = P { level: row5() }(a5); }
+module BenchB() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); let s1 = B1(a1); let s2 = B2(a2); let s3 = B3(a3); let s4 = B4(a4); let s5 = B5(a5); }
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive1(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive1 { on clk.rise() { lv <- row1(); } }
+module Drive2(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive2 { on clk.rise() { lv <- row2(); } }
+module Drive3(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive3 { on clk.rise() { lv <- row3(); } }
+module Drive4(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive4 { on clk.rise() { lv <- row4(); } }
+module Drive5(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive5 { on clk.rise() { lv <- row5(); } }
+module BenchD() { signal clk: Bit; let o = Osc(clk); signal lv1: Bit<f64>; let d1 = Drive1(clk, lv1); signal lv2: Bit<f64>; let d2 = Drive2(clk, lv2); signal lv3: Bit<f64>; let d3 = Drive3(clk, lv3); signal lv4: Bit<f64>; let d4 = Drive4(clk, lv4); signal lv5: Bit<f64>; let d5 = Drive5(clk, lv5); }
+fn hu<const M: usize>(x: Int<M>) -> UInt<M> { x as UInt<M> }
+fn hs<const M: usize>(x: UInt<M>) -> Int<M> { x as Int<M> }
+fn gx<const M: usize>(a: Int<M>, b: UInt<M>) -> f64 { (a as f64) * 3.0 + (b as f64) * 400.0 }

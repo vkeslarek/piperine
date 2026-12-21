@@ -27,7 +27,8 @@ pub(in crate::types) enum WaitingForm {
     /// A tuple written with a part that waits (`(4, false)`): any tuple whose part at that position the part's form may become;
     /// a part with a type of its own has none.
     Tuple(Vec<Option<WaitingForm>>),
-    /// An array written with an item that waits (`[1, 2]`): any array whose item type every item's form may become.
+    /// An array written with an item that waits (`[1, 2]`), or with no item (`[]`, which waits whole): any array whose item
+    /// type every item's form may become.
     Array(Vec<Option<WaitingForm>>),
 }
 
@@ -39,6 +40,8 @@ impl WaitingForm {
             WaitingForm::Integer | WaitingForm::Float => false,
             WaitingForm::Variant { payload: None, .. } => true,
             WaitingForm::Variant { payload: Some((_, form)), .. } => form.needs_its_expected_type(),
+            // `[]` has no element to give its type: it waits for the type its position gives (§1.4.4)
+            WaitingForm::Array(parts) if parts.is_empty() => true,
             WaitingForm::Tuple(parts) | WaitingForm::Array(parts) => parts.iter().flatten().any(WaitingForm::needs_its_expected_type),
         }
     }
@@ -89,6 +92,7 @@ impl ExpressionTyping<'_, '_> {
             }
             BodyExpressionKind::Call { callee, arguments, .. } => self.generic_call_form(callee, &arguments),
             BodyExpressionKind::Tuple(parts) => self.parts_form(&parts).map(WaitingForm::Tuple),
+            BodyExpressionKind::Array(parts) if parts.is_empty() => Some(WaitingForm::Array(Vec::new())),
             BodyExpressionKind::Array(parts) => self.parts_form(&parts).map(WaitingForm::Array),
             BodyExpressionKind::ArrayRepeat { element, .. } => self.parts_form(&[element]).map(WaitingForm::Array),
             _ => None,

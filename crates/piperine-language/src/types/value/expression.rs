@@ -16,7 +16,7 @@ use super::operators::{OperatorTyping, OperatorTrait};
 use super::widths::FloatText;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::Inference;
-use crate::types::{Capture, GenericValue, CheckedType};
+use crate::types::{Capture, ConstTerm, GenericValue, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// Check `expr` against `expected`. A mismatch is one diagnostic; the expression then takes
@@ -715,8 +715,12 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `E0909` at `span` of `file` when the integer literal `text`, the operand of a unary `-` when `negated`, is beyond the
-    /// range of its type `ty` (A.8 rule 8).
+    /// range of its type `ty` (A.8 rule 8). A type whose width is a const term of the generic item (`Int<N>`) is judged in each
+    /// instance: the literal is recorded for the elaborator (§1.4.9).
     pub(super) fn check_integer_literal_range(&mut self, file: FileId, span: Span, text: &str, ty: &CheckedType, negated: bool) {
+        if matches!(ty, CheckedType::GenericInteger { width, .. } if !matches!(width, ConstTerm::Value(_))) {
+            self.state.result.generic_width_literals.insert((file, span), negated);
+        }
         let value = NumberLiteral::new(text).integer_value();
         if let (Some(value), Some(max)) = (value, ty.literal_max(negated))
             && value > max

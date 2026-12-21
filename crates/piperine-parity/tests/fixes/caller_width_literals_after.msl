@@ -1,0 +1,59 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// A literal given beside a caller's generic width shares it (§1.4.9): in `cw<const N>(b: UInt<N>)`, `gx(1, b)` makes `M = N`, so
+// the `1` is an `Int<N>` in every instance, never the default `i32`. `gx` and `gy` take one of each sign (literal first, then
+// second), `g2` two `Int<M>`; each gives `1000 M + a + 10 b`.
+// Each row is a node `a<k>` of BenchP and BenchB and a net `lv<k>` of BenchD. The items after the modules.
+// `cw(2u8)`: `M = 8`, 8000 + 1 + 20
+fn row1() -> f64 { cw(2u8) }
+// `cw(2u8) + cw(2u16) * 1e5`: one `M` per instance
+fn row2() -> f64 { cw(2u8) + cw(2u16) * 100000.0 }
+// the literal second, of the other sign: the same
+fn row3() -> f64 { cy(2u8) + cy(2u16) * 100000.0 }
+// the same sign, the literal first
+fn row4() -> f64 { cs(2i8) + cs(2i16) * 100000.0 }
+// the same sign, the literal second: 8012 + 16012 * 1e5
+fn row5() -> f64 { ct(2i8) + ct(2i16) * 100000.0 }
+// a local the call joined to `N`, used again as `Int<N>`: 16000 + 1 + 20 + 2
+fn row6() -> f64 { cz(2u16) }
+module P(p: Electrical) { level: f64 = 0.0; }
+analog for P { v(p, gnd) +> level; }
+module B1(p: Electrical) {}
+analog for B1 { v(p, gnd) +> row1(); }
+module B2(p: Electrical) {}
+analog for B2 { v(p, gnd) +> row2(); }
+module B3(p: Electrical) {}
+analog for B3 { v(p, gnd) +> row3(); }
+module B4(p: Electrical) {}
+analog for B4 { v(p, gnd) +> row4(); }
+module B5(p: Electrical) {}
+analog for B5 { v(p, gnd) +> row5(); }
+module B6(p: Electrical) {}
+analog for B6 { v(p, gnd) +> row6(); }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let s1 = P { level: row1() }(a1); let s2 = P { level: row2() }(a2); let s3 = P { level: row3() }(a3); let s4 = P { level: row4() }(a4); let s5 = P { level: row5() }(a5); let s6 = P { level: row6() }(a6); }
+module BenchB() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); signal a3: Electrical; let load3 = Resistor { r: 1k }(a3, gnd); signal a4: Electrical; let load4 = Resistor { r: 1k }(a4, gnd); signal a5: Electrical; let load5 = Resistor { r: 1k }(a5, gnd); signal a6: Electrical; let load6 = Resistor { r: 1k }(a6, gnd); let s1 = B1(a1); let s2 = B2(a2); let s3 = B3(a3); let s4 = B4(a4); let s5 = B5(a5); let s6 = B6(a6); }
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive1(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive1 { on clk.rise() { lv <- row1(); } }
+module Drive2(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive2 { on clk.rise() { lv <- row2(); } }
+module Drive3(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive3 { on clk.rise() { lv <- row3(); } }
+module Drive4(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive4 { on clk.rise() { lv <- row4(); } }
+module Drive5(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive5 { on clk.rise() { lv <- row5(); } }
+module Drive6(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive6 { on clk.rise() { lv <- row6(); } }
+module BenchD() { signal clk: Bit; let o = Osc(clk); signal lv1: Bit<f64>; let d1 = Drive1(clk, lv1); signal lv2: Bit<f64>; let d2 = Drive2(clk, lv2); signal lv3: Bit<f64>; let d3 = Drive3(clk, lv3); signal lv4: Bit<f64>; let d4 = Drive4(clk, lv4); signal lv5: Bit<f64>; let d5 = Drive5(clk, lv5); signal lv6: Bit<f64>; let d6 = Drive6(clk, lv6); }
+fn gx<const M: usize>(a: Int<M>, b: UInt<M>) -> f64 { (M as f64) * 1000.0 + (a as f64) + (b as f64) * 10.0 }
+fn gy<const M: usize>(b: UInt<M>, a: Int<M>) -> f64 { (M as f64) * 1000.0 + (a as f64) + (b as f64) * 10.0 }
+fn g2<const M: usize>(a: Int<M>, b: Int<M>) -> f64 { (M as f64) * 1000.0 + (a as f64) + (b as f64) * 10.0 }
+fn cw<const N: usize>(b: UInt<N>) -> f64 { gx(1, b) }
+fn cy<const N: usize>(b: UInt<N>) -> f64 { gy(b, 1) }
+fn cs<const N: usize>(b: Int<N>) -> f64 { g2(1, b) }
+fn ct<const N: usize>(b: Int<N>) -> f64 { g2(b, 1) }
+fn cz<const N: usize>(b: UInt<N>) -> f64 { let k = 1; let s = gx(k, b); let z: Int<N> = k + 1; s + (z as f64) }

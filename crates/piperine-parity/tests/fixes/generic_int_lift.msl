@@ -1,0 +1,25 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// An `Int<N>` of a generic function lifts through `Lift<Int<M>>` (§1.4.9, §3.2.3): the impl's `M` is a fresh variable that
+// takes `N`, and `u8` is no `Int<N>`, so the one impl left is `Lift<Int<M>>`. It gives `100 * M + x`; `Lift<u8>` gives 1.
+// Each row is a node `a<k>` of BenchP and BenchB and a net `lv<k>` of BenchD.
+struct L { v: f64 }
+impl<const M: usize> Lift<Int<M>> for L { fn lift(x: Int<M>) -> L { L { v: (M as f64) * 100.0 + (x as f64) } } }
+impl Lift<u8> for L { fn lift(x: u8) -> L { L { v: 1.0 } } }
+fn lf(a: L) -> f64 { a.v }
+fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }
+// `w(7i8) + w(7) * 1000`: 807 + 3 207 000
+fn row1() -> f64 { w(7i8) + w(7) * 1000.0 }
+module P(p: Electrical) { level: f64 = 0.0; }
+analog for P { v(p, gnd) +> level; }
+module B1(p: Electrical) {}
+analog for B1 { v(p, gnd) +> row1(); }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P { level: row1() }(a1); }
+module BenchB() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B1(a1); }
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive1(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive1 { on clk.rise() { lv <- row1(); } }
+module BenchD() { signal clk: Bit; let o = Osc(clk); signal lv1: Bit<f64>; let d1 = Drive1(clk, lv1); }

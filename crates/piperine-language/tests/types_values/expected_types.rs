@@ -708,3 +708,26 @@ fn an_operator_a_let_settled_width_denies_is_e0181() {
         }
     }
 }
+
+#[test]
+fn an_integer_literal_no_impl_takes_is_refused_at_the_argument() {
+    // §1.4.9, §3.2.18 (T590, v4h-checker4 F2): `7` is an integer, which no `Float<M>` holds, so with the one impl
+    // `Tf<Float<M>>` the choice leaves no impl and the argument is refused where it is written: one `E0180` at the `7`, by the
+    // dot and by the trait path, in a param value, an analog body and a reaction (it was `E0181` "cannot infer the const
+    // parameter `M`" at the call)
+    let items = "struct H { a: f64 }\ntrait Tf<N> { fn tf(self, n: N) -> f64; }\nimpl<const M: usize> Tf<Float<M>> for H { fn tf(self, n: Float<M>) -> f64 { M as f64 } }\n";
+    for call in ["(H { a: 0.0 }).tf(7)", "Tf::tf(H { a: 0.0 }, 7)"] {
+        let positions = [
+            format!("module Top() {{ x: f64 = {call}; }}\n"),
+            format!("module Top() {{ signal o: Electrical; }}\nanalog for Top {{ i(o) +> {call}; }}\n"),
+            format!("module Top(in c: Bit, out q: Bit<f64> = 0.0) {{}}\ndigital for Top {{ on c.rise() {{ q <- {call}; }} }}\n"),
+        ];
+        for module in positions {
+            let src = format!("{items}{module}");
+            let design = CheckedSource::standard_design_of(&src);
+            let found = Types::check(&design, "Top").expect_err("the literal is refused");
+            assert_eq!(CheckedSource::messages(&found), [("E0180".to_string(), "mismatched types: expected `Float<M>`, found `i32`".to_string())], "{src}");
+            assert_eq!(CheckedSource::snippet(&src, &found[0]), "7", "the refusal is at the argument: {src}");
+        }
+    }
+}
