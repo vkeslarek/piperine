@@ -93,4 +93,9 @@ fn serial_line_is_a_text_record_at_its_time() {
         (ExternDesign::at(2_006_000_000_000), "hello 2".to_string()),
     ];
     assert_eq!(ExternDesign::lines(&records), expected);
+    // a line due exactly at the stop is delivered: the stop's tick is the last one the analysis settles, whatever the
+    // rounding of that tick's time in seconds (`hello 0` is due at 2 µs, `hello 1` at 1.004 ms)
+    let serial = McuFixtureLibrary::path(McuFixtureLibrary::SERIAL);
+    assert_eq!(ExternDesign::lines(&ExternDesign::records(&serial, None, 2e-6)), expected[..3], "a stop at 2 µs keeps `hello 0`");
+    assert_eq!(ExternDesign::lines(&ExternDesign::records(&serial, None, 1.004e-3)), expected[..4], "a stop at 1.004 ms keeps `hello 1`");
 }

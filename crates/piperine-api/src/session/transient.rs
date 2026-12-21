@@ -43,7 +43,7 @@ impl<'s> TransientRunner<'s> {
         let recorder = Rc::new(RefCell::new(recorder));
         let finished = delivery.finished.clone();
         delivery.recorder = Some(recorder.clone());
-        delivery.external.stop = Some(stop);
+        delivery.external.stop_at(stop);
         let stamps = Rc::new(RefCell::new(StepStamps::default()));
         session.step_stamps = Some(Rc::clone(&stamps));
         let options = Session::transient_options(stop, max_step);

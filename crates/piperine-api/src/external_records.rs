@@ -11,7 +11,7 @@ use piperine_abi::shape::specification::{ShapeTables, Write};
 use piperine_abi::shape::view::ShapeView;
 use piperine_ir::Ir;
 use piperine_plan::Modules;
-use piperine_solver::protocol::{ObservationKind, SideObservation, Tick};
+use piperine_solver::protocol::{ObservationKind, ProtocolOptions, SideObservation, Tick};
 
 use crate::failure::Failure;
 use crate::record::{ApiRecordField, Record};
@@ -187,14 +187,21 @@ pub(crate) struct ExternalDelivery {
     dues: HashMap<(String, u32, u32), VecDeque<Tick>>,
     /// The seconds of one tick of the run's digital engine.
     seconds_per_tick: f64,
-    /// The analysis's stop time: a record due after it is not delivered. `None` while no analysis set one.
-    pub(crate) stop: Option<f64>,
+    /// The last tick of the analysis, the one it settles at its stop: a record due after it is not delivered. `None` while
+    /// no analysis set one.
+    stop_tick: Option<Tick>,
 }
 
 impl ExternalDelivery {
     /// The delivery of `records` over an engine of `seconds_per_tick`.
     pub(crate) fn new(records: ExternalRecords, seconds_per_tick: f64) -> ExternalDelivery {
-        ExternalDelivery { records, dues: HashMap::new(), seconds_per_tick, stop: None }
+        ExternalDelivery { records, dues: HashMap::new(), seconds_per_tick, stop_tick: None }
+    }
+
+    /// Sets the stop of the analysis at `stop` seconds: its last tick is the one the protocol settles,
+    /// `ProtocolOptions::floor_tick`, so a record due at that tick is delivered and one due after it is not.
+    pub(crate) fn stop_at(&mut self, stop: f64) {
+        self.stop_tick = Some(ProtocolOptions::new(self.seconds_per_tick).floor_tick(stop));
     }
 
     /// Whether the run must read the commits: some extern device writes records.
@@ -222,13 +229,10 @@ impl ExternalDelivery {
         let due = self.dues.get_mut(&(instance, site.0, site.1)).and_then(VecDeque::pop_front).ok_or_else(|| {
             Failure::Backend(format!("a record on `{}` at {} through reaction {} site {} has no commit observed before it", o.path, o.time, site.0, site.1))
         })?;
-        if due == Tick::MAX {
+        if due == Tick::MAX || self.stop_tick.is_some_and(|stop| due > stop) {
             return Ok(false);
         }
         let time = due as f64 * self.seconds_per_tick;
-        if self.stop.is_some_and(|stop| time > stop) {
-            return Ok(false);
-        }
         self.records.decode(&o.path, time, bytes, record)?;
         record.analysis = Some(o.analysis);
         Ok(true)
