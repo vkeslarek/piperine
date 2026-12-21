@@ -392,7 +392,7 @@ impl DigitalSide for DigitalSolverAdapter {
                 WatchSet::everything()
             }
             SinkInterest::Everything => WatchSet::everything(),
-            SinkInterest::Selected { nets, streams, .. } => WatchSet::selecting(self.digital.plan().observation_names(), nets, streams, false),
+            SinkInterest::Selected { nets, streams, commits, .. } => WatchSet::selecting(self.digital.plan().observation_names(), nets, streams, *commits),
         };
         self.digital.watch(watch);
     }

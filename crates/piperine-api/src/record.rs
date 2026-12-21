@@ -20,6 +20,7 @@ use piperine_plan::RecordLayout;
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink, SinkInterest};
 
 use crate::composite::{CellShape, CompositeCell};
+use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::failure::Failure;
 use crate::recorder::Recorder;
 use crate::table::TableCell;
@@ -146,6 +147,8 @@ pub struct Streams {
     /// Per pin path, the `emit` statement of each site `(reaction, statement)` that writes the pin's stream: what
     /// `Ir::record_at` finds, found once.
     sites: HashMap<String, HashMap<(u32, u32), StatementId>>,
+    /// The record streams of the extern devices, read from their descriptors once the design is compiled.
+    external: ExternalRecords,
 }
 
 impl Streams {
@@ -168,7 +171,7 @@ impl Streams {
             }
         }
         let sites = Streams::sites_of(&ir);
-        Streams { ir, pins, kept: None, traces, sites }
+        Streams { ir, pins, kept: None, traces, sites, external: ExternalRecords::default() }
     }
 
     /// Per pin path, the `emit` of each site that writes the pin's stream, for every instance with a stream.
@@ -190,9 +193,20 @@ impl Streams {
         sites
     }
 
-    /// The pin path `<instance path>.<stream>` of every stream of the design, sorted.
+    /// Takes the record streams of the design's extern devices, known once it is compiled.
+    pub(crate) fn add_external(&mut self, external: ExternalRecords) {
+        self.external = external;
+    }
+
+    /// The record streams of the extern devices the run reads: every one when no stream is kept, else the kept ones.
+    pub(crate) fn external_read(&self) -> ExternalRecords {
+        self.external.kept(|path| self.kept.as_ref().is_none_or(|kept| kept.contains(path)))
+    }
+
+    /// The pin path `<instance path>.<stream>` of every stream of the design, sorted: an extern device's among them once
+    /// the design is compiled.
     pub fn paths(&self) -> Vec<&str> {
-        let mut paths: Vec<&str> = self.pins.keys().map(String::as_str).collect();
+        let mut paths: Vec<&str> = self.pins.keys().chain(self.external.paths()).map(String::as_str).collect();
         paths.sort_unstable();
         paths
     }
@@ -207,7 +221,8 @@ impl Streams {
         }
         let mut kept = HashSet::new();
         for entry in entries {
-            let matched: Vec<&String> = self.pins.iter().filter(|(pin, (_, stream, _))| *pin == entry || stream.name == *entry).map(|(pin, _)| pin).collect();
+            let mut matched: Vec<&String> = self.pins.iter().filter(|(pin, (_, stream, _))| *pin == entry || stream.name == *entry).map(|(pin, _)| pin).collect();
+            matched.extend(self.external.paths().filter(|path| *path == entry || self.external.stream_name(path) == Some(entry.as_str())));
             if matched.is_empty() {
                 let message = format!("`{entry}` names no record stream of the design: the streams are {}", self.paths().join(", "));
                 return Err(Failure::Host { code: "E0801", message });
@@ -227,6 +242,7 @@ impl Streams {
             .filter(|(pin, (_, stream, _))| ReservedStream::Simulation.is(&stream.name) || self.kept.as_ref().is_none_or(|kept| kept.contains(*pin)))
             .map(|(pin, _)| pin.clone())
             .collect();
+        paths.extend(self.external_read().paths().cloned());
         paths.sort_unstable();
         paths
     }
@@ -402,6 +418,8 @@ pub(crate) struct RecordDelivery {
     pub(crate) finished: Rc<RefCell<Option<f64>>>,
     /// The record each delivered one is decoded into, reused from record to record.
     pub(crate) decoded: Record,
+    /// The records of the extern devices, each stamped at the instant its commit comes due.
+    pub(crate) external: ExternalDelivery,
 }
 
 impl Sink for RecordDelivery {
@@ -409,7 +427,7 @@ impl Sink for RecordDelivery {
     /// the traces: nothing else reaches `observe`'s decoding or the recorder.
     fn interest(&self) -> SinkInterest {
         let nets = self.recorder.as_ref().map(|recorder| recorder.borrow().printed_paths()).unwrap_or_default();
-        SinkInterest::Selected { nets, streams: self.streams.read_paths(), traces: self.streams.reads_traces() }
+        SinkInterest::Selected { nets, streams: self.streams.read_paths(), traces: self.streams.reads_traces(), commits: self.external.reads_commits() }
     }
 
     fn observe(&mut self, o: &SideObservation) {
@@ -418,6 +436,15 @@ impl Sink for RecordDelivery {
             if !bytes.is_empty() {
                 recorder.borrow_mut().change(&o.path, o.time, bytes);
             }
+        }
+        match self.external.take(o, &mut self.decoded) {
+            Some(Ok(true)) => return self.sink.borrow_mut().record(&self.decoded),
+            Some(Ok(false)) => return,
+            Some(Err(failure)) => {
+                self.failure.borrow_mut().get_or_insert(failure);
+                return;
+            }
+            None => {}
         }
         if let Some(at) = self.streams.finish_of(o) {
             *self.finished.borrow_mut() = Some(at);

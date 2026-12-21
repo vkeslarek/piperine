@@ -991,8 +991,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `serial_line_is_a_text_record_at_its_time` passes with the fixture device's stream (Run api-records)
-- [ ] Gate passes; the existing records tests are unchanged
+- [x] `serial_line_is_a_text_record_at_its_time` passes with the fixture device's stream (Run api-records)
+- [x] Gate passes; the existing records tests are unchanged
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-api --test records`
