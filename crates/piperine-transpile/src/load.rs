@@ -27,7 +27,7 @@ use crate::error::TranspileError;
 
 mod external;
 
-pub use external::ExternalLibrary;
+pub use external::{ExternalLibraries, ExternalLibrary};
 
 /// The type of `piperine_abi_1` (ABI §2.1).
 type Export = extern "C" fn() -> *const RawLibrary;

@@ -928,9 +928,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `external_instance_binds_to_the_library_device` and `one_library_opens_once_for_two_instances` pass (Run transpile-compile)
-- [ ] The golden and print targets of `piperine-transpile` are unchanged
-- [ ] Gate passes
+- [x] `external_instance_binds_to_the_library_device` and `one_library_opens_once_for_two_instances` pass (Run transpile-compile)
+- [x] The golden and print targets of `piperine-transpile` are unchanged
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-transpile`

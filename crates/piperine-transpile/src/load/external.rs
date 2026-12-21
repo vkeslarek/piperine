@@ -4,12 +4,13 @@
 //! and a file rewritten while it is loaded changes nothing in the running process. The descriptor is held to ABI §11.3
 //! and §11.5 by the checks a compiled design's library meets (`Loaded::checked`); the device type is the one `model`
 //! names, or the library's only one. Every failure is `E0372`, naming the module, its link, the path and the cause.
+//! `ExternalLibraries` opens the libraries of one design, each distinct path once.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use piperine_abi::raw::{RawDeviceType, RawLibrary};
-use piperine_ir::{Body, ExternalBody};
+use piperine_ir::{Body, ExternalBody, Ir};
 
 use super::Loaded;
 use crate::cache::{Cache, CacheManifest};
@@ -119,5 +120,43 @@ impl ExternalLibrary {
         std::fs::write(&staging, bytes)?;
         std::fs::rename(&staging, &copy)?;
         Ok(copy)
+    }
+}
+
+/// The external libraries of one design, each distinct resolved path opened once (`Transpiler::compile`).
+#[derive(Debug, Default)]
+pub struct ExternalLibraries {
+    /// The libraries, in the order their first module is met among the bodies.
+    libraries: Vec<ExternalLibrary>,
+}
+
+impl ExternalLibraries {
+    /// Opens the library of every external body of `ir` through copies under `cache`, a path two bodies link opened
+    /// once; the first `E0372` stops the open.
+    pub fn open(ir: &Ir, cache: &Path) -> Result<ExternalLibraries, TranspileError> {
+        let mut libraries: Vec<ExternalLibrary> = Vec::new();
+        for body in ir.bodies() {
+            let Some(external) = body.external() else { continue };
+            if !libraries.iter().any(|library| library.source == external.library) {
+                libraries.push(ExternalLibrary::open(body, cache)?);
+            }
+        }
+        Ok(ExternalLibraries { libraries })
+    }
+
+    /// The device type the external body `body` binds, from the library it links (`ExternalLibrary::device_type`).
+    pub fn device_type(&self, body: Body<'_>) -> Result<&'static RawDeviceType, TranspileError> {
+        let external = ExternalLibrary::external(body)?;
+        let library = self
+            .libraries
+            .iter()
+            .find(|library| library.source == external.library)
+            .ok_or_else(|| ExternalLibrary::failure(body, external, "the library was never opened (a transpiler defect)".to_string()))?;
+        library.device_type(body)
+    }
+
+    /// The libraries opened, in the order their first module is met.
+    pub fn libraries(&self) -> &[ExternalLibrary] {
+        &self.libraries
     }
 }

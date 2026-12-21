@@ -1,15 +1,21 @@
 //! The library of an external module (Part III §8.5.9, ABI §2.1, §11.3, §11.5): opened through a copy named by its
 //! content, its device type the one `model` names or its only one, and every failure to open it or to choose the
 //! device type `E0372` naming the module, its link, the resolved path and the cause; a file rewritten on disk is a new
-//! copy, mapped anew.
+//! copy, mapped anew. A compiled design binds each external body to its library's device type, each distinct library
+//! opened once, and prints no code for it.
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use piperine_abi::raw::{MINOR, REVISION};
+use piperine_abi::raw::{MINOR, REVISION, RawDeviceType};
 use piperine_ir::Ir;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
-use piperine_transpile::{ExternalLibrary, TranspileError};
+use piperine_plan::Modules;
+use piperine_solver::prelude::ParamValue;
+use piperine_transpile::{Compiled, ExternalLibrary, TranspileError, Transpiler};
+
+use crate::compiled::CompileTarget;
 
 /// A design whose one extern module links a library, and the cache its copies go to.
 struct LinkedDesign {
@@ -142,4 +148,75 @@ fn rebuilt_file_loads_anew() {
     assert_ne!(second.copy(), first.copy(), "new bytes are a new copy");
     assert_eq!(second.names().len(), 11, "the new library's code runs");
     assert_eq!(first.names(), ["mcu_io"], "the library opened first still answers as it did");
+}
+
+/// A design compiled whole, its external modules linking fixture libraries.
+struct CompiledExternal;
+
+impl CompiledExternal {
+    /// `McuIo`, as the fixture devices' ports lay it out.
+    const MCU_IO: &'static str = "\
+struct McuIo {
+    out drive: [Bit<u8>; 16] = [2; 16],
+    out pull: [Bit<u8>; 16] = [0; 16],
+    in level: [Bit<u8>; 16] = [0; 16],
+    out adc_request: [Bit<u32>; 4] = [0; 4],
+    in adc_reply: [Bit<u32>; 4] = [0; 4],
+    in adc_code: [Bit<u32>; 4] = [0; 4],
+    out dac_code: [Bit<u32>; 2] = [0; 2],
+    in adc_bits: Bit<u8> = 12,
+    in dac_bits: Bit<u8> = 8,
+}
+";
+
+    /// The extern module `name` over `McuIo`, linking `library` with `model`, listing `watchdog`.
+    fn module(name: &str, library: &Path, model: &str) -> String {
+        format!("#[link(\"{}\", model = \"{model}\")]\nextern \"cosim\" module {name}(io: McuIo) {{ watchdog: f64 = 10.0; }}\n", library.display())
+    }
+
+    /// `source` compiled into the cache the compile tests share.
+    fn compiled(source: &str) -> Compiled {
+        let ir = SourceElaboration::ir(source, "Top");
+        let transpiler = Transpiler::new(Arc::new(ir)).unwrap_or_else(|e| panic!("{e}"));
+        transpiler.compile(&CompileTarget::shared()).unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    /// The module `compiled` binds the body named `name` to.
+    fn module_of(compiled: &Compiled, name: &str) -> &'static RawDeviceType {
+        let body = compiled.ir().bodies().find(|body| body.name() == name).unwrap_or_else(|| panic!("the body of `{name}`"));
+        compiled.module(body.id()).unwrap_or_else(|| panic!("`{name}` is bound"))
+    }
+}
+
+#[test]
+fn external_instance_binds_to_the_library_device() {
+    let library = McuFixtureLibrary::path(McuFixtureLibrary::GOOD);
+    let source = format!("{}{}module Top() {{ signal io: McuIo; let core = Core(io) {{ watchdog: 5.0 }}; }}\n", CompiledExternal::MCU_IO, CompiledExternal::module("Core", &library, "mcu_io"));
+    let compiled = CompiledExternal::compiled(&source);
+    let opened = compiled.external_libraries();
+    assert_eq!(opened.iter().map(ExternalLibrary::source).collect::<Vec<_>>(), [library.as_path()], "the one library the design links");
+    let core = compiled.ir().bodies().find(|body| body.name() == "Core").expect("the body of `Core`");
+    let device = opened[0].device_type(core).unwrap_or_else(|e| panic!("{e}"));
+    assert!(std::ptr::eq(CompiledExternal::module_of(&compiled, "Core"), device), "the body binds the library's device type");
+    assert!(compiled.loaded().module("Core").is_none(), "the design's library prints no module for an external body");
+    let circuit = compiled.circuit().unwrap_or_else(|e| panic!("the circuit binds: {e}"));
+    assert_eq!(circuit.given("Top.core").expect("the core is placed"), [("watchdog".to_string(), ParamValue::Real(5.0))], "its listed param is given");
+}
+
+#[test]
+fn one_library_opens_once_for_two_instances() {
+    let library = McuFixtureLibrary::path(McuFixtureLibrary::DEVICES);
+    let source = format!(
+        "{}{}{}module Top() {{ signal a: McuIo; signal b: McuIo; signal c: McuIo; let first = Core(a); let second = Core(b); let spare = Spare(c); }}\n",
+        CompiledExternal::MCU_IO,
+        CompiledExternal::module("Core", &library, "mcu_io"),
+        CompiledExternal::module("Spare", &library, "mcu_io")
+    );
+    let compiled = CompiledExternal::compiled(&source);
+    assert_eq!(compiled.external_libraries().len(), 1, "two modules and three instances over one path open it once");
+    assert!(std::ptr::eq(CompiledExternal::module_of(&compiled, "Core"), CompiledExternal::module_of(&compiled, "Spare")), "both bind the one device type");
+    let circuit = compiled.circuit().unwrap_or_else(|e| panic!("the circuit binds: {e}"));
+    for path in ["Top.first", "Top.second", "Top.spare"] {
+        assert!(circuit.given(path).is_some(), "{path} is placed");
+    }
 }
