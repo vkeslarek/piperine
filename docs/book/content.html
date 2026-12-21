@@ -10083,7 +10083,7 @@ flowchart TB
 
 <h4>What a pin holds</h4>
 
-<p>A discrete pin holds the bytes of its type and nothing else: no byte beside a value says whether the value is established. This contract is still <strong>major 1</strong> and is <strong>unreleased</strong>: until the first release it changes in place, symbol <code>piperine_abi_1</code> and minor 0 included, and a compiled model is always rebuilt against the contract it is loaded by, never loaded against another. A layout is a size, an alignment and a list of fields, and each field is a <em>leaf</em>: a boolean, an unsigned or signed integer of 8, 16, 32 or 64 bits, or a real of 32 or 64 bits. The layouts of the types you write in MSL follow from that:</p>
+<p>A discrete pin holds the bytes of its type and nothing else: no byte beside a value says whether the value is established. This contract is still <strong>major 1</strong> and is <strong>unreleased</strong>: until the first release it changes in place, symbol <code>piperine_abi_1</code> and minor 0 included, and a compiled model is always rebuilt against the contract it is loaded by, never loaded against another. A layout is a size, an alignment and a list of fields, and each field is a <em>leaf</em>: a boolean, an unsigned or signed integer of 8, 16, 32 or 64 bits, a real of 32 or 64 bits, or text, UTF-8 bytes padded with zeros. The layouts of the types you write in MSL follow from that:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>A pin of type</th><th>Layout</th></tr></thead>

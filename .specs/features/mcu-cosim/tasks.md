@@ -438,8 +438,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `text_leaf_validates_in_a_record_layout` and `text_leaf_reads_up_to_the_first_zero` pass (Run abi-contract)
-- [ ] Gate passes; `piperine-abi` stays a leaf
+- [x] `text_leaf_validates_in_a_record_layout` and `text_leaf_reads_up_to_the_first_zero` pass (Run abi-contract)
+- [x] Gate passes; `piperine-abi` stays a leaf
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-abi`
@@ -458,8 +458,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `revision_is_held_to_the_abi_sources` and `revised_build_string_names_the_revision` pass (Run abi-contract)
-- [ ] Gate passes
+- [x] `revision_is_held_to_the_abi_sources` and `revised_build_string_names_the_revision` pass (Run abi-contract)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-abi`
@@ -478,8 +478,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] Both texts are in place with their marks; C61 passes
-- [ ] `cargo test -p piperine-repository-guards --test documentation` passes
+- [x] Both texts are in place with their marks; C61 passes
+- [x] `cargo test -p piperine-repository-guards --test documentation` passes
 
 **Tests**: integration (the documentation guard)
 **Gate**: quick - `cargo test -p piperine-repository-guards --test documentation`
@@ -498,9 +498,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] The unit test `path_builds_each_library_once` passes: `McuFixtureLibrary::path` returns an existing file and a second call does not rebuild
-- [ ] Every target of `piperine-repository-guards` passes with the new crate
-- [ ] Gate passes
+- [x] The unit test `path_builds_each_library_once` passes: `McuFixtureLibrary::path` returns an existing file and a second call does not rebuild
+- [x] Every target of `piperine-repository-guards` passes with the new crate
+- [x] Gate passes
 
 **Tests**: unit (the `rlib`'s own unit tests; the libraries are exercised by every test that loads them)
 **Gate**: quick - `cargo test -p piperine-mcu-fixtures --lib && cargo test -p piperine-repository-guards`

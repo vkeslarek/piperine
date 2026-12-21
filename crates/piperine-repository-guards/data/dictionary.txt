@@ -842,6 +842,7 @@ differentiator
 differently
 differing
 differs
+digest
 digit
 digital
 digits
@@ -2579,6 +2580,7 @@ reuses
 reverse
 reversed
 reversible
+revised
 revoke
 rewind
 rewinds
@@ -2703,6 +2705,7 @@ sentences
 sequence
 sequencer
 sequences
+serial
 serialization
 serialize
 serialized
@@ -3556,6 +3559,5 @@ pause
 unwinds
 unwound
 flex
-serial
 query
 simulated
