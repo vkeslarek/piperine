@@ -145,7 +145,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
 | 5b | One position, one code | T213–T223, T579, T581, T583, T589, T590, T592, T601, T610 | 19 |
 | 5c | Structural params, the content stage, deletions | T224–T230, T602–T605 | 11 |
-| 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643 | 18 |
+| 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643, T644, T646 | 20 |
 | 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588, T611, T640, T641 | 12 |
 | 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620 | 22 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
@@ -161,7 +161,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 8b | `where` is the one check form (F2) | T344–T352 | 9 |
 | 8c | Fixed point is a library (F3) | T353–T358 | 6 |
 | 9a | Phase 9 opens; warnings | T359–T369 | 11 |
-| 9b | The grammar is the boundary; `P` codes; messages | T370–T378, T600, T642 | 11 |
+| 9b | The grammar is the boundary; `P` codes; messages | T370–T378, T600, T642, T645, T647 | 13 |
 | 9c | Streams are global; what a record carries | T379–T386 | 8 |
 | 9d | The refusal table's end state and the code guard | T387–T393, T598 | 8 |
 | 10a | Phase 10 opens; the instant and time | T394–T403 | 10 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**605 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 37, 6: 103, 7: 40, 8: 31, 9: 38, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**609 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 37, 6: 105, 7: 40, 8: 31, 9: 40, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1210,6 +1210,8 @@ T231 -> T232
 T610 -> T609
 T602 -> T609
 T224 -> T643
+T602 -> T644
+T225 -> T646
 T231 -> T233
 T231 -> T234
 T231 -> T235
@@ -1240,7 +1242,8 @@ T243 -> T246
 | spec text: part_ii_carriers.md | T233 | T231 |
 | spec text: part_iii_structure.md | T234 | T231 |
 | spec text: part_iv_behavior.md | T235 | T231 |
-| front end: checker | T609, T643 | — |
+| front end: checker | T609, T643, T644 | — |
+| records: tasks.md | T646 | — |
 | spec text: part_vi_io.md | T236 | T231 |
 | spec text: appendix_b_grammar.md | T237 | T231 |
 | spec text: appendix_c_implementation.md | T238 | T231 |
@@ -1253,7 +1256,7 @@ T243 -> T246
 
 #### T643: The remaining checker sites of the structural params
 
-**What**: T224 marks a param structural at the dagger reads of T1 and through the branch selectors (§11 rule 3, held by the elaborator). The checker does not yet record the other sites that make a param structural: the conditions of row 4, the sites of row 18 and a discriminant, so `Types::is_structural_param` and the elaboration-side `KeyParams` can disagree on them. The sites are recorded by the judge (`structural_roots`) and `KeyParams` reads the checker's answer (the T224 reading of the 5c verification, filed by the orchestrator's ruling of 2026-12-21).
+**What**: T224 marks a param structural at the dagger reads of T1 and through the branch selectors (§11 rule 3, held by the elaborator). The checker does not yet record the other sites that make a param structural: the conditions of row 4, the sites of row 18 and a discriminant, so `Types::is_structural_param` and the elaboration-side `KeyParams` can disagree on them. The sites are recorded by the judge (`structural_roots`) and `KeyParams` reads the checker's answer (the T224 reading of the 5c verification, filed by the orchestrator's ruling of 2026-12-21). The two spellings of a template's block agree: a param read in the block of a template held in a `let` and placed (`let t = M { g: held }; t(s)`) is marked structural through `note_structural_read` and the `let` walk, and the same block written at the head (`M { g: gain }(s)`) is not; row 8 (a template's block) carries no †, so neither marks it once `KeyParams` reads the checker's answer (the v5c1 verification, T224 later item, folded here).
 **Where**: `crates/piperine-language/src/types/stage/structural.rs`
 **Depends on**: T224
 **Requirement**: STAGE-05
@@ -1264,6 +1267,7 @@ T243 -> T246
 **Done when**:
 
 - [ ] `structural_params::a_param_read_in_a_row_4_condition_a_row_18_site_or_a_discriminant_is_structural` passes (`lang-types-modules`)
+- [ ] `structural_params::a_template_block_held_in_a_let_marks_as_at_the_head` passes: a param read in the block of a template placed through a `let` and the same block at the head give the same `is_structural_param` answer, not structural (`lang-types-modules`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_modules/structural_params.rs`
 **Gate**: Build; Run lang-types-modules
@@ -1803,13 +1807,15 @@ T364 -> T377
 T373 -> T378
 T373 -> T600
 T373 -> T642
+T373 -> T645
+T373 -> T647
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: syntax | T370, T371, T372, T377 | — |
 | front end: refusal table | T373 | — |
-| front end: checker | T374, T375, T378, T600, T642 | T373 |
+| front end: checker | T374, T375, T378, T600, T642, T645, T647 | T373 |
 | front end: elaboration | T376 | T373 |
 
 **Merge point 9b**: after T378, every lane of 9b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
@@ -9084,6 +9090,46 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T644: The T602 test nests one file's span inside the other's
+
+**What**: The Done-when test of T602 (`positions::value_input_positions::a_fault_in_another_file_is_not_hidden_by_the_outer_first_skip`) does not pin the defect it was written for: its two spans overlap but do not nest (`two.msl` 23..35, `one.msl` 32..92), and its exact sources give two `E0450` at base c9c30fe75 as well (the v5c1 verification, T602 later item). The test places the second file's `let` value inside the first file's (as the verifier's repro does: `other.msl` 38..50 inside `lib.msl` 34..100), so the base gives one `E0450` and the fix two.
+**Where**: `crates/piperine-language/tests/types_analog/positions.rs`
+**Depends on**: T602
+**Requirement**: POS-04
+**Touches**: front end
+**Owner**: front end: checker lane of 6a
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::value_input_positions::a_fault_in_another_file_is_not_hidden_by_the_outer_first_skip` writes the second file's value at offsets inside the first file's, asserts that they nest, and passes with two `E0450` (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `test(types): the t602 test nests the two files' spans`
+
+---
+
+#### T646: T225's Where names the files that hold it
+
+**What**: The **Where** of T225 names `crates/piperine-language/src/types/stage/linearized.rs`, which was never created: the rows of T221 (`stage/rows/continuous_rows.rs`) already carry the `linearized` rows T225 judges (the v5c1 verification, T225 later item). The field names the files that hold the work, so a reader of the task finds it.
+**Where**: `.specs/features/spec-closure/tasks.md`
+**Depends on**: T225
+**Requirement**: STAGE-06
+**Touches**: front end
+**Owner**: records: tasks.md lane of 6a
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] T225's **Where** names `crates/piperine-language/src/types/stage/rows/continuous_rows.rs` and no file that does not exist, and `python3 ~/.claude/skills/tlc-spec-driven/scripts/validate_tasks.py` reports 0 errors and 0 warnings
+
+**Tests**: review: no code layer (Test Coverage Matrix row "Amendment drafts, reviews, records under `.specs/`"); the Verifier judges the field against the tree
+**Gate**: the task validator
+**Commit**: `docs(specs): t225 names the files that hold it`
+
+---
+
 ### Phase 6b: Elaboration values and their IR form
 
 #### T247: Leaf sets, selector, environment
@@ -12778,6 +12824,46 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Tests**: integration: `crates/piperine-language/tests/types_values/expected_types.rs`
 **Gate**: Build; Run lang-types-values
 **Commit**: `fix(types): an overlap of impls is one diagnostic`
+
+---
+
+#### T645: The chain of a fault already said names what is left
+
+**What**: With `let y = ac_stim(1.0); let z = y + ac_stim(2.0);` the `E0450` at `z`'s value says "through `y`", naming the binding already reported, where the excess the judge says there is the `ac_stim` written in it (the v5c1 verification, T604 nit 1). A chain skips a value already reported and names what is left.
+**Where**: `crates/piperine-language/src/types/stage/judge.rs`
+**Depends on**: T373
+**Requirement**: DIAG-04
+**Touches**: front end
+**Owner**: front end: checker lane of 9b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::one_fault_once::a_fault_already_said_is_not_the_chain` passes: the `E0450` at `y + ac_stim(2.0)` names `ac_stim` and not `y` (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): a chain skips a value already said`
+
+---
+
+#### T647: The message of `E0103` names a width
+
+**What**: The `E0103` of a width that does not fold still reads "a generic argument that is a constant must be one the checker folds … (§3.8.5)", the words of `E0188`, though the code is that of Appendix B.2.1 row 2, an integer or float width (the v5c1 verification, T604 nit 2). The message names the width and its row.
+**Where**: `crates/piperine-language/src/types/generics/substitution.rs`
+**Depends on**: T373
+**Requirement**: DIAG-04
+**Touches**: front end
+**Owner**: front end: checker lane of 9b
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::one_fault_once::the_e0103_of_a_width_names_the_width` passes: the message names "width" and row 2 and not "generic argument" (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): the e0103 message names a width`
 
 ---
 
