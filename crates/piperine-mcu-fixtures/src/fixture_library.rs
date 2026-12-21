@@ -29,6 +29,29 @@ impl McuFixtureLibrary {
     pub const NO_ENTRY: &'static str = "cosim_no_entry";
     /// The library `cosim_stale_revision`: a build string naming the revision after this one.
     pub const STALE_REVISION: &'static str = "cosim_stale_revision";
+    /// The firmware library `mcu_blink`: toggles GPIO 0 every 1 ms.
+    pub const BLINK: &'static str = "mcu_blink";
+    /// The firmware library `mcu_reader`: reads GPIO 1 and ADC 0 and prints both.
+    pub const READER: &'static str = "mcu_reader";
+    /// The firmware library `mcu_pwm`: a 1 kHz PWM on GPIO 2 whose duty steps.
+    pub const PWM: &'static str = "mcu_pwm";
+    /// The firmware library `mcu_serial`: serial lines, one of 300 bytes.
+    pub const SERIAL: &'static str = "mcu_serial";
+    /// The firmware library `mcu_flex`: GPIO 3 through the modes of a flex pin.
+    pub const FLEX: &'static str = "mcu_flex";
+    /// The firmware library `mcu_dac`: a ramp on DAC 0.
+    pub const DAC: &'static str = "mcu_dac";
+    /// The firmware library `mcu_panic`: panics in its third pass.
+    pub const PANIC: &'static str = "mcu_panic";
+    /// The firmware library `mcu_spin`: spins with no HAL call.
+    pub const SPIN: &'static str = "mcu_spin";
+    /// The firmware library `mcu_abort`: `Blink`, built with `panic = "abort"` by `McuFixtureLibrary`.
+    pub const ABORT: &'static str = "mcu_abort";
+    /// The firmware library `mcu_heartbeat`: the firmware written against the `embedded-hal` traits alone.
+    pub const HEARTBEAT: &'static str = "mcu_heartbeat";
+    /// Every firmware library.
+    pub const FIRMWARES: [&'static str; 10] =
+        [Self::BLINK, Self::READER, Self::PWM, Self::SERIAL, Self::FLEX, Self::DAC, Self::PANIC, Self::SPIN, Self::ABORT, Self::HEARTBEAT];
 
     /// The built file of the library `name` (an example of this package), built once per process. A build that fails
     /// panics with cargo's output: the fixture is broken, and a test of it cannot run.
@@ -49,16 +72,20 @@ impl McuFixtureLibrary {
         BUILT.get_or_init(|| Mutex::new(BuiltLibraries::default()))
     }
 
-    /// Runs `cargo build` for the example `name` and returns the file it wrote.
+    /// Runs `cargo build` for the example `name` and returns the file it wrote. The library `mcu_abort` is built with
+    /// `RUSTFLAGS="-C panic=abort"`, in a target directory of its own, so no other build changes.
     fn build(name: &str) -> PathBuf {
-        let target = Self::target_directory();
+        let target = if name == Self::ABORT { Self::target_directory().with_extension("abort") } else { Self::target_directory() };
         let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
-        let output = Command::new(cargo)
+        let mut command = Command::new(cargo);
+        command
             .current_dir(Self::workspace_root())
             .args(["build", "-p", "piperine-mcu-fixtures", "--example", name, "--offline", "--target-dir"])
-            .arg(&target)
-            .output()
-            .unwrap_or_else(|error| panic!("cargo runs to build the fixture library {name}: {error}"));
+            .arg(&target);
+        if name == Self::ABORT {
+            command.env_remove("CARGO_ENCODED_RUSTFLAGS").env("RUSTFLAGS", "-C panic=abort");
+        }
+        let output = command.output().unwrap_or_else(|error| panic!("cargo runs to build the fixture library {name}: {error}"));
         assert!(output.status.success(), "the fixture library {name} builds:\n{}", String::from_utf8_lossy(&output.stderr));
         let file = target.join("debug").join("examples").join(format!("{}{name}{}", std::env::consts::DLL_PREFIX, std::env::consts::DLL_SUFFIX));
         assert!(file.is_file(), "the build of {name} wrote {}", file.display());
@@ -108,5 +135,14 @@ mod tests {
         for name in [McuFixtureLibrary::GOOD, McuFixtureLibrary::DEVICES, McuFixtureLibrary::NO_ENTRY, McuFixtureLibrary::STALE_REVISION] {
             assert!(McuFixtureLibrary::path(name).is_file(), "{name} builds to a file");
         }
+    }
+
+    #[test]
+    fn every_firmware_library_builds() {
+        for name in McuFixtureLibrary::FIRMWARES {
+            assert!(McuFixtureLibrary::path(name).is_file(), "{name} builds to a file");
+        }
+        let abort = McuFixtureLibrary::path(McuFixtureLibrary::ABORT);
+        assert_ne!(abort.parent(), McuFixtureLibrary::path(McuFixtureLibrary::BLINK).parent(), "mcu_abort has a target directory of its own");
     }
 }

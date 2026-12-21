@@ -2,11 +2,12 @@
 name = "piperine-mcu-fixtures"
 version.workspace = true
 edition.workspace = true
-description = "The cosim device libraries the loader, descriptor-check and records tests open as files (dev-only)"
+description = "The cosim device libraries and the test firmwares the loader, descriptor-check, records and session tests open as files (dev-only)"
 publish = false
 
 [dependencies]
 piperine-abi = { path = "../piperine-abi" }
+piperine-mcu = { path = "../piperine-mcu" }
 
 # Each library is one example built as a `cdylib` by `McuFixtureLibrary::path`, in its own target directory.
 
@@ -24,6 +25,46 @@ crate-type = ["cdylib"]
 
 [[example]]
 name = "cosim_stale_revision"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_blink"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_reader"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_pwm"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_serial"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_flex"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_dac"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_panic"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_spin"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_abort"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "mcu_heartbeat"
 crate-type = ["cdylib"]
 
 [lints]

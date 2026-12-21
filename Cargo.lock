@@ -1535,6 +1535,7 @@ name = "piperine-mcu-fixtures"
 version = "0.4.0"
 dependencies = [
  "piperine-abi",
+ "piperine-mcu",
 ]
 
 [[package]]

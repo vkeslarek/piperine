@@ -35,7 +35,7 @@ impl FixtureLibraries {
         static BUILD: OnceLock<String> = OnceLock::new();
         static LIBRARY: OnceLock<RawLibrary> = OnceLock::new();
         LIBRARY.get_or_init(|| {
-            let build = BUILD.get_or_init(|| Self::stale_build());
+            let build = BUILD.get_or_init(Self::stale_build);
             RawLibrary::of("cosim_stale_revision", build, Self::good_device_types())
         })
     }

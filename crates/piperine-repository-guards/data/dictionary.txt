@@ -3574,3 +3574,12 @@ adjust
 greeter
 threads
 busy
+blink
+led
+hello
+spinner
+heartbeat
+mock
+board
+presses
+firmwares
