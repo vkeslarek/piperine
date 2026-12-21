@@ -1051,8 +1051,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] C59 passes
-- [ ] `cargo test -p piperine-repository-guards --test documentation` passes
+- [x] C59 passes
+- [x] `cargo test -p piperine-repository-guards --test documentation` passes
 
 **Tests**: integration (the documentation guard)
 **Gate**: quick - `cargo test -p piperine-repository-guards --test documentation`
