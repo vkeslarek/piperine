@@ -42,6 +42,12 @@ position, `file:line:column`, and MAY be empty.
 10, `F64` 11, all little-endian, and `TEXT` 12, text of one byte per element. A **real** is a field of leaf `F64`. A **boolean at byte 0** is a field
 of leaf `BOOL` and offset 0. The crate ships the layouts `BIT`, `BYTE`, `F64` and `NONE`.
 
+A field of leaf `TEXT` holds UTF-8 text: one byte per element, `count` the capacity in bytes, the bytes after the
+text zero. A reader stops at the first zero byte; a field with no zero byte holds text of its whole capacity. A
+writer cuts the text at a character boundary to fit the capacity. Bytes up to the first zero that are not UTF-8
+are an error for the reader, never a guess. The crate reads and writes such a field with `TextLeaf`.
+*(PARA REVISÃO, pending user review)*
+
 ## 2. Library and device type
 
 ```rust

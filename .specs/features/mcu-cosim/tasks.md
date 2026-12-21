@@ -478,8 +478,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] Both texts are in place with their marks; C61 passes
-- [ ] `cargo test -p piperine-repository-guards --test documentation` passes
+- [x] Both texts are in place with their marks; C61 passes
+- [x] `cargo test -p piperine-repository-guards --test documentation` passes
 
 **Tests**: integration (the documentation guard)
 **Gate**: quick - `cargo test -p piperine-repository-guards --test documentation`
