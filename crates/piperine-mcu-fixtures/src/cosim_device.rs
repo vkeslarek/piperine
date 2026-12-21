@@ -47,7 +47,8 @@ impl CosimDevice {
 
     /// The device type that carries `difference`, named `difference.device_name()`.
     pub fn device_type(difference: McuIoDifference) -> RawDeviceType {
-        let factory = DEVICES.iter().find(|device| device.difference == difference).unwrap_or(&DEVICES[0]);
+        let factory = DEVICES.iter().find(|device| device.difference == difference)
+            .unwrap_or_else(|| panic!("the difference {} has no device in DEVICES", difference.device_name()));
         RawDeviceType::made_by(difference.device_name(), factory)
     }
 
