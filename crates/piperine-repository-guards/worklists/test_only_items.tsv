@@ -146,4 +146,3 @@ crates/piperine-mcu/src/mcu.rs::Mcu::flex	kept: the firmware-facing HAL of the g
 crates/piperine-mcu/src/mcu.rs::Mcu::micros	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
 crates/piperine-mcu/src/mcu.rs::Mcu::millis	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
 crates/piperine-mcu/src/mcu.rs::Mcu::now_seconds	kept: the firmware-facing HAL of the generic MCU, which a user's firmware calls; the test firmwares of mcu-cosim T40 call it too
-crates/piperine-mcu/src/pwm.rs::PwmGenerator::edges_until	kept: the device commits the PWM edges it gives up to its next wake (mcu-cosim T24)

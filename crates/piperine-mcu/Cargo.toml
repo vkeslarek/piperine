@@ -16,5 +16,9 @@ std = []
 embedded-hal = "1"
 piperine-abi = { path = "../piperine-abi", optional = true }
 
+[dev-dependencies]
+piperine-device-fixtures = { path = "../piperine-device-fixtures" }
+piperine-digital-solver = { path = "../piperine-digital-solver" }
+
 [lints]
 workspace = true

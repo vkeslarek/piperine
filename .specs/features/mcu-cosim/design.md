@@ -185,7 +185,8 @@ every open, and a test pins it (section 8).
 ### 3.2 The link
 
 `FirmwareLink` (one per instance, `link.rs`) is a pair of `std::sync::mpsc` channels between the solver thread
-and one firmware thread (`std::thread::Builder`, 8 MiB stack, named `mcu:<instance>`).
+and one firmware thread (`std::thread::Builder`, 8 MiB stack, named `mcu:<firmware type>`: a device never learns its
+instance path, which the solver adds to every fault it reports, ABI §13).
 
 - Device → thread: `Resume { now: Tick, levels: [u8; 16], adc: Option<(channel, code)>, settings, horizon: Tick }`
   or `Stop`.
@@ -253,7 +254,9 @@ that thread and says so in the log; the process keeps one spinning thread until 
 non-clean outcome, and it follows a run that already failed loud. The drop never waits longer than the watchdog
 (D4): after the `Stop` it waits for the thread's end of the channel to close at most one watchdog of wall time,
 and a thread still running then (a firmware that catches the `Stopped` unwind itself and calls the HAL no more)
-is detached the same way, the log naming its `mcu:<instance>` thread.
+is detached the same way, the log naming its `mcu:<firmware type>` thread. From the stop on, and while the thread unwinds, a HAL call neither
+blocks nor unwinds again (the port is released): a destructor that writes a pin during the unwind would otherwise
+abort the process, and a panic keeps its own tick.
 
 ### 3.6 Failures (FAIL-01 to FAIL-04)
 

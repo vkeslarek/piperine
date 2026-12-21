@@ -64,6 +64,12 @@ impl PwmGenerator {
         self.end = Some(self.end.map_or(at, |end| end.min(at)));
     }
 
+    /// Whether the wave gives no edge any more: past the one level of a duty of 0 or 1, past the tick range, or
+    /// at the end a later write set.
+    pub fn is_over(&self) -> bool {
+        self.transition(self.next).is_none_or(|edge| self.end.is_some_and(|end| edge.at >= end))
+    }
+
     /// Transition `index` of the wave, or `None` past the one level of a wave of duty 0 or 1, or past the tick
     /// range.
     fn transition(&self, index: u64) -> Option<PwmEdge> {
@@ -123,7 +129,9 @@ mod tests {
     #[test]
     fn duty_zero_or_full_holds_a_level() {
         let mut off = PwmGenerator::new(Tick(10), 50.0, 0.0);
+        assert!(!off.is_over(), "its one level is still to give");
         assert_eq!(off.edges_until(Tick(1_000_000)), vec![Edges::low(10)]);
+        assert!(off.is_over(), "a level and no edge after it");
         assert_eq!(off.edges_until(Tick(2_000_000)), Vec::new());
         let mut on = PwmGenerator::new(Tick(10), 50.0, 1.0);
         assert_eq!(on.edges_until(Tick(5)), Vec::new(), "nothing before the write");
@@ -140,7 +148,7 @@ mod tests {
             edges,
             vec![Edges::high(1_000), Edges::low(5_000_000_000_000_001_000), Edges::high(10_000_000_000_000_001_000), Edges::low(15_000_000_000_000_001_000)]
         );
-        assert_eq!(wave.edges_until(Tick(u64::MAX)), Vec::new(), "no edge past the tick range");
+        assert!(wave.is_over(), "no edge past the tick range");
     }
 
     #[test]
@@ -148,11 +156,14 @@ mod tests {
         let mut wave = PwmGenerator::new(Tick(0), 10.0, 0.5);
         assert_eq!(wave.edges_until(Tick(20)), vec![Edges::high(0), Edges::low(5), Edges::high(10), Edges::low(15), Edges::high(20)]);
         // A write at 25, the instant of the next fall: the write wins there and from then on.
+        assert!(!wave.is_over(), "a running wave");
         wave.end_at(Tick(25));
+        assert!(wave.is_over(), "its next edge, at 25, is at the end");
         assert_eq!(wave.edges_until(Tick(1_000)), Vec::new());
         // A write between edges: the edges before it stay.
         let mut wave = PwmGenerator::new(Tick(0), 10.0, 0.5);
         wave.end_at(Tick(17));
+        assert!(!wave.is_over(), "the edges before the end are still to give");
         assert_eq!(wave.edges_until(Tick(1_000)), vec![Edges::high(0), Edges::low(5), Edges::high(10), Edges::low(15)]);
         // A later end never moves an earlier one.
         wave.end_at(Tick(500));

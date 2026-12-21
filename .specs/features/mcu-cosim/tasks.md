@@ -743,8 +743,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `cost_under_one_tick_faults_naming_param_and_resolution`, `each_transient_restarts_from_setup`, `non_transient_analysis_holds_initial_outputs`, `abort_build_check_faults_at_create`, `non_finite_or_non_positive_param_faults_naming_it` and `two_instances_run_their_own_threads` pass (Run mcu)
-- [ ] Gate passes
+- [x] `cost_under_one_tick_faults_naming_param_and_resolution`, `each_transient_restarts_from_setup`, `non_transient_analysis_holds_initial_outputs`, `abort_build_check_faults_at_create`, `non_finite_or_non_positive_param_faults_naming_it` and `two_instances_run_their_own_threads` pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-mcu`

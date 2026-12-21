@@ -177,6 +177,18 @@ pub struct TimingParams {
     pub watchdog: f64,
 }
 
+impl TimingParams {
+    /// `Ok` when each of the four params is finite and positive, else `TimingError::NotPositive` naming the first
+    /// that is not, in the order `call_cost`, `loop_cost`, `lookahead`, `watchdog`. The check of a cost against the
+    /// resolution waits for the transient's start, where the resolution is known (`FirmwareTiming::of`).
+    pub fn check(&self) -> Result<(), TimingError> {
+        TimingError::positive("call_cost", self.call_cost)?;
+        TimingError::positive("loop_cost", self.loop_cost)?;
+        TimingError::positive("lookahead", self.lookahead)?;
+        TimingError::positive("watchdog", self.watchdog)
+    }
+}
+
 /// The timing params checked and converted: the three firmware spans in ticks, the watchdog in wall time.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct FirmwareTiming {
