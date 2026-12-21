@@ -8627,7 +8627,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-language --test spec_structure` passes with the three wordings changed
+- [x] `cargo test -p piperine-language --test spec_structure` passes with the three wordings changed
 
 **Tests**: integration: `crates/piperine-language/tests/spec_structure`
 **Gate**: Run lang-spec

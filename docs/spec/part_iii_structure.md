@@ -255,7 +255,7 @@ argument, a generation range or condition, an array length, a param default and 
 | `E0320` | a param block names no param of the module, or names one twice | elaboration |
 | `E0321` | a bound param value or a default is not an expression over params and constants | elaboration |
 | `E0322` | a param declared inside generation | elaboration |
-| `E0323` | a function of stage `analysis` where a position admits at most `param` (§8.1.21) | elaboration |
+| `E0323` | a function of stage `analysis` where the position's row of Appendix B.2.1 gives `E0323` (the default of a param, a bound param value, an initial value: rows 7, 8, 10; §8.1.21); rows 1 and 9 give `E0188` and `E0318` | elaboration |
 | `E0324` | a parameter of a value type in the port list of a module with no result | elaboration |
 | §5.2 | a second drive of a one-driver carrier (`E0220`); a write to an `in` port (`E0222`) | elaboration |
 | §23.1 | a host `set` that violates `where` (`E0802`), or that targets a structural param during a run (`E0803`) | host |
