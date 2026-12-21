@@ -119,6 +119,13 @@ impl PwmPin {
                 "the PWM frequency {frequency_hz:e} Hz on GPIO {pin} is a period of {period:.3} ticks of the resolution {resolution:e} s; a period takes at least two ticks"
             );
         }
+        // `u64::MAX as f64` is 2^64, itself past the tick range; the period is no NaN (at least two, above).
+        if period >= u64::MAX as f64 {
+            panic!(
+                "the PWM frequency {frequency_hz:e} Hz on GPIO {pin} is a period of {period:e} ticks of the resolution {resolution:e} s; a period takes at most {} ticks",
+                u64::MAX
+            );
+        }
         let pwm = PwmPin { pin, period, clock };
         pwm.write_duty(0);
         pwm
@@ -179,6 +186,24 @@ mod tests {
         assert_eq!(first, Yield { effects, wait: Wait::Time { at: Tick(103) } });
         let out_of_range = |code| Err(AnalogChannelError::OutOfRange { code, max_code: 255 });
         assert_eq!(*results.lock().expect("one writer"), vec![[out_of_range(256), Ok(()), out_of_range(u16::MAX)]]);
+    }
+
+    #[test]
+    fn pwm_period_past_the_tick_range_panics_naming_it() {
+        // 1 ns per tick: 1e-11 Hz is a period of 1e20 ticks, past u64::MAX; 1e-300 Hz an infinite one.
+        for (frequency, period) in [(1e-11, "1e20"), (1e-300, "inf")] {
+            let mut solver = ScriptedSolver::run_mcu(move |mcu: &mut Mcu| drop(mcu.pwm(4, frequency)));
+            let fault = solver.resume(0).expect_err("the firmware panics");
+            let message = format!(
+                "the PWM frequency {frequency:e} Hz on GPIO 4 is a period of {period} ticks of the resolution 1e-9 s; a period takes at most {} ticks",
+                u64::MAX
+            );
+            assert_eq!(fault, LinkFault::Panicked { message, at: Tick(0) });
+        }
+        // 1e-10 Hz is 1e19 ticks: in range, it runs.
+        let mut solver = ScriptedSolver::run_mcu(|mcu: &mut Mcu| drop(mcu.pwm(4, 1e-10)));
+        let first = solver.resume(0).expect("1e19 ticks are a period");
+        assert_eq!(first.effects, vec![Effect::Pwm { pin: 4, period: 1e19, duty: 0.0, at: Tick(0) }]);
     }
 
     #[test]

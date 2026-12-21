@@ -64,7 +64,8 @@ impl PwmGenerator {
         self.end = Some(self.end.map_or(at, |end| end.min(at)));
     }
 
-    /// Transition `index` of the wave, or `None` past the one level of a wave of duty 0 or 1.
+    /// Transition `index` of the wave, or `None` past the one level of a wave of duty 0 or 1, or past the tick
+    /// range.
     fn transition(&self, index: u64) -> Option<PwmEdge> {
         if self.duty <= 0.0 || self.duty >= 1.0 {
             return (index == 0).then_some(PwmEdge { at: self.start, high: self.duty >= 1.0 });
@@ -72,7 +73,9 @@ impl PwmGenerator {
         let period_index = (index / 2) as f64;
         let rise = index.is_multiple_of(2);
         let offset = if rise { period_index * self.period } else { (period_index + self.duty) * self.period };
-        Some(PwmEdge { at: Tick(self.start.0 + offset.round() as u64), high: rise })
+        // An instant past the tick range is no edge: the wave ends there (`as` saturates a quotient that large).
+        let at = self.start.0.checked_add(offset.round() as u64)?;
+        Some(PwmEdge { at: Tick(at), high: rise })
     }
 }
 
@@ -126,6 +129,18 @@ mod tests {
         assert_eq!(on.edges_until(Tick(5)), Vec::new(), "nothing before the write");
         assert_eq!(on.edges_until(Tick(1_000_000)), vec![Edges::high(10)]);
         assert_eq!(on.edges_until(Tick(2_000_000)), Vec::new());
+    }
+
+    #[test]
+    fn a_wave_ends_at_the_end_of_the_tick_range() {
+        // A period of 1e19 ticks from 1000: the third rise, at 2e19, is past u64::MAX and ends the wave.
+        let mut wave = PwmGenerator::new(Tick(1_000), 1e19, 0.5);
+        let edges = wave.edges_until(Tick(u64::MAX));
+        assert_eq!(
+            edges,
+            vec![Edges::high(1_000), Edges::low(5_000_000_000_000_001_000), Edges::high(10_000_000_000_000_001_000), Edges::low(15_000_000_000_000_001_000)]
+        );
+        assert_eq!(wave.edges_until(Tick(u64::MAX)), Vec::new(), "no edge past the tick range");
     }
 
     #[test]
