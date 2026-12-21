@@ -99,9 +99,15 @@ impl TickLength {
         tick.0 as f64 * self.seconds_per_tick
     }
 
-    /// The whole units of `unit` seconds in the instant `tick`, rounded down; a count within four units in the
-    /// last place of a whole one is that one (1 ms at 1 ns per tick is one millisecond, not 0.9999999999999999).
+    /// The whole units of `unit` seconds in the instant `tick`, rounded down. When the unit is a whole number of
+    /// ticks (1 ms at 1 fs or at 1 ns per tick) the count is an integer division, exact at any time. Otherwise the
+    /// quotient of the seconds is taken, and a count within four units in the last place of a whole one is that
+    /// one (1 ms at 0.3 ns per tick).
     pub fn whole_units(&self, tick: Tick, unit: f64) -> u64 {
+        let ticks_per_unit = self.quotient(unit);
+        if ticks_per_unit >= 1.0 && ticks_per_unit.fract() == 0.0 && ticks_per_unit < u64::MAX as f64 {
+            return tick.0 / ticks_per_unit as u64;
+        }
         let quotient = self.seconds_of(tick) / unit;
         let nearest = quotient.round();
         let snapped = if (quotient - nearest).abs() <= nearest * 4.0 * f64::EPSILON { nearest } else { quotient.floor() };
@@ -282,6 +288,27 @@ mod tests {
         let error = femtosecond.span("lookahead", 1e6).expect_err("10^21 ticks do not fit");
         assert!(matches!(error, TimingError::OutOfRange { param: "lookahead", .. }), "{error:?}");
         assert_eq!(femtosecond.ticks_up(1e6), None);
+    }
+
+    #[test]
+    fn whole_units_count_exactly_at_a_femtosecond_resolution() {
+        // At 1 fs a millisecond is 10^12 ticks: the count is an integer division, never one ahead a few ticks before
+        // a boundary (the quotient of the seconds was, from 1024 ms on).
+        let femtosecond = TickLength::new(1e-15).expect("1 fs is a resolution");
+        let ticks_per_millisecond = 1_000_000_000_000u64;
+        for millisecond in 1..=20_000u64 {
+            let boundary = Tick(millisecond * ticks_per_millisecond);
+            for before in [1, 3, 900] {
+                assert_eq!(femtosecond.whole_units(Tick(boundary.0 - before), 1e-3), millisecond - 1, "{before} fs before {millisecond} ms");
+            }
+            assert_eq!(femtosecond.whole_units(boundary, 1e-3), millisecond, "at {millisecond} ms");
+            assert_eq!(femtosecond.whole_units(Tick(boundary.0 - 1), 1e-6), millisecond * 1_000 - 1, "1 fs before {millisecond} ms, in µs");
+        }
+        // A unit that is no whole number of ticks still counts by the quotient.
+        let odd = TickLength::new(0.3e-9).expect("0.3 ns is a resolution");
+        assert_eq!(odd.whole_units(Tick(10_000_000), 1e-3), 3, "3 ms at 0.3 ns per tick");
+        assert_eq!(odd.whole_units(Tick(3_333_333), 1e-3), 0, "a tick short of 1 ms");
+        assert_eq!(odd.whole_units(Tick(3_333_334), 1e-3), 1, "just past 1 ms");
     }
 
     #[test]
