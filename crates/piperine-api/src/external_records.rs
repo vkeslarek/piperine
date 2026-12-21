@@ -41,11 +41,28 @@ impl ExternalField {
         }
     }
 
+    /// The byte after the field's last, its elements of `size` bytes each; `None` when that overflows.
+    fn end(&self, size: usize) -> Option<usize> {
+        size.checked_mul(self.count).and_then(|length| self.offset.checked_add(length))
+    }
+
+    /// Why the field cannot be read from a record of `record_size` bytes, a layout a foreign descriptor gives: a leaf this
+    /// host does not read, or an extent that overflows or ends past the record; `None` when it can.
+    fn fault(&self, record_size: usize) -> Option<String> {
+        let Some(size) = ExternalField::leaf_size(self.leaf) else { return Some(format!("has the leaf {} in the field `{}`, which this host does not read", self.leaf, self.name)) };
+        match self.end(size) {
+            None => Some(format!("gives the field `{}` an offset of {} and {} elements, which overflow", self.name, self.offset, self.count)),
+            Some(end) if end > record_size => Some(format!("gives the field `{}` bytes {}..{end}, past the record's {record_size}", self.name, self.offset)),
+            Some(_) => None,
+        }
+    }
+
     /// The field read from `bytes`, the whole record: a `TEXT` field is its text up to the first zero; a scalar its value.
     /// An array of a scalar leaf, invalid UTF-8 or a leaf this host does not read is refused by name.
     fn read(&self, bytes: &[u8]) -> Result<ApiRecordField, String> {
         let size = ExternalField::leaf_size(self.leaf).ok_or_else(|| format!("the field `{}` has the leaf {}, which this host does not read", self.name, self.leaf))?;
-        let slice = bytes.get(self.offset..self.offset + size * self.count).ok_or_else(|| format!("the field `{}` lies past the record's bytes", self.name))?;
+        let end = self.end(size).ok_or_else(|| format!("the field `{}` ends past every address: offset {} and {} elements", self.name, self.offset, self.count))?;
+        let slice = bytes.get(self.offset..end).ok_or_else(|| format!("the field `{}` lies past the record's bytes", self.name))?;
         if self.leaf == leaf::TEXT {
             let end = slice.iter().position(|byte| *byte == 0).unwrap_or(slice.len());
             let text = std::str::from_utf8(&slice[..end]).map_err(|error| format!("the text field `{}` is not UTF-8 ({error})", self.name))?;
@@ -108,18 +125,28 @@ impl ExternalRecords {
             }
             let device = modules.module(instance.body().id()).ok_or_else(|| Failure::Backend(format!("the extern instance `{}` has no device type bound", instance.path())))?;
             let view = ShapeView::of(device.default_shape()).map_err(|unreadable| Failure::Backend(format!("the device of `{}` has a shape this host cannot read ({unreadable})", instance.path())))?;
-            records.add(instance.path(), view.tables());
+            records.add(instance.path(), view.tables()).map_err(|cause| Failure::Host {
+                code: ExternalRecords::MISMATCH,
+                message: format!("the device type `{}` of the extern instance `{}` {cause}", device.name().as_str(), instance.path()),
+            })?;
         }
         Ok(records)
     }
 
-    /// Adds the record streams of the instance at `path`, whose device's tables are `tables`.
-    fn add(&mut self, path: &str, tables: &ShapeTables<'_>) {
+    /// The code of a descriptor this host cannot match: a record layout it cannot read (Part III §8.5 errors).
+    const MISMATCH: &'static str = "E0373";
+
+    /// Adds the record streams of the instance at `path`, whose device's tables are `tables`; why a record stream's layout
+    /// cannot be read, naming the stream and the field, when one cannot.
+    fn add(&mut self, path: &str, tables: &ShapeTables<'_>) -> Result<(), String> {
         for (index, pin) in tables.discrete_pins.iter().enumerate() {
             if pin.flags & discrete_pin_flag::RECORD_STREAM == 0 {
                 continue;
             }
-            let fields = pin.layout.fields.iter().map(|field| ExternalField { name: field.name.as_str().to_string(), leaf: field.leaf, offset: field.offset as usize, count: field.count as usize }).collect();
+            let fields: Vec<ExternalField> = pin.layout.fields.iter().map(|field| ExternalField { name: field.name.as_str().to_string(), leaf: field.leaf, offset: field.offset as usize, count: field.count as usize }).collect();
+            if let Some(fault) = fields.iter().find_map(|field| field.fault(pin.layout.size as usize)) {
+                return Err(format!("{fault}, in its record stream `{}`", pin.name));
+            }
             let stream = format!("{path}.{}", pin.name);
             self.streams.insert(stream.clone(), ExternalStream { instance: path.to_string(), name: pin.name.to_string(), size: pin.layout.size as usize, fields });
             let target = Write::discrete_pin_value(DiscretePinIndex::at(index as u32));
@@ -131,6 +158,7 @@ impl ExternalRecords {
                 }
             }
         }
+        Ok(())
     }
 
     /// The streams whose path `keeps` holds, with the sites that write them.
@@ -236,5 +264,35 @@ impl ExternalDelivery {
         self.records.decode(&o.path, time, bytes, record)?;
         record.analysis = Some(o.analysis);
         Ok(true)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A record field of a foreign descriptor, as the tests write it.
+    struct DescriptorField;
+
+    impl DescriptorField {
+        /// The field `text` of `leaf` at `offset` with `count` elements.
+        fn of(leaf: u32, offset: usize, count: usize) -> ExternalField {
+            ExternalField { name: "text".to_string(), leaf, offset, count }
+        }
+    }
+
+    #[test]
+    fn a_record_layout_that_overflows_or_ends_past_the_record_is_refused_by_name() {
+        // a hostile descriptor: the extent `offset + size * count` overflows; read and the open check refuse it by name
+        let huge = DescriptorField::of(leaf::U64, 8, usize::MAX / 4);
+        assert_eq!(huge.fault(256).as_deref(), Some(format!("gives the field `text` an offset of 8 and {} elements, which overflow", usize::MAX / 4).as_str()));
+        assert!(huge.read(&[0; 256]).is_err_and(|why| why.contains("ends past every address")), "read never wraps");
+        let shifted = DescriptorField::of(leaf::TEXT, usize::MAX, 1);
+        assert!(shifted.fault(256).is_some_and(|why| why.contains("overflow")));
+        // an extent within the addresses but past the record, and a leaf this host does not read
+        assert_eq!(DescriptorField::of(leaf::TEXT, 200, 100).fault(256).as_deref(), Some("gives the field `text` bytes 200..300, past the record's 256"));
+        assert!(DescriptorField::of(99, 0, 1).fault(256).is_some_and(|why| why.contains("the leaf 99")));
+        // the serial layout `{ text: TEXT x 256 }` reads
+        assert_eq!(DescriptorField::of(leaf::TEXT, 0, 256).fault(256), None);
     }
 }
