@@ -8267,8 +8267,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C217 (POS-04 AC 1): `positions::pos04_ac1_body_let_argument_value_input_result_expression` passes (`lang-types-analog`)
-- [ ] C218 (POS-04 AC 2): `positions::pos04_ac2_module_placed_reaction_body_body_fn_method` passes (`lang-types-analog`)
+- [x] C217 (POS-04 AC 1): `positions::continuous_rows::pos04_ac1_body_let_argument_value_input_result_expression` passes (`lang-types-analog`)
+- [x] C218 (POS-04 AC 2): `positions::continuous_rows::pos04_ac2_module_placed_reaction_body_body_fn_method` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -14890,10 +14890,10 @@ Proof: run lang-types-analog | test positions::delay_row::pos03_ac4_td_delay_who
 Proof: run lang-types-analog | test positions::selector_rows::pos03_ac5_selector_contribution_branch_has_potential_contribution_later ... ok
 
 **C217** - IF a body `let`, an operand of a module with a result, a result expression, the event head of an `on` or an input of a core module is `linearized` THEN the system SHALL report `E0450`. (POS-04, AC 1)
-Proof: run lang-types-analog | test positions::pos04_ac1_body_let_argument_value_input_result_expression ... ok
+Proof: run lang-types-analog | test positions::continuous_rows::pos04_ac1_body_let_argument_value_input_result_expression ... ok
 
 **C218** - IF a module is placed in a reaction body or in the body of a `fn`, a method or a closure, an event source included THEN the system SHALL report `E0350`. (POS-04, AC 2)
-Proof: run lang-types-analog | test positions::pos04_ac2_module_placed_reaction_body_body_fn_method ... ok
+Proof: run lang-types-analog | test positions::continuous_rows::pos04_ac2_module_placed_reaction_body_body_fn_method ... ok
 
 **C219** - IF an expression stands at an `out` port THEN the system SHALL report `E0314`, and at a carrier port that is no `in` port `E0315`. (POS-04, AC 3)
 Proof: run lang-types-analog | test positions::pos04_ac3_expression_stands_out_port_report_e0314_carrier ... ok

@@ -6,7 +6,7 @@ use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, LanguageItem, ProbeRole, PomResolution};
 
 use crate::types::check::TypeCheckContext;
-use crate::types::stage::{ConstArguments, DelayArguments, PlacementClass, StageContract};
+use crate::types::stage::{ConstArguments, ContinuousInputs, DelayArguments, MisplacedPlacement, PlacementClass, StageContract};
 use crate::types::module::tables::OpenPlacement;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
@@ -184,33 +184,19 @@ impl AnalogTyping<'_, '_> {
     }
 
     /// Judge the place the core primitive `name` is written in against `class`, the placement its declared stage gives
-    /// it: a diagnostic of the place (`E0323`, `E0350`, `E0352` or `E0450`) when it may not stand there.
-    fn judge_core_place(&mut self, name: &str, class: PlacementClass, file: crate::pom::FileId, span: crate::msl::Span) {
+    /// it. A core module placed in a reaction body, a `fn` or a closure is a position of row 22 or 24 of T1, which the judge
+    /// reports (`E0350`); a `linearized` result in a module body or a reaction is the stage of its position, which the judge
+    /// reports too (`E0450`). Only a `linearized` one in a `fn` or a closure is still said here, until row 24 judges it.
+    fn judge_core_place(&mut self, name: &str, class: PlacementClass, expr: BodyExpressionId) {
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
         match (class, self.state.values.context()) {
-            // where a call stands in a const position is the position's own row (Appendix B.2.1): the judge reports it
-            (PlacementClass::Constant | PlacementClass::Solve, _) | (PlacementClass::Structure, TypeCheckContext::Analog | TypeCheckContext::Module | TypeCheckContext::Const) | (PlacementClass::Analog, TypeCheckContext::Analog) => {}
-            // §8.3: a core module placed in a reaction body is `E0350` as well.
-            (PlacementClass::Structure, TypeCheckContext::Reaction) => {
-                let message = format!("`{name}` is a core module and cannot be placed in a reaction body");
-                self.coded(file, "E0350", span, message, "placement in a reaction body");
+            (PlacementClass::Structure, context) => {
+                MisplacedPlacement::note(&mut self.state.positions, context, expr);
             }
-            // §14 errors (§8.3) and §8.3.4: `ddt` and `limit` are core modules, so a placement in
-            // a `fn` or a closure is `E0350`; one in a const context is judged by its row of T1.
-            (PlacementClass::Structure, TypeCheckContext::Function) => {
-                let message = format!("`{name}` is a core module and cannot be placed in a `fn` or a closure");
-                self.coded(file, "E0350", span, message, "placement in a `fn` or a closure");
+            (PlacementClass::Analog, TypeCheckContext::Function) => {
+                self.coded(file, "E0450", span, format!("`{name}` is not allowed in a `fn` or a closure"), "core primitive out of place");
             }
-            (PlacementClass::Analog, context) => {
-                let place = match context {
-                    TypeCheckContext::Function => "a `fn` or a closure",
-                    TypeCheckContext::Reaction => "a reaction body",
-                    TypeCheckContext::Module => "a module body",
-                    TypeCheckContext::Analog => "an `analog` block",
-                    // a const position is judged by its row of T1 (Appendix B.2.1)
-                    TypeCheckContext::Const => return,
-                };
-                self.coded(file, "E0450", span, format!("`{name}` is not allowed in {place}"), "core primitive out of place");
-            }
+            (PlacementClass::Constant | PlacementClass::Solve | PlacementClass::Analog, _) => {}
         }
     }
 
@@ -238,16 +224,23 @@ impl AnalogTyping<'_, '_> {
     /// read through a result with a direct dependence (§8.3.6): a `let` that reads itself through one is a cycle with no
     /// unknown in it, except through `last_accepted`, whose result has none (§14.15.3).
     pub(in crate::types) fn core_module_call(&mut self, expr: BodyExpressionId, module: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
         let name = self.state.design.declaration_data(module).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let (params, result) = self.core_module_signature(module)?;
         if result == CheckedType::Event && self.state.values.event_slot() != Some(expr) {
-            self.carriers().core_event_out_of_place(expr, &name, args);
+            // an event source in a reaction body or a function body is a placement there (`E0350`, rows 22 and 24 of T1); the
+            // expression may be typed again outside that context, where it is already a position the judge reports
+            let context = self.state.values.context();
+            if MisplacedPlacement::note(&mut self.state.positions, context, expr) {
+                for arg in args {
+                    self.expressions().infer(arg.value);
+                }
+            } else if !self.state.positions.holds_misplaced(expr) {
+                self.carriers().core_event_out_of_place(expr, &name, args);
+            }
             return None;
         }
         let class = StageContract::of(self.state.design, module).placement();
-        self.judge_core_place(&name, class, file, span);
+        self.judge_core_place(&name, class, expr);
         self.state.result.callees.insert(expr, Callee::CoreModule(item));
         let parameters = CallParameters::declared(&mut self.expressions(), module, 0, &params);
         // `last_accepted`'s result has no direct dependence on its input (§14.15.3); every other core module's has (§8.3.6)
@@ -255,7 +248,7 @@ impl AnalogTyping<'_, '_> {
         self.state.modules.begin_placement(placement);
         let bound = self.expressions().bind_and_check(expr, &parameters, &params, args, None);
         self.state.modules.end_placement();
-        let (design, bound) = (self.state.design, bound?);
+        let (design, bound, context) = (self.state.design, bound?, self.state.values.context());
         ConstArguments::note(&mut self.state.positions, design, module, &bound);
         if item == LanguageItem::At {
             self.carriers().scheduled_time(args);
@@ -263,11 +256,9 @@ impl AnalogTyping<'_, '_> {
         if item == LanguageItem::Delay {
             DelayArguments::note(&mut self.state.positions, &bound);
         }
+        ContinuousInputs::note(&mut self.state.positions, design, context, module, &bound);
         if item == LanguageItem::Convolve {
             self.convolution_content(expr, args);
-        }
-        if item == LanguageItem::LastAccepted {
-            self.last_accepted_input(expr, args);
         }
         Some(result)
     }
@@ -303,11 +294,9 @@ impl AnalogTyping<'_, '_> {
     /// it (`E0450`, `E0323`), and its arguments bind to the parameters its declaration writes (§3.2). `ddx` and
     /// `analysis` judge their argument themselves (`E0451`, `P0001`).
     pub(in crate::types) fn core_function_call(&mut self, expr: BodyExpressionId, function: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
         let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let class = StageContract::of(self.state.design, function).placement();
-        self.judge_core_place(&name, class, file, span);
+        self.judge_core_place(&name, class, expr);
         self.state.result.callees.insert(expr, Callee::CoreFunction(item));
         match item {
             LanguageItem::AnalysisFunction => return self.analysis_call(expr, args),

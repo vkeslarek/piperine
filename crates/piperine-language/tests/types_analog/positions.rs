@@ -358,3 +358,41 @@ mod selector_rows {
         assert!(SelectorSource::codes(items, "if k > 0.5 { v(p, n) +> 1.0; } else { i(p, n) +> 1.0; }").is_empty());
     }
 }
+
+/// The `continuous` rows of T1 (rows 20 and 22) and the placements their "Places" cells refuse (rows 22 and 24).
+mod continuous_rows {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos04_ac1_body_let_argument_value_input_result_expression() {
+        // POS-04 AC 1, row 20: an expression of stage `linearized` (`ac_stim`, `bound_step`) in a body `let`, in the argument of a
+        // value input, in a result expression, in the event head of an `on`, in an input of a core module, in the input of
+        // `last_accepted` or in a reaction body (row 22) is `E0450`; the `analog` block admits it
+        PositionSource::assert_refused("module Top() { let x = ac_stim(1.0); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
+        PositionSource::assert_refused("module Top() { let x = ddt(ac_stim(1.0), None); }", "E0450", "ddt(ac_stim(1.0), None)", &["ac_stim"]);
+        PositionSource::assert_refused("module twice(x: f64) -> f64 { x * 2.0 }\nmodule Top() { let y = twice(ac_stim(1.0)); }", "E0450", "twice(ac_stim(1.0))", &["ac_stim"]);
+        PositionSource::assert_refused("module bad() -> f64 { ac_stim(1.0) }\nmodule Top() { let y = bad(); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
+        PositionSource::assert_refused("module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(ac_stim(1.0)); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
+        PositionSource::assert_refused("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { bound_step(1.0); } }", "E0450", "bound_step(1.0)", &["bound_step"]);
+        CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { let x = ac_stim(1.0); }", "Top");
+    }
+
+    #[test]
+    fn pos04_ac2_module_placed_reaction_body_body_fn_method() {
+        // POS-04 AC 2, rows 22 and 24: a module placed in a reaction body, or in the body of a `fn`, a method or a closure, an
+        // event source (`cross`, `at`) included, is `E0350`, at the placement, written there or through a `let`
+        let items = "module Child() { }\nmodule Top(in clk: Bit, p: Electrical) { }\n";
+        for (body, at) in [("let c = Child();", "Child()"), ("let d = ddt(v(p));", "ddt(v(p))"), ("let e = cross(v(p));", "cross(v(p))"), ("let t = at(1.0);", "at(1.0)")] {
+            PositionSource::assert_refused(&format!("{items}digital for Top {{ on clk.rise() {{ {body} }} }}"), "E0350", at, &[]);
+        }
+        for (src, at) in [
+            ("module Child() { }\nfn place() -> f64 { let c = Child(); 1.0 }\nmodule Top() { let x = place(); }", "Child()"),
+            ("fn g() -> bool { let e = at(1.0); true }\nmodule Top() { let a = g(); }", "at(1.0)"),
+            ("fn f(x: f64) -> f64 { ddt(x) }\nmodule Top() { let y = f(1.0); }", "ddt(x)"),
+            ("module Child() { }\nmodule Top(p: Electrical) { }\nanalog for Top { let x = limit(v(p), |new, old| { let c = Child(); new }); }", "Child()"),
+        ] {
+            PositionSource::assert_refused(src, "E0350", at, &[]);
+        }
+    }
+}

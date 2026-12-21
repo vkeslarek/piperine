@@ -13,7 +13,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, PomResolution};
+use crate::msl::Span;
 use crate::types::check::Checker;
+use crate::types::Callee;
 
 use super::effect::EmissionJudge;
 use super::inference::{StageCause, StageInference, StageTable};
@@ -57,6 +59,12 @@ impl PositionSites {
         self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code, words });
     }
 
+    /// Whether `expression` is already recorded as a placement where none may be (a reaction body, row 22, or a function body,
+    /// row 24): the judge reports it, wherever it is typed again.
+    pub(in crate::types) fn holds_misplaced(&self, expression: BodyExpressionId) -> bool {
+        self.sites.get(&expression).is_some_and(|site| matches!(site.row.number, 22 | 24))
+    }
+
     /// The row numbered `number` of T1 (rows are numbered from 1, in order).
     fn row(number: u8) -> &'static PositionRow {
         let row = &POSITIONS[usize::from(number) - 1];
@@ -93,15 +101,23 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     /// Judge every recorded position: the code of its row for an expression later than the row admits, `E0601` for one
     /// that emits where the row does not.
     pub(in crate::types) fn judge(&mut self) {
-        let sites: Vec<PositionSite> = std::mem::take(&mut self.checker.state.positions).sites.into_values().collect();
+        let mut sites: Vec<PositionSite> = std::mem::take(&mut self.checker.state.positions).sites.into_values().collect();
+        sites.sort_by_key(|site| {
+            let span = self.checker.state.design.expression_node(site.expression).span;
+            (span.start, std::cmp::Reverse(span.end))
+        });
         if sites.is_empty() {
             return;
         }
         let state = &self.checker.state;
         let table = StageInference::new(state.design, &state.result, state.analog.bindings()).of_every(sites.iter().map(|site| site.expression));
+        // the outer position first: an excess inside a position of the same row that already reported it is the same fault, said once
+        let mut reported: Vec<(u8, Span)> = Vec::new();
         for site in &sites {
-            if !self.judge_placements(site) {
-                self.judge_stage(&table, site);
+            let span = self.checker.state.design.expression_node(site.expression).span;
+            let covered = reported.iter().any(|(row, outer)| *row == site.row.number && outer.start <= span.start && span.end <= outer.end);
+            if !self.judge_placements(site) && !covered && self.judge_stage(&table, site) {
+                reported.push((site.row.number, span));
             }
             if site.row.emits == Emits::No {
                 EmissionJudge::new(self.checker, &table).judge_site(site.expression);
@@ -142,7 +158,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             if matches!(kind, BodyExpressionKind::Closure { .. }) {
                 continue;
             }
-            if let Some(module) = self.placed_module(kind) {
+            if let Some(module) = self.placed_module(at, kind) {
                 found.push((at, self.declaration_name(module)));
             }
             pending.extend(BodyWalk::new(design).expression_children(kind));
@@ -151,9 +167,13 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         found
     }
 
-    /// The module a call places: the one the POM classifies it as, or the intrinsic module its callee names.
-    fn placed_module(&self, kind: &BodyExpressionKind) -> Option<DeclarationId> {
+    /// The module a call places: the one the check recorded for it (a placement refused where it stands, through a template
+    /// value too), the one the POM classifies it as, or the intrinsic module its callee names.
+    fn placed_module(&self, at: BodyExpressionId, kind: &BodyExpressionKind) -> Option<DeclarationId> {
         let design = self.checker.state.design;
+        if let Some(Callee::Module(module)) = self.checker.state.result.callees.get(&at) {
+            return Some(*module);
+        }
         let BodyExpressionKind::Call { callee, class, .. } = kind else { return None };
         if let CallClass::Instance { module: Some(module), .. } = class {
             return Some(*module);
@@ -165,16 +185,17 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         }
     }
 
-    /// The code of the row of `site` when its expression is later than the row admits and the judge is the one to say so.
-    fn judge_stage(&mut self, table: &StageTable, site: &PositionSite) {
-        let (Some(limit), Some(stage)) = (Self::limit(site.row), table.stage(site.expression)) else { return };
+    /// The code of the row of `site` when its expression is later than the row admits and the judge is the one to say so;
+    /// whether it reported.
+    fn judge_stage(&mut self, table: &StageTable, site: &PositionSite) -> bool {
+        let (Some(limit), Some(stage)) = (Self::limit(site.row), table.stage(site.expression)) else { return false };
         if stage <= limit {
-            return;
+            return false;
         }
         let judges_written = RowRules::of(site.row.number).any(|rule| rule.judges_written());
         let reach = self.reach(table, site.expression, limit);
         if reach.call.is_none() && !(reach.written && judges_written) {
-            return;
+            return false;
         }
         let code = RowRules::of(site.row.number).find_map(|rule| rule.code(site, stage)).unwrap_or(site.code);
         let structural = if site.row.structural { " (a param read there is structural)" } else { "" };
@@ -189,6 +210,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let file = self.checker.file_of_expression(site.expression);
         let span = self.checker.state.design.expression_node(site.expression).span;
         self.checker.coded(file, code, span, message, "later than its position admits");
+        true
     }
 
     /// The latest stage the "Admits" cell of `row` writes; `const` for a row that admits a reference.

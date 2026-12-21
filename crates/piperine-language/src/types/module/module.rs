@@ -9,6 +9,7 @@ use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
 
 use crate::types::check::TypeCheckContext;
+use crate::types::stage::MisplacedPlacement;
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
 use crate::types::carrier::coverage::ElementCoverage;
@@ -265,11 +266,11 @@ impl ModuleTyping<'_, '_> {
         // §8.3.4: a function, a closure and a reaction body place no instance, nor does a const context: a placement in a
         // const position is the position's own row of T1 (Appendix B.2.1, "Places"), which the judge reports
         if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Reaction | TypeCheckContext::Const) {
-            if self.state.values.context() != TypeCheckContext::Const {
-                let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-                let place = if self.state.values.context() == TypeCheckContext::Reaction { "a reaction body" } else { "a `fn` or a closure" };
-                self.coded(file, "E0350", node.span, format!("`{name}` is placed in {place}: it places no instance (§8.3.4)"), "placement out of place");
-            }
+            // a placement in a reaction body or a function body is a position of row 22 or 24 of T1, which the judge reports
+            // (`E0350`); the module is recorded for it, since the callee may be a template value
+            self.state.result.callees.insert(expr, Callee::Module(module));
+            let context = self.state.values.context();
+            MisplacedPlacement::note(&mut self.state.positions, context, expr);
             for arg in args {
                 self.expressions().infer(arg.value);
             }
@@ -436,7 +437,12 @@ impl ModuleTyping<'_, '_> {
                 // A value input: any expression of its type, a probe included (§8.1.13).
                 Some(operand) => {
                     self.expressions().check_argument(value, &operand);
+                    // a definition of the callee that reads the input makes the argument a position of row 12 first
                     self.carriers().definition_value_input(module, port_decl, value);
+                    // in an `analog` block the argument is read by a statement of row 23, which admits `linearized` (§14.3.1)
+                    if self.state.values.context() != TypeCheckContext::Analog {
+                        self.state.positions.note(value, 20, "the argument of a value input");
+                    }
                 }
                 None => {
                     self.expressions().infer(value);
