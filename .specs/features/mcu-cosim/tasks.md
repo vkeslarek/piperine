@@ -498,9 +498,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] The unit test `path_builds_each_library_once` passes: `McuFixtureLibrary::path` returns an existing file and a second call does not rebuild
-- [ ] Every target of `piperine-repository-guards` passes with the new crate
-- [ ] Gate passes
+- [x] The unit test `path_builds_each_library_once` passes: `McuFixtureLibrary::path` returns an existing file and a second call does not rebuild
+- [x] Every target of `piperine-repository-guards` passes with the new crate
+- [x] Gate passes
 
 **Tests**: unit (the `rlib`'s own unit tests; the libraries are exercised by every test that loads them)
 **Gate**: quick - `cargo test -p piperine-mcu-fixtures --lib && cargo test -p piperine-repository-guards`

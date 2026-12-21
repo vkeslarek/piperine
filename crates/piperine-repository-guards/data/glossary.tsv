@@ -308,3 +308,5 @@ headers	the self types of two `impl`s, whose overlap §3.7.6 tests
 s	the plural of `impl` in the name NAME-06 AC 4 gives its test (`impl_s`)
 partialeq	the library trait of `==`, as NAME-08 AC 1 writes it in the name of its test (part I H.8)
 recordvalue	the library trait of a field of a record, as NAME-08 AC 4 writes it in the name of its test (part I §3.2.13)
+cosim	co-simulation: an `extern "cosim"` module, run by a device library built apart from the design (mcu-cosim)
+mcu	a microcontroller unit: the generic MCU of `std::mcu` and the crate `piperine-mcu` (mcu-cosim)
