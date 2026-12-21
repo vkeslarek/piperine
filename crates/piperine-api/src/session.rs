@@ -23,7 +23,7 @@ use piperine_solver::prelude::{
     AnalogVariable, BranchIdentifier, CircuitInstance, AnalysisContext, Keep, CircuitNet, NodeIdentifier, ParamValue,
     TransferInput, TransientAnalysisOptions,
 };
-use piperine_transpile::{Compiled, Settings, Transpiler};
+use piperine_transpile::{Compiled, ExternalStructure, Settings, Transpiler};
 
 mod frequency;
 mod link_failure;
@@ -171,21 +171,29 @@ impl ParamPath {
         format!("{}.{}", self.instance, self.param)
     }
 
-    /// Whether this param is structural: its value selects the body at elaboration.
-    pub fn is_structural(&self, ir: &Ir) -> bool {
-        ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.structural)).unwrap_or(false)
+    /// Whether this param is structural, the one rule every write of a param asks (Part III §8.1.2, §8.5.10): its value
+    /// selects the body at elaboration (the IR marks it), or the descriptor of its extern body reads it when the instance
+    /// is created (`external`, recorded when the descriptor was held to its module; [`ExternalStructure::NONE`] before
+    /// the design is compiled).
+    pub fn is_structural(&self, ir: &Ir, external: &ExternalStructure) -> bool {
+        let Some(instance) = ir.instance_at(&self.instance) else { return false };
+        let body = instance.body();
+        body.params().iter().any(|p| p.name == self.param && p.structural) || external.marks(body.id(), &self.param)
     }
 
-    /// `E0803` when this param is structural: a structural param selects the body at elaboration,
-    /// so a write of it after the session opened (a `set` at any time, a sweep of it) would run
-    /// the variant of its old value; it is refused (§23.1 rule 7). Its value before the run is a
-    /// request param, an elaboration input.
-    pub fn refuse_structural(&self, ir: &Ir) -> Result<(), Failure> {
-        let structural = ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.structural));
-        match structural {
-            Some(true) => Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: its value selects the body at elaboration, so a write after the session opened would run the old variant: give it as a request param (before `open`) or re-elaborate", self.label()) }),
-            _ => Ok(()),
+    /// `E0803` when this param is structural ([`ParamPath::is_structural`]): its value is read once, when the body is
+    /// elaborated or the extern instance created, so a write of it after the session opened (a `set` at any time, a sweep
+    /// of it) would run with its old value; it is refused (§23.1 rule 7). Its value before the run is a request param, an
+    /// elaboration input.
+    pub fn refuse_structural(&self, ir: &Ir, external: &ExternalStructure) -> Result<(), Failure> {
+        if !self.is_structural(ir, external) {
+            return Ok(());
         }
+        let read = match ir.instance_at(&self.instance).is_some_and(|instance| instance.body().external().is_some()) {
+            true => "the descriptor of its extern module reads it when the instance is created",
+            false => "its value selects the body at elaboration",
+        };
+        Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: {read}, so a write after the session opened would run the old value: give it as a request param (before `open`) or re-elaborate", self.label()) })
     }
 
     /// The params of the children of this param's instance whose placement derives them from it
@@ -371,12 +379,12 @@ impl Session {
 
     /// Writes the `--param` entry `text` of `target`: a leaf of a composite takes a number or a flag, a whole param is read
     /// by its type. A structural param is an elaboration input already used, so the text is only checked against its type.
-    pub(crate) fn set_target_text(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
+    pub(crate) fn set_target_text(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, (ir, external): (&Ir, &ExternalStructure), target: &ParamTarget, text: &str) -> Result<(), Failure> {
         match &target.leaf {
             Some(leaf) => {
                 Session::set_leaf(table, derive, circuit, &target.param, leaf, &LeafInput::Text(text.to_string()))
             }
-            None if target.param.is_structural(ir) => ParamText::read(ir, &target.param, text).map(|_| ()),
+            None if target.param.is_structural(ir, external) => ParamText::read(ir, &target.param, text).map(|_| ()),
             None => Session::set_text_param(table, derive, circuit, ir, &target.param, text),
         }
     }
@@ -445,6 +453,9 @@ impl Session {
         let netlist = Session::netlist_of(&ir, &spec.options, &session_parameters, decision.choice(&spec.options));
         let failures = LinkFailure { project, spec };
         let (mut circuit, compiled) = Session::bind(&ir, &netlist, settings, &top, compiling, &failures)?;
+        if let Some(swept) = &swept {
+            swept.refuse_structural(&ir, compiled.external_structure())?;
+        }
         if links {
             streams.add_external(ExternalRecords::of(&ir, &compiled)?);
             streams.keep(&spec.streams)?;
@@ -476,9 +487,10 @@ impl Session {
         Ok(match &spec.analysis {
             RequestAnalysis::Dc { sweep, .. } => {
                 let path = ParamPath::resolve(ir, ir.top().path(), sweep)?;
-                // a sweep of a key param needs one elaboration per value (GAPS: owned by
-                // sweeps-montecarlo-optimization): refused before anything compiles
-                path.refuse_structural(ir)?;
+                // a sweep of a key param needs one elaboration per value (GAPS L61: owned by
+                // sweeps-montecarlo-optimization): refused before anything compiles, and a param an extern descriptor
+                // marks once the descriptor is read
+                path.refuse_structural(ir, &ExternalStructure::NONE)?;
                 Some(path)
             }
             _ => None,
@@ -525,7 +537,7 @@ impl Session {
             }
         }
         for (target, text) in texts {
-            Session::set_target_text(&mut table, derive, circuit, ir, target, text)?;
+            Session::set_target_text(&mut table, derive, circuit, (ir, compiled.external_structure()), target, text)?;
         }
         Ok(table)
     }
@@ -1027,7 +1039,7 @@ impl Session {
         }
         for (entry, text) in &spec.param_texts {
             let target = ParamTarget::resolve_text(&ir, ir.top().path(), entry)?;
-            Session::set_target_text(&mut table, derive, &mut unbound, &ir, &target, text)?;
+            Session::set_target_text(&mut table, derive, &mut unbound, (&ir, compiled.as_ref().map_or(&ExternalStructure::NONE, Compiled::external_structure)), &target, text)?;
         }
         Ok((top, Metadata::of(&ir, &table, &aliases)))
     }

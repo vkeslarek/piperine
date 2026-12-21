@@ -12,7 +12,7 @@ use piperine_solver::prelude::CircuitInstance;
 
 use crate::cache::CacheEntry;
 use crate::error::TranspileError;
-use crate::descriptor_check::DescriptorCheck;
+use crate::descriptor_check::{DescriptorCheck, ExternalStructure};
 use crate::load::{ExternalLibraries, ExternalLibrary, Loaded};
 use crate::print::fused::{FusedUnitPrinter, FusedUnits};
 use crate::shape_check::ShapeCheck;
@@ -62,6 +62,8 @@ pub struct Compiled {
     derived: DerivePlan,
     /// The libraries the external modules link, each opened once.
     external_libraries: ExternalLibraries,
+    /// The params of the external bodies their descriptors mark `STRUCTURAL`.
+    external_structure: ExternalStructure,
 }
 
 impl Compiled {
@@ -80,13 +82,18 @@ impl Compiled {
     ) -> Result<Compiled, TranspileError> {
         let bound = std::time::Instant::now();
         let mut modules = Vec::new();
+        let mut external_structure = ExternalStructure::default();
         for body in ir.bodies() {
             let Some(plan) = plans.get(body.id().index()).and_then(Option::as_ref) else {
                 modules.push(None);
                 continue;
             };
             modules.push(Some(match body.external() {
-                Some(_) => Self::external_module(body, plan, &external_libraries)?,
+                Some(_) => {
+                    let device_type = Self::external_module(body, plan, &external_libraries)?;
+                    external_structure.record(body.id(), DescriptorCheck::structural_params(plan, device_type.default_shape()));
+                    device_type
+                }
                 None => Self::printed_module(body, plan, &loaded)?,
             }));
         }
@@ -109,6 +116,7 @@ impl Compiled {
             unit_plans: fused.shapes.clone(),
             derived: derived.clone(),
             external_libraries,
+            external_structure,
         })
     }
 
@@ -193,6 +201,12 @@ impl Compiled {
     /// from.
     pub fn derive_plan(&self) -> &DerivePlan {
         &self.derived
+    }
+
+    /// The params of the design's external bodies their descriptors mark `STRUCTURAL`, recorded when each descriptor was
+    /// held to its module.
+    pub fn external_structure(&self) -> &ExternalStructure {
+        &self.external_structure
     }
 
     /// The libraries the design's external modules link, each opened once, in the order their first module is met.

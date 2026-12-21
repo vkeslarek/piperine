@@ -11,11 +11,11 @@
 //! 3. each listed param: a parameter of the same name, layout and element count;
 //! 4. every reaction is `IRREVERSIBLE`: a foreign device's call is never rolled back.
 
-use piperine_abi::raw::{RawDeviceType, RawShape, ShapeLayout};
+use piperine_abi::raw::{RawDeviceType, RawShape, ShapeLayout, discrete_pin_flag};
 use piperine_abi::shape::index::DiscretePinIndex;
 use piperine_abi::shape::specification::{DiscretePinSpecification, LinkageKind, ShapeTables, Write};
 use piperine_abi::shape::view::ShapeView;
-use piperine_ir::Body;
+use piperine_ir::{Body, BodyId};
 use piperine_plan::{BodyPlan, InterfaceDirection};
 
 use crate::error::TranspileError;
@@ -171,6 +171,14 @@ impl DescriptorCheck {
         })
     }
 
+    /// The params `interface` lists that `descriptor` marks `STRUCTURAL` (read when the instance is created), by name in
+    /// the interface's order; empty for a descriptor this host cannot read, which [`DescriptorCheck::check`] refuses.
+    pub fn structural_params(interface: &BodyPlan, descriptor: &RawShape<'_>) -> Vec<String> {
+        let (Ok(wanted), Ok(found)) = (ShapeView::of(interface.shape()), ShapeView::of(descriptor)) else { return Vec::new() };
+        let marked = |name: &str| found.tables().discrete_pins.iter().any(|pin| pin.linkage.kind() == LinkageKind::Parameter && pin.name == name && pin.flags & discrete_pin_flag::STRUCTURAL != 0);
+        wanted.tables().discrete_pins.iter().filter(|pin| pin.linkage.kind() == LinkageKind::Parameter && marked(pin.name)).map(|pin| pin.name.to_string()).collect()
+    }
+
     /// The first reaction of the descriptor that is not `IRREVERSIBLE`.
     fn reaction_difference(found: &ShapeTables<'_>) -> Option<String> {
         found.reactions.iter().find(|reaction| !reaction.irreversible).map(|reaction| format!("has the reaction `{}`, which is not IRREVERSIBLE", reaction.name))
@@ -180,5 +188,29 @@ impl DescriptorCheck {
     fn layout(layout: &ShapeLayout<'_>) -> String {
         let fields: Vec<String> = layout.fields.iter().map(|field| format!("leaf {} at {} x{}", field.leaf, field.offset, field.count)).collect();
         format!("{} bytes aligned to {} [{}]", layout.size, layout.align, fields.join(", "))
+    }
+}
+
+/// The params of a design's extern bodies that their descriptors mark `STRUCTURAL`, recorded when each descriptor is held to
+/// its module (Part III §8.5.10): the side table beside the `Ir`, which is built before any library is opened and so
+/// cannot carry the mark. A host reads a param as structural when the IR marks it or this table holds it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ExternalStructure {
+    /// Each marked param, by its body and name.
+    params: Vec<(BodyId, String)>,
+}
+
+impl ExternalStructure {
+    /// The table of a design with no extern body, or of one not compiled yet: it marks nothing.
+    pub const NONE: ExternalStructure = ExternalStructure { params: Vec::new() };
+
+    /// Records `names`, the params of the extern body `body` its descriptor marks `STRUCTURAL`.
+    pub fn record(&mut self, body: BodyId, names: Vec<String>) {
+        self.params.extend(names.into_iter().map(|name| (body, name)));
+    }
+
+    /// Whether the descriptor of the extern body `body` marks its param `param` `STRUCTURAL`.
+    pub fn marks(&self, body: BodyId, param: &str) -> bool {
+        self.params.iter().any(|(marked, name)| *marked == body && name == param)
     }
 }

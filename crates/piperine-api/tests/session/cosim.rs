@@ -70,8 +70,13 @@ struct McuIo {
 
     /// A transient of the design to `stop` seconds, opened.
     fn open_to(&self, stop: f64) -> Result<Session, Failure> {
+        self.open_with(RequestOverrides { analysis: Some("transient".into()), stop: Some(stop), ..RequestOverrides::default() })
+    }
+
+    /// The request `overrides` of the design, its top `Top`, opened.
+    fn open_with(&self, overrides: RequestOverrides) -> Result<Session, Failure> {
         let project = ApiProject::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(stop), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some("Top".into()), ..overrides };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())
     }
@@ -181,4 +186,23 @@ fn host_set_of_a_core_param_is_e0803() {
         }
     }
     session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("the refusals changed nothing: {}", f.report()));
+}
+
+#[test]
+fn every_write_of_a_core_param_is_e0803_by_one_rule() {
+    // the descriptor marks `watchdog` STRUCTURAL (Part III §8.5.10): a set as text after the open and a `dc` sweep of it are
+    // refused like a structural param of the language, naming it and why (the design has no record stream, so the sweep is
+    // not P0010); the sweep is L61's, one elaboration per point
+    let design = CosimDesign::firmware(McuFixtureLibrary::BLINK, 10.0);
+    let mut session = design.open_to(1e-6).unwrap_or_else(|f| panic!("{}", f.report()));
+    let why = "`Top.core.watchdog` is a structural param: the descriptor of its extern module reads it when the instance is created";
+    match session.set_text("core.watchdog", "5.0") {
+        Err(Failure::Host { code: "E0803", message }) => assert!(message.starts_with(why), "{message}"),
+        other => panic!("E0803 for the set as text, found {other:?}"),
+    }
+    let sweep = RequestOverrides { analysis: Some("dc".into()), sweep: Some("Top.core.watchdog".into()), from: Some(1.0), to: Some(2.0), step: Some(1.0), ..RequestOverrides::default() };
+    match design.open_with(sweep) {
+        Err(Failure::Host { code: "E0803", message }) => assert!(message.starts_with(why), "{message}"),
+        other => panic!("E0803 for the sweep, found {:?}", other.map(|_| ())),
+    }
 }

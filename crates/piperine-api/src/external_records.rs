@@ -15,7 +15,6 @@ use piperine_solver::protocol::{ObservationKind, ProtocolOptions, SideObservatio
 
 use crate::failure::Failure;
 use crate::record::{ApiRecordField, Record};
-use crate::session::ParamPath;
 
 /// One field of a record stream's layout, as the descriptor gives it.
 #[derive(Debug, Clone)]
@@ -265,32 +264,6 @@ impl ExternalDelivery {
         self.records.decode(&o.path, time, bytes, record)?;
         record.analysis = Some(o.analysis);
         Ok(true)
-    }
-}
-
-/// The params of the extern devices of a compiled design, as their descriptors declare them.
-pub(crate) struct ExternalParams;
-
-impl ExternalParams {
-    /// `E0803` when `param` is a param of an extern instance whose descriptor marks it `STRUCTURAL` (a change re-creates
-    /// the instance): a host `set` that would change the structure of an extern module is refused like a structural
-    /// param (Part III §8.5.10, §23.1 rule 7). A param of a body of the language, or one its descriptor does not mark,
-    /// passes.
-    pub(crate) fn refuse_structural(ir: &Ir, modules: &dyn Modules, param: &ParamPath) -> Result<(), Failure> {
-        let Some(instance) = ir.instance_at(&param.instance) else { return Ok(()) };
-        if instance.body().external().is_none() {
-            return Ok(());
-        }
-        let device = modules.module(instance.body().id()).ok_or_else(|| Failure::Backend(format!("the extern instance `{}` has no device type bound", param.instance)))?;
-        let view = ShapeView::of(device.default_shape()).map_err(|unreadable| Failure::Backend(format!("the device of `{}` has a shape this host cannot read ({unreadable})", param.instance)))?;
-        let structural = view.tables().discrete_pins.iter().any(|pin| pin.name.to_string() == param.param && pin.flags & discrete_pin_flag::STRUCTURAL != 0);
-        if structural {
-            return Err(Failure::Host {
-                code: "E0803",
-                message: format!("`{}` is a structural param of the extern device: its descriptor reads it when the instance is created, so a write after the session opened would not reach the running device: give it as a request param (before `open`)", param.label()),
-            });
-        }
-        Ok(())
     }
 }
 
