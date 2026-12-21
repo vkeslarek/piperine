@@ -10,7 +10,7 @@
 //! and its waits); `mcu` (`Mcu`, which hands out the pins and channels); `digital` (the digital pins over
 //! `embedded-hal`); `channels` (the ADC, DAC and PWM handles); `serial` (serial lines and
 //! delays); `pwm` (the edges of a PWM wave, given in windows); `shape` (`McuShape`, the device shape of the core and the
-//! positions its code uses); `firmware` (the trait `Firmware`); `device` (`McuDevice`, the core as a device of the
+//! positions its code uses); `firmware` (the trait `Firmware` and `McuLibraries`, the library each firmware type exports); `device` (`McuDevice`, the core as a device of the
 //! ABI: create, start, stop); `reaction` (`CoreRun`, one transient of the core and what its reaction does);
 //! `scripted` (tests only: the solver's side scripted by hand); `embedded_hal` (the re-exported
 //! HAL traits); `piperine_abi` (the re-exported device ABI, with `simulator`).

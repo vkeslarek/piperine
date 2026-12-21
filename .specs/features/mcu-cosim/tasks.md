@@ -783,8 +783,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `export_returns_one_device_type` and `export_is_stable_per_firmware_type` pass (Run mcu)
-- [ ] Gate passes
+- [x] `export_returns_one_device_type` and `export_is_stable_per_firmware_type` pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`

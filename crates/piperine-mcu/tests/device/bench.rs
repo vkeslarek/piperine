@@ -14,8 +14,7 @@ use piperine_digital_solver::limits::DigitalLimits;
 use piperine_digital_solver::net::{DigitalNetId, DigitalNetSpec};
 use piperine_digital_solver::observe::ObserveObservation;
 use piperine_digital_solver::tick::{DigitalTick, TickResolution};
-use piperine_mcu::device::McuDevice;
-use piperine_mcu::firmware::Firmware;
+use piperine_mcu::firmware::{Firmware, McuLibraries};
 use piperine_mcu::piperine_abi;
 use piperine_mcu::shape::McuShape;
 
@@ -59,9 +58,9 @@ impl Core {
         Ok(Core { path: path.to_string(), handle })
     }
 
-    /// The device type of the core running `F`: one per call, kept for the process (a test makes a few).
+    /// The device type of the core running `F`: the one of the library `F::export()` returns.
     fn device_type<F: Firmware>() -> &'static RawDeviceType {
-        Box::leak(Box::new(RawDeviceType::implemented_by::<McuDevice<F>>("mcu")))
+        McuLibraries::of::<F>().device_types.iter().next().expect("the library of a firmware holds the device type mcu")
     }
 }
 
