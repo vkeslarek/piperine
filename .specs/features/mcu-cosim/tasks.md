@@ -332,9 +332,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `port_kind_outside_the_abi_is_e0374` (an `Electrical` port, a port with no direction, a bundle with one continuous leaf) and `bundle_of_directed_discrete_leaves_is_accepted` pass (Run lang-types-modules)
-- [ ] `extern_osdi_module_is_refused_by_name` passes: `P0001` naming `extern "osdi" module`, owner `foreign-models` (Run lang-refusals)
-- [ ] Gate passes; the refusal-ledger tests of `piperine-language` are green
+- [x] `port_kind_outside_the_abi_is_e0374` (an `Electrical` port, a port with no direction, a bundle with one continuous leaf) and `bundle_of_directed_discrete_leaves_is_accepted` pass (Run lang-types-modules)
+- [x] `extern_osdi_module_is_refused_by_name` passes: `P0001` naming `extern "osdi" module`, owner `foreign-models` (Run lang-refusals)
+- [x] Gate passes; the refusal-ledger tests of `piperine-language` are green
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-language --test types_modules && cargo test -p piperine-language --test refusals`

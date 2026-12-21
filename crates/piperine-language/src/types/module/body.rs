@@ -1,7 +1,10 @@
 //! The pass over one module: its items in three phases, its behaviors, its placements.
 
+use crate::msl::Span;
+use crate::msl::ast::{Direction, Literal};
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind};
+use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, FileId, PortKind};
+use crate::types::analog::nature_rules::NatureRules;
 
 use super::ModuleTyping;
 use crate::types::check::TypeCheckContext;
@@ -76,8 +79,10 @@ impl ModuleTyping<'_, '_> {
         if data.generics_span.is_some() {
             self.generics().generic_signature(decl);
         }
-        if m.abi.is_some() {
-            self.refuse(data.file, data.span, ValueForm::ExternModule);
+        // a `"cosim"` module runs (§8.5.11, its ports checked below); every other extern module is refused by its ABI string
+        let cosim = m.abi.as_ref().is_some_and(Literal::is_cosim_abi);
+        if let Some(abi) = m.abi.as_ref().filter(|_| !cosim) {
+            self.refuse_with(data.file, data.span, ValueForm::ExternModule, [format!("{:?}", abi.str_value().unwrap_or_default())]);
         }
         if let Some(cond) = m.where_ {
             // Part III §8 errors: the `where` after the port list that is not a `bool` const expression.
@@ -94,6 +99,9 @@ impl ModuleTyping<'_, '_> {
             for child in items.iter().copied() {
                 self.module_item(child, phase);
             }
+        }
+        if cosim {
+            self.cosim_ports(&data.children);
         }
         self.carriers().definition_loops();
         self.modules().module_result(decl, m);
@@ -124,5 +132,88 @@ impl ModuleTyping<'_, '_> {
         self.carriers().initial_values_under_element_definitions(&carriers);
         self.carriers().defer_unfolded_overlaps();
         self.modules().handed_drives();
+    }
+}
+
+/// Why one carrier of a `"cosim"` port is outside §8.5.11.
+enum CosimPortFault {
+    /// A node, a value or anything that is no carrier.
+    NotACarrier,
+    /// An array of arrays of carriers.
+    NestedArray,
+    /// A carrier of a resolved or signal-flow nature, which more than one module may drive.
+    NotOneDriver,
+    /// A carrier with no `in` or `out`.
+    NoDirection,
+}
+
+impl CosimPortFault {
+    /// What the port is, as the message says it.
+    fn text(&self) -> &'static str {
+        match self {
+            CosimPortFault::NotACarrier => "is no carrier",
+            CosimPortFault::NestedArray => "is an array of arrays",
+            CosimPortFault::NotOneDriver => "is a carrier of a nature that is not one-driver discrete",
+            CosimPortFault::NoDirection => "has no `in` or `out`",
+        }
+    }
+}
+
+impl ModuleTyping<'_, '_> {
+    /// §8.5.11: each port of a `"cosim"` module is a carrier of a one-driver discrete nature, or an array of them, `in` or
+    /// `out`; a bundle port stands for its leaves in field order, each held to the same rule (D9). One `E0374` per port, at
+    /// its type, naming the first leaf outside the rule. A value input is `E0370`'s, not this rule's.
+    fn cosim_ports(&mut self, children: &[DeclarationId]) {
+        for port in children.iter().copied() {
+            let data = self.state.design.declaration_data(port).clone();
+            let DeclarationKind::Port(written) = &data.kind else { continue };
+            if written.kind == PortKind::ValueInput {
+                continue;
+            }
+            let leaves: Vec<(DeclarationId, Option<String>)> = if self.state.design.is_bundle_owner(port) {
+                self.state.design.bundle_leaves(port).iter().filter(|leaf| !leaf.nested).map(|leaf| (leaf.declaration, Some(leaf.path.clone()))).collect()
+            } else {
+                vec![(port, None)]
+            };
+            let fault = leaves.into_iter().find_map(|(leaf, path)| self.cosim_carrier_fault(leaf).map(|fault| (fault, path)));
+            if let Some((fault, path)) = fault {
+                let span = self.state.design.type_node(written.value_type).span;
+                self.cosim_port_error(data.file, span, data.name.as_ref().map_or("?", |name| name.text.as_str()), path, &fault);
+            }
+        }
+    }
+
+    /// Why the port or leaf `leaf` is outside §8.5.11, `None` when it is a directed carrier of a one-driver discrete nature or
+    /// an array of them.
+    fn cosim_carrier_fault(&self, leaf: DeclarationId) -> Option<CosimPortFault> {
+        let direction: Option<Direction> = match &self.state.design.declaration_data(leaf).kind {
+            DeclarationKind::Port(port) => port.direction,
+            _ => None,
+        };
+        let element = match self.state.result.carriers.get(&leaf) {
+            Some(CheckedType::Array(element, _)) => element.as_ref(),
+            Some(carrier) => carrier,
+            None => return Some(CosimPortFault::NotACarrier),
+        };
+        match element {
+            CheckedType::Carrier { nature, .. } if !NatureRules::of(self.state.design, *nature).one_driver => Some(CosimPortFault::NotOneDriver),
+            CheckedType::Carrier { .. } if direction.is_none() => Some(CosimPortFault::NoDirection),
+            CheckedType::Carrier { .. } => None,
+            CheckedType::Array(..) => Some(CosimPortFault::NestedArray),
+            _ => Some(CosimPortFault::NotACarrier),
+        }
+    }
+
+    /// The `E0374` of the port `name`, or of its leaf at `path`.
+    fn cosim_port_error(&mut self, file: FileId, span: Span, name: &str, path: Option<String>, fault: &CosimPortFault) {
+        let subject = match path {
+            Some(path) => format!("the field `{path}` of the bundle port `{name}`"),
+            None => format!("the port `{name}`"),
+        };
+        let message = format!(
+            "{subject} {}: a port of an `extern \"cosim\"` module is a carrier of a one-driver discrete nature, an array of them, or a bundle of them, each `in` or `out` (§8.5.11)",
+            fault.text()
+        );
+        self.coded(file, "E0374", span, message, "a port kind the ABI does not allow");
     }
 }

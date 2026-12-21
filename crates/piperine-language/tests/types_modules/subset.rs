@@ -34,7 +34,8 @@ const ROWS: &[Row] = &[
     // a placement through a template value left this table when generics T86 typed it (`types_templates::a_placement_through_a_template_or_a_function_types_as_its_module`).
     // a tuple input left this row with T517 (CALL-06 AC 2: any value type is an operand); a module is no value type; one in the port list of a module with no result is `E0324` (T475), so the row is a module with a result.
     Row { construct: "value input of an unsupported type", source: "module Cell() { }\nmodule Top(x: Cell) -> f64 { 1.0 }", names: "value input port" },
-    Row { construct: "extern module", source: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: E) { }\nmodule Top(a: E) { let x = X(a); }", names: "`extern` module" },
+    // re-pinned by mcu-cosim T3: the refusal names the ABI string, since `"cosim"` runs and `"osdi"` alone is refused (EXT-10)
+    Row { construct: "extern module", source: "#[link(\"x.osdi\", model = \"x\")]\nextern \"osdi\" module X(a: E) { }\nmodule Top(a: E) { let x = X(a); }", names: "`extern \"osdi\" module`" },
     // `delay`, `noise` and `simparam` left this table when analog-operators T23 typed them (`types_analog_operators`); the elaborator refuses each with `P0001` until its lowering task.
     // `ddx` left this table when analog-operators T22 typed it (`types_analog_operators`); the elaborator refuses it with `P0001` until T32.
     // a flow probe read as a value left this table when spec-closure T66 typed it (`types_analog::value_inputs::a_flow_probe_in_a_value_input_checks`); the elaborator refuses a branch no solve reads (GAPS L73).
