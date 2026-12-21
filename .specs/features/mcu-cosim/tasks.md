@@ -374,9 +374,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `bundle_port_flattens_in_field_order` and `listed_params_are_lowered_with_their_defaults` pass, reading the `Ir` (Run lang-elab-structure)
-- [ ] A design that places the module elaborates; no POM type gains a field
-- [ ] Gate passes
+- [x] `bundle_port_flattens_in_field_order` and `listed_params_are_lowered_with_their_defaults` pass, reading the `Ir` (Run lang-elab-structure)
+- [x] A design that places the module elaborates; no POM type gains a field
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-language --test elab_structure`
