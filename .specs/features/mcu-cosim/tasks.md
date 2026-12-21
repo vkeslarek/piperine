@@ -582,8 +582,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `firmware_runs_only_between_resume_and_yield`, `stop_unwinds_and_joins_the_thread`, `panic_becomes_panicked_with_message_and_time` and `no_yield_within_watchdog_is_reported` pass (Run mcu)
-- [ ] Gate passes
+- [x] `firmware_runs_only_between_resume_and_yield`, `stop_unwinds_and_joins_the_thread`, `panic_becomes_panicked_with_message_and_time` and `no_yield_within_watchdog_is_reported` pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`

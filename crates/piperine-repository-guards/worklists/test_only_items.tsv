@@ -138,3 +138,4 @@ crates/piperine-parity/src/marginal_cost.rs::MarginalCost::resolved_to	kept: the
 crates/piperine-language/src/types/traits/lookup.rs::MethodLookup::rank_candidates	kept: the functions of one rank without their impls, the shape the lookup tests of types_generics read; the checker reads rank_entries, which holds each impl to the receiver's arguments
 crates/piperine-language/src/types/result_table.rs::Types::is_structural_param	kept: whether a param is structural by the position table, which a host of the checker may ask (§8.1.2)
 crates/piperine-mcu/src/analog.rs::::AnalogOutput	kept: the analog output a firmware writes against; the DAC channel of the simulator implements it (mcu-cosim T18)
+crates/piperine-mcu/src/link.rs::FirmwarePort::yield_until_resumed	kept: the firmware clock yields through it (mcu-cosim T16)
