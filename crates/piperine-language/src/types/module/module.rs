@@ -367,6 +367,7 @@ impl ModuleTyping<'_, '_> {
         if !matches!(self.expressions().infer(callee), Some(CheckedType::Module(found)) if found.declaration == module) {
             return false;
         }
+        self.state.positions.note_structural_read(callee);
         // through the `let`s that hold it (`let t = if sel { .. } else { .. };`): a choice of templates the run makes is no
         // const expression either
         if let Some(read) = self.run_read(callee, &mut Vec::new()) {

@@ -134,3 +134,4 @@ crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::type_item_tables	k
 crates/piperine-parity/src/marginal_cost.rs::MarginalCost::figure	kept: the FIGURE text of a marginal gate, read by the compile bench and the scale spike (front-end-scaling A18): the base it was judged over is printed with the ratio
 crates/piperine-parity/src/marginal_cost.rs::MarginalCost::resolved_to	kept: the open gates of the compile bench resolve their lower decade to an open's spread (front-end-scaling A18, FS-P5.1 and FS-P6.3)
 crates/piperine-language/src/types/traits/lookup.rs::MethodLookup::rank_candidates	kept: the functions of one rank without their impls, the shape the lookup tests of types_generics read; the checker reads rank_entries, which holds each impl to the receiver's arguments
+crates/piperine-language/src/types/result_table.rs::Types::is_structural_param	kept: whether a param is structural by the position table, which a host of the checker may ask (§8.1.2)

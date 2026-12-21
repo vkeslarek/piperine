@@ -8496,8 +8496,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C197 (STAGE-05 AC 1): `structural_params::stage05_ac1_param_read_position_admits_only_const_row` passes (`lang-types-modules`)
-- [ ] C198 (STAGE-05 AC 2): `structural_params::stage05_ac2_selector_branch_has_potential_contribution_depends_params` passes (`lang-types-modules`)
+- [x] C197 (STAGE-05 AC 1): `structural_params::stage05_ac1_param_read_position_admits_only_const_row` passes (`lang-types-modules`)
+- [x] C198 (STAGE-05 AC 2): `structural_params::stage05_ac2_selector_branch_has_potential_contribution_depends_params` passes (`lang-types-modules`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_modules/structural_params.rs`
 **Gate**: Build; Run lang-types-modules

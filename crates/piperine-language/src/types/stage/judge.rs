@@ -44,6 +44,9 @@ pub(in crate::types) struct PositionSite {
 pub(in crate::types) struct PositionSites {
     /// The site of each expression recorded.
     sites: BTreeMap<BodyExpressionId, PositionSite>,
+    /// The expressions whose params are structural (§8.1.2): those at a † row, and the reads a row of T1 names that are no site
+    /// of the judge (`structural.rs`). Kept after the judge has taken the sites.
+    structural_roots: Vec<BodyExpressionId>,
 }
 
 impl PositionSites {
@@ -60,6 +63,17 @@ impl PositionSites {
         let position = Self::row(row);
         debug_assert!(position.codes.contains(&code), "row {row} of T1 names no `{code}`");
         self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code, words, placed: false });
+    }
+
+    /// Record that `expression` stands at a † row of T1 without being a site of the judge (the template at the head of a
+    /// placement, row 4): a param it reads is structural.
+    pub(in crate::types) fn note_structural_read(&mut self, expression: BodyExpressionId) {
+        self.structural_roots.push(expression);
+    }
+
+    /// The expressions whose params are structural, in order of recording; the sites the judge took included.
+    pub(in crate::types) fn structural_roots(&self) -> &[BodyExpressionId] {
+        &self.structural_roots
     }
 
     /// Record that `expression`, a placement, stands at the row `row` of T1, named `words`, where the row places none; also when
@@ -113,7 +127,11 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     /// Judge every recorded position: the code of its row for an expression later than the row admits, `E0601` for one
     /// that emits where the row does not.
     pub(in crate::types) fn judge(&mut self) {
-        let mut sites: Vec<PositionSite> = std::mem::take(&mut self.checker.state.positions).sites.into_values().collect();
+        let mut taken = std::mem::take(&mut self.checker.state.positions);
+        let mut roots = std::mem::take(&mut taken.structural_roots);
+        roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
+        self.checker.state.positions.structural_roots = roots;
+        let mut sites: Vec<PositionSite> = taken.sites.into_values().collect();
         sites.sort_by_key(|site| {
             let span = self.checker.state.design.expression_node(site.expression).span;
             (span.start, std::cmp::Reverse(span.end))

@@ -116,6 +116,8 @@ pub struct Types<'d> {
     /// The stage of each typed expression and of each value read through (`stage/inference.rs`).
     pub(super) stages: super::stage::StageTable,
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
+    /// The params a read at a † row of T1 makes structural (§8.1.2, `stage/structural.rs`).
+    pub(super) structural_params: BTreeSet<DeclarationId>,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
     pub(super) assigned: BTreeSet<DeclarationId>,
 }
@@ -298,6 +300,7 @@ impl<'d> Types<'d> {
             continuous: BTreeSet::new(),
             stages: super::stage::StageTable::default(),
             emits: BTreeMap::new(),
+            structural_params: BTreeSet::new(),
             assigned: BTreeSet::new(),
         }
     }
@@ -459,6 +462,12 @@ impl<'d> Types<'d> {
     /// or calls; `None` outside it.
     pub fn stage(&self, expr: BodyExpressionId) -> Option<super::Stage> {
         self.stages.stage(expr)
+    }
+
+    /// Whether `param` is structural by the position table (§8.1.2, Appendix B.2.1): some read of it stands at a row marked †.
+    /// No other read marks a param; a param that alone selects the kind of a branch (§11 rule 3) is marked by elaboration.
+    pub fn is_structural_param(&self, param: DeclarationId) -> bool {
+        self.structural_params.contains(&param)
     }
 
     /// Whether `expr` has the effect *emits* (P4.2): it calls `emit`, or a function, method or closure whose body does.
