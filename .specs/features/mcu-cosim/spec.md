@@ -90,6 +90,7 @@ written with the recommended options.
 | A3 | `Firmware` is `Sized + 'static`, not `Send` (design §5.1) | its handles share an `Rc` clock and it never leaves its thread | the orchestrator, after T21 |
 | A4 | SYNC-15: the firmware thread is stopped and joined at the device's next `start` (a new analysis) or at its `destroy` (the session dropped), not when an analysis ends; between analyses it stays parked at its last wait | a device sees no "analysis ended" event (design §3.4 step 1, §3.5), and a parked thread blocks on its channel and costs no CPU | the orchestrator, after T26 (F9) |
 | A5 | SYNC-16 (new, a sibling of SYNC-05): every conversion of firmware time is exact integer arithmetic over the resolution read as its shortest round-trip decimal; a resolution with no exact 64-bit ratio for ms, µs or ns is a TIMING fault at the start (design §3.3) | float conversions miscounted `millis()` at resolutions that do not divide a millisecond (T26 F8, F10) | the orchestrator, after T26 (F10, N8) |
+| A6 | PIN-02, PIN-04: `GenericMcu` has the param `rleak` (1 TΩ, `where rleak > 0`), the leakage of each GPIO pad and ADC input to `vss`; a released pad draws its pull and that leakage | an unconnected released pad or ADC input is a node with no conductance: the transient's Jacobian is singular (`E0503`), so a design would have to tie every unused pin | lane B, T41; for the orchestrator's ruling |
 
 ---
 
@@ -188,9 +189,9 @@ reference pins, so that the firmware drives and senses my breadboard circuit.
 **Acceptance Criteria**:
 
 1. The module `std::mcu::GenericMcu<F: Fn(McuIo)>` SHALL have the ports `gpio: [Electrical; 16]`, `adc: [Electrical; 4]`, `dac: [Electrical; 2]`, `vdd: Electrical`, `vss: Electrical` (D1) and the param `firmware: F`.  <!-- PIN-01 -->
-2. `GenericMcu` SHALL have the params `ron` (default 25 Ω), `rpull` (45 kΩ), `vth` (1.65 V), `hyst` (0.33 V), `tr` (10 ns), `vref` (3.3 V, D8), `adc_bits` (12), `dac_bits` (8) and `rdac` (1 kΩ), with `where` clauses refusing bits outside 1 to 16 and non-positive resistances.  <!-- PIN-02 -->
+2. `GenericMcu` SHALL have the params `ron` (default 25 Ω), `rpull` (45 kΩ), `vth` (1.65 V), `hyst` (0.33 V), `tr` (10 ns), `vref` (3.3 V, D8), `adc_bits` (12), `dac_bits` (8), `rdac` (1 kΩ) and `rleak` (1 TΩ, A6), with `where` clauses refusing bits outside 1 to 16 and non-positive resistances.  <!-- PIN-02 -->
 3. WHILE a GPIO is an output driving high THE pin SHALL be `v(vdd)` behind `ron`; driving low, `0` behind `ron`; through `Bidir` (§22.4.3).  <!-- PIN-03 -->
-4. WHILE a GPIO is released (an input, or an open-drain output at high) THE pin SHALL draw no current except its pull.  <!-- PIN-04 -->
+4. WHILE a GPIO is released (an input, or an open-drain output at high) THE pin SHALL draw no current except its pull and its leakage, `rleak` (default 1 TΩ) to `vss`, which every GPIO pad and ADC input has so that an unconnected pin is never a floating node (A6).  <!-- PIN-04 -->
 5. WHILE a GPIO's pull is up (down) THE pin SHALL have `rpull` to `vdd` (`vss`).  <!-- PIN-05 -->
 6. WHEN the firmware reads a GPIO THEN the level SHALL be the pad thresholded with `vth` and `hyst` as `Bidir` does, or the level it drives while it drives; IF the pad's resolved level is X or Z THEN the read SHALL return the error `PinError::Unknown`.  <!-- PIN-06 -->
 7. WHEN the firmware reads ADC channel `k` THEN the code SHALL be `round(clamp(v(adc[k], vss) / vref, 0, 1) · (2^adc_bits − 1))`.  <!-- PIN-07 -->

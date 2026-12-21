@@ -1113,9 +1113,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `generic_mcu_has_the_ports_and_firmware_param` and `generic_mcu_params_and_where_clauses` pass (Run lang-std)
-- [ ] `firmware_library_binds_as_mcu_io`, `driven_gpio_is_vdd_or_zero_behind_ron`, `released_gpio_draws_only_its_pull`, `pull_up_and_down_are_rpull_to_vdd_and_vss`, `gpio_read_thresholds_with_hysteresis_and_x_is_unknown` and `flex_pin_switches_at_the_call_instant` pass against the formulas (Run api-mcu)
-- [ ] Gate passes
+- [x] `generic_mcu_has_the_ports_and_firmware_param` and `generic_mcu_params_and_where_clauses` pass (Run lang-std)
+- [x] `firmware_library_binds_as_mcu_io`, `driven_gpio_is_vdd_or_zero_behind_ron`, `released_gpio_draws_only_its_pull`, `pull_up_and_down_are_rpull_to_vdd_and_vss`, `gpio_read_thresholds_with_hysteresis_and_x_is_unknown` and `flex_pin_switches_at_the_call_instant` pass against the formulas (Run api-mcu)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-language --test std && cargo test -p piperine-api --test session`

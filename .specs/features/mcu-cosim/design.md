@@ -336,7 +336,10 @@ pub module GenericMcu<F: Fn(McuIo)>(gpio: [Electrical; 16], adc: [Electrical; 4]
 ```
 
 The text above is a sketch: names are final, the spelling of each line is the implementer's, held to the spec
-by the tests. `McuDrive` (a type of `std::mcu` with two functions) maps the byte codes: `driven(0) = strong(false)`,
+by the tests. As written (T41, risk R5): an array of resolved nets is refused (`P0001`), so each channel is a module
+of its own, placed by a generation `for` with the elements of `io`: `McuGpio` (the `McuPad` net, `Bidir`, the level
+and the switched pull), `McuAdc` (the handshake of 4.3) and `McuDac` (the source of 4.3). Each GPIO pad and ADC input
+also leaks `rleak` (1 TΩ) to `vss` (A6), so an unconnected pin is not a floating node. `McuDrive` (a type of `std::mcu` with two functions) maps the byte codes: `driven(0) = strong(false)`,
 `driven(1) = strong(true)`, `driven(2) = Driven::Z`; `level` gives 0 or 1 for a resolved 0 or 1 and 2 for X or Z.
 
 ### 4.2 GPIO, direction and pulls
