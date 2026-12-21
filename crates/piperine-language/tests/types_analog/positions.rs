@@ -129,6 +129,9 @@ fn a_function_value_reaches_only_what_calls_it_or_is_given_it() {
     ] {
         CheckedSource::assert_standard_top_clean(&format!("{items}{body}"), "Top");
     }
+    // a `return` in a closure returns from the closure, not from the function that writes it (round 4): `mkr` yields `id`
+    let returns = "fn mkr() -> fn(f64) -> f64 { let c = |x: f64| -> fn(f64) -> f64 { return note; }; id }\nmodule Top() { let y = mkr()(1.0); }";
+    CheckedSource::assert_standard_top_clean(&format!("{items}{returns}"), "Top");
     // where a held value is called, or given to a call (whole, or inside a compound), the effect is `E0601` at that call,
     // naming the chain to `note`
     for (body, at) in [

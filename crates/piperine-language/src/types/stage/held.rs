@@ -180,17 +180,20 @@ impl FunctionFlow {
         }
     }
 
-    /// What a function body `block` yields: its tail and the value of each `return` written in it.
+    /// What a function body `block` yields: its tail and the value of each `return` written in it, outside the closures
+    /// it writes (a `return` in a closure returns from the closure).
     pub(in crate::types) fn yields_of_block(design: &Design, block: &BlockNode) -> Vec<BodyExpressionId> {
         let walk = crate::pom::BodyWalk::new(design);
-        let mut below = Vec::new();
-        for root in walk.block_expressions(block) {
-            walk.descendants_depth_first(root, &mut below);
+        let mut pending = walk.block_expressions(block);
+        let mut returns = Vec::new();
+        while let Some(expr) = pending.pop() {
+            match &design.expression_node(expr).kind {
+                BodyExpressionKind::Closure { .. } => continue,
+                BodyExpressionKind::Return(Some(value)) => returns.push(*value),
+                _ => {}
+            }
+            pending.extend(walk.expression_children(&design.expression_node(expr).kind));
         }
-        let returns = below.into_iter().filter_map(|expr| match &design.expression_node(expr).kind {
-            BodyExpressionKind::Return(value) => *value,
-            _ => None,
-        });
         Self::tail(design, block).into_iter().chain(returns).collect()
     }
 }
