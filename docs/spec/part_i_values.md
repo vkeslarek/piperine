@@ -487,7 +487,7 @@ fn origin() -> Point { Point { x: 0.0, y: 0.0 } }
   the branches of one `if`) are one variable. **A written type decides**: a position whose type is
   written fixes it to that type, and a value the type does not hold is `E0909`
   ([A.8](appendix_a_lexical.md#a8-literals) rule 8); a use that fixes only the sign (the self
-  type `UInt<N>` or `Int<N>` of a chosen `impl`) makes it `UInt<_>` or `Int<_>`. **A binding does
+  type `UInt<N>` or `Int<N>` of a chosen `impl`) makes it `UInt<_>` or `Int<_>`. A literal whose width is joined to a const parameter of the caller (`Int<N>` in a generic body) is `E0180` when it is also fixed to a concrete type, and `E0909` when its value does not fit the width of an instance (*PARA REVISÃO, pending user review*). **A binding does
   not settle it**: a `let` without a type and a name a pattern binds keep it open, and a later use
   fixes it (§1.4.4). **Otherwise a choice weighs the candidate `impl`s** at the positions of
   §1.4.2, by the one call check (§3.2.18), each unified with the open type, and an `impl` takes the literal only when its integer
@@ -1073,7 +1073,7 @@ that position.
   bounds are written in `generics`.
 - **§3 rule 9.** A function that is generic over a type, a nature or a const is instantiated
   at elaboration. An error inside an instantiation is an elaboration error. The body is also
-  checked once at its definition, with each type parameter opaque: a name, a type or a class
+  checked once at its definition, with each type parameter and each const parameter opaque (inside the body `Int<N>` is never a fixed-width integer; *PARA REVISÃO, pending user review*): a name, a type or a class
   that is wrong, a method or an operator that none of the bounds of a parameter gives
   (`E0161` for a method, `E0180` for an operator), and a generic argument that does not
   satisfy its bound (`E0187`) are errors of the definition, reported by `piperine check` with
