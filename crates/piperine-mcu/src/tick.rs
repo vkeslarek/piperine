@@ -232,12 +232,26 @@ impl TickLength {
         self.seconds_per_tick
     }
 
-    /// The instant `tick` in seconds: the `f64` nearest the exact `tick · resolution`, read from its decimal (a product
-    /// of two `f64`s would round twice, and print `1 µs` at a femtosecond as `1.0000000000000002e-6`). The digits of the
-    /// resolution are at most 17 and a tick is under 2^64, so the product fits a `u128`.
+    /// The powers of ten an `f64` holds exactly, `10^0` to `10^22`.
+    const EXACT_POWERS_OF_TEN: [f64; 23] = [1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22];
+
+    /// The largest integer every smaller one of which an `f64` holds exactly, `2^53`.
+    const EXACT_INTEGERS: u128 = 1 << 53;
+
+    /// The instant `tick` in seconds: the `f64` nearest the exact `tick · resolution` (a product of two `f64`s would
+    /// round twice, and print `1 µs` at a femtosecond as `1.0000000000000002e-6`). The exact value is the integer
+    /// `tick · digits` over `10^exponent`; the digits of the resolution are at most 17 and a tick is under 2^64, so the
+    /// integer fits a `u128`. When the integer and the power are both exact `f64`s (the instants of a run at the usual
+    /// resolutions), one division rounds once and allocates nothing; any other value is read from its decimal text.
     pub fn seconds_of(&self, tick: Tick) -> f64 {
-        let exact = format!("{}e-{}", u128::from(tick.0) * self.decimal.digits, self.decimal.exponent);
-        exact.parse().unwrap_or_else(|_| panic!("`{exact}` is a decimal f64 reads"))
+        let scaled = u128::from(tick.0) * self.decimal.digits;
+        match TickLength::EXACT_POWERS_OF_TEN.get(self.decimal.exponent as usize) {
+            Some(power) if scaled <= TickLength::EXACT_INTEGERS => scaled as f64 / power,
+            _ => {
+                let exact = format!("{scaled}e-{}", self.decimal.exponent);
+                exact.parse().unwrap_or_else(|_| panic!("`{exact}` is a decimal f64 reads"))
+            }
+        }
     }
 
     /// The whole `unit`s in the instant `tick`, rounded down: `tick · units / ticks` of the unit's ratio, exact at
@@ -378,12 +392,25 @@ mod tests {
 
     #[test]
     fn seconds_of_a_tick_is_the_nearest_f64_of_the_exact_instant() {
-        let femtosecond = TickLength::new(1e-15).expect("1 fs is a resolution");
-        // the product 1e9 · 1e-15 rounds twice to 1.0000000000000002e-6; the exact instant is 1 µs
-        assert_eq!(femtosecond.seconds_of(Tick(1_000_000_000)), 1e-6);
-        assert_eq!(femtosecond.seconds_of(Tick(2_003_000_000_000)), 2.003e-3);
-        assert_eq!(femtosecond.seconds_of(Tick(u64::MAX)), 18446.744073709551615);
-        assert_eq!(TickLengths::nanosecond().seconds_of(Tick(0)), 0.0);
+        // each value is the f64 nearest the exact decimal product (Python `Decimal`), through the division with no
+        // allocation where both operands are exact, and through the decimal text past 2^53 or for a resolution of 17 digits
+        let cases: [(f64, u64, f64); 10] = [
+            // the product 1e9 · 1e-15 rounds twice to 1.0000000000000002e-6; the exact instant is 1 µs
+            (1e-15, 1_000_000_000, 1e-6),
+            (1e-15, 2_003_000_000_000, 2.003e-3),
+            (1e-15, u64::MAX, 18446.744073709553),
+            (3e-15, 333_333_333, 9.99999999e-7),
+            (3e-15, u64::MAX, 55340.23222112865),
+            (2.5e-12, 7, 1.75e-11),
+            (0.1 + 0.2, 3, 0.9000000000000001),
+            (1.127e-12, 123_456_789, 1.39135801203e-4),
+            (10.0, 12_345, 123450.0),
+            (1e-9, 0, 0.0),
+        ];
+        for (resolution, tick, seconds) in cases {
+            let length = TickLength::new(resolution).expect("an exact resolution");
+            assert_eq!(length.seconds_of(Tick(tick)), seconds, "tick {tick} at {resolution:e} s");
+        }
     }
 
     #[test]
