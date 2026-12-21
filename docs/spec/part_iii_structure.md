@@ -847,7 +847,8 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 - **§8.5.10** Ports and params are checked against the foreign descriptor at elaboration: every
   listed param **MUST** exist there with a compatible type, and the ports **MUST** match its
   terminals in number and order. A descriptor param the body does not list keeps its foreign
-  default and is visible to the host only (§21). A host `set` that would change the structure
+  default and is no param of the design: §21 lists the params of the body, so a host path to it
+  names no param (`E0801`) and the host reaches it only by listing it in the body. *(PARA REVISÃO)* A host `set` that would change the structure
   of an extern module is refused like a structural param (`E0803`, §23.1 rule 7); in a `Dc`
   sweep that point re-elaborates the instance. For `"cosim"`, the ports match by position: the descriptor's
   port has the port's layout (field names aside), element count and initial value, where both give one; an

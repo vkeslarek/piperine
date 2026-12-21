@@ -206,3 +206,15 @@ fn every_write_of_a_core_param_is_e0803_by_one_rule() {
         other => panic!("E0803 for the sweep, found {:?}", other.map(|_| ())),
     }
 }
+
+#[test]
+fn an_unlisted_descriptor_param_names_no_param() {
+    // `Core` lists `watchdog` alone: the descriptor's `lookahead` keeps its foreign default and is no param of the design
+    // (Part III §8.5.10, §21 lists the body's params), so a host path to it is E0801
+    let design = CosimDesign::firmware(McuFixtureLibrary::BLINK, 10.0);
+    let mut session = design.open_to(1e-6).unwrap_or_else(|f| panic!("{}", f.report()));
+    match session.set_at("core.lookahead", 1e-7, 0.0) {
+        Err(Failure::Host { code: "E0801", message }) => assert!(message.contains("core.lookahead"), "{message}"),
+        other => panic!("E0801, found {other:?}"),
+    }
+}
