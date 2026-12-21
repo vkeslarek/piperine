@@ -1,4 +1,4 @@
-//! Scope: the ports of an `extern "cosim"` module (Part III §8.5.11, `mcu-cosim` T3): each is a carrier of a one-driver
+//! Scope: the ports of an `extern "cosim"` module (Part III §8.5.11): each is a carrier of a one-driver
 //! discrete nature, an array of them, or a bundle all of whose leaves are such (D9), `in` or `out`; any other is `E0374` at
 //! the port's type. A `"cosim"` module is placed as an ordinary module.
 

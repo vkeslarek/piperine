@@ -1,4 +1,4 @@
-//! Scope: the external body of `mcu-cosim` (`extern "cosim" module`, Part III §8.5.7): `ExternalBody` round trips
+//! Scope: the external body of an `extern "cosim"` module (Part III §8.5.7): `ExternalBody` round trips
 //! through serde and the printer writes it, and `Ir::check` holds an external body to ports and listed params, refusing
 //! behavior, nodes, children and a carrier that is not an `in` or `out` port.
 

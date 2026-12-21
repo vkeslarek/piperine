@@ -1,4 +1,4 @@
-//! Scope: an `extern "cosim"` module at elaboration (Part III §8.5.7 to §8.5.11, `mcu-cosim` T4 and T5): its `#[link]`
+//! Scope: an `extern "cosim"` module at elaboration (Part III §8.5.7 to §8.5.11): its `#[link]`
 //! resolved against the directory of the declaring source (`LinkTarget`, §8.5.9), a missing link or a relative one in a
 //! source with no directory `E0372`; the module lowered into an external body, a bundle port flattened into its leaves in
 //! field order and each listed param with its default.

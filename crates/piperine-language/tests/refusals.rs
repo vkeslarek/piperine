@@ -372,7 +372,7 @@ fn ref10_ac4_task_breakdown_enumerate_outcome_rows_no_sub() {
     assert_eq!(unnamed, expected, "the eighteen rows no sub-family pattern names, each with its outcome, its task and the phase of that task");
 }
 
-/// EXT-10 (`mcu-cosim` T3): an `extern "osdi"` module is refused by name, `P0001` naming `extern "osdi" module`, while an
+/// An `extern "osdi"` module is refused by name, `P0001` naming `extern "osdi" module`, while an
 /// `extern "cosim"` module is not refused at all; the row's owner is `foreign-models`, as its ledger row records (GAPS L33).
 #[test]
 fn extern_osdi_module_is_refused_by_name() {
