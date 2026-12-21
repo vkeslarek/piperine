@@ -1011,8 +1011,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `run_shows_the_records_of_a_cosim_design` passes with the fixture device (Run cli-commands)
-- [ ] Gate passes
+- [x] `run_shows_the_records_of_a_cosim_design` passes with the fixture device (Run cli-commands)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-cli --test commands`

@@ -55,7 +55,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-abi-macros` | 1 | 4 | 76 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 79 | 53 | 0 | 2635 | 0 |
 | `piperine-api` | 6 | 360 | 93 | 0 | 12370 | 172 |
-| `piperine-cli` | 3 | 145 | 10 | 0 | 3872 | 87 |
+| `piperine-cli` | 3 | 146 | 10 | 0 | 3935 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 539 | 0 |
 | `piperine-digital-solver` | 3 | 212 | 8 | 0 | 6687 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 1 | 0 | 0 | 0 |
@@ -75,7 +75,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 318 | 40 | 1 | 10519 | 1 |
 | `piperine-transpile` | 6 | 222 | 84 | 1 | 13307 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **5236** | **715** | **5** | **168339** | **1377** |
+| **total** | **84** | **5237** | **715** | **5** | **168402** | **1377** |
 
 ## Difference
 
@@ -88,7 +88,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-abi-macros` | +1 | +4 | +0 |
 | `piperine-analog-solver` | -10 | +13 | +0 |
 | `piperine-api` | -20 | +132 | -211 |
-| `piperine-cli` | -7 | -50 | -72 |
+| `piperine-cli` | -7 | -49 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
 | `piperine-digital-solver` | -13 | +48 | +0 |
 | `piperine-heap-fixtures` | +0 | +0 | +0 |
@@ -107,7 +107,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-solver` | -49 | -26 | -2 |
 | `piperine-transpile` | -23 | +105 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-290** | **+1177** | **-825** |
+| **total** | **-290** | **+1178** | **-825** |
 
 The suite is 83 targets, not 374, with 5 181 integration tests, not 4 059, the unit tests rising from 306 to 656 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.
