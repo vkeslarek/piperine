@@ -37,13 +37,12 @@ impl Builtin {
 /// What a call or a placement of the reachable set refers to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Callee {
+    /// A core module or core function of `std/core.msl` (§14), by its language item, which the language-item table says is one
+    /// (`Types::core_item`): the simulator provides the body of a module (`ddt`, `cross`) and the value of a function (`now`).
+    /// It is no function and no module of the design: it has no body to lower or instance to place.
+    Core(LanguageItem),
     /// A function by its declaration.
     Function(DeclarationId),
-    /// A core module of `std/core.msl` (§14), by its language item: an `extern "intrinsic"` module whose body the simulator
-    /// provides (`ddt`, `cross`).
-    CoreModule(LanguageItem),
-    /// A core function of `std/core.msl` (§14), by its language item: the simulator gives its value.
-    CoreFunction(LanguageItem),
     /// A module by its declaration.
     Module(DeclarationId),
     /// A method of the project called on a value, by the function it resolves to (§3.7.8).

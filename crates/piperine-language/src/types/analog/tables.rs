@@ -1,28 +1,31 @@
-//! The state of analog behaviour: which expressions are continuous.
+//! The state of analog behaviour: the value each binding stands for.
 
-use crate::pom::{Design, BodyExpressionId};
+use crate::pom::{BodyExpressionId, DeclarationId, Design};
+use crate::types::stage::BindingValues;
 
-use super::continuity::AnalogContinuity;
+use super::AnalogTyping;
 
-/// What checking analog behaviour (§14) keeps: which expressions are continuous.
+/// What checking analog behaviour (§14) keeps: the expression each binding of the design stands for.
 pub(in crate::types) struct AnalogTables {
-    /// What the check knows of continuity, filled as it goes (`continuity.rs`).
-    pub(super) continuity: AnalogContinuity,
+    /// The expression each binding stands for: a `let`, a pattern of an `if let`, a `match` arm.
+    bindings: BindingValues,
 }
 
 impl AnalogTables {
     /// The empty state of a check of `design`.
     pub(in crate::types) fn new(design: &Design) -> Self {
-        AnalogTables { continuity: AnalogContinuity::new(design) }
-    }
-
-    /// The expressions found continuous.
-    pub(in crate::types) fn continuous_set(&self) -> impl Iterator<Item = BodyExpressionId> + '_ {
-        self.continuity.continuous_set()
+        AnalogTables { bindings: BindingValues::new(design) }
     }
 
     /// The expression each binding of the design stands for (`types/stage/bindings.rs`).
-    pub(in crate::types) fn bindings(&self) -> &crate::types::stage::BindingValues {
-        self.continuity.bindings()
+    pub(in crate::types) fn bindings(&self) -> &BindingValues {
+        &self.bindings
+    }
+}
+
+impl AnalogTyping<'_, '_> {
+    /// The expression a `let` or a pattern binding stands for.
+    pub(in crate::types) fn binding_initial_value(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
+        self.state.analog.bindings.value_of(binding)
     }
 }

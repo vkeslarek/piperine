@@ -144,7 +144,7 @@ impl AnalogLowering<'_, '_, '_> {
         let bindings = self.bindings_read_where_code_stands_alone(module);
         let mut roots: Vec<BodyExpressionId> = self.writes_of_lets(module).into_iter().filter(|(binding, _)| bindings.contains(binding)).map(|(_, initializer)| initializer).collect();
         for expression in self.module_expressions(module) {
-            let reads_alone = super::core_sites::CoreSite::of(self.state.types.callee(expression)).is_some();
+            let reads_alone = super::core_sites::CoreSite::of(self.state.types.core_item(expression)).is_some();
             if let (true, BodyExpressionKind::Call { arguments, .. }) = (reads_alone, &self.state.design.expression_node(expression).kind) {
                 roots.extend(arguments.iter().map(|argument| argument.value));
             }

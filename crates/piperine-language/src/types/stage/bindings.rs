@@ -1,6 +1,6 @@
 //! The value each binding of a design stands for: a `let`, the pattern of an `if let`, the arm of a `match`. A read of a
 //! binding has the stage of that value (Part I §3: "the stage of a function's result is the latest stage of what the call
-//! reads", and a `let` is read through). Continuity (`types/analog/continuity.rs`) follows the same map.
+//! reads", and a `let` is read through). Continuity is the stage of a read: it reads the solve (`Stage::reads_the_solve`).
 
 use std::collections::BTreeMap;
 

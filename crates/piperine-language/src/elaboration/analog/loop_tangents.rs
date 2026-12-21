@@ -15,7 +15,6 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::msl::Span;
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, DeclarationId};
 use crate::refusal::forms::ValueForm;
-use crate::types::Callee;
 
 /// The tangent twins of the locals of the loop being lowered against one probe.
 pub(in crate::elaboration) struct LoopTangents {
@@ -113,7 +112,7 @@ impl AnalogLowering<'_, '_, '_> {
         }
         let mut variables: Vec<Variable> = Vec::new();
         for expression in expressions {
-            if !matches!(self.state.types.callee(expression), Some(Callee::CoreFunction(crate::pom::LanguageItem::Ddx))) {
+            if self.state.types.core_item(expression) != Some(crate::pom::LanguageItem::Ddx) {
                 continue;
             }
             let BodyExpressionKind::Call { arguments, .. } = self.state.design.expression_node(expression).kind.clone() else { continue };

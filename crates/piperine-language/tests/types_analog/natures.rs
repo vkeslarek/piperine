@@ -183,7 +183,7 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve(d: [f64; 2]) -> f64 { 0.0 } }\nmodule Top() { }",
         // no `resolve`
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn other<const N: usize>(d: [f64; N]) -> f64 { 0.0 } }\nmodule Top() { }",
-        // an impure class: solve-reading, emitting, and through a called function (the class names are asserted by `an_impure_resolve_is_e0203_naming_its_class`)
+        // an impure body: it reads the solve, it emits, and through a called function (the stage and the effect are asserted by `an_impure_resolve_is_e0203_naming_its_class`)
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { now() } }\nmodule Top() { }",
         "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { emit(\"log\", total: 1.0); 0.0 } }\nmodule Top() { }",
         "fn stamp() -> f64 { now() }\nnature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { stamp() } }\nmodule Top() { }",
@@ -200,22 +200,22 @@ fn an_impl_resolve_of_another_shape_is_e0203() {
 
 #[test]
 fn an_impure_resolve_is_e0203_naming_its_class() {
-    // §4 rule 8: `resolve` is of class pure. A solve-reading body, an emitting one, and one that
-    // reaches either through a called function are `E0203` naming the nature and the class.
+    // §4 rule 8: `resolve` is pure. A body that reads the solve, one that emits, and one that reaches either through a called
+    // function are `E0203` naming the nature and the stage (`solve`) or the effect (`emits`) the stage judge found.
     let heads = "nature Total; impl Discrete<f64> for Total {}\nimpl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { ";
     let impure = [
-        ("solve-reading", format!("{heads}d.iter().fold(0.0, |a, x| a + x) + now() }} }}\nmodule Top() {{ }}")),
-        ("emitting", format!("{heads}emit(\"log\", total: 1.0); 0.0 }} }}\nmodule Top() {{ }}")),
-        ("solve-reading", format!("fn stamp() -> f64 {{ now() }}\n{heads}stamp() }} }}\nmodule Top() {{ }}")),
-        ("emitting", format!("fn trace() -> f64 {{ emit(\"log\", total: 1.0); 0.0 }}\n{heads}trace() }} }}\nmodule Top() {{ }}")),
-        ("solve-reading", format!("fn stamp() -> f64 {{ now() }}\nfn indirect() -> f64 {{ stamp() }}\n{heads}indirect() }} }}\nmodule Top() {{ }}")),
+        ("stage `solve`", format!("{heads}d.iter().fold(0.0, |a, x| a + x) + now() }} }}\nmodule Top() {{ }}")),
+        ("emits", format!("{heads}emit(\"log\", total: 1.0); 0.0 }} }}\nmodule Top() {{ }}")),
+        ("stage `solve`", format!("fn stamp() -> f64 {{ now() }}\n{heads}stamp() }} }}\nmodule Top() {{ }}")),
+        ("emits", format!("fn trace() -> f64 {{ emit(\"log\", total: 1.0); 0.0 }}\n{heads}trace() }} }}\nmodule Top() {{ }}")),
+        ("stage `solve`", format!("fn stamp() -> f64 {{ now() }}\nfn indirect() -> f64 {{ stamp() }}\n{heads}indirect() }} }}\nmodule Top() {{ }}")),
     ];
-    for (class, text) in impure {
+    for (reason, text) in impure {
         let source = Source::new(&text);
         let diagnostics = Types::check_model(&source.design).expect_err(&text);
         let first = &diagnostics[0].diagnostic;
         assert_eq!(first.code.to_string(), "E0203", "{text}");
-        assert!(first.message.contains("Total") && first.message.contains(class), "{}", first.message);
+        assert!(first.message.contains("Total") && first.message.contains(reason), "{}", first.message);
     }
 }
 

@@ -63,8 +63,8 @@ of the position the call stands in.
   is refused after; the tests whose messages name "module `M`" and "§14.14.1" move only if T227 rewords them.
 - `types_analog/natures.rs` (the `an_impure_resolve_is_e0203_naming_its_class` test, 203 to 222, and the `wrong` list at 186 to 190):
   `E0203` stays; the test reads the words `solve-reading` and `emitting` in the message, the class names of `FunctionClass`, which
-  T229 deletes. The test is re-pinned at T229 to read the stage (`solve`) and the effect (`emits`) from the message, with the
-  same code and the same refused programs; the Part II rule 8 text is phase 6's.
+  T229 deleted. The test (its name kept, which older proof ledgers cite) is re-pinned at T229 to read the stage (`stage `solve``) and the
+  effect (`emits`) from the message, with the same code and the same refused programs; the Part II rule 8 text is phase 6's.
 - `tests/book/errors.rs` (errors~cc8e3f8d, E0210 on `= 0`, a type mismatch) and `types_carriers/*.rs`, `types_modules/structure.rs:182`
   (`E0210` for a carrier or a probe read in an initial value): `E0210` stays the code of row 10 for a read of a carrier or a
   probe; only the `analysis`-stage read changes to `E0323` (the `generation.rs` case above).

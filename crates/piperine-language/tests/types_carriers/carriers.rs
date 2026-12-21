@@ -263,14 +263,14 @@ fn a_continuous_definition_is_e0336() {
     let src = "module Top(out f: Bit<f64>, in x: Bit<f64>) { f = temperature().unwrap_or(1.0) + x; }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    assert!(CheckedSource::expressions_reading(&design, &types, src, "temperature().unwrap_or(1.0) + x").iter().all(|e| types.continuity(*e) == Some(piperine_language::types::ResultTableContinuity::Discrete)));
-    // `continuity` says which: the probe and what reads it are continuous, a literal is not.
+    assert!(CheckedSource::expressions_reading(&design, &types, src, "temperature().unwrap_or(1.0) + x").iter().all(|e| !types.stage(*e).is_some_and(piperine_language::types::Stage::reads_the_solve)));
+    // a value is continuous when its stage reads the solve: the probe and what reads it are, a literal is not.
     let src = "module Top(p: Electrical) { let k = v(p) * 2.0; let n = 3.0; }";
     let design = CheckedSource::standard_design_of(src);
     let types = CheckedSource::checked(&design, src);
-    let cont = |text: &str| CheckedSource::expressions_reading(&design, &types, src, text).iter().map(|e| types.continuity(*e)).collect::<Vec<_>>();
-    assert_eq!(cont("v(p) * 2.0"), [Some(piperine_language::types::ResultTableContinuity::Continuous)]);
-    assert_eq!(cont("3.0"), [Some(piperine_language::types::ResultTableContinuity::Discrete)]);
+    let cont = |text: &str| CheckedSource::expressions_reading(&design, &types, src, text).iter().map(|e| types.stage(*e).is_some_and(piperine_language::types::Stage::reads_the_solve)).collect::<Vec<_>>();
+    assert_eq!(cont("v(p) * 2.0"), [true]);
+    assert_eq!(cont("3.0"), [false]);
 }
 
 #[test]

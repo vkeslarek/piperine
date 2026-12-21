@@ -9,7 +9,6 @@ use crate::types::CheckedType;
 use super::waiting::WaitingForm;
 use super::assign::{Places, WrittenValue};
 use super::flow::{Assigned, ExitFrame, ValueFlow};
-use super::class::FunctionClass;
 use super::closures::ClosureInfo;
 use super::captures::CaptureVariables;
 
@@ -39,14 +38,12 @@ pub(in crate::types) struct ValueTables {
     pub(super) deferred: BTreeSet<DeclarationId>,
     /// The control state of the body being checked.
     pub(super) flow: ValueFlow,
-    /// The captures and the function class of each closure typed so far.
+    /// The captures of each closure typed so far.
     pub(super) closures: BTreeMap<BodyExpressionId, ClosureInfo>,
     /// The closure each local is bound to by `let` (the local's value is that closure).
     pub(super) closure_locals: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The locals bound to a closure whose parameters wait for the first call to be typed.
     pub(super) pending_closures: BTreeMap<DeclarationId, BodyExpressionId>,
-    /// The function class of each function whose class is known.
-    pub(super) classes: BTreeMap<DeclarationId, FunctionClass>,
     /// The type the context expects of each call, handed down by `check_as` just before the call
     /// is typed: the result type of a call that is generic over its result (`logic`, `cast`).
     pub(super) call_expected: BTreeMap<BodyExpressionId, CheckedType>,
@@ -181,7 +178,6 @@ impl Default for ValueTables {
             closures: BTreeMap::new(),
             closure_locals: BTreeMap::new(),
             pending_closures: BTreeMap::new(),
-            classes: BTreeMap::new(),
             call_expected: BTreeMap::new(),
             refused_positions: BTreeSet::new(),
             lift_site: None,

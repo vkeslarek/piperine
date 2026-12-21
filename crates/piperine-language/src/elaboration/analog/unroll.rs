@@ -171,7 +171,7 @@ impl AnalogLowering<'_, '_, '_> {
         if self.body_expressions(body).iter().any(node_element) {
             return Some(UnrollHeld::NodeElement);
         }
-        let sites: Vec<CoreSite> = self.body_expressions(body).into_iter().filter_map(|expr| CoreSite::of(self.state.types.callee(expr))).collect();
+        let sites: Vec<CoreSite> = self.body_expressions(body).into_iter().filter_map(|expr| CoreSite::of(self.state.types.core_item(expr))).collect();
         if let Some(site) = CoreSite::ALL.into_iter().find(|site| sites.contains(site)) {
             return Some(UnrollHeld::Site(site));
         }
@@ -212,8 +212,8 @@ impl AnalogLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn bindings_read_where_code_stands_alone(&self, module: DeclarationId) -> BTreeSet<DeclarationId> {
         let mut read = BTreeSet::new();
         for expr in self.module_expressions(module) {
-            let callee = self.state.types.callee(expr);
-            let reads_alone = CoreSite::of(callee).is_some() || matches!(callee, Some(Callee::CoreFunction(LanguageItem::Ddx)));
+            let callee = self.state.types.core_item(expr);
+            let reads_alone = CoreSite::of(callee).is_some() || callee == Some(LanguageItem::Ddx);
             if let (true, BodyExpressionKind::Call { arguments, .. }) = (reads_alone, &self.state.design.expression_node(expr).kind) {
                 arguments.iter().for_each(|argument| self.collect_bindings_read(argument.value, &mut read));
             }

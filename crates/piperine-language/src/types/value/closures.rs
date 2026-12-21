@@ -2,17 +2,15 @@
 //! a row of Appendix H, to `limit` or to a parameter of function type. A closure's parameters take
 //! their types from annotations, from the type its position expects, or from the first call in the
 //! same body (D17); one never called with a parameter left open is `E0181`. The checker keeps each
-//! closure's captures and function class beside its type; where a call of one may stand is the judge of its position's
+//! closure's captures beside its type; where a call of one may stand is the judge of its position's
 //! (`types/stage/judge.rs`), and a closure that captures something is no function pointer.
 
 use std::collections::BTreeSet;
 
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::ExpressionTyping;
-use super::class::FunctionClass;
-use crate::types::stage::{PlacementClass, StageContract};
 use crate::types::{Capture, CheckedType};
 
 /// What the checker knows of one closure beyond its type.
@@ -21,8 +19,6 @@ pub(super) struct ClosureInfo {
     /// The locals, params and ports of the enclosing body that the closure reads: it captures them
     /// by value where it is written (§1.5.14).
     pub(super) captures: BTreeSet<DeclarationId>,
-    /// The function class of its body.
-    pub(super) class: FunctionClass,
 }
 
 impl ExpressionTyping<'_, '_> {
@@ -111,7 +107,7 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// Records the captures and the class of the closure `expr`, typed just now.
+    /// Records the captures of the closure `expr`, typed just now.
     pub(super) fn record_closure(&mut self, expr: BodyExpressionId) {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Closure { body, .. } = &node.kind else { return };
@@ -128,67 +124,8 @@ impl ExpressionTyping<'_, '_> {
                 captures.insert(decl);
             }
         }
-        let class = self.class_of_expressions(&inside, &mut BTreeSet::new());
         self.state.result.closure_captures.insert(expr, captures.clone());
-        self.state.values.closures.insert(expr, ClosureInfo { captures, class });
-    }
-
-    /// The class of a body made of `exprs` (preorder): `emit` and `emit`, the environment functions, and the
-    /// classes of the functions and the closures it calls. `visited` ends a recursion: the class
-    /// of a recursive function is the union over the functions reachable from it, which is the
-    /// fixed point of its body's classes (§3, rule 12).
-    fn class_of_expressions(&mut self, exprs: &[BodyExpressionId], visited: &mut BTreeSet<DeclarationId>) -> FunctionClass {
-        let mut class = FunctionClass::default();
-        for e in exprs {
-            match &self.state.design.expression_node(*e).kind {
-                // a probe reads the solve: through a handle a function may write one (§3 rule 7, GN-12)
-                BodyExpressionKind::Call { .. } if self.state.design.call_is_probe(*e) => class.solve_reading = true,
-                BodyExpressionKind::Call { callee, .. } => match self.callee_resolution(*callee) {
-                    // a core function reads the solve when its `#[stage]` says so (§3 table, §14.4); `analysis` and
-                    // `temperature()` are constant during an analysis, so a function that reads only them is pure
-                    Some(PomResolution::Declaration(decl)) if self.state.design.is_core_primitive(decl) => {
-                        class.solve_reading |= StageContract::of(self.state.design, decl).placement() == PlacementClass::Solve;
-                    }
-                    // a call of `emit`, `finish` or `check` writes a record (§19 rule 10)
-                    Some(PomResolution::Declaration(decl)) if self.state.design.language_items().item(decl).is_some_and(LanguageItem::writes_record) => class.emitting = true,
-                    Some(PomResolution::Declaration(decl)) => match self.state.design.declaration_data(decl).kind {
-                        DeclarationKind::Fn(_) => class = class.union(self.function_class(decl, visited)),
-                        DeclarationKind::Binding(_) | DeclarationKind::FnParam(_) => {
-                            if let Some(info) = self.state.values.closure_locals.get(&decl).and_then(|c| self.state.values.closures.get(c)) {
-                                class = class.union(info.class);
-                            }
-                        }
-                        _ => {}
-                    },
-                    _ => {}
-                },
-                _ => {}
-            }
-        }
-        class
-    }
-
-    /// The class of the function `decl`, read off its source so that one not checked yet answers
-    /// too; the union of its body's class and that of every function it reaches.
-    pub(in crate::types) fn function_class(&mut self, decl: DeclarationId, visited: &mut BTreeSet<DeclarationId>) -> FunctionClass {
-        if let Some(known) = self.state.values.classes.get(&decl) {
-            return *known;
-        }
-        if !visited.insert(decl) {
-            return FunctionClass::default();
-        }
-        let DeclarationKind::Fn(f) = &self.state.design.declaration_data(decl).kind else { return FunctionClass::default() };
-        let Some(body) = f.body.clone() else { return FunctionClass::default() };
-        let mut inside = Vec::new();
-        for e in crate::pom::BodyWalk::new(self.state.design).block_expressions(&body) {
-            crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(e, &mut inside);
-        }
-        let class = self.class_of_expressions(&inside, visited);
-        // memoized only for the function asked about first: inside a cycle the others are partial
-        if visited.len() == 1 {
-            self.state.values.classes.insert(decl, class);
-        }
-        class
+        self.state.values.closures.insert(expr, ClosureInfo { captures });
     }
 
     /// A call of the local `decl` whose type is `fn(..) -> R`, a closure or a function pointer:
