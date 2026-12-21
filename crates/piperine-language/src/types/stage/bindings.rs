@@ -58,7 +58,8 @@ impl BindingValues {
     }
 
     /// Every binding of `pattern` stands for `value`, the part `taken` of it; the components of a tuple pattern for the
-    /// matching components of a tuple expression, else for the components of `value` by their step.
+    /// matching components of a tuple expression, else for the components of `value` by their step, as the fields of a
+    /// struct pattern are.
     fn bind(&mut self, design: &Design, pattern: PatternId, value: BodyExpressionId, taken: Option<Vec<PartStep>>) {
         let step = |taken: &Option<Vec<PartStep>>, next: PartStep| taken.clone().map(|mut steps| {
             steps.push(next);
@@ -81,7 +82,20 @@ impl BindingValues {
             BodyPatternKind::Array(items) => items.iter().for_each(|item| self.bind(design, *item, value, step(&taken, PartStep::Element))),
             BodyPatternKind::Or(items) => items.iter().for_each(|item| self.bind(design, *item, value, taken.clone())),
             BodyPatternKind::TupleStruct { patterns: items, .. } => items.iter().for_each(|item| self.bind(design, *item, value, None)),
-            BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Struct { .. } | BodyPatternKind::Range { .. } => {}
+            BodyPatternKind::Struct { fields, .. } => {
+                for field in fields {
+                    let taken = step(&taken, PartStep::Field(field.name.text.clone()));
+                    match (field.pattern, field.binding) {
+                        (Some(sub), _) => self.bind(design, sub, value, taken),
+                        (None, Some(binding)) => {
+                            self.values.insert(binding, value);
+                            self.parts.insert(binding, taken);
+                        }
+                        (None, None) => {}
+                    }
+                }
+            }
+            BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
         }
     }
 }

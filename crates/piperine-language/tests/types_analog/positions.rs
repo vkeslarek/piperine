@@ -157,6 +157,8 @@ fn a_function_value_reaches_only_what_calls_it_or_is_given_it() {
         ("module Top() { let y = outer(); }", "outer()"),
         ("module Top() { let h = G { f: note, x: 1.0 }; let y = h.noop(); }", "h.noop()"),
         ("module Top() { let h = [note, id]; let y = id(1.0) + h.len() as f64; }", "h.len()"),
+        // a struct pattern binds each field to its part, as a tuple pattern binds each component (round 4)
+        ("module Top() { let h = G { f: note, x: 1.0 }; let y = match h { G { f, x } => f(x) }; }", "f(x)"),
     ] {
         PositionSource::assert_refused(&format!("{items}{body}"), "E0601", at, &["note"]);
     }
@@ -179,6 +181,7 @@ fn a_function_value_reaches_only_what_calls_it_or_is_given_it() {
         ("L { f: later }.callit()", &["later", "now"][..]),
         ("{ let h = L { f: later }; h.callit() }", &["h", "later", "now"][..]),
         ("(later, 1.0).callit2()", &["later", "now"][..]),
+        ("{ let L { f } = L { f: later }; f() }", &["f", "later", "now"][..]),
     ] {
         PositionSource::assert_refused(&format!("{stage_items}module Top() {{ k: f64 = {value}; }}"), "E0321", value, names);
         // an unused `const` is judged by the check of the model
