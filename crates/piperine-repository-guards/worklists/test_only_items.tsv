@@ -111,7 +111,6 @@ crates/piperine-parity/src/source/widths.rs::ValueBytes::of_pattern	kept: test s
 crates/piperine-parity/src/source/widths.rs::WidthBench::assert_first_edge	kept: test support the buck and source_* targets of this crate share (T91, formerly a #[path] module of each target)
 crates/piperine-plan/src/derive.rs::DerivePlan::computed_on_this_thread	kept: the diagnostic count of the derive plans computed, which proves an open computes one (front-end-scaling T16)
 crates/piperine-plan/src/plan.rs::BodyPlan::shared_shape	kept: the plan's shape behind one reference count; the shape-only devices of the fused-unit tests of piperine-plan are made from it
-crates/piperine-plan/src/plan/interface.rs::BodyPlan::interface_ports	kept: the directions the descriptor check of an external library compares, which the ABI shape does not record
 crates/piperine-solver/src/analyses/solver.rs::Solver::with_policy	kept: a host that fixes a solver's policy
 crates/piperine-solver/src/analyses/transient.rs::TransientSolver::set_plan	kept: a host setting a convergence plan
 crates/piperine-solver/src/analyses/transient/options.rs::TransientAnalysisOptions::with_min_time_step	kept: a host bounding the transient step

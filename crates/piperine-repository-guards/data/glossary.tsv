@@ -312,3 +312,4 @@ cosim	the co-simulation interface of an extern module (`extern "cosim"`, §8.5.8
 osdi	the Open Source Device Interface of compact models, the ABI an `extern "osdi"` module names (§8.5.8)
 mcu	a microcontroller unit: the generic MCU of `std::mcu`, whose firmware runs as an `extern "cosim"` module, and the crate `piperine-mcu`
 anew	once more, from the start: a library rebuilt on disk is mapped anew (`rebuilt_file_loads_anew`)
+descriptor	the `Library` a device library returns from `piperine_abi_1` and the default shapes it holds (ABI §2): what an external module's interface is checked against

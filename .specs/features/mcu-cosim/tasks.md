@@ -908,8 +908,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `port_difference_is_e0373_naming_the_port`, `direction_difference_is_e0373`, `listed_param_difference_is_e0373`, `reaction_without_irreversible_is_e0373`, `continuous_port_is_e0373` and `good_descriptor_passes` pass, one fixture device each (Run transpile-compile)
-- [ ] Gate passes
+- [x] `port_difference_is_e0373_naming_the_port`, `direction_difference_is_e0373`, `listed_param_difference_is_e0373`, `reaction_without_irreversible_is_e0373`, `continuous_port_is_e0373` and `good_descriptor_passes` pass, one fixture device each (Run transpile-compile)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-transpile --test compile`
