@@ -311,3 +311,7 @@ recordvalue	the library trait of a field of a record, as NAME-08 AC 4 writes it 
 mcu	a microcontroller unit
 gpio	a general-purpose input/output pad of a microcontroller
 hal	a hardware abstraction layer (`embedded-hal`)
+ms	milliseconds, as `embedded_hal::delay::DelayNs::delay_ms` names them
+millis	the milliseconds since the start, as Arduino's `millis()` names them
+micros	the microseconds since the start, as Arduino's `micros()` names them
+writeln	the line-writing macro of `core::fmt`, `writeln!`

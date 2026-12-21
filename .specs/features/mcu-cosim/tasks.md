@@ -662,8 +662,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `writeln_prints_one_line` and `long_line_splits_into_256_byte_records_at_char_boundary` (a multi-byte character across byte 256) pass (Run mcu)
-- [ ] Gate passes
+- [x] `writeln_prints_one_line` and `long_line_splits_into_256_byte_records_at_char_boundary` (a multi-byte character across byte 256) pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`

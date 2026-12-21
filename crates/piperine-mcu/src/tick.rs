@@ -94,6 +94,20 @@ impl TickLength {
         self.seconds_per_tick
     }
 
+    /// The instant `tick` in seconds.
+    pub fn seconds_of(&self, tick: Tick) -> f64 {
+        tick.0 as f64 * self.seconds_per_tick
+    }
+
+    /// The whole units of `unit` seconds in the instant `tick`, rounded down; a count within four units in the
+    /// last place of a whole one is that one (1 ms at 1 ns per tick is one millisecond, not 0.9999999999999999).
+    pub fn whole_units(&self, tick: Tick, unit: f64) -> u64 {
+        let quotient = self.seconds_of(tick) / unit;
+        let nearest = quotient.round();
+        let snapped = if (quotient - nearest).abs() <= nearest * 4.0 * f64::EPSILON { nearest } else { quotient.floor() };
+        snapped as u64
+    }
+
     /// The ticks of `seconds` (finite, not negative), rounded up; `None` past `u64::MAX` ticks.
     pub fn ticks_up(&self, seconds: f64) -> Option<Tick> {
         TickLength::whole_ticks(self.quotient(seconds).ceil())

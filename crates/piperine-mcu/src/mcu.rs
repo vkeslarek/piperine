@@ -3,12 +3,16 @@
 //! A pin or a channel that does not exist, or one taken twice, is a panic of the firmware naming it, so a run
 //! fault with its message.
 
+use std::cell::RefCell;
 use std::rc::Rc;
+
+use embedded_hal::delay::DelayNs;
 
 use crate::channels::{AdcChannel, DacChannel, PwmPin};
 use crate::clock::FirmwareClock;
 use crate::digital::{FlexPin, InputPin, OutputPin, Pull};
 use crate::link::{ADC_CHANNELS, DAC_CHANNELS, PIN_COUNT};
+use crate::serial::{MICROSECOND, MILLISECOND, McuDelay, Serial};
 
 /// Which channels of one kind the firmware has taken.
 struct ChannelTable {
@@ -49,6 +53,8 @@ pub struct Mcu {
     adc: ChannelTable,
     /// The DAC channels taken.
     dac: ChannelTable,
+    /// The serial line written so far, shared by every `Serial`.
+    serial_line: Rc<RefCell<String>>,
 }
 
 impl Mcu {
@@ -59,6 +65,7 @@ impl Mcu {
             gpio: ChannelTable::new("GPIO", "GPIO", PIN_COUNT),
             adc: ChannelTable::new("ADC channel", "ADC channels", ADC_CHANNELS),
             dac: ChannelTable::new("DAC channel", "DAC channels", DAC_CHANNELS),
+            serial_line: Rc::new(RefCell::new(String::new())),
         }
     }
 
@@ -98,6 +105,45 @@ impl Mcu {
         self.dac.take(channel);
         DacChannel::taken(channel, Rc::clone(&self.clock))
     }
+
+    /// A handle on the serial port, output only (no call: the port needs no setting up). Every handle writes the
+    /// same line, as writers of one port do.
+    pub fn serial(&mut self) -> Serial {
+        Serial::over(Rc::clone(&self.clock), Rc::clone(&self.serial_line))
+    }
+
+    /// A handle on the delays, for a driver that takes a `DelayNs` (no call).
+    pub fn delay(&mut self) -> McuDelay {
+        McuDelay::over(Rc::clone(&self.clock))
+    }
+
+    /// Waits `ms` milliseconds of simulated time; costs nothing else.
+    pub fn delay_ms(&mut self, ms: u32) {
+        self.delay().delay_ms(ms);
+    }
+
+    /// Waits `us` microseconds of simulated time; costs nothing else.
+    pub fn delay_us(&mut self, us: u32) {
+        self.delay().delay_us(us);
+    }
+
+    /// The firmware time in whole milliseconds since the transient started (a call).
+    pub fn millis(&mut self) -> u64 {
+        let at = self.clock.call();
+        self.clock.timing().resolution.whole_units(at, MILLISECOND)
+    }
+
+    /// The firmware time in whole microseconds since the transient started (a call).
+    pub fn micros(&mut self) -> u64 {
+        let at = self.clock.call();
+        self.clock.timing().resolution.whole_units(at, MICROSECOND)
+    }
+
+    /// The firmware time in seconds since the transient started (a call).
+    pub fn now_seconds(&mut self) -> f64 {
+        let at = self.clock.call();
+        self.clock.timing().resolution.seconds_of(at)
+    }
 }
 
 #[cfg(test)]
@@ -110,6 +156,7 @@ mod tests {
     use crate::analog::{AnalogInput, AnalogOutput};
     use crate::link::AdcReading;
     use embedded_hal::digital::{Error, ErrorKind, InputPin, OutputPin, StatefulOutputPin};
+    use embedded_hal::delay::DelayNs;
     use embedded_hal::pwm::SetDutyCycle;
     use std::sync::{Arc, Mutex};
 
@@ -143,6 +190,11 @@ mod tests {
         fn full_scale<O: AnalogOutput>(output: &mut O) {
             let code = output.max_code();
             output.write(code).expect("the largest code is in range");
+        }
+
+        /// Waits a microsecond through `DelayNs`.
+        fn pause<D: DelayNs>(delay: &mut D) {
+            delay.delay_us(1);
         }
 
         /// Reads a code and the largest one through `AnalogInput`.
@@ -213,20 +265,26 @@ mod tests {
             let mut dac = mcu.dac(1);
             let mut adc = mcu.adc(2);
             HalUse::half(&mut pwm);
+            HalUse::pause(&mut mcu.delay());
+            HalUse::pause(mcu);
             HalUse::full_scale(&mut dac);
             firmware_codes.lock().expect("one writer").push(HalUse::convert(&mut adc));
         });
         // PWM at 10 MHz is 100 ticks of 1 ns: taken at duty 0 at 0; the DAC and the ADC taken at 10 and 20; half
-        // the duty (32767 of 65535) at 30; the largest DAC code of 8 bits at 40; the read at 50.
+        // the duty (32767 of 65535) at 30; two delays of 1 µs, to 2040, past the horizon 100.
         let first = solver.resume(0).expect("the firmware yields");
         let effects = vec![
             Effect::Pwm { pin: 3, period: 100.0, duty: 0.0, at: Tick(0) },
             Effect::Pwm { pin: 3, period: 100.0, duty: 32767.0 / 65535.0, at: Tick(30) },
-            Effect::Dac { channel: 1, code: 255, at: Tick(40) },
         ];
-        assert_eq!(first, Yield { effects, wait: Wait::Analog { channel: 2, at: Tick(50) } });
+        assert_eq!(first, Yield { effects, wait: Wait::Time { at: Tick(1_040) } });
+        assert_eq!(solver.resume(1_040), Ok(Yield { effects: Vec::new(), wait: Wait::Time { at: Tick(2_040) } }));
+        // The largest DAC code of 8 bits at 2040; the read at 2050.
+        let second = solver.resume(2_040).expect("the firmware yields");
+        let effects = vec![Effect::Dac { channel: 1, code: 255, at: Tick(2_040) }];
+        assert_eq!(second, Yield { effects, wait: Wait::Analog { channel: 2, at: Tick(2_050) } });
         let reading = Some(AdcReading { channel: 2, code: 4095 });
-        solver.resume_with(solver.resume_at(50, Expect::levels(0), reading)).expect("the firmware yields");
+        solver.resume_with(solver.resume_at(2_050, Expect::levels(0), reading)).expect("the firmware yields");
         assert_eq!(*codes.lock().expect("one writer"), vec![(4095, 4095)]);
     }
 
