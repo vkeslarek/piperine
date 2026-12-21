@@ -251,7 +251,7 @@ fn a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag() {
     // the stage admitted, the stage read and what is read, in place of the elaborator's message naming the input and the module
     assert_eq!(timed.first("E0458").message, "an input of `convolve` fixed once per analysis admits at most `analysis`, and this expression is `solve`: it reads `now` (Appendix B.2.1, row 19)");
     let probed = Faulty::elaborating("core-std~8a52b690", &design("|lag| lag", "v(a)"), "Top");
-    assert_eq!(probed.first("E0458").message, "an input of `convolve` fixed once per analysis admits at most `analysis`, and this expression is `continuous`: it reads `v` (Appendix B.2.1, row 19)");
+    assert_eq!(probed.first("E0458").message, "an input of `convolve` fixed once per analysis admits at most `analysis`, and this expression is `continuous`: it reads `potential` through `v` (Appendix B.2.1, row 19)");
     let late = Model::written("late.msl", &design("|lag| (lag - 0.25m).max(0.0)", "1.0")).run(Commands::transient(1e-3, Some(0.25e-3))).unwrap_or_else(|failure| panic!("{failure}"));
     let last = late.table.rows.len() - 1;
     Printed::holds("1.000000e-3", late.real(last, "time"), "the run ends at 1 ms");
