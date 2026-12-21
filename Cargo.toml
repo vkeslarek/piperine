@@ -12,6 +12,7 @@ members = [
     "crates/piperine-ir-fixtures",
     "crates/piperine-language-fixtures",
     "crates/piperine-language",
+    "crates/piperine-mcu",
     "crates/piperine-project",
     "crates/piperine-python",
     "crates/piperine-repository-guards",
@@ -23,7 +24,7 @@ members = [
     "crates/piperine-transpile",
 ]
 
-default-members = [".", "crates/piperine-abi", "crates/piperine-analog-solver", "crates/piperine-api", "crates/piperine-cli", "crates/piperine-device-fixtures", "crates/piperine-digital-solver", "crates/piperine-heap-fixtures", "crates/piperine-ir", "crates/piperine-ir-fixtures", "crates/piperine-language", "crates/piperine-language-fixtures", "crates/piperine-numbers", "crates/piperine-numbers-fixtures", "crates/piperine-parity", "crates/piperine-plan", "crates/piperine-project", "crates/piperine-repository-guards", "crates/piperine-solver", "crates/piperine-transpile"]
+default-members = [".", "crates/piperine-abi", "crates/piperine-analog-solver", "crates/piperine-api", "crates/piperine-cli", "crates/piperine-device-fixtures", "crates/piperine-digital-solver", "crates/piperine-heap-fixtures", "crates/piperine-ir", "crates/piperine-ir-fixtures", "crates/piperine-language", "crates/piperine-language-fixtures", "crates/piperine-mcu", "crates/piperine-numbers", "crates/piperine-numbers-fixtures", "crates/piperine-parity", "crates/piperine-plan", "crates/piperine-project", "crates/piperine-repository-guards", "crates/piperine-solver", "crates/piperine-transpile"]
 
 [workspace.package]
 version = "0.4.0"

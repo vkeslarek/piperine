@@ -541,9 +541,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `cargo build -p piperine-mcu --no-default-features` finishes (Run mcu-nostd)
-- [ ] Every target of `piperine-repository-guards` passes
-- [ ] Gate passes
+- [x] `cargo build -p piperine-mcu --no-default-features` finishes (Run mcu-nostd)
+- [x] Every target of `piperine-repository-guards` passes
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo build -p piperine-mcu --no-default-features && cargo test -p piperine-mcu && cargo test -p piperine-repository-guards`

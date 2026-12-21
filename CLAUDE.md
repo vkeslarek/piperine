@@ -61,6 +61,7 @@ stored as written (its own bindings); the chain to its module is a derived walk,
 | `piperine-python` | The Python host (`piperine` on PyPI-style wheels): PyO3/maturin abi3-py311 extension plus a pure-Python facade over `piperine-api`; outside `default-members`, built by `maturin` with the `python` feature. Tested by installed-package `pytest`; held to the Rust host by `host_surface.tsv`. |
 | `piperine-api` | The host library: `ApiProject`, `Session`, `Params`, `Probe`, `Record`, `ApiVerdict`, `Failure`. Every rule of what a run prints or judges lives here. Root package `piperine` re-exports it. |
 | `piperine-cli` | The `piperine` binary, a thin shell over `piperine-api`. |
+| `piperine-mcu` | The generic MCU (feature `mcu-cosim`): `Firmware`, `Mcu` and its `embedded-hal` handles, the firmware thread run in lockstep with its reaction, the PWM generator. Depends on `piperine-abi` (feature `simulator`, the default) and `embedded-hal`; with `default-features = false` it is `no_std` and holds the analog traits alone. No core crate depends on it. |
 | `piperine-project` | `Piperine.toml`, dependencies, lockfile. |
 | `piperine-parity` | Test-only: ngspice parity of the MSL twins under one `ToleranceContract`, runs MSL from source, the buck targets. |
 | `piperine-device-fixtures` | Test-only: the hand-written ABI devices the back-end test suites share, one type per device, `PartialsCheck`, and `View` (an ABI shape read as plain values). Depends on the ABI and the sub-solvers. |

@@ -1,0 +1,25 @@
+//! The generic MCU of Piperine: a firmware written in Rust against `embedded-hal` 1.0 runs inside a transient,
+//! its time following the simulated time (feature `mcu-cosim`).
+//!
+//! With `default-features = false` the crate is `no_std` and holds only `analog`, the two traits a firmware for a
+//! real chip shares with the simulator. The feature `simulator` (on by default) adds everything that runs the
+//! firmware inside Piperine and links `piperine-abi`, as generated device code does.
+//!
+//! Module map: `analog` (the analog traits, always built); `embedded_hal` (the re-exported HAL traits);
+//! `piperine_abi` (the re-exported device ABI, with `simulator`).
+//!
+//! Data path: a firmware → `AnalogInput` and `AnalogOutput` → the channels of a chip or of the simulator.
+
+#![cfg_attr(not(feature = "std"), no_std)]
+#![deny(missing_docs)]
+
+pub mod analog;
+
+/// `embedded-hal` 1.0, the version the handles implement: a firmware names its traits through this path and so
+/// builds against the same version for the simulator and for a chip.
+pub use embedded_hal;
+
+/// The device ABI the simulator speaks: the firmware's `piperine_abi_1` export returns its `raw::RawLibrary`, so a
+/// firmware crate names it through this path and depends on this crate alone.
+#[cfg(feature = "simulator")]
+pub use piperine_abi;
