@@ -1092,9 +1092,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] The unit tests `every_firmware_library_builds` and `generic_firmware_runs_against_the_mock` pass (the second drives the generic firmware with a mock of the `embedded-hal` traits and reads what it did)
-- [ ] Every target of `piperine-repository-guards` passes
-- [ ] Gate passes
+- [x] The unit tests `every_firmware_library_builds` and `generic_firmware_runs_against_the_mock` pass (the second drives the generic firmware with a mock of the `embedded-hal` traits and reads what it did)
+- [x] Every target of `piperine-repository-guards` passes
+- [x] Gate passes
 
 **Tests**: unit (the `rlib`'s own unit tests; the firmwares are exercised by T41, T42 and phase 8)
 **Gate**: quick - `cargo test -p piperine-mcu-fixtures --lib && cargo test -p piperine-repository-guards`
