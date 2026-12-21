@@ -4,7 +4,8 @@
 //! - called, written `#[stage(S)]` (an intrinsic item of `std`): the later of `S` and the stage of each input whose
 //!   parameter writes no `#[stage]` limit, the receiver of a method included; an input with a limit is judged against it,
 //!   not folded into the result;
-//! - a function value (a function named as a value, a closure): `const` itself, holding what its call reads and its effect;
+//! - a function value (a function named as a value, a closure): `const` itself, holding what its call reads, its effect and
+//!   the function values its call yields (a closure's, its body and its own `return`s, as a function body's);
 //!   an expression holds the function values of its parts part by part (`held.rs`), and they reach only a call that calls
 //!   one or is given one in an argument, at any depth;
 //! - a param: `param`;
@@ -111,18 +112,6 @@ impl Staged {
     /// value (which reaches only what yields its part, or a call).
     fn as_part(&self, part: BodyExpressionId) -> Staged {
         Staged { emits: self.emits.map(|_| EmitCause::Part(part)), ..Staged::reading(self.stage, StageCause::Part(part)) }
-    }
-
-    /// The function value whose call reads what `self` reads, held as the value itself: a function named as a value reads
-    /// nothing until it is called.
-    fn as_called(&self) -> Staged {
-        Staged { held: HeldValues::single(PartPaths::WHOLE, Held { stage: self.stage, cause: self.cause, emits: self.emits }), ..Staged::constant() }
-    }
-
-    /// What `part`, the body of a closure of this stage, gives the closure: a function value whose call reads it.
-    fn as_body(&self, part: BodyExpressionId) -> Staged {
-        let held = Held { stage: self.stage, cause: StageCause::Body(part), emits: self.emits.map(|_| EmitCause::Body(part)) };
-        Staged { held: HeldValues::single(PartPaths::WHOLE, held), ..Staged::constant() }
     }
 
     /// The same stage, without the effect: a read of a name is no call (a function value it holds still holds its effect).
@@ -354,7 +343,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// a call, what a call of each function value it calls or is given reads, and its effect.
     fn part_gives(&mut self, kind: &BodyExpressionKind, part: BodyExpressionId, part_staged: &Staged, limited: bool) -> Staged {
         if matches!(kind, BodyExpressionKind::Closure { .. }) {
-            return part_staged.as_body(part);
+            return self.closure_value(part, part_staged);
         }
         let mut gives = part_staged.as_part(part);
         if limited {
@@ -363,11 +352,36 @@ impl<'a, 'd> StageInference<'a, 'd> {
         match FunctionFlow::of(self.design, kind, part) {
             FunctionFlow::Kept(step) => gives.held = self.kept(part, &part_staged.held, step),
             FunctionFlow::Taken(step) => gives.held = self.taken(part, &part_staged.held, &[step]),
-            FunctionFlow::Called => gives = gives.latest(self.calling(part, &part_staged.held, Some(PartPaths::WHOLE))),
+            FunctionFlow::Called => {
+                gives = gives.latest(self.calling(part, &part_staged.held, Some(PartPaths::WHOLE)));
+                gives.held = self.taken(part, &part_staged.held, &[PartStep::Result]);
+            }
             FunctionFlow::Given => gives = gives.latest(self.calling(part, &part_staged.held, None)),
             FunctionFlow::Dropped => {}
         }
         gives
+    }
+
+    /// The function value a closure is, whose body `body` has the stage `body_staged`: its call reads and emits what the
+    /// body does, and yields what the body and each of its own `return`s hold, under the step [`PartStep::Result`].
+    fn closure_value(&mut self, body: BodyExpressionId, body_staged: &Staged) -> Staged {
+        let call = Held { stage: body_staged.stage, cause: StageCause::Body(body), emits: body_staged.emits.map(|_| EmitCause::Body(body)) };
+        let mut held = HeldValues::single(PartPaths::WHOLE, call);
+        for root in FunctionFlow::yields_of_closure(self.design, body) {
+            let root_held = self.staged(root).held;
+            held.join(&self.kept(root, &root_held, Some(PartStep::Result)));
+        }
+        Staged { held, ..Staged::constant() }
+    }
+
+    /// The function value whose call is `call` (a named function's): its call reads and emits what `call` does, and yields
+    /// what `call` holds, under the step [`PartStep::Result`]. A function named as a value reads nothing until it is called.
+    fn function_value(&mut self, call: Staged) -> Staged {
+        let mut held = HeldValues::single(PartPaths::WHOLE, Held { stage: call.stage, cause: call.cause, emits: call.emits });
+        for (path, value) in call.held.iter() {
+            held.join_at(self.table.paths.within(PartStep::Result, path), value);
+        }
+        Staged { held, ..Staged::constant() }
     }
 
     /// The function values `part` holds, kept by the compound that yields it, each under `step` when the compound holds the
@@ -468,7 +482,10 @@ impl<'a, 'd> StageInference<'a, 'd> {
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.carrier(declaration),
             // a function named as a value is a function value, as a closure is: it holds what its call would read and the
             // effect its call has
-            DeclarationKind::Fn(_) => self.contract(declaration).as_called(),
+            DeclarationKind::Fn(_) => {
+                let call = self.contract(declaration);
+                self.function_value(call)
+            }
             _ => Staged::constant(),
         }
     }

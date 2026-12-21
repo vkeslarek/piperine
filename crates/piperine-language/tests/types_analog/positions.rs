@@ -194,3 +194,28 @@ fn a_function_value_reaches_only_what_calls_it_or_is_given_it() {
         names.iter().for_each(|name| assert!(message.contains(&format!("`{name}`")), "the message names `{name}`: {message}"));
     }
 }
+
+#[test]
+fn a_function_value_carries_what_its_call_yields() {
+    // STAGE-01 AC 1, STAGE-02 AC 2 (the 5a verification round 5): every function value carries the function values a call
+    // of it yields, a closure's as a named function's: its body and its own `return`s. A call that calls it holds them, so
+    // calling what it returns reads what that reads. `mkr` returning `early` while its closure returns `later` is clean
+    let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nfn id(x: f64) -> f64 { x }\nfn later() -> f64 { now() }\nfn early() -> f64 { 1.0 }\n";
+    let clean = format!("{items}fn mkr() -> fn() -> f64 {{ let c = || -> fn() -> f64 {{ return later; }}; early }}\nconst K: f64 = mkr()();\nmodule Top() {{ }}");
+    assert!(piperine_language::types::Types::check_model(&CheckedSource::standard_design_of(&clean)).is_ok(), "{clean}");
+    // in an unused `const` (row 1), `E0188` at the call of the returned value, naming the chain to `later`
+    for (definitions, value, names) in [
+        ("fn mkr() -> fn() -> f64 { let c = || -> fn() -> f64 { return later; }; c() }\n", "mkr()()", &["mkr", "later", "now"][..]),
+        ("fn mkr() -> fn() -> f64 { let c = || later; c() }\n", "mkr()()", &["mkr", "later", "now"][..]),
+        ("", "{ let c = || later; c()() }", &["c", "later", "now"][..]),
+        ("", "{ let c = |b: bool| -> fn() -> f64 { if b { return later; } early }; c(true)() }", &["c", "later", "now"][..]),
+    ] {
+        let src = format!("{items}{definitions}const K: f64 = {value};\nmodule Top() {{ }}");
+        let (codes, snippet, message) = PositionSource::model_refused(&src);
+        assert_eq!((codes, snippet.as_str()), (vec!["E0188".to_string()], value), "{src}: {message}");
+        names.iter().for_each(|name| assert!(message.contains(&format!("`{name}`")), "the message names `{name}`: {message}"));
+    }
+    // the effect follows the same rule: `E0601` at the call in a module body, naming the chain to `note`
+    let emits = format!("{items}fn mkr() -> fn(f64) -> f64 {{ let c = || -> fn(f64) -> f64 {{ return note; }}; c() }}\nmodule Top() {{ let y = mkr()(1.0); }}");
+    PositionSource::assert_refused(&emits, "E0601", "mkr()(1.0)", &["mkr", "note"]);
+}

@@ -11,14 +11,16 @@ use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyStatementK
 use super::Stage;
 use super::inference::{EmitCause, StageCause};
 
-/// One step into a value: a field of a struct or a component of a tuple by its written name, or an element of an array
-/// (every element at one step, since an index may be known only at run time).
+/// One step into a value: a field of a struct or a component of a tuple by its written name, an element of an array
+/// (every element at one step, since an index may be known only at run time), or what a call of a function value yields.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(in crate::types) enum PartStep {
     /// The field or tuple component of this name (`f`, `0`).
     Field(String),
     /// Any element of an array.
     Element,
+    /// The result of a call of the function value: what the call yields, a closure's as a named function's.
+    Result,
 }
 
 /// The name of one path into a value, the steps from the value to a part; the empty path is the value itself.
@@ -183,8 +185,20 @@ impl FunctionFlow {
     /// What a function body `block` yields: its tail and the value of each `return` written in it, outside the closures
     /// it writes (a `return` in a closure returns from the closure).
     pub(in crate::types) fn yields_of_block(design: &Design, block: &BlockNode) -> Vec<BodyExpressionId> {
+        let returns = Self::returns_in(design, crate::pom::BodyWalk::new(design).block_expressions(block));
+        Self::tail(design, block).into_iter().chain(returns).collect()
+    }
+
+    /// What the closure whose body is `body` yields: the body itself and the value of each `return` written in it, outside
+    /// the closures it writes. The same rule as a function body's.
+    pub(in crate::types) fn yields_of_closure(design: &Design, body: BodyExpressionId) -> Vec<BodyExpressionId> {
+        std::iter::once(body).chain(Self::returns_in(design, vec![body])).collect()
+    }
+
+    /// The value of each `return` written in `roots` and their parts, outside the closures they write.
+    fn returns_in(design: &Design, roots: Vec<BodyExpressionId>) -> Vec<BodyExpressionId> {
         let walk = crate::pom::BodyWalk::new(design);
-        let mut pending = walk.block_expressions(block);
+        let mut pending = roots;
         let mut returns = Vec::new();
         while let Some(expr) = pending.pop() {
             match &design.expression_node(expr).kind {
@@ -194,6 +208,6 @@ impl FunctionFlow {
             }
             pending.extend(walk.expression_children(&design.expression_node(expr).kind));
         }
-        Self::tail(design, block).into_iter().chain(returns).collect()
+        returns
     }
 }
