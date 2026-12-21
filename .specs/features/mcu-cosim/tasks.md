@@ -826,8 +826,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `mcu_io_interface_shape` pins positions, layouts, element counts, initial values and directions of a bundle port (Run plan-shape)
-- [ ] Gate passes
+- [x] `mcu_io_interface_shape` pins positions, layouts, element counts, initial values and directions of a bundle port (Run plan-shape)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-plan`
