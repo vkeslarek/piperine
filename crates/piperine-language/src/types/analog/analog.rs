@@ -39,9 +39,6 @@ impl AnalogTyping<'_, '_> {
     pub(in crate::types) fn inflow_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
-        if self.state.values.context() == TypeCheckContext::Function {
-            self.coded(file, "E0450", node.span, "`inflow()` is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
-        }
         self.expressions().apply(expr, &[], args)?;
         let measured = match self.carriers().declared_port(recv) {
             Some((decl, CheckedType::Node(nature))) => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) && NatureRules::of(self.state.design, nature).flow,
@@ -89,15 +86,8 @@ impl AnalogTyping<'_, '_> {
         let slots = self.probe_slots(expr, *callee, args)?;
         // `None` in the place of the second node is the branch to the reference (§14.1)
         let nodes: Vec<BodyExpressionId> = slots.iter().enumerate().filter_map(|(at, slot)| slot.filter(|value| at == 0 || !self.state.design.names_none(*value))).collect();
-        // a function probes through a handle (§3 rule 7, §3.1.5), the optional second node of a probe function among them; a
-        // probe of anything else is out of place
-        let operands: Vec<BodyExpressionId> = nodes.iter().copied().filter(|operand| !self.is_optional_handle(*operand) && !self.is_reference_node(*operand)).collect();
-        // `gnd` is no handle: a probe of it alone has nothing to probe through, so it keeps the `E0450` of a probe in a function
-        let only_reference = nodes.iter().all(|node| self.is_reference_node(*node));
-        let through_handles = self.state.values.context() == TypeCheckContext::Function && !only_reference && (operands.is_empty() && !nodes.is_empty() || self.modules().probes_only_handles(&operands));
-        if self.state.values.context() == TypeCheckContext::Function && !through_handles {
-            self.coded(file, "E0450", node.span, "a probe is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
-        }
+        // a function body admits what its call site admits (Appendix B.2.1, row 24): a probe there is no fault in itself, and
+        // a call that reads it where a position admits less is that position's code, at the call
         let typed = self.probe_natures(&nodes, file);
         let natures: Vec<DeclarationId> = typed.iter().filter_map(|operand| match operand {
             CheckedType::Node(nature) => Some(*nature),
@@ -183,20 +173,13 @@ impl AnalogTyping<'_, '_> {
         false
     }
 
-    /// Judge the place the core primitive `name` is written in against `class`, the placement its declared stage gives
-    /// it. A core module placed in a reaction body, a `fn` or a closure is a position of row 22 or 24 of T1, which the judge
-    /// reports (`E0350`); a `linearized` result in a module body or a reaction is the stage of its position, which the judge
-    /// reports too (`E0450`). Only a `linearized` one in a `fn` or a closure is still said here, until row 24 judges it.
-    fn judge_core_place(&mut self, name: &str, class: PlacementClass, expr: BodyExpressionId) {
-        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-        match (class, self.state.values.context()) {
-            (PlacementClass::Structure, context) => {
-                MisplacedPlacement::note(&mut self.state.positions, context, expr);
-            }
-            (PlacementClass::Analog, TypeCheckContext::Function) => {
-                self.coded(file, "E0450", span, format!("`{name}` is not allowed in a `fn` or a closure"), "core primitive out of place");
-            }
-            (PlacementClass::Constant | PlacementClass::Solve | PlacementClass::Analog, _) => {}
+    /// Record the placement of a core module as a position when `class` says it places instances: in a reaction body, a `fn` or
+    /// a closure it is a position of row 22 or 24 of T1, which the judge reports (`E0350`). What a core primitive's stage
+    /// exceeds is the stage of the position it stands in, which the judge reports too (`E0450`, rows 20, 22 and 24).
+    fn note_core_placement(&mut self, class: PlacementClass, expr: BodyExpressionId) {
+        if class == PlacementClass::Structure {
+            let context = self.state.values.context();
+            MisplacedPlacement::note(&mut self.state.positions, context, expr);
         }
     }
 
@@ -240,7 +223,7 @@ impl AnalogTyping<'_, '_> {
             return None;
         }
         let class = StageContract::of(self.state.design, module).placement();
-        self.judge_core_place(&name, class, expr);
+        self.note_core_placement(class, expr);
         self.state.result.callees.insert(expr, Callee::CoreModule(item));
         let parameters = CallParameters::declared(&mut self.expressions(), module, 0, &params);
         // `last_accepted`'s result has no direct dependence on its input (§14.15.3); every other core module's has (§8.3.6)
@@ -294,9 +277,8 @@ impl AnalogTyping<'_, '_> {
     /// it (`E0450`, `E0323`), and its arguments bind to the parameters its declaration writes (§3.2). `ddx` and
     /// `analysis` judge their argument themselves (`E0451`, `P0001`).
     pub(in crate::types) fn core_function_call(&mut self, expr: BodyExpressionId, function: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
-        let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let class = StageContract::of(self.state.design, function).placement();
-        self.judge_core_place(&name, class, expr);
+        self.note_core_placement(class, expr);
         self.state.result.callees.insert(expr, Callee::CoreFunction(item));
         match item {
             LanguageItem::AnalysisFunction => return self.analysis_call(expr, args),

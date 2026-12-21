@@ -31,13 +31,15 @@ fn a_handle_is_read_probed_passed_on_and_has_carrier_methods_in_the_checker() {
 
 #[test]
 fn a_probe_of_a_handle_in_a_function_is_not_e0450() {
-    // GN-12 AC 3, V3: the `E0450` of a probe in a function leaves for a probe whose operands are handles; a probe of
-    // anything else keeps it, and so does a function that is not reached through a handle
+    // GN-12 AC 3, V3: the `E0450` of a probe in a function left for a probe whose operands are handles; since T223 it is no
+    // `E0450` for any operand (row 24 of T1)
     let handle = "fn level(a: Electrical) -> f64 { v(a) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(o); }\n";
     assert!(CheckedSource::standard_findings(handle).iter().all(|(code, _)| code != "E0450"));
     let other = "fn level(a: Electrical) -> f64 { let b = a; potential(gnd) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(o); }\n";
     let found = CheckedSource::standard_findings(other);
-    assert!(found.iter().any(|(code, _)| code == "E0450"), "{found:?}");
+    // re-pinned by T223 (row 24 of T1): a probe in a function is no `E0450`, whatever its operands, since a body admits what its
+    // call site admits and `analog` admits a probe; what remains is the handle stored in the `let`, `E0133`
+    assert!(found.iter().all(|(code, _)| code != "E0450") && found.iter().any(|(code, _)| code == "E0133"), "{found:?}");
     let number = "fn level(x: f64) -> f64 { potential(x) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(1.0); }\n";
     let found = CheckedSource::standard_findings(number);
     assert!(found.iter().any(|(code, _)| code == "E0450" || code == "E0180"), "{found:?}");

@@ -12,6 +12,7 @@ use crate::pom::{BodyArgument, BodyTypeKind, CallClass, DeclarationId, Declarati
 use crate::types::generics::GenericsSolver;
 
 use crate::types::check::TypeCheckContext;
+use crate::types::stage::FunctionBodyPositions;
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
 use crate::types::{Builtin, Callee, Capture, IntrinsicBinding, CheckedType, Instantiation, MethodCandidates};
@@ -740,6 +741,7 @@ impl ExpressionTyping<'_, '_> {
             let span = self.state.design.type_node(*annotation).span;
             self.mismatch(file, span, result, written);
         }
+        FunctionBodyPositions::note_closure(&mut self.state.positions, *body);
         let outer = std::mem::replace(&mut self.state.values.context, TypeCheckContext::Function);
         self.state.values.places.enter_closure(node.span);
         let given = result.or(written.as_ref().map(|(_, ty)| ty));

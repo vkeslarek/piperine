@@ -34,6 +34,9 @@ pub(in crate::types) struct PositionSite {
     pub(in crate::types) code: &'static str,
     /// The position in the words of a message (`the default of a param`).
     pub(in crate::types) words: &'static str,
+    /// The expression is itself a placement the check found where its row places none (a reaction body, a function body): the
+    /// judge reports it with the code of the row's "Places" cell, whatever a rule of the row says.
+    pub(in crate::types) placed: bool,
 }
 
 /// The positions a check records, each expression once, at the first position it is typed at.
@@ -56,7 +59,16 @@ impl PositionSites {
     pub(in crate::types) fn note_clause(&mut self, expression: BodyExpressionId, row: u8, code: &'static str, words: &'static str) {
         let position = Self::row(row);
         debug_assert!(position.codes.contains(&code), "row {row} of T1 names no `{code}`");
-        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code, words });
+        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code, words, placed: false });
+    }
+
+    /// Record that `expression`, a placement, stands at the row `row` of T1, named `words`, where the row places none; also when
+    /// it is already a position of that row (a statement of the body that is the placement).
+    pub(in crate::types) fn note_placement(&mut self, expression: BodyExpressionId, row: u8, words: &'static str) {
+        let position = Self::row(row);
+        if let Some(code) = position.code() {
+            self.sites.entry(expression).and_modify(|site| site.placed = true).or_insert(PositionSite { expression, row: position, code, words, placed: true });
+        }
     }
 
     /// Whether `expression` is already recorded as a placement where none may be (a reaction body, row 22, or a function body,
@@ -130,7 +142,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     /// a closure literal is a position of its own (row 24). Whether any was found: such an expression is not judged again for its
     /// stage, the placement being the fault.
     fn judge_placements(&mut self, site: &PositionSite) -> bool {
-        if !RowRules::of(site.row.number).any(|rule| rule.judges_placements()) {
+        if !site.placed && !RowRules::of(site.row.number).any(|rule| rule.judges_placements()) {
             return false;
         }
         let code = match site.row.places {
@@ -138,7 +150,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             InstancePlacement::No => site.code,
             InstancePlacement::Allowed | InstancePlacement::NotApplicable => return false,
         };
-        let placed = self.placements_in(site.expression);
+        let placed = if site.placed { self.placed_here(site.expression) } else { self.placements_in(site.expression) };
         for (expression, name) in &placed {
             let message = format!("`{name}` is placed in {}, which admits no instance (Appendix B.2.1, row {})", site.words, site.row.number);
             let file = self.checker.file_of_expression(*expression);
@@ -146,6 +158,12 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             self.checker.coded(file, code, span, message, "an instance where none may be placed");
         }
         !placed.is_empty()
+    }
+
+    /// The placement `expression` is itself, with the name of the module it places.
+    fn placed_here(&self, expression: BodyExpressionId) -> Vec<(BodyExpressionId, String)> {
+        let kind = &self.checker.state.design.expression_node(expression).kind;
+        self.placed_module(expression, kind).map(|module| (expression, self.declaration_name(module))).into_iter().collect()
     }
 
     /// The placements written in `root`, each with the name of the module it places, not entering a closure literal.

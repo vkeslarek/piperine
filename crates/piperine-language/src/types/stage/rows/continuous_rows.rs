@@ -25,11 +25,6 @@ impl RowRule for ContinuousRows {
     fn judges_written(&self) -> bool {
         true
     }
-
-    /// The judge reports a module placed in a reaction body (`E0350`).
-    fn judges_placements(&self) -> bool {
-        true
-    }
 }
 
 /// The inputs of a core module, recorded once the call is bound.
@@ -55,13 +50,13 @@ impl ContinuousInputs {
     }
 }
 
-/// The statements of a reaction body, recorded as the positions of row 22.
-pub(in crate::types) struct ReactionBody;
+/// The statements of a body, recorded as the positions of one row.
+pub(super) struct BodyStatements;
 
-impl ReactionBody {
-    /// Record each expression a statement of `body` holds: a `let` value, an expression statement, the value and the `after` of
-    /// a commit.
-    pub(in crate::types) fn note(positions: &mut PositionSites, design: &Design, body: &BlockNode) {
+impl BodyStatements {
+    /// Record, as positions of `row` named `words`, each expression a statement of `body` holds: a `let` value, an expression
+    /// statement, the value and the `after` of a commit.
+    pub(super) fn note(positions: &mut PositionSites, design: &Design, body: &BlockNode, row: u8, words: &'static str) {
         for statement in &body.statements {
             let held: Vec<BodyExpressionId> = match &design.statement_node(*statement).kind {
                 BodyStatementKind::Let { initial_value, .. } => initial_value.iter().copied().collect(),
@@ -70,9 +65,19 @@ impl ReactionBody {
                 _ => Vec::new(),
             };
             for expression in held {
-                positions.note(expression, 22, "the body of a reaction");
+                positions.note(expression, row, words);
             }
         }
+    }
+}
+
+/// The statements of a reaction body, recorded as the positions of row 22.
+pub(in crate::types) struct ReactionBody;
+
+impl ReactionBody {
+    /// Record each expression a statement of `body` holds.
+    pub(in crate::types) fn note(positions: &mut PositionSites, design: &Design, body: &BlockNode) {
+        BodyStatements::note(positions, design, body, 22, "the body of a reaction");
     }
 }
 
@@ -89,7 +94,7 @@ impl MisplacedPlacement {
             TypeCheckContext::Function => (24, "the body of a `fn`, a method or a closure"),
             _ => return false,
         };
-        positions.note(placement, row, words);
+        positions.note_placement(placement, row, words);
         true
     }
 }

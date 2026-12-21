@@ -3,7 +3,7 @@
 //! of one is a probe; what it reads is the role of the call its body is, and the nodes it may read are those whose
 //! nature satisfies the bounds of its first parameter's type.
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, FnParamData, PomResolution};
+use crate::pom::{DeclarationId, DeclarationKind, FnParamData, PomResolution};
 
 use super::AnalogTyping;
 use crate::types::carrier::nature_identity::NatureIdentity;
@@ -49,31 +49,11 @@ impl AnalogTyping<'_, '_> {
         }
     }
 
-    /// Whether `operand` names a function parameter of a left-out type over a node `N`, `N` a nature or a parameter that stands for
-    /// one: the optional second node of a probe function's branch, read through as a handle is (§3 rule 7).
-    pub(super) fn is_optional_handle(&mut self, operand: BodyExpressionId) -> bool {
-        let design = self.state.design;
-        let BodyExpressionKind::Path(path) = &design.expression_node(operand).kind else { return false };
-        let Some(PomResolution::Declaration(parameter)) = design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return false };
-        if !matches!(design.declaration_data(parameter).kind, DeclarationKind::FnParam(FnParamData::Named { .. })) {
-            return false;
-        }
-        self.expressions().infer(operand).is_some_and(|ty| self.is_optional_node(&ty))
-    }
-
     /// Whether `ty` is a type whose value may be left out (`Omittable`, §3.2.2) over one node: a node of a nature, or a
     /// parameter that stands for one. This is the optional second node of a probe function.
     pub(super) fn is_optional_node(&mut self, ty: &CheckedType) -> bool {
         let CheckedType::Enum(nominal) = ty else { return false };
         let [GenericValue::Type(held)] = nominal.arguments.as_slice() else { return false };
         (matches!(held, CheckedType::Node(_)) || self.modules().is_nature_parameter(held)) && self.expressions().omission(ty).is_some()
-    }
-
-    /// Whether `operand` is `gnd` itself, the reference node of every continuous nature (§6 rule 1): a probe function reads
-    /// it as it reads a handle, since it is no node of the function's own.
-    pub(super) fn is_reference_node(&self, operand: BodyExpressionId) -> bool {
-        let design = self.state.design;
-        let BodyExpressionKind::Path(path) = &design.expression_node(operand).kind else { return false };
-        matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Ground))
     }
 }

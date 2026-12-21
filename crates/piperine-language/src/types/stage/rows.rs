@@ -19,6 +19,7 @@ use super::Stage;
 
 pub(in crate::types) use const_rows::ConstArguments;
 pub(in crate::types) use continuous_rows::{ContinuousInputs, MisplacedPlacement, ReactionBody};
+pub(in crate::types) use function_bodies::FunctionBodyPositions;
 pub(in crate::types) use delay_row::DelayArguments;
 
 /// What one row family of T1 adds to the judge of a position. A trait, not a table of data, because each family is a file of

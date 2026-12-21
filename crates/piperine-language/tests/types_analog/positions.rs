@@ -440,3 +440,26 @@ mod port_rows {
         }
     }
 }
+
+/// The row of the body of a function (row 24).
+mod function_bodies {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos04_ac6_function_called_body_admit_what_call_site() {
+        // POS-04 AC 6, row 24: a body admits what its call site admits, at most `continuous`. A function that probes is no
+        // error in itself (§3.1.4): called where `continuous` is admitted it checks, called in a definition (`discrete`) it is
+        // `E0336` at the call, naming the function and the probe; a read of the solve called in a param default is `E0321`
+        let probe = "fn level(a: Electrical) -> f64 { v(a) }\nfn clock() -> f64 { now() }\n";
+        CheckedSource::assert_standard_top_clean(&format!("{probe}module Top(a: Electrical) {{ let x = level(a); }}\nanalog for Top {{ v(a) +> level(a); }}"), "Top");
+        PositionSource::assert_refused(&format!("{probe}module Top(a: Electrical, out q: Bit<f64>) {{ q = level(a); }}"), "E0336", "level(a)", &["level", "v"]);
+        PositionSource::assert_refused(&format!("{probe}module Top() {{ k: f64 = clock(); }}"), "E0321", "clock()", &["clock", "now"]);
+        // a probe of anything in a function is no `E0450`, whether or not it is a handle: `potential(gnd)` called in `analog`
+        CheckedSource::assert_standard_top_clean("fn level(a: Electrical) -> f64 { potential(gnd) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(o); }", "Top");
+        // what only `analog` admits (stage `linearized`) is `E0450` in the body, also when the function is called from `analog`
+        PositionSource::assert_refused("fn s() -> f64 { ac_stim(1.0) }\nmodule Top(p: Electrical) { }\nanalog for Top { v(p) +> s(); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
+        PositionSource::assert_refused("fn cap() { bound_step(1.0); }\nmodule Top(p: Electrical) { }\nanalog for Top { cap(); }", "E0450", "bound_step(1.0)", &["bound_step"]);
+        PositionSource::assert_refused("module Top(p: Electrical) { }\nanalog for Top { let f = |x: f64| ac_stim(x); v(p) +> f(1.0); }", "E0450", "ac_stim(x)", &["ac_stim"]);
+    }
+}

@@ -85,7 +85,6 @@ spec-closure	C199	run lang-types-analog names no test positions::stage06_ac1_ddx
 spec-closure	C200	run lang-types-analog names no test positions::stage06_ac2_ddx_ac_stim_bound_step_written_statement
 spec-closure	C203	run lang-types-values names no test streams::pos01_ac3_stream_name_emit_later_than_const_report
 spec-closure	C211	run lang-types-carriers names no test signal_where::pos02_ac5_where_signal_reads_anything_but_committed_value
-spec-closure	C222	run lang-types-analog names no test positions::pos04_ac6_function_called_body_admit_what_call_site
 spec-closure	C234	run lang-elab-structure names no test instances::call03_ac1_m_conns_block_written_statement_bound_let
 spec-closure	C235	run plan-circuit names no test fusion_plan::call03_ac2_not_refuse_change_meaning_placement_because_how
 spec-closure	C236	run lang-elab-structure names no test instances::call04_ac1_instance_has_value_input_read_argument_expression

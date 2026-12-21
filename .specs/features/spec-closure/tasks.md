@@ -8308,7 +8308,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C222 (POS-04 AC 6): `positions::pos04_ac6_function_called_body_admit_what_call_site` passes (`lang-types-analog`)
+- [x] C222 (POS-04 AC 6): `positions::function_bodies::pos04_ac6_function_called_body_admit_what_call_site` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -14905,7 +14905,7 @@ Proof: run lang-types-analog | test positions::port_rows::pos04_ac4_site_reached
 Proof: run lang-types-analog | test positions::port_rows::pos04_ac5_written_block_wrong_kind_report_e0404_fn ... ok
 
 **C222** - WHEN a function is called THEN its body SHALL admit what the call site admits, at most `continuous`, and an excess SHALL carry the code of the caller's position. (POS-04, AC 6)
-Proof: run lang-types-analog | test positions::pos04_ac6_function_called_body_admit_what_call_site ... ok
+Proof: run lang-types-analog | test positions::function_bodies::pos04_ac6_function_called_body_admit_what_call_site ... ok
 
 **C223** - WHEN a function, a method written `x.f(..)` or `T::f(x, ..)`, a constructor, a core primitive or a placement is called THEN the system SHALL bind arguments positionally, then the optional parameters (the maximal trailing run of parameters whose type implements `Omittable`) by name or left out, a named argument skipping earlier optional ones. (CALL-01, AC 1)
 Proof: run lang-types-values | test calls::call01_ac1_function_method_written_x_f_t_f ... ok

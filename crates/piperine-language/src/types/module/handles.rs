@@ -110,11 +110,6 @@ impl ModuleTyping<'_, '_> {
         self.state.result.handles.contains(&decl).then(|| self.state.result.locals.get(&decl).cloned()).flatten()
     }
 
-    /// Whether every operand of a probe is a handle, which is what a function's probe may read (§3 rule 7).
-    pub(in crate::types) fn probes_only_handles(&self, operands: &[BodyExpressionId]) -> bool {
-        !operands.is_empty() && operands.iter().all(|operand| self.handle_named(*operand).is_some() || self.bundle_handle_root(*operand).is_some())
-    }
-
     /// An argument for a parameter of a nature type: the carrier it names (a port, a signal or a handle of the
     /// same nature and value) is passed on as it is (§3.1.5); anything else is the plain mismatch.
     pub(in crate::types) fn handle_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) {

@@ -80,7 +80,8 @@ fn sm08_ac2_second_integral_steady_response_convolve_has_content() {
     }
     let constant = ConvolveSource::source(&ConvolveSource::call("|lag| lag * tau", "tau * 2.0", "|f| (tau * f, 0.0)", ""));
     assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&constant)), Vec::<String>::new(), "constant content is accepted");
-    // a probe written in a closure is `E0450` alone: it is no content to judge twice
+    // a probe written in a closure is `E0458`, content that varies (§14.14.2); re-pinned from `E0450` by T223: a body admits what its
+    // call site admits, so a probe in a closure is no `E0450` (only a `linearized` read is)
     let probe = ConvolveSource::source(&ConvolveSource::call("|lag| lag * v(a)", "1.0", RESPONSE, ""));
-    assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&probe)), ["E0450"], "a probe in a closure");
+    assert_eq!(CheckedSource::codes(&CheckedSource::diagnostics(&probe)), ["E0458"], "a probe in a closure");
 }

@@ -7,6 +7,7 @@ use crate::pom::{BlockNode, DeclarationData, DeclarationId, DeclarationKind, Fil
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
 use crate::types::check::TypeCheckContext;
+use crate::types::stage::FunctionBodyPositions;
 use crate::types::{Obligation, CheckedType};
 use crate::types::generics::tables::GenericsTables;
 
@@ -179,6 +180,10 @@ impl ExpressionTyping<'_, '_> {
         self.modules().check_handle_result(decl, parts.return_type.as_ref());
         self.modules().check_handle_uses(decl);
         self.state.values.begin_function(ExitFrame::new(parts.return_type.clone(), false));
+        if let Some(body) = &f.body {
+            let design = self.state.design;
+            FunctionBodyPositions::note_block(&mut self.state.positions, design, body);
+        }
         match (&f.body, parts.return_type) {
             (Some(body), Some(ret)) => self.function_body(body, &ret, data.file),
             (Some(body), None) => {

@@ -76,9 +76,10 @@ fn a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458() {
         assert_eq!(codes, ["E0458"], "{src} {messages:?}");
         assert!(messages[0].contains("module `M`") && messages[0].contains("§14.14.1"), "{}", messages[0]);
     }
-    // a probe written in a closure is the checker's `E0450` first: a closure is no place for a probe (§14.1)
+    // a probe written in a closure is `E0458` (§14.14.2, `a body admits what its call site admits`, T223): re-pinned from `E0450`,
+    // which a probe in a closure no longer is, and said once, by the checker, whose message names the module
     let (codes, messages) = ConvolveDesign::refused(&ConvolveDesign::contribution("|lag| lag * v(a, gnd)", "1.0", RESPONSE, ""));
-    assert_eq!(codes, ["E0450"], "{messages:?}");
+    assert_eq!(codes, ["E0458"], "{messages:?}");
     // params, constants and the temperature are constant during an analysis
     let w = ConvolveDesign::design(&format!("let w = 2.0 * tau; v(o, gnd) +> convolve(v(a, gnd), |lag| lag * w, 1.0, {RESPONSE});"));
     // a block `let` a closure reads is its source expression, so a constant one is no capture that varies
