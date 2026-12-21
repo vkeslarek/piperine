@@ -1,7 +1,7 @@
 //! `LinkTarget`: the library an `extern "cosim"` module names with `#[link("file", model = "name")]` (Part III §8.5.9),
 //! resolved as `include_str!` resolves its file (§20, `IncludedFiles`): relative to the directory of the source file that
 //! declares the module, an absolute path as it is. The language never opens the library: the host does when it opens the
-//! design. A missing or malformed `#[link]`, or a relative path in a source with no directory, is `E0372` at elaboration.
+//! design. A missing, repeated or malformed `#[link]`, or a relative path in a source with no directory, is `E0372` at elaboration.
 
 use std::path::{Path, PathBuf};
 
@@ -27,6 +27,13 @@ pub enum ExternalLinkFault {
     Missing,
     /// The `#[link]` names no file: its first argument is not a string.
     NoFile,
+    /// The module has more than one `#[link]`: one module runs from one library.
+    Repeated {
+        /// The file of the first `#[link]`, as the source writes it.
+        first: String,
+        /// The file of the second `#[link]`, as the source writes it.
+        second: String,
+    },
     /// The `#[link]` has an argument other than the file and `model = "name"`, written as `written`.
     UnknownArgument {
         /// The argument as the source writes it.
@@ -48,6 +55,9 @@ impl ExternalLinkFault {
         match self {
             ExternalLinkFault::Missing => format!("the extern module `{module}` has no `#[link(\"file\")]`: it names the library the module runs from (§8.5.9)"),
             ExternalLinkFault::NoFile => format!("the `#[link]` of `{module}` names no file: its first argument is the library's path as a string (§8.5.9)"),
+            ExternalLinkFault::Repeated { first, second } => {
+                format!("the extern module `{module}` has two `#[link]`s, `{first}` and `{second}`: one module runs from one library (§8.5.9)")
+            }
             ExternalLinkFault::UnknownArgument { written } => format!("the `#[link]` of `{module}` has the argument `{written}`: it takes the file and `model = \"name\"` only (§8.5.9)"),
             ExternalLinkFault::NoDirectory { path } => {
                 format!("the library `{}` of `{module}` cannot be found: the source that declares it has no directory to resolve it against (§8.5.9)", path.display())
@@ -60,10 +70,14 @@ impl LinkTarget {
     /// The link of the extern module `module` of `design`, or why it has none.
     pub fn of(design: &Design, module: DeclarationId) -> Result<LinkTarget, ExternalLinkFault> {
         let data = design.declaration_data(module);
-        let link = data.meta.attributes.iter().find(|attribute| LinkTarget::is_link(design, attribute)).ok_or(ExternalLinkFault::Missing)?;
+        let links: Vec<&AttributeNode> = data.meta.attributes.iter().filter(|attribute| LinkTarget::is_link(design, attribute)).collect();
+        let link = match links.as_slice() {
+            [] => return Err(ExternalLinkFault::Missing),
+            [only] => *only,
+            [first, second, ..] => return Err(ExternalLinkFault::Repeated { first: LinkTarget::file_text(first), second: LinkTarget::file_text(second) }),
+        };
+        let written = LinkTarget::file_of(link).ok_or(ExternalLinkFault::NoFile)?;
         let AttributeInputNode::List(arguments) = &link.input else { return Err(ExternalLinkFault::NoFile) };
-        let Some(AttributeArgumentNode::Literal(file)) = arguments.first() else { return Err(ExternalLinkFault::NoFile) };
-        let written = file.str_value().ok_or(ExternalLinkFault::NoFile)?;
         let model = arguments.iter().skip(1).try_fold(None, |model, argument| LinkTarget::model_of(design, model, argument))?;
         let source = design.file_data(data.file).path.clone();
         let library = IncludedFiles::resolved(source.as_deref(), &written).ok_or_else(|| ExternalLinkFault::NoDirectory { path: PathBuf::from(&written) })?;
@@ -78,6 +92,18 @@ impl LinkTarget {
     /// The model the link names, when it names one.
     pub fn model(&self) -> Option<&str> {
         self.model.as_deref()
+    }
+
+    /// The file `link` names: its first argument, a string.
+    fn file_of(link: &AttributeNode) -> Option<String> {
+        let AttributeInputNode::List(arguments) = &link.input else { return None };
+        let Some(AttributeArgumentNode::Literal(file)) = arguments.first() else { return None };
+        file.str_value()
+    }
+
+    /// The file of `link` as a message shows it; `no file` when it names none.
+    fn file_text(link: &AttributeNode) -> String {
+        LinkTarget::file_of(link).unwrap_or_else(|| "no file".to_string())
     }
 
     /// Whether `attribute` is `#[link(..)]`.
@@ -121,7 +147,9 @@ impl ValueLowering<'_, '_, '_> {
             if let Err(fault) = LinkTarget::of(self.state.design, module) {
                 let data = self.state.design.declaration_data(module);
                 let name = data.name.as_ref().map_or("?", |name| name.text.as_str()).to_string();
-                let span: Span = data.meta.attributes.iter().find(|attribute| LinkTarget::is_link(self.state.design, attribute)).map_or(data.span, |link| link.span);
+                // a repeated link is reported at the second one, every other fault at the first
+                let shown = if matches!(fault, ExternalLinkFault::Repeated { .. }) { 1 } else { 0 };
+                let span: Span = data.meta.attributes.iter().filter(|attribute| LinkTarget::is_link(self.state.design, attribute)).nth(shown).map_or(data.span, |link| link.span);
                 let file = data.file;
                 self.report(file, Diagnostic::new(ExternalLinkFault::CODE, fault.message(&name), span, "the library is named here"));
             }

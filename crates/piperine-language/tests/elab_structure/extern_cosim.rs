@@ -92,6 +92,14 @@ fn missing_link_is_e0372() {
     let empty = "#[link(model = \"x\")]\nextern \"cosim\" module Core(out b: Bit<u8> = 0) { }\nmodule Top() { signal s: Bit<u8>; let c = Core(s); }\n";
     let design = CosimDesign::at("/designs/top.msl", empty);
     assert_eq!(LinkTarget::of(&design, CosimDesign::module(&design, "Core")), Err(ExternalLinkFault::NoFile));
+    // two links: one E0372 at the second, naming both files; neither is bound
+    let twice = "#[link(\"a.so\")]\n#[link(\"b.so\")]\nextern \"cosim\" module Core(out b: Bit<u8> = 0) { }\nmodule Top() { signal s: Bit<u8>; let c = Core(s); }\n";
+    let design = CosimDesign::at("/designs/top.msl", twice);
+    assert_eq!(LinkTarget::of(&design, CosimDesign::module(&design, "Core")), Err(ExternalLinkFault::Repeated { first: "a.so".into(), second: "b.so".into() }));
+    let found: Vec<_> = CosimDesign::elaboration_errors(&design, twice).into_iter().filter(|(code, _, _)| code == "E0372").collect();
+    assert_eq!(found.len(), 1, "one E0372: {found:?}");
+    assert_eq!(found[0].1, "the extern module `Core` has two `#[link]`s, `a.so` and `b.so`: one module runs from one library (§8.5.9)");
+    assert_eq!(found[0].2, "#[link(\"b.so\")]", "at the second `#[link]`");
 }
 
 #[test]

@@ -839,7 +839,8 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   back, §8.5 contract table). `"osdi"` names an adapter over the same ABI.
 - **§8.5.9** `#[link("file", model = "name")]` is required. It names the foreign artifact and, when
   the artifact holds several, the model in it. `model` is the only key. A relative path is relative
-  to the source file.
+  to the source file. A module carries one `#[link]`: a second one is `E0372`, naming both files.
+  *(PARA REVISÃO, pending user review)*
 - **§8.5.10** Ports and params are checked against the foreign descriptor at elaboration: every
   listed param **MUST** exist there with a compatible type, and the ports **MUST** match its
   terminals in number and order. A descriptor param the body does not list keeps its foreign
@@ -899,7 +900,7 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 | --- | --- | --- |
 | `E0370` | an extern module with a body item that is not a param, with a result, or with a value input (§8.5.7); an `extern "intrinsic"` module whose body is not empty (§8.5.17) | elaboration |
 | `E0371` | an ABI string other than `"osdi"` or `"cosim"` | elaboration |
-| `E0372` | `#[link]` missing, or its file or model cannot be loaded | elaboration |
+| `E0372` | `#[link]` missing or repeated, or its file or model cannot be loaded | elaboration |
 | `E0373` | ports or params that do not match the foreign descriptor (§8.5.10) | elaboration |
 | `E0374` | a port kind the ABI does not allow (§8.5.11) | elaboration |
 | §10 | a behavior block for an extern module (`E0402`) | elaboration |
