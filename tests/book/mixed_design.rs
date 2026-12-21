@@ -332,7 +332,8 @@ fn e0350_every_is_not_placed_in_a_fn_and_a_named_tick_runs() {
     // = every(0.0, 10u);": the named tick runs, firing at 0, 10, 20 and 30 us
     let in_function = "fn f() -> f64 { let t = every(0.0, 10u); 1.0 }\nmodule Top() { signal vin: Electrical; }\nanalog for Top { v(vin) +> f(); }\n";
     let faulty = Faulty::elaborating("mixed~4bd60d1d", in_function, "Top");
-    assert_eq!(faulty.first("E0350").message, "`every` is placed in a `fn` or a closure: it places no instance (§8.3.4)");
+    // re-pinned by T221 and T223 (rows 22 and 24 of T1): the one judge of positions says the placement, in the words of its row
+    assert_eq!(faulty.first("E0350").message, "`every` is placed in the body of a `fn`, a method or a closure, which admits no instance (Appendix B.2.1, row 24)");
     let named = format!("{SOURCE}module Top() {{ signal vin: Electrical; let s = Vdc(vin); let tick = every(0.0, 10u); }}\ndigital for Top {{ on tick {{ emit(\"t\", t: now()); }} }}\n");
     let ran = Model::written("tick.msl", &named).run(Commands::transient("Top", 3e-5, None)).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.stream("t").len(), 4, "at 0, 10, 20 and 30 us");
