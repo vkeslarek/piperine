@@ -642,8 +642,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `dac_code_above_range_is_out_of_range_and_changes_nothing` and `pwm_period_under_two_ticks_panics_naming_it` pass (Run mcu); `handles_implement_the_embedded_hal_traits` covers the PWM and analog handles
-- [ ] Gate passes
+- [x] `dac_code_above_range_is_out_of_range_and_changes_nothing` and `pwm_period_under_two_ticks_panics_naming_it` pass (Run mcu); `handles_implement_the_embedded_hal_traits` covers the PWM and analog handles
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`

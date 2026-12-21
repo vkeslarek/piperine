@@ -29,6 +29,12 @@ const FIRMWARE_STACK_BYTES: usize = 8 * 1024 * 1024;
 /// The number of GPIO pads of the generic MCU.
 pub const PIN_COUNT: usize = 16;
 
+/// The number of ADC channels of the generic MCU.
+pub const ADC_CHANNELS: usize = 4;
+
+/// The number of DAC channels of the generic MCU.
+pub const DAC_CHANNELS: usize = 2;
+
 /// The bit widths of the converters, inputs of the core that `GenericMcu` drives from its params.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ConverterBits {

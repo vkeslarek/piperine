@@ -5,29 +5,32 @@
 
 use std::rc::Rc;
 
+use crate::channels::{AdcChannel, DacChannel, PwmPin};
 use crate::clock::FirmwareClock;
 use crate::digital::{FlexPin, InputPin, OutputPin, Pull};
-use crate::link::PIN_COUNT;
+use crate::link::{ADC_CHANNELS, DAC_CHANNELS, PIN_COUNT};
 
 /// Which channels of one kind the firmware has taken.
 struct ChannelTable {
-    /// The kind, as a message names it (`GPIO`, `ADC channel`).
+    /// The kind, as a message names one channel (`GPIO`, `ADC channel`).
     kind: &'static str,
+    /// The kind, as a message names several (`GPIO`, `ADC channels`).
+    kinds: &'static str,
     /// One flag per channel: taken.
     taken: Vec<bool>,
 }
 
 impl ChannelTable {
-    /// `count` channels of `kind`, none taken.
-    fn new(kind: &'static str, count: usize) -> ChannelTable {
-        ChannelTable { kind, taken: vec![false; count] }
+    /// `count` channels of `kind` (`kinds` in the plural), none taken.
+    fn new(kind: &'static str, kinds: &'static str, count: usize) -> ChannelTable {
+        ChannelTable { kind, kinds, taken: vec![false; count] }
     }
 
     /// Takes channel `index`; one that does not exist, or one already taken, is a panic naming it.
     fn take(&mut self, index: usize) {
         let count = self.taken.len();
         let Some(taken) = self.taken.get_mut(index) else {
-            panic!("{} {index} does not exist: the generic MCU has {} 0 to {}", self.kind, self.kind, count - 1);
+            panic!("{} {index} does not exist: the generic MCU has {} 0 to {}", self.kind, self.kinds, count - 1);
         };
         if *taken {
             panic!("{} {index} is taken twice: each pin and channel is taken once", self.kind);
@@ -42,12 +45,21 @@ pub struct Mcu {
     clock: Rc<FirmwareClock>,
     /// The GPIO pads taken.
     gpio: ChannelTable,
+    /// The ADC channels taken.
+    adc: ChannelTable,
+    /// The DAC channels taken.
+    dac: ChannelTable,
 }
 
 impl Mcu {
     /// The MCU of the firmware whose clock is `clock`, every pin and channel free.
     pub fn new(clock: Rc<FirmwareClock>) -> Mcu {
-        Mcu { clock, gpio: ChannelTable::new("GPIO", PIN_COUNT) }
+        Mcu {
+            clock,
+            gpio: ChannelTable::new("GPIO", "GPIO", PIN_COUNT),
+            adc: ChannelTable::new("ADC channel", "ADC channels", ADC_CHANNELS),
+            dac: ChannelTable::new("DAC channel", "DAC channels", DAC_CHANNELS),
+        }
     }
 
     /// Takes GPIO `pin` as a push-pull output, driven low (a call).
@@ -67,6 +79,25 @@ impl Mcu {
         self.gpio.take(pin);
         FlexPin::taken(pin, Rc::clone(&self.clock))
     }
+
+    /// Takes GPIO `pin` as PWM at `frequency_hz`, at duty 0 (a call). A period under two ticks of the resolution
+    /// panics naming the frequency and the resolution.
+    pub fn pwm(&mut self, pin: usize, frequency_hz: f64) -> PwmPin {
+        self.gpio.take(pin);
+        PwmPin::taken(pin, frequency_hz, Rc::clone(&self.clock))
+    }
+
+    /// Takes ADC channel `channel` (a call).
+    pub fn adc(&mut self, channel: usize) -> AdcChannel {
+        self.adc.take(channel);
+        AdcChannel::taken(channel, Rc::clone(&self.clock))
+    }
+
+    /// Takes DAC channel `channel` (a call).
+    pub fn dac(&mut self, channel: usize) -> DacChannel {
+        self.dac.take(channel);
+        DacChannel::taken(channel, Rc::clone(&self.clock))
+    }
 }
 
 #[cfg(test)]
@@ -76,7 +107,10 @@ mod tests {
     use crate::link::{Effect, LinkFault, PIN_COUNT, Wait, Yield};
     use crate::scripted::ScriptedSolver;
     use crate::tick::Tick;
+    use crate::analog::{AnalogInput, AnalogOutput};
+    use crate::link::AdcReading;
     use embedded_hal::digital::{Error, ErrorKind, InputPin, OutputPin, StatefulOutputPin};
+    use embedded_hal::pwm::SetDutyCycle;
     use std::sync::{Arc, Mutex};
 
     /// Generic users of the `embedded-hal` traits, as a driver written for any chip is.
@@ -98,6 +132,22 @@ mod tests {
         /// Reads a pin through `InputPin`.
         fn sense<P: InputPin>(pin: &mut P) -> Result<bool, P::Error> {
             pin.is_high()
+        }
+
+        /// Sets half the duty through `SetDutyCycle`.
+        fn half<P: SetDutyCycle>(pin: &mut P) {
+            pin.set_duty_cycle_fraction(1, 2).expect("a duty write cannot fail");
+        }
+
+        /// Writes the largest code through `AnalogOutput`.
+        fn full_scale<O: AnalogOutput>(output: &mut O) {
+            let code = output.max_code();
+            output.write(code).expect("the largest code is in range");
+        }
+
+        /// Reads a code and the largest one through `AnalogInput`.
+        fn convert<I: AnalogInput>(input: &mut I) -> (u16, u16) {
+            (input.read().expect("an ADC read in range"), input.max_code())
         }
     }
 
@@ -156,11 +206,33 @@ mod tests {
         assert_eq!(second.wait, Wait::Digital { at: Tick(110) });
         solver.resume_with(solver.resume_at(110, Expect::levels(0), None)).expect("the firmware yields");
         assert_eq!(*reads.lock().expect("one writer"), vec![([true, true], [Ok(true), Ok(false)])]);
+        let codes = Arc::new(Mutex::new(Vec::new()));
+        let firmware_codes = Arc::clone(&codes);
+        let mut solver = ScriptedSolver::run_mcu(move |mcu: &mut Mcu| {
+            let mut pwm = mcu.pwm(3, 1e7);
+            let mut dac = mcu.dac(1);
+            let mut adc = mcu.adc(2);
+            HalUse::half(&mut pwm);
+            HalUse::full_scale(&mut dac);
+            firmware_codes.lock().expect("one writer").push(HalUse::convert(&mut adc));
+        });
+        // PWM at 10 MHz is 100 ticks of 1 ns: taken at duty 0 at 0; the DAC and the ADC taken at 10 and 20; half
+        // the duty (32767 of 65535) at 30; the largest DAC code of 8 bits at 40; the read at 50.
+        let first = solver.resume(0).expect("the firmware yields");
+        let effects = vec![
+            Effect::Pwm { pin: 3, period: 100.0, duty: 0.0, at: Tick(0) },
+            Effect::Pwm { pin: 3, period: 100.0, duty: 32767.0 / 65535.0, at: Tick(30) },
+            Effect::Dac { channel: 1, code: 255, at: Tick(40) },
+        ];
+        assert_eq!(first, Yield { effects, wait: Wait::Analog { channel: 2, at: Tick(50) } });
+        let reading = Some(AdcReading { channel: 2, code: 4095 });
+        solver.resume_with(solver.resume_at(50, Expect::levels(0), reading)).expect("the firmware yields");
+        assert_eq!(*codes.lock().expect("one writer"), vec![(4095, 4095)]);
     }
 
     #[test]
     fn taking_a_channel_twice_or_out_of_range_panics_naming_it() {
-        let cases: [(&str, fn(&mut Mcu)); 4] = [
+        let cases: [(&str, fn(&mut Mcu)); 10] = [
             ("GPIO 16 does not exist: the generic MCU has GPIO 0 to 15", |mcu| drop(mcu.output(16))),
             ("GPIO 99 does not exist: the generic MCU has GPIO 0 to 15", |mcu| drop(mcu.flex(99))),
             ("GPIO 3 is taken twice: each pin and channel is taken once", |mcu| {
@@ -170,6 +242,21 @@ mod tests {
             ("GPIO 15 is taken twice: each pin and channel is taken once", |mcu| {
                 let _first = mcu.flex(15);
                 drop(mcu.flex(15));
+            }),
+            ("GPIO 16 does not exist: the generic MCU has GPIO 0 to 15", |mcu| drop(mcu.pwm(16, 1e3))),
+            ("GPIO 4 is taken twice: each pin and channel is taken once", |mcu| {
+                let _first = mcu.output(4);
+                drop(mcu.pwm(4, 1e3));
+            }),
+            ("ADC channel 4 does not exist: the generic MCU has ADC channels 0 to 3", |mcu| drop(mcu.adc(4))),
+            ("ADC channel 0 is taken twice: each pin and channel is taken once", |mcu| {
+                let _first = mcu.adc(0);
+                drop(mcu.adc(0));
+            }),
+            ("DAC channel 2 does not exist: the generic MCU has DAC channels 0 to 1", |mcu| drop(mcu.dac(2))),
+            ("DAC channel 1 is taken twice: each pin and channel is taken once", |mcu| {
+                let _first = mcu.dac(1);
+                drop(mcu.dac(1));
             }),
         ];
         for (message, take) in cases {

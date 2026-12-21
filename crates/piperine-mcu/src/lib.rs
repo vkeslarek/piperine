@@ -8,11 +8,11 @@
 //! Module map: `analog` (the analog traits, always built); `tick` (firmware time in ticks of the resolution);
 //! `link` (the firmware thread, run between a `Resume` and its `Yield`); `clock` (the firmware time, its effects
 //! and its waits); `mcu` (`Mcu`, which hands out the pins and channels); `digital` (the digital pins over
-//! `embedded-hal`); `scripted` (tests only: the solver's side scripted by hand); `embedded_hal` (the re-exported
+//! `embedded-hal`); `channels` (the ADC, DAC and PWM handles); `scripted` (tests only: the solver's side scripted by hand); `embedded_hal` (the re-exported
 //! HAL traits); `piperine_abi` (the re-exported device ABI, with `simulator`).
 //!
-//! Data path: a firmware → `Mcu` and its handles (`OutputPin`, `InputPin`, `FlexPin`), or `AnalogInput` and
-//! `AnalogOutput` → the channels of a chip or of the simulator. In the simulator the firmware's time counts
+//! Data path: a firmware → `Mcu` and its handles (`OutputPin`, `InputPin`, `FlexPin`, `PwmPin`, `AdcChannel`,
+//! `DacChannel`), or `AnalogInput` and `AnalogOutput` → the channels of a chip or of the simulator. In the simulator the firmware's time counts
 //! `Tick`s of the session's `TickLength`; the firmware runs on its own thread, its `FirmwareClock` buffers its
 //! outputs, and its `FirmwareLink` hands the device a `Yield` of `Effect`s for each `Resume`.
 
@@ -20,6 +20,8 @@
 #![deny(missing_docs)]
 
 pub mod analog;
+#[cfg(feature = "simulator")]
+pub mod channels;
 #[cfg(feature = "simulator")]
 pub mod clock;
 #[cfg(feature = "simulator")]
