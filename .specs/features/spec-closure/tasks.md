@@ -8516,8 +8516,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C199 (STAGE-06 AC 1): `positions::stage06_ac1_ddx_ac_stim_bound_step_written_body` passes (`lang-types-analog`)
-- [ ] C200 (STAGE-06 AC 2): `positions::stage06_ac2_ddx_ac_stim_bound_step_written_statement` passes (`lang-types-analog`)
+- [x] C199 (STAGE-06 AC 1): `positions::linearized_forms::stage06_ac1_ddx_ac_stim_bound_step_written_body` passes (`lang-types-analog`)
+- [x] C200 (STAGE-06 AC 2): `positions::linearized_forms::stage06_ac2_ddx_ac_stim_bound_step_written_statement` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -14941,10 +14941,10 @@ Proof: run lang-types-modules | test structural_params::stage05_ac1_param_read_p
 Proof: run lang-types-modules | test structural_params::stage05_ac2_selector_branch_has_potential_contribution_depends_params ... ok
 
 **C199** - IF `ddx`, `ac_stim` or `bound_step` is written in a body `let`, an operand, a definition, a reaction or the body of a `fn` THEN the system SHALL report `E0450`. (STAGE-06, AC 1)
-Proof: run lang-types-analog | test positions::stage06_ac1_ddx_ac_stim_bound_step_written_body ... ok
+Proof: run lang-types-analog | test positions::linearized_forms::stage06_ac1_ddx_ac_stim_bound_step_written_body ... ok
 
 **C200** - WHEN `ddx`, `ac_stim` or `bound_step` is written in a statement of an `analog` block THEN the system SHALL accept it. (STAGE-06, AC 2)
-Proof: run lang-types-analog | test positions::stage06_ac2_ddx_ac_stim_bound_step_written_statement ... ok
+Proof: run lang-types-analog | test positions::linearized_forms::stage06_ac2_ddx_ac_stim_bound_step_written_statement ... ok
 
 **C201** - IF the initializer of a `const`, an array length, the bound of a range index, a const generic argument, a discriminant, the `where` of a `fn` or an argument of a `#[stage(const)]` parameter is later than `const` THEN the system SHALL report `E0188`, and a `fn` `where` that is false SHALL be `E0127`. (POS-01, AC 1)
 Proof: run lang-types-analog | test positions::const_rows::pos01_ac1_initializer_const_array_length_bound_range_index ... ok

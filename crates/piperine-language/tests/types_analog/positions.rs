@@ -496,3 +496,43 @@ mod function_bodies {
         PositionSource::assert_refused("module Top(p: Electrical) { }\nanalog for Top { let f = |x: f64| ac_stim(x); v(p) +> f(1.0); }", "E0450", "ac_stim(x)", &["ac_stim"]);
     }
 }
+
+/// The three forms of stage `linearized` (`ddx`, `ac_stim`, `bound_step`) and the positions that refuse or admit them.
+mod linearized_forms {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The forms of stage `linearized`, each as an expression of `f64` or a statement, with the name the message holds.
+    const FORMS: [(&str, &str); 3] = [("ddx(v(p), v(p))", "ddx"), ("ac_stim(1.0)", "ac_stim"), ("bound_step(1.0)", "bound_step")];
+
+    #[test]
+    fn stage06_ac1_ddx_ac_stim_bound_step_written_body() {
+        // STAGE-06 AC 1: `ddx`, `ac_stim` or `bound_step` written in a body `let`, in the argument of a value input, in a
+        // reaction or in the body of a `fn` is `E0450`, at the form (at the whole `let` value when the form is its argument),
+        // naming it. Written in a definition it is `E0336`, the code of its row 12 (B.2.1: one code per position; the E0450 row
+        // of Part IV no longer lists "a definition"), and its message names the first later part it reads (the probe in `ddx`).
+        // In the input of a `noise`, `delay` or `white_noise` of an `analog` block it is legal (AC 2)
+        for (form, name) in FORMS {
+            let bound = form.starts_with("bound_step");
+            let value = if bound { "{ bound_step(1.0); 1.0 }".to_string() } else { form.to_string() };
+            let at = if bound { value.as_str() } else { form };
+            PositionSource::assert_refused(&format!("module Top(p: Electrical) {{ let x = {value}; }}"), "E0450", at, &[name]);
+            PositionSource::assert_refused(&format!("module twice(x: f64) -> f64 {{ x * 2.0 }}\nmodule Top(p: Electrical) {{ let y = twice({value}); }}"), "E0450", &format!("twice({value})"), &[name]);
+            PositionSource::assert_refused(&format!("module Top(in clk: Bit, p: Electrical) {{ }}\ndigital for Top {{ on clk.rise() {{ let x = {value}; }} }}"), "E0450", at, &[name]);
+            PositionSource::assert_refused(&format!("fn f(p: Electrical) -> f64 {{ {value} }}\nmodule Top(p: Electrical) {{ }}\nanalog for Top {{ v(p) +> f(p); }}"), "E0450", at, &[name]);
+            PositionSource::assert_refused(&format!("module Top(p: Electrical, out q: Bit<f64>) {{ q = {value}; }}"), "E0336", at, &[]);
+        }
+    }
+
+    #[test]
+    fn stage06_ac2_ddx_ac_stim_bound_step_written_statement() {
+        // STAGE-06 AC 2: the same forms written in a statement of an `analog` block are legal, as a statement, the value of a
+        // `let`, the right side of a contribution or an input of `noise`, `delay` or `white_noise` there (row 23, §14.3.1)
+        for (form, _) in FORMS {
+            let value = if form.starts_with("bound_step") { "{ bound_step(1.0); 1.0 }" } else { form };
+            let analog = format!("let x = {value}; v(p) +> {value}; let n = noise({value}); let d = delay({value}, 1n, 2n); let w = white_noise({value});");
+            CheckedSource::assert_standard_top_clean(&format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ {analog} }}"), "Top");
+        }
+        CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { bound_step(1.0); }", "Top");
+    }
+}
