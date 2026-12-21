@@ -16,7 +16,8 @@ pub enum SinkInterest {
     /// Every change, firing, commit, record and trace.
     #[default]
     Everything,
-    /// Only the changes and firings of `nets`, the records of `streams` and, when `traces`, the traces.
+    /// Only the changes and firings of `nets`, the records of `streams`, the traces when `traces` and the commits when
+    /// `commits`.
     Selected {
         /// The names of the discrete nets whose changes are read, as an observation names them.
         nets: Vec<String>,
@@ -24,6 +25,9 @@ pub enum SinkInterest {
         streams: Vec<String>,
         /// Whether the trace records of the analog side are read.
         traces: bool,
+        /// Whether the commits of reactions are read: what pairs a device's record with the instant its commit comes
+        /// due.
+        commits: bool,
     },
 }
 

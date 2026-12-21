@@ -579,3 +579,46 @@ fn the_staging_of_a_process_that_is_gone_is_removed_and_a_live_one_stays() {
     let left: Vec<String> = bounded.names().into_iter().filter(|name| name.starts_with('.')).collect();
     assert_eq!(left, [format!(".probe-{own}-77778"), format!(".staging-abc-{own}-77777")], "only the directories of this live process stay");
 }
+
+impl BoundedCache {
+    /// Copies the stand-in external library `number` into the cache, held for as long as the caller keeps the result.
+    fn store_external(&self, number: u8) -> piperine_transpile::CachedFile {
+        let mut bytes = vec![b'x'; Self::LIBRARY_BYTES];
+        bytes[0] = number;
+        self.cache.external(&bytes, "so").unwrap()
+    }
+
+    /// Whether the copy of the stand-in external library `number` is on disk.
+    fn external_present(&self, number: u8) -> bool {
+        let mut bytes = vec![b'x'; Self::LIBRARY_BYTES];
+        bytes[0] = number;
+        self.root.path().join("rust").join(format!("external-{}", piperine_transpile::CacheManifest::hash(&bytes))).is_dir()
+    }
+}
+
+#[test]
+fn an_external_copy_is_an_entry_of_the_bound_and_its_stale_staging_is_swept() {
+    // Each stand-in copy holds 1000 bytes: three fit 3500, a fourth does not; a held one stays over the bound.
+    let bounded = BoundedCache::of(3500);
+    for number in 1..=3 {
+        drop(bounded.store_external(number));
+    }
+    let held = bounded.store_external(4);
+    assert!(!bounded.external_present(1), "the copy used longest ago is removed");
+    assert!((2..=4).all(|number| bounded.external_present(number)));
+    let tight = BoundedCache::of(1);
+    let kept = tight.store_external(1);
+    drop(tight.store_external(2));
+    drop(tight.store_external(3));
+    assert!(kept.path().is_file() && !tight.external_present(2), "a held copy stays, over the bound; one nothing holds goes");
+    assert!(held.path().is_file(), "the copy held while the others were stored stays");
+    // the cache owns the copies and their locks; the staging of a copy whose process is gone is swept at the next store
+    let name = bounded.names().into_iter().find(|name| name.starts_with("external-") && !name.ends_with(".lock")).expect("a copy");
+    assert!(Cache::owns(&name) && Cache::owns(&format!("{name}.lock")), "`piperine clean` removes the copies: {name}");
+    let gone = std::process::Command::new("true").spawn().and_then(|mut child| child.wait().map(|_| child.id())).expect("a process that has ended");
+    let stale = format!(".staging-{name}-{gone}-1");
+    std::fs::create_dir(bounded.root.path().join("rust").join(&stale)).unwrap();
+    std::fs::write(bounded.root.path().join("rust").join(&stale).join("partial.so"), b"half").unwrap();
+    drop(bounded.store_external(5));
+    assert!(!bounded.names().contains(&stale), "the staging a failed copy left is swept");
+}

@@ -1448,6 +1448,7 @@ dependencies = [
  "clap",
  "piperine-api",
  "piperine-language",
+ "piperine-mcu-fixtures",
  "piperine-parity",
  "piperine-transpile",
  "tempfile",

@@ -43,7 +43,7 @@ impl LinkedDesign {
 
     /// Opens the library `Core` links.
     fn open(&self) -> Result<ExternalLibrary, TranspileError> {
-        ExternalLibrary::open(self.core(), self.cache.path())
+        ExternalLibrary::open(self.core(), &piperine_transpile::Cache::at(self.cache.path()).unwrap_or_else(|e| panic!("{e}")))
     }
 
     /// The device type name `Core` binds, through `library`.
@@ -76,16 +76,19 @@ fn single_device_type_binds_without_model() {
     assert_eq!(design.device_type(&library).unwrap_or_else(|e| panic!("{e}")), "mcu_io", "the library's only device type");
     assert_eq!(library.source(), McuFixtureLibrary::path(McuFixtureLibrary::GOOD), "the file the module links");
     let copy = library.copy();
-    assert_eq!(copy.parent(), Some(design.cache.path().join("external").as_path()), "the copy is under <cache>/external");
     let bytes = std::fs::read(library.source()).expect("the library reads");
+    let hash = piperine_transpile::CacheManifest::hash(&bytes);
+    let entry = design.cache.path().join("rust").join(format!("external-{hash}"));
+    assert_eq!(copy.parent(), Some(entry.as_path()), "the copy is the cache entry external-<sha256>");
     let stem = copy.file_stem().and_then(|stem| stem.to_str()).expect("a named copy");
-    assert_eq!(stem, piperine_transpile::CacheManifest::hash(&bytes), "named by the SHA-256 of its bytes");
+    assert_eq!(stem, hash, "named by the SHA-256 of its bytes");
     assert_eq!(std::fs::read(copy).expect("the copy reads"), bytes, "the copy holds the library's bytes");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(copy.parent().expect("a directory")).expect("the directory exists").permissions().mode();
-        assert_eq!(mode & 0o777, 0o700, "the copies' directory is private");
+        let rust = copy.parent().and_then(Path::parent).expect("the cache's directory");
+        let mode = std::fs::metadata(rust).expect("the directory exists").permissions().mode();
+        assert_eq!(mode & 0o777, 0o700, "the copies live in the cache's private directory");
     }
 }
 

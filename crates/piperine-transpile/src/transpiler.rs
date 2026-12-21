@@ -165,11 +165,11 @@ impl Transpiler {
         // the libraries external modules link are opened first: a missing or unopenable one stops the compile before
         // the compiler runs
         let at = Instant::now();
-        let external_libraries = ExternalLibraries::open(&self.ir, &settings.cache)?;
+        let cache = Cache::bounded(&settings.cache, settings.limit)?;
+        let external_libraries = ExternalLibraries::open(&self.ir, &cache)?;
         report.load += at.elapsed();
 
         let rustc = Rustc::locate(settings)?;
-        let cache = Cache::bounded(&settings.cache, settings.limit)?;
         let runtime = Runtime::files();
         let (key, abi_key) = Self::cache_keys(&printed.source, &printed.tables, &runtime, rustc.version_text(), AbiSource::FILES);
 

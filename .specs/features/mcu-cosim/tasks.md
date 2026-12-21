@@ -817,7 +817,7 @@ T52 -> T53
 #### T27: `BodyPlan::interface`
 
 **What**: The interface shape of an external body from the `PinLayout` rules every body uses: one `PORT` discrete pin per carrier port in port order (layout, `element_count`, initial value), one `PARAMETER` pin per listed param, no functions or reactions, and `InterfacePort { position, direction }` beside it.
-**Where**: `crates/piperine-plan/src/interface.rs`
+**Where**: `crates/piperine-plan/src/plan/interface.rs`
 **Depends on**: T1 (phase 1)
 **Reuses**: `crates/piperine-plan/src/pin.rs`, `array.rs`
 **Requirement**: EXT-05
@@ -877,7 +877,7 @@ T52 -> T53
 
 #### T30: `ExternalLibrary::open`
 
-**What**: Read the file, hash it, copy it to `<cache>/external/<sha256>.<ext>` (directory mode `0700`), open the copy and leak the handle; check `Library.size` and `minor` (ABI §11.3) and the revision (D7); choose the device type (`model` named, else exactly one); every failure is `TranspileError::External { code: "E0372", module, origin, path, cause }`, the revision failure naming both revisions.
+**What**: Read the file, hash it, copy it to the cache entry `<cache>/rust/external-<sha256>/<sha256>.<ext>` (`Cache::external`, in the cache's private directory, under its bound), open the copy and leak the handle; check `Library.size` and `minor` (ABI §11.3) and the revision (D7); choose the device type (`model` named, else exactly one); every failure is `TranspileError::External { code: "E0372", module, origin, path, cause }`, the revision failure naming both revisions.
 **Where**: `crates/piperine-transpile/src/load/external.rs`
 **Depends on**: T9, T11 (phase 2)
 **Reuses**: `crates/piperine-transpile/src/load.rs` (`Loaded::open`)
@@ -898,7 +898,7 @@ T52 -> T53
 
 #### T31: `DescriptorCheck`
 
-**What**: `DescriptorCheck::first_difference(interface, default_shape, directions)` returns the first difference as `E0373` text in the order of design §2.4: ports (count, table, layout without field names, element count, initial value), direction (an `out` port is committed by some reaction, an `in` port by none), listed params (name, layout, element count), every reaction `IRREVERSIBLE`.
+**What**: `DescriptorCheck::first_difference(interface, descriptor)` returns the first difference as `E0373` text in the order of design §2.4: ports (count, table, layout without field names, element count, initial value), direction (an `out` port is committed by some reaction, an `in` port by none), listed params (name, layout, element count), every reaction `IRREVERSIBLE`.
 **Where**: `crates/piperine-transpile/src/descriptor_check.rs`
 **Depends on**: T27, T30
 **Reuses**: the layout helpers of `crates/piperine-transpile/src/shape_check.rs`
@@ -991,8 +991,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `serial_line_is_a_text_record_at_its_time` passes with the fixture device's stream (Run api-records)
-- [ ] Gate passes; the existing records tests are unchanged
+- [x] `serial_line_is_a_text_record_at_its_time` passes with the fixture device's stream (Run api-records)
+- [x] Gate passes; the existing records tests are unchanged
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-api --test records`
@@ -1011,8 +1011,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `run_shows_the_records_of_a_cosim_design` passes with the fixture device (Run cli-commands)
-- [ ] Gate passes
+- [x] `run_shows_the_records_of_a_cosim_design` passes with the fixture device (Run cli-commands)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-cli --test commands`
@@ -1031,8 +1031,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] The four amendments are in place with their marks; C60's Part III half passes
-- [ ] `cargo test -p piperine-language --test spec_structure` and `cargo test -p piperine-repository-guards --test documentation` pass
+- [x] The four amendments are in place with their marks; C60's Part III half passes
+- [x] `cargo test -p piperine-language --test spec_structure` and `cargo test -p piperine-repository-guards --test documentation` pass
 
 **Tests**: integration (the spec-text guards)
 **Gate**: quick - `cargo test -p piperine-language --test spec_structure && cargo test -p piperine-repository-guards --test documentation`
@@ -1051,8 +1051,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] C59 passes
-- [ ] `cargo test -p piperine-repository-guards --test documentation` passes
+- [x] C59 passes
+- [x] `cargo test -p piperine-repository-guards --test documentation` passes
 
 **Tests**: integration (the documentation guard)
 **Gate**: quick - `cargo test -p piperine-repository-guards --test documentation`

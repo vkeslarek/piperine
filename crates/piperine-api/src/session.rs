@@ -58,6 +58,7 @@ use crate::pins::{PinPins, Unbound};
 use crate::params::{Changed, Derive, Params, Underived};
 use crate::plot::Plot;
 use crate::probe::Probe;
+use crate::external_records::{ExternalDelivery, ExternalRecords};
 use crate::record::{Record, RecordDelivery, RecordSink, Streams};
 use crate::record_file::RecordFile;
 use crate::table::Table;
@@ -423,7 +424,11 @@ impl Session {
         let ir = Session::with_observed(ir, &probes);
         let mut streams = Streams::of(ir.clone());
         Session::refuse_swept_records(spec, &streams)?;
-        streams.keep(&spec.streams)?;
+        // an extern device's streams are known once its library is open: the streams the run keeps are checked after
+        let links = ir.bodies().any(|body| body.external().is_some());
+        if !links {
+            streams.keep(&spec.streams)?;
+        }
         let swept = Session::swept_of(&ir, spec)?;
         // every param path resolves before anything compiles: a typo costs no `rustc`
         let texts = spec.param_texts.iter().map(|(entry, text)| Ok((ParamTarget::resolve_text(&ir, ir.top().path(), entry)?, text.as_str()))).collect::<Result<Vec<_>, Failure>>()?;
@@ -440,6 +445,10 @@ impl Session {
         let netlist = Session::netlist_of(&ir, &spec.options, &session_parameters, decision.choice(&spec.options));
         let failures = LinkFailure { project, spec };
         let (mut circuit, compiled) = Session::bind(&ir, &netlist, settings, &top, compiling, &failures)?;
+        if links {
+            streams.add_external(ExternalRecords::of(&ir, &compiled)?);
+            streams.keep(&spec.streams)?;
+        }
         let fusion = FusionRunReport::of(decision, &spec.options, compiled.fusion(), compiled.fusion().report(&ir));
         // the nodeset is the first iterate of every operating point the run takes, whichever analysis
         // takes it: it rides in the context, which the solver hands each of them
@@ -848,7 +857,8 @@ impl Session {
             Some(file) => file.clone(),
             None => sink,
         };
-        let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty() });
+        let external = ExternalDelivery::new(self.streams.external_read(), circuit.bound().digital.plan().resolution.seconds_per_tick);
+        let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty(), external });
         let table = self.analysis(circuit, delivery);
         let table = self.write_files(table, records);
         if let (Ok(table), Some(_)) = (&table, &self.spec.plot) {

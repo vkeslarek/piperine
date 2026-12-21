@@ -41,7 +41,7 @@ impl DescriptorCase {
         let core = ir.bodies().find(|body| body.name() == "Core").expect("the body of `Core`");
         let interface = BodyPlan::interface(core).unwrap_or_else(|e| panic!("{e}"));
         let cache = tempfile::tempdir().expect("a cache directory");
-        let opened = ExternalLibrary::open(core, cache.path()).unwrap_or_else(|e| panic!("{e}"));
+        let opened = ExternalLibrary::open(core, &piperine_transpile::Cache::at(cache.path()).unwrap_or_else(|e| panic!("{e}"))).unwrap_or_else(|e| panic!("{e}"));
         let device = opened.device_type(core).unwrap_or_else(|e| panic!("{e}"));
         DescriptorCheck::check(core, &interface, device)
     }
