@@ -56,7 +56,9 @@ fn a_continuous_argument_read_by_a_callee_definition_is_e0336() {
     // a probe passed as `x` is read by the definition `q = x`, so `E0336` at the call, naming the input `x`, as before. The
     // rule for a definition that reads the solve is held by `types_analog/analog.rs` and `types_carriers/carriers.rs`; a call of a module with a result takes no definition, so the operand form has no `E0336`.
     // Re-pinned: the judge reports the argument as the position of row 12 of T1, at the argument and no longer at the call, and
-    // its message names the position and the chain (`it reads .. through ..`) in place of the input's name.
+    // its message names the position and the chain (`it reads .. through ..`) in place of the input's name. Re-pinned by lane
+    // 5e: one rule makes the argument of every value input a limited position of the callee reads a position of that row
+    // (`input_positions.rs`), and its message names the input and the position it is read at.
     for (items, call, argument) in [
         (HOLD, "Hold(v(a), q)", "v(a)"),
         ("module Hold(x: f64, out q: Bit<f64>) { let y = x * 2.0; q = y; }\n", "Hold(v(a), q)", "v(a)"),
@@ -68,7 +70,7 @@ fn a_continuous_argument_read_by_a_callee_definition_is_e0336() {
         assert_eq!(codes, ["E0324", "E0336"], "{call}: {:?}", found.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(&src, &found[0]), "f64", "the first error is at the type of the port");
         assert_eq!(&src[found[1].diagnostic.span().range()], argument, "the second is at the argument of the call {call}");
-        assert!(found[1].diagnostic.message.contains("a value input a definition of the callee reads") && found[1].diagnostic.message.contains("row 12"), "{call}: it names the position: {}", found[1].diagnostic.message);
+        assert!(found[1].diagnostic.message.contains("the argument of the value input `x`, read as a definition in the callee") && found[1].diagnostic.message.contains("row 12"), "{call}: it names the position: {}", found[1].diagnostic.message);
     }
 }
 

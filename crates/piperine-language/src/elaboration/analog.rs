@@ -1,6 +1,5 @@
 //! Lowering of analog code (§14): [`AnalogLowering`] and the state it keeps.
 
-mod analysis_inputs;
 mod blocks;
 mod branch_flows;
 mod flow_order;

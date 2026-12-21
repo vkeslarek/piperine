@@ -4,13 +4,12 @@
 //!
 //! `x`, `td` and `max` are lowered *standalone*, as a derivative state is (§14 rule 9): a core
 //! module's inputs are evaluated at every accepted solution whatever control flow surrounds the
-//! call. Without `max`, `td` must be constant during an analysis (`E0452`, §14.6.2), which the checker judges as row 15 of
-//! T1 (`types/stage/rows/delay_row.rs`), and this lowering judges once a value input is substituted; with `max`, `td` is free.
-//! A `max` is fixed once per analysis too (row 15): any expression the checker let through is lowered, and one that a value
-//! input makes vary is `E0452` (`analysis_inputs.rs`).
+//! call. Without `max`, `td` must be constant during an analysis (`E0452`, §14.6.2), and a `max` is fixed once per analysis
+//! too: the checker judges both as row 15 of T1 (`types/stage/rows/delay_row.rs`), through a value input at the caller's
+//! argument (`types/stage/input_positions.rs`), so any value it let stand is lowered here; with `max`, `td` is free.
 
-use super::analysis_inputs::VaryingInput;
 use super::AnalogLowering;
+use crate::elaboration::value::optional_inputs::OptionalInputRead;
 use piperine_ir::{DelaySite, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -29,11 +28,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.value_input = true;
         let input = self.values().lower_expression(&mut standalone, *input)?;
         let time = self.values().lower_expression(&mut standalone, *time)?;
-        let maximum = self.analysis_input(&mut standalone, rest.first().copied(), VaryingInput::DELAY_MAX)?;
-        if maximum.is_none() && !self.constant_but_its_own(time) {
-            self.refuse_varying(scope, args[1], VaryingInput::DELAY_TD);
-            return None;
-        }
+        let maximum = self.values().optional_input(&mut standalone, rest.first().copied(), OptionalInputRead::Expression)?;
         scope.adopt_standalone(&mut standalone);
         // what the three bind is kept with the site: a `Local` read in them indexes its table
         let locals = std::mem::take(&mut standalone.values.locals);

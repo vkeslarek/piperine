@@ -4,15 +4,14 @@
 //!
 //! `x`, `steady` and the two closures are lowered *standalone*, as a delay's input is (§14 rule 9), their
 //! parameters, `let`s and bindings locals of the site's own table, as a reaction's are; the backends call them with the lag and the frequency. What `steady` and the closures read besides
-//! their own parameters and `let`s must be constant during an analysis (§14.14.1): judged on the
-//! lowered forms of each frame, after the value inputs are substituted, else `E0458` at the call.
-//! `reltol` and `abstol` are pins of the analysis, as a `delay`'s `max` is (§14.14.2): any expression the checker judged
-//! constant during the analysis (row 19 of T1), lowered as `analysis_inputs.rs` reads one.
+//! their own parameters and `let`s must be constant during an analysis (§14.14.1), and `reltol` and `abstol` are pins of the
+//! analysis, as a `delay`'s `max` is (§14.14.2): the checker judges all five as row 19 of T1 by their content stage, through a
+//! value input at the caller's argument (`types/stage/input_positions.rs`), so what it let stand is lowered here.
 
 use std::collections::BTreeSet;
 
-use super::analysis_inputs::VaryingInput;
 use super::AnalogLowering;
+use crate::elaboration::value::optional_inputs::OptionalInputRead;
 use piperine_ir::{ConvolutionSite, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -62,24 +61,14 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.value_input = true;
         let input = self.values().lower_expression(&mut standalone, args.input)?;
         let steady = self.values().lower_expression(&mut standalone, args.steady)?;
-        let relative_tolerance = self.analysis_input(&mut standalone, args.relative_tolerance, VaryingInput::CONVOLVE_RELTOL)?;
-        let absolute_tolerance = self.analysis_input(&mut standalone, args.absolute_tolerance, VaryingInput::CONVOLVE_ABSTOL)?;
+        let relative_tolerance = self.values().optional_input(&mut standalone, args.relative_tolerance, OptionalInputRead::Expression)?;
+        let absolute_tolerance = self.values().optional_input(&mut standalone, args.absolute_tolerance, OptionalInputRead::Expression)?;
         // the closures are lowered in the same standalone scope: what the input, the `steady` and the closures bind is kept
         // with the site in one table, wherever the call is read (a `ddx`, a delay's input), and a `Local` indexes it
         let second_integral = self.values().lower_expression(&mut standalone, args.second_integral)?;
         let response = self.values().lower_expression(&mut standalone, args.response)?;
         scope.adopt_standalone(&mut standalone);
         let locals = std::mem::take(&mut standalone.values.locals);
-        for (argument, lowered, input) in [
-            (args.steady, steady, VaryingInput::CONVOLVE_STEADY),
-            (args.second_integral, second_integral, VaryingInput::CONVOLVE_SECOND_INTEGRAL),
-            (args.response, response, VaryingInput::CONVOLVE_RESPONSE),
-        ] {
-            if !self.constant_but_its_own(lowered) {
-                self.refuse_varying(scope, argument, input);
-                return None;
-            }
-        }
         let site = self.state.digital.structure.convolutions.len() as u32;
         let name = format!("convolution{site}");
         self.state.digital.structure.convolutions.push(ConvolutionSite { name, input, second_integral, steady, response, relative_tolerance, absolute_tolerance, locals, origin: origin.clone() });

@@ -668,3 +668,99 @@ mod content_stage {
         assert!(message.contains("admits at most `param`") && message.contains("`continuous`") && message.contains("row 8"), "{message}");
     }
 }
+
+/// What a limited position of a callee reads through a value input, judged at each caller's argument with that position's
+/// row and code (`input_positions.rs`): one rule for rows 12, 14, 15, 17 and 19, through a `let` or a function of the callee,
+/// forwarded through a module between, and whichever of the two is declared first.
+mod input_positions {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The sources of the callers.
+    struct CallerSource;
+
+    impl CallerSource {
+        /// The functions a callee and a caller call.
+        const ITEMS: &'static str = "fn sc(x: f64) -> f64 { x * 2.0 }\n";
+
+        /// `Top` reacting to `head`, after `callee` (or before it, when `callee_last`).
+        fn digital(callee: &str, head: &str, callee_last: bool) -> String {
+            let top = format!("module Top(p: Electrical, in c: Bit<f64>) {{ tol: f64 = 1p; }}\ndigital for Top {{ on {head} {{ }} }}\n");
+            if callee_last { format!("{}{top}{callee}\n", Self::ITEMS) } else { format!("{}{callee}\n{top}", Self::ITEMS) }
+        }
+
+        /// `Top` contributing `value` in its `analog` block, after `callee`.
+        fn analog(callee: &str, value: &str) -> String {
+            format!("{}{callee}\nmodule Top(a: Electrical, o: Electrical) {{ tau: f64 = 1m; }}\nanalog for Top {{ v(o) +> {value}; }}\n", Self::ITEMS)
+        }
+
+        /// Asserts the argument `at` of `src` is refused with `code` at `row`, its message naming the input `input` and each of
+        /// `names`.
+        fn assert_refused(src: &str, code: &str, at: &str, input: &str, row: u8, names: &[&str]) {
+            PositionSource::assert_refused(src, code, at, names);
+            let (_, _, message) = PositionSource::refused(src);
+            assert!(message.contains(&format!("the argument of the value input `{input}`")) && message.contains(&format!("row {row})")), "{src}: {message}");
+        }
+    }
+
+    #[test]
+    fn a_cross_tolerance_through_a_value_input_is_e0444_at_the_argument() {
+        // row 17 (D-3, §13 rule 21): a value input the `ttol` of the callee's `cross` reads is a position of row 17 at each
+        // caller's argument: an `analysis`-stage read, a probe and a discrete carrier there are `E0444` at the argument, never
+        // the `P0004` of an ill-formed IR or a silent run; the callee's `cross` reads it in place, through a `let`, through a
+        // function, and a module between forwards it; the callee declared after its caller too
+        let det = "module Det(a: Electrical, tt: f64) -> Event { cross(v(a) - 0.5, tt) }";
+        for (given, names) in [("temperature().unwrap_or(300.0) * 1e-12", &["temperature"][..]), ("v(p)", &["v"][..]), ("c", &["c"][..])] {
+            for callee_last in [false, true] {
+                CallerSource::assert_refused(&CallerSource::digital(det, &format!("Det(p, {given})"), callee_last), "E0444", given, "tt", 17, names);
+            }
+        }
+        for callee in [
+            "module Det(a: Electrical, tt: f64) -> Event { let t = tt * 2.0; cross(v(a) - 0.5, t) }",
+            "module Det(a: Electrical, tt: f64) -> Event { cross(v(a) - 0.5, etol: sc(tt)) }",
+        ] {
+            CallerSource::assert_refused(&CallerSource::digital(callee, "Det(p, v(p))", false), "E0444", "v(p)", "tt", 17, &["v"]);
+        }
+        let forwarded = format!("{det}\nmodule Outer(a: Electrical, t: f64) -> Event {{ Det(a, t) }}");
+        CallerSource::assert_refused(&CallerSource::digital(&forwarded, "Outer(p, c)", false), "E0444", "c", "t", 17, &["c"]);
+        // a constant, a param and a function of params stand there
+        for given in ["1p", "tol", "sc(tol)"] {
+            CheckedSource::assert_standard_top_clean(&CallerSource::digital(det, &format!("Det(p, {given})"), false), "Top");
+            CheckedSource::assert_standard_top_clean(&CallerSource::digital(&forwarded, &format!("Outer(p, {given})"), true), "Top");
+        }
+    }
+
+    #[test]
+    fn an_at_through_a_value_input_is_e0442_at_the_argument() {
+        // row 14 (§13 rule 11): the same rule for the argument of `at`, through a `let` and forwarded; a carrier stands there
+        let at = "module At(x: f64) -> Event { let y = x + 1n; at(y) }";
+        CallerSource::assert_refused(&CallerSource::digital(at, "At(v(p))", true), "E0442", "v(p)", "x", 14, &["v"]);
+        let forwarded = format!("{at}\nmodule Outer(t: f64) -> Event {{ At(t) }}");
+        CallerSource::assert_refused(&CallerSource::digital(&forwarded, "Outer(v(p))", false), "E0442", "v(p)", "t", 14, &["v"]);
+        CheckedSource::assert_standard_top_clean(&CallerSource::digital(&forwarded, "Outer(c)", false), "Top");
+    }
+
+    #[test]
+    fn a_delay_bound_through_a_value_input_is_e0452_at_the_argument() {
+        // row 15 (§14.6.2): the `td` of a `delay` with no `max`, and its `max`, read through a value input: a probe or the solve
+        // given there is `E0452` at the argument, in the checker; a param or a function of params stands there
+        for lag in ["module Lag(x: f64, t: f64) -> f64 { delay(x, t) }", "module Lag(x: f64, t: f64) -> f64 { delay(x, 1n, sc(t)) }"] {
+            CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(v(a), v(a) * 1n)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+            CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(v(a), now())"), "E0452", "now()", "t", 15, &["now"]);
+            CheckedSource::assert_standard_top_clean(&CallerSource::analog(lag, "Lag(v(a), sc(tau))"), "Top");
+        }
+    }
+
+    #[test]
+    fn a_convolve_input_through_a_value_input_is_e0458_at_the_argument() {
+        // row 19 (§14.14): a tolerance of `convolve` and a kernel closure that read a value input: a probe given there is `E0458`
+        // at the argument; the temperature and a param stand there
+        for kernel in [
+            "module Kernel(x: f64, t: f64) -> f64 { convolve(x, |lag| lag, 1.0, |f| (1.0, 0.0), t, None) }",
+            "module Kernel(x: f64, t: f64) -> f64 { convolve(x, |lag| t * lag, 1.0, |f| (1.0, 0.0)) }",
+        ] {
+            CallerSource::assert_refused(&CallerSource::analog(kernel, "Kernel(v(a), v(a) * 1e-3)"), "E0458", "v(a) * 1e-3", "t", 19, &["v"]);
+            CheckedSource::assert_standard_top_clean(&CallerSource::analog(kernel, "Kernel(v(a), tau * temperature().unwrap_or(300.0))"), "Top");
+        }
+    }
+}

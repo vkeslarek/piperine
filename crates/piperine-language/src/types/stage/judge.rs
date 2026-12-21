@@ -20,6 +20,7 @@ use crate::types::Callee;
 use super::effect::EmissionJudge;
 use super::content::ContentStage;
 use super::inference::{StageCause, StageInference, StageTable};
+use super::input_positions::InputPositions;
 use super::rows::RowRules;
 use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
 
@@ -33,8 +34,11 @@ pub(in crate::types) struct PositionSite {
     pub(in crate::types) row: &'static PositionRow,
     /// The code of its clause of the row: the row's own, or another its cell names (`E0304` for the `where` of a module).
     pub(in crate::types) code: &'static str,
-    /// The position in the words of a message (`the default of a param`).
+    /// The position in the words of a message (`the default of a param`); for the argument of a value input, the words of
+    /// the callee's position that reads the input.
     pub(in crate::types) words: &'static str,
+    /// The value input whose argument this is, when the position is one the callee reads through it (`input_positions.rs`).
+    pub(in crate::types) input: Option<DeclarationId>,
     /// The expression is itself a placement the check found where its row places none (a reaction body, a function body): the
     /// judge reports it with the code of the row's "Places" cell, whatever a rule of the row says.
     pub(in crate::types) placed: bool,
@@ -48,11 +52,8 @@ pub(in crate::types) struct PositionSites {
     /// The expressions whose params are structural (§8.1.2): those at a † row, and the reads a row of T1 names that are no site
     /// of the judge (`structural.rs`). Kept after the judge has taken the sites.
     structural_roots: Vec<BodyExpressionId>,
-    /// The value inputs of a module that the argument of an `at` in its body reads: the argument a caller gives one is a
-    /// position of row 14 as well (§13 rule 11).
-    time_inputs: BTreeSet<DeclarationId>,
-    /// The argument each placement or call gave a value input, with the input: the callee may be typed after its caller, so
-    /// which of them an `at` reads is known only once every declaration is typed.
+    /// The argument each placement or call gave a value input, with the input: what a limited position of the callee reads
+    /// through the input is judged at the argument (`input_positions.rs`), once every declaration is typed.
     given_inputs: Vec<(DeclarationId, BodyExpressionId)>,
 }
 
@@ -69,7 +70,7 @@ impl PositionSites {
     pub(in crate::types) fn note_clause(&mut self, expression: BodyExpressionId, row: u8, code: &'static str, words: &'static str) {
         let position = Self::row(row);
         debug_assert!(position.codes.contains(&code), "row {row} of T1 names no `{code}`");
-        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code, words, placed: false });
+        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code, words, placed: false, input: None });
     }
 
     /// Record that `expression` stands at a † row of T1 without being a site of the judge (the template at the head of a
@@ -78,25 +79,28 @@ impl PositionSites {
         self.structural_roots.push(expression);
     }
 
-    /// Record that the argument of an `at` reads the port `input`.
-    pub(in crate::types) fn note_time_input(&mut self, input: DeclarationId) {
-        self.time_inputs.insert(input);
-    }
-
     /// Record that `argument` was given to the value input `input`.
     pub(in crate::types) fn note_given_input(&mut self, input: DeclarationId, argument: BodyExpressionId) {
         self.given_inputs.push((input, argument));
     }
 
-    /// Make a position of row 14 of each argument given to a value input that an `at` of its module reads.
-    fn note_time_arguments(&mut self) {
-        for (input, argument) in std::mem::take(&mut self.given_inputs) {
-            if self.time_inputs.contains(&input) {
-                // row 14 admits less than the row 20 the argument of a value input already stands at, so it takes the place
-                self.sites.remove(&argument);
-                self.note(argument, 14, "the argument of a value input an `at` of the callee reads");
-            }
+    /// Every site recorded so far.
+    pub(super) fn sites(&self) -> impl Iterator<Item = &PositionSite> {
+        self.sites.values()
+    }
+
+    /// Make `argument`, given to the value input `input`, a position of the row of `read`, the limited position of the callee
+    /// that reads the input, unless it already stands at a position that admits no more; whether it took the position. A
+    /// position the argument took in its own place gives way: the callee's admits less.
+    pub(super) fn note_input_argument(&mut self, argument: BodyExpressionId, input: DeclarationId, read: &PositionSite) -> bool {
+        let limit = PositionJudge::limit(read.row);
+        let existing = self.sites.get(&argument);
+        if existing.is_some_and(|site| PositionJudge::limit(site.row).is_none_or(|known| limit.is_none_or(|limit| known <= limit))) {
+            return false;
         }
+        let placed = existing.is_some_and(|site| site.placed);
+        self.sites.insert(argument, PositionSite { expression: argument, row: read.row, code: read.code, words: read.words, placed, input: Some(input) });
+        true
     }
 
     /// The expressions whose params are structural, in order of recording; the sites the judge took included.
@@ -109,7 +113,7 @@ impl PositionSites {
     pub(in crate::types) fn note_placement(&mut self, expression: BodyExpressionId, row: u8, words: &'static str) {
         let position = Self::row(row);
         if let Some(code) = position.code() {
-            self.sites.entry(expression).and_modify(|site| site.placed = true).or_insert(PositionSite { expression, row: position, code, words, placed: true });
+            self.sites.entry(expression).and_modify(|site| site.placed = true).or_insert(PositionSite { expression, row: position, code, words, placed: true, input: None });
         }
     }
 
@@ -158,12 +162,13 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     /// Judge every recorded position: the code of its row for an expression later than the row admits, `E0601` for one
     /// that emits where the row does not.
     pub(in crate::types) fn judge(&mut self) {
-        self.checker.state.positions.note_time_arguments();
+        let given = std::mem::take(&mut self.checker.state.positions.given_inputs);
+        let state = &mut self.checker.state;
+        InputPositions::new(state.design, state.analog.bindings()).note_arguments(&mut state.positions, &given);
         let mut taken = std::mem::take(&mut self.checker.state.positions);
         let mut roots = std::mem::take(&mut taken.structural_roots);
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
         self.checker.state.positions.structural_roots = roots;
-        self.checker.state.positions.time_inputs = std::mem::take(&mut taken.time_inputs);
         let mut sites: Vec<PositionSite> = taken.sites.into_values().collect();
         sites.sort_by_key(|site| {
             let span = self.checker.state.design.expression_node(site.expression).span;
@@ -287,7 +292,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let structural = if site.row.structural { " (a param read there is structural)" } else { "" };
         let message = format!(
             "{} admits at most `{}`{structural}, and this expression is `{}`: {} (Appendix B.2.1, row {})",
-            site.words,
+            self.position_words(site),
             Self::admitted(site.row).spelling(),
             stage.spelling(),
             self.chain_text(&chain),
@@ -344,6 +349,15 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         self.checker.state.diagnostics.list.iter().any(|found| found.file == file && (Some(found.diagnostic.code.as_ref()) == fold || found.diagnostic.code.as_ref() == site.code) && span.start <= found.diagnostic.primary.0.start && found.diagnostic.primary.0.end <= span.end)
     }
 
+    /// The position of `site` in words: its own, or for the argument of a value input the callee reads at a position, that
+    /// position named through the input (`` the argument of the value input `tt`, read as the `ttol` or `etol` of a `cross` ``).
+    fn position_words(&self, site: &PositionSite) -> String {
+        match site.input {
+            Some(input) => format!("the argument of the value input `{}`, read as {} in the callee,", self.declaration_name(input), site.words),
+            None => site.words.to_string(),
+        }
+    }
+
     /// The latest stage the "Admits" cell of `row` writes; `const` for a row that admits a reference.
     fn admitted(row: &PositionRow) -> Stage {
         match row.admits {
@@ -354,7 +368,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
 
     /// The latest stage the judge lets stand at `row`; `None` for a row that admits a reference, whose value is never read. A
     /// param read at a row marked † is structural (§8.1.2), so such a row lets a param stand.
-    fn limit(row: &PositionRow) -> Option<Stage> {
+    pub(super) fn limit(row: &PositionRow) -> Option<Stage> {
         if row.admits == Admits::Reference {
             return None;
         }

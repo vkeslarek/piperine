@@ -438,9 +438,8 @@ impl ModuleTyping<'_, '_> {
                 // A value input: any expression of its type, a probe included (§8.1.13).
                 Some(operand) => {
                     self.expressions().check_argument(value, &operand);
-                    // a definition of the callee that reads the input makes the argument a position of row 12 first
-                    self.carriers().definition_value_input(module, port_decl, value);
-                    // an `at` of the callee that reads the input makes the argument a position of row 14 (§13 rule 11)
+                    // a limited position of the callee that reads the input makes the argument a position of its row
+                    // (a definition, row 12; an `at`, row 14; a tolerance, row 17; …): judged once every declaration is typed
                     self.state.positions.note_given_input(port_decl, value);
                     // in an `analog` block the argument is read by a statement of row 23, which admits `linearized` (§14.3.1)
                     if self.state.values.context() != TypeCheckContext::Analog {

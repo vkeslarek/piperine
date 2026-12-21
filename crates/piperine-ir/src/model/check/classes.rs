@@ -1,7 +1,7 @@
 //! The class check: what each class of position may read and write. A body writes only the carriers
 //! it may (never an `in` port or a reached carrier), a carrier has a drive or commits, never both, a
 //! reaction waits on events of its body, a `cross` and an `at` watch a real, a tolerance is a constant
-//! or a param expression, a commit and an emit sit in a reaction, a drive, an event guard or an `at`
+//! or a param expression, what a delay or a convolution fixes once per analysis reads no input, a commit and an emit sit in a reaction, a drive, an event guard or an `at`
 //! argument reads no input, and a placement's param value reads only the parent's params.
 
 use std::collections::{BTreeSet, HashSet};
@@ -50,6 +50,7 @@ impl ClassCheck<'_> {
                 self.event_source(&format!("{item} event {k}"), body, event);
             }
             self.derivative_tolerances(&item, body);
+            self.analysis_inputs(&item, body);
             self.writes_outside_reactions(&item, body);
         }
         for function in &ir.functions {
@@ -98,6 +99,23 @@ impl ClassCheck<'_> {
         for (k, site) in body.derivatives.iter().enumerate() {
             let Some(abstol) = site.abstol else { continue };
             self.constant_reads(&format!("{item} derivative {k}"), abstol, "the `abstol` of a derivative site reads an input: it is a constant or a param expression");
+        }
+    }
+
+    /// What a delay and a convolution fix once per analysis reads no input (§14.6.2, §14.14): the `time` of a delay with no
+    /// `maximum` and its `maximum`, the `steady`, kernel functions and tolerances of a convolution.
+    fn analysis_inputs(&mut self, item: &str, body: &BodyData) {
+        for (k, site) in body.delays.iter().enumerate() {
+            let (root, name) = match site.maximum {
+                Some(maximum) => (maximum, "maximum"),
+                None => (site.time, "time"),
+            };
+            self.constant_reads(&format!("{item} delay {k}"), root, &format!("the `{name}` of a delay site reads an input: it is fixed once per analysis"));
+        }
+        for (k, site) in body.convolutions.iter().enumerate() {
+            for root in [site.steady, site.second_integral, site.response].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance) {
+                self.constant_reads(&format!("{item} convolution {k}"), root, "an input of a convolution site fixed once per analysis reads an input");
+            }
         }
     }
 

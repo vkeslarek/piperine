@@ -148,10 +148,15 @@ fn elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis() {
         for name in names {
             assert!(found[0].diagnostic.message.contains(&format!("`{name}`")) && found_max[0].diagnostic.message.contains(&format!("`{name}`")), "{name}: {}", found[0].diagnostic.message);
         }
-    }    // a value input of a placed module, given a value that varies by its caller, is judged on the lowered form once the input
-    // is substituted: the row's code at the argument the caller wrote, naming the caller's module; given a constant, the design
-    // elaborates
-    for (placement, code, what) in [("Lag(v(a), v(a) * 1e-3)", "E0452", "the `max` of `delay` in module `M`"), ("Kernel(v(a), v(a) * 1e-3)", "E0458", "the `reltol` of `convolve` in module `M`")] {
+    }
+    // a value input of a placed module, given a value that varies by its caller: the row's code at the argument the caller
+    // wrote; given a constant, the design elaborates. Re-pinned by lane 5e: the checker judges the argument as a position of the
+    // row the callee reads the input at (`input_positions.rs`), so the message is the judge's, naming the input and that
+    // position, where the lowering once judged the substituted form and named the caller's module
+    for (placement, code, what) in [
+        ("Lag(v(a), v(a) * 1e-3)", "E0452", "the argument of the value input `m`, read as the `max` of a `delay` in the callee"),
+        ("Kernel(v(a), v(a) * 1e-3)", "E0458", "the argument of the value input `t`, read as an input of `convolve` fixed once per analysis in the callee"),
+    ] {
         let src = AnalysisInputSource::design(&format!("v(o) +> y;")).replace("module M(a: E, o: E) { tau: f64 = 1m; }", &format!("module M(a: E, o: E) {{ tau: f64 = 1m; let y = {placement}; }}"));
         let err = SourceElaboration::run(&src, "Top").map(|_| ()).expect_err(placement);
         assert_eq!(SourceElaboration::codes(&err), [code], "{placement}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());

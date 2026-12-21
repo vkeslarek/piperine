@@ -221,20 +221,6 @@ impl CarrierTyping<'_, '_> {
         self.state.carriers.book.drive_element(carrier, element, DriveKind::Definition, span);
     }
 
-    /// The argument `arg` for the value input `input` of `module`, which a definition of `module` reads, directly or through a
-    /// `let` (§8.3.9): it is a position of row 12 of T1, as if the caller's expression were written in the definition, and a
-    /// definition is discrete (§8.2.5), so a later argument is `E0336`, which the judge reports. An argument for an input only an
-    /// `analog` block reads is no position of a definition.
-    pub(in crate::types) fn definition_value_input(&mut self, module: DeclarationId, input: DeclarationId, arg: BodyExpressionId) {
-        let read_by_a_definition = self.state.design.declaration_data(module).children.clone().into_iter().any(|child| match &self.state.design.declaration_data(child).kind {
-            DeclarationKind::Definition(definition) => [Some(definition.value), definition.after].into_iter().flatten().any(|expr| self.modules().reads_declaration(expr, input, &mut Vec::new())),
-            _ => false,
-        });
-        if read_by_a_definition {
-            self.state.positions.note(arg, 12, "the argument of a value input a definition of the callee reads");
-        }
-    }
-
     /// Whether a port or a signal declares an initial value.
     pub(in crate::types) fn has_initial(&self, carrier: DeclarationId) -> bool {
         match &self.state.design.declaration_data(carrier).kind {

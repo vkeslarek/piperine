@@ -7,7 +7,7 @@
 //! a reaction body it reads as a `bool` that says whether it fired in the microstep (part IV §13
 //! rules 2 and 9), recorded as an event read for the elaborator.
 
-use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, PomResolution};
+use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, DeclarationId, DeclarationKind};
 
 use crate::types::check::TypeCheckContext;
 use super::CarrierTyping;
@@ -180,32 +180,11 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
-    /// The ports of a module the expression `root` names, written in it.
-    fn ports_read(&self, root: BodyExpressionId) -> Vec<DeclarationId> {
-        let design = self.state.design;
-        let mut found = Vec::new();
-        let mut pending = vec![root];
-        while let Some(at) = pending.pop() {
-            let kind = &design.expression_node(at).kind;
-            if let BodyExpressionKind::Path(path) = kind
-                && let Some(PomResolution::Declaration(declaration)) = design.path_node(*path).segments.last().map(|segment| segment.resolution)
-                && matches!(design.declaration_data(declaration).kind, DeclarationKind::Port(_))
-            {
-                found.push(declaration);
-            }
-            pending.extend(BodyWalk::new(design).expression_children(kind));
-        }
-        found
-    }
-
     /// The argument of `at`: a position of row 14 of T1, so one later than `discrete` is `E0442` (§13 rule 11), which the judge
     /// reports.
     pub(in crate::types) fn scheduled_time(&mut self, args: &[BodyArgument]) {
         if let Some(arg) = args.first() {
             self.state.positions.note(arg.value, 14, "the argument of `at`");
-            for input in self.ports_read(arg.value) {
-                self.state.positions.note_time_input(input);
-            }
         }
     }
 
