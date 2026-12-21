@@ -139,9 +139,10 @@ pub(in crate::types) enum FunctionFlow {
     Taken(PartStep),
     /// The call calls the part: it calls the function value the part is.
     Called,
-    /// The call is given the part as an argument: it is given every function value the part holds, at any depth.
+    /// The call is given the part as an argument, a method's receiver included (`self` is a copy of it, §3.1.10): it is
+    /// given every function value the part holds, at any depth.
     Given,
-    /// The expression neither yields the part nor calls nor is given it (an operand, a condition, a receiver, an index).
+    /// The expression neither yields the part nor calls nor is given it (an operand, a condition, an index).
     Dropped,
 }
 
@@ -160,6 +161,7 @@ impl FunctionFlow {
             BodyExpressionKind::If { then, else_, .. } if Self::tail(design, then) == Some(part) || *else_ == Some(part) => FunctionFlow::Kept(None),
             BodyExpressionKind::Match { arms, .. } if arms.iter().any(|arm| arm.body == part) => FunctionFlow::Kept(None),
             BodyExpressionKind::Call { callee, .. } if *callee == part => FunctionFlow::Called,
+            BodyExpressionKind::MethodCall { receiver, .. } if *receiver == part => FunctionFlow::Given,
             BodyExpressionKind::Call { arguments, .. } | BodyExpressionKind::MethodCall { arguments, .. } if arguments.iter().any(|argument| argument.value == part) => FunctionFlow::Given,
             _ => FunctionFlow::Dropped,
         }

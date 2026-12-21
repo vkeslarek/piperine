@@ -108,20 +108,23 @@ fn stage03_ac3_function_impl_module_called_judge_what_reads() {
 
 #[test]
 fn a_function_value_reaches_only_what_calls_it_or_is_given_it() {
-    // STAGE-01 AC 1, STAGE-02 AC 2 (the 5a verification rounds 2 and 3, B5): the function values an expression holds are
+    // STAGE-01 AC 1, STAGE-02 AC 2 (the 5a verification rounds 2 to 4, B5): the function values an expression holds are
     // tracked part by part, by the form of the expression and never its type. A literal, a binding, a block, an `if` or a
     // `match`, a call's result keeps them all; a field or element read keeps those under its part; a call is given every one
-    // its arguments hold, at any depth, and calls the one at the path it calls. A read of a part that holds none holds
-    // nothing: each of these is clean in a module body, with `note` emitting
+    // its arguments hold, at any depth, a method's receiver included (`self` is a copy of it, §3.1.10), and calls the one at
+    // the path it calls. A read of a part that holds none holds nothing: each of these is clean in a module body, with
+    // `note` emitting
     let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nfn id(x: f64) -> f64 { x }\nfn run<F: Fn(f64) -> f64>(f: F) -> f64 { f(1.0) }\n\
         fn pick() -> fn(f64) -> f64 { note }\nstruct G { f: fn(f64) -> f64, x: f64 }\n\
         fn run2(h: (fn(f64) -> f64, f64)) -> f64 { (h.0)(h.1) }\nfn rung(g: G) -> f64 { (g.f)(g.x) }\nfn mk() -> G { G { f: note, x: 1.0 } }\n\
         fn runn(h: ((fn(f64) -> f64, f64), f64)) -> f64 { ((h.0).0)(h.1) }\nfn runa(a: [fn(f64) -> f64; 2], k: usize) -> f64 { a[k](1.0) }\n\
-        fn wrap() -> (fn(f64) -> f64, f64) { (note, 1.0) }\n";
+        fn wrap() -> (fn(f64) -> f64, f64) { (note, 1.0) }\n\
+        impl G { fn callit(self) -> f64 { (self.f)(self.x) } fn noop(self) -> f64 { self.x } }\n\
+        trait Callit { fn callit2(self) -> f64; }\nimpl Callit for (fn(f64) -> f64, f64) { fn callit2(self) -> f64 { (self.0)(self.1) } }\n\
+        fn outer() -> f64 { G { f: note, x: 1.0 }.callit() }\n";
     for body in [
         "module Top() { let h = (note, 1.0); let y = id(h.1); }",
         "module Top() { let h = G { f: note, x: 1.0 }; let y = id(h.x); }",
-        "module Top() { let h = [note, id]; let y = id(1.0) + h.len() as f64; }",
         "module Top() { let h = ((note, 1.0), 2.0); let y = id(h.1) + id((h.0).1); }",
     ] {
         CheckedSource::assert_standard_top_clean(&format!("{items}{body}"), "Top");
@@ -145,12 +148,27 @@ fn a_function_value_reaches_only_what_calls_it_or_is_given_it() {
         ("module Top() { let h = ((note, 1.0), 2.0); let y = runn(h); }", "runn(h)"),
         ("module Top() { let h = ((note, 1.0), 2.0); let y = run2(h.0); }", "run2(h.0)"),
         ("module Top() { let y = { let h = (note, 1.0); h }.0(1.0); }", "{ let h = (note, 1.0); h }.0(1.0)"),
+        // a method's receiver is given to the call like any argument (round 4): a method that calls the receiver's function,
+        // and one that only holds it, as `keep(note)` does; `h.len()` over `[note, id]` was clean before round 4, when the
+        // receiver was an exception, and is `E0601` by the one rule
+        ("module Top() { let h = G { f: note, x: 1.0 }; let y = h.callit(); }", "h.callit()"),
+        ("module Top() { let y = G { f: note, x: 1.0 }.callit(); }", "G { f: note, x: 1.0 }.callit()"),
+        ("module Top() { let h = (note, 1.0); let y = h.callit2(); }", "h.callit2()"),
+        ("module Top() { let y = outer(); }", "outer()"),
+        ("module Top() { let h = G { f: note, x: 1.0 }; let y = h.noop(); }", "h.noop()"),
+        ("module Top() { let h = [note, id]; let y = id(1.0) + h.len() as f64; }", "h.len()"),
     ] {
         PositionSource::assert_refused(&format!("{items}{body}"), "E0601", at, &["note"]);
     }
+    PositionSource::assert_refused(&format!("{items}module Top() {{ let h = [note, id]; let y = h.len(); }}"), "E0601", "h.len()", &["h", "note"]);
+    let unused = format!("{items}const K: f64 = G {{ f: note, x: 1.0 }}.callit();\nmodule Top() {{ }}");
+    let (codes, snippet, message) = PositionSource::model_refused(&unused);
+    assert_eq!((codes, snippet.as_str()), (vec!["E0601".to_string()], "G { f: note, x: 1.0 }.callit()"), "{unused}: {message}");
     // the stage follows the same rule, in a param default (row 7) and in a `const` (row 1, unused): a part that holds no
     // function value reads nothing of the others; a held function called, or given to a call that calls it, is the code
-    let stage_items = "fn id(x: f64) -> f64 { x }\nfn later() -> f64 { now() }\nfn st2(h: (fn() -> f64, f64)) -> f64 { (h.0)() }\n";
+    let stage_items = "fn id(x: f64) -> f64 { x }\nfn later() -> f64 { now() }\nfn st2(h: (fn() -> f64, f64)) -> f64 { (h.0)() }\n\
+        struct L { f: fn() -> f64 }\nimpl L { fn callit(self) -> f64 { (self.f)() } }\n\
+        trait Callit { fn callit2(self) -> f64; }\nimpl Callit for (fn() -> f64, f64) { fn callit2(self) -> f64 { (self.0)() } }\n";
     CheckedSource::assert_standard_top_clean(&format!("{stage_items}module Top() {{ k: f64 = {{ let h = (now, 1.0); id(h.1) }}; }}"), "Top");
     let unused = format!("{stage_items}const K: f64 = {{ let h = (later, 1.0); id(h.1) }};\nmodule Top() {{ }}");
     assert!(piperine_language::types::Types::check_model(&CheckedSource::standard_design_of(&unused)).is_ok(), "{unused}");
@@ -158,6 +176,9 @@ fn a_function_value_reaches_only_what_calls_it_or_is_given_it() {
         ("{ let h = (now, 1.0); (h.0)() }", &["h", "now"][..]),
         ("st2((later, 1.0))", &["later", "now"][..]),
         ("{ let h = ((later, 1.0), 2.0); ((h.0).0)() }", &["h", "later", "now"][..]),
+        ("L { f: later }.callit()", &["later", "now"][..]),
+        ("{ let h = L { f: later }; h.callit() }", &["h", "later", "now"][..]),
+        ("(later, 1.0).callit2()", &["later", "now"][..]),
     ] {
         PositionSource::assert_refused(&format!("{stage_items}module Top() {{ k: f64 = {value}; }}"), "E0321", value, names);
         // an unused `const` is judged by the check of the model
