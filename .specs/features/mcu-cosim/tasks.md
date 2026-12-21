@@ -682,8 +682,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `edges_at_k_over_f_and_duty_until_next_write`, `duty_zero_or_full_holds_a_level` and `later_plain_write_wins_from_its_instant` pass (Run mcu)
-- [ ] Gate passes
+- [x] `edges_at_k_over_f_and_duty_until_next_write`, `duty_zero_or_full_holds_a_level` and `later_plain_write_wins_from_its_instant` pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`

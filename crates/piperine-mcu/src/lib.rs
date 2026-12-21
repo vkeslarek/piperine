@@ -9,13 +9,14 @@
 //! `link` (the firmware thread, run between a `Resume` and its `Yield`); `clock` (the firmware time, its effects
 //! and its waits); `mcu` (`Mcu`, which hands out the pins and channels); `digital` (the digital pins over
 //! `embedded-hal`); `channels` (the ADC, DAC and PWM handles); `serial` (serial lines and
-//! delays); `scripted` (tests only: the solver's side scripted by hand); `embedded_hal` (the re-exported
+//! delays); `pwm` (the edges of a PWM wave, given in windows); `scripted` (tests only: the solver's side scripted by hand); `embedded_hal` (the re-exported
 //! HAL traits); `piperine_abi` (the re-exported device ABI, with `simulator`).
 //!
 //! Data path: a firmware → `Mcu` and its handles (`OutputPin`, `InputPin`, `FlexPin`, `PwmPin`, `AdcChannel`,
 //! `DacChannel`, `Serial`, `McuDelay`), or `AnalogInput` and `AnalogOutput` → the channels of a chip or of the simulator. In the simulator the firmware's time counts
 //! `Tick`s of the session's `TickLength`; the firmware runs on its own thread, its `FirmwareClock` buffers its
-//! outputs, and its `FirmwareLink` hands the device a `Yield` of `Effect`s for each `Resume`.
+//! outputs, and its `FirmwareLink` hands the device a `Yield` of `Effect`s for each `Resume`; a
+//! `PwmGenerator` turns a PWM effect into `PwmEdge`s.
 
 #![cfg_attr(not(feature = "std"), no_std)]
 #![deny(missing_docs)]
@@ -31,6 +32,8 @@ pub mod digital;
 pub mod link;
 #[cfg(feature = "simulator")]
 pub mod mcu;
+#[cfg(feature = "simulator")]
+pub mod pwm;
 #[cfg(test)]
 mod scripted;
 #[cfg(feature = "simulator")]
