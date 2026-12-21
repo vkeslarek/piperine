@@ -839,7 +839,9 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   back, §8.5 contract table). `"osdi"` names an adapter over the same ABI.
 - **§8.5.9** `#[link("file", model = "name")]` is required. It names the foreign artifact and, when
   the artifact holds several, the model in it. `model` is the only key. A relative path is relative
-  to the source file. A module carries one `#[link]`: a second one is `E0372`, naming both files, and so is a file
+  to the source file. With no `model`, the artifact **MUST** hold one model; one that holds several is
+  `E0372`, naming them, and so is a `model` the artifact does not hold. *(PARA REVISÃO, pending user
+  review)* A module carries one `#[link]`: a second one is `E0372`, naming both files, and so is a file
   written as the empty string.
   *(PARA REVISÃO, pending user review)*
 - **§8.5.10** Ports and params are checked against the foreign descriptor at elaboration: every
@@ -847,7 +849,11 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   terminals in number and order. A descriptor param the body does not list keeps its foreign
   default and is visible to the host only (§21). A host `set` that would change the structure
   of an extern module is refused like a structural param (`E0803`, §23.1 rule 7); in a `Dc`
-  sweep that point re-elaborates the instance.
+  sweep that point re-elaborates the instance. For `"cosim"`, the ports match by position: the descriptor's
+  port has the port's layout (field names aside), element count and initial value, where both give one; an
+  `out` port is the target of a commit of some reaction of the descriptor, and an `in` port of none; a listed
+  param has a descriptor param of its name and layout. A listed param's default is passed to the descriptor
+  as its value. The first difference is `E0373`. *(PARA REVISÃO, pending user review)*
 - **§8.5.11** Port kinds follow the ABI:
 
   | ABI | Ports |
@@ -874,7 +880,7 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 | ABI | Contract |
 | --- | --- |
 | `"osdi"` | The model is an analog block the language did not write, reached through an adapter over the device ABI (§8.5.8). It is loaded at every Newton iteration. Its limiting vetoes convergence (§18). Its state advances on accepted steps. Its params, operating-point variables, noise sources and internal nodes appear in the metadata (§21) under the descriptor's names. The run's temperature and multiplicity are passed as the descriptor's temperature and multiplicity when the run sets them; the descriptor keeps its own defaults otherwise. |
-| `"cosim"` | The foreign simulator is one module in the microstep loop (§15). At a microstep where an input changed, or at a time it asked for, it is given the inputs and returns commits and the next time it wants to run. The commits apply at the next microstep. The requested time is a scheduled time (§17.2). It never probes. It is never advanced into a step that can be rejected, so it needs no rollback. It is reached through the device ABI (§8.5.8). |
+| `"cosim"` | Every reaction of the descriptor carries `IRREVERSIBLE` (ABI §8.5); one that does not is `E0373` *(PARA REVISÃO, pending user review)*. The foreign simulator is one module in the microstep loop (§15). At a microstep where an input changed, or at a time it asked for, it is given the inputs and returns commits and the next time it wants to run. The commits apply at the next microstep. The requested time is a scheduled time (§17.2). It never probes. It is never advanced into a step that can be rejected, so it needs no rollback. It is reached through the device ABI (§8.5.8). |
 
 - **§8.5.13** An `"osdi"` instance follows the first table of §16.2 as an `analog` block does: it
   is evaluated in every kind of solve and linearized in a small-signal sweep.
@@ -902,8 +908,8 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 | --- | --- | --- |
 | `E0370` | an extern module with a body item that is not a param, with a result, or with a value input (§8.5.7); an `extern "intrinsic"` module whose body is not empty (§8.5.17) | elaboration |
 | `E0371` | an ABI string other than `"osdi"` or `"cosim"` | elaboration |
-| `E0372` | `#[link]` missing or repeated, or its file or model cannot be loaded | elaboration |
-| `E0373` | ports or params that do not match the foreign descriptor (§8.5.10) | elaboration |
+| `E0372` | `#[link]` missing or repeated, or its file or model cannot be loaded | elaboration; a file or model that cannot be loaded, when the host opens the design, at the extern module *(PARA REVISÃO)* |
+| `E0373` | ports or params that do not match the foreign descriptor (§8.5.10), or a reaction that is not `IRREVERSIBLE` | elaboration (when the host opens the design, at the extern module) *(PARA REVISÃO)* |
 | `E0374` | a port kind the ABI does not allow (§8.5.11) | elaboration |
 | §10 | a behavior block for an extern module (`E0402`) | elaboration |
 

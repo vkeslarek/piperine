@@ -1031,8 +1031,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] The four amendments are in place with their marks; C60's Part III half passes
-- [ ] `cargo test -p piperine-language --test spec_structure` and `cargo test -p piperine-repository-guards --test documentation` pass
+- [x] The four amendments are in place with their marks; C60's Part III half passes
+- [x] `cargo test -p piperine-language --test spec_structure` and `cargo test -p piperine-repository-guards --test documentation` pass
 
 **Tests**: integration (the spec-text guards)
 **Gate**: quick - `cargo test -p piperine-language --test spec_structure && cargo test -p piperine-repository-guards --test documentation`
