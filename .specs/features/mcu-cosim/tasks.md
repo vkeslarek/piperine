@@ -1288,6 +1288,8 @@ T52 -> T53
 
 #### T50: Republish the Spec and ABI artifacts; the user's review
 
+**Moved to `mcu-toolkit`** (user, 2026-12-21: "Eu não acho que precisa dos artifacts... O std::mcu vai ser bem alterado até o final... Coloca na feature lá na frente"). The **PARA REVISÃO** marks of this feature stay in the text until `mcu-toolkit` reviews them; this task is not run here, and T51 depends on T49 instead.
+
 **What**: Rebuild and republish the Spec and ABI Claude artifacts (the generator and slugs of the memory "Docs artifact slugs"), give the user the links and the list of **PARA REVISÃO** amendments, and after the user's review remove the marks the user accepts; a change the user asks for is a commit of this task, and its code follow-up a new task of this phase.
 **Where**: `docs/spec/part_iii_structure.md`
 **Depends on**: T6, T10, T37, T43 (earlier phases)
@@ -1310,7 +1312,7 @@ T52 -> T53
 
 **What**: Run `check_proofs.py mcu-cosim` at `HEAD` (writes `proofs.md`); then an Opus Verifier that wrote no task of the feature judges every check (would its test fail if the claim were false; examples nobody named; assertions looser than their criterion) in `verification.md`; every finding is closed by a commit and `check_proofs.py` runs again; `validate_verification.py mcu-cosim` exits 0.
 **Where**: `.specs/features/mcu-cosim/verification.md`
-**Depends on**: T50
+**Depends on**: T49 (T50 moved to `mcu-toolkit`)
 **Requirement**: every requirement of the spec
 **Touches**: `.specs/features/mcu-cosim/` (`proofs.md`, `verification.md`) and the commits that close findings
 **Executor**: Opus (verifier)
