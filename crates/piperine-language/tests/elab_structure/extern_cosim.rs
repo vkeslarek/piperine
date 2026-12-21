@@ -92,6 +92,14 @@ fn missing_link_is_e0372() {
     let empty = "#[link(model = \"x\")]\nextern \"cosim\" module Core(out b: Bit<u8> = 0) { }\nmodule Top() { signal s: Bit<u8>; let c = Core(s); }\n";
     let design = CosimDesign::at("/designs/top.msl", empty);
     assert_eq!(LinkTarget::of(&design, CosimDesign::module(&design, "Core")), Err(ExternalLinkFault::NoFile));
+    // an empty file names none: it would resolve to the source's directory
+    let blank = "#[link(\"\")]\nextern \"cosim\" module Core(out b: Bit<u8> = 0) { }\nmodule Top() { signal s: Bit<u8>; let c = Core(s); }\n";
+    let design = CosimDesign::at("/designs/top.msl", blank);
+    assert_eq!(LinkTarget::of(&design, CosimDesign::module(&design, "Core")), Err(ExternalLinkFault::NoFile));
+    let found: Vec<_> = CosimDesign::elaboration_errors(&design, blank).into_iter().filter(|(code, _, _)| code == "E0372").collect();
+    assert_eq!(found.len(), 1, "one E0372: {found:?}");
+    assert!(found[0].1.starts_with("the `#[link]` of `Core` names no file"), "{}", found[0].1);
+    assert_eq!(found[0].2, "#[link(\"\")]", "at the `#[link]`");
     // two links: one E0372 at the second, naming both files; neither is bound
     let twice = "#[link(\"a.so\")]\n#[link(\"b.so\")]\nextern \"cosim\" module Core(out b: Bit<u8> = 0) { }\nmodule Top() { signal s: Bit<u8>; let c = Core(s); }\n";
     let design = CosimDesign::at("/designs/top.msl", twice);

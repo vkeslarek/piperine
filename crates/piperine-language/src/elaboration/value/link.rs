@@ -1,7 +1,7 @@
 //! `LinkTarget`: the library an `extern "cosim"` module names with `#[link("file", model = "name")]` (Part III §8.5.9),
 //! resolved as `include_str!` resolves its file (§20, `IncludedFiles`): relative to the directory of the source file that
 //! declares the module, an absolute path as it is. The language never opens the library: the host does when it opens the
-//! design. A missing, repeated or malformed `#[link]`, or a relative path in a source with no directory, is `E0372` at elaboration.
+//! design. A missing, repeated or malformed `#[link]` (an empty file included), or a relative path in a source with no directory, is `E0372` at elaboration.
 
 use std::path::{Path, PathBuf};
 
@@ -25,7 +25,7 @@ pub struct LinkTarget {
 pub enum ExternalLinkFault {
     /// The module has no `#[link]`.
     Missing,
-    /// The `#[link]` names no file: its first argument is not a string.
+    /// The `#[link]` names no file: its first argument is not a string, or is the empty string.
     NoFile,
     /// The module has more than one `#[link]`: one module runs from one library.
     Repeated {
@@ -94,11 +94,11 @@ impl LinkTarget {
         self.model.as_deref()
     }
 
-    /// The file `link` names: its first argument, a string.
+    /// The file `link` names: its first argument, a string that is not empty.
     fn file_of(link: &AttributeNode) -> Option<String> {
         let AttributeInputNode::List(arguments) = &link.input else { return None };
         let Some(AttributeArgumentNode::Literal(file)) = arguments.first() else { return None };
-        file.str_value()
+        file.str_value().filter(|written| !written.is_empty())
     }
 
     /// The file of `link` as a message shows it; `no file` when it names none.

@@ -839,7 +839,8 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   back, §8.5 contract table). `"osdi"` names an adapter over the same ABI.
 - **§8.5.9** `#[link("file", model = "name")]` is required. It names the foreign artifact and, when
   the artifact holds several, the model in it. `model` is the only key. A relative path is relative
-  to the source file. A module carries one `#[link]`: a second one is `E0372`, naming both files.
+  to the source file. A module carries one `#[link]`: a second one is `E0372`, naming both files, and so is a file
+  written as the empty string.
   *(PARA REVISÃO, pending user review)*
 - **§8.5.10** Ports and params are checked against the foreign descriptor at elaboration: every
   listed param **MUST** exist there with a compatible type, and the ports **MUST** match its
