@@ -866,8 +866,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `every_listed_param_reaches_the_instance` passes for a bound value and for a default (Run plan-circuit)
-- [ ] Gate passes
+- [x] `every_listed_param_reaches_the_instance` passes for a bound value and for a default (Run plan-circuit)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-plan`

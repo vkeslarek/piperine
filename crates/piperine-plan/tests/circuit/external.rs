@@ -1,9 +1,13 @@
 //! An external body in the circuit (Part III §8.5.11): its instance is never placed in a fused unit, whatever its
-//! neighbours do, and whether or not the transpiler gives its body a plan.
+//! neighbours do, and whether or not the transpiler gives its body a plan; every param its body lists reaches the
+//! instance, a default included, so the MSL default stands in place of the device's own.
 
-use piperine_ir::{Body, Ir};
-use piperine_plan::{BodyPlan, FusionExclusion, FusionPlan, NetUsage};
+use piperine_abi::raw::RawDeviceType;
+use piperine_ir::{Body, BodyId, Ir};
+use piperine_plan::{BodyPlan, FusionExclusion, FusionPlan, Modules, NetUsage, PlanNetlist};
+use piperine_solver::prelude::ParamValue;
 
+use crate::fusion_order::ShapeOnly;
 use crate::fusion_source::FusionSource;
 
 /// A firmware core over two 32-bit ports, linked at an absolute path (the source has no directory), and the combinational
@@ -63,3 +67,39 @@ fn cosim_instance_is_never_fused() {
     assert_eq!(left, [("Top.core".to_string(), FusionExclusion::External)], "an external body with no plan is left out too");
 }
 
+
+/// The modules of a design that serve each plan's shape and run nothing.
+struct ShapeOnlyModules {
+    modules: Vec<Option<&'static RawDeviceType>>,
+}
+
+impl ShapeOnlyModules {
+    /// A shape-only module per planned body of `design`; each lives as long as the test process.
+    fn of(design: &FusionSource) -> ShapeOnlyModules {
+        let module = |plan: &BodyPlan| -> &'static RawDeviceType {
+            let factory: &'static ShapeOnly = Box::leak(Box::new(ShapeOnly { shape: plan.shared_shape().clone() }));
+            Box::leak(Box::new(RawDeviceType::made_by("shape", factory)))
+        };
+        ShapeOnlyModules { modules: design.plans.iter().map(|plan| plan.as_ref().map(module)).collect() }
+    }
+}
+
+impl Modules for ShapeOnlyModules {
+    fn module(&self, body: BodyId) -> Option<&'static RawDeviceType> {
+        self.modules.get(body.index()).copied().flatten()
+    }
+}
+
+#[test]
+fn every_listed_param_reaches_the_instance() {
+    // `period` bound to a value, `ticks` left at its default; `Mix`, a generated body, is given no default it holds
+    let design = ExternalDesign::of("signal a: Bit<u32>; signal y: Bit<u32>; let core = Core(a, y) { period: 2.0 }; let step = Mix(a, y);");
+    let circuit = PlanNetlist::new(&design.ir).circuit(&ShapeOnlyModules::of(&design)).unwrap_or_else(|e| panic!("circuit: {e}"));
+    let given = circuit.given("Top.core").expect("the core is placed");
+    assert_eq!(given, [("period".to_string(), ParamValue::Real(2.0)), ("ticks".to_string(), ParamValue::Integer(3))], "the bound value and the default, each by name");
+    // the same param at its default is passed all the same
+    let design = ExternalDesign::of("signal a: Bit<u32>; signal y: Bit<u32>; let core = Core(a, y) { period: 0.5 }; let step = Mix(a, y);");
+    let circuit = PlanNetlist::new(&design.ir).circuit(&ShapeOnlyModules::of(&design)).unwrap_or_else(|e| panic!("circuit: {e}"));
+    assert_eq!(circuit.given("Top.core").expect("the core is placed"), [("period".to_string(), ParamValue::Real(0.5)), ("ticks".to_string(), ParamValue::Integer(3))], "a default is passed");
+    assert_eq!(circuit.given("Top.step").expect("the step is placed"), [], "a generated body keeps its defaults in its pins");
+}

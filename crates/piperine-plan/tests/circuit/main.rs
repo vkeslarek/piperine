@@ -1,4 +1,4 @@
-//! `PlanNetlist::circuit` binds a fused domain to its unit, the fusion plan, order, grouping and state of a design, and the names a value-input instance keeps; a child of a body is found by name; an external instance is never fused; a chain of a hundred thousand definitions is planned and ordered without recursion. Each former target is a module of this one.
+//! `PlanNetlist::circuit` binds a fused domain to its unit, the fusion plan, order, grouping and state of a design, and the names a value-input instance keeps; a child of a body is found by name; an external instance is never fused and is given every param it lists; a chain of a hundred thousand definitions is planned and ordered without recursion. Each former target is a module of this one.
 
 mod fusion_candidates;
 mod fusion_chain;
