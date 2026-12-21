@@ -531,6 +531,40 @@ mod tests {
     }
 
     #[test]
+    fn a_firmware_that_catches_every_stop_is_detached_after_the_watchdog() {
+        // A "resilient" firmware wraps each HAL call in `catch_unwind` and goes on: no stop ever ends its loop.
+        let (release, released) = mpsc::channel::<()>();
+        let ended = Arc::new(AtomicBool::new(false));
+        let caught = Arc::new(AtomicU64::new(0));
+        let (thread_ended, thread_caught) = (Arc::clone(&ended), Arc::clone(&caught));
+        let body = move |port: Rc<FirmwarePort>, _first: Resume| {
+            let _flag = DropFlag(thread_ended);
+            while released.try_recv().is_err() {
+                let call = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| port.yield_until_resumed(Script::wait_until(1))));
+                if call.is_err() {
+                    thread_caught.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        };
+        let watchdog = Duration::from_millis(50);
+        let mut link = FirmwareLink::spawn("top.mcu", watchdog, body).expect("the thread starts");
+        link.resume(Script::resume_at(0)).expect("the firmware yields");
+        let started = Instant::now();
+        drop(link);
+        let waited = started.elapsed();
+        assert!(waited >= watchdog, "the drop gave up before the watchdog ran out: {waited:?}");
+        assert!(waited < PATIENT, "the drop waited for a thread that never ends: {waited:?}");
+        assert!(caught.load(Ordering::SeqCst) >= 1, "the firmware caught the stop");
+        assert!(!ended.load(Ordering::SeqCst), "the firmware ended although it waits for the test");
+        release.send(()).expect("the detached thread still runs");
+        let deadline = Instant::now() + PATIENT;
+        while !ended.load(Ordering::SeqCst) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(ended.load(Ordering::SeqCst), "the detached firmware did not end once released");
+    }
+
+    #[test]
     fn a_stop_before_the_first_resume_runs_nothing() {
         let ran = Arc::new(AtomicBool::new(false));
         let thread_ran = Arc::clone(&ran);
