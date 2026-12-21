@@ -1195,8 +1195,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `firmware_panic_fails_with_path_time_and_message`, `spinning_firmware_trips_the_watchdog`, `abort_build_faults_at_create`, `stale_abi_revision_is_e0372_naming_both` and `host_set_of_a_core_param_is_e0803` pass (Run api-cosim)
-- [ ] Gate passes
+- [x] `firmware_panic_fails_with_path_time_and_message`, `spinning_firmware_trips_the_watchdog`, `abort_build_faults_at_create`, `stale_abi_revision_is_e0372_naming_both` and `host_set_of_a_core_param_is_e0803` pass (Run api-cosim)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-api --test session`

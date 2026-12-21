@@ -232,9 +232,12 @@ impl TickLength {
         self.seconds_per_tick
     }
 
-    /// The instant `tick` in seconds.
+    /// The instant `tick` in seconds: the `f64` nearest the exact `tick · resolution`, read from its decimal (a product
+    /// of two `f64`s would round twice, and print `1 µs` at a femtosecond as `1.0000000000000002e-6`). The digits of the
+    /// resolution are at most 17 and a tick is under 2^64, so the product fits a `u128`.
     pub fn seconds_of(&self, tick: Tick) -> f64 {
-        tick.0 as f64 * self.seconds_per_tick
+        let exact = format!("{}e-{}", u128::from(tick.0) * self.decimal.digits, self.decimal.exponent);
+        exact.parse().unwrap_or_else(|_| panic!("`{exact}` is a decimal f64 reads"))
     }
 
     /// The whole `unit`s in the instant `tick`, rounded down: `tick · units / ticks` of the unit's ratio, exact at
@@ -371,6 +374,16 @@ mod tests {
         let fine = FirmwareTiming::of(femtosecond, DEFAULTS).expect("the defaults run at the default resolution");
         assert_eq!(fine.call_cost, Tick(1_000_000_000));
         assert_eq!(fine.lookahead, Tick(1_000_000_000_000));
+    }
+
+    #[test]
+    fn seconds_of_a_tick_is_the_nearest_f64_of_the_exact_instant() {
+        let femtosecond = TickLength::new(1e-15).expect("1 fs is a resolution");
+        // the product 1e9 · 1e-15 rounds twice to 1.0000000000000002e-6; the exact instant is 1 µs
+        assert_eq!(femtosecond.seconds_of(Tick(1_000_000_000)), 1e-6);
+        assert_eq!(femtosecond.seconds_of(Tick(2_003_000_000_000)), 2.003e-3);
+        assert_eq!(femtosecond.seconds_of(Tick(u64::MAX)), 18446.744073709551615);
+        assert_eq!(TickLengths::nanosecond().seconds_of(Tick(0)), 0.0);
     }
 
     #[test]

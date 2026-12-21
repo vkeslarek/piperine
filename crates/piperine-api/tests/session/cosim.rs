@@ -6,7 +6,9 @@ use std::cell::RefCell;
 use std::path::Path;
 use std::rc::Rc;
 
+use piperine_abi::raw::REVISION_BUILD;
 use piperine_api::{ApiProject, Failure, RequestOverrides, Session};
+use piperine_mcu_fixtures::fixture_libraries::FixtureLibraries;
 use piperine_mcu_fixtures::fixture_library::McuFixtureLibrary;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::sinks::Ignore;
@@ -48,12 +50,36 @@ struct McuIo {
         CosimDesign { directory }
     }
 
+    /// The design whose `Core` runs the firmware library `library` (its one device type) with the watchdog `watchdog`
+    /// seconds, placed once in `Top`.
+    fn firmware(library: &str, watchdog: f64) -> CosimDesign {
+        let source = format!(
+            "{}#[link(\"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ watchdog: f64 = {watchdog:?}; }}\nmodule Top() {{ signal io: McuIo; let core = Core(io); }}\n",
+            CosimDesign::MCU_IO,
+            McuFixtureLibrary::path(library).display()
+        );
+        let directory = tempfile::tempdir().expect("a directory for the design");
+        std::fs::write(directory.path().join("top.msl"), source).expect("the design is written");
+        CosimDesign { directory }
+    }
+
     /// A transient of the design to 1 µs, opened.
     fn open(&self) -> Result<Session, Failure> {
+        self.open_to(1e-6)
+    }
+
+    /// A transient of the design to `stop` seconds, opened.
+    fn open_to(&self, stop: f64) -> Result<Session, Failure> {
         let project = ApiProject::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
-        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(1e-6), ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(stop), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         Session::open(&project, &spec, &CompileCache::shared().settings())
+    }
+
+    /// The report of the failure the transient to `stop` ends with; a run that succeeds panics.
+    fn run_failure(&self, stop: f64) -> String {
+        let mut session = self.open_to(stop).unwrap_or_else(|f| panic!("{}", f.report()));
+        session.run(Rc::new(RefCell::new(Ignore))).err().expect("the firmware fails the run").report()
     }
 
     /// The one diagnostic of `failure`, after checking it is the `link` stage's: its code, its message and the source text
@@ -96,4 +122,59 @@ fn open_failure_is_a_coded_failure_at_the_extern_line() {
     let (code, message, at) = CosimDesign::diagnostic(&failure);
     assert_eq!((code.as_str(), at.as_str()), ("E0373", format!("#[link(\"{}\", model = \"port_count_differs\")]", library.display()).as_str()), "at the same module: {message}");
     assert!(message.contains("the device type `port_count_differs` "), "the cause names the device type: {message}");
+}
+
+
+#[test]
+fn firmware_panic_fails_with_path_time_and_message() {
+    // `PanicAtPass` waits 1 ms a pass and panics in its third: the run fails naming the instance, the firmware time and
+    // the panic's message, and the transient stops there, not at 3 ms
+    let report = CosimDesign::firmware(McuFixtureLibrary::PANIC, 10.0).run_failure(3e-3);
+    assert!(report.contains("`Top.core`"), "the instance path: {report}");
+    assert!(report.contains("the firmware panicked at t = 2.003e-3 s: the fixture firmware panics in pass 2"), "the firmware time and the message: {report}");
+}
+
+#[test]
+fn spinning_firmware_trips_the_watchdog() {
+    // `Spinner` loops with no HAL call after its setup: a 0.2 s watchdog fails the run naming the instance and the firmware
+    // time of its last call, and the run returns (the thread is detached)
+    let started = std::time::Instant::now();
+    let report = CosimDesign::firmware(McuFixtureLibrary::SPIN, 0.2).run_failure(3e-3);
+    assert!(report.contains("`Top.core`"), "the instance path: {report}");
+    assert!(report.contains("the firmware made no HAL call for 0.2 s of real time after t = 1e-6 s"), "the watchdog and the last firmware time: {report}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "the run ends at the watchdog, not the default 10 s");
+}
+
+#[test]
+fn abort_build_faults_at_create() {
+    // `mcu_abort` is `Blink` built with `panic = "abort"`: `create` faults when the session binds, before any run
+    let failure = CosimDesign::firmware(McuFixtureLibrary::ABORT, 10.0).open_to(3e-3).err().expect("an abort build fails the open");
+    let report = failure.report();
+    assert!(report.contains("instance `Top.core`: create: fault"), "the instance and the call: {report}");
+    assert!(report.contains("a firmware panic would abort the simulator"), "why: {report}");
+}
+
+#[test]
+fn stale_abi_revision_is_e0372_naming_both() {
+    let design = CosimDesign::linked_to(&McuFixtureLibrary::path(McuFixtureLibrary::STALE_REVISION), "mcu_io");
+    let failure = design.open().err().expect("a stale revision fails the open");
+    let (code, message, _) = CosimDesign::diagnostic(&failure);
+    assert_eq!(code, "E0372", "{message}");
+    let both = format!("it was built against {}, and this host reads {REVISION_BUILD}", FixtureLibraries::stale_build());
+    assert!(message.ends_with(&both), "the library's revision and the host's: {message}");
+}
+
+#[test]
+fn host_set_of_a_core_param_is_e0803() {
+    // the core reads its params once, at `create` (STRUCTURAL in its descriptor): a set before the run and one at 1 ms are
+    // both refused, naming the param, and the run goes on with the value the session opened with
+    let design = CosimDesign::firmware(McuFixtureLibrary::BLINK, 10.0);
+    let mut session = design.open_to(3e-3).unwrap_or_else(|f| panic!("{}", f.report()));
+    for at in [0.0, 1e-3] {
+        match session.set_at("core.watchdog", 5.0, at) {
+            Err(Failure::Host { code: "E0803", message }) => assert!(message.contains("`Top.core.watchdog`"), "{message}"),
+            other => panic!("E0803 at {at} s, found {other:?}"),
+        }
+    }
+    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|f| panic!("the refusals changed nothing: {}", f.report()));
 }
