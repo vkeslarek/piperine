@@ -219,3 +219,37 @@ fn a_function_value_carries_what_its_call_yields() {
     let emits = format!("{items}fn mkr() -> fn(f64) -> f64 {{ let c = || -> fn(f64) -> f64 {{ return note; }}; c() }}\nmodule Top() {{ let y = mkr()(1.0); }}");
     PositionSource::assert_refused(&emits, "E0601", "mkr()(1.0)", &["mkr", "note"]);
 }
+
+#[test]
+fn a_for_pattern_binds_an_element_of_what_it_iterates() {
+    // STAGE-01 AC 1, STAGE-02 AC 2 (the 5a verification round 5): every binding form binds its part, and a `for` binds its
+    // pattern to an element of what it iterates, as an array pattern binds its items. A call of a bound function value
+    // reads what it reads; a part that holds none reads nothing: each of these is clean
+    let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nfn id(x: f64) -> f64 { x }\nfn later() -> f64 { now() }\n\
+        struct G { f: fn(f64) -> f64, x: f64 }\nstruct L { f: fn() -> f64 }\n";
+    CheckedSource::assert_standard_top_clean(&format!("{items}fn sumit() -> f64 {{ let s = 0.0; for g in [id] {{ s = s + g(1.0); }} s }}\nmodule Top() {{ let y = sumit(); }}"), "Top");
+    CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ k: f64 = {{ let s = 0.0; for (g, v) in [(later, 1.0)] {{ s = s + v; }} s }}; }}"), "Top");
+    // the effect: `E0601` at the call of the function that loops, naming the chain to `note`
+    for definition in [
+        "fn sumit() -> f64 { let s = 0.0; for g in [note, id] { s = s + g(1.0); } s }",
+        "fn sumit() -> f64 { let a = [G { f: note, x: 1.0 }, G { f: id, x: 2.0 }]; let s = 0.0; for G { f, x } in a { s = s + f(x); } s }",
+    ] {
+        PositionSource::assert_refused(&format!("{items}{definition}\nmodule Top() {{ let y = sumit(); }}"), "E0601", "sumit()", &["sumit", "note"]);
+    }
+    // the stage: `E0321` in a param default (row 7) and `E0188` in an unused `const` (row 1), naming the chain to `later`
+    for (value, names) in [
+        ("{ let s = 0.0; for g in [later] { s = s + g(); } s }", &["g", "later", "now"][..]),
+        ("{ let s = 0.0; for (g, v) in [(later, 1.0)] { s = s + g(); } s }", &["g", "later", "now"][..]),
+        ("{ let s = 0.0; for L { f } in [L { f: later }] { s = s + f(); } s }", &["f", "later", "now"][..]),
+    ] {
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = {value}; }}"), "E0321", value, names);
+        let src = format!("{items}const K: f64 = {value};\nmodule Top() {{ }}");
+        let (codes, snippet, message) = PositionSource::model_refused(&src);
+        assert_eq!((codes, snippet.as_str()), (vec!["E0188".to_string()], value), "{src}: {message}");
+        names.iter().for_each(|name| assert!(message.contains(&format!("`{name}`")), "the message names `{name}`: {message}"));
+    }
+    let through = format!("{items}fn sumit() -> f64 {{ let a = [L {{ f: later }}, L {{ f: early }}]; let s = 0.0; for L {{ f }} in a {{ s = s + f(); }} s }}\nfn early() -> f64 {{ 1.0 }}\nconst K: f64 = sumit();\nmodule Top() {{ }}");
+    let (codes, snippet, message) = PositionSource::model_refused(&through);
+    assert_eq!((codes, snippet.as_str()), (vec!["E0188".to_string()], "sumit()"), "{through}: {message}");
+    ["sumit", "later", "now"].iter().for_each(|name| assert!(message.contains(&format!("`{name}`")), "the message names `{name}`: {message}"));
+}

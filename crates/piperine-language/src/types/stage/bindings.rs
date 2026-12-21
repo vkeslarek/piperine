@@ -1,10 +1,12 @@
-//! The value each binding of a design stands for: a `let`, the pattern of an `if let`, the arm of a `match`. A read of a
+//! The value each binding of a design stands for: a `let` (a `let … else` too), the pattern of an `if let` or a `while let`,
+//! the arm of a `match`, the pattern of a `for` (an element of what it iterates), a block's or a generation's. A closure's or
+//! a function's parameter stands for no value of its own: it is given its argument, which the call that gives it reads. A read of a
 //! binding has the stage of that value (Part I §3: "the stage of a function's result is the latest stage of what the call
 //! reads", and a `let` is read through). Continuity (`types/analog/continuity.rs`) follows the same map.
 
 use std::collections::BTreeMap;
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, PatternId};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, GenerationData, PatternId};
 
 use super::held::PartStep;
 
@@ -19,12 +21,15 @@ pub(in crate::types) struct BindingValues {
 }
 
 impl BindingValues {
-    /// The bindings of every `let` item, `let` statement, `if let` and `match` arm of `design`.
+    /// The bindings of every binding form of `design`: each `let` item and `let` statement, `if let`, `while let`, `match`
+    /// arm, and `for` pattern, a block's or a generation's, which binds an element of what it iterates.
     pub(in crate::types) fn new(design: &Design) -> Self {
         let mut bindings = BindingValues { values: BTreeMap::new(), parts: BTreeMap::new() };
         for index in 0..design.declaration_count() {
-            if let DeclarationKind::Let(item) = &design.declaration_data(DeclarationId(index as u32)).kind {
-                bindings.bind(design, item.pattern, item.value, Some(Vec::new()));
+            match &design.declaration_data(DeclarationId(index as u32)).kind {
+                DeclarationKind::Let(item) => bindings.bind(design, item.pattern, item.value, Some(Vec::new())),
+                DeclarationKind::Generation(GenerationData::For { pattern, iter, .. }) => bindings.bind(design, *pattern, *iter, Some(vec![PartStep::Element])),
+                _ => {}
             }
         }
         for index in 0..design.statement_count() {
@@ -36,6 +41,7 @@ impl BindingValues {
             match &design.expression_node(BodyExpressionId(index as u32)).kind {
                 BodyExpressionKind::Let { pattern, expression } => bindings.bind(design, *pattern, *expression, Some(Vec::new())),
                 BodyExpressionKind::Match { scrutinee, arms } => arms.iter().for_each(|arm| bindings.bind(design, arm.pattern, *scrutinee, Some(Vec::new()))),
+                BodyExpressionKind::For { pattern, iter, .. } => bindings.bind(design, *pattern, *iter, Some(vec![PartStep::Element])),
                 _ => {}
             }
         }
