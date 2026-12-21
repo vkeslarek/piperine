@@ -141,7 +141,11 @@ fn spinning_firmware_trips_the_watchdog() {
     let started = std::time::Instant::now();
     let report = CosimDesign::firmware(McuFixtureLibrary::SPIN, 0.2).run_failure(3e-3);
     assert!(report.contains("`Top.core`"), "the instance path: {report}");
-    assert!(report.contains("the firmware made no HAL call for 0.2 s of real time after t = 1e-6 s"), "the watchdog and the last firmware time: {report}");
+    // the one hang of this process in `mcu_spin`: its thread cannot be stopped, so the fault says it is detached
+    assert!(
+        report.contains("the firmware made no HAL call for 0.2 s of real time after t = 1e-6 s (a loop with no HAL call?); its thread is detached and holds one core until the process exits (1 detached in this firmware library)"),
+        "the watchdog, the last firmware time and the detached thread: {report}"
+    );
     assert!(started.elapsed() < std::time::Duration::from_secs(10), "the run ends at the watchdog, not the default 10 s");
 }
 

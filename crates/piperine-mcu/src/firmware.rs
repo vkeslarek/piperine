@@ -30,7 +30,10 @@ use crate::mcu::Mcu;
 /// HAL: the wall clock, randomness, or global state another instance shares make it depend on the machine. And a
 /// firmware must let the stop through: the end of a run unwinds the firmware from the HAL call it is parked in, so a
 /// firmware that catches that unwind (`catch_unwind` around its calls) and goes on without the HAL leaves its thread
-/// running; the simulator then detaches the thread after the watchdog and says so in the log.
+/// running; the simulator then detaches the thread after the watchdog and says so in the log. A firmware that spins
+/// with no HAL call fails the run at the watchdog, and its thread is detached too: neither can be stopped in-process,
+/// so each holds one core until the process exits, and the fault says so ("its thread is detached and holds one core
+/// until the process exits (N detached in this firmware library)").
 pub trait Firmware: Sized + 'static {
     /// Takes the pins and channels the program uses and returns its state.
     fn setup(mcu: &mut Mcu) -> Self;

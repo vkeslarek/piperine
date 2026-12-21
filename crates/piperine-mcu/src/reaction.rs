@@ -17,7 +17,7 @@ use piperine_abi::lens::ReactionFrameLens;
 use piperine_abi::raw::aspect;
 use piperine_abi::shape::index::{CommitSiteIndex, ReadPosition};
 
-use crate::link::{ADC_CHANNELS, AdcReading, ConverterBits, Effect, FirmwareLink, LinkFault, PIN_COUNT, Resume, Wait};
+use crate::link::{ADC_CHANNELS, AdcReading, ConverterBits, DetachedThreads, Effect, FirmwareLink, LinkFault, PIN_COUNT, Resume, Wait};
 use crate::pwm::PwmGenerator;
 use crate::serial::SERIAL_RECORD_BYTES;
 use crate::shape::{RunReads, RunSites};
@@ -41,10 +41,11 @@ impl McuFault {
     pub fn of_link(fault: LinkFault, resolution: TickLength) -> Fault {
         let message = match fault {
             LinkFault::Panicked { message, at } => format!("the firmware panicked at t = {:e} s: {message}", resolution.seconds_of(at)),
-            LinkFault::Hang { watchdog, at } => format!(
-                "the firmware made no HAL call for {} s of real time after t = {:e} s (a loop with no HAL call?)",
+            LinkFault::Hang { watchdog, at, detached } => format!(
+                "the firmware made no HAL call for {} s of real time after t = {:e} s (a loop with no HAL call?); {}",
                 watchdog.as_secs_f64(),
-                resolution.seconds_of(at)
+                resolution.seconds_of(at),
+                DetachedThreads::sentence(detached)
             ),
             LinkFault::Ended => "the firmware already failed and runs no more".to_string(),
         };
