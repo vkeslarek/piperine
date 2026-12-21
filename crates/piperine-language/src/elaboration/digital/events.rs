@@ -41,6 +41,15 @@ pub(in crate::elaboration) struct Disjunct {
     pub(in crate::elaboration) origin: IrOrigin,
 }
 
+/// How an optional argument that must be a constant or a param is known to be one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ConstantRead {
+    /// By the form written: a literal, a constant, a param and the operators over them; anything else is refused.
+    ByForm,
+    /// By its stage, which the checker judged against its position (row 17 of T1): any value it let through is lowered.
+    ByStage,
+}
+
 impl DigitalLowering<'_, '_, '_> {
     /// The `digital` blocks of `module`, read in `scope`: their reactions, in source order.
     pub(in crate::elaboration) fn lower_digital(&mut self, scope: &mut ElaboratorScope, module: DeclarationId) {
@@ -345,33 +354,64 @@ impl DigitalLowering<'_, '_, '_> {
     /// a param, `None` after a diagnostic. A value reaching a hoisted module's input (`above`'s
     /// `cross(e, ttol, etol)`) is read in the caller's frame.
     fn tolerance(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>) -> Option<Option<LoweredExpr>> {
-        self.optional_constant(scope, arg, "a `cross` tolerance")
+        let lowered = self.optional_argument(scope, arg, "a `cross` tolerance", ConstantRead::ByStage)?;
+        if let (Some(value), Some(arg)) = (lowered, arg) {
+            self.refuse_known_tolerance(scope, arg, value);
+        }
+        Some(lowered)
+    }
+
+    /// The number the lowered `value` is when it is a literal or the negation of one.
+    fn known_number(&self, value: LoweredExpr) -> Option<f64> {
+        match self.state.builder.expression_kind(value)? {
+            Expression::Real(real) => Some(real.get()),
+            Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression } => self.known_number(*expression).map(|number| -number),
+            _ => None,
+        }
+    }
+
+    /// `E0510` when the tolerance `value` of `cross`, written as `arg`, is a number known here that is not finite and positive
+    /// (§17.3); one known only in the run is judged there.
+    fn refuse_known_tolerance(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId, value: LoweredExpr) {
+        let Some(number) = self.known_number(value) else { return };
+        if number.is_finite() && number > 0.0 {
+            return;
+        }
+        let span = self.state.design.expression_node(arg).span;
+        let message = format!("a `cross` tolerance must be finite and positive, and this one is {number} (§17.3)");
+        self.report(scope.values.file, crate::msl::Diagnostic::new("E0510", message, span, "not finite and positive"));
     }
 
     /// The optional argument `arg`, lowered as [`tolerance`](Self::tolerance) reads one: `Some(None)`
     /// for one left out or given `None`, `Some(Some(value))` for a constant or a param, `None` after a
     /// diagnostic naming `what` (`delay`'s `max` is read the same way, §14.6).
     pub(in crate::elaboration) fn optional_constant(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, what: &str) -> Option<Option<LoweredExpr>> {
+        self.optional_argument(scope, arg, what, ConstantRead::ByForm)
+    }
+
+    /// The optional argument `arg`, lowered as [`tolerance`](Self::tolerance) reads one, whose being a constant or a param
+    /// `read` says how to know: by its form here, or already known by its stage (the checker refused a later value, `E0444`).
+    fn optional_argument(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, what: &str, read: ConstantRead) -> Option<Option<LoweredExpr>> {
         let Some(arg) = arg else { return Some(None) };
         let node = self.state.design.expression_node(arg).clone();
         match &node.kind {
-            BodyExpressionKind::Parenthesized(inner) => return self.optional_constant(scope, Some(*inner), what),
+            BodyExpressionKind::Parenthesized(inner) => return self.optional_argument(scope, Some(*inner), what, read),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(resolution) if self.state.design.language_items().names(resolution, LanguageItem::OptionNone) => return Some(None),
                 Some(PomResolution::Declaration(decl)) => match self.structure().input_of(scope, decl) {
                     Some(None) => return Some(None),
-                    Some(Some(given)) => return self.structure().in_caller(scope, |this, scope| this.digital().optional_constant(scope, Some(given), what)),
+                    Some(Some(given)) => return self.structure().in_caller(scope, |this, scope| this.digital().optional_argument(scope, Some(given), what, read)),
                     None => {}
                 },
                 _ => {}
             },
             BodyExpressionKind::Call { arguments: args, .. } if self.values().is_some_call(arg) => {
                 let payload = args.first().map(|a| a.value);
-                return self.optional_constant(scope, payload, what);
+                return self.optional_argument(scope, payload, what, read);
             }
             _ => {}
         }
-        if !self.constant_or_param(scope, arg) {
+        if read == ConstantRead::ByForm && !self.constant_or_param(scope, arg) {
             self.refuse_with(scope.values.file, node.span, AnalogForm::ThatIsNotConstantOrParam, [what.to_string()]);
             return None;
         }

@@ -352,7 +352,7 @@ impl UnnamedRows {
         ("Value", "WhereThatIsNotBool", "E0318", "T302", "6"),
         ("Analog", "GeneratedNodeOutsideGenerationThatDeclaresIt", "implemented (F7.1)", "T303", "6"),
         ("Analog", "IndexOfValueThatIsNoArray", "E0180", "T303", "6"),
-        ("Analog", "ThatIsNotConstantOrParam", "E0444", "T228", "5"),
+        ("Analog", "ThatIsNotConstantOrParam", "E0458", "T227", "5"),
         ("Digital", "TargetThatIsNotCarrierOfThis", "E0222", "T343", "8"),
     ];
 

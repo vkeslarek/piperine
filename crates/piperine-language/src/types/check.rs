@@ -20,7 +20,7 @@ use super::module::ModuleTyping;
 use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
 use super::pattern::PatternTyping;
-use super::stage::{PositionJudge, PositionSites, StageInference};
+use super::stage::{PositionJudge, PositionSites, StageInference, StructuralParams};
 use super::{CheckedType, Types};
 
 /// Where the expression being checked is written: the §14 table allows a core primitive by it.
@@ -195,10 +195,12 @@ impl<'d> Checker<'d> {
         }
         let continuous: BTreeSet<BodyExpressionId> = self.state.analog.continuous_set().collect();
         let stages = StageInference::new(self.state.design, &self.state.result, self.state.analog.bindings()).of_every(typed);
+        let structural_params = StructuralParams::new(self.state.design, &stages).of_every(self.state.positions.structural_roots());
         let emits = self.state.modules.emitting();
         let mut result = self.state.result;
         result.continuous = continuous;
         result.stages = stages;
+        result.structural_params = structural_params;
         result.emits = emits;
         result.assigned = self.state.values.into_assigned();
         Ok(result)

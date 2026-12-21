@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**605 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**614 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -144,18 +144,18 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 4h | Phase 4's forms on today's lowering | T196–T201, T504, T539–T558, T561–T576 | 43 |
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
 | 5b | One position, one code | T213–T223, T579, T581, T583, T589, T590, T592, T601, T610 | 19 |
-| 5c | Structural params, the content stage, deletions | T224–T230 | 7 |
-| 6a | Phase 6 opens; text and the evaluator's core | T231–T246 | 16 |
+| 5c | Structural params, the content stage, deletions | T224–T230, T602–T605 | 11 |
+| 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643 | 18 |
 | 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588, T611, T640, T641 | 12 |
-| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T620 | 21 |
+| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620 | 22 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599 | 19 |
-| 6g | `analog` and the body | T290–T296, T580, T593 | 9 |
+| 6g | `analog` and the body | T290–T296, T580, T593, T606 | 10 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559 | 11 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
 | 7b | Anonymous names and the `const` choice | T314–T320 | 7 |
-| 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484 | 10 |
+| 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608 | 11 |
 | 7d | A4: a past belongs to a carrier | T488–T501 | 14 |
 | 8a | Phase 8 opens; who drives (T2) | T328–T343 | 16 |
 | 8b | `where` is the one check form (F2) | T344–T352 | 9 |
@@ -1181,6 +1181,10 @@ T222 -> T229
 T220 -> T229
 T219 -> T229
 T218 -> T229
+T213 -> T602
+T602 -> T604
+T218 -> T605
+T206 -> T603
 T217 -> T229
 T216 -> T229
 T215 -> T229
@@ -1190,7 +1194,8 @@ T229 -> T230
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: checker | T224, T225, T226, T227, T228, T229 | — |
+| front end: checker | T224, T225, T226, T227, T228, T602, T604, T605, T229 | — |
+| spec text | T603 | — |
 | front-end tests and ledgers | T230 | T229 |
 
 **Merge point 5c**: after T230, every lane of 5c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
@@ -1202,6 +1207,9 @@ The census, the sections of Parts I to IV, VI and Appendices B, C, H, R-4 read, 
 ```
 starts: T231
 T231 -> T232
+T610 -> T609
+T602 -> T609
+T224 -> T643
 T231 -> T233
 T231 -> T234
 T231 -> T235
@@ -1232,6 +1240,7 @@ T243 -> T246
 | spec text: part_ii_carriers.md | T233 | T231 |
 | spec text: part_iii_structure.md | T234 | T231 |
 | spec text: part_iv_behavior.md | T235 | T231 |
+| front end: checker | T609, T643 | — |
 | spec text: part_vi_io.md | T236 | T231 |
 | spec text: appendix_b_grammar.md | T237 | T231 |
 | spec text: appendix_c_implementation.md | T238 | T231 |
@@ -1241,6 +1250,26 @@ T243 -> T246
 | front end: elaboration | T246 | T243 |
 
 **Merge point 6a**: after T246, every lane of 6a is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+
+#### T643: The remaining checker sites of the structural params
+
+**What**: T224 marks a param structural at the dagger reads of T1 and through the branch selectors (§11 rule 3, held by the elaborator). The checker does not yet record the other sites that make a param structural: the conditions of row 4, the sites of row 18 and a discriminant, so `Types::is_structural_param` and the elaboration-side `KeyParams` can disagree on them. The sites are recorded by the judge (`structural_roots`) and `KeyParams` reads the checker's answer (the T224 reading of the 5c verification, filed by the orchestrator's ruling of 2026-12-21).
+**Where**: `crates/piperine-language/src/types/stage/structural.rs`
+**Depends on**: T224
+**Requirement**: STAGE-05
+**Touches**: front end
+**Owner**: front end: checker lane of 6a
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `structural_params::a_param_read_in_a_row_4_condition_a_row_18_site_or_a_discriminant_is_structural` passes (`lang-types-modules`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_modules/structural_params.rs`
+**Gate**: Build; Run lang-types-modules
+**Commit**: `feat(lang): the remaining structural param sites`
+
+---
 
 ### Phase 6b: Elaboration values and their IR form
 
@@ -1312,17 +1341,18 @@ T597 -> T265
 T253 -> T578
 T253 -> T620
 T620 -> T265
+T253 -> T607
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505, T584, T595, T597, T578, T620 | — |
+| front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505, T584, T595, T597, T578, T620, T607 | — |
 | front end: syntax | T254 | T253 |
 | std | T255 | T254 |
 | front end: checker | T257, T594, T596 | T253 |
 | piperine-parity | T263 | T262 |
 | front end: refusal table | T264 | T255, T256, T257, T258, T259, T260 |
-| front end: elaboration | T265 | T263, T264, T594, T595, T596, T597, T620 |
+| front end: elaboration | T265 | T263, T264, T594, T595, T596, T597, T620, T607 |
 
 **Merge point 6c**: after T505, every lane of 6c is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -1433,12 +1463,13 @@ T250 -> T296
 T293 -> T296
 T290 -> T593
 T593 -> T296
+T290 -> T606
 T292 -> T580
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T290, T291, T292, T293, T294, T295, T593, T296, T580 | — |
+| front end: elaboration | T290, T291, T292, T293, T294, T295, T593, T606, T296, T580 | — |
 
 **Merge point 6g**: after T296, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -1550,6 +1581,7 @@ T320 -> T327
 T318 -> T327
 T317 -> T327
 T321 -> T481
+T321 -> T608
 T480 -> T483
 T481 -> T483
 T313 -> T484
@@ -1561,7 +1593,7 @@ T484 -> T327
 | --- | --- | --- |
 | front end: elaboration | T321, T324, T325 | — |
 | front end: names | T322 | T321 |
-| front end: checker | T323 | T322 |
+| front end: checker | T323, T608 | T322 |
 | front end: refusal table | T326 | T323, T325 |
 | std::spice | T481, T483 | T321 |
 | spec text: the word "operand" | T484 | — |
@@ -8496,8 +8528,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C197 (STAGE-05 AC 1): `structural_params::stage05_ac1_param_read_position_admits_only_const_row` passes (`lang-types-modules`)
-- [ ] C198 (STAGE-05 AC 2): `structural_params::stage05_ac2_selector_branch_has_potential_contribution_depends_params` passes (`lang-types-modules`)
+- [x] C197 (STAGE-05 AC 1): `structural_params::stage05_ac1_param_read_position_admits_only_const_row` passes (`lang-types-modules`)
+- [x] C198 (STAGE-05 AC 2): `structural_params::stage05_ac2_selector_branch_has_potential_contribution_depends_params` passes (`lang-types-modules`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_modules/structural_params.rs`
 **Gate**: Build; Run lang-types-modules
@@ -8516,11 +8548,12 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C199 (STAGE-06 AC 1): `positions::stage06_ac1_ddx_ac_stim_bound_step_written_body` passes (`lang-types-analog`)
-- [ ] C200 (STAGE-06 AC 2): `positions::stage06_ac2_ddx_ac_stim_bound_step_written_statement` passes (`lang-types-analog`)
+- [x] C199 (STAGE-06 AC 1): `positions::linearized_forms::stage06_ac1_ddx_ac_stim_bound_step_written_body` passes (`lang-types-analog`)
+- [x] C200 (STAGE-06 AC 2): `positions::linearized_forms::stage06_ac2_ddx_ac_stim_bound_step_written_statement` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
+**Deviation**: the definition position gives `E0336`, not `E0450` as the AC text says: B.2.1 row 12 names E0336 (PARA REVISÃO; the code is unchanged).
 **Commit**: `feat(lang): linearized forms only in analog`
 
 ---
@@ -8576,11 +8609,91 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_late_cross_tolerance_has_its_code` passes (`lang-types-analog`)
+- [x] `positions::a_late_cross_tolerance_has_its_code` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
 **Commit**: `feat(lang): the stage of the cross tolerances`
+
+---
+
+#### T602: The outer-first skip of the judge keys on the file
+
+**What**: The judge says one fault once by skipping a site inside a position of the same row that already reported (`reported` keyed by `(row, Span)`); a span is a byte offset, so a same-row fault in another file whose offsets fall inside the reported span is hidden (the 5b verification, F1). The key gains the file. Filed by the 5b verification, implemented in 5c.
+**Where**: `crates/piperine-language/src/types/stage/judge.rs`
+**Depends on**: T213
+**Requirement**: POS-04
+**Touches**: front end
+**Owner**: front end: checker lane of 5c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] `positions::value_input_positions::a_fault_in_another_file_is_not_hidden_by_the_outer_first_skip` passes: two files with a body `let` of `ac_stim`, offsets overlapping, give one `E0450` each (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): the outer-first skip keys on the file`
+
+---
+
+#### T603: Three wordings of Appendix B.2.2 and Part III match B.2.1
+
+**What**: Appendix B.2.2 item 2 says "a value input" where the code means a value input of a module placed in a module body (row 20, §14.3.1). Item 3 says `E0443` is retired, and the Part IV row keeps it for `analog`, a definition and an argument. The Part III `E0323` row reads as covering rows 1 and 9, which give `E0188` and `E0318`. Filed by the 5b verification, implemented in 5c.
+**Where**: `docs/spec/appendix_b_grammar.md`
+**Depends on**: T206
+**Requirement**: POS-03
+**Touches**: spec
+**Owner**: front end: checker lane of 5c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] `cargo test -p piperine-language --test spec_structure` passes with the three wordings changed
+
+**Tests**: integration: `crates/piperine-language/tests/spec_structure`
+**Gate**: Run lang-spec
+**Commit**: `docs(spec): three wordings of the position table match its rows`
+
+---
+
+#### T604: One fault is said once
+
+**What**: A value already reported at its binding is not reported again where it is read: `let y = ac_stim(1.0); let z = y;` is one `E0450`, at `let y`; a const generic argument that is later than `const` is one `E0188`; a width later than `const` is one `E0103`, the code of its row 2 (the spec wins over the earlier `E0188` of T214). Implemented once in the judge (`reported_values`); the pair of a `fn` body and its caller in rows 20 and 22 stays, both rows sanction it. Filed by the 5b verification (F4), implemented in 5c.
+**Where**: `crates/piperine-language/src/types/stage/judge.rs`
+**Depends on**: T602
+**Requirement**: POS-04
+**Touches**: front end
+**Owner**: front end: checker lane of 5c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] `positions::one_fault_once::a_fault_is_said_once` passes: the three cases above give one diagnostic each (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): one fault is said once`
+
+---
+
+#### T605: `at` through a value input is `E0442`
+
+**What**: `module Det(x: f64) -> Event { at(x) }` with `Det(v(p))` is `P0004` at elaboration ("an `at` argument reads a probe"); the argument of a value input that the `at` of the callee reads is a position of row 14, as `definition_value_input` makes one of row 12, so it is `E0442` (Part IV §13 rule 11). The callee may be typed after its caller, so the inputs an `at` reads are matched once every declaration is typed. Filed by the 5b verification (F3), implemented in 5c.
+**Where**: `crates/piperine-language/src/types/stage/judge.rs`
+**Depends on**: T218
+**Requirement**: POS-03
+**Touches**: front end
+**Owner**: front end: checker lane of 5c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] `positions::value_input_positions::an_at_through_a_value_input_is_e0442` passes (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): at through a value input is in row 14`
 
 ---
 
@@ -8948,6 +9061,26 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: unit: `crates/piperine-language/tests/elab_values/evaluation.rs`
 **Gate**: Build; Run lang-elab-values
 **Commit**: `feat(lang): the family table of the evaluator's landing`
+
+---
+
+#### T609: An uncalled closure in a reported statement is judged; T610 has its test
+
+**What**: In the same file a never-called closure literal inside a statement that already reported is hidden by the outer-first skip (`let y = ac_stim(1.0) + { let g = |x| { bound_step(x); x }; 0.0 }`, the 5b verification F2), and the Done-when test of T610 (`positions::an_intrinsic_function_value_called_out_of_place_has_its_position_code`) is closed in behaviour but was never written. The skip stops at a closure literal, which is a position of its own (row 24); the test of T610 is written.
+**Where**: `crates/piperine-language/src/types/stage/judge.rs`
+**Depends on**: T610, T602
+**Requirement**: POS-04
+**Touches**: front end
+**Owner**: front end: checker lane of 6a
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::an_intrinsic_function_value_called_out_of_place_has_its_position_code` and `positions::a_closure_in_a_reported_statement_is_judged` pass (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): a closure in a reported statement is judged`
 
 ---
 
@@ -9600,6 +9733,26 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
 **Commit**: `fix(lang): a closure with a unit result runs in a param value`
+
+---
+
+#### T607: A literal `include_str` outside a `const` elaborates
+
+**What**: `include_str("data.txt")` outside a `const` item checks clean (T215) and elaborates to `P0001` ("a `str` that is not a text after inlining"; "this literal in a param default"), in a module-body `let` followed by `P0004`. The evaluator reads the literal path wherever the call stands, as T620 does for a const path (the 5b verification, F6).
+**Where**: `crates/piperine-language/src/elaboration/`
+**Depends on**: T253
+**Requirement**: EVAL-04
+**Touches**: front end
+**Owner**: front end: evaluator lane of 6c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_literal_include_str_reads_the_file_anywhere` passes: a literal path reads the file in a param default, a module-body `let`, an analog body and a reaction (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a literal include_str reads its file anywhere`
 
 ---
 
@@ -10468,6 +10621,26 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T606: A module-body closure that probes elaborates
+
+**What**: `let c = |y| y + v(p); let z = c(1.0);` passes the checker (row 24 admits a probe in a closure) and elaboration refuses it with `P0004` ("expression is typed f64, its form gives fn(f64) -> f64"); the same program with `g(y) + v(p)` elaborates. The elaborator runs the closure where it is called (the 5b verification, F5).
+**Where**: `crates/piperine-language/src/elaboration/`
+**Depends on**: T290
+**Requirement**: ELAB-01
+**Touches**: front end
+**Owner**: front end: elaboration lane of 6g
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `values::a_module_body_closure_that_probes_elaborates` passes: the program above elaborates and `z` reads the probe (`lang-elab-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/elab_values/values.rs`
+**Gate**: Build; Run lang-elab-values
+**Commit**: `fix(elab): a module-body closure that probes runs`
+
+---
+
 ### Phase 6h: The `Value` and `Analog` families; one evaluator
 
 #### T297: `Value` rows: syntax
@@ -11244,6 +11417,26 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Tests**: the compatibility and refusal guards
 **Gate**: Build; Run lang-spec; Run lang-refusals
 **Commit**: `test(lang): phase 7 of spec-closure pinned`
+
+---
+
+#### T608: The template of a row 8 value is judged by the checker
+
+**What**: `let t = Leaf { gain: X }; t(p)`: the block of a template held in a `let` and called is a position of row 8, and the checker does not judge it (the 5b verification, F7); a value later than `param` there is `E0321`.
+**Where**: `crates/piperine-language/src/types/`
+**Depends on**: T321
+**Requirement**: POS-02
+**Touches**: front end
+**Owner**: front end: checker lane of 7c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::param_rows::a_template_held_in_a_let_has_its_block_judged` passes: `X` a probe is `E0321` (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): a held template's block is a position of row 8`
 
 ---
 
@@ -14339,7 +14532,7 @@ Each row with the outcome design item D-1 expects and the task that empties it; 
 | Analog | `GeneratedNodeOutsideGenerationThatDeclaresIt` | implemented (F7.1) | T303 |
 | Analog | `IndexOfValueThatIsNoArray` | `E0180` | T303 |
 | Analog | `MethodOnThisReceiver` | `E0230` | T303 |
-| Analog | `ThatIsNotConstantOrParam` | `E0444` (the code of D-3) | T228 |
+| Analog | `ThatIsNotConstantOrParam` | `E0458` (`delay` `max`, `convolve` tolerances; the `cross` tolerance left it in T228, which raises `E0444`) | T227 |
 | Digital | `TargetThatIsNotCarrierOfThis` | `E0222` | T343 |
 
 ---
@@ -14941,10 +15134,10 @@ Proof: run lang-types-modules | test structural_params::stage05_ac1_param_read_p
 Proof: run lang-types-modules | test structural_params::stage05_ac2_selector_branch_has_potential_contribution_depends_params ... ok
 
 **C199** - IF `ddx`, `ac_stim` or `bound_step` is written in a body `let`, an operand, a definition, a reaction or the body of a `fn` THEN the system SHALL report `E0450`. (STAGE-06, AC 1)
-Proof: run lang-types-analog | test positions::stage06_ac1_ddx_ac_stim_bound_step_written_body ... ok
+Proof: run lang-types-analog | test positions::linearized_forms::stage06_ac1_ddx_ac_stim_bound_step_written_body ... ok
 
 **C200** - WHEN `ddx`, `ac_stim` or `bound_step` is written in a statement of an `analog` block THEN the system SHALL accept it. (STAGE-06, AC 2)
-Proof: run lang-types-analog | test positions::stage06_ac2_ddx_ac_stim_bound_step_written_statement ... ok
+Proof: run lang-types-analog | test positions::linearized_forms::stage06_ac2_ddx_ac_stim_bound_step_written_statement ... ok
 
 **C201** - IF the initializer of a `const`, an array length, the bound of a range index, a const generic argument, a discriminant, the `where` of a `fn` or an argument of a `#[stage(const)]` parameter is later than `const` THEN the system SHALL report `E0188`, and a `fn` `where` that is false SHALL be `E0127`. (POS-01, AC 1)
 Proof: run lang-types-analog | test positions::const_rows::pos01_ac1_initializer_const_array_length_bound_range_index ... ok

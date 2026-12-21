@@ -139,13 +139,15 @@ mod const_rows {
     struct ConstSource;
 
     impl ConstSource {
-        /// Asserts that `src` is refused with `E0188` at `at`, and with `P0001` besides: a width the checker's folder does not reach
-        /// is a const expression the checker cannot fold, which it also refuses by name as a width that is not a literal.
+        /// Asserts that `src` is refused with `E0103` at `at`: a width the checker's folder does not reach is a width that is
+        /// not a const expression, which Appendix B.2.1 row 2 and the Part I `E0103` row give `E0103`, said once.
         fn assert_unfolded_width(src: &str, at: &str) {
             let found = CheckedSource::standard_expected_diagnostics(src);
             let codes = CheckedSource::codes(&found);
-            assert_eq!(codes, ["P0001", "E0188"], "{src}: {:?}", CheckedSource::messages(&found));
-            assert_eq!(CheckedSource::snippet(src, &found[1]), at, "{src}");
+            // re-pinned: Appendix B.2.1 row 2 gives a width that is not a const expression `E0103`, not `E0188`; the `P0001` that
+            // said the same unfolded width again is gone, one fault is said once
+            assert_eq!(codes, ["E0103"], "{src}: {:?}", CheckedSource::messages(&found));
+            assert_eq!(CheckedSource::snippet(src, &found[0]), at, "{src}");
         }
     }
 
@@ -175,8 +177,8 @@ mod const_rows {
 
     #[test]
     fn pos01_ac2_integer_float_width_later_than_const_report() {
-        // POS-01 AC 2, row 2: the width of `Int<W>`, `UInt<W>` and `Float<W>` admits `const`: a read of the run is `E0188`
-        // and one out of range is `E0103`, the code of the width and no stage
+        // POS-01 AC 2, row 2: the width of `Int<W>`, `UInt<W>` and `Float<W>` admits `const`: a read of the run is `E0103`
+        // as is one out of range, the code of the width and no stage (B.2.1 row 2)
         let items = "fn wide() -> usize { 8 }\n";
         ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: Int<{{ wide() }}> = 1; }}"), "wide()");
         ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: Float<{{ wide() }}> = 1.0; }}"), "wide()");
@@ -494,6 +496,138 @@ mod function_bodies {
         PositionSource::assert_refused("fn s() -> f64 { ac_stim(1.0) }\nmodule Top(p: Electrical) { }\nanalog for Top { v(p) +> s(); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
         PositionSource::assert_refused("fn cap() { bound_step(1.0); }\nmodule Top(p: Electrical) { }\nanalog for Top { cap(); }", "E0450", "bound_step(1.0)", &["bound_step"]);
         PositionSource::assert_refused("module Top(p: Electrical) { }\nanalog for Top { let f = |x: f64| ac_stim(x); v(p) +> f(1.0); }", "E0450", "ac_stim(x)", &["ac_stim"]);
+    }
+}
+
+/// The three forms of stage `linearized` (`ddx`, `ac_stim`, `bound_step`) and the positions that refuse or admit them.
+mod linearized_forms {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The forms of stage `linearized`, each as an expression of `f64` or a statement, with the name the message holds.
+    const FORMS: [(&str, &str); 3] = [("ddx(v(p), v(p))", "ddx"), ("ac_stim(1.0)", "ac_stim"), ("bound_step(1.0)", "bound_step")];
+
+    #[test]
+    fn stage06_ac1_ddx_ac_stim_bound_step_written_body() {
+        // STAGE-06 AC 1: `ddx`, `ac_stim` or `bound_step` written in a body `let`, in the argument of a value input, in a
+        // reaction or in the body of a `fn` is `E0450`, at the form (at the whole `let` value when the form is its argument),
+        // naming it. Written in a definition it is `E0336`, the code of its row 12 (B.2.1: one code per position; the E0450 row
+        // of Part IV no longer lists "a definition"), and its message names the first later part it reads (the probe in `ddx`).
+        // In the input of a `noise`, `delay` or `white_noise` of an `analog` block it is legal (AC 2)
+        for (form, name) in FORMS {
+            let bound = form.starts_with("bound_step");
+            let value = if bound { "{ bound_step(1.0); 1.0 }".to_string() } else { form.to_string() };
+            let at = if bound { value.as_str() } else { form };
+            PositionSource::assert_refused(&format!("module Top(p: Electrical) {{ let x = {value}; }}"), "E0450", at, &[name]);
+            PositionSource::assert_refused(&format!("module twice(x: f64) -> f64 {{ x * 2.0 }}\nmodule Top(p: Electrical) {{ let y = twice({value}); }}"), "E0450", &format!("twice({value})"), &[name]);
+            PositionSource::assert_refused(&format!("module Top(in clk: Bit, p: Electrical) {{ }}\ndigital for Top {{ on clk.rise() {{ let x = {value}; }} }}"), "E0450", at, &[name]);
+            PositionSource::assert_refused(&format!("fn f(p: Electrical) -> f64 {{ {value} }}\nmodule Top(p: Electrical) {{ }}\nanalog for Top {{ v(p) +> f(p); }}"), "E0450", at, &[name]);
+            PositionSource::assert_refused(&format!("module Top(p: Electrical, out q: Bit<f64>) {{ q = {value}; }}"), "E0336", at, &[]);
+        }
+    }
+
+    #[test]
+    fn stage06_ac2_ddx_ac_stim_bound_step_written_statement() {
+        // STAGE-06 AC 2: the same forms written in a statement of an `analog` block are legal, as a statement, the value of a
+        // `let`, the right side of a contribution or an input of `noise`, `delay` or `white_noise` there (row 23, §14.3.1)
+        for (form, _) in FORMS {
+            let value = if form.starts_with("bound_step") { "{ bound_step(1.0); 1.0 }" } else { form };
+            let analog = format!("let x = {value}; v(p) +> {value}; let n = noise({value}); let d = delay({value}, 1n, 2n); let w = white_noise({value});");
+            CheckedSource::assert_standard_top_clean(&format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ {analog} }}"), "Top");
+        }
+        CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { bound_step(1.0); }", "Top");
+    }
+}
+
+#[test]
+fn a_late_cross_tolerance_has_its_code() {
+    // POS-03, row 17 (D-3): the `ttol` and `etol` of `cross` are `#[stage(param)]`, so a value later than `param` is `E0444`
+    // (not the `P0001` the elaborator once refused it with), written in the call, through a `let`, through a function or through
+    // an `analysis`-stage read; a constant, a param and a function of params are clean
+    let top = |items: &str, head: &str| format!("{items}module Top(in clk: Bit, p: Electrical, out level: Bit<f64> = 1.0) {{ tol: f64 = 1p; }}\ndigital for Top {{ on {head} {{ }} }}");
+    let items = "fn later(x: f64) -> f64 { x + v(gnd) }\nfn scaled(x: f64) -> f64 { x * 2.0 }\n";
+    for (head, at) in [
+        ("cross(v(p), v(p))", "v(p)"),
+        ("cross(v(p), 1p, v(p))", "v(p)"),
+        ("cross(v(p), etol: level)", "level"),
+        ("cross(v(p), temperature())", "temperature()"),
+        ("cross(v(p), later(1p))", "later(1p)"),
+        ("cross(v(p), etol: later(tol))", "later(tol)"),
+    ] {
+        PositionSource::assert_refused(&top(items, head), "E0444", at, &[]);
+    }
+    for head in ["cross(v(p), 1p, 1u)", "cross(v(p), tol)", "cross(v(p), scaled(tol), None)", "cross(v(p))"] {
+        CheckedSource::assert_standard_top_clean(&top(items, head), "Top");
+    }
+}
+
+#[test]
+fn a_known_bad_cross_tolerance_is_e0510_at_elaboration() {
+    // D-3, row 17: a `ttol` or `etol` known at elaboration that is not finite and positive is `E0510` there (Part V §17.3); a
+    // positive one elaborates
+    use piperine_language_fixtures::elaboration::SourceElaboration;
+    let top = |head: &str| format!("module Top(in clk: Bit, p: Electrical) {{ }}\ndigital for Top {{ on {head} {{ }} }}");
+    for head in ["cross(v(p), 0.0)", "cross(v(p), etol: -1.0)", "cross(v(p), 1p, 0.0)"] {
+        let found = SourceElaboration::run(&top(head), "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default();
+        assert_eq!(found, ["E0510"], "{head}");
+    }
+    assert!(SourceElaboration::run(&top("cross(v(p), 1p, 1u)"), "Top").is_ok());
+}
+
+/// The positions a value input leads to, and the faults the judge says once.
+mod value_input_positions {
+    use super::PositionSource;
+
+    #[test]
+    fn an_at_through_a_value_input_is_e0442() {
+        // T605 (F3): the argument of a value input that the `at` of the callee reads is a position of row 14, as for a
+        // definition (row 12): a probe given there is `E0442` at the argument, no `P0004` at elaboration
+        let items = "module Det(x: f64) -> Event { at(x) }\nmodule Top(in clk: Bit, p: Electrical) { }\n";
+        PositionSource::assert_refused(&format!("{items}digital for Top {{ on Det(v(p)) {{ }} }}"), "E0442", "v(p)", &[]);
+    }
+
+    #[test]
+    fn a_fault_in_another_file_is_not_hidden_by_the_outer_first_skip() {
+        // T602 (F1): the faults already reported are keyed by file as well as by row and span; two files with a same-row fault
+        // whose byte offsets overlap say both
+        use piperine_language::pom::{Design, StandardLibrary};
+        use piperine_language::types::Types;
+        let lib = "mod two;\nmodule One() { let y = ac_stim(1.0) + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0; }\n";
+        let other = "module Two() { let y = ac_stim(2.0); }\n";
+        let mut builder = Design::builder();
+        for path in StandardLibrary::paths() {
+            builder = builder.std_source(path.trim_start_matches("std/"), StandardLibrary::file(path).expect("an embedded file").to_string());
+        }
+        let design = builder.source("one.msl", lib).source("two.msl", other).build();
+        let found = Types::check_model(&design).expect_err("both are refused");
+        let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
+        assert_eq!(codes, ["E0450", "E0450"], "one per file: {found:?}");
+    }
+}
+
+/// One fault is said once.
+mod one_fault_once {
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The sources of the single-fault cases.
+    struct FaultSource;
+
+    impl FaultSource {
+        /// The codes of the diagnostics checking `src` gives, in order.
+        fn codes_of(src: &str) -> Vec<String> {
+            CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(src))
+        }
+    }
+
+    #[test]
+    fn a_fault_is_said_once() {
+        // T604 (F4): a value already reported at its binding is not reported where it is read; a const generic argument and a
+        // width that do not fold are one fault each (`E0188`, and `E0103` for the width, B.2.1 row 2), not that and the judge's,
+        // and not a `P0001` besides
+        assert_eq!(FaultSource::codes_of("module Top() { let y = ac_stim(1.0); let z = y; let w = { y }; }"), ["E0450"]);
+        assert_eq!(FaultSource::codes_of("module Taps<const N: usize>(a: Electrical) { }\nmodule Top() { signal x: Electrical; let t = Taps::<{ temperature() as usize }>(x); }"), ["E0188"]);
+        assert_eq!(FaultSource::codes_of("module Top() { a: Int<{ temperature() as usize }> = 1; }"), ["E0103"]);
+        assert_eq!(FaultSource::codes_of("fn wide() -> usize { 8 }\nmodule Top() { a: Float<{ wide() }> = 1.0; }"), ["E0103"]);
     }
 }
 

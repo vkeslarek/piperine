@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::msl::Span;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, FileId, PomResolution};
 use crate::types::check::Checker;
 use crate::types::Callee;
 
@@ -45,6 +45,15 @@ pub(in crate::types) struct PositionSite {
 pub(in crate::types) struct PositionSites {
     /// The site of each expression recorded.
     sites: BTreeMap<BodyExpressionId, PositionSite>,
+    /// The expressions whose params are structural (§8.1.2): those at a † row, and the reads a row of T1 names that are no site
+    /// of the judge (`structural.rs`). Kept after the judge has taken the sites.
+    structural_roots: Vec<BodyExpressionId>,
+    /// The value inputs of a module that the argument of an `at` in its body reads: the argument a caller gives one is a
+    /// position of row 14 as well (§13 rule 11).
+    time_inputs: BTreeSet<DeclarationId>,
+    /// The argument each placement or call gave a value input, with the input: the callee may be typed after its caller, so
+    /// which of them an `at` reads is known only once every declaration is typed.
+    given_inputs: Vec<(DeclarationId, BodyExpressionId)>,
 }
 
 impl PositionSites {
@@ -61,6 +70,38 @@ impl PositionSites {
         let position = Self::row(row);
         debug_assert!(position.codes.contains(&code), "row {row} of T1 names no `{code}`");
         self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code, words, placed: false });
+    }
+
+    /// Record that `expression` stands at a † row of T1 without being a site of the judge (the template at the head of a
+    /// placement, row 4): a param it reads is structural.
+    pub(in crate::types) fn note_structural_read(&mut self, expression: BodyExpressionId) {
+        self.structural_roots.push(expression);
+    }
+
+    /// Record that the argument of an `at` reads the port `input`.
+    pub(in crate::types) fn note_time_input(&mut self, input: DeclarationId) {
+        self.time_inputs.insert(input);
+    }
+
+    /// Record that `argument` was given to the value input `input`.
+    pub(in crate::types) fn note_given_input(&mut self, input: DeclarationId, argument: BodyExpressionId) {
+        self.given_inputs.push((input, argument));
+    }
+
+    /// Make a position of row 14 of each argument given to a value input that an `at` of its module reads.
+    fn note_time_arguments(&mut self) {
+        for (input, argument) in std::mem::take(&mut self.given_inputs) {
+            if self.time_inputs.contains(&input) {
+                // row 14 admits less than the row 20 the argument of a value input already stands at, so it takes the place
+                self.sites.remove(&argument);
+                self.note(argument, 14, "the argument of a value input an `at` of the callee reads");
+            }
+        }
+    }
+
+    /// The expressions whose params are structural, in order of recording; the sites the judge took included.
+    pub(in crate::types) fn structural_roots(&self) -> &[BodyExpressionId] {
+        &self.structural_roots
     }
 
     /// Record that `expression`, a placement, stands at the row `row` of T1, named `words`, where the row places none; also when
@@ -103,18 +144,27 @@ struct StageReach {
 pub(in crate::types) struct PositionJudge<'c, 'd> {
     /// The check whose positions are judged and whose diagnostics take the findings.
     checker: &'c mut Checker<'d>,
+    /// The expressions already reported at their position: a value read through a `let` whose value is one of these is the
+    /// same fault, said once where the value is bound and not again where it is read.
+    reported_values: BTreeSet<BodyExpressionId>,
 }
 
 impl<'c, 'd> PositionJudge<'c, 'd> {
     /// A judge over `checker`, after every declaration is typed.
     pub(in crate::types) fn new(checker: &'c mut Checker<'d>) -> Self {
-        PositionJudge { checker }
+        PositionJudge { checker, reported_values: BTreeSet::new() }
     }
 
     /// Judge every recorded position: the code of its row for an expression later than the row admits, `E0601` for one
     /// that emits where the row does not.
     pub(in crate::types) fn judge(&mut self) {
-        let mut sites: Vec<PositionSite> = std::mem::take(&mut self.checker.state.positions).sites.into_values().collect();
+        self.checker.state.positions.note_time_arguments();
+        let mut taken = std::mem::take(&mut self.checker.state.positions);
+        let mut roots = std::mem::take(&mut taken.structural_roots);
+        roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
+        self.checker.state.positions.structural_roots = roots;
+        self.checker.state.positions.time_inputs = std::mem::take(&mut taken.time_inputs);
+        let mut sites: Vec<PositionSite> = taken.sites.into_values().collect();
         sites.sort_by_key(|site| {
             let span = self.checker.state.design.expression_node(site.expression).span;
             (span.start, std::cmp::Reverse(span.end))
@@ -125,12 +175,14 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let state = &self.checker.state;
         let table = StageInference::new(state.design, &state.result, state.analog.bindings()).of_every(sites.iter().map(|site| site.expression));
         // the outer position first: an excess inside a position of the same row that already reported it is the same fault, said once
-        let mut reported: Vec<(u8, Span)> = Vec::new();
+        let mut reported: Vec<(FileId, u8, Span)> = Vec::new();
         for site in &sites {
             let span = self.checker.state.design.expression_node(site.expression).span;
-            let covered = reported.iter().any(|(row, outer)| *row == site.row.number && outer.start <= span.start && span.end <= outer.end);
+            let file = self.checker.file_of_expression(site.expression);
+            let covered = reported.iter().any(|(reported_file, row, outer)| *reported_file == file && *row == site.row.number && outer.start <= span.start && span.end <= outer.end);
             if !self.judge_placements(site) && !covered && self.judge_stage(&table, site, &sites) {
-                reported.push((site.row.number, span));
+                reported.push((file, site.row.number, span));
+                self.reported_values.insert(site.expression);
             }
             if site.row.emits == Emits::No {
                 EmissionJudge::new(self.checker, &table).judge_site(site.expression);
@@ -228,6 +280,9 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             }
             table.chain(reach.call.unwrap_or(site.expression))
         };
+        if self.already_said(site) {
+            return false;
+        }
         let code = RowRules::of(site.row.number).find_map(|rule| rule.code(site, stage)).unwrap_or(site.code);
         let structural = if site.row.structural { " (a param read there is structural)" } else { "" };
         let message = format!(
@@ -279,6 +334,16 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         })
     }
 
+    /// Whether a check where the expression of `site` is typed already reported a fault inside it with the code of a fold
+    /// (`E0188` for a const generic argument, the site's own code for a width the checker could not fold): the same fault, said once.
+    fn already_said(&self, site: &PositionSite) -> bool {
+        let file = self.checker.file_of_expression(site.expression);
+        let span = self.checker.state.design.expression_node(site.expression).span;
+        // the code of row 1 or of the site's own row, which a fold that finds a constant not constant says
+        let fold = POSITIONS[0].code();
+        self.checker.state.diagnostics.list.iter().any(|found| found.file == file && (Some(found.diagnostic.code.as_ref()) == fold || found.diagnostic.code.as_ref() == site.code) && span.start <= found.diagnostic.primary.0.start && found.diagnostic.primary.0.end <= span.end)
+    }
+
     /// The latest stage the "Admits" cell of `row` writes; `const` for a row that admits a reference.
     fn admitted(row: &PositionRow) -> Stage {
         match row.admits {
@@ -314,6 +379,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
                 Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Fn(_) | DeclarationKind::Module(_)) => return StageReach { call: Some(at), ..reach },
                 Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Const(_)) => {}
                 Some(StageCause::Through(declaration)) => match table.value_root(declaration) {
+                    Some(value) if self.reported_values.contains(&value) => {}
                     Some(value) => pending.push(value),
                     None => reach.written = true,
                 },
