@@ -4,6 +4,8 @@ crates/piperine-abi/src/device.rs::Fault::needs_another_shape	kept: a device of 
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::default_shape_pointer	kept: a device plugin host that calls the C `create` entry
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::implemented_by	kept: the safe constructor of a device type the specification names; the worked examples and the hand-written test devices are made with it
 crates/piperine-abi/src/raw/library.rs::RawDeviceType::made_by	kept: the safe constructor of a device type over a `&'static` factory; the fused-unit and digital test devices of piperine-plan and piperine-digital-solver are made with it
+crates/piperine-abi/src/raw/library.rs::RawLibrary::build_revision	kept: the loader of mcu-cosim reads the revision a library names with it and refuses another (ABI §11.5; T30)
+crates/piperine-abi/src/raw/library.rs::RawLibrary::revised	kept: the library a Rust producer exports names its revision with it; the McuDevice export of piperine-mcu writes it (ABI §11.5; T25)
 crates/piperine-abi/src/raw/specified.rs::SpecifiedConstants::named_values	kept: the layout test that holds GROUND, SESSION_DEFAULT and WHOLE_ARRAY to the specification
 crates/piperine-abi/src/shape/builder.rs::ShapeBuilder::written_unchecked	kept: a producer outside the authoring surface that hands out a shape the validator has not checked; the malformed fixture devices are written with it
 crates/piperine-abi/src/verify.rs::VerifyVerdict::of_partials	kept: the parity host that verifies a device's declared partials (`piperine-parity` `tests/source_tables.rs`)
