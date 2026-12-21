@@ -250,7 +250,10 @@ parked in a HAL call, receives it and unwinds with `std::panic::resume_unwind(Bo
 thread's top `catch_unwind` recognises as an orderly stop; the device joins it (SYNC-15). A thread that is not
 parked (it spins, D4) cannot be stopped: the device has already faulted by the watchdog, and on drop it detaches
 that thread and says so in the log; the process keeps one spinning thread until it exits. This is the one
-non-clean outcome, and it follows a run that already failed loud.
+non-clean outcome, and it follows a run that already failed loud. The drop never waits longer than the watchdog
+(D4): after the `Stop` it waits for the thread's end of the channel to close at most one watchdog of wall time,
+and a thread still running then (a firmware that catches the `Stopped` unwind itself and calls the HAL no more)
+is detached the same way, the log naming its `mcu:<instance>` thread.
 
 ### 3.6 Failures (FAIL-01 to FAIL-04)
 

@@ -8,7 +8,8 @@
 //!
 //! A `ThreadCommand::Stop` reaches the thread while it is parked in a HAL call; the call unwinds with the payload
 //! `Stopped`, which the thread's top `catch_unwind` recognises as an orderly end. A thread that answers nothing
-//! within the watchdog is left alone: it cannot be stopped, and on drop it is detached and the log says so.
+//! within the watchdog is left alone: it cannot be stopped, and on drop it is detached and the log says so. A drop
+//! never waits longer than the watchdog: a thread that has not ended one watchdog after its stop is detached too.
 
 use std::any::Any;
 use std::fmt;
@@ -18,7 +19,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread::{self, JoinHandle};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::tick::Tick;
 
@@ -289,9 +290,27 @@ impl FirmwareLink {
     }
 }
 
+impl FirmwareLink {
+    /// Waits, at most one watchdog of wall time, for the thread to end: it has ended when its end of the answers
+    /// is gone. Answers it still sends (a firmware that caught the stop and called the HAL again) are dropped.
+    fn ends_within_watchdog(&self) -> bool {
+        let deadline = Instant::now() + self.watchdog;
+        loop {
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            match self.answers.recv_timeout(remaining) {
+                Ok(_) => continue,
+                Err(RecvTimeoutError::Disconnected) => return true,
+                Err(RecvTimeoutError::Timeout) => return false,
+            }
+        }
+    }
+}
+
 impl Drop for FirmwareLink {
-    /// Stops and joins a parked thread, joins an ended one, and detaches a spinning one (it cannot be stopped),
-    /// saying so in the log.
+    /// Stops a parked thread and closes the commands, then joins the thread once it has ended. A thread that hung
+    /// (it made no HAL call within the watchdog), or that does not end within one more watchdog after the stop (a
+    /// firmware that caught the stop and calls the HAL no more), is never waited for: it is detached and the log
+    /// names it. So a drop never blocks longer than the watchdog.
     fn drop(&mut self) {
         let commands = self.commands.take();
         if self.state == ThreadState::Parked {
@@ -306,7 +325,15 @@ impl Drop for FirmwareLink {
             eprintln!("piperine-mcu: the firmware thread `mcu:{}` made no HAL call within the watchdog; it is detached and runs until the process exits", self.instance);
             return;
         }
-        // The thread catches every unwind of the firmware, so joining it cannot report a panic.
+        if !self.ends_within_watchdog() {
+            eprintln!(
+                "piperine-mcu: the firmware thread `mcu:{}` did not end within the watchdog of {} s after it was stopped (does the firmware catch the stop?); it is detached and runs until the process exits",
+                self.instance,
+                self.watchdog.as_secs_f64()
+            );
+            return;
+        }
+        // The thread has ended its run; it catches every unwind of the firmware, so joining it reports no panic.
         let _ = thread.join();
     }
 }
@@ -470,6 +497,37 @@ mod tests {
         assert!(!unwound.load(Ordering::SeqCst));
         drop(link);
         assert!(unwound.load(Ordering::SeqCst), "the drop returned before the firmware unwound and its thread was joined");
+    }
+
+    #[test]
+    fn a_firmware_that_ignores_the_stop_is_detached_after_the_watchdog() {
+        let (release, released) = mpsc::channel::<()>();
+        let ended = Arc::new(AtomicBool::new(false));
+        let thread_ended = Arc::clone(&ended);
+        let body = move |port: Rc<FirmwarePort>, _first: Resume| {
+            let _flag = DropFlag(thread_ended);
+            // The firmware catches the orderly unwind of the stop and then calls the HAL no more.
+            let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| loop {
+                port.yield_until_resumed(Script::wait_until(1));
+            }));
+            assert!(caught.is_err(), "only the stop ends the loop");
+            let _ = released.recv();
+        };
+        let watchdog = Duration::from_millis(50);
+        let mut link = FirmwareLink::spawn("top.mcu", watchdog, body).expect("the thread starts");
+        link.resume(Script::resume_at(0)).expect("the firmware yields");
+        let started = Instant::now();
+        drop(link);
+        let waited = started.elapsed();
+        assert!(waited >= watchdog, "the drop gave up before the watchdog ran out: {waited:?}");
+        assert!(waited < PATIENT, "the drop waited for a thread that never ends: {waited:?}");
+        assert!(!ended.load(Ordering::SeqCst), "the firmware ended although it waits for the test");
+        release.send(()).expect("the detached thread still waits");
+        let deadline = Instant::now() + PATIENT;
+        while !ended.load(Ordering::SeqCst) && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(ended.load(Ordering::SeqCst), "the detached firmware did not end once released");
     }
 
     #[test]
