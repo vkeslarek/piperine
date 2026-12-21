@@ -17,6 +17,15 @@ impl PositionSource {
         (codes[0].clone(), CheckedSource::snippet(src, &found[0]).to_string(), found[0].diagnostic.message.clone())
     }
 
+    /// The codes and the first snippet and message of checking every item of `src` (a model), as `piperine check` does, so
+    /// an item no module reaches (an unused `const`) is judged too.
+    fn model_refused(src: &str) -> (Vec<String>, String, String) {
+        let design = CheckedSource::standard_design_of(src);
+        let found = piperine_language::types::Types::check_model(&design).err().unwrap_or_default();
+        assert!(!found.is_empty(), "{src}: the model checks clean");
+        (CheckedSource::codes(&found), CheckedSource::snippet(src, &found[0]).to_string(), found[0].diagnostic.message.clone())
+    }
+
     /// Asserts that `src` is refused with `code` at `at`, the message naming each of `names`.
     fn assert_refused(src: &str, code: &str, at: &str, names: &[&str]) {
         let (found, snippet, message) = Self::refused(src);
@@ -99,20 +108,26 @@ fn stage03_ac3_function_impl_module_called_judge_what_reads() {
 
 #[test]
 fn a_function_value_reaches_only_what_calls_it_or_is_given_it() {
-    // STAGE-01 AC 1, STAGE-02 AC 2 (the 5a verification round 2, B5): a function value carries what its call reads and its
-    // effect only where an expression yields it (a binding read, an `if` that chooses it, a field or element read of its
-    // type, a call's result) and reaches a call that calls it or is given it. A compound that merely holds one gives nothing
-    // to a read of its other parts: each of these is clean in a module body, with `note` emitting
+    // STAGE-01 AC 1, STAGE-02 AC 2 (the 5a verification rounds 2 and 3, B5): the function values an expression holds are
+    // tracked part by part, by the form of the expression and never its type. A literal, a binding, a block, an `if` or a
+    // `match`, a call's result keeps them all; a field or element read keeps those under its part; a call is given every one
+    // its arguments hold, at any depth, and calls the one at the path it calls. A read of a part that holds none holds
+    // nothing: each of these is clean in a module body, with `note` emitting
     let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nfn id(x: f64) -> f64 { x }\nfn run<F: Fn(f64) -> f64>(f: F) -> f64 { f(1.0) }\n\
-        fn pick() -> fn(f64) -> f64 { note }\nstruct G { f: fn(f64) -> f64, x: f64 }\n";
+        fn pick() -> fn(f64) -> f64 { note }\nstruct G { f: fn(f64) -> f64, x: f64 }\n\
+        fn run2(h: (fn(f64) -> f64, f64)) -> f64 { (h.0)(h.1) }\nfn rung(g: G) -> f64 { (g.f)(g.x) }\nfn mk() -> G { G { f: note, x: 1.0 } }\n\
+        fn runn(h: ((fn(f64) -> f64, f64), f64)) -> f64 { ((h.0).0)(h.1) }\nfn runa(a: [fn(f64) -> f64; 2], k: usize) -> f64 { a[k](1.0) }\n\
+        fn wrap() -> (fn(f64) -> f64, f64) { (note, 1.0) }\n";
     for body in [
         "module Top() { let h = (note, 1.0); let y = id(h.1); }",
         "module Top() { let h = G { f: note, x: 1.0 }; let y = id(h.x); }",
         "module Top() { let h = [note, id]; let y = id(1.0) + h.len() as f64; }",
+        "module Top() { let h = ((note, 1.0), 2.0); let y = id(h.1) + id((h.0).1); }",
     ] {
         CheckedSource::assert_standard_top_clean(&format!("{items}{body}"), "Top");
     }
-    // where the value is called, or given to a call, the effect is `E0601` at that call, naming the chain to `note`
+    // where a held value is called, or given to a call (whole, or inside a compound), the effect is `E0601` at that call,
+    // naming the chain to `note`
     for (body, at) in [
         ("module Top() { let h = (note, 1.0); let y = (h.0)(1.0); }", "(h.0)(1.0)"),
         ("module Top() { let h = G { f: note, x: 1.0 }; let y = (h.f)(1.0); }", "(h.f)(1.0)"),
@@ -120,12 +135,35 @@ fn a_function_value_reaches_only_what_calls_it_or_is_given_it() {
         ("module Top() { let y = (if true { note } else { id })(1.0); }", "(if true { note } else { id })(1.0)"),
         ("module Top() { let f = note; let y = f(1.0); }", "f(1.0)"),
         ("module Top() { let g = note; let y = run(g); }", "run(g)"),
+        ("module Top() { let h = (note, 1.0); let y = run2(h); }", "run2(h)"),
+        ("module Top() { let y = run2((note, 1.0)); }", "run2((note, 1.0))"),
+        ("module Top() { let h = G { f: note, x: 1.0 }; let y = rung(h); }", "rung(h)"),
+        ("module Top() { let y = rung(mk()); }", "rung(mk())"),
+        ("module Top() { let y = runa([id, note], 1); }", "runa([id, note], 1)"),
+        ("module Top() { let y = run2(wrap()); }", "run2(wrap())"),
+        ("module Top() { let h = ((note, 1.0), 2.0); let y = ((h.0).0)(1.0); }", "((h.0).0)(1.0)"),
+        ("module Top() { let h = ((note, 1.0), 2.0); let y = runn(h); }", "runn(h)"),
+        ("module Top() { let h = ((note, 1.0), 2.0); let y = run2(h.0); }", "run2(h.0)"),
+        ("module Top() { let y = { let h = (note, 1.0); h }.0(1.0); }", "{ let h = (note, 1.0); h }.0(1.0)"),
     ] {
         PositionSource::assert_refused(&format!("{items}{body}"), "E0601", at, &["note"]);
     }
-    // the stage follows the same rule: a tuple that holds `now` gives nothing to a read of its other part in a param default
-    // (row 7), and the part that is `now`, called there, is `E0321`
-    let stage_items = "fn id(x: f64) -> f64 { x }\n";
+    // the stage follows the same rule, in a param default (row 7) and in a `const` (row 1, unused): a part that holds no
+    // function value reads nothing of the others; a held function called, or given to a call that calls it, is the code
+    let stage_items = "fn id(x: f64) -> f64 { x }\nfn later() -> f64 { now() }\nfn st2(h: (fn() -> f64, f64)) -> f64 { (h.0)() }\n";
     CheckedSource::assert_standard_top_clean(&format!("{stage_items}module Top() {{ k: f64 = {{ let h = (now, 1.0); id(h.1) }}; }}"), "Top");
-    PositionSource::assert_refused(&format!("{stage_items}module Top() {{ k: f64 = {{ let h = (now, 1.0); (h.0)() }}; }}"), "E0321", "{ let h = (now, 1.0); (h.0)() }", &["h", "now"]);
+    let unused = format!("{stage_items}const K: f64 = {{ let h = (later, 1.0); id(h.1) }};\nmodule Top() {{ }}");
+    assert!(piperine_language::types::Types::check_model(&CheckedSource::standard_design_of(&unused)).is_ok(), "{unused}");
+    for (value, names) in [
+        ("{ let h = (now, 1.0); (h.0)() }", &["h", "now"][..]),
+        ("st2((later, 1.0))", &["later", "now"][..]),
+        ("{ let h = ((later, 1.0), 2.0); ((h.0).0)() }", &["h", "later", "now"][..]),
+    ] {
+        PositionSource::assert_refused(&format!("{stage_items}module Top() {{ k: f64 = {value}; }}"), "E0321", value, names);
+        // an unused `const` is judged by the check of the model
+        let src = format!("{stage_items}const K: f64 = {value};\nmodule Top() {{ }}");
+        let (codes, snippet, message) = PositionSource::model_refused(&src);
+        assert_eq!((codes, snippet.as_str()), (vec!["E0188".to_string()], value), "{src}: {message}");
+        names.iter().for_each(|name| assert!(message.contains(&format!("`{name}`")), "the message names `{name}`: {message}"));
+    }
 }

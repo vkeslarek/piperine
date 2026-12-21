@@ -6,31 +6,36 @@ use std::collections::BTreeMap;
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, PatternId};
 
+use super::held::PartStep;
+
 /// The expression each binding of a design stands for, built once from the POM, which it only reads.
 #[derive(Debug)]
 pub(in crate::types) struct BindingValues {
     /// The value of each binding: the component of a tuple expression a tuple pattern takes apart, else the whole value.
     values: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The part of its value each binding takes, as the steps into it (empty for the whole value); `None` for a part the
+    /// pattern takes that no step names (the payload of a variant).
+    parts: BTreeMap<DeclarationId, Option<Vec<PartStep>>>,
 }
 
 impl BindingValues {
     /// The bindings of every `let` item, `let` statement, `if let` and `match` arm of `design`.
     pub(in crate::types) fn new(design: &Design) -> Self {
-        let mut bindings = BindingValues { values: BTreeMap::new() };
+        let mut bindings = BindingValues { values: BTreeMap::new(), parts: BTreeMap::new() };
         for index in 0..design.declaration_count() {
             if let DeclarationKind::Let(item) = &design.declaration_data(DeclarationId(index as u32)).kind {
-                bindings.bind(design, item.pattern, item.value);
+                bindings.bind(design, item.pattern, item.value, Some(Vec::new()));
             }
         }
         for index in 0..design.statement_count() {
             if let BodyStatementKind::Let { pattern, initial_value: Some(value), .. } = &design.statement_node(BodyStatementId(index as u32)).kind {
-                bindings.bind(design, *pattern, *value);
+                bindings.bind(design, *pattern, *value, Some(Vec::new()));
             }
         }
         for index in 0..design.expression_count() {
             match &design.expression_node(BodyExpressionId(index as u32)).kind {
-                BodyExpressionKind::Let { pattern, expression } => bindings.bind(design, *pattern, *expression),
-                BodyExpressionKind::Match { scrutinee, arms } => arms.iter().for_each(|arm| bindings.bind(design, arm.pattern, *scrutinee)),
+                BodyExpressionKind::Let { pattern, expression } => bindings.bind(design, *pattern, *expression, Some(Vec::new())),
+                BodyExpressionKind::Match { scrutinee, arms } => arms.iter().for_each(|arm| bindings.bind(design, arm.pattern, *scrutinee, Some(Vec::new()))),
                 _ => {}
             }
         }
@@ -42,21 +47,40 @@ impl BindingValues {
         self.values.get(&binding).copied()
     }
 
-    /// Every binding of `pattern` stands for `value`; the components of a tuple pattern for the matching components of a
-    /// tuple expression.
-    fn bind(&mut self, design: &Design, pattern: PatternId, value: BodyExpressionId) {
+    /// The part of its value `binding` takes, as the steps into it (empty for the whole value); `None` for a part no step
+    /// names, which may be any part.
+    pub(in crate::types) fn part_of(&self, binding: DeclarationId) -> Option<&[PartStep]> {
+        match self.parts.get(&binding) {
+            Some(Some(steps)) => Some(steps),
+            Some(None) => None,
+            None => Some(&[]),
+        }
+    }
+
+    /// Every binding of `pattern` stands for `value`, the part `taken` of it; the components of a tuple pattern for the
+    /// matching components of a tuple expression, else for the components of `value` by their step.
+    fn bind(&mut self, design: &Design, pattern: PatternId, value: BodyExpressionId, taken: Option<Vec<PartStep>>) {
+        let step = |taken: &Option<Vec<PartStep>>, next: PartStep| taken.clone().map(|mut steps| {
+            steps.push(next);
+            steps
+        });
         match &design.pattern_node(pattern).kind {
             BodyPatternKind::Identifier { binding, sub, .. } => {
                 self.values.insert(*binding, value);
+                self.parts.insert(*binding, taken.clone());
                 if let Some(sub) = sub {
-                    self.bind(design, *sub, value);
+                    self.bind(design, *sub, value, taken);
                 }
             }
             BodyPatternKind::Tuple(items) => match &design.expression_node(value).kind {
-                BodyExpressionKind::Tuple(values) if values.len() == items.len() => items.iter().zip(values).for_each(|(item, component)| self.bind(design, *item, *component)),
-                _ => items.iter().for_each(|item| self.bind(design, *item, value)),
+                BodyExpressionKind::Tuple(values) if values.len() == items.len() && taken.as_ref().is_some_and(Vec::is_empty) => {
+                    items.iter().zip(values).for_each(|(item, component)| self.bind(design, *item, *component, Some(Vec::new())))
+                }
+                _ => items.iter().enumerate().for_each(|(index, item)| self.bind(design, *item, value, step(&taken, PartStep::Field(index.to_string())))),
             },
-            BodyPatternKind::TupleStruct { patterns: items, .. } | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) => items.iter().for_each(|item| self.bind(design, *item, value)),
+            BodyPatternKind::Array(items) => items.iter().for_each(|item| self.bind(design, *item, value, step(&taken, PartStep::Element))),
+            BodyPatternKind::Or(items) => items.iter().for_each(|item| self.bind(design, *item, value, taken.clone())),
+            BodyPatternKind::TupleStruct { patterns: items, .. } => items.iter().for_each(|item| self.bind(design, *item, value, None)),
             BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Struct { .. } | BodyPatternKind::Range { .. } => {}
         }
     }

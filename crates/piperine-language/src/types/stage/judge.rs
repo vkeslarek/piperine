@@ -162,7 +162,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
                 continue;
             }
             match table.cause(at) {
-                Some(StageCause::Calls(_)) => return StageReach { call: Some(at), ..reach },
+                Some(StageCause::Calls(..)) => return StageReach { call: Some(at), ..reach },
                 Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Fn(_) | DeclarationKind::Module(_)) => return StageReach { call: Some(at), ..reach },
                 Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Const(_)) => {}
                 Some(StageCause::Through(declaration)) => match table.value_root(declaration) {
@@ -170,7 +170,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
                     None => reach.written = true,
                 },
                 Some(StageCause::Declared(_)) => reach.written = true,
-                Some(StageCause::Part(_) | StageCause::Body(_) | StageCause::Holds(_) | StageCause::Nothing) | None => {}
+                Some(StageCause::Part(_) | StageCause::Body(_) | StageCause::Holds(..) | StageCause::Held(..) | StageCause::Nothing) | None => {}
             }
             pending.extend(BodyWalk::new(design).expression_children(&design.expression_node(at).kind));
         }

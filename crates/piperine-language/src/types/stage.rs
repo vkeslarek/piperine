@@ -9,6 +9,7 @@
 mod bindings;
 mod contract;
 mod effect;
+mod held;
 mod inference;
 mod judge;
 mod positions;
