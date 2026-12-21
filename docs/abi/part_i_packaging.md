@@ -43,7 +43,7 @@ position, `file:line:column`, and MAY be empty.
 of leaf `BOOL` and offset 0. The crate ships the layouts `BIT`, `BYTE`, `F64` and `NONE`.
 
 A field of leaf `TEXT` holds UTF-8 text: one byte per element, `count` the capacity in bytes, the bytes after the
-text zero. A reader stops at the first zero byte; a field with no zero byte holds text of its whole capacity. A
+text zero. A reader stops at the first zero byte, and a writer ends the text at the first zero inside the text it is given; a field with no zero byte holds text of its whole capacity. A
 writer cuts the text at a character boundary to fit the capacity. Bytes up to the first zero that are not UTF-8
 are an error for the reader, never a guess. The crate reads and writes such a field with `TextLeaf`.
 *(PARA REVISÃO, pending user review)*
