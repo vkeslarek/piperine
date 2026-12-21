@@ -1,7 +1,7 @@
 //! The pass over one module: its items in three phases, its behaviors, its placements.
 
 use crate::msl::Span;
-use crate::msl::ast::{Direction, Literal};
+use crate::msl::ast::Literal;
 use crate::refusal::forms::ValueForm;
 use crate::pom::{BehaviorKind, DeclarationData, DeclarationId, DeclarationKind, FileId, PortKind};
 use crate::types::analog::nature_rules::NatureRules;
@@ -144,8 +144,6 @@ enum CosimPortFault {
     NestedArray,
     /// A carrier of a resolved or signal-flow nature, which more than one module may drive.
     NotOneDriver,
-    /// A carrier with no `in` or `out`.
-    NoDirection,
 }
 
 impl CosimPortFault {
@@ -155,7 +153,6 @@ impl CosimPortFault {
             CosimPortFault::NotACarrier => "is no carrier",
             CosimPortFault::NestedArray => "is an array of arrays",
             CosimPortFault::NotOneDriver => "is a carrier of a nature that is not one-driver discrete",
-            CosimPortFault::NoDirection => "has no `in` or `out`",
         }
     }
 }
@@ -174,7 +171,7 @@ impl ModuleTyping<'_, '_> {
 
     /// §8.5.11: each port of a `"cosim"` module is a carrier of a one-driver discrete nature, or an array of them, `in` or
     /// `out`; a bundle port stands for its leaves in field order, each held to the same rule (D9). One `E0374` per port, at
-    /// its type, naming the first leaf outside the rule. A value input is `E0370`'s, not this rule's.
+    /// its type, naming the first leaf outside the rule; a direction is checked by §8.1.5 and §7 rule 2, as in every module. A value input is `E0370`'s, not this rule's.
     fn cosim_ports(&mut self, children: &[DeclarationId]) {
         for port in children.iter().copied() {
             let data = self.state.design.declaration_data(port).clone();
@@ -195,13 +192,10 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// Why the port or leaf `leaf` is outside §8.5.11, `None` when it is a directed carrier of a one-driver discrete nature or
-    /// an array of them.
+    /// Why the port or leaf `leaf` is outside §8.5.11, `None` when it is a carrier of a one-driver discrete nature or an array
+    /// of them. A missing direction is not this rule's: an undirected port is `E0310` (§8.1.5) at the same span, an undirected
+    /// field `E0261` (§7 rule 2).
     fn cosim_carrier_fault(&self, leaf: DeclarationId) -> Option<CosimPortFault> {
-        let direction: Option<Direction> = match &self.state.design.declaration_data(leaf).kind {
-            DeclarationKind::Port(port) => port.direction,
-            _ => None,
-        };
         let element = match self.state.result.carriers.get(&leaf) {
             Some(CheckedType::Array(element, _)) => element.as_ref(),
             Some(carrier) => carrier,
@@ -209,7 +203,6 @@ impl ModuleTyping<'_, '_> {
         };
         match element {
             CheckedType::Carrier { nature, .. } if !NatureRules::of(self.state.design, *nature).one_driver => Some(CosimPortFault::NotOneDriver),
-            CheckedType::Carrier { .. } if direction.is_none() => Some(CosimPortFault::NoDirection),
             CheckedType::Carrier { .. } => None,
             CheckedType::Array(..) => Some(CosimPortFault::NestedArray),
             _ => Some(CosimPortFault::NotACarrier),
