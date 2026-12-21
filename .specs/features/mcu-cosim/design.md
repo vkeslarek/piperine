@@ -266,7 +266,13 @@ blocks nor unwinds again (the port is released): a destructor that writes a pin 
 otherwise abort the process. A panic alone does not release the port: a destructor's calls while a panic unwinds,
 and every call after a panic the firmware catches, still reach the circuit and read it; a `Stop` that arrives
 while a panic unwinds releases the port instead of unwinding again. A panic keeps its own tick: the port records
-the firmware time when the unwind began, before any call a destructor makes.
+the firmware time when the unwind began, before any call a destructor makes. The port sees an unwind only through
+its calls (the first call made while unwinding records the time before it; a call made outside an unwind clears it),
+so one case is not exact: after a panic the firmware catches, a second panic **with no HAL call between the catch
+and it** reports the start of the first unwind (50, where the destructors of the first had moved the time to 60).
+This touches only the time in the text of the FIRMWARE fault; the effects and the run are exact. Making it exact
+would take a process-global panic hook (to see each panic begin on the thread), which a host library must not
+install, so the limit is kept and recorded here.
 
 ### 3.6 Failures (FAIL-01 to FAIL-04)
 
