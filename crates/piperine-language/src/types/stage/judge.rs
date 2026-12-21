@@ -47,6 +47,12 @@ pub(in crate::types) struct PositionSites {
     /// The expressions whose params are structural (§8.1.2): those at a † row, and the reads a row of T1 names that are no site
     /// of the judge (`structural.rs`). Kept after the judge has taken the sites.
     structural_roots: Vec<BodyExpressionId>,
+    /// The value inputs of a module that the argument of an `at` in its body reads: the argument a caller gives one is a
+    /// position of row 14 as well (§13 rule 11).
+    time_inputs: BTreeSet<DeclarationId>,
+    /// The argument each placement or call gave a value input, with the input: the callee may be typed after its caller, so
+    /// which of them an `at` reads is known only once every declaration is typed.
+    given_inputs: Vec<(DeclarationId, BodyExpressionId)>,
 }
 
 impl PositionSites {
@@ -69,6 +75,27 @@ impl PositionSites {
     /// placement, row 4): a param it reads is structural.
     pub(in crate::types) fn note_structural_read(&mut self, expression: BodyExpressionId) {
         self.structural_roots.push(expression);
+    }
+
+    /// Record that the argument of an `at` reads the port `input`.
+    pub(in crate::types) fn note_time_input(&mut self, input: DeclarationId) {
+        self.time_inputs.insert(input);
+    }
+
+    /// Record that `argument` was given to the value input `input`.
+    pub(in crate::types) fn note_given_input(&mut self, input: DeclarationId, argument: BodyExpressionId) {
+        self.given_inputs.push((input, argument));
+    }
+
+    /// Make a position of row 14 of each argument given to a value input that an `at` of its module reads.
+    fn note_time_arguments(&mut self) {
+        for (input, argument) in std::mem::take(&mut self.given_inputs) {
+            if self.time_inputs.contains(&input) {
+                // row 14 admits less than the row 20 the argument of a value input already stands at, so it takes the place
+                self.sites.remove(&argument);
+                self.note(argument, 14, "the argument of a value input an `at` of the callee reads");
+            }
+        }
     }
 
     /// The expressions whose params are structural, in order of recording; the sites the judge took included.
@@ -130,10 +157,12 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     /// Judge every recorded position: the code of its row for an expression later than the row admits, `E0601` for one
     /// that emits where the row does not.
     pub(in crate::types) fn judge(&mut self) {
+        self.checker.state.positions.note_time_arguments();
         let mut taken = std::mem::take(&mut self.checker.state.positions);
         let mut roots = std::mem::take(&mut taken.structural_roots);
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
         self.checker.state.positions.structural_roots = roots;
+        self.checker.state.positions.time_inputs = std::mem::take(&mut taken.time_inputs);
         let mut sites: Vec<PositionSite> = taken.sites.into_values().collect();
         sites.sort_by_key(|site| {
             let span = self.checker.state.design.expression_node(site.expression).span;

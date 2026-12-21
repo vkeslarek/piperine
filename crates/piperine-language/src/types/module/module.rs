@@ -440,6 +440,8 @@ impl ModuleTyping<'_, '_> {
                     self.expressions().check_argument(value, &operand);
                     // a definition of the callee that reads the input makes the argument a position of row 12 first
                     self.carriers().definition_value_input(module, port_decl, value);
+                    // an `at` of the callee that reads the input makes the argument a position of row 14 (§13 rule 11)
+                    self.state.positions.note_given_input(port_decl, value);
                     // in an `analog` block the argument is read by a statement of row 23, which admits `linearized` (§14.3.1)
                     if self.state.values.context() != TypeCheckContext::Analog {
                         self.state.positions.note(value, 20, "the argument of a value input");

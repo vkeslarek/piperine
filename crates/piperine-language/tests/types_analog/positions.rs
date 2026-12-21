@@ -575,6 +575,16 @@ fn a_known_bad_cross_tolerance_is_e0510_at_elaboration() {
 
 /// The positions a value input leads to, and the faults the judge says once.
 mod value_input_positions {
+    use super::PositionSource;
+
+    #[test]
+    fn an_at_through_a_value_input_is_e0442() {
+        // T605 (F3): the argument of a value input that the `at` of the callee reads is a position of row 14, as for a
+        // definition (row 12): a probe given there is `E0442` at the argument, no `P0004` at elaboration
+        let items = "module Det(x: f64) -> Event { at(x) }\nmodule Top(in clk: Bit, p: Electrical) { }\n";
+        PositionSource::assert_refused(&format!("{items}digital for Top {{ on Det(v(p)) {{ }} }}"), "E0442", "v(p)", &[]);
+    }
+
     #[test]
     fn a_fault_in_another_file_is_not_hidden_by_the_outer_first_skip() {
         // T602 (F1): the faults already reported are keyed by file as well as by row and span; two files with a same-row fault

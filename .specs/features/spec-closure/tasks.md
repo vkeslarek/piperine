@@ -8667,7 +8667,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::value_input_positions::an_at_through_a_value_input_is_e0442` passes (`lang-types-analog`)
+- [x] `positions::value_input_positions::an_at_through_a_value_input_is_e0442` passes (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
