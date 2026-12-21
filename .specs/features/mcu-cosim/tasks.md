@@ -887,8 +887,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `single_device_type_binds_without_model`, `model_names_the_device_type`, `each_open_failure_is_e0372_with_path_and_cause` (missing, unopenable, no symbol, several types and no model, unknown model, size, minor, revision) and `rebuilt_file_loads_anew` pass (Run transpile-compile)
-- [ ] Gate passes
+- [x] `single_device_type_binds_without_model`, `model_names_the_device_type`, `each_open_failure_is_e0372_with_path_and_cause` (missing, unopenable, no symbol, several types and no model, unknown model, size, minor, revision) and `rebuilt_file_loads_anew` pass (Run transpile-compile)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-transpile --test compile`

@@ -1648,6 +1648,7 @@ dependencies = [
  "piperine-ir",
  "piperine-ir-fixtures",
  "piperine-language-fixtures",
+ "piperine-mcu-fixtures",
  "piperine-parity",
  "piperine-plan",
  "piperine-solver",

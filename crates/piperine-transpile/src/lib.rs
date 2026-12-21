@@ -7,7 +7,7 @@
 //!
 //! - `transpiler`, `print`, `runtime`, `abi_source`: the design printed as Rust, with the runtime and the ABI sources it links;
 //! - `rustc`, `toolchain`, `linker`, `settings`: finding or downloading the compiler, linking, and the environment it reads;
-//! - `cache`, `load`, `shape_check`, `error`: the cache of built libraries, loading one and holding it to the plan's shape, and
+//! - `cache`, `load`, `shape_check`, `error`: the cache of built libraries, loading one (or an external module's library, by content address) and holding it to the plan's shape, and
 //!   every way it fails.
 //!
 //! Data path: `Ir` → `BodyPlan` → `Transpiler` → `Compiled` (cached in a `Cache`, loaded as `Loaded`).
@@ -32,7 +32,7 @@ pub use abi_source::AbiSource;
 pub use cache::{AbiLibrary, Cache, CacheEntry, CacheLimit, Key, CacheManifest};
 pub use compiled::{Compiled, CompiledReport};
 pub use error::TranspileError;
-pub use load::Loaded;
+pub use load::{ExternalLibrary, Loaded};
 pub use linker::Linker;
 pub use rustc::{CompilerSearch, Rustc};
 pub use settings::{Mirror, Settings};

@@ -311,3 +311,4 @@ recordvalue	the library trait of a field of a record, as NAME-08 AC 4 writes it 
 cosim	the co-simulation interface of an extern module (`extern "cosim"`, §8.5.8): a foreign device in the microstep loop
 osdi	the Open Source Device Interface of compact models, the ABI an `extern "osdi"` module names (§8.5.8)
 mcu	a microcontroller unit: the generic MCU of `std::mcu`, whose firmware runs as an `extern "cosim"` module, and the crate `piperine-mcu`
+anew	once more, from the start: a library rebuilt on disk is mapped anew (`rebuilt_file_loads_anew`)

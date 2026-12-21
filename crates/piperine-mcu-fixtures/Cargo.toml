@@ -26,5 +26,13 @@ crate-type = ["cdylib"]
 name = "cosim_stale_revision"
 crate-type = ["cdylib"]
 
+[[example]]
+name = "cosim_small_size"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "cosim_newer_minor"
+crate-type = ["cdylib"]
+
 [lints]
 workspace = true

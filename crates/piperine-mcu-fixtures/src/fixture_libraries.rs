@@ -1,10 +1,11 @@
 //! The `Library` each example of the package exports from `piperine_abi_1`: the device of `McuIo`'s shape alone; every
 //! device type (that one and each mismatch); and that device in a library whose build names another revision of
-//! `piperine-abi` (D7). The library with no `piperine_abi_1` exports none of these.
+//! `piperine-abi` (D7); that device in a library whose `size` is under the `Library` a loader reads, and in one whose
+//! `minor` is newer than this crate's (ABI §11.3). The library with no `piperine_abi_1` exports none of these.
 
 use std::sync::OnceLock;
 
-use piperine_abi::raw::{REVISION, RawDeviceType, RawLibrary};
+use piperine_abi::raw::{MINOR, REVISION, RawDeviceType, RawLibrary};
 
 use crate::cosim_device::CosimDevice;
 use crate::mcu_io_shape::McuIoDifference;
@@ -40,6 +41,21 @@ impl FixtureLibraries {
         })
     }
 
+    /// The library of the device of `McuIo`'s shape whose `size` is 8 bytes, under every field a loader reads.
+    pub fn small_size() -> &'static RawLibrary {
+        static LIBRARY: OnceLock<RawLibrary> = OnceLock::new();
+        LIBRARY.get_or_init(|| RawLibrary { size: Self::SMALL_SIZE, ..*Self::good() })
+    }
+
+    /// The library of the device of `McuIo`'s shape whose `minor` is the one after this crate's.
+    pub fn newer_minor() -> &'static RawLibrary {
+        static LIBRARY: OnceLock<RawLibrary> = OnceLock::new();
+        LIBRARY.get_or_init(|| RawLibrary { minor: MINOR + 1, ..*Self::good() })
+    }
+
+    /// The `size` of the library of `small_size`.
+    pub const SMALL_SIZE: u32 = 8;
+
     /// The build string of the stale library: `piperine-abi r<REVISION + 1>`.
     pub fn stale_build() -> String {
         format!("{}{}", RawLibrary::REVISION_PREFIX, REVISION + 1)
@@ -73,6 +89,8 @@ mod tests {
         distinct.dedup();
         assert_eq!(distinct.len(), names.len(), "no two device types share a name");
 
+        assert_eq!(FixtureLibraries::small_size().size, FixtureLibraries::SMALL_SIZE, "the small library's size is under a Library");
+        assert_eq!(FixtureLibraries::newer_minor().minor, MINOR + 1, "the newer library's minor is the next one");
         let stale = FixtureLibraries::stale_revision();
         assert_eq!(RawLibrary::build_revision(stale.build.as_str()), Some(REVISION + 1), "the stale library names the revision after this one");
     }
