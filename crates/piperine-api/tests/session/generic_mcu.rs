@@ -121,12 +121,19 @@ impl Formula {
     const RPULL: f64 = 45e3;
     /// A pin's leakage to `vss` (`rleak`).
     const RLEAK: f64 = 1e12;
+    /// A DAC's output resistance (`rdac`).
+    const RDAC: f64 = 1e3;
     /// The supply and the converters' full scale.
     const VDD: f64 = 3.3;
 
     /// The node voltage of conductances to fixed voltages: `(Σ v/r) / (Σ 1/r)` over `(volts, ohms)`.
     fn node(branches: &[(f64, f64)]) -> f64 {
         branches.iter().map(|(volts, ohms)| volts / ohms).sum::<f64>() / branches.iter().map(|(_, ohms)| 1.0 / ohms).sum::<f64>()
+    }
+
+    /// The ADC code of `volts` over `vref` with `bits` bits.
+    fn code(volts: f64, vref: f64, bits: u32) -> i128 {
+        ((volts / vref).clamp(0.0, 1.0) * f64::from((1u32 << bits) - 1)).round() as i128
     }
 
     /// Whether `seen` is `wanted` to a part in 10^9.
@@ -220,3 +227,71 @@ fn flex_pin_switches_at_the_call_instant() {
     assert!(Formula::close(table.at("Top.gpio[3]", 2.010e-3 + 20e-9), low), "open-drain low: {}", table.at("Top.gpio[3]", 2.010e-3 + 20e-9));
 }
 
+#[test]
+fn adc_code_follows_the_quantize_formula() {
+    // `InputReport` reads ADC 0 at 6 µs, 1.011 ms, 2.016 ms and 3.021 ms; the input steps from −0.5 V (below 0) to
+    // 1.234 V (inside) at 1.5 ms and to 4 V (above vref) at 2.5 ms
+    let circuit = "    let input = Steps(adc[0]) { v0: -0.5, v1: 1.234, v2: 4.0, t1: 1.5m, t2: 2.5m };\n";
+    let probes = ["Top.mcu.io.adc_request[0]", "Top.mcu.io.adc_reply[0]", "Top.mcu.io.adc_code[0]"];
+    let table = McuBench::of(McuFixtureLibrary::READER, "", 0.0, circuit).run(3.5e-3, &probes);
+    let reads = [(6 * US, 1), (1011 * US, 2), (2016 * US, 3), (3021 * US, 4)];
+    assert_eq!(table.changes("Top.mcu.io.adc_request[0]")[1..], reads, "a read asks at its instant");
+    assert_eq!(table.changes("Top.mcu.io.adc_reply[0]")[1..], reads, "the reply comes in the same tick");
+    let wanted = [-0.5, -0.5, 1.234, 4.0].map(|volts| Formula::code(volts, Formula::VDD, 12));
+    let seen = reads.map(|(at, _)| table.at("Top.mcu.io.adc_code[0]", at as f64 * 1e-15) as i128);
+    assert_eq!(seen, wanted, "0 below, round(1.234 / 3.3 · 4095) inside, 4095 above");
+    // the bits and the full scale are the params'
+    let narrow = McuBench::of(McuFixtureLibrary::READER, ", adc_bits: 10, vref: 2.0", 0.0, circuit).run(2.5e-3, &probes);
+    assert_eq!(narrow.at("Top.mcu.io.adc_code[0]", 2.016e-3) as i128, Formula::code(1.234, 2.0, 10), "round(1.234 / 2 · 1023)");
+}
+
+#[test]
+fn adc_read_returns_the_code_of_the_accepted_solution() {
+    // ADC 0 on an RC charging from vdd (τ = 1 ms), read about every millisecond: each code is the quantized voltage of
+    // the accepted solution at the read's instant, the row of the table at that instant
+    let circuit = "    let r = Resistor(vdd, adc[0]) { r: 1k };\n    let c = Capacitor(adc[0], gnd) { c: 1u };\n";
+    let table = McuBench::of(McuFixtureLibrary::READER, "", 0.0, circuit).run(4.5e-3, &["Top.adc[0]", "Top.mcu.io.adc_request[0]", "Top.mcu.io.adc_code[0]"]);
+    let requests = table.changes("Top.mcu.io.adc_request[0]");
+    assert_eq!(requests.len(), 6, "five reads: {requests:?}");
+    for (at, _) in &requests[1..] {
+        let time = *at as f64 * 1e-15;
+        let volts = table.at("Top.adc[0]", time);
+        assert_eq!(table.at("Top.mcu.io.adc_code[0]", time) as i128, Formula::code(volts, Formula::VDD, 12), "the read at {time} s of {volts} V");
+    }
+}
+
+#[test]
+fn adc_read_and_edge_at_one_instant_follow_the_microstep() {
+    // A step of ADC 0 from 1 V to 2 V committed at 1.011 ms, the instant of the second read: the read is answered with the
+    // accepted solution of that instant, before the step moves the node (its microstep comes later), and two runs agree
+    let circuit = "    let input = Steps(adc[0]) { v0: 1.0, v1: 2.0, v2: 2.0, t1: 1.011m, t2: 1.012m };\n";
+    let probes = ["Top.adc[0]", "Top.mcu.io.adc_request[0]", "Top.mcu.io.adc_code[0]"];
+    let bench = McuBench::of(McuFixtureLibrary::READER, "", 0.0, circuit);
+    let first = bench.run(2.5e-3, &probes);
+    assert_eq!(first.changes("Top.mcu.io.adc_request[0]")[2], (1011 * US, 2), "the second read is at the step's instant");
+    let codes = first.changes("Top.mcu.io.adc_code[0]");
+    // the step's commit and the read's request land in one tick; the read takes the solution accepted at the instant,
+    // which the step has not moved yet: the code of 1 V
+    assert_eq!(codes, vec![(0, 0), (6 * US, Formula::code(1.0, Formula::VDD, 12)), (2016 * US, Formula::code(2.0, Formula::VDD, 12))], "the read at the step's instant keeps the code of 1 V");
+    assert_eq!(first.at("Top.adc[0]", 1.011e-3), 1.0, "the accepted solution at the instant is 1 V");
+    assert_eq!(first.at("Top.mcu.io.adc_code[0]", 2.016e-3) as i128, Formula::code(2.0, Formula::VDD, 12), "the next read sees the step");
+    let second = bench.run(2.5e-3, &probes);
+    assert_eq!(second.changes("Top.mcu.io.adc_code[0]"), codes, "the order at the instant is the same in every run");
+}
+
+#[test]
+fn dac_is_a_source_behind_rdac() {
+    // `DacRamp` writes DAC 0 the codes 0, 16, 32, … each 1 ms from 3 µs on; loaded by 1 kΩ to ground, the pin is
+    // `code / 255 · vref` behind `rdac`, and moves in `tr`
+    let table = McuBench::of(McuFixtureLibrary::DAC, "", 0.0, "    let load = Resistor(dac[0], gnd) { r: 1k };\n").run(3.5e-3, &["Top.dac[0]", "Top.mcu.io.dac_code[0]"]);
+    let codes = table.changes("Top.mcu.io.dac_code[0]");
+    assert_eq!(codes.iter().map(|(_, code)| *code).collect::<Vec<_>>(), vec![0, 16, 32, 48], "{codes:?}");
+    for (at, code) in &codes[1..] {
+        let settled = *at as f64 * 1e-15 + 0.5e-3;
+        let wanted = Formula::node(&[(*code as f64 / 255.0 * Formula::VDD, Formula::RDAC), (0.0, 1e3)]);
+        let seen = table.at("Top.dac[0]", settled);
+        assert!(Formula::close(seen, wanted), "code {code}: {seen} V, the formula {wanted} V");
+        let at_write = table.at("Top.dac[0]", *at as f64 * 1e-15);
+        assert!(at_write < wanted, "the source moves in `tr` from the write: {at_write} V at the write");
+    }
+}

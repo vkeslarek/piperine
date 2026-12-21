@@ -1134,8 +1134,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `adc_code_follows_the_quantize_formula` (below 0, inside, above `vref`), `adc_read_returns_the_code_of_the_accepted_solution`, `adc_read_and_edge_at_one_instant_follow_the_microstep` and `dac_is_a_source_behind_rdac` pass (Run api-mcu)
-- [ ] Gate passes
+- [x] `adc_code_follows_the_quantize_formula` (below 0, inside, above `vref`), `adc_read_returns_the_code_of_the_accepted_solution`, `adc_read_and_edge_at_one_instant_follow_the_microstep` and `dac_is_a_source_behind_rdac` pass (Run api-mcu)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-api --test session`

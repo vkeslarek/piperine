@@ -324,3 +324,4 @@ vdd	the positive supply node of a model, a port of `std::mcu::GenericMcu` and of
 vss	the reference node of `std::mcu::GenericMcu`: its ADC, DACs and pull-downs (mcu-cosim)
 ron	the on resistance of a driving pad, a param of `std::mcu::GenericMcu` (mcu-cosim)
 rpull	the resistance of a pull-up or pull-down, a param of `std::mcu::GenericMcu` (mcu-cosim)
+rdac	the output resistance of a DAC, a param of `std::mcu::GenericMcu` (mcu-cosim)
