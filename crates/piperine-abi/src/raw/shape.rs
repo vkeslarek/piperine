@@ -101,7 +101,7 @@ impl ShapeField<'_> {
     /// The size in bytes of a `leaf::*` constant; `None` for an unknown one.
     pub fn leaf_size(constant: u32) -> Option<usize> {
         match constant {
-            leaf::BOOL | leaf::U8 | leaf::I8 => Some(1),
+            leaf::BOOL | leaf::U8 | leaf::I8 | leaf::TEXT => Some(1),
             leaf::U16 | leaf::I16 => Some(2),
             leaf::U32 | leaf::I32 | leaf::F32 => Some(4),
             leaf::U64 | leaf::I64 | leaf::F64 => Some(8),

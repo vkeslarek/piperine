@@ -438,8 +438,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `text_leaf_validates_in_a_record_layout` and `text_leaf_reads_up_to_the_first_zero` pass (Run abi-contract)
-- [ ] Gate passes; `piperine-abi` stays a leaf
+- [x] `text_leaf_validates_in_a_record_layout` and `text_leaf_reads_up_to_the_first_zero` pass (Run abi-contract)
+- [x] Gate passes; `piperine-abi` stays a leaf
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-abi`

@@ -39,7 +39,7 @@ position, `file:line:column`, and MAY be empty.
 | `Field` | `name: Str` @0, `leaf: u32` @16, `offset: u32` @20, `count: u32` @24 | 32 |
 
 `leaf` is one of `BOOL` 1, `U8` 2, `U16` 3, `U32` 4, `U64` 5, `I8` 6, `I16` 7, `I32` 8, `I64` 9, `F32`
-10, `F64` 11, all little-endian. A **real** is a field of leaf `F64`. A **boolean at byte 0** is a field
+10, `F64` 11, all little-endian, and `TEXT` 12, text of one byte per element. A **real** is a field of leaf `F64`. A **boolean at byte 0** is a field
 of leaf `BOOL` and offset 0. The crate ships the layouts `BIT`, `BYTE`, `F64` and `NONE`.
 
 ## 2. Library and device type
