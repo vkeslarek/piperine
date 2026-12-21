@@ -26,6 +26,7 @@ use piperine_solver::prelude::{
 use piperine_transpile::{Compiled, Settings, Transpiler};
 
 mod frequency;
+mod link_failure;
 pub(crate) mod observables;
 mod operating_point;
 mod periodic;
@@ -36,6 +37,7 @@ mod sweep;
 mod transient;
 
 use frequency::FrequencyRunner;
+use link_failure::LinkFailure;
 use operating_point::OperatingPointRunner;
 use periodic::PeriodicRunner;
 use run::AnalysisRun;
@@ -436,7 +438,8 @@ impl Session {
         let session_parameters = crate::parameters::SessionParameters::of(&ir, &spec.options);
         let decision = FusionDecision::of(&spec.options, &ir);
         let netlist = Session::netlist_of(&ir, &spec.options, &session_parameters, decision.choice(&spec.options));
-        let (mut circuit, compiled) = Session::bind(&ir, &netlist, settings, &top, compiling)?;
+        let failures = LinkFailure { project, spec };
+        let (mut circuit, compiled) = Session::bind(&ir, &netlist, settings, &top, compiling, &failures)?;
         let fusion = FusionRunReport::of(decision, &spec.options, compiled.fusion(), compiled.fusion().report(&ir));
         // the nodeset is the first iterate of every operating point the run takes, whichever analysis
         // takes it: it rides in the context, which the solver hands each of them
@@ -473,10 +476,11 @@ impl Session {
         })
     }
 
-    /// The design compiled (or found in the cache) and bound to a circuit, with its library.
-    fn bind(ir: &Arc<Ir>, netlist: &Option<PlanNetlist<'_>>, settings: &Settings, top: &str, compiling: &mut dyn FnMut(&str)) -> Result<(CircuitInstance, Compiled), Failure> {
-        let transpiler = Transpiler::new(ir.clone()).map_err(|e| Failure::Backend(e.to_string()))?;
-        let compiled = transpiler.compile_announced(settings, &mut || compiling(top)).map_err(|e| Failure::Backend(e.to_string()))?;
+    /// The design compiled (or found in the cache) and bound to a circuit, with its library. A library of an extern module
+    /// that cannot be opened or matched is a coded diagnostic at the module (`failures`).
+    fn bind(ir: &Arc<Ir>, netlist: &Option<PlanNetlist<'_>>, settings: &Settings, top: &str, compiling: &mut dyn FnMut(&str), failures: &LinkFailure<'_>) -> Result<(CircuitInstance, Compiled), Failure> {
+        let transpiler = Transpiler::new(ir.clone()).map_err(|e| failures.of(e))?;
+        let compiled = transpiler.compile_announced(settings, &mut || compiling(top)).map_err(|e| failures.of(e))?;
         // the compiled design owns what the bind reads: the transpiler's plans are dropped before the circuit is bound,
         // so the two never live together
         drop(transpiler);
@@ -763,7 +767,7 @@ impl Session {
             timing.set(CompileStage::Print, clock.since_last());
             return Ok(timing);
         }
-        let compiled = transpiler.compile(settings).map_err(|e| Failure::Backend(e.to_string()))?;
+        let compiled = transpiler.compile(settings).map_err(|e| LinkFailure { project, spec }.of(e))?;
         timing.set_compile(compiled.report());
         Ok(timing)
     }

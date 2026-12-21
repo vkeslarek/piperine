@@ -971,8 +971,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `library_opens_when_the_session_opens` and `open_failure_is_a_coded_failure_at_the_extern_line` pass (Run api-cosim)
-- [ ] Gate passes
+- [x] `library_opens_when_the_session_opens` and `open_failure_is_a_coded_failure_at_the_extern_line` pass (Run api-cosim)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-api --test session`
