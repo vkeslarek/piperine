@@ -1235,8 +1235,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `run_prints_serial_time_and_text` passes (Run cli-commands)
-- [ ] Gate passes
+- [x] `run_prints_serial_time_and_text` passes (Run cli-commands)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-cli --test commands`
