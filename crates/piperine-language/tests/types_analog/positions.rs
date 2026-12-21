@@ -96,3 +96,36 @@ fn stage03_ac3_function_impl_module_called_judge_what_reads() {
     CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ vt: f64 = N1.vth(); let x = N1.late(); }}\nanalog for Top {{ let y = N1.late(); }}"), "Top");
 }
 
+
+#[test]
+fn a_function_value_reaches_only_what_calls_it_or_is_given_it() {
+    // STAGE-01 AC 1, STAGE-02 AC 2 (the 5a verification round 2, B5): a function value carries what its call reads and its
+    // effect only where an expression yields it (a binding read, an `if` that chooses it, a field or element read of its
+    // type, a call's result) and reaches a call that calls it or is given it. A compound that merely holds one gives nothing
+    // to a read of its other parts: each of these is clean in a module body, with `note` emitting
+    let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nfn id(x: f64) -> f64 { x }\nfn run<F: Fn(f64) -> f64>(f: F) -> f64 { f(1.0) }\n\
+        fn pick() -> fn(f64) -> f64 { note }\nstruct G { f: fn(f64) -> f64, x: f64 }\n";
+    for body in [
+        "module Top() { let h = (note, 1.0); let y = id(h.1); }",
+        "module Top() { let h = G { f: note, x: 1.0 }; let y = id(h.x); }",
+        "module Top() { let h = [note, id]; let y = id(1.0) + h.len() as f64; }",
+    ] {
+        CheckedSource::assert_standard_top_clean(&format!("{items}{body}"), "Top");
+    }
+    // where the value is called, or given to a call, the effect is `E0601` at that call, naming the chain to `note`
+    for (body, at) in [
+        ("module Top() { let h = (note, 1.0); let y = (h.0)(1.0); }", "(h.0)(1.0)"),
+        ("module Top() { let h = G { f: note, x: 1.0 }; let y = (h.f)(1.0); }", "(h.f)(1.0)"),
+        ("module Top() { let y = pick()(1.0); }", "pick()(1.0)"),
+        ("module Top() { let y = (if true { note } else { id })(1.0); }", "(if true { note } else { id })(1.0)"),
+        ("module Top() { let f = note; let y = f(1.0); }", "f(1.0)"),
+        ("module Top() { let g = note; let y = run(g); }", "run(g)"),
+    ] {
+        PositionSource::assert_refused(&format!("{items}{body}"), "E0601", at, &["note"]);
+    }
+    // the stage follows the same rule: a tuple that holds `now` gives nothing to a read of its other part in a param default
+    // (row 7), and the part that is `now`, called there, is `E0321`
+    let stage_items = "fn id(x: f64) -> f64 { x }\n";
+    CheckedSource::assert_standard_top_clean(&format!("{stage_items}module Top() {{ k: f64 = {{ let h = (now, 1.0); id(h.1) }}; }}"), "Top");
+    PositionSource::assert_refused(&format!("{stage_items}module Top() {{ k: f64 = {{ let h = (now, 1.0); (h.0)() }}; }}"), "E0321", "{ let h = (now, 1.0); (h.0)() }", &["h", "now"]);
+}

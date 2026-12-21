@@ -4,7 +4,9 @@
 //! - called, written `#[stage(S)]` (an intrinsic item of `std`): the later of `S` and the stage of each input whose
 //!   parameter writes no `#[stage]` limit, the receiver of a method included; an input with a limit is judged against it,
 //!   not folded into the result;
-//! - a function named as a value: the stage its call would have, as a closure value has the stage of what its body reads;
+//! - a function value (a function named as a value, a closure, a binding or a compound that holds one): `const` itself,
+//!   carrying beside it what its call reads and its effect, which reach only a call that calls it or is given it as an
+//!   argument;
 //! - a param: `param`;
 //! - a `let`, a pattern binding, a `const`: the stage of the value it stands for;
 //! - a function with a body: the stage of what its body reads, each of its parameters `const`, since the arguments of a call
@@ -37,6 +39,12 @@ pub(in crate::types) enum StageCause {
     /// The expression names or calls a declaration whose value has the stage: a binding, a `const`, a function's body, a
     /// module's result.
     Through(DeclarationId),
+    /// Of a function value (a closure): what its call reads is what this part of its body reads.
+    Body(BodyExpressionId),
+    /// Of a function value read through this declaration (a binding, or a function's result): what its call reads.
+    Holds(DeclarationId),
+    /// The call calls, or is given, this part, a function value, and reads what a call of it reads.
+    Calls(BodyExpressionId),
 }
 
 /// Why an expression has the effect *emits* (P4.2): the one effect, tracked through calls beside the stage.
@@ -56,7 +64,8 @@ pub(in crate::types) enum EmitCause {
     Calls(BodyExpressionId),
 }
 
-/// The stage of an expression and why it has it, and whether it emits.
+/// The stage of an expression and why it has it, and whether it emits; and, for a function value, the same of what a call
+/// of it reads, which reaches only where the value is called or given to a call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Staged {
     /// The latest stage of what the expression reads.
@@ -65,31 +74,61 @@ struct Staged {
     cause: StageCause,
     /// Why it emits; `None` when nothing it calls does.
     emits: Option<EmitCause>,
+    /// The latest stage a call of the function value it is reads; `const` for a value that is no function value.
+    called_stage: Stage,
+    /// What set `called_stage`.
+    called_cause: StageCause,
     /// Why the function value it is emits when called; `None` for a value that is no function value or does not.
     when_called: Option<EmitCause>,
 }
 
 impl Staged {
     /// The stage of an expression that reads nothing later than `const`.
-    const CONST: Staged = Staged { stage: Stage::Const, cause: StageCause::Nothing, emits: None, when_called: None };
+    const CONST: Staged = Staged { stage: Stage::Const, cause: StageCause::Nothing, emits: None, called_stage: Stage::Const, called_cause: StageCause::Nothing, when_called: None };
+
+    /// An expression of stage `stage` for `cause`, no function value and emitting for nothing.
+    fn reading(stage: Stage, cause: StageCause) -> Staged {
+        Staged { stage, cause, ..Staged::CONST }
+    }
 
     /// The later of the two; on a tie the first, so the cause kept is the first part of the latest stage. The effect is
     /// the first one either has.
     fn latest(self, other: Staged) -> Staged {
-        let emits = self.emits.or(other.emits);
-        let when_called = self.when_called.or(other.when_called);
-        let kept = if other.stage > self.stage { other } else { self };
-        Staged { emits, when_called, ..kept }
+        let (stage, cause) = if other.stage > self.stage { (other.stage, other.cause) } else { (self.stage, self.cause) };
+        let (called_stage, called_cause) = if other.called_stage > self.called_stage { (other.called_stage, other.called_cause) } else { (self.called_stage, self.called_cause) };
+        let (emits, when_called) = (self.emits.or(other.emits), self.when_called.or(other.when_called));
+        Staged { stage, cause, emits, called_stage, called_cause, when_called }
+    }
+
+    /// The function value whose call reads what `self` reads: a function named as a value reads nothing until it is called.
+    fn as_called(self) -> Staged {
+        Staged { called_stage: self.stage, called_cause: self.cause, when_called: self.emits, ..Staged::CONST }
+    }
+
+    /// What `part`, of this stage, gives the compound it is a part of: its stage and its effect, as a part.
+    fn as_part(self, part: BodyExpressionId) -> Staged {
+        Staged { emits: self.emits.map(|_| EmitCause::Part(part)), ..Staged::reading(self.stage, StageCause::Part(part)) }
+    }
+
+    /// What `part`, a function value of this stage, gives the compound that holds it (a tuple, an `if` that yields it): the
+    /// function value, as a part.
+    fn as_held(self, part: BodyExpressionId) -> Staged {
+        Staged { called_stage: self.called_stage, called_cause: StageCause::Part(part), when_called: self.when_called.map(|_| EmitCause::Part(part)), ..Staged::CONST }
+    }
+
+    /// What `part`, a function value of this stage, gives the call that calls it or is given it: what its call reads.
+    fn as_callee(self, part: BodyExpressionId) -> Staged {
+        Staged { emits: self.when_called.map(|_| EmitCause::Calls(part)), ..Staged::reading(self.called_stage, StageCause::Calls(part)) }
+    }
+
+    /// What `part`, the body of a closure of this stage, gives the closure: a function value whose call reads it.
+    fn as_body(self, part: BodyExpressionId) -> Staged {
+        Staged { called_stage: self.stage, called_cause: StageCause::Body(part), when_called: self.emits.map(|_| EmitCause::Body(part)), ..Staged::CONST }
     }
 
     /// The same stage, without the effect: a read of a name is no call (a function value read keeps what its call does).
     fn without_effect(self) -> Staged {
         Staged { emits: None, ..self }
-    }
-
-    /// The same stage, a function value that emits when called for `cause` when it did not already.
-    fn emitting_when_called(self, cause: EmitCause) -> Staged {
-        Staged { when_called: self.when_called.or(Some(cause)), ..self }
     }
 
     /// The same stage, emitting for `cause` when it did not emit already.
@@ -110,6 +149,10 @@ struct ValueStage {
     emitting_root: Option<BodyExpressionId>,
     /// The first root that is a function value emitting when called.
     called_emitting_root: Option<BodyExpressionId>,
+    /// The latest stage a call of a root that is a function value reads.
+    called_stage: Stage,
+    /// The last root of that stage; `None` when no root is a function value that reads later than `const`.
+    called_root: Option<BodyExpressionId>,
 }
 
 /// One step of the chain from an expression to what sets its stage (P4.3: the message of a position names the chain).
@@ -194,16 +237,18 @@ impl StageTable {
     }
 
     /// The chain from `expr` to what sets its stage, outermost first: each declaration read through, then the leaf. Empty
-    /// for a `const` expression.
+    /// for a `const` expression. A function value called or given to a call is followed into what its call reads.
     pub(in crate::types) fn chain(&self, expr: BodyExpressionId) -> Vec<StageLink> {
         let mut links = Vec::new();
         let mut visited = BTreeSet::new();
-        let mut at = expr;
-        while visited.insert(at) {
+        let (mut at, mut called) = (expr, false);
+        while visited.insert((at, called)) {
             let Some(staged) = self.expressions.get(&at) else { break };
-            match staged.cause {
+            match if called { staged.called_cause } else { staged.cause } {
                 StageCause::Nothing => break,
                 StageCause::Part(part) => at = part,
+                StageCause::Body(part) => (at, called) = (part, false),
+                StageCause::Calls(part) => (at, called) = (part, true),
                 StageCause::Declared(declaration) => {
                     links.push(StageLink::Leaf { expression: at, declaration });
                     break;
@@ -211,6 +256,11 @@ impl StageTable {
                 StageCause::Through(declaration) => {
                     links.push(StageLink::Through(declaration));
                     let Some(root) = self.values.get(&declaration).and_then(|value| value.root) else { break };
+                    (at, called) = (root, false);
+                }
+                StageCause::Holds(declaration) => {
+                    links.push(StageLink::Through(declaration));
+                    let Some(root) = self.values.get(&declaration).and_then(|value| value.called_root) else { break };
                     at = root;
                 }
             }
@@ -270,32 +320,60 @@ impl<'a, 'd> StageInference<'a, 'd> {
         let mut staged = self.own(expr);
         let limited = self.limited_inputs(expr);
         let kind = &design.expression_node(expr).kind;
+        let holds = self.holds_function_value(expr, kind);
         for part in BodyWalk::new(design).expression_children(kind) {
             let part_staged = self.staged(part);
-            let stage = part_staged.stage;
-            if !limited.contains(&part) {
-                staged = staged.latest(Staged { stage, cause: StageCause::Part(part), emits: None, when_called: None });
-            }
-            staged = Self::effect_of_part(staged, kind, part, part_staged);
+            staged = staged.latest(self.part_gives(kind, holds, part, part_staged, limited.contains(&part)));
         }
         staged
     }
 
-    /// `staged` with the effect of its part `part` (of stage `part_staged`) folded in. The body of a closure emits only where
-    /// the closure is called, so a closure is a function value that emits when called; a call given a function value, or
-    /// calling one, that emits when called emits; any other expression emits when a part does, and is such a function
-    /// value when a part is.
-    fn effect_of_part(staged: Staged, kind: &BodyExpressionKind, part: BodyExpressionId, part_staged: Staged) -> Staged {
-        let closure = matches!(kind, BodyExpressionKind::Closure { .. });
-        let call = matches!(kind, BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. });
-        let mut staged = staged;
-        if part_staged.emits.is_some() {
-            staged = if closure { staged.emitting_when_called(EmitCause::Body(part)) } else { staged.emitting(EmitCause::Part(part)) };
+    /// What `part` (of stage `part_staged`) gives the expression of kind `kind` it is a part of. The body of a closure is read
+    /// where the closure is called, so it gives a function value. A function value reaches only what yields it: a compound
+    /// that holds it (`holds`) holds it, and a call that calls it, or is given it as an argument, reads what its call reads
+    /// and has its effect; anything else reads the part's own stage and has its effect (a limited input of a call, its effect
+    /// alone), and a function value it merely contains reaches no further.
+    fn part_gives(&self, kind: &BodyExpressionKind, holds: bool, part: BodyExpressionId, part_staged: Staged, limited: bool) -> Staged {
+        if matches!(kind, BodyExpressionKind::Closure { .. }) {
+            return part_staged.as_body(part);
         }
-        if part_staged.when_called.is_some() && !closure {
-            staged = if call { staged.emitting(EmitCause::Calls(part)) } else { staged.emitting_when_called(EmitCause::Part(part)) };
+        let mut gives = part_staged.as_part(part);
+        if limited {
+            gives = Staged { emits: gives.emits, ..Staged::CONST };
         }
-        staged
+        if holds {
+            gives = gives.latest(part_staged.as_held(part));
+        }
+        if self.calls_part(kind, part) {
+            gives = gives.latest(part_staged.as_callee(part));
+        }
+        gives
+    }
+
+    /// Whether the call of kind `kind` calls `part` (its callee) or is given it as an argument whose type is a function.
+    fn calls_part(&self, kind: &BodyExpressionKind, part: BodyExpressionId) -> bool {
+        let argument = |arguments: &[crate::pom::BodyArgument]| arguments.iter().any(|argument| argument.value == part) && self.is_function(part);
+        match kind {
+            BodyExpressionKind::Call { callee, arguments, .. } => *callee == part || argument(arguments),
+            BodyExpressionKind::MethodCall { arguments, .. } => argument(arguments),
+            _ => false,
+        }
+    }
+
+    /// Whether `expr`, of kind `kind`, holds the function values of its parts: a tuple, an array or a struct literal (a read of
+    /// a part later yields one), or an expression that is not a call and yields a function (an `if`, a `match`, a block, a
+    /// field or element read).
+    fn holds_function_value(&self, expr: BodyExpressionId, kind: &BodyExpressionKind) -> bool {
+        match kind {
+            BodyExpressionKind::Tuple(_) | BodyExpressionKind::Array(_) | BodyExpressionKind::ArrayRepeat { .. } | BodyExpressionKind::Struct { .. } => true,
+            BodyExpressionKind::Call { .. } | BodyExpressionKind::MethodCall { .. } | BodyExpressionKind::Closure { .. } => false,
+            _ => self.is_function(expr),
+        }
+    }
+
+    /// Whether `expr` has a function type.
+    fn is_function(&self, expr: BodyExpressionId) -> bool {
+        matches!(self.types.value_type(expr), Some(CheckedType::Fn(..)))
     }
 
     /// The inputs of the call `expr` that are not folded into its stage: when the item it calls declares the stage of its
@@ -354,15 +432,12 @@ impl<'a, 'd> StageInference<'a, 'd> {
             return self.through(declaration, vec![value]);
         }
         match &self.design.declaration_data(declaration).kind {
-            DeclarationKind::Param(_) => Staged { stage: Stage::Param, cause: StageCause::Declared(declaration), emits: None, when_called: None },
+            DeclarationKind::Param(_) => Staged::reading(Stage::Param, StageCause::Declared(declaration)),
             DeclarationKind::Const(constant) => constant.value.map_or(Staged::CONST, |value| self.through(declaration, vec![value])),
             DeclarationKind::Port(_) | DeclarationKind::Signal(_) => self.carrier(declaration),
             // a function named as a value is a function value, as a closure is: it carries what its call would read, and its
             // call's effect as the effect it has when called
-            DeclarationKind::Fn(_) => {
-                let call = self.contract(declaration);
-                Staged { emits: None, when_called: call.emits, ..call }
-            }
+            DeclarationKind::Fn(_) => self.contract(declaration).as_called(),
             _ => Staged::CONST,
         }
     }
@@ -381,7 +456,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// The stage a call of `declaration` carries, its arguments aside.
     fn contract_stage(&mut self, declaration: DeclarationId) -> Staged {
         if let Some(stage) = StageContract::of(self.design, declaration).result() {
-            return Staged { stage, cause: StageCause::Declared(declaration), emits: None, when_called: None };
+            return Staged::reading(stage, StageCause::Declared(declaration));
         }
         let design = self.design;
         match &design.declaration_data(declaration).kind {
@@ -405,7 +480,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
                     return Staged::CONST;
                 }
                 let outer = std::mem::take(&mut self.recursive_reads);
-                let mut value = ValueStage { stage: Stage::Const, root: None, emitting_root: None, called_emitting_root: None };
+                let mut value = ValueStage { stage: Stage::Const, root: None, emitting_root: None, called_emitting_root: None, called_stage: Stage::Const, called_root: None };
                 for root in roots {
                     let staged = self.staged(root);
                     let stage = staged.stage;
@@ -417,6 +492,9 @@ impl<'a, 'd> StageInference<'a, 'd> {
                     }
                     if stage >= value.stage && stage > Stage::Const {
                         value = ValueStage { root: Some(root), stage, ..value };
+                    }
+                    if staged.called_stage >= value.called_stage && staged.called_stage > Stage::Const {
+                        value = ValueStage { called_root: Some(root), called_stage: staged.called_stage, ..value };
                     }
                 }
                 self.open.remove(&declaration);
@@ -431,10 +509,15 @@ impl<'a, 'd> StageInference<'a, 'd> {
         };
         let emits = value.emitting_root.map(|_| EmitCause::Through(declaration));
         let when_called = value.called_emitting_root.map(|_| EmitCause::Holds(declaration));
-        match value.stage {
-            Stage::Const => Staged { emits, when_called, ..Staged::CONST },
-            stage => Staged { stage, cause: StageCause::Through(declaration), emits, when_called },
-        }
+        let (stage, cause) = match value.stage {
+            Stage::Const => (Stage::Const, StageCause::Nothing),
+            stage => (stage, StageCause::Through(declaration)),
+        };
+        let (called_stage, called_cause) = match value.called_stage {
+            Stage::Const => (Stage::Const, StageCause::Nothing),
+            called_stage => (called_stage, StageCause::Holds(declaration)),
+        };
+        Staged { stage, cause, emits, called_stage, called_cause, when_called }
     }
 
     /// The stage a read of the port or signal `declaration` carries: for a discrete carrier, the latest stage declared on a
@@ -442,7 +525,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
     fn carrier(&self, declaration: DeclarationId) -> Staged {
         let Some(CheckedType::Carrier { nature, .. }) = self.types.carrier(declaration).map(CheckedType::innermost) else { return Staged::CONST };
         match self.nature_stage(*nature) {
-            Some(stage) => Staged { stage, cause: StageCause::Declared(declaration), emits: None, when_called: None },
+            Some(stage) => Staged::reading(stage, StageCause::Declared(declaration)),
             None => Staged::CONST,
         }
     }
