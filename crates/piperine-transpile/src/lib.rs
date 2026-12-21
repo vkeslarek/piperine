@@ -6,7 +6,8 @@
 //! can link a `cdylib`, and module `toolchain` downloads the pinned Rust compiler on first use.
 //!
 //! - `transpiler`, `print`, `runtime`, `abi_source`: the design printed as Rust, with the runtime and the ABI sources it links;
-//! - `rustc`, `toolchain`, `linker`, `settings`: finding or downloading the compiler, linking, and the environment it reads;
+//! - `rustc`, `toolchain`, `linker`, `settings`, `spawn_gate`: finding or downloading the compiler, linking, the environment it reads,
+//!   and starting a child process apart from the cache's checks of its locks;
 //! - `cache`, `load`, `shape_check`, `descriptor_check`, `error`: the cache of built libraries, loading one (or an external module's library, by content address) and holding it to the plan's shape (a foreign descriptor to its module's
 //!   interface), and every way it fails.
 //!
@@ -25,6 +26,7 @@ pub mod print;
 pub mod runtime;
 mod rustc;
 mod shape_check;
+mod spawn_gate;
 mod settings;
 mod transpiler;
 mod toolchain;
@@ -38,5 +40,6 @@ pub use load::{ExternalLibraries, ExternalLibrary, Loaded};
 pub use linker::Linker;
 pub use rustc::{CompilerSearch, Rustc};
 pub use settings::{Mirror, Settings};
+pub use spawn_gate::SpawnGate;
 pub use toolchain::{Component, Toolchain};
 pub use transpiler::Transpiler;

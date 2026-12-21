@@ -29,6 +29,7 @@ use std::time::{Duration, SystemTime};
 use sha2::{Digest, Sha256};
 
 use crate::error::TranspileError;
+use crate::spawn_gate::SpawnGate;
 
 /// 32 hex characters of a SHA-256 over the parts that decide a build.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -598,7 +599,7 @@ impl Cache {
     fn discard_lock(&self, name: &str) {
         let path = self.lock_path(name);
         let Ok(lock) = Self::open_lock(&path) else { return };
-        if !self.rust.join(name).exists() && lock.try_lock().is_ok() {
+        if !self.rust.join(name).exists() && SpawnGate::settled(|| lock.try_lock().is_ok()) {
             let _ = std::fs::remove_file(&path);
         }
     }
@@ -607,7 +608,8 @@ impl Cache {
     fn remove_unless_held(&self, name: &str) -> bool {
         let lock_path = self.lock_path(name);
         let Ok(lock) = Self::open_lock(&lock_path) else { return false };
-        if lock.try_lock().is_err() || std::fs::remove_dir_all(self.rust.join(name)).is_err() {
+        // a starting child of this process would keep a copy of a released lock: the check waits for it to run its program
+        if SpawnGate::settled(|| lock.try_lock().is_err()) || std::fs::remove_dir_all(self.rust.join(name)).is_err() {
             return false;
         }
         let _ = std::fs::remove_file(&lock_path);

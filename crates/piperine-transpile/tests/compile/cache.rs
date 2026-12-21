@@ -206,7 +206,7 @@ impl BaseTagAbi {
     /// The output of `git` run in the repository root; a missing git or tag fails the test by name.
     fn git(arguments: &[&str]) -> String {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-        let output = std::process::Command::new("git").arg("-C").arg(&root).args(arguments).output().unwrap_or_else(|e| panic!("git cannot run: {e}"));
+        let output = piperine_transpile::SpawnGate::output(std::process::Command::new("git").arg("-C").arg(&root).args(arguments)).unwrap_or_else(|e| panic!("git cannot run: {e}"));
         assert!(output.status.success(), "git {arguments:?} failed (is the tag `{}` fetched?): {}", Self::TAG, String::from_utf8_lossy(&output.stderr));
         String::from_utf8(output.stdout).unwrap_or_else(|e| panic!("git {arguments:?} gave bytes that are no text: {e}"))
     }
@@ -569,7 +569,7 @@ fn an_abi_library_is_an_entry_of_the_bound_and_a_held_one_stays() {
 #[test]
 fn the_staging_of_a_process_that_is_gone_is_removed_and_a_live_one_stays() {
     let bounded = BoundedCache::of(1 << 30);
-    let gone = std::process::Command::new("true").spawn().and_then(|mut child| child.wait().map(|_| child.id())).expect("a process that has ended");
+    let gone = piperine_transpile::SpawnGate::spawn(&mut std::process::Command::new("true")).and_then(|mut child| child.wait().map(|_| child.id())).expect("a process that has ended");
     let rust = bounded.root.path().join("rust");
     let own = std::process::id();
     for name in [format!(".staging-abc-{gone}-1"), format!(".probe-{gone}-2"), format!(".staging-abc-{own}-77777"), format!(".probe-{own}-77778")] {
@@ -615,7 +615,7 @@ fn an_external_copy_is_an_entry_of_the_bound_and_its_stale_staging_is_swept() {
     // the cache owns the copies and their locks; the staging of a copy whose process is gone is swept at the next store
     let name = bounded.names().into_iter().find(|name| name.starts_with("external-") && !name.ends_with(".lock")).expect("a copy");
     assert!(Cache::owns(&name) && Cache::owns(&format!("{name}.lock")), "`piperine clean` removes the copies: {name}");
-    let gone = std::process::Command::new("true").spawn().and_then(|mut child| child.wait().map(|_| child.id())).expect("a process that has ended");
+    let gone = piperine_transpile::SpawnGate::spawn(&mut std::process::Command::new("true")).and_then(|mut child| child.wait().map(|_| child.id())).expect("a process that has ended");
     let stale = format!(".staging-{name}-{gone}-1");
     std::fs::create_dir(bounded.root.path().join("rust").join(&stale)).unwrap();
     std::fs::write(bounded.root.path().join("rust").join(&stale).join("partial.so"), b"half").unwrap();
