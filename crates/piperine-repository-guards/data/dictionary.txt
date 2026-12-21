@@ -409,6 +409,7 @@ change
 changed
 changes
 changing
+channel
 channels
 chapter
 chapters
@@ -3545,3 +3546,5 @@ turbofish
 lexicographically
 interpolant
 encodings
+firmware
+lookahead

@@ -7,7 +7,7 @@ use piperine_repository_guards::SourceTree;
 /// Each crate and the in-tree crates its `[dependencies]` table names. The leaves (`piperine-abi`,
 /// `piperine-ir`, `piperine-numbers`) name none; the sub-solvers name only `piperine-abi`; the owner
 /// names both sub-solvers; the guards crate names nothing, and no `[dependencies]` table names it (a crate's tests may, through `[dev-dependencies]`).
-const DOCUMENTED_ARROWS: [(&str, &[&str]); 22] = [
+const DOCUMENTED_ARROWS: [(&str, &[&str]); 23] = [
     ("piperine", &["piperine-api"]),
     ("piperine-abi", &[]),
     ("piperine-abi-macros", &[]),
@@ -21,6 +21,7 @@ const DOCUMENTED_ARROWS: [(&str, &[&str]); 22] = [
     ("piperine-ir-fixtures", &["piperine-ir"]),
     ("piperine-language-fixtures", &["piperine-ir", "piperine-language"]),
     ("piperine-language", &["piperine-ir", "piperine-numbers"]),
+    ("piperine-mcu", &["piperine-abi"]),
     ("piperine-numbers", &[]),
     ("piperine-numbers-fixtures", &["piperine-numbers"]),
     ("piperine-parity", &["piperine-abi", "piperine-api", "piperine-ir", "piperine-language", "piperine-plan", "piperine-solver", "piperine-transpile"]),

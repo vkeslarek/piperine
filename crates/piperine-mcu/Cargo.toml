@@ -1,0 +1,20 @@
+[package]
+name = "piperine-mcu"
+version.workspace = true
+edition.workspace = true
+description = "The generic MCU of Piperine: firmware in Rust against embedded-hal, run in lockstep with a transient"
+
+# `simulator` (the default) is the device that runs a firmware inside Piperine; it needs `std` and the ABI.
+# With `default-features = false` the crate is `no_std` and holds the analog traits alone, so a firmware for a
+# real chip can depend on it.
+[features]
+default = ["simulator"]
+simulator = ["std", "dep:piperine-abi"]
+std = []
+
+[dependencies]
+embedded-hal = "1"
+piperine-abi = { path = "../piperine-abi", optional = true }
+
+[lints]
+workspace = true
