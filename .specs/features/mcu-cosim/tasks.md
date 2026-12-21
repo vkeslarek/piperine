@@ -622,8 +622,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `handles_implement_the_embedded_hal_traits` (a generic function per trait, called with each handle), `taking_a_channel_twice_or_out_of_range_panics_naming_it`, `unknown_level_reads_as_pin_error_unknown` and `flex_pin_modes_map_to_drive_and_pull_codes` pass (Run mcu)
-- [ ] Gate passes
+- [x] `handles_implement_the_embedded_hal_traits` (a generic function per trait, called with each handle), `taking_a_channel_twice_or_out_of_range_panics_naming_it`, `unknown_level_reads_as_pin_error_unknown` and `flex_pin_modes_map_to_drive_and_pull_codes` pass (Run mcu)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`

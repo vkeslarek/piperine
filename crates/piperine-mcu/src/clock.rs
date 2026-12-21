@@ -66,11 +66,15 @@ impl FirmwareClock {
         self.state.borrow().bits
     }
 
-    /// A call that writes an output: `effect` of the call's instant is buffered, then the call costs `call_cost`.
-    pub fn write(&self, effect: impl FnOnce(Tick) -> Effect) {
+    /// A call that writes outputs: the `effects` of the call's instant are buffered in order, then the call costs
+    /// `call_cost`.
+    pub fn write<I>(&self, effects: impl FnOnce(Tick) -> I)
+    where
+        I: IntoIterator<Item = Effect>,
+    {
         let mut state = self.state.borrow_mut();
         let at = state.now;
-        state.effects.push(effect(at));
+        state.effects.extend(effects(at));
         drop(state);
         self.advance(self.timing.call_cost);
     }
@@ -148,66 +152,8 @@ impl FirmwareClock {
 }
 
 #[cfg(test)]
-pub(crate) mod scripted {
-    use super::FirmwareClock;
-    use crate::link::{AdcReading, ConverterBits, FirmwareLink, LinkFault, PIN_COUNT, Resume, Yield};
-    use crate::tick::{FirmwareTiming, Tick, TickLength, TimingParams};
-
-    /// The solver's side of a firmware under test: resumes it by hand and reads its yields.
-    pub(crate) struct ScriptedSolver {
-        /// The link to the firmware thread.
-        link: FirmwareLink,
-        /// The lookahead in ticks, for the horizon of each resume.
-        lookahead: Tick,
-    }
-
-    impl ScriptedSolver {
-        /// The timing of the tests: 1 ns per tick, `call_cost` 10 ticks, `loop_cost` 3, `lookahead` 100.
-        pub(crate) fn timing() -> FirmwareTiming {
-            let resolution = TickLength::new(1e-9).expect("1 ns is a resolution");
-            let params = TimingParams { call_cost: 10e-9, loop_cost: 3e-9, lookahead: 100e-9, watchdog: 30.0 };
-            FirmwareTiming::of(resolution, params).expect("the test timing runs")
-        }
-
-        /// Starts `firmware` on its thread over a clock of `timing`; after it returns, the thread runs empty passes
-        /// of the loop. Nothing runs before the first resume.
-        pub(crate) fn run<F>(timing: FirmwareTiming, firmware: F) -> ScriptedSolver
-        where
-            F: FnOnce(&FirmwareClock) + Send + 'static,
-        {
-            let link = FirmwareLink::spawn("top.mcu", timing.watchdog, move |port, first| {
-                let clock = FirmwareClock::start(port, timing, first);
-                firmware(&clock);
-                loop {
-                    clock.end_loop();
-                }
-            })
-            .expect("the firmware thread starts");
-            ScriptedSolver { link, lookahead: timing.lookahead }
-        }
-
-        /// The resume at `now` with `levels`, an ADC answer, the converters of 12 and 8 bits and the horizon
-        /// `now + lookahead`.
-        pub(crate) fn resume_at(&self, now: u64, levels: [u8; PIN_COUNT], adc: Option<AdcReading>) -> Resume {
-            Resume { now: Tick(now), levels, adc, bits: ConverterBits { adc: 12, dac: 8 }, horizon: Tick(now).after(self.lookahead) }
-        }
-
-        /// Resumes the firmware at `now` with every pad low and no ADC answer.
-        pub(crate) fn resume(&mut self, now: u64) -> Result<Yield, LinkFault> {
-            let resume = self.resume_at(now, [0; PIN_COUNT], None);
-            self.link.resume(resume)
-        }
-
-        /// Resumes the firmware with `resume`.
-        pub(crate) fn resume_with(&mut self, resume: Resume) -> Result<Yield, LinkFault> {
-            self.link.resume(resume)
-        }
-    }
-}
-
-#[cfg(test)]
 mod tests {
-    use super::scripted::ScriptedSolver;
+    use crate::scripted::ScriptedSolver;
     use crate::link::{AdcReading, Effect, LinkFault, PIN_COUNT, Wait, Yield};
     use crate::tick::Tick;
 
@@ -229,10 +175,10 @@ mod tests {
     #[test]
     fn a_call_acts_at_its_instant_and_returns_after_call_cost() {
         let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
-            clock.write(|at| Effect::Drive { pin: 0, mode: 1, at });
-            clock.write(|at| Effect::Drive { pin: 1, mode: 1, at });
+            clock.write(|at| [Effect::Drive { pin: 0, mode: 1, at }]);
+            clock.write(|at| [Effect::Drive { pin: 1, mode: 1, at }]);
             let level = clock.read_level(2);
-            clock.write(|at| Effect::Dac { channel: 0, code: u32::from(level), at });
+            clock.write(|at| [Effect::Dac { channel: 0, code: u32::from(level), at }]);
             assert_eq!(clock.call(), Tick(40), "a time query acts at its instant");
             clock.read_level(2);
         });
@@ -247,9 +193,9 @@ mod tests {
     #[test]
     fn delay_returns_after_its_span_with_no_other_cost() {
         let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
-            clock.write(|at| Effect::Drive { pin: 0, mode: 1, at });
+            clock.write(|at| [Effect::Drive { pin: 0, mode: 1, at }]);
             clock.delay(Tick(25));
-            clock.write(|at| Effect::Drive { pin: 0, mode: 1, at });
+            clock.write(|at| [Effect::Drive { pin: 0, mode: 1, at }]);
             clock.delay(Tick(0));
             clock.read_level(0);
         });
@@ -261,7 +207,7 @@ mod tests {
     fn each_pass_of_the_loop_costs_loop_cost() {
         let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
             clock.end_loop();
-            clock.write(|at| Effect::Drive { pin: 0, mode: 1, at });
+            clock.write(|at| [Effect::Drive { pin: 0, mode: 1, at }]);
             clock.end_loop();
             clock.end_loop();
             clock.read_level(0);
@@ -282,7 +228,7 @@ mod tests {
     fn outputs_never_stop_the_firmware_until_it_passes_its_horizon() {
         let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
             for _ in 0..20 {
-                clock.write(|at| Effect::Drive { pin: 4, mode: 1, at });
+                clock.write(|at| [Effect::Drive { pin: 4, mode: 1, at }]);
             }
         });
         // Writes at 0, 10, ..., 100 (eleven), then the time is 110, past the horizon 100.
@@ -297,7 +243,7 @@ mod tests {
     fn an_adc_read_waits_for_the_code_of_its_channel() {
         let mut solver = ScriptedSolver::run(ScriptedSolver::timing(), |clock| {
             let code = clock.read_adc(2);
-            clock.write(|at| Effect::Dac { channel: 0, code, at });
+            clock.write(|at| [Effect::Dac { channel: 0, code, at }]);
             clock.read_level(0);
         });
         assert_eq!(solver.resume(0), Ok(Yield { effects: Vec::new(), wait: Wait::Analog { channel: 2, at: Tick(0) } }));
@@ -333,10 +279,10 @@ mod tests {
                     let level = clock.read_level((round % 16) as usize);
                     if level == 1 {
                         let code = clock.read_adc((round % 4) as usize);
-                        clock.write(|at| Effect::Dac { channel: 1, code, at });
+                        clock.write(|at| [Effect::Dac { channel: 1, code, at }]);
                     }
                     clock.delay(Tick(u64::from(round) * 7));
-                    clock.write(|at| Effect::Line { text: format!("round {round}"), at });
+                    clock.write(|at| [Effect::Line { text: format!("round {round}"), at }]);
                     clock.end_loop();
                 }
             });
