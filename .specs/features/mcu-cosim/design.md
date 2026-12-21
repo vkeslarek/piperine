@@ -1,7 +1,9 @@
 # MCU co-simulation (`mcu-cosim`) Design
 
 **Spec**: `.specs/features/mcu-cosim/spec.md`
-**Status**: Draft - for the user's review with the spec; written on `feature/mcu-cosim` from `origin/sc-5-5e`.
+**Status**: Approved with the spec by the user, 2026-12-21 (D1 to D9 as recommended); written on `feature/mcu-cosim` from
+`origin/sc-5-5e`. The tasks are `tasks.md`; its "Planning decisions" settle the two points this design left to the plan
+(one fixture library per firmware, R8 as one merge task).
 
 ---
 
@@ -501,7 +503,7 @@ The end-to-end firmware is a test fixture, not the user's example (out of scope)
 | R5 | `GenericMcu` needs generation `for` over arrays of nodes, resolved nets, `if` on discrete arrays in `analog` | GAPS L76 and neighbours | a form may be refused when writing it | a refusal found is a task of this feature (fix the form, or unroll the sixteen pads); no deferral |
 | R6 | An unreleased ABI changes in place under a built firmware | ABI §11.1 | reading garbage | D7 |
 | R7 | A spinning firmware thread cannot be killed | 3.5 | one leaked thread after a failed run | the watchdog fails loud first; documented |
-| R8 | `spec-closure` phase 5 still changes elaboration on `sc-5-5e` | `types/`, `elaboration/` | merge conflicts | this branch rebases on spec-closure's merge before its tasks start |
+| R8 | `spec-closure` phase 5 still changes elaboration on `sc-5-5e` | `types/`, `elaboration/` | merge conflicts | no rebase before the tasks (user plan, 2026-12-21): the feature merges after spec-closure phase 5 closes, through the one merge task at the end of `tasks.md` (T52) |
 | R9 | Nested `cargo` in tests | section 8 | slow first run, offline needs a filled registry | own target dir, `--offline`, built once per process |
 
 ## Tech Decisions

@@ -1,6 +1,10 @@
 # MCU co-simulation (`mcu-cosim`) Specification
 
-**Approved**: not yet - written 2026-12-21 for the user's review; the open decisions below block it.
+**Approved**: 2026-12-21 - user: "Ok, o MCU cosim pode quebrar em tasks e colocar para desenvolver" (relayed by the coordinator; the user approved the feature with the recommendation of every open decision, D1 to D9)
+
+**Amendments approved**: the spec, ABI and Part III §8.5.11 amendments of design §6.1 are approved for this feature by the
+user, 2026-12-21. They keep their **PARA REVISÃO** marks until the Spec and ABI artifacts are republished and the user has
+reviewed them (`tasks.md`, T50).
 
 The design is `design.md` beside this file. The feature brings forward the minimal core of `device-plugins`
 (`.specs/features/device-plugins/idea.md`, gap 1) and applies the synchronisation direction of
@@ -56,24 +60,24 @@ MCU model. The user paused `spec-closure` for this ("Pausar a spec-closure", 202
 | A digital read and an input edge at the same instant | the read sees the inputs of the microstep its wake fires in | the order is defined by the microstep, so it is deterministic | y - technical |
 | A call's time | a call made at firmware time `t` acts at `t` and returns at `t + call_cost`; `delay(d)` returns at `t + d` exactly | one rule for every call | y - technical |
 | A serial line longer than the record | split into records of 256 bytes | the record has a fixed layout (ABI §4.2) | y - technical |
-| D1 to D9 | see "Open decisions for the user" | product decisions are the user's | n |
+| D1 to D9 | the recommendation of each, see "Decisions" | resolved as recommended by the user, 2026-12-21 | y - the user, 2026-12-21 |
 
-**Open questions:** nine, D1 to D9 below. Each has a recommendation; the criteria are written with the
-recommended option, and a different answer changes the criterion it names.
+**Open questions:** none - D1 to D9 below are resolved as recommended, by the user, 2026-12-21; the criteria are
+written with the recommended options.
 
-### Open decisions for the user
+### Decisions (resolved by the user, 2026-12-21)
 
-| # | Decision | Options | Recommendation |
-| - | -------- | ------- | -------------- |
-| D1 | Pin counts of `GenericMcu` | (a) fixed 16 GPIO, 4 ADC, 2 DAC; (b) const generics `GenericMcu<F, const G, const A, const D>` | (a). A descriptor's ports are fixed (ABI §3.3), so (b) needs a library per count. 16/4/2 covers a bench supply (set point, feedback, enable, buttons, a display) and stays small. |
-| D2 | Where `GenericMcu` lives | (a) `std::mcu`, read only when a path names it, as `std::spice` (§22 rule 6); (b) a package outside the repository | (a). One `use std::mcu::GenericMcu;`, tested with the language, no packaging work (that is `device-plugins`). |
-| D3 | Analyses the firmware runs in | (a) transient only; in `op`, `dc`, `ac`, `noise` the pins hold their initial values (released, no pull, DAC 0); (b) also `op`, running `setup` in zero time | (a). Firmware without time has no `delay`; (b) would make every `delay` in `setup` an error. A transient's own operating point also sees the initial values. |
-| D4 | A firmware that spins without any HAL call | (a) a wall-clock watchdog, param `watchdog` (default 10 s), faults the run naming the instance and the last firmware time; (b) no guard: the run hangs | (a). It is the only way to fail loud on `loop {}`. It never changes a run that succeeds, so determinism holds. |
-| D5 | Default costs | `call_cost` = 1 µs, `loop_cost` = 1 µs, `lookahead` = 1 ms | As listed. A loop that polls a pin without `delay` lands the analog solver once per read (design, risk R1); 1 µs keeps that at 10⁶ landings per simulated second, slow but correct. A larger cost is a faster, coarser run. |
-| D6 | How serial text reaches the user | (a) a new ABI leaf `TEXT` (UTF-8, zero-padded) and the host decodes extern records from the descriptor's layout, printing text as text; (b) bytes only: a record of 256 integers | (a). (b) is unreadable in the CLI. (a) is an ABI §1.6 amendment and is general: any extern device may emit text. |
-| D7 | Guard against a library built against another ABI revision | (a) `piperine-abi` gains a `REVISION` number, held to its sources by a test; a Rust producer writes `piperine-abi r<N>` into `Library.build`; the loader refuses another revision (`E0372`); (b) only `size` and `minor` (ABI §11.3) | (a). The ABI is unreleased and changes in place with minor 0 (ABI §11.1), so (b) loads a stale firmware library and reads garbage. Libraries of other producers keep (b). ABI §11 amendment. |
-| D8 | The ADC reference | (a) a param `vref` (default 3.3 V), as a chip's internal reference; (b) ratiometric to `v(vdd, vss)` | (a). The bench supply's feedback should not move with the MCU's own supply. |
-| D9 | `"cosim"` ports as a bundle | (a) amend §8.5.11: a bundle port whose every field is a one-driver discrete carrier, or an array of them, with a direction, flattened in field order; (b) list the ~11 port arrays one by one in every user's `extern` line | (a). It is what makes the user's `extern` declaration one line (`extern "cosim" module Blink(io: McuIo) {}`). |
+| # | Decision | Options | Recommendation | Resolution |
+| - | -------- | ------- | -------------- | ---------- |
+| D1 | Pin counts of `GenericMcu` | (a) fixed 16 GPIO, 4 ADC, 2 DAC; (b) const generics `GenericMcu<F, const G, const A, const D>` | (a). A descriptor's ports are fixed (ABI §3.3), so (b) needs a library per count. 16/4/2 covers a bench supply (set point, feedback, enable, buttons, a display) and stays small. | as recommended (user, 2026-12-21) |
+| D2 | Where `GenericMcu` lives | (a) `std::mcu`, read only when a path names it, as `std::spice` (§22 rule 6); (b) a package outside the repository | (a). One `use std::mcu::GenericMcu;`, tested with the language, no packaging work (that is `device-plugins`). | as recommended (user, 2026-12-21) |
+| D3 | Analyses the firmware runs in | (a) transient only; in `op`, `dc`, `ac`, `noise` the pins hold their initial values (released, no pull, DAC 0); (b) also `op`, running `setup` in zero time | (a). Firmware without time has no `delay`; (b) would make every `delay` in `setup` an error. A transient's own operating point also sees the initial values. | as recommended (user, 2026-12-21) |
+| D4 | A firmware that spins without any HAL call | (a) a wall-clock watchdog, param `watchdog` (default 10 s), faults the run naming the instance and the last firmware time; (b) no guard: the run hangs | (a). It is the only way to fail loud on `loop {}`. It never changes a run that succeeds, so determinism holds. | as recommended (user, 2026-12-21) |
+| D5 | Default costs | `call_cost` = 1 µs, `loop_cost` = 1 µs, `lookahead` = 1 ms | As listed. A loop that polls a pin without `delay` lands the analog solver once per read (design, risk R1); 1 µs keeps that at 10⁶ landings per simulated second, slow but correct. A larger cost is a faster, coarser run. | as recommended (user, 2026-12-21) |
+| D6 | How serial text reaches the user | (a) a new ABI leaf `TEXT` (UTF-8, zero-padded) and the host decodes extern records from the descriptor's layout, printing text as text; (b) bytes only: a record of 256 integers | (a). (b) is unreadable in the CLI. (a) is an ABI §1.6 amendment and is general: any extern device may emit text. | as recommended (user, 2026-12-21) |
+| D7 | Guard against a library built against another ABI revision | (a) `piperine-abi` gains a `REVISION` number, held to its sources by a test; a Rust producer writes `piperine-abi r<N>` into `Library.build`; the loader refuses another revision (`E0372`); (b) only `size` and `minor` (ABI §11.3) | (a). The ABI is unreleased and changes in place with minor 0 (ABI §11.1), so (b) loads a stale firmware library and reads garbage. Libraries of other producers keep (b). ABI §11 amendment. | as recommended (user, 2026-12-21) |
+| D8 | The ADC reference | (a) a param `vref` (default 3.3 V), as a chip's internal reference; (b) ratiometric to `v(vdd, vss)` | (a). The bench supply's feedback should not move with the MCU's own supply. | as recommended (user, 2026-12-21) |
+| D9 | `"cosim"` ports as a bundle | (a) amend §8.5.11: a bundle port whose every field is a one-driver discrete carrier, or an array of them, with a direction, flattened in field order; (b) list the ~11 port arrays one by one in every user's `extern` line | (a). It is what makes the user's `extern` declaration one line (`extern "cosim" module Blink(io: McuIo) {}`). | as recommended (user, 2026-12-21) |
 
 ---
 
@@ -257,72 +261,72 @@ run, so that the documents of record stay true.
 
 ## Requirement Traceability
 
-| Requirement ID | Story | Phase | Status |
+| Requirement ID | Story | Tasks | Status |
 | -------------- | ----- | ----- | ------ |
-| EXT-01 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-02 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-03 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-04 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-05 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-06 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-07 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-08 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-09 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-10 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-11 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-12 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-13 | P1: An `extern "cosim"` module runs | Design | Pending |
-| EXT-14 | P1: An `extern "cosim"` module runs | Design | Pending |
-| FW-01 | P1: A firmware author writes Rust | Design | Pending |
-| FW-02 | P1: A firmware author writes Rust | Design | Pending |
-| FW-03 | P1: A firmware author writes Rust | Design | Pending |
-| FW-04 | P1: A firmware author writes Rust | Design | Pending |
-| FW-05 | P1: A firmware author writes Rust | Design | Pending |
-| FW-06 | P1: A firmware author writes Rust | Design | Pending |
-| FW-07 | P1: A firmware author writes Rust | Design | Pending |
-| FW-08 | P1: A firmware author writes Rust | Design | Pending |
-| SYNC-01 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-02 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-03 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-04 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-05 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-06 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-07 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-08 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-09 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-10 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-11 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-12 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-13 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-14 | P1: Firmware time follows simulated time | Design | Pending |
-| SYNC-15 | P1: Firmware time follows simulated time | Design | Pending |
-| PIN-01 | P1: `GenericMcu` gives electrical pins | Design | Pending |
-| PIN-02 | P1: `GenericMcu` gives electrical pins | Design | Pending |
-| PIN-03 | P1: `GenericMcu` gives electrical pins | Design | Pending |
-| PIN-04 | P1: `GenericMcu` gives electrical pins | Design | Pending |
-| PIN-05 | P1: `GenericMcu` gives electrical pins | Design | Pending |
-| PIN-06 | P1: `GenericMcu` gives electrical pins | Design | Pending |
-| PIN-07 | P1: `GenericMcu` gives electrical pins | Design | Pending |
-| PIN-08 | P1: `GenericMcu` gives electrical pins | Design | Pending |
-| PIN-09 | P1: `GenericMcu` gives electrical pins | Design | Pending |
-| PIN-10 | P1: `GenericMcu` gives electrical pins | Design | Pending |
-| PIN-11 | P1: `GenericMcu` gives electrical pins | Design | Pending |
-| PIN-12 | P1: `GenericMcu` gives electrical pins | Design | Pending |
-| SER-01 | P1: Serial output is a record | Design | Pending |
-| SER-02 | P1: Serial output is a record | Design | Pending |
-| SER-03 | P1: Serial output is a record | Design | Pending |
-| SER-04 | P1: Serial output is a record | Design | Pending |
-| FAIL-01 | P1: The firmware fails loud | Design | Pending |
-| FAIL-02 | P1: The firmware fails loud | Design | Pending |
-| FAIL-03 | P1: The firmware fails loud | Design | Pending |
-| FAIL-04 | P1: The firmware fails loud | Design | Pending |
-| FAIL-05 | P1: The firmware fails loud | Design | Pending |
-| DOC-01 | P2: The documents say what runs | Design | Pending |
-| DOC-02 | P2: The documents say what runs | Design | Pending |
-| DOC-03 | P2: The documents say what runs | Design | Pending |
-| DOC-04 | P2: The documents say what runs | Design | Pending |
+| EXT-01 | P1: An `extern "cosim"` module runs | T4, T5, T30, T32, T34 | Planned |
+| EXT-02 | P1: An `extern "cosim"` module runs | T30, T32 | Planned |
+| EXT-03 | P1: An `extern "cosim"` module runs | T30 | Planned |
+| EXT-04 | P1: An `extern "cosim"` module runs | T4, T30, T34 | Planned |
+| EXT-05 | P1: An `extern "cosim"` module runs | T27, T31 | Planned |
+| EXT-06 | P1: An `extern "cosim"` module runs | T31 | Planned |
+| EXT-07 | P1: An `extern "cosim"` module runs | T31 | Planned |
+| EXT-08 | P1: An `extern "cosim"` module runs | T3 | Planned |
+| EXT-09 | P1: An `extern "cosim"` module runs | T2 | Planned |
+| EXT-10 | P1: An `extern "cosim"` module runs | T3 | Planned |
+| EXT-11 | P1: An `extern "cosim"` module runs | T5, T29 | Planned |
+| EXT-12 | P1: An `extern "cosim"` module runs | T30 | Planned |
+| EXT-13 | P1: An `extern "cosim"` module runs | T36, T47 | Planned |
+| EXT-14 | P1: An `extern "cosim"` module runs | T28 | Planned |
+| FW-01 | P1: A firmware author writes Rust | T25 | Planned |
+| FW-02 | P1: A firmware author writes Rust | T25, T41 | Planned |
+| FW-03 | P1: A firmware author writes Rust | T24 | Planned |
+| FW-04 | P1: A firmware author writes Rust | T17, T18, T19 | Planned |
+| FW-05 | P1: A firmware author writes Rust | T13 | Planned |
+| FW-06 | P1: A firmware author writes Rust | T13, T48 | Planned |
+| FW-07 | P1: A firmware author writes Rust | T19 | Planned |
+| FW-08 | P1: A firmware author writes Rust | T17, T18 | Planned |
+| SYNC-01 | P1: Firmware time follows simulated time | T14, T24 | Planned |
+| SYNC-02 | P1: Firmware time follows simulated time | T16, T24 | Planned |
+| SYNC-03 | P1: Firmware time follows simulated time | T16, T19 | Planned |
+| SYNC-04 | P1: Firmware time follows simulated time | T16, T24 | Planned |
+| SYNC-05 | P1: Firmware time follows simulated time | T14, T23 | Planned |
+| SYNC-06 | P1: Firmware time follows simulated time | T16, T24 | Planned |
+| SYNC-07 | P1: Firmware time follows simulated time | T24 | Planned |
+| SYNC-08 | P1: Firmware time follows simulated time | T24, T42 | Planned |
+| SYNC-09 | P1: Firmware time follows simulated time | T16, T24 | Planned |
+| SYNC-10 | P1: Firmware time follows simulated time | T15 | Planned |
+| SYNC-11 | P1: Firmware time follows simulated time | T24, T46 | Planned |
+| SYNC-12 | P1: Firmware time follows simulated time | T23 | Planned |
+| SYNC-13 | P1: Firmware time follows simulated time | T23 | Planned |
+| SYNC-14 | P1: Firmware time follows simulated time | T22 | Planned |
+| SYNC-15 | P1: Firmware time follows simulated time | T15, T23 | Planned |
+| PIN-01 | P1: `GenericMcu` gives electrical pins | T41 | Planned |
+| PIN-02 | P1: `GenericMcu` gives electrical pins | T41 | Planned |
+| PIN-03 | P1: `GenericMcu` gives electrical pins | T41 | Planned |
+| PIN-04 | P1: `GenericMcu` gives electrical pins | T41 | Planned |
+| PIN-05 | P1: `GenericMcu` gives electrical pins | T41 | Planned |
+| PIN-06 | P1: `GenericMcu` gives electrical pins | T17, T41 | Planned |
+| PIN-07 | P1: `GenericMcu` gives electrical pins | T42 | Planned |
+| PIN-08 | P1: `GenericMcu` gives electrical pins | T42 | Planned |
+| PIN-09 | P1: `GenericMcu` gives electrical pins | T18 | Planned |
+| PIN-10 | P1: `GenericMcu` gives electrical pins | T18, T20, T24 | Planned |
+| PIN-11 | P1: `GenericMcu` gives electrical pins | T20 | Planned |
+| PIN-12 | P1: `GenericMcu` gives electrical pins | T17, T41 | Planned |
+| SER-01 | P1: Serial output is a record | T22, T35 | Planned |
+| SER-02 | P1: Serial output is a record | T19 | Planned |
+| SER-03 | P1: Serial output is a record | T36, T47 | Planned |
+| SER-04 | P1: Serial output is a record | T46 | Planned |
+| FAIL-01 | P1: The firmware fails loud | T15, T45 | Planned |
+| FAIL-02 | P1: The firmware fails loud | T15, T45 | Planned |
+| FAIL-03 | P1: The firmware fails loud | T23, T45 | Planned |
+| FAIL-04 | P1: The firmware fails loud | T9, T30, T45 | Planned |
+| FAIL-05 | P1: The firmware fails loud | T22, T45 | Planned |
+| DOC-01 | P2: The documents say what runs | T38 | Planned |
+| DOC-02 | P2: The documents say what runs | T6, T37, T43, T50 | Planned |
+| DOC-03 | P2: The documents say what runs | T10 | Planned |
+| DOC-04 | P2: The documents say what runs | T11, T13, T48 | Planned |
 
-**Coverage:** 62 total, 0 mapped to tasks (no `tasks.md` until the spec and design are approved), 62 unmapped.
+**Coverage:** 62 total, 62 mapped to tasks (`tasks.md`, 2026-12-21), 0 unmapped. Each has a check in `tasks.md` `## Checks`.
 
 ---
 
