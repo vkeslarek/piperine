@@ -199,7 +199,7 @@ impl ExpressionTyping<'_, '_> {
             Some(GenericArgumentsNode::Angle { arguments: args, .. }) if args.len() == 1 => match &args[0] {
                 GenericArgumentNode::Const(expr) => {
                     self.state.positions.note(*expr, 2, "the width of a number type");
-                    self.generics().const_term(*expr, file)
+                    self.generics().width_term(*expr, file)
                 }
                 GenericArgumentNode::Type(ty) => self.generics().const_parameter_named_by(*ty).map(ConstTerm::Param),
             },
@@ -216,7 +216,7 @@ impl ExpressionTyping<'_, '_> {
             _ => None,
         };
         let Some(width) = width else {
-            // a width the fold already refused (`E0188`) is that one fault, said once
+            // a width the fold already refused (`E0103`) is that one fault, said once
             if self.state.diagnostics.count() == mark {
                 self.refuse_with(file, span, ValueForm::WithWidthThatIsNotIntegerLiteral, [family.name().to_string()]);
             }

@@ -287,13 +287,13 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     }
 
     /// Whether a check where the expression of `site` is typed already reported a fault inside it with the code of a fold
-    /// (`E0188`, a const generic argument or a width the checker could not fold): the same fault, said once.
+    /// (`E0188` for a const generic argument, the site's own code for a width the checker could not fold): the same fault, said once.
     fn already_said(&self, site: &PositionSite) -> bool {
         let file = self.checker.file_of_expression(site.expression);
         let span = self.checker.state.design.expression_node(site.expression).span;
-        // the code of row 1, which a fold that finds a constant not constant says
+        // the code of row 1 or of the site's own row, which a fold that finds a constant not constant says
         let fold = POSITIONS[0].code();
-        self.checker.state.diagnostics.list.iter().any(|found| found.file == file && Some(found.diagnostic.code.as_ref()) == fold && span.start <= found.diagnostic.primary.0.start && found.diagnostic.primary.0.end <= span.end)
+        self.checker.state.diagnostics.list.iter().any(|found| found.file == file && (Some(found.diagnostic.code.as_ref()) == fold || found.diagnostic.code.as_ref() == site.code) && span.start <= found.diagnostic.primary.0.start && found.diagnostic.primary.0.end <= span.end)
     }
 
     /// The latest stage the "Admits" cell of `row` writes; `const` for a row that admits a reference.

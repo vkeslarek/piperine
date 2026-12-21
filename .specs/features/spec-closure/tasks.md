@@ -8637,7 +8637,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T604: One fault is said once
 
-**What**: A value already reported at its binding is not reported again where it is read: `let y = ac_stim(1.0); let z = y;` is one `E0450`, at `let y`; a const generic argument that is later than `const` is one `E0188`; a width later than `const` is one code, that of its row. Implemented once in the judge (`reported_values`); the pair of a `fn` body and its caller in rows 20 and 22 stays, both rows sanction it. Filed by the 5b verification (F4), implemented in 5c.
+**What**: A value already reported at its binding is not reported again where it is read: `let y = ac_stim(1.0); let z = y;` is one `E0450`, at `let y`; a const generic argument that is later than `const` is one `E0188`; a width later than `const` is one `E0103`, the code of its row 2 (the spec wins over the earlier `E0188` of T214). Implemented once in the judge (`reported_values`); the pair of a `fn` body and its caller in rows 20 and 22 stays, both rows sanction it. Filed by the 5b verification (F4), implemented in 5c.
 **Where**: `crates/piperine-language/src/types/stage/judge.rs`
 **Depends on**: T602
 **Requirement**: POS-04

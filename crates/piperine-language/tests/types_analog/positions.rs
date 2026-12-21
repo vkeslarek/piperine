@@ -139,13 +139,14 @@ mod const_rows {
     struct ConstSource;
 
     impl ConstSource {
-        /// Asserts that `src` is refused with `E0188` at `at`: a width the checker's folder does not reach
-        /// is a const expression the checker cannot fold, and is that one fault.
+        /// Asserts that `src` is refused with `E0103` at `at`: a width the checker's folder does not reach is a width that is
+        /// not a const expression, which Appendix B.2.1 row 2 and the Part I `E0103` row give `E0103`, said once.
         fn assert_unfolded_width(src: &str, at: &str) {
             let found = CheckedSource::standard_expected_diagnostics(src);
             let codes = CheckedSource::codes(&found);
-            // re-pinned by T604: the `P0001` that said the same unfolded width again is gone, one fault is said once
-            assert_eq!(codes, ["E0188"], "{src}: {:?}", CheckedSource::messages(&found));
+            // re-pinned: Appendix B.2.1 row 2 gives a width that is not a const expression `E0103`, not `E0188`; the `P0001` that
+            // said the same unfolded width again is gone, one fault is said once
+            assert_eq!(codes, ["E0103"], "{src}: {:?}", CheckedSource::messages(&found));
             assert_eq!(CheckedSource::snippet(src, &found[0]), at, "{src}");
         }
     }
@@ -176,8 +177,8 @@ mod const_rows {
 
     #[test]
     fn pos01_ac2_integer_float_width_later_than_const_report() {
-        // POS-01 AC 2, row 2: the width of `Int<W>`, `UInt<W>` and `Float<W>` admits `const`: a read of the run is `E0188`
-        // and one out of range is `E0103`, the code of the width and no stage
+        // POS-01 AC 2, row 2: the width of `Int<W>`, `UInt<W>` and `Float<W>` admits `const`: a read of the run is `E0103`
+        // as is one out of range, the code of the width and no stage (B.2.1 row 2)
         let items = "fn wide() -> usize { 8 }\n";
         ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: Int<{{ wide() }}> = 1; }}"), "wide()");
         ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: Float<{{ wide() }}> = 1.0; }}"), "wide()");
@@ -621,10 +622,11 @@ mod one_fault_once {
     #[test]
     fn a_fault_is_said_once() {
         // T604 (F4): a value already reported at its binding is not reported where it is read; a const generic argument and a
-        // width that do not fold are one `E0188` each, not that and the judge's, and not a `P0001` besides
+        // width that do not fold are one fault each (`E0188`, and `E0103` for the width, B.2.1 row 2), not that and the judge's,
+        // and not a `P0001` besides
         assert_eq!(FaultSource::codes_of("module Top() { let y = ac_stim(1.0); let z = y; let w = { y }; }"), ["E0450"]);
         assert_eq!(FaultSource::codes_of("module Taps<const N: usize>(a: Electrical) { }\nmodule Top() { signal x: Electrical; let t = Taps::<{ temperature() as usize }>(x); }"), ["E0188"]);
-        assert_eq!(FaultSource::codes_of("module Top() { a: Int<{ temperature() as usize }> = 1; }"), ["E0188"]);
-        assert_eq!(FaultSource::codes_of("fn wide() -> usize { 8 }\nmodule Top() { a: Float<{ wide() }> = 1.0; }"), ["E0188"]);
+        assert_eq!(FaultSource::codes_of("module Top() { a: Int<{ temperature() as usize }> = 1; }"), ["E0103"]);
+        assert_eq!(FaultSource::codes_of("fn wide() -> usize { 8 }\nmodule Top() { a: Float<{ wide() }> = 1.0; }"), ["E0103"]);
     }
 }
