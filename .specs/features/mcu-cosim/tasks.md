@@ -395,9 +395,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] The amendment is in §8.5.11 with its **PARA REVISÃO** mark
-- [ ] `cargo test -p piperine-language --test spec_structure` and `cargo test -p piperine-repository-guards --test documentation` pass
-- [ ] Gate passes
+- [x] The amendment is in §8.5.11 with its **PARA REVISÃO** mark
+- [x] `cargo test -p piperine-language --test spec_structure` and `cargo test -p piperine-repository-guards --test documentation` pass
+- [x] Gate passes
 
 **Tests**: integration (the spec-text guards)
 **Gate**: quick - `cargo test -p piperine-language --test spec_structure && cargo test -p piperine-repository-guards --test documentation`

@@ -851,7 +851,14 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   | ABI | Ports |
   | --- | --- |
   | `"osdi"` | nodes only |
-  | `"cosim"` | carriers of one-driver discrete natures only, each `in` or `out` |
+  | `"cosim"` | carriers of one-driver discrete natures only, each `in` or `out`, arrays of them, and bundles of them |
+
+  A `"cosim"` port may be a bundle (§7) whose every leaf is a carrier of a one-driver discrete nature, or an array of
+  them, with a direction. The bundle stands for its leaves in field order, the leaves of a nested bundle in its place
+  (§7 rule 14), and each leaf has the direction the port's view gives it (§7 rules 3 to 5): the module's view is the
+  producer's unless the port is written `in` or `flip`. A port outside this rule (a node, a carrier with no direction,
+  a carrier of a resolved or signal-flow nature, an array of arrays, or a bundle with one such leaf) is `E0374` at the
+  port. *(PARA REVISÃO, pending user review)*
 
 - **§8.5.12** An extern module is a module in every other respect: it is placed, templated
   (§8.4), bound by `Fn(P)`, and, when the run sets a temperature or a multiplicity, given those values as the descriptor's `temperature` and `m`; the descriptor keeps its own defaults otherwise.
