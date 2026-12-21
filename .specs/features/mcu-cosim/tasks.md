@@ -1255,8 +1255,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `piperine_mcu_depends_on_the_abi_and_embedded_hal_only`, `piperine_mcu_without_simulator_depends_on_embedded_hal_alone` and `no_core_crate_depends_on_piperine_mcu` pass (Run guards-boundaries)
-- [ ] Every target of `piperine-repository-guards` passes
+- [x] `piperine_mcu_depends_on_the_abi_and_embedded_hal_only`, `piperine_mcu_without_simulator_depends_on_embedded_hal_alone` and `no_core_crate_depends_on_piperine_mcu` pass (Run guards-boundaries)
+- [x] Every target of `piperine-repository-guards` passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-repository-guards`

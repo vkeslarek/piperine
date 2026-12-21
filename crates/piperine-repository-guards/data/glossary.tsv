@@ -316,3 +316,4 @@ ms	milliseconds, as `embedded_hal::delay::DelayNs::delay_ms` names them
 millis	the milliseconds since the start, as Arduino's `millis()` names them
 micros	the microseconds since the start, as Arduino's `micros()` names them
 writeln	the line-writing macro of `core::fmt`, `writeln!`
+dev	a development-only dependency, Cargo's `[dev-dependencies]` table (mcu-cosim)
