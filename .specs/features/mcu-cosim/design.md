@@ -175,8 +175,8 @@ new flag (EXT-13).
 | `resolution` | discrete, `RESOLUTION` | `F64` | SYNC-01, SYNC-05 |
 | `serial` | discrete, `PRIVATE`, `RECORD_STREAM` | `{ text: TEXT × 256 }` (D6) | SER-01 |
 | `start`, `wake`, `adc_ready` | event: `START`, `PRIVATE`, `PRIVATE` | — | triggers |
-| `adc_reply_changed` | digital function: reads `adc_reply` `CHANGED` (whole array), writes `adc_ready` | — | condition 1 of ABI §7.3 |
-| `run` | reaction, `IRREVERSIBLE`, triggered by `start`, `wake`, `adc_ready`; reads `level`, `adc_reply`, `adc_code`, the bits, the params, `transient`, `resolution`, `TIME`; commit sites on `drive`, `pull`, `adc_request`, `dac_code`, `serial`, `wake` (`REPLACES_PENDING`) | — | everything else |
+| `adc_reply_changed` | digital function: reads `adc_reply` `CHANGED`, one read per element (a whole-array read of `CHANGED` is refused at freeze: its view does not fit the aspect's one byte), writes `adc_ready` | — | condition 1 of ABI §7.3 |
+| `run` | reaction, `IRREVERSIBLE`, triggered by `start`, `wake`, `adc_ready`; reads `transient`, `resolution`, `TICK`, whether each of its three events fired, `level`, `adc_reply`, `adc_code` (whole arrays) and the bits; the params are read once, by `create` (they are `STRUCTURAL`: a change re-creates the instance); commit sites on `drive`, `pull`, `adc_request`, `dac_code`, `serial`, `wake` (`REPLACES_PENDING`) | — | everything else |
 
 Integer ports avoid tying the Rust side to the layout of an MSL enum or of `Logic`; `GenericMcu` maps them
 (section 4). The port order is the field order of `McuIo` (D9); `DescriptorCheck` holds the two together at

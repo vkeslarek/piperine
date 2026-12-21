@@ -723,8 +723,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `run_reaction_is_irreversible`, `params_are_structural` and `ports_follow_the_mcu_io_field_order` pass (Run mcu); the shape passes `piperine-abi` validation
-- [ ] Gate passes
+- [x] `run_reaction_is_irreversible`, `params_are_structural` and `ports_follow_the_mcu_io_field_order` pass (Run mcu); the shape passes `piperine-abi` validation
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`
