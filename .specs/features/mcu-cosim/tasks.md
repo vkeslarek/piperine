@@ -1484,7 +1484,7 @@ Proof: run mcu | non_transient_analysis_holds_initial_outputs ... ok
 **C36** - The core's reaction carries `IRREVERSIBLE` (SYNC-14, AC 14)
 Proof: run mcu | run_reaction_is_irreversible ... ok
 
-**C37** - The end of the analysis or the session stops and joins the firmware thread (SYNC-15, AC 15)
+**C37** - A new analysis on the core or the end of the session stops and joins the firmware thread of the earlier run (SYNC-15 as amended by A4, AC 15)
 Proof: run mcu | stop_unwinds_and_joins_the_thread ... ok
 
 **C38** - `GenericMcu` has the ports `gpio[16]`, `adc[4]`, `dac[2]`, `vdd`, `vss` and the param `firmware` (PIN-01, AC 1)

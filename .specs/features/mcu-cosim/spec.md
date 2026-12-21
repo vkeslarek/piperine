@@ -88,6 +88,7 @@ written with the recommended options.
 | A1 | The analog error is `AnalogChannelError` (was `AnalogError`) in FW-05, PIN-09, the design and the tasks | the analog solver already declares `AnalogError`, and the naming guard keeps one declaration per type name | the orchestrator, after T21 (F3) |
 | A2 | A PWM effect carries the period in ticks **unrounded** and the duty as a fraction; each edge is rounded to its tick on its own, as PIN-10 writes it (design §3.2, §4.4 and T20 had an integer `{ period, high }`) | an integer period drifts from `k/f` when `1/f` is no whole number of ticks | the orchestrator, after T21 (F4) |
 | A3 | `Firmware` is `Sized + 'static`, not `Send` (design §5.1) | its handles share an `Rc` clock and it never leaves its thread | the orchestrator, after T21 |
+| A4 | SYNC-15: the firmware thread is stopped and joined at the device's next `start` (a new analysis) or at its `destroy` (the session dropped), not when an analysis ends; between analyses it stays parked at its last wait | a device sees no "analysis ended" event (design §3.4 step 1, §3.5), and a parked thread blocks on its channel and costs no CPU | the orchestrator, after T26 (F9) |
 
 ---
 
@@ -168,7 +169,7 @@ circuit at that instant, and `delay` to wait simulated time, so that the loop se
 12. WHEN a transient starts THEN the system SHALL start the firmware from `setup` with a new state, even after an earlier analysis of the same session.  <!-- SYNC-12 -->
 13. WHILE an analysis other than a transient runs THE core SHALL hold its initial outputs: every pin released, no pull, every DAC code 0 (D3).  <!-- SYNC-13 -->
 14. The core's reaction SHALL carry `IRREVERSIBLE`, so it is never run in a step that can be rejected (§8.5, contract table).  <!-- SYNC-14 -->
-15. WHEN the session's analysis ends or the session is dropped THEN the system SHALL stop the firmware thread and join it.  <!-- SYNC-15 -->
+15. WHEN a new analysis starts on the core or the session is dropped THEN the system SHALL stop the firmware thread of the earlier run and join it; between the end of an analysis and that moment the thread SHALL stay parked at its last wait, using no CPU (A4).  <!-- SYNC-15 -->
 
 **Independent Test**: a firmware that toggles a pin every 1 ms by `delay` and reads a second pin fed by a
 known source shows edges at exact ticks and reads the expected levels; two runs compare equal.
