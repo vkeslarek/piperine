@@ -36,6 +36,9 @@ pub struct PwmGenerator {
 }
 
 impl PwmGenerator {
+    /// 2^64, the first offset past the tick range (`u64::MAX as f64` rounds up to it).
+    const TICK_RANGE: f64 = 18_446_744_073_709_551_616.0;
+
     /// The wave written at `start` with `period` ticks and `duty`.
     pub fn new(start: Tick, period: f64, duty: f64) -> PwmGenerator {
         PwmGenerator { start, period, duty, next: 0, level: None, end: None }
@@ -79,8 +82,13 @@ impl PwmGenerator {
         let period_index = (index / 2) as f64;
         let rise = index.is_multiple_of(2);
         let offset = if rise { period_index * self.period } else { (period_index + self.duty) * self.period };
-        // An instant past the tick range is no edge: the wave ends there (`as` saturates a quotient that large).
-        let at = self.start.0.checked_add(offset.round() as u64)?;
+        // An offset past the tick range is no edge: the wave ends there. It is compared before the cast, since `as`
+        // would saturate it to `u64::MAX`, an edge that a wave from 0 reaches and never passes.
+        let offset = offset.round();
+        if offset >= PwmGenerator::TICK_RANGE {
+            return None;
+        }
+        let at = self.start.0.checked_add(offset as u64)?;
         Some(PwmEdge { at: Tick(at), high: rise })
     }
 }
@@ -148,6 +156,16 @@ mod tests {
             edges,
             vec![Edges::high(1_000), Edges::low(5_000_000_000_000_001_000), Edges::high(10_000_000_000_000_001_000), Edges::low(15_000_000_000_000_001_000)]
         );
+        assert!(wave.is_over(), "no edge past the tick range");
+    }
+
+    #[test]
+    fn a_wave_from_zero_ends_where_its_offset_leaves_the_tick_range() {
+        // From 0 the third rise, at 2e19, would saturate to the edge u64::MAX that `edges_until(u64::MAX)` reaches
+        // again and again; the offset is compared with 2^64 first, so the wave ends.
+        let mut wave = PwmGenerator::new(Tick(0), 1e19, 0.5);
+        let edges = wave.edges_until(Tick(u64::MAX));
+        assert_eq!(edges, vec![Edges::high(0), Edges::low(5_000_000_000_000_000_000), Edges::high(10_000_000_000_000_000_000), Edges::low(15_000_000_000_000_000_000)]);
         assert!(wave.is_over(), "no edge past the tick range");
     }
 
