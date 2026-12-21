@@ -290,9 +290,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `external_body_round_trips_through_print_and_parse` and `check_refuses_an_external_body_with_behavior_nodes_or_children` pass (Run ir-model)
-- [ ] `piperine-ir` has no new in-tree dependency
-- [ ] Gate passes; no test of `piperine-ir` removed
+- [x] `external_body_round_trips_through_print_and_parse` and `check_refuses_an_external_body_with_behavior_nodes_or_children` pass (Run ir-model)
+- [x] `piperine-ir` has no new in-tree dependency
+- [x] Gate passes; no test of `piperine-ir` removed
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-ir`
@@ -311,9 +311,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `unknown_abi_string_is_e0371` passes and reads the code and the span of the string (Run lang-pom)
-- [ ] `"osdi"`, `"cosim"` and the `std` `"intrinsic"` modules raise no `E0371`
-- [ ] Gate passes
+- [x] `unknown_abi_string_is_e0371` passes and reads the code and the span of the string (Run lang-pom)
+- [x] `"osdi"`, `"cosim"` and the `std` `"intrinsic"` modules raise no `E0371`
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-language --test pom`
@@ -332,9 +332,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `port_kind_outside_the_abi_is_e0374` (an `Electrical` port, a port with no direction, a bundle with one continuous leaf) and `bundle_of_directed_discrete_leaves_is_accepted` pass (Run lang-types-modules)
-- [ ] `extern_osdi_module_is_refused_by_name` passes: `P0001` naming `extern "osdi" module`, owner `foreign-models` (Run lang-refusals)
-- [ ] Gate passes; the refusal-ledger tests of `piperine-language` are green
+- [x] `port_kind_outside_the_abi_is_e0374` (an `Electrical` port, a port with no direction, a bundle with one continuous leaf) and `bundle_of_directed_discrete_leaves_is_accepted` pass (Run lang-types-modules)
+- [x] `extern_osdi_module_is_refused_by_name` passes: `P0001` naming `extern "osdi" module`, owner `foreign-models` (Run lang-refusals)
+- [x] Gate passes; the refusal-ledger tests of `piperine-language` are green
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-language --test types_modules && cargo test -p piperine-language --test refusals`
@@ -354,8 +354,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `link_path_resolves_against_the_declaring_directory` (relative and absolute) and `missing_link_is_e0372` (absent `#[link]`, and a source with no directory) pass (Run lang-elab-structure)
-- [ ] Gate passes
+- [x] `link_path_resolves_against_the_declaring_directory` (relative and absolute) and `missing_link_is_e0372` (absent `#[link]`, and a source with no directory) pass (Run lang-elab-structure)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-language --test elab_structure`
@@ -374,9 +374,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `bundle_port_flattens_in_field_order` and `listed_params_are_lowered_with_their_defaults` pass, reading the `Ir` (Run lang-elab-structure)
-- [ ] A design that places the module elaborates; no POM type gains a field
-- [ ] Gate passes
+- [x] `bundle_port_flattens_in_field_order` and `listed_params_are_lowered_with_their_defaults` pass, reading the `Ir` (Run lang-elab-structure)
+- [x] A design that places the module elaborates; no POM type gains a field
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-language --test elab_structure`
@@ -395,9 +395,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] The amendment is in §8.5.11 with its **PARA REVISÃO** mark
-- [ ] `cargo test -p piperine-language --test spec_structure` and `cargo test -p piperine-repository-guards --test documentation` pass
-- [ ] Gate passes
+- [x] The amendment is in §8.5.11 with its **PARA REVISÃO** mark
+- [x] `cargo test -p piperine-language --test spec_structure` and `cargo test -p piperine-repository-guards --test documentation` pass
+- [x] Gate passes
 
 **Tests**: integration (the spec-text guards)
 **Gate**: quick - `cargo test -p piperine-language --test spec_structure && cargo test -p piperine-repository-guards --test documentation`
@@ -826,8 +826,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `mcu_io_interface_shape` pins positions, layouts, element counts, initial values and directions of a bundle port (Run plan-shape)
-- [ ] Gate passes
+- [x] `mcu_io_interface_shape` pins positions, layouts, element counts, initial values and directions of a bundle port (Run plan-shape)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-plan`
@@ -846,8 +846,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `cosim_instance_is_never_fused` passes, with a digital neighbour that would otherwise fuse (Run plan-circuit)
-- [ ] Gate passes
+- [x] `cosim_instance_is_never_fused` passes, with a digital neighbour that would otherwise fuse (Run plan-circuit)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-plan`
@@ -866,8 +866,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `every_listed_param_reaches_the_instance` passes for a bound value and for a default (Run plan-circuit)
-- [ ] Gate passes
+- [x] `every_listed_param_reaches_the_instance` passes for a bound value and for a default (Run plan-circuit)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-plan`
@@ -887,8 +887,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `single_device_type_binds_without_model`, `model_names_the_device_type`, `each_open_failure_is_e0372_with_path_and_cause` (missing, unopenable, no symbol, several types and no model, unknown model, size, minor, revision) and `rebuilt_file_loads_anew` pass (Run transpile-compile)
-- [ ] Gate passes
+- [x] `single_device_type_binds_without_model`, `model_names_the_device_type`, `each_open_failure_is_e0372_with_path_and_cause` (missing, unopenable, no symbol, several types and no model, unknown model, size, minor, revision) and `rebuilt_file_loads_anew` pass (Run transpile-compile)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-transpile --test compile`
@@ -908,8 +908,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `port_difference_is_e0373_naming_the_port`, `direction_difference_is_e0373`, `listed_param_difference_is_e0373`, `reaction_without_irreversible_is_e0373`, `continuous_port_is_e0373` and `good_descriptor_passes` pass, one fixture device each (Run transpile-compile)
-- [ ] Gate passes
+- [x] `port_difference_is_e0373_naming_the_port`, `direction_difference_is_e0373`, `listed_param_difference_is_e0373`, `reaction_without_irreversible_is_e0373`, `continuous_port_is_e0373` and `good_descriptor_passes` pass, one fixture device each (Run transpile-compile)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-transpile --test compile`
@@ -928,9 +928,9 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `external_instance_binds_to_the_library_device` and `one_library_opens_once_for_two_instances` pass (Run transpile-compile)
-- [ ] The golden and print targets of `piperine-transpile` are unchanged
-- [ ] Gate passes
+- [x] `external_instance_binds_to_the_library_device` and `one_library_opens_once_for_two_instances` pass (Run transpile-compile)
+- [x] The golden and print targets of `piperine-transpile` are unchanged
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-transpile`
@@ -971,8 +971,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `library_opens_when_the_session_opens` and `open_failure_is_a_coded_failure_at_the_extern_line` pass (Run api-cosim)
-- [ ] Gate passes
+- [x] `library_opens_when_the_session_opens` and `open_failure_is_a_coded_failure_at_the_extern_line` pass (Run api-cosim)
+- [x] Gate passes
 
 **Tests**: integration
 **Gate**: quick - `cargo test -p piperine-api --test session`

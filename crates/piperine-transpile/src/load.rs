@@ -25,6 +25,10 @@ use crate::print::derive::SYMBOL as DERIVE_SYMBOL;
 use crate::cache::{CacheEntry, CacheManifest};
 use crate::error::TranspileError;
 
+mod external;
+
+pub use external::{ExternalLibraries, ExternalLibrary};
+
 /// The type of `piperine_abi_1` (ABI §2.1).
 type Export = extern "C" fn() -> *const RawLibrary;
 
@@ -62,35 +66,46 @@ impl Loaded {
         }
 
         let (export, derive) = Loaded::export(&file).map_err(fail)?;
-        let library = export();
+        let library = Loaded::checked(export()).map_err(fail)?;
+        Ok(Loaded { file, library, derive })
+    }
+
+    /// The library `piperine_abi_1` returned, once its `size` and `minor` are accepted (ABI §11.3), the revision its
+    /// build string names, when it names one, is this host's (ABI §11.5), and its module list is readable; otherwise
+    /// the cause.
+    fn checked(library: *const RawLibrary) -> Result<&'static RawLibrary, String> {
         if library.is_null() || !library.is_aligned() {
-            return Err(fail(format!("{} returned no library", raw::SYMBOL)));
+            return Err(format!("{} returned no library", raw::SYMBOL));
         }
         // SAFETY: ABI §2.1: `piperine_abi_1` returns a pointer to a `Library`
         // that lives until the process ends. Only the first two fields are read, through the raw
         // pointer, as `Library`'s `#[repr(C)]` layout puts `size` and `minor` first (ABI §2).
         let (size, minor) = unsafe { ((*library).size, (*library).minor) };
         if (size as usize) < size_of::<RawLibrary>() {
-            return Err(fail(format!("Library.size {size} is smaller than the {} this host reads", size_of::<RawLibrary>())));
+            return Err(format!("Library.size {size} is smaller than the {} this host reads", size_of::<RawLibrary>()));
         }
         if minor > raw::MINOR {
-            return Err(fail(format!("Library.minor {minor} is newer than the host's {}", raw::MINOR)));
+            return Err(format!("Library.minor {minor} is newer than the host's {}", raw::MINOR));
         }
         // SAFETY: ABI §2.1 "stay valid and unwritten until the process ends": the
         // handle was leaked by `export`, so the pointee is valid for `'static`; `size` was just
         // checked to cover every field of this host's `Library`.
         let library: &'static RawLibrary = unsafe { &*library };
-        if !library.device_types.is_readable() {
-            return Err(fail("its module list is not readable by this host".to_string()));
+        if let Some(revision) = RawLibrary::build_revision(library.build.as_str()).filter(|revision| *revision != raw::REVISION) {
+            return Err(format!("it was built against piperine-abi r{revision}, and this host reads piperine-abi r{}", raw::REVISION));
         }
-        Ok(Loaded { file, library, derive })
+        if !library.device_types.is_readable() {
+            return Err("its module list is not readable by this host".to_string());
+        }
+        Ok(library)
     }
 
     /// Opens `file`, finds `piperine_abi_1` and leaks the handle.
     fn export(file: &Path) -> Result<(Export, Option<DeriveExport>), String> {
         // SAFETY: opening a library runs its initializers; this is the contract of loading any
-        // device library (ABI §11: a library is code the user chose to build, and its hash was
-        // just checked against the manifest the cache wrote when it built it).
+        // device library (ABI §11: a library is code the user chose to build or to link; a design's
+        // hash was just checked against the manifest the cache wrote when it built it, and an
+        // external library is the user's own file, copied by its content hash).
         let handle = unsafe { libloading::Library::new(file) }.map_err(|e| format!("cannot be opened: {e}"))?;
         // SAFETY: ABI §2.1 gives `piperine_abi_1` the type `extern "C" fn() -> *const
         // Library`; a library whose symbol has another type breaks the ABI, which the version

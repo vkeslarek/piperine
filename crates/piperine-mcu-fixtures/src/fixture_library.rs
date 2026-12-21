@@ -29,6 +29,10 @@ impl McuFixtureLibrary {
     pub const NO_ENTRY: &'static str = "cosim_no_entry";
     /// The library `cosim_stale_revision`: a build string naming the revision after this one.
     pub const STALE_REVISION: &'static str = "cosim_stale_revision";
+    /// The library `cosim_small_size`: a `Library.size` under the `Library` a loader reads.
+    pub const SMALL_SIZE: &'static str = "cosim_small_size";
+    /// The library `cosim_newer_minor`: a `Library.minor` newer than this crate's.
+    pub const NEWER_MINOR: &'static str = "cosim_newer_minor";
     /// The firmware library `mcu_blink`: toggles GPIO 0 every 1 ms.
     pub const BLINK: &'static str = "mcu_blink";
     /// The firmware library `mcu_reader`: toggles GPIO 0, reads GPIO 1 and ADC 0 and prints both.
@@ -132,7 +136,7 @@ mod tests {
 
     #[test]
     fn every_library_builds() {
-        for name in [McuFixtureLibrary::GOOD, McuFixtureLibrary::DEVICES, McuFixtureLibrary::NO_ENTRY, McuFixtureLibrary::STALE_REVISION] {
+        for name in [McuFixtureLibrary::GOOD, McuFixtureLibrary::DEVICES, McuFixtureLibrary::NO_ENTRY, McuFixtureLibrary::STALE_REVISION, McuFixtureLibrary::SMALL_SIZE, McuFixtureLibrary::NEWER_MINOR] {
             assert!(McuFixtureLibrary::path(name).is_file(), "{name} builds to a file");
         }
     }

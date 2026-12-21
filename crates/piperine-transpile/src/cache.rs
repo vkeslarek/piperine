@@ -283,7 +283,7 @@ impl Cache {
     }
 
     /// Creates the directory and its parents, private to the user on Unix.
-    fn create_private(dir: &Path) -> std::io::Result<()> {
+    pub(crate) fn create_private(dir: &Path) -> std::io::Result<()> {
         let mut builder = std::fs::DirBuilder::new();
         builder.recursive(true);
         #[cfg(unix)]

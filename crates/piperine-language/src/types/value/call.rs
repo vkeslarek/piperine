@@ -8,6 +8,7 @@ use std::ops::ControlFlow;
 use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
+use crate::msl::ast::Literal;
 use crate::pom::{BodyArgument, BodyTypeKind, CallClass, DeclarationId, DeclarationKind, DeferReason, BodyExpressionId, BodyExpressionKind, Design, ExpressionNode, FileId, LanguageItem, BodyPatternKind, PomResolution};
 use crate::types::generics::GenericsSolver;
 
@@ -130,7 +131,7 @@ impl ExpressionTyping<'_, '_> {
             Some(item) => Some(self.analog().core_module_call(expr, module, item, args)),
             None => {
                 let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
-                self.refuse(file, span, ValueForm::ExternModule);
+                self.refuse_with(file, span, ValueForm::ExternModule, [format!("\"{}\"", Literal::INTRINSIC_ABI)]);
                 Some(None)
             }
         }

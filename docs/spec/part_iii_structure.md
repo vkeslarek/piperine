@@ -839,7 +839,9 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   back, §8.5 contract table). `"osdi"` names an adapter over the same ABI.
 - **§8.5.9** `#[link("file", model = "name")]` is required. It names the foreign artifact and, when
   the artifact holds several, the model in it. `model` is the only key. A relative path is relative
-  to the source file.
+  to the source file. A module carries one `#[link]`: a second one is `E0372`, naming both files, and so is a file
+  written as the empty string.
+  *(PARA REVISÃO, pending user review)*
 - **§8.5.10** Ports and params are checked against the foreign descriptor at elaboration: every
   listed param **MUST** exist there with a compatible type, and the ports **MUST** match its
   terminals in number and order. A descriptor param the body does not list keeps its foreign
@@ -851,7 +853,15 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   | ABI | Ports |
   | --- | --- |
   | `"osdi"` | nodes only |
-  | `"cosim"` | carriers of one-driver discrete natures only, each `in` or `out` |
+  | `"cosim"` | carriers of one-driver discrete natures only, each `in` or `out`, arrays of them, and bundles of them |
+
+  A `"cosim"` port may be a bundle (§7) whose every leaf is a carrier of a one-driver discrete nature, or an array of
+  them, with a direction. The bundle stands for its leaves in field order, the leaves of a nested bundle in its place
+  (§7 rule 14), and each leaf has the direction the port's view gives it (§7 rules 3 to 5): the module's view is the
+  producer's unless the port is written `in` or `flip`. A port outside this rule (a node, a carrier of a resolved or
+  signal-flow nature, an array of arrays, or a bundle with one such leaf) is `E0374` at the port. A carrier with no
+  direction is refused as in every module: an undirected port is `E0310` (§8.1.5) and an undirected bundle field
+  `E0261` (§7 rule 2). *(PARA REVISÃO, pending user review)*
 
 - **§8.5.12** An extern module is a module in every other respect: it is placed, templated
   (§8.4), bound by `Fn(P)`, and, when the run sets a temperature or a multiplicity, given those values as the descriptor's `temperature` and `m`; the descriptor keeps its own defaults otherwise.
@@ -892,7 +902,7 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
 | --- | --- | --- |
 | `E0370` | an extern module with a body item that is not a param, with a result, or with a value input (§8.5.7); an `extern "intrinsic"` module whose body is not empty (§8.5.17) | elaboration |
 | `E0371` | an ABI string other than `"osdi"` or `"cosim"` | elaboration |
-| `E0372` | `#[link]` missing, or its file or model cannot be loaded | elaboration |
+| `E0372` | `#[link]` missing or repeated, or its file or model cannot be loaded | elaboration |
 | `E0373` | ports or params that do not match the foreign descriptor (§8.5.10) | elaboration |
 | `E0374` | a port kind the ABI does not allow (§8.5.11) | elaboration |
 | §10 | a behavior block for an extern module (`E0402`) | elaboration |
