@@ -150,8 +150,10 @@ port. `IrBuilder::external(body, ExternalBody)` writes it.
   interface with a foreign descriptor that has private pins and code of its own.
 - **`Compiled::bind`** takes, for a body with `external`, the module from `ExternalLibraries` after
   `DescriptorCheck`, and skips the library of the design for it. The printer skips external bodies (they have
-  no code). The cache key needs nothing new: the `Ir`'s serialization already carries the link, and the
-  external library is not part of the compiled one.
+  no code). The cache key needs nothing new: it hashes the generated source, the tables, the runtime, the ABI and
+  the compiler, and the generated source omits external bodies, so a library is never part of a compiled entry.
+  The external libraries are therefore opened again (read, hashed, copied when new, checked) on every compile,
+  a cached one included, which is what picks up a library the user rebuilt.
 
 ### 2.5 Session and CLI
 
