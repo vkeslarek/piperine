@@ -556,7 +556,7 @@ T52 -> T53
 **What**: `Tick(u64)`, ticks of the session's `RESOLUTION`; the conversion of `call_cost`, `loop_cost` and `lookahead` rounded up; a cost under one tick is an error naming the param and the resolution; a param not finite or not positive is an error naming it.
 **Where**: `crates/piperine-mcu/src/tick.rs`
 **Depends on**: T13
-**Requirement**: SYNC-01, SYNC-05
+**Requirement**: SYNC-01, SYNC-05, SYNC-16
 **Touches**: `piperine-mcu`
 **Executor**: Sonnet
 
@@ -737,7 +737,7 @@ T52 -> T53
 **What**: `McuDevice<F>: DeviceImplementation`: `create` faults on a `panic = "abort"` build and on a param not finite or not positive; at `start` with `transient` false it commits nothing (the ports' initial values hold); with `transient` true it stops a thread left from an earlier analysis, checks the costs against the resolution (SYNC-05) and spawns a new thread whose first act is `F::setup`; `destroy` stops and joins (design §3.4 step 1, §3.5).
 **Where**: `crates/piperine-mcu/src/device.rs`
 **Depends on**: T22 (and T15, phase 3)
-**Requirement**: SYNC-05, SYNC-12, SYNC-13, SYNC-15, FAIL-03
+**Requirement**: SYNC-05, SYNC-12, SYNC-13, SYNC-15, SYNC-16, FAIL-03
 **Touches**: `piperine-mcu` (dev-dependency `piperine-device-fixtures`); test target `crates/piperine-mcu/tests/device/` (`main.rs`, `lifecycle.rs`)
 **Executor**: Opus (the lockstep core)
 
@@ -1580,6 +1580,9 @@ Proof: run api-mcu | adc_read_and_edge_at_one_instant_follow_the_microstep ... o
 
 **C67** - A cost, `lookahead` or `watchdog` not finite or not positive faults `create` naming the param (edge case 5)
 Proof: run mcu | non_finite_or_non_positive_param_faults_naming_it ... ok
+
+**C68** - A resolution with no exact 64-bit ratio of ticks per ms, µs or ns faults the run at the start naming the unit and the resolution (SYNC-16)
+Proof: run mcu | a_resolution_with_no_exact_ratio_faults_naming_the_unit ... ok
 
 ---
 

@@ -89,6 +89,7 @@ written with the recommended options.
 | A2 | A PWM effect carries the period in ticks **unrounded** and the duty as a fraction; each edge is rounded to its tick on its own, as PIN-10 writes it (design §3.2, §4.4 and T20 had an integer `{ period, high }`) | an integer period drifts from `k/f` when `1/f` is no whole number of ticks | the orchestrator, after T21 (F4) |
 | A3 | `Firmware` is `Sized + 'static`, not `Send` (design §5.1) | its handles share an `Rc` clock and it never leaves its thread | the orchestrator, after T21 |
 | A4 | SYNC-15: the firmware thread is stopped and joined at the device's next `start` (a new analysis) or at its `destroy` (the session dropped), not when an analysis ends; between analyses it stays parked at its last wait | a device sees no "analysis ended" event (design §3.4 step 1, §3.5), and a parked thread blocks on its channel and costs no CPU | the orchestrator, after T26 (F9) |
+| A5 | SYNC-16 (new, a sibling of SYNC-05): every conversion of firmware time is exact integer arithmetic over the resolution read as its shortest round-trip decimal; a resolution with no exact 64-bit ratio for ms, µs or ns is a TIMING fault at the start (design §3.3) | float conversions miscounted `millis()` at resolutions that do not divide a millisecond (T26 F8, F10) | the orchestrator, after T26 (F10, N8) |
 
 ---
 
@@ -170,6 +171,7 @@ circuit at that instant, and `delay` to wait simulated time, so that the loop se
 13. WHILE an analysis other than a transient runs THE core SHALL hold its initial outputs: every pin released, no pull, every DAC code 0 (D3).  <!-- SYNC-13 -->
 14. The core's reaction SHALL carry `IRREVERSIBLE`, so it is never run in a step that can be rejected (§8.5, contract table).  <!-- SYNC-14 -->
 15. WHEN a new analysis starts on the core or the session is dropped THEN the system SHALL stop the firmware thread of the earlier run and join it; between the end of an analysis and that moment the thread SHALL stay parked at its last wait, using no CPU (A4).  <!-- SYNC-15 -->
+16. IF the session's resolution, read as its shortest round-trip decimal, gives a ratio of ticks per ms, µs or ns that does not reduce to two 64-bit integers THEN the system SHALL fault the run at the transient's start (TIMING) naming the unit and the resolution, and SHALL NOT approximate it; every conversion between ticks and those units SHALL otherwise be exact (A5).  <!-- SYNC-16 -->
 
 **Independent Test**: a firmware that toggles a pin every 1 ms by `delay` and reads a second pin fed by a
 known source shows edges at exact ticks and reads the expected levels; two runs compare equal.
@@ -311,6 +313,7 @@ run, so that the documents of record stay true.
 | SYNC-13 | P1: Firmware time follows simulated time | T23 | Planned |
 | SYNC-14 | P1: Firmware time follows simulated time | T22 | Planned |
 | SYNC-15 | P1: Firmware time follows simulated time | T15, T23 | Planned |
+| SYNC-16 | P1: Firmware time follows simulated time | T14, T23 | Planned |
 | PIN-01 | P1: `GenericMcu` gives electrical pins | T41 | Planned |
 | PIN-02 | P1: `GenericMcu` gives electrical pins | T41 | Planned |
 | PIN-03 | P1: `GenericMcu` gives electrical pins | T41 | Planned |
