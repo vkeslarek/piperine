@@ -1,4 +1,4 @@
-//! The fixture library `mcu_reader`: reads GPIO 1 and ADC 0 and prints both.
+//! The fixture library `mcu_reader`: toggles GPIO 0, reads GPIO 1 and ADC 0 and prints both.
 
 use piperine_mcu::firmware::Firmware;
 use piperine_mcu::piperine_abi::raw::RawLibrary;

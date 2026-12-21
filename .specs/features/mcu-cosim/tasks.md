@@ -1206,7 +1206,7 @@ T52 -> T53
 
 #### T46: End to end through `Session`
 
-**What**: Root integrated module: the `reader` firmware on a `GenericMcu` in a 10 ms transient (a pin toggled every 1 ms, a pin fed by a pulse source, an ADC on a divider, the reads printed): edges at exact ticks, the expected levels and codes, the serial records at their instants, none after the stop time; two runs compare equal byte for byte.
+**What**: Root integrated module: the `reader` firmware (`InputReport`: GPIO 0 toggled, GPIO 1 and ADC 0 read) on a `GenericMcu` in a 10 ms transient (a pin toggled every 1 ms, a pin fed by a pulse source, an ADC on a divider, the reads printed): edges at exact ticks, the expected levels and codes, the serial records at their instants, none after the stop time; two runs compare equal byte for byte.
 **Where**: `tests/integrated/mcu_cosim.rs`
 **Depends on**: T42 (phase 7)
 **Requirement**: FW-03, SYNC-11, SER-04

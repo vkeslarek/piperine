@@ -3,7 +3,8 @@
 //! the same; the tests of the session, the CLI and the end-to-end designs load them.
 //!
 //! - `Blink`: toggles GPIO 0 every 1 ms (also the firmware of `mcu_abort`, built with `panic = "abort"`).
-//! - `InputReport`: reads GPIO 1 (pulled down) and ADC 0 each 1 ms and prints both.
+//! - `InputReport`: each 1 ms toggles GPIO 0, reads GPIO 1 (pulled down) and ADC 0, and prints both reads (the
+//!   firmware of the end-to-end test through `Session`).
 //! - `PwmSweep`: a 1 kHz PWM on GPIO 2 whose duty steps by a quarter every 5 ms.
 //! - `SerialHello`: prints a line of 300 bytes once (two records), then `hello <n>` each 1 ms.
 //! - `FlexToggle`: GPIO 3 in turn driven high, read with a pull-up, driven low open-drain and released, each 1 ms.
@@ -39,8 +40,10 @@ impl Firmware for Blink {
     }
 }
 
-/// Reads GPIO 1 and ADC 0 each 1 ms and prints `gpio1=<0|1|x> adc0=<code>`.
+/// Each 1 ms: toggles GPIO 0, reads GPIO 1 and ADC 0 and prints `gpio1=<0|1|x> adc0=<code>`.
 pub struct InputReport {
+    /// GPIO 0, toggled each pass.
+    toggled: OutputPin,
     /// GPIO 1, pulled down.
     button: InputPin,
     /// ADC channel 0.
@@ -51,10 +54,11 @@ pub struct InputReport {
 
 impl Firmware for InputReport {
     fn setup(mcu: &mut Mcu) -> InputReport {
-        InputReport { button: mcu.input(1, Pull::Down), adc: mcu.adc(0), serial: mcu.serial() }
+        InputReport { toggled: mcu.output(0), button: mcu.input(1, Pull::Down), adc: mcu.adc(0), serial: mcu.serial() }
     }
 
     fn loop_once(&mut self, mcu: &mut Mcu) {
+        self.toggled.toggle().expect("a toggle cannot fail");
         let level = match self.button.is_high() {
             Ok(high) => if high { "1" } else { "0" },
             Err(_) => "x",
