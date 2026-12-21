@@ -12,7 +12,8 @@ use crate::channels::{AdcChannel, DacChannel, PwmPin};
 use crate::clock::FirmwareClock;
 use crate::digital::{FlexPin, InputPin, OutputPin, Pull};
 use crate::link::{ADC_CHANNELS, DAC_CHANNELS, PIN_COUNT};
-use crate::serial::{MICROSECOND, MILLISECOND, McuDelay, Serial};
+use crate::serial::{McuDelay, Serial};
+use crate::tick::TimeUnit;
 
 /// Which channels of one kind the firmware has taken.
 struct ChannelTable {
@@ -130,13 +131,13 @@ impl Mcu {
     /// The firmware time in whole milliseconds since the transient started (a call).
     pub fn millis(&mut self) -> u64 {
         let at = self.clock.call();
-        self.clock.timing().resolution.whole_units(at, MILLISECOND)
+        self.clock.timing().resolution.whole_units(at, TimeUnit::Millisecond)
     }
 
     /// The firmware time in whole microseconds since the transient started (a call).
     pub fn micros(&mut self) -> u64 {
         let at = self.clock.call();
-        self.clock.timing().resolution.whole_units(at, MICROSECOND)
+        self.clock.timing().resolution.whole_units(at, TimeUnit::Microsecond)
     }
 
     /// The firmware time in seconds since the transient started (a call).
@@ -403,6 +404,28 @@ mod tests {
         assert_eq!(unwinding.effects.last(), Some(&Expect::drive(0, 0, 50)), "the guard's write is delivered");
         assert_eq!(solver.resume(60), Err(LinkFault::Panicked { message: "boom at 50".to_string(), at: Tick(50) }));
         assert!(done.load(Ordering::SeqCst), "the guard's calls returned during the unwind");
+    }
+
+    #[test]
+    fn delay_ms_then_millis_reads_the_delay_back_at_an_odd_resolution() {
+        // At 1127 fs per tick, 1127 ms is the tick 10^12 exactly: the float conversions read 1126 there.
+        let resolution = crate::tick::TickLength::new(1.127e-12).expect("1.127 ps is a resolution");
+        let params = crate::tick::TimingParams { call_cost: 10e-9, loop_cost: 3e-9, lookahead: 100e-9, watchdog: 30.0 };
+        let timing = crate::tick::FirmwareTiming::of(resolution, params).expect("the timing runs");
+        let reads = Arc::new(Mutex::new(Vec::new()));
+        let firmware_reads = Arc::clone(&reads);
+        let mut solver = ScriptedSolver::run(timing, move |clock| {
+            let mut mcu = Mcu::new(std::rc::Rc::clone(clock));
+            mcu.delay_ms(1_127);
+            let millis = mcu.millis();
+            firmware_reads.lock().expect("one thread").push(millis);
+            loop {
+                mcu.delay_us(1);
+            }
+        });
+        assert_eq!(solver.resume(0).map(|answer| answer.wait), Ok(Wait::Time { at: Tick(1_000_000_000_000) }));
+        solver.resume(1_000_000_000_000).expect("the firmware delays again");
+        assert_eq!(*reads.lock().expect("one thread"), vec![1_127]);
     }
 
     #[test]

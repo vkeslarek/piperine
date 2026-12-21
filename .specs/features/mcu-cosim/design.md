@@ -207,6 +207,13 @@ the firmware thread), which holds the time, the effect buffer and the sender.
 
 - Time is `Tick(u64)`, ticks of the session's `RESOLUTION` (SYNC-01). `call_cost`, `loop_cost` and `lookahead`
   are converted once at `start`, rounded **up**; under one tick is a fault (SYNC-05).
+- **Every conversion of time is exact integer arithmetic.** At `start` the resolution `f64` is read once as its
+  shortest round-trip decimal (`3e-15`, `1.127e-12`), an exact `a/10^k`; the units are exact decimals (s, ms =
+  1/10^3, µs = 1/10^6, ns = 1/10^9) and so are the timing params. Each ratio of ticks per unit is reduced by its
+  gcd once and stored (`TickRatio`); a count (`millis`, `micros`) is `floor(tick · units / ticks)` and a span
+  (`delay_*`, a param) is `ceil(count · ticks / units)`, each a `u64 × u64 → u128` mul-div. A resolution whose
+  reduced ratio of some unit does not fit two `u64` is a TIMING fault at `start` naming the unit; nothing is
+  approximated. So `delay_ms(n)` then `millis()` reads `n` back at any resolution of at least a tick per ms.
 - A call at `t` acts at `t` and advances the clock to `t + call_cost` (SYNC-02); `delay(d)` advances by `d`
   rounded up and costs nothing else (SYNC-03); `millis()`/`micros()` are calls and cost `call_cost` (that also
   makes a busy-wait on `millis()` advance time). After `loop_once` returns, the clock advances by `loop_cost`
