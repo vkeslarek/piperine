@@ -536,3 +536,38 @@ mod linearized_forms {
         CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { bound_step(1.0); }", "Top");
     }
 }
+
+#[test]
+fn a_late_cross_tolerance_has_its_code() {
+    // POS-03, row 17 (D-3): the `ttol` and `etol` of `cross` are `#[stage(param)]`, so a value later than `param` is `E0444`
+    // (not the `P0001` the elaborator once refused it with), written in the call, through a `let`, through a function or through
+    // an `analysis`-stage read; a constant, a param and a function of params are clean
+    let top = |items: &str, head: &str| format!("{items}module Top(in clk: Bit, p: Electrical, out level: Bit<f64> = 1.0) {{ tol: f64 = 1p; }}\ndigital for Top {{ on {head} {{ }} }}");
+    let items = "fn later(x: f64) -> f64 { x + v(gnd) }\nfn scaled(x: f64) -> f64 { x * 2.0 }\n";
+    for (head, at) in [
+        ("cross(v(p), v(p))", "v(p)"),
+        ("cross(v(p), 1p, v(p))", "v(p)"),
+        ("cross(v(p), etol: level)", "level"),
+        ("cross(v(p), temperature())", "temperature()"),
+        ("cross(v(p), later(1p))", "later(1p)"),
+        ("cross(v(p), etol: later(tol))", "later(tol)"),
+    ] {
+        PositionSource::assert_refused(&top(items, head), "E0444", at, &[]);
+    }
+    for head in ["cross(v(p), 1p, 1u)", "cross(v(p), tol)", "cross(v(p), scaled(tol), None)", "cross(v(p))"] {
+        CheckedSource::assert_standard_top_clean(&top(items, head), "Top");
+    }
+}
+
+#[test]
+fn a_known_bad_cross_tolerance_is_e0510_at_elaboration() {
+    // D-3, row 17: a `ttol` or `etol` known at elaboration that is not finite and positive is `E0510` there (Part V §17.3); a
+    // positive one elaborates
+    use piperine_language_fixtures::elaboration::SourceElaboration;
+    let top = |head: &str| format!("module Top(in clk: Bit, p: Electrical) {{ }}\ndigital for Top {{ on {head} {{ }} }}");
+    for head in ["cross(v(p), 0.0)", "cross(v(p), etol: -1.0)", "cross(v(p), 1p, 0.0)"] {
+        let found = SourceElaboration::run(&top(head), "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default();
+        assert_eq!(found, ["E0510"], "{head}");
+    }
+    assert!(SourceElaboration::run(&top("cross(v(p), 1p, 1u)"), "Top").is_ok());
+}

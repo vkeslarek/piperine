@@ -8576,7 +8576,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_late_cross_tolerance_has_its_code` passes (`lang-types-analog`)
+- [x] `positions::a_late_cross_tolerance_has_its_code` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -14339,7 +14339,7 @@ Each row with the outcome design item D-1 expects and the task that empties it; 
 | Analog | `GeneratedNodeOutsideGenerationThatDeclaresIt` | implemented (F7.1) | T303 |
 | Analog | `IndexOfValueThatIsNoArray` | `E0180` | T303 |
 | Analog | `MethodOnThisReceiver` | `E0230` | T303 |
-| Analog | `ThatIsNotConstantOrParam` | `E0444` (the code of D-3) | T228 |
+| Analog | `ThatIsNotConstantOrParam` | `E0458` (`delay` `max`, `convolve` tolerances; the `cross` tolerance left it in T228, which raises `E0444`) | T227 |
 | Digital | `TargetThatIsNotCarrierOfThis` | `E0222` | T343 |
 
 ---

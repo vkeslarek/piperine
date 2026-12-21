@@ -6,7 +6,7 @@ use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, LanguageItem, ProbeRole, PomResolution};
 
 use crate::types::check::TypeCheckContext;
-use crate::types::stage::{ConstArguments, ContinuousInputs, DelayArguments, MisplacedPlacement, PlacementClass, StageContract};
+use crate::types::stage::{ConstArguments, ContinuousInputs, CrossToleranceArguments, DelayArguments, MisplacedPlacement, PlacementClass, StageContract};
 use crate::types::module::tables::OpenPlacement;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
@@ -233,6 +233,7 @@ impl AnalogTyping<'_, '_> {
         self.state.modules.end_placement();
         let (design, bound, context) = (self.state.design, bound?, self.state.values.context());
         ConstArguments::note(&mut self.state.positions, design, module, &bound);
+        CrossToleranceArguments::note(&mut self.state.positions, design, module, &bound);
         if item == LanguageItem::At {
             self.carriers().scheduled_time(args);
         }

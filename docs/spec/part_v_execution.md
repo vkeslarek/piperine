@@ -763,15 +763,15 @@ time points, and whose time the solver finds.
 > time by at most `ttol` plus one tick, or `e < etol` holds there. Rule 4 is stated here.
 
 > **Resolution.** A `ttol` or `etol` argument that is not finite and positive is error
-> `E0510`. An argument that is `None` uses the default tolerance. A tolerance the discrete side
-> has not written yet, as at the operating point's first solve, which comes before the
-> parameter cone's first run, has its carrier's initial value (§3.3.4).
+> `E0510`. An argument that is `None` uses the default tolerance. A tolerance is a `param` value
+> (§13 rule 21, Appendix B.2.1 row 17), so a carrier there is `E0444`.
 
 **Errors**
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0510` | `cross` evaluated with a `ttol` or `etol` that is not finite and positive. | run |
+| `E0510` | `cross` with a `ttol` or `etol` that is not finite and positive. A value known at elaboration is reported there; a param the host set to such a value, at the run. | elaboration, or run |
+| §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
 
 The reference implementation lands on the located crossing (Appendix C.2).
 
