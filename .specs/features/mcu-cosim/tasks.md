@@ -602,8 +602,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] Unit tests drive the clock through a scripted solver side and pin each time rule and each `Wait`
-- [ ] Gate passes
+- [x] Unit tests drive the clock through a scripted solver side and pin each time rule and each `Wait`
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`
