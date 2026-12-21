@@ -110,7 +110,7 @@ port. `IrBuilder::external(body, ExternalBody)` writes it.
 
 ### 2.3 Plan
 
-- `BodyPlan::interface(ir, body)` (new, `plan/interface.rs`) builds the **interface shape** of an external body
+- `BodyPlan::interface(body)` (new, `plan/interface.rs`) builds the **interface shape** of an external body
   from the same `PinLayout` rules every body uses: one `PORT` discrete pin per carrier port, in port order, with
   its layout, `element_count` and initial value; one `PARAMETER` pin per listed param. It has no functions and no
   reactions, and the plan records each port's direction beside it (`InterfacePort { position, direction }`),
@@ -122,18 +122,22 @@ port. `IrBuilder::external(body, ExternalBody)` writes it.
 
 ### 2.4 Transpile: opening and checking
 
-- **`ExternalLibrary::open(path, cache)`** (new, `load/external.rs`, beside `Loaded`; the `unsafe` blocks follow
-  `load.rs`'s pattern and its comments). It reads the file, hashes it, copies it to
-  `<cache>/external/<sha256>.<ext>` (mode `0700` directory, as the cache's), opens the copy and leaks the
+- **`ExternalLibrary::open(body, cache)`** (new, `load/external.rs`, beside `Loaded`; the `unsafe` blocks follow
+  `load.rs`'s pattern and its comments). It reads the file the external body `body` links, hashes it, copies it
+  through `Cache::external` to the cache entry `<cache>/rust/external-<sha256>/<sha256>.<ext>` (in the cache's
+  private directory, held while the library is, counted toward the cache's bound, owned by `Cache::owns` and its
+  staging swept like every entry's), opens the copy and leaks the
   handle (ABI §2.1), then checks `Library.size` and `minor` (ABI §11.3) and, under D7, the revision in
   `Library.build`. The copy settles EXT-12: new bytes are a new path, so `dlopen` maps them anew, and a file the
   user rebuilds while it is loaded changes nothing in the running session. Each failure is
   `TranspileError::External { code: "E0372", module, origin, path, cause }`.
-- **`ExternalLibraries`** opens each distinct resolved path once per `Transpiler::compile`.
+- **`ExternalLibraries`** (also in `load/external.rs`) opens each distinct resolved path once per
+  `Transpiler::compile`.
 - **Model choice** (EXT-02, EXT-03): `model` named → the device type of that name; none named → the library must
   hold exactly one device type; else `E0372` listing the names.
-- **`DescriptorCheck::first_difference(interface, default_shape, directions)`** (new, `descriptor_check.rs`)
-  returns the first difference as `E0373` text, in this order:
+- **`DescriptorCheck::first_difference(interface, descriptor)`** (new, `descriptor_check.rs`) returns the first
+  difference between the interface plan (its shape and the directions beside it) and the device's default shape,
+  as `E0373` text, in this order:
   1. the descriptor's `PORT` pins over the three tables, by position, against the interface's ports: count;
      table (a continuous or event port is a difference, EXT-07); layout (size, alignment, and each field's leaf,
      offset and count; field names are not compared, they are each language's own); `element_count`;
