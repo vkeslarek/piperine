@@ -8556,8 +8556,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C121 (ELAB-05 AC 2): `convolve::elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis` passes (`lang-types-analog`)
-- [ ] C122 (ELAB-05 AC 3): `convolve::elab05_ac3_lag_k_v_given_second_integral_convolve` passes (`lang-types-analog`)
+- [x] C121 (ELAB-05 AC 2): `convolve::elab05_ac2_tolerance_convolve_max_delay_constant_during_analysis` passes (`lang-types-analog`)
+- [x] C122 (ELAB-05 AC 3): `convolve::elab05_ac3_lag_k_v_given_second_integral_convolve` passes (`lang-types-analog`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_analog/convolve.rs`
 **Gate**: Build; Run lang-types-analog

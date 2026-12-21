@@ -20,7 +20,7 @@ pub(in crate::types) use content::ContentStage;
 pub use contract::{PlacementClass, StageContract};
 pub(in crate::types) use inference::{StageInference, StageTable};
 pub(in crate::types) use judge::{PositionJudge, PositionSites};
-pub(in crate::types) use rows::{ConstArguments, ContinuousInputs, DelayArguments, FunctionBodyPositions, MisplacedPlacement, ReactionBody};
+pub(in crate::types) use rows::{AnalysisArguments, ConstArguments, ContinuousInputs, DelayArguments, FunctionBodyPositions, MisplacedPlacement, ReactionBody};
 pub use inference::StageLink;
 pub use positions::{Admits, Emits, InstancePlacement, PositionRow, POSITIONS};
 

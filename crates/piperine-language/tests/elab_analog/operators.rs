@@ -133,10 +133,21 @@ fn a_delay_without_max_whose_delay_varies_is_e0452() {
         let m = ir.bodies().find(|b| b.name() == "M").expect("the body M");
         assert!(m.delays()[0].maximum.is_some(), "{max}");
     }
-    // a `max` that reads a probe is not on the parameter cone: P0001 naming it
+    // a `max` that reads a probe is later than `analysis`: re-pinned by T227 from `P0001` ("a `delay` max that is not a
+    // constant or a param", a refusal by the form written) to `E0452`, the code of row 15, which now holds the `max` too
     let err = SourceElaboration::run(&Sources::design("v(o, gnd) +> delay(v(a, gnd), 1n, v(a, gnd));"), "Top").expect_err("a max on a probe");
-    assert_eq!(SourceElaboration::codes(&err), ["P0001"]);
-    assert!(err[0].diagnostic.message.contains("a `delay` max that is not a constant or a param"), "{}", err[0].diagnostic.message);
+    assert_eq!(SourceElaboration::codes(&err), ["E0452"]);
+    assert!(err[0].diagnostic.message.contains("the `max` of a `delay`") && err[0].diagnostic.message.contains("row 15"), "{}", err[0].diagnostic.message);
+    // §14.6.2: a `td` (with no `max`) or a `max` reached through a value input is `E0452` too, judged once the caller's value is
+    // substituted, at the input the module reads; given a param, the design elaborates (T227: the lowering of `delay` lost this
+    // judgement when row 15 moved to the checker, which sees a port of the placed module as `const`)
+    for lag in ["module Lag(x: f64, t: f64) -> f64 { delay(x, t) }", "module Lag(x: f64, t: f64) -> f64 { delay(x, 1n, t) }"] {
+        let src = |given: &str| Sources::design("v(o, gnd) +> y;").replace("{ k: f64 = 2.0; }", &format!("{{ k: f64 = 2.0; let y = Lag(v(a, gnd), {given}); }}")) + "\n" + lag;
+        let err = SourceElaboration::run(&src("v(a, gnd) * 1n"), "Top").expect_err(lag);
+        assert_eq!(SourceElaboration::codes(&err), ["E0452"], "{lag}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert!(err[0].diagnostic.message.contains("reads what is not constant during an analysis (§14.6.2)"), "{}", err[0].diagnostic.message);
+        assert!(SourceElaboration::run(&src("k * 1n"), "Top").is_ok(), "{lag} given a param");
+    }
 }
 
 #[test]

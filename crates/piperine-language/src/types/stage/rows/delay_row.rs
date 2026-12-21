@@ -1,7 +1,8 @@
-//! Row 15 of T1 (Appendix B.2.1), the position that admits `analysis` and is no other row's: the `td` of `delay` when `max` is
-//! left out (`E0452`, §14.6.2). The delay line is sized once for the run, so a `td` that reaches a probe, a carrier or the
-//! environment of the solve, written there or through a function, a `let` or a value input, is reported by the judge; with a
-//! `max`, `td` is any expression of stage at most `continuous` and is no position of this row.
+//! Row 15 of T1 (Appendix B.2.1), the positions of `delay` that admit `analysis`: the `td` when `max` is left out, and the
+//! `max` when it is given (`E0452`, §14.6.2). The delay line is sized once for the analysis, so a `td` or a `max` that reaches
+//! a probe, a carrier or the environment of the solve, written there or through a function or a `let`, is reported by the
+//! judge; any expression constant during the analysis stands there, a function's result and `temperature()` included. With
+//! a `max`, `td` is any expression of stage at most `continuous` and is no position of this row.
 
 use crate::pom::BodyExpressionId;
 
@@ -27,10 +28,13 @@ impl RowRule for DelayRow {
 pub(in crate::types) struct DelayArguments;
 
 impl DelayArguments {
-    /// Record `td`, the second slot of `slots` (`x`, `td`, `max`), as a position of row 15 when `max`, the third, is left out.
+    /// Record, from `slots` (`x`, `td`, `max`), `td` as a position of row 15 when `max` is left out, and `max` when it is given:
+    /// the delay line is sized once by whichever bounds it (§14.6.2).
     pub(in crate::types) fn note(positions: &mut PositionSites, slots: &[Option<BodyExpressionId>]) {
-        if let (Some(Some(time)), None | Some(None)) = (slots.get(1), slots.get(2)) {
-            positions.note(*time, 15, "the `td` of a `delay` with no `max`");
+        match (slots.get(1), slots.get(2)) {
+            (Some(Some(time)), None | Some(None)) => positions.note(*time, 15, "the `td` of a `delay` with no `max`"),
+            (_, Some(Some(maximum))) => positions.note(*maximum, 15, "the `max` of a `delay`"),
+            _ => {}
         }
     }
 }

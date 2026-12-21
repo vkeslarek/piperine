@@ -1,7 +1,6 @@
 //! Typing of analog behaviour (§14): [`AnalogTyping`] and the state it keeps.
 
 mod analog;
-mod convolve;
 mod probe_functions;
 pub(super) mod continuity;
 pub(super) mod nature;

@@ -797,7 +797,7 @@ library (§22), written in the language over this section.
 | `temperature()`, `simparam(name) -> Option<f64>`, `analysis(a)` for an analysis kind | `fn` | environment, constant during an analysis | `analysis` | 14.4 |
 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` | `fn` | environment of the solve (§16.2) | `solve` | 14.4 |
 | `ddt(x, abstol: Option<f64>)` | module | time derivative; its argument is a state of the jump rule (§15.2) | `continuous`; `x` at most `continuous` | 14.5 |
-| `delay(x, td, max: Option<f64>)` | module | `x` as it was `td` ago | `continuous`; `td` at most `analysis` when `max` is left out | 14.6 |
+| `delay(x, td, max: Option<f64>)` | module | `x` as it was `td` ago | `continuous`; `td` at most `analysis` when `max` is left out, `max` at most `analysis` | 14.6 |
 | `limit(x, f, seed: Option<f64>)` | module | Newton step limiting (§18) | `continuous` | 14.7 |
 | `noise(psd, name: Option<str>)` | module | noise source | `continuous` | 14.8 |
 | `convolve(x, second_integral, steady, response, reltol: Option<f64>, abstol: Option<f64>)` | module | `x` convolved with a kernel over its accepted history | `continuous`; `second_integral`, `steady`, `response`, `reltol`, `abstol` at most `analysis` (Appendix B.2.1, row 19) | 14.14 |
@@ -870,7 +870,7 @@ Appendix B.2.1 (pending user review: the limit on `x` is written since the 5a fi
 | --- | --- | --- |
 | `E0450` | an expression of stage `linearized` outside `analog`, written there or reached through a function (a body `let`, a value input or an input of a core module of a module placed in a module body, a reaction, the body of a `fn`; the input of `last_accepted` wherever it stands); `emit` is `E0601`. A `linearized` read in a definition is `E0336` (Appendix B.2.1, row 12). *(PARA REVISÃO, pending user review)* | elaboration |
 | `E0451` | the second argument of `ddx` is not a potential or flow probe of a branch (§14.2.2) | elaboration |
-| `E0452` | `delay` without `max` whose `td` is later than `analysis` (§14.6.2; Appendix B.2.1, row 15) | elaboration |
+| `E0452` | `delay` without `max` whose `td` is later than `analysis`, or a `max` later than `analysis` (§14.6.2; Appendix B.2.1, row 15) | elaboration |
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`, Appendix B.2.1, row 17); a transient of a circuit with a chain of derivatives (`E0512`) | run, or elaboration for a known value |
@@ -1054,7 +1054,9 @@ same.
   over params, constants and the environment constant during an analysis. The test is the stage of the expression and never
   what the compiler happens to know, so a `td` that reaches a probe, a carrier or the environment of the solve through a
   function, a `let` or a value input is `E0452` at the argument; the message names the chain. With `max`, `td` **MAY** be any
-  expression of stage at most `continuous`, and its value is limited to `max`.
+  expression of stage at most `continuous`, and its value is limited to `max`. `max` itself sizes the delay line, so it
+  **MUST** have stage at most `analysis` by the same test (row 15): a function's result or `temperature()` is legal, a `max`
+  that reaches a probe, a carrier or the environment of the solve is `E0452`. *(PARA REVISÃO, pending user review)*
 
 **Dynamic semantics.** Per solve: the `delay` row of §16.2. In a sweep, `td` is its value at the
 operating point.

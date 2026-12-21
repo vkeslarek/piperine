@@ -5,10 +5,11 @@
 //! `x`, `td` and `max` are lowered *standalone*, as a derivative state is (§14 rule 9): a core
 //! module's inputs are evaluated at every accepted solution whatever control flow surrounds the
 //! call. Without `max`, `td` must be constant during an analysis (`E0452`, §14.6.2), which the checker judges as row 15 of
-//! T1 (`types/stage/rows/delay_row.rs`); with `max`, `td` is free.
-//! A `max` is a discrete pin written on the parameter cone: one that reads anything else is
-//! `P0001` naming it (D6).
+//! T1 (`types/stage/rows/delay_row.rs`), and this lowering judges once a value input is substituted; with `max`, `td` is free.
+//! A `max` is fixed once per analysis too (row 15): any expression the checker let through is lowered, and one that a value
+//! input makes vary is `E0452` (`analysis_inputs.rs`).
 
+use super::analysis_inputs::VaryingInput;
 use super::AnalogLowering;
 use piperine_ir::{DelaySite, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
@@ -28,7 +29,11 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.value_input = true;
         let input = self.values().lower_expression(&mut standalone, *input)?;
         let time = self.values().lower_expression(&mut standalone, *time)?;
-        let maximum = self.digital().optional_constant(&mut standalone, rest.first().copied(), "a `delay` max")?;
+        let maximum = self.analysis_input(&mut standalone, rest.first().copied(), VaryingInput::DELAY_MAX)?;
+        if maximum.is_none() && !self.constant_but_its_own(time) {
+            self.refuse_varying(scope, args[1], VaryingInput::DELAY_TD);
+            return None;
+        }
         scope.adopt_standalone(&mut standalone);
         // what the three bind is kept with the site: a `Local` read in them indexes its table
         let locals = std::mem::take(&mut standalone.values.locals);
