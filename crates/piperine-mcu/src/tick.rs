@@ -87,11 +87,10 @@ impl fmt::Display for TimingError {
     }
 }
 
-/// A unit of firmware time: an exact decimal fraction of a second.
+/// A unit of firmware time the HAL counts or waits in (`millis`, `micros`, `delay_*`): an exact decimal fraction of
+/// a second. Only these units get a ratio, so a resolution is refused only for a unit the firmware can use.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TimeUnit {
-    /// One second.
-    Second,
     /// 10^-3 s.
     Millisecond,
     /// 10^-6 s.
@@ -102,7 +101,7 @@ pub enum TimeUnit {
 
 impl TimeUnit {
     /// Every unit, in the order of `TickLength`'s ratios.
-    const ALL: [TimeUnit; 4] = [TimeUnit::Second, TimeUnit::Millisecond, TimeUnit::Microsecond, TimeUnit::Nanosecond];
+    const ALL: [TimeUnit; 3] = [TimeUnit::Millisecond, TimeUnit::Microsecond, TimeUnit::Nanosecond];
 
     /// The unit's place in `ALL`.
     fn index(self) -> usize {
@@ -111,13 +110,12 @@ impl TimeUnit {
 
     /// The unit in seconds, as an exact decimal.
     fn seconds(self) -> DecimalSeconds {
-        DecimalSeconds { digits: 1, exponent: 3 * self.index() as u32 }
+        DecimalSeconds { digits: 1, exponent: 3 * (self.index() as u32 + 1) }
     }
 
     /// The unit's name, for a message.
     fn name(self) -> &'static str {
         match self {
-            TimeUnit::Second => "s",
             TimeUnit::Millisecond => "ms",
             TimeUnit::Microsecond => "µs",
             TimeUnit::Nanosecond => "ns",
@@ -212,7 +210,7 @@ pub struct TickLength {
     /// Seconds per tick as the decimal the `f64` is read as.
     decimal: DecimalSeconds,
     /// The ratio of each unit, in the order of `TimeUnit::ALL`.
-    ratios: [TickRatio; 4],
+    ratios: [TickRatio; 3],
 }
 
 impl TickLength {
@@ -221,8 +219,8 @@ impl TickLength {
     pub fn new(seconds_per_tick: f64) -> Result<TickLength, TimingError> {
         TimingError::positive("resolution", seconds_per_tick)?;
         let inexact = |unit: TimeUnit| TimingError::Inexact { unit: unit.name(), resolution: seconds_per_tick };
-        let decimal = DecimalSeconds::of(seconds_per_tick).ok_or_else(|| inexact(TimeUnit::Second))?;
-        let mut ratios = [TickRatio { ticks: 1, units: 1 }; 4];
+        let decimal = DecimalSeconds::of(seconds_per_tick).ok_or_else(|| inexact(TimeUnit::Millisecond))?;
+        let mut ratios = [TickRatio { ticks: 1, units: 1 }; 3];
         for unit in TimeUnit::ALL {
             ratios[unit.index()] = TickRatio::of(unit, decimal).ok_or_else(|| inexact(unit))?;
         }
@@ -447,7 +445,6 @@ mod tests {
         /// Femtoseconds per `unit`.
         fn per(unit: TimeUnit) -> u128 {
             match unit {
-                TimeUnit::Second => 1_000_000_000_000_000,
                 TimeUnit::Millisecond => 1_000_000_000_000,
                 TimeUnit::Microsecond => 1_000_000_000,
                 TimeUnit::Nanosecond => 1_000_000,
@@ -475,13 +472,13 @@ mod tests {
     }
 
     #[test]
-    fn whole_units_are_exact_at_each_resolution_in_s_ms_and_us() {
+    fn whole_units_are_exact_at_each_resolution_in_ms_us_and_ns() {
         // At each resolution and unit, up to 20 000 units (or the end of the tick range): the count at the boundary's
         // tick, 1 tick past it and 1, 2 and 5 ticks before it is the exact integer count, and the span of n units
         // rounded up is the boundary, so `delay` then `millis()` reads n back.
         for femtoseconds in Femtoseconds::SWEPT.map(Femtoseconds) {
             let resolution = femtoseconds.resolution();
-            for unit in [TimeUnit::Second, TimeUnit::Millisecond, TimeUnit::Microsecond] {
+            for unit in TimeUnit::ALL {
                 for count in 1..=20_000u128 {
                     let boundary = femtoseconds.boundary(count, unit);
                     if boundary + 1 > u128::from(u64::MAX) {
@@ -517,10 +514,15 @@ mod tests {
 
     #[test]
     fn a_resolution_with_no_exact_ratio_is_refused_naming_the_unit() {
-        // 1 zs: 10^21 ticks per second do not fit 64 bits.
-        let error = TickLength::new(1e-21).expect_err("10^21 ticks per second");
-        assert_eq!(error, TimingError::Inexact { unit: "s", resolution: 1e-21 });
-        assert_eq!(error.to_string(), "the resolution 1e-21 s gives no exact count of ticks per s: the reduced ratio does not fit two 64-bit integers");
+        // 10 ys: 10^20 ticks per millisecond do not fit 64 bits.
+        let error = TickLength::new(1e-23).expect_err("10^20 ticks per millisecond");
+        assert_eq!(error, TimingError::Inexact { unit: "ms", resolution: 1e-23 });
+        assert_eq!(error.to_string(), "the resolution 1e-23 s gives no exact count of ticks per ms: the reduced ratio does not fit two 64-bit integers");
+        // Seconds feed no conversion: 1.0000001e-13 s per tick runs, though 10^20/10000001 ticks per second would not
+        // fit; its ms, µs and ns ratios do.
+        let fine = TickLength::new(1.0000001e-13).expect("every unit the firmware uses has an exact ratio");
+        assert_eq!(fine.units_up(1, TimeUnit::Millisecond), Some(Tick(9_999_999_001)));
+        assert_eq!(fine.whole_units(Tick(9_999_999_001), TimeUnit::Millisecond), 1);
         // 0.1 + 0.2 seconds per tick reads as 3.0000000000000004e-1: a long decimal whose ratios still fit.
         assert!(TickLength::new(0.1 + 0.2).is_ok());
     }
