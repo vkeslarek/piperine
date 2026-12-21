@@ -354,8 +354,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `link_path_resolves_against_the_declaring_directory` (relative and absolute) and `missing_link_is_e0372` (absent `#[link]`, and a source with no directory) pass (Run lang-elab-structure)
-- [ ] Gate passes
+- [x] `link_path_resolves_against_the_declaring_directory` (relative and absolute) and `missing_link_is_e0372` (absent `#[link]`, and a source with no directory) pass (Run lang-elab-structure)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-language --test elab_structure`
