@@ -116,12 +116,15 @@ struct StageReach {
 pub(in crate::types) struct PositionJudge<'c, 'd> {
     /// The check whose positions are judged and whose diagnostics take the findings.
     checker: &'c mut Checker<'d>,
+    /// The expressions already reported at their position: a value read through a `let` whose value is one of these is the
+    /// same fault, said once where the value is bound and not again where it is read.
+    reported_values: BTreeSet<BodyExpressionId>,
 }
 
 impl<'c, 'd> PositionJudge<'c, 'd> {
     /// A judge over `checker`, after every declaration is typed.
     pub(in crate::types) fn new(checker: &'c mut Checker<'d>) -> Self {
-        PositionJudge { checker }
+        PositionJudge { checker, reported_values: BTreeSet::new() }
     }
 
     /// Judge every recorded position: the code of its row for an expression later than the row admits, `E0601` for one
@@ -149,6 +152,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             let covered = reported.iter().any(|(reported_file, row, outer)| *reported_file == file && *row == site.row.number && outer.start <= span.start && span.end <= outer.end);
             if !self.judge_placements(site) && !covered && self.judge_stage(&table, site) {
                 reported.push((file, site.row.number, span));
+                self.reported_values.insert(site.expression);
             }
             if site.row.emits == Emits::No {
                 EmissionJudge::new(self.checker, &table).judge_site(site.expression);
@@ -234,6 +238,9 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         if reach.call.is_none() && !(reach.written && judges_written) {
             return false;
         }
+        if self.already_said(site) {
+            return false;
+        }
         let code = RowRules::of(site.row.number).find_map(|rule| rule.code(site, stage)).unwrap_or(site.code);
         let structural = if site.row.structural { " (a param read there is structural)" } else { "" };
         let message = format!(
@@ -248,6 +255,16 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let span = self.checker.state.design.expression_node(site.expression).span;
         self.checker.coded(file, code, span, message, "later than its position admits");
         true
+    }
+
+    /// Whether a check where the expression of `site` is typed already reported a fault inside it with the code of a fold
+    /// (`E0188`, a const generic argument or a width the checker could not fold): the same fault, said once.
+    fn already_said(&self, site: &PositionSite) -> bool {
+        let file = self.checker.file_of_expression(site.expression);
+        let span = self.checker.state.design.expression_node(site.expression).span;
+        // the code of row 1, which a fold that finds a constant not constant says
+        let fold = POSITIONS[0].code();
+        self.checker.state.diagnostics.list.iter().any(|found| found.file == file && Some(found.diagnostic.code.as_ref()) == fold && span.start <= found.diagnostic.primary.0.start && found.diagnostic.primary.0.end <= span.end)
     }
 
     /// The latest stage the "Admits" cell of `row` writes; `const` for a row that admits a reference.
@@ -285,6 +302,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
                 Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Fn(_) | DeclarationKind::Module(_)) => return StageReach { call: Some(at), ..reach },
                 Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Const(_)) => {}
                 Some(StageCause::Through(declaration)) => match table.value_root(declaration) {
+                    Some(value) if self.reported_values.contains(&value) => {}
                     Some(value) => pending.push(value),
                     None => reach.written = true,
                 },

@@ -139,13 +139,14 @@ mod const_rows {
     struct ConstSource;
 
     impl ConstSource {
-        /// Asserts that `src` is refused with `E0188` at `at`, and with `P0001` besides: a width the checker's folder does not reach
-        /// is a const expression the checker cannot fold, which it also refuses by name as a width that is not a literal.
+        /// Asserts that `src` is refused with `E0188` at `at`: a width the checker's folder does not reach
+        /// is a const expression the checker cannot fold, and is that one fault.
         fn assert_unfolded_width(src: &str, at: &str) {
             let found = CheckedSource::standard_expected_diagnostics(src);
             let codes = CheckedSource::codes(&found);
-            assert_eq!(codes, ["P0001", "E0188"], "{src}: {:?}", CheckedSource::messages(&found));
-            assert_eq!(CheckedSource::snippet(src, &found[1]), at, "{src}");
+            // re-pinned by T604: the `P0001` that said the same unfolded width again is gone, one fault is said once
+            assert_eq!(codes, ["E0188"], "{src}: {:?}", CheckedSource::messages(&found));
+            assert_eq!(CheckedSource::snippet(src, &found[0]), at, "{src}");
         }
     }
 
@@ -590,5 +591,30 @@ mod value_input_positions {
         let found = Types::check_model(&design).expect_err("both are refused");
         let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
         assert_eq!(codes, ["E0450", "E0450"], "one per file: {found:?}");
+    }
+}
+
+/// One fault is said once.
+mod one_fault_once {
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The sources of the single-fault cases.
+    struct FaultSource;
+
+    impl FaultSource {
+        /// The codes of the diagnostics checking `src` gives, in order.
+        fn codes_of(src: &str) -> Vec<String> {
+            CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(src))
+        }
+    }
+
+    #[test]
+    fn a_fault_is_said_once() {
+        // T604 (F4): a value already reported at its binding is not reported where it is read; a const generic argument and a
+        // width that do not fold are one `E0188` each, not that and the judge's, and not a `P0001` besides
+        assert_eq!(FaultSource::codes_of("module Top() { let y = ac_stim(1.0); let z = y; let w = { y }; }"), ["E0450"]);
+        assert_eq!(FaultSource::codes_of("module Taps<const N: usize>(a: Electrical) { }\nmodule Top() { signal x: Electrical; let t = Taps::<{ temperature() as usize }>(x); }"), ["E0188"]);
+        assert_eq!(FaultSource::codes_of("module Top() { a: Int<{ temperature() as usize }> = 1; }"), ["E0188"]);
+        assert_eq!(FaultSource::codes_of("fn wide() -> usize { 8 }\nmodule Top() { a: Float<{ wide() }> = 1.0; }"), ["E0188"]);
     }
 }
