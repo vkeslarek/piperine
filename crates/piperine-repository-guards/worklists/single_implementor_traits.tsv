@@ -1,3 +1,5 @@
 crates/piperine-language/src/msl/parser/tokens.rs::In	kept: a trait alias for chumsky's `ValueInput<Token = Token, Span = Span>` (stable Rust has no `trait X = ..`), written on 113 grammar signatures; the reason is on the trait
 crates/piperine-numbers/src/limbs.rs::Limbs	kept: it extends the foreign slice `[u64]`, which takes no inherent method; the reason is on the trait
 crates/piperine-solver/src/protocol/step.rs::NetRead	kept: erases the discrete side's type behind `StepView` (reason on the trait)
+crates/piperine-mcu/src/analog.rs::AnalogInput	kept: the analog input a firmware writes against: the simulator's ADC channel implements it here and a chip's HAL on hardware, which this workspace never sees
+crates/piperine-mcu/src/analog.rs::AnalogOutput	kept: the analog output a firmware writes against: the simulator's DAC channel implements it here and a chip's HAL on hardware, which this workspace never sees

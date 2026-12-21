@@ -5,15 +5,18 @@
 //! real chip shares with the simulator. The feature `simulator` (on by default) adds everything that runs the
 //! firmware inside Piperine and links `piperine-abi`, as generated device code does.
 //!
-//! Module map: `analog` (the analog traits, always built); `embedded_hal` (the re-exported HAL traits);
+//! Module map: `analog` (the analog traits, always built); `tick` (firmware time in ticks of the resolution); `embedded_hal` (the re-exported HAL traits);
 //! `piperine_abi` (the re-exported device ABI, with `simulator`).
 //!
-//! Data path: a firmware → `AnalogInput` and `AnalogOutput` → the channels of a chip or of the simulator.
+//! Data path: a firmware → `AnalogInput` and `AnalogOutput` → the channels of a chip or of the simulator, its time
+//! counted in `Tick`s of the session's `TickLength`.
 
 #![cfg_attr(not(feature = "std"), no_std)]
 #![deny(missing_docs)]
 
 pub mod analog;
+#[cfg(feature = "simulator")]
+pub mod tick;
 
 /// `embedded-hal` 1.0, the version the handles implement: a firmware names its traits through this path and so
 /// builds against the same version for the simulator and for a chip.

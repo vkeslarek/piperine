@@ -562,8 +562,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] Unit tests cover rounding up, under one tick, zero, negative, NaN and infinity
-- [ ] Gate passes
+- [x] Unit tests cover rounding up, under one tick, zero, negative, NaN and infinity
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-mcu`
