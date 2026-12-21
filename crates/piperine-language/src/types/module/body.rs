@@ -3,7 +3,7 @@
 use crate::msl::Span;
 use crate::msl::ast::{Direction, Literal};
 use crate::refusal::forms::ValueForm;
-use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, FileId, PortKind};
+use crate::pom::{BehaviorKind, DeclarationData, DeclarationId, DeclarationKind, FileId, PortKind};
 use crate::types::analog::nature_rules::NatureRules;
 
 use super::ModuleTyping;
@@ -58,6 +58,15 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
+    /// Every item of `items` in the declarations phase, then the `let`s phase, then the definitions phase.
+    fn module_items_in_phases(&mut self, items: &[DeclarationId]) {
+        for phase in [ItemPhase::Declarations, ItemPhase::Lets, ItemPhase::Definitions] {
+            for child in items.iter().copied() {
+                self.module_item(child, phase);
+            }
+        }
+    }
+
     /// A module of the reachable set: its params, nodes and placements, then its analog blocks.
     /// The modules it places are reached.
     pub(in crate::types) fn module(&mut self, decl: DeclarationId) {
@@ -79,11 +88,7 @@ impl ModuleTyping<'_, '_> {
         if data.generics_span.is_some() {
             self.generics().generic_signature(decl);
         }
-        // a `"cosim"` module runs (§8.5.11, its ports checked below); every other extern module is refused by its ABI string
-        let cosim = m.abi.as_ref().is_some_and(Literal::is_cosim_abi);
-        if let Some(abi) = m.abi.as_ref().filter(|_| !cosim) {
-            self.refuse_with(data.file, data.span, ValueForm::ExternModule, [format!("{:?}", abi.str_value().unwrap_or_default())]);
-        }
+        let cosim = self.extern_abi(&data);
         if let Some(cond) = m.where_ {
             // Part III §8 errors: the `where` after the port list that is not a `bool` const expression.
             self.state.positions.note_clause(cond, 9, "E0304", "the `where` of a module");
@@ -95,11 +100,7 @@ impl ModuleTyping<'_, '_> {
         self.state.carriers.reset_book();
         // each bundle port or signal is followed by the fields it stands for, typed like ports and signals of their own (§7 rule 14)
         let items = self.state.design.module_items(&data.children);
-        for phase in [ItemPhase::Declarations, ItemPhase::Lets, ItemPhase::Definitions] {
-            for child in items.iter().copied() {
-                self.module_item(child, phase);
-            }
-        }
+        self.module_items_in_phases(&items);
         if cosim {
             self.cosim_ports(&data.children);
         }
@@ -160,6 +161,17 @@ impl CosimPortFault {
 }
 
 impl ModuleTyping<'_, '_> {
+    /// Whether the module `data` is an `extern "cosim"` module, which runs (§8.5.11, its ports checked after they are typed);
+    /// every other extern module is refused by its ABI string (`P0001`).
+    fn extern_abi(&mut self, data: &DeclarationData) -> bool {
+        let DeclarationKind::Module(m) = &data.kind else { return false };
+        let cosim = m.abi.as_ref().is_some_and(Literal::is_cosim_abi);
+        if let Some(abi) = m.abi.as_ref().filter(|_| !cosim) {
+            self.refuse_with(data.file, data.span, ValueForm::ExternModule, [format!("{:?}", abi.str_value().unwrap_or_default())]);
+        }
+        cosim
+    }
+
     /// §8.5.11: each port of a `"cosim"` module is a carrier of a one-driver discrete nature, or an array of them, `in` or
     /// `out`; a bundle port stands for its leaves in field order, each held to the same rule (D9). One `E0374` per port, at
     /// its type, naming the first leaf outside the rule. A value input is `E0370`'s, not this rule's.
