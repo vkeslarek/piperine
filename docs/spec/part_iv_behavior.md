@@ -789,7 +789,7 @@ digital for Window { on up { hit <- true; } }
 A **core primitive** is what only the simulator can provide. Everything else is the standard
 library (§22), written in the language over this section.
 
-| Primitive | Kind | Meaning | Stage of the result; latest stage an input admits | § |
+| Primitive | Kind | Meaning | Earliest stage of the result; latest stage an input admits | § |
 | --- | --- | --- | --- | --- |
 | `potential`, `flow`, every probe function; `p.inflow()` | `fn` | probes (§6) | `continuous` | 14.1 |
 | `ddx(e, probe)` | `fn` | partial derivative | `linearized`; written in `analog` only (§14.2.1) | 14.2 |
@@ -810,7 +810,9 @@ library (§22), written in the language over this section.
 | `s.prev()`, `s.others()` | methods | history, drives | `discrete` | 14.12 |
 
 The column is **derived**: each cell is the `#[stage(S)]` of the declaration in `std::core` (P4.5), and the position that
-admits that stage is a row of Appendix B.2.1 (P4.3). The namespaces `std::core::{solve, analog, structure}` stay as names and
+admits that stage is a row of Appendix B.2.1 (P4.3). A call's stage is the later of that stage and the stage of each input
+whose parameter writes no limit, the receiver of a method included (§22.8 rule 1): `s.changed()` is `discrete` over a
+discrete `s`, and later when `s` reads later. The namespaces `std::core::{solve, analog, structure}` stay as names and
 carry no meaning. A position that admits less than a primitive's stage reports the position's code, written there or reached
 through a function (P4.4).
 

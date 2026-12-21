@@ -12,8 +12,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, PomResolution};
 use crate::msl::Span;
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, CallClass, DeclarationId, DeclarationKind, PomResolution};
 use crate::types::check::Checker;
 use crate::types::Callee;
 
@@ -250,68 +250,31 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     }
 
     /// How what is later than `limit` in `root` reaches it: every part later than `limit` is followed to what sets its stage
-    /// (a `let` read through leads to its value), and the walk ends at the first one read through a call, or at a function
-    /// value (a closure, a function named as a value) given to a call, which reads it where it calls it.
+    /// (a `let` read through leads to its value), and the walk ends at the first one read through a call: of a function, of
+    /// a module, or of a function value called or given to a call.
     fn reach(&self, table: &StageTable, root: BodyExpressionId, limit: Stage) -> StageReach {
         let design = self.checker.state.design;
         let mut reach = StageReach::default();
-        let mut pending = vec![(root, false)];
+        let mut pending = vec![root];
         let mut visited = BTreeSet::new();
-        while let Some((at, given)) = pending.pop() {
+        while let Some(at) = pending.pop() {
             if !visited.insert(at) || table.stage(at).is_none_or(|stage| stage <= limit) {
                 continue;
             }
-            if given && self.is_function_value(at) {
-                return StageReach { call: Some(at), ..reach };
-            }
             match table.cause(at) {
-                Some(StageCause::Through(declaration)) if self.is_called(declaration) => return StageReach { call: Some(at), ..reach },
+                Some(StageCause::Calls(_)) => return StageReach { call: Some(at), ..reach },
+                Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Fn(_) | DeclarationKind::Module(_)) => return StageReach { call: Some(at), ..reach },
                 Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Const(_)) => {}
                 Some(StageCause::Through(declaration)) => match table.value_root(declaration) {
-                    Some(value) => pending.push((value, false)),
+                    Some(value) => pending.push(value),
                     None => reach.written = true,
                 },
                 Some(StageCause::Declared(_)) => reach.written = true,
-                Some(StageCause::Part(_) | StageCause::Nothing) | None => {}
+                Some(StageCause::Part(_) | StageCause::Body(_) | StageCause::Holds(_) | StageCause::Nothing) | None => {}
             }
-            let kind = &design.expression_node(at).kind;
-            let arguments: Vec<BodyExpressionId> = match kind {
-                BodyExpressionKind::Call { arguments, .. } | BodyExpressionKind::MethodCall { arguments, .. } => arguments.iter().map(|argument| argument.value).collect(),
-                _ => Vec::new(),
-            };
-            pending.extend(BodyWalk::new(design).expression_children(kind).into_iter().map(|part| (part, arguments.contains(&part))));
+            pending.extend(BodyWalk::new(design).expression_children(&design.expression_node(at).kind));
         }
         reach
-    }
-
-    /// Whether a read of `declaration` is a call: a function, a module (its result), or a binding that holds a function value.
-    fn is_called(&self, declaration: DeclarationId) -> bool {
-        let state = &self.checker.state;
-        match state.design.declaration_data(declaration).kind {
-            DeclarationKind::Fn(_) | DeclarationKind::Module(_) => true,
-            _ => state.analog.bindings().value_of(declaration).is_some_and(|value| self.is_function_value(value)),
-        }
-    }
-
-    /// Whether `expr` is a function value: a closure, a function named as a value, or a binding of one read.
-    fn is_function_value(&self, expr: BodyExpressionId) -> bool {
-        let design = self.checker.state.design;
-        let mut at = expr;
-        let mut visited = BTreeSet::new();
-        while visited.insert(at) {
-            let named = match &design.expression_node(at).kind {
-                BodyExpressionKind::Closure { .. } => return true,
-                BodyExpressionKind::Path(path) => design.path_node(*path).segments.last().map(|segment| segment.resolution),
-                _ => return false,
-            };
-            let Some(PomResolution::Declaration(declaration)) = named else { return false };
-            if matches!(design.declaration_data(declaration).kind, DeclarationKind::Fn(_)) {
-                return true;
-            }
-            let Some(value) = self.checker.state.analog.bindings().value_of(declaration) else { return false };
-            at = value;
-        }
-        false
     }
 
     /// The chain in words: what sets the stage and what it is read through, as `` it reads `now` through `later` then `clock` ``.
