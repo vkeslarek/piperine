@@ -5,6 +5,7 @@
 //! ```text
 //! <cache>/rust/abi-<key>/libpiperine_abi.rlib
 //! <cache>/rust/<key>/{design.rs, tables.bin, runtime.rs, <dll prefix>design<dll suffix>, manifest, warnings}
+//! <cache>/rust/external-<sha256>/<sha256>.<ext>
 //! ```
 //!
 //! The cache directory is created private (`0700` on Unix): the library hash the manifest
@@ -15,7 +16,8 @@
 //! bound, the least recently used entries are removed until they fit. Each entry has a lock file beside it,
 //! `<cache>/rust/<key>.lock`: a load and a store mark the entry used by the lock file's modification time, and hold the lock shared for as
 //! long as the [`CacheEntry`] they return lives, so an entry a running process has loaded or is building is never removed. The staging
-//! directories and the ABI libraries are no entries and are not counted. This is the one eviction rule of every cache of built
+//! directories are no entries and are not counted; the ABI libraries and the copies of the external libraries an extern module
+//! links (`external-<sha256>`, named by the SHA-256 of their bytes) are entries like the designs. This is the one eviction rule of every cache of built
 //! designs: the compile cache of the tests is the same cache under another bound.
 
 use std::fs::File;
@@ -241,6 +243,22 @@ impl AbiLibrary {
     }
 }
 
+/// A file of the cache held for as long as the value lives: the copy of an external library.
+#[derive(Debug)]
+pub struct CachedFile {
+    /// The file.
+    path: PathBuf,
+    /// The lock file of its entry, locked shared.
+    held: Arc<File>,
+}
+
+impl CachedFile {
+    /// The file.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+}
+
 /// An entry of the cache as the removal of the least recently used sees it.
 struct StoredEntry {
     /// The entry's directory name, its key.
@@ -296,7 +314,46 @@ impl Cache {
     /// clears the cache removes these and nothing else.
     pub fn owns(name: &str) -> bool {
         let key = |k: &str| k.len() == 32 && k.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
-        key(name) || name.strip_suffix(Self::LOCK).is_some_and(|stem| key(stem) || stem.strip_prefix("abi-").is_some_and(key)) || name.strip_prefix("abi-").is_some_and(key) || name.starts_with(".staging-") || name.starts_with(".probe-")
+        let entry = |k: &str| key(k) || k.strip_prefix("abi-").is_some_and(key) || k.strip_prefix(Self::EXTERNAL).is_some_and(Self::is_content_hash);
+        entry(name) || name.strip_suffix(Self::LOCK).is_some_and(entry) || name.starts_with(".staging-") || name.starts_with(".probe-")
+    }
+
+    /// The prefix of the entry of an external library's copy: `external-<sha256>`.
+    const EXTERNAL: &'static str = "external-";
+
+    /// Whether `text` is a SHA-256 as the cache writes it: 64 lowercase hexadecimal digits.
+    fn is_content_hash(text: &str) -> bool {
+        text.len() == 64 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    }
+
+    /// The copy of an external library's `bytes` (Part III §8.5.9), an entry `external-<sha256>` holding `<sha256>.<extension>`:
+    /// written once through a staging directory renamed into place, so a reader never sees a partial copy, then marked used and
+    /// held for as long as the returned value lives. The copies count toward the bound like every entry.
+    pub fn external(&self, bytes: &[u8], extension: &str) -> Result<CachedFile, TranspileError> {
+        let hash = CacheManifest::hash(bytes);
+        let name = format!("{}{hash}", Self::EXTERNAL);
+        let file_name = format!("{hash}.{extension}");
+        let final_dir = self.rust.join(&name);
+        let path = final_dir.join(&file_name);
+        let held = self.hold(&name)?;
+        if !path.is_file() {
+            let staging = self.stage(&name);
+            let fail = |e: std::io::Error| TranspileError::Cache { directory: staging.clone(), cause: e.to_string() };
+            let built = std::fs::create_dir(&staging)
+                .and_then(|()| std::fs::write(staging.join(&file_name), bytes))
+                .map_err(fail)
+                .and_then(|()| self.place(&staging, &final_dir, |d| d.join(&file_name).is_file()));
+            if let Err(error) = built {
+                let _ = std::fs::remove_dir_all(&staging);
+                drop(held);
+                self.discard_lock(&name);
+                return Err(error);
+            }
+        }
+        let copy = CachedFile { path, held };
+        CacheEntry::mark_file_used(&copy.held);
+        self.fit_the_bound();
+        Ok(copy)
     }
 
     /// The directory the entries live in.
@@ -443,9 +500,10 @@ impl Cache {
         File::options().create(true).truncate(false).write(true).open(path)
     }
 
-    /// Whether `name` is the directory name of an entry: a design's key, or an ABI library's `abi-<key>`.
+    /// Whether `name` is the directory name of an entry: a design's key, an ABI library's `abi-<key>`, or an external library's
+    /// copy `external-<sha256>`.
     fn is_entry_name(name: &str) -> bool {
-        (name.len() == 32 || (name.len() == 36 && name.starts_with("abi-"))) && Cache::owns(name)
+        (name.len() == 32 || (name.len() == 36 && name.starts_with("abi-")) || name.strip_prefix(Self::EXTERNAL).is_some_and(Self::is_content_hash)) && Cache::owns(name)
     }
 
     /// The entries of the cache, designs and ABI libraries, with the bytes each holds and when it was last used (its lock file's
