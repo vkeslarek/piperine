@@ -846,8 +846,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `cosim_instance_is_never_fused` passes, with a digital neighbour that would otherwise fuse (Run plan-circuit)
-- [ ] Gate passes
+- [x] `cosim_instance_is_never_fused` passes, with a digital neighbour that would otherwise fuse (Run plan-circuit)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-plan`
