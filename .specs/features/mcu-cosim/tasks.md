@@ -458,8 +458,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `revision_is_held_to_the_abi_sources` and `revised_build_string_names_the_revision` pass (Run abi-contract)
-- [ ] Gate passes
+- [x] `revision_is_held_to_the_abi_sources` and `revised_build_string_names_the_revision` pass (Run abi-contract)
+- [x] Gate passes
 
 **Tests**: unit
 **Gate**: quick - `cargo test -p piperine-abi`
