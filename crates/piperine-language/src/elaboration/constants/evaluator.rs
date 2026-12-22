@@ -58,8 +58,9 @@ pub struct ConstEval<'d, 't> {
     kept: kept_region::KeptRegion,
     /// The value a `break` or `return` on its way to its target carries; `None` for none.
     leaving: Option<TypeConstant>,
-    /// The `const` items being folded, innermost last: a read of one of them is a cycle (§3.9.2).
-    open_constants: Vec<DeclarationId>,
+    /// The `const` items being folded and the functions being applied inside them, innermost last: a read of a `const` among them is
+    /// a cycle (§3.9.2), and the functions are the links the chain names (§3.9.5).
+    open_demands: Vec<DeclarationId>,
     /// The files `include_str` has read, each once (§20 rule 3).
     files: IncludedFiles,
     /// The composite values the evaluation holds (`composite.rs`).
@@ -245,7 +246,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default() }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default() }
     }
 
     /// How many `const` items this evaluator has folded, each counted once however many times
@@ -302,9 +303,9 @@ impl<'d, 't> ConstEval<'d, 't> {
         };
         let expr = *expr;
         let outer = std::mem::take(&mut self.locals);
-        self.open_constants.push(decl);
+        self.open_demands.push(decl);
         let value = self.fold(expr, &Bindings::new());
-        self.open_constants.pop();
+        self.open_demands.pop();
         self.locals = outer;
         let value = value.map_err(|fault| match fault {
             ConstFault::Dynamic { expression: expr, what } => ConstFault::NotConstant { expression: expr, constant: decl, what },

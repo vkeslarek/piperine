@@ -104,6 +104,18 @@ impl ExpressionTyping<'_, '_> {
                 self.coded(file, "E0104", span, format!("a const expression panics while it is evaluated: {what}"), "panics");
                 EvaluatedInteger::Reported
             }
+            Err(ConstFault::Coded { expression, code, message, label }) => {
+                let node = self.state.design.expression_node(expression);
+                let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+                self.coded(file, code, span, message, label);
+                EvaluatedInteger::Reported
+            }
+            Err(ConstFault::Refused { expression, refusal }) => {
+                let node = self.state.design.expression_node(expression);
+                let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+                self.state.diagnostics.report(file, refusal.diagnostic(span));
+                EvaluatedInteger::Reported
+            }
             Err(_) => EvaluatedInteger::NotOne,
         }
     }

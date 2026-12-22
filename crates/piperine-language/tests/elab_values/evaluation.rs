@@ -246,8 +246,48 @@ fn the_family_table_names_every_position_family() {
     let on_old_path: Vec<PositionFamily> = FamilyTable::ROWS.iter().filter(|row| row.lowering == FamilyLowering::OldPath).map(|row| row.family).collect();
     assert_eq!(on_old_path.len(), 8);
     assert!(!on_old_path.contains(&PositionFamily::ValueBodies));
+    // the value code of a definition (row 12) and of a core module's inputs (row 20) goes through it too, inside families that stay
+    // on the old path for the structure around that code; a row listed there stands in its family
+    let through: Vec<u8> = FamilyTable::ROWS.iter().flat_map(|row| row.through_evaluator).copied().collect();
+    assert_eq!(through, [12, 20, 22, 23, 24]);
+    assert!(FamilyTable::ROWS.iter().all(|row| row.through_evaluator.iter().all(|number| row.position_rows.contains(number))));
     // the residual lowering reads the same rows: a body family's rows are the ones that do not ask a known value
     for number in FamilyTable::ROWS[8].position_rows {
         assert_eq!(PositionClass::of_row(&POSITIONS[usize::from(*number) - 1]), PositionClass::Residual, "row {number}");
     }
+}
+
+#[test]
+fn eval07_ac1_the_step_limit_is_said_in_a_length_a_repeat_and_a_discriminant() {
+    // EVAL-07 AC 1, Appendix C.2: a required evaluation the checker asks for (an array length, a repeat length, a discriminant)
+    // that passes the step limit is `E0106`, never the checker's `E0188` or `E0180` for a value it did not get.
+    let spin = "fn spin() -> usize { let s = 0usize; loop { s += 1; } }";
+    let length = ElaborationForms::reaching(&format!("{spin}\nfn f() -> f64 {{ let a: [f64; spin()] = [0.0; 1]; 0.0 }}"), &["f()"]);
+    let repeat = ElaborationForms::reaching(&format!("{spin}\nfn f() -> f64 {{ let a = [0.0; spin()]; 0.0 }}"), &["f()"]);
+    let discriminant = ElaborationForms::reaching(&format!("{spin}\n#[repr(u8)]\nenum E {{ A = spin(), B }}"), &["E::B as u8"]);
+    for (position, source) in [("an array length", length), ("a repeat length", repeat), ("a discriminant", discriminant)] {
+        let found = Findings::of(&source);
+        assert!(!found.is_empty() && found.iter().all(|(code, _)| code == "E0106"), "{position}: {found:?}");
+        assert!(found.iter().any(|(_, message)| message.contains("`spin`") && message.contains("step limit")), "{position}: {found:?}");
+    }
+}
+
+#[test]
+fn eval07_ac1_a_loop_with_no_call_is_cut_by_the_step_limit_too() {
+    // Appendix C.2.1: each iteration is a step, taken before the loop's own count, so under the default limits a bare `loop` in a
+    // `const` and in a param default is `E0106` as one inside a call is.
+    let constant = Findings::of("const X: u32 = { let s = 0u32; loop { s += 1; } };\nmodule Top() { a: f64 = X as f64; }");
+    assert_eq!(constant.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0106"], "{constant:?}");
+    let default = Findings::of("module Top() { p: u32 = { let s = 0u32; loop { s += 1; } }; }");
+    assert_eq!(default.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0106"], "{default:?}");
+}
+
+#[test]
+fn eval02_ac3_a_chain_through_a_function_names_the_function() {
+    // §3.9.5: a `const` that depends on itself through a function it calls is `E0188`, the message naming the chain with the
+    // function in it.
+    let found = Findings::of(&ElaborationForms::with_params("const A: usize = f();\nfn f() -> usize { A + 1 }", "p: usize = A;"));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "E0188");
+    assert!(found[0].1.contains("`A` -> `f` -> `A`"), "{found:?}");
 }
