@@ -740,6 +740,27 @@ def soi_variants(module):
 
 
 VARIANTS = {key: soi_variants(MODULES[key]) for key in ("bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi")}
+# B3SOIPD binds the fifth, sixth and seventh node to the body, the temperature node and the contact (`b3soipddef.h` 40-42,
+# `inp2m.c` 150-154; `b3soipdset.c` 1175-1251 floats the body when the contact is not given)
+VARIANTS["bsim3soi_pd"] = [
+    ("Bsim3SoiPd", "d, g, s, e", "four nodes `d g s e`: the body floats (`Floating`), `t` is the module's own temperature node"),
+    ("Bsim3SoiPdBodyContact", "d, g, s, e, p", "seven nodes `d g s e b t p` (`b3soipddef.h` 40-42: the fifth node is the body, the sixth the temperature node, the seventh the contact), `b` and `t` on nets of their own: the body contact `p` (`Contact`). The ideal tie (`rbody` and `rbsh` zero) has no ngspice-47 list: with the seventh node the sixth is given, and `b3soipdset.c` 1200-1205 takes `rbody` as 1"),
+    ("Bsim3SoiPdBodyNode", "d, g, s, e, p, b", "seven nodes `d g s e b t p`, `t` on a net of its own: the contact `p` and the body `b` (`Node`)"),
+    ("Bsim3SoiPdSelfHeating", "d, g, s, e, t", "six nodes `d g s e b t`, `b` on a net of its own: with no seventh node the body floats, and the sixth is the temperature node"),
+    ("Bsim3SoiPdBodyContactSelfHeating", "d, g, s, e, p, t", "seven nodes `d g s e b t p`, `b` on a net of its own"),
+    ("Bsim3SoiPdBodyNodeSelfHeating", "d, g, s, e, p, b, t", "seven nodes `d g s e b t p`"),
+]
+# B3SOIFD and B3SOIDD read only the fifth node, the body or the contact by `rbody` and `rbsh` (`b3soifdset.c` 1008-1025,
+# `b3soiddset.c` 1004-1027), and keep their temperature node inside
+for key in ("bsim3soi_fd", "bsim3soi_dd"):
+    VARIANTS[key] = [
+        (MODULES[key], "d, g, s, e", "four nodes `d g s e`: the body floats (`Floating`), `t` is the module's own temperature node"),
+        (f"{MODULES[key]}BodyContact", "d, g, s, e, p", "five nodes `d g s e p`: the fifth is the body itself with `rbody` and `rbsh` zero, else the contact `p` with the body behind the body resistance (`Contact`)"),
+        (f"{MODULES[key]}BodyNode", "d, g, s, e, p, b", "six nodes `d g s e p b`: ngspice never connects the sixth node, so `b` takes no contribution (`Node`)"),
+        (f"{MODULES[key]}SelfHeating", "d, g, s, e, t", "four nodes `d g s e`: ngspice keeps the temperature node inside and connects no outside node to it, so `t` matches ngspice when nothing else is connected to it"),
+        (f"{MODULES[key]}BodyContactSelfHeating", "d, g, s, e, p, t", "five nodes `d g s e p`; `t` as in the four-node list"),
+        (f"{MODULES[key]}BodyNodeSelfHeating", "d, g, s, e, p, b, t", "six nodes `d g s e p b`; `t` as in the four-node list"),
+    ]
 VARIANTS["soi3"] = [
     ("Soi3", "d, gf, s, gb", "four nodes: the body floats; the thermal network ends in the module's own temperature node"),
     ("Soi3Body", "d, gf, s, gb, b", "five nodes: the body `b` a terminal"),

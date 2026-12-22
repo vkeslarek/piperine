@@ -1,4 +1,4 @@
-* bsim3soipd nmos, four terminals, self-heating on an internal temperature node
+* bsim3soipd nmos, four terminals, self-heating (rth0 0.05) on an internal temperature node
 V1 vdd 0 DC 1.5
 V2 g 0 DC 1.0
 R1 vdd d 1000.0
@@ -98,7 +98,7 @@ M1 d g 0 0 N1 w=10e-6 l=0.25e-6
 + eta0=.05
 + etab=0
 + dsub=.2
-+ rth0=.005
++ rth0=.05
 + clc=.0000001
 + cle=.6
 + cf=1E-20

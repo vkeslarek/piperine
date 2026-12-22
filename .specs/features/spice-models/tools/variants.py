@@ -58,6 +58,31 @@ HV_VARIANTS = [
      "six terminals (ngspice's six nodes, which need `cosubnode` 1): the substrate `sub` and the temperature node `t`.", {}),
 ]
 
+def with_sentences(variants, sentences):
+    """`variants` with the `///` sentence of each list replaced by `sentences[suffix]`."""
+    return [(suffix, ports, connections, bindings, signals, sentences.get(suffix, sentence), wheres)
+            for suffix, ports, connections, bindings, signals, sentence, wheres in variants]
+
+
+# B3SOIPD binds its fifth, sixth and seventh node to the body, the temperature node and the contact (`b3soipddef.h` 40-42),
+# so ngspice-47 reaches the contact only in the seven-node list
+PD_VARIANTS = with_sentences(SOI_VARIANTS, {
+    "BodyContact": "five terminals: the body contact `p`; the body is the contact when `rbody` and `rbsh` are zero, else an internal node behind the body resistance. ngspice-47's list is `d g s e b t p` (`b3soipddef.h` 40-42), the body and temperature nodes on nets of their own; the ideal tie has no ngspice-47 list.",
+    "BodyNode": "six terminals: the body contact `p` and the body `b`, joined by the body resistance. ngspice-47's list is `d g s e b t p`, the temperature node on a net of its own.",
+    "SelfHeating": "four terminals and the temperature node `t`: the body floats. ngspice-47's list is `d g s e b t`, the fifth node on a net of its own (`b3soipddef.h` 40-42).",
+    "BodyContactSelfHeating": "five terminals and the temperature node `t`. ngspice-47's list is `d g s e b t p`, the body node on a net of its own.",
+    "BodyNodeSelfHeating": "six terminals and the temperature node `t`. ngspice-47's list is `d g s e b t p`.",
+})
+
+# B3SOIFD and B3SOIDD read only their fifth node (`b3soifdset.c` 1008-1025) and keep their temperature node inside
+FD_DD_VARIANTS = with_sentences(SOI_VARIANTS, {
+    "BodyContact": "five terminals: the body contact `p`, ngspice's fifth node; the body is the contact when `rbody` and `rbsh` are zero, else an internal node behind the body resistance.",
+    "BodyNode": "six terminals: the body contact `p` and the body `b`; ngspice never connects a sixth node, so `b` takes no contribution and the device is the five-terminal one.",
+    "SelfHeating": "four terminals and the temperature node `t`: the body floats; ngspice keeps its temperature node inside, so `t` matches ngspice when nothing else is connected to it.",
+    "BodyContactSelfHeating": "five terminals and the temperature node `t`; ngspice keeps its temperature node inside, so `t` matches ngspice when nothing else is connected to it.",
+    "BodyNodeSelfHeating": "six terminals and the temperature node `t`; ngspice connects neither a sixth node nor an outside temperature node.",
+})
+
 SOI3_VARIANTS = [
     ("", "d, gf, s, gb", "d, gf, s, gb, body, temperature", "body_port: false, thermal_port: false", ["body: Electrical", "temperature: Thermal"],
      "four terminals: the body floats as an internal node and the thermal network ends in an internal temperature node.", {}),
@@ -69,9 +94,9 @@ SOI3_VARIANTS = [
 
 DEVICES = [
     ("soi/soi3.msl", "Soi3", SOI3_STRUCTURAL, SOI3_VARIANTS),
-    ("soi/bsim3_soi_pd.msl", "Bsim3SoiPd", SOI_STRUCTURAL, SOI_VARIANTS),
-    ("soi/bsim3_soi_fd.msl", "Bsim3SoiFd", SOI_STRUCTURAL, SOI_VARIANTS),
-    ("soi/bsim3_soi_dd.msl", "Bsim3SoiDd", SOI_STRUCTURAL, SOI_VARIANTS),
+    ("soi/bsim3_soi_pd.msl", "Bsim3SoiPd", SOI_STRUCTURAL, PD_VARIANTS),
+    ("soi/bsim3_soi_fd.msl", "Bsim3SoiFd", SOI_STRUCTURAL, FD_DD_VARIANTS),
+    ("soi/bsim3_soi_dd.msl", "Bsim3SoiDd", SOI_STRUCTURAL, FD_DD_VARIANTS),
     ("soi/bsim4_soi.msl", "Bsim4Soi", SOI_STRUCTURAL, SOI_VARIANTS),
     ("hisim/hisim_hv1.msl", "HisimHv1", HV_STRUCTURAL, HV_VARIANTS),
     ("hisim/hisim_hv2.msl", "HisimHv2", HV_STRUCTURAL, HV_VARIANTS),

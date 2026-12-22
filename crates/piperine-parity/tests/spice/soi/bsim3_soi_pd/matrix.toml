@@ -34,21 +34,21 @@ quantities = ["i(vs)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "ngspice's tests/bsim3soipd/t4.cir, its second sweep taken at a body contact bias of -0.3 V: an n-channel tied-body transfer characteristic at vds 0.05 V: the source and body contact currents"
+condition = "ngspice's tests/bsim3soipd/t4.cir, its second sweep taken at a body contact bias of -0.3 V: an n-channel tied-body transfer characteristic at vds 0.05 V (ngspice's deck writes the contact as its fifth node, which ngspice-47 binds to the body, so the device floats there; this deck writes the seven-node list d g s e b t p, b3soipddef.h 40-42): the source and body contact currents"
 analysis = "dc"
 case = "t4_vbm03"
 quantities = ["i(vs)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "ngspice's tests/bsim3soipd/t4.cir, its second sweep taken at a body contact bias of 0.0 V: an n-channel tied-body transfer characteristic at vds 0.05 V: the source and body contact currents"
+condition = "ngspice's tests/bsim3soipd/t4.cir, its second sweep taken at a body contact bias of 0.0 V: an n-channel tied-body transfer characteristic at vds 0.05 V (ngspice's deck writes the contact as its fifth node, which ngspice-47 binds to the body, so the device floats there; this deck writes the seven-node list d g s e b t p, b3soipddef.h 40-42): the source and body contact currents"
 analysis = "dc"
 case = "t4_vb00"
 quantities = ["i(vs)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "ngspice's tests/bsim3soipd/t4.cir, its second sweep taken at a body contact bias of 0.5 V: an n-channel tied-body transfer characteristic at vds 0.05 V: the source and body contact currents"
+condition = "ngspice's tests/bsim3soipd/t4.cir, its second sweep taken at a body contact bias of 0.5 V: an n-channel tied-body transfer characteristic at vds 0.05 V (ngspice's deck writes the contact as its fifth node, which ngspice-47 binds to the body, so the device floats there; this deck writes the seven-node list d g s e b t p, b3soipddef.h 40-42): the source and body contact currents"
 analysis = "dc"
 case = "t4_vb05"
 quantities = ["i(vs)", "i(vb)"]
@@ -223,7 +223,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soipd/nmospd.mod, shmod 1), the deck naming it with tnodeout: the drain current through the linear region into saturation"
+condition = "an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soipd/nmospd.mod, shmod 1), the deck the six-node list d g s e b t with b on a net of its own (b3soipddef.h 40-42: the sixth node is the temperature node, and with no seventh the body floats): the drain current through the linear region into saturation"
 analysis = "dc"
 case = "self_heating_port"
 quantities = ["i(vd)"]

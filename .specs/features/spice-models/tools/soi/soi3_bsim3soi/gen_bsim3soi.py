@@ -137,7 +137,7 @@ class Bench:
 
     # --- the device -------------------------------------------------------------------------------------------------
     VARIANTS = {
-        # variant: (module suffix, spice extra node names, msl extra port names, tnodeout)
+        # variant: (module suffix, spice extra node names of B3SOIFD and B3SOIDD (B3SOIPD: pd_nodes), msl extra port names, unused)
         'floating': ('', [], [], False),
         'contact': ('BodyContact', ['p'], ['p'], False),
         'node': ('BodyNode', ['p', 'b'], ['p', 'b'], False),
@@ -145,6 +145,9 @@ class Bench:
         'contact_heating': ('BodyContactSelfHeating', ['p'], ['p', 't'], False),
         'node_heating': ('BodyNodeSelfHeating', ['p', 'b'], ['p', 'b', 't'], False),
     }
+
+    # the sentence a PD case of ngspice's tests adds: the deck of ngspice-47 writes the contact as the seventh node
+    PD_LIST = " (ngspice's deck writes the contact as its fifth node, which ngspice-47 binds to the body, so the device floats there; this deck writes the seven-node list d g s e b t p, b3soipddef.h 40-42)"
 
     def card(self, case, polarity, variant, changes=None, full=False, binned=None, alias_suffix=''):
         m = self.m
@@ -180,13 +183,12 @@ class Bench:
         m = self.m
         suffix, spice_extra, msl_extra, _ = self.VARIANTS[variant]
         nodes = {'p': p, 'b': b, 't': t}
-        spice_nodes = [d, g, s, e] + [nodes[x] for x in spice_extra]
+        if m.key == 'pd':
+            spice_nodes = [d, g, s, e] + self.pd_nodes(name, variant, p, b, t)
+        else:
+            spice_nodes = [d, g, s, e] + [nodes[x] for x in spice_extra]
         msl_ports = [case.node(x) for x in (d, g, s, e)] + [case.node(nodes[x], 'Thermal' if x == 't' else 'Electrical') for x in msl_extra]
         flags = ''
-        if 'heating' in variant and m.key == 'pd':
-            # B3SOIPD takes the temperature node as its last node with `tnodeout` (b3soipdset.c 1170-1265)
-            spice_nodes.append(t)
-            flags = 'tnodeout'
         fields = []
         instance = dict(instance or {})
         ic = instance.pop('ic', None)  # ngspice's ic=vds,vgs,vbs,ves,vps: the param `ic` takes all five
@@ -205,6 +207,24 @@ class Bench:
             fields.append(('ic=' + ','.join(number(v) for v in ic), None))
             fields.append((None, 'ic: Some([%s])' % ', '.join(number(v) for v in ic)))
         case.device(name, card, spice_nodes, msl_ports, fields, flags)
+
+    @staticmethod
+    def pd_nodes(name, variant, p, b, t):
+        """The nodes after the back gate of a B3SOIPD deck. ngspice-47 binds the fifth, sixth and seventh node to the body, the
+        temperature node and the contact (b3soipddef.h 40-42, inp2m.c 150-154), and b3soipdset.c 1175-1251 makes the body
+        float when the contact is not given: so a tied body is the seven-node list `d g s e b t p`, and a floating body with
+        its temperature node the six-node `d g s e b t`; the nodes the twin lacks are nets of their own (`<name>_b`,
+        `<name>_t`), which the device leaves alone (b3soipdset.c 1175-1181 makes its own body, 1255-1265 its own temperature
+        node without self-heating)."""
+        own_b, own_t = name + '_b', name + '_t'
+        return {
+            'floating': [],
+            'contact': [own_b, own_t, p],
+            'node': [b, own_t, p],
+            'heating': [own_b, t],
+            'contact_heating': [own_b, t, p],
+            'node_heating': [b, t, p],
+        }[variant]
 
     def full_instance(self):
         m = self.m
@@ -226,7 +246,7 @@ class Bench:
 
     def deck_t4(self):
         for vb, tag in (('-0.3', 'm03'), ('0.0', '00'), ('0.5', '05')):
-            c = self.new('t4_vb%s' % tag, "ngspice's tests/%s/t4.cir, its second sweep taken at a body contact bias of %s V: an n-channel tied-body transfer characteristic at vds 0.05 V" % (self.m.spec['sub'], vb))
+            c = self.new('t4_vb%s' % tag, "ngspice's tests/%s/t4.cir, its second sweep taken at a body contact bias of %s V: an n-channel tied-body transfer characteristic at vds 0.05 V%s" % (self.m.spec['sub'], vb, self.PD_LIST if self.m.key == 'pd' else ''))
             c.source('vd', 'd', '0', 0.05); c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0); c.source('vg', 'g', '0', 3.0); c.source('vb', 'b', '0', vb)
             self.place(c, 'm1', self.card(c, 'nmos', 'contact'), 'contact', 'd', 'g', 's', 'e', p='b', instance={'w': '1e-05', 'l': '2.5e-07'})
             c.analysis = '.dc vg 0 1.5 0.01'
@@ -278,12 +298,13 @@ class Bench:
         dum = self.card(c, 'nmos', 'contact')
         c.card(dum)
         # the subcircuits of lib.h the deck reads, and the dummy of ring51.cir
-        cir = ['.subckt dum ss', 'mn1 ss ss ss ss ss N1 w=4e-06 l=1.5e-07 debug=1 as=6e-12 ad=6e-12 ps=7e-06 pd=7e-06', '.ends dum',
+        dum_nodes = 'ss ss ss ss ' + ('mn1_b mn1_t ss' if self.m.key == 'pd' else 'ss')
+        cir = ['.subckt dum ss', 'mn1 %s N1 w=4e-06 l=1.5e-07 debug=1 as=6e-12 ad=6e-12 ps=7e-06 pd=7e-06' % dum_nodes, '.ends dum',
                '.subckt inv1 dd ss sub in out', 'mn1 out in ss sub N1 w=4e-06 l=1.5e-07 as=6e-12 ad=6e-12 ps=7e-06 pd=7e-06',
                'mp1 out in dd sub P1 w=1e-05 l=1.5e-07 as=1.5e-11 ad=1.5e-11 ps=1.3e-05 pd=1.3e-05', '.ends inv1',
                '.subckt inv5 dd ss sub in out', 'xinv1 dd ss sub in 1 inv1', 'xinv2 dd ss sub 1 2 inv1', 'xinv3 dd ss sub 2 3 inv1', 'xinv4 dd ss sub 3 4 inv1', 'xinv5 dd ss sub 4 out inv1', '.ends inv5',
                '.subckt inv25 dd ss sub in out', 'xinv1 dd ss sub in 1 inv5', 'xinv2 dd ss sub 1 2 inv5', 'xinv3 dd ss sub 2 3 inv5', 'xinv4 dd ss sub 3 4 inv5', 'xinv5 dd ss sub 4 out inv5', '.ends inv25']
-        msl = ['/// The subcircuit `dum` of ring51.cir: a five-node n-channel device with every node on `ss` and debug=1.',
+        msl = ['/// The subcircuit `dum` of ring51.cir: an n-channel body-contact device with its terminals and its contact on `ss` and debug=1%s.' % ('; ngspice-47 reaches the contact of B3SOIPD only as the seventh node, so the deck writes `ss ss ss ss mn1_b mn1_t ss`' if self.m.key == 'pd' else ''),
                'module Dum(ss: Electrical) {',
                '    let mn1 = %s { w: 4e-06, l: 1.5e-07, debug: 1, as_: 6e-12, ad: 6e-12, ps: 7e-06, pd: 7e-06 }(ss, ss, ss, ss, ss);' % dum.alias, '}', '',
                '/// The subcircuit `inv1` of lib.h: one floating-body CMOS inverter, its back gate on `sub`.',
@@ -445,7 +466,7 @@ class Bench:
         # self-heating
         heat = {'shmod': '1'}
         self.output('self_heating_internal', 'an n-channel floating-body device of four terminals (%s, shmod 1): the temperature node inside the device' % nm, vg=2.0, changes=heat)
-        self.output('self_heating_port', 'an n-channel floating-body device with its temperature terminal (%s, shmod 1)%s' % (nm, ', the deck naming it with tnodeout' if m.key == 'pd' else ': ngspice keeps it inside, the twin leaves the terminal to the device'), variant='heating', vg=2.0, changes=heat)
+        self.output('self_heating_port', 'an n-channel floating-body device with its temperature terminal (%s, shmod 1)%s' % (nm, ', the deck the six-node list d g s e b t with b on a net of its own (b3soipddef.h 40-42: the sixth node is the temperature node, and with no seventh the body floats)' if m.key == 'pd' else ': ngspice keeps it inside, the twin leaves the terminal to the device'), variant='heating', vg=2.0, changes=heat)
         self.output('self_heating_contact', 'an n-channel tied-body device with its temperature terminal (%s, shmod 1)' % nm, variant='contact_heating', vg=2.0, changes=heat)
         self.output('self_heating_node', 'an n-channel device of six terminals and the temperature terminal (%s, shmod 1)' % nm, variant='node_heating', vg=2.0, changes=heat)
         self.output('pmos_self_heating', 'a p-channel floating-body device (%s, shmod 1)' % pm, polarity='pmos', vg=2.0, changes=heat)

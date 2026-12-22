@@ -57,7 +57,7 @@ fn every_terminal_list_of_the_soi3_transistor_solves_its_smoke_operating_point_a
 #[test]
 fn every_terminal_list_of_the_partially_depleted_bsim3soi_transistor_solves_its_smoke_operating_point_as_ngspice_does() {
     let (cells, comparisons) = SoiMatrix::walk("smoke_bsim3_soi_pd");
-    assert!(cells >= 32 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 28 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]

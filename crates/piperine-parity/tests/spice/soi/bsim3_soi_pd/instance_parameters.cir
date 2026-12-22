@@ -4,7 +4,7 @@ VG g 0 DC 1.5
 VS s 0 DC 0.0
 VE e 0 DC 0.0
 VP p 0 DC 0.0
-M1 d g s e p N1 w=1e-05 l=2.5e-07 m=2.0 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=3.0 nrb=2.0 rth0=0.004 cth0=2e-05 frbody=1.5 nbc=1.0 nseg=2.0 pdbcp=1e-06 psbcp=1e-06 agbcp=1e-12 aebcp=1e-12 vbsusr=0.1
+M1 d g s e m1_b m1_t p N1 w=1e-05 l=2.5e-07 m=2.0 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05 nrd=2.0 nrs=3.0 nrb=2.0 rth0=0.004 cth0=2e-05 frbody=1.5 nbc=1.0 nseg=2.0 pdbcp=1e-06 psbcp=1e-06 agbcp=1e-12 aebcp=1e-12 vbsusr=0.1
 .model N1 nmos level=57
 + tnom=27
 + tox=4.5e-09

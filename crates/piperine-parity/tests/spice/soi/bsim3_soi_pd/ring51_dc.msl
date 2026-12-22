@@ -377,7 +377,7 @@ alias N1BodyContact = Bsim3SoiPdBodyContact {
     pbswg: 1.0,
 };
 
-/// The subcircuit `dum` of ring51.cir: a five-node n-channel device with every node on `ss` and debug=1.
+/// The subcircuit `dum` of ring51.cir: an n-channel body-contact device with its terminals and its contact on `ss` and debug=1; ngspice-47 reaches the contact of B3SOIPD only as the seventh node, so the deck writes `ss ss ss ss mn1_b mn1_t ss`.
 module Dum(ss: Electrical) {
     let mn1 = N1BodyContact { w: 4e-06, l: 1.5e-07, debug: 1, as_: 6e-12, ad: 6e-12, ps: 7e-06, pd: 7e-06 }(ss, ss, ss, ss, ss);
 }

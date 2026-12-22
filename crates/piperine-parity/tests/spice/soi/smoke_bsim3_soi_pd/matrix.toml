@@ -1,7 +1,11 @@
 # The smoke matrix of the partially depleted BSIM3SOI transistor (ngspice level 57, B3SOIPD 2.2.3): one operating point
 # per polarity and terminal list, the library's Bsim3SoiPd variants against ngspice-47 with the cards of
 # `tests/bsim3soipd/{nmospd,pmospd}.mod`. The drain is fed through 1 kOhm; source and back gate are grounded, and so is
-# the body contact where the list has one.
+# the body contact where the list has one. ngspice-47 binds the fifth, sixth and seventh node of B3SOIPD to the body, the
+# temperature node and the contact (`b3soipddef.h` 40-42, `inp2m.c` 150-154): a tied body is the seven-node list
+# `d g s e b t p` and a floating body with its temperature node the six-node `d g s e b t`, the nodes the twin lacks on nets of
+# their own (`m1_b`, `m1_t`). The six-terminal decks hold the body at 0.3 V behind rbody 1 kOhm, and the self-heating decks
+# take rth0 0.05 (the four-terminal one with its temperature node the gate at 1.2 V), so that every deck's answer differs from every other's.
 
 [[cell]]
 condition = "nmos, four terminals, the body floating: the drain voltage"
@@ -32,84 +36,70 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, five terminals, rbody and rbsh zero: the body is the contact: the drain voltage"
-analysis = "op"
-case = "nmos_body_contact_ideal"
-quantities = ["v(d)"]
-contract = "DC_VOLTAGE"
-
-[[cell]]
-condition = "nmos, five terminals, rbody and rbsh zero: the body is the contact: the supply current"
-analysis = "op"
-case = "nmos_body_contact_ideal"
-quantities = ["i(v1)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, six terminals, the contact and the body joined by rbody: the drain voltage"
+condition = "nmos, six terminals, the contact and the body joined by rbody 1 kOhm, the body held at 0.3 V: the drain voltage"
 analysis = "op"
 case = "nmos_body_node"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "nmos, six terminals, the contact and the body joined by rbody: the supply current"
+condition = "nmos, six terminals, the contact and the body joined by rbody 1 kOhm, the body held at 0.3 V: the supply current"
 analysis = "op"
 case = "nmos_body_node"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, four terminals, self-heating on an internal temperature node: the drain voltage"
+condition = "nmos, four terminals, self-heating (rth0 0.05) on an internal temperature node: the drain voltage"
 analysis = "op"
 case = "nmos_self_heating_internal"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "nmos, four terminals, self-heating on an internal temperature node: the supply current"
+condition = "nmos, four terminals, self-heating (rth0 0.05) on an internal temperature node: the supply current"
 analysis = "op"
 case = "nmos_self_heating_internal"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, four terminals and the temperature node, self-heating: the drain voltage"
+condition = "nmos, four terminals and the temperature node, self-heating (rth0 0.05), the gate at 1.2 V: the drain voltage"
 analysis = "op"
 case = "nmos_self_heating"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "nmos, four terminals and the temperature node, self-heating: the supply current"
+condition = "nmos, four terminals and the temperature node, self-heating (rth0 0.05), the gate at 1.2 V: the supply current"
 analysis = "op"
 case = "nmos_self_heating"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, five terminals and the temperature node, self-heating: the drain voltage"
+condition = "nmos, five terminals and the temperature node, self-heating (rth0 0.05): the drain voltage"
 analysis = "op"
 case = "nmos_body_contact_self_heating"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "nmos, five terminals and the temperature node, self-heating: the supply current"
+condition = "nmos, five terminals and the temperature node, self-heating (rth0 0.05): the supply current"
 analysis = "op"
 case = "nmos_body_contact_self_heating"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, six terminals and the temperature node, self-heating: the drain voltage"
+condition = "nmos, six terminals and the temperature node, self-heating (rth0 0.05): the drain voltage"
 analysis = "op"
 case = "nmos_body_node_self_heating"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "nmos, six terminals and the temperature node, self-heating: the supply current"
+condition = "nmos, six terminals and the temperature node, self-heating (rth0 0.05): the supply current"
 analysis = "op"
 case = "nmos_body_node_self_heating"
 quantities = ["i(v1)"]
@@ -144,85 +134,81 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, five terminals, rbody and rbsh zero: the body is the contact: the drain voltage"
-analysis = "op"
-case = "pmos_body_contact_ideal"
-quantities = ["v(d)"]
-contract = "DC_VOLTAGE"
-
-[[cell]]
-condition = "pmos, five terminals, rbody and rbsh zero: the body is the contact: the supply current"
-analysis = "op"
-case = "pmos_body_contact_ideal"
-quantities = ["i(v1)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, six terminals, the contact and the body joined by rbody: the drain voltage"
+condition = "pmos, six terminals, the contact and the body joined by rbody 1 kOhm, the body held at -0.3 V: the drain voltage"
 analysis = "op"
 case = "pmos_body_node"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, six terminals, the contact and the body joined by rbody: the supply current"
+condition = "pmos, six terminals, the contact and the body joined by rbody 1 kOhm, the body held at -0.3 V: the supply current"
 analysis = "op"
 case = "pmos_body_node"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, four terminals, self-heating on an internal temperature node: the drain voltage"
+condition = "pmos, four terminals, self-heating (rth0 0.05) on an internal temperature node: the drain voltage"
 analysis = "op"
 case = "pmos_self_heating_internal"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, four terminals, self-heating on an internal temperature node: the supply current"
+condition = "pmos, four terminals, self-heating (rth0 0.05) on an internal temperature node: the supply current"
 analysis = "op"
 case = "pmos_self_heating_internal"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, four terminals and the temperature node, self-heating: the drain voltage"
+condition = "pmos, four terminals and the temperature node, self-heating (rth0 0.05), the gate at -1.2 V: the drain voltage"
 analysis = "op"
 case = "pmos_self_heating"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, four terminals and the temperature node, self-heating: the supply current"
+condition = "pmos, four terminals and the temperature node, self-heating (rth0 0.05), the gate at -1.2 V: the supply current"
 analysis = "op"
 case = "pmos_self_heating"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, five terminals and the temperature node, self-heating: the drain voltage"
+condition = "pmos, five terminals and the temperature node, self-heating (rth0 0.05): the drain voltage"
 analysis = "op"
 case = "pmos_body_contact_self_heating"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, five terminals and the temperature node, self-heating: the supply current"
+condition = "pmos, five terminals and the temperature node, self-heating (rth0 0.05): the supply current"
 analysis = "op"
 case = "pmos_body_contact_self_heating"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, six terminals and the temperature node, self-heating: the drain voltage"
+condition = "pmos, six terminals and the temperature node, self-heating (rth0 0.05): the drain voltage"
 analysis = "op"
 case = "pmos_body_node_self_heating"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, six terminals and the temperature node, self-heating: the supply current"
+condition = "pmos, six terminals and the temperature node, self-heating (rth0 0.05): the supply current"
 analysis = "op"
 case = "pmos_body_node_self_heating"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, five terminals, rbody and rbsh zero: the body is the contact (the ideal tie)"
+analysis = "op"
+reason = "ngspice-47 cannot write this list: it binds the fifth, sixth and seventh node of B3SOIPD to the body, the temperature node and the contact (b3soipddef.h 40-42, inp2m.c 150-154), so the contact is given only with the body, and b3soipdset.c 1200-1205 then replaces rbody 0 by 1 (log: 'Warning: model parameter rbody=0!'); the ideal tie of b3soipdset.c 1188-1192, which needs the contact without the body, is not reachable"
+
+[[cell]]
+condition = "pmos, five terminals, rbody and rbsh zero: the body is the contact (the ideal tie)"
+analysis = "op"
+reason = "ngspice-47 cannot write this list: it binds the fifth, sixth and seventh node of B3SOIPD to the body, the temperature node and the contact (b3soipddef.h 40-42, inp2m.c 150-154), so the contact is given only with the body, and b3soipdset.c 1200-1205 then replaces rbody 0 by 1 (log: 'Warning: model parameter rbody=0!'); the ideal tie of b3soipdset.c 1188-1192, which needs the contact without the body, is not reachable"

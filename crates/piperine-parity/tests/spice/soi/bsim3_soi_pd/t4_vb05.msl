@@ -1,4 +1,4 @@
-//! Twin of `t4_vb05.cir`: ngspice's tests/bsim3soipd/t4.cir, its second sweep taken at a body contact bias of 0.5 V: an n-channel tied-body transfer characteristic at vds 0.05 V.
+//! Twin of `t4_vb05.cir`: ngspice's tests/bsim3soipd/t4.cir, its second sweep taken at a body contact bias of 0.5 V: an n-channel tied-body transfer characteristic at vds 0.05 V (ngspice's deck writes the contact as its fifth node, which ngspice-47 binds to the body, so the device floats there; this deck writes the seven-node list d g s e b t p, b3soipddef.h 40-42).
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;

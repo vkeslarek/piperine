@@ -632,12 +632,12 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 
 | Module | Terminals | ngspice's node list |
 | --- | --- | --- |
-| `Bsim3SoiPd` | `d, g, s, e` | four nodes: the body floats (`Floating`), `t` is the module's own temperature node |
-| `Bsim3SoiPdBodyContact` | `d, g, s, e, p` | five nodes: the body contact `p` (`Contact`) |
-| `Bsim3SoiPdBodyNode` | `d, g, s, e, p, b` | six nodes: the contact `p` and the body `b` (`Node`) |
-| `Bsim3SoiPdSelfHeating` | `d, g, s, e, t` | four nodes and the temperature node (`tnodeout`): the body floats |
-| `Bsim3SoiPdBodyContactSelfHeating` | `d, g, s, e, p, t` | five nodes and the temperature node |
-| `Bsim3SoiPdBodyNodeSelfHeating` | `d, g, s, e, p, b, t` | six nodes and the temperature node |
+| `Bsim3SoiPd` | `d, g, s, e` | four nodes `d g s e`: the body floats (`Floating`), `t` is the module's own temperature node |
+| `Bsim3SoiPdBodyContact` | `d, g, s, e, p` | seven nodes `d g s e b t p` (`b3soipddef.h` 40-42: the fifth node is the body, the sixth the temperature node, the seventh the contact), `b` and `t` on nets of their own: the body contact `p` (`Contact`). The ideal tie (`rbody` and `rbsh` zero) has no ngspice-47 list: with the seventh node the sixth is given, and `b3soipdset.c` 1200-1205 takes `rbody` as 1 |
+| `Bsim3SoiPdBodyNode` | `d, g, s, e, p, b` | seven nodes `d g s e b t p`, `t` on a net of its own: the contact `p` and the body `b` (`Node`) |
+| `Bsim3SoiPdSelfHeating` | `d, g, s, e, t` | six nodes `d g s e b t`, `b` on a net of its own: with no seventh node the body floats, and the sixth is the temperature node |
+| `Bsim3SoiPdBodyContactSelfHeating` | `d, g, s, e, p, t` | seven nodes `d g s e b t p`, `b` on a net of its own |
+| `Bsim3SoiPdBodyNodeSelfHeating` | `d, g, s, e, p, b, t` | seven nodes `d g s e b t p` |
 
 ## `Bsim3SoiFd(d, g, s, e)`
 
@@ -1057,12 +1057,12 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 
 | Module | Terminals | ngspice's node list |
 | --- | --- | --- |
-| `Bsim3SoiFd` | `d, g, s, e` | four nodes: the body floats (`Floating`), `t` is the module's own temperature node |
-| `Bsim3SoiFdBodyContact` | `d, g, s, e, p` | five nodes: the body contact `p` (`Contact`) |
-| `Bsim3SoiFdBodyNode` | `d, g, s, e, p, b` | six nodes: the contact `p` and the body `b` (`Node`) |
-| `Bsim3SoiFdSelfHeating` | `d, g, s, e, t` | four nodes and the temperature node (`tnodeout`): the body floats |
-| `Bsim3SoiFdBodyContactSelfHeating` | `d, g, s, e, p, t` | five nodes and the temperature node |
-| `Bsim3SoiFdBodyNodeSelfHeating` | `d, g, s, e, p, b, t` | six nodes and the temperature node |
+| `Bsim3SoiFd` | `d, g, s, e` | four nodes `d g s e`: the body floats (`Floating`), `t` is the module's own temperature node |
+| `Bsim3SoiFdBodyContact` | `d, g, s, e, p` | five nodes `d g s e p`: the fifth is the body itself with `rbody` and `rbsh` zero, else the contact `p` with the body behind the body resistance (`Contact`) |
+| `Bsim3SoiFdBodyNode` | `d, g, s, e, p, b` | six nodes `d g s e p b`: ngspice never connects the sixth node, so `b` takes no contribution (`Node`) |
+| `Bsim3SoiFdSelfHeating` | `d, g, s, e, t` | four nodes `d g s e`: ngspice keeps the temperature node inside and connects no outside node to it, so `t` matches ngspice when nothing else is connected to it |
+| `Bsim3SoiFdBodyContactSelfHeating` | `d, g, s, e, p, t` | five nodes `d g s e p`; `t` as in the four-node list |
+| `Bsim3SoiFdBodyNodeSelfHeating` | `d, g, s, e, p, b, t` | six nodes `d g s e p b`; `t` as in the four-node list |
 
 ## `Bsim3SoiDd(d, g, s, e)`
 
@@ -1482,12 +1482,12 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 
 | Module | Terminals | ngspice's node list |
 | --- | --- | --- |
-| `Bsim3SoiDd` | `d, g, s, e` | four nodes: the body floats (`Floating`), `t` is the module's own temperature node |
-| `Bsim3SoiDdBodyContact` | `d, g, s, e, p` | five nodes: the body contact `p` (`Contact`) |
-| `Bsim3SoiDdBodyNode` | `d, g, s, e, p, b` | six nodes: the contact `p` and the body `b` (`Node`) |
-| `Bsim3SoiDdSelfHeating` | `d, g, s, e, t` | four nodes and the temperature node (`tnodeout`): the body floats |
-| `Bsim3SoiDdBodyContactSelfHeating` | `d, g, s, e, p, t` | five nodes and the temperature node |
-| `Bsim3SoiDdBodyNodeSelfHeating` | `d, g, s, e, p, b, t` | six nodes and the temperature node |
+| `Bsim3SoiDd` | `d, g, s, e` | four nodes `d g s e`: the body floats (`Floating`), `t` is the module's own temperature node |
+| `Bsim3SoiDdBodyContact` | `d, g, s, e, p` | five nodes `d g s e p`: the fifth is the body itself with `rbody` and `rbsh` zero, else the contact `p` with the body behind the body resistance (`Contact`) |
+| `Bsim3SoiDdBodyNode` | `d, g, s, e, p, b` | six nodes `d g s e p b`: ngspice never connects the sixth node, so `b` takes no contribution (`Node`) |
+| `Bsim3SoiDdSelfHeating` | `d, g, s, e, t` | four nodes `d g s e`: ngspice keeps the temperature node inside and connects no outside node to it, so `t` matches ngspice when nothing else is connected to it |
+| `Bsim3SoiDdBodyContactSelfHeating` | `d, g, s, e, p, t` | five nodes `d g s e p`; `t` as in the four-node list |
+| `Bsim3SoiDdBodyNodeSelfHeating` | `d, g, s, e, p, b, t` | six nodes `d g s e p b`; `t` as in the four-node list |
 
 ## `Bsim4Soi(d, g, s, e)`
 

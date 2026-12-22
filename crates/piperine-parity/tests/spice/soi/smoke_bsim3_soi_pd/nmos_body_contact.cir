@@ -2,7 +2,7 @@
 V1 vdd 0 DC 1.5
 V2 g 0 DC 1.0
 R1 vdd d 1000.0
-M1 d g 0 0 0 N1 w=10e-6 l=0.25e-6
+M1 d g 0 0 m1_b m1_t 0 N1 w=10e-6 l=0.25e-6
 .model N1 nmos level=57
 + tnom=27
 + tox=4.5E-09

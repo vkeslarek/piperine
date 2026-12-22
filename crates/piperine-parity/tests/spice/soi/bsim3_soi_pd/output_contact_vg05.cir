@@ -4,7 +4,7 @@ VG g 0 DC 0.5
 VS s 0 DC 0.0
 VE e 0 DC 0.0
 VP p 0 DC 0.0
-M1 d g s e p N1 w=1e-05 l=2.5e-07
+M1 d g s e m1_b m1_t p N1 w=1e-05 l=2.5e-07
 .model N1 nmos level=57
 + tnom=27
 + tox=4.5e-09
