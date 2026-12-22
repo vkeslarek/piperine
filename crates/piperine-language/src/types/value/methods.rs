@@ -680,7 +680,7 @@ impl ExpressionTyping<'_, '_> {
     /// not write. `None` after a refusal.
     pub(in crate::types) fn intrinsic_method_call(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, recv_ty: &CheckedType, function: DeclarationId, row: CalleeMethod, args: &[BodyArgument]) -> Option<CheckedType> {
         // H.7 rule 3: `rev` is no method of an iterator that cannot run backwards
-        if row == CalleeMethod::IteratorRev && matches!(recv_ty, CheckedType::Iterator { reversible: false, .. }) {
+        if row == CalleeMethod::IteratorRev && matches!(recv_ty, CheckedType::Iterator { reversible: false, .. } | CheckedType::Range { iterable: false, .. }) {
             let node = self.state.design.expression_node(expr).clone();
             let file = self.file_of_expression(expr);
             return self.method_not_found(&node, recv_ty, file);

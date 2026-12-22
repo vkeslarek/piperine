@@ -582,8 +582,7 @@ impl ExpressionTyping<'_, '_> {
             return self.generics().parameter_method(param, name, method.span, args, file, (expr, *recv));
         }
         // §3.1.7, §3.7.8: the methods of an inherent `impl` or a trait for the receiver's type: the project's on a struct or an
-        // enum, and the intrinsic methods `std` declares (Appendix H); an integer range with both bounds also has the methods
-        // of the iterator it is (H.6 rule 3)
+        // enum, and the methods `std` declares (Appendix H, the iterator methods of a range among them)
         // a float literal's width in the receiver is read as every choice reads it, and the one float type that has the method
         // settles it (`method_of_open_float`); the methods every float has (`impl<const N: usize> Float<N>`) leave it open
         // the receiver as found, before a choice reads its widths: a `let`-defaulted width is still a variable in it
@@ -594,10 +593,7 @@ impl ExpressionTyping<'_, '_> {
             }
             return None;
         };
-        let found = match self.method_of(expr, &declared, name) {
-            found @ Some(_) => found,
-            None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name)),
-        };
+        let found = self.method_of(expr, &declared, name);
         let Some((function, receiver)) = found else {
             // a method the receiver's `let`-defaulted width keeps out is a later use that needs another float type
             if self.refused_by_a_let_default(*recv, &as_found, |this| this.method_taking(expr, &as_found, name)) {

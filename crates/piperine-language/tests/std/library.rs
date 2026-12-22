@@ -1345,9 +1345,33 @@ fn reversible_is_declared_with_its_impls() {
     let (generics, items) = TraitShape { path: "sequences::Reversible", generics: &[], items: &[] }.declared(&design);
     assert_eq!((generics, items), (vec!["T".to_string()], vec!["rev".to_string()]));
     let wanted = |types: &[&str]| types.iter().map(|name| name.to_string()).collect::<BTreeSet<String>>();
-    assert_eq!(OperatorImpls::self_types(&design, "sequences::Reversible"), wanted(&["Iterator<T>"]), "the reversible iterators are one type, whose reversibility the core tracks");
+    assert_eq!(OperatorImpls::self_types(&design, "sequences::Reversible"), wanted(&["Iterator<T>", "Range<T>"]), "the reversible iterators are one type, whose reversibility the core tracks, and the ranges over an integer");
     assert_eq!(OperatorImpls::self_types(&design, "traits::IntoIterator"), wanted(&["[T; N]", "Range<T>", "Iterator<T>"]));
     assert_eq!(OperatorImpls::self_types(&design, "traits::Zero"), wanted(&["UInt<N>", "Int<N>", "Float<N>"]));
+}
+
+#[test]
+fn every_iterator_method_of_a_range_is_declared_in_std() {
+    // NAME-09 (§1.5.11, H.6): the inherent impls of `Range<T>` declare each method of `Iterator<T>` (H.7), so a method of a range is
+    // found by the one lookup of any method, with no rule of its own.
+    let design = StdDesign::embedded();
+    // the methods an impl for the type declares, the inherent ones and those of a trait the type implements (`rev` of `Reversible`)
+    let methods_of = |self_type: &str| -> BTreeSet<String> {
+        design
+            .std_crate()
+            .declarations()
+            .into_iter()
+            .filter_map(|declaration| declaration.as_impl().filter(|implementation| implementation.self_value_type().text() == self_type))
+            .flat_map(|implementation| implementation.items())
+            .filter(|item| item.as_function().is_some())
+            .filter_map(|item| item.name().map(String::from))
+            .collect()
+    };
+    let iterator = methods_of("Iterator<T>");
+    assert!(iterator.len() >= 10, "the iterator methods: {iterator:?}");
+    let range = methods_of("Range<T>");
+    let missing: Vec<&String> = iterator.iter().filter(|name| !range.contains(*name)).collect();
+    assert!(missing.is_empty(), "Iterator methods a range does not declare: {missing:?}");
 }
 
 #[test]

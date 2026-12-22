@@ -449,6 +449,8 @@ pub enum LanguageItem {
     RangeContains,
     /// `std::sequences::Range::is_empty`, whether no value lies between the bounds (H.6).
     RangeIsEmpty,
+    /// `std::sequences::Range::rev`, the elements of an integer range from the last to the first (H.6 rule 3, H.7 rule 3).
+    RangeRev,
     /// `std::sequences::Iterator::map`, `f(x)` for each element `x` (H.7).
     IteratorMap,
     /// `std::sequences::Iterator::filter`, the elements for which `f` is true (H.7).
@@ -500,7 +502,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 239] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 240] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -717,6 +719,7 @@ impl LanguageItem {
         (LanguageItem::ArrayGet, "sequences::[T; N]::get", ItemShape::Method),
         (LanguageItem::RangeContains, "sequences::Range::contains", ItemShape::Method),
         (LanguageItem::RangeIsEmpty, "sequences::Range::is_empty", ItemShape::Method),
+        (LanguageItem::RangeRev, "sequences::Range::rev", ItemShape::Method),
         (LanguageItem::IteratorMap, "sequences::Iterator::map", ItemShape::Method),
         (LanguageItem::IteratorFilter, "sequences::Iterator::filter", ItemShape::Method),
         (LanguageItem::IteratorFold, "sequences::Iterator::fold", ItemShape::Method),

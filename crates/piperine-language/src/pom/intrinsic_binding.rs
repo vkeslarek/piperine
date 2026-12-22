@@ -297,6 +297,7 @@ impl IntrinsicBinding {
             LanguageItem::ArrayGet => Some(CalleeMethod::ArrayGet),
             LanguageItem::RangeContains => Some(CalleeMethod::RangeContains),
             LanguageItem::RangeIsEmpty => Some(CalleeMethod::RangeIsEmpty),
+            LanguageItem::RangeRev => Some(CalleeMethod::IteratorRev),
             LanguageItem::IteratorMap => Some(CalleeMethod::IteratorMap),
             LanguageItem::IteratorFilter => Some(CalleeMethod::IteratorFilter),
             LanguageItem::IteratorFold => Some(CalleeMethod::IteratorFold),

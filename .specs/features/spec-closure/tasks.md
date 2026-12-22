@@ -9636,7 +9636,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `library::every_iterator_method_of_a_range_is_declared_in_std` passes (`lang-std`)
+- [x] `library::every_iterator_method_of_a_range_is_declared_in_std` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std; Run lang-types-values

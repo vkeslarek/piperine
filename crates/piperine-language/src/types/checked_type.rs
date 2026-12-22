@@ -334,14 +334,6 @@ impl CheckedType {
         }
     }
 
-    /// The iterator an integer range with both bounds is (H.6 rule 3), reversible (H.7 rule 3); `None` for any other type.
-    pub fn range_iterator(&self) -> Option<CheckedType> {
-        match self {
-            CheckedType::Range { element, iterable: true } => Some(CheckedType::Iterator { element: element.clone(), reversible: true }),
-            _ => None,
-        }
-    }
-
     /// The pairs of lengths [`CheckedType::fits`] accepted without deciding them: where `self` and `expected`
     /// have arrays whose lengths are not the same number and not the same parameter, because one is
     /// built from const parameters. The instantiation compares each pair by value.
