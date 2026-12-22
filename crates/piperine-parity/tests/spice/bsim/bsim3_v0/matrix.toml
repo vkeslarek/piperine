@@ -410,3 +410,10 @@ analysis = "dc"
 case = "coverage_body_from_gamma"
 quantities = ["i(v2)", "i(v3)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the length dependences ldvt0w, ldvt1w and ldvt2w of the narrow-width short-channel terms on the transfer curve of a short narrow device at a body bias, against an ngspice card whose dvt0w, dvt1w and dvt2w carry them (each times Inv_L = 1e-6 / Leff = 2, Leff = l = 0.5 um with lint, ll, lw and lwl 0), since ngspice-47 cannot store the three (ledger BSIM3V0-1)"
+analysis = "dc"
+case = "narrow_length_terms"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
