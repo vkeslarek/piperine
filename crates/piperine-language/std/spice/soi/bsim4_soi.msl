@@ -214,7 +214,7 @@ fn charge_centroid_oxide_thickness(
 /// and the voltage is above `vfb + phi`; else the voltage itself. ngspice-47 `b4soild.c` 1604-1668 (`Vgs_eff`, `Vgd_eff`)
 /// and `b4soitemp.c` 1703-1722.
 fn poly_depleted_voltage(voltage: f64, flat_band_phi: f64, ngate: f64, epsgate: f64, cox: f64, eggdep: f64) -> f64 {
-    if ngate > 1.e18 && ngate < 1.e25 && voltage > flat_band_phi && epsgate != 0.0 {
+    if ngate > 1.0e18 && ngate < 1.0e25 && voltage > flat_band_phi && epsgate != 0.0 {
         let poly_term = 1.0e6 * ELECTRON_CHARGE * epsgate * ngate / (cox * cox);
         let root = (1.0 + 2.0 * (voltage - flat_band_phi) / poly_term).sqrt();
         let drop_root = poly_term * (root - 1.0);
@@ -3204,7 +3204,7 @@ analog for Bsim4SoiDevice {
     check_fatal(tox - dtoxcv <= 0.0, "Tox - dtoxcv is not positive");
     check_fatal(binned_nch <= 0.0, "Nch is not positive");
     check_fatal(binned_ngate < 0.0, "Ngate is not positive");
-    check_fatal(binned_ngate > 1.e25, "Ngate is too high");
+    check_fatal(binned_ngate > 1.0e25, "Ngate is too high");
     check_fatal(binned_dvt1 < 0.0, "Dvt1 is negative");
     check_fatal(binned_dvt1w < 0.0, "Dvt1w is negative");
     check_fatal(binned_w0 == -weff, "(W0 + Weff) = 0 causing divided-by-zero");
