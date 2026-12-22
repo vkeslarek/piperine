@@ -68,8 +68,17 @@ impl SpiceNoticeRules {
     /// `B4TERMS_OF_USE`, and the files are written as changes to `bsim4.msl`.
     pub const HEADER_LICENCE_BSIM4_TERMS: &'static str = "// Copyright 2004 - 2006 Regents of the University of California, and (c) 2025 University of California. BSIM4 terms of use and Educational Community License, Version 2.0; see `std/spice/NOTICE`.";
 
-    /// The second lines a model file's header may carry, one per licence the notice holds.
-    pub const HEADER_LICENCES: [&'static str; 3] = [SpiceNoticeRules::HEADER_LICENCE, SpiceNoticeRules::HEADER_LICENCE_BSIM4, SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS];
+    /// The second line the header of the model file at `path` (relative to `std/spice/`) must carry: the ECL line for
+    /// `bsim/bsim4.msl`, the terms line for the earlier versions `bsim/bsim4_v*.msl`, ngspice's BSD line for every other file.
+    pub fn header_licence(path: &str) -> &'static str {
+        if path == "bsim/bsim4.msl" {
+            SpiceNoticeRules::HEADER_LICENCE_BSIM4
+        } else if path.starts_with("bsim/bsim4_v") && path.ends_with(".msl") {
+            SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS
+        } else {
+            SpiceNoticeRules::HEADER_LICENCE
+        }
+    }
 
     /// The start of the last line of a model's doc comment, up to the files it names.
     pub const SENTENCE_START: &'static str = "/// From ngspice-47 `";
@@ -132,7 +141,7 @@ impl SpiceNoticeRules {
             None => found.push(format!("`{}` does not start with `{}<ngspice files>.`", source.path, SpiceNoticeRules::HEADER_START)),
             Some(named) => found.extend(SpiceNoticeRules::unlisted(&source.path, named, listed)),
         }
-        if !SpiceNoticeRules::HEADER_LICENCES.contains(&second) {
+        if second != SpiceNoticeRules::header_licence(&source.path) {
             found.push(format!("`{}` does not carry the licence line of the header second", source.path));
         }
         found
