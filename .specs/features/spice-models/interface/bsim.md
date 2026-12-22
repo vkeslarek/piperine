@@ -1293,8 +1293,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=4` (`bsim1/`). The first Berke
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
 | `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos`. | default (ngspice: `nmos` when the card names neither, `b1set.c` 30) | none |
-| `l` | `l` | `f64 = 5e-6` | m | Length. | default (`b1set.c`) | `l - dl * 1e-6 > 0.0` |
-| `w` | `w` | `f64 = 5e-6` | m | Width. | default (`b1set.c`) | `w - dw * 1e-6 > 0.0` |
+| `l` | `l` | `f64 = 5e-6` | m | Length. | default (`b1set.c`) | none (the `where` of `dl`) |
+| `w` | `w` | `f64 = 5e-6` | m | Width. | default (`b1set.c`) | none (the `where` of `dw`) |
 | `m` | `m` | `Option<f64>` | — | Parallel Multiplier. | option: left out, `multiplicity()`, else 1 (design 3.7 rule 4) | none (`b1par.c`, `b2par.c` refuse no `m`) |
 | `ad` | `ad` | `f64 = 0.0` | m^2 | Drain area. | default (`b1set.c`) | none |
 | `as_` | `as` | `f64 = 0.0` | m^2 | Source area. | default (`b1set.c`) | none |
@@ -1327,8 +1327,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=4` (`bsim1/`). The first Berke
 | `x3e` | `x3e` | `f64 = 0.0` | 1/V | VDS dependence of eta. | default | none |
 | `lx3e` | `lx3e` | `f64 = 0.0` | 1/V µm | Length dependence of x3e. | default | none |
 | `wx3e` | `wx3e` | `f64 = 0.0` | 1/V µm | Width dependence of x3e. | default | none |
-| `dl` | `dl` | `f64 = 0.0` | µm | Channel length reduction in um. | default | none |
-| `dw` | `dw` | `f64 = 0.0` | µm | Channel width reduction in um. | default | none |
+| `dl` | `dl` | `f64 = 0.0` | µm | Channel length reduction in um. | default | `l - dl * 1e-6 > 0.0` (the last of the two, design §3.5 rule 3) |
+| `dw` | `dw` | `f64 = 0.0` | µm | Channel width reduction in um. | default | `w - dw * 1e-6 > 0.0` |
 | `muz` | `muz` | `f64 = 0.0` | cm^2/(V s) | Zero field mobility at VDS=0 VGS=VTH. | default | none |
 | `x2mz` | `x2mz` | `f64 = 0.0` | cm^2/(V^2 s) | VBS dependence of muz. | default | none |
 | `lx2mz` | `lx2mz` | `f64 = 0.0` | cm^2/(V^2 s) µm | Length dependence of x2mz. | default | none |
@@ -1366,7 +1366,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=4` (`bsim1/`). The first Berke
 | `nd` | `nd` | `f64 = 0.0` | 1/V | VDS dependence of subthreshold slope. | default | none |
 | `lnd` | `lnd` | `f64 = 0.0` | 1/V µm | Length dependence of nd. | default | none |
 | `wnd` | `wnd` | `f64 = 0.0` | 1/V µm | Width dependence of nd. | default | none |
-| `tox` | `tox` | `f64 = 0.0` | µm | Gate oxide thickness in um. | default | `tox > 0.0` (`b1temp.c` divides by it) |
+| `tox` | `tox` | `f64`, required | µm | Gate oxide thickness in um. | required: ngspice's default 0 is divided by (`b1temp.c`), deviation BSIM-3 | `tox > 0.0` |
 | `temp` | `temp` | `f64 = 0.0` | °C | Temperature in degree Celcius. | default; read by no equation of ngspice-47's level 4 (`b1set.c` defaults it to 0 and nothing reads it): the param is kept for the cards that carry it and changes nothing | none |
 | `vdd` | `vdd` | `f64 = 0.0` | V | Supply voltage to specify mus. | default | none |
 | `cgso` | `cgso` | `f64 = 0.0` | F/m | Gate source overlap capacitance per unit channel width(m). | default | none |
@@ -1399,8 +1399,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=5` (`bsim2/`). The second Berk
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
 | `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos`. | default (ngspice: `nmos` when the card names neither, `b2set.c` 30) | none |
-| `l` | `l` | `f64 = 5e-6` | m | Length. | default (`b2set.c`) | `l - dl * 1e-6 > 0.0` |
-| `w` | `w` | `f64 = 5e-6` | m | Width. | default (`b2set.c`) | `w - dw * 1e-6 > 0.0` |
+| `l` | `l` | `f64 = 5e-6` | m | Length. | default (`b2set.c`) | none (the `where` of `dl`) |
+| `w` | `w` | `f64 = 5e-6` | m | Width. | default (`b2set.c`) | none (the `where` of `dw`) |
 | `m` | `m` | `Option<f64>` | — | Parallel Multiplier. | option: left out, `multiplicity()`, else 1 (design 3.7 rule 4) | none (`b1par.c`, `b2par.c` refuse no `m`) |
 | `ad` | `ad` | `f64 = 0.0` | m^2 | Drain area. | default (`b2set.c`) | none |
 | `as_` | `as` | `f64 = 0.0` | m^2 | Source area. | default (`b2set.c`) | none |
@@ -1430,8 +1430,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=5` (`bsim2/`). The second Berk
 | `etab` | `etab` | `f64 = 0.0` | 1/V | VBS dependence of eta. | default | none |
 | `letab` | `letab` | `f64 = 0.0` | 1/V µm | Length dependence of etab. | default | none |
 | `wetab` | `wetab` | `f64 = 0.0` | 1/V µm | Width dependence of etab. | default | none |
-| `dl` | `dl` | `f64 = 0.0` | µm | Channel length reduction in um. | default | none |
-| `dw` | `dw` | `f64 = 0.0` | µm | Channel width reduction in um. | default | none |
+| `dl` | `dl` | `f64 = 0.0` | µm | Channel length reduction in um. | default | `l - dl * 1e-6 > 0.0` (the last of the two, design §3.5 rule 3) |
+| `dw` | `dw` | `f64 = 0.0` | µm | Channel width reduction in um. | default | `w - dw * 1e-6 > 0.0` |
 | `mu0` | `mu0` | `f64 = 400.0` | cm^2/(V s) | Low-field mobility, at VDS=0 VGS=VTH. | default | none |
 | `mu0b` | `mu0b` | `f64 = 0.0` | cm^2/(V^2 s) | VBS dependence of low-field mobility. | default | none |
 | `lmu0b` | `lmu0b` | `f64 = 0.0` | cm^2/(V^2 s) µm | Length dependence of mu0b. | default | none |

@@ -270,9 +270,9 @@ pub module Bsim1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
     /// Drawn channel length [m].
-    l: f64 = 5e-6 where l - dl * 1e-6 > 0.0;
+    l: f64 = 5e-6;
     /// Drawn channel width [m].
-    w: f64 = 5e-6 where w - dw * 1e-6 > 0.0;
+    w: f64 = 5e-6;
     /// Multiplier: the number of transistors in parallel; left out, the run's multiplicity, else 1.
     m: Option<f64>;
     /// Drain diffusion area [m^2].
@@ -338,9 +338,9 @@ pub module Bsim1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// Width dependence of `x3e` [µm/V].
     wx3e: f64 = 0.0;
     /// Channel-length reduction [µm].
-    dl: f64 = 0.0;
+    dl: f64 = 0.0 where l - dl * 1e-6 > 0.0;
     /// Channel-width reduction [µm].
-    dw: f64 = 0.0;
+    dw: f64 = 0.0 where w - dw * 1e-6 > 0.0;
     /// Zero-field mobility at `vds = 0`, `vgs = vth` [cm^2/(V s)].
     muz: f64 = 0.0;
     /// Bulk-voltage dependence of `muz` [cm^2/(V^2 s)].
@@ -415,8 +415,9 @@ pub module Bsim1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     lnd: f64 = 0.0;
     /// Width dependence of `nd` [µm/V].
     wnd: f64 = 0.0;
-    /// Gate-oxide thickness [µm]; ngspice defaults it to 0 and divides by it, so it must be given.
-    tox: f64 = 0.0 where tox > 0.0;
+    /// Gate-oxide thickness [µm]. ngspice defaults it to 0 and divides by it: required, and zero is refused (deviation
+    /// BSIM-3).
+    tox: f64 where tox > 0.0;
     /// Temperature [°C]: read by no equation of ngspice-47's level 4 (`b1set.c` defaults it and nothing reads it); kept for
     /// the cards that carry it, it changes nothing.
     temp: f64 = 0.0;

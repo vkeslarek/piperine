@@ -372,9 +372,9 @@ pub module Bsim2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
     /// Drawn channel length [m].
-    l: f64 = 5e-6 where l - dl * 1e-6 > 0.0;
+    l: f64 = 5e-6;
     /// Drawn channel width [m].
-    w: f64 = 5e-6 where w - dw * 1e-6 > 0.0;
+    w: f64 = 5e-6;
     /// Multiplier: the number of transistors in parallel; left out, the run's multiplicity, else 1.
     m: Option<f64>;
     /// Drain diffusion area [m^2].
@@ -434,9 +434,9 @@ pub module Bsim2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// Width dependence of etab [1/V µm].
     wetab: f64 = 0.0;
     /// Channel length reduction in um [µm].
-    dl: f64 = 0.0;
+    dl: f64 = 0.0 where l - dl * 1e-6 > 0.0;
     /// Channel width reduction in um [µm].
-    dw: f64 = 0.0;
+    dw: f64 = 0.0 where w - dw * 1e-6 > 0.0;
     /// Low-field mobility, at VDS=0 VGS=VTH [cm^2/(V s)].
     mu0: f64 = 400.0;
     /// VBS dependence of low-field mobility [cm^2/(V^2 s)].

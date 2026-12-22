@@ -427,10 +427,11 @@ pub module LossyTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical,
     r: f64 = 0.0;
     /// Inductance per metre [H/m] (ngspice warns and assumes zero when it is left out).
     l: f64 = 0.0;
-    /// Conductance per metre [S/m]; nonzero only in the RG line (ngspice: "Nonzero G (except RG) line not supported yet").
-    g: f64 = 0.0 where g == 0.0 || (r != 0.0 && c == 0.0 && l == 0.0);
+    /// Conductance per metre [S/m]; nonzero only in the RG line (ngspice: "Nonzero G (except RG) line not supported yet",
+    /// the `where` of `c`).
+    g: f64 = 0.0;
     /// Capacitance per metre [F/m].
-    c: f64 = 0.0;
+    c: f64 = 0.0 where g == 0.0 || (r != 0.0 && c == 0.0 && l == 0.0);
     /// Length of the line [m].
     len: f64 where len > 0.0;
     /// How the far end's history is interpolated one delay ago (ngspice: the flags `lininterp`, `quadinterp`,
