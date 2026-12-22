@@ -1,9 +1,9 @@
-* the RLC line of ngspice's ltra1_1_line deck, a pulse through 50 ohms into it, a 50 ohm load (step cap 0.02 ns: at 0.1 ns ngspice-47 is 16 mV from its own 1 ps run, at 0.02 ns 4.8 mV)
+* the RLC line of ngspice's ltra1_1_line deck, a pulse through 50 ohms into it, a 50 ohm load (printed every 0.02 ns to 32.6 ns, step cap 1 ps: ngspice-47's run is within 0.58 of TRAN_VOLTAGE of its own 0.5 ps run there, at the 0.02 ns cap of round 2 it was 4.8 mV off; after the pulse falls, near 0 V, no cap converges it (1 ps against 0.5 ps 75 times the bound, 0.14 mV), so the run stops before)
 V1 s 0 PULSE(0 5 15.9n 0.2n 0.2n 15.8n 32n)
 Rs s a 50
 O1 a 0 b 0 lline
 Rl b 0 50
 .model lline ltra r=12.45 g=0 l=8.972e-9 c=0.468e-12 len=16 steplimit truncdontcut compactrel=1.0e-3 compactabs=1.0e-14
 .options interp
-.tran 0.2n 47n 0 0.02n
+.tran 0.02n 32.6n 0 1p
 .end

@@ -1,9 +1,9 @@
-* a 50 MHz sine into the RLC line, a 50 ohm load (step cap 0.02 ns: at 0.1 ns ngspice-47 is 4.4 mV from its own 5 ps run, at 0.02 ns 1.9 mV)
+* a 50 MHz sine into the RLC line, a 50 ohm load (printed every 0.02 ns, step cap 2 ps: ngspice-47's run is within 0.01 of TRAN_VOLTAGE of its own 1 ps run, at the 0.02 ns cap of round 2 it was 1.9 mV off)
 V1 s 0 SIN(0 1 50Meg 0 0 90)
 Rs s a 50
 O1 a 0 b 0 lline
 Rl b 0 50
 .model lline ltra r=12.45 l=8.972e-9 c=0.468e-12 len=16
 .options interp
-.tran 0.1n 60n 0 0.02n
+.tran 0.02n 60n 0 2p
 .end

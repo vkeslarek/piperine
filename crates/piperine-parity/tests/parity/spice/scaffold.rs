@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use piperine_parity::contract::ToleranceContract;
 use piperine_parity::ngspice::{Ngspice, NgspiceLookup};
 use piperine_parity::spice::harmonics::RandomStatistics;
-use piperine_parity::spice::matrix::{CellBody, ContractName, Matrix};
+use piperine_parity::spice::matrix::{CellBody, ContractName, Matrix, TimeWindow};
 use piperine_parity::spice::oracle::SpiceOracle;
 use piperine_parity::spice::walker::MatrixWalker;
 
@@ -153,6 +153,21 @@ fn a_number_in_a_matrix_is_refused() {
     }
     let unknown = Matrix::parse(&cell("contract = \"DC_VOLTAGE\"\ntolerance = \"loose\"")).expect_err("an unknown key is refused");
     assert!(unknown.message.contains("`tolerance` is no key"), "{unknown}");
+}
+
+#[test]
+fn a_transient_cell_compares_the_windows_it_names() {
+    let cell = |compared: &str| format!("[[cell]]\ncondition = \"c\"\nanalysis = \"tran\"\ncase = \"step\"\nquantities = [\"v(b)\"]\ncontract = \"TRAN_VOLTAGE\"\n{compared}\n");
+    let matrix = Matrix::parse(&cell("compared = [[\"0\", \"2.4n\"], [\"3.1n\", \"3.9n\"]]")).expect("the windows parse");
+    let CellBody::Twin { compared, .. } = &matrix.cells()[0].body else { panic!("the cell is a twin") };
+    assert_eq!(compared.len(), 2);
+    assert!(TimeWindow::admits(compared, 2.0e-9) && TimeWindow::admits(compared, 3.5e-9), "{compared:?}");
+    assert!(!TimeWindow::admits(compared, 2.8e-9) && !TimeWindow::admits(compared, 4.0e-9), "{compared:?}");
+    assert!(TimeWindow::admits(&[], 2.8e-9), "no window admits every time");
+    for written in ["compared = [[\"3n\", \"1n\"]]", "compared = [[\"1n\"]]", "compared = []", "compared = [[\"1n\", \"two\"]]"] {
+        let refused = Matrix::parse(&cell(written)).expect_err("a malformed window is refused");
+        assert!(refused.message.contains("`compared`"), "{written}: {refused}");
+    }
 }
 
 #[test]

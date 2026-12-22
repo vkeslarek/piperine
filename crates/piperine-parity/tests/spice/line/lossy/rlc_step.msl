@@ -1,4 +1,4 @@
-//! Twin of `rlc_step.cir`: the RLC line of ngspice's ltra1_1_line deck, a pulse through 50 ohms into it, a 50 ohm load (step cap 0.02 ns: at 0.1 ns ngspice-47 is 16 mV from its own 1 ps run, at 0.02 ns 4.8 mV).
+//! Twin of `rlc_step.cir`: the RLC line of ngspice's ltra1_1_line deck, a pulse through 50 ohms into it, a 50 ohm load (printed every 0.02 ns to 32.6 ns, step cap 1 ps: ngspice-47's run is within 0.58 of TRAN_VOLTAGE of its own 0.5 ps run there, at the 0.02 ns cap of round 2 it was 4.8 mV off; after the pulse falls, near 0 V, no cap converges it (1 ps against 0.5 ps 75 times the bound, 0.14 mV), so the run stops before).
 mod devices;
 use devices::*;
 use std::spice::line::{LineStepControl, LossyTransmissionLine};
