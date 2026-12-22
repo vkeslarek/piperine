@@ -1462,6 +1462,20 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
+condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1, corsrd 1 with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)"
+analysis = "noise"
+case = "nmos_noise_induced_gate_corsrd1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1, corsrd 2 with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)"
+analysis = "noise"
+case = "nmos_noise_induced_gate_corsrd2"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
 condition = "nmos, the output noise at 150 C, cothrml 1, coflick 1, coign 1, vgs = 1 V"
 analysis = "noise"
 case = "nmos_noise_hot"
@@ -7086,6 +7100,6 @@ analysis = "dc"
 reason = "hsm2set.c only checks the instance against lmin-lmax, wmin-wmax and selects no bin by them (HiSIM 2 has one card with the l, w, p parameters); the binned rows are the l, w, p parameters of one card at two geometries and two binning exponents, and the range parameters are set in `instance_flags_op`"
 
 [[cell]]
-condition = "the induced gate noise with the resistances inside the bias loop (coign 1, cothrml 1, corsrd 1 with rd, rs > 0): the output noise"
+condition = "the induced gate noise with corsrd 1, rd = 1e-3 and rs = 0 (nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1)"
 analysis = "noise"
-reason = "recorded deviation of ngspice-47, not of the library: hsm2noi.c lines 184-200 book the drain channel noise under id with G, the series of noithrml and the internal Gd, Gs (corsrd > 0), while lines 228-243 build the cross part of ign from the unreduced sid = 4 k T noithrml (2 w ci sigma sid Im(conj(Xds) Xgs)); the density of ign goes negative where the cross part outweighs the gate part, and once ci^2 sid > 4 k T G no pair of sources realises the C. The library writes the correlated pair with the channel source of psd 4 k T G read again as ci j w sigma in the gate and an uncorrelated gate source of psd 4 k T (noithrml - ci^2 G), both non-negative (hisim2.msl, the induced gate noise); its cross part is G / noithrml of the C. With corsrd <= 0 both totals agree (the noise_thermal_induced_gate cells); the deviation is HSM-1 of .specs/features/spice-models/deviations.md"
+reason = "recorded deviation of ngspice-47 (HSM-1 of .specs/features/spice-models/deviations.md): with rs = 0 the internal Gs is 0, so hsm2noi.c lines 185-196 set the channel noise conductance G to 0 though Gd > 0, and ngspice books no channel noise under id while lines 237-249 keep in ign the cross part 2 w ci sigma sid Im(conj(Xds) Xgs) of the unreduced sid = 4 k T noithrml; the C density is that of the spectral matrix 4 k T [[0, ci noithrml], [ci noithrml, noithrml]], which is indefinite, so no set of sources gives it and the library drops the cross part. Measured in ngspice-47 on this circuit: onoise.m1.id is 0 and onoise.m1.ign prints nan (its density is negative, -7.1e-20 V^2/Hz at 100 GHz against a total output density of 9.15e-19 V^2/Hz); the cross part, fitted to ngspice's ign over gate resistors of 300 Ohm to 10 kOhm and both outputs, is -1.0e-19 V^2/Hz at 100 GHz, so the library's output density lies above ngspice's by 0.05 % at 1 GHz, 3.5 % at 10 GHz and 10.9 % at 100 GHz (5.3 % on onoise)"

@@ -82,7 +82,7 @@ class Case:
 
     def __init__(self, name, condition, kind='direct', bias=None, analysis=None, overrides=None, instance=None, cells=None,
                  temp=None, l=L0, w=W0, ac=None, ic=None, off=False, base_card=True, polarities=('nmos', 'pmos'), signed=True,
-                 resistor=100.0, pulse=(1e-9, 1e-10, 1e-10, 2.5e-8, 5e-8), high=1.8):
+                 resistor=100.0, pulse=(1e-9, 1e-10, 1e-10, 2.5e-8, 5e-8), high=1.8, gate_resistor=1000.0):
         self.name, self.condition, self.kind = name, condition, kind
         self.bias = dict(vd=0.0, vg=0.0, vs=0.0, vb=0.0) | (bias or {})
         self.analysis, self.cells, self.temp, self.l, self.w, self.ac = analysis, cells, temp, l, w, ac
@@ -92,7 +92,7 @@ class Case:
         self.overrides = dict(overrides or {})
         self.instance = dict(instance or {})
         self.ic, self.off, self.base_card, self.polarities = ic, off, base_card, polarities
-        self.signed, self.resistor, self.pulse, self.high = signed, resistor, pulse, high
+        self.signed, self.resistor, self.pulse, self.high, self.gate_resistor = signed, resistor, pulse, high, gate_resistor
 
 
 CASES = []
@@ -249,6 +249,15 @@ NOISE_CASES = [
 for tag, desc, ov, vg in NOISE_CASES:
     instance = {'ngcon': 0.1} if tag == 'gate_resistance' else ({'nrd': 2.0, 'nrs': 1.5} if tag == 'series_resistances' else ({} if tag != 'body_network' else JUNCTION_AREAS))
     add(f'noise_{tag}', f'the output noise at the drain behind 100 Ohm from 1 V, {desc}, vgs = {vg} V', kind='noise', bias=dict(vg=vg, vd=1.0), analysis=NOISE_GRID, overrides=ov, instance=instance, cells=NOISE)
+# the induced gate noise with the series resistances inside the bias loop (corsrd 1, 2), where the channel noise G is the
+# series of noithrml, Gd and Gs (hsm2noi.c lines 185-196): rd = rs = 1e-3 (100 Ohm each at W = 10 um) put G at 0.35 and 0.27 of
+# noithrml and rho^2 = ci^2 noithrml / G at about 0.38 (measured in ngspice-47 by fitting its ign), inside the region where
+# the library's pair of sources is the C's density exactly (deviation HSM-1). The gate is fed through 1 kOhm, so the
+# induced gate noise and its cross part reach the drain (coign 1 moves onoise by 2.2 % and 2.9 % at 100 GHz); nmos only,
+# as the form has no polarity term.
+for corsrd in (1, 2):
+    add(f'noise_induced_gate_corsrd{corsrd}', f'the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1, corsrd {corsrd} with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)',
+        kind='noise_gated', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides={'cothrml': 1, 'coign': 1, 'corsrd': corsrd, 'rd': 1e-3, 'rs': 1e-3, 'rsh': 0.0}, polarities=('nmos',), cells=NOISE)
 for temp, ttag in ((150.0, 'hot'), (-55.0, 'cold')):
     add(f'noise_{ttag}', f'the output noise at {temp:g} C, cothrml 1, coflick 1, coign 1, vgs = 1 V', kind='noise', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides={'cothrml': 1, 'coflick': 1, 'coign': 1}, temp=temp, cells=NOISE)
 
@@ -438,6 +447,15 @@ def write_case(case, pol, name=None):
         cir += [f'VS s 0 DC {number(b["vs"])}', f'VB b 0 DC {number(b["vb"])}', f'R1 gate_supply g {number(case.resistor)}']
         body += [f'let vs = Source {{ dc: {number(b["vs"])} }}(s, gnd);', f'let vb = Source {{ dc: {number(b["vb"])} }}(b, gnd);',
                  f'let r1 = NoisyResistor {{ r: {number(case.resistor)} }}(gate_supply, g);']
+    elif case.kind == 'noise_gated':
+        sig += ['supply', 'gate_supply']
+        cir.append(f'VDD supply 0 DC {number(b["vd"])}')
+        body.append(f'let vdd = Source {{ dc: {number(b["vd"])} }}(supply, gnd);')
+        cir.append(f'VG gate_supply 0 DC {number(b["vg"])} AC 1')
+        body.append(f'let vg = Source {{ dc: {number(b["vg"])}, ac: 1.0 }}(gate_supply, gnd);')
+        cir += [f'VS s 0 DC {number(b["vs"])}', f'VB b 0 DC {number(b["vb"])}', f'R1 supply d {number(case.resistor)}', f'R2 gate_supply g {number(case.gate_resistor)}']
+        body += [f'let vs = Source {{ dc: {number(b["vs"])} }}(s, gnd);', f'let vb = Source {{ dc: {number(b["vb"])} }}(b, gnd);',
+                 f'let r1 = NoisyResistor {{ r: {number(case.resistor)} }}(supply, d);', f'let r2 = NoisyResistor {{ r: {number(case.gate_resistor)} }}(gate_supply, g);']
     else:
         sig.append('supply')
         r = case.resistor if case.kind == 'noise' else 1000.0
@@ -476,7 +494,7 @@ def write_case(case, pol, name=None):
         cir.append(f'.tran {rest[0]}')
     cir.append('.end')
     decls = [f'    signal {x}: Electrical;' for x in sorted(set(sig))]
-    note = ' The resistor carries its thermal noise, as ngspice\'s does.' if case.kind in ('noise', 'noise_gate') else ''
+    note = ' The resistor carries its thermal noise, as ngspice\'s does.' if case.kind in ('noise', 'noise_gate') else (' The resistors carry their thermal noise, as ngspice\'s do.' if case.kind == 'noise_gated' else '')
     msl = [f'//! Twin of `{name}.cir`: {cond}.{note}', 'mod devices;', 'use devices::*;'] + sorted(uses) + ['', f'module {camel(name)}() {{'] + decls + [f'    {line}' for line in body] + ['}']
     open(f'{OUT}/{name}.cir', 'w').write('\n'.join(cir) + '\n')
     open(f'{OUT}/{name}.msl', 'w').write('\n'.join(msl) + '\n')
@@ -548,7 +566,8 @@ REFUSED = [
 
 # the cells a recorded deviation of ngspice-47 touches (.specs/features/spice-models/deviations.md, table HiSIM)
 DEVIATIONS = [
-    ('the induced gate noise with the resistances inside the bias loop (coign 1, cothrml 1, corsrd 1 with rd, rs > 0): the output noise', 'noise', 'recorded deviation of ngspice-47, not of the library: hsm2noi.c lines 184-200 book the drain channel noise under id with G, the series of noithrml and the internal Gd, Gs (corsrd > 0), while lines 228-243 build the cross part of ign from the unreduced sid = 4 k T noithrml (2 w ci sigma sid Im(conj(Xds) Xgs)); the density of ign goes negative where the cross part outweighs the gate part, and once ci^2 sid > 4 k T G no pair of sources realises the C. The library writes the correlated pair with the channel source of psd 4 k T G read again as ci j w sigma in the gate and an uncorrelated gate source of psd 4 k T (noithrml - ci^2 G), both non-negative (hisim2.msl, the induced gate noise); its cross part is G / noithrml of the C. With corsrd <= 0 both totals agree (the noise_thermal_induced_gate cells); the deviation is HSM-1 of .specs/features/spice-models/deviations.md'),
+    ('the induced gate noise with corsrd 1, rd = 1e-3 and rs = 0 (nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1)', 'noise',
+     'recorded deviation of ngspice-47 (HSM-1 of .specs/features/spice-models/deviations.md): with rs = 0 the internal Gs is 0, so hsm2noi.c lines 185-196 set the channel noise conductance G to 0 though Gd > 0, and ngspice books no channel noise under id while lines 237-249 keep in ign the cross part 2 w ci sigma sid Im(conj(Xds) Xgs) of the unreduced sid = 4 k T noithrml; the C density is that of the spectral matrix 4 k T [[0, ci noithrml], [ci noithrml, noithrml]], which is indefinite, so no set of sources gives it and the library drops the cross part. Measured in ngspice-47 on this circuit: onoise.m1.id is 0 and onoise.m1.ign prints nan (its density is negative, -7.1e-20 V^2/Hz at 100 GHz against a total output density of 9.15e-19 V^2/Hz); the cross part, fitted to ngspice\'s ign over gate resistors of 300 Ohm to 10 kOhm and both outputs, is -1.0e-19 V^2/Hz at 100 GHz, so the library\'s output density lies above ngspice\'s by 0.05 % at 1 GHz, 3.5 % at 10 GHz and 10.9 % at 100 GHz (5.3 % on onoise)'),
 ]
 
 
