@@ -157,7 +157,7 @@ quantities = ["i(v2)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "an npn switch driven through 5 kOhm by a base pulse: the diffusion charges, the excess phase and the storage time, with ngspice's step capped at 5 ps, where its answer no longer moves with the cap; qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
+condition = "an npn switch driven through 5 kOhm by a base pulse: the diffusion charges, the excess phase and the storage time, with ngspice's step capped at 1 ps, where its answer moves by 0.08 of the contract against a cap of 0.5 ps (by 1.0 between 5 ps and 2.5 ps, at the corner of the pulse on v(b)); qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
 analysis = "tran"
 case = "storage_time"
 quantities = ["v(out)", "v(b)"]
@@ -286,7 +286,7 @@ quantities = ["i(v2)", "v(dt)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "self-heating in a transient: a base ramp of 200 ns and the thermal time constant of rth and cth (300 ns), with ngspice's step capped at 0.2 ns, where its answer no longer moves with the cap; qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
+condition = "self-heating in a transient: a base ramp of 200 ns and the thermal time constant of rth and cth (300 ns), with ngspice's step capped at 0.05 ns, where its answer moves by 0.06 of the contract against a cap of 0.025 ns (by 0.67 between 0.2 ns and 0.1 ns); qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
 analysis = "tran"
 case = "self_heating_tran"
 quantities = ["v(c)", "v(dt)"]

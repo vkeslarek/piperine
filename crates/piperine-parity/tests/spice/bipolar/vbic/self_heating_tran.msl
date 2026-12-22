@@ -1,4 +1,4 @@
-//! Twin of `self_heating_tran.cir`: self-heating in a transient: a base ramp of 200 ns and the thermal time constant of rth and cth (300 ns), with ngspice's step capped at 0.2 ns, where its answer no longer moves with the cap; qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4).
+//! Twin of `self_heating_tran.cir`: self-heating in a transient: a base ramp of 200 ns and the thermal time constant of rth and cth (300 ns), with ngspice's step capped at 0.05 ns, where its answer moves by 0.06 of the contract against a cap of 0.025 ns (by 0.67 between 0.2 ns and 0.1 ns); qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4).
 mod devices;
 use devices::*;
 use std::spice::bipolar::VbicSelfHeating;
