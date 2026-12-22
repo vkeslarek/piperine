@@ -1052,7 +1052,7 @@ block	bipolar#10	23b6f349171da004	shown	-	-	-
 block	bipolar#11	745b7161e0e8fc9c	run	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_the_same_current_and_gain_as_vbic	-	-
 block	bipolar#12	1af4c0506da8726f	shown	-	-	-
 block	bipolar#13	3d674c8f4dc70e44	run	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_rises_peaks_and_falls_against_the_bias	-	-
-block	bipolar#14	6a498d0c79f4b8e7	shown	-	-	-
+block	bipolar#14	471632b9da65a00c	shown	-	-	-
 block	bipolar#15	f67408bc28c9a99e	shown	-	-	-
 block	bipolar#16	3bd180a8df255af4	shown	-	-	-
 block	bipolar#17	632d67bd4b9194fb	run	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	-
@@ -1096,7 +1096,8 @@ claim	bipolar~8a20e25b	8a20e25bddde5f0e	prose	-	-	A capacitance has its zero-bia
 claim	bipolar~6b2dd566	6b2dd5669e239205	prose	-	-	Compatibility and the safe operating area: flcomp, the version of the model the card was written for, and vbe_max, vbc_max, vce_max, whose excess the model reports as a record at each accepted time point.
 claim	bipolar~25066ebb	25066ebbdc4d5be8	prose	-	-	Avalanche current factor [1/V].
 claim	bipolar~56eaaef7	56eaaef7ecfb3f1b	prose	-	-	Low current forward transit time at VBC=0V [s].
-claim	bipolar~11025b1f	11025b1f4eb3fa77	holds	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_rises_peaks_and_falls_against_the_bias	-	It reaches a peak, and then falls: past the critical current ick, which the transistor reports too, the transit charge grows faster than the current.
+claim	bipolar~afb5ca5a	afb5ca5a1505cbfa	holds	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_rises_peaks_and_falls_against_the_bias	-	For a small signal it is the transconductance over 2π times the capacitance the base must charge, gmi / (2π · (cpii + cpix + cmui + cmux)), where cpii and cmui hold the charge of the carriers in transit as well as that of the depletion layers.
+claim	bipolar~4fe86334	4fe86334620fe3f4	holds	piperine/book::spice_bipolar::the_hicum_card_transit_frequency_rises_peaks_and_falls_against_the_bias	-	On this card the run gives TODO(run: whether gmi / (2π · (cpii + cpix + cmui + cmux)) peaks inside the sweep, its peak in GHz, and the vbe and q1.ic_ at the peak).
 claim	bipolar~3a942137	3a942137b56793b6	prose	-	-	A HICUM transistor reports these operating-point variables, with the names ngspice gives them:
 claim	bipolar~046445ea	046445ea232a3d76	holds	piperine/book::spice_bipolar::hicum_at_its_defaults_gives_the_same_current_and_gain_as_vbic	-	On the placing listing, q1.gmi is TODO(run: q1.gmi of the operating point of hicum_bias.msl, in mS), as for VBIC: the collector current over the thermal voltage.
 claim	bipolar~9ec04f6c	9ec04f6c32052dba	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	Hicum2 can also heat itself with its thermal node kept inside, when flsh is 1 or 2 and rth is above zero, and reports the rise as dtsh.
@@ -1204,3 +1205,6 @@ claim	spice-bsim~faa86979	faa8697996098472	holds	piperine/book::spice_bsim::the_
 claim	spice-bsim~e96167ea	e96167ea50266581	prose	-	-	Sweep the gate source from 0 to 1.8 V and print the current and the transconductance at each point:
 claim	spice-bsim~a290fea4	a290fea483e22f4c	holds	piperine/book::spice_bsim::the_operating_point_values_are_read_back_by_the_instance_path	-	A BSIM3 transistor reports its operating point as values of the instance, read by the instance's path: m1.vth for the threshold of m1.
 claim	spice-bsim~b35f5851	b35f58513d63b9de	holds	piperine/book::spice_bsim::the_noise_sources_have_the_names_the_book_gives	-	The noise analysis reports each source of a transistor by its name: rd and rs, the thermal noise of the drain and source resistances; id, the thermal noise of the channel; and 1overf, its flicker noise.
+claim	bipolar~ad89744e	ad89744eb57820e7	prose	-	-	HICUM is built to give it this shape: at low current it rises with the current, because a larger transconductance charges the junction capacitances faster; past the critical current ick, which the transistor reports too, the transit charge grows faster than the current and the transit frequency falls.
+claim	bipolar~96e50985	96e50985dbb824f5	prose	-	-	The forward transit time [s], the value ngspice reports as the transit frequency (below) [Hz] and the critical current [A].
+claim	bipolar~d0280b5c	d0280b5cfb25988f	prose	-	-	ft is the expression ngspice's HICUM reports, kept so the two agree.

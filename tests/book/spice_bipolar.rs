@@ -40,7 +40,8 @@ impl Runs {
         }
     }
 
-    /// `--analysis dc --sweep vbe --from 0.7 --to 1.05 --step 0.025 --print q1.ic_ --print q1.ft` of `TransitFrequency`.
+    /// `--analysis dc --sweep vbe --from 0.7 --to 1.05 --step 0.025 --print q1.ic_ --print q1.gmi --print q1.cpii --print
+    /// q1.cpix --print q1.cmui --print q1.cmux` of `TransitFrequency`.
     fn transit_frequency_sweep() -> RequestOverrides {
         RequestOverrides {
             analysis: Some("dc".to_string()),
@@ -49,7 +50,7 @@ impl Runs {
             from: Some(0.7),
             to: Some(1.05),
             step: Some(0.025),
-            print: vec!["q1.ic_".to_string(), "q1.ft".to_string()],
+            print: ["q1.ic_", "q1.gmi", "q1.cpii", "q1.cpix", "q1.cmui", "q1.cmux"].map(str::to_string).to_vec(),
             ..RequestOverrides::default()
         }
     }
@@ -125,6 +126,27 @@ impl RunValues {
     /// The relative closeness a value read from a run holds to the value the text states, which the text gives to the
     /// digits it prints. TODO(run): set to the precision of the numbers written in the text once they are written.
     const STATED_PRECISION: f64 = f64::NAN;
+}
+
+/// The transit frequency of the HICUM card against the bias, formed from the sweep's columns as the text forms it.
+struct TransitPeak;
+
+impl TransitPeak {
+    /// The row of the sweep (25 mV a row from 0.7 V) at which `gmi / (2π · (cpii + cpix + cmui + cmux))` is highest.
+    /// TODO(run): take from the sweep of `hicum_card.msl` (bipolar#13) once it runs; the text's `TODO(run: ...)` says
+    /// whether the peak is inside the sweep.
+    const ROW: Option<usize> = None;
+
+    /// The row of the peak; panics while the constant is not yet taken from a run.
+    fn row() -> usize {
+        Self::ROW.unwrap_or_else(|| panic!("TODO(run): TransitPeak::ROW is taken from a run of bipolar#13"))
+    }
+
+    /// `gmi / (2π · (cpii + cpix + cmui + cmux))` at row `row` of the sweep `ran`, Hz.
+    fn transit_frequency(ran: &Ran, row: usize) -> f64 {
+        let capacitance: f64 = ["cpii", "cpix", "cmui", "cmux"].iter().map(|name| ran.real(row, &format!("TransitFrequency.q1.{name}"))).sum();
+        ran.real(row, "TransitFrequency.q1.gmi") / (2.0 * std::f64::consts::PI * capacitance)
+    }
 }
 
 /// The value of the row `name` of an operating point `ran` of the top `top`: a node or an operating-point variable.
@@ -302,18 +324,17 @@ fn hicum_at_its_defaults_gives_the_same_current_and_gain_as_vbic() {
 #[test]
 fn the_hicum_card_transit_frequency_rises_peaks_and_falls_against_the_bias() {
     // bipolar#13 (run): `hicum_card.msl`, the alias `QaNpn` and the top `TransitFrequency`, swept as bipolar#14 does.
-    // bipolar~11025b1f "It reaches a peak, and then falls: past the critical current ick, which the transistor reports
-    // too, the transit charge grows faster than the current."
+    // bipolar~afb5ca5a "For a small signal it is the transconductance over 2π times the capacitance the base must charge,
+    // gmi / (2π · (cpii + cpix + cmui + cmux)), ..."; bipolar~4fe86334 "On this card the run gives TODO(run: ...)."
     let chapter = Chapter::read();
     let ran = chapter.marked("hicum_card.msl", "bipolar#13").run(Runs::transit_frequency_sweep()).unwrap_or_else(|failure| panic!("{failure}"));
     let points = ran.table.rows.len();
     assert_eq!(points, 15, "0.7 V to 1.05 V by 25 mV");
     let currents: Vec<f64> = (0..points).map(|row| ran.real(row, "TransitFrequency.q1.ic_")).collect();
-    let frequencies: Vec<f64> = (0..points).map(|row| ran.real(row, "TransitFrequency.q1.ft")).collect();
+    let frequencies: Vec<f64> = (0..points).map(|row| TransitPeak::transit_frequency(&ran, row)).collect();
     assert!(currents.windows(2).all(|pair| pair[1] > pair[0]), "the collector current grows with the base voltage: {currents:?}");
     let peak = frequencies.iter().enumerate().max_by(|left, right| left.1.total_cmp(right.1)).map(|(at, _)| at).expect("a sweep has points");
-    assert!(peak > 0 && peak < points - 1, "ft rises, peaks inside the sweep and falls: {frequencies:?}");
-    assert!(frequencies[0] < frequencies[peak] && frequencies[points - 1] < frequencies[peak], "below the peak on both sides");
+    assert_eq!(peak, TransitPeak::row(), "the transit frequency peaks at the row the text states: {frequencies:?}");
 }
 
 #[test]

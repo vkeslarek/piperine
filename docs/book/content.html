@@ -13221,11 +13221,11 @@ module TransitFrequency() {
 
 <h4>Use cases</h4>
 
-<p><strong>The transit frequency against the bias.</strong> The transit frequency <code>ft</code> is the frequency at which the transistor's current gain falls to one, the usual measure of how fast it is. Sweep the base voltage of <code>TransitFrequency</code> and print <code>ft</code> with the collector current at each point:</p>
+<p><strong>The transit frequency against the bias.</strong> The transit frequency is the frequency at which the transistor's current gain falls to one, the usual measure of how fast it is. For a small signal it is the transconductance over 2π times the capacitance the base must charge, <code>gmi / (2π · (cpii + cpix + cmui + cmux))</code>, where <code>cpii</code> and <code>cmui</code> hold the charge of the carriers in transit as well as that of the depletion layers. Sweep the base voltage of <code>TransitFrequency</code> and print the collector current, the transconductance and the four capacitances at each point:</p>
 
-<pre data-lang="sh">piperine run hicum_card.msl --top TransitFrequency --analysis dc --sweep vbe --from 0.7 --to 1.05 --step 0.025 --print q1.ic_ --print q1.ft</pre>
+<pre data-lang="sh">piperine run hicum_card.msl --top TransitFrequency --analysis dc --sweep vbe --from 0.7 --to 1.05 --step 0.025 --print q1.ic_ --print q1.gmi --print q1.cpii --print q1.cpix --print q1.cmui --print q1.cmux</pre>
 
-<p>Read the two columns side by side. At low current <code>ft</code> rises with the current, because the junction capacitances are charged faster by a larger transconductance. It reaches a peak, and then falls: past the critical current <code>ick</code>, which the transistor reports too, the transit charge grows faster than the current. That fall is the high-current fall-off HICUM is named for, and a circuit biased near the peak loses its speed quickly if its current rises.</p>
+<p>Form the transit frequency from the columns at each row. HICUM is built to give it this shape: at low current it rises with the current, because a larger transconductance charges the junction capacitances faster; past the critical current <code>ick</code>, which the transistor reports too, the transit charge grows faster than the current and the transit frequency falls. That fall is the high-current fall-off HICUM is named for, and a circuit biased near the peak loses its speed quickly if its current rises. On this card the run gives TODO(run: whether gmi / (2π · (cpii + cpix + cmui + cmux)) peaks inside the sweep, its peak in GHz, and the vbe and q1.ic_ at the peak).</p>
 
 <h4>Reading it back, and limits</h4>
 
@@ -13241,7 +13241,7 @@ module TransitFrequency() {
 <tr><td><code>rpii</code>, <code>rpix</code>, <code>rmui</code>, <code>rmux</code>, <code>roi</code></td><td>The small-signal resistances of the internal and peripheral emitter junctions, of the internal and external collector junctions, and the output resistance [&Omega;].</td></tr>
 <tr><td><code>rcx_t</code>, <code>re_t</code>, <code>rbi</code>, <code>rb</code></td><td>The resistances at the device temperature, the internal base resistance at the bias, and the total base resistance [&Omega;].</td></tr>
 <tr><td><code>cpii</code>, <code>cpix</code>, <code>cmui</code>, <code>cmux</code>, <code>ccs</code>, <code>crbi</code></td><td>The capacitances of the emitter and collector junctions, internal and external, of the collector-substrate junction, and across the base resistance [F].</td></tr>
-<tr><td><code>tf</code>, <code>ft</code>, <code>ick</code></td><td>The forward transit time [s], the transit frequency [Hz] and the critical current [A].</td></tr>
+<tr><td><code>tf</code>, <code>ft</code>, <code>ick</code></td><td>The forward transit time [s], the value ngspice reports as the transit frequency (below) [Hz] and the critical current [A].</td></tr>
 <tr><td><code>p</code>, <code>tk</code>, <code>dtsh</code></td><td>The dissipated power [W], the temperature of the surroundings [K], and the rise of the device above it by self-heating [K].</td></tr>
 </tbody></table></div>
 
@@ -13257,6 +13257,7 @@ module TransitFrequency() {
 <li><code>flcono</code>, the switch for correlated noise between the base and the collector, is accepted and changes nothing: the noise sources are independent of each other, and ngspice, which the model is compared with, computes no correlation for HICUM either.</li>
 <li><code>tk</code>, <code>dtsh</code> and <code>it</code> are results, not parameters: a card that sets them is refused for naming a parameter the module does not have.</li>
 <li>The type is the parameter <code>polarity</code>; ngspice's <code>level=8</code> and its version number are the module itself.</li>
+<li><code>ft</code> is the expression ngspice's HICUM reports, kept so the two agree. Its parentheses close so that <code>gmi</code> cancels, which leaves <code>1 / (2π · (cpii + cpix + cmui + cmux + rcx_t + re_t + (re_t + rb) / betaac) · (cmui + cmux))</code>: a value that does not follow the transconductance and is not the transit frequency. Form the transit frequency from <code>gmi</code> and the capacitances, as the use case does.</li>
 <li>The iteration that finds <code>Qp</code> runs at every evaluation of the model, so a HICUM transistor costs more per step than a VBIC one.</li>
 </ul>
 
