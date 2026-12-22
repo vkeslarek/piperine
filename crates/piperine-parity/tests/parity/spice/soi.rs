@@ -81,5 +81,5 @@ fn every_terminal_list_of_the_bsim4soi_transistor_solves_its_smoke_operating_poi
 #[test]
 fn the_bsim4soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = SoiMatrix::walk("bsim4_soi");
-    assert!(cells >= 434 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 438 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }

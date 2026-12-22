@@ -189,6 +189,12 @@ add('instance_parasitics', 'the instance: m = 2, nf = 2, ad, as, pd, ps, nrd, nr
 add('instance_flags_op', 'the operating point with off, bjtoff = 1, debug = 1, paramchk = 1 and the initial conditions ic (which a .op ignores on both sides)', kind='op', bias=dict(vd=1.0, vg=1.0),
     overrides={'paramchk': 1}, instance={'bjtoff': 1.0, 'debug': 1.0}, ic=(1.0, 1.0, 0.1, 0.0, 0.0), off=True, cells=[(['i(vd)'], 'DC_CURRENT')])
 # l = 0.04 um, w = 0.2 um is the geometry of every other cell (idvg_high_vd is its id-vgs at vds = 1.2 V)
+# SPM-17: the quantities ngspice reports (b4soiask.c 264-364), by value. The reported lets sit on the placed private module, so
+# the twin reads them under `device`.
+REPORTED_CURRENTS = ['@m1[ids=device.ids]', '@m1[gm=device.gm]', '@m1[gds=device.gds]', '@m1[gmbs=device.gmbs]', '@m1[isub=device.isub]', '@m1[ibs=device.ibs]']  # ibd (-2.6e-13 A here) is below the floor of DC_CURRENT
+REPORTED_VOLTAGES = ['@m1[vth=device.vth]', '@m1[vdsat=device.vdsat]', '@m1[vbs=device.vbs]', '@m1[vgs=device.vgs]', '@m1[vds=device.vds]']
+add('reported_op', 'the operating point at vgs = vds = 1.0 V, the body floating: the quantities ngspice reports, by value', kind='op', bias=dict(vd=1.0, vg=1.0),
+    cells=[(REPORTED_CURRENTS, 'DC_CURRENT'), (REPORTED_VOLTAGES, 'DC_VOLTAGE')])
 for l, w, tag in ((0.04e-6, 5e-6, 'short_wide'), (1e-6, 0.2e-6, 'long_narrow'), (1e-6, 5e-6, 'long_wide'), (0.1e-6, 1e-6, 'middle')):
     add(f'geometry_{tag}', f'geometry {tag.replace("_", " ")} (l = {l*1e6:g} um, w = {w*1e6:g} um): id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, l=l, w=w, cells=DC_I('i(vd)'))
 # The length and width reductions: each term ~1 nm at l = 0.1 um, w = 1 um.
