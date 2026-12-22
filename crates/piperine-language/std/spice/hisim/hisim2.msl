@@ -6120,7 +6120,10 @@ analog for Hisim2 {
     let qd = if charges_stored { drain_state - qbd } else { 0.0 };
     let qb = if charges_stored { bulk_state } else { 0.0 };
 
-    // the noise of hsm2noi.c (lines 136-251) at the temperature it reads (`kelvin`); the shot noise is 2 q |I|
+    // the noise of hsm2noi.c (lines 136-251) at the device temperature (`kelvin`, with dtemp once); the shot noise is 2 q |I|.
+    // With temp and dtemp both given, ngspice adds dtemp twice to the noise temperature (hsm2temp.c lines 541-543 store
+    // ktemp with dtemp, hsm2noi.c lines 141-145 add it again): ngspice's defect, not restated (deviation HSM-5 of the
+    // spice-models ledger)
     let intensities = evaluation.noise;
     let induced = intensities.gate;
     // the induced gate noise (hsm2eval.c lines 8146-8170) reads the mode's cgsb
