@@ -81,7 +81,7 @@ class VersionWriter(Writer):
     def model(self, cell, msl):
         text = super().model(cell, msl)
         text = text.replace("use std::spice::bsim::{Bsim4, MosfetPolarity};", f"use std::spice::bsim::{{{self.module}, MosfetPolarity}};")
-        text = text.replace("-> Bsim4 {", f"-> {self.module} {{").replace("{ Bsim4 { ", f"{{ {self.module} {{ ")
+        text = text.replace("-> Bsim4 {", f"-> {self.module} {{").replace(" = Bsim4 { ", f" = {self.module} {{ ")
         return text.replace("    let m1 = Bsim4 {", f"    let m1 = {self.module} {{")
 
     def write(self, cells):

@@ -461,18 +461,23 @@ class Writer:
                 for index, bin_card in enumerate(cell.bins)]
 
     def bin_function(self, cell, polarity, msl):
-        """The binning function of the twin (design 3.6 rule 4): the bin whose width range holds `w / nf` when `wnflag` is not
-        0, else `w`, as ngspice's `inpgmod.c` 281-300 chooses among `card.1`, `card.2`."""
-        lines = ["/// The bins `card.1` and `card.2` of the deck, chosen by `w / nf` when `wnflag` is not 0, else by `w` (ngspice-47",
-                 "/// `inpgmod.c` 281-300).", "fn binned_card(w: f64, nf: f64, wnflag: i32) -> Bsim4 {",
-                 "    let width = if wnflag != 0 { w / nf } else { w };"]
+        """The cards of the bins as aliases and the binning function of the twin (design 3.6 rules 1 and 4): the bin whose width
+        range holds `w / nf` when `wnflag` is not 0, else `w`, as ngspice's `inpgmod.c` 281-300 chooses among `card.1`,
+        `card.2`; the function binds its arguments on the alias it chooses."""
+        placed = ("w", "nf", "l", "wnflag")
+        lines = []
         for index, bin_card in enumerate(cell.bins):
-            entries = [f"polarity: MosfetPolarity::{polarity}"] + msl + [f"{name}: {Values.literal(value)}" for name, value in bin_card.items()]
-            body = "Bsim4 { " + ", ".join(entries) + " }"
-            if index == 0:
-                lines.append(f"    if width >= {Values.literal(bin_card['wmin'])} && width < {Values.literal(bin_card['wmax'])} {{ {body} }}")
-            else:
-                lines.append(f"    else {{ {body} }}")
+            entries = [f"polarity: MosfetPolarity::{polarity}"] + [entry for entry in msl if entry.split(":")[0] not in placed]
+            entries += [f"{name}: {Values.literal(value)}" for name, value in bin_card.items()]
+            lines.append(f"/// The card `card.{index + 1}` of the deck.")
+            lines.append(f"alias Card{index + 1} = Bsim4 {{ " + ", ".join(entries) + " };")
+        lines += ["", "/// The bins `card.1` and `card.2` of the deck, chosen by `w / nf` when `wnflag` is not 0, else by `w` (ngspice-47",
+                  "/// `inpgmod.c` 281-300).", "fn binned_card(w: f64, nf: f64, wnflag: i32) -> Bsim4 {",
+                  "    let width = if wnflag != 0 { w / nf } else { w };"]
+        length = Values.literal(cell.card["l"])
+        first = cell.bins[0]
+        lines.append(f"    if width >= {Values.literal(first['wmin'])} && width < {Values.literal(first['wmax'])} {{ Card1 {{ w, nf, l: {length}, wnflag }} }}")
+        lines.append(f"    else {{ Card2 {{ w, nf, l: {length}, wnflag }} }}")
         lines += ["}", ""]
         return lines
 

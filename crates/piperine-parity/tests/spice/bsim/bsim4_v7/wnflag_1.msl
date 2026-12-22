@@ -3,12 +3,17 @@ mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim4V7, MosfetPolarity};
 
+/// The card `card.1` of the deck.
+alias Card1 = Bsim4V7 { polarity: MosfetPolarity::Nmos, lmin: 1e-7, lmax: 1e-5, wmin: 1e-6, wmax: 3e-6, vth0: 0.5 };
+/// The card `card.2` of the deck.
+alias Card2 = Bsim4V7 { polarity: MosfetPolarity::Nmos, lmin: 1e-7, lmax: 1e-5, wmin: 3e-6, wmax: 1e-5, vth0: 0.4 };
+
 /// The bins `card.1` and `card.2` of the deck, chosen by `w / nf` when `wnflag` is not 0, else by `w` (ngspice-47
 /// `inpgmod.c` 281-300).
 fn binned_card(w: f64, nf: f64, wnflag: i32) -> Bsim4V7 {
     let width = if wnflag != 0 { w / nf } else { w };
-    if width >= 1e-6 && width < 3e-6 { Bsim4V7 { polarity: MosfetPolarity::Nmos, nf: 2.0, w: 4e-6, l: 1e-6, wnflag: 1, lmin: 1e-7, lmax: 1e-5, wmin: 1e-6, wmax: 3e-6, vth0: 0.5 } }
-    else { Bsim4V7 { polarity: MosfetPolarity::Nmos, nf: 2.0, w: 4e-6, l: 1e-6, wnflag: 1, lmin: 1e-7, lmax: 1e-5, wmin: 3e-6, wmax: 1e-5, vth0: 0.4 } }
+    if width >= 1e-6 && width < 3e-6 { Card1 { w, nf, l: 1e-6, wnflag } }
+    else { Card2 { w, nf, l: 1e-6, wnflag } }
 }
 
 module Wnflag1() {
