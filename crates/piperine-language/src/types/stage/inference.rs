@@ -169,6 +169,7 @@ pub(in crate::types) struct StageTable {
     expressions: BTreeMap<BodyExpressionId, Staged>,
     /// What each expression decided under a recursive cut was when it was decided (the cut declaration read as `const`): not its
     /// stage, which is decided again where the cut is settled, but why it has the one it had, so a chain walks through it.
+    /// Pinned by `a_for_pattern_binds_an_element_of_what_it_iterates` (without it the row 7 chain ends at `s`, short of the leaf).
     under_cut: BTreeMap<BodyExpressionId, Staged>,
     /// The stage of the value of each declaration read through.
     values: BTreeMap<DeclarationId, ValueStage>,
