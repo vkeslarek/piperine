@@ -2684,6 +2684,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim1`
 
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim1.msl`, `std/spice/bsim/bulk.msl` (the junctions and the overlap charges BSIM1 and BSIM2 share), `std/spice/bsim/mod.msl`; smoke twins `tests/spice/bsim/bsim1/{matrix.toml, devices.msl, smoke_nmos, smoke_pmos}` on the card of ngspice's `tests/bsim1/test.cir`; the scale test at 30 chains not run; needs F2, SC1, SC2, SC3
+
 #### T97: `Bsim2`
 
 **What**: The same structure with BSIM2's equations and 135 params. Written from `bsim2/{b2set,b2temp,b2eval,b2ld,b2moscap,b2noi}.c`; the file's header names those files and carries the notice reference.

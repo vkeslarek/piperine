@@ -1,1 +1,8 @@
-//! The SPICE bsim: the BSIM1 to BSIM4 transistors (M). No module is delivered yet.
+//! The SPICE bsim: the BSIM1 to BSIM4 transistors (M). BSIM1 (`level=4`) is delivered, with the bulk junctions and the
+//! overlap charges it shares with BSIM2.
+
+pub mod bulk;
+pub mod bsim1;
+
+pub use bsim1::Bsim1;
+pub use std::spice::mosfet::MosfetPolarity;

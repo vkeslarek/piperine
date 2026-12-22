@@ -1,0 +1,16 @@
+# The parity matrix of the BSIM1 transistor (design §6.2): the library's Bsim1 against ngspice-47's level 4
+# with the card of ngspice's `tests/bsim1/test.cir`. The smoke twins of T96, one operating point per polarity.
+
+[[cell]]
+condition = "an n-channel BSIM1 transistor of ngspice-47's test card, l = 10 um and w = 50 um, its drain through 1 kOhm from 5 V and its gate at 3 V"
+analysis = "op"
+case = "smoke_nmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a p-channel BSIM1 transistor of the same card, l = 10 um and w = 50 um, its drain through 1 kOhm from -5 V and its gate at -3 V"
+analysis = "op"
+case = "smoke_pmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
