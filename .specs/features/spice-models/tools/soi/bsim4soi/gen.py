@@ -344,8 +344,8 @@ for rgatemod in (0, 1, 2, 3):
 # The body network of rbodymod 1 (b4soitemp.c 1989-1998, b4soild.c 10552-10563): grbdb = gbmin + 1 / rbdb joins the drain
 # junction's node to the body, grbsb the source's. At the default 50 ohm both junctions sit on the body and the network moves
 # nothing; 1e7 and 2e7 ohm put each junction behind its own resistor, and gbmin = 2e-8 is a fifth of 1 / rbdb. Driven from the
-# body contact, both junction branches carry the stimulus. With the body tied, a DC sweep of the body converges in ngspice only by
-# gmin and source stepping (measured, 2026-12-22): the network is held by the AC cell alone.
+# body contact, both junction branches carry the stimulus. No DC cell: a sweep of the body converges in ngspice only by gmin and
+# source stepping, and at a fixed body ngspice's i(vp) carries a current the network does not have (ledger B4SOI-2).
 RB = {'rbodymod': 1, 'rbdb': 1e7, 'rbsb': 2e7, 'gbmin': 2e-8}
 add('ac_rbodymod1', 'rbodymod 1 (rbdb = 1e7, rbsb = 2e7, gbmin = 2e-8), the body tied to the contact at the source: the admittances from the body contact at vgs = 1.0 V, vds = 0.6 V', variant='contact', bias=dict(vg=1.0, vd=0.6), analysis=AC_GRID, ac='vp', overrides=RB, cells=AC_I('i(vp)', 'i(vd)', 'i(vs)'))
 add('ac_body_contact', 'the ideal body contact: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', cells=AC_I('i(vg)', 'i(vd)', 'i(vp)'))
@@ -781,7 +781,19 @@ def main():
             '# geometry grid, binned cards, three temperatures and tnom = 50 C, and the decks of ngspice\'s tests/bsimsoi translated. Written by',
             '# a generator from one table of cases; the pmos twins negate every bias.',
             '# For the build lane: `MatrixWalker::walk_case` splits the case ring_oscillator out of this matrix\'s test, a test of its own,',
-            '# because it is heavy (a transient of six Bsim4Soi instances) and may need its own memory scope.', '']
+            '# because it is heavy (a transient of six Bsim4Soi instances) and may need its own memory scope.',
+            '# Every parameter the cells set, the l, w and p terms included, moves a compared quantity of at least one cell above its',
+            '# contract in ngspice-47 on both polarities: measured by putting each value back to the card\'s, one at a time. A cell names in',
+            '# its condition what it is there for; what else it sets is held by another cell. Four parameters move no cell, because no',
+            '# current, charge or noise of BSIMSOI 4.4 depends on them (all in src/spicelib/devices/bsimsoi):',
+            '# - nrb is stored (b4soipar.c 117) and reported (b4soiask.c 78) and read by no other line;',
+            '# - paramchk turns the printing of the parameter check on (b4soicheck.c 401);',
+            '# - debug adds rows that copy internal values out to nodes of their own (b4soild.c 10408, 10915);',
+            '# - toxp is overwritten before it is read, by tox - dtoxcv (b4soitemp.c 1687) or by the eot iteration (b4soitemp.c 1912).',
+            '# off and ic act on the search for the operating point alone: they and debug change the iterate the solve stops at, by 0.31 of',
+            '# the bound at most in instance_flags_op.',
+            '# The rbodymod 1 network is held by the AC cells alone: ngspice\'s DC body current through it is wrong (ledger B4SOI-2), and its',
+            '# thermal noise is under 0.02 of the bound at every rbdb = rbsb from 50 ohm to 1e7 ohm.', '']
     for name, cond, analysis, q, c in rows:
         qs = ', '.join(f'"{x}"' for x in q)
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
