@@ -116,6 +116,11 @@ alias Card = Bsim3V1 {
     ww: 1e-15,
     wwn: 1.05,
     wwl: 1e-21,
+    // lmin, lmax, wmin, wmax bracket the device: ngspice reads them only to choose a binned card, so they change nothing
+    lmin: 1e-7,
+    lmax: 1e-4,
+    wmin: 1e-7,
+    wmax: 1e-4,
 };
 
 module TransferLongWide() {
