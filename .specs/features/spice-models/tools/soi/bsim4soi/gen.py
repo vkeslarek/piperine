@@ -126,7 +126,7 @@ for mobmod in (2, 3, 4):
     add(f'mobmod{mobmod}', f'mobmod {mobmod}: id-vgs at vds = 0.05 V' + (' (eu, ua, ucs, ucste, ud, ud1 set) at 150 C' if extra else ''), bias=dict(vd=0.05), analysis=VG_SWEEP, overrides={'mobmod': mobmod} | extra, temp=150.0 if extra else None, cells=DC_I('i(vd)'))
 # rdsmod 1 puts gdtot = G / (1 + G Rd) with G = 1 / (rsh nrd) beside the channel (b4soild.c 6136-6200, b4soitemp.c 1652-1666): with the
 # card's rsh = 0, G is 0 and the bias-dependent resistances move nothing. rsh = 100 makes G Rd about 1.
-add('rdsmod1', 'rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin) behind rsh = 100: id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'rdsmod': 1, 'rsw': 200.0, 'rdw': 250.0, 'rswmin': 5.0, 'rdwmin': 6.0, 'rsh': 100.0}, cells=DC_I('i(vd)'))
+add('rdsmod1', 'rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'rdsmod': 1, 'rsw': 200.0, 'rdw': 250.0, 'rswmin': 5.0, 'rdwmin': 6.0, 'wr': 0.8, 'rsh': 100.0}, cells=DC_I('i(vd)'))
 add('process_derived', 'the threshold derived from the process (no k1, k2: gamma1, gamma2, vbx, vbm): id-vgs at vds = 0.05 V, vbs = -0.3 V', variant='contact', bias=dict(vd=0.05, vp=-0.3), analysis=VG_SWEEP, drop=('k1', 'k2'), overrides={'gamma1': 0.5, 'gamma2': 0.45, 'vbx': -1.0, 'vbm': -2.5}, cells=DC_I('i(vd)'))
 # xt sets vbx only when vbx is not given (b4soitemp.c 1386-1393): a cell without vbx, xt = 50 nm
 add('process_derived_xt', 'the threshold derived from the process with vbx from xt = 50 nm (no k1, k2, vbx: gamma1, gamma2, vbm, xt): id-vgs at vds = 0.05 V, vbs = -0.3 V', variant='contact', bias=dict(vd=0.05, vp=-0.3), analysis=VG_SWEEP, drop=('k1', 'k2'), overrides={'gamma1': 0.5, 'gamma2': 0.45, 'vbm': -2.5, 'xt': 5e-8}, cells=DC_I('i(vd)'))
@@ -143,8 +143,8 @@ W_GATE = 10e-6
 for igbmod, igcmod in ((0, 0), (1, 0), (0, 1), (1, 1)):
     # dlcig defaults to lint (2e-9 on the card): 1e-8 moves the edge currents
     extra = {'dlcig': 1e-8} if (igbmod, igcmod) == (1, 1) else {}
-    # with both off the gate carries no current at all: the cell compares the drain current
-    quantities = ('i(vd)',) if (igbmod, igcmod) == (0, 0) else ('i(vg)', 'i(vd)')
+    # with both off the gate carries no current at all: i(vg) is compared against that zero, which any selector left on breaks
+    quantities = ('i(vg)', 'i(vd)')
     add(f'gate_current_igbmod{igbmod}_igcmod{igcmod}', f'the gate current with igbmod {igbmod}, igcmod {igcmod} (tunnelling values of the BSIM4 scale, w = 10 um): id-vgs at vds = 0.05 V, the gate and drain currents' + (' (dlcig set)' if extra else ''), bias=dict(vd=0.05), analysis=GATE_SWEEP, w=W_GATE, overrides={'igbmod': igbmod, 'igcmod': igcmod} | IGC | extra, cells=DC_I(*quantities))
 # The agbcp2 current flows only with the gate below Vfb2 against the contact (b4soild.c 5564-5619) and its exponent is
 # -bgbc2n toxqm (aigbcp2 + ...), -2330 aigbcp2 on the card: the default aigbcp2 = 0.043 leaves MIN_EXPL. aigbcp2 = 0.006 with
@@ -209,7 +209,7 @@ add('body_diode_drain_reverse', 'the drain diode by its own parameters, reverse 
 add('body_diode_drain_reverse_hot', 'the drain diode by its own parameters, reverse at 150 C (tunnelling idtun, ntund, vtun0d, xtund; diffusion xdifd), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents', variant='contact', analysis=dc('vp', 0.0, -2.0, -0.05), overrides=JUNCTION_D_OWN, w=W_GATE, temp=150.0, cells=DC_I('i(vd)', 'i(vp)'))
 # ahlid divides the drain's bipolar currents by sqrt(1 + ahlid (exp(vbd / Vt) - 1)) (b4soild.c 4628-4690); idbjt = 1e-3 lifts the
 # part of them that is a body current, (1 - arfabjt) Ibd3, beside the junction's own
-add('body_diode_drain_injection', 'the high injection of the drain junction (ahlid = 1e-10, idbjt = 1e-3), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents', variant='contact', analysis=dc('vp', 0.0, 0.8, 0.02), overrides={'ahlid': 1e-10, 'idbjt': 1e-3}, w=W_GATE, cells=DC_I('i(vd)', 'i(vp)'))
+add('body_diode_drain_injection', 'the high injection of the drain junction (ahlid = 1e-10, idbjt = 1e-3; isbjt = 2e-3 for the source), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents', variant='contact', analysis=dc('vp', 0.0, 0.8, 0.02), overrides={'ahlid': 1e-10, 'idbjt': 1e-3, 'isbjt': 2e-3}, w=W_GATE, cells=DC_I('i(vd)', 'i(vp)'))
 # the drain sidewall capacitance with its own parameters (b4soitemp.c, the *d set of cjswg, mjswg, pbswg and their temperature
 # coefficients; each defaults to the source's): a capacitance, so an AC cell from the drain, at 150 C where tcjswgd, tpbswgd act
 JUNCTION_D_CV = {'cjswgd': 1.1e-10, 'mjswgd': 0.45, 'pbswgd': 0.75, 'tcjswgd': 3e-3, 'tpbswgd': 1.5e-3}
@@ -310,9 +310,13 @@ for capmod in (2, 3):
 for xpart, tag in ((0.0, 'forty_sixty'), (0.5, 'fifty')):
     for capmod in (2, 3):
         add(f'ac_capmod{capmod}_xpart_{tag}', f'capmod {capmod}, xpart {xpart}: the admittances from the gate at vgs = vds = 1.2 V', bias=dict(vg=1.2, vd=1.2), analysis=AC_GRID, ac='vg', overrides={'capmod': capmod, 'xpart': xpart}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
-for vgstcvmod in (0, 2):  # 3 takes the else branch of b4soild.c 6490-6561 with 2: the same answer
-    extra = {'minvcv': -5.0, 'voffcv': -0.1} if vgstcvmod >= 2 else {}
-    add(f'ac_vgstcvmod{vgstcvmod}', f'vgstcvmod {vgstcvmod}' + (' (minvcv = -5, voffcv = -0.1)' if extra else '') + ': the admittances from the gate at vgs = 0.4 V, vds = 0.6 V', bias=dict(vg=0.4, vd=0.6), analysis=AC_GRID, ac='vg', overrides={'vgstcvmod': vgstcvmod} | extra, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
+# acde is the exponent of the charge layer Tcen of capmod 3 in accumulation and depletion (b4soild.c 7900-7935): it moves the
+# back-gate admittance of the inverted device
+add('ac_capmod3_charge_layer', 'capmod 3 with acde = 0.5: the admittances from the gate at vgs = 1.2 V, vds = 0', bias=dict(vg=1.2), analysis=AC_GRID, ac='vg', overrides={'acde': 0.5}, cells=AC_I('i(vg)', 'i(ve)'))
+# 3 takes the else branch of b4soild.c 6490-6561 with 2: the same law, held at a bias and values of its own
+for vgstcvmod, vgcv in ((0, 0.4), (2, 0.4), (3, 0.5)):
+    extra = {0: {}, 2: {'minvcv': -5.0, 'voffcv': -0.1}, 3: {'minvcv': 3.0, 'voffcv': -0.03}}[vgstcvmod]
+    add(f'ac_vgstcvmod{vgstcvmod}', f'vgstcvmod {vgstcvmod}' + (f' (minvcv = {extra["minvcv"]:g}, voffcv = {extra["voffcv"]:g})' if extra else '') + f': the admittances from the gate at vgs = {vgcv} V, vds = 0.6 V', bias=dict(vg=vgcv, vd=0.6), analysis=AC_GRID, ac='vg', overrides={'vgstcvmod': vgstcvmod} | extra, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 # The source and drain bottom to the substrate (csdmin with vsdfb, vsdth, asd; b4soild.c 9201-9313, b4soitemp.c 1593-1605) scale
 # with the instance's as and ad, 0 by default, and the back-gate area aebcp (b4soild.c 7683) is a capacitance to the substrate:
 # the cell sets as, ad and drives the back gate. cfrcoeff scales the source sidewall fringe csdesw ln(cfrcoeff (1 + tsi / tbox))
@@ -398,15 +402,20 @@ add('contact_width_offset', 'the body-contact width offset dwbc = 2e-8 on one co
 # an AC cell with the body forward. With the card's ndif = -1 the term is about 0.02; ndif = 1 makes it about 40.
 add('body_diode_forward_ldif0', 'the body junctions 0.6 V forward with ldif0 = 0.8 and ndif = 1 (the diffusion capacitance): the admittances from the body contact at vgs = vds = 0', variant='contact', bias=dict(vp=0.6), analysis=AC_GRID, ac='vp', overrides={'ldif0': 0.8, 'ndif': 1.0}, cells=AC_I('i(vp)', 'i(vd)'))
 
-add('threshold_params_moved', 'the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V', variant='contact', bias=dict(vd=1.2, vp=-0.2), analysis=dc('vg', -0.3, 1.2, 0.05),
-    overrides={'cdsc': 2.6e-4, 'cdscb': -1e-4, 'cdscd': 1e-4, 'cit': 1e-5, 'nfactor': 1.1, 'dvt0': 2.3, 'dvt1': 0.55, 'dvt0w': 0.01, 'k3b': 0.1, 'etab': -0.06}, cells=DC_I('i(vd)', 'i(vp)'))
-# ags, b0, b1, ketas are terms of Abulk, which the card's a0 = 0 pins at 1 (b4soild.c 3003-3011): the cell sets a0 = 1
-add('output_params_moved', 'the output parameters moved from the card (a0, ags, a1, delta, pclm, pdiblc1, dwg, dwb, b0, b1, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V', variant='contact', bias=dict(vg=1.0, vp=-0.2), analysis=VD_SWEEP,
-    overrides={'a0': 1.0, 'ags': 1.0, 'a1': 0.05, 'delta': 0.012, 'pclm': 1.4, 'pdiblc1': 0.6, 'dwg': 1e-9, 'dwb': 1e-8, 'b0': 1e-8, 'b1': 1e-7, 'ketas': 0.1, 'ua': 2.4e-9}, cells=DC_I('i(vd)', 'i(vp)'))
+# dvt1w is the exponent of the dvt0w term and dvt2w its body bias (b4soild.c 1846-1870, 2397-2417): with the card's dvt1w = 0 the
+# term is a constant, so the cell sets the three together
+add('threshold_params_moved', 'the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, dvt1w, dvt2w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V', variant='contact', bias=dict(vd=1.2, vp=-0.2), analysis=dc('vg', -0.3, 1.2, 0.05),
+    overrides={'cdsc': 2.6e-4, 'cdscb': -1e-4, 'cdscd': 1e-4, 'cit': 1e-5, 'nfactor': 1.1, 'dvt0': 2.3, 'dvt1': 0.55, 'dvt0w': 1.0, 'dvt1w': 5.3e6, 'dvt2w': -0.3, 'k3b': 0.1, 'etab': -0.06}, cells=DC_I('i(vd)', 'i(vp)'))
+# ags, b0, b1, keta, ketas are terms of Abulk, which the card's a0 = 0 pins at 1 (b4soild.c 3003-3031): the cell sets a0 = 5
+add('output_params_moved', 'the output parameters moved from the card (a0, ags, a1, delta, pclm, pdiblc1, dwg, dwb, b0, b1, keta, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V', variant='contact', bias=dict(vg=1.0, vp=-0.2), analysis=VD_SWEEP,
+    overrides={'a0': 5.0, 'ags': 1.0, 'a1': 0.05, 'delta': 0.012, 'pclm': 1.4, 'pdiblc1': 0.6, 'dwg': 1e-9, 'dwb': 1e-8, 'b0': 2e-7, 'b1': 1e-7, 'keta': -0.5, 'ketas': 0.1, 'ua': 2.4e-9}, cells=DC_I('i(vd)', 'i(vp)'))
 add('body_diode_params_moved', 'the body junction parameter moved from the card (ndiode): vbs from 0 to 0.8 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, 0.8, 0.02), overrides={'ndiode': 1.05}, cells=DC_I('i(vp)', 'i(vd)'))
 add('ac_junction_params_moved', 'the sidewall junction capacitance moved (pbswg, cjswg) with the drain perimeter pd = 2 um: the admittances from the drain at vgs = 0 V, vds = 0.6 V', bias=dict(vg=0.0, vd=0.6), analysis=AC_GRID, ac='vd', overrides={'pbswg': 0.75, 'cjswg': 1.1e-10}, instance={'pd': 2e-6}, cells=AC_I('i(vd)', 'i(vg)'))
 add('gate_current_params_moved', 'the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents', bias=dict(vd=0.3), analysis=GATE_SWEEP, w=W_GATE,
     overrides=IGC | {'alphagb1': 0.37, 'betagb1': 0.035, 'nigc': 1.5, 'pigcd': 1.1, 'poxedge': 1.1, 'ntox': 1.5}, cells=DC_I('i(vg)', 'i(vd)'))
+# nsd is read by the flat band vfbsd of the edge tunnelling under mtrlmod 1 alone (b4soitemp.c 1300-1328), where Vt ln(nsd / ni) is
+# cut at half the gap: nsd = 1e18 stays under it
+add('mtrlmod1_gate_current', 'mtrlmod 1 with the gate current and nsd = 1e18, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents', bias=dict(vd=0.3), analysis=GATE_SWEEP, w=W_GATE, overrides=MTRL | IGC | {'nsd': 1e18}, cells=DC_I('i(vg)', 'i(vd)'))
 # The gate-to-body current in accumulation (vecb, vgb2, alphagb2, betagb2; b4soild.c 5420-5500) flows for vgb below the flat band only
 add('gate_body_accumulation', 'the gate-to-body current in accumulation (vecb = 0.3, vgb2, alphagb2, betagb2), w = 10 um: vgs from -2 to 0 V at vds = 0 with the body tied: gate and body currents', variant='contact', bias=dict(vd=0.0), analysis=dc('vg', -2.0, 0.0, 0.05), w=W_GATE,
     overrides={'vecb': 0.3, 'vgb2': 18.0, 'alphagb2': 0.45, 'betagb2': 0.055}, cells=DC_I('i(vg)', 'i(vp)'))

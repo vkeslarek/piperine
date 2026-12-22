@@ -693,14 +693,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin) behind rsh = 100: id-vds at vgs = 1.2 V"
+condition = "nmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V"
 analysis = "dc"
 case = "nmos_rdsmod1"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin) behind rsh = 100: id-vds at vgs = 1.2 V"
+condition = "pmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V"
 analysis = "dc"
 case = "pmos_rdsmod1"
 quantities = ["i(vd)"]
@@ -752,14 +752,14 @@ contract = "DC_CURRENT"
 condition = "nmos, the gate current with igbmod 0, igcmod 0 (tunnelling values of the BSIM4 scale, w = 10 um): id-vgs at vds = 0.05 V, the gate and drain currents"
 analysis = "dc"
 case = "nmos_gate_current_igbmod0_igcmod0"
-quantities = ["i(vd)"]
+quantities = ["i(vg)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
 condition = "pmos, the gate current with igbmod 0, igcmod 0 (tunnelling values of the BSIM4 scale, w = 10 um): id-vgs at vds = 0.05 V, the gate and drain currents"
 analysis = "dc"
 case = "pmos_gate_current_igbmod0_igcmod0"
-quantities = ["i(vd)"]
+quantities = ["i(vg)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -1057,14 +1057,14 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the high injection of the drain junction (ahlid = 1e-10, idbjt = 1e-3), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents"
+condition = "nmos, the high injection of the drain junction (ahlid = 1e-10, idbjt = 1e-3; isbjt = 2e-3 for the source), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents"
 analysis = "dc"
 case = "nmos_body_diode_drain_injection"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the high injection of the drain junction (ahlid = 1e-10, idbjt = 1e-3), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents"
+condition = "pmos, the high injection of the drain junction (ahlid = 1e-10, idbjt = 1e-3; isbjt = 2e-3 for the source), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents"
 analysis = "dc"
 case = "pmos_body_diode_drain_injection"
 quantities = ["i(vd)", "i(vp)"]
@@ -1869,6 +1869,20 @@ quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "nmos, capmod 3 with acde = 0.5: the admittances from the gate at vgs = 1.2 V, vds = 0"
+analysis = "ac"
+case = "nmos_ac_capmod3_charge_layer"
+quantities = ["i(vg)", "i(ve)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, capmod 3 with acde = 0.5: the admittances from the gate at vgs = 1.2 V, vds = 0"
+analysis = "ac"
+case = "pmos_ac_capmod3_charge_layer"
+quantities = ["i(vg)", "i(ve)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "nmos, vgstcvmod 0: the admittances from the gate at vgs = 0.4 V, vds = 0.6 V"
 analysis = "ac"
 case = "nmos_ac_vgstcvmod0"
@@ -1893,6 +1907,20 @@ contract = "AC_MAGNITUDE"
 condition = "pmos, vgstcvmod 2 (minvcv = -5, voffcv = -0.1): the admittances from the gate at vgs = 0.4 V, vds = 0.6 V"
 analysis = "ac"
 case = "pmos_ac_vgstcvmod2"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, vgstcvmod 3 (minvcv = 3, voffcv = -0.03): the admittances from the gate at vgs = 0.5 V, vds = 0.6 V"
+analysis = "ac"
+case = "nmos_ac_vgstcvmod3"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, vgstcvmod 3 (minvcv = 3, voffcv = -0.03): the admittances from the gate at vgs = 0.5 V, vds = 0.6 V"
+analysis = "ac"
+case = "pmos_ac_vgstcvmod3"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
@@ -2429,28 +2457,28 @@ quantities = ["i(vp)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
+condition = "nmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, dvt1w, dvt2w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
 analysis = "dc"
 case = "nmos_threshold_params_moved"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
+condition = "pmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, dvt1w, dvt2w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
 analysis = "dc"
 case = "pmos_threshold_params_moved"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the output parameters moved from the card (a0, ags, a1, delta, pclm, pdiblc1, dwg, dwb, b0, b1, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V"
+condition = "nmos, the output parameters moved from the card (a0, ags, a1, delta, pclm, pdiblc1, dwg, dwb, b0, b1, keta, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V"
 analysis = "dc"
 case = "nmos_output_params_moved"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the output parameters moved from the card (a0, ags, a1, delta, pclm, pdiblc1, dwg, dwb, b0, b1, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V"
+condition = "pmos, the output parameters moved from the card (a0, ags, a1, delta, pclm, pdiblc1, dwg, dwb, b0, b1, keta, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V"
 analysis = "dc"
 case = "pmos_output_params_moved"
 quantities = ["i(vd)", "i(vp)"]
@@ -2495,6 +2523,20 @@ contract = "DC_CURRENT"
 condition = "pmos, the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
 analysis = "dc"
 case = "pmos_gate_current_params_moved"
+quantities = ["i(vg)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, mtrlmod 1 with the gate current and nsd = 1e18, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
+analysis = "dc"
+case = "nmos_mtrlmod1_gate_current"
+quantities = ["i(vg)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, mtrlmod 1 with the gate current and nsd = 1e18, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
+analysis = "dc"
+case = "pmos_mtrlmod1_gate_current"
 quantities = ["i(vg)", "i(vd)"]
 contract = "DC_CURRENT"
 
