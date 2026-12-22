@@ -806,6 +806,6 @@ analog for Hfet1 {
     let qgs = multiplier * gate_source_charge;
     let qgd = multiplier * gate_drain_charge;
     let cs = -(cd + cg);
-    // ngspice's `p`, the dissipated power; the name `p` is the param's
-    let power = cd * v(d) + cg * v(g) - (cd + cg) * v(s);
+    // ngspice's `p`, the dissipated power: last, because its name is the param's (it shadows the param, as `mos1.msl` does)
+    let p = cd * v(d) + cg * v(g) - (cd + cg) * v(s);
 }
