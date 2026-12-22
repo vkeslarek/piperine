@@ -12,3 +12,6 @@ bipolar/currents	Bjt	44
 mosfet/gate_charging		0
 bsim/smoke		0
 bsim/bsim4	Bsim4	0
+bsim/bsim4_v7	Bsim4V7	0
+bsim/bsim4_v6	Bsim4V6	0
+bsim/bsim4_v5	Bsim4V5	0

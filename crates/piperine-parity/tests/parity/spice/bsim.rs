@@ -34,3 +34,21 @@ fn the_bsim4_matrix_answers_as_ngspice_does() {
     let (cells, comparisons) = BsimMatrix::walk("bsim4");
     assert!(cells == 178 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
+
+#[test]
+fn the_bsim4_version_4_7_matrix_answers_as_ngspice_does() {
+    let (cells, comparisons) = BsimMatrix::walk("bsim4_v7");
+    assert!(cells == 114 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_bsim4_version_4_6_matrix_answers_as_ngspice_does() {
+    let (cells, comparisons) = BsimMatrix::walk("bsim4_v6");
+    assert!(cells == 106 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_bsim4_version_4_5_matrix_answers_as_ngspice_does() {
+    let (cells, comparisons) = BsimMatrix::walk("bsim4_v5");
+    assert!(cells == 98 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
