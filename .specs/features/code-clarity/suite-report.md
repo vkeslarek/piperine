@@ -62,7 +62,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-ir` | 2 | 193 | 1 | 0 | 10263 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 1906 | 9 | 0 | 46671 | 249 |
+| `piperine-language` | 17 | 1907 | 9 | 0 | 46726 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-numbers` | 2 | 35 | 0 | 0 | 2466 | 174 |
 | `piperine-numbers-fixtures` | 0 | 0 | 0 | 0 | 0 | 0 |
@@ -73,7 +73,7 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-solver` | 7 | 318 | 40 | 1 | 10519 | 1 |
 | `piperine-transpile` | 6 | 210 | 84 | 1 | 12975 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **83** | **5206** | **656** | **5** | **166484** | **1377** |
+| **total** | **83** | **5207** | **656** | **5** | **166539** | **1377** |
 
 ## Difference
 
@@ -93,7 +93,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-interp` | -7 | -57 | +0 |
 | `piperine-ir` | -13 | +31 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
-| `piperine-language` | -64 | +386 | -39 |
+| `piperine-language` | -64 | +387 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-numbers` | -6 | +13 | -155 |
 | `piperine-numbers-fixtures` | +0 | +0 | +0 |
@@ -104,7 +104,7 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-solver` | -49 | -26 | -2 |
 | `piperine-transpile` | -23 | +93 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-291** | **+1147** | **-825** |
+| **total** | **-291** | **+1148** | **-825** |
 
 The suite is 83 targets, not 374, with 5 186 integration tests, not 4 059, the unit tests rising from 306 to 656 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.

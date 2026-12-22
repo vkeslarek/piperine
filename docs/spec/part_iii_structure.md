@@ -187,7 +187,9 @@ argument, a generation range or condition, an array length, a param default and 
   (Appendix B.2.1, the rows marked with a dagger): generation (§8.2.7), a const generic
   argument, an array length, an integer or float width, a discriminant, the default of a later param
   (§8.1.16), the template at the head of a placement and every condition, index and call that
-  chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). Nothing
+  chooses structure, an optional input of a core module whose value elaboration consumes (the
+  `max` of a `delay`, §14.6.2: whether it is given shapes the site the body lowers), the trip count of a
+  loop whose body places or contributes (§8.3.4). Nothing
   else makes one structural: the class of the conditional `if` reads this classification and does
   not feed it. One reader is not of this kind and is kept as it is: a param that alone selects the
   kind of a branch is structural (§11 rule 3). A structural param is fixed at elaboration; a host
@@ -599,7 +601,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
 - **§8.3.10** A result is read where its expression could be written: a continuous result where
   probes are allowed (§3), an `Event` result in event positions (§13). A continuous result read where a row of Appendix B.2.1
   refuses a probe (a const initializer, a param default, a `where`) is that row's one fault, said at
-  the position by its code (`E0188`, `E0321`), not `E0354` again; `E0354` is the `Event` result outside an
+  the position by its code (`E0188`, `E0321`, `E0318`, `E0304`), not `E0354` again; `E0354` is the `Event` result outside an
   event position.
 - **§8.3.11** A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the
   block. A placement with a param block is parenthesized there.

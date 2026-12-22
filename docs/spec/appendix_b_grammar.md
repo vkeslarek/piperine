@@ -127,7 +127,7 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 | 1 | initializer of a `const`; array length; bound of a range index; const generic argument; discriminant; `where` of a `fn`; argument of a `#[stage(const)]` parameter (a stream name excepted) † | `const` | no | no (`E0352`) | `E0188` (its row gains "a discriminant, the `where` of a `fn`, an argument of a parameter declared `const`"); a false `fn` `where` is `E0127` |
 | 2 | integer or float width † | `const` | no | no | `E0103` |
 | 3 | range or condition of a `for`/`if` at the statement level of a module body or of a `digital` block (generation) † | `const` | no | no | `E0340` |
-| 4 | the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head † | `const` | no | no | `E0362` (template), `E0188` (an index that does not fold), `E0133` (a condition or a call) |
+| 4 | the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head, an optional input of a core module whose value elaboration consumes (the `max` of a `delay`) † | `const` | no | no | `E0362` (template), `E0188` (an index that does not fold), `E0133` (a condition or a call) |
 | 5 | stream name of `emit` | `const` | n/a | no | `E0602` |
 | 6 | argument of `include_str` | `const` | no | no | `E0611` (reworded: "not a `str` known at elaboration") |
 | 7 | default of a param † | `const` | no | no (`E0352`) | `E0321`; `E0323` when the excess is an `analysis`-stage read |

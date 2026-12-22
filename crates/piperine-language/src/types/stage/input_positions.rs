@@ -67,9 +67,10 @@ impl<'s> InputPositions<'s> {
         }
         let Some(value) = given_condition.argument else { return positions.note_input_argument(argument, entry.input, position) };
         match OptionalValues::new(self.design, self.bindings, self.types, self.calls).of(value) {
-            OptionalValue::Present => false,
+            // a `max` the check cannot settle is decided per instance, where elaboration folds it (§14.6.2)
+            OptionalValue::Present | OptionalValue::Either => false,
             OptionalValue::Input(forwarded) => positions.note_conditional_argument(argument, entry.input, position, forwarded),
-            OptionalValue::Absent | OptionalValue::Either => positions.note_input_argument(argument, entry.input, position),
+            OptionalValue::Absent => positions.note_input_argument(argument, entry.input, position),
         }
     }
 

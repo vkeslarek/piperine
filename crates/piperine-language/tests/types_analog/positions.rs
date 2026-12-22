@@ -1033,8 +1033,16 @@ mod input_positions {
 
         /// The delay sites of `src` elaborated, as the text of the IR prints them; the codes of the refusal instead.
         fn delay_sites(src: &str) -> Result<Vec<String>, Vec<String>> {
+            Self::delay_sites_with(src, &[])
+        }
+
+        /// As `delay_sites`, with the host binding each `(<instance>.<param>, text)` of `texts` before the run.
+        fn delay_sites_with(src: &str, texts: &[(&str, &str)]) -> Result<Vec<String>, Vec<String>> {
             use piperine_language_fixtures::elaboration::SourceElaboration;
-            match SourceElaboration::run(src, "Top") {
+            use piperine_language::elaboration::{Elaborator, StructuralOverrides};
+            let texts: Vec<(String, String)> = texts.iter().map(|(entry, text)| (entry.to_string(), text.to_string())).collect();
+            let design = SourceElaboration::design(src);
+            match Elaborator::new(&design).run_with("Top", &StructuralOverrides::none().with_texts(&texts)) {
                 Ok(ir) => Ok(ir.to_string().lines().filter(|line| line.contains("delay0(")).map(|line| line.trim().split(" \"delay0\"").next().unwrap_or("").to_string()).collect()),
                 Err(found) => Err(found.iter().map(|found| found.diagnostic.code.to_string()).collect()),
             }
@@ -1255,20 +1263,24 @@ mod input_positions {
         CheckedSource::assert_standard_top_clean(&top("let i = Lag { pm: Some(1u) }(a, o);"), "Top");
         CheckedSource::assert_standard_top_clean(&top("let i = Lag { pm: Some(1u) }(a, o); let j = Lag { pm: Some(2u) }(a, o);"), "Top");
         PositionSource::assert_refused(&top("let i = Lag(a, o);"), "E0452", "v(a) * 1n", &["v"]);
-        PositionSource::assert_refused(&top("let i = Lag { pm: Some(1u) }(a, o); let j = Lag(a, o);"), "E0452", "v(a) * 1n", &["v"]);
-        PositionSource::assert_refused(&top("let i = Lag { pm: Some(1u) }(a, o); let j = Lag { pm: None }(a, o);"), "E0452", "v(a) * 1n", &["v"]);
+        // one instance that holds `None` among instances that hold `Some`: the check cannot settle it, elaboration says `E0452` for that instance
+        for placements in ["let i = Lag { pm: Some(1u) }(a, o); let j = Lag(a, o);", "let i = Lag { pm: Some(1u) }(a, o); let j = Lag { pm: None }(a, o);"] {
+            CheckedSource::assert_standard_top_clean(&top(placements), "Top");
+            assert_eq!(CallerSource::delay_sites(&top(placements)), Err(vec!["E0452".to_string()]), "{placements}");
+        }
     }
 
     #[test]
     fn a_max_through_a_function_a_method_an_if_or_a_match_is_read_by_its_value() {
         // T650 (v6a-check finding 3, d and e): `Some(..)` however it is reached: through a function that returns its argument and
         // through `or`, which leave the `td` free, and through an `if` or a `match` over a param, which elaborate to the value
-        // the param holds (no `P0001` of an expression with no value type); one that is not settled is refused at the `td`
+        // the param holds (no `P0001` of an expression with no value type); one that is `None` in every reading is refused at the `td`, and one the check cannot settle is decided per instance
+        // (`a_max_the_check_cannot_settle_is_decided_per_instance`)
         let free = |max: &str| format!("fn id(m: Option<f64>) -> Option<f64> {{ m }}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = true; n: usize = 1; }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}");
         for max in ["id(Some(1u))", "Some(1u).or(None)", "None::<f64>.or(Some(1u))", "Some(1u).or(None).or(None)", "match Some(1u) { Some(v) => Some(v), None => None }", "if let Some(v) = Some(1u) { Some(v) } else { None }"] {
             CheckedSource::assert_standard_top_clean(&free(max), "Top");
         }
-        for max in ["id(None)", "None::<f64>.or(None)", "if k { Some(1u) } else { None }", "match n { 1 => Some(1u), _ => None }"] {
+        for max in ["id(None)", "None::<f64>.or(None)"] {
             let found = CheckedSource::standard_expected_diagnostics(&free(max));
             assert_eq!(CheckedSource::codes(&found), ["E0452"], "{max}: {:?}", CheckedSource::messages(&found));
         }
@@ -1276,6 +1288,33 @@ mod input_positions {
         for (max, expected) in [("if k { Some(1u) } else { None }", "delay0(probe(a, gnd), 1e-9, 1e-6)"), ("match n { 1 => Some(1u), _ => Some(2u) }", "delay0(probe(a, gnd), 1e-9, 1e-6)"), ("if !k { Some(1u) } else { None }", "delay0(probe(a, gnd), 1e-9)")] {
             assert_eq!(CallerSource::delay_sites(&constant(max)), Ok(vec![expected.to_string()]), "{max}");
         }
+    }
+
+    #[test]
+    fn a_max_the_check_cannot_settle_is_decided_per_instance() {
+        // T650 (v6a-check round 2, R2-1 and R2-2; §14.6.2 "with `max`, `td` MAY be any expression of stage at most `continuous`"):
+        // whether a `max` is there is a value of the instance. The check refuses a `td` later than `analysis` only where the `max` is
+        // `None` in every reading; elaboration folds the rest per instance, and says `E0452` at the `td` where an instance holds `None`
+        // (never the `P0004` of an ill-formed IR)
+        let top = |max: &str| format!("fn pick(b: bool) -> Option<f64> {{ if b {{ Some(1u) }} else {{ None }} }}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = true; n: usize = 1; pm: Option<f64> = Some(1u); }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}");
+        let with = "delay0(probe(a, gnd), (probe(a, gnd) * 1e-9), 1e-6)".to_string();
+        for max in ["if k { Some(1u) } else { None }", "match n { 1 => Some(1u), _ => None }", "pick(true)", "pick(k)", "pm"] {
+            CheckedSource::assert_standard_top_clean(&top(max), "Top");
+            assert_eq!(CallerSource::delay_sites(&top(max)), Ok(vec![with.clone()]), "{max}");
+        }
+        // the host binds the param to `None` or `false` for the instance: `E0452`
+        assert_eq!(CallerSource::delay_sites_with(&top("pm"), &[("Top.pm", "None")]), Err(vec!["E0452".to_string()]));
+        assert_eq!(CallerSource::delay_sites_with(&top("if k { Some(1u) } else { None }"), &[("Top.k", "false")]), Err(vec!["E0452".to_string()]));
+        assert_eq!(CallerSource::delay_sites_with(&top("match n { 1 => Some(1u), _ => None }"), &[("Top.n", "2")]), Err(vec!["E0452".to_string()]));
+        assert_eq!(CallerSource::delay_sites_with(&top("pick(k)"), &[("Top.k", "false")]), Err(vec!["E0452".to_string()]));
+        // one instance with `k = false` among instances with `k = true` is refused for that instance only
+        let cell = |first: &str, second: &str| format!("module Cell(a: Electrical, o: Electrical) {{ k: bool = true; }}\nanalog for Cell {{ v(o) +> delay(v(a), v(a) * 1n, if k {{ Some(1u) }} else {{ None }}); }}\nmodule Top(a: Electrical, o: Electrical) {{ let x = Cell {{ k: {first} }}(a, o); let y = Cell {{ k: {second} }}(a, o); }}");
+        CheckedSource::assert_standard_top_clean(&cell("true", "false"), "Top");
+        assert!(CallerSource::delay_sites(&cell("true", "true")).is_ok());
+        assert_eq!(CallerSource::delay_sites(&cell("true", "false")), Err(vec!["E0452".to_string()]));
+        // through a value input: the hoisted callee's `td` is the caller's argument
+        let lag = |binding: &str| format!("module Lag(x: f64, t: f64) -> f64 {{ pm: Option<f64> = Some(1u); delay(x, t, pm) }}\nmodule Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> (Lag {binding})(v(a), v(a) * 1n); }}");
+        assert_eq!(CallerSource::delay_sites(&lag("{ pm: Some(2u) }")), Ok(vec!["delay0(probe(a, gnd), (probe(a, gnd) * 1e-9), 2e-6)".to_string()]));
     }
 
     #[test]

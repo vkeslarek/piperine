@@ -1277,7 +1277,7 @@ T243 -> T246
 
 - [x] `structural_params::a_param_read_in_a_row_4_condition_a_row_18_site_or_a_discriminant_is_structural` passes (`lang-types-modules`)
 - [x] `structural_params::a_template_block_held_in_a_let_marks_as_at_the_head` passes: a param read in the block of a template placed through a `let` and the same block at the head give the same `is_structural_param` answer, not structural (`lang-types-modules`)
-- [x] `structural_params::the_checker_and_the_key_params_agree_on_what_is_structural` passes (the v6a-check verification, finding 2): the keys of a body are the params the checker marks structural, one reader (a `for 0..trips` that contributes, a node choice, the default of a later param); a param that only its own default reads is no structure (§8.1.2); the `choice_params` union is gone (`lang-types-modules`)
+- [x] `structural_params::the_checker_and_the_key_params_agree_on_what_is_structural` passes (the v6a-check verification, finding 2): the keys of a body are the params the checker marks structural, one reader (a `for 0..trips` that contributes, a node choice, the default of a later param); a param that only its own default reads is no structure (§8.1.2); the `choice_params` union is gone ; round 2 (R2-3, amendment of §8.1.2 and row 4, `compat/phase-6.md`): a condition that chooses between placements and the `max` of a core module's optional input are structural by the checker (`StructuralSites`), and the test fails when `KeyParams` stops reading it (`lang-types-modules`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_modules/structural_params.rs`
 **Gate**: Build; Run lang-types-modules
@@ -9203,6 +9203,7 @@ A function with no `self` and a constant of a trait reached through a type param
 - [x] `positions::input_positions::a_max_a_placement_binds_is_the_value_of_that_instance` passes (the v6a-check verification, finding 3, a and b): a hoisted placement `(Lag { pm: None })(..)` and `{ pm: Some(2u) }` lower the value they bind (`delay0(.., 1e-9)` and `.., 2e-6`), not the default; a `td` that reads a probe beside `pm: None` is `E0452` at the argument, in a hoisted placement and in one placed in a module body; the same fix (a parenthesized template read through in `hoist.rs`) closes L1, a hoisted placement that ignored its param block, pinned with a `lag` of `5n` (`lang-types-analog`)
 - [x] `positions::input_positions::a_max_that_every_placement_gives_is_not_the_default` passes (finding 3, c): a default of `None` that every placement binds to `Some(..)` leaves a probe `td` free, and one placement that leaves it out or binds `None` makes it `E0452` (`lang-types-analog`)
 - [x] `positions::input_positions::a_max_through_a_function_a_method_an_if_or_a_match_is_read_by_its_value` passes (finding 3, d and e): `id(Some(1u))`, `Some(1u).or(None)`, `None::<f64>.or(Some(1u))`, a `match` and an `if let` over a `Some` leave a probe `td` free; `id(None)` and a non-constant `if` or `match` over a param are `E0452`; `if k { Some(1u) } else { None }` and `match n { .. }` over params elaborate to the value the param holds, with no `P0001` (`lang-types-analog`)
+- [x] `positions::input_positions::a_max_the_check_cannot_settle_is_decided_per_instance` passes (the v6a-check round 2, R2-1 and R2-2): the check refuses a `td` later than `analysis` only where the `max` is `None` in every reading; `if k { Some(1u) } else { None }`, a `match`, `pick(true)` and a param `pm` that every instance holds as `Some` are clean and lower their value; a host binding `Top.pm = None`, `Top.k = false` or `Top.n = 2`, and one instance of a `Cell` with `k: false` among `k: true`, are `E0452` at the `td` from elaboration, never `P0004` (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
@@ -10710,9 +10711,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-#### T659: A mutual recursion that emits in `analog` is refused by its code
+#### T659: A recursion that emits in `analog` elaborates unrolled, and an unbounded one is `E0126`
 
-**What**: `fn a(n: f64) -> f64 { emit("trace", v: n); b(n) }` and `fn b(n: f64) -> f64 { a(n) }` called as `v(o) +> b(2.0)` overflow the stack in `inline_emitting` (the v6a-check verification, later item L4; pre-existing): the inlining of a function that emits follows the mutual recursion with no end. §3 rule 12 expands a recursion reached from `analog` where it is called; one that emits has no finite expansion, so it is refused by its code at the call, as T593 refuses the recursion through a function value, and never aborts the process.
+**What**: `a(n) = if n == 0 { note(1.0) } else { b(n - 1) }` and `b(n) = a(n)`, called as `v(o) +> b(2.0)` with `note` emitting, overflow the stack in `inline_emitting` (the v6a-check verification, later item L4; pre-existing); the same recursion without `emit` elaborates. §3 rule 12 says a recursion whose depth constants decide **MUST** be unrolled where it is called, so this one elaborates, unrolled and emitting, with no stack overflow; a recursion with no base case, or whose depth no constant decides, is `E0126` (Part I, E0126 row), never an abort of the process.
 **Where**: `crates/piperine-language/src/elaboration/analog/`
 **Depends on**: T230
 **Requirement**: EVAL-01
@@ -10722,11 +10723,11 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_mutual_recursion_that_emits_in_analog_is_refused_by_code` passes: the two functions above, called in an analog body in both orders of the items, give one diagnostic with a code at the call and no stack overflow (`api-session`)
+- [ ] `bound_dispatch::a_recursion_that_emits_in_analog_is_unrolled_or_e0126` passes: the constant-depth pair above, called in an analog body in both orders of the items, elaborates and records `note` once, with no stack overflow, and the same pair with no base case is one `E0126` at the call (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
-**Commit**: `fix(lang): a mutual recursion that emits in analog has a code`
+**Commit**: `fix(lang): a recursion that emits in analog is unrolled or refused`
 
 ---
 

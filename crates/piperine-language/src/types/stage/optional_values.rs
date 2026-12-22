@@ -22,8 +22,8 @@ pub(in crate::types) enum OptionalValue {
     Present,
     /// The value input of the enclosing module the expression is: the caller gives it.
     Input(DeclarationId),
-    /// More than one of the above, or a value no read of the design settles: refused by name where it matters, never read as one
-    /// of the two (§14.6.2: a `td` is limited wherever the `max` may be left out).
+    /// More than one of the above, or a value no read of the design settles: decided per instance at elaboration, never read as
+    /// one of the two here (§14.6.2).
     Either,
 }
 
@@ -33,9 +33,10 @@ impl OptionalValue {
         if self == other { self } else { OptionalValue::Either }
     }
 
-    /// Whether the value may be `None`: the `td` of a `delay` it is the `max` of is bounded by nothing else.
-    pub(in crate::types) fn may_be_absent(self) -> bool {
-        matches!(self, OptionalValue::Absent | OptionalValue::Either)
+    /// Whether the value is `None` in every reading: only then is the `td` of a `delay` it is the `max` of bounded by nothing else;
+    /// a value the check cannot settle is decided per instance, where elaboration folds it (`E0452` there).
+    pub(in crate::types) fn is_absent(self) -> bool {
+        self == OptionalValue::Absent
     }
 }
 

@@ -395,7 +395,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn classify_folded_param_keys(&mut self, modules: &[DeclarationId]) {
         for module in modules {
             let order = self.params_of(*module);
-            let read: Vec<DeclarationId> = self.params_read_by_node_choices(*module).into_iter().chain(self.params_read_by_defaults(*module)).chain(self.params_read_by_optional_inputs(*module)).collect();
+            let read: Vec<DeclarationId> = self.params_read_by_node_choices(*module).into_iter().chain(self.params_read_by_defaults(*module)).chain(self.value_inputs_read_by_optional_inputs(*module)).collect();
             for param in read {
                 self.state.structure.keys.add(*module, param, &order);
             }
@@ -492,9 +492,10 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// The params of `module` that an `Option` given to a core module reads (`delay(x, td, pm)`): whether the optional input is
-    /// present shapes the site the body lowers, so each variant folds its own value, as it does for a node choice.
-    fn params_read_by_optional_inputs(&self, module: DeclarationId) -> Vec<DeclarationId> {
+    /// The value inputs of `module` that an `Option` given to a core module reads (`delay(x, td, m)`): whether the optional input
+    /// is present shapes the site the body lowers, so each variant folds its own value. The params it reads are structural by the
+    /// checker (a choice of structure, §8.1.2); a value input is no param, so it is read here.
+    fn value_inputs_read_by_optional_inputs(&self, module: DeclarationId) -> Vec<DeclarationId> {
         let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
         let mut owners = BTreeSet::new();
         let mut pending: Vec<DeclarationId> = std::iter::once(module).chain(data.behaviors.iter().copied()).collect();
@@ -515,15 +516,14 @@ impl StructureLowering<'_, '_, '_> {
         found
     }
 
-    /// Adds to `found` every param `expr` reads anywhere (a condition, a scrutinee, an argument of a call), following a `let` it
-    /// names to its value: the value of an optional is what these params fix, per instance. `seen` are the `let`s followed.
+    /// Adds to `found` every value input `expr` reads anywhere (a condition, a scrutinee, an argument of a call), following a `let`
+    /// it names to its value. `seen` are the `let`s followed.
     fn collect_value_params(&self, expr: BodyExpressionId, found: &mut Vec<DeclarationId>, seen: &mut Vec<DeclarationId>) {
         let node = self.state.design.expression_node(expr);
         if let BodyExpressionKind::Path(path) = &node.kind
             && let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
         {
             match &self.state.design.declaration_data(decl).kind {
-                DeclarationKind::Param(_) => found.push(decl),
                 // a value input is a param of its instance (`hoist.rs`), which the caller's argument fixes
                 DeclarationKind::Port(_) if StructuralParamReads::new(self.state.design, self.state.types).is_value_input(decl) => found.push(decl),
                 DeclarationKind::Let(_) | DeclarationKind::Binding(_) if !seen.contains(&decl) => {
@@ -724,7 +724,7 @@ impl StructureLowering<'_, '_, '_> {
         if !self.is_hoisted(module) || visited.contains(&module) {
             return false;
         }
-        if self.params_read_by_initial_values(module).contains(&input) || self.params_read_by_optional_inputs(module).contains(&input) {
+        if self.params_read_by_initial_values(module).contains(&input) || self.value_inputs_read_by_optional_inputs(module).contains(&input) {
             return true;
         }
         visited.push(module);

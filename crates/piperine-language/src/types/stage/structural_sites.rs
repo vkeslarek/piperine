@@ -1,4 +1,5 @@
-//! The reads of a † row of T1 that are no site recorded where an expression is typed (Appendix B.2.1, Part III §8.1.2): the
+//! The reads of a † row of T1 that are no site recorded where an expression is typed (Appendix B.2.1, Part III §8.1.2): an
+//! optional input of a core module, whose value elaboration consumes (row 4), the
 //! condition, the discriminant and the guards of an `if` or a `match` that chooses structure (row 4: a node the choice
 //! yields, or an instance it places), and the trip count of a loop whose body places or contributes (row 18). A param read
 //! there is structural, so the checker answers `is_structural_param` for them as for every other † row. The kind of a branch a
@@ -23,7 +24,7 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
         StructuralSites { design, types, callees }
     }
 
-    /// Every expression that stands at row 4 or row 18 by its form.
+    /// Every expression that stands at row 4 or row 18 by its form (an optional input of a core module among them).
     pub(in crate::types) fn roots(&self) -> Vec<BodyExpressionId> {
         let mut roots = Vec::new();
         for index in 0..self.design.expression_count() {
@@ -39,6 +40,11 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
                 }
                 BodyExpressionKind::For { iter, body, .. } if self.builds_structure(&body.statements, std::iter::empty()) => roots.push(*iter),
                 BodyExpressionKind::While { condition, body } if self.builds_structure(&body.statements, std::iter::empty()) => roots.push(*condition),
+                // an optional input of a core module (the `max` of a `delay`): whether it is given shapes the site the body lowers, so
+                // elaboration consumes its value and it is a choice of structure (§8.1.2)
+                BodyExpressionKind::Call { arguments, .. } if matches!(self.callees.get(&expression), Some(Callee::Core(_))) => {
+                    roots.extend(arguments.iter().map(|argument| argument.value).filter(|value| self.types[value.index()].as_ref().is_some_and(|ty| ty.is_optional(self.design))));
+                }
                 _ => {}
             }
         }

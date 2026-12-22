@@ -139,7 +139,7 @@ pub const POSITIONS: [PositionRow; 24] = [
     },
     PositionRow {
         number: 4,
-        position: "the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head",
+        position: "the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head, an optional input of a core module whose value elaboration consumes (the `max` of a `delay`)",
         structural: true,
         admits: Admits::Stage(Stage::Const),
         emits: Emits::No,

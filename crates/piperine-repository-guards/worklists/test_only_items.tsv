@@ -63,7 +63,6 @@ crates/piperine-language/src/pom/reflect/module.rs::ReflectedPort::bundle_view	k
 crates/piperine-language/src/types/result_table.rs::Types::content_chain	kept: the chain from an expression to what sets its content stage, which a tool reads beside the stage chain; the judge names the same chain through ContentStage (P2.6, T226)
 crates/piperine-language/src/types/result_table.rs::Types::content_stage	kept: the content stage of an elaboration value, which a tool reads beside its stage; the judge reads the same through ContentStage (P2.6, T226)
 crates/piperine-language/src/types/result_table.rs::Types::drive_impl	-
-crates/piperine-language/src/types/result_table.rs::Types::stage_chain	kept: the chain from an expression to what sets its stage, which the stage judge names in the message of a position (P4.3, T213)
 crates/piperine-language/src/types/result_table.rs::Types::expression_emits	kept: whether an expression emits, which the effect judge reads through the stage table and a host of the checker may ask (P4.2)
 crates/piperine-language/src/types/result_table.rs::Types::written_instantiation	-
 crates/piperine-language/src/types/stage/positions.rs::PositionRow::admits_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)

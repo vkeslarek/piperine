@@ -30,8 +30,8 @@ impl RowRule for DelayRow {
 pub(in crate::types) struct DelayArguments;
 
 impl DelayArguments {
-    /// Record, from `slots` (`x`, `td`, `max`), `td` as a position of row 15 when `max` may be `None` (left out, or `None` by its
-    /// value however it is passed on), and `max` when it may be given: the delay line is sized once by whichever bounds it
+    /// Record, from `slots` (`x`, `td`, `max`), `td` as a position of row 15 when `max` is `None` in every reading (left out, or `None` by its
+    /// value however it is passed on; one the check cannot settle is judged per instance by elaboration), and `max` when it may be given: the delay line is sized once by whichever bounds it
     /// (§14.6.2). A `max` that is a value input of the enclosing module leaves `td` a position only where the caller gives that
     /// input `None`, so `td` is recorded as conditional on it.
     pub(in crate::types) fn note(positions: &mut PositionSites, design: &Design, bindings: &BindingValues, (types, calls): (&[Option<CheckedType>], ResolvedCalls), slots: &[Option<BodyExpressionId>]) {
@@ -43,7 +43,7 @@ impl DelayArguments {
         }
         match (time, value) {
             (Some(time), OptionalValue::Input(input)) => positions.note_conditional(time, 15, "the `td` of a `delay` with no `max`", input),
-            (Some(time), value) if value.may_be_absent() => positions.note(time, 15, "the `td` of a `delay` with no `max`"),
+            (Some(time), value) if value.is_absent() => positions.note(time, 15, "the `td` of a `delay` with no `max`"),
             _ => {}
         }
     }

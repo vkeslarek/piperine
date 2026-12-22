@@ -96,4 +96,20 @@ fn the_checker_and_the_key_params_agree_on_what_is_structural() {
     assert_eq!(checker, [true, true, true, false, false, false]);
     // a param that only its own default reads is no structure (§8.1.2: the default of a *later* param)
     assert_eq!(StructuralSource::is_structural("module Top() { g: f64 = 1.0; h: f64 = g * 2.0; }", &["g", "h"]), [true, false]);
+    // v6a-check round 2, R2-3: what only the checker reads. A condition that chooses between placements of a module (row 4) and the
+    // `max` an optional input of a core module takes (the amendment of §8.1.2) are structural by the checker; with `KeyParams` no
+    // longer reading it, the keys of these params fall away and this test fails
+    let src = "module Leaf(s: Electrical) { }\n\
+               module Top(s: Electrical, o: Electrical) {\n\
+               pl: bool = true; pm: Option<f64> = Some(1u); mk: bool = true; idle: f64 = 0.5;\n\
+               let maybe = if pl { Leaf(s) } else { Leaf(s) };\n\
+               }\n\
+               analog for Top { v(o) +> delay(v(s), 1n, if mk { pm } else { None }); }";
+    let names = ["pl", "pm", "mk", "idle"];
+    let checker = StructuralSource::is_structural(src, &names);
+    let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
+    let keys: Vec<bool> = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.structural)).collect();
+    assert_eq!(checker, [true, true, true, false]);
+    assert_eq!(checker, keys, "the checker and the keys agree");
 }
