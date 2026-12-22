@@ -281,3 +281,5 @@ test-suite-speed	C8	run harness names no test harness::an_entry_of_the_base_that
 test-suite-speed	C9	run harness names no test harness::a_generation_a_process_holds_stays_when_another_opens_a_new_one
 # spec-closure T215 (POS-01 AC 4): `E0610` is retired (`include_str` stands wherever an expression is), so params-and-io C110 ("`include_str!` in a module raises `E0610`") has no test to name; the Book test is renamed to what it proves now, e0611_is_raised_for_an_include_str_path_that_reads_the_solve.
 params-and-io	C110	run bookpackages names no test e0610_is_raised_for_include_str_in_a_module
+# spec-closure T655: a continuous result read in a param default is the one E0321 of row 7, so the test of the frozen params-and-io proof C69 is renamed for what it pins (a_continuous_result_read_in_a_param_default_is_the_one_e0321); the Event E0354 stays in its own test.
+params-and-io	C69	run typesresults names no test a_continuous_result_read_where_probes_are_not_allowed_is_e0354

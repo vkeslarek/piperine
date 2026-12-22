@@ -1031,6 +1031,15 @@ mod input_positions {
             format!("{}{callee}\nmodule Top(a: Electrical, o: Electrical) {{ tau: f64 = 1m; }}\nanalog for Top {{ v(o) +> {value}; }}\n", Self::ITEMS)
         }
 
+        /// The delay sites of `src` elaborated, as the text of the IR prints them; the codes of the refusal instead.
+        fn delay_sites(src: &str) -> Result<Vec<String>, Vec<String>> {
+            use piperine_language_fixtures::elaboration::SourceElaboration;
+            match SourceElaboration::run(src, "Top") {
+                Ok(ir) => Ok(ir.to_string().lines().filter(|line| line.contains("delay0(")).map(|line| line.trim().split(" \"delay0\"").next().unwrap_or("").to_string()).collect()),
+                Err(found) => Err(found.iter().map(|found| found.diagnostic.code.to_string()).collect()),
+            }
+        }
+
         /// Asserts the argument `at` of `src` is refused with `code` at `row`, its message naming the input `input` and each of
         /// `names`.
         fn assert_refused(src: &str, code: &str, at: &str, input: &str, row: u8, names: &[&str]) {
@@ -1212,15 +1221,6 @@ mod input_positions {
         }
     }
 
-    /// The delay sites of `src` elaborated, as the text of the IR prints them; the codes of the refusal instead.
-    fn delay_sites(src: &str) -> Result<Vec<String>, Vec<String>> {
-        use piperine_language_fixtures::elaboration::SourceElaboration;
-        match SourceElaboration::run(src, "Top") {
-            Ok(ir) => Ok(ir.to_string().lines().filter(|line| line.contains("delay0(")).map(|line| line.trim().split(" \"delay0\"").next().unwrap_or("").to_string()).collect()),
-            Err(found) => Err(found.iter().map(|found| found.diagnostic.code.to_string()).collect()),
-        }
-    }
-
     #[test]
     fn a_max_a_placement_binds_is_the_value_of_that_instance() {
         // T650 (v6a-check finding 3, a and b; L1): the `max` a param holds is what the placements bind to it, the default only where
@@ -1229,15 +1229,15 @@ mod input_positions {
         // position, `E0452` at the argument; a module placed in a body is read the same way
         let hoisted = "module Lag(x: f64, t: f64) -> f64 { pm: Option<f64> = Some(1u); delay(x, t, pm) }\nmodule Top(a: Electrical, o: Electrical) { }\n";
         let analog = |placement: &str, td: &str| format!("{hoisted}analog for Top {{ v(o) +> {placement}(v(a), {td}); }}");
-        assert_eq!(delay_sites(&analog("(Lag { pm: None })", "1n")), Ok(vec!["delay0(probe(a, gnd), 1e-9)".to_string()]));
-        assert_eq!(delay_sites(&analog("(Lag { pm: Some(2u) })", "1n")), Ok(vec!["delay0(probe(a, gnd), 1e-9, 2e-6)".to_string()]));
-        assert_eq!(delay_sites(&analog("Lag", "1n")), Ok(vec!["delay0(probe(a, gnd), 1e-9, 1e-6)".to_string()]));
+        assert_eq!(CallerSource::delay_sites(&analog("(Lag { pm: None })", "1n")), Ok(vec!["delay0(probe(a, gnd), 1e-9)".to_string()]));
+        assert_eq!(CallerSource::delay_sites(&analog("(Lag { pm: Some(2u) })", "1n")), Ok(vec!["delay0(probe(a, gnd), 1e-9, 2e-6)".to_string()]));
+        assert_eq!(CallerSource::delay_sites(&analog("Lag", "1n")), Ok(vec!["delay0(probe(a, gnd), 1e-9, 1e-6)".to_string()]));
         CallerSource::assert_refused(&analog("(Lag { pm: None })", "v(a) * 1n"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
         CheckedSource::assert_standard_top_clean(&analog("(Lag { pm: Some(2u) })", "v(a) * 1n"), "Top");
         CheckedSource::assert_standard_top_clean(&analog("Lag", "v(a) * 1n"), "Top");
         // L1: any param a parenthesized template binds is the value built, not its default
         let gain = "module Delayed(x: f64) -> f64 { lag: f64 = 1n; delay(x, lag) }\nmodule Top(a: Electrical, o: Electrical) { }\nanalog for Top { v(o) +> (Delayed { lag: 5n })(v(a)); }";
-        assert_eq!(delay_sites(gain), Ok(vec!["delay0(probe(a, gnd), 5e-9)".to_string()]));
+        assert_eq!(CallerSource::delay_sites(gain), Ok(vec!["delay0(probe(a, gnd), 5e-9)".to_string()]));
         // a module placed in a body, its `analog` block reading the param
         let body = "module Lag(a: Electrical, o: Electrical) { pm: Option<f64> = Some(1u); }\nanalog for Lag { v(o) +> delay(v(a), v(a) * 1n, pm); }\n";
         let top = |binding: &str| format!("{body}module Top(a: Electrical, o: Electrical) {{ let i = Lag{binding}(a, o); }}");
@@ -1274,7 +1274,7 @@ mod input_positions {
         }
         let constant = |max: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = true; n: usize = 1; }}\nanalog for Top {{ v(o) +> delay(v(a), 1n, {max}); }}");
         for (max, expected) in [("if k { Some(1u) } else { None }", "delay0(probe(a, gnd), 1e-9, 1e-6)"), ("match n { 1 => Some(1u), _ => Some(2u) }", "delay0(probe(a, gnd), 1e-9, 1e-6)"), ("if !k { Some(1u) } else { None }", "delay0(probe(a, gnd), 1e-9)")] {
-            assert_eq!(delay_sites(&constant(max)), Ok(vec![expected.to_string()]), "{max}");
+            assert_eq!(CallerSource::delay_sites(&constant(max)), Ok(vec![expected.to_string()]), "{max}");
         }
     }
 

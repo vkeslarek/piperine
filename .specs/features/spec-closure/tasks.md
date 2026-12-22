@@ -1277,6 +1277,7 @@ T243 -> T246
 
 - [x] `structural_params::a_param_read_in_a_row_4_condition_a_row_18_site_or_a_discriminant_is_structural` passes (`lang-types-modules`)
 - [x] `structural_params::a_template_block_held_in_a_let_marks_as_at_the_head` passes: a param read in the block of a template placed through a `let` and the same block at the head give the same `is_structural_param` answer, not structural (`lang-types-modules`)
+- [x] `structural_params::the_checker_and_the_key_params_agree_on_what_is_structural` passes (the v6a-check verification, finding 2): the keys of a body are the params the checker marks structural, one reader (a `for 0..trips` that contributes, a node choice, the default of a later param); a param that only its own default reads is no structure (§8.1.2); the `choice_params` union is gone (`lang-types-modules`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_modules/structural_params.rs`
 **Gate**: Build; Run lang-types-modules
@@ -9304,6 +9305,7 @@ A function with no `self` and a constant of a trait reached through a type param
 - [x] `positions::one_fault_once::a_continuous_let_in_a_param_default_is_said_once` passes: `g + 1.0`, `g + g` and the array default each give exactly one diagnostic, with its code and span pinned exactly (`lang-types-analog`)
 - [x] `positions::one_fault_once::e0354_names_only_a_probe_that_is_there` passes (the merge-5 verification, later item 1): `module Top() { let o = Some(later); q: f64 = if let Some(g) = o { g() } else { 0.0 }; }` is one `E0321` and no `E0354`, whose message claims "the continuous result `o`" where no probe is written (`judge_const_reads` keys on a stage that the held function value gives); rows 1, 7 and 9 win over §8.3.10 (ruling in `compat/phase-6.md`): a `let` that does probe, read in a default, is that one `E0321`, and `E0354` is only the `Event` result outside an event position (`lang-types-analog`)
 - [x] `positions::one_fault_once::a_value_input_default_is_said_once` passes (the merge-5 verification, later item 4): `m: Option<f64> = Some(1u)` on a value input whose `max` the callee reads is one `E0311`, with no derived `E0452` after it (`lang-types-analog`)
+- [x] `results::a_continuous_result_read_in_a_param_default_is_the_one_e0321` passes (the v6a-check verification, finding 4; ruling in `compat/phase-6.md`, §8.3.10 amended): a continuous result read in a param default is the one `E0321` of row 7, naming the result in its chain, and `E0354` is only the `Event` result outside an event position; the unreachable const-read path of the judge is removed (`lang-types-modules`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
