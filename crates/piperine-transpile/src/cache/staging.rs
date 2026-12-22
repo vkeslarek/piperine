@@ -1,7 +1,8 @@
 //! The directories a build works in before its entry is placed, and the probes of a cache: how each names the process that
 //! made it, and so how one that was abandoned is told from one in use.
 
-use std::path::Path;
+use std::fs::File;
+use std::path::{Path, PathBuf};
 
 /// A process as a staging directory names it: its id, and the time it started where the system tells it, so an id used
 /// again is not taken for the process that had it.
@@ -75,5 +76,80 @@ impl ProcessMark {
     #[cfg(not(target_os = "linux"))]
     fn start_time(_process: u32) -> Option<u64> {
         None
+    }
+}
+
+/// A directory of the cache a build works in, its lock held while this value lives. The lock is what shows the build alive
+/// to a process that cannot see the builder: one in another PID namespace, or behind `/proc` mounted `hidepid`.
+pub(super) struct StagingDirectory {
+    /// The directory.
+    path: PathBuf,
+    /// The lock file in it, locked exclusive; `None` once released.
+    held: Option<File>,
+}
+
+impl StagingDirectory {
+    /// The file in a staging directory that its build holds locked.
+    const LOCK: &'static str = "lock";
+
+    /// Creates the directory `path` and holds it. Another process can sweep it between its creation and the lock, taking
+    /// it for abandoned: the lock waits for that removal to end, and the directory is made again.
+    pub(super) fn create(path: PathBuf) -> std::io::Result<StagingDirectory> {
+        loop {
+            match std::fs::create_dir(&path) {
+                // a removal that left the directory behind (a file made while it went) is not a failure: it is the same staging
+                Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => return Err(error),
+                _ => {}
+            }
+            let lock = path.join(Self::LOCK);
+            let file = match Self::open(&lock) {
+                Ok(file) => file,
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                Err(error) => return Err(error),
+            };
+            file.lock()?;
+            if Self::is_named(&file, &lock) {
+                return Ok(StagingDirectory { path, held: Some(file) });
+            }
+        }
+    }
+
+    /// The directory.
+    pub(super) fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Releases the lock before the directory is renamed, where an open file keeps its directory from being renamed. Those
+    /// systems list no process either, so nothing is swept there.
+    pub(super) fn release_to_rename(&mut self) {
+        if cfg!(not(unix)) {
+            self.held = None;
+        }
+    }
+
+    /// Takes the lock file out of the entry the directory became, at `target`.
+    pub(super) fn placed_at(self, target: &Path) {
+        // best effort: a lock file left in an entry is never read
+        let _ = std::fs::remove_file(target.join(Self::LOCK));
+    }
+
+    /// Removes the directory `path` when no build holds its lock; held while it is removed.
+    pub(super) fn remove_unless_held(path: &Path) {
+        let lock = path.join(Self::LOCK);
+        let Ok(file) = Self::open(&lock) else { return };
+        if file.try_lock().is_ok() && Self::is_named(&file, &lock) {
+            let _ = std::fs::remove_dir_all(path);
+        }
+    }
+
+    /// The lock file at `path`, created when absent.
+    fn open(path: &Path) -> std::io::Result<File> {
+        File::options().create(true).truncate(false).write(true).open(path)
+    }
+
+    /// Whether `file` is the file `path` names now.
+    fn is_named(file: &File, path: &Path) -> bool {
+        let opened = file.metadata().ok().and_then(|metadata| super::Cache::identity(&metadata));
+        opened.is_some() && opened == std::fs::metadata(path).ok().and_then(|metadata| super::Cache::identity(&metadata))
     }
 }

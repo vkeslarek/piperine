@@ -30,7 +30,7 @@ use crate::error::TranspileError;
 
 mod staging;
 
-use staging::ProcessMark;
+use staging::{ProcessMark, StagingDirectory};
 
 /// 32 hex characters of a SHA-256 over the parts that decide a build.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -282,7 +282,11 @@ impl Cache {
         // Created is not writable: prove the entries can be staged.
         let probe = rust.join(format!(".probe-{}-{}", ProcessMark::current().render(), STAGING.fetch_add(1, Ordering::SeqCst)));
         std::fs::create_dir(&probe).map_err(fail)?;
-        std::fs::remove_dir(&probe).map_err(fail)?;
+        // a process that cannot see this one may sweep the probe first: it was made, which is what it proves
+        match std::fs::remove_dir_all(&probe) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(fail(error)),
+            _ => {}
+        }
         let cache = Cache { rust, limit };
         cache.sweep();
         Ok(cache)
@@ -340,10 +344,10 @@ impl Cache {
         flags: &[&str],
         make: impl FnOnce(&Path) -> Result<(), TranspileError>,
     ) -> Result<CacheEntry, TranspileError> {
-        let staging = self.stage(key.as_str());
-        let aside = CacheEntry::at(&staging);
         let fail = |e: std::io::Error| TranspileError::Cache { directory: self.rust.clone(), cause: e.to_string() };
-        std::fs::create_dir(&staging).map_err(fail)?;
+        let mut held = StagingDirectory::create(self.stage(key.as_str())).map_err(fail)?;
+        let staging = held.path().to_path_buf();
+        let aside = CacheEntry::at(&staging);
         make(&staging)?;
         let library = std::fs::read(aside.library())
             .map_err(|e| TranspileError::Cache { directory: staging.clone(), cause: format!("no library was built: {e}") })?;
@@ -352,11 +356,13 @@ impl Cache {
         let manifest = CacheManifest { library_sha256: CacheManifest::hash(&library), tables_sha256: CacheManifest::hash(&tables), flags: flags.join(" "), rustc: rustc.into() };
         std::fs::write(aside.manifest_path(), manifest.render()).map_err(fail)?;
         let entry = CacheEntry { directory: self.rust.join(key.as_str()), held: Some(self.hold(key.as_str())?) };
+        held.release_to_rename();
         if let Err(error) = self.place(&staging, entry.directory(), |d| CacheEntry::at(d).complete()) {
             drop(entry);
             self.discard_lock(key.as_str());
             return Err(error);
         }
+        held.placed_at(entry.directory());
         entry.mark_used();
         self.fit_the_bound();
         Ok(entry)
@@ -371,11 +377,15 @@ impl Cache {
         let rlib = final_dir.join("libpiperine_abi.rlib");
         let held = self.hold(&name)?;
         if !rlib.is_file() {
-            let staging = self.stage(&name);
-            let built = std::fs::create_dir(&staging)
+            let built = StagingDirectory::create(self.stage(&name))
                 .map_err(|e| TranspileError::Cache { directory: self.rust.clone(), cause: e.to_string() })
-                .and_then(|()| make(&staging))
-                .and_then(|()| self.place(&staging, &final_dir, |d| d.join("libpiperine_abi.rlib").is_file()));
+                .and_then(|mut staging| {
+                    make(staging.path())?;
+                    staging.release_to_rename();
+                    self.place(staging.path(), &final_dir, |d| d.join("libpiperine_abi.rlib").is_file())?;
+                    staging.placed_at(&final_dir);
+                    Ok(())
+                });
             if let Err(error) = built {
                 drop(held);
                 self.discard_lock(&name);
@@ -512,7 +522,7 @@ impl Cache {
                     self.discard_lock(stem);
                 }
             } else if ProcessMark::of_directory(&name).is_some_and(|mark| mark.ended()) {
-                let _ = std::fs::remove_dir_all(self.rust.join(&name));
+                StagingDirectory::remove_unless_held(&self.rust.join(&name));
             }
         }
     }

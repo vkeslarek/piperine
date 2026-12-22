@@ -599,3 +599,21 @@ fn a_staging_of_a_reused_process_id_is_removed() {
     Cache::at(bounded.root.path()).unwrap();
     assert_eq!(bounded.names(), running, "only the staging of the running process stays");
 }
+
+// A process in another PID namespace, or behind `/proc` mounted `hidepid`, is not seen by the one that sweeps: the lock its
+// build holds in the staging directory keeps it. The process of this name is one that has ended, so that only the lock can.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_staging_whose_lock_is_held_stays() {
+    let bounded = BoundedCache::of(1 << 30);
+    let gone = std::process::Command::new("true").spawn().and_then(|mut child| child.wait().map(|_| child.id())).expect("a process that has ended");
+    let staging = bounded.root.path().join("rust").join(format!(".staging-abc-{gone}-1"));
+    std::fs::create_dir(&staging).unwrap();
+    let held = std::fs::File::create(staging.join("lock")).unwrap();
+    held.lock().unwrap();
+    Cache::at(bounded.root.path()).unwrap();
+    assert!(staging.is_dir(), "a held staging stays");
+    drop(held);
+    Cache::at(bounded.root.path()).unwrap();
+    assert!(!staging.exists(), "released, it is removed");
+}
