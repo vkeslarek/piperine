@@ -2938,6 +2938,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: none (document)
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, vbic`
+**Written, untested (2026-12-22)**: `interface/bipolar.md` (sections `Vbic`, `VbicSelfHeating`, their exclusion rows, decisions 12 to 20), `tools/interface.py` (the VBIC block); needs nothing (document); decision 14 (`dtemp_model`) asks the user for a row of the closed rename table
 
 #### T110: `Vbic`: currents and temperature
 

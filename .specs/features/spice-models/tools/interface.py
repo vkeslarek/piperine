@@ -246,6 +246,8 @@ def declare(device, row, table):
     name = RENAMES.get((device.key, row.ngspice), row.msl) if table == "model" or row.ngspice in ("as", "ps") else row.msl
     if row.ngspice == "as" and table == "instance":
         name = "as_"
+    if (device.key, table, row.ngspice) in DECLARATIONS:
+        return (name,) + DECLARATIONS[(device.key, table, row.ngspice)]
     from_setup = declare_from_setup(device, row, table, name)
     if from_setup is not None:
         return from_setup
@@ -313,7 +315,7 @@ def table_of(device, rows, table, extra=()):
         if unit is None:
             unit = "—"
         meaning = meaning_of(row)
-        override = ROW_OVERRIDES.get((device.key, row.ngspice), {})
+        override = ROW_OVERRIDES.get((device.key, table, row.ngspice), ROW_OVERRIDES.get((device.key, row.ngspice), {}))
         unit, meaning, given = override.get("unit", unit), override.get("meaning", meaning), override.get("given", given)
         lines.append(f"| `{name}` | `{row.ngspice}` | {declaration} | {unit} | {meaning} | {given} | {where} |")
     return lines, skipped
@@ -403,7 +405,7 @@ def ports_of(key):
         return PORTS["jfet"]
     if key.startswith("mos"):
         return PORTS["mos"]
-    return PORTS["bjt"] if key == "bjt" else PORTS["jfet"]
+    return PORTS["bjt"] if key in ("bjt", "vbic") else PORTS["jfet"]
 
 
 def render(name, notes):
@@ -416,6 +418,7 @@ def render(name, notes):
     for device in chosen:
         text, skipped = section(device, MODULES[device.key], ports_of(device.key), INTROS[device.key])
         out.extend(text)
+        out.extend(EXTRA_SECTIONS.get(device.key, []))
         if device.key == "vdmos":
             out.extend(["## `VdmosSelfHeating(d, g, s, tj, tcase)`", "",
                         "The same params as `Vdmos` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4). It computes the temperature from `device_kelvin(...) + potential(tj)` and gives the dissipated power to `tj`; `rthjc`, `rthca`, `cthj`, `rth_ext`, `derating` are the thermal network of the model and are read by this module only.", ""])
@@ -477,6 +480,122 @@ FAMILY_NOTES = {
     ],
 }
 
+
+# ---------------------------------------------------------------------------------------------------------------------
+# VBIC (T109): the sections `Vbic(c, b, e, s)` and `VbicSelfHeating(c, b, e, s, dt)` of the page `bipolar`. Everything the
+# generic rules above do not state for VBIC is here: the units of the VBIC 1.2 reference manual (C. McAndrew et al., "VBIC95,
+# the vertical bipolar inter-company model", IEEE JSSC 31(10), 1996, and the VBIC 1.2 parameter list), the declarations the
+# setup's given flags decide, the renamed model `dtemp`, the rows that ngspice accepts and never reads, and the decisions.
+# ---------------------------------------------------------------------------------------------------------------------
+
+# the declarations decided from the setup and temperature files rather than the map's classification: `(device, table,
+# ngspice name)` to `(type and default, given-ness, where)`
+DECLARATIONS = {}
+
+# the sections a device adds after its own (its self-heating module)
+EXTRA_SECTIONS = {}
+
+VBIC_UNITS = {
+    "area": "-", "icvbe": "V", "icvce": "V", "temp": "°C", "dtemp": "K", "m": "-", "selft": "-", "tnom": "°C",
+    "rcx": "Ω", "rci": "Ω", "vo": "V", "gamm": "-", "hrcf": "-", "rbx": "Ω", "rbi": "Ω", "re": "Ω", "rs": "Ω", "rbp": "Ω",
+    "is": "A", "nf": "-", "nr": "-", "fc": "-", "cbeo": "F", "cje": "F", "pe": "V", "me": "-", "aje": "-", "cbco": "F",
+    "cjc": "F", "qco": "C", "cjep": "F", "pc": "V", "mc": "-", "ajc": "-", "cjcp": "F", "ps": "V", "ms": "-", "ajs": "-",
+    "ibei": "A", "wbe": "-", "nei": "-", "iben": "A", "nen": "-", "ibci": "A", "nci": "-", "ibcn": "A", "ncn": "-",
+    "avc1": "1/V", "avc2": "V", "isp": "A", "wsp": "-", "nfp": "-", "ibeip": "A", "ibenp": "A", "ibcip": "A", "ncip": "-",
+    "ibcnp": "A", "ncnp": "-", "vef": "V", "ver": "V", "ikf": "A", "ikr": "A", "ikp": "A", "tf": "s", "qtf": "-", "xtf": "-",
+    "vtf": "V", "itf": "A", "tr": "s", "td": "s", "kfn": "-", "afn": "-", "bfn": "-", "xre": "-", "xrbi": "-", "xrci": "-",
+    "xrs": "-", "xvo": "-", "ea": "eV", "eaie": "eV", "eaic": "eV", "eais": "eV", "eane": "eV", "eanc": "eV", "eans": "eV",
+    "xis": "-", "xii": "-", "xin": "-", "tnf": "1/K", "tavc": "1/K", "rth": "K/W", "cth": "J/K", "vrt": "V", "art": "-",
+    "ccso": "F", "qbm": "-", "nkf": "-", "xikf": "-", "xrcx": "-", "xrbx": "-", "xrbp": "-", "isrr": "-", "xisr": "-",
+    "dear": "eV", "eap": "eV", "vbbe": "V", "nbbe": "-", "ibbe": "A", "tvbbe1": "1/K", "tvbbe2": "1/K^2", "tnbbe": "1/K",
+    "ebbe": "-", "vbe_max": "V", "vbc_max": "V", "vce_max": "V", "vsub_max": "V", "vbefwd": "V", "vbcfwd": "V", "vsubfwd": "V",
+}
+DEVICE_UNITS.update({f"vbic.{name}": unit for name, unit in VBIC_UNITS.items()})
+
+# the model's `dtemp` (the "locale temperature difference" added to the device temperature of the temperature mapping only)
+# is not the instance's `dtemp` (added to the run's temperature): two meanings, two params
+RENAMES[("vbic", "dtemp")] = "dtemp_model"
+
+DECLARATIONS.update({
+    ("vbic", "model", "selft"): ("`Option<i32>`", "option: left out, self-heating is on when `rth` is above zero; given, it is on only when it is 1 and `rth` is above zero (`vbicsetup.c` 471-481); any other value turns it off, ngspice refuses none", "none"),
+    ("vbic", "model", "td"): ("`f64 = 0.0`", "default: ngspice reads its given flag only as `given && td > 0` (`vbicsetup.c` 485), which is `td > 0` since the default is 0; above zero the excess-phase nodes `xf1`, `xf2` exist", "none"),
+    ("vbic", "model", "rth"): ("`f64 = 0.0`", "default: ngspice reads its given flag only as `given && rth > 0` (`vbicsetup.c` 471-481), which is `rth > 0`; the flag also raises `cth` to 1e-12 (`vbicsetup.c` 482-483), which only a self-heating device reads", "none"),
+    ("vbic", "instance", "dtemp"): ("`f64 = 0.0`", "default (ngspice adds it to the instance temperature even when `temp` is given, `vbictemp.c` 39-41: the module adds it on top of `device_kelvin(temp, dtemp)` when `temp` is given)", "none"),
+    ("vbic", "model", "tnom"): ("`f64 = 27.0`", "default: `vbicsetup.c` 41-43 sets 27 degrees Celsius when it is left out, not the run's nominal temperature", "none"),
+    ("vbic", "model", "dtemp"): ("`f64 = 0.0`", "default (renamed: the instance has its own `dtemp`, design 3.2 rule 3 does not merge two meanings)", "none"),
+})
+
+ROW_OVERRIDES.update({
+    ("vbic", "model", "dtemp"): {"meaning": "Locale temperature difference: added to the device temperature of the temperature mapping of the model (`vbictemp.c` 176, `vbicload.c` 132), not to the thermal voltage of the limiting nor to the temperature of the thermal noise."},
+    ("vbic", "ebbe"): {"meaning": "`exp(-vbbe / (nbbe vt))`: accepted, and replaced by the value ngspice computes at the device temperature (`vbictemp.c` 338-339, `vbicload.c` `EBBEatT`); the value given is read by nothing."},
+    ("vbic", "vbcfwd"): {"meaning": "Maximum forward voltage of the B-C junction: accepted and read by nothing; the operating-region check of `vbicsoachk.c` (96-121) compares the B-C voltage with `vbefwd`."},
+    ("vbic", "vbefwd"): {"meaning": "Maximum forward voltage of the B-E junction: the bound of the operating-region record, for the B-E and, as ngspice does (`vbicsoachk.c` 91-123), the B-C voltage."},
+    ("vbic", "qbm"): {"meaning": "Selects the normalized base charge: below 0.5 VBIC's `qb = (q1 + (q1^(1/nkf) + 4 q2)^nkf) / 2`, else the SGP form `qb = q1 (1 + (1 + 4 q2)^nkf) / 2` (`vbicload.c`)."},
+    ("vbic", "wbe"): {"meaning": "Portion of `ibei` from `Vbei`, `1 - wbe` from `Vbex`: 1 puts the whole B-E current on the intrinsic base, 0 on the extrinsic base."},
+    ("vbic", "selft"): {"meaning": "Self-heating switch: 0 off, 1 on (with `rth` above zero); read by `VbicSelfHeating` only, `Vbic` has no thermal node."},
+    ("vbic", "rth"): {"meaning": "Thermal resistance from the thermal node to the ambient; above zero it enables self-heating in `VbicSelfHeating` (`Vbic` has no thermal node, as ngspice's four-terminal instance ties it to ground)."},
+    ("vbic", "cth"): {"meaning": "Thermal capacitance of the thermal node; raised to 1e-12 when `rth` is given (`vbicsetup.c` 482-483). Read by `VbicSelfHeating` only."},
+    ("vbic", "td"): {"meaning": "Forward excess-phase delay time: above zero, the transport current passes the second-order network of the nodes `xf1`, `xf2` (`vbicload.c` 702-748)."},
+})
+
+INTROS["vbic"] = ("ngspice: element `Q`, `.model ... npn|pnp level=4` (or `level=9`) (`vbic/`). VBIC 1.2 with self-heating and excess "
+                  "phase: the transport current with the Early effect through the depletion charges and the high-injection "
+                  "roll-off, the base currents of the intrinsic and extrinsic base, the parasitic substrate transistor, weak "
+                  "avalanche, the Kull quasi-saturation of the epitaxial collector, the B-E breakdown, the depletion charges with "
+                  "the smoothing `aje`, `ajc`, `ajs` and the reach-through `vrt`, `art`. Ports `c, b, e, s` (the substrate is a "
+                  "port, design 3.1 rule 5); `VbicSelfHeating` below adds the thermal port `dt`. Internal nodes: `collector` "
+                  "(`rcx` not zero), `base` (`rbx` not zero), `emitter` (`re` not zero), `substrate` (`rs` not zero), and always "
+                  "`collector_intrinsic`, `base_parasitic`, `base_intrinsic` (ngspice's `collCI`, `baseBP`, `baseBI`), and the "
+                  "excess-phase nodes `xf1`, `xf2` when `td` is above zero.")
+MODULES["vbic"] = "Vbic"
+POLARITY["vbic"] = ("BjtPolarity", ["Npn", "Pnp"])
+
+EXTRA_SECTIONS["vbic"] = [
+    "## `VbicSelfHeating(c, b, e, s, dt)`", "",
+    "The same params as `Vbic` (the table above, row for row); the module exists because a carrier port is never optional "
+    "(design 3.1 rule 4). It is ngspice's five-terminal instance: the thermal node `dt` (a `Thermal` port, its potential the "
+    "rise above the device temperature) receives the dissipated power and carries the thermal resistance `rth` and the "
+    "capacitance `cth` to the ambient (`gnd`), both scaled by `area` and `m` as ngspice scales them. The model equations read "
+    "the device temperature plus the rise, limited by `limitlog` with ngspice's tolerance of 100 K. Self-heating is on when "
+    "`rth` is above zero and `selft` is left out or 1 (`vbicsetup.c` 471-481); off, the module contributes nothing to `dt` and "
+    "reads no rise, as ngspice's instance does with its fifth node.", "",
+]
+
+FAMILY_NOTES["bipolar"] = FAMILY_NOTES["bipolar"] + [
+    "**`Vbic` and `VbicSelfHeating` are ngspice's four- and five-terminal VBIC** (design 3.1 rule 4). ngspice ties a missing "
+    "thermal node to ground (`inp2q.c` 80-82), so its four-terminal instance reads a rise of zero whatever `rth` is: `Vbic` "
+    "has no thermal port and reads none, and `rth`, `cth`, `selft` are params of both modules (they are ngspice's model "
+    "params), inert in `Vbic`. `level=4` and `level=9` both select this table; neither is a param.",
+    "**`selft` is `Option<i32>`, `td` and `rth` are `f64 = 0.0`**: the setup reads the given flags of `td` and `rth` only "
+    "together with `> 0` (`vbicsetup.c` 471-489), so a default of 0 gives the same results; `selft` changes the result when "
+    "given (any value but 1 turns self-heating off) and when left out (on), so it stays an `Option`. ngspice refuses no value "
+    "of any VBIC param: there is no `where`.",
+    "**The model's `dtemp` is the param `dtemp_model`**: the model and the instance both have a `dtemp`, with two meanings "
+    "(the instance's is added to the run's temperature, the model's only to the device temperature of the temperature mapping, "
+    "`vbictemp.c` 176 and `vbicload.c` 132), so design 3.2 rule 3 does not merge them and the module needs two names. This "
+    "adds a row to the closed rename table of design 3.2 rule 2 and spec 22.13 rule 6, which the user approves.",
+    "**The instance temperature is ngspice's**: `vbictemp.c` 39-41 adds the instance `dtemp` to `temp` when both are given, "
+    "where `device_kelvin(temp, dtemp)` ignores `dtemp`; the module calls `device_kelvin` and adds `dtemp` when `temp` is "
+    "given (spec 22.13 rule 10 is kept: the call is there, and the sum is ngspice's).",
+    "**`ebbe` and `vbcfwd` are params that nothing reads**: ngspice accepts both and replaces `ebbe` by its own value "
+    "(`vbictemp.c` 338-339), and its operating-region check reads `vbefwd` for the B-C voltage too (`vbicsoachk.c` 91-123). "
+    "They are params because ngspice accepts them (design 3.9 is closed); their `///` says they are not read.",
+    "**`vers` and `vref`** (the VBIC revision, 1.2, and a reference version) are read by no equation of `vbic/`: they are "
+    "the `level-version` row of design 3.9.",
+    "**Units** are those of the VBIC 1.2 parameter list (`gamm`, `hrcf`, `qtf`, `wbe`, `wsp`, `art`, `qbm`, the `x...` "
+    "exponents and the noise coefficients are pure numbers; `avc1` is 1/V and `avc2` V; `tnf`, `tavc`, `tnbbe`, `tvbbe1` are "
+    "1/K and `tvbbe2` 1/K^2; the activation energies are eV).",
+    "**The reported quantities** of `vbicask.c` are named `let`s of the `analog` block (design 3.8): `vbe`, `vbc`, `ic`, `ib`, "
+    "`ie`, `p`, `beta`, `gm`, `go`, `gpi`, `gmu`, `gx`, `cbe`, `cbex`, `cbc`, `cbcx`, `cbep`, `cbcp`, `qbe`, `qbc`; the substrate "
+    "current `is` collides with the param `is` (spec 21 rule 5: a `let` of a param's name is not listed), so it is `is_`, "
+    "the trailing `_` of a keyword (spec 22.13 rule 6). `power` and `betad` are ngspice aliases of `p` and `beta`.",
+    "**The safe-operating-area check** (`vbicsoachk.c`) is an `on settle()` reaction: a record per exceeded limit (`vbe_max`, "
+    "`vbc_max`, `vce_max`, `vsub_max`), one when the substrate junction is forward biased beyond `vsubfwd`, and the "
+    "operating-region record (off, saturation, forward, reverse) that ngspice prints only under `.option soacheck=2`: here it "
+    "is a stream of its own, which a host reads by subscribing to it.",
+]
+
+PAGES["bipolar"]["devices"].append("vbic")
 
 if __name__ == "__main__":
     which = sys.argv[1]

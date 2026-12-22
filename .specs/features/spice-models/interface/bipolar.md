@@ -142,6 +142,139 @@ ngspice: element `Q`, `.model ... npn|pnp`, level 1 (`bjt/`). The Gummel-Poon mo
 | `te_max` | `te_max` | `f64 = 1e99` | K | Maximum temperature. | default | none |
 | `rth0` | `rth0` | `Option<f64>` | K/W | Thermal resistance junction to ambient. | option | none |
 
+## `Vbic(c, b, e, s)`
+
+ngspice: element `Q`, `.model ... npn|pnp level=4` (or `level=9`) (`vbic/`). VBIC 1.2 with self-heating and excess phase: the transport current with the Early effect through the depletion charges and the high-injection roll-off, the base currents of the intrinsic and extrinsic base, the parasitic substrate transistor, weak avalanche, the Kull quasi-saturation of the epitaxial collector, the B-E breakdown, the depletion charges with the smoothing `aje`, `ajc`, `ajs` and the reach-through `vrt`, `art`. Ports `c, b, e, s` (the substrate is a port, design 3.1 rule 5); `VbicSelfHeating` below adds the thermal port `dt`. Internal nodes: `collector` (`rcx` not zero), `base` (`rbx` not zero), `emitter` (`re` not zero), `substrate` (`rs` not zero), and always `collector_intrinsic`, `base_parasitic`, `base_intrinsic` (ngspice's `collCI`, `baseBP`, `baseBI`), and the excess-phase nodes `xf1`, `xf2` when `td` is above zero.
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `polarity` | `npn`, `pnp` | `BjtPolarity = BjtPolarity::Npn` | — | The type keyword of the model card: `npn`, `pnp`. | default (ngspice has no default: the card names one) | none |
+| `area` | `area` | `f64 = 1.0` | — | Area factor. | default | none |
+| `off` | `off` | `bool = false` | — | Device initially off. | flag | none |
+| `icvbe` | `icvbe` | `Option<f64>` | V | Initial B-E voltage. | computed | none |
+| `icvce` | `icvce` | `Option<f64>` | V | Initial C-E voltage. | computed | none |
+| `temp` | `temp` | `Option<f64>` | °C | Instance temperature. | option | none |
+| `dtemp` | `dtemp` | `f64 = 0.0` | K | Instance delta temperature. | default (ngspice adds it to the instance temperature even when `temp` is given, `vbictemp.c` 39-41: the module adds it on top of `device_kelvin(temp, dtemp)` when `temp` is given) | none |
+| `m` | `m` | `Option<f64>` | — | Multiplier. | option | none |
+| `selft` | `selft` | `Option<i32>` | — | Self-heating switch: 0 off, 1 on (with `rth` above zero); read by `VbicSelfHeating` only, `Vbic` has no thermal node. | option: left out, self-heating is on when `rth` is above zero; given, it is on only when it is 1 and `rth` is above zero (`vbicsetup.c` 471-481); any other value turns it off, ngspice refuses none | none |
+| `tnom` | `tnom` | `f64 = 27.0` | °C | Parameter measurement temperature. | default: `vbicsetup.c` 41-43 sets 27 degrees Celsius when it is left out, not the run's nominal temperature | none |
+| `rcx` | `rcx` | `f64 = 0.0` | Ω | Extrinsic coll resistance. | default | none |
+| `rci` | `rci` | `f64 = 0.1` | Ω | Intrinsic coll resistance. | default | none |
+| `vo` | `vo` | `f64 = 0.0` | V | Epi drift saturation voltage. | default | none |
+| `gamm` | `gamm` | `f64 = 0.0` | — | Epi doping parameter. | default | none |
+| `hrcf` | `hrcf` | `f64 = 1.0` | — | High current RC factor. | default | none |
+| `rbx` | `rbx` | `f64 = 0.0` | Ω | Extrinsic base resistance. | default | none |
+| `rbi` | `rbi` | `f64 = 0.1` | Ω | Intrinsic base resistance. | default | none |
+| `re` | `re` | `f64 = 0.0` | Ω | Intrinsic emitter resistance. | default | none |
+| `rs` | `rs` | `f64 = 0.0` | Ω | Intrinsic substrate resistance. | default | none |
+| `rbp` | `rbp` | `f64 = 0.1` | Ω | Parasitic base resistance. | default | none |
+| `is` | `is` | `f64 = 1e-16` | A | Transport saturation current. | default | none |
+| `nf` | `nf` | `f64 = 1.0` | — | Forward emission coefficient. | default | none |
+| `nr` | `nr` | `f64 = 1.0` | — | Reverse emission coefficient. | default | none |
+| `fc` | `fc` | `f64 = 0.9` | — | Fwd bias depletion capacitance limit. | default | none |
+| `cbeo` | `cbeo` | `f64 = 0.0` | F | Extrinsic B-E overlap capacitance. | default | none |
+| `cje` | `cje` | `f64 = 0.0` | F | Zero bias B-E depletion capacitance. | default | none |
+| `pe` | `pe` | `f64 = 0.75` | V | B-E built in potential. | default | none |
+| `me` | `me` | `f64 = 0.33` | — | B-E junction grading coefficient. | default | none |
+| `aje` | `aje` | `f64 = -0.5` | — | B-E capacitance smoothing factor. | default | none |
+| `cbco` | `cbco` | `f64 = 0.0` | F | Extrinsic B-C overlap capacitance. | default | none |
+| `cjc` | `cjc` | `f64 = 0.0` | F | Zero bias B-C depletion capacitance. | default | none |
+| `qco` | `qco` | `f64 = 0.0` | C | Epi charge parameter. | default | none |
+| `cjep` | `cjep` | `f64 = 0.0` | F | B-C extrinsic zero bias capacitance. | default | none |
+| `pc` | `pc` | `f64 = 0.75` | V | B-C built in potential. | default | none |
+| `mc` | `mc` | `f64 = 0.33` | — | B-C junction grading coefficient. | default | none |
+| `ajc` | `ajc` | `f64 = -0.5` | — | B-C capacitance smoothing factor. | default | none |
+| `cjcp` | `cjcp` | `f64 = 0.0` | F | Zero bias S-C capacitance. | default | none |
+| `ps` | `ps` | `f64 = 0.75` | V | S-C junction built in potential. | default | none |
+| `ms` | `ms` | `f64 = 0.33` | — | S-C junction grading coefficient. | default | none |
+| `ajs` | `ajs` | `f64 = -0.5` | — | S-C capacitance smoothing factor. | default | none |
+| `ibei` | `ibei` | `f64 = 1e-18` | A | Ideal B-E saturation current. | default | none |
+| `wbe` | `wbe` | `f64 = 1.0` | — | Portion of `ibei` from `Vbei`, `1 - wbe` from `Vbex`: 1 puts the whole B-E current on the intrinsic base, 0 on the extrinsic base. | default | none |
+| `nei` | `nei` | `f64 = 1.0` | — | Ideal B-E emission coefficient. | default | none |
+| `iben` | `iben` | `f64 = 0.0` | A | Non-ideal B-E saturation current. | default | none |
+| `nen` | `nen` | `f64 = 2.0` | — | Non-ideal B-E emission coefficient. | default | none |
+| `ibci` | `ibci` | `f64 = 1e-16` | A | Ideal B-C saturation current. | default | none |
+| `nci` | `nci` | `f64 = 1.0` | — | Ideal B-C emission coefficient. | default | none |
+| `ibcn` | `ibcn` | `f64 = 0.0` | A | Non-ideal B-C saturation current. | default | none |
+| `ncn` | `ncn` | `f64 = 2.0` | — | Non-ideal B-C emission coefficient. | default | none |
+| `avc1` | `avc1` | `f64 = 0.0` | 1/V | B-C weak avalanche parameter 1. | default | none |
+| `avc2` | `avc2` | `f64 = 0.0` | V | B-C weak avalanche parameter 2. | default | none |
+| `isp` | `isp` | `f64 = 0.0` | A | Parasitic transport saturation current. | default | none |
+| `wsp` | `wsp` | `f64 = 1.0` | — | Portion of ICCP. | default | none |
+| `nfp` | `nfp` | `f64 = 1.0` | — | Parasitic fwd emission coefficient. | default | none |
+| `ibeip` | `ibeip` | `f64 = 0.0` | A | Ideal parasitic B-E saturation current. | default | none |
+| `ibenp` | `ibenp` | `f64 = 0.0` | A | Non-ideal parasitic B-E saturation current. | default | none |
+| `ibcip` | `ibcip` | `f64 = 0.0` | A | Ideal parasitic B-C saturation current. | default | none |
+| `ncip` | `ncip` | `f64 = 1.0` | — | Ideal parasitic B-C emission coefficient. | default | none |
+| `ibcnp` | `ibcnp` | `f64 = 0.0` | A | Nonideal parasitic B-C saturation current. | default | none |
+| `ncnp` | `ncnp` | `f64 = 2.0` | — | Nonideal parasitic B-C emission coefficient. | default | none |
+| `vef` | `vef` | `f64 = 0.0` | V | Forward Early voltage. | default | none |
+| `ver` | `ver` | `f64 = 0.0` | V | Reverse Early voltage. | default | none |
+| `ikf` | `ikf` | `f64 = 0.0` | A | Forward knee current. | default | none |
+| `ikr` | `ikr` | `f64 = 0.0` | A | Reverse knee current. | default | none |
+| `ikp` | `ikp` | `f64 = 0.0` | A | Parasitic knee current. | default | none |
+| `tf` | `tf` | `f64 = 0.0` | s | Ideal forward transit time. | default | none |
+| `qtf` | `qtf` | `f64 = 0.0` | — | Variation of TF with base-width modulation. | default | none |
+| `xtf` | `xtf` | `f64 = 0.0` | — | Coefficient for bias dependence of TF. | default | none |
+| `vtf` | `vtf` | `f64 = 0.0` | V | Voltage giving VBC dependence of TF. | default | none |
+| `itf` | `itf` | `f64 = 0.0` | A | High current dependence of TF. | default | none |
+| `tr` | `tr` | `f64 = 0.0` | s | Ideal reverse transit time. | default | none |
+| `td` | `td` | `f64 = 0.0` | s | Forward excess-phase delay time: above zero, the transport current passes the second-order network of the nodes `xf1`, `xf2` (`vbicload.c` 702-748). | default: ngspice reads its given flag only as `given && td > 0` (`vbicsetup.c` 485), which is `td > 0` since the default is 0; above zero the excess-phase nodes `xf1`, `xf2` exist | none |
+| `kfn` | `kfn` | `f64 = 0.0` | — | B-E Flicker Noise Coefficient. | default | none |
+| `afn` | `afn` | `f64 = 1.0` | — | B-E Flicker Noise Exponent. | default | none |
+| `bfn` | `bfn` | `f64 = 1.0` | — | B-E Flicker Noise 1/f dependence. | default | none |
+| `xre` | `xre` | `f64 = 0.0` | — | Temperature exponent of RE. | default | none |
+| `xrbi` | `xrbi` | `f64 = 0.0` | — | Temperature exponent of RBI. | default | none |
+| `xrci` | `xrci` | `f64 = 0.0` | — | Temperature exponent of RCI. | default | none |
+| `xrs` | `xrs` | `f64 = 0.0` | — | Temperature exponent of RS. | default | none |
+| `xvo` | `xvo` | `f64 = 0.0` | — | Temperature exponent of VO. | default | none |
+| `ea` | `ea` | `f64 = 1.12` | eV | Activation energy for IS. | default | none |
+| `eaie` | `eaie` | `f64 = 1.12` | eV | Activation energy for IBEI. | default | none |
+| `eaic` | `eaic` | `f64 = 1.12` | eV | Activation energy for IBCI/IBEIP. | default | none |
+| `eais` | `eais` | `f64 = 1.12` | eV | Activation energy for IBCIP. | default | none |
+| `eane` | `eane` | `f64 = 1.12` | eV | Activation energy for IBEN. | default | none |
+| `eanc` | `eanc` | `f64 = 1.12` | eV | Activation energy for IBCN/IBENP. | default | none |
+| `eans` | `eans` | `f64 = 1.12` | eV | Activation energy for IBCNP. | default | none |
+| `xis` | `xis` | `f64 = 3.0` | — | Temperature exponent of IS. | default | none |
+| `xii` | `xii` | `f64 = 3.0` | — | Temperature exponent of IBEI,IBCI,IBEIP,IBCIP. | default | none |
+| `xin` | `xin` | `f64 = 3.0` | — | Temperature exponent of IBEN,IBCN,IBENP,IBCNP. | default | none |
+| `tnf` | `tnf` | `f64 = 0.0` | 1/K | Temperature exponent of NF. | default | none |
+| `tavc` | `tavc` | `f64 = 0.0` | 1/K | Temperature exponent of AVC2. | default | none |
+| `rth` | `rth` | `f64 = 0.0` | K/W | Thermal resistance from the thermal node to the ambient; above zero it enables self-heating in `VbicSelfHeating` (`Vbic` has no thermal node, as ngspice's four-terminal instance ties it to ground). | default: ngspice reads its given flag only as `given && rth > 0` (`vbicsetup.c` 471-481), which is `rth > 0`; the flag also raises `cth` to 1e-12 (`vbicsetup.c` 482-483), which only a self-heating device reads | none |
+| `cth` | `cth` | `f64 = 0.0` | J/K | Thermal capacitance of the thermal node; raised to 1e-12 when `rth` is given (`vbicsetup.c` 482-483). Read by `VbicSelfHeating` only. | default | none |
+| `vrt` | `vrt` | `f64 = 0.0` | V | Punch-through voltage of internal B-C junction. | default | none |
+| `art` | `art` | `f64 = 0.1` | — | Smoothing parameter for reach-through. | default | none |
+| `ccso` | `ccso` | `f64 = 0.0` | F | Fixed C-S capacitance. | default | none |
+| `qbm` | `qbm` | `f64 = 0.0` | — | Selects the normalized base charge: below 0.5 VBIC's `qb = (q1 + (q1^(1/nkf) + 4 q2)^nkf) / 2`, else the SGP form `qb = q1 (1 + (1 + 4 q2)^nkf) / 2` (`vbicload.c`). | default | none |
+| `nkf` | `nkf` | `f64 = 0.5` | — | High current beta rolloff. | default | none |
+| `xikf` | `xikf` | `f64 = 0.0` | — | Temperature exponent of IKF. | default | none |
+| `xrcx` | `xrcx` | `f64 = 0.0` | — | Temperature exponent of RCX. | default | none |
+| `xrbx` | `xrbx` | `f64 = 0.0` | — | Temperature exponent of RBX. | default | none |
+| `xrbp` | `xrbp` | `f64 = 0.0` | — | Temperature exponent of RBP. | default | none |
+| `isrr` | `isrr` | `f64 = 1.0` | — | Separate IS for fwd and rev. | default | none |
+| `xisr` | `xisr` | `f64 = 0.0` | — | Temperature exponent of ISR. | default | none |
+| `dear` | `dear` | `f64 = 0.0` | eV | Delta activation energy for ISRR. | default | none |
+| `eap` | `eap` | `f64 = 1.12` | eV | Activation energy for ISP. | default | none |
+| `vbbe` | `vbbe` | `f64 = 0.0` | V | B-E breakdown voltage. | default | none |
+| `nbbe` | `nbbe` | `f64 = 1.0` | — | B-E breakdown emission coefficient. | default | none |
+| `ibbe` | `ibbe` | `f64 = 1e-06` | A | B-E breakdown current. | default | none |
+| `tvbbe1` | `tvbbe1` | `f64 = 0.0` | 1/K | Linear temperature coefficient of VBBE. | default | none |
+| `tvbbe2` | `tvbbe2` | `f64 = 0.0` | 1/K^2 | Quadratic temperature coefficient of VBBE. | default | none |
+| `tnbbe` | `tnbbe` | `f64 = 0.0` | 1/K | Temperature coefficient of NBBE. | default | none |
+| `ebbe` | `ebbe` | `f64 = 0.0` | — | `exp(-vbbe / (nbbe vt))`: accepted, and replaced by the value ngspice computes at the device temperature (`vbictemp.c` 338-339, `vbicload.c` `EBBEatT`); the value given is read by nothing. | default | none |
+| `dtemp_model` | `dtemp` | `f64 = 0.0` | K | Locale temperature difference: added to the device temperature of the temperature mapping of the model (`vbictemp.c` 176, `vbicload.c` 132), not to the thermal voltage of the limiting nor to the temperature of the thermal noise. | default (renamed: the instance has its own `dtemp`, design 3.2 rule 3 does not merge two meanings) | none |
+| `vbe_max` | `vbe_max` | `f64 = 1e99` | V | Maximum voltage B-E junction. | default | none |
+| `vbc_max` | `vbc_max` | `f64 = 1e99` | V | Maximum voltage B-C junction. | default | none |
+| `vce_max` | `vce_max` | `f64 = 1e99` | V | Maximum voltage C-E branch. | default | none |
+| `vsub_max` | `vsub_max` | `f64 = 1e99` | V | Maximum voltage C-substrate branch. | default | none |
+| `vbefwd` | `vbefwd` | `f64 = 0.2` | V | Maximum forward voltage of the B-E junction: the bound of the operating-region record, for the B-E and, as ngspice does (`vbicsoachk.c` 91-123), the B-C voltage. | default | none |
+| `vbcfwd` | `vbcfwd` | `f64 = 0.2` | V | Maximum forward voltage of the B-C junction: accepted and read by nothing; the operating-region check of `vbicsoachk.c` (96-121) compares the B-C voltage with `vbefwd`. | default | none |
+| `vsubfwd` | `vsubfwd` | `f64 = 0.2` | V | Maximum forward voltage C-substrate junction. | default | none |
+
+## `VbicSelfHeating(c, b, e, s, dt)`
+
+The same params as `Vbic` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4). It is ngspice's five-terminal instance: the thermal node `dt` (a `Thermal` port, its potential the rise above the device temperature) receives the dissipated power and carries the thermal resistance `rth` and the capacitance `cth` to the ambient (`gnd`), both scaled by `area` and `m` as ngspice scales them. The model equations read the device temperature plus the rise, limited by `limitlog` with ngspice's tolerance of 100 K. Self-heating is on when `rth` is above zero and `selft` is left out or 1 (`vbicsetup.c` 471-481); off, the module contributes nothing to `dt` and reads no rise, as ngspice's instance does with its fifth node.
+
 ## Ngspice parameters with no param
 
 | ngspice | Device | Row of design section 3.9 |
@@ -149,6 +282,10 @@ ngspice: element `Q`, `.model ... npn|pnp`, level 1 (`bjt/`). The Gummel-Poon mo
 | `ic` (the vector of initial conditions) | bjt | `ic-vector`: the scalar params `icvbe`, `icvce` |
 | `npn`, `pnp` | bjt | `type-keyword`: the param `polarity` |
 | `sens_*` | bjt | `sens` |
+| `ic` (the vector of initial conditions) | vbic | `ic-vector`: the scalar params `icvbe`, `icvce` |
+| `vers`, `vref` | vbic | `level-version`: the module |
+| `npn`, `pnp` | vbic | `type-keyword`: the param `polarity` |
+| `sens_*` | vbic | `sens` |
 
 ## Decisions taken
 
@@ -163,3 +300,12 @@ ngspice: element `Q`, `.model ... npn|pnp`, level 1 (`bjt/`). The Gummel-Poon mo
 9. **`areab` and `areac`** are `Option<f64>`, left out the emitter `area`.
 10. **The quasi-saturation set `rco`, `vo`, `gamma`, `qco`, `vg`, `cn`, `d`** is part of this module; ngspice enables it when `rco` is given (`bjtload.c` 507 reads `BJTintCollResistGiven`; `bjtsetup.c` 163 raises a value under 0.01 to 0.01), so `rco` is an `Option<f64>` and a card that gives it, even as 0, has the set.
 11. **`tlev` and `tlevc` carry the laws of the temperature equations as `i32`** with no unit: `tlev` 0, 1 and 3 select the laws of the currents and the gain, `tlevc` 0 and 1 those of the junction capacitances and potentials (the table of the rows `tlev`, `tlevc`); `quasimod` selects whether the quasi-saturation set follows the temperature.
+12. **`Vbic` and `VbicSelfHeating` are ngspice's four- and five-terminal VBIC** (design 3.1 rule 4). ngspice ties a missing thermal node to ground (`inp2q.c` 80-82), so its four-terminal instance reads a rise of zero whatever `rth` is: `Vbic` has no thermal port and reads none, and `rth`, `cth`, `selft` are params of both modules (they are ngspice's model params), inert in `Vbic`. `level=4` and `level=9` both select this table; neither is a param.
+13. **`selft` is `Option<i32>`, `td` and `rth` are `f64 = 0.0`**: the setup reads the given flags of `td` and `rth` only together with `> 0` (`vbicsetup.c` 471-489), so a default of 0 gives the same results; `selft` changes the result when given (any value but 1 turns self-heating off) and when left out (on), so it stays an `Option`. ngspice refuses no value of any VBIC param: there is no `where`.
+14. **The model's `dtemp` is the param `dtemp_model`**: the model and the instance both have a `dtemp`, with two meanings (the instance's is added to the run's temperature, the model's only to the device temperature of the temperature mapping, `vbictemp.c` 176 and `vbicload.c` 132), so design 3.2 rule 3 does not merge them and the module needs two names. This adds a row to the closed rename table of design 3.2 rule 2 and spec 22.13 rule 6, which the user approves.
+15. **The instance temperature is ngspice's**: `vbictemp.c` 39-41 adds the instance `dtemp` to `temp` when both are given, where `device_kelvin(temp, dtemp)` ignores `dtemp`; the module calls `device_kelvin` and adds `dtemp` when `temp` is given (spec 22.13 rule 10 is kept: the call is there, and the sum is ngspice's).
+16. **`ebbe` and `vbcfwd` are params that nothing reads**: ngspice accepts both and replaces `ebbe` by its own value (`vbictemp.c` 338-339), and its operating-region check reads `vbefwd` for the B-C voltage too (`vbicsoachk.c` 91-123). They are params because ngspice accepts them (design 3.9 is closed); their `///` says they are not read.
+17. **`vers` and `vref`** (the VBIC revision, 1.2, and a reference version) are read by no equation of `vbic/`: they are the `level-version` row of design 3.9.
+18. **Units** are those of the VBIC 1.2 parameter list (`gamm`, `hrcf`, `qtf`, `wbe`, `wsp`, `art`, `qbm`, the `x...` exponents and the noise coefficients are pure numbers; `avc1` is 1/V and `avc2` V; `tnf`, `tavc`, `tnbbe`, `tvbbe1` are 1/K and `tvbbe2` 1/K^2; the activation energies are eV).
+19. **The reported quantities** of `vbicask.c` are named `let`s of the `analog` block (design 3.8): `vbe`, `vbc`, `ic`, `ib`, `ie`, `p`, `beta`, `gm`, `go`, `gpi`, `gmu`, `gx`, `cbe`, `cbex`, `cbc`, `cbcx`, `cbep`, `cbcp`, `qbe`, `qbc`; the substrate current `is` collides with the param `is` (spec 21 rule 5: a `let` of a param's name is not listed), so it is `is_`, the trailing `_` of a keyword (spec 22.13 rule 6). `power` and `betad` are ngspice aliases of `p` and `beta`.
+20. **The safe-operating-area check** (`vbicsoachk.c`) is an `on settle()` reaction: a record per exceeded limit (`vbe_max`, `vbc_max`, `vce_max`, `vsub_max`), one when the substrate junction is forward biased beyond `vsubfwd`, and the operating-region record (off, saturation, forward, reverse) that ngspice prints only under `.option soacheck=2`: here it is a stream of its own, which a host reads by subscribing to it.
