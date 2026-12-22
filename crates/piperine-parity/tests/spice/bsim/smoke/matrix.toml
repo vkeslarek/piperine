@@ -1,0 +1,16 @@
+# The smoke twins of the BSIM4 transistor (T119 to T122): the library's Bsim4 against ngspice-47's level 14 with its
+# defaults, one operating point per polarity.
+
+[[cell]]
+condition = "an nmos with the defaults of the card, the drain through 1 kΩ from 1 V, the gate at 1 V"
+analysis = "op"
+case = "nmos_operating_point"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a pmos with the defaults of the card, the drain through 1 kΩ from -1 V, the gate at -1 V"
+analysis = "op"
+case = "pmos_operating_point"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"

@@ -80,7 +80,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=14` or `level=54` with no `ver
 | `toxp` | `toxp` | `Option<f64>` | m | Physical gate oxide thickness in meters. | option: the setup or the temperature update reads whether it is given; left out, `BSIM4toxe` | none |
 | `toxm` | `toxm` | `Option<f64>` | m | Gate oxide thickness at which parameters are extracted. | option: the setup or the temperature update reads whether it is given; left out, `BSIM4toxe` | none |
 | `toxref` | `toxref` | `f64 = 3e-9` | m | Target tox value. | default | `toxref > 0` (`b4check.c` 132: fatal) |
-| `dtox` | `dtox` | `Option<f64>` | m | Defined as (toxe - toxp). | option: the setup or the temperature update reads whether it is given; left out, `0.0` | the effective `toxe`, `toxp` and `toxm` (after the defaulting of `b4set.c` and `b4temp.c` 113-140) are positive (`b4check.c` 85, 90, 126: fatal); written on `dtox`, the last of the four |
+| `dtox` | `dtox` | `Option<f64>` | m | Defined as (toxe - toxp). | option: the setup or the temperature update reads whether it is given; left out, `0.0` | none |
 | `epsrox` | `epsrox` | `f64 = 3.9` | — | Dielectric constant of the gate oxide relative to vacuum. | default | none |
 | `cdsc` | `cdsc` | `f64 = 0.00024` | F/m^2 | Drain/Source and channel coupling capacitance. | default | none |
 | `cdscb` | `cdscb` | `f64 = 0.0` | F/(V m^2) | Body-bias dependence of cdsc. | default | none |
@@ -930,7 +930,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=14` or `level=54` with no `ver
 | `vgdr_max` | `vgdr_max` | `Option<f64>` | V | Maximum voltage G-D branch. | option: the setup or the temperature update reads whether it is given; left out, `1e99` | none |
 | `vgbr_max` | `vgbr_max` | `Option<f64>` | V | Maximum voltage G-B branch. | option: the setup or the temperature update reads whether it is given; left out, `1e99` | none |
 | `vbsr_max` | `vbsr_max` | `Option<f64>` | V | Maximum voltage B-S branch. | option: the setup or the temperature update reads whether it is given; left out, `1e99` | none |
-| `vbdr_max` | `vbdr_max` | `Option<f64>` | V | Maximum voltage B-D branch. | option: the setup or the temperature update reads whether it is given; left out, `1e99` | the size-dependent checks of `b4temp.c` (the effective length and widths positive, 436-480) and of `b4check.c` (`l + xl > xgl`; `saref`, `sbref` positive when `sa`, `sb` are; the binned `lpe0 >= -leff`, `lpeb >= -leff`, `lintnoi <= leff / 2`, `ndep`, `phi`, `nsub`, `xj`, `pclm` positive, `0 <= ngate <= 1e25`, `dvt1`, `dvt1w`, `dsub`, `drout`, `delta`, `fprout`, `pdits`, `clc` not negative, `w0` and `b1` not `-weff`, and, under `igbmod`, `igcmod`, `nigbinv`, `nigbacc`, `nigc`, `poxedge`, `pigcd` positive: fatal), one `where` on the last param of the module (design 3.5 rule 3) through `bsim4_size_checks_pass` |
+| `vbdr_max` | `vbdr_max` | `Option<f64>` | V | Maximum voltage B-D branch. | option: the setup or the temperature update reads whether it is given; left out, `1e99` | the fatal checks that read the size of the instance, one `where` on the last param of the module (design 3.5 rule 3) through `bsim4_size_checks_pass`: the effective length and widths positive and `phi` positive (`b4temp.c` 476-520, 1315); `l + xl > xgl`; `saref`, `sbref` positive when the stress terms apply; the effective `toxe`, `toxp`, `toxm` and `eot` positive (after the defaulting of `b4temp.c` 123-160); and the binned `lpe0 >= -leff`, `lpeb >= -leff`, `lintnoi <= leff / 2`, `ndep`, `nsub`, `xj`, `pclm` positive, `0 <= ngate <= 1e25`, `dvt1`, `dvt1w`, `dsub`, `drout`, `delta`, `fprout`, `pdits`, `clc` not negative, `w0` and `b1` not `-weff`, and under `igbmod` `nigbinv`, `nigbacc`, under `igcmod` `nigc`, `poxedge`, `pigcd` positive (`b4check.c` 85-370: fatal) |
 
 ### Usage rules of `Bsim4`
 
@@ -944,7 +944,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=14` or `level=54` with no `ver
 
 ### Fatal checks of `Bsim4`
 
-The checks of `b4check.c` and `b4temp.c` that stop ngspice are the `where`s of the table: the one-param checks on their param, the effective oxide thicknesses on `dtox`, the body resistances on `rbsby0`, and the size-dependent checks (the binned values, the effective dimensions) on `vbdr_max`, the last param (design 3.5 rule 3). The other checks of `b4check.c` are warnings, and the model continues with the value (design 3.5 rule 2). Two fatal checks read the temperature of the run and so are no `where`: `u0temp <= 0` and `vsattemp <= 0` (`b4check.c` 223, 236); decision 9 below says how the module refuses them.
+The checks of `b4check.c` and `b4temp.c` that stop ngspice are the `where`s of the table: the one-param checks on their param, the body resistances on `rbsby0`, and the size-dependent checks (the binned values, the effective dimensions, the oxide thicknesses after their defaulting) on `vbdr_max`, the last param (design 3.5 rule 3). The other checks of `b4check.c` are warnings, and the model continues with the value (design 3.5 rule 2). Two fatal checks read the temperature of the run and so are no `where`: `u0temp <= 0` and `vsattemp <= 0` (`b4check.c` 223, 236); decision 9 below says how the module refuses them.
 
 ## `Bsim4V7(d, g, s, b)`
 

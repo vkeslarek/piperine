@@ -3142,6 +3142,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4: setup and temperature`
 
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim4.msl` (params, setup, temperature, binning, `b4geo.c`, stress, well proximity, the `where`s), `std/spice/bsim/mod.msl`, `std/spice/NOTICE`, the smoke twins `crates/piperine-parity/tests/spice/bsim/smoke/`, `tests/parity/spice/bsim.rs`; the `where` of `dtox` moved into the one on `vbdr_max` (`interface/bsim.md` regenerated); needs F2
+
 #### T120: `Bsim4`: drain current
 
 **What**: Threshold, mobility for each `mobmod`, saturation, output resistance, `rdsmod`, impact ionization, the junctions with each `diomod`. Written from `bsim4/b4ld.c` (DC part); the file's header names those files and carries the notice reference.

@@ -31,7 +31,7 @@ out = [BEGIN, '', '## `Bsim4(d, g, s, b)`', '',
  '7. **The SOA limits** `vgs_max` ... `vbdr_max` are read by the safe-operating-area check (`b4soachk.c`), a reaction that writes a warning record (design section 4, `DEVsoaCheck`); they change no current.',
  '',
  '### Fatal checks of `Bsim4`', '',
- 'The checks of `b4check.c` and `b4temp.c` that stop ngspice are the `where`s of the table: the one-param checks on their param, the effective oxide thicknesses on `dtox`, the body resistances on `rbsby0`, and the size-dependent checks (the binned values, the effective dimensions) on `vbdr_max`, the last param (design 3.5 rule 3). The other checks of `b4check.c` are warnings, and the model continues with the value (design 3.5 rule 2). Two fatal checks read the temperature of the run and so are no `where`: `u0temp <= 0` and `vsattemp <= 0` (`b4check.c` 223, 236); decision 9 below says how the module refuses them.',
+ 'The checks of `b4check.c` and `b4temp.c` that stop ngspice are the `where`s of the table: the one-param checks on their param, the body resistances on `rbsby0`, and the size-dependent checks (the binned values, the effective dimensions, the oxide thicknesses after their defaulting) on `vbdr_max`, the last param (design 3.5 rule 3). The other checks of `b4check.c` are warnings, and the model continues with the value (design 3.5 rule 2). Two fatal checks read the temperature of the run and so are no `where`: `u0temp <= 0` and `vsattemp <= 0` (`b4check.c` 223, 236); decision 9 below says how the module refuses them.',
  '']
 
 def version_section(key, module, title, ngspice_dir, selectors, notes):
