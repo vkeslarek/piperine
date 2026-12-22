@@ -5,7 +5,7 @@
  * `TERM` and `TXLine` fields the functions read, the macros of `ngspice.h` and `macros.h`, `main`) is added. `grid.tsv` is
  * this program's output, computed once:
  *
- *     gcc -O0 -ffp-contract=off -o reference reference.c -lm && ./reference | grep -v "^\*\*\*\*\*" > grid.tsv
+ *     gcc -O0 -ffp-contract=off -o reference reference.c -lm && ./reference > grid.tsv
  *
  * The comparison test is `tests/parity/spice/line.rs`.
  */
@@ -775,7 +775,7 @@ static int exp_find_roots(double a1_in, double a2_in, double a3_in,
    t = a1_in * a1_in - 4.0 * a2_in;
    if (t < 0) {
       ifImg = 1;
-      printf("***** Two Imaginary Roots.\n");
+      fprintf(stderr, "***** Two Imaginary Roots.\n");
       *ex3_in = 0.5 * sqrt(-t);
       *ex2_in = -0.5 * a1_in;
    } else {
@@ -853,7 +853,7 @@ static int find_roots(double a1_in, double a2_in, double a3_in,
 
    t = a1_in * a1_in - 4.0 * a2_in;
    if (t < 0) {
-      printf("***** Two Imaginary Roots in Characteristic Admittance.\n");
+      fprintf(stderr, "***** Two Imaginary Roots in Characteristic Admittance.\n");
       controlled_exit(EXIT_FAILURE);
    }
 
