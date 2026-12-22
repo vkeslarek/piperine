@@ -3498,6 +3498,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run book; Run parity-soi; Run gates; Run spec
 **Commit**: `docs(book): spice phase 15`
 
+**Not written (2026-12-22)**: the phase close. Its listings are run listings whose stated values come from the built models (SC3), and it closes on the phase's build, parity runs, verification and merge; it is written after the merge+build lane, with the phase 15 models as they pass.
+
 ---
 
 ### Phase 16: HiSIM
@@ -3671,6 +3673,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-hisim; Run gates; Run spec
 **Commit**: `docs(book): spice phase 16`
+
+**Not written (2026-12-22)**: the phase close. Its listings are run listings whose stated values come from the built models (SC3), and it closes on the phase's build, parity runs, verification and merge; it is written after the merge+build lane, with the phase 16 models as they pass.
 
 ---
 
