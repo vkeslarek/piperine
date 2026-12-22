@@ -14,7 +14,7 @@
 //! tangent of a value, the sum and the scaling of tangents, and the tangent rules of the composite forms.
 
 use crate::build::IrBuilder;
-use crate::ids::ExpressionId;
+use crate::ids::{ExpressionId, IrTypeId};
 use crate::model::{Expression, IrOrigin, LevelPart, ModelTypeKind, ValueType};
 
 use super::{Differentiation, NotDifferentiable};
@@ -55,14 +55,52 @@ pub(crate) struct TangentShape;
 impl TangentShape {
     /// Whether a value of `value_type` has an `f64` part, and so a tangent.
     pub(crate) fn carries(builder: &IrBuilder, value_type: &ValueType) -> bool {
+        Self::carries_within(builder, value_type, &mut Vec::new())
+    }
+
+    /// [`TangentShape::carries`], with the nominal types `inside` already being asked about: an enum of leaves may hold a
+    /// value of itself (a closure that captures a local of its own group), which adds no part.
+    fn carries_within(builder: &IrBuilder, value_type: &ValueType, inside: &mut Vec<IrTypeId>) -> bool {
         match value_type {
             ValueType::F64 => true,
-            ValueType::Tuple(parts) => parts.iter().any(|part| Self::carries(builder, part)),
-            ValueType::Array(element, length) => *length > 0 && Self::carries(builder, element),
-            ValueType::Option(inner) => Self::carries(builder, inner),
-            ValueType::Struct(id) | ValueType::Enum(id) => builder.type_entry(*id).is_some_and(|data| Self::field_types(&data.kind).iter().any(|field| Self::carries(builder, field))),
+            ValueType::Tuple(parts) => parts.iter().any(|part| Self::carries_within(builder, part, inside)),
+            ValueType::Array(element, length) => *length > 0 && Self::carries_within(builder, element, inside),
+            ValueType::Option(inner) => Self::carries_within(builder, inner, inside),
+            ValueType::Struct(id) | ValueType::Enum(id) => {
+                if inside.contains(id) {
+                    return false;
+                }
+                inside.push(*id);
+                let carries = builder.type_entry(*id).is_some_and(|data| Self::field_types(&data.kind).iter().any(|field| Self::carries_within(builder, field, inside)));
+                inside.pop();
+                carries
+            }
             // a function value whose result holds an `f64` has the tangent of its environment: a function of its own type
-            ValueType::Fn(_, result) => Self::carries(builder, result),
+            ValueType::Fn(_, result) => Self::carries_within(builder, result, inside),
+            _ => false,
+        }
+    }
+
+    /// Whether a value of `value_type` may hold a value of a type it is part of, whose tangent would be rebuilt without end.
+    pub(crate) fn is_recursive(builder: &IrBuilder, value_type: &ValueType) -> bool {
+        Self::recurs(builder, value_type, &mut Vec::new())
+    }
+
+    /// Whether `value_type` reaches one of the nominal types `inside`, or one it passes through twice.
+    fn recurs(builder: &IrBuilder, value_type: &ValueType, inside: &mut Vec<IrTypeId>) -> bool {
+        match value_type {
+            ValueType::Tuple(parts) => parts.iter().any(|part| Self::recurs(builder, part, inside)),
+            ValueType::Array(element, _) => Self::recurs(builder, element, inside),
+            ValueType::Option(inner) => Self::recurs(builder, inner, inside),
+            ValueType::Struct(id) | ValueType::Enum(id) => {
+                if inside.contains(id) {
+                    return true;
+                }
+                inside.push(*id);
+                let recurs = builder.type_entry(*id).is_some_and(|data| Self::field_types(&data.kind).iter().any(|field| Self::recurs(builder, field, inside)));
+                inside.pop();
+                recurs
+            }
             _ => false,
         }
     }
@@ -165,6 +203,11 @@ impl Differentiation<'_> {
     /// place, every other part is `values[0]`'s own, and an enum is rebuilt in the variant `values[0]` is.
     pub(crate) fn rebuild_by_parts(&mut self, values: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin, leaf: LeafRule<'_>) -> ExpressionId {
         if !self.carries(value_type) {
+            return values[0];
+        }
+        // rebuilding a value that may hold a value of its own type would not end: the differentiation is refused (`written`)
+        if TangentShape::is_recursive(self.builder, value_type) {
+            self.unwritable = Some(origin.clone());
             return values[0];
         }
         match value_type {

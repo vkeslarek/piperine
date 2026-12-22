@@ -372,12 +372,13 @@ impl Differentiation<'_> {
             Expression::Dispatch { value, arms } => {
                 let value = self.flatten(value)?;
                 let carries = self.carries(&value_type);
-                if carries {
-                    self.held_choice(value, &origin)?;
-                }
+                // the tangent of what the value holds, which each arm reads its captures' tangents from
+                let held = if carries { self.tangent(value)? } else { Tangent::Zero };
                 let mut inlined = Vec::with_capacity(arms.len());
-                for arm in arms {
-                    inlined.push(DispatchArm { environment: arm.environment, body: self.inline_arm(arm.body, carries)? });
+                for (variant, arm) in arms.into_iter().enumerate() {
+                    let lets = self.capture_tangents(held, variant as u32, &arm.environment, &origin)?;
+                    let body = self.inline_arm(arm.body, carries)?;
+                    inlined.push(DispatchArm { environment: arm.environment, body: self.under(lets, body, &origin) });
                 }
                 let chosen_type = self.yield_type(&value_type);
                 let chosen = self.add_expression(Expression::Dispatch { value, arms: inlined }, chosen_type, &origin);
