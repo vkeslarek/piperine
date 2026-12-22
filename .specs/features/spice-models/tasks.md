@@ -2528,7 +2528,7 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 **What**: ngspice's Padé model of a single lossy line: the delay and the rational part, the coefficients computed in body `let`s by `txlsetup.c`'s algorithm, as `laplace_*` filters and a `delay`. Written from `txl/{txlsetup,txlload}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/line/single_lossy.msl`
 **Depends on**: T89, T43
-**Needs**: F1 (V28) if the module's first open is stopped by the memory scope; SC4 (the filter coefficients). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: F1 (V28) if the module's first open is stopped by the memory scope; SC4 (the filter coefficients); SC12 (an index assignment in a `fn`: `std/spice/line/single_lossy.msl` and `line/pade.msl`, the helpers shared with T91). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-08 to SPM-12, SPM-15 to SPM-26
 **Executor**: Opus
 
