@@ -141,9 +141,18 @@ quantities = ["v(mid)", "v(output)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the small-signal output conductance raised with the frequency (kappa, delf, fgds, tf)"
+condition = "the small-signal output conductance raised with the frequency around fgds (kappa, delf, fgds, tf; hfetacl.c 43-46, need SC23)"
 analysis = "ac"
-reason = "a form missing from the language: hfetacl.c 45-48 multiplies gds in the small-signal sweep alone by 1 + kappa/2 (1 + tanh((f - fgds e^(T/tf)) / (delf e^(T/tf)))); no form writes a conductance of the sweep alone, nor a value frozen at the operating point (tangent 0), so kappa, delf, fgds and tf are read nowhere in Hfet1"
+case = "ac_output_conductance"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal phase with the output conductance raised around fgds (need SC23)"
+analysis = "ac"
+case = "ac_output_conductance"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
 
 [[cell]]
 condition = "a nominal temperature other than 27 C"

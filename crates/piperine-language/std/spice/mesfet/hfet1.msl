@@ -785,6 +785,15 @@ analog for Hfet1 {
     let cd = multiplier * (drain_current - gate_drain_current) - cqgd + drain_source_charge_current;
     let gm = multiplier * polarity_sign * ddx(drain_current, v(gate, source));
     let gds = multiplier * polarity_sign * ddx(drain_current, v(drain, source));
+    // the output conductance rises with frequency in the small-signal sweep alone (`hfetacl.c` 43-46): ngspice stamps
+    // `gds (1 + kappa/2 (1 + tanh((f - fgds e^(T/tf)) / (delf e^(T/tf)))))` in place of `gds`, `gm` unchanged, so the
+    // sweep gains the rise times the operating point's `gds` as a conductance; `at_operating_point` is the form of need
+    // SC23 (the operating point's value, held constant by the linearization), not in the spec yet
+    let transition_scale = (kelvin / tf.unwrap_or(device_kelvin(None, 0.0))).exp();
+    if small_signal && delf != 0.0 {
+        let rise = 0.5 * kappa * (1.0 + ((freq() - fgds * transition_scale) / (delf * transition_scale)).tanh());
+        i(drain, source) +> rise * at_operating_point(gds) * v(drain, source);
+    }
     let ggs = multiplier * polarity_sign * ddx(gate_source_current, v(gate, source));
     let ggd = if thermionic {
         0.0

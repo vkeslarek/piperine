@@ -2366,6 +2366,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run gates
 **Commit**: `test(parity): spice Vdmos, Mesa, Hfet1, Hfet2 matrix`
 
+**SC23 (2026-12-22)**: the `Hfet1` reason cell for `kappa`, `delf`, `fgds`, `tf` became two cells of the twin `ac_output_conductance` (magnitude and phase); the `Hfet1` ceiling is 0. They need SC23.
+
 **Written, untested (2026-12-22)**: `tests/spice/mosfet/vdmos/` (34 cells: subthreshold, quasi-saturation, temperature coefficients at -40/75/100/125 C and `tnom` 50, body-diode recovery and transit, switching of both polarities, noise cold, hot and self-heating, `m`, `off`, ic holds, SOA limits with and without self-heating, the `examples/vdmos` decks; reasons: SOA warnings, `self-heating.sp` (ngspice thermal nodes carry absolute Celsius), SC3), `tests/spice/mesfet/mesa/` (44 cells: each level's shape params, gate leakage, temperatures, AC per level, transients, `ic`, the `tests/mesa` decks), `hfet1/` (23), `hfet2/` (21) (both polarities, gate junctions, AC, three temperatures, `temp`/`dtemp`, two layers, `m`/`off`, ic holds, the `tests/hfet` decks). Ceilings 0 except `Hfet1` 3 (`kappa`, `delf`, `fgds`: the AC factor of `hfetacl.c` 45-48 is a missing form in no SC row). `tnom` cells of Mesa/Hfet are reasons (no `tnom` param; `CKTnomTemp`). Needs SC1, SC2, SC3, SC5, SC21.
 
 #### T83: Book and close: phase 8
