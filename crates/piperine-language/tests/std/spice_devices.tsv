@@ -2,7 +2,7 @@ device	family	phase	modules
 res	passive	1	
 cap	passive	1	Capacitor,SemiconductorCapacitor
 ind	passive	2	Inductor,GeometricInductor,MutualInductor
-vsrc	source	1	VoltageSource,pulse,sine,exponential,piecewise_linear,frequency_modulated,amplitude_modulated,transient_noise,transient_random
+vsrc	source	1	VoltageSource,no_waveform,pulse,sine,exponential,piecewise_linear,frequency_modulated,amplitude_modulated,transient_noise,transient_random
 isrc	source	1	CurrentSource
 asrc	source	2	BehavioralVoltageSource,BehavioralCurrentSource
 vcvs	controlled	1	VoltageControlledVoltageSource
@@ -16,11 +16,11 @@ urc	line	4
 txl	line	10	
 cpl	line	10	
 ltra	line	10	
-dio	diode	4	
+dio	diode	4	Diode
 jfet	jfet	5	
 jfet2	jfet	5	
 mes	mesfet	5	
-bjt	bipolar	6	
+bjt	bipolar	6	Bjt
 vbic	bipolar	13	
 hicum2	bipolar	13	
 mos1	mosfet	7	
@@ -38,10 +38,10 @@ bsim3	bsim	12
 bsim3v32	bsim	12	
 bsim3v1	bsim	12	
 bsim3v0	bsim	12	
-bsim4	bsim	14	
-bsim4v7	bsim	14	
-bsim4v6	bsim	14	
-bsim4v5	bsim	14	
+bsim4	bsim	14	Bsim4
+bsim4v7	bsim	14	Bsim4V7
+bsim4v6	bsim	14	Bsim4V6
+bsim4v5	bsim	14	Bsim4V5
 soi3	soi	15	
 bsim3soi_fd	soi	15	
 bsim3soi_dd	soi	15	
