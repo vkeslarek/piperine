@@ -1084,6 +1084,25 @@ impl ConstrainedLeastSquares {
     }
 }
 
+/// `matrix` with each diagonal entry that is negative by no more than `DEFINITE_TOLERANCE` of its largest entry set to
+/// zero: the rounding of the modal transform of a zero or semidefinite loss, which the per-mode setup would otherwise
+/// refuse as a negative loss (deviation CPL-6, fix round 4b). A diagonal entry more negative than that is kept, and refused.
+fn rounding_cleared<const N: usize>(matrix: [[f64; N]; N]) -> [[f64; N]; N] {
+    let largest = 0.0;
+    for i in 0..N {
+        for j in 0..N {
+            largest = largest.max(matrix[i][j].abs());
+        }
+    }
+    let cleared = matrix;
+    for i in 0..N {
+        if matrix[i][i] < 0.0 && matrix[i][i] >= -DEFINITE_TOLERANCE * largest {
+            cleared[i][i] = 0.0;
+        }
+    }
+    cleared
+}
+
 /// Refuses by name a conductance matrix `g` that is not positive semidefinite, an eigenvalue below `-DEFINITE_TOLERANCE`
 /// of the largest (deviation CPL-6): a line that leaks a negative conductance has no decaying equilibrium. Asked where
 /// the conductance couples the modes, before any mode is set up; a `g` the modes diagonalize runs as its modes, each a
@@ -1117,9 +1136,9 @@ fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N]
     let inverse_modes = matrix_inverse(modes);
     let inverse_transposed = transposed(inverse_modes);
     let modes_transposed = transposed(modes);
-    let modal_resistance = matrix_product(inverse_modes, matrix_product(resistance, inverse_transposed));
+    let modal_resistance = rounding_cleared(matrix_product(inverse_modes, matrix_product(resistance, inverse_transposed)));
     let modal_inductance = matrix_product(inverse_modes, matrix_product(l, inverse_transposed));
-    let modal_conductance = matrix_product(modes_transposed, matrix_product(g, modes));
+    let modal_conductance = rounding_cleared(matrix_product(modes_transposed, matrix_product(g, modes)));
     let modal_capacitance = matrix_product(modes_transposed, matrix_product(c, modes));
     if !diagonal(modal_conductance) {
         refuse_indefinite_conductance(g);
