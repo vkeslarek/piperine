@@ -569,8 +569,8 @@ pub module Bsim3V32(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     ic: Option<[f64; 3]>;
     /// The channel type (ngspice: the keywords `nmos`, `pmos`).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
-    /// Bin unit selector: 1 the length and width of the binning terms are in µm, 0 in m.
-    binunit: i32 = 1 where binunit == 0 || binunit == 1;
+    /// Bin unit selector: 1 the length and width of the binning terms are in µm, any other value in m (`b3v32temp.c` tests `== 1`).
+    binunit: i32 = 1;
     /// Channel length shrink factor: the drawn length is `l lmlt`.
     lmlt: f64 = 1.0;
     /// Length correction parameter [m].
@@ -622,18 +622,18 @@ pub module Bsim3V32(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
         && effective_width(l, w, lmlt, xw, dwc.unwrap_or(wint), wlc.unwrap_or(wl), wln, wwc.unwrap_or(ww), wwn, wwlc.unwrap_or(wwl)) > 0.0;
     /// Capacitance model selector: 0 the piecewise charge with `vfbcv`, 1 and 2 the smooth single-equation charges, 3 the charge-thickness model.
     capmod: i32 = 3 where capmod == 0 || capmod == 1 || capmod == 2 || capmod == 3;
-    /// Mobility model selector: 1, 2 or 3, the three forms of the vertical-field degradation of `b3v32ld.c`.
-    mobmod: i32 = 1 where mobmod == 1 || mobmod == 2 || mobmod == 3;
+    /// Mobility model selector: 1, 2 or 3, the three forms of the vertical-field degradation of `b3v32ld.c`; any value other than 1 or 2 runs the third form, as `b3v32ld.c` does, and only 3 gives `uc` and `uc1` their `mobmod` 3 defaults (`b3v32set.c`).
+    mobmod: i32 = 1;
     /// Noise model selector: 1 SPICE2 thermal and flicker noise, 2 BSIM3 thermal and flicker noise, 3 SPICE2 thermal and BSIM3 flicker noise, 4 BSIM3 thermal and SPICE2 flicker noise.
     noimod: i32 = 1 where noimod == 1 || noimod == 2 || noimod == 3 || noimod == 4;
     /// Area calculation method selector: 0 the BSIM3 areas and squares, 1, 2, 3, 11, 12, 13 the HSPICE methods of `devsup.c` for the junction areas and the series resistances.
     acm: i32 = 0 where acm == 0 || acm == 1 || acm == 2 || acm == 3 || acm == 11 || acm == 12 || acm == 13;
-    /// With `acm` 12, 1 computes the junction areas and perimeters from `hdif` like `acm` 2; read as 0 for any other `acm`, as `b3v32check.c` resets it.
-    calcacm: i32 = 0 where calcacm == 0 || calcacm == 1;
+    /// With `acm` 12, 1 computes the junction areas and perimeters from `hdif` like `acm` 2, any other value does not (`devsup.c` tests `== 1`); read as 0 for any other `acm`, as `b3v32check.c` resets it.
+    calcacm: i32 = 0;
     /// The release of BSIM3v3.2 the model computes, as ngspice's `version` string selects it.
     version: Bsim3V32Version = Bsim3V32Version::V324;
-    /// Model parameter checking selector: 1 replaces `a2`, `a1`, `rdsw` and the overlap capacitances that are out of range as `b3v32check.c` does.
-    paramchk: i32 = 0 where paramchk == 0 || paramchk == 1;
+    /// Model parameter checking selector: 1 replaces `a2`, `a1`, `rdsw` and the overlap capacitances that are out of range as `b3v32check.c` does; any other value replaces nothing (`b3v32check.c` tests `== 1`).
+    paramchk: i32 = 0;
     /// Gate oxide thickness [m].
     tox: f64 = 150.0e-10 where tox > 0.0;
     /// Gate oxide thickness used in extraction [m]; left out, `tox`.

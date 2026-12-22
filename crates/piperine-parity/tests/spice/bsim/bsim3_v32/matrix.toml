@@ -531,3 +531,10 @@ contract = "AC_MAGNITUDE"
 condition = "the reported gm, gds and gmbs of an instance with a multiplier, scaled by m as b3v32ask.c 132-143 scales them"
 analysis = "op"
 reason = "the walker compares node voltages and source currents (`v(..)`, `i(..)`), not the operating-point variables of an instance (`@m1[gm]`); the multiplier's effect on the stamped conductances is compared in AC by the cell amplifier_instance_parameters"
+
+[[cell]]
+condition = "selector values ngspice maps to a branch: mobmod 4 runs the third mobility form with the uc and uc1 defaults of mobmod 1, paramchk 2 replaces nothing"
+analysis = "dc"
+case = "mobility_model_four"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
