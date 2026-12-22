@@ -212,6 +212,13 @@ quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "mobmod = 4, uc left out: the third form with the uc default of the first (b3ld.c 804-822, b3set.c 170)"
+analysis = "dc"
+case = "mobmod4"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "the charge model capmod = 0 in AC at vgs = 1.0 V"
 analysis = "ac"
 case = "capmod0"

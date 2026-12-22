@@ -746,14 +746,14 @@ BSIM3_UNITS = {
 # (`Fatal_Flag = 1`) and `b3temp.c` (`ERR_FATAL`), each written on the last param it reads (design 3.5 rule 3). The
 # size-dependent checks read the binned value (`binned(...)` of the model file) at the instance's `l` and `w`.
 BSIM3_WHERES = {
-    "geo": "`geo >= 0 && geo <= 3` (`devsup.c` 309-330: 0, 1, 2, 3 place the shared diffusions)",
-    "capmod": "`capmod >= 0 && capmod <= 3` (`b3ld.c` 1255-2240: one branch each)",
-    "mobmod": "`mobmod >= 1 && mobmod <= 3` (`b3ld.c` 804-835)",
-    "noimod": "`noimod >= 1 && noimod <= 6` (`b3noi.c` 180-260: any other value leaves the channel noise unset)",
+    "geo": "none (`devsup.c` 309-333: 0 and 2 leave the drain unshared, 0 and 1 the source, any other value shares both)",
+    "capmod": "`capmod >= 0 && capmod <= 3` (`b3ld.c` 1255-2240: one branch each; another value reads unset charges)",
+    "mobmod": "none (`b3ld.c` 804-822: any value but 1 and 2 runs the third form)",
+    "noimod": "`noimod >= 1 && noimod <= 6` (`b3noi.c` 181-218: any other value adds an unset local as the channel noise)",
     "acm": "`acm` one of 0, 1, 2, 3, 11, 12, 13 (`devsup.c` 208, 263, 382: any other value leaves the resistances and saturation currents unset)",
-    "calcacm": "`calcacm == 0 || calcacm == 1` (`devsup.c` 280, 490 test `== 1`)",
-    "paramchk": "`paramchk == 0 || paramchk == 1` (`b3check.c` 235 tests `== 1`)",
-    "binunit": "`binunit == 0 || binunit == 1` (`b3temp.c` 233 tests `== 1`)",
+    "calcacm": "none (`devsup.c` 281, 294, 491, 510 test `== 1`)",
+    "paramchk": "none (`b3check.c` 234 tests `== 1`)",
+    "binunit": "none (`b3temp.c` 240 tests `== 1`)",
     "tox": "`tox > 0.0` (`b3check.c` 61, fatal)",
     "toxm": "given, `> 0.0` (`b3check.c` 67, fatal)",
     "xl": "`leff > 0` (`b3temp.c` 203, fatal) and `lintnoi <= leff / 2` (`b3check.c` 73, fatal)",
@@ -996,7 +996,7 @@ BSIM3_VARIANT_NOTES = {
 
 
 BSIM3_DECISIONS = [
-    "**Selectors are `i32` with a `where` of the values the load function gives a meaning to** (design 3.3): `capmod` 0-3, `mobmod` 1-3, `noimod` 1-6, `acm` 0, 1, 2, 3, 11, 12, 13, `calcacm`, `paramchk`, `binunit` 0 or 1, `geo` 0-3. ngspice reads no range for most of them and runs the `else` branch on another value (`mobmod` 4 runs as 3, `binunit` 2 as 0); the module refuses those values by name rather than run a branch the manual does not define, as `Bjt` does for `tlevc` (decided here; `noimod` and `acm` outside the set leave values unset in C, so for them the `where` is also ngspice's behaviour made loud).",
+    "**Selectors are `i32`; a selector has a `where` only where ngspice refuses the other values or would read an uninitialised value** (ruling 8 of the lane-d fix round, design 3.5 rule 1; the same rule in all four modules). Where ngspice maps a value to a branch, the module maps it the same way: `mobmod` other than 1 and 2 runs the third form (`b3ld.c` 804-822), `binunit` other than 1 reads metres (`b3temp.c` 240), `paramchk` and `calcacm` other than 1 are off (`b3check.c` 234, `devsup.c` 281), `geo` other than 0 to 2 shares both diffusions (`devsup.c` 309-333), `nqsmod` and `acnqsmod` (decision 2). `capmod` (0-3), `noimod` (1-6) and `acm` (0, 1, 2, 3, 11, 12, 13) keep their `where`: outside the set ngspice reads unset charges (`b3ld.c` 1265-1955 has no final `else`), adds an unset local as the channel noise (`b3noi.c` 181-218) or leaves the resistances and saturation currents unset (`devsup.c` 227, 345).",
     "**`nqsmod` and `acnqsmod` are one param each** for the instance and model rows (design 3.2 rule 1), default 0; a value other than 0 or 1 is replaced by 0, as `b3set.c` does with a warning (design 3.5 rule 2: a body `let`, no `where`). `calcacm` above 0 with `acm` other than 12 is replaced by 0 (`b3check.c` 178), likewise.",
     "**The fatal checks are `where`s on the last param they read** (design 3.5 rules 1, 3, 4): `b3temp.c`'s four effective-size errors and the 21 `Fatal_Flag` checks of `b3check.c` (the `where` column lists each). A check on a binned value reads the binned value at the instance's `l` and `w` through the module's own functions, so it is written on the `p` row of its set, the last row the value reads. A check that reads the device temperature (`u0temp`, `vsattemp` of `b3check.c` 130-145, in each of the four modules) is not a `where`: a param's `where` is stage `param` (Appendix B.2.1 row 9) and `temperature()` is stage `analysis`, so the check is a `fatal(...)` in the module's `digital for ... { on settle() { ... } }` reaction, the one form of the family; a check whose truth does not read the temperature stays a `where`. The warnings of `b3check.c` are not `where`s; the replacements it makes when `paramchk` is 1 (`a2` to 0.01 or 1 with `a1` 0, `rdsw` and `rds0` to 0, `cgdo`, `cgso`, `cgbo` to 0) are body `let`s gated on `paramchk == 1`, as are `b3temp.c`'s clamps of `pb`, `pbsw`, `pbswg` to 0.1.",
     "**The binned sets are plain `f64 = 0.0` params** (`l*`, `w*`, `p*`, 249 rows): ngspice zero-allocates the model and the setup sets each to 0, so 0 is the default and no given-ness is read; their unit is the base's times µm (µm^2 for `p*`) when `binunit` is 1, the manual's convention, and times m (m^2) when 0. `pub` is `pub_` (a keyword, design 3.2 rule 3).",

@@ -293,6 +293,9 @@ def main():
     # selectors
     for value in (2, 3):
         gate_sweep(f'mobmod{value}', f'the mobility model mobmod = {value}', with_card(N, mobmod=value), 0.1, -0.5, 0.0, 1.8, 0.05)
+    mobmod_other = with_card(N, mobmod=4)
+    del mobmod_other['uc']
+    gate_sweep('mobmod4', 'mobmod = 4, uc left out: the third form with the uc default of the first (b3ld.c 804-822, b3set.c 170)', mobmod_other, 0.1, -0.5, 0.0, 1.8, 0.05)
     for value in (0, 1, 2):
         ac_cell(f'capmod{value}', f'the charge model capmod = {value} in AC at vgs = 1.0 V', with_card(N, capmod=value), 1.0, 1.8)
     for value in (0.5, 1.0):
