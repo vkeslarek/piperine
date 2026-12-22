@@ -1,0 +1,563 @@
+"""Writes the parity matrix of Bsim4Soi (T135): crates/piperine-parity/tests/spice/soi/bsim4_soi/.
+
+One table of cases; each case writes a `.cir` (ngspice) and a `.msl` (the twin) from the CMC QA card of
+`~/Git/ngspice-47/tests/bsimsoi/{nmos,pmos}/parameters` plus the case's overrides, and one or more cells of
+`matrix.toml`. Run: python3 gen.py (from this directory).
+"""
+import os, re, sys, shutil
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from params import read
+from card import card
+from binned import binned_bases
+REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), *['..'] * 6))  # the repository root
+NGSPICE = os.environ.get('NGSPICE_SOURCE', os.path.expanduser('~/Git/ngspice-47'))  # ngspice-47's source tree, read only
+
+OUT = os.path.join(REPO, 'crates/piperine-parity/tests/spice/soi/bsim4_soi')
+PARAMS = read()['Bsim4Soi']
+BY_MSL = {p[0]: p for p in PARAMS}
+NG_TO_MSL = {p[3]: p[0] for p in PARAMS if p[3]}
+NG_TO_MSL['igbmod'] = 'igmod'
+INSTANCE_ONLY = set('l w m nf sa sb sd ad as pd ps nrd nrs off bjtoff debug nrb nbc nseg pdbcp psbcp agbcp agbcp2 agbcpd aebcp vbsusr delvto'.split())
+CARD = [(n, v) for n, v in card('nmos')]
+L0, W0 = 0.04e-6, 0.2e-6
+
+VARIANTS = {
+    # module, extra .cir nodes after e, extra MSL nodes, flag, signals
+    'floating': ('Bsim4Soi', '', '', '', []),
+    'contact': ('Bsim4SoiBodyContact', ' p', ', p', '', ['p']),
+    'node': ('Bsim4SoiBodyNode', ' p b', ', p, b', '', ['p', 'b']),
+    'heating': ('Bsim4SoiSelfHeating', ' t', ', t', ' tnodeout', ['t']),
+    'contact_heating': ('Bsim4SoiBodyContactSelfHeating', ' p t', ', p, t', ' tnodeout', ['p', 't']),
+    'node_heating': ('Bsim4SoiBodyNodeSelfHeating', ' p b t', ', p, b, t', ' tnodeout', ['p', 'b', 't']),
+}
+
+
+def number(value):
+    """A float literal both sides read the same."""
+    x = float(value)
+    return repr(x + 0.0 if x != 0.0 else 0.0)
+
+
+class Case:
+    """One twin: its circuit, card overrides and cells."""
+
+    def __init__(self, name, condition, variant='floating', kind='direct', bias=None, analysis=None, overrides=None,
+                 instance=None, cells=None, temp=None, l=L0, w=W0, ac=None, drop=(), ic=None, off=False):
+        self.name, self.condition, self.variant, self.kind = name, condition, variant, kind
+        self.bias = dict(vd=0.0, vg=0.0, ve=0.0, vp=0.0, vs=0.0) | (bias or {})
+        self.analysis = analysis
+        self.overrides = overrides or {}
+        self.instance = instance or {}
+        self.cells = cells
+        self.temp, self.l, self.w, self.ac, self.drop, self.ic, self.off = temp, l, w, ac, set(drop), ic, off
+
+
+CASES = []
+
+
+def add(*args, **kwargs):
+    CASES.append(Case(*args, **kwargs))
+
+
+def dc(source, start, stop, step):
+    return ('dc', source, start, stop, step)
+
+
+DC_I = lambda *q: [(list(q), 'DC_CURRENT')]
+AC_I = lambda *q: [(list(q), 'AC_MAGNITUDE')]
+NOISE = [(['onoise', 'onoise_total'], 'NOISE')]
+
+# ---------------------------------------------------------------- the MOS rows: id-vgs, id-vds, body biases
+VG_SWEEP = dc('vg', 0.0, 1.2, 0.05)
+VD_SWEEP = dc('vd', 0.0, 1.2, 0.05)
+for vd, tag in ((0.05, 'low_vd'), (1.2, 'high_vd')):
+    add(f'idvg_{tag}', f'id-vgs at vds = {vd} V, the body floating, the back gate at 0 V', bias=dict(vd=vd), analysis=VG_SWEEP, cells=DC_I('i(vd)'))
+for vg in (0.4, 0.7, 1.0, 1.2):
+    add(f'idvd_vg{int(vg*10):02d}', f'id-vds at vgs = {vg} V, the body floating', bias=dict(vg=vg), analysis=VD_SWEEP, cells=DC_I('i(vd)'))
+for vp, ptag in ((0.0, 'zero'), (-0.3, 'reverse'), (0.2, 'forward')):
+    for vd, tag in ((0.05, 'low_vd'), (1.2, 'high_vd')):
+        add(f'contact_idvg_{tag}_vbs_{ptag}', f'id-vgs at vds = {vd} V, the body tied to the contact at vbs = {vp} V (ideal contact, bodyMod 2)', variant='contact', bias=dict(vd=vd, vp=vp), analysis=VG_SWEEP, cells=DC_I('i(vd)', 'i(vp)'))
+    for vg in (0.4, 0.7, 1.0, 1.2):
+        add(f'contact_idvd_vg{int(vg*10):02d}_vbs_{ptag}', f'id-vds at vgs = {vg} V, the body tied to the contact at vbs = {vp} V', variant='contact', bias=dict(vg=vg, vp=vp), analysis=VD_SWEEP, cells=DC_I('i(vd)', 'i(vp)'))
+for ve, etag in ((-1.0, 'negative'), (1.0, 'positive')):
+    for vd, tag in ((0.05, 'low_vd'), (1.2, 'high_vd')):
+        add(f'idvg_{tag}_back_gate_{etag}', f'id-vgs at vds = {vd} V, the body floating, the back gate at {ve} V', bias=dict(vd=vd, ve=ve), analysis=VG_SWEEP, cells=DC_I('i(vd)'))
+for vd, tag in ((0.05, 'low_vd'), (1.2, 'high_vd')):
+    add(f'subthreshold_{tag}', f'subthreshold: id-vgs from -0.3 V to 0.5 V at vds = {vd} V', bias=dict(vd=vd), analysis=dc('vg', -0.3, 0.5, 0.02), cells=DC_I('i(vd)'))
+for vg in (0.6, 1.0):
+    add(f'reverse_vg{int(vg*10):02d}', f'reverse mode: vds from 0 to -1.2 V at vgs = {vg} V', bias=dict(vg=vg), analysis=dc('vd', 0.0, -1.2, -0.05), cells=DC_I('i(vd)', 'i(vs)'))
+add('saturation_kink', 'the floating-body kink: id-vds to 1.6 V at vgs = 1.2 V (impact ionization charges the body)', bias=dict(vg=1.2), analysis=dc('vd', 0.0, 1.6, 0.05), cells=DC_I('i(vd)'))
+
+# ---------------------------------------------------------------- soimod, fdmod
+for soimod in (1, 2, 3):
+    add(f'soimod{soimod}_idvd', f'soimod {soimod}: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides={'soimod': soimod}, cells=DC_I('i(vd)'))
+    add(f'soimod{soimod}_idvg', f'soimod {soimod}: id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides={'soimod': soimod}, cells=DC_I('i(vd)'))
+    add(f'soimod{soimod}_contact_idvd', f'soimod {soimod}, the body contact at the source: id-vds at vgs = 1.0 V', variant='contact', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides={'soimod': soimod}, cells=DC_I('i(vd)', 'i(vp)'))
+FD_PARAMS = {'vbsa': 0.05, 'nofffd': 1.1, 'vofffd': -0.02, 'k1b': 0.9, 'k2b': 0.05, 'dk2b': 0.2, 'dvbd0': 0.1, 'dvbd1': 0.2, 'moinfd': 900.0}
+add('soimod1_full_depletion_params', 'soimod 1 with the full-depletion parameters (vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd): id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides={'soimod': 1} | FD_PARAMS, cells=DC_I('i(vd)'))
+add('soimod1_fdmod1', 'soimod 1, fdmod 1 (the improved dVbi with vsce, cdsbs, etsi): id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides={'soimod': 1, 'fdmod': 1, 'vsce': 0.01, 'cdsbs': 0.01, 'etsi': 8e-8}, cells=DC_I('i(vd)'))
+add('soimod3_fdmod1', 'soimod 3, fdmod 1: id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides={'soimod': 3, 'fdmod': 1, 'vsce': 0.02, 'cdsbs': 0.02}, cells=DC_I('i(vd)'))
+add('soimod3_thresholds', 'soimod 3 choosing by vbs0pd = 0.05 V and vbs0fd = 0.6 V: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides={'soimod': 3, 'vbs0pd': 0.05, 'vbs0fd': 0.6}, cells=DC_I('i(vd)'))
+
+# ---------------------------------------------------------------- mobmod, rdsmod, process-derived against given
+for mobmod in (2, 3, 4):
+    extra = {'eu': 1.6, 'ucs': 1.5, 'ucste': -0.004, 'ud': 0.05, 'ud1': 0.5} if mobmod == 4 else {}
+    add(f'mobmod{mobmod}', f'mobmod {mobmod}: id-vgs at vds = 0.05 V' + (' (eu, ucs, ucste, ud, ud1 set)' if extra else ''), bias=dict(vd=0.05), analysis=VG_SWEEP, overrides={'mobmod': mobmod} | extra, cells=DC_I('i(vd)'))
+add('rdsmod1', 'rdsmod 1, the bias-dependent source and drain resistances (rsw, rdw, rswmin, rdwmin): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'rdsmod': 1, 'rsw': 60.0, 'rdw': 70.0, 'rswmin': 5.0, 'rdwmin': 6.0}, cells=DC_I('i(vd)'))
+add('process_derived', 'the threshold derived from the process (no k1, k2: gamma1, gamma2, vbx, vbm, xt, nsub, nsd): id-vgs at vds = 0.05 V, vbs = -0.3 V', variant='contact', bias=dict(vd=0.05, vp=-0.3), analysis=VG_SWEEP, drop=('k1', 'k2'), overrides={'gamma1': 0.5, 'gamma2': 0.45, 'vbx': -1.0, 'vbm': -2.5, 'xt': 1.5e-7, 'nsub': 1e17, 'nsd': 2e20}, cells=DC_I('i(vd)', 'i(vp)'))
+add('given_threshold', 'the threshold given (vth0 = 0.35 V, vfb = -0.95 V): id-vgs at vds = 0.05 V, vbs = -0.3 V', variant='contact', bias=dict(vd=0.05, vp=-0.3), analysis=VG_SWEEP, overrides={'vth0': 0.35, 'vfb': -0.95}, cells=DC_I('i(vd)', 'i(vp)'))
+
+# ---------------------------------------------------------------- gate current
+for igbmod, igcmod in ((0, 0), (1, 0), (0, 1), (1, 1)):
+    extra = {'dlcig': 2e-9} if (igbmod, igcmod) == (1, 1) else {}
+    add(f'gate_current_igbmod{igbmod}_igcmod{igcmod}', f'the gate current with igbmod {igbmod}, igcmod {igcmod}: id-vgs at vds = 0.05 V, the gate and drain currents' + (' (dlcig set)' if extra else ''), bias=dict(vd=0.05), analysis=dc('vg', 0.0, 1.6, 0.05), overrides={'igbmod': igbmod, 'igcmod': igcmod} | extra, cells=DC_I('i(vg)', 'i(vd)'))
+add('gate_body_contact_overlap', 'the gate-to-body-contact overlap current (agbcp2 with aigbcp2, bigbcp2, cigbcp2) and the contact parasitics (agbcp, agbcpd, aebcp, pdbcp, psbcp, nbc): id-vgs at vds = 0.05 V', variant='contact', bias=dict(vd=0.05), analysis=dc('vg', 0.0, 1.6, 0.05),
+    overrides={'aigbcp2': 0.05, 'bigbcp2': 0.006, 'cigbcp2': 0.008}, instance={'agbcp2': 2e-15, 'agbcp': 4e-15, 'agbcpd': 3e-15, 'aebcp': 5e-15, 'pdbcp': 1e-7, 'psbcp': 1e-7, 'nbc': 1.0}, cells=DC_I('i(vg)', 'i(vp)', 'i(vd)'))
+
+# ---------------------------------------------------------------- GIDL, impact ionization
+GIDL_SWEEP = dc('vg', -0.6, 0.4, 0.02)
+add('gidlmod0', 'gidlmod 0: GIDL and GISL by agidl, bgidl, cgidl, egidl, ngidl, at vds = 1.2 V, the body tied to the source: drain and body currents', variant='contact', bias=dict(vd=1.2), analysis=GIDL_SWEEP,
+    overrides={'agidl': 1e-9, 'bgidl': 2.3e9, 'cgidl': 0.4, 'egidl': 0.8, 'ngidl': 1.1}, cells=DC_I('i(vd)', 'i(vp)'))
+add('gidlmod1', 'gidlmod 1: GIDL and GISL by their own parameters (rgidl, kgidl, fgidl, the *gisl set): drain and body currents', variant='contact', bias=dict(vd=1.2), analysis=GIDL_SWEEP,
+    overrides={'gidlmod': 1, 'agidl': 1e-9, 'bgidl': 1e9, 'cgidl': 0.2, 'egidl': 0.6, 'rgidl': 0.8, 'kgidl': 0.1, 'fgidl': 0.2, 'agisl': 2e-9, 'bgisl': 1.5e9, 'cgisl': 0.3, 'egisl': 0.7, 'rgisl': 0.9, 'kgisl': 0.05, 'fgisl': 0.1}, cells=DC_I('i(vd)', 'i(vp)'))
+II_SWEEP = dc('vd', 0.0, 1.6, 0.05)
+add('iiimod0', 'iiimod 0: impact ionization at vgs = 1.2 V, the body tied to the source: drain and body currents', variant='contact', bias=dict(vg=1.2), analysis=II_SWEEP, cells=DC_I('i(vd)', 'i(vp)'))
+add('iiimod1', 'iiimod 1: impact ionization with the BJT part (ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, fbjtii): drain and body currents', variant='contact', bias=dict(vg=1.2), analysis=II_SWEEP,
+    overrides={'iiimod': 1, 'ebjtii': 1e-3, 'cbjtii': 1e-6, 'vbci': 1.0, 'abjtii': 1e-4, 'mbjtii': 0.5, 'tvbci': 1e-3, 'fbjtii': 0.1}, cells=DC_I('i(vd)', 'i(vp)'))
+
+# ---------------------------------------------------------------- body junctions
+JUNCTION_D = {'ndioded': 1.05, 'xdifd': 1.5, 'xrecd': 3e-11, 'xtund': 26.0, 'ntund': 1.1, 'nrecf0d': 1.6, 'nrecr0d': 2.1, 'idbjt': 1.1e-6, 'iddif': 1.1e-4, 'idrec': 1.1e-2,
+              'idtun': 5.5e-5, 'vrec0d': 1.1, 'vtun0d': 0.1, 'ahlid': 1e-15, 'ahli': 2e-15, 'ln': 3e-6, 'tcjswgd': 9.5e-4, 'tpbswgd': 6e-5, 'pbswgd': 0.75, 'mjswgd': 0.45, 'cjswgd': 1.1e-10, 'vtun0': 0.05}
+add('body_diode_forward', 'the body junctions forward: vbs from 0 to 0.8 V, drain and source at 0 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, 0.8, 0.02), cells=DC_I('i(vp)', 'i(vd)'))
+add('body_diode_reverse', 'the body junctions reverse (recombination and tunnelling): vbs from 0 to -1.0 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, -1.0, -0.02), cells=DC_I('i(vp)', 'i(vd)'))
+add('body_diode_asymmetric', 'the drain junction with its own parameters (the *d set, ahli, ahlid, ln): vbs from -0.6 to 0.8 V at vds = 0.3 V: body and drain currents', variant='contact', bias=dict(vd=0.3), analysis=dc('vp', -0.6, 0.8, 0.02), overrides=JUNCTION_D, cells=DC_I('i(vp)', 'i(vd)'))
+add('body_diode_asymmetric_hot', 'the drain junction with its own parameters at 150 C: body and drain currents', variant='contact', bias=dict(vd=0.3), analysis=dc('vp', -0.6, 0.8, 0.02), overrides=JUNCTION_D, temp=150.0, cells=DC_I('i(vp)', 'i(vd)'))
+
+# ---------------------------------------------------------------- body contact, body node, self-heating (DC)
+add('contact_resistive_idvd', 'the body behind the body resistance (rbody = 50, rbsh = 100, bodyMod 1): id-vds at vgs = 1.0 V', variant='contact', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides={'rbody': 50.0, 'rbsh': 100.0}, cells=DC_I('i(vd)', 'i(vp)'))
+add('contact_resistive_segments', 'the resistive contact with nseg = 2, nbc = 1, pdbcp, psbcp: id-vgs at vds = 1.2 V', variant='contact', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides={'rbsh': 100.0}, instance={'nseg': 2.0, 'nbc': 1.0, 'pdbcp': 5e-8, 'psbcp': 5e-8}, cells=DC_I('i(vd)', 'i(vp)'))
+add('body_node_idvd', 'six terminals, the body a node joined to the contact (rbody taken as 1 ohm): id-vds at vgs = 1.0 V', variant='node', bias=dict(vg=1.0), analysis=VD_SWEEP, cells=DC_I('i(vd)', 'i(vp)'))
+add('body_node_resistive_idvg', 'six terminals, rbody = 200: id-vgs at vds = 1.2 V, the body potential', variant='node', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides={'rbody': 200.0}, cells=[(['i(vd)', 'i(vp)'], 'DC_CURRENT')])
+add('self_heating_idvd', 'self-heating (shmod 1, rth0, cth0, wth0): id-vds at vgs = 1.2 V', variant='heating', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'shmod': 1, 'wth0': 1e-7}, cells=DC_I('i(vd)'))
+add('self_heating_contact_idvd', 'self-heating with the body contact: id-vds at vgs = 1.2 V', variant='contact_heating', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'shmod': 1}, cells=DC_I('i(vd)', 'i(vp)'))
+add('self_heating_node_idvd', 'self-heating with the body node: id-vds at vgs = 1.2 V', variant='node_heating', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'shmod': 1}, cells=DC_I('i(vd)', 'i(vp)'))
+
+# ---------------------------------------------------------------- stress, pocket, mtrlmod
+STRESS = {'saref': 1.2e-6, 'sbref': 1.2e-6, 'wlod': 1e-7, 'ku0': 4e-8, 'kvsat': 0.2, 'kvth0': 2e-9, 'tku0': 0.1, 'llodku0': 1.0, 'wlodku0': 1.0, 'llodvth': 1.0, 'wlodvth': 1.0,
+          'stk2': 1e-9, 'lodk2': 1.1, 'steta0': 1e-9, 'lodeta0': 1.1}
+add('stress', 'stress: sa = sb = 0.5 um, sd = 0.3 um with the LOD parameters: id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides=STRESS, instance={'sa': 5e-7, 'sb': 5e-7, 'sd': 3e-7}, cells=DC_I('i(vd)'))
+add('stress_fingers', 'stress with two fingers (nf = 2, sa, sb, sd): id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides=STRESS, instance={'sa': 3e-7, 'sb': 6e-7, 'sd': 2e-7, 'nf': 2.0}, w=4e-7, cells=DC_I('i(vd)'))
+POCKET = {'dvtp0': 1e-8, 'dvtp1': 0.1, 'dvtp2': 0.01, 'dvtp3': 0.5, 'dvtp4': 0.05, 'minv': 0.1, 'pdits': 0.1, 'pditsl': 1e5, 'pditsd': 0.1, 'fprout': 0.5, 'k1w1': 1e-8, 'k1w2': 1e-8, 'lpeb': 1e-9, 'nlx': 1.7e-7}
+add('pocket_idvg', 'the pocket implant (dvtp0-4, minv, pdits, pditsl, pditsd, fprout, k1w1, k1w2, lpeb, nlx): id-vgs at vds = 1.2 V', variant='contact', bias=dict(vd=1.2, vp=-0.2), analysis=VG_SWEEP, overrides=POCKET, cells=DC_I('i(vd)'))
+add('pocket_idvd', 'the pocket implant: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides=POCKET, cells=DC_I('i(vd)'))
+MTRL = {'mtrlmod': 1, 'eot': 2e-9, 'epsrox': 4.0, 'epsrsub': 11.9, 'ni0sub': 1.5e10, 'bg0sub': 1.17, 'tbgasub': 7.1e-4, 'tbgbsub': 1110.0, 'phig': 4.1, 'easub': 4.1, 'leffeot': 0.5,
+        'weffeot': 5.0, 'vddeot': 1.2, 'tempeot': 300.0, 'ados': 1.1, 'bdos': 0.9, 'epsrgate': 11.0}
+add('mtrlmod1_idvg', 'mtrlmod 1 (eot and the material parameters): id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides=MTRL, cells=DC_I('i(vd)'))
+add('mtrlmod1_metal_gate', 'mtrlmod 1 with a metal gate (epsrgate = 0): id-vgs at vds = 0.05 V', bias=dict(vd=0.05), analysis=VG_SWEEP, overrides=MTRL | {'epsrgate': 0.0}, cells=DC_I('i(vd)'))
+
+# ---------------------------------------------------------------- instance params, geometry grid
+add('instance_parasitics', 'the instance: m = 2, nf = 2, ad, as, pd, ps, nrd, nrs with rsh = 20, delvto = 0.02: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides={'rsh': 20.0},
+    instance={'m': 2.0, 'nf': 2.0, 'ad': 4e-14, 'as': 4.5e-14, 'pd': 6e-7, 'ps': 6.5e-7, 'nrd': 2.0, 'nrs': 1.5, 'delvto': 0.02}, w=4e-7, cells=DC_I('i(vd)'))
+add('instance_flags_op', 'the operating point with off, bjtoff = 1, debug = 1, paramchk = 1 and the initial conditions ic (which a .op ignores on both sides)', kind='op', bias=dict(vd=1.0, vg=1.0),
+    overrides={'paramchk': 1}, instance={'bjtoff': 1.0, 'debug': 1.0}, ic=(1.0, 1.0, 0.1, 0.0, 0.0), off=True, cells=[(['i(vd)', 'i(vg)'], 'DC_CURRENT')])
+for l, w, tag in ((0.04e-6, 0.2e-6, 'short_narrow'), (0.04e-6, 5e-6, 'short_wide'), (1e-6, 0.2e-6, 'long_narrow'), (1e-6, 5e-6, 'long_wide'), (0.1e-6, 1e-6, 'middle')):
+    add(f'geometry_{tag}', f'geometry {tag.replace("_", " ")} (l = {l*1e6:g} um, w = {w*1e6:g} um): id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, l=l, w=w, cells=DC_I('i(vd)'))
+# The length and width reductions: each term ~1 nm at l = 0.1 um, w = 1 um.
+LG, WG = 0.1e-6, 1e-6
+def reduction(target, length_exponent, width_exponent, with_length=True, with_width=True):
+    return target * (LG ** length_exponent if with_length else 1.0) * (WG ** width_exponent if with_width else 1.0)
+REDUCTIONS = {'lln': 1.1, 'lwn': 0.9, 'wln': 1.1, 'wwn': 0.9,
+              'll': reduction(1e-9, 1.1, 0, True, False), 'lw': reduction(1e-9, 0, 0.9, False, True), 'lwl': reduction(1e-9, 1.1, 0.9),
+              'wl': reduction(2e-9, 1.1, 0, True, False), 'ww': reduction(2e-9, 0, 0.9, False, True), 'wwl': reduction(2e-9, 1.1, 0.9),
+              'llc': reduction(1.5e-9, 1.1, 0, True, False), 'lwc': reduction(1.5e-9, 0, 0.9, False, True), 'lwlc': reduction(1.5e-9, 1.1, 0.9),
+              'wlc': reduction(2.5e-9, 1.1, 0, True, False), 'wwc': reduction(2.5e-9, 0, 0.9, False, True), 'wwlc': reduction(2.5e-9, 1.1, 0.9)}
+add('geometry_reductions', 'the length and width reductions (ll, lw, lwl, wl, ww, wwl, lln, lwn, wln, wwn): id-vgs at vds = 1.2 V, l = 0.1 um, w = 1 um', bias=dict(vd=1.2), analysis=VG_SWEEP, l=LG, w=WG, overrides=REDUCTIONS, cells=DC_I('i(vd)'))
+
+# ---------------------------------------------------------------- temperature
+for temp in (-50.0, 150.0):
+    tag = 'cold' if temp < 0 else 'hot'
+    add(f'temperature_{tag}_idvd', f'at {temp:g} C: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, temp=temp, cells=DC_I('i(vd)'))
+    add(f'temperature_{tag}_idvg', f'at {temp:g} C: id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, temp=temp, cells=DC_I('i(vd)'))
+    add(f'temperature_{tag}_contact', f'at {temp:g} C, the body tied to the source: id-vds at vgs = 1.0 V', variant='contact', bias=dict(vg=1.0), analysis=VD_SWEEP, temp=temp, cells=DC_I('i(vd)', 'i(vp)'))
+add('tnom50_at_27', 'tnom = 50 C run at 27 C: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides={'tnom': 50.0}, cells=DC_I('i(vd)'))
+add('tnom50_at_150', 'tnom = 50 C run at 150 C: id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides={'tnom': 50.0}, temp=150.0, cells=DC_I('i(vd)'))
+
+# ---------------------------------------------------------------- AC: capacitances at five biases, capmod, xpart, vgstcvmod, networks
+AC_GRID = ('ac', 'dec 5 1e6 1e11')
+for capmod in (2, 3):
+    for vg, vd in ((0.0, 0.0), (0.6, 0.0), (1.2, 0.0), (0.6, 1.2), (1.2, 1.2)):
+        add(f'ac_capmod{capmod}_vg{int(vg*10):02d}_vd{int(vd*10):02d}', f'capmod {capmod}: the admittances from the gate at vgs = {vg} V, vds = {vd} V', bias=dict(vg=vg, vd=vd), analysis=AC_GRID, ac='vg', overrides={'capmod': capmod}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)', 'i(ve)'))
+    add(f'ac_capmod{capmod}_drain_driven', f'capmod {capmod}: the admittances from the drain at vgs = 1.2 V, vds = 0.6 V', bias=dict(vg=1.2, vd=0.6), analysis=AC_GRID, ac='vd', overrides={'capmod': capmod}, cells=AC_I('i(vd)', 'i(vg)', 'i(vs)'))
+    add(f'ac_capmod{capmod}_back_gate_driven', f'capmod {capmod}: the admittances from the back gate at vgs = 0.6 V, vds = 0.6 V', bias=dict(vg=0.6, vd=0.6), analysis=AC_GRID, ac='ve', overrides={'capmod': capmod}, cells=AC_I('i(ve)', 'i(vd)', 'i(vg)'))
+for xpart, tag in ((0.0, 'forty_sixty'), (0.5, 'fifty')):
+    for capmod in (2, 3):
+        add(f'ac_capmod{capmod}_xpart_{tag}', f'capmod {capmod}, xpart {xpart}: the admittances from the gate at vgs = vds = 1.2 V', bias=dict(vg=1.2, vd=1.2), analysis=AC_GRID, ac='vg', overrides={'capmod': capmod, 'xpart': xpart}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
+for vgstcvmod in (0, 2, 3):
+    extra = {'minvcv': 0.2, 'voffcv': -0.03} if vgstcvmod >= 2 else {}
+    add(f'ac_vgstcvmod{vgstcvmod}', f'vgstcvmod {vgstcvmod}' + (' (minvcv, voffcv)' if extra else '') + ': the admittances from the gate at vgs = 0.4 V, vds = 0.6 V', bias=dict(vg=0.4, vd=0.6), analysis=AC_GRID, ac='vg', overrides={'vgstcvmod': vgstcvmod} | extra, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
+add('ac_capacitance_extras', 'capmod 3 with cgeo, cfrcoeff, csdmin, vsdfb, vsdth, toxp, the overlaps: the admittances from the gate at vgs = 0.6 V, vds = 0.6 V', bias=dict(vg=0.6, vd=0.6), analysis=AC_GRID, ac='vg',
+    overrides={'cgeo': 1e-11, 'cfrcoeff': 1.2, 'csdmin': 5e-5, 'vsdfb': -0.8, 'vsdth': 0.3, 'toxp': 1.9e-9}, cells=AC_I('i(vg)', 'i(vd)', 'i(ve)'))
+add('ac_vbsusr', 'vbsusr = 0.1 V in the small-signal analysis: the admittances from the gate at vgs = vds = 1.0 V', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', instance={'vbsusr': 0.1}, cells=AC_I('i(vg)', 'i(vd)'))
+add('ac_mtrlmod1', 'mtrlmod 1: the admittances from the gate at vgs = vds = 1.0 V', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides=MTRL, cells=AC_I('i(vg)', 'i(vd)'))
+RG = {'rshg': 10.0, 'ngcon': 2.0, 'xgw': 1e-8, 'xgl': 5e-9, 'xrcrg1': 10.0, 'xrcrg2': 1.2}
+for rgatemod in (0, 1, 2, 3):
+    add(f'ac_rgatemod{rgatemod}', f'rgatemod {rgatemod} (rshg, ngcon, xgw, xgl, xrcrg1, xrcrg2): the admittances from the gate at vgs = vds = 1.0 V', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'rgatemod': rgatemod} | RG, cells=AC_I('i(vg)', 'i(vd)'))
+RB = {'rbodymod': 1, 'rbdb': 50.0, 'rbsb': 60.0, 'frbody': 1.5, 'gbmin': 1e-11}
+add('ac_rbodymod1', 'rbodymod 1 (rbdb, rbsb, frbody, gbmin, nrb): the admittances from the drain at vgs = 1.0 V, vds = 0.6 V', bias=dict(vg=1.0, vd=0.6), analysis=AC_GRID, ac='vd', overrides=RB, instance={'nrb': 2.0}, cells=AC_I('i(vd)', 'i(vg)'))
+add('rbodymod1_idvd', 'rbodymod 1: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides=RB, cells=DC_I('i(vd)'))
+add('ac_body_contact', 'the ideal body contact: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', cells=AC_I('i(vg)', 'i(vd)', 'i(vp)'))
+add('ac_body_contact_resistive', 'the body behind rbsh = 100: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'rbsh': 100.0}, cells=AC_I('i(vg)', 'i(vd)', 'i(vp)'))
+add('ac_body_node', 'the body node: the admittances from the body contact at vgs = vds = 1.0 V', variant='node', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vp', overrides={'rbody': 100.0}, cells=AC_I('i(vp)', 'i(vd)'))
+add('ac_self_heating', 'self-heating: the admittances from the drain at vgs = 1.2 V, vds = 1.0 V (the thermal pole)', variant='heating', bias=dict(vg=1.2, vd=1.0), analysis=('ac', 'dec 5 1e3 1e10'), ac='vd', overrides={'shmod': 1}, cells=AC_I('i(vd)'))
+for soimod in (1, 2, 3):
+    add(f'ac_soimod{soimod}', f'soimod {soimod}: the admittances from the gate at vgs = vds = 1.0 V', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'soimod': soimod}, cells=AC_I('i(vg)', 'i(vd)', 'i(ve)'))
+for temp in (-50.0, 150.0):
+    add(f'ac_temperature_{"cold" if temp < 0 else "hot"}', f'at {temp:g} C: the admittances from the gate at vgs = vds = 1.0 V', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', temp=temp, cells=AC_I('i(vg)', 'i(vd)'))
+
+# ---------------------------------------------------------------- noise per selector
+NOISE_GRID = ('noise', 'dec 5 1e3 1e9')
+NOISE_CASES = [
+    ('tnoimod0', 'tnoimod 0 (ntnoi = 0.9), fnoimod 0', {'tnoimod': 0, 'ntnoi': 0.9}),
+    ('tnoimod1', 'tnoimod 1 (tnoia, tnoib, rnoia, rnoib)', {'tnoimod': 1, 'tnoia': 1.4, 'tnoib': 3.0, 'rnoia': 0.6, 'rnoib': 0.35}),
+    ('tnoimod2', 'tnoimod 2', {}),
+    ('fnoimod1', 'fnoimod 1 (noia, noib, noic, em, noif)', {'fnoimod': 1, 'noia': 5e41, 'noib': 2e26, 'noic': 9e9, 'em': 4e7, 'noif': 1.1}),
+    ('fnoimod0_bf', 'fnoimod 0 with bf = 1.8 and w0flk', {'bf': 1.8}),
+    ('fnoimod0_no_w0flk', 'fnoimod 0 with w0flk = 0 (the plain kf form)', {'w0flk': 0.0}),
+    ('networks', 'the noise of rd, rs (rsh 10), rg (rgatemod 1), rbsb, rbdb (rbodymod 1)', {'rgatemod': 1, 'rshg': 10.0, 'rbodymod': 1, 'rsh': 10.0}),
+    ('hot', 'at 150 C', {}),
+]
+for tag, desc, ov in NOISE_CASES:
+    add(f'noise_{tag}', f'the output noise at the drain behind 1 kOhm, {desc}, vgs = 0.8 V', kind='noise', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides=ov, temp=150.0 if tag == 'hot' else None, cells=NOISE)
+add('noise_body_contact_resistive', 'the output noise with the body behind rbody (the rbody source), vgs = 0.8 V', kind='noise', variant='contact', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides={'rbody': 50.0, 'rbsh': 100.0}, cells=NOISE)
+add('noise_self_heating', 'the output noise under self-heating, vgs = 0.8 V', kind='noise', variant='heating', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides={'shmod': 1}, cells=NOISE)
+add('noise_gate_current', 'the shot noise of the gate currents (igs, igd, igb) at vgs = 1.4 V', kind='noise', bias=dict(vg=1.4, vd=1.0), analysis=NOISE_GRID, cells=NOISE)
+
+# ---------------------------------------------------------------- transient: self-heating step
+add('transient_self_heating', 'self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0', kind='tran_step', variant='heating', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), overrides={'shmod': 1}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_floating_body', 'the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+
+# ---------------------------------------------------------------- the card's values that equal the defaults, moved
+add('gate_current_tunnelling_params', 'the gate tunnelling parameters moved from the card (ntox, ebg, vevb, vecb, vgb1, vgb2): id-vgs at vds = 0.05 V, the gate and drain currents', bias=dict(vd=0.05), analysis=dc('vg', 0.0, 1.6, 0.05),
+    overrides={'ntox': 1.1, 'ebg': 1.15, 'vevb': 0.08, 'vecb': 0.03, 'vgb1': 280.0, 'vgb2': 18.0}, cells=DC_I('i(vg)', 'i(vd)'))
+add('ac_charge_params', 'the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg, asd with csdmin): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V', bias=dict(vg=0.6, vd=0.6), analysis=AC_GRID, ac='vg',
+    overrides={'dtoxcv': 1e-10, 'clc': 2e-8, 'cle': 0.6, 'dlcb': 1e-9, 'fbody': 0.9, 'dlbg': 1e-9, 'asd': 0.4, 'csdmin': 5e-5}, cells=AC_I('i(vg)', 'i(vd)', 'i(ve)'))
+add('ac_junction_grading', 'the sidewall junction grading moved (mjswg = 0.45): the admittances from the drain at vgs = 0 V, vds = 0.6 V', bias=dict(vg=0.0, vd=0.6), analysis=AC_GRID, ac='vd', overrides={'mjswg': 0.45}, cells=AC_I('i(vd)', 'i(vg)'))
+add('contact_width_offset', 'the body-contact width offset dwbc = 1e-8 with the resistive contact: id-vgs at vds = 1.2 V', variant='contact', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides={'dwbc': 1e-8, 'rbsh': 100.0}, cells=DC_I('i(vd)', 'i(vp)'))
+add('body_diode_forward_ldif0', 'the body junctions forward with ldif0 = 0.8: body and drain currents', variant='contact', analysis=dc('vp', 0.0, 0.8, 0.02), overrides={'ldif0': 0.8}, cells=DC_I('i(vp)', 'i(vd)'))
+
+add('threshold_params_moved', 'the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, k3b, etab, kb1, noff): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V', variant='contact', bias=dict(vd=1.2, vp=-0.2), analysis=dc('vg', -0.3, 1.2, 0.05),
+    overrides={'cdsc': 2.6e-4, 'cdscb': -1e-5, 'cdscd': 1e-5, 'cit': 1e-5, 'nfactor': 1.1, 'dvt0': 2.3, 'dvt1': 0.55, 'dvt0w': 0.01, 'k3b': 0.1, 'etab': -0.06, 'kb1': 1.1, 'noff': 1.05}, cells=DC_I('i(vd)', 'i(vp)'))
+add('output_params_moved', 'the output parameters moved from the card (ags, a1, delta, pclm, pdiblc1, wr, dwg, dwb, b0, b1, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V', variant='contact', bias=dict(vg=1.0, vp=-0.2), analysis=VD_SWEEP,
+    overrides={'ags': 0.1, 'a1': 0.01, 'delta': 0.012, 'pclm': 1.4, 'pdiblc1': 0.41, 'wr': 0.95, 'dwg': 1e-9, 'dwb': 1e-9, 'b0': 1e-8, 'b1': 1e-8, 'ketas': 0.01, 'ua': 2.4e-9}, cells=DC_I('i(vd)', 'i(vp)'))
+add('body_diode_params_moved', 'the body junction parameters moved from the card (ndiode, isbjt, ndif): vbs from 0 to 0.8 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, 0.8, 0.02), overrides={'ndiode': 1.05, 'isbjt': 1.2e-6, 'ndif': 2.0}, cells=DC_I('i(vp)', 'i(vd)'))
+add('ac_junction_params_moved', 'the sidewall junction capacitance moved (pbswg, cjswg) and acde: the admittances from the drain at vgs = 0 V, vds = 0.6 V', bias=dict(vg=0.0, vd=0.6), analysis=AC_GRID, ac='vd', overrides={'pbswg': 0.75, 'cjswg': 1.1e-10, 'acde': 1.1}, cells=AC_I('i(vd)', 'i(vg)'))
+add('gate_current_params_moved', 'the gate current parameters moved from the card (alphagb1, betagb1, alphagb2, betagb2, nigc, pigcd, poxedge): id-vgs at vds = 0.3 V, the gate and drain currents', bias=dict(vd=0.3), analysis=dc('vg', 0.0, 1.6, 0.05),
+    overrides={'alphagb1': 0.37, 'betagb1': 0.035, 'alphagb2': 0.45, 'betagb2': 0.055, 'nigc': 1.1, 'pigcd': 1.1, 'poxedge': 1.1}, cells=DC_I('i(vg)', 'i(vd)'))
+
+# ---------------------------------------------------------------- binned cards
+def binned_overrides(unit_um=True, length=L0, width=W0):
+    """Every l/w/p param: a shift of about 1 % of its base at (length, width) with binunit 1 (or 0)."""
+    scale = {'a0': 1.0, 'a1': 0.01, 'abjtii': 1e-4, 'agidl': 1e-9, 'ags': 0.2, 'ahli': 1e-15, 'b0': 1e-8, 'b1': 1e-8, 'bgidl': 2.3e9, 'cbjtii': 1e-6, 'cdscb': 1e-4, 'cdscd': 1e-4,
+             'cit': 1e-4, 'dvt0w': 0.01, 'dvt1w': 5.3e6, 'dvt2w': -0.032, 'dvtp0': 1e-8, 'dvtp1': 0.1, 'dvtp2': 0.01, 'dvtp3': 0.5, 'dvtp4': 0.05, 'dwb': 1e-9, 'dwg': 1e-9,
+             'ebjtii': 1e-3, 'fbjtii': 0.1, 'fgidl': 0.1, 'fprout': 0.5, 'k1w1': 1e-8, 'k1w2': 1e-8, 'k3b': 0.1, 'keta': -0.047, 'ketas': 0.01, 'kgidl': 0.1, 'ku0': 4e-8,
+             'kvth0': 2e-9, 'lpeb': 1e-9, 'minv': 0.1, 'minvcv': 0.1, 'pditsd': 0.1, 'ud': 0.05, 'ud1': 0.5, 'vbci': 1.0, 'voffcv': -0.03, 'vtun0': 0.1, 'w0': 1e-7,
+             'agisl': 1e-9, 'ahlid': 1e-15, 'bgisl': 2.3e9, 'cgisl': 0.5, 'egidl': 1.2, 'egisl': 1.2, 'eu': 1.67, 'fgisl': 0.1, 'idbjt': 1e-6, 'iddif': 1e-4, 'idrec': 1e-2,
+             'idtun': 5e-5, 'kgisl': 0.1, 'ndioded': 1.0, 'ngidl': 1.2, 'nlx': 1.74e-7, 'nrecf0d': 1.5, 'nrecr0d': 2.0, 'ntund': 1.0, 'rgisl': 1.0, 'ucs': 1.67, 'vfb': -1.0,
+             'vrec0d': 1.0, 'vsdfb': -0.8, 'vsdth': 0.3, 'vth0': 0.4, 'vtun0d': 0.1, 'xdifd': 1.4551, 'xrecd': 2.6e-11, 'xtund': 25.308}
+    card_values = dict(CARD)
+    leff_um, weff_um = length * 1e6, width * 1e6
+    out = {}
+    for name, base in binned_bases().items():
+        ng_base = BY_MSL[base][3]
+        value = card_values.get(ng_base)
+        if value is None or float(value) == 0.0:
+            value = BY_MSL[base][2] if BY_MSL[base][2] not in (None,) and not BY_MSL[base][1].startswith(('i32', 'bool')) else None
+            if value is not None and float(value) == 0.0:
+                value = None
+        if value is None:
+            value = scale.get(base)
+        if value is None:
+            continue
+        x = 0.01 * float(value)
+        factor = {'l': leff_um, 'w': weff_um, 'p': leff_um * weff_um}[name[0]]
+        if not unit_um:
+            factor *= {'l': 1e-6, 'w': 1e-6, 'p': 1e-12}[name[0]]
+        out[BY_MSL[name][3]] = float(f'{x * factor:.4g}')
+    return out
+BIN = binned_overrides()
+BIN_M = binned_overrides(unit_um=False) | {'binunit': 0}
+add('binned_idvg', 'a binned card (every l, w, p parameter, binunit 1): id-vgs at vds = 1.2 V', variant='contact', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides=BIN, cells=DC_I('i(vd)', 'i(vp)'))
+add('binned_idvd', 'the binned card: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides=BIN, cells=DC_I('i(vd)'))
+add('binned_other_geometry', 'the binned card at l = 0.1 um, w = 1 um: id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides=BIN, l=0.1e-6, w=1e-6, cells=DC_I('i(vd)'))
+add('binned_binunit0', 'the binned card in metres (binunit 0): id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides=BIN_M, cells=DC_I('i(vd)'))
+add('binned_ac', 'the binned card: the admittances from the gate at vgs = vds = 1.0 V', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides=BIN, cells=AC_I('i(vg)', 'i(vd)'))
+add('binned_gidl_iii', 'the binned card with GIDL (gidlmod 1) and iiimod 1 on, the body tied to the source: id-vds at vgs = 1.2 V', variant='contact', bias=dict(vg=1.2), analysis=II_SWEEP,
+    overrides=BIN | {'gidlmod': 1, 'iiimod': 1, 'agidl': 1e-9, 'bgidl': 1e9, 'agisl': 1e-9, 'bgisl': 1e9, 'abjtii': 1e-4, 'vbci': 1.0}, cells=DC_I('i(vd)', 'i(vp)'))
+add('binned_rgatemod3_rbodymod1', 'the binned card with rgatemod 3, rbodymod 1 and agbcp2: the admittances from the gate', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg',
+    overrides=BIN | RG | {'rgatemod': 3, 'rbodymod': 1, 'rbdb': 50.0, 'rbsb': 50.0}, instance={'agbcp2': 2e-15}, cells=AC_I('i(vg)', 'i(vd)'))
+
+# ---------------------------------------------------------------- ngspice's tests/bsimsoi, translated
+QA_DC = {'dcSweep01': {'soimod': 0, 'mobmod': 1}, 'dcSweep02': {'soimod': 1, 'mobmod': 2}, 'dcSweep03': {'soimod': 3, 'mobmod': 3}}
+for test, ov in QA_DC.items():
+    for vg in (-1.6, 0.4, 1.6):
+        for temp in (27.0, -50.0, 150.0):
+            vtag = ('m' if vg < 0 else 'p') + f'{abs(vg):.1f}'.replace('.', '')
+            ttag = {27.0: '27', -50.0: 'm50', 150.0: '150'}[temp]
+            add(f'qa_{test.lower()}_vg{vtag}_t{ttag}', f'tests/bsimsoi {test}: id-vd from 0.1 to 1.6 V at V(g) = {vg} V, {temp:g} C ({", ".join(f"{k}={v}" for k, v in ov.items())})', bias=dict(vg=vg),
+                analysis=dc('vd', 0.1, 1.6, 0.1), overrides=ov, temp=None if temp == 27.0 else temp, cells=DC_I('i(vd)'))
+QA_ACVD = {'acVd01': {'soimod': 0, 'capmod': 2}, 'acVd02': {'soimod': 1, 'capmod': 3}}
+for test, ov in QA_ACVD.items():
+    for vd in (0.1, 0.6, 1.2):
+        for temp in (27.0, 150.0):
+            for drive in ('vg', 'vd'):
+                ttag = '27' if temp == 27.0 else '150'
+                add(f'qa_{test.lower()}_vd{int(round(vd*10)):02d}_t{ttag}_{drive[1]}', f'tests/bsimsoi {test}: G(d,{drive[1]}) and the gate charges at V(g) = 1.2 V, V(d) = {vd} V, {temp:g} C, driven at the {"gate" if drive == "vg" else "drain"}',
+                    bias=dict(vg=1.2, vd=vd), analysis=('ac', 'dec 1 1e6 1e9'), ac=drive, overrides=ov, temp=None if temp == 27.0 else temp, cells=AC_I('i(vd)', 'i(vg)', 'i(vs)'))
+for test, ov in {'acFreq01': {'soimod': 0, 'capmod': 2}, 'acFreq02': {'soimod': 3, 'capmod': 3}}.items():
+    add(f'qa_{test.lower()}', f'tests/bsimsoi {test}: C(g,g), C(g,s), C(g,d) over 1 kHz to 100 MHz at V(g) = V(d) = 1.2 V', bias=dict(vg=1.2, vd=1.2), analysis=('ac', 'dec 10 1e3 1e8'), ac='vg', overrides=ov, cells=AC_I('i(vg)', 'i(vs)', 'i(vd)'))
+QA_NOISE = {'noise01': {'soimod': 0, 'fnoimod': 0, 'tnoimod': 0}, 'noise02': {'soimod': 1, 'fnoimod': 1, 'tnoimod': 1}, 'noise03': {'soimod': 3, 'fnoimod': 1, 'tnoimod': 2}}
+for test, ov in QA_NOISE.items():
+    for vg in (0.6, 0.8, 1.0):
+        add(f'qa_{test}_vg{int(vg*10):02d}', f'tests/bsimsoi {test}: N(d) at V(g) = {vg} V, the drain fed from 1.0 V through 1 kOhm (the QA deck holds it at 1.0 V)', kind='noise', bias=dict(vg=vg, vd=1.0), analysis=('noise', 'dec 10 1e3 1e8'), overrides=ov, cells=NOISE)
+
+
+# ================================================================ writing
+def camel(s):
+    return ''.join(w.capitalize() for w in s.split('_'))
+
+
+def msl_literal(msl, value):
+    ty = BY_MSL[msl][1]
+    if ty == 'i32':
+        return str(int(float(value)))
+    if ty == 'bool':
+        return 'true' if value else 'false'
+    text = number(value)
+    return f'Some({text})' if ty.startswith('Option') else text
+
+
+def is_default(msl, value):
+    default = BY_MSL[msl][2]
+    if default is None or BY_MSL[msl][1] in ('bool', 'MosfetPolarity'):
+        return False
+    try:
+        return float(default) == float(value)
+    except ValueError:
+        return False
+
+
+def model_values(case):
+    values = [(n, v) for n, v in CARD if n not in case.drop]
+    names = {n for n, _ in values}
+    over = {k: v for k, v in case.overrides.items()}
+    values = [(n, over.pop(n, v)) for n, v in values]
+    values += list(over.items())
+    return values
+
+
+def device(case, pol, name='m1', nodes=None, msl_nodes=None, width=None, model='mch'):
+    """The .cir line and the MSL placement of the transistor of `case`."""
+    module, cir_extra, msl_extra, flag, _ = VARIANTS[case.variant]
+    nodes = nodes or f'd g s e{cir_extra}'
+    msl_nodes = msl_nodes or f'd, g, s, e{msl_extra}'
+    w = width or case.w
+    inst = {'l': case.l, 'w': w} | case.instance
+    cir_inst = ' '.join(f'{k}={int(v)}' if BY_MSL[NG_TO_MSL[k]][1] == 'i32' else f'{k}={number(v)}' for k, v in inst.items())
+    if case.off:
+        cir_inst += ' off'
+    if case.ic:
+        cir_inst += ' ic=' + ','.join(repr(float(x) * (1 if pol == 'nmos' else -1)) for x in case.ic)
+    cir = f'{name.upper()} {nodes} {model} {cir_inst}{flag}'
+    fields = []
+    if pol == 'pmos':
+        fields.append('polarity: MosfetPolarity::Pmos')
+    for k, v in inst.items():
+        msl = NG_TO_MSL[k]
+        if not is_default(msl, v):
+            fields.append(f'{msl}: {msl_literal(msl, v)}')
+    if case.off:
+        fields.append('off: true')
+    if case.ic:
+        sign = 1 if pol == 'nmos' else -1
+        for msl, x in zip(('icvds', 'icvgs', 'icvbs', 'icves', 'icvps'), case.ic):
+            fields.append(f'{msl}: Some({number(float(x) * sign)})')
+    for n, v in model_values(case):
+        msl = NG_TO_MSL[n]
+        if not is_default(msl, v):
+            fields.append(f'{msl}: {msl_literal(msl, v)}')
+    placement = f'let {name} = {module} {{ ' + ', '.join(fields) + f' }}({msl_nodes});'
+    return cir, placement, module
+
+
+def model_card(case, pol, model='mch'):
+    lines = [f'.model {model} {pol} level=10']
+    lines += [f'+ {n}={v}' for n, v in model_values(case)]
+    return lines
+
+
+def write_case(case, pol):
+    sign = 1.0 if pol == 'nmos' else -1.0
+    b = {k: v * sign for k, v in case.bias.items()}
+    name = f'{pol}_{case.name}'
+    cond = f'{pol}, {case.condition}'
+    module, _, _, _, signals = VARIANTS[case.variant]
+    cir = [f'* {cond}']
+    msl_body = []
+    sig = []
+    uses = {f'use std::spice::soi::{module};'}
+    if pol == 'pmos':
+        uses.add('use std::spice::mosfet::MosfetPolarity;')
+    noisy = case.kind == 'noise'
+    if case.kind in ('direct', 'op'):
+        sig += ['d', 'g', 's', 'e']
+        for src, node in (('vd', 'd'), ('vg', 'g'), ('vs', 's'), ('ve', 'e')):
+            ac = ' AC 1' if case.ac == src else ''
+            cir.append(f'{src.upper()} {node} 0 DC {number(b[src])}{ac}')
+            msl_body.append(f'let {src} = Source {{ dc: {number(b[src])}' + (', ac: 1.0' if ac else '') + f' }}({node}, gnd);')
+    elif case.kind == 'noise':
+        sig += ['d', 'g', 's', 'e', 'supply']
+        cir += [f'VDD supply 0 DC {number(b["vd"])}', f'VG g 0 DC {number(b["vg"])} AC 1', 'VS s 0 DC 0.0', 'VE e 0 DC 0.0', 'R1 supply d 1000.0']
+        msl_body += [f'let vdd = Source {{ dc: {number(b["vd"])} }}(supply, gnd);', f'let vg = Source {{ dc: {number(b["vg"])}, ac: 1.0 }}(g, gnd);', 'let vs = Source { dc: 0.0 }(s, gnd);',
+                     'let ve = Source { dc: 0.0 }(e, gnd);', 'let r1 = NoisyResistor { r: 1000.0 }(supply, d);']
+    elif case.kind == 'tran_step':
+        sig += ['d', 'g', 's', 'e', 'supply']
+        v2 = number(1.2 * sign)
+        cir += [f'VDD supply 0 DC {number(b["vd"])}', f'VG g 0 PULSE(0 {v2} 100n 1n 1n 500n 2u)', 'VS s 0 DC 0.0', 'VE e 0 DC 0.0', 'R1 supply d 10000.0']
+        msl_body += [f'let vdd = Source {{ dc: {number(b["vd"])} }}(supply, gnd);', f'let vg = VoltageSource(g, gnd) {{ waveform: pulse {{ v1: 0.0, v2: {v2}, td: 100n, tr: 1n, tf: 1n, pw: Some(500n), per: Some(2u) }} }};',
+                     'let vs = Source { dc: 0.0 }(s, gnd);', 'let ve = Source { dc: 0.0 }(e, gnd);', 'let r1 = Resistor { r: 10000.0 }(supply, d);']
+        uses.add('use std::spice::source::{VoltageSource, pulse};')
+    if 'p' in signals:
+        sig.append('p')
+        if case.kind == 'noise' or case.kind == 'tran_step':
+            cir.append('VP p 0 DC 0.0')
+            msl_body.append('let vp = Source { dc: 0.0 }(p, gnd);')
+        else:
+            ac = ' AC 1' if case.ac == 'vp' else ''
+            cir.append(f'VP p 0 DC {number(b["vp"])}{ac}')
+            msl_body.append(f'let vp = Source {{ dc: {number(b["vp"])}' + (', ac: 1.0' if ac else '') + ' }(p, gnd);')
+    if 'b' in signals:
+        sig.append('b')
+    dev_cir, placement, _ = device(case, pol)
+    cir.append(dev_cir)
+    msl_body.append(placement)
+    cir += model_card(case, pol)
+    if case.temp is not None:
+        cir.append(f'.options temp={number(case.temp)}')
+    kind, *rest = case.analysis if case.analysis else ('op',)
+    if kind == 'op':
+        cir.append('.op')
+    elif kind == 'dc':
+        src, start, stop, step = rest
+        cir.append(f'.dc {src} {number(start * sign)} {number(stop * sign)} {number(step * sign)}')
+    elif kind == 'ac':
+        cir.append(f'.ac {rest[0]}')
+    elif kind == 'noise':
+        cir.append(f'.noise v(d) vg {rest[0]}')
+    elif kind == 'tran':
+        cir.append(f'.tran {rest[0]}')
+    cir.append('.end')
+    decls = [f'    signal {x}: Electrical;' for x in sorted(set(sig))]
+    if 't' in signals:
+        decls.append('    signal t: Thermal;')
+    note = ' The resistor carries its thermal noise, as ngspice\'s does.' if noisy else ''
+    msl = [f'//! Twin of `{name}.cir`: {cond}.{note}', 'mod devices;', 'use devices::*;'] + sorted(uses) + ['', f'module {camel(name)}() {{'] + decls + [f'    {line}' for line in msl_body] + ['}']
+    open(f'{OUT}/{name}.cir', 'w').write('\n'.join(cir) + '\n')
+    open(f'{OUT}/{name}.msl', 'w').write('\n'.join(msl) + '\n')
+    analysis = {'op': 'op', 'dc': 'dc', 'ac': 'ac', 'noise': 'noise', 'tran': 'tran'}[kind]
+    return [(name, cond, analysis, q, c) for q, c in case.cells]
+
+
+def write_circuits():
+    """The inverter chain and the ring oscillator: both polarities in one circuit."""
+    rows = []
+    base = Case('x', 'x')
+    def pair(nm, inp, out, vdd='supply'):
+        n_cir, n_msl, _ = device(base, 'nmos', name=f'mn{nm}', nodes=f'{out} {inp} 0 0', msl_nodes=f'{out}, {inp}, gnd, gnd', model='nch')
+        p_cir, p_msl, _ = device(base, 'pmos', name=f'mp{nm}', nodes=f'{out} {inp} {vdd} 0', msl_nodes=f'{out}, {inp}, {vdd}, gnd', width=4e-7, model='pch')
+        return [n_cir, p_cir], [n_msl, p_msl]
+    cards = model_card(base, 'nmos', 'nch') + model_card(base, 'pmos', 'pch')
+    uses = ['use std::spice::mosfet::MosfetPolarity;', 'use std::spice::soi::Bsim4Soi;']
+    # inverter chain
+    name = 'inverter_chain'
+    cond = 'an inverter driving an inverter (nmos and pmos, the bodies floating): a pulse at the input'
+    cir = [f'* {cond}', 'VDD supply 0 DC 1.2', 'VIN input 0 PULSE(0 1.2 20p 10p 10p 100p 240p)']
+    msl = ['let vdd = Source { dc: 1.2 }(supply, gnd);', 'let vin = VoltageSource(input, gnd) { waveform: pulse { v1: 0.0, v2: 1.2, td: 20p, tr: 10p, tf: 10p, pw: Some(100p), per: Some(240p) } };']
+    for nm, a, o in (('1', 'input', 'a'), ('2', 'a', 'z')):
+        c, m = pair(nm, a, o); cir += c; msl += m
+    cir += cards + ['.tran 1p 500p 0 0.2p', '.end']
+    text = [f'//! Twin of `{name}.cir`: {cond}.', 'mod devices;', 'use devices::*;'] + uses + ['use std::spice::source::{VoltageSource, pulse};', '', f'module {camel(name)}() {{'] + [f'    signal {x}: Electrical;' for x in ('a', 'input', 'supply', 'z')] + [f'    {l}' for l in msl] + ['}']
+    open(f'{OUT}/{name}.cir', 'w').write('\n'.join(cir) + '\n'); open(f'{OUT}/{name}.msl', 'w').write('\n'.join(text) + '\n')
+    rows.append((name, cond, 'tran', ['v(a)', 'v(z)'], 'TRAN_VOLTAGE'))
+    # ring oscillator
+    name = 'ring_oscillator'
+    cond = 'a ring oscillator of three inverters, started by a current pulse into the first node'
+    cir = [f'* {cond}', 'VDD supply 0 DC 1.2', 'I1 0 n1 PULSE(0 50u 0 2p 2p 10p 1)']
+    msl = ['let vdd = Source { dc: 1.2 }(supply, gnd);', 'let i1 = CurrentSource(gnd, n1) { waveform: pulse { v1: 0.0, v2: 50u, td: 0.0, tr: 2p, tf: 2p, pw: Some(10p), per: Some(1.0) } };']
+    for nm, a, o in (('1', 'n1', 'n2'), ('2', 'n2', 'n3'), ('3', 'n3', 'n1')):
+        c, m = pair(nm, a, o); cir += c; msl += m
+    cir += cards + ['.tran 0.5p 300p 0 0.1p', '.end']
+    text = [f'//! Twin of `{name}.cir`: {cond}.', 'mod devices;', 'use devices::*;'] + uses + ['use std::spice::source::{CurrentSource, pulse};', '', f'module {camel(name)}() {{'] + [f'    signal {x}: Electrical;' for x in ('n1', 'n2', 'n3', 'supply')] + [f'    {l}' for l in msl] + ['}']
+    open(f'{OUT}/{name}.cir', 'w').write('\n'.join(cir) + '\n'); open(f'{OUT}/{name}.msl', 'w').write('\n'.join(text) + '\n')
+    rows.append((name, cond, 'tran', ['v(n1)', 'v(n2)', 'v(n3)'], 'TRAN_VOLTAGE'))
+    return rows
+
+
+DEVICES = '''//! The twins' own sources and resistors: the library's `Resistor` and a DC `VoltageSource` whose `dc` a sweep sets are not placed
+//! here until their phase closes (spec-closure SC1). The noise cells take the resistor with its thermal noise, as ngspice's
+//! resistor has it.
+/// An ideal resistor.
+pub module Resistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+
+/// A resistor with its thermal noise: a white current of density `4 k T / r` beside its conductance.
+pub module NoisyResistor(p: Electrical, n: Electrical) {
+    r: f64 where r > 0.0;
+}
+analog for NoisyResistor {
+    i(p, n) +> v(p, n) / r + white_noise(4.0 * BOLTZMANN_CONSTANT * temperature().unwrap_or(AMBIENT_TEMPERATURE) / r, "thermal");
+}
+
+/// An independent voltage source: a DC value scaled by source stepping, plus a small-signal stimulus.
+pub module Source(p: Electrical, n: Electrical) {
+    dc: f64 = 0.0;
+    ac: f64 = 0.0;
+}
+analog for Source { v(p, n) +> dc * source_scale() + ac_stim(ac); }
+'''
+
+REFUSED = [
+    ('the NQS options in AC and transient', 'ac', 'BSIMSOI 4.4 has no non-quasi-static charge model: b4soi.c names no `nqsmod`/`trnqsmod`/`acnqsmod` and b4soild.c integrates no NQS charge, so the row has nothing to compare'),
+    ('well-proximity parameters', 'dc', 'BSIMSOI 4.4 has no well-proximity effect: b4soi.c names no `sca`/`scb`/`scc`/`web`/`wec`/`kvth0we`, so the row of design 6.2 has no parameter to set'),
+    ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'b4soi.c names no `lmin`/`lmax`/`wmin`/`wmax`, so ngspice selects no bin by size for level 10; the binned rows are the l, w, p parameters of one card at two geometries and both binunits'),
+    ('the initial conditions `ic` in a transient with uic', 'tran', 'the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the icv params are set in the operating-point twin `instance_flags_op`, where both sides ignore them'),
+]
+
+
+def main():
+    if os.path.isdir(OUT):
+        shutil.rmtree(OUT)
+    os.makedirs(OUT)
+    open(f'{OUT}/devices.msl', 'w').write(DEVICES)
+    rows = []
+    for case in CASES:
+        for pol in ('nmos', 'pmos'):
+            rows += write_case(case, pol)
+    rows += write_circuits()
+    head = ['# The parity matrix of the BSIMSOI 4.4 transistor (ngspice levels 10 and 58, B4SOI; T135, design 6.2): the library\'s Bsim4Soi',
+            '# terminal lists against ngspice-47, from the CMC QA cards of `tests/bsimsoi/{nmos,pmos}/parameters` (w = 0.2 um, l = 0.04 um unless',
+            '# a row says otherwise). The MOS rows, each soimod, the body contact and node, self-heating, every model selector, stress, the',
+            '# geometry grid, binned cards, three temperatures and tnom = 50 C, and the decks of ngspice\'s tests/bsimsoi translated. Written by',
+            '# a generator from one table of cases; the pmos twins negate every bias.', '']
+    for name, cond, analysis, q, c in rows:
+        qs = ', '.join(f'"{x}"' for x in q)
+        head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
+    for cond, analysis, reason in REFUSED:
+        head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'reason = "{reason}"', '']
+    open(f'{OUT}/matrix.toml', 'w').write('\n'.join(head))
+    print(len(rows), 'cells,', len(CASES) * 2 + 2, 'twins')
+
+
+if __name__ == '__main__':
+    main()

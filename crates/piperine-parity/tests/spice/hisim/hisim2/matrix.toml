@@ -3,7 +3,7 @@
 # pmos card has tnom = 25 C). The MOS rows, every model selector at each value (the depletion mode codep 1 included), the
 # NQS model in AC and transient, the noise, the geometry grid, binned cards, three temperatures (-55, 27, 150 C) and
 # tnom = 50 C, and the decks of ngspice's tests/hisim translated. Written by a generator from one table of cases
-# (/var/tmp/spice-models/t140-generator); the pmos twins negate every bias.
+# (.specs/features/spice-models/tools/hisim/hisim2); the pmos twins negate every bias.
 
 [[cell]]
 condition = "nmos, id-vds to 1.8 V at vgs = 0.6 V, vbs = 0.0 V: drain and bulk currents"
