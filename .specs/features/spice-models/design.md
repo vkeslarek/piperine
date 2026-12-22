@@ -128,7 +128,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 1. `default` becomes `name: f64 = <ngspice's constant>;`.
 2. `computed default` becomes `name: Option<f64>;` and a body `let` that computes the effective value, in the order ngspice computes it.
 3. `given-ness read` is read case by case: when the flag is read only to print a warning, the param takes rule 1; when it changes a result, rule 2.
-4. `unresolved` (354 of 11,027 at extraction: the default is assigned outside the `if (!given)` idiom) is resolved by reading the setup function.
+4. `unresolved` (354 of 11,027 at extraction; the map has 11,029 rows today: the default is assigned outside the `if (!given)` idiom) is resolved by reading the setup function.
 5. A parameter with no default in ngspice and no meaning when absent is required.
 6. A default that ngspice takes from a circuit option (`defw`, `defl`, `tnom`) is ngspice's built-in value of that option.
 7. A default that ngspice takes from the analysis card is refused as a default: the param is required or `Option` with "absent" given a meaning that does not depend on the analysis (interface-review §4.1).
@@ -529,7 +529,7 @@ Phases 1 to 4 are one lane, in order: each uses the devices of the one before in
 
 | Decision | Reason |
 | --- | --- |
-| The map is generated and committed, with the tools | 11,027 rows cannot be kept true by hand, and a reviewer must be able to see where a row came from |
+| The map is generated and committed, with the tools | 11,029 rows cannot be kept true by hand, and a reviewer must be able to see where a row came from |
 | Selector parameters stay integers | the values are each model's documented vocabulary; two hundred enums of numbers would add names and remove nothing |
 | No card library in `std::spice` | a card is a claim about a part or a process; the library claims only ngspice's models. Cards of public parts live in the Book and the fixtures, each with its source |
 | `std::spice::constants`, not `std::constants` | parity to the last digit of a thermal voltage; a user's own model may use either |

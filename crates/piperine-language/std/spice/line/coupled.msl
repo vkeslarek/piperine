@@ -246,15 +246,15 @@ fn complex_trace<const N: usize>(matrix: [[Complex; N]; N]) -> Complex {
 
 /// The inverse by Gauss-Jordan elimination with partial pivoting. A singular matrix is refused by name, `message`.
 fn complex_inverse<const N: usize>(matrix: [[Complex; N]; N], message: str) -> [[Complex; N]; N] {
-    let a = matrix;
-    let b = complex_identity_of(matrix);
+    let reduced = matrix;
+    let inverse = complex_identity_of(matrix);
     for i in 0..N {
         let pivot_row = i;
-        let largest = a[i][i].magnitude();
+        let largest = reduced[i][i].magnitude();
         for j in i + 1..N {
-            if a[j][i].magnitude() > largest {
+            if reduced[j][i].magnitude() > largest {
                 pivot_row = j;
-                largest = a[j][i].magnitude();
+                largest = reduced[j][i].magnitude();
             }
         }
         if largest < SINGULAR_PIVOT {
@@ -262,30 +262,30 @@ fn complex_inverse<const N: usize>(matrix: [[Complex; N]; N], message: str) -> [
         }
         if pivot_row != i {
             for k in 0..N {
-                let held = a[i][k];
-                a[i][k] = a[pivot_row][k];
-                a[pivot_row][k] = held;
-                let held_inverse = b[i][k];
-                b[i][k] = b[pivot_row][k];
-                b[pivot_row][k] = held_inverse;
+                let held = reduced[i][k];
+                reduced[i][k] = reduced[pivot_row][k];
+                reduced[pivot_row][k] = held;
+                let held_inverse = inverse[i][k];
+                inverse[i][k] = inverse[pivot_row][k];
+                inverse[pivot_row][k] = held_inverse;
             }
         }
-        let factor = Complex::real_number(1.0).over(a[i][i]);
+        let factor = Complex::real_number(1.0).over(reduced[i][i]);
         for k in 0..N {
-            a[i][k] = a[i][k].times(factor);
-            b[i][k] = b[i][k].times(factor);
+            reduced[i][k] = reduced[i][k].times(factor);
+            inverse[i][k] = inverse[i][k].times(factor);
         }
         for j in 0..N {
             if j != i {
-                let scale = a[j][i];
+                let scale = reduced[j][i];
                 for k in 0..N {
-                    a[j][k] = a[j][k].minus(scale.times(a[i][k]));
-                    b[j][k] = b[j][k].minus(scale.times(b[i][k]));
+                    reduced[j][k] = reduced[j][k].minus(scale.times(reduced[i][k]));
+                    inverse[j][k] = inverse[j][k].minus(scale.times(inverse[i][k]));
                 }
             }
         }
     }
-    b
+    inverse
 }
 
 /// The square root of `matrix` whose eigenvalues have a positive real part, by Denman and Beavers' iteration
@@ -592,89 +592,89 @@ fn list_head<const N: usize>(values: [f64; N], stamps: [u32; N]) -> usize {
 /// One Jacobi rotation of `rotate` of `cplsetup.c` on the pair `p < q`: the upper triangle of `matrix` and the columns
 /// `p`, `q` of `vectors`.
 fn rotation<const N: usize>(matrix: [[f64; N]; N], vectors: [[f64; N]; N], p: usize, q: usize) -> ([[f64; N]; N], [[f64; N]; N]) {
-    let zy = matrix;
-    let sv = vectors;
-    let ld = -zy[p][q];
-    let mu = 0.5 * (zy[p][p] - zy[q][q]);
-    let ve = (ld * ld + mu * mu).sqrt();
-    let co = ((ve + mu.abs()) / (2.0 * ve)).sqrt();
-    let si = 1.0f64.copysign(mu) * ld / (2.0 * ve * co);
-    let t = [0.0; N];
+    let turned = matrix;
+    let turned_vectors = vectors;
+    let off_diagonal = -turned[p][q];
+    let mu = 0.5 * (turned[p][p] - turned[q][q]);
+    let radius = (off_diagonal * off_diagonal + mu * mu).sqrt();
+    let cosine = ((radius + mu.abs()) / (2.0 * radius)).sqrt();
+    let sine = 1.0f64.copysign(mu) * off_diagonal / (2.0 * radius * cosine);
+    let held_row = [0.0; N];
     for j in p + 1..N {
-        t[j] = zy[p][j];
+        held_row[j] = turned[p][j];
     }
     for j in 0..p {
-        t[j] = zy[j][p];
+        held_row[j] = turned[j][p];
     }
     for j in p + 1..N {
         if j != q {
-            zy[p][j] = if j > q {
-                t[j] * co - zy[q][j] * si
+            turned[p][j] = if j > q {
+                held_row[j] * cosine - turned[q][j] * sine
             } else {
-                t[j] * co - zy[j][q] * si
+                held_row[j] * cosine - turned[j][q] * sine
             };
         }
     }
     for j in q + 1..N {
         if j != p {
-            zy[q][j] = t[j] * si + zy[q][j] * co;
+            turned[q][j] = held_row[j] * sine + turned[q][j] * cosine;
         }
     }
     for j in 0..p {
         if j != q {
-            zy[j][p] = t[j] * co - zy[j][q] * si;
+            turned[j][p] = held_row[j] * cosine - turned[j][q] * sine;
         }
     }
     for j in 0..q {
         if j != p {
-            zy[j][q] = t[j] * si + zy[j][q] * co;
+            turned[j][q] = held_row[j] * sine + turned[j][q] * cosine;
         }
     }
-    let diagonal = zy[p][p];
-    zy[p][p] = diagonal * co * co + zy[q][q] * si * si - 2.0 * zy[p][q] * si * co;
-    zy[q][q] = diagonal * si * si + zy[q][q] * co * co + 2.0 * zy[p][q] * si * co;
-    zy[p][q] = 0.0;
+    let diagonal = turned[p][p];
+    turned[p][p] = diagonal * cosine * cosine + turned[q][q] * sine * sine - 2.0 * turned[p][q] * sine * cosine;
+    turned[q][q] = diagonal * sine * sine + turned[q][q] * cosine * cosine + 2.0 * turned[p][q] * sine * cosine;
+    turned[p][q] = 0.0;
     for j in 0..N {
-        let left = sv[j][p];
-        let right = sv[j][q];
-        sv[j][p] = left * co - right * si;
-        sv[j][q] = left * si + right * co;
+        let left = turned_vectors[j][p];
+        let right = turned_vectors[j][q];
+        turned_vectors[j][p] = left * cosine - right * sine;
+        turned_vectors[j][q] = left * sine + right * cosine;
     }
-    (zy, sv)
+    (turned, turned_vectors)
 }
 
 /// The eigenvalues and eigenvectors of the symmetric `matrix` by ngspice's Jacobi method (`diag` of `cplsetup.c`): the
 /// upper triangle scaled by `2 / (min + max)` of its magnitudes, the rotations taken at the head of the sorted row maxima
 /// until it is at most 1e-8, only the two rotated rows' maxima refreshed after each rotation, as ngspice does.
 pub fn jacobi_diagonalization<const N: usize>(matrix: [[f64; N]; N]) -> Diagonalization<N> {
-    let zy = matrix;
-    let smallest = zy[0][0].abs();
-    let largest = zy[0][0].abs();
+    let scaled = matrix;
+    let smallest = scaled[0][0].abs();
+    let largest = scaled[0][0].abs();
     for i in 0..N {
         for j in i..N {
-            if zy[i][j].abs() > largest {
-                largest = zy[i][j].abs();
-            } else if zy[i][j].abs() < smallest {
-                smallest = zy[i][j].abs();
+            if scaled[i][j].abs() > largest {
+                largest = scaled[i][j].abs();
+            } else if scaled[i][j].abs() < smallest {
+                smallest = scaled[i][j].abs();
             }
         }
     }
     let scale = 2.0 / (smallest + largest);
     for i in 0..N {
         for j in i..N {
-            zy[i][j] = zy[i][j] * scale;
+            scaled[i][j] = scaled[i][j] * scale;
         }
     }
-    let sv = [[0.0; N]; N];
+    let accumulated = [[0.0; N]; N];
     for i in 0..N {
-        sv[i][i] = 1.0;
+        accumulated[i][i] = 1.0;
     }
     let columns = [0; N];
     let values = [0.0; N];
     let stamps = [0; N];
     let stamp = 0;
     for i in 0..N - 1 {
-        let (column, value) = row_largest(zy, i);
+        let (column, value) = row_largest(scaled, i);
         columns[i] = column;
         values[i] = value;
         stamps[i] = stamp;
@@ -690,16 +690,16 @@ pub fn jacobi_diagonalization<const N: usize>(matrix: [[f64; N]; N]) -> Diagonal
             }
             let p = head;
             let q = columns[head];
-            let (rotated, vectors) = rotation(zy, sv, p, q);
-            zy = rotated;
-            sv = vectors;
-            let (column_p, value_p) = row_largest(zy, p);
+            let (rotated, vectors) = rotation(scaled, accumulated, p, q);
+            scaled = rotated;
+            accumulated = vectors;
+            let (column_p, value_p) = row_largest(scaled, p);
             columns[p] = column_p;
             values[p] = value_p;
             stamps[p] = stamp;
             stamp += 1;
             if q + 1 != N {
-                let (column_q, value_q) = row_largest(zy, q);
+                let (column_q, value_q) = row_largest(scaled, q);
                 columns[q] = column_q;
                 values[q] = value_q;
                 stamps[q] = stamp;
@@ -710,9 +710,9 @@ pub fn jacobi_diagonalization<const N: usize>(matrix: [[f64; N]; N]) -> Diagonal
     }
     let eigenvalues = [0.0; N];
     for i in 0..N {
-        eigenvalues[i] = zy[i][i] / scale;
+        eigenvalues[i] = scaled[i][i] / scale;
     }
-    Diagonalization { rotated: zy, vectors: sv, values: eigenvalues }
+    Diagonalization { rotated: scaled, vectors: accumulated, values: eigenvalues }
 }
 
 /// The product of two `N` by `N` matrices.
@@ -733,21 +733,21 @@ fn matrix_product<const N: usize>(left: [[f64; N]; N], right: [[f64; N]; N]) -> 
 /// The inverse of `matrix` by ngspice's Gauss-Jordan elimination with partial pivoting (`Gaussian_Elimination2` of
 /// `cplsetup.c` with type -1). A pivot below 1e-88 is ngspice's fatal setup error.
 fn matrix_inverse<const N: usize>(matrix: [[f64; N]; N]) -> [[f64; N]; N] {
-    let a = [[0.0; N]; N];
-    let b = [[0.0; N]; N];
+    let reduced = [[0.0; N]; N];
+    let inverse = [[0.0; N]; N];
     for i in 0..N {
         for j in 0..N {
-            a[i][j] = matrix[i][j];
+            reduced[i][j] = matrix[i][j];
         }
-        b[i][i] = 1.0;
+        inverse[i][i] = 1.0;
     }
     for i in 0..N {
         let pivot_row = i;
-        let largest = a[i][i].abs();
+        let largest = reduced[i][i].abs();
         for j in i + 1..N {
-            if a[j][i].abs() > largest {
+            if reduced[j][i].abs() > largest {
                 pivot_row = j;
-                largest = a[j][i].abs();
+                largest = reduced[j][i].abs();
             }
         }
         if largest < INVERSION_PIVOT {
@@ -755,36 +755,36 @@ fn matrix_inverse<const N: usize>(matrix: [[f64; N]; N]) -> [[f64; N]; N] {
         }
         if pivot_row != i {
             for k in 0..N {
-                let held = a[i][k];
-                a[i][k] = a[pivot_row][k];
-                a[pivot_row][k] = held;
-                let held_inverse = b[i][k];
-                b[i][k] = b[pivot_row][k];
-                b[pivot_row][k] = held_inverse;
+                let held = reduced[i][k];
+                reduced[i][k] = reduced[pivot_row][k];
+                reduced[pivot_row][k] = held;
+                let held_inverse = inverse[i][k];
+                inverse[i][k] = inverse[pivot_row][k];
+                inverse[pivot_row][k] = held_inverse;
             }
         }
-        let factor = 1.0 / a[i][i];
-        a[i][i] = 1.0;
+        let factor = 1.0 / reduced[i][i];
+        reduced[i][i] = 1.0;
         for j in i + 1..N {
-            a[i][j] = a[i][j] * factor;
+            reduced[i][j] = reduced[i][j] * factor;
         }
         for k in 0..N {
-            b[i][k] = b[i][k] * factor;
+            inverse[i][k] = inverse[i][k] * factor;
         }
         for j in 0..N {
             if j != i {
-                let scale = a[j][i];
-                a[j][i] = 0.0;
+                let scale = reduced[j][i];
+                reduced[j][i] = 0.0;
                 for k in i + 1..N {
-                    a[j][k] = a[j][k] - scale * a[i][k];
+                    reduced[j][k] = reduced[j][k] - scale * reduced[i][k];
                 }
                 for k in 0..N {
-                    b[j][k] = b[j][k] - scale * b[i][k];
+                    inverse[j][k] = inverse[j][k] - scale * inverse[i][k];
                 }
             }
         }
     }
-    b
+    inverse
 }
 
 /// The transpose of an `N` by `N` matrix.
@@ -1414,8 +1414,8 @@ fn tanh_ratio_derivative(mu: f64, length: f64) -> f64 {
     if root * length < SMALL_ATTENUATION {
         -length * length * length / 24.0 + length * length * length * length * length * mu / 120.0
     } else {
-        let t = (root * length / 2.0).tanh();
-        (length / 2.0 * (1.0 - t * t) / root - t / (root * root)) / (2.0 * root)
+        let half_tanh = (root * length / 2.0).tanh();
+        (length / 2.0 * (1.0 - half_tanh * half_tanh) / root - half_tanh / (root * root)) / (2.0 * root)
     }
 }
 

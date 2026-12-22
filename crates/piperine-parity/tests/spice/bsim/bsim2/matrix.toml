@@ -322,7 +322,7 @@ reason = "measured at reltol = 1e-10, abstol = 1e-16, vntol = 1e-13 (steps of 1 
 [[cell]]
 condition = "the circuit of gate_ac with the bulk at -1 V: saturation under reverse body bias in AC"
 analysis = "ac"
-reason = "measured at reltol = 1e-10, abstol = 1e-16, vntol = 1e-13, the AC gain of ngspice-47 at 10 Hz is not the slope of its own DC there, by the same factor 0.8927 from the gate (-4.9219 against -5.5134) and from the bulk (-1.4232 against -1.5943); at vbs = 0 they agree (-4.23150 against -4.23148). The output conductance is negative there (the DC slope of v(d) against the drain supply is 1.120, so gds R = -0.107) and b2eval.c 386 clamps gds at 1e-20 in the stamps (its AC gain from the supply is 1.0000); deviation BSIM-6 of deviations.md (ngspice bugs): the library holds its AC to its DC by the_reverse_bsim_ac_gain_is_the_slope_of_its_dc on analytic/bsim2_body_bias"
+reason = "measured at reltol = 1e-10, abstol = 1e-16, vntol = 1e-13, the AC gain of ngspice-47 at 10 Hz is not the slope of its own DC there, by the same factor 0.8927 from the gate (-4.9219 against -5.5134) and from the bulk (-1.4232 against -1.5943); at vbs = 0 they agree (-4.23150 against -4.23148). The output conductance is negative there (the DC slope of v(d) against the drain supply is 1.120, so gds R = -0.107) and b2eval.c 386 clamps gds at 1e-20 in the stamps (its AC gain from the supply is 1.0000); deviation BSIM-6 of deviations.md (ngspice bugs): the library holds its AC to its DC by the_forward_body_biased_bsim2_ac_gain_is_the_slope_of_its_dc on analytic/bsim2_body_bias"
 
 [[cell]]
 condition = "a sensitivity analysis"

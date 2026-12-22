@@ -131,10 +131,12 @@ fn a_symmetric_lossy_pair_equals_its_even_and_odd_lines() {
             ToleranceContract::TRAN_VOLTAGE.assert(&point, sign * trace(single).at(time).expect("inside"), trace(coupled).at(time).expect("inside"));
         }
     }
-    // the loss is held, not only the skeleton: a lossless pair settles at 0.5, these at 0.488 (even) and 0.490 (odd)
+    // the loss is held, not only the skeleton: a lossless pair settles at half the source, these at 0.482 (even) and 0.496
+    // (odd), outside TRAN_VOLTAGE of it; dropping r12 alone moves them by 9 bounds, g12 alone by 4.6, both by 13.5
+    let lossless = 0.5;
     for single in ["be", "bo"] {
         let settled = trace(single).at(10e-9).expect("inside");
-        assert!(settled < 0.495, "the far end of the {single} line settles at {settled}, the value of a lossless line");
+        assert!(!ToleranceContract::TRAN_VOLTAGE.holds(lossless, settled), "the far end of the {single} line settles at {settled}, the value of a lossless line");
     }
 }
 
@@ -230,6 +232,8 @@ fn a_seeded_rlc_line_starts_from_its_solved_baseline() {
 #[test]
 fn each_case_of_the_lossy_line_runs_a_step_response() {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/lossy");
+    // a level each far end passes once the step has arrived (below what it settles at, far above zero): a smoke check that
+    // the case runs a step, not a tolerance; the values are held by the matrix cells
     for (case, stop, far_end) in [("rlc_step", 47e-9, 0.1), ("lc_step", 30e-9, 0.4), ("rc_step", 3e-9, 0.5), ("rg_step", 20e-9, 0.5)] {
         let trace = TwinTrace::load(case, directory.join(format!("{case}.msl"))).waveform("b", stop, stop / 400.0);
         let reached = (1..400).map(|index| trace.at(index as f64 * stop / 400.0).expect("inside")).fold(f64::MIN, f64::max);
