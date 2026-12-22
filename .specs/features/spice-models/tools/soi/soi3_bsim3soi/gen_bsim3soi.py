@@ -329,7 +329,7 @@ class Bench:
         c.analysis = '.tran 1p 1n'
         c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
         self.refusals.append(("ngspice's tests/%s/RampVg2.cir: the body potential @m1[vbs] its print line reads" % self.m.spec['sub'], 'tran',
-                              "the floating body is a signal inside the device module, and the walker compares the nodes of the twin's top module and the currents of its sources only; the drain voltage of the case ramp_vg2 is compared instead"))
+                              "the floating body is a signal inside the device module; the walker reads a reported value (`@m1[name=device.name]`, SPM-17) at an operating point only, and RampVg2 is a transient, so the drain voltage of the case ramp_vg2 is compared instead (the case reported_quantities compares reported values at an operating point)"))
 
     def ring_helpers(self, c, polarity_cards):
         n1, p1 = polarity_cards
@@ -639,6 +639,13 @@ class Bench:
             c.analysis = '.op'
             c.cell('op', ['i(vd)', 'i(vp)'], 'DC_CURRENT', 'the drain and contact currents')
             self.output('bjtoff', 'an n-channel floating-body device (%s) with bjtoff 1: the parasitic bipolar current off, vgs 1.0 V' % nm, vg=1.0, instance={'bjtoff': '1'})
+        # SPM-17: the values ngspice reports of the instance (b3soi*ask.c), read on the placed private module of the terminal list
+        c = self.new('reported_quantities', 'an n-channel floating-body device (%s) at vds 1.5 V and vgs 1.0 V: the drain current, the conductances, the threshold and the saturation voltage ngspice reports of the instance (b3soi%sask.c)' % (nm, m.key))
+        self.bias(c, 'nmos', 'floating', 1.5, 1.0)
+        c.analysis = '.op'
+        # B3SOIFD reports gmbs 0 here (its body is not loaded, see the header)
+        reported = ('ids', 'gm', 'gds', 'vth', 'vdsat') if m.key == 'fd' else ('ids', 'gm', 'gds', 'gmbs', 'vth', 'vdsat')
+        c.cell('op', ['@m1[%s=device.%s]' % (q, q) for q in reported], 'DC_CURRENT', 'the reported %s and %s' % (', '.join(reported[:-1]), reported[-1]))
         c = self.new('debug_op', 'an n-channel floating-body device (%s) with debug 2: the observation nodes the model adds hold internal values and change no current' % nm)
         self.bias(c, 'nmos', 'floating', 1.5, 1.5, instance={'debug': '2'})
         c.analysis = '.op'

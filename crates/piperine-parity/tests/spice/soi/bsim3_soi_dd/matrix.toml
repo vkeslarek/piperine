@@ -571,6 +571,13 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod) at vds 1.5 V and vgs 1.0 V: the drain current, the conductances, the threshold and the saturation voltage ngspice reports of the instance (b3soiddask.c): the reported ids, gm, gds, gmbs, vth and vdsat"
+analysis = "op"
+case = "reported_quantities"
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod) with debug 2: the observation nodes the model adds hold internal values and change no current: the drain current"
 analysis = "op"
 case = "debug_op"
@@ -587,7 +594,7 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "ngspice's tests/bsim3soidd/RampVg2.cir: the body potential @m1[vbs] its print line reads"
 analysis = "tran"
-reason = "the floating body is a signal inside the device module, and the walker compares the nodes of the twin's top module and the currents of its sources only; the drain voltage of the case ramp_vg2 is compared instead"
+reason = "the floating body is a signal inside the device module; the walker reads a reported value (`@m1[name=device.name]`, SPM-17) at an operating point only, and RampVg2 is a transient, so the drain voltage of the case ramp_vg2 is compared instead (the case reported_quantities compares reported values at an operating point)"
 
 [[cell]]
 condition = "ngspice's tests/bsim3soidd/ring51.cir: the supply sweep"

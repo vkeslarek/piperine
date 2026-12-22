@@ -214,6 +214,12 @@ class Soi3Bench:
         c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
         self.output('sheet_resistance', 'an nsoi with its body floating (%s without rd and rs: rsh 50 Ohm/sq, nrd 2 and nrs 3 squares), vgf 1.5 V' % base, drop=('rd', 'rs'), changes={'rsh': '50.0'}, instance={'nrd': '2.0', 'nrs': '3.0'})
         self.output('width_resistance', 'an nsoi with its body floating (%s without rd and rs: rdw 100 and rsw 150 Ohm µm), vgf 1.5 V' % base, drop=('rd', 'rs'), changes={'rdw': '100.0', 'rsw': '150.0'})
+        # SPM-17: the values ngspice reports of the instance (soi3ask.c), read on the placed private module of the terminal list
+        c = self.new('reported_quantities', 'an nsoi with its body floating (%s) at vds 2 V and vgf 1.5 V: the drain current, the conductances, the threshold and the saturation voltage ngspice reports of the instance (soi3ask.c)' % base)
+        self.bias(c, 'nsoi', 'floating', 2.0, 1.5)
+        c.analysis = '.op'
+        # gmb, of the back gate, is 0 on this card (the back gate moves no current, see transfer_back_gate_m5)
+        c.cell('op', ['@m1[%s=device.%s]' % (q, q) for q in ('id', 'gmf', 'gmbs', 'gds', 'von', 'vdsat')], 'DC_CURRENT', 'the reported id, gmf, gmbs, gds, von and vdsat')
         c = self.new('instance_parameters', 'an nsoi with its body held at the source (%s) at vds 2 V and vgf 1.5 V given m 2 and off, which only seeds the first iteration' % base)
         self.bias(c, 'nsoi', 'body', 2.0, 1.5, instance={'m': '2.0', 'off': 'true'})
         c.analysis = '.op'
