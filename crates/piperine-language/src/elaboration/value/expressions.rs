@@ -60,7 +60,8 @@ impl ValueTypes<'_> {
             }
             // A struct, an enum, a tuple and an array are the arena's entries and their composition.
             CheckedType::Enum(_) if ty.is_optional(self.design) => None,
-            CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) => self.arena.of(ty, |part| self.of(part).or_else(|| self.packed_option(part))),
+            // a `str` held by a composite value is the leaf that selects its text (§22.9.1 rule 3)
+            CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Tuple(_) | CheckedType::Array(..) => self.arena.of(ty, |part| self.of(part).or_else(|| self.packed_option(part)).or_else(|| matches!(part, CheckedType::Str).then_some(ValueType::Text))),
             CheckedType::Node(_) | CheckedType::AnyNode | CheckedType::Module(_) | CheckedType::Carrier { .. } | CheckedType::Event | CheckedType::Str | CheckedType::Never | CheckedType::Range { .. } | CheckedType::Iterator { .. } => None,
             // a record type is the fields of a call, each lowered where it is written (§3.2.13): no value holds one
             CheckedType::Record(_) => None,
@@ -160,6 +161,8 @@ impl ValueLowering<'_, '_, '_> {
         // `!` is no value: a diverging expression is `()` until its position gives it a type (`exits.rs`).
         let ty = match self.typed(expr) {
             Some(CheckedType::Never) => Some(ValueType::Unit),
+            // a `str` value is the index of its text in the design's table
+            Some(CheckedType::Str) => Some(ValueType::Text),
             other => other.and_then(|t| self.value_type(&t)),
         };
         let Some(ty) = ty else {
@@ -171,6 +174,11 @@ impl ValueLowering<'_, '_, '_> {
         // An event read as a `bool` is `fired(k)` (§13 rules 2 and 9, `event_reads.rs`).
         if self.state.types.event_read(expr) {
             return self.digital().lower_event_read(scope, expr);
+        }
+        // a text known here is its place in the table; one chosen at run time is lowered form by form below
+        if ty == ValueType::Text && let Some(text) = self.digital().text_of(scope, expr) {
+            let index = self.state.builder.text(&text);
+            return Some(self.emit(Expression::Integer(i128::from(index)), ty, origin));
         }
         if let Some(folded) = self.lower_folded_expression(scope, expr, &ty, &origin) {
             return folded;

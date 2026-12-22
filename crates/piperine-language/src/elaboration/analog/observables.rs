@@ -62,7 +62,7 @@ impl AnalogLowering<'_, '_, '_> {
             ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Bool | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::Struct(_) | ValueType::Enum(_) => true,
             ValueType::Array(element, _) | ValueType::Option(element) => Self::has_repr(element),
             ValueType::Tuple(parts) => parts.iter().all(Self::has_repr),
-            ValueType::Fn(..) | ValueType::Unit => false,
+            ValueType::Fn(..) | ValueType::Unit | ValueType::Text => false,
         }
     }
 
