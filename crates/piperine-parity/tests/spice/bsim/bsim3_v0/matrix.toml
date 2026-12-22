@@ -293,3 +293,17 @@ analysis = "dc"
 case = "substrate_reverse_body"
 quantities = ["i(v2)", "i(v3)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a transient from initial voltages that are not the operating point: the instance ic holds the drain, gate and bulk in the operating point of the transient (uic, the same node voltages by .ic), released through the load, gate and bulk resistances into 1 pF on each node"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a transient from two initial voltages: ic gives the drain and the gate, held in the operating point of the transient; the bulk is not held and starts at its operating point"
+analysis = "tran"
+case = "initial_conditions_two"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
