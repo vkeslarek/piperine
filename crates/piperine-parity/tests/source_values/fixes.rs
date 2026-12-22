@@ -1132,3 +1132,14 @@ fn a_project_function_named_like_a_library_function_runs_its_own() {
     let value = f64::from_le_bytes(committed[0].1.clone().try_into().expect("eight bytes of an `f64`"));
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchD", "lv", Coordinate::OperatingPoint), expected, value);
 }
+
+#[test]
+fn a_generic_function_is_held_as_a_function_value() {
+    // T599: `idf` at the type the annotation or the first call gives, in a param value, an analog body and a reaction:
+    // `g(2.0) * 10 + h(2.0) + h(3.0)` is 25
+    for top in ["ParamBench", "BodyBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 25.0, FixesReadings::source_op("generic_function_value.msl", top));
+    }
+    let committed = FixesReadings::first_commit("generic_function_value.msl", "DigitalBench", "DigitalBench.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(25.0))], "the reaction commits the same value at the first rising edge");
+}

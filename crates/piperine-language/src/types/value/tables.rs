@@ -48,6 +48,8 @@ pub(in crate::types) struct ValueTables {
     pub(super) closure_locals: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The locals bound to a closure whose parameters wait for the first call to be typed.
     pub(super) pending_closures: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The `let`s holding a generic function that no call has instantiated yet, each with the name that was written.
+    pub(super) pending_functions: BTreeMap<DeclarationId, BodyExpressionId>,
     /// The type the context expects of each call, handed down by `check_as` just before the call
     /// is typed: the result type of a call that is generic over its result (`logic`, `cast`).
     pub(super) call_expected: BTreeMap<BodyExpressionId, CheckedType>,
@@ -186,6 +188,7 @@ impl Default for ValueTables {
             closures: BTreeMap::new(),
             closure_locals: BTreeMap::new(),
             pending_closures: BTreeMap::new(),
+            pending_functions: BTreeMap::new(),
             call_expected: BTreeMap::new(),
             binding_results: BTreeSet::new(),
             refused_positions: BTreeSet::new(),

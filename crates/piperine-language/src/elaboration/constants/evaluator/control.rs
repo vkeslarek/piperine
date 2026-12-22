@@ -36,6 +36,8 @@ const TRIPS: u64 = 1 << 24;
 pub(super) enum FnValue {
     /// A `fn` item.
     Named(DeclarationId),
+    /// A generic `fn` item at the arguments the check recorded where its name is written, `site`.
+    Instance { function: DeclarationId, site: BodyExpressionId },
     /// A closure: the patterns of its parameters, its body, and what it captured, the functions its locals held among them.
     Closure { params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant> },
 }
@@ -528,6 +530,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr) }),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match self.design.declaration_data(decl).kind {
+                    DeclarationKind::Fn(_) if self.types.instantiation(expr).is_some() => Some(FnValue::Instance { function: decl, site: expr }),
                     DeclarationKind::Fn(_) => Some(FnValue::Named(decl)),
                     DeclarationKind::Binding(_) | DeclarationKind::FnParam(_) => self.locals.get(&decl).and_then(|value| self.held_function(*value)),
                     _ => None,
@@ -553,6 +556,12 @@ impl<'d, 't> ConstEval<'d, 't> {
     pub(super) fn apply_value(&mut self, expr: BodyExpressionId, function: FnValue, arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         match function {
             FnValue::Named(decl) => self.apply_function(expr, decl, arguments),
+            FnValue::Instance { function, site } => {
+                let outer = self.enter_instance(site);
+                let result = self.apply_function(expr, function, arguments);
+                self.leave_instance(outer);
+                result
+            }
             FnValue::Closure { params, body, captured } => {
                 self.enter(expr)?;
                 let mark = self.arena_mark();

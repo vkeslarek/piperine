@@ -69,7 +69,15 @@ impl ConstEval<'_, '_> {
     /// The function value `function`, applied to `arguments`, ends in: a `fn`'s body over its parameters, a closure's over
     /// what it captured and its parameters.
     fn function_of_application(&mut self, expr: BodyExpressionId, function: FnValue, arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<FnValue, ConstFault> {
+        // a generic function's body runs for the arguments of the name that held it
+        if let FnValue::Instance { function, site } = function {
+            let outer = self.enter_instance(site);
+            let result = self.function_of_application(expr, FnValue::Named(function), arguments, bindings);
+            self.leave_instance(outer);
+            return result;
+        }
         let (frame, body, bindings) = match function {
+            FnValue::Instance { .. } => return Err(ConstFault::internal(expr, "a generic function value is applied under its instance")),
             FnValue::Named(decl) => {
                 let DeclarationKind::Fn(data) = &self.design.declaration_data(decl).kind else { return Err(ConstFault::refused(expr, ConstantForm::CallOfNameThatIsNotFunction)) };
                 let body = data.body.as_ref().map(|body| body.statements.clone()).ok_or(ConstFault::refused(expr, ValueForm::LoweredFunctionWithoutBody))?;

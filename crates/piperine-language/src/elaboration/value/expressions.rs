@@ -1157,7 +1157,7 @@ impl ValueLowering<'_, '_, '_> {
                     None
                 }
             },
-            DeclarationKind::Fn(_) => self.lower_function_value(scope, decl, ty, node.span, origin),
+            DeclarationKind::Fn(_) => self.lower_function_value(scope, (expr, decl), ty, node.span, origin),
             DeclarationKind::Struct(_) => self.lower_unit_struct(ty, origin),
             _ => {
                 self.refuse(scope.values.file, node.span, ValueForm::NameAsValue);

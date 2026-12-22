@@ -135,3 +135,6 @@ the `td` where an instance holds `None`, never `P0004`.
 metadata lists it `structural`, and a host `set` of it is `E0803`. The `P0001` pins that used a `str` param now use a param of a
 function pointer type: `tests/book/welcome.rs`, `tests/book/compiler.rs`, `elab_values/entry_points.rs`, the Book's status
 sentence and its inventory row.
+
+**T599 (2026-12-22).** A generic function named as a value was `P0001`; it is instantiated at the function type expected of it
+or at the arguments of the first call of the `let` that holds it, and a `let` of one never called is `E0181`.

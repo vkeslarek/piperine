@@ -79,8 +79,15 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.closure_locals.insert(binding, closure);
     }
 
-    /// `E0181` for each closure bound by `let` whose parameters were never given a type by a call.
+    /// `E0181` for each closure bound by `let` whose parameters were never given a type by a call, and for each generic
+    /// function held by one that no call instantiated.
     pub(in crate::types) fn report_uncalled_closures(&mut self) {
+        for init in std::mem::take(&mut self.state.values.pending_functions).into_values() {
+            let file = self.file_of_expression(init);
+            let span = self.state.design.expression_node(init).span;
+            let message = "a generic function is held by a `let` and never called: nothing gives its arguments (§1.4.4)".to_string();
+            self.coded(file, "E0181", span, message, "generic arguments unknown");
+        }
         for closure in std::mem::take(&mut self.state.values.pending_closures).into_values() {
             let file = self.file_of_expression(closure);
             let span = self.state.design.expression_node(closure).span;
@@ -91,6 +98,7 @@ impl ExpressionTyping<'_, '_> {
 
     /// The closure bound to the local `binding`, once its first call has typed it.
     pub(super) fn settle_pending(&mut self, binding: DeclarationId, args: &[BodyArgument]) {
+        self.settle_pending_function(binding, args);
         let Some(closure) = self.state.values.pending_closures.remove(&binding) else { return };
         let declared: Option<Vec<CheckedType>> = args.iter().map(|a| self.infer(a.value)).collect();
         let Some(declared) = declared else {
@@ -104,6 +112,29 @@ impl ExpressionTyping<'_, '_> {
             self.state.result.locals.insert(binding, local);
         } else {
             self.state.values.poisoned.insert(binding);
+        }
+    }
+
+    /// The generic function bound to the local `binding`, instantiated at the arguments of its first call.
+    fn settle_pending_function(&mut self, binding: DeclarationId, args: &[BodyArgument]) {
+        let Some(init) = self.state.values.pending_functions.remove(&binding) else { return };
+        let Some(function) = self.generic_function_named(init) else { return };
+        self.require_visible_at(init, function);
+        self.reach(function);
+        let declared: Option<Vec<CheckedType>> = args.iter().map(|a| self.infer(a.value).map(|found| self.opened(&found))).collect();
+        let Some(declared) = declared else {
+            self.state.values.poisoned.insert(binding);
+            return;
+        };
+        let declared: Vec<Option<CheckedType>> = declared.into_iter().map(Some).collect();
+        match self.generics().generic_function_value(init, function, &declared, None) {
+            Some(found) => {
+                self.state.result.expressions[init.index()] = Some(found.clone());
+                self.state.result.locals.insert(binding, found);
+            }
+            None => {
+                self.state.values.poisoned.insert(binding);
+            }
         }
     }
 

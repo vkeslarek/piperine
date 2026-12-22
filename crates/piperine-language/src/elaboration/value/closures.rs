@@ -154,14 +154,21 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// A function's name used as a value: `Expr::FunctionRef` of its function.
-    pub(super) fn lower_function_value(&mut self, scope: &mut ElaboratorScope, function: DeclarationId, ty: ValueType, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
+    pub(super) fn lower_function_value(&mut self, scope: &mut ElaboratorScope, (expr, function): (BodyExpressionId, DeclarationId), ty: ValueType, span: Span, origin: IrOrigin) -> Option<LoweredExpr> {
         let parameters = self.state.design.declaration_data(function).children.iter().filter(|c| matches!(self.state.design.declaration_data(**c).kind, DeclarationKind::FnParam(_))).count();
         let ValueType::Fn(types, _) = &ty else { return None };
         if types.len() != parameters || self.calls_option_function_declaration(function) {
             self.refuse(scope.values.file, span, ValueForm::FunctionWithOptionParameterOrResultUsed);
             return None;
         }
-        let (id, ret) = self.functions().request(function, Half::Whole)?;
+        // a generic function is held at the instance the check recorded where its name is written
+        let (id, ret) = match self.state.types.instantiation(expr) {
+            Some(_) => {
+                let instance = self.functions().concrete_instance(expr)?;
+                self.functions().request_instance(instance.item, instance.arguments, Half::Whole)?
+            }
+            None => self.functions().request(function, Half::Whole)?,
+        };
         let ValueType::Fn(types, _) = ty else { return None };
         Some(self.emit(Expression::FunctionRef(id), ValueType::Fn(types, Box::new(ret)), origin))
     }
