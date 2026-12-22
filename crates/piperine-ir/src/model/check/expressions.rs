@@ -440,6 +440,13 @@ impl<'a> TypeCheck<'a> {
             return;
         }
         let value_type = visit.recorded_type;
+        // a constant `str` is the index of its text in the design's table
+        if *value_type == ValueType::Text {
+            if u32::try_from(value).ok().and_then(|index| self.reader.ir.text(index)).is_none() {
+                self.wrong(walk, visit.origin.clone(), format!("text {value} is outside the text table ({} entries)", self.reader.ir.texts.len()));
+            }
+            return;
+        }
         match value_type.integer_range() {
             Some((lo, hi)) if !(lo..=hi).contains(&value) => {
                 self.wrong(walk, visit.origin.clone(), format!("integer literal {value} is outside the range of {value_type}"));
