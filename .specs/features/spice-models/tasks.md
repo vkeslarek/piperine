@@ -1343,6 +1343,8 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-source; Run stdlib
 **Commit**: `feat(std): spice BehavioralVoltageSource and BehavioralCurrentSource`
 
+**Written, untested (2026-12-22)**: the open criterion's twins `tests/spice/source/behavioral/sensed_current` (operating point) and `sensed_current_ac` (AC), `2000 · i(vsense)` written as SM-19 gives it, `SensingBehavioralVoltageSource(r#out, gnd, [], [s], [t]) { value: |[], [sp], [sn], _| 2000.0 * i(sp, sn) }`; they replace the two reason cells of T38. The module itself is spec-closure T481's (SM-19), not this task's; needs SC10 (SM-10), SM-19
+
 **Done (T37)**: `source/behavioral.msl`: `BehavioralVoltageSource` and `BehavioralCurrentSource` with the value input `value` (`BehavioralVoltageSource { }(out, gnd, v(a, gnd) * v(b, gnd))`), the factor of `asrcload.c` (`1 + tc1 dT + tc2 dT^2` against 300.15 K, reciprocal under `reciproctc`, times or over `m`) and the source-stepping factor. The smoke twin (a product of two voltages) passes against ngspice-47; AC and the sensed current are T38's cells.
 
 #### T38: Parity matrix: the behavioural sources

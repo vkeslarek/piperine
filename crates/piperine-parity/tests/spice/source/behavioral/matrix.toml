@@ -92,9 +92,13 @@ reason = "ngspice-47 takes the coefficients against 300.15 K, not tnom (its own 
 [[cell]]
 condition = "an expression over a sensed current"
 analysis = "op"
-reason = "a flow probe read as a value in the value input of a placement (`BehavioralVoltageSource { }(out, gnd, 2000.0 * i(vin, mid))`) is P0001 'flow probe read as a value is not supported yet', and `i(vs)` of an instance is E0333; the front end refuses it, so the cell has no twin (need SC10 of tasks.md, first task T37)"
+case = "sensed_current"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
 condition = "the small-signal gain of an expression over a sensed current"
 analysis = "ac"
-reason = "the same refusal as the operating-point cell: the expression cannot name a branch current (need SC10 of tasks.md)"
+case = "sensed_current_ac"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
