@@ -244,6 +244,13 @@ def ac_cell(case, condition, card, vg, vd, vb=0.0, instance=WIDE, contract='AC_M
          [V('v1', 'vg', '0', vg, 1.0), R('rg', 'vg', 'g', 100000.0), V('v2', 'vdd', '0', vd), R('rd', 'vdd', 'd', 1000.0), V('v3', 'b', '0', vb)],
          [Device('m1', ['d', 'g', '0', 'b'], card, instance)], '.ac dec 10 1e6 1e10')
 
+def drain_ac_cell(case, condition, card, vg, vb=0.0, instance=WIDE, resistance=3000.0, contract='AC_MAGNITUDE'):
+    """The drain at 0 V driven in AC through `resistance`, the gate and bulk held: what the drain node sees at vds = 0."""
+    sign = -1.0 if card['polarity'] == 'pmos' else 1.0
+    cell(case, condition, 'ac', ['v(d)'], contract,
+         [V('v1', 'vin', '0', 0.0, 1.0), R('r1', 'vin', 'd', resistance), V('v2', 'g', '0', sign * vg), V('v3', 'b', '0', sign * vb)],
+         [Device('m1', ['d', 'g', '0', 'b'], card, instance)], '.ac dec 10 1e6 1e11')
+
 def noise_cell(case, condition, card, vg=1.2, instance=dict(w=10e-6, l=0.2e-6)):
     cell(case, condition, 'noise', ['onoise', 'onoise_total'], 'NOISE',
          [V('v1', 'g', '0', vg, 1.0), V('v2', 'vdd', '0', 1.6), R('rd', 'vdd', 'd', 1000.0)],
@@ -314,6 +321,7 @@ def main():
     for value in (1, 2, 3):
         bulk_sweep(f'geo{value}', f'acm = 3 with the shared diffusion geo = {value}', with_card(N, acm=3, hdif=1e-6, js=1e-4, jsw=1e-10), dict(w=10e-6, l=1e-6, geo=value))
     gate_sweep('paramchk_off', 'paramchk = 0: the card as given, a1 and a2 not replaced', with_card(N, paramchk=0, a1=0.1, a2=0.8), 1.8, 0.0, 0.0, 1.8, 0.1)
+    drain_ac_cell('junction_ac_zero_bias', 'the drain and source junctions at exactly zero bias in AC (b3ld.c 2334-2337, 2384-2387: capbs and capbd are the sum of the three zero-bias capacitances), the channel off', N, 0.0, instance=dict(w=10e-6, l=1e-6, ad=2e-11, as_=2e-11, pd=24e-6, ps=24e-6), resistance=10000.0)
     # NQS in AC and transient
     ac_cell('nqs_ac', 'the non-quasi-static charge nqsmod = 1 in AC', N, 1.0, 1.8, instance=dict(w=10e-6, l=5e-6, nqsmod=1))
     tran_cell('nqs_tran', 'the non-quasi-static charge nqsmod = 1 under a gate step', N, instance=dict(w=10e-6, l=5e-6, nqsmod=1))

@@ -395,12 +395,12 @@ fn reverse_depletion_charge(voltage: f64, capacitance: f64, potential: f64, grad
     }
 }
 
-/// The charge of a junction from the bulk at `voltage`, `b3ld.c` 2321-2410: 0 at no bias, the sum of the three
-/// reverse-biased parts below it, and the linear extension `v (C0 + v C1 / 2)` above it.
+/// The charge of a junction from the bulk at `voltage`, `b3ld.c` 2321-2410: the sum of the three reverse-biased parts
+/// at and below no bias, and the linear extension `v (C0 + v C1 / 2)` above it. At no bias the reverse sum is exactly 0
+/// and its tangent is the sum of the three zero-bias capacitances, ngspice's `capbs = czbs + czbssw + czbsswg` of the
+/// special case `vbs == 0` (2334-2337, 2384-2387), so that case is no separate arm.
 fn junction_charge(voltage: f64, bottom: f64, sidewall: f64, gate_edge: f64, potentials: (f64, f64, f64), gradings: (f64, f64, f64)) -> f64 {
-    if voltage == 0.0 {
-        0.0
-    } else if voltage < 0.0 {
+    if voltage <= 0.0 {
         reverse_depletion_charge(voltage, bottom, potentials.0, gradings.0)
             + reverse_depletion_charge(voltage, sidewall, potentials.1, gradings.1)
             + reverse_depletion_charge(voltage, gate_edge, potentials.2, gradings.2)

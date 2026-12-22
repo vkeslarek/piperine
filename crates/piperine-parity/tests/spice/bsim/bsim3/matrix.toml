@@ -380,6 +380,13 @@ quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "the drain and source junctions at exactly zero bias in AC (b3ld.c 2334-2337, 2384-2387: capbs and capbd are the sum of the three zero-bias capacitances), the channel off"
+analysis = "ac"
+case = "junction_ac_zero_bias"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "the non-quasi-static charge nqsmod = 1 in AC"
 analysis = "ac"
 case = "nqs_ac"
