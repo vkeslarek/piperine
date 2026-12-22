@@ -337,9 +337,9 @@ quantities = ["@d1[id]", "@d1[cd]"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "a level-3 diode whose ikf zeroes the metal mask offset (diosetup.c)"
+condition = "a level-3 diode with the metal mask offset and a knee current"
 analysis = "op"
-case = "geometric_knee_offset"
+case = "geometric_metal_with_knee"
 quantities = ["@d1[cd]"]
 contract = "DC_CURRENT"
 

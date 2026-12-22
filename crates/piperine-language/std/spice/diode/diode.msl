@@ -1088,14 +1088,7 @@ pub module GeometricDiode(a: Electrical, k: Electrical) {
     let scale = effective_area * multiplier;
     let sidewall_scale = effective_perimeter * multiplier;
     let breakdown_scale = ibv * effective_area * multiplier;
-    // `diosetup.c` sets the metal's mask offset to 0 when the model gives `ikf` (`if (model->DIOforwardKneeCurrentGiven)
-    // model->DIOmetalMaskOffset = 0.0;`), where the other offsets are defaulted only when not given: written as ngspice has it
-    let metal_offset = if ikf.is_some() {
-        0.0
-    } else {
-        xm
-    };
-    let metal_poly = SILICON_DIOXIDE_PERMITTIVITY / xom * multiplier * (wm + metal_offset) * (lm + metal_offset) + SILICON_DIOXIDE_PERMITTIVITY / xoi * multiplier * (wp + xp) * (lp + xp);
+    let metal_poly = SILICON_DIOXIDE_PERMITTIVITY / xom * multiplier * (wm + xm) * (lm + xm) + SILICON_DIOXIDE_PERMITTIVITY / xoi * multiplier * (wp + xp) * (lp + xp);
     let card = DiodeCard {
         is: is,
         jsw: jsw,
@@ -1782,14 +1775,7 @@ pub module GeometricDiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) 
     let scale = effective_area * multiplier;
     let sidewall_scale = effective_perimeter * multiplier;
     let breakdown_scale = ibv * effective_area * multiplier;
-    // `diosetup.c` sets the metal's mask offset to 0 when the model gives `ikf` (`if (model->DIOforwardKneeCurrentGiven)
-    // model->DIOmetalMaskOffset = 0.0;`), where the other offsets are defaulted only when not given: written as ngspice has it
-    let metal_offset = if ikf.is_some() {
-        0.0
-    } else {
-        xm
-    };
-    let metal_poly = SILICON_DIOXIDE_PERMITTIVITY / xom * multiplier * (wm + metal_offset) * (lm + metal_offset) + SILICON_DIOXIDE_PERMITTIVITY / xoi * multiplier * (wp + xp) * (lp + xp);
+    let metal_poly = SILICON_DIOXIDE_PERMITTIVITY / xom * multiplier * (wm + xm) * (lm + xm) + SILICON_DIOXIDE_PERMITTIVITY / xoi * multiplier * (wp + xp) * (lp + xp);
     let card = DiodeCard {
         is: is,
         jsw: jsw,
