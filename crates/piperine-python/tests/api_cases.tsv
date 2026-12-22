@@ -30,6 +30,7 @@ Checked	Checked.crates	test_a_passing_check_reports_what_it_covered	the crate co
 Checked	Checked.package	test_a_passing_check_reports_what_it_covered	the package name
 Checked	Checked.runs	test_a_passing_check_reports_what_it_covered	the checked run count
 Checked	Checked.typed	test_a_passing_check_reports_what_it_covered	the typed flag
+Checked	Checked.warnings	test_a_passing_check_reports_what_it_covered	the rendered warnings, none here
 Failure	Failure	test_every_failure_variant_has_its_exception	every subclass is a Failure
 Failure	IoError.for_path	test_a_write_failure_is_io_error_naming_the_path	a failed CSV write is IoError
 Failure::report	Failure.report	test_the_cli_report_is_the_exception_text	report is the CLI text

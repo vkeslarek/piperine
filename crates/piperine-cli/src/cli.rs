@@ -128,7 +128,7 @@ const COMMANDS: &[CommandRow] = &[
     CommandRow {
         name: "check",
         about: "Parse, resolve, type-check and elaborate the project's runs, without building the design",
-        arguments: &[ArgumentRow { id: "target", kind: ArgumentKind::Positional { required: false, many: false }, help: "a lone .msl file to check" }],
+        arguments: &[ArgumentRow { id: "target", kind: ArgumentKind::Positional { required: false, many: false }, help: "a lone .msl file to check" }, DENY_WARNINGS_ROW],
     },
     CommandRow {
         name: "build",
@@ -136,6 +136,7 @@ const COMMANDS: &[CommandRow] = &[
         arguments: &[
             ArgumentRow { id: "runs", kind: ArgumentKind::Positional { required: false, many: true }, help: "the runs to build; all when none is named" },
             ArgumentRow { id: "verbose", kind: ArgumentKind::Switch, help: "print the path of the generated Rust source" },
+            DENY_WARNINGS_ROW,
         ],
     },
     CommandRow {
@@ -178,12 +179,13 @@ const COMMANDS: &[CommandRow] = &[
             ArgumentRow { id: "wrt", kind: ArgumentKind::Texts { value: "PARAM" }, help: "sens: a param to differentiate by (repeatable)" },
             ArgumentRow { id: "period", kind: ArgumentKind::Real { value: "SECONDS" }, help: "pss: the period of the drive" },
             ArgumentRow { id: "tstab", kind: ArgumentKind::Real { value: "SECONDS" }, help: "pss: the length of the transient that comes before the orbit (default 0)" },
+            DENY_WARNINGS_ROW,
         ],
     },
     CommandRow {
         name: "test",
         about: "Run the project's runs and judge them by their checks",
-        arguments: &[ArgumentRow { id: "runs", kind: ArgumentKind::Positional { required: false, many: true }, help: "the runs to test; all when none is named" }],
+        arguments: &[ArgumentRow { id: "runs", kind: ArgumentKind::Positional { required: false, many: true }, help: "the runs to test; all when none is named" }, DENY_WARNINGS_ROW],
     },
     CommandRow {
         name: "new",
@@ -210,6 +212,12 @@ const COMMANDS: &[CommandRow] = &[
     },
 ];
 
+/// The `--deny-warnings` switch of `check`, `build`, `run` and `test` (§0.2).
+const DENY_WARNINGS: &str = "deny-warnings";
+
+/// The row of `--deny-warnings`.
+const DENY_WARNINGS_ROW: ArgumentRow = ArgumentRow { id: DENY_WARNINGS, kind: ArgumentKind::Switch, help: "treat every warning as an error" };
+
 /// The arguments of `piperine py init`, in the order its `--help` lists them.
 const PY_INIT: &[ArgumentRow] = &[
     ArgumentRow { id: "dir", kind: ArgumentKind::Positional { required: false, many: false }, help: "the project directory; the current directory when none is named" },
@@ -233,6 +241,8 @@ pub enum Invocation {
         project: Option<PathBuf>,
         /// A single source file to check instead of the package.
         target: Option<PathBuf>,
+        /// Treat every warning as an error.
+        deny_warnings: bool,
     },
     /// Build the selected project runs.
     Build {
@@ -242,6 +252,8 @@ pub enum Invocation {
         runs: Vec<String>,
         /// Include generated source paths in the output.
         verbose: bool,
+        /// Treat every warning as an error.
+        deny_warnings: bool,
     },
     /// `refused` is the `P0010` of a flag value that is no number, raised when the command runs.
     Run {
@@ -253,6 +265,8 @@ pub enum Invocation {
         overrides: RequestOverrides,
         /// Invalid numeric flag value to report before the run.
         refused: Option<String>,
+        /// Treat every warning as an error.
+        deny_warnings: bool,
     },
     /// Run and judge the selected project runs.
     Test {
@@ -260,6 +274,8 @@ pub enum Invocation {
         project: Option<PathBuf>,
         /// Run names; an empty list selects all runs.
         runs: Vec<String>,
+        /// Treat every warning as an error.
+        deny_warnings: bool,
     },
     /// Create a project from the embedded template.
     New {
@@ -484,10 +500,10 @@ impl Cli {
             });
         }
         Ok(match name {
-            "check" => Invocation::Check { project: project(), target: text("target").map(PathBuf::from) },
-            "build" => Invocation::Build { project: project(), runs: texts("runs"), verbose: flag("verbose") },
-            "run" => Invocation::Run { project: project(), target: text("target"), overrides: Cli::overrides(m), refused: Cli::refusal(m) },
-            "test" => Invocation::Test { project: project(), runs: texts("runs") },
+            "check" => Invocation::Check { project: project(), target: text("target").map(PathBuf::from), deny_warnings: flag(DENY_WARNINGS) },
+            "build" => Invocation::Build { project: project(), runs: texts("runs"), verbose: flag("verbose"), deny_warnings: flag(DENY_WARNINGS) },
+            "run" => Invocation::Run { project: project(), target: text("target"), overrides: Cli::overrides(m), refused: Cli::refusal(m), deny_warnings: flag(DENY_WARNINGS) },
+            "test" => Invocation::Test { project: project(), runs: texts("runs"), deny_warnings: flag(DENY_WARNINGS) },
             "new" => Invocation::New { name: text("name").unwrap_or_default() },
             "clean" => Invocation::Clean { project: project(), cache: flag("cache") },
             "fmt" => Invocation::Fmt { project: project(), files: paths("files"), check: flag("check") },
@@ -499,15 +515,15 @@ impl Cli {
     /// Runs `invocation`, writing data to `out` and diagnostics to `err`.
     pub fn execute(invocation: &Invocation, out: &Out, err: &mut dyn Write) -> CliExit {
         match invocation {
-            Invocation::Build { project, runs, verbose } => BuildCommand { project: project.clone(), runs: runs.clone(), verbose: *verbose }.execute(out, err),
+            Invocation::Build { project, runs, verbose, deny_warnings } => BuildCommand { project: project.clone(), runs: runs.clone(), verbose: *verbose, deny_warnings: *deny_warnings }.execute(out, err),
             Invocation::PyInit { directory, source, python, venv, run, force } => {
                 PyInitCommand { directory: directory.clone(), source: source.clone(), python: python.clone(), venv: venv.clone(), run: run.clone(), force: *force }.execute(out, err)
             }
             Invocation::Clean { project, cache } => CleanCommand { project: project.clone(), cache: *cache }.execute(out, err),
-            Invocation::Check { project, target } => CheckCommand { project: project.clone(), target: target.clone() }.execute(out, err),
+            Invocation::Check { project, target, deny_warnings } => CheckCommand { project: project.clone(), target: target.clone(), deny_warnings: *deny_warnings }.execute(out, err),
             Invocation::New { name } => NewCommand { name: name.clone() }.execute(out, err),
-            Invocation::Test { project, runs } => TestCommand { project: project.clone(), runs: runs.clone() }.execute(out, err),
-            Invocation::Run { project, target, overrides, refused } => RunCommand { project: project.clone(), target: target.clone(), overrides: overrides.clone(), refused: refused.clone() }.execute(out, err),
+            Invocation::Test { project, runs, deny_warnings } => TestCommand { project: project.clone(), runs: runs.clone(), deny_warnings: *deny_warnings }.execute(out, err),
+            Invocation::Run { project, target, overrides, refused, deny_warnings } => RunCommand { project: project.clone(), target: target.clone(), overrides: overrides.clone(), refused: refused.clone(), deny_warnings: *deny_warnings }.execute(out, err),
             Invocation::Info { project, target } => InfoCommand { project: project.clone(), target: target.clone() }.execute(out, err),
             Invocation::Fmt { project, files, check } => FmtCommand { project: project.clone(), files: files.clone(), check: *check }.execute(out, err),
         }
@@ -550,7 +566,7 @@ mod tests {
         // those and `--project` exists (`--help` is clap's, added when the command is built)
         let flags = [
             "bench", "top", "analysis", "stop", "max-step", "print-step", "sweep", "from", "to", "step", "per-decade", "points", "print", "stream", "param", "csv", "records", "plot", "all-checks",
-            "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam",
+            "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds", "maxmicro", "max-steps", "nodeset", "input", "output", "wrt", "period", "tstab", "simparam", "deny-warnings",
         ];
         let command = Cli::command();
         let run = command.find_subcommand("run").expect("a `run` command");

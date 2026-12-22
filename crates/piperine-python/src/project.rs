@@ -141,6 +141,12 @@ impl NativeChecked {
         self.checked.typed
     }
 
+    /// The warnings of the check, each rendered against its file.
+    #[getter]
+    fn warnings(&self) -> Vec<String> {
+        self.checked.warnings.clone()
+    }
+
     /// A readable summary of what was checked.
     fn __repr__(&self) -> String {
         format!("Checked(package={:?}, crates={}, runs={}, typed={})", self.checked.package, self.checked.crates, self.checked.runs, self.checked.typed)
