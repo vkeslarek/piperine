@@ -9215,7 +9215,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_function_value_assigned_to_a_local_is_held` passes: `{ let g = early; g = later; g() }` is `E0188` in a `const` and `E0321` in a param default, each naming `g` and `later`, an assigned emitting function called in a module body is `E0601`, and a local assigned only `early` stays clean (`lang-types-analog`)
+- [x] `positions::a_function_value_assigned_to_a_local_is_held` passes: `{ let g = early; g = later; g() }` is `E0188` in a `const` and `E0321` in a param default, each naming `g` and `later`, an assigned emitting function called in a module body is `E0601`, and a local assigned only `early` stays clean (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog

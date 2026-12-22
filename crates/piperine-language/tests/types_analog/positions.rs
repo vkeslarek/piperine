@@ -812,6 +812,35 @@ mod function_value_positions {
     }
 }
 
+/// The function values a local, a `loop`, a `const` and a variant constructor hold.
+mod held_function_values {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The functions the cases call.
+    const ITEMS: &str = "fn early() -> f64 { 1.0 }\nfn later() -> f64 { now() }\nfn quiet(x: f64) -> f64 { x }\nfn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\n";
+
+    #[test]
+    fn a_function_value_assigned_to_a_local_is_held() {
+        // T651 (5a verification round 6, as1 and as4; §1.2.11): the value of a local is the join of its initial value and of every
+        // value assigned to it, so the call of `g` reads what `later` reads: `E0188` in a `const`, `E0321` in a param default, each
+        // naming `g` and `later`, and `E0601` for an emitting function called in a module body
+        let assigned = "{ let g = early; g = later; g() }";
+        let (codes, snippet, message) = PositionSource::model_refused(&format!("{ITEMS}const K: f64 = {assigned};\nmodule Top() {{ }}"));
+        assert_eq!((codes, snippet.as_str()), (vec!["E0188".to_string()], assigned), "{message}");
+        for name in ["g", "later"] {
+            assert!(message.contains(&format!("`{name}`")), "the message names `{name}`: {message}");
+        }
+        PositionSource::assert_refused(&format!("{ITEMS}module Top() {{ k: f64 = {assigned}; }}"), "E0321", assigned, &["g", "later"]);
+        let emitting = "{ let g = quiet; g = note; g(1.0) }";
+        PositionSource::assert_refused(&format!("{ITEMS}module Top() {{ let y = {emitting}; }}"), "E0601", "g(1.0)", &["g", "note"]);
+        // a local assigned only `early` stays clean, and so does one assigned before it is bound by a `let` with no value
+        let clean = "{ let g = early; g = early; g() }";
+        assert!(piperine_language::types::Types::check_model(&CheckedSource::standard_design_of(&format!("{ITEMS}const K: f64 = {clean};\nmodule Top() {{ }}"))).is_ok());
+        CheckedSource::assert_standard_top_clean(&format!("{ITEMS}module Top() {{ k: f64 = {clean}; }}"), "Top");
+    }
+}
+
 /// The content stage at a position (P2.6; Part III §8.1.19): a position judges the content stage of what stands there, so a
 /// function value is judged by what its call reads, its parameters `const`.
 mod content_stage {

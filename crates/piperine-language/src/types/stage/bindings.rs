@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, GenerationData, PatternId};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, GenerationData, PatternId, PomResolution};
 
 use super::held::PartStep;
 
@@ -18,13 +18,16 @@ pub(in crate::types) struct BindingValues {
     /// The part of its value each binding takes, as the steps into it (empty for the whole value); `None` for a part the
     /// pattern takes that no step names (the payload of a variant).
     parts: BTreeMap<DeclarationId, Option<Vec<PartStep>>>,
+    /// The values assigned to each binding after it is bound (`g = later;`), in source order, each with whether the assignment is
+    /// plain: a compound one (`g += x`) reads the value but yields none.
+    assigned: BTreeMap<DeclarationId, Vec<(BodyExpressionId, bool)>>,
 }
 
 impl BindingValues {
     /// The bindings of every binding form of `design`: each `let` item and `let` statement, `if let`, `while let`, `match`
     /// arm, and `for` pattern, a block's or a generation's, which binds an element of what it iterates.
     pub(in crate::types) fn new(design: &Design) -> Self {
-        let mut bindings = BindingValues { values: BTreeMap::new(), parts: BTreeMap::new() };
+        let mut bindings = BindingValues { values: BTreeMap::new(), parts: BTreeMap::new(), assigned: BTreeMap::new() };
         for index in 0..design.declaration_count() {
             match &design.declaration_data(DeclarationId(index as u32)).kind {
                 DeclarationKind::Let(item) => bindings.bind(design, item.pattern, item.value, Some(Vec::new())),
@@ -42,10 +45,27 @@ impl BindingValues {
                 BodyExpressionKind::Let { pattern, expression } => bindings.bind(design, *pattern, *expression, Some(Vec::new())),
                 BodyExpressionKind::Match { scrutinee, arms } => arms.iter().for_each(|arm| bindings.bind(design, arm.pattern, *scrutinee, Some(Vec::new()))),
                 BodyExpressionKind::For { pattern, iter, .. } => bindings.bind(design, *pattern, *iter, Some(vec![PartStep::Element])),
+                BodyExpressionKind::Assign { op, left, right } => bindings.assign(design, *left, *right, op.is_none()),
                 _ => {}
             }
         }
         bindings
+    }
+
+    /// The values assigned to `binding` after it is bound, with whether each assignment is plain, in source order: a value of a
+    /// local is the join of its initial value and of every value assigned to it (§1.2.11).
+    pub(in crate::types) fn assigned_to(&self, binding: DeclarationId) -> &[(BodyExpressionId, bool)] {
+        self.assigned.get(&binding).map_or(&[], Vec::as_slice)
+    }
+
+    /// Records `right` as a value assigned to the local `left` names, when `left` names one as a whole (through parentheses).
+    fn assign(&mut self, design: &Design, left: BodyExpressionId, right: BodyExpressionId, plain: bool) {
+        let target = design.same_value(left);
+        let BodyExpressionKind::Path(path) = &design.expression_node(target).kind else { return };
+        let Some(PomResolution::Declaration(binding)) = design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return };
+        if matches!(design.declaration_data(binding).kind, DeclarationKind::Binding(_)) {
+            self.assigned.entry(binding).or_default().push((right, plain));
+        }
     }
 
     /// The expression `binding` stands for; `None` for a name that is no binding of a value (a parameter, an item).

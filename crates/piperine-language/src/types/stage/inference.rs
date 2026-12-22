@@ -167,6 +167,9 @@ enum ChainPlace {
 pub(in crate::types) struct StageTable {
     /// The stage of each expression and why.
     expressions: BTreeMap<BodyExpressionId, Staged>,
+    /// What each expression decided under a recursive cut was when it was decided (the cut declaration read as `const`): not its
+    /// stage, which is decided again where the cut is settled, but why it has the one it had, so a chain walks through it.
+    under_cut: BTreeMap<BodyExpressionId, Staged>,
     /// The stage of the value of each declaration read through.
     values: BTreeMap<DeclarationId, ValueStage>,
     /// Every path into a value the inference met.
@@ -179,9 +182,16 @@ impl StageTable {
         self.expressions.get(&expr).map(|staged| staged.stage)
     }
 
+    /// The expression's decision for a chain: the one it had under a recursive cut, which reads the cut declaration as `const`
+    /// and so never leads back to it, else the stage kept. A chain that followed the stage kept of a part that reads the
+    /// declaration being walked would turn on itself and end before the leaf.
+    fn decided(&self, expr: BodyExpressionId) -> Option<&Staged> {
+        self.under_cut.get(&expr).or_else(|| self.expressions.get(&expr))
+    }
+
     /// Why `expr` has its stage; `None` for an expression the inference did not reach.
     pub(in crate::types) fn cause(&self, expr: BodyExpressionId) -> Option<StageCause> {
-        self.expressions.get(&expr).map(|staged| staged.cause)
+        self.decided(expr).map(|staged| staged.cause)
     }
 
     /// The root of the value of `declaration` that sets its stage; `None` when the value is `const` or was not decided.
@@ -191,12 +201,12 @@ impl StageTable {
 
     /// Why `expr` emits; `None` when it does not.
     pub(in crate::types) fn emission(&self, expr: BodyExpressionId) -> Option<EmitCause> {
-        self.expressions.get(&expr).and_then(|staged| staged.emits)
+        self.decided(expr).and_then(|staged| staged.emits)
     }
 
     /// The function value `expr` holds at `path`, if any.
     fn held(&self, expr: BodyExpressionId, path: PartPath) -> Option<Held> {
-        self.expressions.get(&expr).and_then(|staged| staged.held.at(path))
+        self.decided(expr).and_then(|staged| staged.held.at(path))
     }
 
     /// The function value the value of `declaration` holds at `path`, if any.
@@ -337,6 +347,8 @@ impl<'a, 'd> StageInference<'a, 'd> {
         let inner = std::mem::replace(&mut self.recursive_reads, outer);
         if inner.is_empty() {
             self.table.expressions.insert(expr, staged.clone());
+        } else {
+            self.table.under_cut.entry(expr).or_insert_with(|| staged.clone());
         }
         self.recursive_reads.extend(inner);
         staged
@@ -491,9 +503,17 @@ impl<'a, 'd> StageInference<'a, 'd> {
 
     /// The stage a read of `declaration` carries, and the function values it holds.
     fn carried(&mut self, declaration: DeclarationId) -> Staged {
+        let assigned: Vec<(BodyExpressionId, bool)> = self.bindings.assigned_to(declaration).to_vec();
         if let Some(value) = self.bindings.value_of(declaration) {
-            let staged = self.through(declaration, vec![value], vec![value]);
+            // a local's value is the join of its initial value and of every value assigned to it (§1.2.11)
+            let roots = std::iter::once(value).chain(assigned.iter().map(|(right, _)| *right)).collect();
+            let yields = std::iter::once(value).chain(assigned.iter().filter(|(_, plain)| *plain).map(|(right, _)| *right)).collect();
+            let staged = self.through(declaration, roots, yields);
             return self.binding_part(declaration, staged);
+        }
+        if !assigned.is_empty() {
+            let yields = assigned.iter().filter(|(_, plain)| *plain).map(|(right, _)| *right).collect();
+            return self.through(declaration, assigned.iter().map(|(right, _)| *right).collect(), yields);
         }
         match &self.design.declaration_data(declaration).kind {
             DeclarationKind::Param(_) => Staged::reading(Stage::Param, StageCause::Declared(declaration)),
