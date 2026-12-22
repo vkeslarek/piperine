@@ -2183,6 +2183,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run gates
 **Commit**: `test(parity): spice Mos6, Mos9 matrix`
 
+**Written, untested (2026-12-22)**: `tests/spice/mosfet/mos6/` (45 cells: body biases, reverse, derived vs given, junctions, sheet resistance, temperatures and `tnom`, `temp`/`dtemp`, `off`, `m`, `.tf`, switching of both polarities, ic holds, the `tests/mos6` inverter decks, a ring oscillator; reasons: no AC, pz or sensitivity load in ngspice-47 level 6, SC3), `mos9/` (63 cells: as level 3, noise at the circuit temperature, the level-9 e2e cards). Ceilings 0 except `Mos9` 3 (`xd`, `alpha`, `input_delta`). Needs SC1 (Mos9), SC2, SC3, SC21.
+
 #### T76: Book and close: phase 7
 
 **What**: Write the Book sections of this phase: "MOSFETs: the classic levels": level 1 from the square law, process-derived parameters, body effect, junctions and overlap, the Meyer capacitances, levels 2, 3, 6, 9 and what each adds; an inverter's transfer curve and delay, a differential pair. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `ROADMAP.md` for the phase; `GAPS.md` changes only by a row the phase closes and gains none. Replace the twin-local stand-ins of the phase by the library's devices. The phase merges after its verification by Opus; the Book, Specification and ABI artifacts are republished at the merge.

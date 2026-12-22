@@ -1,0 +1,17 @@
+//! Twin of `switching_pmos.cir`: a p-channel gate pulsed from 5 V to 0 V through 1 kOhm: the Meyer gate charges and the bulk junction charges of cj by the areas and cjsw by the perimeters.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos6, MosfetPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module SwitchingPmos() {
+    signal d: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal vin: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 5.0, v2: 0.0, td: 1e-09, tr: 1e-09, tf: 1e-09, pw: Some(1e-08), per: Some(3e-08) } };
+    let r1 = Resistor { r: 1000.0 }(vin, g);
+    let v2 = Source { dc: 5.0 }(vdd, gnd);
+    let r2 = Resistor { r: 5000.0 }(d, gnd);
+    let m1 = Mos6 { polarity: MosfetPolarity::Pmos, tpg: -1, kc: Some(6.42696e-06), nc: 1.6536, kv: 0.92145, nv: 0.88345, lambda0: Some(0.018966), lambda1: 0.0084012, vto: Some(-0.60865), gamma: Some(0.89213), phi: Some(1.0), tox: Some(1.98e-08), ld: 2.8e-07, nsub: Some(4.9999999e+17), nss: 0.0, cj: Some(0.0006852), mj: 0.429, pb: 1.0, cjsw: Some(5.217e-10), mjsw: 0.351, cgso: 7.29e-10, cgdo: 7.29e-10, l: Some(1.2e-06), w: Some(5e-06), ad: Some(2e-11), as_: Some(2e-11), pd: 1.8e-05, ps: 1.8e-05 }(d, g, vdd, vdd);
+}

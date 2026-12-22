@@ -1,0 +1,7 @@
+* the bulk-source and bulk-drain junctions forward biased up to 0.75 V by the saturation current is, the transistor in cutoff
+V1 b 0 DC 0.0
+V2 d 0 DC 0.0
+M1 d 0 0 b nm1 w=1e-05 l=2e-06
+.model nm1 nmos (level=9 vto=0.7 kp=6e-05 gamma=0.45 phi=0.7 tox=2.5e-08 is=1e-13 pb=0.75)
+.dc v1 0.0 0.75 0.01
+.end

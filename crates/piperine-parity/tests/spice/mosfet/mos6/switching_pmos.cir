@@ -1,0 +1,10 @@
+* a p-channel gate pulsed from 5 V to 0 V through 1 kOhm: the Meyer gate charges and the bulk junction charges of cj by the areas and cjsw by the perimeters
+V1 vin 0 PULSE(5.0 0.0 1e-09 1e-09 1e-09 1e-08 3e-08)
+R1 vin g 1000.0
+V2 vdd 0 DC 5.0
+R2 d 0 5000.0
+M1 d g vdd vdd pmod1 l=1.2e-06 w=5e-06 ad=2e-11 as=2e-11 pd=1.8e-05 ps=1.8e-05
+.model pmod1 PMOS (level=6 cgdo=7.29e-10 cgso=7.29e-10 cj=0.0006852 cjsw=5.217e-10 gamma=0.89213 kc=6.42696e-06 kv=0.92145 lambda0=0.018966 lambda1=0.0084012 ld=2.8e-07 mj=0.429 mjsw=0.351 nc=1.6536 nss=0.0 nsub=4.9999999e+17 nv=0.88345 pb=1.0 phi=1.0 tox=1.98e-08 tpg=-1 vto=-0.60865)
+.options interp
+.tran 0.05n 30n
+.end

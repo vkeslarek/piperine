@@ -1,0 +1,14 @@
+//! Twin of `noise_linear.cir`: the channel noise in the linear region, two thirds of gm, the transconductance beta vds, kf = 0.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos9, MosfetPolarity};
+
+module NoiseLinear() {
+    signal vdd: Electrical;
+    signal g: Electrical;
+    signal d: Electrical;
+    let vsupply = Source { dc: 5.0 }(vdd, gnd);
+    let v1 = Source { dc: 3.0, ac: 1.0 }(g, gnd);
+    let rd = NoisyResistor { r: 6200.0 }(vdd, d);
+    let m1 = Mos9 { polarity: MosfetPolarity::Nmos, w: Some(0.0001), l: Some(2e-06), vto: Some(0.7), kp: Some(6e-05), gamma: Some(0.45), phi: Some(0.7), tox: 2.5e-08, theta: 0.1, eta: 0.05, kappa: 0.4, kf: 0.0, af: 1.2, rd: Some(50.0), rs: Some(20.0) }(d, g, gnd, gnd);
+}
