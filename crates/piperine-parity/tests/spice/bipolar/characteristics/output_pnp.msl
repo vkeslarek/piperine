@@ -1,0 +1,12 @@
+//! Twin of `output_pnp.cir`: the output curves of a pnp with the Early effect: saturation, the knee and forward active, the collector current against vce.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module OutputPnp() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: -0.72 }(b, gnd);
+    let v2 = Source { dc: 0.0 }(c, gnd);
+    let q1 = Bjt { polarity: BjtPolarity::Pnp, is: 1e-16, bf: 80.0, vaf: Some(30.0), var: Some(12.0), ikf: Some(0.03), br: 2.0, rb: 30.0, re: Some(1.0), rc: Some(8.0) }(c, b, gnd, gnd);
+}

@@ -1,0 +1,9 @@
+* the charges and currents at 70 C under the power law tlev 3 of the currents with tlevc 0
+V1 vin 0 DC 2 AC 1
+R1 vin b 10k
+V2 c 0 DC 3
+Q1 c b 0 0 qt
+.model qt NPN (is=1e-16 bf=100 tlev=3 tis1=1e-3 tis2=1e-6 ise=1e-14 tise1=2e-3 isc=1e-14 tisc1=1e-3 rb=50 re=1 rc=10 cje=1p cjc=0.5p cjs=0.3p tf=0.3n tr=10n tnom=27)
+.options temp=70
+.ac dec 10 1Meg 10G
+.end

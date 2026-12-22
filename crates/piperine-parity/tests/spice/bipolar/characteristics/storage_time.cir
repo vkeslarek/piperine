@@ -1,0 +1,10 @@
+* the storage time of a saturated npn switched off by a negative base pulse: the reverse transit time tr against br
+V1 vin 0 PULSE(-2 3 10n 1n 1n 150n)
+R1 vin b 1k
+V2 vcc 0 DC 5
+R2 vcc out 1k
+Q1 out b 0 0 qs
+.model qs NPN (is=1e-16 bf=100 br=1 tf=0.2n tr=50n cje=1p cjc=1p)
+.options interp
+.tran 1n 400n 0 0.1n
+.end

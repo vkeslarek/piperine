@@ -1,0 +1,16 @@
+//! Twin of `bjt_ce.cir`: NPN common-emitter, from tests/e2e/twins/bjt_ce.cir.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module BjtCe() {
+    signal vcc: Electrical;
+    signal vb: Electrical;
+    signal base: Electrical;
+    signal col: Electrical;
+    let vcc_source = Source { dc: 5.0 }(vcc, gnd);
+    let vbb = Source { dc: 2.0 }(vb, gnd);
+    let rb = Resistor { r: 10k }(vb, base);
+    let rc = Resistor { r: 1k }(vcc, col);
+    let q1 = Bjt { is: 1e-16, bf: 100.0, nf: 1.0, br: 1.0, nr: 1.0 }(col, base, gnd, gnd);
+}
