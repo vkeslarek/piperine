@@ -1,0 +1,3462 @@
+// Derived from ngspice-47: src/spicelib/devices/bsim4/b4.c, src/spicelib/devices/bsim4/b4acld.c, src/spicelib/devices/bsim4/b4ask.c, src/spicelib/devices/bsim4/b4check.c, src/spicelib/devices/bsim4/b4geo.c, src/spicelib/devices/bsim4/b4ld.c, src/spicelib/devices/bsim4/b4mpar.c, src/spicelib/devices/bsim4/b4noi.c, src/spicelib/devices/bsim4/b4set.c, src/spicelib/devices/bsim4/b4soachk.c, src/spicelib/devices/bsim4/b4temp.c, src/spicelib/devices/bsim4/bsim4def.h, src/spicelib/devices/bsim4v5/b4v5.c, src/spicelib/devices/bsim4v5/b4v5acld.c, src/spicelib/devices/bsim4v5/b4v5ask.c, src/spicelib/devices/bsim4v5/b4v5check.c, src/spicelib/devices/bsim4v5/b4v5geo.c, src/spicelib/devices/bsim4v5/b4v5ld.c, src/spicelib/devices/bsim4v5/b4v5mpar.c, src/spicelib/devices/bsim4v5/b4v5noi.c, src/spicelib/devices/bsim4v5/b4v5set.c, src/spicelib/devices/bsim4v5/b4v5soachk.c, src/spicelib/devices/bsim4v5/b4v5temp.c, src/spicelib/devices/bsim4v5/bsim4v5def.h.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The BSIM4 transistor of ngspice in its version 4.5.0 (`M`, level 14 and 54 with `version=4.5`,
+//! `bsim4v5/`): the module `Bsim4` of `bsim4.msl` (BSIM4.8.3) with the changes the C files of `bsim4v5/`
+//! make against those of `bsim4/`, each marked where it is made. The helpers are those of `bsim4.msl`.
+
+use std::spice::constants::{BOLTZMANN, CHARGE, VT0};
+use std::spice::mosfet::MosfetPolarity;
+use std::spice::temperature::device_kelvin;
+use std::spice::bsim::bsim4::{EXP_THRESHOLD, MAX_EXP, MIN_EXP, EXPL_THRESHOLD, MAX_EXPL, MIN_EXPL, EPS0, EPSSI, CHARGE_Q, KBOQ, BSIM4_PI, STRESS_DELTA, DELTA_SMOOTHING, VELOCITY_LIMIT_EXPONENT, guarded_exp, short_channel_factor, bounded_one_plus, bounded_inverse_one_plus, poly_depletion, Bsim4Geometry, Bsim4Dimensions, bsim4_dimensions, binned, intrinsic_density, band_gap, Bsim4Oxide, oxide_thicknesses, Bin, Bsim4SizeCheck, bin_value, bsim4_size_checks_pass, FingerDiffusions, finger_diffusions, DiffusionSpacing, DiffusionGeometry, diffusion_side, diffusion_geometry, end_resistance, diffusion_resistance, junction_knee_voltage, inverse_stress_distance, physical_oxide_thickness, body_conductance, tunnel_exponential, gate_tunnel_auxiliary, clamped_exp, tunnel_factor, IntrinsicCharge, LongChannelChargeBias, long_channel_charge, charge_vdseff, depletion_sheet_charge, effective_flat_band, depletion_charge, overlap_charge};
+
+/// A BSIM4 transistor of version 4.5.0 with drain `d`, gate `g`, source `s` and bulk `b` (ngspice level 14 and 54,
+/// `version=4.5`). The internal nodes are those of `Bsim4`, each a short when ngspice does not create it.
+/// From ngspice-47 `src/spicelib/devices/bsim4/b4.c, src/spicelib/devices/bsim4/b4acld.c, src/spicelib/devices/bsim4/b4ask.c, src/spicelib/devices/bsim4/b4check.c, src/spicelib/devices/bsim4/b4geo.c, src/spicelib/devices/bsim4/b4ld.c, src/spicelib/devices/bsim4/b4mpar.c, src/spicelib/devices/bsim4/b4noi.c, src/spicelib/devices/bsim4/b4set.c, src/spicelib/devices/bsim4/b4soachk.c, src/spicelib/devices/bsim4/b4temp.c, src/spicelib/devices/bsim4/bsim4def.h, src/spicelib/devices/bsim4v5/b4v5.c, src/spicelib/devices/bsim4v5/b4v5acld.c, src/spicelib/devices/bsim4v5/b4v5ask.c, src/spicelib/devices/bsim4v5/b4v5check.c, src/spicelib/devices/bsim4v5/b4v5geo.c, src/spicelib/devices/bsim4v5/b4v5ld.c, src/spicelib/devices/bsim4v5/b4v5mpar.c, src/spicelib/devices/bsim4v5/b4v5noi.c, src/spicelib/devices/bsim4v5/b4v5set.c, src/spicelib/devices/bsim4v5/b4v5soachk.c, src/spicelib/devices/bsim4v5/b4v5temp.c, src/spicelib/devices/bsim4v5/bsim4v5def.h`; see `std/spice/NOTICE`.
+pub module Bsim4V5(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
+    /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
+    polarity: MosfetPolarity = MosfetPolarity::Nmos;
+    /// Length [m].
+    l: f64 = 5e-6;
+    /// Width [m].
+    w: f64 = 5e-6;
+    /// Separate Parallel multiplier.
+    m: Option<f64> where m.unwrap_or(1.0) > 0.0;
+    /// Number of fingers.
+    nf: f64 = 1.0 where nf >= 1.0;
+    /// Distance between OD edge to poly of one side [m].
+    sa: f64 = 0.0;
+    /// Distance between OD edge to poly of the other side [m].
+    sb: f64 = 0.0;
+    /// Distance between neighbour fingers [m].
+    sd: Option<f64>;
+    /// Integral of the first distribution function for scattered well dopant.
+    sca: Option<f64>;
+    /// Integral of the second distribution function for scattered well dopant.
+    scb: Option<f64>;
+    /// Integral of the third distribution function for scattered well dopant.
+    scc: Option<f64>;
+    /// Distance to a single well edge [m].
+    sc: Option<f64>;
+    /// Minimize either D or S.
+    min: i32 = 0;
+    /// Drain area [m^2].
+    ad: Option<f64>;
+    /// Source area [m^2]. ngspice: `as`.
+    as_: Option<f64>;
+    /// Drain perimeter [m].
+    pd: Option<f64>;
+    /// Source perimeter [m].
+    ps: Option<f64>;
+    /// Number of squares in drain.
+    nrd: Option<f64>;
+    /// Number of squares in source.
+    nrs: Option<f64>;
+    /// Device is initially off.
+    off: bool = false;
+    /// Body resistance [Ω].
+    rbdb: f64 = 50.0;
+    /// Body resistance [Ω].
+    rbsb: f64 = 50.0;
+    /// Body resistance [Ω].
+    rbpb: f64 = 50.0;
+    /// Body resistance [Ω].
+    rbps: f64 = 50.0;
+    /// Body resistance [Ω].
+    rbpd: f64 = 50.0;
+    /// Zero bias threshold voltage variation [V].
+    delvto: f64 = 0.0;
+    /// Low field mobility multiplier.
+    mulu0: f64 = 1.0;
+    /// Distance from gate contact center to device edge [m].
+    xgw: f64 = 0.0;
+    /// Number of gate contacts.
+    ngcon: f64 = 1.0 where ngcon >= 1.0;
+    /// Instance temperature difference [K].
+    dtemp: f64 = 0.0;
+    /// Transient NQS model selector.
+    trnqsmod: i32 = 0;
+    /// AC NQS model selector.
+    acnqsmod: i32 = 0;
+    /// Distributed body R model selector.
+    rbodymod: i32 = 0;
+    /// Gate resistance model selector.
+    rgatemod: i32 = 0;
+    /// Geometry dependent parasitics model selector.
+    geomod: i32 = 0;
+    /// S/D resistance and contact model selector.
+    rgeomod: i32 = 0;
+    /// GS initial voltage [V].
+    icvgs: Option<f64>;
+    /// DS initial voltage [V].
+    icvds: Option<f64>;
+    /// BS initial voltage [V].
+    icvbs: Option<f64>;
+    /// Capacitance model selector.
+    capmod: i32 = 2;
+    /// Diode IV model selector.
+    diomod: i32 = 1;
+    /// Bias-dependent S/D resistance model selector.
+    rdsmod: i32 = 0;
+    /// Mobility model selector.
+    mobmod: i32 = 0;
+    /// Pd and Ps model selector.
+    permod: i32 = 1;
+    /// Flicker noise model selector.
+    fnoimod: i32 = 1;
+    /// Thermal noise model selector.
+    tnoimod: i32 = 0;
+    /// Gate-to-channel Ig model selector.
+    igcmod: i32 = 0;
+    /// Gate-to-body Ig model selector.
+    igbmod: i32 = 0;
+    /// Temperature model selector.
+    tempmod: i32 = 0;
+    /// Model parameter checking selector.
+    paramchk: i32 = 1;
+    /// Bin unit selector.
+    binunit: i32 = 1;
+    /// Electrical gate oxide thickness in meters [m].
+    toxe: Option<f64>;
+    /// Physical gate oxide thickness in meters [m].
+    toxp: Option<f64>;
+    /// Gate oxide thickness at which parameters are extracted [m].
+    toxm: Option<f64>;
+    /// Target tox value [m].
+    toxref: f64 = 3e-9 where toxref > 0.0;
+    /// Defined as (toxe - toxp) [m].
+    dtox: Option<f64>;
+    /// Dielectric constant of the gate oxide relative to vacuum.
+    epsrox: f64 = 3.9;
+    /// Drain/Source and channel coupling capacitance [F/m^2].
+    cdsc: f64 = 0.00024;
+    /// Body-bias dependence of cdsc [F/(V m^2)].
+    cdscb: f64 = 0.0;
+    /// Drain-bias dependence of cdsc [F/(V m^2)].
+    cdscd: f64 = 0.0;
+    /// Interface state capacitance [F/m^2].
+    cit: f64 = 0.0;
+    /// Subthreshold swing Coefficient.
+    nfactor: f64 = 1.0;
+    /// Junction depth in meters [m].
+    xj: f64 = 1.5e-7;
+    /// Saturation velocity at tnom [m/s].
+    vsat: f64 = 80000.0;
+    /// Temperature coefficient of vsat [m/s].
+    at: f64 = 33000.0;
+    /// Non-uniform depletion width effect coefficient.
+    a0: f64 = 1.0;
+    /// Gate bias coefficient of Abulk [1/V].
+    ags: f64 = 0.0;
+    /// Non-saturation effect coefficient [1/V].
+    a1: f64 = 0.0;
+    /// Non-saturation effect coefficient.
+    a2: f64 = 1.0;
+    /// Body-bias coefficient of non-uniform depletion width effect [1/V].
+    keta: f64 = -0.047;
+    /// Substrate doping concentration [1/cm^3].
+    nsub: Option<f64>;
+    /// Channel doping concentration at the depletion edge [1/cm^3].
+    ndep: Option<f64>;
+    /// S/D doping concentration [1/cm^3].
+    nsd: f64 = 1e20;
+    /// Adjusting parameter for surface potential due to non-uniform vertical doping [V].
+    phin: f64 = 0.0;
+    /// Poly-gate doping concentration [1/cm^3].
+    ngate: f64 = 0.0;
+    /// Vth body coefficient [V^0.5].
+    gamma1: Option<f64>;
+    /// Vth body coefficient [V^0.5].
+    gamma2: Option<f64>;
+    /// Vth transition body Voltage [V].
+    vbx: Option<f64>;
+    /// Maximum body voltage [V].
+    vbm: f64 = -3.0;
+    /// Doping depth [m].
+    xt: Option<f64>;
+    /// Bulk effect coefficient 1 [V^0.5].
+    k1: Option<f64>;
+    /// Temperature coefficient of Vth [V].
+    kt1: f64 = -0.11;
+    /// Temperature coefficient of Vth [V m].
+    kt1l: f64 = 0.0;
+    /// Body-coefficient of kt1.
+    kt2: f64 = 0.022;
+    /// Bulk effect coefficient 2.
+    k2: Option<f64>;
+    /// Narrow width effect coefficient.
+    k3: f64 = 80.0;
+    /// Body effect coefficient of k3 [1/V].
+    k3b: f64 = 0.0;
+    /// Narrow width effect parameter [m].
+    w0: f64 = 2.5e-6;
+    /// First parameter for Vth shift due to pocket [m].
+    dvtp0: f64 = 0.0;
+    /// Second parameter for Vth shift due to pocket [1/V].
+    dvtp1: f64 = 0.0;
+    /// Equivalent length of pocket region at zero bias [m].
+    lpe0: f64 = 1.74e-7;
+    /// Equivalent length of pocket region accounting for body bias [m].
+    lpeb: f64 = 0.0;
+    /// Short channel effect coeff. 0.
+    dvt0: f64 = 2.2;
+    /// Short channel effect coeff. 1.
+    dvt1: f64 = 0.53;
+    /// Short channel effect coeff. 2 [1/V].
+    dvt2: f64 = -0.032;
+    /// Narrow Width coeff. 0 [1/m].
+    dvt0w: f64 = 0.0;
+    /// Narrow Width effect coeff. 1 [1/m].
+    dvt1w: f64 = 5300000.0;
+    /// Narrow Width effect coeff. 2 [1/V].
+    dvt2w: f64 = -0.032;
+    /// DIBL coefficient of output resistance.
+    drout: f64 = 0.56;
+    /// DIBL coefficient in the subthreshold region.
+    dsub: Option<f64>;
+    /// Threshold voltage [V].
+    vth0: Option<f64>;
+    /// Linear gate dependence of mobility [m/V].
+    ua: Option<f64>;
+    /// Temperature coefficient of ua [m/V].
+    ua1: f64 = 1e-9;
+    /// Quadratic gate dependence of mobility [(m/V)^2].
+    ub: f64 = 1e-19;
+    /// Temperature coefficient of ub [(m/V)^2].
+    ub1: f64 = -1e-18;
+    /// Body-bias dependence of mobility [m/V^2].
+    uc: Option<f64>;
+    /// Temperature coefficient of uc [m/(V^2 K)].
+    uc1: Option<f64>;
+    /// Coulomb scattering factor of mobility [1/m^2].
+    ud: f64 = 1.0e14;
+    /// Temperature coefficient of ud [1/m^2].
+    ud1: f64 = 0.0;
+    /// Channel length linear factor of mobility [1/m^2].
+    up: f64 = 0.0;
+    /// Channel length exponential factor of mobility [m].
+    lp: f64 = 1e-8;
+    /// Low-field mobility at Tnom [m^2/(V s)].
+    u0: Option<f64>;
+    /// Mobility exponent.
+    eu: Option<f64>;
+    /// Temperature coefficient of mobility.
+    ute: f64 = -1.5;
+    /// Threshold voltage offset [V].
+    voff: f64 = -0.08;
+    /// Fitting parameter for moderate inversion in Vgsteff.
+    minv: f64 = 0.0;
+    /// Length dependence parameter for Vth offset [V m].
+    voffl: f64 = 0.0;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Gate-source overlap capacitance per width [F/m].
+    cgso: Option<f64>;
+    /// Gate-drain overlap capacitance per width [F/m].
+    cgdo: Option<f64>;
+    /// Gate-bulk overlap capacitance per length [F/m].
+    cgbo: Option<f64>;
+    /// Channel charge partitioning.
+    xpart: f64 = 0.0;
+    /// Effective Vds parameter [V].
+    delta: f64 = 0.01;
+    /// Source-drain sheet resistance [Ω/□].
+    rsh: f64 = 0.0;
+    /// Source-drain resistance per width [Ω µm^wr].
+    rdsw: f64 = 200.0;
+    /// Source-drain resistance per width at high Vg [Ω µm^wr].
+    rdswmin: f64 = 0.0;
+    /// Source resistance per width [Ω µm^wr].
+    rsw: f64 = 100.0;
+    /// Drain resistance per width [Ω µm^wr].
+    rdw: f64 = 100.0;
+    /// Drain resistance per width at high Vg [Ω µm^wr].
+    rdwmin: f64 = 0.0;
+    /// Source resistance per width at high Vg [Ω µm^wr].
+    rswmin: f64 = 0.0;
+    /// Gate-bias effect on parasitic resistance [1/V].
+    prwg: f64 = 1.0;
+    /// Body-effect on parasitic resistance [1/V^0.5].
+    prwb: f64 = 0.0;
+    /// Temperature coefficient of parasitic resistance [Ω µm].
+    prt: f64 = 0.0;
+    /// Subthreshold region DIBL coefficient.
+    eta0: f64 = 0.08;
+    /// Subthreshold region DIBL coefficient [1/V].
+    etab: f64 = -0.07;
+    /// Channel length modulation Coefficient.
+    pclm: f64 = 1.3;
+    /// Drain-induced barrier lowering coefficient.
+    pdiblc1: f64 = 0.39;
+    /// Drain-induced barrier lowering coefficient.
+    pdiblc2: f64 = 0.0086;
+    /// Body-effect on drain-induced barrier lowering [1/V].
+    pdiblcb: f64 = 0.0;
+    /// Rout degradation coefficient for pocket devices [V/m^0.5].
+    fprout: f64 = 0.0;
+    /// Coefficient for drain-induced Vth shifts [1/V].
+    pdits: f64 = 0.0;
+    /// Length dependence of drain-induced Vth shifts [1/m].
+    pditsl: f64 = 0.0 where pditsl >= 0.0;
+    /// Vds dependence of drain-induced Vth shifts [1/V].
+    pditsd: f64 = 0.0;
+    /// Substrate current body-effect coefficient [V/m].
+    pscbe1: f64 = 424000000.0;
+    /// Substrate current body-effect coefficient [m/V].
+    pscbe2: f64 = 1e-5;
+    /// Gate dependence of output resistance parameter.
+    pvag: f64 = 0.0;
+    /// Bottom source junction reverse saturation current density [A/m^2].
+    jss: f64 = 0.0001;
+    /// Isolation edge sidewall source junction reverse saturation current density [A/m].
+    jsws: f64 = 0.0;
+    /// Gate edge source junction reverse saturation current density [A/m].
+    jswgs: f64 = 0.0;
+    /// Source junction built-in potential [V].
+    pbs: f64 = 1.0;
+    /// Source junction emission coefficient.
+    njs: f64 = 1.0;
+    /// Source junction current temperature exponent.
+    xtis: f64 = 3.0;
+    /// Source bottom junction capacitance grading coefficient.
+    mjs: f64 = 0.5;
+    /// Source sidewall junction capacitance built in potential [V].
+    pbsws: f64 = 1.0;
+    /// Source sidewall junction capacitance grading coefficient.
+    mjsws: f64 = 0.33;
+    /// Source (gate side) sidewall junction capacitance built in potential [V].
+    pbswgs: Option<f64>;
+    /// Source (gate side) sidewall junction capacitance grading coefficient.
+    mjswgs: Option<f64>;
+    /// Source bottom junction capacitance per unit area [F/m^2].
+    cjs: f64 = 0.0005;
+    /// Source sidewall junction capacitance per unit periphery [F/m].
+    cjsws: f64 = 5e-10;
+    /// Source (gate side) sidewall junction capacitance per unit width [F/m].
+    cjswgs: Option<f64>;
+    /// Bottom drain junction reverse saturation current density [A/m^2].
+    jsd: Option<f64>;
+    /// Isolation edge sidewall drain junction reverse saturation current density [A/m].
+    jswd: Option<f64>;
+    /// Gate edge drain junction reverse saturation current density [A/m].
+    jswgd: Option<f64>;
+    /// Drain junction built-in potential [V].
+    pbd: Option<f64>;
+    /// Drain junction emission coefficient.
+    njd: Option<f64>;
+    /// Drainjunction current temperature exponent.
+    xtid: Option<f64>;
+    /// Drain bottom junction capacitance grading coefficient.
+    mjd: Option<f64>;
+    /// Drain sidewall junction capacitance built in potential [V].
+    pbswd: Option<f64>;
+    /// Drain sidewall junction capacitance grading coefficient.
+    mjswd: Option<f64>;
+    /// Drain (gate side) sidewall junction capacitance built in potential [V].
+    pbswgd: Option<f64>;
+    /// Drain (gate side) sidewall junction capacitance grading coefficient.
+    mjswgd: Option<f64>;
+    /// Drain bottom junction capacitance per unit area [F/m^2].
+    cjd: Option<f64>;
+    /// Drain sidewall junction capacitance per unit periphery [F/m].
+    cjswd: Option<f64>;
+    /// Drain (gate side) sidewall junction capacitance per unit width [F/m].
+    cjswgd: Option<f64>;
+    /// Flat Band Voltage parameter for capmod=0 only [V].
+    vfbcv: f64 = -1.0;
+    /// Flat Band Voltage [V].
+    vfb: Option<f64>;
+    /// Temperature coefficient of pb [V/K].
+    tpb: f64 = 0.0;
+    /// Temperature coefficient of cj [1/K].
+    tcj: f64 = 0.0;
+    /// Temperature coefficient of pbsw [V/K].
+    tpbsw: f64 = 0.0;
+    /// Temperature coefficient of cjsw [1/K].
+    tcjsw: f64 = 0.0;
+    /// Temperature coefficient of pbswg [V/K].
+    tpbswg: f64 = 0.0;
+    /// Temperature coefficient of cjswg [1/K].
+    tcjswg: f64 = 0.0;
+    /// Exponential coefficient for finite charge thickness [m/V].
+    acde: f64 = 1.0;
+    /// Coefficient for gate-bias dependent surface potential [V^0.5].
+    moin: f64 = 15.0;
+    /// C-V turn-on/off parameter.
+    noff: f64 = 1.0;
+    /// C-V lateral-shift parameter [V].
+    voffcv: f64 = 0.0;
+    /// Distance of Mid-Contact to Gate edge [m].
+    dmcg: f64 = 0.0;
+    /// Distance of Mid-Contact to Isolation [m].
+    dmci: Option<f64>;
+    /// Distance of Mid-Diffusion to Gate edge [m].
+    dmdg: f64 = 0.0;
+    /// Distance of Mid-Contact to Gate edge in Test structures [m].
+    dmcgt: f64 = 0.0;
+    /// Variation in Ldrawn [m].
+    xgl: f64 = 0.0;
+    /// Gate sheet resistance [Ω/□].
+    rshg: f64 = 0.1;
+    /// First fitting parameter the bias-dependent Rg.
+    xrcrg1: f64 = 12.0;
+    /// Second fitting parameter the bias-dependent Rg.
+    xrcrg2: f64 = 1.0;
+    /// Velocity overshoot parameter.
+    lambda: Option<f64>;
+    /// Thermal velocity [m/s].
+    vtl: Option<f64>;
+    /// Back scattering parameter [m].
+    lc: f64 = 5e-9;
+    /// Back scattering parameter.
+    xn: f64 = 3.0;
+    /// S/D flatband voltage offset [V].
+    vfbsdoff: f64 = 0.0;
+    /// Temperature parameter for vfbsdoff [1/K].
+    tvfbsdoff: f64 = 0.0;
+    /// Temperature parameter for voff [1/K].
+    tvoff: f64 = 0.0;
+    /// Lint offset for noise calculation [m].
+    lintnoi: f64 = 0.0;
+    /// Length reduction parameter [m].
+    lint: f64 = 0.0;
+    /// Length reduction parameter [m^(lln+1)].
+    ll: f64 = 0.0;
+    /// Length reduction parameter for CV [m^(lln+1)].
+    llc: Option<f64>;
+    /// Length reduction parameter.
+    lln: f64 = 1.0;
+    /// Length reduction parameter [m^(lwn+1)].
+    lw: f64 = 0.0;
+    /// Length reduction parameter for CV [m^(lwn+1)].
+    lwc: Option<f64>;
+    /// Length reduction parameter.
+    lwn: f64 = 1.0;
+    /// Length reduction parameter [m^(lwn+lln+1)].
+    lwl: f64 = 0.0;
+    /// Length reduction parameter for CV [m^(lwn+lln+1)].
+    lwlc: Option<f64>;
+    /// Minimum length for the model [m].
+    lmin: f64 = 0.0;
+    /// Maximum length for the model [m].
+    lmax: f64 = 1.0;
+    /// Width dependence of rds.
+    wr: f64 = 1.0;
+    /// Width reduction parameter [m].
+    wint: f64 = 0.0;
+    /// Width reduction parameter [m/V].
+    dwg: f64 = 0.0;
+    /// Width reduction parameter [m/V^0.5].
+    dwb: f64 = 0.0;
+    /// Width reduction parameter [m^(wln+1)].
+    wl: f64 = 0.0;
+    /// Width reduction parameter for CV [m^(wln+1)].
+    wlc: Option<f64>;
+    /// Width reduction parameter.
+    wln: f64 = 1.0;
+    /// Width reduction parameter [m^(wwn+1)].
+    ww: f64 = 0.0;
+    /// Width reduction parameter for CV [m^(wwn+1)].
+    wwc: Option<f64>;
+    /// Width reduction parameter.
+    wwn: f64 = 1.0;
+    /// Width reduction parameter [m^(wwn+wln+1)].
+    wwl: f64 = 0.0;
+    /// Width reduction parameter for CV [m^(wwn+wln+1)].
+    wwlc: Option<f64>;
+    /// Minimum width for the model [m].
+    wmin: f64 = 0.0;
+    /// Maximum width for the model [m].
+    wmax: f64 = 1.0;
+    /// Abulk narrow width parameter [m].
+    b0: f64 = 0.0;
+    /// Abulk narrow width parameter [m].
+    b1: f64 = 0.0;
+    /// New C-V model parameter [F/m].
+    cgsl: f64 = 0.0;
+    /// New C-V model parameter [F/m].
+    cgdl: f64 = 0.0;
+    /// S/G overlap C-V parameter [V].
+    ckappas: f64 = 0.6;
+    /// D/G overlap C-V parameter [V].
+    ckappad: Option<f64>;
+    /// Fringe capacitance parameter [F/m].
+    cf: Option<f64>;
+    /// Vdsat parameter for C-V model [m].
+    clc: f64 = 1e-7;
+    /// Vdsat parameter for C-V model.
+    cle: f64 = 0.6;
+    /// Delta W for C-V model [m].
+    dwc: Option<f64>;
+    /// Delta L for C-V model [m].
+    dlc: Option<f64>;
+    /// W offset for channel width due to mask/etch effect [m].
+    xw: f64 = 0.0;
+    /// L offset for channel length due to mask/etch effect [m].
+    xl: f64 = 0.0;
+    /// Delta L for Ig model [m].
+    dlcig: Option<f64>;
+    /// Delta W for S/D junctions [m].
+    dwj: Option<f64>;
+    /// Substrate current model parameter [A m/V].
+    alpha0: f64 = 0.0;
+    /// Substrate current model parameter [A/V].
+    alpha1: f64 = 0.0;
+    /// Substrate current model parameter [V].
+    beta0: f64 = 0.0;
+    /// Pre-exponential constant for GIDL [1/Ω].
+    agidl: f64 = 0.0;
+    /// Exponential constant for GIDL [V/m].
+    bgidl: f64 = 2300000000.0;
+    /// Parameter for body-bias dependence of GIDL [V^3].
+    cgidl: f64 = 0.5;
+    /// Fitting parameter for Bandbending [V].
+    egidl: f64 = 0.8;
+    /// Parameter for Igc [(F s^2/g)^0.5/m].
+    aigc: Option<f64>;
+    /// Parameter for Igc [(F s^2/g)^0.5/(m V)].
+    bigc: Option<f64>;
+    /// Parameter for Igc [1/V].
+    cigc: Option<f64>;
+    /// Parameter for Igs,d [(F s^2/g)^0.5/m].
+    aigsd: Option<f64>;
+    /// Parameter for Igs,d [(F s^2/g)^0.5/(m V)].
+    bigsd: Option<f64>;
+    /// Parameter for Igs,d [1/V].
+    cigsd: Option<f64>;
+    /// Parameter for Igb [(F s^2/g)^0.5/m].
+    aigbacc: f64 = 0.0136;
+    /// Parameter for Igb [(F s^2/g)^0.5/(m V)].
+    bigbacc: f64 = 0.00171;
+    /// Parameter for Igb [1/V].
+    cigbacc: f64 = 0.075;
+    /// Parameter for Igb [(F s^2/g)^0.5/m].
+    aigbinv: f64 = 0.0111;
+    /// Parameter for Igb [(F s^2/g)^0.5/(m V)].
+    bigbinv: f64 = 0.000949;
+    /// Parameter for Igb [1/V].
+    cigbinv: f64 = 0.006;
+    /// Parameter for Igc slope.
+    nigc: f64 = 1.0;
+    /// Parameter for Igbinv slope.
+    nigbinv: f64 = 3.0;
+    /// Parameter for Igbacc slope.
+    nigbacc: f64 = 1.0;
+    /// Exponent for Tox ratio.
+    ntox: f64 = 1.0;
+    /// Parameter for the Si bandgap for Igbinv [V].
+    eigbinv: f64 = 1.1;
+    /// Parameter for Igc partition.
+    pigcd: Option<f64>;
+    /// Factor for the gate edge Tox.
+    poxedge: f64 = 1.0;
+    /// Forward drain diode forward limiting current [A].
+    ijthdfwd: Option<f64>;
+    /// Forward source diode forward limiting current [A].
+    ijthsfwd: f64 = 0.1;
+    /// Reverse drain diode forward limiting current [A].
+    ijthdrev: Option<f64>;
+    /// Reverse source diode forward limiting current [A].
+    ijthsrev: f64 = 0.1;
+    /// Fitting parameter for drain diode breakdown current.
+    xjbvd: Option<f64>;
+    /// Fitting parameter for source diode breakdown current.
+    xjbvs: f64 = 1.0;
+    /// Drain diode breakdown voltage [V].
+    bvd: Option<f64>;
+    /// Source diode breakdown voltage [V].
+    bvs: f64 = 10.0;
+    /// Source bottom trap-assisted saturation current density [A/m^2].
+    jtss: f64 = 0.0;
+    /// Drain bottom trap-assisted saturation current density [A/m^2].
+    jtsd: Option<f64>;
+    /// Source STI sidewall trap-assisted saturation current density [A/m].
+    jtssws: f64 = 0.0;
+    /// Drain STI sidewall trap-assisted saturation current density [A/m].
+    jtsswd: Option<f64>;
+    /// Source gate-edge sidewall trap-assisted saturation current density [A/m].
+    jtsswgs: f64 = 0.0;
+    /// Drain gate-edge sidewall trap-assisted saturation current density [A/m].
+    jtsswgd: Option<f64>;
+    /// Non-ideality factor for bottom junction.
+    njts: Option<f64>;
+    /// Non-ideality factor for STI sidewall junction.
+    njtssw: Option<f64>;
+    /// Non-ideality factor for gate-edge sidewall junction.
+    njtsswg: Option<f64>;
+    /// Power dependence of JTSS on temperature.
+    xtss: f64 = 0.02;
+    /// Power dependence of JTSD on temperature.
+    xtsd: Option<f64>;
+    /// Power dependence of JTSSWS on temperature.
+    xtssws: f64 = 0.02;
+    /// Power dependence of JTSSWD on temperature.
+    xtsswd: Option<f64>;
+    /// Power dependence of JTSSWGS on temperature.
+    xtsswgs: f64 = 0.02;
+    /// Power dependence of JTSSWGD on temperature.
+    xtsswgd: Option<f64>;
+    /// Temperature coefficient for NJTS.
+    tnjts: Option<f64>;
+    /// Temperature coefficient for NJTSSW.
+    tnjtssw: Option<f64>;
+    /// Temperature coefficient for NJTSSWG.
+    tnjtsswg: Option<f64>;
+    /// Source bottom trap-assisted voltage dependent parameter [V].
+    vtss: f64 = 10.0 where vtss >= 0.0;
+    /// Drain bottom trap-assisted voltage dependent parameter [V].
+    vtsd: Option<f64> where vtsd.unwrap_or(vtss) >= 0.0;
+    /// Source STI sidewall trap-assisted voltage dependent parameter [V].
+    vtssws: f64 = 10.0 where vtssws >= 0.0;
+    /// Drain STI sidewall trap-assisted voltage dependent parameter [V].
+    vtsswd: Option<f64> where vtsswd.unwrap_or(vtssws) >= 0.0;
+    /// Source gate-edge sidewall trap-assisted voltage dependent parameter [V].
+    vtsswgs: f64 = 10.0 where vtsswgs >= 0.0;
+    /// Drain gate-edge sidewall trap-assisted voltage dependent parameter [V].
+    vtsswgd: Option<f64> where vtsswgd.unwrap_or(vtsswgs) >= 0.0;
+    /// Minimum body conductance [S].
+    gbmin: f64 = 1e-12;
+    /// Body resistance RBPS scaling [Ω].
+    rbps0: Option<f64>;
+    /// Body resistance RBPS L scaling.
+    rbpsl: f64 = 0.0;
+    /// Body resistance RBPS W scaling.
+    rbpsw: f64 = 0.0;
+    /// Body resistance RBPS NF scaling.
+    rbpsnf: f64 = 0.0;
+    /// Body resistance RBPD scaling [Ω].
+    rbpd0: Option<f64>;
+    /// Body resistance RBPD L scaling.
+    rbpdl: f64 = 0.0;
+    /// Body resistance RBPD W scaling.
+    rbpdw: f64 = 0.0;
+    /// Body resistance RBPD NF scaling.
+    rbpdnf: f64 = 0.0;
+    /// Body resistance RBPBX scaling [Ω].
+    rbpbx0: f64 = 100.0;
+    /// Body resistance RBPBX L scaling.
+    rbpbxl: f64 = 0.0;
+    /// Body resistance RBPBX W scaling.
+    rbpbxw: f64 = 0.0;
+    /// Body resistance RBPBX NF scaling.
+    rbpbxnf: f64 = 0.0;
+    /// Body resistance RBPBY scaling [Ω].
+    rbpby0: f64 = 100.0;
+    /// Body resistance RBPBY L scaling.
+    rbpbyl: f64 = 0.0;
+    /// Body resistance RBPBY W scaling.
+    rbpbyw: f64 = 0.0;
+    /// Body resistance RBPBY NF scaling.
+    rbpbynf: f64 = 0.0;
+    /// Body resistance RBSBX scaling [Ω].
+    rbsbx0: Option<f64>;
+    /// Body resistance RBSBY scaling [Ω].
+    rbsby0: Option<f64>;
+    /// Body resistance RBDBX scaling [Ω].
+    rbdbx0: Option<f64>;
+    /// Body resistance RBDBY scaling [Ω].
+    rbdby0: Option<f64>;
+    /// Body resistance RBSDBX L scaling.
+    rbsdbxl: f64 = 0.0;
+    /// Body resistance RBSDBX W scaling.
+    rbsdbxw: f64 = 0.0;
+    /// Body resistance RBSDBX NF scaling.
+    rbsdbxnf: f64 = 0.0;
+    /// Body resistance RBSDBY L scaling.
+    rbsdbyl: f64 = 0.0;
+    /// Body resistance RBSDBY W scaling.
+    rbsdbyw: f64 = 0.0;
+    /// Body resistance RBSDBY NF scaling.
+    rbsdbynf: f64 = 0.0;
+    /// Length dependence of cdsc [F/m^2 µm].
+    lcdsc: f64 = 0.0;
+    /// Length dependence of cdscb [F/(V m^2) µm].
+    lcdscb: f64 = 0.0;
+    /// Length dependence of cdscd [F/(V m^2) µm].
+    lcdscd: f64 = 0.0;
+    /// Length dependence of cit [F/m^2 µm].
+    lcit: f64 = 0.0;
+    /// Length dependence of nfactor [µm].
+    lnfactor: f64 = 0.0;
+    /// Length dependence of xj [m µm].
+    lxj: f64 = 0.0;
+    /// Length dependence of vsat [m/s µm].
+    lvsat: f64 = 0.0;
+    /// Length dependence of at [m/s µm].
+    lat: f64 = 0.0;
+    /// Length dependence of a0 [µm].
+    la0: f64 = 0.0;
+    /// Length dependence of ags [1/V µm].
+    lags: f64 = 0.0;
+    /// Length dependence of a1 [1/V µm].
+    la1: f64 = 0.0;
+    /// Length dependence of a2 [µm].
+    la2: f64 = 0.0;
+    /// Length dependence of keta [1/V µm].
+    lketa: f64 = 0.0;
+    /// Length dependence of nsub [1/cm^3 µm].
+    lnsub: f64 = 0.0;
+    /// Length dependence of ndep [1/cm^3 µm].
+    lndep: f64 = 0.0;
+    /// Length dependence of nsd [1/cm^3 µm].
+    lnsd: f64 = 0.0;
+    /// Length dependence of phin [V µm].
+    lphin: f64 = 0.0;
+    /// Length dependence of ngate [1/cm^3 µm].
+    lngate: f64 = 0.0;
+    /// Length dependence of gamma1 [V^0.5 µm].
+    lgamma1: f64 = 0.0;
+    /// Length dependence of gamma2 [V^0.5 µm].
+    lgamma2: f64 = 0.0;
+    /// Length dependence of vbx [V µm].
+    lvbx: f64 = 0.0;
+    /// Length dependence of vbm [V µm].
+    lvbm: f64 = 0.0;
+    /// Length dependence of xt [m µm].
+    lxt: f64 = 0.0;
+    /// Length dependence of k1 [V^0.5 µm].
+    lk1: Option<f64>;
+    /// Length dependence of kt1 [V µm].
+    lkt1: f64 = 0.0;
+    /// Length dependence of kt1l [V m µm].
+    lkt1l: f64 = 0.0;
+    /// Length dependence of kt2 [µm].
+    lkt2: f64 = 0.0;
+    /// Length dependence of k2 [µm].
+    lk2: Option<f64>;
+    /// Length dependence of k3 [µm].
+    lk3: f64 = 0.0;
+    /// Length dependence of k3b [1/V µm].
+    lk3b: f64 = 0.0;
+    /// Length dependence of w0 [m µm].
+    lw0: f64 = 0.0;
+    /// Length dependence of dvtp0 [m µm].
+    ldvtp0: f64 = 0.0;
+    /// Length dependence of dvtp1 [1/V µm].
+    ldvtp1: f64 = 0.0;
+    /// Length dependence of lpe0 [m µm].
+    llpe0: f64 = 0.0;
+    /// Length dependence of lpeb [m µm].
+    llpeb: f64 = 0.0;
+    /// Length dependence of dvt0 [µm].
+    ldvt0: f64 = 0.0;
+    /// Length dependence of dvt1 [µm].
+    ldvt1: f64 = 0.0;
+    /// Length dependence of dvt2 [1/V µm].
+    ldvt2: f64 = 0.0;
+    /// Length dependence of dvt0w [1/m µm].
+    ldvt0w: f64 = 0.0;
+    /// Length dependence of dvt1w [1/m µm].
+    ldvt1w: f64 = 0.0;
+    /// Length dependence of dvt2w [1/V µm].
+    ldvt2w: f64 = 0.0;
+    /// Length dependence of drout [µm].
+    ldrout: f64 = 0.0;
+    /// Length dependence of dsub [µm].
+    ldsub: f64 = 0.0;
+    /// Length dependence of vto [V µm].
+    lvth0: f64 = 0.0;
+    /// Length dependence of ua [m/V µm].
+    lua: f64 = 0.0;
+    /// Length dependence of ua1 [m/V µm].
+    lua1: f64 = 0.0;
+    /// Length dependence of ub [(m/V)^2 µm].
+    lub: f64 = 0.0;
+    /// Length dependence of ub1 [(m/V)^2 µm].
+    lub1: f64 = 0.0;
+    /// Length dependence of uc [m/V^2 µm].
+    luc: f64 = 0.0;
+    /// Length dependence of uc1 [m/(V^2 K) µm].
+    luc1: f64 = 0.0;
+    /// Length dependence of ud [1/m^2 µm].
+    lud: f64 = 0.0;
+    /// Length dependence of ud1 [1/m^2 µm].
+    lud1: f64 = 0.0;
+    /// Length dependence of up [1/m^2 µm].
+    lup: f64 = 0.0;
+    /// Length dependence of lp [m µm].
+    llp: f64 = 0.0;
+    /// Length dependence of u0 [m^2/(V s) µm].
+    lu0: f64 = 0.0;
+    /// Length dependence of ute [µm].
+    lute: f64 = 0.0;
+    /// Length dependence of voff [V µm].
+    lvoff: f64 = 0.0;
+    /// Length dependence of minv [µm].
+    lminv: f64 = 0.0;
+    /// Length dependence of delta [V µm].
+    ldelta: f64 = 0.0;
+    /// Length dependence of rdsw [Ω µm^wr µm].
+    lrdsw: f64 = 0.0;
+    /// Length dependence of rsw [Ω µm^wr µm].
+    lrsw: f64 = 0.0;
+    /// Length dependence of rdw [Ω µm^wr µm].
+    lrdw: f64 = 0.0;
+    /// Length dependence of prwg [1/V µm].
+    lprwg: f64 = 0.0;
+    /// Length dependence of prwb [1/V^0.5 µm].
+    lprwb: f64 = 0.0;
+    /// Length dependence of prt [Ω µm µm].
+    lprt: f64 = 0.0;
+    /// Length dependence of eta0 [µm].
+    leta0: f64 = 0.0;
+    /// Length dependence of etab [1/V µm].
+    letab: f64 = -0.0;
+    /// Length dependence of pclm [µm].
+    lpclm: f64 = 0.0;
+    /// Length dependence of pdiblc1 [µm].
+    lpdiblc1: f64 = 0.0;
+    /// Length dependence of pdiblc2 [µm].
+    lpdiblc2: f64 = 0.0;
+    /// Length dependence of pdiblcb [1/V µm].
+    lpdiblcb: f64 = 0.0;
+    /// Length dependence of pdiblcb [V/m^0.5 µm].
+    lfprout: f64 = 0.0;
+    /// Length dependence of pdits [1/V µm].
+    lpdits: f64 = 0.0;
+    /// Length dependence of pditsd [1/V µm].
+    lpditsd: f64 = 0.0;
+    /// Length dependence of pscbe1 [V/m µm].
+    lpscbe1: f64 = 0.0;
+    /// Length dependence of pscbe2 [m/V µm].
+    lpscbe2: f64 = 0.0;
+    /// Length dependence of pvag [µm].
+    lpvag: f64 = 0.0;
+    /// Length dependence of wr [µm].
+    lwr: f64 = 0.0;
+    /// Length dependence of dwg [m/V µm].
+    ldwg: f64 = 0.0;
+    /// Length dependence of dwb [m/V^0.5 µm].
+    ldwb: f64 = 0.0;
+    /// Length dependence of b0 [m µm].
+    lb0: f64 = 0.0;
+    /// Length dependence of b1 [m µm].
+    lb1: f64 = 0.0;
+    /// Length dependence of cgsl [F/m µm].
+    lcgsl: f64 = 0.0;
+    /// Length dependence of cgdl [F/m µm].
+    lcgdl: f64 = 0.0;
+    /// Length dependence of ckappas [V µm].
+    lckappas: f64 = 0.0;
+    /// Length dependence of ckappad [V µm].
+    lckappad: f64 = 0.0;
+    /// Length dependence of cf [F/m µm].
+    lcf: f64 = 0.0;
+    /// Length dependence of clc [m µm].
+    lclc: f64 = 0.0;
+    /// Length dependence of cle [µm].
+    lcle: f64 = 0.0;
+    /// Length dependence of alpha0 [A m/V µm].
+    lalpha0: f64 = 0.0;
+    /// Length dependence of alpha1 [A/V µm].
+    lalpha1: f64 = 0.0;
+    /// Length dependence of beta0 [V µm].
+    lbeta0: f64 = 0.0;
+    /// Length dependence of agidl [1/Ω µm].
+    lagidl: f64 = 0.0;
+    /// Length dependence of bgidl [V/m µm].
+    lbgidl: f64 = 0.0;
+    /// Length dependence of cgidl [V^3 µm].
+    lcgidl: f64 = 0.0;
+    /// Length dependence of egidl [V µm].
+    legidl: f64 = 0.0;
+    /// Length dependence of aigc [(F s^2/g)^0.5/m µm].
+    laigc: f64 = 0.0;
+    /// Length dependence of bigc [(F s^2/g)^0.5/(m V) µm].
+    lbigc: f64 = 0.0;
+    /// Length dependence of cigc [1/V µm].
+    lcigc: f64 = 0.0;
+    /// Length dependence of aigsd [(F s^2/g)^0.5/m µm].
+    laigsd: f64 = 0.0;
+    /// Length dependence of bigsd [(F s^2/g)^0.5/(m V) µm].
+    lbigsd: f64 = 0.0;
+    /// Length dependence of cigsd [1/V µm].
+    lcigsd: f64 = 0.0;
+    /// Length dependence of aigbacc [(F s^2/g)^0.5/m µm].
+    laigbacc: f64 = 0.0;
+    /// Length dependence of bigbacc [(F s^2/g)^0.5/(m V) µm].
+    lbigbacc: f64 = 0.0;
+    /// Length dependence of cigbacc [1/V µm].
+    lcigbacc: f64 = 0.0;
+    /// Length dependence of aigbinv [(F s^2/g)^0.5/m µm].
+    laigbinv: f64 = 0.0;
+    /// Length dependence of bigbinv [(F s^2/g)^0.5/(m V) µm].
+    lbigbinv: f64 = 0.0;
+    /// Length dependence of cigbinv [1/V µm].
+    lcigbinv: f64 = 0.0;
+    /// Length dependence of nigc [µm].
+    lnigc: f64 = 0.0;
+    /// Length dependence of nigbinv [µm].
+    lnigbinv: f64 = 0.0;
+    /// Length dependence of nigbacc [µm].
+    lnigbacc: f64 = 0.0;
+    /// Length dependence of ntox [µm].
+    lntox: f64 = 0.0;
+    /// Length dependence for eigbinv [V µm].
+    leigbinv: f64 = 0.0;
+    /// Length dependence for pigcd [µm].
+    lpigcd: f64 = 0.0;
+    /// Length dependence for poxedge [µm].
+    lpoxedge: f64 = 0.0;
+    /// Length dependence of vfbcv [V µm].
+    lvfbcv: f64 = 0.0;
+    /// Length dependence of vfb [V µm].
+    lvfb: f64 = 0.0;
+    /// Length dependence of acde [m/V µm].
+    lacde: f64 = 0.0;
+    /// Length dependence of moin [V^0.5 µm].
+    lmoin: f64 = 0.0;
+    /// Length dependence of noff [µm].
+    lnoff: f64 = 0.0;
+    /// Length dependence of voffcv [V µm].
+    lvoffcv: f64 = 0.0;
+    /// Length dependence of xrcrg1 [µm].
+    lxrcrg1: f64 = 0.0;
+    /// Length dependence of xrcrg2 [µm].
+    lxrcrg2: f64 = 0.0;
+    /// Length dependence of lambda [µm].
+    llambda: f64 = 0.0;
+    /// Length dependence of vtl [m/s µm].
+    lvtl: f64 = 0.0;
+    /// Length dependence of xn [µm].
+    lxn: f64 = 0.0;
+    /// Length dependence of eu [µm].
+    leu: f64 = 0.0;
+    /// Length dependence of vfbsdoff [V µm].
+    lvfbsdoff: f64 = 0.0;
+    /// Length dependence of tvfbsdoff [1/K µm].
+    ltvfbsdoff: f64 = 0.0;
+    /// Length dependence of tvoff [1/K µm].
+    ltvoff: f64 = 0.0;
+    /// Width dependence of cdsc [F/m^2 µm].
+    wcdsc: f64 = 0.0;
+    /// Width dependence of cdscb [F/(V m^2) µm].
+    wcdscb: f64 = 0.0;
+    /// Width dependence of cdscd [F/(V m^2) µm].
+    wcdscd: f64 = 0.0;
+    /// Width dependence of cit [F/m^2 µm].
+    wcit: f64 = 0.0;
+    /// Width dependence of nfactor [µm].
+    wnfactor: f64 = 0.0;
+    /// Width dependence of xj [m µm].
+    wxj: f64 = 0.0;
+    /// Width dependence of vsat [m/s µm].
+    wvsat: f64 = 0.0;
+    /// Width dependence of at [m/s µm].
+    wat: f64 = 0.0;
+    /// Width dependence of a0 [µm].
+    wa0: f64 = 0.0;
+    /// Width dependence of ags [1/V µm].
+    wags: f64 = 0.0;
+    /// Width dependence of a1 [1/V µm].
+    wa1: f64 = 0.0;
+    /// Width dependence of a2 [µm].
+    wa2: f64 = 0.0;
+    /// Width dependence of keta [1/V µm].
+    wketa: f64 = 0.0;
+    /// Width dependence of nsub [1/cm^3 µm].
+    wnsub: f64 = 0.0;
+    /// Width dependence of ndep [1/cm^3 µm].
+    wndep: f64 = 0.0;
+    /// Width dependence of nsd [1/cm^3 µm].
+    wnsd: f64 = 0.0;
+    /// Width dependence of phin [V µm].
+    wphin: f64 = 0.0;
+    /// Width dependence of ngate [1/cm^3 µm].
+    wngate: f64 = 0.0;
+    /// Width dependence of gamma1 [V^0.5 µm].
+    wgamma1: f64 = 0.0;
+    /// Width dependence of gamma2 [V^0.5 µm].
+    wgamma2: f64 = 0.0;
+    /// Width dependence of vbx [V µm].
+    wvbx: f64 = 0.0;
+    /// Width dependence of vbm [V µm].
+    wvbm: f64 = 0.0;
+    /// Width dependence of xt [m µm].
+    wxt: f64 = 0.0;
+    /// Width dependence of k1 [V^0.5 µm].
+    wk1: Option<f64>;
+    /// Width dependence of kt1 [V µm].
+    wkt1: f64 = 0.0;
+    /// Width dependence of kt1l [V m µm].
+    wkt1l: f64 = 0.0;
+    /// Width dependence of kt2 [µm].
+    wkt2: f64 = 0.0;
+    /// Width dependence of k2 [µm].
+    wk2: Option<f64>;
+    /// Width dependence of k3 [µm].
+    wk3: f64 = 0.0;
+    /// Width dependence of k3b [1/V µm].
+    wk3b: f64 = 0.0;
+    /// Width dependence of w0 [m µm].
+    ww0: f64 = 0.0;
+    /// Width dependence of dvtp0 [m µm].
+    wdvtp0: f64 = 0.0;
+    /// Width dependence of dvtp1 [1/V µm].
+    wdvtp1: f64 = 0.0;
+    /// Width dependence of lpe0 [m µm].
+    wlpe0: f64 = 0.0;
+    /// Width dependence of lpeb [m µm].
+    wlpeb: f64 = 0.0;
+    /// Width dependence of dvt0 [µm].
+    wdvt0: f64 = 0.0;
+    /// Width dependence of dvt1 [µm].
+    wdvt1: f64 = 0.0;
+    /// Width dependence of dvt2 [1/V µm].
+    wdvt2: f64 = 0.0;
+    /// Width dependence of dvt0w [1/m µm].
+    wdvt0w: f64 = 0.0;
+    /// Width dependence of dvt1w [1/m µm].
+    wdvt1w: f64 = 0.0;
+    /// Width dependence of dvt2w [1/V µm].
+    wdvt2w: f64 = 0.0;
+    /// Width dependence of drout [µm].
+    wdrout: f64 = 0.0;
+    /// Width dependence of dsub [µm].
+    wdsub: f64 = 0.0;
+    /// Width dependence of vto [V µm].
+    wvth0: f64 = 0.0;
+    /// Width dependence of ua [m/V µm].
+    wua: f64 = 0.0;
+    /// Width dependence of ua1 [m/V µm].
+    wua1: f64 = 0.0;
+    /// Width dependence of ub [(m/V)^2 µm].
+    wub: f64 = 0.0;
+    /// Width dependence of ub1 [(m/V)^2 µm].
+    wub1: f64 = 0.0;
+    /// Width dependence of uc [m/V^2 µm].
+    wuc: f64 = 0.0;
+    /// Width dependence of uc1 [m/(V^2 K) µm].
+    wuc1: f64 = 0.0;
+    /// Width dependence of ud [1/m^2 µm].
+    wud: f64 = 0.0;
+    /// Width dependence of ud1 [1/m^2 µm].
+    wud1: f64 = 0.0;
+    /// Width dependence of up [1/m^2 µm].
+    wup: f64 = 0.0;
+    /// Width dependence of lp [m µm].
+    wlp: f64 = 0.0;
+    /// Width dependence of u0 [m^2/(V s) µm].
+    wu0: f64 = 0.0;
+    /// Width dependence of ute [µm].
+    wute: f64 = 0.0;
+    /// Width dependence of voff [V µm].
+    wvoff: f64 = 0.0;
+    /// Width dependence of minv [µm].
+    wminv: f64 = 0.0;
+    /// Width dependence of delta [V µm].
+    wdelta: f64 = 0.0;
+    /// Width dependence of rdsw [Ω µm^wr µm].
+    wrdsw: f64 = 0.0;
+    /// Width dependence of rsw [Ω µm^wr µm].
+    wrsw: f64 = 0.0;
+    /// Width dependence of rdw [Ω µm^wr µm].
+    wrdw: f64 = 0.0;
+    /// Width dependence of prwg [1/V µm].
+    wprwg: f64 = 0.0;
+    /// Width dependence of prwb [1/V^0.5 µm].
+    wprwb: f64 = 0.0;
+    /// Width dependence of prt [Ω µm µm].
+    wprt: f64 = 0.0;
+    /// Width dependence of eta0 [µm].
+    weta0: f64 = 0.0;
+    /// Width dependence of etab [1/V µm].
+    wetab: f64 = 0.0;
+    /// Width dependence of pclm [µm].
+    wpclm: f64 = 0.0;
+    /// Width dependence of pdiblc1 [µm].
+    wpdiblc1: f64 = 0.0;
+    /// Width dependence of pdiblc2 [µm].
+    wpdiblc2: f64 = 0.0;
+    /// Width dependence of pdiblcb [1/V µm].
+    wpdiblcb: f64 = 0.0;
+    /// Width dependence of pdiblcb [V/m^0.5 µm].
+    wfprout: f64 = 0.0;
+    /// Width dependence of pdits [1/V µm].
+    wpdits: f64 = 0.0;
+    /// Width dependence of pditsd [1/V µm].
+    wpditsd: f64 = 0.0;
+    /// Width dependence of pscbe1 [V/m µm].
+    wpscbe1: f64 = 0.0;
+    /// Width dependence of pscbe2 [m/V µm].
+    wpscbe2: f64 = 0.0;
+    /// Width dependence of pvag [µm].
+    wpvag: f64 = 0.0;
+    /// Width dependence of wr [µm].
+    wwr: f64 = 0.0;
+    /// Width dependence of dwg [m/V µm].
+    wdwg: f64 = 0.0;
+    /// Width dependence of dwb [m/V^0.5 µm].
+    wdwb: f64 = 0.0;
+    /// Width dependence of b0 [m µm].
+    wb0: f64 = 0.0;
+    /// Width dependence of b1 [m µm].
+    wb1: f64 = 0.0;
+    /// Width dependence of cgsl [F/m µm].
+    wcgsl: f64 = 0.0;
+    /// Width dependence of cgdl [F/m µm].
+    wcgdl: f64 = 0.0;
+    /// Width dependence of ckappas [V µm].
+    wckappas: f64 = 0.0;
+    /// Width dependence of ckappad [V µm].
+    wckappad: f64 = 0.0;
+    /// Width dependence of cf [F/m µm].
+    wcf: f64 = 0.0;
+    /// Width dependence of clc [m µm].
+    wclc: f64 = 0.0;
+    /// Width dependence of cle [µm].
+    wcle: f64 = 0.0;
+    /// Width dependence of alpha0 [A m/V µm].
+    walpha0: f64 = 0.0;
+    /// Width dependence of alpha1 [A/V µm].
+    walpha1: f64 = 0.0;
+    /// Width dependence of beta0 [V µm].
+    wbeta0: f64 = 0.0;
+    /// Width dependence of agidl [1/Ω µm].
+    wagidl: f64 = 0.0;
+    /// Width dependence of bgidl [V/m µm].
+    wbgidl: f64 = 0.0;
+    /// Width dependence of cgidl [V^3 µm].
+    wcgidl: f64 = 0.0;
+    /// Width dependence of egidl [V µm].
+    wegidl: f64 = 0.0;
+    /// Width dependence of aigc [(F s^2/g)^0.5/m µm].
+    waigc: f64 = 0.0;
+    /// Width dependence of bigc [(F s^2/g)^0.5/(m V) µm].
+    wbigc: f64 = 0.0;
+    /// Width dependence of cigc [1/V µm].
+    wcigc: f64 = 0.0;
+    /// Width dependence of aigsd [(F s^2/g)^0.5/m µm].
+    waigsd: f64 = 0.0;
+    /// Width dependence of bigsd [(F s^2/g)^0.5/(m V) µm].
+    wbigsd: f64 = 0.0;
+    /// Width dependence of cigsd [1/V µm].
+    wcigsd: f64 = 0.0;
+    /// Width dependence of aigbacc [(F s^2/g)^0.5/m µm].
+    waigbacc: f64 = 0.0;
+    /// Width dependence of bigbacc [(F s^2/g)^0.5/(m V) µm].
+    wbigbacc: f64 = 0.0;
+    /// Width dependence of cigbacc [1/V µm].
+    wcigbacc: f64 = 0.0;
+    /// Width dependence of aigbinv [(F s^2/g)^0.5/m µm].
+    waigbinv: f64 = 0.0;
+    /// Width dependence of bigbinv [(F s^2/g)^0.5/(m V) µm].
+    wbigbinv: f64 = 0.0;
+    /// Width dependence of cigbinv [1/V µm].
+    wcigbinv: f64 = 0.0;
+    /// Width dependence of nigc [µm].
+    wnigc: f64 = 0.0;
+    /// Width dependence of nigbinv [µm].
+    wnigbinv: f64 = 0.0;
+    /// Width dependence of nigbacc [µm].
+    wnigbacc: f64 = 0.0;
+    /// Width dependence of ntox [µm].
+    wntox: f64 = 0.0;
+    /// Width dependence for eigbinv [V µm].
+    weigbinv: f64 = 0.0;
+    /// Width dependence for pigcd [µm].
+    wpigcd: f64 = 0.0;
+    /// Width dependence for poxedge [µm].
+    wpoxedge: f64 = 0.0;
+    /// Width dependence of vfbcv [V µm].
+    wvfbcv: f64 = 0.0;
+    /// Width dependence of vfb [V µm].
+    wvfb: f64 = 0.0;
+    /// Width dependence of acde [m/V µm].
+    wacde: f64 = 0.0;
+    /// Width dependence of moin [V^0.5 µm].
+    wmoin: f64 = 0.0;
+    /// Width dependence of noff [µm].
+    wnoff: f64 = 0.0;
+    /// Width dependence of voffcv [V µm].
+    wvoffcv: f64 = 0.0;
+    /// Width dependence of xrcrg1 [µm].
+    wxrcrg1: f64 = 0.0;
+    /// Width dependence of xrcrg2 [µm].
+    wxrcrg2: f64 = 0.0;
+    /// Width dependence of lambda [µm].
+    wlambda: f64 = 0.0;
+    /// Width dependence of vtl [m/s µm].
+    wvtl: f64 = 0.0;
+    /// Width dependence of xn [µm].
+    wxn: f64 = 0.0;
+    /// Width dependence of eu [µm].
+    weu: f64 = 0.0;
+    /// Width dependence of vfbsdoff [V µm].
+    wvfbsdoff: f64 = 0.0;
+    /// Width dependence of tvfbsdoff [1/K µm].
+    wtvfbsdoff: f64 = 0.0;
+    /// Width dependence of tvoff [1/K µm].
+    wtvoff: f64 = 0.0;
+    /// Cross-term dependence of cdsc [F/m^2 µm^2].
+    pcdsc: f64 = 0.0;
+    /// Cross-term dependence of cdscb [F/(V m^2) µm^2].
+    pcdscb: f64 = 0.0;
+    /// Cross-term dependence of cdscd [F/(V m^2) µm^2].
+    pcdscd: f64 = 0.0;
+    /// Cross-term dependence of cit [F/m^2 µm^2].
+    pcit: f64 = 0.0;
+    /// Cross-term dependence of nfactor [µm^2].
+    pnfactor: f64 = 0.0;
+    /// Cross-term dependence of xj [m µm^2].
+    pxj: f64 = 0.0;
+    /// Cross-term dependence of vsat [m/s µm^2].
+    pvsat: f64 = 0.0;
+    /// Cross-term dependence of at [m/s µm^2].
+    pat: f64 = 0.0;
+    /// Cross-term dependence of a0 [µm^2].
+    pa0: f64 = 0.0;
+    /// Cross-term dependence of ags [1/V µm^2].
+    pags: f64 = 0.0;
+    /// Cross-term dependence of a1 [1/V µm^2].
+    pa1: f64 = 0.0;
+    /// Cross-term dependence of a2 [µm^2].
+    pa2: f64 = 0.0;
+    /// Cross-term dependence of keta [1/V µm^2].
+    pketa: f64 = 0.0;
+    /// Cross-term dependence of nsub [1/cm^3 µm^2].
+    pnsub: f64 = 0.0;
+    /// Cross-term dependence of ndep [1/cm^3 µm^2].
+    pndep: f64 = 0.0;
+    /// Cross-term dependence of nsd [1/cm^3 µm^2].
+    pnsd: f64 = 0.0;
+    /// Cross-term dependence of phin [V µm^2].
+    pphin: f64 = 0.0;
+    /// Cross-term dependence of ngate [1/cm^3 µm^2].
+    pngate: f64 = 0.0;
+    /// Cross-term dependence of gamma1 [V^0.5 µm^2].
+    pgamma1: f64 = 0.0;
+    /// Cross-term dependence of gamma2 [V^0.5 µm^2].
+    pgamma2: f64 = 0.0;
+    /// Cross-term dependence of vbx [V µm^2].
+    pvbx: f64 = 0.0;
+    /// Cross-term dependence of vbm [V µm^2].
+    pvbm: f64 = 0.0;
+    /// Cross-term dependence of xt [m µm^2].
+    pxt: f64 = 0.0;
+    /// Cross-term dependence of k1 [V^0.5 µm^2].
+    pk1: Option<f64>;
+    /// Cross-term dependence of kt1 [V µm^2].
+    pkt1: f64 = 0.0;
+    /// Cross-term dependence of kt1l [V m µm^2].
+    pkt1l: f64 = 0.0;
+    /// Cross-term dependence of kt2 [µm^2].
+    pkt2: f64 = 0.0;
+    /// Cross-term dependence of k2 [µm^2].
+    pk2: Option<f64>;
+    /// Cross-term dependence of k3 [µm^2].
+    pk3: f64 = 0.0;
+    /// Cross-term dependence of k3b [1/V µm^2].
+    pk3b: f64 = 0.0;
+    /// Cross-term dependence of w0 [m µm^2].
+    pw0: f64 = 0.0;
+    /// Cross-term dependence of dvtp0 [m µm^2].
+    pdvtp0: f64 = 0.0;
+    /// Cross-term dependence of dvtp1 [1/V µm^2].
+    pdvtp1: f64 = 0.0;
+    /// Cross-term dependence of lpe0 [m µm^2].
+    plpe0: f64 = 0.0;
+    /// Cross-term dependence of lpeb [m µm^2].
+    plpeb: f64 = 0.0;
+    /// Cross-term dependence of dvt0 [µm^2].
+    pdvt0: f64 = 0.0;
+    /// Cross-term dependence of dvt1 [µm^2].
+    pdvt1: f64 = 0.0;
+    /// Cross-term dependence of dvt2 [1/V µm^2].
+    pdvt2: f64 = 0.0;
+    /// Cross-term dependence of dvt0w [1/m µm^2].
+    pdvt0w: f64 = 0.0;
+    /// Cross-term dependence of dvt1w [1/m µm^2].
+    pdvt1w: f64 = 0.0;
+    /// Cross-term dependence of dvt2w [1/V µm^2].
+    pdvt2w: f64 = 0.0;
+    /// Cross-term dependence of drout [µm^2].
+    pdrout: f64 = 0.0;
+    /// Cross-term dependence of dsub [µm^2].
+    pdsub: f64 = 0.0;
+    /// Cross-term dependence of vto [V µm^2].
+    pvth0: f64 = 0.0;
+    /// Cross-term dependence of ua [m/V µm^2].
+    pua: f64 = 0.0;
+    /// Cross-term dependence of ua1 [m/V µm^2].
+    pua1: f64 = 0.0;
+    /// Cross-term dependence of ub [(m/V)^2 µm^2]. ngspice: `pub`.
+    pub_: f64 = 0.0;
+    /// Cross-term dependence of ub1 [(m/V)^2 µm^2].
+    pub1: f64 = 0.0;
+    /// Cross-term dependence of uc [m/V^2 µm^2].
+    puc: f64 = 0.0;
+    /// Cross-term dependence of uc1 [m/(V^2 K) µm^2].
+    puc1: f64 = 0.0;
+    /// Cross-term dependence of ud [1/m^2 µm^2].
+    pud: f64 = 0.0;
+    /// Cross-term dependence of ud1 [1/m^2 µm^2].
+    pud1: f64 = 0.0;
+    /// Cross-term dependence of up [1/m^2 µm^2].
+    pup: f64 = 0.0;
+    /// Cross-term dependence of lp [m µm^2].
+    plp: f64 = 0.0;
+    /// Cross-term dependence of u0 [m^2/(V s) µm^2].
+    pu0: f64 = 0.0;
+    /// Cross-term dependence of ute [µm^2].
+    pute: f64 = 0.0;
+    /// Cross-term dependence of voff [V µm^2].
+    pvoff: f64 = 0.0;
+    /// Cross-term dependence of minv [µm^2].
+    pminv: f64 = 0.0;
+    /// Cross-term dependence of delta [V µm^2].
+    pdelta: f64 = 0.0;
+    /// Cross-term dependence of rdsw [Ω µm^wr µm^2].
+    prdsw: f64 = 0.0;
+    /// Cross-term dependence of rsw [Ω µm^wr µm^2].
+    prsw: f64 = 0.0;
+    /// Cross-term dependence of rdw [Ω µm^wr µm^2].
+    prdw: f64 = 0.0;
+    /// Cross-term dependence of prwg [1/V µm^2].
+    pprwg: f64 = 0.0;
+    /// Cross-term dependence of prwb [1/V^0.5 µm^2].
+    pprwb: f64 = 0.0;
+    /// Cross-term dependence of prt [Ω µm µm^2].
+    pprt: f64 = 0.0;
+    /// Cross-term dependence of eta0 [µm^2].
+    peta0: f64 = 0.0;
+    /// Cross-term dependence of etab [1/V µm^2].
+    petab: f64 = 0.0;
+    /// Cross-term dependence of pclm [µm^2].
+    ppclm: f64 = 0.0;
+    /// Cross-term dependence of pdiblc1 [µm^2].
+    ppdiblc1: f64 = 0.0;
+    /// Cross-term dependence of pdiblc2 [µm^2].
+    ppdiblc2: f64 = 0.0;
+    /// Cross-term dependence of pdiblcb [1/V µm^2].
+    ppdiblcb: f64 = 0.0;
+    /// Cross-term dependence of pdiblcb [V/m^0.5 µm^2].
+    pfprout: f64 = 0.0;
+    /// Cross-term dependence of pdits [1/V µm^2].
+    ppdits: f64 = 0.0;
+    /// Cross-term dependence of pditsd [1/V µm^2].
+    ppditsd: f64 = 0.0;
+    /// Cross-term dependence of pscbe1 [V/m µm^2].
+    ppscbe1: f64 = 0.0;
+    /// Cross-term dependence of pscbe2 [m/V µm^2].
+    ppscbe2: f64 = 0.0;
+    /// Cross-term dependence of pvag [µm^2].
+    ppvag: f64 = 0.0;
+    /// Cross-term dependence of wr [µm^2].
+    pwr: f64 = 0.0;
+    /// Cross-term dependence of dwg [m/V µm^2].
+    pdwg: f64 = 0.0;
+    /// Cross-term dependence of dwb [m/V^0.5 µm^2].
+    pdwb: f64 = 0.0;
+    /// Cross-term dependence of b0 [m µm^2].
+    pb0: f64 = 0.0;
+    /// Cross-term dependence of b1 [m µm^2].
+    pb1: f64 = 0.0;
+    /// Cross-term dependence of cgsl [F/m µm^2].
+    pcgsl: f64 = 0.0;
+    /// Cross-term dependence of cgdl [F/m µm^2].
+    pcgdl: f64 = 0.0;
+    /// Cross-term dependence of ckappas [V µm^2].
+    pckappas: f64 = 0.0;
+    /// Cross-term dependence of ckappad [V µm^2].
+    pckappad: f64 = 0.0;
+    /// Cross-term dependence of cf [F/m µm^2].
+    pcf: f64 = 0.0;
+    /// Cross-term dependence of clc [m µm^2].
+    pclc: f64 = 0.0;
+    /// Cross-term dependence of cle [µm^2].
+    pcle: f64 = 0.0;
+    /// Cross-term dependence of alpha0 [A m/V µm^2].
+    palpha0: f64 = 0.0;
+    /// Cross-term dependence of alpha1 [A/V µm^2].
+    palpha1: f64 = 0.0;
+    /// Cross-term dependence of beta0 [V µm^2].
+    pbeta0: f64 = 0.0;
+    /// Cross-term dependence of agidl [1/Ω µm^2].
+    pagidl: f64 = 0.0;
+    /// Cross-term dependence of bgidl [V/m µm^2].
+    pbgidl: f64 = 0.0;
+    /// Cross-term dependence of cgidl [V^3 µm^2].
+    pcgidl: f64 = 0.0;
+    /// Cross-term dependence of egidl [V µm^2].
+    pegidl: f64 = 0.0;
+    /// Cross-term dependence of aigc [(F s^2/g)^0.5/m µm^2].
+    paigc: f64 = 0.0;
+    /// Cross-term dependence of bigc [(F s^2/g)^0.5/(m V) µm^2].
+    pbigc: f64 = 0.0;
+    /// Cross-term dependence of cigc [1/V µm^2].
+    pcigc: f64 = 0.0;
+    /// Cross-term dependence of aigsd [(F s^2/g)^0.5/m µm^2].
+    paigsd: f64 = 0.0;
+    /// Cross-term dependence of bigsd [(F s^2/g)^0.5/(m V) µm^2].
+    pbigsd: f64 = 0.0;
+    /// Cross-term dependence of cigsd [1/V µm^2].
+    pcigsd: f64 = 0.0;
+    /// Cross-term dependence of aigbacc [(F s^2/g)^0.5/m µm^2].
+    paigbacc: f64 = 0.0;
+    /// Cross-term dependence of bigbacc [(F s^2/g)^0.5/(m V) µm^2].
+    pbigbacc: f64 = 0.0;
+    /// Cross-term dependence of cigbacc [1/V µm^2].
+    pcigbacc: f64 = 0.0;
+    /// Cross-term dependence of aigbinv [(F s^2/g)^0.5/m µm^2].
+    paigbinv: f64 = 0.0;
+    /// Cross-term dependence of bigbinv [(F s^2/g)^0.5/(m V) µm^2].
+    pbigbinv: f64 = 0.0;
+    /// Cross-term dependence of cigbinv [1/V µm^2].
+    pcigbinv: f64 = 0.0;
+    /// Cross-term dependence of nigc [µm^2].
+    pnigc: f64 = 0.0;
+    /// Cross-term dependence of nigbinv [µm^2].
+    pnigbinv: f64 = 0.0;
+    /// Cross-term dependence of nigbacc [µm^2].
+    pnigbacc: f64 = 0.0;
+    /// Cross-term dependence of ntox [µm^2].
+    pntox: f64 = 0.0;
+    /// Cross-term dependence for eigbinv [V µm^2].
+    peigbinv: f64 = 0.0;
+    /// Cross-term dependence for pigcd [µm^2].
+    ppigcd: f64 = 0.0;
+    /// Cross-term dependence for poxedge [µm^2].
+    ppoxedge: f64 = 0.0;
+    /// Cross-term dependence of vfbcv [V µm^2].
+    pvfbcv: f64 = 0.0;
+    /// Cross-term dependence of vfb [V µm^2].
+    pvfb: f64 = 0.0;
+    /// Cross-term dependence of acde [m/V µm^2].
+    pacde: f64 = 0.0;
+    /// Cross-term dependence of moin [V^0.5 µm^2].
+    pmoin: f64 = 0.0;
+    /// Cross-term dependence of noff [µm^2].
+    pnoff: f64 = 0.0;
+    /// Cross-term dependence of voffcv [V µm^2].
+    pvoffcv: f64 = 0.0;
+    /// Cross-term dependence of xrcrg1 [µm^2].
+    pxrcrg1: f64 = 0.0;
+    /// Cross-term dependence of xrcrg2 [µm^2].
+    pxrcrg2: f64 = 0.0;
+    /// Cross-term dependence of lambda [µm^2].
+    plambda: f64 = 0.0;
+    /// Cross-term dependence of vtl [m/s µm^2].
+    pvtl: f64 = 0.0;
+    /// Cross-term dependence of xn [µm^2].
+    pxn: f64 = 0.0;
+    /// Cross-term dependence of eu [µm^2].
+    peu: f64 = 0.0;
+    /// Cross-term dependence of vfbsdoff [V µm^2].
+    pvfbsdoff: f64 = 0.0;
+    /// Cross-term dependence of tvfbsdoff [1/K µm^2].
+    ptvfbsdoff: f64 = 0.0;
+    /// Cross-term dependence of tvoff [1/K µm^2].
+    ptvoff: f64 = 0.0;
+    /// Reference distance between OD edge to poly of one side [m].
+    saref: f64 = 1e-6;
+    /// Reference distance between OD edge to poly of the other side [m].
+    sbref: f64 = 1e-6;
+    /// Width parameter for stress effect [m].
+    wlod: f64 = 0.0;
+    /// Mobility degradation/enhancement coefficient for LOD [m].
+    ku0: f64 = 0.0;
+    /// Saturation velocity degradation/enhancement parameter for LOD [m].
+    kvsat: f64 = 0.0;
+    /// Threshold degradation/enhancement parameter for LOD [V m].
+    kvth0: f64 = 0.0;
+    /// Temperature coefficient of KU0.
+    tku0: f64 = 0.0;
+    /// Length parameter for u0 LOD effect.
+    llodku0: f64 = 0.0;
+    /// Width parameter for u0 LOD effect.
+    wlodku0: f64 = 0.0;
+    /// Length parameter for vth LOD effect.
+    llodvth: f64 = 0.0;
+    /// Width parameter for vth LOD effect.
+    wlodvth: f64 = 0.0;
+    /// Length dependence of ku0 [m^llodku0].
+    lku0: f64 = 0.0;
+    /// Width dependence of ku0 [m^wlodku0].
+    wku0: f64 = 0.0;
+    /// Cross-term dependence of ku0 [m^(llodku0+wlodku0)].
+    pku0: f64 = 0.0;
+    /// Length dependence of kvth0 [m^llodvth].
+    lkvth0: f64 = 0.0;
+    /// Width dependence of kvth0 [m^wlodvth].
+    wkvth0: f64 = 0.0;
+    /// Cross-term dependence of kvth0 [m^(llodvth+wlodvth)].
+    pkvth0: f64 = 0.0;
+    /// K2 shift factor related to stress effect on vth [m].
+    stk2: f64 = 0.0;
+    /// K2 shift modification factor for stress effect.
+    lodk2: f64 = 1.0;
+    /// Eta0 shift factor related to stress effect on vth [m].
+    steta0: f64 = 0.0;
+    /// Eta0 shift modification factor for stress effect.
+    lodeta0: f64 = 1.0;
+    /// Coefficient for SCB.
+    web: f64 = 0.0;
+    /// Coefficient for SCC.
+    wec: f64 = 0.0;
+    /// Threshold shift factor for well proximity effect [V].
+    kvth0we: f64 = 0.0;
+    /// K2 shift factor for well proximity effect.
+    k2we: f64 = 0.0;
+    /// Mobility degradation factor for well proximity effect.
+    ku0we: f64 = 0.0;
+    /// Reference distance to calculate SCA, SCB and SCC [m].
+    scref: f64 = 1e-6;
+    /// Flag for WPE model (WPEMOD=1 to activate this model).
+    wpemod: f64 = 0.0;
+    /// Length dependence of kvth0we [V µm].
+    lkvth0we: f64 = 0.0;
+    /// Length dependence of k2we [µm].
+    lk2we: f64 = 0.0;
+    /// Length dependence of ku0we [µm].
+    lku0we: f64 = 0.0;
+    /// Width dependence of kvth0we [V µm].
+    wkvth0we: f64 = 0.0;
+    /// Width dependence of k2we [µm].
+    wk2we: f64 = 0.0;
+    /// Width dependence of ku0we [µm].
+    wku0we: f64 = 0.0;
+    /// Cross-term dependence of kvth0we [V µm^2].
+    pkvth0we: f64 = 0.0;
+    /// Cross-term dependence of k2we [µm^2].
+    pk2we: f64 = 0.0;
+    /// Cross-term dependence of ku0we [µm^2].
+    pku0we: f64 = 0.0;
+    /// Flicker noise parameter [1/(eV s^(1-ef) m^3)].
+    noia: Option<f64>;
+    /// Flicker noise parameter [1/(eV s^(1-ef) m)].
+    noib: Option<f64>;
+    /// Flicker noise parameter [m/(eV s^(1-ef))].
+    noic: f64 = 8750000000.0;
+    /// Thermal noise parameter.
+    tnoia: f64 = 1.5;
+    /// Thermal noise parameter.
+    tnoib: f64 = 3.5;
+    /// Thermal noise coefficient.
+    rnoia: f64 = 0.577;
+    /// Thermal noise coefficient.
+    rnoib: f64 = 0.5164;
+    /// Thermal noise parameter.
+    ntnoi: f64 = 1.0;
+    /// Flicker noise parameter [V/m].
+    em: f64 = 41000000.0;
+    /// Flicker noise frequency exponent.
+    ef: f64 = 1.0;
+    /// Flicker noise exponent.
+    af: f64 = 1.0;
+    /// Flicker noise coefficient [A^(2-af) s^(1-ef) F].
+    kf: f64 = 0.0;
+    /// Maximum voltage G-S branch [V].
+    vgs_max: f64 = 1e99;
+    /// Maximum voltage G-D branch [V].
+    vgd_max: f64 = 1e99;
+    /// Maximum voltage G-B branch [V].
+    vgb_max: Option<f64>;
+    /// Maximum voltage D-S branch [V].
+    vds_max: f64 = 1e99;
+    /// Maximum voltage B-S branch [V].
+    vbs_max: Option<f64>;
+    /// Maximum voltage B-D branch [V].
+    vbd_max: f64 = 1e99;
+    /// Maximum voltage G-S branch [V].
+    vgsr_max: Option<f64>;
+    /// Maximum voltage G-D branch [V].
+    vgdr_max: Option<f64>;
+    /// Maximum voltage G-B branch [V].
+    vgbr_max: Option<f64>;
+    /// Maximum voltage B-S branch [V].
+    vbsr_max: Option<f64>;
+    /// Maximum voltage B-D branch [V].
+    vbdr_max: Option<f64> where bsim4_size_checks_pass(Bsim4SizeCheck { geometry: Bsim4Geometry { l, w, nf, xl, xw, lint, ll, lw, lwl, lln, lwn, wint, wl, ww, wwl, wln, wwn, dlc: dlc.unwrap_or(lint), llc: llc.unwrap_or(ll), lwc: lwc.unwrap_or(lw), lwlc: lwlc.unwrap_or(lwl), dwc: dwc.unwrap_or(wint), wlc: wlc.unwrap_or(wl), wwc: wwc.unwrap_or(ww), wwlc: wwlc.unwrap_or(wwl), dwj: dwj.unwrap_or(dwc.unwrap_or(wint)), binunit }, oxide: oxide_thicknesses(toxe, toxp, dtox, toxm, None, epsrox, 0, 0), sa, sb, sd: sd.unwrap_or(2.0 * dmcg), saref, sbref, xgl, lintnoi, igcmod, igbmod, mtrlmod: 0, tnom, ni0sub: 1.45e10, bg0sub: 1.16, tbgasub: 7.02e-4, tbgbsub: 1108.0, epsrox, ndep, ndep_bin: Bin { base: 0.0, length: lndep, width: wndep, area: pndep }, gamma1, gamma1_bin: Bin { base: 0.0, length: lgamma1, width: wgamma1, area: pgamma1 }, phin: Bin { base: phin, length: lphin, width: wphin, area: pphin }, nsub: Bin { base: nsub.unwrap_or(6.0e16), length: lnsub, width: wnsub, area: pnsub }, ngate: Bin { base: ngate, length: lngate, width: wngate, area: pngate }, xj: Bin { base: xj, length: lxj, width: wxj, area: pxj }, dvt1: Bin { base: dvt1, length: ldvt1, width: wdvt1, area: pdvt1 }, dvt1w: Bin { base: dvt1w, length: ldvt1w, width: wdvt1w, area: pdvt1w }, w0: Bin { base: w0, length: lw0, width: ww0, area: pw0 }, drout: Bin { base: drout, length: ldrout, width: wdrout, area: pdrout }, b1: Bin { base: b1, length: lb1, width: wb1, area: pb1 }, delta: Bin { base: delta, length: ldelta, width: wdelta, area: pdelta }, pclm: Bin { base: pclm, length: lpclm, width: wpclm, area: ppclm }, fprout: Bin { base: fprout, length: lfprout, width: wfprout, area: pfprout }, pdits: Bin { base: pdits, length: lpdits, width: wpdits, area: ppdits }, nigbinv: Bin { base: nigbinv, length: lnigbinv, width: wnigbinv, area: pnigbinv }, nigbacc: Bin { base: nigbacc, length: lnigbacc, width: wnigbacc, area: pnigbacc }, nigc: Bin { base: nigc, length: lnigc, width: wnigc, area: pnigc }, poxedge: Bin { base: poxedge, length: lpoxedge, width: wpoxedge, area: ppoxedge }, clc: Bin { base: clc, length: lclc, width: wclc, area: pclc }, lpe0: Bin { base: lpe0, length: llpe0, width: wlpe0, area: plpe0 }, lpeb: Bin { base: lpeb, length: llpeb, width: wlpeb, area: plpeb }, dsub: Bin { base: dsub.unwrap_or(drout), length: ldsub, width: wdsub, area: pdsub }, pigcd: Bin { base: pigcd.unwrap_or(1.0), length: lpigcd, width: wpigcd, area: ppigcd } });
+
+    /// The drain behind the drain resistance (ngspice: the node `drain`).
+    signal drain: Electrical;
+    /// The source behind the source resistance (ngspice: the node `source`).
+    signal source: Electrical;
+    /// The gate behind the gate electrode resistance of `rgatemod` 1, 2, 3 (ngspice: the node `gate`).
+    signal gate: Electrical;
+    /// The mid-gate node of `rgatemod` 3 (ngspice: the node `midgate`).
+    signal midgate: Electrical;
+    /// The body under the drain junction of `rbodymod` 1, 2 (ngspice: the node `dbody`).
+    signal dbody: Electrical;
+    /// The body under the channel of `rbodymod` 1, 2 (ngspice: the node `body`).
+    signal body: Electrical;
+    /// The body under the source junction of `rbodymod` 1, 2 (ngspice: the node `sbody`).
+    signal sbody: Electrical;
+    /// The charge-deficit node of `trnqsmod` 1: its potential is the deficit charge (ngspice: the node `charge`).
+    signal charge: Electrical;
+    /// The lagged drain current of the AC NQS of `acnqsmod` 1, in amperes over one ohm (no ngspice node: ngspice lags the
+    /// small-signal matrix of `b4acld.c` instead).
+    signal drain_lag: Electrical;
+    /// The lagged source current of the AC NQS of `acnqsmod` 1, in amperes over one ohm (no ngspice node).
+    signal source_lag: Electrical;
+}
+
+analog for Bsim4V5 {
+    // ---- BSIM4.5.0 has none of the params 4.6 added: the code below, that of 4.6, reads as 4.5.0's with these values (no
+    // material model, no cvchargemod, no mobmod 3, the GISL of the GIDL params, one gate-to-diffusion tunnelling for both
+    // diffusions, the drain trap-assisted tunnelling of the source's params, no jtweff, ados and bdos 1: b4v5set.c,
+    // b4v5temp.c, b4v5ld.c)
+    let mtrlmod = 0;
+    let cvchargemod = 0;
+    let eot: Option<f64> = None;
+    let vddeot: Option<f64> = None;
+    let tempeot = 300.15;
+    let leffeot = 1.0;
+    let weffeot = 10.0;
+    let ados = 1.0;
+    let bdos = 1.0;
+    let phig: Option<f64> = None;
+    let epsrgate = 11.7;
+    let easub = 4.05;
+    let epsrsub = 11.7;
+    let ni0sub = 1.45e10;
+    let bg0sub = 1.16;
+    let tbgasub = 7.02e-4;
+    let tbgbsub = 1108.0;
+    let ucs: Option<f64> = None;
+    let ucste = -4.775e-3;
+    let minvcv = 0.0;
+    let voffcvl = 0.0;
+    let dlcigd: Option<f64> = None;
+    let agisl: Option<f64> = None;
+    let bgisl: Option<f64> = None;
+    let cgisl: Option<f64> = None;
+    let egisl: Option<f64> = None;
+    let lagisl: Option<f64> = None;
+    let lbgisl: Option<f64> = None;
+    let lcgisl: Option<f64> = None;
+    let legisl: Option<f64> = None;
+    let wagisl: Option<f64> = None;
+    let wbgisl: Option<f64> = None;
+    let wcgisl: Option<f64> = None;
+    let wegisl: Option<f64> = None;
+    let pagisl: Option<f64> = None;
+    let pbgisl: Option<f64> = None;
+    let pcgisl: Option<f64> = None;
+    let pegisl: Option<f64> = None;
+    let aigs: Option<f64> = None;
+    let bigs: Option<f64> = None;
+    let cigs: Option<f64> = None;
+    let aigd: Option<f64> = None;
+    let bigd: Option<f64> = None;
+    let cigd: Option<f64> = None;
+    let jtweff = 0.0;
+    let njtsd: Option<f64> = None;
+    let njtsswd: Option<f64> = None;
+    let njtsswgd: Option<f64> = None;
+    let tnjtsd: Option<f64> = None;
+    let tnjtsswd: Option<f64> = None;
+    let tnjtsswgd: Option<f64> = None;
+    // ---- the setup of b4set.c: the selectors, with ngspice's replacement of a value it does not accept
+    let polarity_sign = match polarity {
+        MosfetPolarity::Nmos => 1.0,
+        MosfetPolarity::Pmos => -1.0,
+    };
+    let is_nmos = polarity_sign > 0.0;
+    // mobmod 0 to 2, any other value 0 (b4v5set.c)
+    let mobility_model = if mobmod >= 0 && mobmod <= 2 { mobmod } else { 0 };
+    // rgeomod 0 and 1 of the model, any other value 1 (b4v5set.c); the instance takes the model's
+    let resistance_geometry = if rgeomod == 0 || rgeomod == 1 { rgeomod } else { 1 };
+    let diode_model = if diomod >= 0 && diomod <= 2 { diomod } else { 1 };
+    let capacitance_model = if capmod >= 0 && capmod <= 2 { capmod } else { 2 };
+    let resistance_model = if rdsmod == 0 || rdsmod == 1 { rdsmod } else { 0 };
+    let body_model = if rbodymod >= 0 && rbodymod <= 2 { rbodymod } else { 0 };
+    let gate_model = if rgatemod >= 0 && rgatemod <= 3 { rgatemod } else { 0 };
+    let perimeter_model = if permod == 0 || permod == 1 { permod } else { 1 };
+    let flicker_model = if fnoimod == 0 || fnoimod == 1 { fnoimod } else { 1 };
+    // tnoimod 0 and 1, any other value 0 (b4v5set.c)
+    let thermal_model = if tnoimod == 0 || tnoimod == 1 { tnoimod } else { 0 };
+    let transient_nqs = if trnqsmod == 0 || trnqsmod == 1 { trnqsmod } else { 0 };
+    let ac_nqs = if acnqsmod == 0 || acnqsmod == 1 { acnqsmod } else { 0 };
+    let material_model = 0;
+    // no mtrlcompatmod before 4.7: the material model is never in its compatibility mode
+    let material_compatibility = 0;
+    let gate_channel_model = if igcmod >= 0 && igcmod <= 2 { igcmod } else { 0 };
+    let gate_body_model = if igbmod == 0 || igbmod == 1 { igbmod } else { 0 };
+    // tempmod 0 to 2, any other value 0 (b4v5set.c 97-99)
+    let temperature_model = if tempmod >= 0 && tempmod <= 2 { tempmod } else { 0 };
+    let well_proximity_model = if wpemod == 0.0 || wpemod == 1.0 { wpemod } else { 0.0 };
+    let multiplier = m.or(multiplicity()).unwrap_or(1.0);
+    // every current and every charge of the device is scaled by m (there is no mult_i, mult_q before 4.8)
+    let current_multiplier = multiplier;
+    let charge_multiplier = multiplier;
+    let noise_run = analysis(Analysis::Noise);
+    // the AC NQS of acnqsmod 1 acts in the small-signal sweeps only, as ngspice's `b4acld.c` does; a transient is quasi-static;
+    // the transient NQS of trnqsmod 1 acts outside them only (`b4acld.c` 662-680 isolates the charge node)
+    let small_signal_run = analysis(Analysis::Ac) || analysis(Analysis::Noise);
+    let ac_nqs_active = ac_nqs != 0 && small_signal_run;
+
+    // the defaults of b4set.c that follow another parameter or the polarity
+    let card_ua = ua.unwrap_or(if mobility_model == 2 || mobility_model == 6 { 1.0e-15 } else { 1.0e-9 });
+    let card_uc = uc.unwrap_or(if mobility_model == 1 || mobility_model == 5 { -0.0465 } else { -0.0465e-9 });
+    let card_uc1 = uc1.unwrap_or(if mobility_model == 1 || mobility_model == 5 { -0.056 } else { -0.056e-9 });
+    let card_aigsd = aigsd.unwrap_or(if is_nmos { 1.36e-2 } else { 9.80e-3 });
+    let card_bigsd = bigsd.unwrap_or(if is_nmos { 1.71e-3 } else { 7.59e-4 });
+    let card_cigsd = cigsd.unwrap_or(if is_nmos { 0.075 } else { 0.03 });
+    let card_aigs = if aigsd.is_some() { card_aigsd } else { aigs.unwrap_or(if is_nmos { 1.36e-2 } else { 9.80e-3 }) };
+    let card_aigd = if aigsd.is_some() { card_aigsd } else { aigd.unwrap_or(if is_nmos { 1.36e-2 } else { 9.80e-3 }) };
+    let card_bigs = if bigsd.is_some() { card_bigsd } else { bigs.unwrap_or(if is_nmos { 1.71e-3 } else { 7.59e-4 }) };
+    let card_bigd = if bigsd.is_some() { card_bigsd } else { bigd.unwrap_or(if is_nmos { 1.71e-3 } else { 7.59e-4 }) };
+    let card_cigs = if cigsd.is_some() { card_cigsd } else { cigs.unwrap_or(if is_nmos { 0.075 } else { 0.03 }) };
+    let card_cigd = if cigsd.is_some() { card_cigsd } else { cigd.unwrap_or(if is_nmos { 0.075 } else { 0.03 }) };
+    // the size terms of aigs, aigd (bigs, ..., cigd) are their own only when aigsd is left out and one of the two is given
+    let split_aig = aigsd.is_none() && (aigs.is_some() || aigd.is_some());
+    let split_big = bigsd.is_none() && (bigs.is_some() || bigd.is_some());
+    let split_cig = cigsd.is_none() && (cigs.is_some() || cigd.is_some());
+    let card_sd = sd.unwrap_or(2.0 * dmcg);
+    let card_dmci = dmci.unwrap_or(dmcg);
+    let card_lint_dlc = dlc.unwrap_or(lint);
+    let card_dwc = dwc.unwrap_or(wint);
+    let card_noia = noia.unwrap_or(if is_nmos { 6.25e41 } else { 6.188e40 });
+    let card_noib = noib.unwrap_or(if is_nmos { 3.125e26 } else { 1.5e25 });
+
+    // ---- the temperature update of b4temp.c: the card
+    let kelvin = device_kelvin(None, dtemp);
+    let nominal = tnom + CELSIUS_TO_KELVIN;
+    let ratio = kelvin / nominal;
+    let delta_temperature = kelvin - nominal;
+    let card_pbs = pbs.max(0.1);
+    let card_pbsws = pbsws.max(0.1);
+    let card_pbswgs = pbswgs.unwrap_or(pbsws).max(0.1);
+    let card_pbd = pbd.unwrap_or(pbs).max(0.1);
+    let card_pbswd = pbswd.unwrap_or(pbsws).max(0.1);
+    let card_pbswgd = pbswgd.unwrap_or(pbswgs.unwrap_or(pbsws)).max(0.1);
+    let oxide = oxide_thicknesses(toxe, toxp, dtox, toxm, eot, epsrox, material_model, material_compatibility);
+    // toxm left out is the toxe of the card as the setup found it, never one derived from toxp (b4v5set.c, b4v5temp.c)
+    let card_toxm = toxm.unwrap_or(toxe.unwrap_or(30.0e-10));
+    let oxide_permittivity = if material_model != 0 { 3.9 } else { epsrox };
+    let toxe_used = if material_model != 0 { oxide.eot } else { oxide.toxe };
+    let epssub = if material_model != 0 { EPS0 * epsrsub } else { EPSSI };
+    // cf left out from epsrox and toxe of the card as given (b4v5set.c)
+    let card_cf = cf.unwrap_or(2.0 * epsrox * EPS0 / BSIM4_PI * (1.0 + 0.4e-6 / toxe.unwrap_or(30.0e-10)).ln());
+    let coxe = oxide_permittivity * EPS0 / toxe_used;
+    let card_coxp = epsrox * EPS0 / oxide.toxp;
+    let card_cgdo = cgdo.unwrap_or(if dlc.is_some() && card_lint_dlc > 0.0 { card_lint_dlc * coxe - cgdl } else { 0.6 * xj * coxe });
+    let card_cgso = cgso.unwrap_or(if dlc.is_some() && card_lint_dlc > 0.0 { card_lint_dlc * coxe - cgsl } else { 0.6 * xj * coxe });
+    let card_cgbo = cgbo.unwrap_or(2.0 * card_dwc * coxe);
+    // CONSTroot2 of ngspice: the square root of 2
+    let vcrit = VT0 * (VT0 / (1.4142135623730951 * 1.0e-14)).ln();
+    let factor1 = (epssub / (oxide_permittivity * EPS0) * toxe_used).sqrt();
+    let vtm0 = KBOQ * nominal;
+    let eg0 = band_gap(nominal, material_model, bg0sub, tbgasub, tbgbsub);
+    let ni = intrinsic_density(nominal, material_model, ni0sub, bg0sub, tbgasub, tbgbsub);
+    let vtm = KBOQ * kelvin;
+    let eg = band_gap(kelvin, material_model, bg0sub, tbgasub, tbgbsub);
+
+    // the saturation current densities of the junctions at the temperature
+    let card_njd = njd.unwrap_or(njs);
+    let card_xtid = xtid.unwrap_or(xtis);
+    let gap_term = eg0 / vtm0 - eg / vtm;
+    let log_ratio = ratio.ln();
+    let source_density_factor = if kelvin != nominal { ((gap_term + xtis * log_ratio) / njs).exp() } else { 1.0 };
+    let drain_density_factor = if kelvin != nominal { ((gap_term + card_xtid * log_ratio) / card_njd).exp() } else { 1.0 };
+    let source_bottom_density = (jss * source_density_factor).max(0.0);
+    let source_sidewall_density = (jsws * source_density_factor).max(0.0);
+    let source_gate_sidewall_density = (jswgs * source_density_factor).max(0.0);
+    let drain_bottom_density = (jsd.unwrap_or(jss) * drain_density_factor).max(0.0);
+    let drain_sidewall_density = (jswd.unwrap_or(jsws) * drain_density_factor).max(0.0);
+    let drain_gate_sidewall_density = (jswgd.unwrap_or(jswgs) * drain_density_factor).max(0.0);
+
+    // the junction capacitances at the temperature
+    let card_cjd = cjd.unwrap_or(cjs);
+    let card_cjsws = cjsws;
+    let card_cjswd = cjswd.unwrap_or(cjsws);
+    let card_cjswgs = cjswgs.unwrap_or(cjsws);
+    let card_cjswgd = cjswgd.unwrap_or(cjswgs.unwrap_or(cjsws));
+    let bottom_factor = tcj * delta_temperature;
+    let source_bottom_capacitance = if bottom_factor >= -1.0 { cjs * (1.0 + bottom_factor) } else { 0.0 };
+    let drain_bottom_capacitance = if bottom_factor >= -1.0 { card_cjd * (1.0 + bottom_factor) } else { 0.0 };
+    let sidewall_factor = tcjsw * delta_temperature;
+    let source_sidewall_capacitance = if sidewall_factor >= -1.0 { card_cjsws * (1.0 + sidewall_factor) } else { 0.0 };
+    let drain_sidewall_capacitance = if sidewall_factor >= -1.0 { card_cjswd * (1.0 + sidewall_factor) } else { 0.0 };
+    let gate_sidewall_factor = tcjswg * delta_temperature;
+    let source_gate_sidewall_capacitance = if gate_sidewall_factor >= -1.0 { card_cjswgs * (1.0 + gate_sidewall_factor) } else { 0.0 };
+    let drain_gate_sidewall_capacitance = if gate_sidewall_factor >= -1.0 { card_cjswgd * (1.0 + gate_sidewall_factor) } else { 0.0 };
+
+    // the built-in potentials at the temperature
+    let source_bottom_potential = (card_pbs - tpb * delta_temperature).max(0.01);
+    let drain_bottom_potential = (card_pbd - tpb * delta_temperature).max(0.01);
+    let source_sidewall_potential = (card_pbsws - tpbsw * delta_temperature).max(0.01);
+    let drain_sidewall_potential = (card_pbswd - tpbsw * delta_temperature).max(0.01);
+    let source_gate_sidewall_potential = (card_pbswgs - tpbswg * delta_temperature).max(0.01);
+    let drain_gate_sidewall_potential = (card_pbswgd - tpbswg * delta_temperature).max(0.01);
+
+    // the junction breakdown and knee parameters, with b4temp.c's clamps
+    // a non-positive knee current is 0.1, a refused breakdown coefficient 1, a non-positive breakdown voltage 10
+    // (b4v5temp.c 199-230)
+    let card_ijthsfwd = if ijthsfwd <= 0.0 { 0.1 } else { ijthsfwd };
+    let card_ijthsrev = if ijthsrev <= 0.0 { 0.1 } else { ijthsrev };
+    let card_ijthdfwd = if ijthdfwd.unwrap_or(ijthsfwd) <= 0.0 { 0.1 } else { ijthdfwd.unwrap_or(ijthsfwd) };
+    let card_ijthdrev = if ijthdrev.unwrap_or(ijthsrev) <= 0.0 { 0.1 } else { ijthdrev.unwrap_or(ijthsrev) };
+    let raw_xjbvd = xjbvd.unwrap_or(xjbvs);
+    let card_xjbvd = if (raw_xjbvd <= 0.0 && diode_model == 2) || (raw_xjbvd < 0.0 && diode_model == 0) { 1.0 } else { raw_xjbvd };
+    let card_xjbvs = if (xjbvs <= 0.0 && diode_model == 2) || (xjbvs < 0.0 && diode_model == 0) { 1.0 } else { xjbvs };
+    let card_bvd = if bvd.unwrap_or(bvs) <= 0.0 { 10.0 } else { bvd.unwrap_or(bvs) };
+    let card_bvs = if bvs <= 0.0 { 10.0 } else { bvs };
+
+    // ---- the instance: its sizes and the binned parameters
+    let dimensions = bsim4_dimensions(Bsim4Geometry {
+        l,
+        w,
+        nf,
+        xl,
+        xw,
+        lint,
+        ll,
+        lw,
+        lwl,
+        lln,
+        lwn,
+        wint,
+        wl,
+        ww,
+        wwl,
+        wln,
+        wwn,
+        dlc: card_lint_dlc,
+        llc: llc.unwrap_or(ll),
+        lwc: lwc.unwrap_or(lw),
+        lwlc: lwlc.unwrap_or(lwl),
+        dwc: card_dwc,
+        wlc: wlc.unwrap_or(wl),
+        wwc: wwc.unwrap_or(ww),
+        wwlc: wwlc.unwrap_or(wwl),
+        dwj: dwj.unwrap_or(card_dwc),
+        binunit,
+    });
+    let leff = dimensions.leff;
+    let weff = dimensions.weff;
+    let leff_cv = dimensions.leff_cv;
+    let weff_cv = dimensions.weff_cv;
+    let weff_cj = dimensions.weff_cj;
+    let drawn_length = l;
+    let drawn_finger_width = w / nf;
+
+    // the size-dependent parameters (pParam of b4temp.c 534-1180): each its value plus its length, width and area terms
+    let size_cdsc = binned(cdsc, lcdsc, wcdsc, pcdsc, dimensions);
+    let size_cdscb = binned(cdscb, lcdscb, wcdscb, pcdscb, dimensions);
+    let size_cdscd = binned(cdscd, lcdscd, wcdscd, pcdscd, dimensions);
+    let size_cit = binned(cit, lcit, wcit, pcit, dimensions);
+    let size_nfactor = binned(nfactor, lnfactor, wnfactor, pnfactor, dimensions);
+    let size_xj = binned(xj, lxj, wxj, pxj, dimensions);
+    let size_vsat = binned(vsat, lvsat, wvsat, pvsat, dimensions);
+    let size_at = binned(at, lat, wat, pat, dimensions);
+    let size_a0 = binned(a0, la0, wa0, pa0, dimensions);
+    let size_ags = binned(ags, lags, wags, pags, dimensions);
+    let size_a1 = binned(a1, la1, wa1, pa1, dimensions);
+    let size_a2 = binned(a2, la2, wa2, pa2, dimensions);
+    let size_keta = binned(keta, lketa, wketa, pketa, dimensions);
+    let size_nsub = binned(nsub.unwrap_or(6.0e16), lnsub, wnsub, pnsub, dimensions);
+    let size_ndep = binned(ndep.unwrap_or(1.7e17), lndep, wndep, pndep, dimensions);
+    let size_nsd = binned(nsd, lnsd, wnsd, pnsd, dimensions);
+    let size_phin = binned(phin, lphin, wphin, pphin, dimensions);
+    let size_ngate = binned(ngate, lngate, wngate, pngate, dimensions);
+    let size_gamma1 = binned(gamma1.unwrap_or(0.0), lgamma1, wgamma1, pgamma1, dimensions);
+    let size_gamma2 = binned(gamma2.unwrap_or(0.0), lgamma2, wgamma2, pgamma2, dimensions);
+    let size_vbx = binned(vbx.unwrap_or(0.0), lvbx, wvbx, pvbx, dimensions);
+    let size_vbm = binned(vbm, lvbm, wvbm, pvbm, dimensions);
+    let size_xt = binned(xt.unwrap_or(1.55e-7), lxt, wxt, pxt, dimensions);
+    let size_vfb = binned(vfb.unwrap_or(-1.0), lvfb, wvfb, pvfb, dimensions);
+    let size_k1 = binned(k1.unwrap_or(0.53), lk1.unwrap_or(0.0), wk1.unwrap_or(0.0), pk1.unwrap_or(0.0), dimensions);
+    let size_kt1 = binned(kt1, lkt1, wkt1, pkt1, dimensions);
+    let size_kt1l = binned(kt1l, lkt1l, wkt1l, pkt1l, dimensions);
+    let size_k2 = binned(k2.unwrap_or(-0.0186), lk2.unwrap_or(0.0), wk2.unwrap_or(0.0), pk2.unwrap_or(0.0), dimensions);
+    let size_kt2 = binned(kt2, lkt2, wkt2, pkt2, dimensions);
+    let size_k3 = binned(k3, lk3, wk3, pk3, dimensions);
+    let size_k3b = binned(k3b, lk3b, wk3b, pk3b, dimensions);
+    let size_w0 = binned(w0, lw0, ww0, pw0, dimensions);
+    let size_lpe0 = binned(lpe0, llpe0, wlpe0, plpe0, dimensions);
+    let size_lpeb = binned(lpeb, llpeb, wlpeb, plpeb, dimensions);
+    let size_dvtp0 = binned(dvtp0, ldvtp0, wdvtp0, pdvtp0, dimensions);
+    let size_dvtp1 = binned(dvtp1, ldvtp1, wdvtp1, pdvtp1, dimensions);
+    let size_dvt0 = binned(dvt0, ldvt0, wdvt0, pdvt0, dimensions);
+    let size_dvt1 = binned(dvt1, ldvt1, wdvt1, pdvt1, dimensions);
+    let size_dvt2 = binned(dvt2, ldvt2, wdvt2, pdvt2, dimensions);
+    let size_dvt0w = binned(dvt0w, ldvt0w, wdvt0w, pdvt0w, dimensions);
+    let size_dvt1w = binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, dimensions);
+    let size_dvt2w = binned(dvt2w, ldvt2w, wdvt2w, pdvt2w, dimensions);
+    let size_drout = binned(drout, ldrout, wdrout, pdrout, dimensions);
+    let size_dsub = binned(dsub.unwrap_or(drout), ldsub, wdsub, pdsub, dimensions);
+    let size_vth0 = binned(vth0.unwrap_or(0.7 * polarity_sign), lvth0, wvth0, pvth0, dimensions);
+    let size_ua = binned(card_ua, lua, wua, pua, dimensions);
+    let size_ua1 = binned(ua1, lua1, wua1, pua1, dimensions);
+    let size_ub = binned(ub, lub, wub, pub_, dimensions);
+    let size_ub1 = binned(ub1, lub1, wub1, pub1, dimensions);
+    let size_uc = binned(card_uc, luc, wuc, puc, dimensions);
+    let size_uc1 = binned(card_uc1, luc1, wuc1, puc1, dimensions);
+    let size_ud = binned(ud, lud, wud, pud, dimensions);
+    let size_ud1 = binned(ud1, lud1, wud1, pud1, dimensions);
+    let size_up = binned(up, lup, wup, pup, dimensions);
+    let size_lp = binned(lp, llp, wlp, plp, dimensions);
+    let size_eu = binned(eu.unwrap_or(if is_nmos { 1.67 } else { 1.0 }), leu, weu, peu, dimensions);
+    let size_u0 = binned(u0.unwrap_or(if is_nmos { 0.067 } else { 0.025 }), lu0, wu0, pu0, dimensions);
+    let size_ute = binned(ute, lute, wute, pute, dimensions);
+    let size_ucs = binned(ucs.unwrap_or(if is_nmos { 1.67 } else { 1.0 }), 0.0, 0.0, 0.0, dimensions);
+    let size_ucste = binned(ucste, 0.0, 0.0, 0.0, dimensions);
+    let size_voff = binned(voff, lvoff, wvoff, pvoff, dimensions);
+    let size_tvoff = binned(tvoff, ltvoff, wtvoff, ptvoff, dimensions);
+    let size_minv = binned(minv, lminv, wminv, pminv, dimensions);
+    let size_minvcv = binned(minvcv, 0.0, 0.0, 0.0, dimensions);
+    let size_fprout = binned(fprout, lfprout, wfprout, pfprout, dimensions);
+    let size_pdits = binned(pdits, lpdits, wpdits, ppdits, dimensions);
+    let size_pditsd = binned(pditsd, lpditsd, wpditsd, ppditsd, dimensions);
+    let size_delta = binned(delta, ldelta, wdelta, pdelta, dimensions);
+    let size_rdsw = binned(rdsw, lrdsw, wrdsw, prdsw, dimensions);
+    let size_rdw = binned(rdw, lrdw, wrdw, prdw, dimensions);
+    let size_rsw = binned(rsw, lrsw, wrsw, prsw, dimensions);
+    let size_prwg = binned(prwg, lprwg, wprwg, pprwg, dimensions);
+    let size_prwb = binned(prwb, lprwb, wprwb, pprwb, dimensions);
+    let size_prt = binned(prt, lprt, wprt, pprt, dimensions);
+    let size_eta0 = binned(eta0, leta0, weta0, peta0, dimensions);
+    let size_etab = binned(etab, letab, wetab, petab, dimensions);
+    let size_pclm = binned(pclm, lpclm, wpclm, ppclm, dimensions);
+    let size_pdiblc1 = binned(pdiblc1, lpdiblc1, wpdiblc1, ppdiblc1, dimensions);
+    let size_pdiblc2 = binned(pdiblc2, lpdiblc2, wpdiblc2, ppdiblc2, dimensions);
+    let size_pdiblcb = binned(pdiblcb, lpdiblcb, wpdiblcb, ppdiblcb, dimensions);
+    let size_pscbe1 = binned(pscbe1, lpscbe1, wpscbe1, ppscbe1, dimensions);
+    let size_pscbe2 = binned(pscbe2, lpscbe2, wpscbe2, ppscbe2, dimensions);
+    let size_pvag = binned(pvag, lpvag, wpvag, ppvag, dimensions);
+    let size_wr = binned(wr, lwr, wwr, pwr, dimensions);
+    let size_dwg = binned(dwg, ldwg, wdwg, pdwg, dimensions);
+    let size_dwb = binned(dwb, ldwb, wdwb, pdwb, dimensions);
+    let size_b0 = binned(b0, lb0, wb0, pb0, dimensions);
+    let size_b1 = binned(b1, lb1, wb1, pb1, dimensions);
+    let size_alpha0 = binned(alpha0, lalpha0, walpha0, palpha0, dimensions);
+    let size_alpha1 = binned(alpha1, lalpha1, walpha1, palpha1, dimensions);
+    let size_beta0 = binned(beta0, lbeta0, wbeta0, pbeta0, dimensions);
+    let size_agidl = binned(agidl, lagidl, wagidl, pagidl, dimensions);
+    let size_bgidl = binned(bgidl, lbgidl, wbgidl, pbgidl, dimensions);
+    let size_cgidl = binned(cgidl, lcgidl, wcgidl, pcgidl, dimensions);
+    let size_egidl = binned(egidl, legidl, wegidl, pegidl, dimensions);
+    let size_agisl = binned(agisl.unwrap_or(agidl), lagisl.unwrap_or(lagidl), wagisl.unwrap_or(wagidl), pagisl.unwrap_or(pagidl), dimensions);
+    let size_bgisl = binned(bgisl.unwrap_or(bgidl), lbgisl.unwrap_or(lbgidl), wbgisl.unwrap_or(wbgidl), pbgisl.unwrap_or(pbgidl), dimensions);
+    let size_cgisl = binned(cgisl.unwrap_or(cgidl), lcgisl.unwrap_or(lcgidl), wcgisl.unwrap_or(wcgidl), pcgisl.unwrap_or(pcgidl), dimensions);
+    let size_egisl = binned(egisl.unwrap_or(egidl), legisl.unwrap_or(legidl), wegisl.unwrap_or(wegidl), pegisl.unwrap_or(pegidl), dimensions);
+    let size_aigc = binned(aigc.unwrap_or(if is_nmos { 1.36e-2 } else { 9.80e-3 }), laigc, waigc, paigc, dimensions);
+    let size_bigc = binned(bigc.unwrap_or(if is_nmos { 1.71e-3 } else { 7.59e-4 }), lbigc, wbigc, pbigc, dimensions);
+    let size_cigc = binned(cigc.unwrap_or(if is_nmos { 0.075 } else { 0.03 }), lcigc, wcigc, pcigc, dimensions);
+    let size_aigsd = binned(card_aigsd, laigsd, waigsd, paigsd, dimensions);
+    let size_bigsd = binned(card_bigsd, lbigsd, wbigsd, pbigsd, dimensions);
+    let size_cigsd = binned(card_cigsd, lcigsd, wcigsd, pcigsd, dimensions);
+    let size_aigs = binned(card_aigs, if split_aig { laigsd } else { laigsd }, if split_aig { waigsd } else { waigsd }, if split_aig { paigsd } else { paigsd }, dimensions);
+    let size_bigs = binned(card_bigs, if split_big { lbigsd } else { lbigsd }, if split_big { wbigsd } else { wbigsd }, if split_big { pbigsd } else { pbigsd }, dimensions);
+    let size_cigs = binned(card_cigs, if split_cig { lcigsd } else { lcigsd }, if split_cig { wcigsd } else { wcigsd }, if split_cig { pcigsd } else { pcigsd }, dimensions);
+    let size_aigd = binned(card_aigd, if split_aig { laigsd } else { laigsd }, if split_aig { waigsd } else { waigsd }, if split_aig { paigsd } else { paigsd }, dimensions);
+    let size_bigd = binned(card_bigd, if split_big { lbigsd } else { lbigsd }, if split_big { wbigsd } else { wbigsd }, if split_big { pbigsd } else { pbigsd }, dimensions);
+    let size_cigd = binned(card_cigd, if split_cig { lcigsd } else { lcigsd }, if split_cig { wcigsd } else { wcigsd }, if split_cig { pcigsd } else { pcigsd }, dimensions);
+    let size_aigbacc = binned(aigbacc, laigbacc, waigbacc, paigbacc, dimensions);
+    let size_bigbacc = binned(bigbacc, lbigbacc, wbigbacc, pbigbacc, dimensions);
+    let size_cigbacc = binned(cigbacc, lcigbacc, wcigbacc, pcigbacc, dimensions);
+    let size_aigbinv = binned(aigbinv, laigbinv, waigbinv, paigbinv, dimensions);
+    let size_bigbinv = binned(bigbinv, lbigbinv, wbigbinv, pbigbinv, dimensions);
+    let size_cigbinv = binned(cigbinv, lcigbinv, wcigbinv, pcigbinv, dimensions);
+    let size_nigc = binned(nigc, lnigc, wnigc, pnigc, dimensions);
+    let size_nigbacc = binned(nigbacc, lnigbacc, wnigbacc, pnigbacc, dimensions);
+    let size_nigbinv = binned(nigbinv, lnigbinv, wnigbinv, pnigbinv, dimensions);
+    let size_ntox = binned(ntox, lntox, wntox, pntox, dimensions);
+    let size_eigbinv = binned(eigbinv, leigbinv, weigbinv, peigbinv, dimensions);
+    let size_pigcd = binned(pigcd.unwrap_or(1.0), lpigcd, wpigcd, ppigcd, dimensions);
+    let size_poxedge = binned(poxedge, lpoxedge, wpoxedge, ppoxedge, dimensions);
+    let size_xrcrg1 = binned(xrcrg1, lxrcrg1, wxrcrg1, pxrcrg1, dimensions);
+    let size_xrcrg2 = binned(xrcrg2, lxrcrg2, wxrcrg2, pxrcrg2, dimensions);
+    let size_lambda = binned(lambda.unwrap_or(0.0), llambda, wlambda, plambda, dimensions);
+    let size_vtl = binned(vtl.unwrap_or(2.0e5), lvtl, wvtl, pvtl, dimensions);
+    let size_xn = binned(xn, lxn, wxn, pxn, dimensions);
+    let size_vfbsdoff = binned(vfbsdoff, lvfbsdoff, wvfbsdoff, pvfbsdoff, dimensions);
+    let size_tvfbsdoff = binned(tvfbsdoff, ltvfbsdoff, wtvfbsdoff, ptvfbsdoff, dimensions);
+    let size_cgsl = binned(cgsl, lcgsl, wcgsl, pcgsl, dimensions);
+    let size_cgdl = binned(cgdl, lcgdl, wcgdl, pcgdl, dimensions);
+    let size_ckappas = binned(ckappas, lckappas, wckappas, pckappas, dimensions);
+    let size_ckappad = binned(ckappad.unwrap_or(ckappas), lckappad, wckappad, pckappad, dimensions);
+    let size_cf = binned(card_cf, lcf, wcf, pcf, dimensions);
+    let size_clc = binned(clc, lclc, wclc, pclc, dimensions);
+    let size_cle = binned(cle, lcle, wcle, pcle, dimensions);
+    let size_vfbcv = binned(vfbcv, lvfbcv, wvfbcv, pvfbcv, dimensions);
+    let size_acde = binned(acde, lacde, wacde, pacde, dimensions);
+    let size_moin = binned(moin, lmoin, wmoin, pmoin, dimensions);
+    let size_noff = binned(noff, lnoff, wnoff, pnoff, dimensions);
+    let size_voffcv = binned(voffcv, lvoffcv, wvoffcv, pvoffcv, dimensions);
+    let size_kvth0we = binned(kvth0we, lkvth0we, wkvth0we, pkvth0we, dimensions);
+    let size_k2we = binned(k2we, lk2we, wk2we, pk2we, dimensions);
+    let size_ku0we = binned(ku0we, lku0we, wku0we, pku0we, dimensions);
+
+    // ---- the temperature dependence of the size-dependent parameters (b4temp.c 1181-1300)
+    let abulk_cv_factor = 1.0 + (size_clc / leff_cv).powf(size_cle);
+    let ratio_less_one = ratio - 1.0;
+    let weff_power = (weff_cj * 1.0e6).powf(size_wr) * nf;
+    let ucs_at_temperature = size_ucs * ratio.powf(size_ucste);
+    let (ua_t, ub_t, uc_t, ud_t) = if temperature_model == 0 {
+        (size_ua + size_ua1 * ratio_less_one, size_ub + size_ub1 * ratio_less_one, size_uc + size_uc1 * ratio_less_one, size_ud + size_ud1 * ratio_less_one)
+    } else if temperature_model == 3 {
+        (size_ua * ratio.powf(size_ua1), size_ub * ratio.powf(size_ub1), size_uc * ratio.powf(size_uc1), size_ud * ratio.powf(size_ud1))
+    } else {
+        (
+            size_ua * (1.0 + size_ua1 * delta_temperature),
+            size_ub * (1.0 + size_ub1 * delta_temperature),
+            size_uc * (1.0 + size_uc1 * delta_temperature),
+            size_ud * (1.0 + size_ud1 * delta_temperature),
+        )
+    };
+    let size_vsattemp = if temperature_model == 0 { size_vsat - size_at * ratio_less_one } else { size_vsat * (1.0 - size_at * delta_temperature) };
+    let resistance_factor = if temperature_model == 0 { size_prt * ratio_less_one } else { 1.0 + size_prt * delta_temperature };
+    // tempmod 0 adds the factor to the resistances; the other tempmods multiply them by it
+    let (rdw_t, rdwmin_t, rsw_t, rswmin_t, rdsw_t, rdswmin_t) = if temperature_model == 0 {
+        (size_rdw + resistance_factor, rdwmin + resistance_factor, size_rsw + resistance_factor, rswmin + resistance_factor, size_rdsw + resistance_factor, rdswmin + resistance_factor)
+    } else {
+        (size_rdw * resistance_factor, rdwmin * resistance_factor, size_rsw * resistance_factor, rswmin * resistance_factor, size_rdsw * resistance_factor, rdswmin * resistance_factor)
+    };
+    let rds0 = rdsw_t * nf / weff_power;
+    let size_rdswmin = rdswmin_t * nf / weff_power;
+    let rd0 = (if resistance_model != 0 { rdw_t.max(0.0) } else { 0.0 }) / weff_power;
+    let size_rdwmin = (if resistance_model != 0 { rdwmin_t.max(0.0) } else { 0.0 }) / weff_power;
+    let rs0 = (if resistance_model != 0 { rsw_t.max(0.0) } else { 0.0 }) / weff_power;
+    let size_rswmin = (if resistance_model != 0 { rswmin_t.max(0.0) } else { 0.0 }) / weff_power;
+    let size_u0_card = if size_u0 > 1.0 { size_u0 / 1.0e4 } else { size_u0 };
+    let size_u0temp = size_u0_card * (1.0 - size_up * (-leff / size_lp).exp()) * ratio.powf(size_ute);
+    let size_eu_t = size_eu.max(0.0);
+    let size_ucs_t = ucs_at_temperature.max(0.0);
+    let vfbsdoff_t = size_vfbsdoff * (1.0 + size_tvfbsdoff * delta_temperature);
+    let voff_t = size_voff * (1.0 + size_tvoff * delta_temperature);
+    // nfactor, voffcv and eta0 do not depend on the temperature (b4v5temp.c)
+    let nfactor_t = size_nfactor;
+    let voffcv_t = size_voffcv;
+    let eta0_t = size_eta0;
+    let velocity_limit = vtl.is_some() && vtl.unwrap_or(0.0) > 0.0;
+    let length_ratio = leff / (size_xn * leff + lc.max(0.0));
+    let tfactor = (1.0 - length_ratio) / (1.0 + length_ratio);
+    let size_cgdo = (card_cgdo + size_cf) * weff_cv;
+    let size_cgso = (card_cgso + size_cf) * weff_cv;
+    let size_cgbo = card_cgbo * leff_cv * nf;
+
+    // the doping, the surface potential and the depletion (b4temp.c 1307-1420)
+    let ndep_t = if ndep.is_none() && gamma1.is_some() { 3.01248e22 * size_gamma1 * coxe * size_gamma1 * coxe } else { size_ndep };
+    let phi = vtm0 * (ndep_t / ni).ln() + size_phin + 0.4;
+    let sqrt_phi = phi.sqrt();
+    let phis3 = sqrt_phi * phi;
+    let xdep0 = (2.0 * epssub / (CHARGE_Q * ndep_t * 1.0e6)).sqrt() * sqrt_phi;
+    let sqrt_xdep0 = xdep0.sqrt();
+    let litl = if material_model == 0 {
+        // without the permittivity ratio (b4v5temp.c 538)
+        (3.0 * size_xj * toxe_used).sqrt()
+    } else {
+        (epsrsub / oxide_permittivity * size_xj * toxe_used).sqrt()
+    };
+    let vbi = vtm0 * (size_nsd * ndep_t / (ni * ni)).ln();
+    let vfbsd = if material_model == 0 {
+        if size_ngate > 0.0 { vtm0 * (size_ngate / size_nsd).ln() } else { 0.0 }
+    } else {
+        let fermi = (vtm0 * (size_nsd / ni).ln()).min(0.5 * eg0);
+        phig.unwrap_or(4.05) - (easub + 0.5 * eg0 - polarity_sign * fermi)
+    };
+    let cdep0 = (CHARGE_Q * epssub * ndep_t * 1.0e6 / 2.0 / phi).sqrt();
+    let tox_ratio = (size_ntox * (toxref / toxe_used).ln()).exp() / toxe_used / toxe_used;
+    let tox_ratio_edge = (size_ntox * (toxref / (toxe_used * size_poxedge)).ln()).exp() / toxe_used / toxe_used / size_poxedge / size_poxedge;
+    let aechvb_base = if is_nmos { 4.97232e-7 } else { 3.42537e-7 };
+    let bechvb_base = if is_nmos { 7.45669e11 } else { 1.16645e12 };
+    let card_dlcig = dlcig.unwrap_or(lint);
+    let card_dlcigd = dlcigd.unwrap_or(if dlcig.is_some() { dlcig.unwrap() } else { lint });
+    let aechvb_edge_source = aechvb_base * weff * card_dlcig * tox_ratio_edge;
+    let aechvb_edge_drain = aechvb_base * weff * card_dlcigd * tox_ratio_edge;
+    let bechvb_edge = -bechvb_base * toxe_used * size_poxedge;
+    let aechvb = aechvb_base * weff * leff * tox_ratio;
+    let bechvb = -bechvb_base * toxe_used;
+    let mstar = 0.5 + size_minv.atan() / BSIM4_PI;
+    let mstarcv = 0.5 + size_minvcv.atan() / BSIM4_PI;
+    let voffcbn = voff_t + voffl / leff;
+    let voffcbncv = voffcv_t + voffcvl / leff;
+    let ldeb = (epssub * vtm0 / (CHARGE_Q * ndep_t * 1.0e6)).sqrt() / 3.0;
+    let acde_t = size_acde * (ndep_t / 2.0e16).powf(-0.25);
+
+    // k1 and k2: given, or from the doping profile (b4temp.c 1420-1470)
+    let body_coefficients_given = k1.is_some() || k2.is_some();
+    let vbx_t = if vbx.is_some() { size_vbx } else { phi - 7.7348e-4 * ndep_t * size_xt * size_xt };
+    let vbx_negative = if vbx_t > 0.0 { -vbx_t } else { vbx_t };
+    let vbm_t = if !body_coefficients_given && size_vbm > 0.0 { -size_vbm } else { size_vbm };
+    let gamma1_t = if gamma1.is_some() { size_gamma1 } else { 5.753e-12 * ndep_t.sqrt() / coxe };
+    let gamma2_t = if gamma2.is_some() { size_gamma2 } else { 5.753e-12 * size_nsub.sqrt() / coxe };
+    let derived_k2 = (gamma1_t - gamma2_t) * ((phi - vbx_negative).sqrt() - sqrt_phi) / (2.0 * ((phi * (phi - vbm_t)).sqrt() - phi) + vbm_t);
+    let derived_k1 = gamma2_t - 2.0 * derived_k2 * (phi - vbm_t).sqrt();
+    let k1_t = if body_coefficients_given { if k1.is_some() { size_k1 } else { 0.53 } } else { derived_k1 };
+    let k2_t = if body_coefficients_given { if k2.is_some() { size_k2 } else { -0.0186 } } else { derived_k2 };
+
+    // the flat-band and the threshold voltage at zero bias (b4temp.c 1470-1500)
+    let vfb_t = if vfb.is_some() {
+        size_vfb
+    } else if vth0.is_some() {
+        polarity_sign * size_vth0 - phi - k1_t * sqrt_phi
+    } else if material_model != 0 && phig.is_some() && nsub.is_some() {
+        let fermi = (vtm0 * (size_nsub / ni).ln()).min(0.5 * eg0);
+        phig.unwrap() - (easub + 0.5 * eg0 + polarity_sign * fermi)
+    } else {
+        -1.0
+    };
+    let vth0_t = if vth0.is_some() { size_vth0 } else { polarity_sign * (vfb_t + phi + k1_t * sqrt_phi) };
+    let k1ox = k1_t * toxe_used / card_toxm;
+
+    // the short-channel factors at zero bias (b4temp.c 1504-1572)
+    let zero_bias_length = (epssub / (oxide_permittivity * EPS0) * toxe_used * xdep0).sqrt();
+    let theta0vb0 = short_channel_factor(size_dsub * leff / zero_bias_length);
+    let theta_rout = size_pdiblc1 * short_channel_factor(size_drout * leff / zero_bias_length) + size_pdiblc2;
+    let characteristic_length = factor1 * xdep0.sqrt();
+    let built_in_less_phi = vbi - phi;
+    let narrow_roll_off = size_dvt0w * short_channel_factor(size_dvt1w * weff * leff / characteristic_length) * built_in_less_phi;
+    let short_roll_off = size_dvt0 * short_channel_factor(size_dvt1 * leff / characteristic_length) * built_in_less_phi;
+    let narrow_width_term = toxe_used * phi / (weff + size_w0);
+    let lateral_doping = (1.0 + size_lpe0 / leff).sqrt();
+    let temperature_shift = if temperature_model == 0 || temperature_model == 1 {
+        (size_kt1 + size_kt1l / leff) * ratio_less_one
+    } else {
+        -size_kt1 * ratio_less_one
+    };
+    let vfbzbfactor = -narrow_roll_off - short_roll_off + size_k3 * narrow_width_term + k1ox * (lateral_doping - 1.0) * sqrt_phi + temperature_shift
+        - phi
+        - k1_t * sqrt_phi;
+
+    // the stress parameters at the reference distances (b4temp.c 1576-1601)
+    let width_for_stress = drawn_finger_width + xw + wlod.max(0.0);
+    let length_for_stress = drawn_length + xl;
+    let length_power_ku0 = length_for_stress.powf(llodku0);
+    let width_power_ku0 = width_for_stress.powf(wlodku0);
+    let size_ku0 = 1.0 + lku0 / length_power_ku0 + wku0 / width_power_ku0 + pku0 / (length_power_ku0 * width_power_ku0);
+    let length_power_kvth0 = length_for_stress.powf(llodvth);
+    let width_power_kvth0 = width_for_stress.powf(wlodvth);
+    let kvth0_sum = 1.0 + lkvth0 / length_power_kvth0 + wkvth0 / width_power_kvth0 + pkvth0 / (length_power_kvth0 * width_power_kvth0);
+    let size_kvth0 = (kvth0_sum * kvth0_sum + STRESS_DELTA).sqrt();
+    let ku0temp = size_ku0 * (1.0 + tku0 * ratio_less_one) + STRESS_DELTA;
+    let inverse_od_reference = 1.0 / (saref + 0.5 * drawn_length) + 1.0 / (sbref + 0.5 * drawn_length);
+    let rho_reference = ku0 / ku0temp * inverse_od_reference;
+
+    // the threshold of the gate overdrive of mobmod 3 (b4temp.c 1605-1647)
+    let mobility_theta0 = short_channel_factor(size_dvt1 * leff / (factor1 * sqrt_xdep0));
+    let n0 = bounded_one_plus((nfactor_t * epssub / xdep0 + size_cdsc * mobility_theta0 + size_cit) / coxe);
+    let swing0 = n0 * vtm;
+    let offset_ratio = voffcbn / swing0;
+    let offset_exponential = if offset_ratio < -EXP_THRESHOLD {
+        MIN_EXP
+    } else if offset_ratio > EXP_THRESHOLD {
+        MAX_EXP
+    } else {
+        offset_ratio.exp()
+    };
+    let vgsteff_vth = swing0 * (2.0).ln() / (mstar + offset_exponential * coxe / cdep0 * n0);
+
+    // the stress of the instance at its own distances (b4temp.c 1657-1702)
+    let stress_applies = sa > 0.0 && sb > 0.0 && (nf == 1.0 || (nf > 1.0 && card_sd > 0.0));
+    let kvsat_clamped = kvsat.max(-1.0).min(1.0);
+    let inverse_od = if stress_applies {
+        inverse_stress_distance(sa, card_sd, drawn_length, nf) + inverse_stress_distance(sb, card_sd, drawn_length, nf)
+    } else {
+        inverse_od_reference
+    };
+    let rho = ku0 / ku0temp * inverse_od;
+    let od_offset = if stress_applies { inverse_od - inverse_od_reference } else { 0.0 };
+    let stress_vsattemp = if stress_applies {
+        size_vsattemp * (1.0 + kvsat_clamped * rho) / (1.0 + kvsat_clamped * rho_reference)
+    } else {
+        size_vsattemp
+    };
+    let stress_vth0 = vth0_t + kvth0 / size_kvth0 * od_offset;
+    let stress_eta0 = eta0_t + steta0 / size_kvth0.powf(lodeta0) * od_offset;
+    let stress_k2 = k2_t + stk2 / size_kvth0.powf(lodk2) * od_offset;
+
+    // the well proximity (b4temp.c 1705-1757)
+    let wpe_from_sc = sca.is_none() && scb.is_none() && scc.is_none();
+    let card_sc = sc.unwrap_or(0.0);
+    let sc_far = card_sc + drawn_finger_width;
+    let sca_t = if wpe_from_sc {
+        if sc.is_some() && card_sc > 0.0 { scref * scref / (card_sc * sc_far) } else { 0.0 }
+    } else {
+        sca.unwrap_or(0.0)
+    };
+    let scb_t = if wpe_from_sc {
+        if sc.is_some() && card_sc > 0.0 {
+            ((0.1 * card_sc + 0.01 * scref) * (-10.0 * card_sc / scref).exp() - (0.1 * sc_far + 0.01 * scref) * (-10.0 * sc_far / scref).exp()) / drawn_finger_width
+        } else {
+            0.0
+        }
+    } else {
+        scb.unwrap_or(0.0)
+    };
+    let scc_t = if wpe_from_sc {
+        if sc.is_some() && card_sc > 0.0 {
+            ((0.05 * card_sc + 0.0025 * scref) * (-20.0 * card_sc / scref).exp() - (0.05 * sc_far + 0.0025 * scref) * (-20.0 * sc_far / scref).exp())
+                / drawn_finger_width
+        } else {
+            0.0
+        }
+    } else {
+        scc.unwrap_or(0.0)
+    };
+    let sceff = if well_proximity_model != 0.0 { sca_t + web * scb_t + wec * scc_t } else { 0.0 };
+    let instance_vth0 = stress_vth0 + size_kvth0we * sceff + delvto;
+    let instance_k2 = stress_k2 + size_k2we * sceff;
+    let instance_vfb = vfb_t + polarity_sign * delvto;
+    // b4temp.c 1763 sets u0temp from the size-dependent value times mulu0, after the stress (1681) and the well proximity
+    // (1755) have scaled it: ngspice-47 drops those two factors, and so does this model
+    let u0temp = size_u0temp * mulu0;
+    let vsattemp = stress_vsattemp;
+    let eta0 = stress_eta0;
+
+    // the threshold terms of the instance (b4temp.c 1766-1797)
+    let threshold_less_flat_band = polarity_sign * instance_vth0 - instance_vfb - phi;
+    let vtfbphi1 = (if is_nmos { 2.0 * threshold_less_flat_band } else { 2.5 * threshold_less_flat_band }).max(0.0);
+    let vtfbphi2 = (4.0 * threshold_less_flat_band).max(0.0);
+    let vbsc_raw = if instance_k2 < 0.0 {
+        let t0 = 0.5 * k1_t / instance_k2;
+        (0.9 * (phi - t0 * t0)).min(-3.0).max(-30.0)
+    } else {
+        -30.0
+    };
+    let vbsc = vbsc_raw.min(vbm_t);
+    let k2ox = instance_k2 * toxe_used / card_toxm;
+    let vfbzb = vfbzbfactor + polarity_sign * instance_vth0;
+
+    // the body resistance network (b4temp.c 1799-1923)
+    let log_length = (leff * 1.0e6).ln();
+    let log_width = (weff * 1.0e6).ln();
+    let log_fingers = nf.ln();
+    let body_mode = if rbps0.is_none() || rbpd0.is_none() {
+        1
+    } else if (rbsbx0.is_none() && rbsby0.is_none()) || (rbdbx0.is_none() && rbdby0.is_none()) {
+        3
+    } else {
+        5
+    };
+    // BSIM4 before 4.8 writes each scaled resistance as exp(log(x0) + ...): a non-positive x0 gives no number (b4v7temp.c 890-902)
+    let rbsbx = (rbsbx0.unwrap_or(100.0).ln() + rbsdbxl * log_length + rbsdbxw * log_width + rbsdbxnf * log_fingers).exp();
+    let rbsby = (rbsby0.unwrap_or(100.0).ln() + rbsdbyl * log_length + rbsdbyw * log_width + rbsdbynf * log_fingers).exp();
+    let rbdbx = (rbdbx0.unwrap_or(100.0).ln() + rbsdbxl * log_length + rbsdbxw * log_width + rbsdbxnf * log_fingers).exp();
+    let rbdby = (rbdby0.unwrap_or(100.0).ln() + rbsdbyl * log_length + rbsdbyw * log_width + rbsdbynf * log_fingers).exp();
+    let rbpbx = (rbpbx0.ln() + rbpbxl * log_length + rbpbxw * log_width + rbpbxnf * log_fingers).exp();
+    let rbpby = (rbpby0.ln() + rbpbyl * log_length + rbpbyw * log_width + rbpbynf * log_fingers).exp();
+    let scaled_body = body_model == 2;
+    let instance_rbsb = if scaled_body && body_mode == 5 { rbsbx * rbsby / (rbsbx + rbsby) } else { rbsb };
+    let instance_rbdb = if scaled_body && body_mode == 5 { rbdbx * rbdby / (rbdbx + rbdby) } else { rbdb };
+    let instance_rbps = if scaled_body && body_mode != 1 {
+        (rbps0.unwrap_or(50.0).ln() + rbpsl * log_length + rbpsw * log_width + rbpsnf * log_fingers).exp()
+    } else {
+        rbps
+    };
+    let instance_rbpd = if scaled_body && body_mode != 1 {
+        (rbpd0.unwrap_or(50.0).ln() + rbpdl * log_length + rbpdw * log_width + rbpdnf * log_fingers).exp()
+    } else {
+        rbpd
+    };
+    let instance_rbpb = if scaled_body { rbpbx * rbpby / (rbpbx + rbpby) } else { rbpb };
+    let all_body_resistances = body_model == 1 || (scaled_body && body_mode == 5);
+    let grbdb = if all_body_resistances { body_conductance(instance_rbdb, gbmin) } else { gbmin };
+    let grbsb = if all_body_resistances { body_conductance(instance_rbsb, gbmin) } else { gbmin };
+    let grbpb = body_conductance(instance_rbpb, gbmin);
+    let grbps = if scaled_body && body_mode == 1 { 1.0e3 } else { body_conductance(instance_rbps, gbmin) };
+    let grbpd = if scaled_body && body_mode == 1 { 1.0e3 } else { body_conductance(instance_rbpd, gbmin) };
+
+    // the gate electrode resistance (b4temp.c 1926-1936)
+    let gate_electrode_resistance = rshg * (xgw + weff_cj / 3.0 / ngcon) / (ngcon * nf * (dimensions.length - xgl));
+    let grgeltd = if gate_electrode_resistance > 0.0 { 1.0 / gate_electrode_resistance } else { 1.0e3 };
+
+    // the source and drain diffusions of b4geo.c (b4temp.c 1938-2040)
+    let spacing = DiffusionSpacing { contact_gate: dmcg - dmcgt, contact_isolation: card_dmci, diffusion_gate: dmdg - dmcgt };
+    let layout = diffusion_geometry(nf, geomod, min, weff_cj, spacing);
+    let given_perimeter_source = ps.unwrap_or(0.0);
+    let given_perimeter_drain = pd.unwrap_or(0.0);
+    // the given perimeters are taken as they are (b4v5temp.c 815-825)
+    let source_perimeter = if ps.is_some() {
+        if perimeter_model == 0 { given_perimeter_source } else { given_perimeter_source - weff_cj * nf }
+    } else {
+        layout.source_perimeter
+    };
+    let drain_perimeter = if pd.is_some() {
+        if perimeter_model == 0 { given_perimeter_drain } else { given_perimeter_drain - weff_cj * nf }
+    } else {
+        layout.drain_perimeter
+    };
+    // the areas are not clamped at zero (b4v5temp.c)
+    let source_area = as_.unwrap_or(layout.source_area);
+    let drain_area = ad.unwrap_or(layout.drain_area);
+
+    // the internal source and drain nodes (b4set.c 2433-2530) and their conductances (b4temp.c 2042-2101)
+    // the layout resistance of the node is tested with nf m fingers (b4v5set.c)
+    let source_geometry_resistance = diffusion_resistance(nf * multiplier, geomod, resistance_geometry, min, w, rsh, spacing, true);
+    let drain_geometry_resistance = diffusion_resistance(nf * multiplier, geomod, resistance_geometry, min, w, rsh, spacing, false);
+    let source_node = resistance_model != 0
+        || (thermal_model == 1 && noise_run)
+        || (rsh > 0.0 && ((nrs.is_some() && nrs.unwrap_or(0.0) > 0.0) || (nrs.is_none() && resistance_geometry != 0 && source_geometry_resistance > 0.0)));
+    let drain_node = resistance_model != 0
+        || (thermal_model == 1 && noise_run)
+        || (rsh > 0.0 && ((nrd.is_some() && nrd.unwrap_or(0.0) > 0.0) || (nrd.is_none() && resistance_geometry != 0 && drain_geometry_resistance > 0.0)));
+    let source_resistance = if nrs.is_some() {
+        rsh * nrs.unwrap()
+    } else if resistance_geometry > 0 {
+        diffusion_resistance(nf, geomod, resistance_geometry, min, weff_cj, rsh, spacing, true)
+    } else {
+        0.0
+    };
+    let drain_resistance = if nrd.is_some() {
+        rsh * nrd.unwrap()
+    } else if resistance_geometry > 0 {
+        diffusion_resistance(nf, geomod, resistance_geometry, min, weff_cj, rsh, spacing, false)
+    } else {
+        0.0
+    };
+    let source_conductance = if !source_node { 0.0 } else if source_resistance > 0.0 { 1.0 / source_resistance } else { 1.0e3 };
+    let drain_conductance = if !drain_node { 0.0 } else if drain_resistance > 0.0 { 1.0 / drain_resistance } else { 1.0e3 };
+
+    // the junction saturation currents and the knees of diomod 1 and 2 (b4temp.c 2107-2225)
+    let source_nvtm = vtm * njs;
+    let drain_nvtm = vtm * card_njd;
+    // with no area and no perimeter the saturation current is 1e-14 (b4v5temp.c 872, 913)
+    let source_saturation = if source_area <= 0.0 && source_perimeter <= 0.0 {
+        1.0e-14
+    } else {
+        source_area * source_bottom_density + source_perimeter * source_sidewall_density + weff_cj * nf * source_gate_sidewall_density
+    };
+    let drain_saturation = if drain_area <= 0.0 && drain_perimeter <= 0.0 {
+        1.0e-14
+    } else {
+        drain_area * drain_bottom_density + drain_perimeter * drain_sidewall_density + weff_cj * nf * drain_gate_sidewall_density
+    };
+    let source_breakdown_exponential = if card_bvs / source_nvtm > EXP_THRESHOLD { card_xjbvs * MIN_EXP } else { card_xjbvs * (-card_bvs / source_nvtm).exp() };
+    let drain_breakdown_exponential = if card_bvd / drain_nvtm > EXP_THRESHOLD { card_xjbvd * MIN_EXP } else { card_xjbvd * (-card_bvd / drain_nvtm).exp() };
+    let source_knee_breakdown = if diode_model == 2 { source_breakdown_exponential } else { 0.0 };
+    let drain_knee_breakdown = if diode_model == 2 { drain_breakdown_exponential } else { 0.0 };
+    let vjsm_forward = junction_knee_voltage(source_nvtm, card_ijthsfwd, source_saturation, source_knee_breakdown);
+    let vjdm_forward = junction_knee_voltage(drain_nvtm, card_ijthdfwd, drain_saturation, drain_knee_breakdown);
+    let source_knee_exponential = (vjsm_forward / source_nvtm).exp();
+    let drain_knee_exponential = (vjdm_forward / drain_nvtm).exp();
+    let source_forward_current = if diode_model == 2 {
+        source_saturation * (source_knee_exponential - source_breakdown_exponential / source_knee_exponential + source_breakdown_exponential - 1.0)
+    } else {
+        source_saturation * source_knee_exponential
+    };
+    let drain_forward_current = if diode_model == 2 {
+        drain_saturation * (drain_knee_exponential - drain_breakdown_exponential / drain_knee_exponential + drain_breakdown_exponential - 1.0)
+    } else {
+        drain_saturation * drain_knee_exponential
+    };
+    let source_forward_slope = source_saturation * (source_knee_exponential + source_breakdown_exponential / source_knee_exponential) / source_nvtm;
+    let drain_forward_slope = drain_saturation * (drain_knee_exponential + drain_breakdown_exponential / drain_knee_exponential) / drain_nvtm;
+    let source_reverse_ratio = if card_ijthsrev / source_saturation < 1.0 { 10.0 } else { card_ijthsrev / source_saturation };
+    let drain_reverse_ratio = if card_ijthdrev / drain_saturation < 1.0 { 10.0 } else { card_ijthdrev / drain_saturation };
+    let vjsm_reverse = -card_bvs - source_nvtm * ((source_reverse_ratio - 1.0) / card_xjbvs).ln();
+    let vjdm_reverse = -card_bvd - drain_nvtm * ((drain_reverse_ratio - 1.0) / card_xjbvd).ln();
+    let source_reverse_term = card_xjbvs * (-(card_bvs + vjsm_reverse) / source_nvtm).exp();
+    let drain_reverse_term = card_xjbvd * (-(card_bvd + vjdm_reverse) / drain_nvtm).exp();
+    let source_reverse_current = source_saturation * (1.0 + source_reverse_term);
+    let drain_reverse_current = drain_saturation * (1.0 + drain_reverse_term);
+    let source_reverse_slope = -source_saturation * source_reverse_term / source_nvtm;
+    let drain_reverse_slope = -drain_saturation * drain_reverse_term / drain_nvtm;
+
+    // the trap-assisted tunnelling currents (b4temp.c 2228-2261)
+    let card_njts = njts.unwrap_or(20.0);
+    let card_njtssw = njtssw.unwrap_or(20.0);
+    let card_njtsswg = njtsswg.unwrap_or(20.0);
+    let card_tnjts = tnjts.unwrap_or(0.0);
+    let card_tnjtssw = tnjtssw.unwrap_or(0.0);
+    let card_tnjtsswg = tnjtsswg.unwrap_or(0.0);
+    let njts_source = card_njts * (1.0 + card_tnjts * ratio_less_one);
+    let njts_sidewall_source = card_njtssw * (1.0 + card_tnjtssw * ratio_less_one);
+    let njts_gate_sidewall_source = card_njtsswg * (1.0 + card_tnjtsswg * ratio_less_one);
+    let njts_drain = njtsd.unwrap_or(card_njts) * (1.0 + tnjtsd.unwrap_or(card_tnjts) * ratio_less_one);
+    let njts_sidewall_drain = njtsswd.unwrap_or(card_njtssw) * (1.0 + tnjtsswd.unwrap_or(card_tnjtssw) * ratio_less_one);
+    let njts_gate_sidewall_drain = njtsswgd.unwrap_or(card_njtsswg) * (1.0 + tnjtsswgd.unwrap_or(card_tnjtsswg) * ratio_less_one);
+    let gap_ratio = eg0 / vtm * ratio_less_one;
+    let tunnel_width_factor = (jtweff.max(0.0) / weff_cj).sqrt() + 1.0;
+    let gate_edge_width = weff_cj * nf;
+    let source_tunnel_current = guarded_exp(xtss * gap_ratio) * source_area * jtss;
+    let drain_tunnel_current = guarded_exp(xtsd.unwrap_or(xtss) * gap_ratio) * drain_area * jtsd.unwrap_or(jtss);
+    let source_sidewall_tunnel_current = guarded_exp(xtssws * gap_ratio) * source_perimeter * jtssws;
+    let drain_sidewall_tunnel_current = guarded_exp(xtsswd.unwrap_or(xtssws) * gap_ratio) * drain_perimeter * jtsswd.unwrap_or(jtssws);
+    let source_gate_tunnel_current = guarded_exp(xtsswgs * gap_ratio) * gate_edge_width * tunnel_width_factor * jtsswgs;
+    let drain_gate_tunnel_current = guarded_exp(xtsswgd.unwrap_or(xtsswgs) * gap_ratio) * gate_edge_width * tunnel_width_factor * jtsswgd.unwrap_or(jtsswgs);
+
+    // the physical oxide thickness of mtrlmod 1 with mtrlcompatmod 0 (b4temp.c 2263-2395)
+    let vtm0_eot = KBOQ * tempeot;
+    let vbi_eot = vtm0_eot * (size_nsd * ndep_t / (ni * ni)).ln();
+    let phi_eot = vtm0_eot * (ndep_t / ni).ln() + size_phin + 0.4;
+    let vddeot_signed = polarity_sign * vddeot.unwrap_or(if is_nmos { 1.5 } else { -1.5 });
+    let vgs_eff_eot = poly_depletion(instance_vfb + phi_eot, size_ngate, epsrgate * EPS0, coxe, vddeot_signed);
+    let v0_eot = vbi_eot - phi_eot;
+    let lt1_eot = factor1 * sqrt_xdep0;
+    let theta0_eot = short_channel_factor(size_dvt1 * leffeot / lt1_eot);
+    let narrow_eot = size_dvt0w * short_channel_factor(size_dvt1w * weffeot * leffeot / lt1_eot) * v0_eot;
+    let temperature_eot = (size_kt1 + size_kt1l / leffeot) * (tempeot / nominal - 1.0);
+    let vth_eot_base = polarity_sign * instance_vth0 + (k1ox - k1_t) * phi_eot.sqrt() * (1.0 + size_lpeb / leffeot).sqrt() - size_dvt0 * theta0_eot * v0_eot
+        - narrow_eot
+        + size_k3 * toxe_used * phi_eot / (weffeot + size_w0)
+        + k1ox * ((1.0 + size_lpe0 / leffeot).sqrt() - 1.0) * phi_eot.sqrt()
+        + temperature_eot;
+    let n_eot = bounded_one_plus((nfactor_t * epssub / xdep0 + size_cdsc * theta0_eot + size_cit) / coxe);
+    let vth_eot = if size_dvtp0 > 0.0 { vth_eot_base - n_eot * vtm0_eot * (leffeot / (leffeot + 2.0 * size_dvtp0)).ln() } else { vth_eot_base };
+    let vtfbphi2_eot = (4.0 * (polarity_sign * instance_vth0 - instance_vfb - phi_eot)).max(0.0);
+    let iterated_oxide = material_model != 0 && material_compatibility == 0;
+    let toxp_instance = if iterated_oxide {
+        physical_oxide_thickness(oxide.eot, vgs_eff_eot - vth_eot, vtfbphi2_eot, ados, bdos, epsrsub)
+    } else {
+        oxide.toxp
+    };
+    let coxp = if iterated_oxide { oxide_permittivity * EPS0 / toxp_instance } else { card_coxp };
+
+    // ---- the terminal voltages of b4ld.c (365-700), in the polarity of an n-channel device, with ngspice's limiting
+    let von = polarity_sign * instance_vth0;
+    let initial_ic_zero = icvds.unwrap_or(0.0) == 0.0 && icvgs.unwrap_or(0.0) == 0.0 && icvbs.unwrap_or(0.0) == 0.0;
+    let seed_vds = if off { 0.0 } else if initial_ic_zero { 0.1 } else { polarity_sign * icvds.unwrap_or(0.0) };
+    let seed_vgs = if off { 0.0 } else if initial_ic_zero { polarity_sign * instance_vth0 + 0.1 } else { polarity_sign * icvgs.unwrap_or(0.0) };
+    let seed_vbs = if off || initial_ic_zero { 0.0 } else { polarity_sign * icvbs.unwrap_or(0.0) };
+    let seed_vdes = if off { 0.0 } else if seed_vds > 0.0 { seed_vds + 0.01 } else if seed_vds < 0.0 { seed_vds - 0.01 } else { 0.0 };
+    let seed_vses = if off { 0.0 } else if seed_vds > 0.0 { -0.01 } else if seed_vds < 0.0 { 0.01 } else { 0.0 };
+    let vds = limit(
+        polarity_sign * v(drain, source),
+        |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) },
+        seed_vds,
+    );
+    let vgs = limit(polarity_sign * v(gate, source), |new, old| fetlim(new, old, von), seed_vgs);
+    let vbs = limit(polarity_sign * v(body, source), |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs);
+    let vges = if gate_model != 0 { limit(polarity_sign * v(g, source), |new, old| fetlim(new, old, von), seed_vgs) } else { vgs };
+    let vgms = if gate_model == 3 { limit(polarity_sign * v(midgate, source), |new, old| fetlim(new, old, von), seed_vgs) } else { vgs };
+    let vdes = if resistance_model != 0 {
+        limit(polarity_sign * v(d, source), |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) }, seed_vdes)
+    } else {
+        polarity_sign * v(d, source)
+    };
+    let vses = if resistance_model != 0 {
+        limit(polarity_sign * v(s, source), |new, old| if old <= 0.0 { -limvds(-new, -old) } else { limvds(new, old) }, seed_vses)
+    } else {
+        polarity_sign * v(s, source)
+    };
+    let vdbs = if body_model != 0 { limit(polarity_sign * v(dbody, source), |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs) } else { vbs };
+    let vsbs = if body_model != 0 { limit(polarity_sign * v(sbody, source), |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs) } else { vbs };
+    let vbd = vbs - vds;
+    let vgd = vgs - vds;
+    let vgb = vgs - vbs;
+    let vged = vges - vds;
+    let vgmd = vgms - vds;
+    let vgmb = vgms - vbs;
+    let vdbd = vdbs - vds;
+    let vbs_jct = if body_model == 0 { vbs } else { vsbs };
+    let vbd_jct = if body_model == 0 { vbd } else { vdbd };
+
+    // the corrections of b4check.c (440-572), made after b4temp.c has read the card: b4ld.c and b4noi.c read the corrected
+    // values. Under paramchk 1: njs and njd at least 0.1, ntnoi not negative, the grading coefficients at most 0.99, and with
+    // tnoimod 1 the noise partition parameters not negative
+    // before 4.8 the check makes these corrections whatever paramchk (b4v5check.c 383-460)
+    let check_corrections = true;
+    let emission_floor = false;
+    let partition_floor = thermal_model == 1;
+    let checked_source_nvtm = vtm * (if emission_floor && njs < 0.1 { 0.1 } else { njs });
+    let checked_drain_nvtm = vtm * (if emission_floor && card_njd < 0.1 { 0.1 } else { card_njd });
+    let checked_ntnoi = if check_corrections && ntnoi < 0.0 { 0.0 } else { ntnoi };
+    let checked_mjs = if check_corrections && mjs >= 0.99 { 0.99 } else { mjs };
+    let checked_mjsws = if check_corrections && mjsws >= 0.99 { 0.99 } else { mjsws };
+    let checked_mjswgs = if check_corrections && mjswgs.unwrap_or(mjsws) >= 0.99 { 0.99 } else { mjswgs.unwrap_or(mjsws) };
+    let checked_mjd = if check_corrections && mjd.unwrap_or(mjs) >= 0.99 { 0.99 } else { mjd.unwrap_or(mjs) };
+    let checked_mjswd = if check_corrections && mjswd.unwrap_or(mjsws) >= 0.99 { 0.99 } else { mjswd.unwrap_or(mjsws) };
+    let checked_mjswgd = if check_corrections && mjswgd.unwrap_or(mjswgs.unwrap_or(mjsws)) >= 0.99 { 0.99 } else { mjswgd.unwrap_or(mjswgs.unwrap_or(mjsws)) };
+    let checked_tnoia = if partition_floor && tnoia < 0.0 { 0.0 } else { tnoia };
+    let checked_tnoib = if partition_floor && tnoib < 0.0 { 0.0 } else { tnoib };
+    let checked_rnoia = if partition_floor && rnoia < 0.0 { 0.0 } else { rnoia };
+    let checked_rnoib = if partition_floor && rnoib < 0.0 { 0.0 } else { rnoib };
+
+    // ---- the source-body and drain-body junctions of each diomod (b4ld.c 700-900)
+    let gmin_value = gmin();
+    let source_diode_current = if source_saturation <= 0.0 {
+        gmin_value * vbs_jct
+    } else if diode_model == 0 {
+        let exponential = (vbs_jct / checked_source_nvtm).exp();
+        let breakdown = card_xjbvs * (-(card_bvs + vbs_jct) / checked_source_nvtm).exp();
+        source_saturation * (exponential + source_breakdown_exponential - breakdown - 1.0) + gmin_value * vbs_jct
+    } else if diode_model == 1 {
+        if vbs_jct / checked_source_nvtm < -EXP_THRESHOLD {
+            source_saturation * (MIN_EXP - 1.0) + gmin_value * vbs_jct
+        } else if vbs_jct <= vjsm_forward {
+            source_saturation * ((vbs_jct / checked_source_nvtm).exp() - 1.0) + gmin_value * vbs_jct
+        } else {
+            source_forward_current - source_saturation + source_forward_current / checked_source_nvtm * (vbs_jct - vjsm_forward) + gmin_value * vbs_jct
+        }
+    } else if vbs_jct < vjsm_reverse {
+        let exponential = if vbs_jct / checked_source_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbs_jct / checked_source_nvtm).exp() };
+        (exponential - 1.0) * (source_reverse_current + source_reverse_slope * (vbs_jct - vjsm_reverse)) + gmin_value * vbs_jct
+    } else if vbs_jct <= vjsm_forward {
+        let exponential = if vbs_jct / checked_source_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbs_jct / checked_source_nvtm).exp() };
+        let breakdown_argument = (card_bvs + vbs_jct) / checked_source_nvtm;
+        let breakdown = if breakdown_argument > EXP_THRESHOLD { MIN_EXP } else { (-breakdown_argument).exp() };
+        source_saturation * (exponential + source_breakdown_exponential - 1.0 - card_xjbvs * breakdown) + gmin_value * vbs_jct
+    } else {
+        source_forward_current + source_forward_slope * (vbs_jct - vjsm_forward) + gmin_value * vbs_jct
+    };
+    let drain_diode_current = if drain_saturation <= 0.0 {
+        gmin_value * vbd_jct
+    } else if diode_model == 0 {
+        let exponential = (vbd_jct / checked_drain_nvtm).exp();
+        let breakdown = card_xjbvd * (-(card_bvd + vbd_jct) / checked_drain_nvtm).exp();
+        drain_saturation * (exponential + drain_breakdown_exponential - breakdown - 1.0) + gmin_value * vbd_jct
+    } else if diode_model == 1 {
+        if vbd_jct / checked_drain_nvtm < -EXP_THRESHOLD {
+            drain_saturation * (MIN_EXP - 1.0) + gmin_value * vbd_jct
+        } else if vbd_jct <= vjdm_forward {
+            drain_saturation * ((vbd_jct / checked_drain_nvtm).exp() - 1.0) + gmin_value * vbd_jct
+        } else {
+            drain_forward_current - drain_saturation + drain_forward_current / checked_drain_nvtm * (vbd_jct - vjdm_forward) + gmin_value * vbd_jct
+        }
+    } else if vbd_jct < vjdm_reverse {
+        let exponential = if vbd_jct / checked_drain_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbd_jct / checked_drain_nvtm).exp() };
+        (exponential - 1.0) * (drain_reverse_current + drain_reverse_slope * (vbd_jct - vjdm_reverse)) + gmin_value * vbd_jct
+    } else if vbd_jct <= vjdm_forward {
+        let exponential = if vbd_jct / checked_drain_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbd_jct / checked_drain_nvtm).exp() };
+        let breakdown_argument = (card_bvd + vbd_jct) / checked_drain_nvtm;
+        let breakdown = if breakdown_argument > EXP_THRESHOLD { MIN_EXP } else { (-breakdown_argument).exp() };
+        drain_saturation * (exponential + drain_breakdown_exponential - 1.0 - card_xjbvd * breakdown) + gmin_value * vbd_jct
+    } else {
+        drain_forward_current + drain_forward_slope * (vbd_jct - vjdm_forward) + gmin_value * vbd_jct
+    };
+    // the trap-assisted tunnelling (b4ld.c 902-1000): subtracted from the junction currents
+    let cbs_tunnel = source_tunnel_current * (tunnel_exponential(vbs_jct, vtss, vtm0 * njts_source) - 1.0)
+        + source_sidewall_tunnel_current * (tunnel_exponential(vbs_jct, vtssws, vtm0 * njts_sidewall_source) - 1.0)
+        + source_gate_tunnel_current * (tunnel_exponential(vbs_jct, vtsswgs, vtm0 * njts_gate_sidewall_source) - 1.0);
+    let cbd_tunnel = drain_tunnel_current * (tunnel_exponential(vbd_jct, vtsd.unwrap_or(vtss), vtm0 * njts_drain) - 1.0)
+        + drain_sidewall_tunnel_current * (tunnel_exponential(vbd_jct, vtsswd.unwrap_or(vtssws), vtm0 * njts_sidewall_drain) - 1.0)
+        + drain_gate_tunnel_current * (tunnel_exponential(vbd_jct, vtsswgd.unwrap_or(vtsswgs), vtm0 * njts_gate_sidewall_drain) - 1.0);
+    let source_junction_current = source_diode_current - cbs_tunnel;
+    let drain_junction_current = drain_diode_current - cbd_tunnel;
+
+    // ---- the operating mode (b4ld.c 1004-1020): the source is the lower of the two diffusions
+    let forward = vds >= 0.0;
+    let mode_sign = if forward { 1.0 } else { -1.0 };
+    let vds_mode = if forward { vds } else { -vds };
+    let vgs_mode = if forward { vgs } else { vgd };
+    let vbs_mode = if forward { vbs } else { vbd };
+
+    // the effective body bias and the depletion (b4ld.c 1036-1062)
+    let vbsc_offset = vbs_mode - vbsc - 0.001;
+    let vbsc_root = (vbsc_offset * vbsc_offset - 0.004 * vbsc).sqrt();
+    let vbseff_lower = if vbsc_offset >= 0.0 { vbsc + 0.5 * (vbsc_offset + vbsc_root) } else { vbsc * (1.0 - 0.002 / (vbsc_root - vbsc_offset)) };
+    let phi_bound = 0.95 * phi;
+    let phi_offset = phi_bound - vbseff_lower - 0.001;
+    let vbseff = phi_bound - 0.5 * (phi_offset + (phi_offset * phi_offset + 0.004 * phi_bound).sqrt());
+    let phis = phi - vbseff;
+    let sqrt_phis = phis.sqrt();
+    let xdep = xdep0 * sqrt_phis / sqrt_phi;
+
+    // the threshold voltage (b4ld.c 1063-1245)
+    let sqrt_xdep = xdep.sqrt();
+    let v0 = vbi - phi;
+    let lt1 = factor1 * sqrt_xdep * bounded_one_plus(size_dvt2 * vbseff);
+    let ltw = factor1 * sqrt_xdep * bounded_one_plus(size_dvt2w * vbseff);
+    let theta0 = short_channel_factor(size_dvt1 * leff / lt1);
+    let thetavth = size_dvt0 * theta0;
+    let delt_vth = thetavth * v0;
+    let narrow_roll = size_dvt0w * short_channel_factor(size_dvt1w * weff * leff / ltw) * v0;
+    let temperature_ratio = kelvin / nominal - 1.0;
+    let lateral_term = k1ox * ((1.0 + size_lpe0 / leff).sqrt() - 1.0) * sqrt_phi + (size_kt1 + size_kt1l / leff + size_kt2 * vbseff) * temperature_ratio;
+    let vth_narrow_w = toxe_used * phi / (weff + size_w0);
+    let dibl_raw = eta0 + size_etab * vbseff;
+    let dibl_coefficient = if dibl_raw < 1.0e-4 { (2.0e-4 - dibl_raw) / (3.0 - 2.0e4 * dibl_raw) } else { dibl_raw };
+    let dibl_sft = dibl_coefficient * theta0vb0 * vds_mode;
+    let lpe_vb = (1.0 + size_lpeb / leff).sqrt();
+    let vth_base = polarity_sign * instance_vth0 + (k1ox * sqrt_phis - k1_t * sqrt_phi) * lpe_vb - k2ox * vbseff - delt_vth - narrow_roll
+        + (size_k3 + size_k3b * vbseff) * vth_narrow_w
+        + lateral_term
+        - dibl_sft;
+    let depletion_capacitance = epssub / xdep;
+    let swing_raw = (nfactor_t * depletion_capacitance + (size_cdsc + size_cdscb * vbseff + size_cdscd * vds_mode) * theta0 + size_cit) / coxe;
+    let n = bounded_one_plus(swing_raw);
+    let nstar = vtm / CHARGE_Q * (coxe + depletion_capacitance + size_cit);
+    let dits_sft = if size_dvtp0 > 0.0 {
+        let drain_term = -size_dvtp1 * vds_mode;
+        let exponential = if drain_term < -EXP_THRESHOLD { MIN_EXP } else { drain_term.exp() };
+        let thermal = if temperature_model < 2 { vtm } else { vtm0 };
+        n * thermal * (leff / (leff + size_dvtp0 * (1.0 + exponential))).ln()
+    } else {
+        0.0
+    };
+    // one DITS shift only (b4v5ld.c)
+    let vth = vth_base - dits_sft;
+
+    // the poly-gate depletion and the effective gate overdrive (b4ld.c 1246-1330)
+    let gate_permittivity = if material_model == 0 { EPSSI } else { epsrgate * EPS0 };
+    let vgs_eff_source = poly_depletion(instance_vfb + phi, size_ngate, gate_permittivity, coxe, vgs);
+    let vgd_eff_drain = poly_depletion(instance_vfb + phi, size_ngate, gate_permittivity, coxe, vgd);
+    let vgs_eff = if forward { vgs_eff_source } else { vgd_eff_drain };
+    let vgst = vgs_eff - vth;
+    let swing = n * vtm;
+    let overdrive_ratio = mstar * vgst / swing;
+    let overdrive_numerator = if overdrive_ratio > EXP_THRESHOLD {
+        mstar * vgst
+    } else if overdrive_ratio < -EXP_THRESHOLD {
+        vtm * (1.0 + MIN_EXP).ln() * n
+    } else {
+        n * vtm * (1.0 + overdrive_ratio.exp()).ln()
+    };
+    let offset_argument = (voffcbn - (1.0 - mstar) * vgst) / swing;
+    let overdrive_denominator = if offset_argument < -EXP_THRESHOLD {
+        mstar + coxe * MIN_EXP / cdep0 * n
+    } else if offset_argument > EXP_THRESHOLD {
+        mstar + coxe * MAX_EXP / cdep0 * n
+    } else {
+        mstar + n * coxe / cdep0 * offset_argument.exp()
+    };
+    let vgsteff = overdrive_numerator / overdrive_denominator;
+
+    // the effective width and the source-drain resistance of rdsmod 0 (b4ld.c 1333-1371)
+    let body_root_change = sqrt_phis - sqrt_phi;
+    let weff_bias_raw = weff - 2.0 * (size_dwg * vgsteff + size_dwb * body_root_change);
+    let weff_bias = if weff_bias_raw < 2.0e-8 { 2.0e-8 * (4.0e-8 - weff_bias_raw) / (6.0e-8 - 2.0 * weff_bias_raw) } else { weff_bias_raw };
+    let rds = if resistance_model == 1 {
+        0.0
+    } else {
+        let gate_factor = 1.0 / (1.0 + size_prwg * vgsteff) + size_prwb * body_root_change;
+        size_rdswmin + (gate_factor + (gate_factor * gate_factor + 0.01).sqrt()) * rds0 * 0.5
+    };
+    // without nf (b4v5ld.c 932)
+    let grdsw = if resistance_model == 1 || rds <= 0.0 { 0.0 } else { 1.0 / rds };
+
+    // the bulk charge factor (b4ld.c 1373-1450)
+    let abulk_body = 0.5 * k1ox * lpe_vb / sqrt_phis + k2ox - size_k3b * vth_narrow_w;
+    let junction_depth = (size_xj * xdep).sqrt();
+    let length_fraction = leff / (leff + 2.0 * junction_depth);
+    let abulk_geometry = size_a0 * length_fraction + size_b0 / (weff + size_b1);
+    let abulk0_raw = 1.0 + abulk_body * abulk_geometry;
+    let abulk_raw = abulk0_raw - abulk_body * size_ags * size_a0 * length_fraction * length_fraction * length_fraction * vgsteff;
+    let abulk0_bounded = if abulk0_raw < 0.1 { (0.2 - abulk0_raw) / (3.0 - 20.0 * abulk0_raw) } else { abulk0_raw };
+    let abulk_bounded = if abulk_raw < 0.1 { (0.2 - abulk_raw) / (3.0 - 20.0 * abulk_raw) } else { abulk_raw };
+    let keta_factor = bounded_inverse_one_plus(size_keta * vbseff);
+    let abulk = abulk_bounded * keta_factor;
+    let abulk0 = abulk0_bounded * keta_factor;
+    // no ketac: the charges read the Abulk0 of the current (b4v5ld.c)
+    let abulk0_charge = abulk0;
+
+    // the mobility of mobmod 0 to 2 with the Coulomb term of 4.5 (b4v5ld.c 982-1014)
+    let degradation = match mobility_model {
+        0 => {
+            let field = (vgsteff + vth + vth) / toxe_used;
+            field * (ua_t + uc_t * vbseff + ub_t * field) + ud_t / field / field * vth * vth
+        },
+        1 => {
+            let field = (vgsteff + vth + vth) / toxe_used;
+            field * (ua_t + ub_t * field) * (1.0 + uc_t * vbseff) + ud_t / field / field * vth * vth
+        },
+        _ => {
+            let field = (vgsteff + vtfbphi1) / toxe_used;
+            let coulomb_field = field / toxe_used;
+            ((size_eu_t * field.ln()).exp()) * (ua_t + uc_t * vbseff) + ud_t / coulomb_field / coulomb_field * vth * vth
+        },
+    };
+    let denominator = if degradation >= -0.8 { 1.0 + degradation } else { (0.6 + degradation) / (7.0 + 10.0 * degradation) };
+    let ueff = u0temp / denominator;
+
+    // the saturation (b4ld.c 1613-1825)
+    let wvcox = weff_bias * vsattemp * coxe;
+    let wvcox_rds = wvcox * rds;
+    let esat = 2.0 * vsattemp / ueff;
+    let esat_l = esat * leff;
+    let lambda_value = if size_a1 == 0.0 {
+        size_a2
+    } else if size_a1 > 0.0 {
+        let headroom = 1.0 - size_a2;
+        let t1 = headroom - size_a1 * vgsteff - 0.0001;
+        size_a2 + headroom - 0.5 * (t1 + (t1 * t1 + 0.0004 * headroom).sqrt())
+    } else {
+        let t1 = size_a2 + size_a1 * vgsteff - 0.0001;
+        0.5 * (t1 + (t1 * t1 + 0.0004 * size_a2).sqrt())
+    };
+    let vgst2vtm = vgsteff + 2.0 * vtm;
+    let vdsat = if rds == 0.0 && lambda_value == 1.0 {
+        esat_l * vgst2vtm / (abulk * esat_l + vgst2vtm)
+    } else {
+        let t9 = abulk * wvcox_rds;
+        let t0 = 2.0 * abulk * (t9 - 1.0 + 1.0 / lambda_value);
+        let t1 = vgst2vtm * (2.0 / lambda_value - 1.0) + abulk * esat_l + 3.0 * vgst2vtm * t9;
+        let t2 = vgst2vtm * (esat_l + 2.0 * vgst2vtm * wvcox_rds);
+        (t1 - (t1 * t1 - 2.0 * t0 * t2).sqrt()) / t0
+    };
+    let vdseff_t1 = vdsat - vds_mode - size_delta;
+    let vdseff_t2 = (vdseff_t1 * vdseff_t1 + 4.0 * size_delta * vdsat).sqrt();
+    let vdseff_smooth = if vdseff_t1 >= 0.0 {
+        vdsat - 0.5 * (vdseff_t1 + vdseff_t2)
+    } else {
+        vdsat * (1.0 - 2.0 * size_delta / (vdseff_t2 - vdseff_t1))
+    };
+    let vdseff = if vds_mode == 0.0 { 0.0 } else { vdseff_smooth.min(vds_mode) };
+    let diff_vds = vds_mode - vdseff;
+    let esat_l_effective = if lambda.is_some() && lambda.unwrap_or(0.0) > 0.0 {
+        let t2 = size_lambda / (leff * ueff);
+        let t6 = 1.0 + diff_vds / (esat * litl);
+        let t7 = 2.0 / (t6 * t6 + 1.0);
+        esat_l * (1.0 + t2 * (1.0 - t7))
+    } else {
+        esat_l
+    };
+    let esat_effective = esat_l_effective / leff;
+    let vasat_reduction = 1.0 - 0.5 * abulk * vdsat / vgst2vtm;
+    let vasat = (esat_l_effective + vdsat + 2.0 * wvcox_rds * vgsteff * vasat_reduction) / (2.0 / lambda_value - 1.0 + wvcox_rds * abulk);
+
+    // the drain current (b4ld.c 1826-2190)
+    let centroid_ratio = (vgsteff + vtfbphi2) / (2.0e8 * toxp_instance);
+    let tcen = ados * 1.9e-9 / (1.0 + (bdos * 0.7 * centroid_ratio.ln()).exp());
+    let coxeff = epssub * coxp / (epssub + coxp * tcen);
+    let coxeff_wov_l = coxeff * weff_bias / leff;
+    let beta = ueff * coxeff_wov_l;
+    let abov_vgst2vtm = abulk / vgst2vtm;
+    let fgche1 = vgsteff * (1.0 - 0.5 * vdseff * abov_vgst2vtm);
+    let fgche2 = 1.0 + vdseff / esat_l_effective;
+    let gche = beta * fgche1 / fgche2;
+    let idl = gche / (1.0 + gche * rds);
+    let fp = if size_fprout <= 0.0 { 1.0 } else { 1.0 / (1.0 + size_fprout * leff.sqrt() / vgst2vtm) };
+    let pvag_ratio = size_pvag / esat_l_effective * vgsteff;
+    let pvag_term = if pvag_ratio > -0.9 { 1.0 + pvag_ratio } else { (0.8 + pvag_ratio) / (17.0 + 20.0 * pvag_ratio) };
+    let clm_active = size_pclm > MIN_EXP && diff_vds > 1.0e-10;
+    let cclm = if clm_active {
+        fp * pvag_term * (1.0 + rds * idl) * (leff + vdsat / esat_effective) / (size_pclm * litl)
+    } else {
+        MAX_EXP
+    };
+    let vaclm = if clm_active { cclm * diff_vds } else { MAX_EXP };
+    let vadibl = if theta_rout > MIN_EXP {
+        let t8 = abulk * vdsat;
+        (vgst2vtm - vgst2vtm * t8 / (vgst2vtm + t8)) / theta_rout * bounded_inverse_one_plus(size_pdiblcb * vbseff) * pvag_term
+    } else {
+        MAX_EXP
+    };
+    let va = vasat + vaclm;
+    let dits_exponential = if size_pditsd * vds_mode > EXP_THRESHOLD { MAX_EXP } else { (size_pditsd * vds_mode).exp() };
+    let vadits = if size_pdits > MIN_EXP { (1.0 + (1.0 + pditsl * leff) * dits_exponential) / size_pdits * fp } else { MAX_EXP };
+    let vascbe = if size_pscbe2 > 0.0 {
+        if diff_vds > size_pscbe1 * litl / EXP_THRESHOLD {
+            leff * (size_pscbe1 * litl / diff_vds).exp() / size_pscbe2
+        } else {
+            MAX_EXP * leff / size_pscbe2
+        }
+    } else {
+        MAX_EXP
+    };
+    let idsa = idl * (1.0 + diff_vds / vadibl) * (1.0 + diff_vds / vadits) * (1.0 + (va / vasat).ln() / cclm);
+    let impact_coefficient = size_alpha0 + size_alpha1 * leff;
+    let substrate_current = if impact_coefficient <= 0.0 || size_beta0 <= 0.0 {
+        0.0
+    } else if diff_vds > size_beta0 / EXP_THRESHOLD {
+        impact_coefficient / leff * diff_vds * (-size_beta0 / diff_vds).exp() * idsa * vdseff
+    } else {
+        impact_coefficient / leff * MIN_EXP * diff_vds * idsa * vdseff
+    };
+    let ids_per_vdseff = idsa * (1.0 + diff_vds / vascbe);
+    let cdrain_raw = ids_per_vdseff * vdseff;
+    let source_end_velocity = cdrain_raw / leff / coxeff_wov_l / vgsteff;
+    let velocity_ratio = source_end_velocity / (size_vtl * tfactor);
+    let fsevl = if velocity_limit && velocity_ratio > 0.0 {
+        1.0 / ((1.0 + (2.0 * VELOCITY_LIMIT_EXPONENT * velocity_ratio.ln()).exp()).ln() / (2.0 * VELOCITY_LIMIT_EXPONENT)).exp()
+    } else {
+        1.0
+    };
+    let cdrain = cdrain_raw * fsevl;
+    // the floor of Ids/Vds is 1e-9 (b4v5ld.c)
+    let ids_over_vds = (if ids_per_vdseff <= 1.0e-9 { 1.0e-9 } else { ids_per_vdseff }) * nf;
+
+    // the bias-dependent source and drain resistances of rdsmod 1 (b4ld.c 2229-2300)
+    let source_bias_gate = 0.5 * ((vgs - vfbsd) + ((vgs - vfbsd) * (vgs - vfbsd) + 1.0e-4).sqrt());
+    let source_bias_factor = 1.0 / (1.0 + size_prwg * source_bias_gate) - size_prwb * vbs;
+    let rs_bias = size_rswmin + (source_bias_factor + (source_bias_factor * source_bias_factor + 0.01).sqrt()) * rs0 * 0.5;
+    let drain_bias_gate = 0.5 * ((vgd - vfbsd) + ((vgd - vfbsd) * (vgd - vfbsd) + 1.0e-4).sqrt());
+    let drain_bias_factor = 1.0 / (1.0 + size_prwg * drain_bias_gate) - size_prwb * vbd;
+    let rd_bias = size_rdwmin + (drain_bias_factor + (drain_bias_factor * drain_bias_factor + 0.01).sqrt()) * rd0 * 0.5;
+    let gstot = if resistance_model != 0 { source_conductance / (1.0 + source_conductance * rs_bias) } else { source_conductance };
+    let gdtot = if resistance_model != 0 { drain_conductance / (1.0 + drain_conductance * rd_bias) } else { drain_conductance };
+
+    // ---- the contributions of the channel, the substrate current, the junctions and the series resistances
+    // the channel and the substrate current are those of one finger (b4ld.c 2922-2932 multiply them by nf)
+    // under the AC NQS of acnqsmod 1 the channel current is the lagged one of block `ac_nqs_active` below
+    let channel_current = current_multiplier * polarity_sign * mode_sign * nf * cdrain;
+    if !ac_nqs_active {
+        i(drain, source) +> channel_current;
+    }
+    if forward {
+        i(drain, body) +> current_multiplier * polarity_sign * nf * substrate_current;
+    } else {
+        i(source, body) +> current_multiplier * polarity_sign * nf * substrate_current;
+    }
+    i(sbody, source) +> current_multiplier * polarity_sign * source_junction_current;
+    i(dbody, drain) +> current_multiplier * polarity_sign * drain_junction_current;
+    if drain_node {
+        i(d, drain) +> current_multiplier * polarity_sign * gdtot * (vdes - vds);
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if source_node {
+        i(s, source) +> current_multiplier * polarity_sign * gstot * vses;
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // ---- GIDL and GISL (b4ld.c 2307-2520): at the drain and at the source, whatever the mode
+    let gidl_depth = if material_model == 0 { 3.0 * toxe_used } else { epsrsub * toxe_used / oxide_permittivity };
+    let gidl_offset = if material_model == 0 { 0.0 } else { vfbsd };
+    // the GIDL and GISL of gidlmod 0 only (b4v5ld.c)
+    let igidl_finger = {
+        let field = (vds - vgs_eff_source - size_egidl + gidl_offset) / gidl_depth;
+        if size_agidl <= 0.0 || size_bgidl <= 0.0 || field <= 0.0 || size_cgidl <= 0.0 || vbd > 0.0 {
+            0.0
+        } else {
+            let exponent = size_bgidl / field;
+            let base = if exponent < 100.0 { size_agidl * weff_cj * field * (-exponent).exp() } else { size_agidl * weff_cj * MIN_EXPL * field };
+            let cube = -vbd * vbd * vbd;
+            base * cube / (size_cgidl + cube)
+        }
+    };
+    let igisl_finger = {
+        let field = (-vds - vgd_eff_drain - size_egisl + gidl_offset) / gidl_depth;
+        if size_agisl <= 0.0 || size_bgisl <= 0.0 || field <= 0.0 || size_cgisl <= 0.0 || vbs > 0.0 {
+            0.0
+        } else {
+            let exponent = size_bgisl / field;
+            let base = if exponent < 100.0 { size_agisl * weff_cj * field * (-exponent).exp() } else { size_agisl * weff_cj * MIN_EXPL * field };
+            let cube = -vbs * vbs * vbs;
+            base * cube / (size_cgisl + cube)
+        }
+    };
+    let gidl_current = igidl_finger * nf;
+    let gisl_current = igisl_finger * nf;
+
+    // ---- the oxide voltages of the gate currents (b4ld.c 2528-2570)
+    let vfb_charge = vfbzb;
+    let accumulation_v3 = vfb_charge - vgs_eff + vbseff - DELTA_SMOOTHING;
+    let accumulation_root = if vfb_charge <= 0.0 {
+        (accumulation_v3 * accumulation_v3 - 4.0 * DELTA_SMOOTHING * vfb_charge).sqrt()
+    } else {
+        (accumulation_v3 * accumulation_v3 + 4.0 * DELTA_SMOOTHING * vfb_charge).sqrt()
+    };
+    let vfbeff = vfb_charge - 0.5 * (accumulation_v3 + accumulation_root);
+    let voxacc = (vfb_charge - vfbeff).max(0.0);
+    let depletion_drop = vgs_eff - vfbeff - vbseff - vgsteff;
+    let voxdepinv = vgsteff + if k1ox == 0.0 {
+        0.0
+    } else if depletion_drop < 0.0 {
+        -depletion_drop
+    } else {
+        k1ox * ((0.25 * k1ox * k1ox + depletion_drop).sqrt() - 0.5 * k1ox)
+    };
+    let tunnel_thermal = if temperature_model < 2 { vtm } else { vtm0 };
+
+    // the gate-to-channel and the gate-to-diffusion currents of igcmod 1 and 2 (b4ld.c 2578-2800), of one finger
+    let channel_threshold = if gate_channel_model == 2 { vth } else { polarity_sign * instance_vth0 };
+    let igc = if gate_channel_model != 0 {
+        let auxiliary = gate_tunnel_auxiliary(vgs_eff - channel_threshold, tunnel_thermal * size_nigc);
+        // before 4.8 the gate currents scale with Vgs_eff and Vbseff (b4v5ld.c)
+        aechvb * vgs_eff * auxiliary * tunnel_factor(bechvb, size_aigc, size_bigc, size_cigc, voxdepinv)
+    } else {
+        0.0
+    };
+    let pigcd_value = if pigcd.is_some() {
+        size_pigcd
+    } else {
+        let overdrive = vgsteff + 1.0e-20;
+        // Bechvb times toxe, Bechvb already carrying -toxe: the square of toxe (b4v5ld.c)
+        bechvb * toxe_used / overdrive / overdrive * (1.0 - 0.5 * vdseff / overdrive)
+    };
+    let partition_exponent = -pigcd_value * vdseff;
+    let partition_denominator = partition_exponent * partition_exponent + 2.0e-4;
+    let partition_exponential = clamped_exp(partition_exponent);
+    let igcs_mode = igc * (partition_exponential - 1.0 + 1.0e-4 - partition_exponent) / partition_denominator;
+    let igcd_mode = igc * (partition_exponent * partition_exponential - (partition_exponential - 1.0 - 1.0e-4)) / partition_denominator;
+    let edge_offset = vfbsd + vfbsdoff_t;
+    let vgs_edge = ((vgs - edge_offset) * (vgs - edge_offset) + 1.0e-4).sqrt();
+    let vgd_edge = ((vgd - edge_offset) * (vgd - edge_offset) + 1.0e-4).sqrt();
+    let gate_source_edge_finger = if gate_channel_model != 0 { aechvb_edge_source * vgs * vgs_edge * tunnel_factor(bechvb_edge, size_aigs, size_bigs, size_cigs, vgs_edge) } else { 0.0 };
+    let gate_drain_edge_finger = if gate_channel_model != 0 { aechvb_edge_drain * vgd * vgd_edge * tunnel_factor(bechvb_edge, size_aigd, size_bigd, size_cigd, vgd_edge) } else { 0.0 };
+    // the channel components belong to the source and drain of the mode
+    let gate_channel_source_current = nf * (if forward { igcs_mode } else { igcd_mode });
+    let gate_channel_drain_current = nf * (if forward { igcd_mode } else { igcs_mode });
+
+    // the gate-to-body current of igbmod 1 (b4ld.c 2803-2916), of one finger
+    let igb_area = 4.97232e-7 * weff * leff * tox_ratio;
+    let igb_slope = -7.45669e11 * toxe_used;
+    let igbacc = if gate_body_model != 0 {
+        let auxiliary = gate_tunnel_auxiliary(-vgs_eff + vbseff + vfb_charge, tunnel_thermal * size_nigbacc);
+        igb_area * (vgs_eff - vbseff) * auxiliary * tunnel_factor(igb_slope, size_aigbacc, size_bigbacc, size_cigbacc, voxacc)
+    } else {
+        0.0
+    };
+    let igbinv = if gate_body_model != 0 {
+        let auxiliary = gate_tunnel_auxiliary(voxdepinv - size_eigbinv, tunnel_thermal * size_nigbinv);
+        igb_area * 0.75610 * (vgs_eff - vbseff) * auxiliary * tunnel_factor(igb_slope * 1.31724, size_aigbinv, size_bigbinv, size_cigbinv, voxdepinv)
+    } else {
+        0.0
+    };
+    let gate_body_current = nf * (igbacc + igbinv);
+    let gate_source_edge_current = nf * gate_source_edge_finger;
+    let gate_drain_edge_current = nf * gate_drain_edge_finger;
+
+    // ---- the gate resistance (b4ld.c 2192-2225): the electrode and, for rgatemod 2 and 3, the channel-reflected resistance
+    let gcrg_finger = size_xrcrg1 * (size_xrcrg2 * vtm * beta + ids_per_vdseff);
+    let gcrg_channel = gcrg_finger * nf;
+    let gate_channel_conductance = if gate_model == 2 { grgeltd * gcrg_channel / (grgeltd + gcrg_channel) } else { gcrg_channel };
+
+    // ---- the contributions of GIDL, GISL and the gate currents
+    i(drain, body) +> current_multiplier * polarity_sign * gidl_current;
+    i(source, body) +> current_multiplier * polarity_sign * gisl_current;
+    i(gate, source) +> current_multiplier * polarity_sign * (gate_source_edge_current + gate_channel_source_current);
+    i(gate, drain) +> current_multiplier * polarity_sign * (gate_drain_edge_current + gate_channel_drain_current);
+    i(gate, body) +> current_multiplier * polarity_sign * gate_body_current;
+
+    // the gate network of rgatemod (b4set.c 2533-2566)
+    if gate_model == 1 {
+        i(g, gate) +> current_multiplier * grgeltd * v(g, gate);
+    } else if gate_model == 2 {
+        i(g, gate) +> current_multiplier * gate_channel_conductance * v(g, gate);
+    } else if gate_model == 3 {
+        i(g, midgate) +> current_multiplier * grgeltd * v(g, midgate);
+        i(midgate, gate) +> current_multiplier * gate_channel_conductance * v(midgate, gate);
+    } else {
+        v(g, gate) +> 0.0;
+    }
+    if gate_model != 3 {
+        v(gate, midgate) +> 0.0;
+    }
+
+    // the body network of rbodymod 1 and 2 (b4set.c 2567-2580)
+    if body_model != 0 {
+        i(dbody, body) +> current_multiplier * grbpd * v(dbody, body);
+        i(sbody, body) +> current_multiplier * grbps * v(sbody, body);
+        i(body, b) +> current_multiplier * grbpb * v(body, b);
+        i(dbody, b) +> current_multiplier * grbdb * v(dbody, b);
+        i(sbody, b) +> current_multiplier * grbsb * v(sbody, b);
+    } else {
+        v(b, body) +> 0.0;
+        v(body, dbody) +> 0.0;
+        v(body, sbody) +> 0.0;
+    }
+
+
+    // ---- the intrinsic charges (b4ld.c 3010-3915), in the mode's terminals, of all fingers; none when xpart < 0
+    let cox_wl = coxe * weff_cv * leff_cv * nf;
+    let vbseff_cv = if vbseff < 0.0 { if capacitance_model == 0 { vbs_mode } else { vbseff } } else { phi - phis };
+    let abulk_cv = abulk0_charge * abulk_cv_factor;
+    // the overdrive of the charge model: voffcv and noff (cvchargemod 0) or the mstarcv form of the current (cvchargemod 1)
+    let vgsteff_cv = if cvchargemod == 0 {
+        let swing_cv = vtm * n * size_noff;
+        let ratio_cv = (vgst - voffcv_t) / swing_cv;
+        if ratio_cv > EXP_THRESHOLD {
+            vgst - voffcv_t
+        } else if ratio_cv < -EXP_THRESHOLD {
+            swing_cv * (1.0 + MIN_EXP).ln()
+        } else {
+            swing_cv * (1.0 + ratio_cv.exp()).ln()
+        }
+    } else {
+        let swing_cv = n * vtm;
+        let strong = mstarcv * vgst;
+        let ratio_cv = strong / swing_cv;
+        let numerator_cv = if ratio_cv > EXP_THRESHOLD {
+            strong
+        } else if ratio_cv < -EXP_THRESHOLD {
+            vtm * (1.0 + MIN_EXP).ln() * n
+        } else {
+            n * vtm * (1.0 + ratio_cv.exp()).ln()
+        };
+        let weak_ratio = (voffcbncv - (1.0 - mstarcv) * vgst) / swing_cv;
+        let weak_exponential = if weak_ratio < -EXP_THRESHOLD { MIN_EXP } else if weak_ratio > EXP_THRESHOLD { MAX_EXP } else { weak_ratio.exp() };
+        numerator_cv / (mstarcv + n * coxe * weak_exponential / cdep0)
+    };
+    let intrinsic = if xpart < 0.0 {
+        IntrinsicCharge { gate: 0.0, bulk: 0.0, drain: 0.0 }
+    } else if capacitance_model == 0 {
+        long_channel_charge(LongChannelChargeBias {
+            vgs_eff,
+            vbseff_cv,
+            vds: vds_mode,
+            vgst: vgs_eff - (size_vfbcv + phi + k1ox * sqrt_phis),
+            vfb: size_vfbcv,
+            phi,
+            k1ox,
+            abulk_cv,
+            cox_wl,
+            xpart,
+        })
+    } else if capacitance_model == 1 {
+        // the charge sheet of capmod 1 (b4ld.c 3460-3631)
+        let vfbeff = effective_flat_band(vfbzb, vgs_eff, vbseff_cv);
+        let accumulation = cox_wl * (vfbeff - vfbzb);
+        let depletion = depletion_sheet_charge(cox_wl, k1ox, vgs_eff - vfbeff - vbseff_cv - vgsteff_cv);
+        let vdseff_cv = charge_vdseff(vgsteff_cv / abulk_cv, vds_mode);
+        let t0 = abulk_cv * vdseff_cv;
+        let t1 = 12.0 * (vgsteff_cv - 0.5 * t0 + 1.0e-20);
+        let t3 = t0 * vdseff_cv / t1;
+        let inversion_gate = cox_wl * (vgsteff_cv - 0.5 * vdseff_cv + t3);
+        let inversion_bulk = cox_wl * (1.0 - abulk_cv) * (0.5 * vdseff_cv - t3);
+        let source = if xpart > 0.5 {
+            -cox_wl * (0.5 * vgsteff_cv + 0.25 * t0 - t0 * t0 / (2.0 * t1))
+        } else if xpart < 0.5 {
+            let t1_twelfth = t1 / 12.0;
+            let weight = 0.5 * cox_wl / (t1_twelfth * t1_twelfth);
+            -weight * (vgsteff_cv * (2.0 * t0 * t0 / 3.0 + vgsteff_cv * (vgsteff_cv - 4.0 * t0 / 3.0)) - 2.0 * t0 * t0 * t0 / 15.0)
+        } else {
+            -0.5 * (inversion_gate + inversion_bulk)
+        };
+        let gate = inversion_gate + accumulation + depletion;
+        let bulk = inversion_bulk - (accumulation + depletion);
+        IntrinsicCharge { gate, bulk, drain: -(gate + bulk + source) }
+    } else {
+        // the charge-thickness model of capmod 2 (b4ld.c 3632-3909)
+        let vfbeff = effective_flat_band(vfbzb, vgs_eff, vbseff_cv);
+        let oxide_angstrom = 1.0e8 * toxp_instance;
+        let accumulation_exponent = (vgs_eff - vbseff_cv - vfbzb) / oxide_angstrom * acde_t;
+        let accumulation_centroid_raw = if -EXP_THRESHOLD < accumulation_exponent && accumulation_exponent < EXP_THRESHOLD {
+            ldeb * accumulation_exponent.exp()
+        } else if accumulation_exponent <= -EXP_THRESHOLD {
+            ldeb * MIN_EXP
+        } else {
+            ldeb * MAX_EXP
+        };
+        let link = 1.0e-3 * toxp_instance;
+        let centroid_v3 = ldeb - accumulation_centroid_raw - link;
+        let centroid_v4 = (centroid_v3 * centroid_v3 + 4.0 * link * ldeb).sqrt();
+        let accumulation_centroid = ldeb - 0.5 * (centroid_v3 + centroid_v4);
+        let accumulation_centroid_capacitance = epssub / accumulation_centroid;
+        let accumulation_coxeff = coxp / (coxp + accumulation_centroid_capacitance) * accumulation_centroid_capacitance;
+        let accumulation_cox_wl = cox_wl * accumulation_coxeff / coxe;
+        let accumulation = accumulation_cox_wl * (vfbeff - vfbzb);
+        let depletion = depletion_sheet_charge(accumulation_cox_wl, k1ox, vgs_eff - vfbeff - vbseff_cv - vgsteff_cv);
+        let (denominator_cv, potential_root) = if k1ox <= 0.0 {
+            (0.25 * size_moin * vtm, 0.5 * sqrt_phi)
+        } else {
+            (size_moin * vtm * k1ox * k1ox, k1ox * sqrt_phi)
+        };
+        let delta_phi = vtm * (1.0 + (2.0 * potential_root + vgsteff_cv) * vgsteff_cv / denominator_cv).ln();
+        let dp_offset = vgsteff_cv - delta_phi - 0.001;
+        let vgdp = 0.5 * (dp_offset + (dp_offset * dp_offset + vgsteff_cv * 0.004).sqrt());
+        let inversion_ratio = (vgsteff_cv + vtfbphi2) / (2.0 * oxide_angstrom);
+        let inversion_centroid = ados * 1.9e-9 / (1.0 + (bdos * 0.7 * inversion_ratio.ln()).exp());
+        let inversion_centroid_capacitance = epssub / inversion_centroid;
+        let inversion_coxeff = coxp / (coxp + inversion_centroid_capacitance) * inversion_centroid_capacitance;
+        let inversion_cox_wl = cox_wl * inversion_coxeff / coxe;
+        let vdseff_cv = charge_vdseff(vgdp / abulk_cv, vds_mode);
+        let t0 = abulk_cv * vdseff_cv;
+        let t2 = 12.0 * (vgdp - 0.5 * t0 + 1.0e-20);
+        let t3 = t0 / t2;
+        let inversion_gate = inversion_cox_wl * (vgdp - t0 * (0.5 - t3));
+        let inversion_bulk = inversion_cox_wl * (1.0 - abulk_cv) * (0.5 * vdseff_cv - t0 * vdseff_cv / t2);
+        let source = if xpart > 0.5 {
+            -inversion_cox_wl * (vgdp / 2.0 + t0 / 4.0 - 0.5 * t0 * t0 / t2)
+        } else if xpart < 0.5 {
+            let t2_twelfth = t2 / 12.0;
+            let weight = 0.5 * inversion_cox_wl / (t2_twelfth * t2_twelfth);
+            -weight * (vgdp * (2.0 * t0 * t0 / 3.0 + vgdp * (vgdp - 4.0 * t0 / 3.0)) - 2.0 * t0 * t0 * t0 / 15.0)
+        } else {
+            -0.5 * inversion_gate
+        };
+        let gate = inversion_gate + accumulation + depletion - inversion_bulk;
+        let bulk = inversion_bulk - (accumulation + depletion);
+        IntrinsicCharge { gate, bulk, drain: -(gate + bulk + source) }
+    };
+    // the intrinsic charges on the device's own terminals: the drain of the mode is the source when the mode is reversed
+    let intrinsic_source_mode = -(intrinsic.gate + intrinsic.bulk + intrinsic.drain);
+    let intrinsic_drain = if forward { intrinsic.drain } else { intrinsic_source_mode };
+    let intrinsic_source = if forward { intrinsic_source_mode } else { intrinsic.drain };
+
+    // ---- the overlap charges (b4ld.c 4132-4181), of all fingers; under rgatemod 3 they hang on the mid gate
+    let vgdx = if gate_model == 3 { vgmd } else { vgd };
+    let vgsx = if gate_model == 3 { vgms } else { vgs };
+    let qgdo = nf * (if capacitance_model == 0 { size_cgdo * vgdx } else { overlap_charge(vgdx, size_cgdo, weff_cv * size_cgdl, size_ckappad) });
+    let qgso = nf * (if capacitance_model == 0 { size_cgso * vgsx } else { overlap_charge(vgsx, size_cgso, weff_cv * size_cgsl, size_ckappas) });
+    let qgbo = size_cgbo * (if gate_model == 3 { vgmb } else { vgb });
+
+    // ---- the junction charges (b4ld.c 3944-4061)
+    let qbs = depletion_charge(vbs_jct, source_bottom_capacitance * source_area, source_bottom_potential, checked_mjs)
+        + depletion_charge(vbs_jct, source_sidewall_capacitance * source_perimeter, source_sidewall_potential, checked_mjsws)
+        + depletion_charge(vbs_jct, source_gate_sidewall_capacitance * weff_cj * nf, source_gate_sidewall_potential, checked_mjswgs);
+    let qbd = depletion_charge(vbd_jct, drain_bottom_capacitance * drain_area, drain_bottom_potential, checked_mjd)
+        + depletion_charge(vbd_jct, drain_sidewall_capacitance * drain_perimeter, drain_sidewall_potential, checked_mjswd)
+        + depletion_charge(vbd_jct, drain_gate_sidewall_capacitance * weff_cj * nf, drain_gate_sidewall_potential, checked_mjswgd);
+
+    // ---- the charge-deficit NQS of trnqsmod 1 (b4ld.c 3916-3940, 4268-4330, 4700-4725): the node `charge` holds the deficit
+    // `qdef` (scaled by 1e-9, ngspice's ScalingFactor), relaxed toward the quasi-static channel charge with the time constant
+    // `cox_wl / gcrg`; the deficit flows out of the gate and into the drain and the source by the partition of the charge
+    let charge_scaling = 1.0e-9;
+    let qcheq = -(intrinsic.bulk + intrinsic.gate);
+    let relaxation_conductance = gate_channel_conductance / cox_wl * charge_scaling;
+    let qdef = polarity_sign * v(charge, gnd);
+    let mode_drain_partition = if qcheq.abs() <= 1.0e-5 * cox_wl {
+        if xpart < 0.5 { 0.4 } else if xpart > 0.5 { 0.0 } else { 0.5 }
+    } else {
+        intrinsic.drain / qcheq
+    };
+    let drain_partition = if forward { mode_drain_partition } else { 1.0 - mode_drain_partition };
+
+    // the charges on the nodes (b4ld.c 4187-4600): the intrinsic charges leave the nodes under trnqsmod, which carries them
+    let nqs = transient_nqs != 0 && !small_signal_run;
+    let gate_node_charge = (if nqs { 0.0 } else { intrinsic.gate }) + (if gate_model == 3 { 0.0 } else { qgdo + qgso + qgbo });
+    let midgate_node_charge = if gate_model == 3 { qgdo + qgso + qgbo } else { 0.0 };
+    let bulk_node_charge = (if nqs { 0.0 } else { intrinsic.bulk }) - qgbo;
+    let drain_node_charge = (if nqs { 0.0 } else { intrinsic_drain }) - qgdo;
+    let source_node_charge = -(gate_node_charge + midgate_node_charge + bulk_node_charge + drain_node_charge);
+
+    // ---- the contributions of the charges
+    let charge_sign = charge_multiplier * polarity_sign;
+    if ac_nqs_active {
+        // the AC NQS of acnqsmod 1 (b4acld.c 82-130): the channel current and the drain and source intrinsic charge currents
+        // lag by one pole of time constant `taunet = cox_wl / gcrg`; the bulk charge does not, the gate takes the rest
+        let taunet = cox_wl / gate_channel_conductance;
+        let drain_lagged = v(drain_lag, gnd);
+        let source_lagged = v(source_lag, gnd);
+        let drain_input = channel_current + charge_sign * ddt(intrinsic_drain);
+        let source_input = -channel_current + charge_sign * ddt(intrinsic_source);
+        i(drain_lag, gnd) +> drain_lagged + taunet * ddt(drain_lagged) - drain_input;
+        i(source_lag, gnd) +> source_lagged + taunet * ddt(source_lagged) - source_input;
+        i(drain, gate) +> drain_lagged;
+        i(source, gate) +> source_lagged;
+        i(body, gate) +> charge_sign * ddt(intrinsic.bulk);
+        i(gate, source) +> charge_sign * ddt(if gate_model == 3 { 0.0 } else { qgdo + qgso + qgbo });
+        i(body, source) +> charge_sign * ddt(-qgbo);
+        i(drain, source) +> charge_sign * ddt(-qgdo);
+        i(midgate, source) +> charge_sign * ddt(midgate_node_charge);
+    } else {
+        v(drain_lag, gnd) +> 0.0;
+        v(source_lag, gnd) +> 0.0;
+        i(gate, source) +> charge_sign * ddt(gate_node_charge);
+        i(midgate, source) +> charge_sign * ddt(midgate_node_charge);
+        i(body, source) +> charge_sign * ddt(bulk_node_charge);
+        i(drain, source) +> charge_sign * ddt(drain_node_charge);
+    }
+    i(sbody, source) +> charge_sign * ddt(qbs);
+    i(dbody, drain) +> charge_sign * ddt(qbd);
+    if nqs {
+        i(charge, gnd) +> multiplier * polarity_sign * (ddt(charge_scaling * qdef) + relaxation_conductance * qdef - ddt(qcheq));
+        i(drain, gate) +> charge_sign * drain_partition * relaxation_conductance * qdef;
+        i(source, gate) +> charge_sign * (1.0 - drain_partition) * relaxation_conductance * qdef;
+    } else {
+        v(charge, gnd) +> 0.0;
+    }
+
+    // ---- the small-signal conductances of the channel, in the mode's terminals and of all fingers (b4ld.c 2184-2187,
+    // 2922-2926); the derivatives against the probes of the device's own terminals are read in the mode's
+    let channel_of_fingers = nf * cdrain;
+    let channel_by_gate = polarity_sign * ddx(channel_of_fingers, v(gate, source));
+    let channel_by_drain = polarity_sign * ddx(channel_of_fingers, v(drain, source));
+    let channel_by_body = polarity_sign * ddx(channel_of_fingers, v(body, source));
+    let mode_gm = channel_by_gate;
+    let mode_gmbs = channel_by_body;
+    let mode_gds = if forward { channel_by_drain } else { -(channel_by_drain + channel_by_gate + channel_by_body) };
+
+    // ---- the inversion charge of tnoimod 0 (b4ld.c 2981-3004) and the noise conductance of tnoimod 2 (b4ld.c 3005-3009)
+    let noise_abulk = abulk0_charge * abulk_cv_factor;
+    let noise_vdseff = charge_vdseff(vgsteff / noise_abulk, vds_mode);
+    let noise_t0 = noise_abulk * noise_vdseff;
+    let noise_t3 = noise_t0 * noise_vdseff / (12.0 * (vgsteff - 0.5 * noise_t0 + 1.0e-20));
+    let inversion_charge = coxeff * weff_cv * nf * leff_cv * (vgsteff - 0.5 * noise_t0 + noise_abulk * noise_t3);
+    let noise_gd0 = nf * beta * vgsteff / (1.0 + gche * rds);
+
+    // ---- the noise sources (b4noi.c), each scaled by m
+    let thermal_density = 4.0 * BOLTZMANN * kelvin;
+    let overdrive_velocity = (vgsteff / esat_l_effective) * (vgsteff / esat_l_effective);
+    // the noise partition factors of tnoimod 1 and 2 (b4noi.c 177-187, 367-407)
+    let npart_beta = checked_rnoia * (1.0 + overdrive_velocity * checked_tnoia * leff);
+    let npart_theta_raw = checked_rnoib * (1.0 + overdrive_velocity * checked_tnoib * leff);
+    // npart_theta unbounded (b4v5noi.c 93)
+    let npart_theta = npart_theta_raw;
+    // the resistances seen by the thermal noise: those of rdsmod, enlarged by the induced noise under tnoimod 1
+    let noise_source_base = if resistance_model == 0 { source_conductance } else { gstot };
+    let noise_drain_base = if resistance_model == 0 { drain_conductance } else { gdtot };
+    let noise_source_conductance = if thermal_model == 1 && vds >= 0.0 {
+        noise_source_base / (1.0 + npart_theta * npart_theta * noise_source_base / ids_over_vds)
+    } else {
+        noise_source_base
+    };
+    let noise_drain_conductance = if thermal_model == 1 && vds < 0.0 {
+        noise_drain_base / (1.0 + npart_theta * npart_theta * noise_drain_base / ids_over_vds)
+    } else {
+        noise_drain_base
+    };
+    if drain_node {
+        i(d, drain) +> white_noise(thermal_density * noise_drain_conductance * current_multiplier, "rd");
+    }
+    if source_node {
+        i(s, source) +> white_noise(thermal_density * noise_source_conductance * current_multiplier, "rs");
+    }
+    // the gate resistance (b4noi.c 230-255)
+    // rgatemod 2 as rgatemod 1 (b4v5noi.c 107-110)
+    if gate_model == 1 || gate_model == 2 {
+        i(gate, g) +> white_noise(thermal_density * grgeltd * current_multiplier, "rg");
+    } else if gate_model == 3 {
+        i(midgate, g) +> white_noise(thermal_density * grgeltd * current_multiplier, "rg");
+    }
+    // the body resistances (b4noi.c 257-345): rbodymod 2 without rbps0 or rbpd0 keeps rbpb alone; without the junction
+    // resistances of one side it keeps the three resistances of the body node
+    let body_noise_mode = if body_model == 2 && (rbps0.is_none() || rbpd0.is_none()) {
+        1
+    } else if body_model == 2 && ((rbsbx0.is_none() && rbsby0.is_none()) || (rbdbx0.is_none() && rbdby0.is_none())) {
+        3
+    } else {
+        5
+    };
+    if body_model != 0 {
+        i(body, b) +> white_noise(thermal_density * grbpb * current_multiplier, "rbpb");
+        if body_noise_mode != 1 {
+            i(body, sbody) +> white_noise(thermal_density * grbps * current_multiplier, "rbps");
+            i(body, dbody) +> white_noise(thermal_density * grbpd * current_multiplier, "rbpd");
+        }
+        if body_noise_mode == 5 {
+            i(b, sbody) +> white_noise(thermal_density * grbsb * current_multiplier, "rbsb");
+            i(b, dbody) +> white_noise(thermal_density * grbdb * current_multiplier, "rbdb");
+        }
+    }
+
+    // the channel thermal noise (b4noi.c 347-512)
+    if thermal_model == 0 {
+        let series = if resistance_model == 0 && grdsw > 0.0 { 1.0 / grdsw } else { 0.0 };
+        let mobile = ueff * inversion_charge.abs();
+        i(drain, source) +> white_noise(thermal_density * mobile / (mobile * series + leff * leff) * checked_ntnoi * current_multiplier, "id");
+    } else {
+        let total = (mode_gm + mode_gmbs + mode_gds) * (mode_gm + mode_gmbs + mode_gds);
+        let induced = npart_theta * npart_theta * total / ids_over_vds;
+        let drain_term = npart_beta * (mode_gm + mode_gmbs) + mode_gds;
+        i(drain, source) +> white_noise(thermal_density * (drain_term * drain_term / ids_over_vds - induced) * current_multiplier, "id");
+    }
+
+    // the flicker noise (b4noi.c 515-551; Eval1ovFNoise, b4noi.c 39-82)
+    let flicker_multiplier = multiplier;
+    let mode_drain_current = nf * cdrain;
+    if flicker_model == 0 {
+        let flicker_coefficient = flicker_multiplier * kf * mode_drain_current.abs().max(1.0e-38).powf(af) / (leff * leff * coxe);
+        i(drain, source) +> flicker_noise(flicker_coefficient, ef, "1overf");
+    } else {
+        let noise_leff = leff - 2.0 * lintnoi;
+        let saturation_field = 2.0 * vsattemp / ueff;
+        let clm_length = if em <= 0.0 {
+            0.0
+        } else {
+            (litl * (((vds.abs() - vdseff) / litl + em) / saturation_field).max(1.0e-38).ln()).max(0.0)
+        };
+        let carriers_source = coxe * vgsteff / CHARGE;
+        let carriers_drain = coxe * vgsteff * (1.0 - abov_vgst2vtm * vdseff) / CHARGE;
+        let trap_log = card_noia * ((carriers_source + nstar) / (carriers_drain + nstar)).max(1.0e-38).ln();
+        let trap_linear = card_noib * (carriers_source - carriers_drain);
+        let trap_square = noic * 0.5 * (carriers_source * carriers_source - carriers_drain * carriers_drain);
+        let trap_density = card_noia + card_noib * carriers_drain + noic * carriers_drain * carriers_drain;
+        let drain_end = (carriers_drain + nstar) * (carriers_drain + nstar);
+        let current_magnitude = mode_drain_current.abs();
+        let frequency_power = freq().powf(ef);
+        let strong_inversion = CHARGE * CHARGE * BOLTZMANN * current_magnitude * kelvin * ueff
+            / (1.0e10 * frequency_power * abulk * coxe * noise_leff * noise_leff)
+            * (trap_log + trap_linear + trap_square)
+            + BOLTZMANN * kelvin * current_magnitude * current_magnitude
+                / (1.0e10 * frequency_power * noise_leff * noise_leff * weff * nf)
+                * clm_length
+                * trap_density
+                / drain_end;
+        let weak_inversion = card_noia * BOLTZMANN * kelvin
+            / (weff * nf * leff * frequency_power * 1.0e10 * nstar * nstar)
+            * mode_drain_current
+            * mode_drain_current;
+        let combined = strong_inversion + weak_inversion;
+        let flicker_density = if combined > 0.0 { flicker_multiplier * strong_inversion * weak_inversion / combined } else { 0.0 };
+        i(drain, source) +> noise(flicker_density, "1overf");
+    }
+
+    // the shot noise of the gate currents (b4noi.c 553-579), the channel components on the terminals they reach
+    i(gate, source) +> white_noise(2.0 * CHARGE * (current_multiplier * (gate_source_edge_current + gate_channel_source_current)).abs(), "igs");
+    i(gate, drain) +> white_noise(2.0 * CHARGE * (current_multiplier * (gate_drain_edge_current + gate_channel_drain_current)).abs(), "igd");
+    i(gate, body) +> white_noise(2.0 * CHARGE * (current_multiplier * gate_body_current).abs(), "igb");
+
+    // ---- the reported quantities of b4ask.c, by the names of ngspice's instance table (b4.c 78-131), each scaled by
+    // m (currents, conductances, charges, capacitances) as b4v5ask.c scales it; `vgs`, `vds`, `vbs`, `vth`,
+    // `vdsat`, `vgsteff`, `vdseff`, `weff` and `leff` are the lets of those names above. The overlap capacitances are
+    // `overlap_cgso`, `overlap_cgdo` and `overlap_cgbo`: the names `cgso`, `cgdo` and `cgbo` are the params
+    let id = current_multiplier * nf * cdrain;
+    let ibd = current_multiplier * drain_junction_current;
+    let ibs = current_multiplier * source_junction_current;
+    let gbd = current_multiplier * polarity_sign * (if body_model == 0 {
+        ddx(drain_junction_current, v(body, source))
+    } else {
+        ddx(drain_junction_current, v(dbody, source))
+    });
+    let gbs = current_multiplier * polarity_sign * (if body_model == 0 {
+        ddx(source_junction_current, v(body, source))
+    } else {
+        ddx(source_junction_current, v(sbody, source))
+    });
+    let isub = current_multiplier * nf * substrate_current;
+    let igidl = current_multiplier * gidl_current;
+    let igisl = current_multiplier * gisl_current;
+    let igs = current_multiplier * gate_source_edge_current;
+    let igd = current_multiplier * gate_drain_edge_current;
+    let igb = current_multiplier * gate_body_current;
+    let igcs = current_multiplier * nf * igcs_mode;
+    let igcd = current_multiplier * nf * igcd_mode;
+    let gm = current_multiplier * mode_gm;
+    let gds = current_multiplier * mode_gds;
+    let gmbs = current_multiplier * mode_gmbs;
+
+    // the intrinsic capacitances in the mode's terminals (cggb .. cbbb of b4ld.c): the derivative against the mode's drain
+    // is the one against the device's source when the mode is reversed
+    let gate_by_gate = polarity_sign * ddx(intrinsic.gate, v(gate, source));
+    let gate_by_drain = polarity_sign * ddx(intrinsic.gate, v(drain, source));
+    let gate_by_body = polarity_sign * ddx(intrinsic.gate, v(body, source));
+    let bulk_by_gate = polarity_sign * ddx(intrinsic.bulk, v(gate, source));
+    let bulk_by_drain = polarity_sign * ddx(intrinsic.bulk, v(drain, source));
+    let bulk_by_body = polarity_sign * ddx(intrinsic.bulk, v(body, source));
+    let drain_by_gate = polarity_sign * ddx(intrinsic.drain, v(gate, source));
+    let drain_by_drain = polarity_sign * ddx(intrinsic.drain, v(drain, source));
+    let drain_by_body = polarity_sign * ddx(intrinsic.drain, v(body, source));
+    let gate_by_source = -(gate_by_gate + gate_by_drain + gate_by_body);
+    let bulk_by_source = -(bulk_by_gate + bulk_by_drain + bulk_by_body);
+    let drain_by_source = -(drain_by_gate + drain_by_drain + drain_by_body);
+    let cgg = charge_multiplier * gate_by_gate;
+    let cgd = charge_multiplier * (if forward { gate_by_drain } else { gate_by_source });
+    let cgs = charge_multiplier * (if forward { gate_by_source } else { gate_by_drain });
+    let cbg = charge_multiplier * bulk_by_gate;
+    let cbd = charge_multiplier * (if forward { bulk_by_drain } else { bulk_by_source });
+    let cbs = charge_multiplier * (if forward { bulk_by_source } else { bulk_by_drain });
+    let cdg = charge_multiplier * drain_by_gate;
+    let cdd = charge_multiplier * (if forward { drain_by_drain } else { drain_by_source });
+    let cds = charge_multiplier * (if forward { drain_by_source } else { drain_by_drain });
+    let csg = -(cgg + cdg + cbg);
+    let csd = -(cgd + cdd + cbd);
+    let css = -(cgs + cds + cbs);
+    let cgb = -(cgg + cgd + cgs);
+    let cdb = -(cdg + cdd + cds);
+    let csb = -(csg + csd + css);
+    let cbb = -(cbg + cbd + cbs);
+    let capbd = charge_multiplier * polarity_sign * (if body_model == 0 { ddx(qbd, v(body, source)) } else { ddx(qbd, v(dbody, source)) });
+    let capbs = charge_multiplier * polarity_sign * (if body_model == 0 { ddx(qbs, v(body, source)) } else { ddx(qbs, v(sbody, source)) });
+    let qg = charge_multiplier * intrinsic.gate;
+    let qb = charge_multiplier * intrinsic.bulk;
+    let qd = charge_multiplier * intrinsic.drain;
+    let qs = charge_multiplier * intrinsic_source_mode;
+    // the inversion charge is computed for tnoimod 0 only (b4ld.c 2981-3004); ngspice reports zero otherwise
+    let qinv = if thermal_model == 0 { inversion_charge } else { 0.0 };
+    // the channel-reflected gate conductance and the NQS conductance exist only where ngspice computes them (b4ld.c 2191,
+    // 3916)
+    let gcrg = if gate_model > 1 || transient_nqs != 0 || ac_nqs != 0 { current_multiplier * gate_channel_conductance } else { 0.0 };
+    let gtau = if transient_nqs != 0 || ac_nqs != 0 { multiplier * relaxation_conductance } else { 0.0 };
+    let overlap_cgso = charge_multiplier * polarity_sign * (if gate_model == 3 { ddx(qgso, v(midgate, source)) } else { ddx(qgso, v(gate, source)) });
+    let overlap_cgdo = charge_multiplier * polarity_sign * (if gate_model == 3 { ddx(qgdo, v(midgate, source)) } else { ddx(qgdo, v(gate, source)) });
+    let overlap_cgbo = charge_multiplier * size_cgbo;
+}
+
+digital for Bsim4V5 {
+    // the two fatal checks of b4check.c (223, 236) that read the run's temperature, and the safe-operating-area check of
+    // b4soachk.c, once per accepted time point: a warning record of the instance's `log` stream for each limit exceeded.
+    // The voltages are those of the internal nodes, in the device's own polarity; a reverse limit (`vgsr_max` ..) turns the
+    // check into one per sign, the limit of each sign swapped for a p-channel device
+    on settle() {
+        if u0temp <= 0.0 {
+            emit("log", severity: Severity::Error, msg: "u0 at current temperature is not positive", value: u0temp);
+            fatal("Bsim4V5: u0 at current temperature is not positive");
+        }
+        if vsattemp <= 0.0 {
+            emit("log", severity: Severity::Error, msg: "Vsat at current temperature is not positive", value: vsattemp);
+            fatal("Bsim4V5: Vsat at current temperature is not positive");
+        }
+        let gate_source = v(gate, source);
+        let gate_drain = v(gate, drain);
+        let gate_body = v(gate, body);
+        let drain_source = v(drain, source);
+        let body_source = v(body, source);
+        let body_drain = v(body, drain);
+        let n_channel = match polarity {
+            MosfetPolarity::Nmos => true,
+            MosfetPolarity::Pmos => false,
+        };
+        // Vgs (b4soachk.c 58-115)
+        if vgsr_max.is_none() {
+            if gate_source.abs() > vgs_max {
+                emit("log", severity: Severity::Warning, msg: "Vgs has exceeded Vgs_max", value: gate_source, maximum: vgs_max);
+            }
+            if vgb_max.is_none() && gate_body.abs() > vgs_max {
+                emit("log", severity: Severity::Warning, msg: "Vgb has exceeded Vgs_max", value: gate_body, maximum: vgs_max);
+            }
+            if vgb_max.is_some() && gate_body.abs() > vgb_max.unwrap_or(1e99) {
+                emit("log", severity: Severity::Warning, msg: "Vgb has exceeded Vgb_max", value: gate_body, maximum: vgb_max.unwrap_or(1e99));
+            }
+        } else {
+            let reverse = vgsr_max.unwrap_or(1e99);
+            let forward_value = gate_source;
+            let reverse_value = -gate_source;
+            let forward_limit = if n_channel { vgs_max } else { reverse };
+            let reverse_limit = if n_channel { reverse } else { vgs_max };
+            if forward_value > forward_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgs has exceeded Vgs_max" } else { "Vgs has exceeded Vgsr_max" }, value: gate_source, maximum: forward_limit);
+            }
+            if reverse_value > reverse_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgs has exceeded Vgsr_max" } else { "Vgs has exceeded Vgs_max" }, value: gate_source, maximum: reverse_limit);
+            }
+        }
+        // Vgd (b4soachk.c 117-157)
+        if vgdr_max.is_none() {
+            if gate_drain.abs() > vgd_max {
+                emit("log", severity: Severity::Warning, msg: "Vgd has exceeded Vgd_max", value: gate_drain, maximum: vgd_max);
+            }
+        } else {
+            let reverse = vgdr_max.unwrap_or(1e99);
+            let forward_value = gate_drain;
+            let reverse_value = -gate_drain;
+            let forward_limit = if n_channel { vgd_max } else { reverse };
+            let reverse_limit = if n_channel { reverse } else { vgd_max };
+            if forward_value > forward_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgd has exceeded Vgd_max" } else { "Vgd has exceeded Vgdr_max" }, value: gate_drain, maximum: forward_limit);
+            }
+            if reverse_value > reverse_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgd has exceeded Vgdr_max" } else { "Vgd has exceeded Vgd_max" }, value: gate_drain, maximum: reverse_limit);
+            }
+        }
+        // Vds (b4soachk.c 159-165)
+        if drain_source.abs() > vds_max {
+            emit("log", severity: Severity::Warning, msg: "Vds has exceeded Vds_max", value: drain_source, maximum: vds_max);
+        }
+        // Vgb (b4soachk.c 167-205)
+        let gate_body_limit = vgb_max.unwrap_or(1e99);
+        if vgbr_max.is_none() {
+            if gate_body.abs() > gate_body_limit {
+                emit("log", severity: Severity::Warning, msg: "Vgb has exceeded Vgb_max", value: gate_body, maximum: gate_body_limit);
+            }
+        } else {
+            let reverse = vgbr_max.unwrap_or(1e99);
+            let forward_value = gate_body;
+            let reverse_value = -gate_body;
+            let forward_limit = if n_channel { gate_body_limit } else { reverse };
+            let reverse_limit = if n_channel { reverse } else { gate_body_limit };
+            if forward_value > forward_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgb has exceeded Vgb_max" } else { "Vgb has exceeded Vgbr_max" }, value: gate_body, maximum: forward_limit);
+            }
+            if reverse_value > reverse_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgb has exceeded Vgbr_max" } else { "Vgb has exceeded Vgb_max" }, value: gate_body, maximum: reverse_limit);
+            }
+        }
+        // Vbs (b4soachk.c 207-262): without vbs_max the body-drain limit stands in
+        let body_source_limit = vbs_max.unwrap_or(vbd_max);
+        let body_source_name = if vbs_max.is_some() { "Vbs has exceeded Vbs_max" } else { "Vbs has exceeded Vbd_max" };
+        if vbsr_max.is_none() {
+            if body_source.abs() > body_source_limit {
+                emit("log", severity: Severity::Warning, msg: body_source_name, value: body_source, maximum: body_source_limit);
+            }
+        } else {
+            let reverse = vbsr_max.unwrap_or(1e99);
+            let forward_value = body_source;
+            let reverse_value = -body_source;
+            let forward_limit = if n_channel { body_source_limit } else { reverse };
+            let reverse_limit = if n_channel { reverse } else { body_source_limit };
+            if forward_value > forward_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { body_source_name } else { "Vbs has exceeded Vbsr_max" }, value: body_source, maximum: forward_limit);
+            }
+            if reverse_value > reverse_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vbs has exceeded Vbsr_max" } else { body_source_name }, value: body_source, maximum: reverse_limit);
+            }
+        }
+        // Vbd (b4soachk.c 264-300)
+        if vbdr_max.is_none() {
+            if body_drain.abs() > vbd_max {
+                emit("log", severity: Severity::Warning, msg: "Vbd has exceeded Vbd_max", value: body_drain, maximum: vbd_max);
+            }
+        } else {
+            let reverse = vbdr_max.unwrap_or(1e99);
+            let forward_value = body_drain;
+            let reverse_value = -body_drain;
+            let forward_limit = if n_channel { vbd_max } else { reverse };
+            let reverse_limit = if n_channel { reverse } else { vbd_max };
+            if forward_value > forward_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vbd has exceeded Vbd_max" } else { "Vbd has exceeded Vbdr_max" }, value: body_drain, maximum: forward_limit);
+            }
+            if reverse_value > reverse_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vbd has exceeded Vbdr_max" } else { "Vbd has exceeded Vbd_max" }, value: body_drain, maximum: reverse_limit);
+            }
+        }
+    }
+}

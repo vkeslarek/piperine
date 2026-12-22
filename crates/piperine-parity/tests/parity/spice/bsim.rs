@@ -26,7 +26,7 @@ impl BsimMatrix {
 #[test]
 fn the_bsim4_smoke_twins_answer_as_ngspice_does() {
     let (cells, comparisons) = BsimMatrix::walk("smoke");
-    assert!(cells == 7 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells == 11 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]

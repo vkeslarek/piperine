@@ -1869,9 +1869,9 @@ analog for Bsim4V7 {
         MosfetPolarity::Pmos => -1.0,
     };
     let is_nmos = polarity_sign > 0.0;
-    // BSIM4.7.0: mobmod 0 to 3, any other value 0 (b4v7set.c 24-26)
+    // mobmod 0 to 3, any other value 0 (b4v7set.c)
     let mobility_model = if mobmod >= 0 && mobmod <= 3 { mobmod } else { 0 };
-    // BSIM4.7.0: rgeomod 0 and 1 of the model, any other value 1 (b4v7set.c 62-66); the instance takes the model's
+    // rgeomod 0 and 1 of the model, any other value 1 (b4v7set.c); the instance takes the model's
     let resistance_geometry = if rgeomod == 0 || rgeomod == 1 { rgeomod } else { 1 };
     let diode_model = if diomod >= 0 && diomod <= 2 { diomod } else { 1 };
     let capacitance_model = if capmod >= 0 && capmod <= 2 { capmod } else { 2 };
@@ -1939,7 +1939,7 @@ analog for Bsim4V7 {
     let oxide_permittivity = if material_model != 0 { 3.9 } else { epsrox };
     let toxe_used = if material_model != 0 { oxide.eot } else { oxide.toxe };
     let epssub = if material_model != 0 { EPS0 * epsrsub } else { EPSSI };
-    // BSIM4.7.0: cf left out from epsrox and toxe of the card as given (b4v7set.c 978)
+    // cf left out from epsrox and toxe of the card as given (b4v7set.c)
     let card_cf = cf.unwrap_or(2.0 * epsrox * EPS0 / BSIM4_PI * (1.0 + 0.4e-6 / toxe.unwrap_or(30.0e-10)).ln());
     let coxe = oxide_permittivity * EPS0 / toxe_used;
     let card_coxp = epsrox * EPS0 / oxide.toxp;
@@ -2498,7 +2498,7 @@ analog for Bsim4V7 {
     let drain_area = ad.unwrap_or(layout.drain_area).max(0.0);
 
     // the internal source and drain nodes (b4set.c 2433-2530) and their conductances (b4temp.c 2042-2101)
-    // BSIM4.7.0 tests the layout resistance of the node with nf m fingers (b4v7set.c 1197, 1230)
+    // the layout resistance of the node is tested with nf m fingers (b4v7set.c)
     let source_geometry_resistance = diffusion_resistance(nf * multiplier, geomod, resistance_geometry, min, w, rsh, spacing, true);
     let drain_geometry_resistance = diffusion_resistance(nf * multiplier, geomod, resistance_geometry, min, w, rsh, spacing, false);
     let source_node = resistance_model != 0
@@ -2657,28 +2657,51 @@ analog for Bsim4V7 {
     let vbs_jct = if body_model == 0 { vbs } else { vsbs };
     let vbd_jct = if body_model == 0 { vbd } else { vdbd };
 
+    // the corrections of b4check.c (440-572), made after b4temp.c has read the card: b4ld.c and b4noi.c read the corrected
+    // values. Under paramchk 1: njs and njd at least 0.1, ntnoi not negative, the grading coefficients at most 0.99, and with
+    // tnoimod 1 the noise partition parameters not negative
+    // before 4.8 the check makes these corrections whatever paramchk (b4v7check.c 577-735)
+    let check_corrections = true;
+    let emission_floor = true;
+    let partition_floor = thermal_model == 1 || thermal_model == 2;
+    let checked_source_nvtm = vtm * (if emission_floor && njs < 0.1 { 0.1 } else { njs });
+    let checked_drain_nvtm = vtm * (if emission_floor && card_njd < 0.1 { 0.1 } else { card_njd });
+    let checked_ntnoi = if check_corrections && ntnoi < 0.0 { 0.0 } else { ntnoi };
+    let checked_mjs = if check_corrections && mjs >= 0.99 { 0.99 } else { mjs };
+    let checked_mjsws = if check_corrections && mjsws >= 0.99 { 0.99 } else { mjsws };
+    let checked_mjswgs = if check_corrections && mjswgs.unwrap_or(mjsws) >= 0.99 { 0.99 } else { mjswgs.unwrap_or(mjsws) };
+    let checked_mjd = if check_corrections && mjd.unwrap_or(mjs) >= 0.99 { 0.99 } else { mjd.unwrap_or(mjs) };
+    let checked_mjswd = if check_corrections && mjswd.unwrap_or(mjsws) >= 0.99 { 0.99 } else { mjswd.unwrap_or(mjsws) };
+    let checked_mjswgd = if check_corrections && mjswgd.unwrap_or(mjswgs.unwrap_or(mjsws)) >= 0.99 { 0.99 } else { mjswgd.unwrap_or(mjswgs.unwrap_or(mjsws)) };
+    let checked_tnoia = if partition_floor && tnoia < 0.0 { 0.0 } else { tnoia };
+    let checked_tnoib = if partition_floor && tnoib < 0.0 { 0.0 } else { tnoib };
+    let checked_rnoia = if partition_floor && rnoia < 0.0 { 0.0 } else { rnoia };
+    let checked_rnoib = if partition_floor && rnoib < 0.0 { 0.0 } else { rnoib };
+    let checked_tnoic = if thermal_model == 2 && tnoic < 0.0 { 0.0 } else { tnoic };
+    let checked_rnoic = if thermal_model == 2 && rnoic < 0.0 { 0.0 } else { rnoic };
+
     // ---- the source-body and drain-body junctions of each diomod (b4ld.c 700-900)
     let gmin_value = gmin();
     let source_diode_current = if source_saturation <= 0.0 {
         gmin_value * vbs_jct
     } else if diode_model == 0 {
-        let exponential = (vbs_jct / source_nvtm).exp();
-        let breakdown = card_xjbvs * (-(card_bvs + vbs_jct) / source_nvtm).exp();
+        let exponential = (vbs_jct / checked_source_nvtm).exp();
+        let breakdown = card_xjbvs * (-(card_bvs + vbs_jct) / checked_source_nvtm).exp();
         source_saturation * (exponential + source_breakdown_exponential - breakdown - 1.0) + gmin_value * vbs_jct
     } else if diode_model == 1 {
-        if vbs_jct / source_nvtm < -EXP_THRESHOLD {
+        if vbs_jct / checked_source_nvtm < -EXP_THRESHOLD {
             source_saturation * (MIN_EXP - 1.0) + gmin_value * vbs_jct
         } else if vbs_jct <= vjsm_forward {
-            source_saturation * ((vbs_jct / source_nvtm).exp() - 1.0) + gmin_value * vbs_jct
+            source_saturation * ((vbs_jct / checked_source_nvtm).exp() - 1.0) + gmin_value * vbs_jct
         } else {
-            source_forward_current - source_saturation + source_forward_current / source_nvtm * (vbs_jct - vjsm_forward) + gmin_value * vbs_jct
+            source_forward_current - source_saturation + source_forward_current / checked_source_nvtm * (vbs_jct - vjsm_forward) + gmin_value * vbs_jct
         }
     } else if vbs_jct < vjsm_reverse {
-        let exponential = if vbs_jct / source_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbs_jct / source_nvtm).exp() };
+        let exponential = if vbs_jct / checked_source_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbs_jct / checked_source_nvtm).exp() };
         (exponential - 1.0) * (source_reverse_current + source_reverse_slope * (vbs_jct - vjsm_reverse)) + gmin_value * vbs_jct
     } else if vbs_jct <= vjsm_forward {
-        let exponential = if vbs_jct / source_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbs_jct / source_nvtm).exp() };
-        let breakdown_argument = (card_bvs + vbs_jct) / source_nvtm;
+        let exponential = if vbs_jct / checked_source_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbs_jct / checked_source_nvtm).exp() };
+        let breakdown_argument = (card_bvs + vbs_jct) / checked_source_nvtm;
         let breakdown = if breakdown_argument > EXP_THRESHOLD { MIN_EXP } else { (-breakdown_argument).exp() };
         source_saturation * (exponential + source_breakdown_exponential - 1.0 - card_xjbvs * breakdown) + gmin_value * vbs_jct
     } else {
@@ -2687,23 +2710,23 @@ analog for Bsim4V7 {
     let drain_diode_current = if drain_saturation <= 0.0 {
         gmin_value * vbd_jct
     } else if diode_model == 0 {
-        let exponential = (vbd_jct / drain_nvtm).exp();
-        let breakdown = card_xjbvd * (-(card_bvd + vbd_jct) / drain_nvtm).exp();
+        let exponential = (vbd_jct / checked_drain_nvtm).exp();
+        let breakdown = card_xjbvd * (-(card_bvd + vbd_jct) / checked_drain_nvtm).exp();
         drain_saturation * (exponential + drain_breakdown_exponential - breakdown - 1.0) + gmin_value * vbd_jct
     } else if diode_model == 1 {
-        if vbd_jct / drain_nvtm < -EXP_THRESHOLD {
+        if vbd_jct / checked_drain_nvtm < -EXP_THRESHOLD {
             drain_saturation * (MIN_EXP - 1.0) + gmin_value * vbd_jct
         } else if vbd_jct <= vjdm_forward {
-            drain_saturation * ((vbd_jct / drain_nvtm).exp() - 1.0) + gmin_value * vbd_jct
+            drain_saturation * ((vbd_jct / checked_drain_nvtm).exp() - 1.0) + gmin_value * vbd_jct
         } else {
-            drain_forward_current - drain_saturation + drain_forward_current / drain_nvtm * (vbd_jct - vjdm_forward) + gmin_value * vbd_jct
+            drain_forward_current - drain_saturation + drain_forward_current / checked_drain_nvtm * (vbd_jct - vjdm_forward) + gmin_value * vbd_jct
         }
     } else if vbd_jct < vjdm_reverse {
-        let exponential = if vbd_jct / drain_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbd_jct / drain_nvtm).exp() };
+        let exponential = if vbd_jct / checked_drain_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbd_jct / checked_drain_nvtm).exp() };
         (exponential - 1.0) * (drain_reverse_current + drain_reverse_slope * (vbd_jct - vjdm_reverse)) + gmin_value * vbd_jct
     } else if vbd_jct <= vjdm_forward {
-        let exponential = if vbd_jct / drain_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbd_jct / drain_nvtm).exp() };
-        let breakdown_argument = (card_bvd + vbd_jct) / drain_nvtm;
+        let exponential = if vbd_jct / checked_drain_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbd_jct / checked_drain_nvtm).exp() };
+        let breakdown_argument = (card_bvd + vbd_jct) / checked_drain_nvtm;
         let breakdown = if breakdown_argument > EXP_THRESHOLD { MIN_EXP } else { (-breakdown_argument).exp() };
         drain_saturation * (exponential + drain_breakdown_exponential - 1.0 - card_xjbvd * breakdown) + gmin_value * vbd_jct
     } else {
@@ -2826,10 +2849,10 @@ analog for Bsim4V7 {
     let keta_factor = bounded_inverse_one_plus(size_keta * vbseff);
     let abulk = abulk_bounded * keta_factor;
     let abulk0 = abulk0_bounded * keta_factor;
-    // no ketac: the charges read the Abulk0 of the current (b4v7ld.c 1008-1011, 2174, 2257, 2560, 2767)
+    // no ketac: the charges read the Abulk0 of the current (b4v7ld.c)
     let abulk0_charge = abulk0;
 
-    // the mobility of each mobmod: 0 to 3 (b4v7ld.c 1014-1069)
+    // the mobility of each mobmod: 0 to 3 (b4v7ld.c)
     let metal_gate_shift = if material_model != 0 && material_compatibility == 0 { 2.0 * polarity_sign * (phig.unwrap_or(4.05) - easub - 0.5 * eg0 + 0.45) } else { 0.0 };
     let vth_smooth = (vth * vth + 0.0001).sqrt();
     let coulomb_vth = ud_t * (toxe_used / (vgsteff + 2.0 * vth_smooth)) * (toxe_used / (vgsteff + 2.0 * vth_smooth)) * vth * vth;
@@ -2955,7 +2978,7 @@ analog for Bsim4V7 {
         1.0
     };
     let cdrain = cdrain_raw * fsevl;
-    // BSIM4.7.0: the floor of Ids/Vds is 1e-9 (b4v7ld.c 1553)
+    // the floor of Ids/Vds is 1e-9 (b4v7ld.c)
     let ids_over_vds = (if ids_per_vdseff <= 1.0e-9 { 1.0e-9 } else { ids_per_vdseff }) * nf;
 
     // the bias-dependent source and drain resistances of rdsmod 1 (b4ld.c 2229-2300)
@@ -3067,7 +3090,7 @@ analog for Bsim4V7 {
     let channel_threshold = if gate_channel_model == 2 { vth } else { polarity_sign * instance_vth0 };
     let igc = if gate_channel_model != 0 {
         let auxiliary = gate_tunnel_auxiliary(vgs_eff - channel_threshold, tunnel_thermal * size_nigc);
-        // before 4.8 the gate currents scale with Vgs_eff and Vbseff (b4v7ld.c 1873, 2048, 2094)
+        // before 4.8 the gate currents scale with Vgs_eff and Vbseff (b4v7ld.c)
         aechvb * vgs_eff * auxiliary * tunnel_factor(bechvb, size_aigc, size_bigc, size_cigc, voxdepinv)
     } else {
         0.0
@@ -3286,13 +3309,12 @@ analog for Bsim4V7 {
     let qgbo = size_cgbo * (if gate_model == 3 { vgmb } else { vgb });
 
     // ---- the junction charges (b4ld.c 3944-4061)
-    let source_gate_sidewall_grading = mjswgs.unwrap_or(mjsws);
-    let qbs = depletion_charge(vbs_jct, source_bottom_capacitance * source_area, source_bottom_potential, mjs)
-        + depletion_charge(vbs_jct, source_sidewall_capacitance * source_perimeter, source_sidewall_potential, mjsws)
-        + depletion_charge(vbs_jct, source_gate_sidewall_capacitance * weff_cj * nf, source_gate_sidewall_potential, source_gate_sidewall_grading);
-    let qbd = depletion_charge(vbd_jct, drain_bottom_capacitance * drain_area, drain_bottom_potential, mjd.unwrap_or(mjs))
-        + depletion_charge(vbd_jct, drain_sidewall_capacitance * drain_perimeter, drain_sidewall_potential, mjswd.unwrap_or(mjsws))
-        + depletion_charge(vbd_jct, drain_gate_sidewall_capacitance * weff_cj * nf, drain_gate_sidewall_potential, mjswgd.unwrap_or(source_gate_sidewall_grading));
+    let qbs = depletion_charge(vbs_jct, source_bottom_capacitance * source_area, source_bottom_potential, checked_mjs)
+        + depletion_charge(vbs_jct, source_sidewall_capacitance * source_perimeter, source_sidewall_potential, checked_mjsws)
+        + depletion_charge(vbs_jct, source_gate_sidewall_capacitance * weff_cj * nf, source_gate_sidewall_potential, checked_mjswgs);
+    let qbd = depletion_charge(vbd_jct, drain_bottom_capacitance * drain_area, drain_bottom_potential, checked_mjd)
+        + depletion_charge(vbd_jct, drain_sidewall_capacitance * drain_perimeter, drain_sidewall_potential, checked_mjswd)
+        + depletion_charge(vbd_jct, drain_gate_sidewall_capacitance * weff_cj * nf, drain_gate_sidewall_potential, checked_mjswgd);
 
     // ---- the charge-deficit NQS of trnqsmod 1 (b4ld.c 3916-3940, 4268-4330, 4700-4725): the node `charge` holds the deficit
     // `qdef` (scaled by 1e-9, ngspice's ScalingFactor), relaxed toward the quasi-static channel charge with the time constant
@@ -3375,14 +3397,8 @@ analog for Bsim4V7 {
     let thermal_density = 4.0 * BOLTZMANN * kelvin;
     let overdrive_velocity = (vgsteff / esat_l_effective) * (vgsteff / esat_l_effective);
     // the noise partition factors of tnoimod 1 and 2 (b4noi.c 177-187, 367-407)
-    // the check sets a negative partition parameter of tnoimod 1 and 2 to zero under paramchk 1 (b4v7check.c 403-425)
-    let noise_partition_checked = paramchk == 1 && (thermal_model == 1 || thermal_model == 2);
-    let card_tnoia = if noise_partition_checked { tnoia.max(0.0) } else { tnoia };
-    let card_tnoib = if noise_partition_checked { tnoib.max(0.0) } else { tnoib };
-    let card_rnoia = if noise_partition_checked { rnoia.max(0.0) } else { rnoia };
-    let card_rnoib = if noise_partition_checked { rnoib.max(0.0) } else { rnoib };
-    let npart_beta = card_rnoia * (1.0 + overdrive_velocity * card_tnoia * leff);
-    let npart_theta_raw = card_rnoib * (1.0 + overdrive_velocity * card_tnoib * leff);
+    let npart_beta = checked_rnoia * (1.0 + overdrive_velocity * checked_tnoia * leff);
+    let npart_theta_raw = checked_rnoib * (1.0 + overdrive_velocity * checked_tnoib * leff);
     let npart_theta = if thermal_model == 1 { npart_theta_raw.min(0.9).min(0.9 * npart_beta) } else { npart_theta_raw };
     // the resistances seen by the thermal noise: those of rdsmod, enlarged by the induced noise under tnoimod 1
     let noise_source_base = if resistance_model == 0 { source_conductance } else { gstot };
@@ -3437,7 +3453,7 @@ analog for Bsim4V7 {
     if thermal_model == 0 {
         let series = if resistance_model == 0 && grdsw > 0.0 { 1.0 / grdsw } else { 0.0 };
         let mobile = ueff * inversion_charge.abs();
-        i(drain, source) +> white_noise(thermal_density * mobile / (mobile * series + leff * leff) * ntnoi * current_multiplier, "id");
+        i(drain, source) +> white_noise(thermal_density * mobile / (mobile * series + leff * leff) * checked_ntnoi * current_multiplier, "id");
     } else if thermal_model == 1 {
         let total = (mode_gm + mode_gmbs + mode_gds) * (mode_gm + mode_gmbs + mode_gds);
         let induced = npart_theta * npart_theta * total / ids_over_vds;
@@ -3458,10 +3474,7 @@ analog for Bsim4V7 {
         let delta_raw = (t1 / t3 - (5.0 * t1 + t2) * t4 / (15.0 * t5) + t4 * t4 / (9.0 * t5 * t2)) / (6.0 * t6 * t6 * t6);
         let t7 = t0 / t2;
         let epsilon = (t7 - t7 * t7 * t7 / 3.0) / (6.0 * t6);
-        let correlation_checked = paramchk == 1 && thermal_model == 2;
-        let card_tnoic = if correlation_checked { tnoic.max(0.0) } else { tnoic };
-        let card_rnoic = if correlation_checked { rnoic.max(0.0) } else { rnoic };
-        let npart_c = card_rnoic * (1.0 + overdrive_velocity * card_tnoic * leff);
+        let npart_c = checked_rnoic * (1.0 + overdrive_velocity * checked_tnoic * leff);
         // BSIM4.7.0: ctnoi unbounded (b4v7noi.c 199)
         let ctnoi = epsilon / (gamma_raw * delta_raw).sqrt() * (2.5316 * npart_c);
         let gamma = gamma_raw * (3.0 * npart_beta * npart_beta);
@@ -3600,7 +3613,7 @@ analog for Bsim4V7 {
     // the channel-reflected gate conductance and the NQS conductance exist only where ngspice computes them (b4ld.c 2191,
     // 3916)
     let gcrg = if gate_model > 1 || transient_nqs != 0 || ac_nqs != 0 { current_multiplier * gate_channel_conductance } else { 0.0 };
-    let gtau = if transient_nqs != 0 || ac_nqs != 0 { relaxation_conductance } else { 0.0 };
+    let gtau = if transient_nqs != 0 || ac_nqs != 0 { multiplier * relaxation_conductance } else { 0.0 };
     let overlap_cgso = charge_multiplier * polarity_sign * (if gate_model == 3 { ddx(qgso, v(midgate, source)) } else { ddx(qgso, v(gate, source)) });
     let overlap_cgdo = charge_multiplier * polarity_sign * (if gate_model == 3 { ddx(qgdo, v(midgate, source)) } else { ddx(qgdo, v(gate, source)) });
     let overlap_cgbo = charge_multiplier * size_cgbo;

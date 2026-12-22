@@ -3270,6 +3270,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4V6 and Bsim4V5`
+**Written, untested (2026-12-22)**: `crates/piperine-language/std/spice/bsim/bsim4_v6.msl` and `bsim4_v5.msl` (written by `.specs/features/spice-models/tools/bsim4/versions.py` from `bsim4.msl` and the differences of `bsim4v6/` and `bsim4v5/` against the versions after them, each edit citing its lines; the params 4.6 added are fixed in 4.5 at the values that make the code of 4.6 that of 4.5.0), `bsim4.msl` and `bsim4_v7.msl` (the corrections the check of `b4check.c` makes to `njs`, `njd`, `mj*`, `ntnoi`, `tnoia`, `tnoib`, `rnoia`, `rnoib`, `tnoic`, `rnoic`, now read by the load and the noise), `bsim/mod.msl`, `std/spice/NOTICE`, the smoke twins `v6_*_operating_point` and `v5_*_operating_point` in `crates/piperine-parity/tests/spice/bsim/smoke/` (11 cells); needs F2, SC1, SC2, SC3
 
 #### T126: Parity matrix: the earlier BSIM4 versions
 

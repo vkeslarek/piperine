@@ -50,3 +50,31 @@ analysis = "op"
 case = "v7_pmos_operating_point"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a BSIM4 4.6 nmos with the defaults of the card, the drain through 1 kΩ from 1 V, the gate at 1 V"
+analysis = "op"
+case = "v6_nmos_operating_point"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a BSIM4 4.6 pmos with the defaults of the card, the drain through 1 kΩ from -1 V, the gate at -1 V"
+analysis = "op"
+case = "v6_pmos_operating_point"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a BSIM4 4.5 nmos with the defaults of the card, the drain through 1 kΩ from 1 V, the gate at 1 V"
+analysis = "op"
+case = "v5_nmos_operating_point"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a BSIM4 4.5 pmos with the defaults of the card, the drain through 1 kΩ from -1 V, the gate at -1 V"
+analysis = "op"
+case = "v5_pmos_operating_point"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
