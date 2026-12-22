@@ -828,7 +828,7 @@ module HisimHv1Device(d: Electrical, g: Electrical, s: Electrical, b: Electrical
     xldld: f64 = 1.0e-6;
     /// Lateral diffusion along the width of the drift region [m]; left out, `xwd`.
     xwdld: Option<f64>;
-    /// Overlap length on source side [m], alias for lovers; alias of `lovers`, taken before it when both are given (`hsmhvset.c` 126, 839).
+    /// Overlap length on source side [m], alias for lovers; alias of `lovers`, taken before it when both are given (`hsmhvset.c` 126, 839); with `cosym` it counts only when `lovers` is given (763-766, 845).
     lover: Option<f64>;
     /// Overlap length on source side [m]; left out, `lover`, else 30e-9, else `loverld` for `cosym` (`hsmhvset.c` 125-126, 762-765, 838-847).
     lovers: Option<f64>;
@@ -2084,17 +2084,15 @@ analog for HisimHv1Device {
     } else {
         ldrift2s.unwrap_or(1.0e-6)
     };
-    // hsmhvset.c 125-126, 763-765, 838-848: the source overlap length (`lover` wins over `lovers`)
-    let lovers_value = match lover {
-        Some(given) => given,
-        None => match lovers {
+    // hsmhvset.c 125-126, 763-766, 838-848: the source overlap length. `lover` wins over `lovers`; with `cosym`, `lovers`
+    // left out is `loverld` whatever `lover` gives (766 overwrites the `lover` that 126 stored, 845 keeps it)
+    let lovers_value = if cosym != 0 && lovers.is_none() {
+        loverld
+    } else {
+        match lover {
             Some(given) => given,
-            None => if cosym != 0 {
-                loverld
-            } else {
-                30.0e-9
-            },
-        },
+            None => lovers.unwrap_or(30.0e-9),
+        }
     };
     // hsmhvset.c 351, 770-771: `cgso` left out is `cgdo` on a symmetric device, given as `cgdo` is
     let cgdo_model = cgdo.unwrap_or(0.0);
@@ -4627,7 +4625,7 @@ pub module HisimHv1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     xldld: f64 = 1.0e-6;
     /// Lateral diffusion along the width of the drift region [m]; left out, `xwd`.
     xwdld: Option<f64>;
-    /// Overlap length on source side [m], alias for lovers; alias of `lovers`, taken before it when both are given (`hsmhvset.c` 126, 839).
+    /// Overlap length on source side [m], alias for lovers; alias of `lovers`, taken before it when both are given (`hsmhvset.c` 126, 839); with `cosym` it counts only when `lovers` is given (763-766, 845).
     lover: Option<f64>;
     /// Overlap length on source side [m]; left out, `lover`, else 30e-9, else `loverld` for `cosym` (`hsmhvset.c` 125-126, 762-765, 838-847).
     lovers: Option<f64>;
@@ -5897,7 +5895,7 @@ pub module HisimHv1Substrate(d: Electrical, g: Electrical, s: Electrical, b: Ele
     xldld: f64 = 1.0e-6;
     /// Lateral diffusion along the width of the drift region [m]; left out, `xwd`.
     xwdld: Option<f64>;
-    /// Overlap length on source side [m], alias for lovers; alias of `lovers`, taken before it when both are given (`hsmhvset.c` 126, 839).
+    /// Overlap length on source side [m], alias for lovers; alias of `lovers`, taken before it when both are given (`hsmhvset.c` 126, 839); with `cosym` it counts only when `lovers` is given (763-766, 845).
     lover: Option<f64>;
     /// Overlap length on source side [m]; left out, `lover`, else 30e-9, else `loverld` for `cosym` (`hsmhvset.c` 125-126, 762-765, 838-847).
     lovers: Option<f64>;
@@ -7165,7 +7163,7 @@ pub module HisimHv1SelfHeating(d: Electrical, g: Electrical, s: Electrical, b: E
     xldld: f64 = 1.0e-6;
     /// Lateral diffusion along the width of the drift region [m]; left out, `xwd`.
     xwdld: Option<f64>;
-    /// Overlap length on source side [m], alias for lovers; alias of `lovers`, taken before it when both are given (`hsmhvset.c` 126, 839).
+    /// Overlap length on source side [m], alias for lovers; alias of `lovers`, taken before it when both are given (`hsmhvset.c` 126, 839); with `cosym` it counts only when `lovers` is given (763-766, 845).
     lover: Option<f64>;
     /// Overlap length on source side [m]; left out, `lover`, else 30e-9, else `loverld` for `cosym` (`hsmhvset.c` 125-126, 762-765, 838-847).
     lovers: Option<f64>;
@@ -8433,7 +8431,7 @@ pub module HisimHv1SubstrateSelfHeating(d: Electrical, g: Electrical, s: Electri
     xldld: f64 = 1.0e-6;
     /// Lateral diffusion along the width of the drift region [m]; left out, `xwd`.
     xwdld: Option<f64>;
-    /// Overlap length on source side [m], alias for lovers; alias of `lovers`, taken before it when both are given (`hsmhvset.c` 126, 839).
+    /// Overlap length on source side [m], alias for lovers; alias of `lovers`, taken before it when both are given (`hsmhvset.c` 126, 839); with `cosym` it counts only when `lovers` is given (763-766, 845).
     lover: Option<f64>;
     /// Overlap length on source side [m]; left out, `lover`, else 30e-9, else `loverld` for `cosym` (`hsmhvset.c` 125-126, 762-765, 838-847).
     lovers: Option<f64>;

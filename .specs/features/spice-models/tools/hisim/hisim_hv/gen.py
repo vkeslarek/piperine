@@ -138,6 +138,8 @@ for vg in (5.0, 10.0):
     add(f'reverse_vg{int(vg)}', f'reverse mode: vds from 0 to -5 V at vgs = {vg} V (the drift region on the source side of the current)', bias=dict(vg=vg), analysis=dc('vd', 0.0, -5.0, -0.1), cells=DC_I('i(vd)', 'i(vs)'))
 add('reverse_symmetric', 'reverse mode of the symmetric device (cosym 1 with the source-side drift ldrift1s, ldrift2s, novers, lovers, rs): vds from 0 to -10 V at vgs = 5 V', bias=dict(vg=5.0), analysis=dc('vd', 0.0, -10.0, -0.25),
     overrides=perturb('ldrift1s', 'ldrift2s', 'novers', 'lovers', 'rs', cosym=1), cells=DC_I('i(vd)', 'i(vs)'))
+add('ac_symmetric_lover', 'the symmetric device (cosym 1) with lover given and lovers left out: ngspice takes the source overlap length from loverld and ignores lover (hsmhvset.c 126, 763-766, 845): the admittances from the gate at vgs = 2 V, vds = 10 V', bias=dict(vg=2.0, vd=10.0), analysis=AC_GRID, ac='vg',
+    overrides=perturb('lover', cosym=1), gens=(1,), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 add('body_diode_forward', 'the body junctions forward: vbs from 0 to 0.8 V, the other terminals at 0 V: bulk and drain currents', analysis=dc('vb', 0.0, 0.8, 0.02), instance={'ad': 2.5e-11, 'as': 2.5e-11, 'pd': 1e-5, 'ps': 1e-5}, cells=DC_I('i(vb)', 'i(vd)'))
 JUNCTION_REVERSE = perturb('cisb', 'cvb', 'ctemp', 'cisbk', 'divx', 'xti2', 'js0sw', 'vdiffj', 'cvbk')
 for temp, ttag in ((None, 'room'), (150.0, 'hot')):

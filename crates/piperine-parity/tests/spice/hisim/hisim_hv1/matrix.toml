@@ -160,6 +160,20 @@ quantities = ["i(vd)", "i(vs)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, the symmetric device (cosym 1) with lover given and lovers left out: ngspice takes the source overlap length from loverld and ignores lover (hsmhvset.c 126, 763-766, 845): the admittances from the gate at vgs = 2 V, vds = 10 V"
+analysis = "ac"
+case = "nmos_ac_symmetric_lover"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the symmetric device (cosym 1) with lover given and lovers left out: ngspice takes the source overlap length from loverld and ignores lover (hsmhvset.c 126, 763-766, 845): the admittances from the gate at vgs = 2 V, vds = 10 V"
+analysis = "ac"
+case = "pmos_ac_symmetric_lover"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "nmos, the body junctions forward: vbs from 0 to 0.8 V, the other terminals at 0 V: bulk and drain currents"
 analysis = "dc"
 case = "nmos_body_diode_forward"
