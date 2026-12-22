@@ -24,12 +24,31 @@ impl AnalogLowering<'_, '_, '_> {
     pub(super) fn lower_ddx(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(call).span;
         let [value, probe] = args else { return None };
-        let (unknown, reversed) = self.ddx_variable(scope, *probe)?;
+        let nodes = self.probe_nodes(*probe)?;
+        self.ddx_of(scope, *value, *probe, &nodes, span, origin)
+    }
+
+    /// The node arguments of the probe call `probe`, as written.
+    pub(super) fn probe_nodes(&self, probe: BodyExpressionId) -> Option<Vec<BodyExpressionId>> {
+        let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(probe).kind else { return None };
+        Some(arguments.iter().map(|argument| argument.value).collect())
+    }
+
+    /// `ddx` of `value` against the probe `probe` of the nodes `nodes`. Against a node chosen at run time it is the choice of
+    /// the derivatives against its arms (§1.4.7): only the arm taken evaluates `value`.
+    fn ddx_of(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, probe: BodyExpressionId, nodes: &[BodyExpressionId], span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+        if let Some(choice) = self.run_choice(scope, nodes) {
+            let condition = self.values().lower_expression(scope, choice.condition)?;
+            let then = self.ddx_of(scope, value, probe, &choice.then, span, origin.clone())?;
+            let otherwise = self.ddx_of(scope, value, probe, &choice.otherwise, span, origin.clone())?;
+            return Some(self.emit(Expression::If { condition, then, otherwise }, ValueType::F64, origin));
+        }
+        let (unknown, reversed) = self.ddx_variable_of(scope, probe, nodes)?;
         // inside a loop that stays a loop the value is read over the loop's own locals, each with its tangent twin
         // (`loop_tangents.rs`)
         let twins = if scope.digital.no_locals { None } else { self.twins_of(scope, unknown) };
         let derivative = match twins {
-            Some(twins) => self.ddx_in_loop(scope, *value, unknown, &twins, span, &origin)?,
+            Some(twins) => self.ddx_in_loop(scope, value, unknown, &twins, span, &origin)?,
             None => {
             let mut standalone = Self::standalone_scope(scope);
             standalone.analog.differentiated = true;
@@ -44,19 +63,19 @@ impl AnalogLowering<'_, '_, '_> {
             standalone.values.locals = scope.values.locals.clone();
             // an argument that assigns a local binds its locals as written (§14.2.3): its `let`s are real locals, and the `let`s outside
             // it are read as their values, as the replay of a loop reads them (`replays.rs`)
-            if standalone.values.may_bind_locals && self.assigns_a_local(*value) {
+            if standalone.values.may_bind_locals && self.assigns_a_local(value) {
                 standalone.digital.no_locals = false;
                 standalone.values.in_replay = true;
                 standalone.values.inline_lets = false;
             }
-            let expr = self.values().lower_expression(&mut standalone, *value)?;
+            let expr = self.values().lower_expression(&mut standalone, value)?;
             scope.adopt_standalone(&mut standalone);
             scope.values.locals = standalone.values.locals.clone();
                 self.differentiated(scope, expr, unknown, None, span, &origin)?
             }
         };
         let derivative = if reversed { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: derivative }, ValueType::F64, origin.clone()) } else { derivative };
-        let probe_span = self.state.design.expression_node(*probe).span;
+        let probe_span = self.state.design.expression_node(probe).span;
         let name = self.state.design.file_data(scope.values.file).text.get(probe_span.range()).unwrap_or("probe").to_string();
         self.state.digital.structure.partial_derivatives.push(PartialDerivative { name, origin });
         Some(derivative)
@@ -112,11 +131,17 @@ impl AnalogLowering<'_, '_, '_> {
     /// branch the module gives no potential contribution is a leaf like any other (`flow_leaf_branch`), so a probe
     /// of the same flow contributes 1 and any other quantity is held constant (§14.2.3). `None` is a diagnostic.
     pub(in crate::elaboration) fn ddx_variable(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId) -> Option<(Variable, bool)> {
+        let nodes = self.probe_nodes(probe)?;
+        self.ddx_variable_of(scope, probe, &nodes)
+    }
+
+    /// [`AnalogLowering::ddx_variable`] of the probe `probe` over the nodes `nodes`.
+    pub(super) fn ddx_variable_of(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId, nodes: &[BodyExpressionId]) -> Option<(Variable, bool)> {
         let node = self.state.design.expression_node(probe).clone();
-        let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
+        let BodyExpressionKind::Call { callee, .. } = &node.kind else { return None };
         let mut terminals = Vec::new();
-        for arg in args {
-            terminals.push(self.lower_terminal(scope, arg.value)?);
+        for operand in nodes {
+            terminals.push(self.lower_terminal(scope, *operand)?);
         }
         let (plus, minus) = match terminals[..] {
             [plus] => (plus, Terminal::Ground),

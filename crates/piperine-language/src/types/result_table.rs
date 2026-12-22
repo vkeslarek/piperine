@@ -60,6 +60,8 @@ pub struct Types<'d> {
     pub(super) deferred_coverage: super::carrier::coverage::DeferredCoverage,
     pub(super) builtins: BTreeMap<BodyExpressionId, Builtin>,
     pub(super) event_reads: BTreeSet<BodyExpressionId>,
+    /// The `if`s that choose, by what the run computes, the node a probe reads: each probe of one is the probe of either arm.
+    pub(super) probe_choices: BTreeSet<BodyExpressionId>,
     pub(super) widths: BTreeMap<BodyExpressionId, u32>,
     /// The integer literals whose type has a width of the enclosing generic item (`Int<N>`), by file and span, each with
     /// whether it is the operand of a unary `-`: the check cannot judge their range, each instance does (§1.4.9, `E0909`).
@@ -209,7 +211,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.probe_choices == other.probe_choices && self.widths == other.widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -265,6 +267,7 @@ impl<'d> Types<'d> {
             deferred_coverage: super::carrier::coverage::DeferredCoverage::default(),
             builtins: BTreeMap::new(),
             event_reads: BTreeSet::new(),
+            probe_choices: BTreeSet::new(),
             widths: BTreeMap::new(),
             generic_width_literals: std::collections::HashMap::new(),
             layouts: BTreeMap::new(),
@@ -379,6 +382,11 @@ impl<'d> Types<'d> {
     /// whether it fired in the microstep (§13 rules 2 and 9). Its type is `bool`.
     pub fn event_read(&self, expr: BodyExpressionId) -> bool {
         self.event_reads.contains(&expr)
+    }
+
+    /// Whether `expr` is an `if` that chooses at run time the node a probe reads (§1.4.7): the probe dispatches on it.
+    pub fn is_probe_choice(&self, expr: BodyExpressionId) -> bool {
+        self.probe_choices.contains(&expr)
     }
 
     /// The value of the const expression `expr` of a generic item for an instantiation: `values` gives each

@@ -9,6 +9,16 @@ use crate::elaboration::value::bound_lets::NamedValues;
 use crate::refusal::forms::AnalogForm;
 use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind, PathId};
 
+/// The nodes of a probe taken apart at a node chosen at run time.
+pub(in crate::elaboration) struct RunChoice {
+    /// The condition that chooses.
+    pub(in crate::elaboration) condition: BodyExpressionId,
+    /// The nodes when it holds.
+    pub(in crate::elaboration) then: Vec<BodyExpressionId>,
+    /// The nodes when it does not.
+    pub(in crate::elaboration) otherwise: Vec<BodyExpressionId>,
+}
+
 impl AnalogLowering<'_, '_, '_> {
     /// The statements of the `analog` block bound to `module`, in source order; `None` when it
     /// has none. Every `analog` block of the module is lowered in source order into the one body
@@ -81,15 +91,28 @@ impl AnalogLowering<'_, '_, '_> {
             Some(slots) => slots.iter().flatten().copied().collect(),
             None => args.iter().map(|arg| arg.value).collect(),
         };
+        self.lower_probe_of(scope, expr, &operands, flow, ty, origin)
+    }
+
+    /// The probe `expr` of the nodes `operands`, a flow read with `flow`. A node chosen at run time is probed by the choice
+    /// of the probes of its arms (§1.4.7): the condition is read once and one arm's probe is read.
+    fn lower_probe_of(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, operands: &[BodyExpressionId], flow: bool, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
+        if let Some(choice) = self.run_choice(scope, operands) {
+            let condition = self.values().lower_expression(scope, choice.condition)?;
+            let then = self.lower_probe_of(scope, expr, &choice.then, flow, ty.clone(), origin.clone())?;
+            let otherwise = self.lower_probe_of(scope, expr, &choice.otherwise, flow, ty.clone(), origin.clone())?;
+            return Some(self.emit(Expression::If { condition, then, otherwise }, ty, origin));
+        }
+        let span = self.state.design.expression_node(expr).span;
         let mut terminals = Vec::new();
         for operand in operands {
-            terminals.push(self.lower_terminal(scope, operand)?);
+            terminals.push(self.lower_terminal(scope, *operand)?);
         }
         let (plus, minus) = match terminals[..] {
             [plus] => (plus, Terminal::Ground),
             [plus, minus] => (plus, minus),
             _ => {
-                self.refuse(scope.values.file, node.span, AnalogForm::ProbeOfMoreThanTwoNodes);
+                self.refuse(scope.values.file, span, AnalogForm::ProbeOfMoreThanTwoNodes);
                 return None;
             }
         };
@@ -97,6 +120,35 @@ impl AnalogLowering<'_, '_, '_> {
             return self.lower_flow_read(scope, expr, plus, minus, origin);
         }
         Some(self.emit(Expression::Probe { plus, minus }, ty, origin))
+    }
+
+    /// The node expression `operand` stands for when it is chosen at run time: itself, or the one the name of a handle was
+    /// bound to (`v` passes its parameters on to `potential`).
+    fn chosen_at_run_time(&self, scope: &ElaboratorScope, operand: BodyExpressionId) -> Option<BodyExpressionId> {
+        let mut at = self.peel_parentheses(operand);
+        let mut seen = Vec::new();
+        while !self.state.types.is_probe_choice(at) {
+            let BodyExpressionKind::Path(path) = &self.state.design.expression_node(at).kind else { return None };
+            let PomResolution::Declaration(name) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+            if seen.contains(&name) {
+                return None;
+            }
+            seen.push(name);
+            at = self.peel_parentheses(*scope.digital.handles.get(&name)?);
+        }
+        Some(at)
+    }
+
+    /// The first of `operands` that is a node chosen at run time, taken apart: its condition, and the operands with each arm
+    /// in its place.
+    pub(in crate::elaboration) fn run_choice(&self, scope: &ElaboratorScope, operands: &[BodyExpressionId]) -> Option<RunChoice> {
+        let (at, chosen) = operands.iter().enumerate().find_map(|(at, operand)| self.chosen_at_run_time(scope, *operand).map(|chosen| (at, chosen)))?;
+        let BodyExpressionKind::If { condition, then, else_: Some(other) } = &self.state.design.expression_node(chosen).kind else { return None };
+        let BodyStatementKind::Expression { expression: taken, .. } = self.state.design.statement_node(*then.statements.last()?).kind else { return None };
+        let mut arms = RunChoice { condition: *condition, then: operands.to_vec(), otherwise: operands.to_vec() };
+        arms.then[at] = taken;
+        arms.otherwise[at] = *other;
+        Some(arms)
     }
 
     /// `i(a, b)` read as a value: the flow of the branch `(a, b)` the module gives a potential

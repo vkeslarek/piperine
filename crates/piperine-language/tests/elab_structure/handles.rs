@@ -97,8 +97,9 @@ fn a_node_chosen_at_run_time_is_e0133_not_an_elaboration_refusal() {
 
 #[test]
 fn a_node_chosen_at_a_probe_or_a_target_is_e0133_alone() {
-    // §1.4.7: `v(if ..)` read, `v(if ..) +> ..` and `i(if ..) +> ..` are refused with `E0133` at the `if`, and no `P0001` follows
-    for statement in ["i(p, gnd) +> v(if v(p) > 0.0 { x } else { p });", "v(if v(p) > 0.0 { x } else { p }) +> 1.0;", "i(if v(p) > 0.0 { x } else { p }) +> 1.0;"] {
+    // §1.4.7: `v(if ..) +> ..` and `i(if ..) +> ..` make structure from two leaves and are refused with `E0133` at the `if`,
+    // and no `P0001` follows
+    for statement in ["v(if v(p) > 0.0 { x } else { p }) +> 1.0;", "i(if v(p) > 0.0 { x } else { p }) +> 1.0;"] {
         let src = format!("module Top() {{ signal x: Electrical; signal p: Electrical; }}\nanalog for Top {{ {statement} }}");
         let diagnostics = SourceElaboration::run(&src, "Top").expect_err("a node chosen at run time");
         assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{statement}: {:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
@@ -322,4 +323,17 @@ fn a_body_written_in_reverse_order_elaborates_as_written_forward() {
         };
         assert_eq!(describe(&reverse), describe(&forward), "{path}");
     }
+}
+
+#[test]
+fn elab02_ac1_a_node_chosen_at_run_time_is_probed_and_differentiated_by_arm() {
+    // ELAB-02 AC 1, §1.4.7: a probe makes no structure, so of a node chosen at run time it is the choice of the probes of the
+    // arms, and `ddx` against it the choice of the derivatives against them: `ddx(2 v(a), ..)` is 2 where `a` is taken and 0
+    // where `b` is
+    let src = "module Top() { signal a: Electrical; signal b: Electrical; signal o: Electrical; }\n\
+               analog for Top { i(a, gnd) +> v(a); i(b, gnd) +> v(b); i(o, gnd) +> v(if v(o) > 0.5 { a } else { b }) + ddx(2.0 * v(a), v(if v(o) > 0.5 { a } else { b })); }";
+    let text = SourceElaboration::ir(src, "Top").print_structural();
+    let chosen = &text[text.find("b2.flow +>").unwrap_or_else(|| panic!("the contribution to `o`:\n{text}"))..];
+    assert!(chosen.contains("probe(a, gnd)") && chosen.contains("probe(b, gnd)"), "{text}");
+    assert_eq!(chosen.matches("if ").count(), 2, "one choice for the probe and one for the derivative:\n{text}");
 }
