@@ -80,6 +80,9 @@ Files this library derives from:
 - src/spicelib/devices/tra/traload.c
 - src/spicelib/devices/tra/trasetup.c
 - src/spicelib/devices/tra/tratemp.c
+- src/spicelib/devices/vbic/vbicload.c
+- src/spicelib/devices/vbic/vbicsetup.c
+- src/spicelib/devices/vbic/vbictemp.c
 - src/spicelib/devices/vccs/vccsload.c
 - src/spicelib/devices/vccs/vccspar.c
 - src/spicelib/devices/vccs/vccssacl.c

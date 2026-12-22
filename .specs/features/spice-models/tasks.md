@@ -2958,6 +2958,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Vbic: currents and temperature`
+**Written, untested (2026-12-22)**: `std/spice/bipolar/vbic.msl` (`Vbic`: params, the temperature mapping, the currents, limiting, internal nodes), `bipolar/mod.msl`, `pom/standard_library.rs`, `std/spice/NOTICE`, `tests/std/spice_devices.tsv`; needs F2 (a module of 122 params and a body of several hundred `let`s), SC2 (`limit` seeds and the `ddx` of later tasks)
 
 #### T111: `Vbic`: charge, excess phase, noise, self-heating
 

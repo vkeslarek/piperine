@@ -1,0 +1,1305 @@
+// Derived from ngspice-47: src/spicelib/devices/vbic/vbicload.c, src/spicelib/devices/vbic/vbicsetup.c, src/spicelib/devices/vbic/vbictemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The vertical bipolar inter-company model of ngspice (`Q`, levels 4 and 9; VBIC 1.2): the transport current with the
+//! Early effect through the depletion charges and the high-injection roll-off, the base currents of the intrinsic and
+//! the extrinsic base with the B-E breakdown, the parasitic substrate transistor, weak avalanche, the Kull
+//! quasi-saturation of the epitaxial collector, the resistances with their internal nodes, the limiting of the junction
+//! voltages and the temperature mapping of `vbictemp.c` and `vbicload.c`, in `Vbic`, ngspice's four-terminal instance.
+//! The functions of this file restate `vbic_4T_et_cf_t` (`vbictemp.c`) and `vbic_4T_et_cf_fj` (`vbicload.c`) value by
+//! value, in their order, without the derivatives the generated C carries beside each value.
+//! The charges, the excess phase, the noise, the reported quantities, the safe-operating-area records and
+//! `VbicSelfHeating` are not in this file yet.
+
+use std::spice::bipolar::bjt::BjtPolarity;
+
+use std::spice::junction::{critical_voltage, thermal_voltage};
+
+use std::spice::temperature::device_kelvin;
+
+/// Boltzmann's constant the VBIC code writes as a literal, J/K: `1.380662e-23` in `vbic_4T_et_cf_t` (`vbictemp.c` 177)
+/// and `vbic_4T_et_cf_fj` (`vbicload.c`), not ngspice's `CONSTboltz`.
+const MODEL_BOLTZMANN: f64 = 1.380662e-23;
+
+/// The electron charge the VBIC code writes as a literal, C: `1.602189e-19` in `vbic_4T_et_cf_t` and
+/// `vbic_4T_et_cf_fj`, not ngspice's `CHARGE`.
+const MODEL_CHARGE: f64 = 1.602189e-19;
+
+
+/// The params of a VBIC model that the temperature does not change: the entries of ngspice's `p[]` that
+/// `vbic_4T_et_cf_t` copies from the model (`vbictemp.c` 99-171), named as the params they are.
+struct VbicModel {
+    /// The param `hrcf` (`p[5]`).
+    hrcf: f64,
+    /// The param `fc` (`p[14]`).
+    fc: f64,
+    /// The param `me` (`p[18]`).
+    me: f64,
+    /// The param `aje` (`p[19]`).
+    aje: f64,
+    /// The param `mc` (`p[25]`).
+    mc: f64,
+    /// The param `ajc` (`p[26]`).
+    ajc: f64,
+    /// The param `ms` (`p[29]`).
+    ms: f64,
+    /// The param `wbe` (`p[32]`).
+    wbe: f64,
+    /// The param `nei` (`p[33]`).
+    nei: f64,
+    /// The param `nen` (`p[35]`).
+    nen: f64,
+    /// The param `nci` (`p[37]`).
+    nci: f64,
+    /// The param `ncn` (`p[39]`).
+    ncn: f64,
+    /// The param `avc1` (`p[40]`).
+    avc1: f64,
+    /// The param `wsp` (`p[43]`).
+    wsp: f64,
+    /// The param `nfp` (`p[44]`).
+    nfp: f64,
+    /// The param `ncip` (`p[48]`).
+    ncip: f64,
+    /// The param `ncnp` (`p[50]`).
+    ncnp: f64,
+    /// The param `vef` (`p[51]`).
+    vef: f64,
+    /// The param `ver` (`p[52]`).
+    ver: f64,
+    /// The param `ikr` (`p[54]`).
+    ikr: f64,
+    /// The param `ikp` (`p[55]`).
+    ikp: f64,
+    /// The param `xre` (`p[66]`).
+    xre: f64,
+    /// The param `xrbi` (`p[67]`).
+    xrbi: f64,
+    /// The param `xrci` (`p[68]`).
+    xrci: f64,
+    /// The param `xrs` (`p[69]`).
+    xrs: f64,
+    /// The param `xvo` (`p[70]`).
+    xvo: f64,
+    /// The param `ea` (`p[71]`).
+    ea: f64,
+    /// The param `eaie` (`p[72]`).
+    eaie: f64,
+    /// The param `eaic` (`p[73]`).
+    eaic: f64,
+    /// The param `eais` (`p[74]`).
+    eais: f64,
+    /// The param `eane` (`p[75]`).
+    eane: f64,
+    /// The param `eanc` (`p[76]`).
+    eanc: f64,
+    /// The param `eans` (`p[77]`).
+    eans: f64,
+    /// The param `xis` (`p[78]`).
+    xis: f64,
+    /// The param `xii` (`p[79]`).
+    xii: f64,
+    /// The param `xin` (`p[80]`).
+    xin: f64,
+    /// The param `tnf` (`p[81]`).
+    tnf: f64,
+    /// The param `tavc` (`p[82]`).
+    tavc: f64,
+    /// The param `rth` (`p[83]`).
+    rth: f64,
+    /// The param `vrt` (`p[85]`).
+    vrt: f64,
+    /// The param `art` (`p[86]`).
+    art: f64,
+    /// The param `qbm` (`p[88]`).
+    qbm: f64,
+    /// The param `nkf` (`p[89]`).
+    nkf: f64,
+    /// The param `xikf` (`p[90]`).
+    xikf: f64,
+    /// The param `xrcx` (`p[91]`).
+    xrcx: f64,
+    /// The param `xrbx` (`p[92]`).
+    xrbx: f64,
+    /// The param `xrbp` (`p[93]`).
+    xrbp: f64,
+    /// The param `xisr` (`p[95]`).
+    xisr: f64,
+    /// The param `dear` (`p[96]`).
+    dear: f64,
+    /// The param `eap` (`p[97]`).
+    eap: f64,
+    /// The param `ibbe` (`p[100]`).
+    ibbe: f64,
+    /// The param `tvbbe1` (`p[101]`).
+    tvbbe1: f64,
+    /// The param `tvbbe2` (`p[102]`).
+    tvbbe2: f64,
+    /// The param `tnbbe` (`p[103]`).
+    tnbbe: f64,
+}
+
+/// The params of a VBIC model that the temperature changes, at one temperature: the entries of ngspice's `p[]` that
+/// `vbic_4T_et_cf_t` maps (`vbictemp.c` 175-339) and that `vbic_4T_et_cf_fj` maps again from the device temperature to
+/// the device temperature plus the self-heating rise (`vbicload.c`, the values `...atT`). Each field is named as its
+/// param.
+struct VbicTemperatureValues {
+    /// `rcx` (`p[1]`, `RCXatT`).
+    rcx: f64,
+    /// `rci` (`p[2]`, `RCIatT`).
+    rci: f64,
+    /// `vo` (`p[3]`, `VOatT`).
+    vo: f64,
+    /// `gamm` (`p[4]`, `GAMMatT`).
+    gamm: f64,
+    /// `rbx` (`p[6]`, `RBXatT`).
+    rbx: f64,
+    /// `rbi` (`p[7]`, `RBIatT`).
+    rbi: f64,
+    /// `re` (`p[8]`, `REatT`).
+    re: f64,
+    /// `rs` (`p[9]`, `RSatT`).
+    rs: f64,
+    /// `rbp` (`p[10]`, `RBPatT`).
+    rbp: f64,
+    /// `is` (`p[11]`, `ISatT`).
+    is: f64,
+    /// `nf` (`p[12]`, `NFatT`).
+    nf: f64,
+    /// `nr` (`p[13]`, `NRatT`).
+    nr: f64,
+    /// `cje` (`p[16]`, `CJEatT`).
+    cje: f64,
+    /// `pe` (`p[17]`, `PEatT`).
+    pe: f64,
+    /// `cjc` (`p[21]`, `CJCatT`).
+    cjc: f64,
+    /// `cjep` (`p[23]`, `CJEPatT`).
+    cjep: f64,
+    /// `pc` (`p[24]`, `PCatT`).
+    pc: f64,
+    /// `cjcp` (`p[27]`, `CJCPatT`).
+    cjcp: f64,
+    /// `ps` (`p[28]`, `PSatT`).
+    ps: f64,
+    /// `ibei` (`p[31]`, `IBEIatT`).
+    ibei: f64,
+    /// `iben` (`p[34]`, `IBENatT`).
+    iben: f64,
+    /// `ibci` (`p[36]`, `IBCIatT`).
+    ibci: f64,
+    /// `ibcn` (`p[38]`, `IBCNatT`).
+    ibcn: f64,
+    /// `avc2` (`p[41]`, `AVC2atT`).
+    avc2: f64,
+    /// `isp` (`p[42]`, `ISPatT`).
+    isp: f64,
+    /// `ibeip` (`p[45]`, `IBEIPatT`).
+    ibeip: f64,
+    /// `ibenp` (`p[46]`, `IBENPatT`).
+    ibenp: f64,
+    /// `ibcip` (`p[47]`, `IBCIPatT`).
+    ibcip: f64,
+    /// `ibcnp` (`p[49]`, `IBCNPatT`).
+    ibcnp: f64,
+    /// `ikf` (`p[53]`, `IKFatT`).
+    ikf: f64,
+    /// `isrr` (`p[94]`, `ISRRatT`).
+    isrr: f64,
+    /// `vbbe` (`p[98]`, `VBBEatT`).
+    vbbe: f64,
+    /// `nbbe` (`p[99]`, `NBBEatT`).
+    nbbe: f64,
+    /// `ebbe` (`p[104]`, `EBBEatT`): computed by the mapping, whatever the value it is given.
+    ebbe: f64,
+}
+
+/// The branch voltages `vbicload.c` passes to `vbic_4T_et_cf_fj`, in the polarity's frame (the node voltages times the
+/// polarity), the junction voltages limited and the temperature rise `vrth` limited.
+struct VbicBias {
+    /// The temperature rise of the thermal node, K (`Vrth`).
+    vrth: f64,
+    /// Intrinsic base to intrinsic emitter (`Vbei`).
+    vbei: f64,
+    /// Extrinsic base to intrinsic emitter (`Vbex`).
+    vbex: f64,
+    /// Intrinsic base to intrinsic collector (`Vbci`).
+    vbci: f64,
+    /// Extrinsic base to parasitic base (`Vbep`).
+    vbep: f64,
+    /// Intrinsic substrate to parasitic base (`Vbcp`).
+    vbcp: f64,
+    /// Across the extrinsic collector resistance (`Vrcx`).
+    vrcx: f64,
+    /// Intrinsic base to extrinsic collector (`Vbcx`).
+    vbcx: f64,
+    /// Across the intrinsic collector resistance (`Vrci`).
+    vrci: f64,
+    /// Across the extrinsic base resistance (`Vrbx`).
+    vrbx: f64,
+    /// Across the intrinsic base resistance (`Vrbi`).
+    vrbi: f64,
+    /// Across the emitter resistance (`Vre`).
+    vre: f64,
+    /// Across the parasitic base resistance (`Vrbp`).
+    vrbp: f64,
+    /// Across the substrate resistance (`Vrs`).
+    vrs: f64,
+    /// External base to external emitter (`Vbe`).
+    vbe: f64,
+    /// External base to external collector (`Vbc`).
+    vbc: f64,
+    /// Intrinsic collector to intrinsic emitter, `Vbei - Vbci` (`Vcei`).
+    vcei: f64,
+    /// Intrinsic substrate to extrinsic base, `Vbep - Vbcp` (`Vcep`).
+    vcep: f64,
+}
+
+/// What `vbic_4T_et_cf_fj` returns: the branch currents, charges and the power of an instance, scaled by `area * m`, in
+/// the polarity's frame, without the `gmin` that `vbicload.c` adds afterwards. Each field has the name of ngspice's
+/// value.
+struct VbicBranchValues {
+    /// The intrinsic B-E current (`Ibe`).
+    ibe: f64,
+    /// The extrinsic B-E current (`Ibex`).
+    ibex: f64,
+    /// The forward transport current (`Itzf`).
+    itzf: f64,
+    /// The reverse transport current (`Itzr`).
+    itzr: f64,
+    /// The intrinsic B-C current less the avalanche current (`Ibc`).
+    ibc: f64,
+    /// The parasitic B-E current (`Ibep`).
+    ibep: f64,
+    /// The current of the extrinsic collector resistance (`Ircx`).
+    ircx: f64,
+    /// The current of the intrinsic collector resistance, Kull's quasi-saturation (`Irci`).
+    irci: f64,
+    /// The current of the extrinsic base resistance (`Irbx`).
+    irbx: f64,
+    /// The current of the intrinsic base resistance, modulated by `qb` (`Irbi`).
+    irbi: f64,
+    /// The current of the emitter resistance (`Ire`).
+    ire: f64,
+    /// The current of the parasitic base resistance, modulated by `qbp` (`Irbp`).
+    irbp: f64,
+    /// The parasitic B-C current (`Ibcp`).
+    ibcp: f64,
+    /// The parasitic transport current (`Iccp`).
+    iccp: f64,
+    /// The current of the substrate resistance (`Irs`).
+    irs: f64,
+    /// The power flowing out of the thermal node through the thermal resistance (`Irth`).
+    irth: f64,
+    /// The dissipated power with its sign changed: the power the device draws from the thermal node (`Ith`).
+    ith: f64,
+}
+
+/// `value * ratio^exponent`: the temperature law of the resistances, `ikf` and `vo` (`vbictemp.c` 180-195, 336-337).
+fn power_law(value: f64, ratio: f64, exponent: f64) -> f64 {
+    value * ratio.powf(exponent)
+}
+
+/// A saturation current at the temperature ratio `ratio`: `value * (ratio^exponent * exp(-activation (1 - ratio) /
+/// vtv))^(1 / emission)`, with `vtv` the thermal voltage at the new temperature (`vbictemp.c` 196-272).
+fn saturation_law(value: f64, ratio: f64, thermal: f64, exponent: f64, activation: f64, emission: f64) -> f64 {
+    let xvar2 = ratio.powf(exponent);
+    let xvar3 = -activation * (1.0 - ratio) / thermal;
+    let xvar4 = xvar3.exp();
+    let xvar1 = xvar2 * xvar4;
+    let xvar5 = 1.0 / emission;
+    let xvar6 = xvar1.powf(xvar5);
+    value * xvar6
+}
+
+/// A built-in potential at the temperature ratio `ratio`: ngspice's `psiio`, `psiin` and the smooth floor of the
+/// potential at `2 vtv` (`vbictemp.c` 278-319).
+fn potential_law(potential: f64, ratio: f64, thermal: f64, activation: f64) -> f64 {
+    let xvar2 = 0.5 * potential * ratio / thermal;
+    let xvar3 = xvar2.exp();
+    let xvar4 = -0.5 * potential * ratio / thermal;
+    let xvar5 = xvar4.exp();
+    let xvar1 = xvar3 - xvar5;
+    let xvar6 = xvar1.ln();
+    let psiio = 2.0 * (thermal / ratio) * xvar6;
+    let logarithm = ratio.ln();
+    let psiin = psiio * ratio - 3.0 * thermal * logarithm - activation * (ratio - 1.0);
+    let exponential = (-psiin / thermal).exp();
+    let root = 0.5 * (1.0 + (1.0 + 4.0 * exponential).sqrt());
+    psiin + 2.0 * thermal * root.ln()
+}
+
+/// The params of `values`, given at `initial` kelvin, at `device` kelvin: `vbic_4T_et_cf_t` (`vbictemp.c` 175-339),
+/// which `vbic_4T_et_cf_fj` repeats from the device temperature to the device temperature plus the rise (`vbicload.c`).
+/// The thermal voltage is the VBIC code's, with its own constants.
+fn temperature_values(
+    values: VbicTemperatureValues,
+    model: VbicModel,
+    initial: f64,
+    device: f64,
+) -> VbicTemperatureValues {
+    let vtv = MODEL_BOLTZMANN * device / MODEL_CHARGE;
+    let ratio = device / initial;
+    let delta = device - initial;
+    let ikf = power_law(values.ikf, ratio, model.xikf);
+    let rcx = power_law(values.rcx, ratio, model.xrcx);
+    let rci = power_law(values.rci, ratio, model.xrci);
+    let rbx = power_law(values.rbx, ratio, model.xrbx);
+    let rbi = power_law(values.rbi, ratio, model.xrbi);
+    let re = power_law(values.re, ratio, model.xre);
+    let rs = power_law(values.rs, ratio, model.xrs);
+    let rbp = power_law(values.rbp, ratio, model.xrbp);
+    let is = saturation_law(values.is, ratio, vtv, model.xis, model.ea, values.nf);
+    let isrr = saturation_law(values.isrr, ratio, vtv, model.xisr, model.dear, values.nr);
+    let isp = saturation_law(values.isp, ratio, vtv, model.xis, model.eap, model.nfp);
+    let ibei = saturation_law(values.ibei, ratio, vtv, model.xii, model.eaie, model.nei);
+    let iben = saturation_law(values.iben, ratio, vtv, model.xin, model.eane, model.nen);
+    let ibci = saturation_law(values.ibci, ratio, vtv, model.xii, model.eaic, model.nci);
+    let ibcn = saturation_law(values.ibcn, ratio, vtv, model.xin, model.eanc, model.ncn);
+    let ibeip = saturation_law(values.ibeip, ratio, vtv, model.xii, model.eaic, model.nci);
+    let ibenp = saturation_law(values.ibenp, ratio, vtv, model.xin, model.eanc, model.ncn);
+    let ibcip = saturation_law(values.ibcip, ratio, vtv, model.xii, model.eais, model.ncip);
+    let ibcnp = saturation_law(values.ibcnp, ratio, vtv, model.xin, model.eans, model.ncnp);
+    let nf = values.nf * (1.0 + delta * model.tnf);
+    let nr = values.nr * (1.0 + delta * model.tnf);
+    let avc2 = values.avc2 * (1.0 + delta * model.tavc);
+    let vbbe = values.vbbe * (1.0 + delta * (model.tvbbe1 + delta * model.tvbbe2));
+    let nbbe = values.nbbe * (1.0 + delta * model.tnbbe);
+    let pe = potential_law(values.pe, ratio, vtv, model.eaie);
+    let pc = potential_law(values.pc, ratio, vtv, model.eaic);
+    let ps = potential_law(values.ps, ratio, vtv, model.eais);
+    let cje = values.cje * (values.pe / pe).powf(model.me);
+    let cjc = values.cjc * (values.pc / pc).powf(model.mc);
+    let cjep = values.cjep * (values.pc / pc).powf(model.mc);
+    let cjcp = values.cjcp * (values.ps / ps).powf(model.ms);
+    let gamm = values.gamm * ratio.powf(model.xis) * (-model.ea * (1.0 - ratio) / vtv).exp();
+    let vo = power_law(values.vo, ratio, model.xvo);
+    let ebbe = (-vbbe / (nbbe * vtv)).exp();
+    VbicTemperatureValues {
+        rcx,
+        rci,
+        vo,
+        gamm,
+        rbx,
+        rbi,
+        re,
+        rs,
+        rbp,
+        is,
+        nf,
+        nr,
+        cje,
+        pe,
+        cjc,
+        cjep,
+        pc,
+        cjcp,
+        ps,
+        ibei,
+        iben,
+        ibci,
+        ibcn,
+        avc2,
+        isp,
+        ibeip,
+        ibenp,
+        ibcip,
+        ibcnp,
+        ikf,
+        isrr,
+        vbbe,
+        nbbe,
+        ebbe,
+    }
+}
+
+/// `1 / value` when `test` is above zero, else 0: the inverse Early voltages, knee currents and the like of
+/// `vbic_4T_et_cf_fj`, which test the param and invert its value at the temperature.
+fn inverse_when_positive(test: f64, value: f64) -> f64 {
+    if test > 0.0 {
+        1.0 / value
+    } else {
+        0.0
+    }
+}
+
+/// The depletion charge, normalized by the zero-bias capacitance, of a junction in forward bias beyond `fc` times its
+/// potential, with no smoothing: the linear extension of `vbic_4T_et_cf_fj` (`qlo + qhi`, `dvh > 0`).
+fn depletion_charge_extended(voltage: f64, potential: f64, grading: f64, coefficient: f64) -> f64 {
+    let dvh = voltage - potential * coefficient;
+    let pwq = (1.0 - coefficient).powf(-1.0 - grading);
+    let qlo = potential * (1.0 - pwq * (1.0 - coefficient) * (1.0 - coefficient)) / (1.0 - grading);
+    let qhi = dvh * (1.0 - coefficient + 0.5 * grading * dvh / potential) * pwq;
+    qlo + qhi
+}
+
+/// The depletion charge, normalized, of a junction below `fc` times its potential, with no smoothing (`qlo`, `qhi =
+/// 0`).
+fn depletion_charge_reverse(voltage: f64, potential: f64, grading: f64) -> f64 {
+    let qlo = potential * (1.0 - (1.0 - voltage / potential).powf(1.0 - grading)) / (1.0 - grading);
+    let qhi = 0.0;
+    qlo + qhi
+}
+
+/// The depletion charge, normalized, of a junction smoothed by `smoothing` (`aje`, `ajc`, `ajs` above zero): the smooth
+/// limit `vl` of the voltage at `fc` times the potential, and the linear part beyond it (`vbic_4T_et_cf_fj`, `mv0`,
+/// `vl0`, `q0`, `dv`, `mv`, `vl`).
+fn depletion_charge_smoothed(voltage: f64, potential: f64, grading: f64, coefficient: f64, smoothing: f64) -> f64 {
+    let dv0 = -potential * coefficient;
+    let mv0 = (dv0 * dv0 + 4.0 * smoothing * smoothing).sqrt();
+    let vl0 = -0.5 * (dv0 + mv0);
+    let q0 = -potential * (1.0 - vl0 / potential).powf(1.0 - grading) / (1.0 - grading);
+    let dv = voltage + dv0;
+    let mv = (dv * dv + 4.0 * smoothing * smoothing).sqrt();
+    let vl = 0.5 * (dv - mv) - dv0;
+    let qlo = -potential * (1.0 - vl / potential).powf(1.0 - grading) / (1.0 - grading);
+    qlo + (1.0 - coefficient).powf(-grading) * (voltage - vl + vl0) - q0
+}
+
+/// The depletion charge, normalized, of the B-E junctions and the substrate junction: `qdbe`, `qdbex`, `qdbcp` of
+/// `vbic_4T_et_cf_fj`, sharp when `smoothing` is not above zero and smoothed otherwise.
+fn depletion_charge(voltage: f64, potential: f64, grading: f64, coefficient: f64, smoothing: f64) -> f64 {
+    if smoothing <= 0.0 {
+        if voltage - potential * coefficient > 0.0 {
+            depletion_charge_extended(voltage, potential, grading, coefficient)
+        } else {
+            depletion_charge_reverse(voltage, potential, grading)
+        }
+    } else {
+        depletion_charge_smoothed(voltage, potential, grading, coefficient, smoothing)
+    }
+}
+
+/// The depletion charge, normalized, of a B-C junction below `-vrt` with no smoothing: the reach-through linearization
+/// of `vbic_4T_et_cf_fj` (`p[85] > 0 && Vbci < -p[85]`).
+fn reach_through_charge_reverse(voltage: f64, potential: f64, grading: f64, reach_through: f64) -> f64 {
+    let xvar3 = (1.0 + reach_through / potential).powf(1.0 - grading);
+    let xvar4 = (1.0 - grading) * (voltage + reach_through) / (potential + reach_through);
+    let qlo = potential * (1.0 - xvar3 * (1.0 - xvar4)) / (1.0 - grading);
+    let qhi = 0.0;
+    qlo + qhi
+}
+
+/// The depletion charge, normalized, of a B-C junction smoothed both at `fc` times the potential (by `ajc`) and at the
+/// reach-through voltage `vrt` (by `art`): `vn0`, `vnl0`, `vl0`, `qlo0`, `vn`, `vnl`, `vl`, `sel`, `crt`, `cmx`, `cl`,
+/// `ql` of `vbic_4T_et_cf_fj`.
+fn reach_through_charge_smoothed(
+    voltage: f64,
+    potential: f64,
+    grading: f64,
+    coefficient: f64,
+    smoothing: f64,
+    reach_through: f64,
+    reach_through_smoothing: f64,
+) -> f64 {
+    let dv0 = -potential * coefficient;
+    let vn0 = (reach_through + dv0) / (reach_through - dv0);
+    let vnl0 = 2.0 * vn0
+        / (((vn0 - 1.0) * (vn0 - 1.0) + 4.0 * smoothing * smoothing).sqrt()
+            + ((vn0 + 1.0) * (vn0 + 1.0) + 4.0 * reach_through_smoothing * reach_through_smoothing).sqrt());
+    let vl0 = 0.5 * (vnl0 * (reach_through - dv0) - reach_through - dv0);
+    let qlo0 = potential * (1.0 - (1.0 - vl0 / potential).powf(1.0 - grading)) / (1.0 - grading);
+    let vn = (2.0 * voltage + reach_through + dv0) / (reach_through - dv0);
+    let vnl = 2.0 * vn
+        / (((vn - 1.0) * (vn - 1.0) + 4.0 * smoothing * smoothing).sqrt()
+            + ((vn + 1.0) * (vn + 1.0) + 4.0 * reach_through_smoothing * reach_through_smoothing).sqrt());
+    let vl = 0.5 * (vnl * (reach_through - dv0) - reach_through - dv0);
+    let qlo = potential * (1.0 - (1.0 - vl / potential).powf(1.0 - grading)) / (1.0 - grading);
+    let sel = 0.5 * (vnl + 1.0);
+    let crt = (1.0 + reach_through / potential).powf(-grading);
+    let cmx = (1.0 + dv0 / potential).powf(-grading);
+    let cl = (1.0 - sel) * crt + sel * cmx;
+    let ql = (voltage - vl + vl0) * cl;
+    ql + qlo - qlo0
+}
+
+/// The depletion charge, normalized, of the B-C junctions with the reach-through `vrt`, `art`: `qdbc` and `qdbep` of
+/// `vbic_4T_et_cf_fj`, in its four regions.
+fn reach_through_charge(
+    voltage: f64,
+    potential: f64,
+    grading: f64,
+    coefficient: f64,
+    smoothing: f64,
+    reach_through: f64,
+    reach_through_smoothing: f64,
+) -> f64 {
+    if smoothing <= 0.0 {
+        if voltage - potential * coefficient > 0.0 {
+            depletion_charge_extended(voltage, potential, grading, coefficient)
+        } else if reach_through > 0.0 && voltage < -reach_through {
+            reach_through_charge_reverse(voltage, potential, grading, reach_through)
+        } else {
+            depletion_charge_reverse(voltage, potential, grading)
+        }
+    } else if reach_through > 0.0 && reach_through_smoothing > 0.0 {
+        reach_through_charge_smoothed(
+            voltage,
+            potential,
+            grading,
+            coefficient,
+            smoothing,
+            reach_through,
+            reach_through_smoothing,
+        )
+    } else {
+        depletion_charge_smoothed(voltage, potential, grading, coefficient, smoothing)
+    }
+}
+
+/// The normalized base charge `qb` from the Early term `q1` and the high-injection term `q2`: VBIC's form when `qbm` is
+/// below 0.5, the SGP form otherwise (`vbic_4T_et_cf_fj`).
+fn normalized_base_charge(q1: f64, q2: f64, qbm: f64, nkf: f64) -> f64 {
+    if qbm < 0.5 {
+        let xvar3 = q1.powf(1.0 / nkf);
+        let xvar4 = (xvar3 + 4.0 * q2).powf(nkf);
+        0.5 * (q1 + xvar4)
+    } else {
+        let xvar2 = (1.0 + 4.0 * q2).powf(nkf);
+        0.5 * q1 * (1.0 + xvar2)
+    }
+}
+
+/// The B-E current of one base (intrinsic or extrinsic) at `voltage`, before the share `wbe`: the ideal and non-ideal
+/// exponentials and, when `breakdown` (`vbbe` above zero), the breakdown current (`vbic_4T_et_cf_fj`).
+fn base_emitter_current(
+    voltage: f64,
+    values: VbicTemperatureValues,
+    model: VbicModel,
+    ibbe: f64,
+    breakdown: bool,
+    thermal: f64,
+) -> f64 {
+    let expi = (voltage / (model.nei * thermal)).exp();
+    let expn = (voltage / (model.nen * thermal)).exp();
+    if breakdown {
+        let expx = ((-values.vbbe - voltage) / (values.nbbe * thermal)).exp();
+        values.ibei * (expi - 1.0) + values.iben * (expn - 1.0) - ibbe * (expx - values.ebbe)
+    } else {
+        values.ibei * (expi - 1.0) + values.iben * (expn - 1.0)
+    }
+}
+
+/// Two saturation currents of one junction at `voltage`, ideal and non-ideal: `ideal (exp(v / (ni vtv)) - 1) + nonideal
+/// (exp(v / (nn vtv)) - 1)` (`Ibcj`, `Ibep`, `Ibcp` of `vbic_4T_et_cf_fj`).
+fn two_exponential_current(
+    voltage: f64,
+    ideal: f64,
+    ideal_emission: f64,
+    nonideal: f64,
+    nonideal_emission: f64,
+    thermal: f64,
+) -> f64 {
+    let expi = (voltage / (ideal_emission * thermal)).exp();
+    let expn = (voltage / (nonideal_emission * thermal)).exp();
+    ideal * (expi - 1.0) + nonideal * (expn - 1.0)
+}
+
+/// The current of the intrinsic collector resistance by Kull's model: the ohmic current corrected by the injection into
+/// the epitaxial layer (`kbci`, `kbcx`), limited by the drift saturation (`ivo`, `ihrcf`) (`vbic_4T_et_cf_fj`, `Iohm`,
+/// `derf`).
+fn quasi_saturation_current(
+    vrci: f64,
+    kbci: f64,
+    kbcx: f64,
+    resistance: f64,
+    ivo: f64,
+    ihrcf: f64,
+    thermal: f64,
+) -> f64 {
+    let rkp1 = (kbci + 1.0) / (kbcx + 1.0);
+    let iohm = (vrci + thermal * (kbci - kbcx - rkp1.ln())) / resistance;
+    let derf = ivo * resistance * iohm / (1.0 + 0.5 * ivo * ihrcf * (vrci * vrci + 0.01).sqrt());
+    iohm / (1.0 + derf * derf).sqrt()
+}
+
+/// The branch currents, charges and power of a VBIC instance at the bias `bias`: `vbic_4T_et_cf_fj` of `vbicload.c`,
+/// value by value, with no derivative. `ambient` holds the params at the device temperature (ngspice's `p[]` after
+/// `vbictemp.c`), `initial` is that temperature in kelvin (`Tini`), and `scale` is `area * m` (`SCALE`).
+fn branch_values(
+    bias: VbicBias,
+    ambient: VbicTemperatureValues,
+    model: VbicModel,
+    initial: f64,
+    scale: f64,
+) -> VbicBranchValues {
+    // the temperature mapping from the device temperature to the device temperature plus the rise
+    let device = initial + bias.vrth;
+    let vtv = MODEL_BOLTZMANN * device / MODEL_CHARGE;
+    let at = temperature_values(ambient, model, initial, device);
+    let ivef = inverse_when_positive(model.vef, model.vef);
+    let iver = inverse_when_positive(model.ver, model.ver);
+    let iikf = inverse_when_positive(ambient.ikf, at.ikf);
+    let iikr = inverse_when_positive(model.ikr, model.ikr);
+    let iikp = inverse_when_positive(model.ikp, model.ikp);
+    let ivo = inverse_when_positive(ambient.vo, at.vo);
+    let ihrcf = inverse_when_positive(model.hrcf, model.hrcf);
+    // the depletion charges of the five junctions
+    let qdbe = depletion_charge(bias.vbei, at.pe, model.me, model.fc, model.aje);
+    let qdbc = reach_through_charge(bias.vbci, at.pc, model.mc, model.fc, model.ajc, model.vrt, model.art);
+    // the transport current
+    let ifi = at.is * ((bias.vbei / (at.nf * vtv)).exp() - 1.0);
+    let iri = at.is * at.isrr * ((bias.vbci / (at.nr * vtv)).exp() - 1.0);
+    let q1z = 1.0 + qdbe * iver + qdbc * ivef;
+    let q1 = 0.5 * (((q1z - 1.0e-4) * (q1z - 1.0e-4) + 1.0e-8).sqrt() + q1z - 1.0e-4) + 1.0e-4;
+    let q2 = ifi * iikf + iri * iikr;
+    let qb = normalized_base_charge(q1, q2, model.qbm, model.nkf);
+    let itzr = iri / qb;
+    let itzf = ifi / qb;
+    // the parasitic transistor
+    let has_parasitic = ambient.isp > 0.0;
+    let ifp = if has_parasitic {
+        let expi = (bias.vbep / (model.nfp * vtv)).exp();
+        let expx = (bias.vbci / (model.nfp * vtv)).exp();
+        at.isp * (model.wsp * expi + (1.0 - model.wsp) * expx - 1.0)
+    } else {
+        0.0
+    };
+    let qbp = if has_parasitic {
+        let q2p = ifp * iikp;
+        0.5 * (1.0 + (1.0 + 4.0 * q2p).sqrt())
+    } else {
+        1.0
+    };
+    let iccp = if has_parasitic {
+        let irp = at.isp * ((bias.vbcp / (model.nfp * vtv)).exp() - 1.0);
+        (ifp - irp) / qbp
+    } else {
+        0.0
+    };
+    // the base-emitter currents, shared between the intrinsic and the extrinsic base by `wbe`
+    let breakdown = ambient.vbbe > 0.0;
+    let ibe = if model.wbe == 1.0 {
+        base_emitter_current(bias.vbei, at, model, model.ibbe, breakdown, vtv)
+    } else if model.wbe == 0.0 {
+        0.0
+    } else {
+        model.wbe * base_emitter_current(bias.vbei, at, model, model.ibbe, breakdown, vtv)
+    };
+    let ibex = if model.wbe == 1.0 {
+        0.0
+    } else if model.wbe == 0.0 {
+        base_emitter_current(bias.vbex, at, model, model.ibbe, breakdown, vtv)
+    } else {
+        (1.0 - model.wbe) * base_emitter_current(bias.vbex, at, model, model.ibbe, breakdown, vtv)
+    };
+    // the base-collector currents and the weak avalanche
+    let ibcj = two_exponential_current(bias.vbci, at.ibci, model.nci, at.ibcn, model.ncn, vtv);
+    let ibep = if ambient.ibeip > 0.0 || ambient.ibenp > 0.0 {
+        two_exponential_current(bias.vbep, at.ibeip, model.nci, at.ibenp, model.ncn, vtv)
+    } else {
+        0.0
+    };
+    let igc = if model.avc1 > 0.0 {
+        let vl = 0.5 * (((at.pc - bias.vbci) * (at.pc - bias.vbci) + 0.01).sqrt() + (at.pc - bias.vbci));
+        let avalf = model.avc1 * vl * (-at.avc2 * vl.powf(model.mc - 1.0)).exp();
+        (itzf - itzr - ibcj) * avalf
+    } else {
+        0.0
+    };
+    let ibc = ibcj - igc;
+    // the resistances, Kull's quasi-saturation of the intrinsic collector
+    let ircx = if ambient.rcx > 0.0 {
+        bias.vrcx / at.rcx
+    } else {
+        0.0
+    };
+    let kbci = (1.0 + at.gamm * (bias.vbci / vtv).exp()).sqrt();
+    let kbcx = (1.0 + at.gamm * (bias.vbcx / vtv).exp()).sqrt();
+    let irci = if ambient.rci > 0.0 {
+        quasi_saturation_current(bias.vrci, kbci, kbcx, at.rci, ivo, ihrcf, vtv)
+    } else {
+        0.0
+    };
+    let irbx = if ambient.rbx > 0.0 {
+        bias.vrbx / at.rbx
+    } else {
+        0.0
+    };
+    let irbi = if ambient.rbi > 0.0 {
+        bias.vrbi * qb / at.rbi
+    } else {
+        0.0
+    };
+    let ire = if ambient.re > 0.0 {
+        bias.vre / at.re
+    } else {
+        0.0
+    };
+    let irbp = if ambient.rbp > 0.0 {
+        bias.vrbp * qbp / at.rbp
+    } else {
+        0.0
+    };
+    let ibcp = if ambient.ibcip > 0.0 || ambient.ibcnp > 0.0 {
+        two_exponential_current(bias.vbcp, at.ibcip, model.ncip, at.ibcnp, model.ncnp, vtv)
+    } else {
+        0.0
+    };
+    let irs = if ambient.rs > 0.0 {
+        bias.vrs / at.rs
+    } else {
+        0.0
+    };
+    // the power and the thermal network
+    let ith = -(ibe * bias.vbei
+        + ibc * bias.vbci
+        + (itzf - itzr) * bias.vcei
+        + ibex * bias.vbex
+        + ibep * bias.vbep
+        + irs * bias.vrs
+        + ibcp * bias.vbcp
+        + iccp * bias.vcep
+        + ircx * bias.vrcx
+        + irci * bias.vrci
+        + irbx * bias.vrbx
+        + irbi * bias.vrbi
+        + ire * bias.vre
+        + irbp * bias.vrbp);
+    let irth = if model.rth > 0.0 {
+        bias.vrth / model.rth
+    } else {
+        0.0
+    };
+    // every output scaled by `area * m`
+    VbicBranchValues {
+        ibe: scale * ibe,
+        ibex: scale * ibex,
+        itzf: scale * itzf,
+        itzr: scale * itzr,
+        ibc: scale * ibc,
+        ibep: scale * ibep,
+        ircx: scale * ircx,
+        irci: scale * irci,
+        irbx: scale * irbx,
+        irbi: scale * irbi,
+        ire: scale * ire,
+        irbp: scale * irbp,
+        ibcp: scale * ibcp,
+        iccp: scale * iccp,
+        irs: scale * irs,
+        irth: scale * irth,
+        ith: scale * ith,
+    }
+}
+
+/// A VBIC transistor with collector `c`, base `b`, emitter `e` and substrate `s` (ngspice levels 4 and 9, four
+/// terminals): the transport current with the Early effect and the high-injection roll-off, the intrinsic and extrinsic
+/// base currents with the B-E breakdown, weak avalanche, the parasitic substrate transistor, Kull's quasi-saturation,
+/// the resistances with their internal nodes and the temperature mapping of `vbictemp.c` and `vbicload.c`. ngspice ties
+/// the thermal node of a four-terminal instance to ground, so the rise is zero and `rth`, `cth`, `selft` change nothing
+/// here; `VbicSelfHeating` has the thermal port. From ngspice-47 `src/spicelib/devices/vbic/vbicload.c,
+/// src/spicelib/devices/vbic/vbicsetup.c, src/spicelib/devices/vbic/vbictemp.c`; see `std/spice/NOTICE`.
+pub module Vbic(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
+    /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `npn` or `pnp` of the model card).
+    polarity: BjtPolarity = BjtPolarity::Npn;
+    /// Area factor.
+    area: f64 = 1.0;
+    /// Device initially off.
+    off: bool = false;
+    /// Initial B-E voltage [V].
+    icvbe: Option<f64>;
+    /// Initial C-E voltage [V].
+    icvce: Option<f64>;
+    /// Instance temperature [°C].
+    temp: Option<f64>;
+    /// Instance delta temperature [K].
+    dtemp: f64 = 0.0;
+    /// Multiplier.
+    m: Option<f64>;
+    /// Self-heating switch: 0 off, 1 on (with `rth` above zero); read by `VbicSelfHeating` only, `Vbic` has no thermal
+    /// node.
+    selft: Option<i32>;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Extrinsic coll resistance [Ω].
+    rcx: f64 = 0.0;
+    /// Intrinsic coll resistance [Ω].
+    rci: f64 = 0.1;
+    /// Epi drift saturation voltage [V].
+    vo: f64 = 0.0;
+    /// Epi doping parameter.
+    gamm: f64 = 0.0;
+    /// High current RC factor.
+    hrcf: f64 = 1.0;
+    /// Extrinsic base resistance [Ω].
+    rbx: f64 = 0.0;
+    /// Intrinsic base resistance [Ω].
+    rbi: f64 = 0.1;
+    /// Intrinsic emitter resistance [Ω].
+    re: f64 = 0.0;
+    /// Intrinsic substrate resistance [Ω].
+    rs: f64 = 0.0;
+    /// Parasitic base resistance [Ω].
+    rbp: f64 = 0.1;
+    /// Transport saturation current [A].
+    is: f64 = 1e-16;
+    /// Forward emission coefficient.
+    nf: f64 = 1.0;
+    /// Reverse emission coefficient.
+    nr: f64 = 1.0;
+    /// Fwd bias depletion capacitance limit.
+    fc: f64 = 0.9;
+    /// Extrinsic B-E overlap capacitance [F].
+    cbeo: f64 = 0.0;
+    /// Zero bias B-E depletion capacitance [F].
+    cje: f64 = 0.0;
+    /// B-E built in potential [V].
+    pe: f64 = 0.75;
+    /// B-E junction grading coefficient.
+    me: f64 = 0.33;
+    /// B-E capacitance smoothing factor.
+    aje: f64 = -0.5;
+    /// Extrinsic B-C overlap capacitance [F].
+    cbco: f64 = 0.0;
+    /// Zero bias B-C depletion capacitance [F].
+    cjc: f64 = 0.0;
+    /// Epi charge parameter [C].
+    qco: f64 = 0.0;
+    /// B-C extrinsic zero bias capacitance [F].
+    cjep: f64 = 0.0;
+    /// B-C built in potential [V].
+    pc: f64 = 0.75;
+    /// B-C junction grading coefficient.
+    mc: f64 = 0.33;
+    /// B-C capacitance smoothing factor.
+    ajc: f64 = -0.5;
+    /// Zero bias S-C capacitance [F].
+    cjcp: f64 = 0.0;
+    /// S-C junction built in potential [V].
+    ps: f64 = 0.75;
+    /// S-C junction grading coefficient.
+    ms: f64 = 0.33;
+    /// S-C capacitance smoothing factor.
+    ajs: f64 = -0.5;
+    /// Ideal B-E saturation current [A].
+    ibei: f64 = 1e-18;
+    /// Portion of `ibei` from `Vbei`, `1 - wbe` from `Vbex`: 1 puts the whole B-E current on the intrinsic base, 0 on
+    /// the extrinsic base.
+    wbe: f64 = 1.0;
+    /// Ideal B-E emission coefficient.
+    nei: f64 = 1.0;
+    /// Non-ideal B-E saturation current [A].
+    iben: f64 = 0.0;
+    /// Non-ideal B-E emission coefficient.
+    nen: f64 = 2.0;
+    /// Ideal B-C saturation current [A].
+    ibci: f64 = 1e-16;
+    /// Ideal B-C emission coefficient.
+    nci: f64 = 1.0;
+    /// Non-ideal B-C saturation current [A].
+    ibcn: f64 = 0.0;
+    /// Non-ideal B-C emission coefficient.
+    ncn: f64 = 2.0;
+    /// B-C weak avalanche parameter 1 [1/V].
+    avc1: f64 = 0.0;
+    /// B-C weak avalanche parameter 2 [V].
+    avc2: f64 = 0.0;
+    /// Parasitic transport saturation current [A].
+    isp: f64 = 0.0;
+    /// Portion of ICCP.
+    wsp: f64 = 1.0;
+    /// Parasitic fwd emission coefficient.
+    nfp: f64 = 1.0;
+    /// Ideal parasitic B-E saturation current [A].
+    ibeip: f64 = 0.0;
+    /// Non-ideal parasitic B-E saturation current [A].
+    ibenp: f64 = 0.0;
+    /// Ideal parasitic B-C saturation current [A].
+    ibcip: f64 = 0.0;
+    /// Ideal parasitic B-C emission coefficient.
+    ncip: f64 = 1.0;
+    /// Nonideal parasitic B-C saturation current [A].
+    ibcnp: f64 = 0.0;
+    /// Nonideal parasitic B-C emission coefficient.
+    ncnp: f64 = 2.0;
+    /// Forward Early voltage [V].
+    vef: f64 = 0.0;
+    /// Reverse Early voltage [V].
+    ver: f64 = 0.0;
+    /// Forward knee current [A].
+    ikf: f64 = 0.0;
+    /// Reverse knee current [A].
+    ikr: f64 = 0.0;
+    /// Parasitic knee current [A].
+    ikp: f64 = 0.0;
+    /// Ideal forward transit time [s].
+    tf: f64 = 0.0;
+    /// Variation of TF with base-width modulation.
+    qtf: f64 = 0.0;
+    /// Coefficient for bias dependence of TF.
+    xtf: f64 = 0.0;
+    /// Voltage giving VBC dependence of TF [V].
+    vtf: f64 = 0.0;
+    /// High current dependence of TF [A].
+    itf: f64 = 0.0;
+    /// Ideal reverse transit time [s].
+    tr: f64 = 0.0;
+    /// Forward excess-phase delay time: above zero, the transport current passes the second-order network of the nodes
+    /// `xf1`, `xf2` (`vbicload.c` 702-748) [s].
+    td: f64 = 0.0;
+    /// B-E Flicker Noise Coefficient.
+    kfn: f64 = 0.0;
+    /// B-E Flicker Noise Exponent.
+    afn: f64 = 1.0;
+    /// B-E Flicker Noise 1/f dependence.
+    bfn: f64 = 1.0;
+    /// Temperature exponent of RE.
+    xre: f64 = 0.0;
+    /// Temperature exponent of RBI.
+    xrbi: f64 = 0.0;
+    /// Temperature exponent of RCI.
+    xrci: f64 = 0.0;
+    /// Temperature exponent of RS.
+    xrs: f64 = 0.0;
+    /// Temperature exponent of VO.
+    xvo: f64 = 0.0;
+    /// Activation energy for IS [eV].
+    ea: f64 = 1.12;
+    /// Activation energy for IBEI [eV].
+    eaie: f64 = 1.12;
+    /// Activation energy for IBCI/IBEIP [eV].
+    eaic: f64 = 1.12;
+    /// Activation energy for IBCIP [eV].
+    eais: f64 = 1.12;
+    /// Activation energy for IBEN [eV].
+    eane: f64 = 1.12;
+    /// Activation energy for IBCN/IBENP [eV].
+    eanc: f64 = 1.12;
+    /// Activation energy for IBCNP [eV].
+    eans: f64 = 1.12;
+    /// Temperature exponent of IS.
+    xis: f64 = 3.0;
+    /// Temperature exponent of IBEI,IBCI,IBEIP,IBCIP.
+    xii: f64 = 3.0;
+    /// Temperature exponent of IBEN,IBCN,IBENP,IBCNP.
+    xin: f64 = 3.0;
+    /// Temperature exponent of NF [1/K].
+    tnf: f64 = 0.0;
+    /// Temperature exponent of AVC2 [1/K].
+    tavc: f64 = 0.0;
+    /// Thermal resistance from the thermal node to the ambient; above zero it enables self-heating in `VbicSelfHeating`
+    /// (`Vbic` has no thermal node, as ngspice's four-terminal instance ties it to ground) [K/W].
+    rth: f64 = 0.0;
+    /// Thermal capacitance of the thermal node; raised to 1e-12 when `rth` is given (`vbicsetup.c` 482-483). Read by
+    /// `VbicSelfHeating` only [J/K].
+    cth: f64 = 0.0;
+    /// Punch-through voltage of internal B-C junction [V].
+    vrt: f64 = 0.0;
+    /// Smoothing parameter for reach-through.
+    art: f64 = 0.1;
+    /// Fixed C-S capacitance [F].
+    ccso: f64 = 0.0;
+    /// Selects the normalized base charge: below 0.5 VBIC's `qb = (q1 + (q1^(1/nkf) + 4 q2)^nkf) / 2`, else the SGP
+    /// form `qb = q1 (1 + (1 + 4 q2)^nkf) / 2` (`vbicload.c`).
+    qbm: f64 = 0.0;
+    /// High current beta rolloff.
+    nkf: f64 = 0.5;
+    /// Temperature exponent of IKF.
+    xikf: f64 = 0.0;
+    /// Temperature exponent of RCX.
+    xrcx: f64 = 0.0;
+    /// Temperature exponent of RBX.
+    xrbx: f64 = 0.0;
+    /// Temperature exponent of RBP.
+    xrbp: f64 = 0.0;
+    /// Separate IS for fwd and rev.
+    isrr: f64 = 1.0;
+    /// Temperature exponent of ISR.
+    xisr: f64 = 0.0;
+    /// Delta activation energy for ISRR [eV].
+    dear: f64 = 0.0;
+    /// Activation energy for ISP [eV].
+    eap: f64 = 1.12;
+    /// B-E breakdown voltage [V].
+    vbbe: f64 = 0.0;
+    /// B-E breakdown emission coefficient.
+    nbbe: f64 = 1.0;
+    /// B-E breakdown current [A].
+    ibbe: f64 = 1e-06;
+    /// Linear temperature coefficient of VBBE [1/K].
+    tvbbe1: f64 = 0.0;
+    /// Quadratic temperature coefficient of VBBE [1/K^2].
+    tvbbe2: f64 = 0.0;
+    /// Temperature coefficient of NBBE [1/K].
+    tnbbe: f64 = 0.0;
+    /// `exp(-vbbe / (nbbe vt))`: accepted, and replaced by the value ngspice computes at the device temperature
+    /// (`vbictemp.c` 338-339, `vbicload.c` `EBBEatT`); the value given is read by nothing.
+    ebbe: f64 = 0.0;
+    /// Locale temperature difference: added to the device temperature of the temperature mapping of the model
+    /// (`vbictemp.c` 176, `vbicload.c` 132), not to the thermal voltage of the limiting nor to the temperature of the
+    /// thermal noise [K] (ngspice: `dtemp` of the model).
+    dtemp_model: f64 = 0.0;
+    /// Maximum voltage B-E junction [V].
+    vbe_max: f64 = 1e99;
+    /// Maximum voltage B-C junction [V].
+    vbc_max: f64 = 1e99;
+    /// Maximum voltage C-E branch [V].
+    vce_max: f64 = 1e99;
+    /// Maximum voltage C-substrate branch [V].
+    vsub_max: f64 = 1e99;
+    /// Maximum forward voltage of the B-E junction: the bound of the operating-region record, for the B-E and, as
+    /// ngspice does (`vbicsoachk.c` 91-123), the B-C voltage [V].
+    vbefwd: f64 = 0.2;
+    /// Maximum forward voltage of the B-C junction: accepted and read by nothing; the operating-region check of
+    /// `vbicsoachk.c` (96-121) compares the B-C voltage with `vbefwd` [V].
+    vbcfwd: f64 = 0.2;
+    /// Maximum forward voltage C-substrate junction [V].
+    vsubfwd: f64 = 0.2;
+    /// The collector behind the extrinsic resistance `rcx` (ngspice's `collCX`); the collector `c` when `rcx` is zero.
+    signal collector: Electrical;
+    /// The base behind the extrinsic resistance `rbx` (ngspice's `baseBX`); the base `b` when `rbx` is zero.
+    signal base: Electrical;
+    /// The emitter behind the resistance `re` (ngspice's `emitEI`); the emitter `e` when `re` is zero.
+    signal emitter: Electrical;
+    /// The substrate behind the resistance `rs` (ngspice's `subsSI`); the substrate `s` when `rs` is zero.
+    signal substrate: Electrical;
+    /// The intrinsic collector, behind the epitaxial resistance `rci` (ngspice's `collCI`).
+    signal collector_intrinsic: Electrical;
+    /// The base of the parasitic transistor, behind its resistance `rbp` (ngspice's `baseBP`).
+    signal base_parasitic: Electrical;
+    /// The intrinsic base, behind the resistance `rbi` (ngspice's `baseBI`).
+    signal base_intrinsic: Electrical;
+}
+
+analog for Vbic {
+    let polarity_sign = match polarity {
+        BjtPolarity::Npn => 1.0,
+        BjtPolarity::Pnp => -1.0,
+    };
+    let multiplier = m.or(multiplicity()).unwrap_or(1.0);
+    // `SCALE` of `vbicload.c`: every current, charge and power of the model is scaled by it
+    let scale = area * multiplier;
+    // `vbictemp.c` 39-41: the instance `dtemp` is added to the instance temperature also when `temp` is given
+    let instance_kelvin = device_kelvin(temp, dtemp) + if temp.is_some() {
+        dtemp
+    } else {
+        0.0
+    };
+    let ambient_celsius = instance_kelvin - CELSIUS_TO_KELVIN;
+    let model = VbicModel {
+        hrcf,
+        fc,
+        me,
+        aje,
+        mc,
+        ajc,
+        ms,
+        wbe,
+        nei,
+        nen,
+        nci,
+        ncn,
+        avc1,
+        wsp,
+        nfp,
+        ncip,
+        ncnp,
+        vef,
+        ver,
+        ikr,
+        ikp,
+        xre,
+        xrbi,
+        xrci,
+        xrs,
+        xvo,
+        ea,
+        eaie,
+        eaic,
+        eais,
+        eane,
+        eanc,
+        eans,
+        xis,
+        xii,
+        xin,
+        tnf,
+        tavc,
+        rth,
+        vrt,
+        art,
+        qbm,
+        nkf,
+        xikf,
+        xrcx,
+        xrbx,
+        xrbp,
+        xisr,
+        dear,
+        eap,
+        ibbe,
+        tvbbe1,
+        tvbbe2,
+        tnbbe,
+    };
+    let nominal_values = VbicTemperatureValues {
+        rcx,
+        rci,
+        vo,
+        gamm,
+        rbx,
+        rbi,
+        re,
+        rs,
+        rbp,
+        is,
+        nf,
+        nr,
+        cje,
+        pe,
+        cjc,
+        cjep,
+        pc,
+        cjcp,
+        ps,
+        ibei,
+        iben,
+        ibci,
+        ibcn,
+        avc2,
+        isp,
+        ibeip,
+        ibenp,
+        ibcip,
+        ibcnp,
+        ikf,
+        isrr,
+        vbbe,
+        nbbe,
+        ebbe,
+    };
+    // `vbictemp.c`: the params from `tnom` to the instance temperature raised by the model's `dtemp` (`Tdev`)
+    let ambient = temperature_values(
+        nominal_values,
+        model,
+        CELSIUS_TO_KELVIN + tnom,
+        (CELSIUS_TO_KELVIN + ambient_celsius) + dtemp_model,
+    );
+    // `vbicload.c` 132: the temperature the load starts its own mapping from (`Tini` of `vbic_4T_et_cf_fj`)
+    let initial_kelvin = CELSIUS_TO_KELVIN + (ambient_celsius + dtemp_model);
+
+    // the limiting of `vbicload.c`: the thermal voltage of the instance temperature and the critical voltage of the
+    // model's `is` (`vbictemp.c`, `VBICtVcrit`); the seeds are `MODEINITJCT`'s, which ngspice multiplies by the
+    // polarity
+    let vt = thermal_voltage(instance_kelvin);
+    let critical = critical_voltage(vt, is * area * multiplier);
+    let seed_forward = if off {
+        0.0
+    } else {
+        polarity_sign * critical
+    };
+    let seed_reverse = if off {
+        0.0
+    } else {
+        -polarity_sign * critical
+    };
+    // ngspice ties the thermal node of a four-terminal instance to ground (`inp2q.c` 80-82): the rise is zero
+    let vrth = 0.0;
+    let vbei = limit(
+        polarity_sign * v(base_intrinsic, emitter),
+        |new, old| pnjlim(new, old, vt, critical),
+        seed_forward,
+    );
+    let vbex = limit(polarity_sign * v(base, emitter), |new, old| pnjlim(new, old, vt, critical), seed_forward);
+    let vbci = limit(
+        polarity_sign * v(base_intrinsic, collector_intrinsic),
+        |new, old| pnjlim(new, old, vt, critical),
+        seed_reverse,
+    );
+    let vbcx = limit(polarity_sign * v(base_intrinsic, collector), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbep = limit(polarity_sign * v(base, base_parasitic), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbcp = limit(
+        polarity_sign * v(substrate, base_parasitic),
+        |new, old| pnjlim(new, old, vt, critical),
+        seed_reverse,
+    );
+    let vrcx = polarity_sign * v(c, collector);
+    let vrci = polarity_sign * v(collector, collector_intrinsic);
+    let vrbx = polarity_sign * v(b, base);
+    let vrbi = polarity_sign * v(base, base_intrinsic);
+    let vre = polarity_sign * v(e, emitter);
+    let vrbp = polarity_sign * v(base_parasitic, collector);
+    let vrs = polarity_sign * v(s, substrate);
+    let vbe_external = polarity_sign * v(b, e);
+    let vbc_external = polarity_sign * v(b, c);
+    let vcei = vbei - vbci;
+    let vcep = vbep - vbcp;
+    let bias = VbicBias {
+        vrth,
+        vbei,
+        vbex,
+        vbci,
+        vbep,
+        vbcp,
+        vrcx,
+        vbcx,
+        vrci,
+        vrbx,
+        vrbi,
+        vre,
+        vrbp,
+        vrs,
+        vbe: vbe_external,
+        vbc: vbc_external,
+        vcei,
+        vcep,
+    };
+    let branch = branch_values(bias, ambient, model, initial_kelvin, scale);
+
+    let iciei = branch.itzf - branch.itzr;
+
+    // `vbicload.c` 756-771: `gmin` across the junctions, and three times across the epitaxial collector, as ngspice
+    // adds it
+    let ibe = branch.ibe + gmin() * vbei;
+    let ibex = branch.ibex + gmin() * vbex;
+    let ibc = branch.ibc + gmin() * vbci;
+    let ibep = branch.ibep + gmin() * vbep;
+    let irci = branch.irci + gmin() * vrci + gmin() * vbci + gmin() * vbcx;
+    let ibcp = branch.ibcp + gmin() * vbcp;
+
+
+    // the junctions; a given `icvbe`, `icvce` holds its branch in the operating point of a transient (H7)
+    let held = analysis(Analysis::Transient) && is_static();
+    if icvbe.is_some() && held {
+        v(base_intrinsic, emitter) +> icvbe.unwrap();
+    } else {
+        i(base_intrinsic, emitter) +> polarity_sign * ibe;
+    }
+    i(base, emitter) +> polarity_sign * ibex;
+    if icvce.is_some() && held {
+        v(collector_intrinsic, emitter) +> icvce.unwrap();
+    } else {
+        i(collector_intrinsic, emitter) +> polarity_sign * iciei;
+    }
+    i(base_intrinsic, collector_intrinsic) +> polarity_sign * ibc;
+    i(base, base_parasitic) +> polarity_sign * ibep;
+
+    // the resistances: a node of `rcx`, `rbx`, `re`, `rs` exists when the model's value is not zero (`vbicsetup.c`),
+    // else the branch is a short; the nodes of `rci`, `rbi`, `rbp` always exist
+    if rcx != 0.0 {
+        i(c, collector) +> polarity_sign * branch.ircx;
+    } else {
+        v(c, collector) +> 0.0;
+    }
+    i(collector, collector_intrinsic) +> polarity_sign * irci;
+    if rbx != 0.0 {
+        i(b, base) +> polarity_sign * branch.irbx;
+    } else {
+        v(b, base) +> 0.0;
+    }
+    i(base, base_intrinsic) +> polarity_sign * branch.irbi;
+    if re != 0.0 {
+        i(e, emitter) +> polarity_sign * branch.ire;
+    } else {
+        v(e, emitter) +> 0.0;
+    }
+    i(base_parasitic, collector) +> polarity_sign * branch.irbp;
+    i(substrate, base_parasitic) +> polarity_sign * ibcp;
+    i(base, substrate) +> polarity_sign * branch.iccp;
+    if rs != 0.0 {
+        i(s, substrate) +> polarity_sign * branch.irs;
+    } else {
+        v(s, substrate) +> 0.0;
+    }
+}
