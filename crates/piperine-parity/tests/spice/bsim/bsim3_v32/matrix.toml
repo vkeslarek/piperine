@@ -615,3 +615,50 @@ analysis = "ac"
 case = "channel_zero_drain_v32"
 quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the output noise, noimod 2, em 0 in saturation, release 3.2.2: the flicker length modulation is ngspice's log of the clamped field"
+analysis = "noise"
+case = "noise_em_zero_v322"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output noise, noimod 2, em 0 in saturation, release 3.2.3: the flicker length modulation is 0"
+analysis = "noise"
+case = "noise_em_zero_v323"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the small-signal gain where the bulk charge factor is clamped (Abulk < 0.1), release 3.2.2"
+analysis = "ac"
+case = "bulk_charge_clamped_v322"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain where the bulk charge factor is clamped, release 3.2, held to ngspice 3.2.2 (deviation BSIM3V32-1)"
+analysis = "ac"
+case = "bulk_charge_clamped_v32"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain, capmod 3, the threshold below the flat band (the clamped charge centroid), release 3.2.2"
+analysis = "ac"
+case = "charge_centroid_clamped_v322"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain, capmod 3, the threshold below the flat band, release 3.2, held to ngspice 3.2.2 (deviation BSIM3V32-1)"
+analysis = "ac"
+case = "charge_centroid_clamped_v32"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain where the bulk charge factor is clamped, release 3.2, against ngspice 3.2's own matrix"
+analysis = "ac"
+reason = "ngspice 3.2 leaves dAbulk_dVg unscaled in the Abulk clamp (b3v32ld.c 806-812) and keeps dTcen_dVd from 4 dVth_dVd where T3 < 0 (2250-2302): its small-signal matrix is not the derivative of its own currents and charges (deviation BSIM3V32-1); the library differentiates them, and the cells bulk_charge_clamped_v32 and charge_centroid_clamped_v32 hold release 3.2 to the deck at 3.2.2, whose currents and charges are the same"

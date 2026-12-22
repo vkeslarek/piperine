@@ -104,7 +104,7 @@ alias QaNmosV324 = Bsim3V32 {
     uc1: Some(-5.6e-11),
     prt: 0.0,
     at: 33000.0,
-    ijth: 0.1,
+    ijth: 0.001,
     js: 0.0001,
     jsw: 0.0,
     pb: 1.0,
