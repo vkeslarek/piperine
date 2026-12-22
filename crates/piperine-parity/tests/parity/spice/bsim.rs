@@ -108,14 +108,15 @@ fn the_bsim2_channel_and_flicker_noise_equal_their_closed_forms() {
     NoiseClosedForm { twin: "bsim2_noise.msl", oxide_thickness: 0.015, length_reduction: 0.1553, width_reduction: 0.0 }.check();
 }
 
-
 /// The small-signal gain of a twin against the slope of its own operating point, where ngspice-47's hand derivatives are
 /// not those of its current (deviations BSIM-4, BSIM-5).
 struct GainAgainstSlope;
 
 impl GainAgainstSlope {
-    /// The gate bias of the twins [V] and the half step of the central difference [V].
-    const BIAS: (f64, f64) = (2.0, 1e-4);
+    /// The gate bias of the twins [V] and the half step of the central difference [V]: 10 mV, so that Newton's error
+    /// is far below the difference, while the curvature moves the slope by under 6e-5 (measured on ngspice-47's
+    /// curves of the three twins, steps of 1 mV and 10 mV).
+    const BIAS: (f64, f64) = (2.0, 1e-2);
 
     /// Holds the gain `v(d) / v(vin)` at 10 Hz of the twin `twin` to `dv(d) / dv1.dc`, the real part, the
     /// imaginary part under the floor of the contract.
@@ -137,4 +138,5 @@ impl GainAgainstSlope {
 fn the_reverse_bsim_ac_gain_is_the_slope_of_its_dc() {
     GainAgainstSlope::check("bsim1_reverse.msl");
     GainAgainstSlope::check("bsim2_reverse.msl");
+    GainAgainstSlope::check("bsim2_body_bias.msl");
 }
