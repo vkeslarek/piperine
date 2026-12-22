@@ -231,3 +231,17 @@ reason = "not a twin of the same circuit: ngspice's thermal nodes carry the abso
 condition = "the reported quantities id, ig, vgs, vds, cgd, cds, idio, qdio, von, sourceconductance, drainconductance, gm, gds, cqgs, cqgd, qgs, qgd, p compared with ngspice's @m1[...]"
 analysis = "op"
 reason = "need SC3: the walker and the host read no operating-point variable of an instance yet"
+
+[[cell]]
+condition = "the quasi-saturation in AC, a device in its triode region with rq and vq: the drain conductance of the operating point a constant: the magnitude at the drain"
+analysis = "ac"
+case = "quasi_saturation_ac"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the quasi-saturation in AC, a device in its triode region with rq and vq: the drain conductance of the operating point a constant: the phase at the drain"
+analysis = "ac"
+case = "quasi_saturation_ac"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
