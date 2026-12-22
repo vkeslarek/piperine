@@ -282,7 +282,7 @@ quantities = ["v(g)", "v(b)", "v(output)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the card of the deck with the params it leaves at their defaults given (af, dell, kf, ln0, lnb, lnd, nd, temp, wdf, wn0, wnb, wnd): the subthreshold and strong-inversion transfer curve at vds = 0.1 V"
+condition = "the card of the deck with the params it leaves at their defaults given (af, dell, kf, ln0, lnb, lnd, lphi, nd, temp, wdf, wn0, wnb, wnd, wphi): the subthreshold and strong-inversion transfer curve at vds = 0.1 V"
 analysis = "dc"
 case = "card_completed"
 quantities = ["i(v2)"]

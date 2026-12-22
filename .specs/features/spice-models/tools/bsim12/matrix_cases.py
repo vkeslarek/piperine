@@ -75,7 +75,7 @@ add('initial_conditions_bulk', f'vds, vgs and vbs of an n-channel {B} transistor
     [('V', 'vgate', ['vin', '0'], 5.0), ('R', 'rg', ['vin', 'g'], 100000.0), ('V', 'vbulk', ['vbn', '0'], -1.0), ('R', 'rb', ['vbn', 'b'], 100000.0), ('C', 'c1', ['output', '0'], (1e-9, 2.0)), ('M', 'm1', ['output', 'g', '0', 'b'], (UICNAME, geo(vds=2.0, vgs=3.0, vbs=-0.5)))], '.tran 0.05u 5u uic', UIC)
 # the params the card of ngspice's deck leaves at their defaults
 if level == 1:
-    extra = {'nd': 0.02, 'ln0': 0.1, 'wn0': 0.05, 'lnb': 0.02, 'wnb': 0.01, 'lnd': 0.01, 'wnd': 0.005, 'wdf': 5.0, 'dell': 1e-7, 'temp': 75.0, 'kf': 1e-26, 'af': 1.2}
+    extra = {'nd': 0.02, 'lphi': 0.02, 'wphi': 0.01, 'ln0': 0.1, 'wn0': 0.05, 'lnb': 0.02, 'wnb': 0.01, 'lnd': 0.01, 'wnd': 0.005, 'wdf': 5.0, 'dell': 1e-7, 'temp': 75.0, 'kf': 1e-26, 'af': 1.2}
 else:
     extra = {f'w{k[1:]}' if k.startswith('l') else k: v for k, v in []}
     names = ['vfb', 'phi', 'k1', 'k2', 'mu0b', 'mus0', 'musb', 'mu20', 'mu2b', 'mu2g', 'mu30', 'mu3b', 'mu3g', 'mu40', 'mu4b', 'mu4g', 'ua0', 'uab', 'ub0', 'ubb', 'u10', 'u1d', 'u1b', 'eta0', 'etab', 'n0', 'nd', 'nb', 'vof0', 'vofd', 'vofb', 'ai0', 'aib', 'bi0', 'bib', 'vghigh', 'vglow']
