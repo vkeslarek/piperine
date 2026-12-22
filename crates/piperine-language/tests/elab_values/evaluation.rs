@@ -241,15 +241,17 @@ fn the_family_table_names_every_position_family() {
     tasks.dedup();
     assert_eq!(tasks.len(), FamilyTable::ROWS.len(), "each task flips one row");
 
-    // today the value code of a reaction, `analog` and a function body is lowered through `Evaluator::residual` (T242); the
-    // other eight families wait for their steps
+    // today the value code of a reaction, `analog` and a function body is lowered through `Evaluator::residual` (T242), and every
+    // const position asks `ConstPosition::evaluate` (T253, re-pinned from 8 families on the old path: T253 flips the const
+    // row); the other seven families wait for their steps
     let on_old_path: Vec<PositionFamily> = FamilyTable::ROWS.iter().filter(|row| row.lowering == FamilyLowering::OldPath).map(|row| row.family).collect();
-    assert_eq!(on_old_path.len(), 8);
-    assert!(!on_old_path.contains(&PositionFamily::ValueBodies));
+    assert_eq!(on_old_path.len(), 7);
+    assert!(!on_old_path.contains(&PositionFamily::ValueBodies) && !on_old_path.contains(&PositionFamily::ConstContexts));
     // the value code of a definition (row 12) and of a core module's inputs (row 20) goes through it too, inside families that stay
-    // on the old path for the structure around that code; a row listed there stands in its family
+    // on the old path for the structure around that code; a row listed there stands in its family (re-pinned by T253: the const
+    // rows 1, 2, 5 and 6 joined the list when their family flipped)
     let through: Vec<u8> = FamilyTable::ROWS.iter().flat_map(|row| row.through_evaluator).copied().collect();
-    assert_eq!(through, [12, 20, 22, 23, 24]);
+    assert_eq!(through, [1, 2, 5, 6, 12, 20, 22, 23, 24]);
     assert!(FamilyTable::ROWS.iter().all(|row| row.through_evaluator.iter().all(|number| row.position_rows.contains(number))));
     // the residual lowering reads the same rows: a body family's rows are the ones that do not ask a known value
     for number in FamilyTable::ROWS[8].position_rows {

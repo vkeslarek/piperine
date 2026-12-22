@@ -14,6 +14,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 use super::visibility::MemberVisibility;
 use super::ExpressionTyping;
 use super::lengths::EvaluatedInteger;
+use crate::evaluation::ConstPosition;
 use super::call::{CallParameters, PositionalCallee};
 use crate::types::{Capture, CheckedType, ConstTerm, Length, Nominal};
 
@@ -189,7 +190,7 @@ impl ExpressionTyping<'_, '_> {
         if let Some(length) = self.fold_length(len).map(Length::Fixed).or_else(|| self.generic_length(len)).or_else(|| self.module_param_length(len)) {
             return Some(Some(length));
         }
-        match self.evaluated_integer(file, len) {
+        match self.evaluated_integer(file, len, ConstPosition::ArrayLength) {
             EvaluatedInteger::Value(value) => Some(u64::try_from(value).ok().map(Length::Fixed)),
             EvaluatedInteger::NotOne => Some(None),
             EvaluatedInteger::Reported => None,

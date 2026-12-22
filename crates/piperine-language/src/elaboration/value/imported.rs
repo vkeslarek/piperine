@@ -12,6 +12,7 @@ use crate::elaboration::constants::{Bindings, CompositeKind, ConstFault, ConstTr
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::{ConstantForm, StructureForm};
 use crate::pom::BodyExpressionId;
+use crate::evaluation::Evaluator;
 
 impl ValueLowering<'_, '_, '_> {
     /// The constant a composite-typed const expression `expr` folds to over `bindings`, added to
@@ -28,8 +29,8 @@ impl ValueLowering<'_, '_, '_> {
     /// that builds the value (a tuple, an array, a struct or a variant of constants). `None` after
     /// a diagnostic.
     pub(in crate::elaboration) fn lower_composite_constant(&mut self, scope: &ElaboratorScope, decl: crate::pom::DeclarationId, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
-        let tree = match self.state.constants.constant_tree(decl) {
-            Ok(tree) => tree,
+        let tree = match Evaluator::over(&mut self.elaboration.state.constants).constant(decl) {
+            Ok(known) => known.tree().clone(),
             Err(fault) => {
                 self.const_fault(&fault, "a `const`");
                 return None;

@@ -11,6 +11,7 @@ use crate::pom::{AttributeArgumentNode, AttributeInputNode, BodyExpressionId, De
 use super::aggregate::FieldType;
 use super::ExpressionTyping;
 use super::lengths::EvaluatedInteger;
+use crate::evaluation::ConstPosition;
 use crate::types::CheckedType;
 
 /// The tag of a declared enum (§2 rule 5, §1.3.7): its width in levels and the discriminant of each
@@ -161,7 +162,7 @@ impl ExpressionTyping<'_, '_> {
         if let Some(value) = self.fold_integer(expr, 16) {
             return Some(value);
         }
-        match self.evaluated_integer(file, expr) {
+        match self.evaluated_integer(file, expr, ConstPosition::Discriminant) {
             EvaluatedInteger::Value(value) => Some(value),
             EvaluatedInteger::Reported => None,
             EvaluatedInteger::NotOne => {

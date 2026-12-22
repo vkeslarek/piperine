@@ -52,6 +52,9 @@ impl ConstEval<'_, '_> {
             if let Some(result) = self.option_row(expr, method, recv, args, bindings) {
                 return result;
             }
+            if let Some(result) = self.option_making_row(expr, method, recv, args, bindings) {
+                return result;
+            }
         }
         if let Some(levels) = self.encoded_levels(expr, recv, args, bindings) {
             return levels;

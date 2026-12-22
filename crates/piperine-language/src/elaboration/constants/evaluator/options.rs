@@ -1,6 +1,8 @@
-//! `Option`s in a const expression (part I §3.2.10): `Some` and `None` as constants, and the rows of Appendix H that read them.
+//! `Option`s in a const expression (part I §3.2.10): `Some` and `None` as constants, the rows of Appendix H that read them,
+//! and the rows that make one from a value that is no `Option` (`checked_add`, `bool::then`).
 
 use piperine_ir::{TypeConstant};
+use piperine_numbers::dynamic::DynamicInteger;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault, FaultExit};
 use crate::refusal::forms::{ConstantForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem};
@@ -81,5 +83,58 @@ impl ConstEval<'_, '_> {
             },
             _ => Err(ConstFault::refused(expr, ConstantForm::OptionRowInConstExpression)),
         }
+    }
+
+    /// A row of Appendix H that makes an `Option` from a value that is no `Option`: `checked_add`, `checked_sub` and
+    /// `checked_mul` of an integer (H.1), `then` and `then_some` of a `bool` (H.3). `None` for any other method.
+    pub(super) fn option_making_row(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Option<Result<TypeConstant, ConstFault>> {
+        match method {
+            CalleeMethod::CheckedAdd | CalleeMethod::CheckedSub | CalleeMethod::CheckedMul => Some(self.checked_integer(expr, method, recv, args, bindings)),
+            CalleeMethod::Then | CalleeMethod::ThenSome => Some(self.bool_option(expr, method, recv, args, bindings)),
+            _ => None,
+        }
+    }
+
+    /// `a.checked_add(b)`, `checked_sub` or `checked_mul` (H.1): `Some` of the result when it lies in the range of the type of
+    /// `a`, `None` when the operation overflows it. The operation is exact in a type wide enough for any two operands of
+    /// the type (twice its width and two bits, signed), then read back in the type: it overflowed when the reading differs.
+    fn checked_integer(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let ([other], Some(ty)) = (args, self.typed(recv)) else { return Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)) };
+        let (receiver, other) = (self.fold(recv, bindings)?, self.fold(*other, bindings)?);
+        let (Some((width, signed)), Some(x), Some(y)) = (ty.integer_shape(), self.integer_of(&ty, receiver), self.integer_of(&ty, other)) else {
+            return Err(ConstFault::refused(expr, ConstantForm::MethodOfIntegerOverNonInteger));
+        };
+        let exact_width = 2 * width + 2;
+        let (x, y) = (x.convert(exact_width, true), y.convert(exact_width, true));
+        let exact = match method {
+            CalleeMethod::CheckedAdd => x.wrapping_add(&y),
+            CalleeMethod::CheckedSub => x.wrapping_sub(&y),
+            _ => x.wrapping_mul(&y),
+        };
+        let result: DynamicInteger = exact.convert(width, signed);
+        if result.convert(exact_width, true) != exact {
+            return Ok(self.make(CompositeKind::Option, Vec::new()));
+        }
+        let value = self.integer_constant(&result);
+        Ok(self.make(CompositeKind::Option, vec![value]))
+    }
+
+    /// `c.then(f)` and `c.then_some(v)` of a `bool` (H.3): `Some` of what `f` gives, or of `v`, when `c` is true, `None`
+    /// otherwise. `f` is called only when `c` is true; `v` is an argument, evaluated either way.
+    fn bool_option(&mut self, expr: BodyExpressionId, method: CalleeMethod, recv: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let [argument] = args else { return Err(ConstFault::refused(expr, ConstantForm::OptionRowInConstExpression)) };
+        let TypeConstant::Bool(condition) = self.fold(recv, bindings)? else { return Err(ConstFault::refused(recv, ConstantForm::CompositeValueWhereBoolIsRequired)) };
+        let held = match method {
+            CalleeMethod::ThenSome => {
+                let value = self.fold(*argument, bindings)?;
+                condition.then_some(value)
+            }
+            _ if condition => {
+                let function = self.closure_argument(expr, *argument)?;
+                Some(self.call_with(expr, &function, Vec::new(), bindings)?)
+            }
+            _ => None,
+        };
+        Ok(self.make(CompositeKind::Option, held.into_iter().collect()))
     }
 }

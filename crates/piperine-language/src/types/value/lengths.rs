@@ -8,7 +8,7 @@ use crate::pom::{BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionI
 
 use super::widths::FloatText;
 use crate::elaboration::ConstFault;
-use crate::evaluation::{DemandChain, EvaluationEnvironment, Evaluator};
+use crate::evaluation::{ConstPosition, DemandChain, EvaluationEnvironment, Evaluator};
 use super::ExpressionTyping;
 use crate::types::{Length, CheckedType};
 
@@ -51,7 +51,7 @@ impl ExpressionTyping<'_, '_> {
         if let Some(value) = self.fold_integer(bound, NESTING) {
             return Some(value);
         }
-        match self.evaluated_integer(file, bound) {
+        match self.evaluated_integer(file, bound, ConstPosition::RangeIndexBound) {
             EvaluatedInteger::Value(value) => Some(value),
             EvaluatedInteger::Reported => None,
             EvaluatedInteger::NotOne => {
@@ -63,20 +63,22 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// The non-negative integer the const expression `expr` evaluates to when the folder cannot read it off the expression (a
-    /// call, a block, an `if`), in demand order (P3.2): `expr` is typed, every function and constant it reaches is checked,
-    /// then the one evaluator gives its value, building no IR. The caller keeps the value in the type it builds.
-    pub(in crate::types) fn evaluated_integer(&mut self, file: crate::pom::FileId, expr: BodyExpressionId) -> EvaluatedInteger {
+    /// The non-negative integer the const expression `expr` standing at the const `position` evaluates to when the folder
+    /// cannot read it off the expression (a call, a block, an `if`), in demand order (P3.2): `expr` is typed, every function
+    /// and constant it reaches is checked, then the one evaluator gives its value, building no IR. The caller keeps the value
+    /// in the type it builds.
+    pub(in crate::types) fn evaluated_integer(&mut self, file: crate::pom::FileId, expr: BodyExpressionId, position: ConstPosition) -> EvaluatedInteger {
         if let Some(known) = self.state.values.evaluated_integers.get(&expr) {
             return *known;
         }
-        let evaluated = self.evaluate_on_demand(file, expr);
+        let evaluated = self.evaluate_on_demand(file, expr, position);
         self.state.values.evaluated_integers.insert(expr, evaluated);
         evaluated
     }
 
-    /// The one demand of `evaluated_integer`: typed, the callees checked, then evaluated.
-    fn evaluate_on_demand(&mut self, file: crate::pom::FileId, expr: BodyExpressionId) -> EvaluatedInteger {
+    /// The one demand of `evaluated_integer`: typed, the callees checked, then evaluated. The literals the check has typed
+    /// so far are read as it settled them, and one nothing fixed as its default (§1.4.2), as the end of the check reads them.
+    fn evaluate_on_demand(&mut self, file: crate::pom::FileId, expr: BodyExpressionId, position: ConstPosition) -> EvaluatedInteger {
         let mark = self.checker.state.diagnostics.count();
         let (typed, reached) = self.checker.reaching(|checker| ExpressionTyping::new(checker).infer(expr));
         // typed first: a fault of its type is said, and the value of an expression that has none is not asked
@@ -89,7 +91,8 @@ impl ExpressionTyping<'_, '_> {
         }
         let design = self.state.design;
         let mut engine = Evaluator::engine(design, &self.checker.state.result);
-        match Evaluator::over(&mut engine).known(expr, &EvaluationEnvironment::new()) {
+        let environment = EvaluationEnvironment::new().substituted(self.state.literals.settled());
+        match position.evaluate(&mut Evaluator::over(&mut engine), expr, &environment) {
             Ok(known) => match known.scalar() {
                 Some(piperine_ir::TypeConstant::Integer(value)) => u128::try_from(value).map_or(EvaluatedInteger::NotOne, EvaluatedInteger::Value),
                 _ => EvaluatedInteger::NotOne,

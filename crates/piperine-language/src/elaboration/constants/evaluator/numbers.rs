@@ -65,7 +65,7 @@ impl ConstEval<'_, '_> {
     }
 
     /// The constant of an integer of type `ty`: a handle when wider than 64 bits.
-    fn integer_constant(&mut self, value: &DynamicInteger) -> TypeConstant {
+    pub(super) fn integer_constant(&mut self, value: &DynamicInteger) -> TypeConstant {
         match value.to_i128() {
             Some(small) if value.width() <= 64 => TypeConstant::Integer(small),
             _ => self.wide_constant(value),

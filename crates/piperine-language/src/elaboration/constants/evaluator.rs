@@ -138,7 +138,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// What the generic parameters of the instance being lowered are replaced by.
-    pub(in crate::elaboration) fn substitution(&self) -> &crate::types::Substitution {
+    pub(crate) fn substitution(&self) -> &crate::types::Substitution {
         &self.substitution
     }
 
