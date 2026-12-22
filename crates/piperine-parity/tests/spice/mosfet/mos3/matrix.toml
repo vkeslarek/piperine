@@ -481,3 +481,17 @@ analysis = "tran"
 case = "initial_conditions_pmos"
 quantities = ["v(g)", "v(d)", "v(b)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a CMOS inverter of level-3 transistors of multiplier m = 2 driven by a pulse through 1 kOhm into a 200 fF load: the Meyer and junction charges and the currents scaled by m in transient"
+analysis = "tran"
+case = "inverter_multiplier"
+quantities = ["v(out)", "v(g)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the noise of an n-channel transistor of multiplier m = 2 and half the width in saturation: the thermal noise of rd and rs over m, the channel noise of two thirds of gm and the flicker noise of nlev=2 (kf gm^2 / m)"
+analysis = "noise"
+case = "noise_multiplier"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
