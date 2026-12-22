@@ -74,7 +74,7 @@ A junction diode by its area and perimeter (ngspice level 1, element `D`). The a
 | `pd_max` | `pd_max` | `Option<f64>` | W | Safe-operating-area limit of the dissipated power `|id·vd + id²/gspr|` (the series term 0 without `rs`, where ngspice divides by zero, `oracle.md`); derated above `tnom` by `(T − tnom)/rth0` when `rth0` and `tnom` are given (with the thermal terminal, and `te_max` given, `T` is the rise `v(tj)`). | option | none |
 | `rth0` | `rth0` | `Option<f64>` | K/W | Thermal resistance; on a diode without the thermal terminal it only derates `pd_max` (`diosoachk.c` line 109: ngspice accepts it on any card). | option | `rth0.is_none() \|\| rth0.unwrap_or(1.0) > 0.0` |
 
-Read back (T49): `vd`, `id`, `gd`, `cd`, `charge`, `capcur`, `p`, and `cond`, as operating-point variables of the same names. `gd` is `ddx(id, vd)` and the capacitances are `ddx` of the charge (design §3.8 rule 1).
+Read back (T49): `vd`, `id`, `gd`, `cd`, `charge`, `capcur`, `p`, and `cond`, as operating-point variables of the same names. `capcur` is the capacitive current `ddt(charge)`, 0 at an operating point; ngspice-47 prints the capacitance there (`oracle.md`), so no cell compares it. `gd` is `ddx(id, vd)` and the capacitances are `ddx` of the charge (design §3.8 rule 1).
 
 ### The temperature update (T48)
 
