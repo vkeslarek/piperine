@@ -2145,7 +2145,9 @@ analog for Bsim3V1 {
     };
 
     // The three branches from the source: each held at its initial voltage in the operating point of a transient when
-    // that voltage is given (§16 H7), else its current, and the channel's noise beside the drain's.
+    // that voltage is given (§16 H7), else its current, and the channel's noise beside the drain's. The held value is the
+    // node difference with no polarity sign: `b3v1getic.c` 30-39 stores node differences and `b3v1ld.c` 151-153 sets the
+    // device frame to `type * icV…`.
     let held = analysis(Analysis::Transient) && is_static();
     if ic.is_some() && held {
         v(drain, source) +> initial_voltages[0];

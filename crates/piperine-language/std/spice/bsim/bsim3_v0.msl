@@ -2031,6 +2031,9 @@ analog for Bsim3V0 {
     let drain_flow = polarity_sign * (mode * cdrain - cbd - gmin() * vbd + substrate_drain + ddt(qd));
     let gate_flow = polarity_sign * ddt(qgate);
     let bulk_flow = polarity_sign * (cbs + gmin() * vbs + cbd + gmin() * vbd - isub + ddt(qb));
+    // a given `ic` holds the branches in the operating point of a transient (§16 H7) at the node differences it names, with
+    // no polarity sign: `b3v0getic.c` 24-33 stores node differences and `b3v0ld.c` 142-144 sets the device frame to
+    // `type * icV…`
     let held = analysis(Analysis::Transient) && is_static();
     if ic.is_some() && held {
         v(drain, source) +> initial_voltages[0];

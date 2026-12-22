@@ -2745,19 +2745,22 @@ analog for Bsim3V32 {
     let drain_terminal_current = ddt(drain_state) + channel_current - drain_junction_current + drain_share * relaxation_current;
     let bulk_current = ddt(bulk_state) + source_junction_current + drain_junction_current - substrate_current;
 
+    // a given `ic` holds the branches in the operating point of a transient (§16 H7) at the node differences it names:
+    // `b3v32getic.c` 28-37 stores node differences and `b3v32ld.c` 195-197 sets the device frame to `type * icV…`, so the
+    // held difference carries no polarity sign
     let held = analysis(Analysis::Transient) && is_static();
     if ic.is_some() && held {
-        v(g, source) +> polarity_sign * initial_voltages[1];
+        v(g, source) +> initial_voltages[1];
     } else {
         i(g, source) +> multiplier * polarity_sign * gate_current;
     }
     if ic.is_some() && held {
-        v(drain, source) +> polarity_sign * initial_voltages[0];
+        v(drain, source) +> initial_voltages[0];
     } else {
         i(drain, source) +> multiplier * polarity_sign * drain_terminal_current;
     }
     if ic.is_some() && held {
-        v(b, source) +> polarity_sign * initial_voltages[2];
+        v(b, source) +> initial_voltages[2];
     } else {
         i(b, source) +> multiplier * polarity_sign * bulk_current;
     }

@@ -2672,8 +2672,11 @@ analog for Bsim3 {
     } else {
         -ids
     };
+    // an `icv…` given holds its branch in the operating point of a transient (§16 H7) at the node difference it names:
+    // `b3getic.c` 30-39 stores node differences and `b3ld.c` 203-205 sets the device frame to `type * icV…`, so the held
+    // difference carries no polarity sign
     if icvds.is_some() && held {
-        v(drain, source) +> polarity_sign * icvds.unwrap();
+        v(drain, source) +> icvds.unwrap();
     } else {
         i(drain, source) +> multiplier * polarity_sign * channel_current
             + white_noise(4.0 * BOLTZMANN * kelvin * channel_thermal_conductance, "id")
@@ -2696,13 +2699,13 @@ analog for Bsim3 {
         i(source, b) +> multiplier * polarity_sign * isub;
     }
     if icvbs.is_some() && held {
-        v(b, source) +> polarity_sign * icvbs.unwrap();
+        v(b, source) +> icvbs.unwrap();
     } else {
         i(b, source) +> polarity_sign * ibs;
     }
     i(b, drain) +> polarity_sign * ibd;
     if icvgs.is_some() && held {
-        v(g, source) +> polarity_sign * icvgs.unwrap();
+        v(g, source) +> icvgs.unwrap();
     } else {
         i(g, source) +> 0.0;
     }

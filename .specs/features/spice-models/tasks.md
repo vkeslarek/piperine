@@ -2817,7 +2817,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3: charge, NQS, noise, reported quantities`
-**Written, untested (2026-12-22)**: `std/spice/bsim/bsim3.msl` (charges of `capmod` 0-3 per `xpart`, overlaps, junction charges, signal `charge_deficit_node` for `nqsmod` 1, noise `rd`/`rs`/`id`/`1overf` per `noimod`, the 30 reported quantities of `b3ask.c`, `digital for Bsim3` with the SOA records; the small-signal relaxation of `acnqsmod` 1 (`b3acld.c`) under `analysis(Analysis::Ac)` and `analysis(Analysis::Noise)`, signals `drain_relaxation_node`, `source_relaxation_node`); `std/spice/NOTICE` (`b3.c`, `b3acld.c`, `b3ask.c`, `b3noi.c`, `b3soachk.c`); needs SC1, SC2, SC3, SC13, SC14, F2
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim3.msl` (charges of `capmod` 0-3 per `xpart`, overlaps, junction charges, signal `charge_deficit_node` for `nqsmod` 1, noise `rd`/`rs`/`id`/`1overf` per `noimod`, the 30 reported quantities of `b3ask.c`, `digital for Bsim3` with the SOA records; the small-signal relaxation of `acnqsmod` 1 (`b3acld.c`) under `analysis(Analysis::Ac)` and `analysis(Analysis::Noise)`, signals `drain_relaxation_node`, `source_relaxation_node`); `std/spice/NOTICE` (`b3.c`, `b3acld.c`, `b3ask.c`, `b3noi.c`, `b3soachk.c`); needs SC1, SC2, SC3, SC13, SC14, F2 (ruling 2026-12-22: the held `icv…` branches carry no polarity sign, `b3getic.c` 30-39, `b3ld.c` 203-205)
 
 #### T104: Parity matrix: `Bsim3`
 
@@ -2858,7 +2858,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3V32`
-**Written, untested (2026-12-22)**: crates/piperine-language/std/spice/bsim/bsim3_v32.msl, crates/piperine-language/std/spice/bsim/mod.msl, crates/piperine-language/src/pom/standard_library.rs, crates/piperine-language/std/spice/NOTICE, crates/piperine-language/tests/std/spice_devices.tsv; needs F2, SC1, SC2, SC3 (ruling 2026-12-22: `temp`, `dtemp` removed, `device_kelvin(None, 0.0)`) (ruling 2026-12-22: `icvds`, `icvgs`, `icvbs` replaced by ngspice's `ic: Option<[f64; 3]>`)
+**Written, untested (2026-12-22)**: crates/piperine-language/std/spice/bsim/bsim3_v32.msl, crates/piperine-language/std/spice/bsim/mod.msl, crates/piperine-language/src/pom/standard_library.rs, crates/piperine-language/std/spice/NOTICE, crates/piperine-language/tests/std/spice_devices.tsv; needs F2, SC1, SC2, SC3 (ruling 2026-12-22: `temp`, `dtemp` removed, `device_kelvin(None, 0.0)`) (ruling 2026-12-22: `icvds`, `icvgs`, `icvbs` replaced by ngspice's `ic: Option<[f64; 3]>`) (ruling 2026-12-22: the held `ic` branches carry no polarity sign, `b3v32getic.c` 28-37, `b3v32ld.c` 195-197)
 
 #### T106: `Bsim3V1` and `Bsim3V0`
 
