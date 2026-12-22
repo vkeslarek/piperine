@@ -502,7 +502,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             // an `Option` parameter or `let` of a `fn` expanded in a differentiated value: the pair it holds
             PomResolution::Declaration(decl) if let Some((is, val)) = scope.analog.option_values.get(&decl).copied() => Some(Pair { is, value: val, literal: None }),
-            PomResolution::Declaration(decl) if scope.digital.no_locals && !scope.values.options.contains_key(&decl) && scope.values.let_sources.contains_key(&decl) => self.lower_option_source(scope, decl),
+            PomResolution::Declaration(decl) if (scope.digital.no_locals || self.holds_function_in_a_module_body(decl)) && !scope.values.options.contains_key(&decl) && scope.values.let_sources.contains_key(&decl) => self.lower_option_source(scope, decl),
             PomResolution::Declaration(decl) => match (scope.values.options.get(&decl).copied(), self.structure().input_of(scope, decl)) {
                 (Some((is, val)), _) => {
                     let (is_ty, val_ty) = (scope.values.locals[is as usize].value_type.clone(), scope.values.locals[val as usize].value_type.clone());

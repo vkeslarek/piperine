@@ -1110,3 +1110,16 @@ fn a_call_chain_through_environments_past_the_call_depth_panics() {
     let items = "fn chain(n: u16) -> u16 { let g = |x: u16| x; let i = 0u16; while i < n { g = |x: u16| g(x) + 1u16; i += 1u16; } g(0u16) }";
     BoundDispatchDesign::assert_panics_in_every_position(items, "chain(2000u16) as f64", "deeper than");
 }
+
+/// A function value a variant holds in a `let` of a module-body block builds nothing until it is called: the block that only
+/// holds it is 1, and the one that calls it gives what the function gives, 7.
+#[test]
+fn a_function_value_held_by_a_variant_in_a_module_body_let_elaborates() {
+    let design = "fn early() -> f64 { 7.0 }\n\
+        pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+        module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n\
+        let held = { let o = Some(early); 1.0 };\n\
+        let called = { let o = Some(early); if let Some(g) = o { g() } else { 0.0 } };\n\
+        let v1 = Vsource(a, gnd) { dc: held };\n    let v2 = Vsource(b, gnd) { dc: called };\n}\n";
+    BoundDispatchDesign::assert_values(design, 1.0, 7.0);
+}
