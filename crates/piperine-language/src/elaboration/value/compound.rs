@@ -266,17 +266,21 @@ impl ValueLowering<'_, '_, '_> {
                 let is = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
                 Expression::OptionPack { is, value: self.zero(inner, origin.clone())? }
             }
-            // a function pointer no path assigned is never called (`E0183`): it holds a function of its type that gives zeros
+            // a function pointer no path assigned is never called (`E0183`): it holds a function of its type that stops by name
             ValueType::Fn(params, result) => Expression::FunctionRef(self.unassigned_function(params, result, &origin)?),
             _ => return None,
         };
         Some(self.emit(kind, ty.clone(), origin))
     }
 
-    /// The function a deferred `let` of a function type holds before its assignment: its parameters unread, its result the
-    /// zero of `result`. `None` when the result has no zero.
+    /// The function a deferred `let` of a function type holds before its assignment. No program calls it, a call before
+    /// assignment being `E0183`; one that did would stop the run by name, never a silent value. `None` when the result
+    /// has no zero.
     fn unassigned_function(&mut self, params: &[ValueType], result: &ValueType, origin: &IrOrigin) -> Option<FunctionId> {
-        let body = self.zero(result, origin.clone())?;
+        let zero = self.zero(result, origin.clone())?;
+        let never = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
+        let message = Some("a function pointer was called before any assignment".to_string());
+        let body = self.emit(Expression::Unwrap { is: never, value: zero, message }, result.clone(), origin.clone());
         let id = self.state.functions.variants.reserve_synthetic(result.clone());
         let locals: Vec<Local> = params.iter().enumerate().map(|(at, ty)| Local { name: format!("unused{at}"), value_type: ty.clone(), mutable: false }).collect();
         let name = format!("unassigned$fn{}", id.index());

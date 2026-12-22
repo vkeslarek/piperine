@@ -137,6 +137,13 @@ impl ExpressionTyping<'_, '_> {
         // a body `let` written after the call is typed first, so a closure it holds is settled by this call as in text order
         self.modules().binding_type(decl);
         self.settle_pending(decl, args);
+        // a call reads the local: one declared without a value is assigned on every path to the call, else `E0183` (§1.7.5)
+        if self.read_before_assignment(file, span, decl) {
+            for arg in args {
+                self.infer(arg.value);
+            }
+            return None;
+        }
         // a value of a type parameter bound by `Fn(A) -> R` is called through the bound (§3.8.6)
         let local = match self.modules().binding_type(decl) {
             Some(CheckedType::Param(param)) => self.generics().callable_of(param).or(Some(CheckedType::Param(param))),
