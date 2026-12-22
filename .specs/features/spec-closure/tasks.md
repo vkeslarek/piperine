@@ -8717,8 +8717,10 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `cargo test -p piperine-language` passes with the files deleted
-- [ ] `every_refused_form_has_a_row` passes (`lang-refusals`)
+- [x] `cargo test -p piperine-language` passes with the files deleted
+- [x] `every_refused_form_has_a_row` passes (`lang-refusals`)
+
+**Note** (2026-12-22, the orchestrator's ruling at the phase 5 integration; verification v229, PASS as partial): `FunctionClass` (`types/value/class.rs`), `types/analog/continuity.rs` and `Callee::{CoreModule, CoreFunction}` are deleted. What stays live is re-owned by **T303** (phase 6): `Callee::Core` (the one variant that replaced the two), the event slot checks (`E0443`, and `E0354` for an `Event` result), the `Analog` refusal rows `AnalysisOf…`, `CorePrimitive` and the wrong-argument-count rows, `E0141`, and the early returns of `types/value/call.rs:137` (`intrinsic_placement`, the entry into `Callee::Core`).
 
 **Tests**: every target of `piperine-language`
 **Gate**: Build; Run lang-types-analog; Run lang-refusals
@@ -10874,7 +10876,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T303: The `Analog` family
 
-**What**: Empty the `Analog` rows: functions under `ddx`, inputs that bind a local, event forms, node and probe arguments (misuse `E0180`, `E0206`, `E0413`; out of reach `E0244`; no probe `E0410`, `E0451`), `str` readers (`E0188`, `E0702`, `E0703`, `E0706`), loops (`E0416`; `E0351` is retired, §11 rule 12 having one code), `E0459`, and the four unnamed rows of D-1. Lands the text of Appendix G.68 closed (`Tran` as the argument of `analysis` is `E0180`; draft `amendment/appendix_g_scope.md`), held back from phase 0.
+**What**: Empty the `Analog` rows: functions under `ddx`, inputs that bind a local, event forms, node and probe arguments (misuse `E0180`, `E0206`, `E0413`; out of reach `E0244`; no probe `E0410`, `E0451`), `str` readers (`E0188`, `E0702`, `E0703`, `E0706`), loops (`E0416`; `E0351` is retired, §11 rule 12 having one code), `E0459`, and the four unnamed rows of D-1. Lands the text of Appendix G.68 closed (`Tran` as the argument of `analysis` is `E0180`; draft `amendment/appendix_g_scope.md`), held back from phase 0. Takes from T229 (the orchestrator's ruling of 2026-12-22, T229 landed as partial) what T229 left live: `Callee::Core`, the event slot checks (`E0443`, and `E0354` for an `Event` result; `types/carrier/event.rs`), the `Analog` rows `AnalysisOf…`, `CorePrimitive` and the wrong-argument-count rows with `E0141`, and the early returns of `types/value/call.rs:137` (`intrinsic_placement` into `Callee::Core`); each is deleted, or judged by the position table, once its row is emptied.
 **Where**: `crates/piperine-language/src/refusal/analog_forms.rs`
 **Depends on**: T302
 **Requirement**: REF-05
@@ -10884,6 +10886,7 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] C319 (REF-05 AC 1): `analog_forms::ref05_ac1_row_analog_family_names_form_spec_makes` passes (`lang-elab-analog`)
+- [ ] The remainder of T229 is gone: `Callee::Core`, the event slot checks of `types/carrier/event.rs` (`E0443`, and `E0354` for an `Event` result), the `Analog` rows `AnalysisOf…`, `CorePrimitive` and wrong-argument-count with `E0141`, and the early returns of `types/value/call.rs:137` are deleted, each form judged by its position or by its code; `cargo test -p piperine-language` passes
 
 **Tests**: integration: `crates/piperine-language/tests/elab_analog/analog_forms.rs`
 **Gate**: Build; Run lang-elab-analog
