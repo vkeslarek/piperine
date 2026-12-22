@@ -63,3 +63,9 @@ fn the_level_six_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = MosfetMatrix::walk("mos6");
     assert!(cells >= 9 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
+
+#[test]
+fn the_level_two_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = MosfetMatrix::walk("mos2");
+    assert!(cells >= 9 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}

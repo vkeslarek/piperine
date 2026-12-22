@@ -24,7 +24,7 @@ bjt	bipolar	6
 vbic	bipolar	13	
 hicum2	bipolar	13	
 mos1	mosfet	7	Mos1
-mos2	mosfet	7	
+mos2	mosfet	7	Mos2
 mos3	mosfet	7	
 mos6	mosfet	7	Mos6
 mos9	mosfet	7	

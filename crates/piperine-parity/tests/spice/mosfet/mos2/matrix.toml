@@ -1,0 +1,70 @@
+# The parity matrix of the level-2 MOS transistor (design §6.2): the library's Mos2 against ngspice-47. Phase A: the smoke
+# runs of both polarities, the output curves through the saturation voltage and the subthreshold slope of T70.
+
+[[cell]]
+condition = "the smoke run of an n-channel transistor, saturated through a drain resistor, with series resistances and a body bias"
+analysis = "op"
+case = "smoke_nmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the smoke run of an n-channel transistor, read as the supply current"
+analysis = "op"
+case = "smoke_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the smoke run of a p-channel transistor, saturated through a drain resistor, with series resistances and a body bias"
+analysis = "op"
+case = "smoke_pmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the smoke run of a p-channel transistor, read as the supply current"
+analysis = "op"
+case = "smoke_pmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve through the Grove-Frohman saturation voltage, the channel shortened by the depletion width"
+analysis = "dc"
+case = "output_grove_frohman"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve through the saturation voltage of the velocity-limited quartic, at a low gate voltage"
+analysis = "dc"
+case = "output_scattering_low"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve through the saturation voltage of the velocity-limited quartic, at a high gate voltage and a body bias"
+analysis = "dc"
+case = "output_scattering_high"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the subthreshold slope with fast surface states at a saturated drain"
+analysis = "dc"
+case = "subthreshold_saturated"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the subthreshold slope with fast surface states at a drain below the saturation voltage"
+analysis = "dc"
+case = "subthreshold_linear"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the saturation voltage itself on the grid of the output curves, ngspice's @m1[vdsat] against the operating-point variable vdsat"
+analysis = "dc"
+reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so the reported vdsat (a named let of Mos2's analog block) cannot be compared with ngspice's @m1[vdsat]; the output curves of this matrix hold the current on each side of the saturation voltage meanwhile"

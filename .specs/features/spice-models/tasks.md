@@ -2063,6 +2063,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos2`
 
+**Written, untested (2026-12-22)**: `std/spice/mosfet/mos2.msl` (`Mos2`), the matrix `tests/spice/mosfet/mos2/` (9 twin cells and an SC3 reason cell for `vdsat`); needs SC1 (the noise densities), SC2 (`gm`, `gmb`, `gds`, `gbd`, `gbs`, `cbd`, `cbs` through the limits), SC3 (the reported quantities, `vdsat`), SC21 (`last_accepted`, the Meyer gate charges).
+
 #### T71: `Mos3`
 
 **What**: The semi-empirical model: `theta`, `eta`, `kappa`, `delta`, `vmax`, `xj`. Written from `mos3/*`; the file's header names those files and carries the notice reference.
