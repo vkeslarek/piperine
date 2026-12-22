@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**614 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**626 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -145,7 +145,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
 | 5b | One position, one code | T213–T223, T579, T581, T583, T589, T590, T592, T601, T610 | 19 |
 | 5c | Structural params, the content stage, deletions | T224–T230, T602–T605 | 11 |
-| 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643, T644, T646, T648–T650 | 23 |
+| 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643, T644, T646, T648–T655 | 28 |
 | 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588, T611, T640, T641 | 12 |
 | 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620 | 22 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
@@ -1215,6 +1215,11 @@ T225 -> T646
 T602 -> T648
 T602 -> T649
 T602 -> T650
+T230 -> T651
+T230 -> T652
+T230 -> T653
+T230 -> T654
+T230 -> T655
 T231 -> T233
 T231 -> T234
 T231 -> T235
@@ -1245,7 +1250,7 @@ T243 -> T246
 | spec text: part_ii_carriers.md | T233 | T231 |
 | spec text: part_iii_structure.md | T234 | T231 |
 | spec text: part_iv_behavior.md | T235 | T231 |
-| front end: checker | T609, T643, T644, T648, T649, T650 | — |
+| front end: checker | T609, T643, T644, T648, T649, T650, T651, T652, T653, T654, T655 | — |
 | records: tasks.md | T646 | — |
 | spec text: part_vi_io.md | T236 | T231 |
 | spec text: appendix_b_grammar.md | T237 | T231 |
@@ -8497,6 +8502,7 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] `stages::a_method_called_through_a_bound_carries_the_effect_of_its_impl` passes: `t(N {})` above in a module-body `let` is one `E0601` at the call whose message names `t` and `note`, a trait whose impl does not emit stays clean, and the emitting call in a reaction is clean (`lang-types-analog`)
+- [ ] `stages::the_result_of_a_call_through_a_bound_holds_its_function_value` passes (the stage twin, the 5a verification round 6, tb1, a silent acceptance): `fn t<T: Mk>(x: T) -> f64 { x.mk()() }` with `impl Mk for L { fn mk(self) -> fn() -> f64 { later } }` makes `const K: f64 = t(L {})` one `E0188` naming `t`, `mk` and `later`; an impl that returns `early` stays clean (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/stages.rs`
 **Gate**: Build; Run lang-types-analog
@@ -9192,6 +9198,106 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog
 **Commit**: `fix(types): a none max passed on is typed and judged`
+
+---
+
+#### T651: A function value assigned to a local is held
+
+**What**: `const K: f64 = { let g = early; g = later; g() };` is clean (the 5a verification round 6, as1, pre-existing): `BindingValues` binds a local only to its initial value, so the function value an assignment gives it is dropped and its call reads nothing later; the same form in a param default reaches only the backstop `E0321` with no chain (as4). Part I §1.2.11 names "a local and a value assigned to it" as a place where function values meet: the value of a local is the join of its initial value and of every value assigned to it, so the call is `E0188` in a `const`, `E0321` in a param default and `E0601` for an emitting one in a module body, each with the chain through `g` to `later`. A silent acceptance.
+**Where**: `crates/piperine-language/src/types/stage/bindings.rs`
+**Depends on**: T230
+**Requirement**: STAGE-02
+**Touches**: front end
+**Owner**: front end: checker lane of 6a
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::a_function_value_assigned_to_a_local_is_held` passes: `{ let g = early; g = later; g() }` is `E0188` in a `const` and `E0321` in a param default, each naming `g` and `later`, an assigned emitting function called in a module body is `E0601`, and a local assigned only `early` stays clean (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): a function value assigned to a local is held`
+
+---
+
+#### T652: The `break` value of a `loop` holds its function value
+
+**What**: `const K: f64 = { let g = loop { break later; }; g() };` is clean (the 5a verification round 6, lp1, pre-existing): `FunctionFlow` (`types/stage/held.rs`) has no `loop` or `break` case, so the function value a `break` gives its `loop` is dropped. A `loop` yields the join of the values of its `break`s, as a block yields its tail, so the call is `E0188` in a `const`, with the chain to `later`. A silent acceptance.
+**Where**: `crates/piperine-language/src/types/stage/held.rs`
+**Depends on**: T230
+**Requirement**: STAGE-02
+**Touches**: front end
+**Owner**: front end: checker lane of 6a
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::a_loop_break_value_holds_its_function_value` passes: `loop { break later; }` called is `E0188` in a `const` naming `later`, `E0601` for an emitting one in a module body, and a `loop` that breaks with `early` stays clean (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): a loop's break value holds its function value`
+
+---
+
+#### T653: A recursive chain names its leaf
+
+**What**: The message of a fault reached through a recursive function stops at the function and never names the leaf (the 5a verification round 6, rc1 to rc5, pre-existing; P4.3): rc1, rc3 and rc5 say "reads a later value through `rec`" without `later` or `now`, and rc4 says "reached through `rec`" without `note`. The code is right; the expressions decided under a recursive cut are not kept, so the chain cannot be walked. Once the cut declaration is decided its body is staged again, or the chain is walked over the decided value, so the chain names each declaration read through and the leaf.
+**Where**: `crates/piperine-language/src/types/stage/inference.rs`
+**Depends on**: T230
+**Requirement**: STAGE-02
+**Touches**: front end
+**Owner**: front end: checker lane of 6a
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::a_recursive_chain_names_its_leaf` passes: the stage chain of a recursive function that reads `later` or `now` names `rec` and the leaf, and the emit chain of one that reaches `note` names `rec` and `note`, with the same codes and spans as today (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): a recursive chain names its leaf`
+
+---
+
+#### T654: A `const` that holds a function value is called
+
+**What**: `const GG: fn() -> fn() -> f64 = || later; GG()()` is `P0001` ("call of this declaration is not supported yet") beside the right `E0188` (the 5a verification round 6, cn1, pre-existing): a call of a `const` that holds a function value is refused by elaboration. The call is elaborated like a call of a `let` that holds one (Part I §1.2.11), so the program gives `E0188` alone and the same form over `early` runs.
+**Where**: `crates/piperine-language/src/elaboration/`
+**Depends on**: T230
+**Requirement**: STAGE-02
+**Touches**: front end
+**Owner**: front end: checker lane of 6a
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::a_const_that_holds_a_function_value_is_called` passes: `GG()()` over `later` is one `E0188` and no `P0001`; over `early` it elaborates to the value `early` gives (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(lang): a const that holds a function value is called`
+
+---
+
+#### T655: A continuous `let` read in a param default is said once
+
+**What**: One fault is said twice, `E0354` and `E0321` (the T229 verification, pre-existing, the same at base): with `let g = v(a) * 2.0`, `q: f64 = g + 1.0` gives `E0354` at `g` and `E0321` at `g + 1.0`; `q: f64 = g + g` gives two `E0354` and one `E0321`; an array default gives `E0321` and `E0354`. This breaks "one fault is said once" (T604, POS-04): the const read of §8.3.10 (`purity.rs`) and the row 7 judge (`judge.rs`) report the same excess. One of the two reports it, once per position, with the chain through `g`.
+**Where**: `crates/piperine-language/src/types/stage/judge.rs`
+**Depends on**: T230
+**Requirement**: POS-04
+**Touches**: front end
+**Owner**: front end: checker lane of 6a
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::one_fault_once::a_continuous_let_in_a_param_default_is_said_once` passes: `g + 1.0`, `g + g` and the array default each give exactly one diagnostic, with its code and span pinned exactly (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): a continuous let in a param default is said once`
 
 ---
 
