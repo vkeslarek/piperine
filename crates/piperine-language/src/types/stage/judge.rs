@@ -39,6 +39,10 @@ pub(in crate::types) struct PositionSite {
     pub(in crate::types) words: &'static str,
     /// The value input whose argument this is, when the position is one the callee reads through it (`input_positions.rs`).
     pub(in crate::types) input: Option<DeclarationId>,
+    /// The value input of the module that holds the position which must be `None` at a call for this to be a position there:
+    /// the `td` of a `delay` whose `max` is that input stands at row 15 only where the caller gives it `None`. Such a site is
+    /// never judged where it is written, only through the arguments of a call (`input_positions.rs`).
+    pub(in crate::types) when_none: Option<DeclarationId>,
     /// The expression is itself a placement the check found where its row places none (a reaction body, a function body): the
     /// judge reports it with the code of the row's "Places" cell, whatever a rule of the row says.
     pub(in crate::types) placed: bool,
@@ -54,7 +58,21 @@ pub(in crate::types) struct PositionSites {
     structural_roots: Vec<BodyExpressionId>,
     /// The argument each placement or call gave a value input, with the input: what a limited position of the callee reads
     /// through the input is judged at the argument (`input_positions.rs`), once every declaration is typed.
-    given_inputs: Vec<(DeclarationId, BodyExpressionId)>,
+    given_inputs: Vec<GivenInput>,
+    /// The positions that hold only where a call gives some value input `None` (`PositionSite::when_none`), the callee's own and
+    /// those a caller's argument took on: never judged themselves, they make an argument a position once a call is matched.
+    conditional_sites: Vec<PositionSite>,
+}
+
+/// What a placement gave one value input of its module: an argument, or nothing when it was left out.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::types) struct GivenInput {
+    /// The placement, which tells the arguments of one call from those of another.
+    pub(in crate::types) call: BodyExpressionId,
+    /// The value input of the module.
+    pub(in crate::types) input: DeclarationId,
+    /// The argument given, `None` when the input was left out.
+    pub(in crate::types) argument: Option<BodyExpressionId>,
 }
 
 impl PositionSites {
@@ -70,7 +88,7 @@ impl PositionSites {
     pub(in crate::types) fn note_clause(&mut self, expression: BodyExpressionId, row: u8, code: &'static str, words: &'static str) {
         let position = Self::row(row);
         debug_assert!(position.codes.contains(&code), "row {row} of T1 names no `{code}`");
-        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code, words, placed: false, input: None });
+        self.sites.entry(expression).or_insert(PositionSite { expression, row: position, code, words, placed: false, input: None, when_none: None });
     }
 
     /// Record that `expression` stands at a † row of T1 without being a site of the judge (the template at the head of a
@@ -80,13 +98,32 @@ impl PositionSites {
     }
 
     /// Record that `argument` was given to the value input `input`.
-    pub(in crate::types) fn note_given_input(&mut self, input: DeclarationId, argument: BodyExpressionId) {
-        self.given_inputs.push((input, argument));
+    pub(in crate::types) fn note_given_input(&mut self, call: BodyExpressionId, input: DeclarationId, argument: Option<BodyExpressionId>) {
+        self.given_inputs.push(GivenInput { call, input, argument });
     }
 
-    /// Every site recorded so far.
-    pub(super) fn sites(&self) -> impl Iterator<Item = &PositionSite> {
-        self.sites.values()
+    /// Record that `expression` stands at the row `row` of T1, named `words`, only where a caller gives the value input
+    /// `condition` of its module `None`: the `td` of a `delay` whose `max` is that input (§14.6.2).
+    pub(in crate::types) fn note_conditional(&mut self, expression: BodyExpressionId, row: u8, words: &'static str, condition: DeclarationId) {
+        let position = Self::row(row);
+        if let Some(code) = position.code() {
+            self.conditional_sites.push(PositionSite { expression, row: position, code, words, placed: false, input: None, when_none: Some(condition) });
+        }
+    }
+
+    /// Every position recorded so far that a call can make of an argument: the unconditional sites and the conditional ones.
+    pub(super) fn readable_sites(&self) -> impl Iterator<Item = &PositionSite> {
+        self.sites.values().chain(self.conditional_sites.iter())
+    }
+
+    /// Make `argument`, given to the value input `input`, a conditional position like `read`, held where the caller's own value
+    /// input `condition` is `None`; whether it is new.
+    pub(super) fn note_conditional_argument(&mut self, argument: BodyExpressionId, input: DeclarationId, read: &PositionSite, condition: DeclarationId) -> bool {
+        let known = self.conditional_sites.iter().any(|site| site.expression == argument && site.row.number == read.row.number && site.when_none == Some(condition));
+        if !known {
+            self.conditional_sites.push(PositionSite { expression: argument, row: read.row, code: read.code, words: read.words, placed: false, input: Some(input), when_none: Some(condition) });
+        }
+        !known
     }
 
     /// Make `argument`, given to the value input `input`, a position of the row of `read`, the limited position of the callee
@@ -99,7 +136,7 @@ impl PositionSites {
             return false;
         }
         let placed = existing.is_some_and(|site| site.placed);
-        self.sites.insert(argument, PositionSite { expression: argument, row: read.row, code: read.code, words: read.words, placed, input: Some(input) });
+        self.sites.insert(argument, PositionSite { expression: argument, row: read.row, code: read.code, words: read.words, placed, input: Some(input), when_none: None });
         true
     }
 
@@ -113,7 +150,7 @@ impl PositionSites {
     pub(in crate::types) fn note_placement(&mut self, expression: BodyExpressionId, row: u8, words: &'static str) {
         let position = Self::row(row);
         if let Some(code) = position.code() {
-            self.sites.entry(expression).and_modify(|site| site.placed = true).or_insert(PositionSite { expression, row: position, code, words, placed: true, input: None });
+            self.sites.entry(expression).and_modify(|site| site.placed = true).or_insert(PositionSite { expression, row: position, code, words, placed: true, input: None, when_none: None });
         }
     }
 

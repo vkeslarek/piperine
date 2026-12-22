@@ -347,6 +347,13 @@ mod delay_row {
     use piperine_language_fixtures::checked::CheckedSource;
 
     #[test]
+    fn a_delay_td_written_with_a_none_max_is_e0452() {
+        // row 15: `None` written as the `max` is the same as leaving it out
+        let top = |call: &str| format!("module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o, gnd) +> {call}; }}");
+        PositionSource::assert_refused(&top("delay(v(a, gnd), v(a, gnd) * 1n, None)"), "E0452", "v(a, gnd) * 1n", &["v"]);
+    }
+
+    #[test]
     fn pos03_ac4_td_delay_whose_max_left_out_later() {
         // POS-03 AC 4, row 15: the `td` of a `delay` with no `max` admits `analysis`: a later read is `E0452`, written there or
         // reached through a `let` or a function; with a `max` the `td` is free, and an `analysis` read is allowed
@@ -749,6 +756,24 @@ mod input_positions {
             CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(v(a), now())"), "E0452", "now()", "t", 15, &["now"]);
             CheckedSource::assert_standard_top_clean(&CallerSource::analog(lag, "Lag(v(a), sc(tau))"), "Top");
         }
+    }
+
+    #[test]
+    fn a_delay_td_through_a_value_input_depends_on_the_max_the_caller_gives() {
+        // row 15 (§14.6.2): the `td` of a callee's `delay` is limited exactly where its `max` is left out or `None`, so a `max`
+        // that is a value input makes the caller's `td` argument a position only for a caller that gives it `None`: directly, left
+        // out, forwarded through a module that passes its own `max` on, or through one that gives `None` itself
+        let lag = "module Lag(x: f64, t: f64, m: Option<f64>) -> f64 { delay(x, t, m) }";
+        CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(v(a), v(a) * 1n, None)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(v(a), v(a) * 1n)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        let passed_on = format!("{lag}\nmodule Out(x: f64, t: f64, m: Option<f64>) -> f64 {{ Lag(x, t, m) }}");
+        CallerSource::assert_refused(&CallerSource::analog(&passed_on, "Out(v(a), v(a) * 1n, None)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        let none_inside = format!("{lag}\nmodule Out(x: f64, t: f64) -> f64 {{ Lag(x, t, None) }}");
+        CallerSource::assert_refused(&CallerSource::analog(&none_inside, "Out(v(a), v(a) * 1n)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        // a `max` given is the delay line's size and `td` may vary up to it: nothing is refused at the `td`
+        CheckedSource::assert_standard_top_clean(&CallerSource::analog(lag, "Lag(v(a), v(a) * 1n, Some(1u))"), "Top");
+        CheckedSource::assert_standard_top_clean(&CallerSource::analog(&passed_on, "Out(v(a), v(a) * 1n, Some(1u))"), "Top");
+        CheckedSource::assert_standard_top_clean(&CallerSource::analog(lag, "Lag(v(a), sc(tau), None)"), "Top");
     }
 
     #[test]

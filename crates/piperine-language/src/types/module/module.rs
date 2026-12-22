@@ -413,8 +413,12 @@ impl ModuleTyping<'_, '_> {
         }
         let Some(slots) = self.expressions().record_binding(expr, binding, None) else { return };
         for (index, kind) in kinds.iter().cloned().enumerate() {
-            let Some(value) = slots.get(index).copied().flatten() else { continue };
             let (port_decl, _, dir) = ports[index];
+            let Some(value) = slots.get(index).copied().flatten() else {
+                // a value input left out: a position that holds only where it is `None` holds here
+                self.state.positions.note_given_input(expr, port_decl, None);
+                continue;
+            };
             if self.state.design.is_bundle_owner(port_decl) {
                 self.connect_bundle(value, port_decl);
                 continue;
@@ -436,20 +440,24 @@ impl ModuleTyping<'_, '_> {
                     }
                 }
                 // A value input: any expression of its type, a probe included (§8.1.13).
-                Some(operand) => {
-                    self.expressions().check_argument(value, &operand);
-                    // a limited position of the callee that reads the input makes the argument a position of its row
-                    // (a definition, row 12; an `at`, row 14; a tolerance, row 17; …): judged once every declaration is typed
-                    self.state.positions.note_given_input(port_decl, value);
-                    // in an `analog` block the argument is read by a statement of row 23, which admits `linearized` (§14.3.1)
-                    if self.state.values.context() != TypeCheckContext::Analog {
-                        self.state.positions.note(value, 20, "the argument of a value input");
-                    }
-                }
+                Some(operand) => self.connect_value_input(expr, port_decl, value, &operand),
                 None => {
                     self.expressions().infer(value);
                 }
             }
+        }
+    }
+
+    /// The argument `value` of the placement `call` to the value input `port` of type `operand`: any expression of its type, a
+    /// probe included (§8.1.13).
+    fn connect_value_input(&mut self, call: BodyExpressionId, port: DeclarationId, value: BodyExpressionId, operand: &CheckedType) {
+        self.expressions().check_argument(value, operand);
+        // a limited position of the callee that reads the input makes the argument a position of its row
+        // (a definition, row 12; an `at`, row 14; a tolerance, row 17; …): judged once every declaration is typed
+        self.state.positions.note_given_input(call, port, Some(value));
+        // in an `analog` block the argument is read by a statement of row 23, which admits `linearized` (§14.3.1)
+        if self.state.values.context() != TypeCheckContext::Analog {
+            self.state.positions.note(value, 20, "the argument of a value input");
         }
     }
 

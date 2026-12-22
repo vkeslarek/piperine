@@ -239,7 +239,7 @@ impl AnalogTyping<'_, '_> {
             self.carriers().scheduled_time(args);
         }
         if item == LanguageItem::Delay {
-            DelayArguments::note(&mut self.state.positions, &bound);
+            DelayArguments::note(&mut self.state.positions, design, &bound);
         }
         ContinuousInputs::note(&mut self.state.positions, design, context, module, &bound);
         Some(result)

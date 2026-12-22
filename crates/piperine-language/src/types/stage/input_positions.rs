@@ -9,12 +9,12 @@
 //! The callee may be typed after its caller, and an argument that is itself a value input of the caller leads on to the
 //! caller's callers, so the positions are matched once every declaration is typed, until no argument takes a new one.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, Design, PomResolution};
 
-use super::judge::{PositionJudge, PositionSite, PositionSites};
-use super::{BindingValues, Stage};
+use super::judge::{GivenInput, PositionJudge, PositionSite, PositionSites};
+use super::{BindingValues, DelayArguments, Stage};
 
 /// The reads of the value inputs of a design: which inputs the expression at a position reads.
 pub(super) struct InputPositions<'s> {
@@ -31,15 +31,19 @@ impl<'s> InputPositions<'s> {
     }
 
     /// Make each argument given to a value input that a limited position reads a position of that position's row, the
-    /// earliest-limited one when several read it, until no argument takes a new position.
-    pub(super) fn note_arguments(&self, positions: &mut PositionSites, given: &[(DeclarationId, BodyExpressionId)]) {
-        let inputs: BTreeSet<DeclarationId> = given.iter().map(|(input, _)| *input).collect();
+    /// earliest-limited one when several read it, until no argument takes a new position. A position that holds only where
+    /// the caller gives some other input `None` (the `td` of a `delay` whose `max` is that input) is taken by the arguments of
+    /// the calls that do, and passed on, still conditional, by a call that forwards an input of its own caller.
+    pub(super) fn note_arguments(&self, positions: &mut PositionSites, given: &[GivenInput]) {
+        let inputs: BTreeSet<DeclarationId> = given.iter().map(|entry| entry.input).collect();
         loop {
             let read = self.limited_reads(positions, &inputs);
             let mut changed = false;
-            for (input, argument) in given {
-                let Some(position) = read.get(input) else { continue };
-                changed |= positions.note_input_argument(*argument, *input, position);
+            for entry in given {
+                let Some(argument) = entry.argument else { continue };
+                for (_, position) in read.iter().filter(|(input, _)| *input == entry.input) {
+                    changed |= self.note_argument(positions, given, entry, argument, position);
+                }
             }
             if !changed {
                 return;
@@ -47,21 +51,35 @@ impl<'s> InputPositions<'s> {
         }
     }
 
-    /// For each of `inputs` that a limited position reads, the position whose row admits least (the lower row on a tie).
-    fn limited_reads(&self, positions: &PositionSites, inputs: &BTreeSet<DeclarationId>) -> BTreeMap<DeclarationId, PositionSite> {
-        let mut read: BTreeMap<DeclarationId, PositionSite> = BTreeMap::new();
-        for site in positions.sites() {
-            let Some(limit) = PositionJudge::limit(site.row).filter(|limit| *limit < Stage::Continuous) else { continue };
+    /// Make `argument` of the call `entry` stand at `position`, the position its callee reads the input at; whether it took it.
+    /// A conditional position is taken as it is where the call leaves its condition out or gives it `None`, and as a conditional
+    /// one where the call gives it an input of its own caller.
+    fn note_argument(&self, positions: &mut PositionSites, given: &[GivenInput], entry: &GivenInput, argument: BodyExpressionId, position: &PositionSite) -> bool {
+        let Some(condition) = position.when_none else { return positions.note_input_argument(argument, entry.input, position) };
+        let Some(given_condition) = given.iter().find(|other| other.call == entry.call && other.input == condition) else { return false };
+        let Some(value) = given_condition.argument else { return positions.note_input_argument(argument, entry.input, position) };
+        if self.design.names_none(value) {
+            return positions.note_input_argument(argument, entry.input, position);
+        }
+        match DelayArguments::named_declaration(self.design, value) {
+            Some(forwarded) => positions.note_conditional_argument(argument, entry.input, position, forwarded),
+            None => false,
+        }
+    }
+
+    /// Each of `inputs` that a limited position reads, with that position, the position whose row admits least first (the lower
+    /// row on a tie).
+    fn limited_reads(&self, positions: &PositionSites, inputs: &BTreeSet<DeclarationId>) -> Vec<(DeclarationId, PositionSite)> {
+        let mut read: Vec<(DeclarationId, PositionSite)> = Vec::new();
+        for site in positions.readable_sites() {
+            if PositionJudge::limit(site.row).is_none_or(|limit| limit >= Stage::Continuous) {
+                continue;
+            }
             for input in self.inputs_read(site.expression, inputs) {
-                let earlier = match read.get(&input) {
-                    Some(known) => PositionJudge::limit(known.row).is_none_or(|known_limit| (limit, site.row.number) < (known_limit, known.row.number)),
-                    None => true,
-                };
-                if earlier {
-                    read.insert(input, *site);
-                }
+                read.push((input, *site));
             }
         }
+        read.sort_by_key(|(_, site)| (PositionJudge::limit(site.row), site.row.number));
         read
     }
 
