@@ -4,7 +4,7 @@ One table of cases; each case writes a `.cir` (ngspice) and a `.msl` (the twin) 
 `~/Git/ngspice-47/tests/bsimsoi/{nmos,pmos}/parameters` plus the case's overrides, and one or more cells of
 `matrix.toml`. Run: python3 gen.py (from this directory).
 """
-import os, re, sys, shutil
+import copy, os, re, sys, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from params import read
 from card import card
@@ -462,6 +462,60 @@ add('binned_gidl_iii', 'the binned card with GIDL (gidlmod 1) and iiimod 1 on, t
 # rbodymod 1 moves nothing driven from the gate with the drain held (the junctions see no stimulus): ac_rbodymod1 holds it
 add('binned_rgatemod3_agbcp2', 'the binned card with rgatemod 3 and agbcp2: the admittances from the gate', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg',
     overrides=BIN | RG | {'rgatemod': 3}, instance={'agbcp2': 2e-15}, cells=AC_I('i(vg)', 'i(vd)'))
+
+# The binned cards above run at a handful of biases, where a 1 % term moves nothing for 150 of the 183 binned parameters. Each cell
+# below is a cell of this table with the l, w and p terms of the parameters that act in it: the value is what each single term adds to
+# the parameter at the cell's geometry (binunit 1, so in micrometres), so each of the three moves the cell by itself.
+BINNED_SHIFTS = {
+    'soimod1_full_depletion_params': {'nsub': 3.9e+17},
+    'mobmod4': {'eu': 0.26, 'ucs': 1.7, 'ucste': -2.0, 'ud': 0.01, 'ud1': 1.1},
+    'rdsmod1': {'rdw': 50.0, 'rsw': 110.0},
+    'given_threshold': {'vfb': -0.16, 'vth0': 0.00078},
+    'gate_body_contact_overlap': {'aigbcp2': 8.5e-06, 'bigbcp2': 6e-06, 'cigbcp2': 0.0004},
+    'gisl_gidlmod0': {'cgidl': 0.017, 'cgisl': 0.016, 'ngidl': 0.006},
+    'gisl_gidlmod1': {'agidl': 5.7e-11, 'agisl': 4.4e-11, 'bgidl': 14000000.0, 'bgisl': 5000000.0, 'egidl': 0.0019, 'egisl': 0.004, 'fgidl': 0.21, 'fgisl': 0.01, 'kgidl': 0.02, 'kgisl': 0.0088, 'rgidl': 0.008, 'rgisl': 0.0017},
+    'iiimod0': {'beta0': 0.00015, 'beta1': 0.0002, 'sii2': 0.018, 'siid': 0.012},
+    'iiimod1': {'abjtii': 0.1, 'at': 6700.0, 'cbjtii': 2e-07, 'delta': 0.002, 'dwg': 9.1e-10, 'ebjtii': 4.0, 'lbjt0': 2.9e-07, 'mbjtii': 0.1, 'nbjt': 0.017, 'prwb': 0.76, 'ua1': 8.9e-11, 'uc': 8.1e-11, 'uc1': -2e-10, 'vbci': 0.2, 'xbjt': 0.011},
+    'iiimod0_bjt': {'aely': -3400000000.0, 'fbjtii': 0.8, 'vabjt': 10.0},
+    'body_diode_asymmetric': {'ahli': 4e-16},
+    'body_diode_asymmetric_hot': {'ntrecf': -0.0055, 'xrecd': 0.0024},
+    'body_diode_drain_forward': {'iddif': 5e-05, 'isdif': 1e-05, 'ndioded': 0.01, 'nrecf0d': 0.05},
+    'body_diode_drain_reverse': {'idrec': 0.02, 'nrecr0': 0.1, 'nrecr0d': 0.25, 'vrec0': 0.1, 'vrec0d': 0.05},
+    'body_diode_drain_reverse_hot': {'idtun': 5e-05, 'istun': 1.1e-06, 'ntun': 0.0011, 'ntund': 0.4, 'vtun0': 0.00086, 'vtun0d': 0.009, 'xdifd': 0.02, 'xtun': 0.047, 'xtund': 0.35},
+    'body_diode_drain_injection': {'ahlid': 2.8e-10, 'idbjt': 0.0005, 'isbjt': 0.0002},
+    'pocket_idvd': {'a1': 0.002, 'dvtp1': 3.5, 'dvtp2': 0.00017, 'dvtp3': 0.00087, 'dvtp4': 0.00087, 'fprout': 27000.0, 'k1w2': 2e-08, 'lpeb': 2e-09, 'pdits': 0.13, 'pditsd': 2.3, 'pvag': 0.023},
+    'lateral_nonuniform_nlx': {'nlx': 1.2e-10},
+    'tnom50_at_150': {'cdsc': 0.00018, 'cit': 9.1e-05, 'drout': 0.4, 'dvt0w': 0.002, 'dvt2': 0.025, 'k3': 0.046, 'kt1': -0.0035, 'kt1l': -8e-11, 'kt2': -0.05, 'minv': 0.02, 'ntrecr': -0.031, 'pdiblc1': 1.0, 'pdiblcb': 0.8, 'prt': 10.0, 'prwg': 0.5, 'ub1': -1.8e-19, 'ute': -0.057, 'wr': 0.2, 'xdif': 0.019, 'xj': 1.4e-08},
+    'ac_capmod3_charge_layer': {'acde': 0.2},
+    'ac_vgstcvmod2': {'ckappa': 0.65, 'noff': 0.2, 'voffcv': -0.0034},
+    'ac_vgstcvmod3': {'minvcv': -2.0},
+    'ac_capacitance_extras': {'vsdfb': 0.15, 'vsdth': 0.15},
+    'ac_rgatemod2': {'xrcrg1': -0.3, 'xrcrg2': -3.0},
+    'ac_soimod3': {'delvt': -0.018, 'etab': -0.014, 'kb1': 0.022, 'moin': 20.0, 'rdsw': 0.55, 'sii1': 0.035},
+    'body_diode_forward_ldif0': {'ndif': 0.01},
+    'threshold_params_moved': {'cdscb': -0.0004, 'cdscd': 0.00016, 'dvt1w': 300000.0, 'dvt2w': -0.06, 'k2': 0.0013, 'k3b': 0.26},
+    'output_params_moved': {'ags': 1.3, 'b0': 4e-08, 'b1': 3e-08, 'dwb': 1.4e-08, 'keta': 0.8, 'ketas': 0.13},
+    'gate_current_params_moved': {'aigc': 1.3e-05, 'aigsd': 6e-05, 'betagb1': 0.007, 'bigc': 8e-06, 'bigsd': 3.8e-05, 'cigc': 0.0011, 'cigsd': 0.006, 'nigc': 0.35, 'pigcd': 0.22, 'poxedge': 0.01},
+    'mtrlmod1_gate_current': {'nsd': 2e+17},
+    'gate_body_accumulation': {'alphagb2': 0.0023, 'betagb2': 0.0016},
+    'temperature_hot_contact': {'xrec': 0.05},
+}
+def binned_twin(case, shifts):
+    """`case` with the l, w and p terms of each parameter of `shifts`, each term adding its shift at the case's geometry."""
+    terms = {}
+    for name, base in binned_bases().items():
+        if base in shifts:
+            scale = {'l': case.l * 1e6, 'w': case.w * 1e6, 'p': case.l * case.w * 1e12}[name[0]]
+            terms[BY_MSL[name][3]] = float(f'{shifts[base] * scale:.4g}')
+    twin = copy.copy(case)
+    twin.name = f'binned_{case.name}'
+    twin.condition = f'the l, w and p terms of {", ".join(sorted(shifts))} on this cell: {case.condition}'
+    twin.overrides = case.overrides | terms
+    return twin
+
+
+for case_name, shifts in BINNED_SHIFTS.items():
+    CASES.append(binned_twin(next(c for c in CASES if c.name == case_name), shifts))
 
 # ---------------------------------------------------------------- ngspice's tests/bsimsoi, translated
 QA_DC = {'dcSweep01': {'soimod': 0, 'mobmod': 1}, 'dcSweep02': {'soimod': 1, 'mobmod': 2}, 'dcSweep03': {'soimod': 3, 'mobmod': 3}}
