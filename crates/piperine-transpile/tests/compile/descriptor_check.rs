@@ -30,9 +30,15 @@ struct DescriptorCase;
 impl DescriptorCase {
     /// The outcome of checking the device that carries `difference`, linked by `model`, against `Core`'s interface.
     fn check(difference: McuIoDifference) -> Result<(), TranspileError> {
+        DescriptorCase::check_against(CORE, difference)
+    }
+
+    /// The outcome of checking the device that carries `difference` against the interface of `Core` over the bundle
+    /// `bundle` (the text of a `struct McuIo`).
+    fn check_against(bundle: &str, difference: McuIoDifference) -> Result<(), TranspileError> {
         let library = McuFixtureLibrary::path(McuFixtureLibrary::DEVICES);
         let source = format!(
-            "{CORE}#[link(\"{}\", model = \"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ call_cost: f64 = 1u; loop_cost: f64 = 1u; lookahead: f64 = 1m; watchdog: f64 = 10.0; }}\n\
+            "{bundle}#[link(\"{}\", model = \"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ call_cost: f64 = 1u; loop_cost: f64 = 1u; lookahead: f64 = 1m; watchdog: f64 = 10.0; }}\n\
              module Top() {{ signal io: McuIo; let core = Core(io); }}\n",
             library.display(),
             difference.device_name()
@@ -49,7 +55,13 @@ impl DescriptorCase {
     /// The cause of the `E0373` the device of `difference` is refused with, after checking it names `Core` and the
     /// device type.
     fn refusal(difference: McuIoDifference) -> String {
-        match DescriptorCase::check(difference) {
+        DescriptorCase::refusal_against(CORE, difference)
+    }
+
+    /// The cause of the `E0373` the device of `difference` is refused with against the bundle `bundle`, after checking it
+    /// names `Core` and the device type.
+    fn refusal_against(bundle: &str, difference: McuIoDifference) -> String {
+        match DescriptorCase::check_against(bundle, difference) {
             Err(TranspileError::External { code, module, cause, .. }) => {
                 assert_eq!((code, module.as_str()), ("E0373", "Core"), "{cause}");
                 let named = format!("the device type `{}` ", difference.device_name());
@@ -71,6 +83,13 @@ fn port_difference_is_e0373_naming_the_port() {
     assert_eq!(DescriptorCase::refusal(McuIoDifference::ElementCount), "gives port 0 `io.drive` 8 elements, the interface 16");
     let cause = DescriptorCase::refusal(McuIoDifference::InitialValue);
     assert_eq!(cause, format!("starts port 0 `io.drive` at {:?}, the interface at {:?}", [0u8; 16], [2u8; 16]));
+    // the device of `McuIo`'s shape against an interface with one port fewer, and against one in another order
+    let fewer = CORE.replace("    in dac_bits: Bit<u8> = 8,\n", "");
+    assert_eq!(DescriptorCase::refusal_against(&fewer, McuIoDifference::None), "has port 8 `dac_bits` that the interface lacks (the library has 9 ports, the interface 8)");
+    let (pull, level) = ("    out pull: [Bit<u8>; 16] = [0; 16],\n", "    in level: [Bit<u8>; 16] = [0; 16],\n");
+    let reordered = CORE.replace(pull, "").replace(level, &format!("{level}{pull}"));
+    assert_ne!(reordered, CORE, "`level` before `pull`");
+    assert_eq!(DescriptorCase::refusal_against(&reordered, McuIoDifference::None), "commits port 1 `io.level`, an `in` port, in its reaction `run`");
 }
 
 #[test]
