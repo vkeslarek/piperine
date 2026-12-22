@@ -118,6 +118,11 @@ impl Solver {
         &self.circuit
     }
 
+    /// The owned circuit, to set a param of it between two analyses.
+    pub fn circuit_mut(&mut self) -> &mut crate::circuit::instance::CircuitInstance {
+        &mut self.circuit
+    }
+
     /// The context shared by analyses prepared by this solver.
     pub fn context(&self) -> &AnalysisContext {
         &self.context

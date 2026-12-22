@@ -420,7 +420,6 @@ impl Session {
         let probes = Session::probes_of(&ir, spec)?;
         let ir = Session::with_observed(ir, &probes);
         let mut streams = Streams::of(ir.clone());
-        Session::refuse_swept_records(spec, &streams)?;
         streams.keep(&spec.streams)?;
         let swept = Session::swept_of(&ir, spec)?;
         // every param path resolves before anything compiles: a typo costs no `rustc`
@@ -444,19 +443,6 @@ impl Session {
         let table = Session::initial_params(&ir, &params, &texts, &compiled, &mut circuit)?;
         let compile_timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
         Ok(Session { circuit: Some(circuit), ir, compiled, top, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, compile_timing, table_rows: None, fusion, aliases })
-    }
-
-    /// A point of a sweep has no time and a record line is stamped `@<time>`, so the
-    /// records of a `dc` run would be lost; refused before any compile.
-    fn refuse_swept_records(spec: &RunSpec, streams: &Streams) -> Result<(), Failure> {
-        if matches!(spec.analysis, RequestAnalysis::Dc { .. }) && !streams.paths().is_empty() {
-            let message = format!(
-                "a `dc` run of a design with record streams is refused: a point of a DC sweep has no time to stamp its records with, so they would be lost (the streams are {}); run `op` at each value, or a `transient`",
-                streams.paths().join(", ")
-            );
-            return Err(Failure::Host { code: "P0010", message });
-        }
-        Ok(())
     }
 
     /// The param a `dc` run sweeps, resolved against the design; none for any other analysis.

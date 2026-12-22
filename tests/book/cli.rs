@@ -197,14 +197,13 @@ fn each_mistake_of_the_run_table_is_p0010() {
 
 #[test]
 fn a_dc_run_of_a_design_that_writes_records_is_p0010() {
-    // cli~d26b56cd "A point of a sweep has no time to stamp a record with, so a dc run of a design that
-    // writes records is refused with P0010; run op at each value instead"
+    // cli~1ce8caef "A design that writes records gives them point by point, in the order of the sweep, each stamped at
+    // time 0" (the name is what the proofs cite: the run was refused until CORE-05 AC 3)
     let chapter = Chapter::read();
     let sweep = RequestOverrides { analysis: Some("dc".to_string()), sweep: Some("v1.dc".to_string()), from: Some(0.0), to: Some(1.0), step: Some(0.5), ..RequestOverrides::default() };
-    let (code, message) = Codes::single(RcProject::run(&chapter, "op", sweep), "cli~d26b56cd");
-    assert_eq!(code, "P0010");
-    assert!(message.starts_with("a `dc` run of a design with record streams is refused: a point of a DC sweep has no time to stamp its records with"), "{message}");
-    assert!(message.ends_with("run `op` at each value, or a `transient`"), "{message}");
+    let ran = RcProject::ran(&chapter, "op", sweep);
+    assert_eq!(ran.table.rows.len(), 3, "one row per point");
+    assert!(ran.records.iter().all(|record| record.time == 0.0), "cli~1ce8caef: {:?}", ran.records);
 }
 
 #[test]
