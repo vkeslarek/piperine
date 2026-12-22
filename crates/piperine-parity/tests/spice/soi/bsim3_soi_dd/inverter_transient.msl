@@ -1,4 +1,4 @@
-//! Twin of `inverter_transient.cir`: the inverter of inv2.cir driven by a 0 to 2.5 V pulse through 1 kOhm and loaded by 10 fF: the intrinsic, overlap and junction charges in transient.
+//! Twin of `inverter_transient.cir`: the inverter of inv2.cir driven by a 0.5 to 2 V pulse through 1 kOhm and loaded by 10 fF: the intrinsic, overlap and junction charges in transient.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -244,7 +244,7 @@ module InverterTransient() {
     signal nin: Electrical;
     signal nout: Electrical;
     signal ss: Electrical;
-    let vin = VoltageSource(drive, gnd) { dc: Some(0.0), waveform: pulse { v1: 0.0, v2: 2.5, td: 1e-10, tr: 1e-10, tf: 1e-10, pw: Some(1e-09), per: Some(2e-09) } };
+    let vin = VoltageSource(drive, gnd) { dc: Some(0.5), waveform: pulse { v1: 0.5, v2: 2.0, td: 1e-10, tr: 1e-10, tf: 1e-10, pw: Some(1e-09), per: Some(2e-09) } };
     let rin = Resistor { r: 1000.0 }(drive, nin);
     let vdd = Source { dc: 2.5 }(dd, gnd);
     let vss = Source { dc: 0.0 }(ss, gnd);

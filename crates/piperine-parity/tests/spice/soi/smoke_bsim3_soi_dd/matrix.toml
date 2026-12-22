@@ -30,14 +30,14 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "a nmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model: the node voltages"
+condition = "a nmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model, the contact fed from 0.3 V through 1 kOhm (from 0 V ngspice-47 finds no operating point: gmin and source stepping fail): the node voltages"
 analysis = "op"
 case = "body_node_nmos"
 quantities = ["v(d)", "v(b)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "a nmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model: the supply current"
+condition = "a nmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model, the contact fed from 0.3 V through 1 kOhm (from 0 V ngspice-47 finds no operating point: gmin and source stepping fail): the supply current"
 analysis = "op"
 case = "body_node_nmos"
 quantities = ["i(v1)"]
@@ -86,14 +86,14 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "a pmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model: the node voltages"
+condition = "a pmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model, the contact fed from -0.3 V through 1 kOhm (from 0 V ngspice-47 finds no operating point: gmin and source stepping fail): the node voltages"
 analysis = "op"
 case = "body_node_pmos"
 quantities = ["v(d)", "v(b)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "a pmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model: the supply current"
+condition = "a pmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model, the contact fed from -0.3 V through 1 kOhm (from 0 V ngspice-47 finds no operating point: gmin and source stepping fail): the supply current"
 analysis = "op"
 case = "body_node_pmos"
 quantities = ["i(v1)"]

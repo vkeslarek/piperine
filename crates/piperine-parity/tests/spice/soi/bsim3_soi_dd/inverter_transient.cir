@@ -1,5 +1,5 @@
-* the inverter of inv2.cir driven by a 0 to 2.5 V pulse through 1 kOhm and loaded by 10 fF: the intrinsic, overlap and junction charges in transient
-VIN drive 0 DC 0.0 PULSE(0.0 2.5 1e-10 1e-10 1e-10 1e-09 2e-09)
+* the inverter of inv2.cir driven by a 0.5 to 2 V pulse through 1 kOhm and loaded by 10 fF: the intrinsic, overlap and junction charges in transient
+VIN drive 0 DC 0.5 PULSE(0.5 2.0 1e-10 1e-10 1e-10 1e-09 2e-09)
 RIN drive nin 1000.0
 VDD dd 0 DC 2.5
 VSS ss 0 DC 0.0

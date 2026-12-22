@@ -230,7 +230,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, cth0 1e-5) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant in transient: the drain voltage"
+condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, shmod 1, cth0 1e-5) fed through 1 kOhm, its gate pulsed from 0.5 to 2 V: the thermal time constant in transient: the drain voltage"
 analysis = "tran"
 case = "self_heating_transient"
 quantities = ["v(d)"]
@@ -328,7 +328,7 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the inverter of inv2.cir driven by a 0 to 2.5 V pulse through 1 kOhm and loaded by 10 fF: the intrinsic, overlap and junction charges in transient: the output and input voltages"
+condition = "the inverter of inv2.cir driven by a 0.5 to 2 V pulse through 1 kOhm and loaded by 10 fF: the intrinsic, overlap and junction charges in transient: the output and input voltages"
 analysis = "tran"
 case = "inverter_transient"
 quantities = ["v(nout)", "v(nin)"]

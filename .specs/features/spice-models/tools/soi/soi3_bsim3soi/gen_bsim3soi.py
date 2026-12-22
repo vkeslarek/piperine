@@ -273,8 +273,11 @@ class Bench:
         c.cell('dc', ['v(nout)'], 'DC_VOLTAGE', 'the output voltage')
 
     def inverter_transient(self):
-        c = self.new('inverter_transient', 'the inverter of inv2.cir driven by a 0 to 2.5 V pulse through 1 kOhm and loaded by 10 fF: the intrinsic, overlap and junction charges in transient')
-        c.pulse('vin', 'drive', '0', 0.0, 0.0, 2.5, 1e-10, 1e-10, 1e-10, 1e-09, 2e-09)
+        # B3SOIDD: from an input at 0 V ngspice-47 aborts at the first time point ('Timestep too small ... trouble with node
+        # ve#branch', its operating point found by source stepping only); from 0.5 V it steps
+        low, high = (0.5, 2.0) if self.m.key == 'dd' else (0.0, 2.5)
+        c = self.new('inverter_transient', 'the inverter of inv2.cir driven by a %g to %g V pulse through 1 kOhm and loaded by 10 fF: the intrinsic, overlap and junction charges in transient' % (low, high))
+        c.pulse('vin', 'drive', '0', low, low, high, 1e-10, 1e-10, 1e-10, 1e-09, 2e-09)
         c.resistor('rin', 'drive', 'nin', 1000.0)
         c.source('vdd', 'dd', '0', 2.5); c.source('vss', 'ss', '0', 0.0); c.source('ve', 'e', '0', 0.0)
         self.inverter(c)
@@ -470,9 +473,12 @@ class Bench:
         self.output('self_heating_contact', 'an n-channel tied-body device with its temperature terminal (%s, shmod 1)' % nm, variant='contact_heating', vg=2.0, changes=heat)
         self.output('self_heating_node', 'an n-channel device of six terminals and the temperature terminal (%s, shmod 1)' % nm, variant='node_heating', vg=2.0, changes=heat)
         self.output('pmos_self_heating', 'a p-channel floating-body device (%s, shmod 1)' % pm, polarity='pmos', vg=2.0, changes=heat)
-        c = self.new('self_heating_transient', 'an n-channel floating-body device (%s, shmod 1, cth0 1e-5) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant in transient' % nm)
+        # B3SOIDD: from a gate at 0 V ngspice-47 aborts at the first steps ('Timestep too small ... trouble with node ve#branch');
+        # from 0.5 V it steps
+        low = 0.5 if m.key == 'dd' else 0.0
+        c = self.new('self_heating_transient', 'an n-channel floating-body device (%s, shmod 1, cth0 1e-5) fed through 1 kOhm, its gate pulsed%s to 2 V: the thermal time constant in transient' % (nm, ' from %g' % low if low else ''))
         c.source('vdd', 'dd', '0', 2.5); c.resistor('rd', 'dd', 'd', 1000.0)
-        c.pulse('vg', 'g', '0', 0.0, 0.0, 2.0, 1e-10, 1e-10, 1e-10, 2e-09, 4e-09)
+        c.pulse('vg', 'g', '0', low, low, 2.0, 1e-10, 1e-10, 1e-10, 2e-09, 4e-09)
         c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0)
         self.place(c, 'm1', self.card(c, 'nmos', 'floating', {'shmod': '1', 'cth0': '1e-05'}), 'floating', 'd', 'g', 's', 'e', instance={'w': '1e-05', 'l': '2.5e-07'})
         c.analysis = '.tran 10p 4n'
