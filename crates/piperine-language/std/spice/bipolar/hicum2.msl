@@ -1813,7 +1813,9 @@ pub module Hicum2(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     polarity: BjtPolarity = BjtPolarity::Npn;
     /// Area factor.
     area: f64 = 1.0;
-    /// Device initially off.
+    /// Device initially off: a path-only param. It seeds the first Newton iterate with the junctions at 0 V, as ngspice's
+    /// MODEINITJCT seed and INITFIX test do (`hicumL2.cpp` 1267, 1285, 2749), and changes the path to the operating point,
+    /// never the answer (spec §22.13 rule 12); no circuit was found where it selects ngspice's answer.
     off: bool = false;
     /// Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage; a card giving k values gives the first k
     /// (`hicum2param.c` 48-63). ngspice names the third the C-S voltage (`hicum2getic.c` 43-47) but its load uses it as the
@@ -2421,7 +2423,9 @@ pub module Hicum2SelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Ele
     polarity: BjtPolarity = BjtPolarity::Npn;
     /// Area factor.
     area: f64 = 1.0;
-    /// Device initially off.
+    /// Device initially off: a path-only param. It seeds the first Newton iterate with the junctions at 0 V, as ngspice's
+    /// MODEINITJCT seed and INITFIX test do (`hicumL2.cpp` 1267, 1285, 2749), and changes the path to the operating point,
+    /// never the answer (spec §22.13 rule 12); no circuit was found where it selects ngspice's answer.
     off: bool = false;
     /// Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage; a card giving k values gives the first k
     /// (`hicum2param.c` 48-63). ngspice names the third the C-S voltage (`hicum2getic.c` 43-47) but its load uses it as the
