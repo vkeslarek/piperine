@@ -58,5 +58,5 @@ fn the_hisim_hv2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
 #[test]
 fn the_hisim2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = HisimMatrix::walk("hisim2");
-    assert!(cells >= 818 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 824 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }

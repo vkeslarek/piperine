@@ -2170,6 +2170,48 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, the reported quantities (ids, gm, gds, gmbs, von, vdsat, the charges and capacitances, the junction currents, conductances and capacitances) at m = 1000, vgs = 1.2 V, vds = 1 V, vbs = -0.5 V"
+analysis = "op"
+case = "nmos_reported_operating_point"
+quantities = ["@m1[ids=ids]", "@m1[gm=gm]", "@m1[gds=gds]", "@m1[gmbs=gmbs]", "@m1[von=von]", "@m1[vdsat=vdsat]", "@m1[qb=qb]", "@m1[qg=qg]", "@m1[qd=qd]", "@m1[cgg=cgg]", "@m1[cgd=cgd]", "@m1[cgs=cgs]", "@m1[cbs=cbs]", "@m1[cdg=cdg]", "@m1[cdd=cdd]", "@m1[cds=cds]", "@m1[cgdo=cgdo]", "@m1[cgso=cgso]", "@m1[ibd=ibd]", "@m1[ibs=ibs]", "@m1[gbd=gbd]", "@m1[gbs=gbs]", "@m1[capbd=capbd]", "@m1[capbs=capbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the reported quantities (ids, gm, gds, gmbs, von, vdsat, the charges and capacitances, the junction currents, conductances and capacitances) at m = 1000, vgs = 1.2 V, vds = 1 V, vbs = -0.5 V"
+analysis = "op"
+case = "pmos_reported_operating_point"
+quantities = ["@m1[ids=ids]", "@m1[gm=gm]", "@m1[gds=gds]", "@m1[gmbs=gmbs]", "@m1[von=von]", "@m1[vdsat=vdsat]", "@m1[qb=qb]", "@m1[qg=qg]", "@m1[qd=qd]", "@m1[cgg=cgg]", "@m1[cgd=cgd]", "@m1[cgs=cgs]", "@m1[cbs=cbs]", "@m1[cdg=cdg]", "@m1[cdd=cdd]", "@m1[cds=cds]", "@m1[cgdo=cgdo]", "@m1[cgso=cgso]", "@m1[ibd=ibd]", "@m1[ibs=ibs]", "@m1[gbd=gbd]", "@m1[gbs=gbs]", "@m1[capbd=capbd]", "@m1[capbs=capbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the reported substrate and gate currents (isub, igs, igd) with the substrate current of substrate_current and the gate currents of gate_current_room at m = 1000, vgs = 1.2 V, vds = 1.5 V, vbs = -0.5 V"
+analysis = "op"
+case = "nmos_reported_leakage"
+quantities = ["@m1[isub=isub]", "@m1[igs=igs]", "@m1[igd=igd]", "@m1[ids=ids]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the reported substrate and gate currents (isub, igs, igd) with the substrate current of substrate_current and the gate currents of gate_current_room at m = 1000, vgs = 1.2 V, vds = 1.5 V, vbs = -0.5 V"
+analysis = "op"
+case = "pmos_reported_leakage"
+quantities = ["@m1[isub=isub]", "@m1[igs=igs]", "@m1[igd=igd]", "@m1[ids=ids]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the reported GIDL, GISL and gate-to-bulk currents (igidl, igisl, igb) with the GIDL of gidl_idvd and the gate currents of gate_current_room at m = 1000, vgs = -1.5 V, vds = 1.5 V, vbs = -0.3 V (igb needs vbs - vgs above -vfb, hsm2eval.c 5691-5713; igisl a positive vsb, 5850-5861)"
+analysis = "op"
+case = "nmos_reported_accumulation"
+quantities = ["@m1[igidl=igidl]", "@m1[igisl=igisl]", "@m1[igb=igb]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the reported GIDL, GISL and gate-to-bulk currents (igidl, igisl, igb) with the GIDL of gidl_idvd and the gate currents of gate_current_room at m = 1000, vgs = -1.5 V, vds = 1.5 V, vbs = -0.3 V (igb needs vbs - vgs above -vfb, hsm2eval.c 5691-5713; igisl a positive vsb, 5850-5861)"
+analysis = "op"
+case = "pmos_reported_accumulation"
+quantities = ["@m1[igidl=igidl]", "@m1[igisl=igisl]", "@m1[igb=igb]"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, the operating point with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print, check or guess only (info, show, coiprv, copprv, coerrrep, byptol, the safe-operating-area limits, lmin-wmax)"
 analysis = "op"
 case = "nmos_instance_flags_op"
