@@ -683,8 +683,8 @@ pub module Bsim2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     let oxide_capacitance = OXIDE_PERMITTIVITY / (tox * 1.0e-4);
     let effective_length = l - dl * 1e-6;
     let effective_width = w - dw * 1e-6;
-    let length_microns = effective_length * 1.e6;
-    let width_microns = effective_width * 1.e6;
+    let length_microns = effective_length * 1.0e6;
+    let width_microns = effective_width * 1.0e6;
     let width_over_length = oxide_capacitance * effective_width / effective_length;
     let size_beta0 = mu0;
     let size_beta0_bulk = sized(mu0b, lmu0b, wmu0b, length_microns, width_microns);

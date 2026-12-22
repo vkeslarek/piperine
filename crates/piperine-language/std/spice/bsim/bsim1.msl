@@ -463,8 +463,8 @@ pub module Bsim1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     let oxide_capacitance = OXIDE_PERMITTIVITY / (tox * 1.0e-4);
     let effective_length = l - dl * 1e-6;
     let effective_width = w - dw * 1e-6;
-    let length_microns = effective_length * 1.e6;
-    let width_microns = effective_width * 1.e6;
+    let length_microns = effective_length * 1.0e6;
+    let width_microns = effective_width * 1.0e6;
     let width_over_length = oxide_capacitance * width_microns / length_microns;
     let size = Bsim1Size {
         vfb: sized(vfb, lvfb, wvfb, length_microns, width_microns),
@@ -487,7 +487,7 @@ pub module Bsim1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
         slope: sized(n0, ln0, wn0, length_microns, width_microns),
         slope_bulk: sized(nb, lnb, wnb, length_microns, width_microns),
         slope_drain: sized(nd, lnd, wnd, length_microns, width_microns),
-        length_microns: l * 1.e6 - dl,
+        length_microns: l * 1.0e6 - dl,
         vdd: vdd,
     };
     let zero_bias_threshold = size.vfb + size.phi + size.k1 * size.phi.sqrt() - size.k2 * size.phi;
@@ -514,7 +514,7 @@ pub module Bsim1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     let gate_source_overlap = cgso * w;
     let gate_drain_overlap = cgdo * w;
     let gate_bulk_overlap = cgbo * effective_length;
-    let gate_capacitance = oxide_capacitance * effective_length * effective_width * 1.e4;
+    let gate_capacitance = oxide_capacitance * effective_length * effective_width * 1.0e4;
     let bottom_potential = pb.max(LEAST_JUNCTION_POTENTIAL);
     let side_potential = pbsw.max(LEAST_JUNCTION_POTENTIAL);
     let kelvin = device_kelvin(None, 0.0);
