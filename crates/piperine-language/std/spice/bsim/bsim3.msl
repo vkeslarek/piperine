@@ -2726,15 +2726,16 @@ analog for Bsim3 {
                 "1overf",
             );
     }
-    // b3ld.c 2930-2933, 2956-2959: the substrate current leaves the mode's drain (`ceqbd` forward, `ceqbs` reverse). The
-    // branch (b, source) can carry the `icvbs` hold, so its selector must be constant during a solve (§11 rule 3): both
-    // contributions are always written and the mode chooses their values
+    // b3ld.c 2930-2933, 2956-2959: the substrate current leaves the mode's drain (`ceqbd` forward, `ceqbs` reverse). Each
+    // contribution is always written and the mode chooses its value, so no selector reads a probe (§11 rule 3). The
+    // reverse-mode part runs on the branch (b, source), which the `icvbs` hold makes a potential branch: it sits in the
+    // `else` of the hold, so the branch never has both kinds in one solve (§11 rule 2, E0418). Under the hold the branch
+    // is a voltage source and a current beside it moves no node voltage.
     i(drain, b) +> multiplier * polarity_sign * if forward { isub } else { 0.0 };
-    i(source, b) +> multiplier * polarity_sign * if forward { 0.0 } else { isub };
     if icvbs.is_some() && held {
         v(b, source) +> icvbs.unwrap();
     } else {
-        i(b, source) +> polarity_sign * ibs;
+        i(b, source) +> polarity_sign * ibs - multiplier * polarity_sign * if forward { 0.0 } else { isub };
     }
     i(b, drain) +> polarity_sign * ibd;
     if icvgs.is_some() && held {
