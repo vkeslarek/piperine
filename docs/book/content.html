@@ -13520,19 +13520,19 @@ module Top() {
 
 <h4>The selectors</h4>
 
-<p>A selector is an integer param that chooses an equation. Each one refuses a value it does not define, by its <code>where</code>.</p>
+<p>A selector is an integer param that chooses an equation. Where the model has an equation for every value, as ngspice's BSIM3 maps a value it does not list to one of its branches, the selector takes every value, and the table says which branch an unlisted value runs. Where the model has none, the selector refuses the value by its <code>where</code>: <code>capmod</code>, <code>noimod</code> and <code>acm</code>, for which ngspice would compute with values it never set.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Selector</th><th>Values</th><th>What each one chooses</th></tr></thead>
 <tbody>
-<tr><td><code>mobmod</code></td><td>1, 2, 3</td><td>The mobility degradation: by the field from <code>Vgsteff + 2·Vth</code> (1), by <code>Vgsteff</code> alone (2), or with the body effect as a factor (3).</td></tr>
+<tr><td><code>mobmod</code></td><td>1, 2, 3, any other</td><td>The mobility degradation: by the field from <code>Vgsteff + 2·Vth</code> (1), by <code>Vgsteff</code> alone (2), or with the body effect as a factor (3, and any other value, which keeps the defaults of <code>uc</code> and <code>uc1</code> of the first two).</td></tr>
 <tr><td><code>capmod</code></td><td>0, 1, 2, 3</td><td>The intrinsic charges: piecewise by region with a flat-band voltage of its own, <code>vfbcv</code> (0); smooth across the regions (1); smooth, with an effective flat-band voltage (2); smooth, with the thickness of the charge layer (3, the default).</td></tr>
 <tr><td><code>noimod</code></td><td>1 to 6</td><td>The pair of channel noise models: the thermal noise from the conductances or from the inversion charge, with the classic or the unified flicker noise.</td></tr>
-<tr><td><code>nqsmod</code></td><td>0, 1</td><td>1 adds the non-quasi-static channel charge: an internal node whose charge lags the terminals by the channel's transit time, for edges faster than that time.</td></tr>
-<tr><td><code>acnqsmod</code></td><td>0, 1</td><td>1 applies the same lag in the small-signal analyses only.</td></tr>
+<tr><td><code>nqsmod</code></td><td>0, 1, any other</td><td>1 adds the non-quasi-static channel charge: an internal node whose charge lags the terminals by the channel's transit time, for edges faster than that time. Any other value is 0.</td></tr>
+<tr><td><code>acnqsmod</code></td><td>0, 1, any other</td><td>1 applies the same lag in the small-signal analyses only. Any other value is 0.</td></tr>
 <tr><td><code>acm</code></td><td>0, 1, 2, 3, 11, 12, 13</td><td>The area calculation method of the junctions and the series resistances.</td></tr>
-<tr><td><code>binunit</code></td><td>0, 1</td><td>The unit of the <code>l</code>, <code>w</code> and <code>p</code> companions: metres (0) or micrometres (1).</td></tr>
-<tr><td><code>paramchk</code></td><td>0, 1</td><td>1 clamps the out-of-range values the BSIM checker clamps.</td></tr>
+<tr><td><code>binunit</code></td><td>1, any other</td><td>The unit of the <code>l</code>, <code>w</code> and <code>p</code> companions: micrometres (1) or metres (any other value, 0 by convention).</td></tr>
+<tr><td><code>paramchk</code></td><td>1, any other</td><td>1 clamps the out-of-range values the BSIM checker clamps; any other value clamps nothing.</td></tr>
 </tbody></table></div>
 
 <p>The selectors are params like any other, set in the card or at the placement. Save this as <code>selectors.msl</code>:</p>
@@ -13549,7 +13549,7 @@ module Top() {
     let m1 = Bsim3(d, g, gnd, gnd) { l: 1u, w: 10u, mobmod: 3, capmod: 2, noimod: 2 };
 }</pre>
 
-<p>A value the model does not define is refused before the run. Some simulators run an undefined value as one of the defined ones; MSL names the param instead, so a card that was never meant for that equation cannot pass unnoticed:</p>
+<p>A value for which the model has no equation is refused before the run. ngspice's BSIM3 has no charge model numbered 4 and would compute the charges from variables it never set; MSL names the param instead, so a card that was never meant for that equation cannot pass unnoticed:</p>
 
 <pre data-lang="msl">use std::spice::bsim::Bsim3;
 use std::spice::source::VoltageSource;
@@ -13559,10 +13559,10 @@ module Top() {
     signal g: Electrical;
     let vd = VoltageSource(d, gnd) { dc: 3.3 };
     let vg = VoltageSource(g, gnd) { dc: 3.0 };
-    let m1 = Bsim3(d, g, gnd, gnd) { l: 1u, w: 10u, mobmod: 4 };
+    let m1 = Bsim3(d, g, gnd, gnd) { l: 1u, w: 10u, capmod: 4 };
 }</pre>
 
-<p>The run stops with E0317, the code of a param value that fails its <code>where</code>, and names <code>Top.m1.mobmod</code> and the value 4.</p>
+<p>The run stops with E0317, the code of a param value that fails its <code>where</code>, and names <code>Top.m1.capmod</code> and the value 4.</p>
 
 <h4>The reference table</h4>
 
@@ -14131,5 +14131,5 @@ module Top() {
   <p>The capacitances carry the sign of their derivative: <code>cgg</code>, the gate's charge against its own voltage, is positive, and <code>cgs</code>, the gate's charge against the source voltage, is negative, because raising the source takes charge off the gate.</p>
 </div>
 
-<p>What differs from ngspice is small and deliberate. A selector value the model does not define is refused, where ngspice runs another branch. No BSIM3 transistor has <code>temp</code> or <code>dtemp</code>, and ngspice's have none either: each runs at the run's temperature. The card's <code>level</code> and <code>version</code> are the choice of the module, and the <code>nmos</code> or <code>pmos</code> of the card is <code>polarity</code>. <code>Bsim3</code> takes its initial voltages by the names ngspice also accepts, the three params <code>icvds</code>, <code>icvgs</code> and <code>icvbs</code>, and not as the vector <code>ic</code>; <code>Bsim3V32</code>, <code>Bsim3V1</code> and <code>Bsim3V0</code> take the vector, <code>ic: [Some(vds), Some(vgs), Some(vbs)]</code>, drain-source, gate-source and bulk-source in that order; an element left <code>None</code> is not given, as the elements missing from a shorter vector on an ngspice card. ngspice's spelling <code>vtho</code> of <code>vth0</code> is not a param: write <code>vth0</code>.</p>
+<p>What differs from ngspice is small and deliberate. A value of <code>capmod</code>, <code>noimod</code> or <code>acm</code> that names no equation is refused, where ngspice runs on without one. No BSIM3 transistor has <code>temp</code> or <code>dtemp</code>, and ngspice's have none either: each runs at the run's temperature. The card's <code>level</code> and <code>version</code> are the choice of the module, and the <code>nmos</code> or <code>pmos</code> of the card is <code>polarity</code>. <code>Bsim3</code> takes its initial voltages by the names ngspice also accepts, the three params <code>icvds</code>, <code>icvgs</code> and <code>icvbs</code>, and not as the vector <code>ic</code>; <code>Bsim3V32</code>, <code>Bsim3V1</code> and <code>Bsim3V0</code> take the vector, <code>ic: [Some(vds), Some(vgs), Some(vbs)]</code>, drain-source, gate-source and bulk-source in that order; an element left <code>None</code> is not given, as the elements missing from a shorter vector on an ngspice card. ngspice's spelling <code>vtho</code> of <code>vth0</code> is not a param: write <code>vth0</code>.</p>
 </section>

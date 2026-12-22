@@ -92,6 +92,20 @@ impl Stated {
     }
 }
 
+/// The refusal of `spice-bsim#10`.
+struct Refused;
+
+impl Refused {
+    /// The message of the `E0317` that `capmod: 4` raises. TODO(run): take from the refusal of `refused.msl`
+    /// (spice-bsim#10) once it runs; the text of the `where` message was written by no run.
+    const MESSAGE: Option<&'static str> = None;
+
+    /// The message; panics while the constant is not yet taken from a run.
+    fn message() -> &'static str {
+        Self::MESSAGE.unwrap_or_else(|| panic!("TODO(run): Refused::MESSAGE is taken from a run of spice-bsim#10"))
+    }
+}
+
 /// The ring oscillator's `rise` records.
 struct Ring;
 
@@ -335,13 +349,15 @@ fn the_selectors_choose_their_equations() {
 }
 
 #[test]
-fn an_undefined_mobility_model_is_refused_by_its_where() {
-    // spice-bsim#10 (refused): `mobmod: 4`; spice-bsim~da5ce0c1 "Each one refuses a value it does not define, by its
-    // where" and spice-bsim~d921b4cd "The run stops with E0317, the code of a param value that fails its where, and names
-    // Top.m1.mobmod and the value 4"
+fn an_undefined_charge_model_is_refused_by_its_where() {
+    // spice-bsim#10 (refused): `capmod: 4`; spice-bsim~a691ecf4 "Where the model has none, the selector refuses the value by its
+    // where: capmod, noimod and acm, ..." and spice-bsim~aa56a6e6 "The run stops with E0317, the code of a param value that
+    // fails its where, and names Top.m1.capmod and the value 4"
     let chapter = Chapter::read();
     let model = chapter.lone("refused.msl", &["spice-bsim#10"]);
-    Refusal::expect(model.run(Runs::operating_point(&[])), "spice-bsim#10", "E0317", "the `where` of the param `Top.m1.mobmod` is false for the value 4");
+    let message = Refused::message();
+    assert!(message.contains("Top.m1.capmod") && message.contains('4'), "the message names the param and the value: {message}");
+    Refusal::expect(model.run(Runs::operating_point(&[])), "spice-bsim#10", "E0317", message);
 }
 
 #[test]

@@ -1112,7 +1112,7 @@ block	spice-bsim#6	874042a6dcf3aa9b	run	piperine/book::spice_bsim::the_binning_f
 block	spice-bsim#7	547fe45bf3a69eff	run	piperine/book::spice_bsim::the_slow_corner_carries_least_and_the_fast_corner_most	-	-
 block	spice-bsim#8	20714e88e8481167	run	piperine/book::spice_bsim::a_threshold_offset_and_a_lower_mobility_lower_the_current	-	-
 block	spice-bsim#9	93924a2411ebb7e3	run	piperine/book::spice_bsim::the_selectors_choose_their_equations	-	-
-block	spice-bsim#10	bd81d1837ea04000	refused	piperine/book::spice_bsim::an_undefined_mobility_model_is_refused_by_its_where	-	-
+block	spice-bsim#10	ef5de326879e9142	refused	piperine/book::spice_bsim::an_undefined_charge_model_is_refused_by_its_where	-	-
 block	spice-bsim#11	5edc7683ae1cff90	run	piperine/book::spice_bsim::each_earlier_release_places_with_its_defaults	-	-
 block	spice-bsim#12	117759778d7c8cb4	run	piperine/book::spice_bsim::the_ring_oscillates_with_a_steady_period	-	-
 block	spice-bsim#13	9e5dc172a9a902df	shown	-	-	-
@@ -1135,8 +1135,8 @@ claim	spice-bsim~54732827	54732827f7d8481b	prose	-	-	The other question, "how of
 claim	spice-bsim~689dd7bc	689dd7bce97af7bd	prose	-	-	When the card gives no vth0, k1 or k2, the model computes them from nch, tox, vfb and the doping profile params gamma1, gamma2, nsub, xt and vbx.
 claim	spice-bsim~f6bedcbc	f6bedcbc481d908f	prose	-	-	The carriers reach the saturation velocity vsat, so the drain voltage at which the current saturates, Vdsat, is lower than the square law gives. a0, ags, b0, b1 and keta shape the bulk charge factor Abulk, which says how the depletion charge changes along the channel. a1 and a2 shape the transition into saturation. delta smooths the corner between the linear region and saturation.
 claim	spice-bsim~cbd1ca0f	cbd1ca0f66c4f82a	prose	-	-	Capacitance. capmod selects the model of the intrinsic charges (table below), and xpart how the channel charge is split between drain and source: 0 gives the drain 40 % of it in saturation, 0.5 gives each half, 1 gives the drain none; a negative xpart turns the intrinsic charges off.
-claim	spice-bsim~da5ce0c1	da5ce0c100716deb	holds	piperine/book::spice_bsim::an_undefined_mobility_model_is_refused_by_its_where	-	Each one refuses a value it does not define, by its where.
-claim	spice-bsim~d921b4cd	d921b4cd6ff3e92c	holds	piperine/book::spice_bsim::an_undefined_mobility_model_is_refused_by_its_where	-	The run stops with E0317, the code of a param value that fails its where, and names Top.m1.mobmod and the value 4.
+claim	spice-bsim~a691ecf4	a691ecf4afa79ce1	holds	piperine/book::spice_bsim::an_undefined_charge_model_is_refused_by_its_where	-	Where the model has none, the selector refuses the value by its where: capmod, noimod and acm, for which ngspice would compute with values it never set.
+claim	spice-bsim~aa56a6e6	aa56a6e64a596a0e	holds	piperine/book::spice_bsim::an_undefined_charge_model_is_refused_by_its_where	-	The run stops with E0317, the code of a param value that fails its where, and names Top.m1.capmod and the value 4.
 claim	spice-bsim~5612ebfb	5612ebfb5ce4e54f	holds	piperine/book::spice_bsim::the_reference_table_of_bsim3_equals_the_texts_of_the_library	-	Every param of Bsim3, in the order the module declares them, with its type, its default and the text the library gives it.
 claim	spice-bsim~3808c15b	3808c15b54981c5a	prose	-	-	A unit is in brackets; "ngspice:" gives the name on an ngspice card where it differs.
 claim	spice-bsim~ee345b60	ee345b6035ec0342	prose	-	-	Gate bias coefficient of Abulk [1/V].
