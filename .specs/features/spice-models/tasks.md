@@ -2576,6 +2576,8 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 
 **Fix round 3 (2026-12-22)**: see the fix-round-3 entries of the lane report; the fit takes unit weights and three extra real poles per mode where they fit better, checks itself in a reference circuit and refuses a line above 1e-2 V (CPL-5, `COUPLED_LINE_FIT` restated, PARA REVISÃO); each fitted twin is held to its own measured error (`COUPLED_LINE_ASYMMETRIC`, `_LOSSY`, `_LEAKY`, `_TRANSIENT`), which zeroed residues fail
 
+**Fix round 4b (2026-12-22)**: ruling on finding 59, PARA REVISÃO (`design.md` §11): the fit keeps the line's even admittance and odd impedance to first order at `s = 0`, checks its accuracy in four reference circuits (50 ohm, open, shorted, 5 pF far ends) and refuses a fit not shown stable in one of them by the argument principle; it is not passive at low frequency when `G = 0` (CPL-9). Finding 64, second half: a leaky line over a singular `R` runs through the same constraints. New twins `cpl_leaky_shared_return`, `cpl_distortionless_mode`, `cpl_open_ends`; `COUPLED_LINE_ASYMMETRIC` and `_LOSSY` tightened to the new measured errors. `tools/cpl/stability.py` and `line_transient.c` reproduce the figures and the proof in time
+
 #### T92: `LossyTransmissionLine`
 
 **What**: The four line cases of the LTRA model. Each port equation is a direct term, a `delay` term for the wavefront and `convolve` terms whose second integrals are the closed forms of `ltramisc.c`; the AC responses are `ltraacld.c`'s; the step-control options map to `bound_step` and the compaction tolerances. Written from `ltra/{ltraset,ltratemp,ltraload,ltraacld,ltramisc,ltratrun,ltraacct}.c`; the file's header names those files and carries the notice reference.
