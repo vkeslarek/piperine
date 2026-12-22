@@ -2,6 +2,7 @@
 //! no `Repr` and is no `fn` pointer is a choice among a finite set of leaves, each a site of the source, with a selector and the
 //! environment of each leaf. The tests read the leaf sets of `piperine_language::evaluation::LeafSets` over a checked source.
 
+use piperine_ir::ValueType;
 use piperine_language::evaluation::{LeafKind, LeafSets, Selector};
 use piperine_language::pom::{BodyExpressionId, Design, Reflect};
 use piperine_language::types::Types;
@@ -146,4 +147,64 @@ fn elab02_ac1_elaboration_value_chosen_run_time_called_read() {
     // the same function evaluated at elaboration gives what the dispatch gives at run time: `g(7) + g(8) + h(1)` = 15 + 7 + 9
     let values = IrReading::param_values(&ElaborationForms::with_params(items, "p: u8 = pick(true, 7);"));
     assert_eq!(values, vec!["31".to_string()]);
+}
+
+#[test]
+fn eval03_ac3_function_has_elaboration_value_type_signature_specialise() {
+    // C154 (EVAL-03 AC 3): `apply` takes a closure through its `F: Fn` bound. Its arguments `g` and `h` are chosen at run time,
+    // so each has a leaf set of two closures: `apply` is one IR function for `g`'s set and one for `h`'s, the memoised one of
+    // `g` called by both calls that give it `g`, and its parameter is the enum over the set, the selector and the environment a
+    // run-time argument.
+    let items = "fn apply<F: Fn(u8) -> u8>(f: F, x: u8) -> u8 { f(x) }
+    fn pick(c: bool, a: u8) -> u8 {
+        let k = a + 1;
+        let g = if c { |x: u8| x + k } else { |x: u8| x * 2 };
+        let h = if c { |x: u8| x - 1 } else { |x: u8| x + 3 };
+        apply(g, a) + apply(g, 1) + apply(h, a)
+    }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, "q <- pick(q > 3, q);"), "Top");
+
+    let specialised: Vec<_> = ir.functions().filter(|function| function.name().starts_with("apply::<")).collect();
+    let names: Vec<&str> = specialised.iter().map(|function| function.name()).collect();
+    assert_eq!(specialised.len(), 2, "{names:?}");
+    assert!(names.iter().all(|name| name.contains("$set")), "{names:?}");
+    let parameters: Vec<&ValueType> = specialised.iter().map(|function| &function.params()[0].value_type).collect();
+    assert!(parameters.iter().all(|parameter| matches!(parameter, ValueType::Enum(_))), "{parameters:?}");
+    assert_ne!(parameters[0], parameters[1], "{parameters:?}");
+    let text = IrReading::function_text(&ir, "pick");
+    assert!(!text.contains("|x|"), "{text}");
+    let round_trip: piperine_ir::Ir = serde_json::from_str(&serde_json::to_string(&ir).expect("serializes")).expect("deserializes");
+    assert_eq!(round_trip, ir);
+
+    // `g(7) + g(1) + h(7)` with `c` true and `a = 7`: `15 + 9 + 6`
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, "p: u8 = pick(true, 7);"));
+    assert_eq!(values, vec!["30".to_string()]);
+}
+
+#[test]
+fn closure_groups_through_arguments_and_function_items_lower_as_enums() {
+    // C108 (ELAB-02 AC 1) across a call: a group of a closure and a function item, chosen at run time, is one enum, given to
+    // `apply` as a run-time argument of its specialisation and called where it stands; neither is a function value.
+    let items = "fn double(x: u8) -> u8 { x * 2 }
+    fn apply<F: Fn(u8) -> u8>(f: F, x: u8) -> u8 { f(x) }
+    fn pick(c: bool, a: u8) -> u8 {
+        let k = a + 1;
+        let g = if c { |x: u8| x + k } else { double };
+        apply(g, a) + g(1)
+    }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, "q <- pick(q > 3, q);"), "Top");
+
+    let apply = ir.functions().find(|function| function.name().starts_with("apply::<")).expect("the specialisation of `apply`");
+    assert!(apply.name().contains("$set") && matches!(apply.params()[0].value_type, ValueType::Enum(_)), "{}", apply.name());
+    let dispatch = ir.functions().find(|function| function.name().starts_with("pick$leaves")).expect("the dispatch of the group");
+    let text = IrReading::function_text(&ir, dispatch.name());
+    assert!(text.contains("=> double(argument0)"), "{text}");
+    let pick = IrReading::function_text(&ir, "pick");
+    assert!(!pick.contains("|x|"), "{pick}");
+
+    // `g(7) + g(1)` with `a = 7`: `15 + 9` with the closure, `14 + 2` with `double`
+    for (chosen, expected) in [("true", "24"), ("false", "16")] {
+        let values = IrReading::param_values(&ElaborationForms::with_params(items, &format!("p: u8 = pick({chosen}, 7);")));
+        assert_eq!(values, vec![expected.to_string()], "c = {chosen}");
+    }
 }

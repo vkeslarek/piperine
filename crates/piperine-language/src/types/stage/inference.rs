@@ -536,16 +536,18 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// The stage a read of `declaration` carries, and the function values it holds.
     fn carried(&mut self, declaration: DeclarationId) -> Staged {
         let assigned: Vec<(BodyExpressionId, bool)> = self.bindings.assigned_to(declaration).to_vec();
+        // which of its values a local holds is decided by the conditions that reach its assignments
+        let reaching: Vec<BodyExpressionId> = self.bindings.reaching(declaration).to_vec();
         if let Some(value) = self.bindings.value_of(declaration) {
             // a local's value is the join of its initial value and of every value assigned to it (§1.2.11)
-            let roots = std::iter::once(value).chain(assigned.iter().map(|(right, _)| *right)).collect();
+            let roots = std::iter::once(value).chain(assigned.iter().map(|(right, _)| *right)).chain(reaching.iter().copied()).collect();
             let yields = std::iter::once(value).chain(assigned.iter().filter(|(_, plain)| *plain).map(|(right, _)| *right)).collect();
             let staged = self.through(declaration, roots, yields);
             return self.binding_part(declaration, staged);
         }
         if !assigned.is_empty() || !self.bindings.parts_assigned_to(declaration).is_empty() {
             let yields = assigned.iter().filter(|(_, plain)| *plain).map(|(right, _)| *right).collect();
-            return self.through(declaration, assigned.iter().map(|(right, _)| *right).collect(), yields);
+            return self.through(declaration, assigned.iter().map(|(right, _)| *right).chain(reaching).collect(), yields);
         }
         match &self.design.declaration_data(declaration).kind {
             DeclarationKind::Param(_) => Staged::reading(Stage::Param, StageCause::Declared(declaration)),

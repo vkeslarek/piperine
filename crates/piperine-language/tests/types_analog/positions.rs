@@ -1051,6 +1051,17 @@ mod input_positions {
     use super::PositionSource;
     use piperine_language_fixtures::checked::CheckedSource;
 
+    #[test]
+    fn a_local_assigned_under_a_probe_condition_is_e0452_at_the_delay() {
+        // row 15: the stage of a local is the join of its values and of the conditions that reach their assignments, so `lt`
+        // assigned under a probe is `continuous`: the check reports it at the position and no ill-formed IR is built
+        let top = |condition: &str, delayed: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = true; }}\nanalog for Top {{ let lt = 1n; if {condition} {{ lt = 2n; }} v(o) +> {delayed}; }}\n");
+        for delayed in ["delay(v(a), 1n, Some(lt))", "delay(v(a), lt)"] {
+            PositionSource::assert_refused(&top("v(a) > 0.0", delayed), "E0452", "lt", &[]);
+            CheckedSource::assert_standard_top_clean(&top("k", delayed), "Top");
+        }
+    }
+
     /// The sources of the callers.
     struct CallerSource;
 
