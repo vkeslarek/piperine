@@ -1,6 +1,6 @@
-* nmos, corsrd = 1 with rs, rd, rsh moved and nrd = 2, nrs = 1.5 (the resistances inside the bias loop): id-vds at vgs = 1.2 V
+* nmos, corsrd = 1 with rs, rd, rsh moved and nrd = 2, nrs = 1.5 (the resistances inside the bias loop): id-vds at vgs = 1.8 V
 VD d 0 DC 0.0
-VG g 0 DC 1.2
+VG g 0 DC 1.8
 VS s 0 DC 0.0
 VB b 0 DC 0.0
 M1 d g s b hm l=1e-07 w=1e-05 nrd=2.0 nrs=1.5

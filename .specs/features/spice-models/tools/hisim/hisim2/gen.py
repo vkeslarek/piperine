@@ -149,9 +149,12 @@ for temp, ttag in ((None, 'room'), (150.0, 'hot')):
         overrides=JUNCTION_REVERSE, instance=JUNCTION_AREAS, temp=temp, cells=DC_I('i(vd)', 'i(vb)'))
 
 # ---------------------------------------------------------------- the selectors at each value
-for corsrd in (-1, 1, 2):
-    add(f'series_resistances_corsrd{"m1" if corsrd < 0 else corsrd}', f'corsrd = {corsrd} with rs, rd, rsh moved and nrd = 2, nrs = 1.5' + {-1: ' (internal nodes)', 1: ' (the resistances inside the bias loop)', 2: ' (the analytical form)'}[corsrd] + ': id-vds at vgs = 1.2 V',
-        bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=perturb('rs', 'rd', 'rsh', corsrd=corsrd), instance={'nrd': 2.0, 'nrs': 1.5}, cells=DC_I('i(vd)'))
+# corsrd -1 and 1 put the same series resistances as nodes or inside the bias loop, so their currents agree within the contract
+# at one bias (measured in ngspice-47): the corsrd 1 cell is at vgs = 1.8 V, where no other cell is; their noise differs (rd and rs
+# noise sources against the reduced channel noise, noise_series_resistances against noise_induced_gate_corsrd1)
+for corsrd, vg in ((-1, 1.2), (1, 1.8), (2, 1.2)):
+    add(f'series_resistances_corsrd{"m1" if corsrd < 0 else corsrd}', f'corsrd = {corsrd} with rs, rd, rsh moved and nrd = 2, nrs = 1.5' + {-1: ' (internal nodes)', 1: ' (the resistances inside the bias loop)', 2: ' (the analytical form)'}[corsrd] + f': id-vds at vgs = {vg} V',
+        bias=dict(vg=vg), analysis=VD_SWEEP, overrides=perturb('rs', 'rd', 'rsh', corsrd=corsrd), instance={'nrd': 2.0, 'nrs': 1.5}, cells=DC_I('i(vd)'))
 # the body resistances at a few kOhm and gbmin = 1e-3 S, where each moves the admittances; the QA values (tens of Ohm) and the
 # default gbmin (1e-12 S) are below the contract. In DC the network carries only the substrate and junction currents (uA): a dc
 # cell of it agreed with substrate_current within the contract (measured in ngspice-47), so the AC and noise cells hold it.
@@ -239,8 +242,13 @@ OVERLAP = perturb('vfbover', 'nover', 'lover', 'cgbo', 'tpoly', 'pgd1', 'pgd2', 
 for vg in (0.3, 1.5):
     add(f'ac_overlap_params_vg{int(round(vg * 10))}', f'the overlap and outer charges moved (vfbover, nover, lover, cgbo, tpoly, pgd1, pgd2, pgd4, kappa) with corecip 0 and coqy 1: the admittances from the gate at vgs = {vg} V, vds = 1 V', bias=dict(vg=vg, vd=1.0), analysis=AC_GRID, ac='vg',
         overrides=OVERLAP | RECIP_OFF | {'coqy': 1}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)', 'i(vb)'))
-for coqovsm in (0, 2):
-    add(f'ac_overlap_smoothing_{coqovsm}', f'coqovsm {coqovsm} (the smoothing of the overlap charge): the admittances from the gate at vgs = 0.3 V, vds = 1 V', bias=dict(vg=0.3, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'coqovsm': coqovsm}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
+# coqovsm 0 and 2 take the overlap surface potential from its lower or upper analytical bound and 1 solves it from them (hsm2eval.c 6172, 6262);
+# the three agree within the contract at most biases, so each cell is at the gate bias where its value differs from both others
+# by more than the contract (measured in ngspice-47 over vgs -1 to 0.6 V and vds 0 to 1.8 V): coqovsm 0 at 0.3 V nmos (1.7 and
+# 0.4 units from 1 and 2: the pair 0, 2 is at two biases), -0.5 V pmos (2.0, 1.0); coqovsm 2 at -1 V (nmos 1.1, 1.0; pmos 1.8, 1.8)
+for coqovsm, nmos_vg, pmos_vg in ((0, 0.3, -0.5), (2, -1.0, -1.0)):
+    for pol, vg in (('nmos', nmos_vg), ('pmos', pmos_vg)):
+        add(f'ac_overlap_smoothing_{coqovsm}', f'coqovsm {coqovsm} (the smoothing of the overlap charge): the admittances from the gate at vgs = {vg} V, vds = 1 V', bias=dict(vg=vg, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'coqovsm': coqovsm}, polarities=(pol,), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 add('ac_overlap_constant', 'nover = 0 with cgso, cgdo given and ovslp = 1e-7, ovmag = 20 (read only when nover = 0, hsm2eval.c lines 5921-5950): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides=perturb('cgso', 'cgdo', nover=0.0, ovslp=1e-7, ovmag=20.0), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 add('ac_overlap_not_given', 'nover = 0 with cgso, cgdo not given (the overlap from lover and tox): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'nover': 0.0}, base_card=False, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 # the lateral-field charge Qy (coqy 1, which corecip 1 turns off in hsm2set.c 808) is -(Ps0 + Vds - T1) Wdpl / xqy with
@@ -721,8 +729,9 @@ def main():
     head.append('# (hsm2eval.c 1265, 1329), the converged value the same; lmin, lmax, wmin, wmax only check the instance (hsm2set.c 1002; the')
     head.append('# choice among name.N cards is the netlist reader\'s, inpgmod.c 309-320); the *_max limits feed the safe-operating-area')
     head.append('# warnings of hsm2soachk.c only; ic is ignored by .op on both sides; noise is set to 1 whatever the card gives (hsm2set.c 130).')
-    head.append('# The selector pairs whose cells agree within the contract by the C: corsrd -1 and 1 (the same series resistances as nodes')
-    head.append('# or inside the bias loop) and coqovsm 0 and 2 (the overlap surface potential from its lower or upper analytical bound).')
+    head.append('# The selector values whose currents agree within the contract at one bias by the C are at different biases: corsrd -1 and 1')
+    head.append('# (the same series resistances as nodes or inside the bias loop; their noise differs) and coqovsm 0, 1 and 2 (the overlap')
+    head.append('# surface potential from its lower or upper analytical bound, or solved), each at a bias where it differs from the others.')
     head.append('# The QA cells left out as repeats (each agrees in ngspice-47 within its contract with the cell of the test after the')
     head.append('# arrow at the same bias; the biasList values left out, per polarity, all when not given):')
     head += [f'#   {name} -> {same}' + ''.join(f'; {pol} V = {", ".join(f"{v:g}" for v in values)}' for pol, values in by_pol.items() if values is not None) for name, (same, by_pol) in qa.SAME_AS.items()]
