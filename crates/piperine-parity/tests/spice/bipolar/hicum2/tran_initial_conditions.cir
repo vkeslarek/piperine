@@ -1,9 +1,10 @@
-* the switching stage started from ic = 0.7, 1.5, -1.5 with uic, away from its operating point, the series resistances and rbi0 left out so that every held branch is between ports and the deck's .ic gives ngspice the same start
+* the switching stage started from ic = 0.7, 1.5, -1.5 with uic, away from its operating point, over the first 0.5 ns before the input pulse: the series resistances and rbi0 left out so that every held branch is between ports, the substrate on its own node behind 1 kohm so that the S-C hold closes no loop of potentials, and the deck's .ic gives ngspice the same start
 V1 s 0 PULSE(0.0 1.0 5.0e-10 1.0e-10 1.0e-10 3.0e-09 1.0e-08)
 R2 s b 200.0 noisy=0
 V2 vcc 0 DC 2.0
 R1 vcc c 200.0 noisy=0
-Q1 c b 0 0 qm ic=0.7,1.5,-1.5
+Q1 c b 0 sub qm ic=0.7,1.5,-1.5
+R3 sub 0 1000.0 noisy=0
 .model qm npn (level=8 c10=9.074e-30 qp0=1.008e-13 hfe=10.01 hfc=20.04 hjei=3.382 hjci=0.2 ibeis=1.328e-19
 + mbei=1.027 ireis=1.5e-14 ibeps=1.26e-19 mbep=1.042 ireps=1.8e-14 mrep=1.8 tbhrec=1.0e-10 ibcis=4.603e-17
 + mbci=1.15 ibets=0.02035 abet=24.0 favl=18.96 qavl=5.092e-14 alfav=-0.0024 alqav=-0.0006284
@@ -15,6 +16,6 @@ Q1 c b 0 0 qm ic=0.7,1.5,-1.5
 + zetaci=0.58 alvs=0.001 alces=-0.2286 zetarbi=0.3002 zetarbx=0.06011 zetarcx=-0.02768 zetare=-0.9605
 + zetacx=0.0 zetact=5.0 zetabet=4.892 flcomp=2.3 tnom=26.85 acbar=1.5 icbar=0.01 vcbar=0.04 zetavgbe=0.7
 + hf0=40.0 ahjei=3.0 rhjei=2.0 zetahjei=-0.5)
-.ic v(b)=0.7 v(c)=1.5 v(vcc)=2.0 v(s)=0.0
-.tran 0.01n 10n uic
+.ic v(b)=0.7 v(c)=1.5 v(vcc)=2.0 v(s)=0.0 v(sub)=0.0
+.tran 1p 0.5n 0 0.1p uic
 .end
