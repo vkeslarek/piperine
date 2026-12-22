@@ -1684,6 +1684,8 @@ analog for Bsim4V5 {
     // every current and every charge of the device is scaled by m (there is no mult_i, mult_q before 4.8)
     let current_multiplier = multiplier;
     let charge_multiplier = multiplier;
+    // the nodes of tnoimod 1 exist under a noise analysis; ngspice creates them when any analysis of the task is a noise
+    // analysis (`noiseAnalGiven`, b4set.c 58-70, 2437, 2479): the same for a run of one analysis (review sm-e finding 21)
     let noise_run = analysis(Analysis::Noise);
     // the AC NQS of acnqsmod 1 acts in the small-signal sweeps only, as ngspice's `b4acld.c` does; a transient is quasi-static;
     // the transient NQS of trnqsmod 1 acts outside them only (`b4acld.c` 662-680 isolates the charge node)
@@ -3354,7 +3356,9 @@ digital for Bsim4V5 {
     // the two fatal checks of b4check.c (223, 236) that read the run's temperature, and the safe-operating-area check of
     // b4soachk.c, once per accepted time point: a warning record of the instance's `log` stream for each limit exceeded.
     // The voltages are those of the internal nodes, in the device's own polarity; a reverse limit (`vgsr_max` ..) turns the
-    // check into one per sign, the limit of each sign swapped for a p-channel device
+    // check into one per sign, the limit of each sign swapped for a p-channel device. ngspice refuses a u0 or vsat not
+    // positive at the run's temperature in BSIM4temp, before any solve (b4temp.c 1321, 2279); here the refusal comes at the
+    // first settled point, since a `where` cannot read a value that depends on the run's temperature (review sm-e finding 21)
     on settle() {
         if u0temp <= 0.0 {
             emit("log", severity: Severity::Error, msg: "u0 at current temperature is not positive", value: u0temp);
