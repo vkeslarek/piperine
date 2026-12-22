@@ -29,11 +29,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// The node expression the choice `expr` folds to in `scope`: the arm its condition or scrutinee selects, the result of a
     /// block, through every choice nested in them. `None` when `expr` is no choice; `Some(None)` after a diagnostic.
     pub(super) fn chosen_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<BodyExpressionId>> {
-        if !matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_)) {
-            return None;
-        }
-        let mut within = ChoiceScope { bindings: self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled), nodes: BTreeMap::new(), followed: Vec::new() };
-        let chosen = self.fold_choice(&mut within, expr);
+        let chosen = self.folded_node(scope, expr)?;
         if chosen.is_none() {
             // a condition that does not fold reads what only the run knows, through a function the checker cannot see into
             let message = "a node chosen by a condition that does not fold at elaboration chooses hardware at run time: a node is hardware, chosen at elaboration or named (§1.4.7)".to_string();
@@ -41,6 +37,15 @@ impl AnalogLowering<'_, '_, '_> {
             self.report(scope.values.file, crate::msl::Diagnostic::new("E0133", message, span, "a node chosen at run time"));
         }
         Some(chosen)
+    }
+
+    /// [`Self::chosen_node`] with no diagnostic: `Some(None)` for a choice that does not fold.
+    pub(super) fn folded_node(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<Option<BodyExpressionId>> {
+        if !matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_)) {
+            return None;
+        }
+        let mut within = ChoiceScope { bindings: self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled), nodes: BTreeMap::new(), followed: Vec::new() };
+        Some(self.fold_choice(&mut within, expr))
     }
 
     /// The node expression `expr` names once every choice in it is folded: itself when it is no choice.

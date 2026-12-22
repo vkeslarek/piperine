@@ -66,8 +66,8 @@ impl AnalogLowering<'_, '_, '_> {
         stmts
     }
 
-    /// A potential probe `v(a)` or `v(a, b)`: a `Probe` over the terminals of its nodes (one
-    /// node is a probe against ground).
+    /// A probe: a potential one is a `Probe` over the terminals of its nodes (one node is a probe against ground), dispatched
+    /// where a node is chosen in the run (`probe_dispatch.rs`); a flow one reads its branch.
     pub(in crate::elaboration) fn lower_probe(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: ValueType, origin: IrOrigin) -> Option<LoweredExpr> {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
@@ -81,6 +81,9 @@ impl AnalogLowering<'_, '_, '_> {
             Some(slots) => slots.iter().flatten().copied().collect(),
             None => args.iter().map(|arg| arg.value).collect(),
         };
+        if !flow {
+            return self.dispatch_probe(scope, expr, &operands, ty, origin);
+        }
         let mut terminals = Vec::new();
         for operand in operands {
             terminals.push(self.lower_terminal(scope, operand)?);
@@ -93,10 +96,7 @@ impl AnalogLowering<'_, '_, '_> {
                 return None;
             }
         };
-        if flow {
-            return self.lower_flow_read(scope, expr, plus, minus, origin);
-        }
-        Some(self.emit(Expression::Probe { plus, minus }, ty, origin))
+        self.lower_flow_read(scope, expr, plus, minus, origin)
     }
 
     /// `i(a, b)` read as a value: the flow of the branch `(a, b)` the module gives a potential

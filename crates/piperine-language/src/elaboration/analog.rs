@@ -15,6 +15,7 @@ mod last_accepted;
 pub(super) mod loop_tangents;
 mod nature;
 mod node_choice;
+pub(crate) mod probe_dispatch;
 mod observables;
 mod noise;
 mod partial;

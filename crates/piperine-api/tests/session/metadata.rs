@@ -211,3 +211,22 @@ fn a_field_of_an_element_of_an_array_of_bundles_is_named_element_first() {
     assert!((RealCell::real(&table.rows[3][1]) - 2.0).abs() < 1e-9, "tap 1 is held at 2 V: {:?}", table.rows[3][1]);
     assert!((RealCell::real(&table.rows[4][1]) - 1.0).abs() < 1e-9, "tap 0 is held at 1 V: {:?}", table.rows[4][1]);
 }
+
+/// A design whose param `q` chooses which of two driven nodes `Pick` probes: 1 V on `a`, 2 V on `b`.
+const CHOSEN_PROBE: &str = "module Pick(a: Electrical, b: Electrical, o: Electrical) { q: f64 = 1.0; }\nanalog for Pick { v(o) +> v(if q > 0.0 { a } else { b }); }\nmodule Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal o: Electrical;\n    let va = Vsource(a, gnd) { dc: 1.0 };\n    let vb = Vsource(b, gnd) { dc: 2.0 };\n    let pick = Pick(a, b, o);\n}\n";
+
+#[test]
+fn elab02_ac6_param_only_chooses_node_probe_reads_v() {
+    // ELAB-02 AC 6: a param that only chooses which node a probe reads is no structure, so `info` says so and a host sets it; the
+    // probe reads the node the value set chooses
+    let session = MetadataRun::opened(CHOSEN_PROBE, MetadataRun::op(&[]));
+    let params = session.metadata().params;
+    let q = params.iter().find(|p| p.path == "Top.pick.q").unwrap_or_else(|| panic!("no Top.pick.q in {params:?}"));
+    assert!(!q.structural, "`q` stays settable");
+    for (value, read) in [(1.0, 1.0), (-1.0, 2.0)] {
+        let set = RequestOverrides { params: vec![("pick.q".into(), value)], ..MetadataRun::op(&["o"]) };
+        let table = MetadataRun::run_text(CHOSEN_PROBE, set).unwrap_or_else(|f| panic!("{f}"));
+        let found = RealCell::real(&table.rows[0][1]);
+        assert!((found - read).abs() < 1e-9, "q = {value}: v(o) = {found}");
+    }
+}

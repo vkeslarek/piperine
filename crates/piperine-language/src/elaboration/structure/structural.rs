@@ -22,6 +22,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use piperine_ir::{BodyId, TypeConstant};
 
 use crate::elaboration::constants::Bindings;
+use crate::elaboration::ProbeChoices;
 use crate::elaboration::functions::instances::FunctionInstance;
 use super::body::ModulePlan;
 use crate::elaboration::elaborator::Elaboration;
@@ -564,9 +565,12 @@ impl StructureLowering<'_, '_, '_> {
             }
         }
         let mut found = Vec::new();
+        // a choice a probe reads is a dispatch on its selector: its params stay settable (`probe_dispatch.rs`)
+        let types = self.state.types;
+        let probed = ProbeChoices::of(self.state.design, |call| types.core_item(call) == Some(crate::pom::LanguageItem::Ddx));
         for index in 0..self.state.design.expression_count() {
             let expr = BodyExpressionId(index as u32);
-            if !owners.contains(&self.state.design.expression_node(expr).owner) || !matches!(self.typed(expr), Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode)) {
+            if probed.contains(&expr) || !owners.contains(&self.state.design.expression_node(expr).owner) || !matches!(self.typed(expr), Some(crate::types::CheckedType::Node(_) | crate::types::CheckedType::AnyNode)) {
                 continue;
             }
             match &self.state.design.expression_node(expr).kind {

@@ -7,8 +7,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::elaboration::CoreSite;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, Design};
+use crate::elaboration::{CoreSite, ProbeChoices};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, Design, LanguageItem};
 use crate::types::{Callee, CheckedType};
 
 use super::judge::GivenInput;
@@ -42,9 +42,11 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
     /// Every expression that stands at row 4 or row 18 by its form.
     pub(in crate::types) fn roots(&self) -> Vec<BodyExpressionId> {
         let mut roots = Vec::new();
+        // a choice a probe reads is a dispatch on its selector and makes no structure (`probe_dispatch.rs`)
+        let probed = ProbeChoices::of(self.design, |call| matches!(self.callees.get(&call), Some(Callee::Core(LanguageItem::Ddx))));
         for index in 0..self.design.expression_count() {
             let expression = BodyExpressionId(index as u32);
-            if self.types[expression.index()].is_none() {
+            if self.types[expression.index()].is_none() || probed.contains(&expression) {
                 continue;
             }
             match &self.design.expression_node(expression).kind {
