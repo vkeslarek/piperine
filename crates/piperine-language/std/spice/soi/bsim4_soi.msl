@@ -3219,6 +3219,7 @@ analog for Bsim4SoiDevice {
     check_fatal(binned_nigc <= 0.0, "nigc is non-positive");
     check_fatal(binned_poxedge <= 0.0, "poxedge is non-positive");
     check_fatal(binned_pigcd <= 0.0, "pigcd is non-positive");
+    check_fatal(toxref < 0.0, "Toxref is negative");
     // b4soicheck.c 246-264: a perimeter shorter than the width is taken as the width
     let drain_perimeter = if model_cjswgd > 0.0 && pd < weff {
         weff
