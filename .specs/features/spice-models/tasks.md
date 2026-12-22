@@ -3644,6 +3644,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run gates
 **Commit**: `test(parity): spice HisimHv1, HisimHv2 matrix`
 
+**Written, untested (2026-12-22)**: matrices `crates/piperine-parity/tests/spice/hisim/{hisim_hv1,hisim_hv2}/` (682 and 734 twins, 3 refused cells each with their reasons), the walker `crates/piperine-parity/tests/parity/spice/hisim.rs` (with the smoke matrices of the family), `coverage.tsv` rows (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
+
 #### T144: Book and close: phase 16
 
 **What**: Write the Book sections of this phase: "SOI and HiSIM": HiSIM2 and HiSIM_HV; a high-voltage switch. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `ROADMAP.md` for the phase; `GAPS.md` changes only by a row the phase closes and gains none. Replace the twin-local stand-ins of the phase by the library's devices. The phase merges after its verification by Opus; the Book, Specification and ABI artifacts are republished at the merge.

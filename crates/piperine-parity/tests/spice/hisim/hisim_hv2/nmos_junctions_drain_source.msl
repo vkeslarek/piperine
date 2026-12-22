@@ -1,0 +1,16 @@
+//! Twin of `nmos_junctions_drain_source.cir`: nmos, the drain and source junctions with their own parameters (the *d and *s sets of HiSIM_HV 2): vbs from -1 to 0.8 V at vds = 0.5 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosJunctionsDrainSource() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.5 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { l: 5e-06, w: 5e-05, ad: 2.5e-11, as_: 2e-11, pd: 1e-05, ps: 8e-06, coovlps: Some(0), nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0, js0d: Some(5.775e-07), js0swd: Some(1.05e-10), njd: Some(1.155), njswd: Some(1.155), xtid: Some(2.31), cjd: Some(0.0005775), cjswd: Some(5.775e-10), cjswgd: Some(5.775e-10), mjd: Some(0.5775), mjswd: Some(0.38115), mjswgd: Some(0.38115), pbd: Some(1.155), pbswd: Some(1.155), pbswgd: Some(1.155), xti2d: Some(0.525), cisbd: Some(0.0105), cvbd: Some(0.105), ctempd: Some(0.525), cisbkd: Some(1.05e-12), divxd: Some(0.105), vdiffjd: Some(0.000693), js0s: Some(5.225e-07), js0sws: Some(9.5e-11), njs: Some(1.045), njsws: Some(1.045), xtis: Some(2.09), cjs: Some(0.0005225), cjsws: Some(5.225e-10), cjswgs: Some(5.225e-10), mjs: Some(0.5225), mjsws: Some(0.34485), mjswgs: Some(0.34485), pbs: Some(1.045), pbsws: Some(1.045), pbswgs: Some(1.045), xti2s: Some(0.475), cisbs: Some(0.0095), cvbs: Some(0.095), ctemps: Some(0.475), cisbks: Some(9.5e-13), divxs: Some(0.095), vdiffjs: Some(0.000627) }(d, g, s, b);
+}

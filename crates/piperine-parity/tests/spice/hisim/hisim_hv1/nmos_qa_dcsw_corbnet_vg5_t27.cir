@@ -1,0 +1,10 @@
+* nmos, tests/hisimhv1 dcSw_corbnet: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corbnet = 1, no card (every other parameter at its default)
+VD d 0 DC 0.0
+VG g 0 DC 5.0
+VS s 0 DC 0.0
+VB b 0 DC 0.0
+M1 d g s b hm l=2e-06 w=2e-05
+.model hm nmos level=73 version=1.24
++ corbnet=1
+.dc vd 1.0 20.000000001 1.0
+.end

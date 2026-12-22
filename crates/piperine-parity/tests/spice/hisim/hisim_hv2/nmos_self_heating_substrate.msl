@@ -1,0 +1,19 @@
+//! Twin of `nmos_self_heating_substrate.cir`: nmos, self-heating with the substrate and the temperature node as terminals (cosubnode 1, coselfheat 1), the substrate at 0 V: id-vds at vgs = 10 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2SubstrateSelfHeating;
+
+module NmosSelfHeatingSubstrate() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    signal sub: Electrical;
+    signal t: Thermal;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 10.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let vsub = Source { dc: 0.0 }(sub, gnd);
+    let m1 = HisimHv2SubstrateSelfHeating { l: 5e-06, w: 5e-05, coovlps: Some(0), coselfheat: 1, cosubnode: 1, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0 }(d, g, s, b, sub, t);
+}

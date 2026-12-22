@@ -1,0 +1,19 @@
+//! Twin of `pmos_noise_series_resistances.cir`: pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, corsrd 1 with rd = 0.1, rs = 0.05 (the rd and rs thermal noise), vgs = 5.0 V, W = 100 um, L = 8 um. The resistor carries its thermal noise, as ngspice's does.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosNoiseSeriesResistances() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    signal supply: Electrical;
+    let vdd = Source { dc: -20.0 }(supply, gnd);
+    let vg = Source { dc: -5.0, ac: 1.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let r1 = NoisyResistor { r: 100.0 }(supply, d);
+    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 8e-06, w: 0.0001, corsrd: 1, coovlps: Some(0), cothrml: 1, nover: 1e+17, novers: Some(0.0), rs: Some(0.05), rd: 0.1, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0 }(d, g, s, b);
+}

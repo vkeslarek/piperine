@@ -1,0 +1,16 @@
+//! Twin of `nmos_gate_current_hot.cir`: nmos, the gate currents (coiigs 1) with gleak1-7, glpart1, glksd1-3, glkb1-3, egig, igtemp2-3, fn1-3, fvbs moved: vgs to 10 V at vds = 0.1 V, W = 100 um, L = 8 um at 150 C.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+
+module NmosGateCurrentHot() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.1 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv1 { l: 8e-06, w: 0.0001, coiigs: 1, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 55.0, fn2: 0.000187, fn3: 0.01, fvbs: 0.0132, npext: 5e+17, clm1: 0.05, qme2: 1.0, gleak1: 55.0, gleak2: 11000000.0, gleak3: 0.066, gleak4: 4.4, gleak5: 8250.0, gleak6: 0.275, gleak7: 1.1e-06, glpart1: 0.55, glksd1: 1.1e-15, glksd2: 1100.0, glksd3: -1100.0, glkb1: 5.5e-16, glkb2: 1.1, glkb3: 0.1, egig: 0.01, igtemp2: 0.01, igtemp3: 0.01 }(d, g, s, b);
+}

@@ -1,0 +1,21 @@
+//! Twin of `pmos_transient_self_heating.cir`: pmos, self-heating in a transient: the gate steps to 10 V, the drain behind 1 kOhm from 20 V heats over rth0 cth0.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2SelfHeating;
+use std::spice::mosfet::MosfetPolarity;
+use std::spice::source::{VoltageSource, pulse};
+
+module PmosTransientSelfHeating() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    signal supply: Electrical;
+    signal t: Thermal;
+    let vdd = Source { dc: -20.0 }(supply, gnd);
+    let vg = VoltageSource(g, gnd) { waveform: pulse { v1: 0.0, v2: -10.0, td: 1e-07, tr: 1e-09, tf: 1e-09, pw: Some(2e-06), per: Some(4e-06) } };
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let r1 = Resistor { r: 1000.0 }(supply, d);
+    let m1 = HisimHv2SelfHeating { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coovlps: Some(0), coselfheat: 1, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0 }(d, g, s, b, t);
+}

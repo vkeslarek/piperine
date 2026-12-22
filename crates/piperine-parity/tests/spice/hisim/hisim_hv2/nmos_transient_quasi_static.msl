@@ -1,0 +1,19 @@
+//! Twin of `nmos_transient_quasi_static.cir`: nmos, the quasi-static model in the same transient (conqs 0): the gate steps to 10 V in 1 ns, the drain behind 1 kOhm from 20 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+use std::spice::source::{VoltageSource, pulse};
+
+module NmosTransientQuasiStatic() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    signal supply: Electrical;
+    let vdd = Source { dc: 20.0 }(supply, gnd);
+    let vg = VoltageSource(g, gnd) { waveform: pulse { v1: 0.0, v2: 10.0, td: 1e-09, tr: 1e-09, tf: 1e-09, pw: Some(5e-08), per: Some(1e-07) } };
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let r1 = Resistor { r: 1000.0 }(supply, d);
+    let m1 = HisimHv2 { l: 5e-06, w: 5e-05, coovlps: Some(0), nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0 }(d, g, s, b);
+}

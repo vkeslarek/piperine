@@ -1,0 +1,16 @@
+//! Twin of `nmos_drift_bias_dependence_vbs_deep.cir`: nmos, the drift resistance (corsrd 3) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = -1.5 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosDriftBiasDependenceVbsDeep() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 5.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: -1.5 }(b, gnd);
+    let m1 = HisimHv2 { l: 5e-06, w: 5e-05, coovlps: Some(0), rdov11: 0.1, rdov12: 1.1, rdov13: 1.1, rdslp1: 0.5, rdict1: 1.1, rdslp2: 1.1, rdict2: 0.5, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, rdvg11: 0.5, rdvg12: 110.0, dlyov: Some(0.0), qdftvd: 1.1, rdvd: 0.077, rd20: 0.1, rd21: 1.1, rd22: 0.01, rd22d: 0.5, rd23: 0.0055, rd24: 0.1, rd25: 0.5, rdvdl: 0.05, rdvdlp: 1.1, rdvb: 0.05, rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0 }(d, g, s, b);
+}

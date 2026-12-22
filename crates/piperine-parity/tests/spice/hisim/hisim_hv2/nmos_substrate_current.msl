@@ -1,0 +1,16 @@
+//! Twin of `nmos_substrate_current.cir`: nmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved: id-vds at vgs = 5 V, drain and bulk currents.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosSubstrateCurrent() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 5.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { l: 5e-06, w: 5e-05, coisub: 1, coovlps: Some(0), nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), sub1: 11.0, sub2: 27.5, svgs: 0.88, svbs: 0.55, svbsl: 0.1, svds: 0.88, slg: 3.3e-08, sub1l: 0.00275, sub2l: 2.2e-06, fn1: 0.0, svgsl: 5e-05, svgslp: 1.1, svgswp: 1.1, svgsw: 5.0, svbslp: 1.1, slgl: 1.5e-12, slglp: 1.1, sub1lp: 1.1, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0 }(d, g, s, b);
+}

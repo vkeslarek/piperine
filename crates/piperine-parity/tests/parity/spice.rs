@@ -7,6 +7,7 @@ mod function_grid;
 mod gates;
 mod mosfet;
 mod bipolar;
+mod hisim;
 mod line;
 mod passive;
 mod scaffold;

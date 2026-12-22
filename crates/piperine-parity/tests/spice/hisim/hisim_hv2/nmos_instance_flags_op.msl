@@ -1,0 +1,16 @@
+//! Twin of `nmos_instance_flags_op.cir`: nmos, the operating point with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print or check only (info, show, coiprv, copprv, the safe-operating-area limits, lmin-wmax).
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosInstanceFlagsOp() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 10.0 }(d, gnd);
+    let vg = Source { dc: 5.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { l: 5e-06, w: 5e-05, off: true, icvds: Some(10.0), icvgs: Some(5.0), icvbs: Some(0.0), coiprv: 0, copprv: 0, coovlps: Some(0), coerrrep: 0, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(1e-10), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0, info: 1, show: 1, isbreak: 2e-12, rwell: 2000.0, lmin: 1e-07, lmax: 0.001, wmin: 1e-07, wmax: 0.01, vgs_max: 100.0, vgd_max: 100.0, vgb_max: Some(100.0), vds_max: 100.0, vbs_max: Some(100.0), vbd_max: 100.0, vgsr_max: Some(100.0), vgdr_max: Some(100.0), vgbr_max: Some(100.0), vbsr_max: Some(100.0), vbdr_max: Some(100.0), cvbk: Some(0.1), rth0r: Some(0.1) }(d, g, s, b);
+}

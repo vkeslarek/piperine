@@ -1,0 +1,18 @@
+//! Twin of `nmos_qa_noise2_vg5_t27.cir`: nmos, tests/hisimhv2 noise2: N(d) over dec 10 1e3 1e8 at V(g) = 5.0 V, 27 C, the drain fed from 20.0 V through 100 Ohm (the QA deck holds it at that value); W = 100 um, L = 8 um; coflick = 1, falph = 1.2. The resistor carries its thermal noise, as ngspice's does.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosQaNoise2Vg5T27() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    signal supply: Electrical;
+    let vdd = Source { dc: 20.0 }(supply, gnd);
+    let vg = Source { dc: 5.0, ac: 1.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let r1 = NoisyResistor { r: 100.0 }(supply, d);
+    let m1 = HisimHv2 { l: 8e-06, w: 0.0001, coovlps: Some(0), coflick: 1, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, falph: 1.2, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0 }(d, g, s, b);
+}
