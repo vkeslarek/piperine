@@ -1103,7 +1103,7 @@ claim	bipolar~7f08ff69	7f08ff69b69df9e3	holds	piperine/book::spice_bipolar::hicu
 claim	bipolar~9ec04f6c	9ec04f6c32052dba	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	Hicum2 can also heat itself with its thermal node kept inside, when flsh is 1 or 2 and rth is above zero, and reports the rise as dtsh.
 claim	bipolar~c7c06061	c7c06061597ffb44	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	The node junction reads the rise of warm in kelvin, and it equals warm.p times the 10 000 K/W of rth. warm carries TODO(run: warm.ic over cool.ic of the operating point of heating.msl) times the collector current of cool, which has the same card at the same bias but no thermal node, so its rth changes nothing. inside.dtsh is the same product for the HICUM transistor, inside.p times its rth.
 claim	bipolar~3b5f5052	3b5f50529fd5af5c	holds	piperine/book::spice_bipolar::self_heating_raises_the_junction_by_the_power_times_rth	-	With a thermal resistance of 10 000 K/W the loop of heating and current settles TODO(run: junction of the operating point of heating.msl, in K) up; give the same transistors a higher base voltage or a larger rth, and the rise and the current climb together.
-block	spice-bsim#1	5579d414bdde6340	run	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	-
+block	spice-bsim#1	0cf7981ce2d30815	run	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	-
 block	spice-bsim#2	6f6c92a5562571ed	shown	-	-	-
 block	spice-bsim#3	7397f924ef557584	fragment	spice-bsim#4	-	-
 block	spice-bsim#4	6a796116df1df2f8	run	piperine/book::spice_bsim::the_card_places_through_its_alias_and_a_placement_replaces_its_threshold	-	-
@@ -1111,9 +1111,9 @@ block	spice-bsim#5	751fbe9e32916f94	shown	-	-	-
 block	spice-bsim#6	874042a6dcf3aa9b	run	piperine/book::spice_bsim::the_binning_function_places_the_short_and_the_long_bin	-	-
 block	spice-bsim#7	547fe45bf3a69eff	run	piperine/book::spice_bsim::the_slow_corner_carries_least_and_the_fast_corner_most	-	-
 block	spice-bsim#8	20714e88e8481167	run	piperine/book::spice_bsim::a_threshold_offset_and_a_lower_mobility_lower_the_current	-	-
-block	spice-bsim#9	dbe1aa613b063304	run	piperine/book::spice_bsim::the_selectors_choose_their_equations	-	-
-block	spice-bsim#10	ed6c2971854eb06f	refused	piperine/book::spice_bsim::an_undefined_mobility_model_is_refused_by_its_where	-	-
-block	spice-bsim#11	1817ed87b07e7595	run	piperine/book::spice_bsim::each_earlier_release_places_with_its_defaults	-	-
+block	spice-bsim#9	93924a2411ebb7e3	run	piperine/book::spice_bsim::the_selectors_choose_their_equations	-	-
+block	spice-bsim#10	bd81d1837ea04000	refused	piperine/book::spice_bsim::an_undefined_mobility_model_is_refused_by_its_where	-	-
+block	spice-bsim#11	5edc7683ae1cff90	run	piperine/book::spice_bsim::each_earlier_release_places_with_its_defaults	-	-
 block	spice-bsim#12	117759778d7c8cb4	run	piperine/book::spice_bsim::the_ring_oscillates_with_a_steady_period	-	-
 block	spice-bsim#13	9e5dc172a9a902df	shown	-	-	-
 block	spice-bsim#14	3a1762bc209fb26e	run	piperine/book::spice_bsim::the_gm_over_id_ratio_is_highest_in_weak_inversion	-	-
@@ -1123,8 +1123,8 @@ claim	spice-bsim~719c0f54	719c0f547311aef1	prose	-	-	A foundry describes its tra
 claim	spice-bsim~a12abe0f	a12abe0fa143f0b8	prose	-	-	The library has the releases ngspice carries; ngspice is the open-source SPICE simulator that Piperine is compared with, and each model of std::spice is its C source restated in MSL, equation by equation, so a card written for ngspice gives the same transistor here.
 claim	spice-bsim~19b3da58	19b3da5807f46524	prose	-	-	Below it a small current still flows, by diffusion, and it grows exponentially with the gate voltage; above it the current grows roughly with the square of the gate overdrive while the drain voltage is small, then stops growing with the drain voltage once the channel pinches off at the drain end, in saturation.
 claim	spice-bsim~da88921f	da88921fc3cd5708	prose	-	-	A card is a fit: its numbers mean something only inside the equations they were fitted with, so a BSIM3 card in any other model gives a different transistor.
-claim	spice-bsim~66c8476e	66c8476e23ed65e9	holds	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	The source and the bulk are both on ground, the drain is at 1.8 V and the gate at 1.2 V, above the threshold of the default process, so the transistor is on and in saturation. l and w are the drawn length and width, in metres.
-claim	spice-bsim~ddd50a58	ddd50a586dd32ad4	holds	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	The drain current is positive, flowing into the drain; the threshold is below the gate's 1.2 V.
+claim	spice-bsim~a29a34ba	a29a34ba30f01782	holds	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	The source and the bulk are both on ground, the drain is at 3.3 V and the gate at 3 V, above the threshold of the default process, so the transistor is on and in saturation. l and w are the drawn length and width, in metres.
+claim	spice-bsim~bfa6f4c7	bfa6f4c7bcb4154c	holds	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	The drain current is TODO(run: m1.id, in µA), positive, flowing into the drain; the threshold is below the gate's 3 V.
 claim	spice-bsim~ad7fc032	ad7fc032dfca1b32	holds	piperine/book::spice_bsim::the_table_of_reported_values_is_every_operating_point_variable_of_bsim3	-	The last section of the chapter lists every value a BSIM3 transistor reports.
 claim	spice-bsim~89359dde	89359dde97ef1f02	prose	-	-	A few things in the card are worth reading slowly. u0: 670.0 is a mobility in cm²/(V·s): BSIM3 reads a u0 above 1 in those units and divides it by 104, so a card from either convention works. vth0: 0.7 binds a param of type Option<f64>: a value given for an optional param is that value, and leaving it out is not the same as giving the default, because BSIM3 computes the threshold from the doping and the flat-band voltage when the card gives none.
 claim	spice-bsim~be24244e	be24244e5ca54d14	prose	-	-	In MSL that choice is a function that returns a template: given a length and a width, it answers with the card's alias and the size bound, and the caller places what it returns (chapter 7).
@@ -1210,3 +1210,4 @@ claim	bipolar~96e50985	96e50985dbb824f5	prose	-	-	The forward transit time [s], 
 claim	bipolar~d0280b5c	d0280b5cfb25988f	prose	-	-	ft is the expression ngspice's HICUM reports, kept so the two agree.
 claim	bipolar~810cd079	810cd079a04f0474	prose	-	-	The stage places the card without its excess-phase delay, td: 0.0, for the reason the last part of the section gives.
 claim	bipolar~762752a7	762752a707b8a9ec	prose	-	-	The transport current then passes the excess-phase network, and gm is its derivative by the base-emitter voltage with the network's nodes held, which is what ngspice's VBIC reports too.
+claim	spice-bsim~e91c1067	e91c1067381fa2d6	holds	piperine/book::spice_bsim::a_transistor_with_the_default_process_is_on_and_in_saturation	-	A transistor with every model parameter at its default is a working transistor: the defaults describe a generic process with an oxide of 15 nm and a high threshold, TODO(run: m1.vth of the operating point of first.msl, in V), so the listing biases it as a process of a 3.3 V supply.

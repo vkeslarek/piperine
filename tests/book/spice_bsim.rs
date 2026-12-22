@@ -70,6 +70,28 @@ impl Bench {
     }
 }
 
+/// The values the chapter states, each read from a run of its listing.
+struct Stated;
+
+impl Stated {
+    /// The threshold of the default process, V. TODO(run): take from `m1.vth` of the operating point of `first.msl`
+    /// (spice-bsim#1) once it runs.
+    const DEFAULT_THRESHOLD: f64 = f64::NAN;
+
+    /// The drain current of the default process at the bias of `first.msl`, A. TODO(run): take from `m1.id` of the
+    /// operating point of `first.msl` (spice-bsim#1) once it runs.
+    const DEFAULT_DRAIN_CURRENT: f64 = f64::NAN;
+
+    /// The relative closeness a value read from a run holds to the value the text states, to the digits the text prints.
+    /// TODO(run): set to the precision of the numbers written in the text once they are written.
+    const PRECISION: f64 = f64::NAN;
+
+    /// Whether `value` is within `PRECISION` of `stated`.
+    fn close(value: f64, stated: f64) -> bool {
+        (value - stated).abs() <= Self::PRECISION * stated.abs()
+    }
+}
+
 /// The ring oscillator's `rise` records.
 struct Ring;
 
@@ -223,19 +245,22 @@ impl LibrarySource {
 
 #[test]
 fn a_transistor_with_the_default_process_is_on_and_in_saturation() {
-    // spice-bsim#1 (run): `first.msl`, one `Bsim3` with every model param at its default; spice-bsim~66c8476e "the drain is
-    // at 1.8 V and the gate at 1.2 V, above the threshold of the default process, so the transistor is on and in
-    // saturation"; spice-bsim~ddd50a58 "The drain current is positive, flowing into the drain; the threshold is below the
-    // gate's 1.2 V" (the values of the Run it box, spice-bsim#2, read by path: SC3)
+    // spice-bsim#1 (run): `first.msl`, one `Bsim3` with every model param at its default; spice-bsim~a29a34ba "the drain is
+    // at 3.3 V and the gate at 3 V, above the threshold of the default process, so the transistor is on and in
+    // saturation"; spice-bsim~bfa6f4c7 "The drain current is TODO(run: ...), positive, flowing into the drain; the threshold is
+    // below the gate's 3 V" (the values of the Run it box, spice-bsim#2, read by path: SC3); spice-bsim~e91c1067 "the defaults
+    // describe a generic process with an oxide of 15 nm and a high threshold, TODO(run: ...)"
     let chapter = Chapter::read();
     let ran = chapter.lone("first.msl", &["spice-bsim#1"]).run(Runs::operating_point(&["m1.id", "m1.vth", "m1.gm", "m1.vdsat"])).unwrap_or_else(|failure| panic!("{failure}"));
     let current = Bench::value(&ran, "m1.id");
     let threshold = Bench::value(&ran, "m1.vth");
     assert!(current > 0.0, "the drain current flows into the drain: {current:e}");
-    assert!(threshold > 0.0 && threshold < 1.2, "an n-channel threshold below the gate's 1.2 V: {threshold}");
+    assert!(Stated::close(current, Stated::DEFAULT_DRAIN_CURRENT), "the stated drain current: {current:e}");
+    assert!(threshold > 0.0 && threshold < 3.0, "an n-channel threshold below the gate's 3 V: {threshold}");
+    assert!(Stated::close(threshold, Stated::DEFAULT_THRESHOLD), "the stated threshold: {threshold}");
     assert!(Bench::value(&ran, "m1.gm") > 0.0, "an on transistor has a positive transconductance");
     let saturation = Bench::value(&ran, "m1.vdsat");
-    assert!(saturation > 0.0 && saturation < 1.8, "in saturation: the drain's 1.8 V is above vdsat {saturation}");
+    assert!(saturation > 0.0 && saturation < 3.3, "in saturation: the drain's 3.3 V is above vdsat {saturation}");
 }
 
 #[test]
@@ -325,7 +350,7 @@ fn each_earlier_release_places_with_its_defaults() {
     let ran = chapter.lone("versions.msl", &["spice-bsim#11"]).run(Runs::operating_point(&["m32.id", "m31.id", "m30.id"])).unwrap_or_else(|failure| panic!("{failure}"));
     for release in ["m32", "m31", "m30"] {
         let current = Bench::value(&ran, &format!("{release}.id"));
-        assert!(current > 0.0, "{release} conducts at 1.2 V of gate: {current:e}");
+        assert!(current > 0.0, "{release} conducts at 3 V of gate: {current:e}");
     }
 }
 

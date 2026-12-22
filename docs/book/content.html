@@ -13337,7 +13337,7 @@ module Heating() {
 
 <h3>Placing it</h3>
 
-<p>A transistor with every model parameter at its default is a working transistor: the defaults describe a generic process with an oxide of 15&nbsp;nm. Save this as <code>first.msl</code>:</p>
+<p>A transistor with every model parameter at its default is a working transistor: the defaults describe a generic process with an oxide of 15&nbsp;nm and a high threshold, TODO(run: <code>m1.vth</code> of the operating point of <code>first.msl</code>, in V), so the listing biases it as a process of a 3.3&nbsp;V supply. Save this as <code>first.msl</code>:</p>
 
 <pre data-lang="msl">use std::spice::bsim::Bsim3;
 use std::spice::source::VoltageSource;
@@ -13346,18 +13346,18 @@ use std::spice::source::VoltageSource;
 module Top() {
     signal d: Electrical;
     signal g: Electrical;
-    let vd = VoltageSource(d, gnd) { dc: 1.8 };
-    let vg = VoltageSource(g, gnd) { dc: 1.2 };
+    let vd = VoltageSource(d, gnd) { dc: 3.3 };
+    let vg = VoltageSource(g, gnd) { dc: 3.0 };
     let m1 = Bsim3(d, g, gnd, gnd) { l: 1u, w: 10u };
 }</pre>
 
-<p>The source and the bulk are both on ground, the drain is at 1.8&nbsp;V and the gate at 1.2&nbsp;V, above the threshold of the default process, so the transistor is on and in saturation. <code>l</code> and <code>w</code> are the drawn length and width, in metres. An n-channel transistor is the default; <code>polarity: MosfetPolarity::Pmos</code>, from <code>std::spice::mosfet</code>, makes a p-channel one.</p>
+<p>The source and the bulk are both on ground, the drain is at 3.3&nbsp;V and the gate at 3&nbsp;V, above the threshold of the default process, so the transistor is on and in saturation. <code>l</code> and <code>w</code> are the drawn length and width, in metres. An n-channel transistor is the default; <code>polarity: MosfetPolarity::Pmos</code>, from <code>std::spice::mosfet</code>, makes a p-channel one.</p>
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
   <p>Ask for the operating point and three of the transistor's own values, its drain current, its threshold and its transconductance:</p>
 <pre data-lang="sh">piperine run first.msl --analysis op --print m1.id --print m1.vth --print m1.gm</pre>
-  <p>The drain current is positive, flowing into the drain; the threshold is below the gate's 1.2&nbsp;V. The last section of the chapter lists every value a BSIM3 transistor reports.</p>
+  <p>The drain current is TODO(run: <code>m1.id</code>, in µA), positive, flowing into the drain; the threshold is below the gate's 3&nbsp;V. The last section of the chapter lists every value a BSIM3 transistor reports.</p>
 </div>
 
 <h3>Working with a foundry card</h3>
@@ -13544,8 +13544,8 @@ use std::spice::source::VoltageSource;
 module Top() {
     signal d: Electrical;
     signal g: Electrical;
-    let vd = VoltageSource(d, gnd) { dc: 1.8 };
-    let vg = VoltageSource(g, gnd) { dc: 1.2 };
+    let vd = VoltageSource(d, gnd) { dc: 3.3 };
+    let vg = VoltageSource(g, gnd) { dc: 3.0 };
     let m1 = Bsim3(d, g, gnd, gnd) { l: 1u, w: 10u, mobmod: 3, capmod: 2, noimod: 2 };
 }</pre>
 
@@ -13557,8 +13557,8 @@ use std::spice::source::VoltageSource;
 module Top() {
     signal d: Electrical;
     signal g: Electrical;
-    let vd = VoltageSource(d, gnd) { dc: 1.8 };
-    let vg = VoltageSource(g, gnd) { dc: 1.2 };
+    let vd = VoltageSource(d, gnd) { dc: 3.3 };
+    let vg = VoltageSource(g, gnd) { dc: 3.0 };
     let m1 = Bsim3(d, g, gnd, gnd) { l: 1u, w: 10u, mobmod: 4 };
 }</pre>
 
@@ -14031,8 +14031,8 @@ use std::spice::source::VoltageSource;
 module Top() {
     signal d: Electrical;
     signal g: Electrical;
-    let vd = VoltageSource(d, gnd) { dc: 1.8 };
-    let vg = VoltageSource(g, gnd) { dc: 1.2 };
+    let vd = VoltageSource(d, gnd) { dc: 3.3 };
+    let vg = VoltageSource(g, gnd) { dc: 3.0 };
     let m32 = Bsim3V32(d, g, gnd, gnd) { l: 1u, w: 10u, version: Bsim3V32Version::V322 };
     let m31 = Bsim3V1(d, g, gnd, gnd) { l: 1u, w: 10u };
     let m30 = Bsim3V0(d, g, gnd, gnd) { l: 1u, w: 10u };
