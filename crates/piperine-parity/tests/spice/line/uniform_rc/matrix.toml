@@ -13,3 +13,99 @@ analysis = "op"
 case = "diode_lumps"
 quantities = ["v(out)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "two lumps (urc_lump2), operating point"
+analysis = "op"
+case = "lumps_two"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "five lumps (urc_lump5), operating point"
+analysis = "op"
+case = "lumps_five_op"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "ten lumps (urc_lump10), in AC"
+analysis = "ac"
+case = "lumps_ten"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the lump count from fmax (urc_fmax)"
+analysis = "ac"
+case = "lumps_from_fmax"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a line short enough for three lumps (wnorm below 35)"
+analysis = "ac"
+case = "lumps_few"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a steep taper k = 2 (urc_taper), in AC"
+analysis = "ac"
+case = "taper"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the phase of a tapered line"
+analysis = "ac"
+case = "taper_phase"
+quantities = ["v(out)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the diode variant (urc_isperl), operating point"
+analysis = "op"
+case = "diode_variant"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the diode variant with its series resistance, in AC"
+analysis = "ac"
+case = "diode_variant_ac"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a step through a line of eight lumps"
+analysis = "tran"
+case = "transient"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a step through the diode variant"
+analysis = "tran"
+case = "transient_diode"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the diode variant at 100 C"
+analysis = "op"
+case = "diode_hot"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the diode variant at -40 C"
+analysis = "op"
+case = "diode_cold"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a nominal temperature other than 27 C"
+analysis = "op"
+reason = "the line has no tnom: urcsetup.c sets none on the resistors, capacitors or diodes it creates, which take the run nominal temperature; the temperature dependence is that of its diodes, covered by diode_hot and diode_cold"

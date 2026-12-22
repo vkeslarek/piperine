@@ -1,0 +1,12 @@
+//! Twin of `transient_diode.cir`: a step through the diode variant.
+use std::spice::line::UniformRcLine;
+use std::spice::passive::Resistor;
+use std::spice::source::{VoltageSource, pulse};
+
+module TransientDiode() {
+    signal r#in: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(r#in, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.1n, tf: 0.1n, pw: Some(1u), per: Some(2u) } };
+    let u1 = UniformRcLine(r#in, r#out, gnd) { l: 1m, n: Some(4), rperl: 1e5, cperl: 1e-8, isperl: Some(1e-9), rsperl: 5.0 };
+    let rload = Resistor(r#out, gnd) { r: 1k };
+}

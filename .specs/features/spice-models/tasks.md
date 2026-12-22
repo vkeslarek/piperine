@@ -1703,6 +1703,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-line; Run gates
 **Commit**: `test(parity): spice the uniform RC line matrix`
 
+**Written, untested (2026-12-22)**: `tests/spice/line/uniform_rc/` (15 twin cells and 1 recorded reason: 2, 4, 5, 8 and 10 lumps, the count from `fmax` and the three lumps below `wnorm` 35, a taper `k = 2` in magnitude and phase, the diode variant in the operating point, in AC with `rsperl` and in transient, at -40 and 100 C; the six `urc_*` netlists of `tests/e2e/twins/` are hand-expanded ladders, written here as `U` elements of the same counts; no `tnom`, a reason), `coverage.tsv` at 0, its test; needs SC1 (SM-01)
+
 #### T54: Book and close: phase 4
 
 **What**: Write the Book sections of this phase: "Diodes" (the whole chapter: junction, DC parameters, breakdown, charge and recovery, temperature, noise, the geometric diode, self-heating; a rectifier, a Zener regulator, reverse recovery, a varactor); "Passive elements": the uniform RC line. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `ROADMAP.md` for the phase; `GAPS.md` changes only by a row the phase closes and gains none. Replace the twin-local stand-ins of the phase by the library's devices. The phase merges after its verification by Opus; the Book, Specification and ABI artifacts are republished at the merge.

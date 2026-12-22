@@ -1,0 +1,12 @@
+//! Twin of `taper_phase.cir`: the phase of a tapered line.
+use std::spice::line::UniformRcLine;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module TaperPhase() {
+    signal r#in: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(r#in, gnd) { dc: Some(0.0), acmag: Some(1.0) };
+    let u1 = UniformRcLine(r#in, r#out, gnd) { l: 1m, n: Some(5), k: 2.0, rperl: 1e6, cperl: 1e-5 };
+    let rload = Resistor(r#out, gnd) { r: 1k };
+}

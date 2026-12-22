@@ -1,0 +1,8 @@
+* a step through a line of eight lumps
+V1 in 0 PULSE(0 1 1n 0.1n 0.1n 1u 2u)
+U1 in out 0 um l=1m n=8
+Rload out 0 1k
+.model um urc rperl=1e5 cperl=1e-8
+.options interp
+.tran 1n 2u 0 1n
+.end

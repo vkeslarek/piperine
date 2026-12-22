@@ -1,0 +1,12 @@
+//! Twin of `lumps_five_op.cir`: five lumps (urc_lump5), operating point.
+use std::spice::line::UniformRcLine;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module LumpsFiveOp() {
+    signal r#in: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(r#in, gnd) { dc: Some(5.0) };
+    let u1 = UniformRcLine(r#in, r#out, gnd) { l: 1m, n: Some(5), rperl: 5e5, cperl: 5e-6 };
+    let rload = Resistor(r#out, gnd) { r: 1k };
+}
