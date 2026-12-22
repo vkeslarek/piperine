@@ -533,6 +533,13 @@ quantities = ["v(d)", "v(g)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
+condition = "one initial voltage: ic gives the drain alone, held in the operating point of the transient (uic); the gate and the bulk at their sources, the .ic of their nodes at those values as the operating point has them"
+analysis = "tran"
+case = "initial_condition_drain"
+quantities = ["v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
 condition = "the small-signal response of the non-quasi-static charge node (nqsmod 1)"
 analysis = "ac"
 reason = "ngspice-47's b3v1acld.c line 165 stamps gtg where b3v1ld.c stamps gtb (SPb), so ngspice's AC matrix is not the linearization of its own large-signal charge node; the node is compared in DC by the cell nqs_operating_point"

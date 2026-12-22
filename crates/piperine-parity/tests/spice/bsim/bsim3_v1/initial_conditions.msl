@@ -136,5 +136,5 @@ module InitialConditions() {
     let rg = Resistor { r: 100000.0 }(gs, g);
     let vb = Source { dc: 0.0 }(bs, gnd);
     let rb = Resistor { r: 100000.0 }(bs, b);
-    let m1 = Card { l: 1e-6, w: 5e-6, ad: Some(5e-12), as_: Some(5e-12), pd: Some(1.2e-5), ps: Some(1.2e-5), ic: Some([1.5, 1.8, -0.4]) }(d, g, gnd, b);
+    let m1 = Card { l: 1e-6, w: 5e-6, ad: Some(5e-12), as_: Some(5e-12), pd: Some(1.2e-5), ps: Some(1.2e-5), ic: [Some(1.5), Some(1.8), Some(-0.4)] }(d, g, gnd, b);
 }
