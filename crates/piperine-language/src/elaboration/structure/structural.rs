@@ -242,7 +242,13 @@ impl ContributionWalk<'_, '_, '_> {
                 self.statements(&behavior.body);
             }
         }
+        // beneath a placement the walk holds no params of the frame: only a condition over constants is reduced there
+        let bindings = if self.placements.is_empty() { self.keys.clone() } else { Bindings::new() };
+        let pruned = self.elaboration.structure().pruned_placements(module, &bindings);
         for call in calls {
+            if pruned.contains(&call) {
+                continue;
+            }
             let Some(callee) = self.elaboration.structure().hoisted_callee(call) else { continue };
             // a module that places itself is reported when it is hoisted (`E0341`), not walked forever
             if self.placements.iter().any(|p| self.elaboration.structure().hoisted_callee(*p) == Some(callee)) {
@@ -252,6 +258,12 @@ impl ContributionWalk<'_, '_, '_> {
             self.module(callee);
             self.placements.pop();
         }
+    }
+
+    /// The arm a condition that chooses structure takes where the walk stands (`conditional_arms.rs`).
+    fn reduced_arm(&mut self, choice: BodyExpressionId) -> Option<usize> {
+        let bindings = if self.placements.is_empty() { self.keys.clone() } else { Bindings::new() };
+        self.elaboration.structure().reduced_arm(&bindings, choice)
     }
 
     /// The contributions among `stmts` and what they hold, in source order.
@@ -272,7 +284,7 @@ impl ContributionWalk<'_, '_, '_> {
             BodyExpressionKind::Parenthesized(inner) => self.expression(inner),
             BodyExpressionKind::Block(block) => self.statements(&block.statements),
             // A condition over the key params folds: only the arm it selects is written (`lower.rs`).
-            BodyExpressionKind::If { condition: cond, then, else_ } => match self.elaboration.structure().folded_condition(&self.keys, &self.placements, cond) {
+            BodyExpressionKind::If { condition: cond, then, else_ } => match self.elaboration.structure().folded_condition(&self.keys, &self.placements, cond).or_else(|| self.reduced_arm(expr).map(|taken| taken == 0)) {
                 Some(true) => self.statements(&then.statements),
                 Some(false) => {
                     if let Some(otherwise) = else_ {
@@ -290,7 +302,7 @@ impl ContributionWalk<'_, '_, '_> {
             },
             // A scrutinee over the key params folds like an `if` condition (§11 rule 3): only the
             // arm it selects is written.
-            BodyExpressionKind::Match { scrutinee, arms } => match self.elaboration.structure().folded_arm(&self.keys, &self.placements, scrutinee, &arms) {
+            BodyExpressionKind::Match { scrutinee, arms } => match self.elaboration.structure().folded_arm(&self.keys, &self.placements, scrutinee, &arms).or_else(|| self.reduced_arm(expr)) {
                 Some(selected) => self.expression(arms[selected].body),
                 None => {
                     self.conditions.push(scrutinee);

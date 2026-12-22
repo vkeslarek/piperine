@@ -22,6 +22,7 @@
 //! The value lowering of the elaborator writes every expression through the residual mode (`elaboration/value/residual_lowering.rs`).
 
 mod classes;
+mod conditional;
 mod const_positions;
 mod demand;
 mod known;
@@ -32,6 +33,7 @@ mod presence;
 mod residual;
 
 pub use classes::{PositionClass, PositionContent};
+pub(crate) use conditional::ConditionalPosition;
 pub use const_positions::ConstPosition;
 pub use demand::DemandChain;
 pub use limits::{EvaluationLimits, StepCounter};

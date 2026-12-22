@@ -623,3 +623,33 @@ fn elab04_ac3_loop_s_body_places_nothing_contributes_nothing() {
         assert!(ir.print_structural().contains("for k in"), "{bound}: the loop stays\n{}", ir.print_structural());
     }
 }
+
+/// Sources whose `analog` block or body chooses, by a condition, what is placed.
+struct ChosenPlacement;
+
+impl ChosenPlacement {
+    /// The names of the placements hoisted into `Top`, whose `analog` block is `analog`.
+    fn hoisted(analog: &str) -> Vec<String> {
+        let src = format!(
+            "const WIDE: bool = true;\nconst NARROW: bool = false;\nconst MODE: u8 = 1;\nmodule Gain(x: f64) -> f64 {{ x * 2.0 }}\nmodule Top() {{ signal o: Electrical; signal a: Electrical; }}\nanalog for Top {{ {analog} }}"
+        );
+        let ir = SourceElaboration::ir(&src, "Top");
+        let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
+        top.hoisted().iter().map(|hoisted| hoisted.name.clone()).collect()
+    }
+}
+
+#[test]
+fn eval03_ac2_condition_match_whose_arm_makes_structure_has() {
+    // EVAL-03 AC 2, §8.3.14: a `const` condition of an `if` or a `match` whose arm makes structure is reduced, and the arm it
+    // does not take places nothing; a later condition reduces nothing and every arm exists
+    assert_eq!(ChosenPlacement::hoisted("let y = if WIDE { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain$0"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = if NARROW { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain$1"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = match MODE { 0 => Gain(v(a)), _ => Gain(v(o)) }; v(o) +> y;"), ["Gain$1"]);
+    assert_eq!(ChosenPlacement::hoisted("let y = if v(a) > 0.0 { Gain(v(a)) } else { Gain(v(o)) }; v(o) +> y;"), ["Gain$0", "Gain$1"]);
+    // a module placed in the body of `Top`: one child, of the arm the constant takes
+    let src = "const WIDE: bool = true;\nmodule Leaf(p: Electrical) {}\nmodule Top() { signal a: Electrical; signal b: Electrical; let m = if WIDE { Leaf(a) } else { Leaf(b) }; }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
+    assert_eq!(top.children().len(), 1, "{}", ir.print_structural());
+}
