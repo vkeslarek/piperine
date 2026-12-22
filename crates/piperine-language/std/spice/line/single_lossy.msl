@@ -467,14 +467,14 @@ pub module SingleLossyTransmissionLine(p1: Electrical, p2: Electrical) {
     let propagation = approximation.propagation;
     let near = approximation.coupled_admittance;
     let far = approximation.coupled_propagation;
-    let admittance_pole: PoleSection = first_section(admittance);
-    let admittance_pair: PairSection = pair_section(admittance);
-    let propagation_pole: PoleSection = first_section(propagation);
-    let propagation_pair: PairSection = pair_section(propagation);
-    let near_pole: PoleSection = first_section(near);
-    let near_pair: PairSection = pair_section(near);
-    let far_pole: PoleSection = first_section(far);
-    let far_pair: PairSection = pair_section(far);
+    let admittance_pole = first_section(admittance);
+    let admittance_pair = pair_section(admittance);
+    let propagation_pole = first_section(propagation);
+    let propagation_pair = pair_section(propagation);
+    let near_pole = first_section(near);
+    let near_pair = pair_section(near);
+    let far_pole = first_section(far);
+    let far_pair = pair_section(far);
 }
 
 analog for SingleLossyTransmissionLine {
