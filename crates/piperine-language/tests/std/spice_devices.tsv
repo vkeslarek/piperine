@@ -31,7 +31,7 @@ mos9	mosfet	7
 vdmos	mosfet	8	
 mesa	mesfet	8	Mesa
 hfet1	mesfet	8	Hfet1
-hfet2	mesfet	8	
+hfet2	mesfet	8	Hfet2
 bsim1	bsim	11	
 bsim2	bsim	11	
 bsim3	bsim	12	

@@ -2296,6 +2296,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run stdlib
 **Commit**: `feat(std): spice Hfet2`
 
+**Written, untested (2026-12-22)**: `std/spice/mesfet/hfet2.msl` (`Hfet2`), the matrix `tests/spice/mesfet/hfet2/` (5 twins); needs SC2 (`gm`, `gds`, `ggs`, `ggd`), SC3, SC21 (the gate charges of `hfet2load.c`).
+
 #### T82: Parity matrix: `Vdmos`, `Mesa`, `Hfet1`, `Hfet2`
 
 **What**: Fill the parity matrix of `Vdmos`, `Mesa`, `Hfet1`, `Hfet2` (design §6.2): per model: transfer and output curves, both polarities, AC, transient switching, temperature; VDMOS body diode and self-heating; each MESA level; ngspice's `tests/mesa` and `tests/hfet` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.

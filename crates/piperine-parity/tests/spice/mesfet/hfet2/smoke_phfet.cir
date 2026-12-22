@@ -1,0 +1,9 @@
+* a phfet of level 6 biased through resistors, with the defaults of its polarity (vt0, eta, mu, vs, and the vt1 and vt2 they give)
+V1 vdd 0 DC -1.5
+R1 vdd d 1000
+V2 gg 0 DC -0.5
+R2 gg g 1000
+Z1 d g 0 hm l=1e-6 w=10e-6
+.model hm phfet level=6 rd=10 rs=10 js=10 n=1.5
+.op
+.end

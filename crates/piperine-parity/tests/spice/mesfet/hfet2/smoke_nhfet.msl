@@ -1,0 +1,16 @@
+//! Twin of `smoke_nhfet.cir`: an nhfet of level 6 biased through resistors, with the drain and source resistances and their internal nodes.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Hfet2, HfetPolarity};
+
+module SmokeNhfet() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal gg: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 1.5 }(vdd, gnd);
+    let r1 = Resistor { r: 1000.0 }(vdd, d);
+    let v2 = Source { dc: 0.4 }(gg, gnd);
+    let r2 = Resistor { r: 1000.0 }(gg, g);
+    let z1 = Hfet2 { l: Some(1e-6), w: Some(10e-6), vt0: Some(0.13), lambda: 0.17, rdi: 0.0, rsi: 0.0, m_knee: 2.57, vs: Some(1.5e5), mu: Some(0.385), eta: Some(1.32), sigma0: 0.04, vsigma: 0.1, vsigmat: 0.3, nmax: 6e15, rd: 10.0, rs: 10.0, js: 10.0, n: 1.5 }(d, g, gnd);
+}

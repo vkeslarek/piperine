@@ -1,0 +1,36 @@
+# The parity matrix of the HFET of level 6 (design §6.2): the library's Hfet2 against ngspice-47.
+
+[[cell]]
+condition = "the output curves of an nhfet of level 6 from the inverse mode to saturation, no gate current"
+analysis = "dc"
+case = "output_nhfet"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an nhfet of level 6 from below pinch-off to gate conduction: the channel, the gate diodes and their recombination current"
+analysis = "dc"
+case = "transfer_nhfet"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a gate of level 6 switched through a resistor with a resistive load: the gate-source and gate-drain charges with the fringe capacitance"
+analysis = "tran"
+case = "charges_switching"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "an nhfet of level 6 biased through resistors, with the drain and source resistances and their internal nodes"
+analysis = "op"
+case = "smoke_nhfet"
+quantities = ["v(d)", "v(g)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a phfet of level 6 biased through resistors, with the defaults of its polarity"
+analysis = "op"
+case = "smoke_phfet"
+quantities = ["v(d)", "v(g)"]
+contract = "DC_VOLTAGE"

@@ -1,0 +1,17 @@
+//! Twin of `charges_switching.cir`: a gate of level 6 switched through 2 kOhm with a resistive load: the gate-source and gate-drain charges with the fringe capacitance.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Hfet2, HfetPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module ChargesSwitching() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: 0.6, td: 50p, tr: 50p, tf: 50p, pw: Some(400p), per: Some(1n) } };
+    let r1 = Resistor { r: 2000.0 }(vin, g);
+    let v2 = Source { dc: 1.5 }(vdd, gnd);
+    let r2 = Resistor { r: 2000.0 }(vdd, d);
+    let z1 = Hfet2 { l: Some(1e-6), w: Some(10e-6), vt0: Some(0.13), lambda: 0.17, rdi: 0.0, rsi: 0.0, m_knee: 2.57, vs: Some(1.5e5), mu: Some(0.385), eta: Some(1.32), sigma0: 0.04, vsigma: 0.1, vsigmat: 0.3, nmax: 6e15, cf: 1e-15, rd: 10.0, rs: 10.0 }(d, g, gnd);
+}

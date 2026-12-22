@@ -75,6 +75,12 @@ Files this library derives from:
 - src/spicelib/devices/hfet1/hfetparam.c
 - src/spicelib/devices/hfet1/hfetsetup.c
 - src/spicelib/devices/hfet1/hfettemp.c
+- src/spicelib/devices/hfet2/hfet2.c
+- src/spicelib/devices/hfet2/hfet2acl.c
+- src/spicelib/devices/hfet2/hfet2ask.c
+- src/spicelib/devices/hfet2/hfet2load.c
+- src/spicelib/devices/hfet2/hfet2setup.c
+- src/spicelib/devices/hfet2/hfet2temp.c
 - src/spicelib/devices/ind/indload.c
 - src/spicelib/devices/ind/indparam.c
 - src/spicelib/devices/ind/indsetup.c
