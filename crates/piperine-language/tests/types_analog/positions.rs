@@ -852,6 +852,20 @@ mod function_value_positions {
         assert_eq!(snippets, ["ac_stim(1.0) + { let g = |x: f64| { let z = ac_stim(2.0); x }; 0.0 }", "{ let z = ac_stim(2.0); x }"]);
         let src = "module Top() { let y = ac_stim(1.0) + { let z = ac_stim(2.0); 0.0 }; }";
         assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(src)), ["E0450"], "{src}");
+        // the discriminating case (v6a-check, finding 1): the closure is never called, row 24 says nothing of its body, and the
+        // `delay` written in it is its own fault beside the one the outer `td` says
+        let src = "module Top(a: Electrical, o: Electrical) { }\nanalog for Top { v(o) +> delay(v(a), v(a) * 1n + { let g = |y: f64| delay(y, v(a) * 2n); 0.0 }); }";
+        let found = CheckedSource::standard_expected_diagnostics(src);
+        let said: Vec<(String, String)> = found.iter().map(|found| (found.diagnostic.code.to_string(), CheckedSource::snippet(src, found).to_string())).collect();
+        assert_eq!(said, [
+            ("E0452".to_string(), "v(a) * 1n + { let g = |y: f64| delay(y, v(a) * 2n); 0.0 }".to_string()),
+            ("E0350".to_string(), "delay(y, v(a) * 2n)".to_string()),
+            ("E0452".to_string(), "v(a) * 2n".to_string()),
+        ], "{:?}", CheckedSource::messages(&found));
+        // and a local `const` inside a closure inside a `const`
+        let src = "fn later() -> f64 { now() }\nconst K: f64 = later() + { let g = || { const J: f64 = later(); J }; 0.0 };\nmodule Top() { }";
+        let (codes, _, _) = PositionSource::model_refused(src);
+        assert_eq!(codes, ["E0188", "P0001", "E0188"], "the outer read, the refused item in a block, and the inner read the outer skip no longer hides");
     }
 }
 
