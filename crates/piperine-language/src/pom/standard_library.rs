@@ -53,7 +53,6 @@ pub(crate) const EMBEDDED: [(&str, &str); 55] = [
     ("std/spice/line/lossless.msl", include_str!("../../std/spice/line/lossless.msl")),
     ("std/spice/line/lossy.msl", include_str!("../../std/spice/line/lossy.msl")),
     ("std/spice/line/pade.msl", include_str!("../../std/spice/line/pade.msl")),
-    ("std/spice/line/complex.msl", include_str!("../../std/spice/line/complex.msl")),
     ("std/spice/line/single_lossy.msl", include_str!("../../std/spice/line/single_lossy.msl")),
     ("std/spice/line/coupled.msl", include_str!("../../std/spice/line/coupled.msl")),
     ("std/spice/diode/mod.msl", include_str!("../../std/spice/diode/mod.msl")),
