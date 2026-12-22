@@ -105,6 +105,12 @@ impl ExpressionTyping<'_, '_> {
                 // §3.7.1: inside a trait, `Self` is the type the trait is implemented for, a parameter of its items and of
                 // its generic defaults (`trait BitAnd<Rhs = Self>`); an `impl` substitutes it
                 PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) && self.state.design.is_declared_within(node.owner, d) => Some(CheckedType::Param(d)),
+                // §3.7.10: a trait is not a type
+                PomResolution::Declaration(d) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Trait(_)) => {
+                    let name = self.state.design.declaration_data(d).name.as_ref().map_or_else(String::new, |name| name.text.clone());
+                    self.coded(file, "E0189", node.span, format!("`{name}` is a trait, not a type (§3.7.10): bound a generic parameter by it, `<T: {name}>`"), "a trait used as a type");
+                    None
+                }
                 PomResolution::Declaration(d) => {
                     let what = RefusedForm::declaration_name(&self.state.design.declaration_data(d).kind);
                     self.refuse_with(file, node.span, ValueForm::UsedAsType, [what.to_string()]);
