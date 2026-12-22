@@ -6112,11 +6112,11 @@ analog for Hisim2 {
     let cgbo = if normal_mode { polarity_sign * ddx(gate_overlap, v(body, source)) } else { polarity_sign * ddx(gate_overlap, v(body, drain)) };
     let cgso = -(cggo + cgdo + cgbo);
     // the charge states of hsm2ld.c lines 966-972 that hsm2ask.c reports; hsm2ld.c stores them only where it computes
-    // charges (ChargeComputationNeeded, lines 292-295: MODEINITSMSIG, which the last load of an operating point sets,
-    // dcop.c line 87, a transient step, an ac or noise analysis), 0 before that. The `Dc` analysis is both the operating
-    // point and a DC sweep, whose loads ngspice makes without MODEINITSMSIG (0 there): the charges are reported in both
-    // (deviation HSM-7 of the ledger)
-    let charges_stored = analysis(Analysis::Dc) || analysis(Analysis::Ac) || analysis(Analysis::Noise) || (analysis(Analysis::Transient) && !is_static());
+    // charges (ChargeComputationNeeded, lines 292-295: MODEAC, MODETRAN or MODEINITSMSIG), 0 elsewhere. MODEINITSMSIG is
+    // the last load of the operating point of `.op` (dcop.c line 87), of an ac (acan.c line 148) and of a noise analysis
+    // (noisean.c line 217); a point of a DC sweep (dctrcurv.c) and the operating point of a transient (dctran.c) load
+    // without it, so the charges are 0 there
+    let charges_stored = (analysis(Analysis::Dc) && is_operating_point()) || analysis(Analysis::Ac) || analysis(Analysis::Noise) || (analysis(Analysis::Transient) && !is_static());
     let drain_state = if normal_mode { charge_outputs.drain } else { charge_outputs.source };
     let bulk_state = if has_body_network { evaluated_bulk } else { evaluated_bulk + qbd + qbs };
     let qg = if charges_stored { charge_outputs.gate } else { 0.0 };

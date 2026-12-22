@@ -358,8 +358,8 @@ add('instance_multiplier_fingers', 'the instance: m = 2, nf = 2, ad, as, pd, ps,
     instance={'m': 2.0, 'nf': 2.0, 'ad': 1e-12, 'as': 1.2e-12, 'pd': 4e-6, 'ps': 4.4e-6, 'nrd': 2.0, 'nrs': 1.5}, cells=DC_I('i(vd)', 'i(vb)'))
 # the quantities ngspice reports (hsm2.c OP table, hsm2ask.c), read by value on both sides (SPM-17; Hisim2 is the public
 # module itself, so the twin's variable has ngspice's name): at m = 1000 every one of them is above the floor of the contract
-# but cbg, cbd and cgbo (below 1e-12 at this bias), which are left out; the charges qb, qg, qd are those of the operating
-# point (deviation HSM-7: a DC sweep reports none in ngspice)
+# but cbg, cbd and cgbo (below 1e-12 at this bias), which are left out; the charges qb, qg, qd are those of the last load of
+# the operating point, made under MODEINITSMSIG (dcop.c 87, hsm2ld.c 292-295)
 REPORTED = ('ids', 'gm', 'gds', 'gmbs', 'von', 'vdsat', 'qb', 'qg', 'qd', 'cgg', 'cgd', 'cgs', 'cbs', 'cdg', 'cdd', 'cds', 'cgdo', 'cgso',
             'ibd', 'ibs', 'gbd', 'gbs', 'capbd', 'capbs')
 
@@ -376,6 +376,11 @@ add('reported_leakage', 'the reported substrate and gate currents (isub, igs, ig
     bias=dict(vd=1.5, vg=1.2, vb=-0.5), overrides=ISUB | GATE, instance=REPORTED_INSTANCE, cells=reported('isub', 'igs', 'igd', 'ids'))
 add('reported_accumulation', 'the reported GIDL, GISL and gate-to-bulk currents (igidl, igisl, igb) with the GIDL of gidl_idvd and the gate currents of gate_current_room at m = 1000, vgs = -1.5 V, vds = 1.5 V, vbs = -0.3 V (igb needs vbs - vgs above -vfb, hsm2eval.c 5691-5713; igisl a positive vsb, 5850-5861)', kind='op',
     bias=dict(vd=1.5, vg=-1.5, vb=-0.3), overrides=GIDL | GATE, instance=REPORTED_INSTANCE, cells=reported('igidl', 'igisl', 'igb'))
+# a point of a DC sweep loads without MODEINITSMSIG (dctrcurv.c), so ngspice reports the charges as 0 there (hsm2ld.c 292-295):
+# the charges are a zero check at every point, the drain current at m = 1000 the compared quantity above the floor
+add('reported_charges_sweep', 'the reported charges (qb, qg, qd), which ngspice reports as 0 at a point of a DC sweep, with the drain current at m = 1000, vgs = 1.2 V, vbs = -0.5 V: vds from 0.5 V to 1 V', kind='direct',
+    bias=dict(vg=1.2, vb=-0.5), analysis=dc('vd', 0.5, 1.0, 0.25), instance=REPORTED_INSTANCE, polarities=('nmos',),
+    cells=[(['i(vd)', '@m1[qb=qb]', '@m1[qg=qg]', '@m1[qd=qd]'], 'DC_CURRENT')])
 DIAG = perturb('info', 'show', 'coiprv', 'copprv', 'coerrrep', 'byptol', 'lmin', 'lmax', 'wmin', 'wmax', 'vgs_max', 'vgd_max', 'vgb_max', 'vds_max', 'vbs_max', 'vbd_max', 'vgsr_max', 'vgdr_max', 'vgbr_max', 'vbsr_max', 'vbdr_max')
 add('instance_flags_op', 'the operating point with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print, check or guess only (info, show, coiprv, copprv, coerrrep, byptol, the safe-operating-area limits, lmin-wmax)', kind='op', bias=dict(vd=1.0, vg=1.2),
     overrides=DIAG, ic=(1.0, 1.2, 0.0), off=True, cells=[(['i(vd)', 'i(vg)', 'i(vb)'], 'DC_CURRENT')])

@@ -3550,7 +3550,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **What**: Charges, NQS, the noise sources including induced gate noise. Written from `hisim2/{hsm2eval,hsm2noi,hsm2ask}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/hisim/hisim2.msl`
 **Depends on**: T138
-**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC2 (the reported conductances and capacitances); SC3 (their values compared with ngspice's); SC5 (the reported quantities through the iteration). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC2 (the reported conductances and capacitances); SC3 (their values compared with ngspice's); SC5 (the reported quantities through the iteration); SC28 (the reported charges at the operating point and not at a point of a DC sweep). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-08 to SPM-12, SPM-15 to SPM-26
 **Executor**: Opus
 
@@ -3564,14 +3564,14 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice Hisim2: charge, NQS, noise`
 
-**Written, untested (2026-12-22)**: `std/spice/hisim/hisim2.msl` (the charges, NQS, the noise, the depletion mode `codep` 1, the reported charges and capacitances), smoke twins `crates/piperine-parity/tests/spice/hisim/smoke_hisim2/` (7 cells more); needs F2, SC1, SC2, SC3, SC5.
+**Written, untested (2026-12-22)**: `std/spice/hisim/hisim2.msl` (the charges, NQS, the noise, the depletion mode `codep` 1, the reported charges and capacitances), smoke twins `crates/piperine-parity/tests/spice/hisim/smoke_hisim2/` (7 cells more); needs F2, SC1, SC2, SC3, SC5, SC28.
 
 #### T140: Parity matrix: `Hisim2`
 
 **What**: Fill the parity matrix of `Hisim2` (design §6.2): the MOS rows; the geometry grid; the selectors; ngspice's `tests/hisim` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
 **Where**: `crates/piperine-parity/tests/spice/hisim/`, `crates/piperine-parity/tests/parity/spice/hisim.rs`
 **Depends on**: T139
-**Needs**: SC1 (the noise cells, and the library's `Resistor` in its twins). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: SC1 (the noise cells, and the library's `Resistor` in its twins); SC28 (the reported charges read at the points of a DC sweep). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
 
@@ -3586,7 +3586,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run gates
 **Commit**: `test(parity): spice Hisim2 matrix`
 
-**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/hisim/hisim2/` (824 twins, 5 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/hisim.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
+**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/hisim/hisim2/` (825 twins, 5 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/hisim.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, SC28, F2.
 
 #### T141: `HisimHv1`
 
