@@ -1799,11 +1799,11 @@ fn flicker_coefficient(coefficient: f64, exponent: f64, current: f64) -> f64 {
 /// (a node exists when its resistance is not zero, as in `hicum2setup.c`), the limiting of the junction voltages, the
 /// temperature update, the charges, the vertical NQS network on the nodes `xf`, `xf1`, `xf2` (when `flnqs` or `flcomp`
 /// under 2.3 asks for it with `t0` and `alit` or `alqf` above zero), the noise and the self-heating with the thermal node
-/// `tj` inside the device (when `flsh` is 1 or 2 and `rth` is above zero). A pnp follows ngspice's own handling of the
-/// type, which applies it to the junction voltages twice (the comments of the `analog` block).
+/// `tj` inside the device (when `flsh` is 1 or 2 and `rth` is above zero).
 /// From ngspice-47 `src/spicelib/devices/hicum2/hicum2ask.c, src/spicelib/devices/hicum2/hicum2noise.c, src/spicelib/devices/hicum2/hicum2setup.c, src/spicelib/devices/hicum2/hicum2soachk.c, src/spicelib/devices/hicum2/hicumL2.cpp, src/spicelib/devices/hicum2/hicumL2temp.cpp`; see `std/spice/NOTICE`.
 pub module Hicum2(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `type` of the model card, or its `npn` or `pnp` flag).
+    /// A pnp is the npn mirrored, the type applied once; ngspice-47 applies it twice and solves no pnp (`deviations.md` HICUM-1).
     polarity: BjtPolarity = BjtPolarity::Npn;
     /// Area factor.
     area: f64 = 1.0;
@@ -2172,26 +2172,25 @@ analog for Hicum2 {
         v(si, s) +> 0.0;
     }
 
-    // the polarity as ngspice applies it (deviations.md HICUM-1): hicumL2.cpp 1462-1500 read every branch voltage as
-    // type · (node difference) and 1756-1785 limit it in that frame; then 1790-1797 multiply Vbiei, Vbici, Vbpei, Vbpci,
-    // Vbci, Vsici and Vsc by type a second time, so the model is evaluated at those node differences themselves (for an
-    // npn the two frames are one). Vbpbi and the voltages across the series resistances are multiplied once.
-    let vbiei = polarity_sign * limit(polarity_sign * v(bi, ei), |new, old| pnjlim(new, old, vt, critical), seed_base_emitter);
-    let vbici = polarity_sign * limit(
+    // the limiting of hicumL2.cpp 1756-1785, the polarity applied once: 1462-1500 read every branch voltage as
+    // type · (node difference); ngspice's second product by type (1790-1797) is not restated, so a pnp is the npn mirrored
+    // (deviations.md HICUM-1)
+    let vbiei = limit(polarity_sign * v(bi, ei), |new, old| pnjlim(new, old, vt, critical), seed_base_emitter);
+    let vbici = limit(
         polarity_sign * v(bi, ci),
         |new, old| base_collector_limit(new, old, vt, critical, avalanche_voltage, avalanche_given),
         0.0,
     );
-    let vbpei = polarity_sign * limit(polarity_sign * v(bp, ei), |new, old| pnjlim(new, old, vt, critical), 0.0);
-    let vbpci = polarity_sign * limit(polarity_sign * v(bp, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
-    let vsici = polarity_sign * limit(polarity_sign * v(si, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbpei = limit(polarity_sign * v(bp, ei), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbpci = limit(polarity_sign * v(bp, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vsici = limit(polarity_sign * v(si, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
     let vbpbi = limit(polarity_sign * v(bp, bi), |new, old| pnjlim(new, old, vt, critical), 0.0);
     let vciei = vbiei - vbici;
     let voltages = JunctionVoltages { vbiei, vbici, vbpei, vbpci, vsici, vbpbi };
-    // the voltages read unlimited (hicumL2.cpp 1521-1545): the external B-C and C-S voltages of the charges, multiplied
-    // by type twice like the junction voltages (1795-1796), and the voltages across the series resistances, once
-    let external_base_collector_voltage = v(b, ci);
-    let substrate_collector_voltage = v(s, c);
+    // the voltages read unlimited (hicumL2.cpp 1216-1246): the external B-C and C-S voltages of the charges and the
+    // voltages across the series resistances
+    let external_base_collector_voltage = polarity_sign * v(b, ci);
+    let substrate_collector_voltage = polarity_sign * v(s, c);
     let series = SeriesVoltages { veie: polarity_sign * v(ei, e), vcic: polarity_sign * v(ci, c), vbbp: polarity_sign * v(b, bp) };
     let currents = branch_currents(card, device, voltages);
     let charges = junction_charges(card, device, currents, voltages, external_base_collector_voltage, substrate_collector_voltage);
@@ -2244,55 +2243,6 @@ analog for Hicum2 {
     let substrate_collector_state = polarity_sign * currents.substrate_collector_current + gmin() * vsici;
     let substrate_transfer_state = polarity_sign * currents.substrate.current;
     let it = polarity_sign * internal_collector_emitter;
-    // the whole stored branch currents of the stamps (hicumL2.cpp 2275-2330 and the gmin shunts of 2405-2415)
-    let base_emitter_state = polarity_sign * internal_base_emitter + gmin() * vbiei;
-    let peripheral_emitter_state = polarity_sign * peripheral_base_emitter + gmin() * vbpei;
-    // ngspice stamps each branch as type · (stored − Σ ∂stored/∂V · V) with the matrix entries ∂stored/∂V on the node
-    // pairs of V (hicumL2.cpp 2897-3095). Where V is a voltage of the double product above, V is the node difference u
-    // itself, so the fixed point of its Newton iteration is type · stored + (1 − type) · Σ ∂stored/∂V · u: the module
-    // contributes that value. For an npn the second term is zero; for a pnp it is ngspice's answer (deviations.md
-    // HICUM-1). Vbpbi, multiplied once, adds no such term; the charges are integrated values (only their stamps' companion
-    // conductances, which no form here reads, would add one).
-    let pnp = match polarity {
-        BjtPolarity::Npn => false,
-        BjtPolarity::Pnp => true,
-    };
-    let residue_weight = 1.0 - polarity_sign;
-    let base_emitter_residue = if pnp {
-        residue_weight * (ddx(base_emitter_state, v(bi, ei)) * v(bi, ei) + ddx(base_emitter_state, v(bi, ci)) * v(bi, ci))
-    } else {
-        0.0
-    };
-    let peripheral_emitter_residue = if pnp {
-        residue_weight * ddx(peripheral_emitter_state, v(bp, ei)) * v(bp, ei)
-    } else {
-        0.0
-    };
-    let base_collector_residue = if pnp {
-        residue_weight * (ddx(ibci, v(bi, ci)) * v(bi, ci) + ddx(ibci, v(bi, ei)) * v(bi, ei))
-    } else {
-        0.0
-    };
-    let transfer_residue = if pnp {
-        residue_weight * (ddx(it, v(bi, ei)) * v(bi, ei) + ddx(it, v(bi, ci)) * v(bi, ci) + ddx(it, v(xf2, gnd)) * v(xf2, gnd))
-    } else {
-        0.0
-    };
-    let external_collector_residue = if pnp {
-        residue_weight * ddx(external_collector_state, v(bp, ci)) * v(bp, ci)
-    } else {
-        0.0
-    };
-    let substrate_collector_residue = if pnp {
-        residue_weight * ddx(substrate_collector_state, v(si, ci)) * v(si, ci)
-    } else {
-        0.0
-    };
-    let substrate_transfer_residue = if pnp {
-        residue_weight * (ddx(substrate_transfer_state, v(bp, ci)) * v(bp, ci) + ddx(substrate_transfer_state, v(si, ci)) * v(si, ci))
-    } else {
-        0.0
-    };
     let iavl = currents.avalanche;
     // the flicker noise of hicum2noise.c 183-209: kf and kfre scaled by m^(1-af) (hicum2setup.c 552-553); the emitter
     // resistance's current is ngspice's Ieie (hicumL2.cpp 2103-2107)
@@ -2312,19 +2262,17 @@ analog for Hicum2 {
         v(ei, e) +> 0.0;
     }
     // a given `ic` holds its three branches in the operating point of a transient (H7). The held node differences carry
-    // no sign: `hicumL2.cpp` 1252-1255 set the frame to type · ic, which 1790-1797 multiply by type again (HICUM-1), and
-    // either frame makes the node difference the value itself (`hicum2param.c` 48-63 store it as given)
+    // no sign: `hicumL2.cpp` 1252-1255 set the model's frame to type · ic, and the node difference of that frame is ic
+    // itself (`hicum2param.c` 48-63 store it as given)
     let held = analysis(Analysis::Transient) && is_static();
     if ic.is_some() && held {
         v(bi, ei) +> ic.unwrap()[0];
     } else {
-        i(bi, ei) +> polarity_sign * base_emitter_state
-            + base_emitter_residue
+        i(bi, ei) +> polarity_sign * (internal_base_emitter + gmin() * vbiei)
             + polarity_sign * ddt(currents.internal_emitter.charge + emitter_diffusion_charge)
             + white_noise(shot_density(ibei), "ibei");
     }
-    i(bp, ei) +> polarity_sign * peripheral_emitter_state
-        + peripheral_emitter_residue
+    i(bp, ei) +> polarity_sign * (peripheral_base_emitter + gmin() * vbpei)
         + polarity_sign * ddt(currents.peripheral_emitter.charge)
         + white_noise(shot_density(peripheral_state), "ibep");
     // the B-E flicker noise lies across the internal junction with cfbe -1, else across the peripheral one
@@ -2335,30 +2283,25 @@ analog for Hicum2 {
     } else {
         i(bp, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
     }
-    i(bi, ci) +> polarity_sign * ibci
-        + base_collector_residue
+    i(bi, ci) +> polarity_sign * (internal_base_collector + gmin() * vbici)
         + polarity_sign * ddt(currents.transfer.reverse_charge + currents.internal_collector.charge)
         + white_noise(shot_density(ibci + iavl), "ibci");
     i(ci, bi) +> white_noise(shot_density(iavl), "iavl");
     if ic.is_some() && held {
         v(ci, ei) +> ic.unwrap()[1];
     } else {
-        i(ci, ei) +> polarity_sign * it + transfer_residue + white_noise(shot_density(it), "it");
+        i(ci, ei) +> polarity_sign * internal_collector_emitter + white_noise(shot_density(it), "it");
     }
-    i(bp, ci) +> polarity_sign * external_collector_state
-        + external_collector_residue
+    i(bp, ci) +> polarity_sign * (currents.external_collector_current + gmin() * vbpci)
         + polarity_sign * ddt(charges.external_inner.charge + currents.substrate.charge)
-        + polarity_sign * ddt(device.parasitic_base_collector_inner * v(bp, ci))
+        + ddt(device.parasitic_base_collector_inner * v(bp, ci))
         + white_noise(shot_density(external_collector_state), "ijbcx");
-    // the parasitic B-C capacitances charge over Vbci and Vbpci, which carry the double product, and their stamps
-    // multiply by type once more (hicumL2.cpp 2429-2432, 2937-2947)
-    i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + polarity_sign * ddt(device.parasitic_base_collector_outer * v(b, ci));
-    i(bp, si) +> polarity_sign * substrate_transfer_state + substrate_transfer_residue;
+    i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + ddt(device.parasitic_base_collector_outer * v(b, ci));
+    i(bp, si) +> polarity_sign * currents.substrate.current;
     if ic.is_some() && held {
         v(si, ci) +> ic.unwrap()[2];
     } else {
-        i(si, ci) +> polarity_sign * substrate_collector_state
-            + substrate_collector_residue
+        i(si, ci) +> polarity_sign * (currents.substrate_collector_current + gmin() * vsici)
             + polarity_sign * ddt(charges.substrate_junction.charge)
             + white_noise(shot_density(substrate_collector_state), "ijsc");
     }
@@ -2371,16 +2314,7 @@ analog for Hicum2 {
         } else {
             0.0
         };
-        // Ibpbi is stored without type (hicumL2.cpp 2333) and stamped with it (3063); its Vbiei, Vbici entries carry the
-        // residue of HICUM-1
-        let base_resistance_state = vbpbi * base_conductance;
-        let base_resistance_residue = if pnp {
-            residue_weight * (ddx(base_resistance_state, v(bi, ei)) * v(bi, ei) + ddx(base_resistance_state, v(bi, ci)) * v(bi, ci))
-        } else {
-            0.0
-        };
-        i(bp, bi) +> polarity_sign * base_resistance_state
-            + base_resistance_residue
+        i(bp, bi) +> polarity_sign * vbpbi * base_conductance
             + polarity_sign * ddt(charges.base_shunt * vbpbi)
             + white_noise(thermal_density(noise_kelvin, base_conductance), "rbi");
     } else {
@@ -2388,22 +2322,14 @@ analog for Hicum2 {
     }
 
     // the thermal network of hicumL2.cpp 3272-3324: the power into the node, rth and cth (raised to 1e-12 F before the
-    // scaling when rth is given, hicum2setup.c 460-461) to the reference. ngspice stamps Ith − Σ ∂Ith/∂V · V with the
-    // entries −∂Ith/∂V (3278-3318); the voltages multiplied by type once (Vbpbi, Vcic, Vbbp, Veie) leave, for a pnp,
-    // the residue (type − 1) · Σ ddx(p, u) · u at the fixed point (deviations.md HICUM-1)
-    let power_residue = if pnp && selfheat {
-        (polarity_sign - 1.0) * (ddx(p, v(bp, bi)) * v(bp, bi) + ddx(p, v(ci, c)) * v(ci, c) + ddx(p, v(b, bp)) * v(b, bp) + ddx(p, v(ei, e)) * v(ei, e))
-    } else {
-        0.0
-    };
-    let heating_power = p + power_residue;
+    // scaling when rth is given, hicum2setup.c 460-461) to the reference
     if selfheat {
         let heat_capacity = if cth < MINIMUM_HEAT_CAPACITY {
             MINIMUM_HEAT_CAPACITY * area * multiplier
         } else {
             device.cth_scaled
         };
-        flow(tj, gnd) +> rise / device.rth_t + ddt(heat_capacity * rise) - heating_power;
+        flow(tj, gnd) +> rise / device.rth_t + ddt(heat_capacity * rise) - p;
     } else {
         potential(tj, gnd) +> 0.0;
     }
@@ -2428,19 +2354,17 @@ analog for Hicum2 {
     } else {
         0.0
     };
-    // the stored derivatives hicum2ask.c reads (Iciei_Vbiei, Ibpsi_Vbpci, Ibiei_Vbiei, ...): of the stored values, with
-    // their type and gmin; rmui and rmux add gmin once more
-    let gmi = ddx(it, v(bi, ei));
-    let gms = ddx(substrate_transfer_state, v(bp, ci));
-    let rpii = 1.0 / ddx(base_emitter_state, v(bi, ei));
-    let rpix = 1.0 / ddx(peripheral_emitter_state, v(bp, ei));
-    let rmui = 1.0 / (ddx(ibci, v(bi, ci)) + gmin());
-    let rmux = 1.0 / (ddx(external_collector_state, v(bp, ci)) + gmin());
+    let gmi = ddx(internal_collector_emitter, v(bi, ei));
+    let gms = ddx(currents.substrate.current, v(bp, ci));
+    let rpii = 1.0 / (ddx(internal_base_emitter, v(bi, ei)) + gmin());
+    let rpix = 1.0 / (ddx(peripheral_base_emitter, v(bp, ei)) + gmin());
+    let rmui = 1.0 / (ddx(internal_base_collector, v(bi, ci)) + gmin() + gmin());
+    let rmux = 1.0 / (ddx(currents.external_collector_current, v(bp, ci)) + gmin() + gmin());
     let roi = 1.0 / (gmi + gmin());
     let cpii = currents.internal_emitter.capacitance + charges.emitter_diffusion;
     let cpix = currents.peripheral_emitter.capacitance + device.cbepar_scaled;
     let cmui = currents.internal_collector.capacitance + charges.collector_diffusion;
-    let cmux = charges.external_outer.capacitance + charges.external_inner.capacitance + device.cbcpar_scaled + ddx(currents.substrate.charge, v(bp, ci));
+    let cmux = charges.external_outer.capacitance + charges.external_inner.capacitance + device.cbcpar_scaled + polarity_sign * ddx(currents.substrate.charge, v(bp, ci));
     let ccs = charges.substrate_junction.capacitance + charges.substrate_peripheral.capacitance;
     let crbi = charges.base_shunt;
     let input_conductance = 1.0 / (rpii + rpix);
@@ -2483,6 +2407,7 @@ digital for Hicum2 {
 /// From ngspice-47 `src/spicelib/devices/hicum2/hicum2ask.c, src/spicelib/devices/hicum2/hicum2noise.c, src/spicelib/devices/hicum2/hicum2setup.c, src/spicelib/devices/hicum2/hicum2soachk.c, src/spicelib/devices/hicum2/hicumL2.cpp, src/spicelib/devices/hicum2/hicumL2temp.cpp`; see `std/spice/NOTICE`.
 pub module Hicum2SelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Electrical, tj: Thermal) {
     /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `type` of the model card, or its `npn` or `pnp` flag).
+    /// A pnp is the npn mirrored, the type applied once; ngspice-47 applies it twice and solves no pnp (`deviations.md` HICUM-1).
     polarity: BjtPolarity = BjtPolarity::Npn;
     /// Area factor.
     area: f64 = 1.0;
@@ -2848,26 +2773,25 @@ analog for Hicum2SelfHeating {
         v(si, s) +> 0.0;
     }
 
-    // the polarity as ngspice applies it (deviations.md HICUM-1): hicumL2.cpp 1462-1500 read every branch voltage as
-    // type · (node difference) and 1756-1785 limit it in that frame; then 1790-1797 multiply Vbiei, Vbici, Vbpei, Vbpci,
-    // Vbci, Vsici and Vsc by type a second time, so the model is evaluated at those node differences themselves (for an
-    // npn the two frames are one). Vbpbi and the voltages across the series resistances are multiplied once.
-    let vbiei = polarity_sign * limit(polarity_sign * v(bi, ei), |new, old| pnjlim(new, old, vt, critical), seed_base_emitter);
-    let vbici = polarity_sign * limit(
+    // the limiting of hicumL2.cpp 1756-1785, the polarity applied once: 1462-1500 read every branch voltage as
+    // type · (node difference); ngspice's second product by type (1790-1797) is not restated, so a pnp is the npn mirrored
+    // (deviations.md HICUM-1)
+    let vbiei = limit(polarity_sign * v(bi, ei), |new, old| pnjlim(new, old, vt, critical), seed_base_emitter);
+    let vbici = limit(
         polarity_sign * v(bi, ci),
         |new, old| base_collector_limit(new, old, vt, critical, avalanche_voltage, avalanche_given),
         0.0,
     );
-    let vbpei = polarity_sign * limit(polarity_sign * v(bp, ei), |new, old| pnjlim(new, old, vt, critical), 0.0);
-    let vbpci = polarity_sign * limit(polarity_sign * v(bp, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
-    let vsici = polarity_sign * limit(polarity_sign * v(si, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbpei = limit(polarity_sign * v(bp, ei), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbpci = limit(polarity_sign * v(bp, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vsici = limit(polarity_sign * v(si, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
     let vbpbi = limit(polarity_sign * v(bp, bi), |new, old| pnjlim(new, old, vt, critical), 0.0);
     let vciei = vbiei - vbici;
     let voltages = JunctionVoltages { vbiei, vbici, vbpei, vbpci, vsici, vbpbi };
-    // the voltages read unlimited (hicumL2.cpp 1521-1545): the external B-C and C-S voltages of the charges, multiplied
-    // by type twice like the junction voltages (1795-1796), and the voltages across the series resistances, once
-    let external_base_collector_voltage = v(b, ci);
-    let substrate_collector_voltage = v(s, c);
+    // the voltages read unlimited (hicumL2.cpp 1216-1246): the external B-C and C-S voltages of the charges and the
+    // voltages across the series resistances
+    let external_base_collector_voltage = polarity_sign * v(b, ci);
+    let substrate_collector_voltage = polarity_sign * v(s, c);
     let series = SeriesVoltages { veie: polarity_sign * v(ei, e), vcic: polarity_sign * v(ci, c), vbbp: polarity_sign * v(b, bp) };
     let currents = branch_currents(card, device, voltages);
     let charges = junction_charges(card, device, currents, voltages, external_base_collector_voltage, substrate_collector_voltage);
@@ -2920,55 +2844,6 @@ analog for Hicum2SelfHeating {
     let substrate_collector_state = polarity_sign * currents.substrate_collector_current + gmin() * vsici;
     let substrate_transfer_state = polarity_sign * currents.substrate.current;
     let it = polarity_sign * internal_collector_emitter;
-    // the whole stored branch currents of the stamps (hicumL2.cpp 2275-2330 and the gmin shunts of 2405-2415)
-    let base_emitter_state = polarity_sign * internal_base_emitter + gmin() * vbiei;
-    let peripheral_emitter_state = polarity_sign * peripheral_base_emitter + gmin() * vbpei;
-    // ngspice stamps each branch as type · (stored − Σ ∂stored/∂V · V) with the matrix entries ∂stored/∂V on the node
-    // pairs of V (hicumL2.cpp 2897-3095). Where V is a voltage of the double product above, V is the node difference u
-    // itself, so the fixed point of its Newton iteration is type · stored + (1 − type) · Σ ∂stored/∂V · u: the module
-    // contributes that value. For an npn the second term is zero; for a pnp it is ngspice's answer (deviations.md
-    // HICUM-1). Vbpbi, multiplied once, adds no such term; the charges are integrated values (only their stamps' companion
-    // conductances, which no form here reads, would add one).
-    let pnp = match polarity {
-        BjtPolarity::Npn => false,
-        BjtPolarity::Pnp => true,
-    };
-    let residue_weight = 1.0 - polarity_sign;
-    let base_emitter_residue = if pnp {
-        residue_weight * (ddx(base_emitter_state, v(bi, ei)) * v(bi, ei) + ddx(base_emitter_state, v(bi, ci)) * v(bi, ci))
-    } else {
-        0.0
-    };
-    let peripheral_emitter_residue = if pnp {
-        residue_weight * ddx(peripheral_emitter_state, v(bp, ei)) * v(bp, ei)
-    } else {
-        0.0
-    };
-    let base_collector_residue = if pnp {
-        residue_weight * (ddx(ibci, v(bi, ci)) * v(bi, ci) + ddx(ibci, v(bi, ei)) * v(bi, ei))
-    } else {
-        0.0
-    };
-    let transfer_residue = if pnp {
-        residue_weight * (ddx(it, v(bi, ei)) * v(bi, ei) + ddx(it, v(bi, ci)) * v(bi, ci) + ddx(it, v(xf2, gnd)) * v(xf2, gnd))
-    } else {
-        0.0
-    };
-    let external_collector_residue = if pnp {
-        residue_weight * ddx(external_collector_state, v(bp, ci)) * v(bp, ci)
-    } else {
-        0.0
-    };
-    let substrate_collector_residue = if pnp {
-        residue_weight * ddx(substrate_collector_state, v(si, ci)) * v(si, ci)
-    } else {
-        0.0
-    };
-    let substrate_transfer_residue = if pnp {
-        residue_weight * (ddx(substrate_transfer_state, v(bp, ci)) * v(bp, ci) + ddx(substrate_transfer_state, v(si, ci)) * v(si, ci))
-    } else {
-        0.0
-    };
     let iavl = currents.avalanche;
     // the flicker noise of hicum2noise.c 183-209: kf and kfre scaled by m^(1-af) (hicum2setup.c 552-553); the emitter
     // resistance's current is ngspice's Ieie (hicumL2.cpp 2103-2107)
@@ -2988,19 +2863,17 @@ analog for Hicum2SelfHeating {
         v(ei, e) +> 0.0;
     }
     // a given `ic` holds its three branches in the operating point of a transient (H7). The held node differences carry
-    // no sign: `hicumL2.cpp` 1252-1255 set the frame to type · ic, which 1790-1797 multiply by type again (HICUM-1), and
-    // either frame makes the node difference the value itself (`hicum2param.c` 48-63 store it as given)
+    // no sign: `hicumL2.cpp` 1252-1255 set the model's frame to type · ic, and the node difference of that frame is ic
+    // itself (`hicum2param.c` 48-63 store it as given)
     let held = analysis(Analysis::Transient) && is_static();
     if ic.is_some() && held {
         v(bi, ei) +> ic.unwrap()[0];
     } else {
-        i(bi, ei) +> polarity_sign * base_emitter_state
-            + base_emitter_residue
+        i(bi, ei) +> polarity_sign * (internal_base_emitter + gmin() * vbiei)
             + polarity_sign * ddt(currents.internal_emitter.charge + emitter_diffusion_charge)
             + white_noise(shot_density(ibei), "ibei");
     }
-    i(bp, ei) +> polarity_sign * peripheral_emitter_state
-        + peripheral_emitter_residue
+    i(bp, ei) +> polarity_sign * (peripheral_base_emitter + gmin() * vbpei)
         + polarity_sign * ddt(currents.peripheral_emitter.charge)
         + white_noise(shot_density(peripheral_state), "ibep");
     // the B-E flicker noise lies across the internal junction with cfbe -1, else across the peripheral one
@@ -3011,30 +2884,25 @@ analog for Hicum2SelfHeating {
     } else {
         i(bp, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
     }
-    i(bi, ci) +> polarity_sign * ibci
-        + base_collector_residue
+    i(bi, ci) +> polarity_sign * (internal_base_collector + gmin() * vbici)
         + polarity_sign * ddt(currents.transfer.reverse_charge + currents.internal_collector.charge)
         + white_noise(shot_density(ibci + iavl), "ibci");
     i(ci, bi) +> white_noise(shot_density(iavl), "iavl");
     if ic.is_some() && held {
         v(ci, ei) +> ic.unwrap()[1];
     } else {
-        i(ci, ei) +> polarity_sign * it + transfer_residue + white_noise(shot_density(it), "it");
+        i(ci, ei) +> polarity_sign * internal_collector_emitter + white_noise(shot_density(it), "it");
     }
-    i(bp, ci) +> polarity_sign * external_collector_state
-        + external_collector_residue
+    i(bp, ci) +> polarity_sign * (currents.external_collector_current + gmin() * vbpci)
         + polarity_sign * ddt(charges.external_inner.charge + currents.substrate.charge)
-        + polarity_sign * ddt(device.parasitic_base_collector_inner * v(bp, ci))
+        + ddt(device.parasitic_base_collector_inner * v(bp, ci))
         + white_noise(shot_density(external_collector_state), "ijbcx");
-    // the parasitic B-C capacitances charge over Vbci and Vbpci, which carry the double product, and their stamps
-    // multiply by type once more (hicumL2.cpp 2429-2432, 2937-2947)
-    i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + polarity_sign * ddt(device.parasitic_base_collector_outer * v(b, ci));
-    i(bp, si) +> polarity_sign * substrate_transfer_state + substrate_transfer_residue;
+    i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + ddt(device.parasitic_base_collector_outer * v(b, ci));
+    i(bp, si) +> polarity_sign * currents.substrate.current;
     if ic.is_some() && held {
         v(si, ci) +> ic.unwrap()[2];
     } else {
-        i(si, ci) +> polarity_sign * substrate_collector_state
-            + substrate_collector_residue
+        i(si, ci) +> polarity_sign * (currents.substrate_collector_current + gmin() * vsici)
             + polarity_sign * ddt(charges.substrate_junction.charge)
             + white_noise(shot_density(substrate_collector_state), "ijsc");
     }
@@ -3047,16 +2915,7 @@ analog for Hicum2SelfHeating {
         } else {
             0.0
         };
-        // Ibpbi is stored without type (hicumL2.cpp 2333) and stamped with it (3063); its Vbiei, Vbici entries carry the
-        // residue of HICUM-1
-        let base_resistance_state = vbpbi * base_conductance;
-        let base_resistance_residue = if pnp {
-            residue_weight * (ddx(base_resistance_state, v(bi, ei)) * v(bi, ei) + ddx(base_resistance_state, v(bi, ci)) * v(bi, ci))
-        } else {
-            0.0
-        };
-        i(bp, bi) +> polarity_sign * base_resistance_state
-            + base_resistance_residue
+        i(bp, bi) +> polarity_sign * vbpbi * base_conductance
             + polarity_sign * ddt(charges.base_shunt * vbpbi)
             + white_noise(thermal_density(noise_kelvin, base_conductance), "rbi");
     } else {
@@ -3064,22 +2923,14 @@ analog for Hicum2SelfHeating {
     }
 
     // the thermal network of hicumL2.cpp 3272-3324: the power into the node, rth and cth (raised to 1e-12 F before the
-    // scaling when rth is given, hicum2setup.c 460-461) to the reference. ngspice stamps Ith − Σ ∂Ith/∂V · V with the
-    // entries −∂Ith/∂V (3278-3318); the voltages multiplied by type once (Vbpbi, Vcic, Vbbp, Veie) leave, for a pnp,
-    // the residue (type − 1) · Σ ddx(p, u) · u at the fixed point (deviations.md HICUM-1)
-    let power_residue = if pnp && selfheat {
-        (polarity_sign - 1.0) * (ddx(p, v(bp, bi)) * v(bp, bi) + ddx(p, v(ci, c)) * v(ci, c) + ddx(p, v(b, bp)) * v(b, bp) + ddx(p, v(ei, e)) * v(ei, e))
-    } else {
-        0.0
-    };
-    let heating_power = p + power_residue;
+    // scaling when rth is given, hicum2setup.c 460-461) to the reference
     if selfheat {
         let heat_capacity = if cth < MINIMUM_HEAT_CAPACITY {
             MINIMUM_HEAT_CAPACITY * area * multiplier
         } else {
             device.cth_scaled
         };
-        flow(tj, gnd) +> rise / device.rth_t + ddt(heat_capacity * rise) - heating_power;
+        flow(tj, gnd) +> rise / device.rth_t + ddt(heat_capacity * rise) - p;
     }
 
     // the reported quantities of hicum2ask.c, named as ngspice names them
@@ -3102,19 +2953,17 @@ analog for Hicum2SelfHeating {
     } else {
         0.0
     };
-    // the stored derivatives hicum2ask.c reads (Iciei_Vbiei, Ibpsi_Vbpci, Ibiei_Vbiei, ...): of the stored values, with
-    // their type and gmin; rmui and rmux add gmin once more
-    let gmi = ddx(it, v(bi, ei));
-    let gms = ddx(substrate_transfer_state, v(bp, ci));
-    let rpii = 1.0 / ddx(base_emitter_state, v(bi, ei));
-    let rpix = 1.0 / ddx(peripheral_emitter_state, v(bp, ei));
-    let rmui = 1.0 / (ddx(ibci, v(bi, ci)) + gmin());
-    let rmux = 1.0 / (ddx(external_collector_state, v(bp, ci)) + gmin());
+    let gmi = ddx(internal_collector_emitter, v(bi, ei));
+    let gms = ddx(currents.substrate.current, v(bp, ci));
+    let rpii = 1.0 / (ddx(internal_base_emitter, v(bi, ei)) + gmin());
+    let rpix = 1.0 / (ddx(peripheral_base_emitter, v(bp, ei)) + gmin());
+    let rmui = 1.0 / (ddx(internal_base_collector, v(bi, ci)) + gmin() + gmin());
+    let rmux = 1.0 / (ddx(currents.external_collector_current, v(bp, ci)) + gmin() + gmin());
     let roi = 1.0 / (gmi + gmin());
     let cpii = currents.internal_emitter.capacitance + charges.emitter_diffusion;
     let cpix = currents.peripheral_emitter.capacitance + device.cbepar_scaled;
     let cmui = currents.internal_collector.capacitance + charges.collector_diffusion;
-    let cmux = charges.external_outer.capacitance + charges.external_inner.capacitance + device.cbcpar_scaled + ddx(currents.substrate.charge, v(bp, ci));
+    let cmux = charges.external_outer.capacitance + charges.external_inner.capacitance + device.cbcpar_scaled + polarity_sign * ddx(currents.substrate.charge, v(bp, ci));
     let ccs = charges.substrate_junction.capacitance + charges.substrate_peripheral.capacitance;
     let crbi = charges.base_shunt;
     let input_conductance = 1.0 / (rpii + rpix);
