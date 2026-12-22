@@ -13294,3 +13294,842 @@ module Heating() {
 
 <p>Two settings switch the effect off without removing the port. <code>VbicSelfHeating</code> heats only when <code>rth</code> is above zero and <code>selft</code> is left out or 1; <code>Hicum2SelfHeating</code> only when <code>flsh</code> is 1 or 2 and <code>rth</code> is above zero. Switched off, the model puts nothing into <code>dt</code> and reads no rise, and the port is a node with no branch of the model's, which the rest of the circuit must still hold at a defined potential.</p>
 </section>
+
+<!-- ===================================================== 25 -->
+<section id="spice-bsim" class="chapter">
+<p class="ch-num">Chapter 25</p>
+<h2>MOSFETs: BSIM</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can place a BSIM3 transistor from a foundry's model card, share the card as an <code>alias</code>, choose a bin, a corner and a mismatch offset, read what each group of parameters does, pick the selectors, run a ring oscillator and draw the <code>gm/id</code> curve of a transistor, and read the transistor's operating point back.</p>
+</div>
+
+<p>BSIM is the family of MOSFET models of the BSIM group at the University of California, Berkeley. Its name says what it is: the Berkeley Short-channel IGFET Model. A foundry describes its transistors to designers with a <em>model card</em>, a list of a few hundred numbers extracted from measured silicon, and for the processes from the mid-1990s on that card is almost always a BSIM card. The library has the releases ngspice carries; ngspice is the open-source SPICE simulator that Piperine is compared with, and each model of <code>std::spice</code> is its C source restated in MSL, equation by equation, so a card written for ngspice gives the same transistor here.</p>
+
+<p>The models are in <code>std::spice::bsim</code>. Each release is a module of its own, with the four ports drain, gate, source and bulk, in that order: <code>Bsim3(d, g, s, b)</code>.</p>
+
+<!-- The sections of BSIM1 and BSIM2 (phase 11 of spice-models) go here, before BSIM3. -->
+
+<h3>BSIM3: what it is</h3>
+
+<p>A MOSFET conducts when the gate pulls enough carriers to the surface under it to form a channel between source and drain. The gate voltage at which that happens is the threshold. Below it a small current still flows, by diffusion, and it grows exponentially with the gate voltage; above it the current grows roughly with the square of the gate overdrive while the drain voltage is small, then stops growing with the drain voltage once the channel pinches off at the drain end, in saturation. That is the whole of the classic square-law model, and it is right for long transistors.</p>
+
+<p>Short transistors break it in many ways at once. The threshold drops as the channel gets shorter, and drops further as the drain voltage rises, because the drain helps the gate deplete the channel. The carriers stop speeding up with the field and reach a saturation velocity. The mobility falls as the vertical field pushes the carriers against the oxide. The output resistance is finite, set by several separate effects. The series resistance of the source and drain matters. BSIM3 models each of these with a physical equation and a few fitting parameters, and joins the regions with smooth functions, so the current and its derivatives are continuous from weak to strong inversion and from the linear region into saturation. Smooth derivatives matter to a simulator: Newton's method converges on them, and the small-signal values, <code>gm</code> and <code>gds</code>, are the derivatives themselves.</p>
+
+<p>The module <code>Bsim3</code> is release 3.3.0, the last one. Beside the drain current it has the charges of the gate, the channel and the bulk (four charge models), the source and drain junctions, the series resistances, the substrate current, a non-quasi-static mode for very fast edges, the noise of the channel and of the resistors, and a check of the safe operating area. It leaves out what came after it: the gate tunnelling current, the stress and well-proximity effects of layout, and the effects of oxides thinner than about 3&nbsp;nm. Those are in BSIM4.</p>
+
+<h3>Choosing it</h3>
+
+<p>Choose the model the card was extracted for. A card is a fit: its numbers mean something only inside the equations they were fitted with, so a BSIM3 card in any other model gives a different transistor. The card says which model it is for, in its <code>level</code> and <code>version</code>.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>The card says</th><th>The module</th></tr></thead>
+<tbody>
+<tr><td><code>level=8</code> or <code>level=49</code>, and <code>version=3.3.0</code> or no version</td><td><code>Bsim3</code></td></tr>
+<tr><td><code>level=8</code> or <code>level=49</code>, and <code>version=3.2</code>, <code>3.2.2</code>, <code>3.2.3</code> or <code>3.2.4</code></td><td><code>Bsim3V32</code>, with <code>version</code> the matching <code>Bsim3V32Version</code></td></tr>
+<tr><td><code>level=8</code> or <code>level=49</code>, and <code>version=3.1</code></td><td><code>Bsim3V1</code></td></tr>
+<tr><td><code>level=8</code> or <code>level=49</code>, and <code>version=3.0</code></td><td><code>Bsim3V0</code></td></tr>
+</tbody></table></div>
+
+<p>Without a card, choose by what you are studying. For a transistor of a few micrometres or more, the classic MOS levels of the library (levels 1, 2, 3, 6 and 9) are simpler and their parameters are easier to set by hand. For a process from about 0.5&nbsp;µm down to about 0.13&nbsp;µm, BSIM3 is the standard. Below that, or when the card is a BSIM4 card, use BSIM4.</p>
+
+<h3>Placing it</h3>
+
+<p>A transistor with every model parameter at its default is a working transistor: the defaults describe a generic process with an oxide of 15&nbsp;nm. Save this as <code>first.msl</code>:</p>
+
+<pre data-lang="msl">use std::spice::bsim::Bsim3;
+use std::spice::source::VoltageSource;
+
+/// One n-channel transistor at one bias, every model param at its default.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 1.2 };
+    let m1 = Bsim3(d, g, gnd, gnd) { l: 1u, w: 10u };
+}</pre>
+
+<p>The source and the bulk are both on ground, the drain is at 1.8&nbsp;V and the gate at 1.2&nbsp;V, above the threshold of the default process, so the transistor is on and in saturation. <code>l</code> and <code>w</code> are the drawn length and width, in metres. An n-channel transistor is the default; <code>polarity: MosfetPolarity::Pmos</code>, from <code>std::spice::mosfet</code>, makes a p-channel one.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Ask for the operating point and three of the transistor's own values, its drain current, its threshold and its transconductance:</p>
+<pre data-lang="sh">piperine run first.msl --analysis op --print m1.id --print m1.vth --print m1.gm</pre>
+  <p>The drain current is positive, flowing into the drain; the threshold is below the gate's 1.2&nbsp;V. The last section of the chapter lists every value a BSIM3 transistor reports.</p>
+</div>
+
+<h3>Working with a foundry card</h3>
+
+<p>A model card is the set of values that describes one transistor type of one process. In MSL a card is an <code>alias</code>: a name for the module with some of its params bound (chapter 7). Every placement through the alias starts from the card, binds what the card leaves open (the length and the width) and may replace what the card bound.</p>
+
+<p>The card below is the n-channel card of the BSIM3v3.3 test suite, the card the BSIM group publishes with the model to check an implementation (ngspice-47 ships it in <code>tests/bsim3/nmos/parameters</code>). It is written with only the values that differ from the defaults. The p-channel card of the suite differs from it in three values, so it is an alias of the first: an alias may name another alias, and its bindings are added to the first ones or replace them. Save it as <code>cards.msl</code>:</p>
+
+<pre data-lang="msl">use std::spice::bsim::Bsim3;
+use std::spice::mosfet::MosfetPolarity;
+
+/// The n-channel card of the BSIM3v3.3 test suite (ngspice-47 `tests/bsim3/nmos/parameters`).
+pub alias Nch = Bsim3 {
+    paramchk: 1,
+    nch: 1.7e17, toxm: 15n, xl: -30n,
+    vth0: 0.7, k1: 0.5, k2: 0.0, dsub: 0.56, vfb: -0.55,
+    u0: 670.0, uc: -46.5e-12, uc1: -56e-12, ute: -1.48, kt2: -0.022,
+    rsh: 10.0, rdsw: 100.0,
+    cgbo: 0.0, cgdl: 0.2n, cgsl: 0.2n, noff: 0.9, voffcv: 0.02,
+    pbswg: 1.0, cjswg: 0.5n, mjswg: 0.33,
+    tpb: 5m, tcj: 1m, tpbsw: 5m, tcjsw: 1m, tpbswg: 5m, tcjswg: 1m
+};
+
+/// The p-channel card of the same suite: the n-channel card with its type, threshold and mobility replaced.
+pub alias Pch = Nch { polarity: MosfetPolarity::Pmos, vth0: -0.7, u0: 250.0 };</pre>
+
+<p>A few things in the card are worth reading slowly. <code>u0: 670.0</code> is a mobility in cm²/(V·s): BSIM3 reads a <code>u0</code> above 1 in those units and divides it by 10<sup>4</sup>, so a card from either convention works. <code>vth0: 0.7</code> binds a param of type <code>Option&lt;f64&gt;</code>: a value given for an optional param is that value, and leaving it out is not the same as giving the default, because BSIM3 computes the threshold from the doping and the flat-band voltage when the card gives none. The card writes <code>vth0</code>, <code>k1</code>, <code>k2</code> and <code>vfb</code> for that reason, and they stay. <code>paramchk: 1</code> asks the model to clamp a few out-of-range values the way the BSIM group's own checker does.</p>
+
+<p>A design uses the card through <code>mod cards;</code>. Save this as <code>bench.msl</code> beside <code>cards.msl</code>:</p>
+
+<pre data-lang="msl">mod cards;
+use cards::Nch;
+use std::spice::source::VoltageSource;
+
+/// The card at one bias, and the same card with its threshold replaced at the placement.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 0.9 };
+    let m1 = Nch(d, g, gnd, gnd) { w: 2u, l: 0.18u };
+    let m2 = Nch(d, g, gnd, gnd) { w: 2u, l: 0.18u, vth0: 0.6 };
+}</pre>
+
+<p><code>m1</code> binds the two sizes the card left open. <code>m2</code> binds them and replaces the card's <code>vth0</code>: its params are the module's defaults, then the card's bindings, then the placement's block, each replacing the one before. With the lower threshold, <code>m2</code> carries more current than <code>m1</code> at the same bias.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run bench.msl --analysis op --print m1.id --print m2.id</pre>
+</div>
+
+<h4>Bins</h4>
+
+<p>One set of numbers rarely fits every size of a process. A foundry splits the range of lengths and widths into <em>bins</em> and extracts a card for each. BSIM3 then offers two tools, and a binned card often uses both.</p>
+
+<p>Inside one card, most parameters have three companions, named with the prefixes <code>l</code>, <code>w</code> and <code>p</code>, that make the parameter depend on the size: <code>vth0</code> has <code>lvth0</code>, <code>wvth0</code> and <code>pvth0</code>, and the value the model uses is <code>vth0 + lvth0 / leff + wvth0 / weff + pvth0 / (leff · weff)</code>, with the effective length and width in micrometres (with <code>binunit: 1</code>, the default; <code>binunit: 0</code> takes them in metres). The effective length is the drawn one corrected by the process: <code>leff = l + xl − 2·dl</code>, where <code>dl</code> is <code>lint</code> plus the terms <code>ll</code>, <code>lw</code> and <code>lwl</code> over powers of the length and the width. The width follows the same rule with <code>xw</code>, <code>wint</code>, <code>wl</code>, <code>ww</code> and <code>wwl</code>. The reference table at the end of the section names every parameter that has the three companions.</p>
+
+<p>Across cards, a foundry ships one card per bin, each with the range it covers in <code>lmin</code>, <code>lmax</code>, <code>wmin</code> and <code>wmax</code>, and a simulator picks the card whose range holds the transistor. In MSL that choice is a function that returns a template: given a length and a width, it answers with the card's alias and the size bound, and the caller places what it returns (chapter 7). Save this as <code>binning.msl</code>, beside <code>cards.msl</code>:</p>
+
+<pre data-lang="msl">mod cards;
+use cards::Nch;
+use std::spice::bsim::Bsim3;
+use std::spice::source::VoltageSource;
+
+/// The short bin of an illustrative binned process: lengths from 0.18 µm to 0.5 µm.
+alias NchShort = Nch { lmin: 0.18u, lmax: 0.5u, vth0: 0.68, lvth0: 0.004 };
+/// The long bin: lengths from 0.5 µm up.
+alias NchLong = Nch { lmin: 0.5u, lmax: 100u };
+
+/// The bin of a transistor of length `l` and width `w`, as a template the caller places.
+fn nch(l: f64, w: f64) -> Bsim3 {
+    if l < 0.5u { NchShort { l, w } } else { NchLong { l, w } }
+}
+
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 1.2 };
+    let m1 = nch(0.18u, 2u)(d, g, gnd, gnd);    // the short bin
+    let m2 = nch(2u, 2u)(d, g, gnd, gnd);       // the long bin
+}</pre>
+
+<p>The two bins here are made up to show the form; a real binned process gives every value of each bin. The function is ordinary MSL: it places nothing, and it runs while the design is elaborated, so the choice is fixed before the simulation starts. Its result type is the module, <code>Bsim3</code>, never an alias: an alias is a name for a module with bindings, not a type. <code>lmin</code> and the other three bounds are params of the module that record the bin's range; the module reads none of them, so the function is the only thing that chooses. The shorter transistor, <code>m1</code>, carries more current than <code>m2</code> at the same bias.</p>
+
+<h4>Corners</h4>
+
+<p>A process varies from wafer to wafer. A foundry gives that spread as <em>corner</em> cards: a typical card, and cards whose transistors are slow or fast, usually by a higher or lower threshold and mobility. A corner is the typical card with a few values replaced, which is an alias of the typical alias. Save this as <code>corners.msl</code>, beside <code>cards.msl</code>:</p>
+
+<pre data-lang="msl">mod cards;
+use cards::Nch;
+use std::spice::source::VoltageSource;
+
+/// A slow corner of the card: a higher threshold and a lower mobility.
+alias NchSlow = Nch { vth0: 0.75, u0: 620.0 };
+/// A fast corner: a lower threshold and a higher mobility.
+alias NchFast = Nch { vth0: 0.65, u0: 720.0 };
+
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 1.2 };
+    let typical = Nch(d, g, gnd, gnd) { w: 2u, l: 0.18u };
+    let slow = NchSlow(d, g, gnd, gnd) { w: 2u, l: 0.18u };
+    let fast = NchFast(d, g, gnd, gnd) { w: 2u, l: 0.18u };
+}</pre>
+
+<p>The corner values here are illustrative, not a foundry's. At the same bias the slow transistor carries the least current and the fast one the most. To run a whole design at one corner, give the top a param that names the corner and let the binning function choose among the corner aliases by it, as it chooses among bins by length: the corner is then one value of the run.</p>
+
+<h4>Mismatch</h4>
+
+<p>Two transistors drawn alike on one die still differ a little, by the random placement of dopant atoms and by small differences of shape. The difference of their thresholds has a standard deviation that falls with the square root of the gate area: Pelgrom's law, <code>σ(ΔVth) = AVt / √(W·L)</code>, with <code>AVt</code> a figure of the process. BSIM3 has two instance params for it: <code>delvto</code>, added to the threshold, and <code>mulu0</code>, a factor on the mobility. Save this as <code>mismatch.msl</code>, beside <code>cards.msl</code>:</p>
+
+<pre data-lang="msl">mod cards;
+use cards::Nch;
+use std::spice::source::VoltageSource;
+
+/// Two transistors of one card, the second with a threshold 5 mV higher and a mobility 2 % lower.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 0.9 };
+    let m1 = Nch(d, g, gnd, gnd) { w: 2u, l: 0.18u };
+    let m2 = Nch(d, g, gnd, gnd) { w: 2u, l: 0.18u, delvto: 5m, mulu0: 0.98 };
+}</pre>
+
+<p>The offset is a value of the instance, not of the card, so every transistor can have its own. <code>m2</code> carries less current than <code>m1</code>. A fixed offset like this one answers "how much does 5&nbsp;mV move my circuit?". The other question, "how often does my circuit fail?", is a Monte Carlo run: the host draws a <code>delvto</code> for every transistor by its path, from the distribution Pelgrom's law gives its size, runs the design once per draw and counts the failures. Drawing belongs to the host, not to the model (chapter 23): the model only says what one draw does.</p>
+
+<h3>The parameters, explained</h3>
+
+<p>A BSIM3 card has over four hundred params, but they fall into a dozen groups, and each group shapes one part of the transistor's curves. This section takes them in the order the model computes them. Each equation is the main form; the model's source in <code>std/spice/bsim/bsim3.msl</code> is the complete one, with the smoothing functions that join the regions.</p>
+
+<p><strong>Size and process.</strong> <code>tox</code> is the gate oxide thickness and sets the oxide capacitance per area, <code>cox = εox / tox</code>. <code>nch</code> is the channel doping, <code>xj</code> the junction depth. <code>lint</code>, <code>wint</code>, <code>xl</code>, <code>xw</code> and their size terms give the effective length and width of the bins above. <code>tnom</code> is the temperature at which the card was measured, in degrees Celsius.</p>
+
+<p><strong>Threshold.</strong> The threshold is <code>vth0</code> at zero body bias in a long, wide transistor, and moves with the body voltage, the length and the width: <code>Vth = vth0 + k1·(√(Φs − Vbs) − √Φs) − k2·Vbs + ΔVth,narrow − ΔVth,short − ΔVth,DIBL</code>. <code>k1</code> and <code>k2</code> are the body effect. <code>k3</code>, <code>k3b</code> and <code>w0</code> raise the threshold of a narrow transistor. <code>dvt0</code>, <code>dvt1</code> and <code>dvt2</code> lower the threshold of a short one, and <code>nlx</code> models the halo doping that raises it again. <code>eta0</code>, <code>etab</code> and <code>dsub</code> are drain-induced barrier lowering (DIBL): the threshold falls as the drain voltage rises. When the card gives no <code>vth0</code>, <code>k1</code> or <code>k2</code>, the model computes them from <code>nch</code>, <code>tox</code>, <code>vfb</code> and the doping profile params <code>gamma1</code>, <code>gamma2</code>, <code>nsub</code>, <code>xt</code> and <code>vbx</code>.</p>
+
+<p><strong>Subthreshold.</strong> Below the threshold the current is exponential in the gate voltage, <code>Id ∝ exp((Vgs − Vth − voff) / (n·Vt))</code>, where <code>Vt</code> is the thermal voltage. The slope factor <code>n = 1 + nfactor·Cdep/cox + (cdsc + cdscd·Vds + cdscb·Vbs)·(…)/cox + cit/cox</code> sets how many millivolts of gate voltage raise the current tenfold. <code>voff</code> shifts the curve. A single smooth function, the effective overdrive <code>Vgsteff</code>, takes this exponential below the threshold into <code>Vgs − Vth</code> above it, so one current equation holds in every region.</p>
+
+<p><strong>Mobility.</strong> The low-field mobility <code>u0</code> falls with the vertical field. With <code>mobmod: 1</code>, the default, <code>μeff = u0 / (1 + (ua + uc·Vbs)·E + ub·E²)</code> with <code>E = (Vgsteff + 2·Vth) / tox</code>. <code>mobmod: 2</code> uses <code>Vgsteff / tox</code> for <code>E</code>, and <code>mobmod: 3</code> takes the body effect as a factor: <code>(ua·E + ub·E²)·(1 + uc·Vbs)</code>. The unit of <code>uc</code> changes with the selector for that reason.</p>
+
+<p><strong>Saturation.</strong> The carriers reach the saturation velocity <code>vsat</code>, so the drain voltage at which the current saturates, <code>Vdsat</code>, is lower than the square law gives. <code>a0</code>, <code>ags</code>, <code>b0</code>, <code>b1</code> and <code>keta</code> shape the bulk charge factor <code>Abulk</code>, which says how the depletion charge changes along the channel. <code>a1</code> and <code>a2</code> shape the transition into saturation. <code>delta</code> smooths the corner between the linear region and saturation.</p>
+
+<p><strong>Output resistance.</strong> In saturation the current still rises with the drain voltage, by three effects in series, each with its parameters: channel-length modulation (<code>pclm</code>), drain-induced barrier lowering of the output (<code>pdiblc1</code>, <code>pdiblc2</code>, <code>pdiblcb</code>, <code>drout</code>) and the substrate current's body effect at high drain voltage (<code>pscbe1</code>, <code>pscbe2</code>). <code>pvag</code> makes the output resistance depend on the gate voltage. These params set the intrinsic gain <code>gm/gds</code> of an analog stage, and they are the ones to check first when an amplifier's gain does not match measurement.</p>
+
+<p><strong>Series resistance.</strong> <code>rdsw</code> is the source and drain resistance for a width of one micrometre, scaled by <code>1 / weff^wr</code> and made to depend on the gate and body voltages by <code>prwg</code> and <code>prwb</code>; it enters the current equation directly. <code>rsh</code> times <code>nrd</code> or <code>nrs</code> squares is a separate resistance, placed as a resistor between the terminal and an internal node. The area calculation method <code>acm</code> computes the junction areas and the resistances from the layout params <code>hdif</code>, <code>ldif</code>, <code>rd</code>, <code>rs</code>, <code>rdc</code> and <code>rsc</code>, for cards written for it.</p>
+
+<p><strong>Substrate current.</strong> At a high drain voltage, carriers gain enough energy near the drain to make electron-hole pairs, and the holes leave through the bulk: <code>Isub = (alpha0 + alpha1·leff) / leff · (Vds − Vdseff) · exp(−beta0 / (Vds − Vdseff)) · Ids</code>. With <code>alpha0</code> and <code>alpha1</code> at 0, the default, there is none.</p>
+
+<p><strong>Capacitance.</strong> <code>capmod</code> selects the model of the intrinsic charges (table below), and <code>xpart</code> how the channel charge is split between drain and source: 0 gives the drain 40 % of it in saturation, 0.5 gives each half, 1 gives the drain none; a negative <code>xpart</code> turns the intrinsic charges off. The overlap capacitances are <code>cgso</code>, <code>cgdo</code> and <code>cgbo</code> per unit width or length, with the bias-dependent overlaps <code>cgsl</code>, <code>cgdl</code> and <code>ckappa</code>, and the fringe <code>cf</code>. <code>dlc</code> and <code>dwc</code> are the length and width offsets of the capacitance model. <code>acde</code>, <code>moin</code>, <code>noff</code> and <code>voffcv</code> belong to <code>capmod: 3</code>, which accounts for the finite thickness of the charge layer.</p>
+
+<p><strong>Junctions.</strong> The source and drain are diodes to the bulk. <code>js</code> and <code>jsw</code> are their saturation currents per area and per perimeter, <code>nj</code> their emission coefficient and <code>ijth</code> the current above which the exponential is continued by a straight line. <code>cj</code>, <code>mj</code> and <code>pb</code> give the bottom capacitance, <code>cjsw</code>, <code>mjsw</code> and <code>pbsw</code> the sidewall, and <code>cjswg</code>, <code>mjswg</code> and <code>pbswg</code> the sidewall along the gate. The areas and perimeters are the instance's <code>ad</code>, <code>as_</code>, <code>pd</code> and <code>ps</code> (<code>as</code> is a keyword of MSL, so the source area is <code>as_</code>).</p>
+
+<p><strong>Temperature.</strong> <code>kt1</code>, <code>kt1l</code> and <code>kt2</code> move the threshold with temperature, <code>ute</code> the mobility, <code>ua1</code>, <code>ub1</code> and <code>uc1</code> its degradation, <code>at</code> the saturation velocity and <code>prt</code> the series resistance. <code>xti</code> and the <code>tpb</code>, <code>tcj</code> family move the junctions. The temperature of the transistor is the run's, or the instance's <code>temp</code> in degrees Celsius, or the run's plus <code>dtemp</code>.</p>
+
+<p><strong>Noise.</strong> <code>noimod</code> selects the noise model (table below). <code>kf</code>, <code>af</code> and <code>ef</code> are the classic flicker noise, <code>noia</code>, <code>noib</code>, <code>noic</code> and <code>em</code> the unified flicker model, and <code>lintnoi</code> a length offset for the noise only.</p>
+
+<p><strong>Safe operating area.</strong> <code>vgs_max</code>, <code>vds_max</code> and the other params that end in <code>_max</code> are limits of the terminal voltages. A transistor that exceeds one writes a warning record at each accepted time point, and the simulation goes on.</p>
+
+<h4>The selectors</h4>
+
+<p>A selector is an integer param that chooses an equation. Each one refuses a value it does not define, by its <code>where</code>.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Selector</th><th>Values</th><th>What each one chooses</th></tr></thead>
+<tbody>
+<tr><td><code>mobmod</code></td><td>1, 2, 3</td><td>The mobility degradation: by the field from <code>Vgsteff + 2·Vth</code> (1), by <code>Vgsteff</code> alone (2), or with the body effect as a factor (3).</td></tr>
+<tr><td><code>capmod</code></td><td>0, 1, 2, 3</td><td>The intrinsic charges: piecewise by region with a flat-band voltage of its own, <code>vfbcv</code> (0); smooth across the regions (1); smooth, with an effective flat-band voltage (2); smooth, with the thickness of the charge layer (3, the default).</td></tr>
+<tr><td><code>noimod</code></td><td>1 to 6</td><td>The pair of channel noise models: the thermal noise from the conductances or from the inversion charge, with the classic or the unified flicker noise.</td></tr>
+<tr><td><code>nqsmod</code></td><td>0, 1</td><td>1 adds the non-quasi-static channel charge: an internal node whose charge lags the terminals by the channel's transit time, for edges faster than that time.</td></tr>
+<tr><td><code>acnqsmod</code></td><td>0, 1</td><td>1 applies the same lag in the small-signal analyses only.</td></tr>
+<tr><td><code>acm</code></td><td>0, 1, 2, 3, 11, 12, 13</td><td>The area calculation method of the junctions and the series resistances.</td></tr>
+<tr><td><code>binunit</code></td><td>0, 1</td><td>The unit of the <code>l</code>, <code>w</code> and <code>p</code> companions: metres (0) or micrometres (1).</td></tr>
+<tr><td><code>paramchk</code></td><td>0, 1</td><td>1 clamps the out-of-range values the BSIM checker clamps.</td></tr>
+</tbody></table></div>
+
+<p>The selectors are params like any other, set in the card or at the placement. Save this as <code>selectors.msl</code>:</p>
+
+<pre data-lang="msl">use std::spice::bsim::Bsim3;
+use std::spice::source::VoltageSource;
+
+/// The default process with the third mobility model, the second charge model and the unified flicker noise.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 1.2 };
+    let m1 = Bsim3(d, g, gnd, gnd) { l: 1u, w: 10u, mobmod: 3, capmod: 2, noimod: 2 };
+}</pre>
+
+<p>A value the model does not define is refused before the run. Some simulators run an undefined value as one of the defined ones; MSL names the param instead, so a card that was never meant for that equation cannot pass unnoticed:</p>
+
+<pre data-lang="msl">use std::spice::bsim::Bsim3;
+use std::spice::source::VoltageSource;
+
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 1.2 };
+    let m1 = Bsim3(d, g, gnd, gnd) { l: 1u, w: 10u, mobmod: 4 };
+}</pre>
+
+<p>The run stops with E0317, the code of a param value that fails its <code>where</code>, and names <code>Top.m1.mobmod</code> and the value 4.</p>
+
+<h4>The reference table</h4>
+
+<p>Every param of <code>Bsim3</code>, in the order the module declares them, with its type, its default and the text the library gives it. A unit is in brackets; "ngspice:" gives the name on an ngspice card where it differs. A param of type <code>Option</code> with no default is computed by the model when the card leaves it out. The table is made from the module's own documentation, and a test holds the two equal.</p>
+
+<div class="table-wrap"><table data-params="Bsim3">
+<thead><tr><th>Param</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>polarity</code></td><td><code>MosfetPolarity</code></td><td><code>MosfetPolarity::Nmos</code></td><td>The type of the transistor: <code>Nmos</code> or <code>Pmos</code> (ngspice: the <code>nmos</code> or <code>pmos</code> of the model card, <code>type</code> +1 or -1).</td></tr>
+<tr><td><code>l</code></td><td><code>f64</code></td><td><code>5e-6</code></td><td>Length [m].</td></tr>
+<tr><td><code>w</code></td><td><code>f64</code></td><td><code>5e-6</code></td><td>Width [m].</td></tr>
+<tr><td><code>m</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Parallel multiplier.</td></tr>
+<tr><td><code>ad</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Drain area [m^2].</td></tr>
+<tr><td><code>as_</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Source area [m^2] (ngspice: <code>as</code>).</td></tr>
+<tr><td><code>pd</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Drain perimeter [m].</td></tr>
+<tr><td><code>ps</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Source perimeter [m].</td></tr>
+<tr><td><code>nrd</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Number of squares in drain.</td></tr>
+<tr><td><code>nrs</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Number of squares in source.</td></tr>
+<tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>Device is initially off.</td></tr>
+<tr><td><code>nqsmod</code></td><td><code>i32</code></td><td><code>0</code></td><td>Non-quasi-static model selector.</td></tr>
+<tr><td><code>acnqsmod</code></td><td><code>i32</code></td><td><code>0</code></td><td>AC NQS model selector.</td></tr>
+<tr><td><code>geo</code></td><td><code>i32</code></td><td><code>0</code></td><td>ACM model drain/source connection.</td></tr>
+<tr><td><code>delvto</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Zero bias threshold voltage variation [V].</td></tr>
+<tr><td><code>mulu0</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Low field mobility multiplier.</td></tr>
+<tr><td><code>icvgs</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>GS initial voltage [V].</td></tr>
+<tr><td><code>icvds</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>DS initial voltage [V].</td></tr>
+<tr><td><code>icvbs</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>BS initial voltage [V].</td></tr>
+<tr><td><code>temp</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Instance temperature; ngspice's <code>bsim3</code> has none, the run's temperature is the device's (spec 22.13 rule 10) [°C].</td></tr>
+<tr><td><code>dtemp</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Instance temperature offset from the run; ngspice's <code>bsim3</code> has none (spec 22.13 rule 10) [K].</td></tr>
+<tr><td><code>capmod</code></td><td><code>i32</code></td><td><code>3</code></td><td>Capacitance model selector.</td></tr>
+<tr><td><code>mobmod</code></td><td><code>i32</code></td><td><code>1</code></td><td>Mobility model selector.</td></tr>
+<tr><td><code>noimod</code></td><td><code>i32</code></td><td><code>1</code></td><td>Noise model selector.</td></tr>
+<tr><td><code>acm</code></td><td><code>i32</code></td><td><code>0</code></td><td>Area calculation method selector.</td></tr>
+<tr><td><code>calcacm</code></td><td><code>i32</code></td><td><code>0</code></td><td>Area calculation method ACM=12.</td></tr>
+<tr><td><code>paramchk</code></td><td><code>i32</code></td><td><code>0</code></td><td>Model parameter checking selector.</td></tr>
+<tr><td><code>binunit</code></td><td><code>i32</code></td><td><code>1</code></td><td>Bin unit selector.</td></tr>
+<tr><td><code>tox</code></td><td><code>f64</code></td><td><code>1.5e-8</code></td><td>Gate oxide thickness in meters [m].</td></tr>
+<tr><td><code>toxm</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Gate oxide thickness used in extraction [m].</td></tr>
+<tr><td><code>cdsc</code></td><td><code>f64</code></td><td><code>0.00024</code></td><td>Drain/Source and channel coupling capacitance [F/m^2].</td></tr>
+<tr><td><code>cdscb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Body-bias dependence of cdsc [F/(V m^2)].</td></tr>
+<tr><td><code>cdscd</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Drain-bias dependence of cdsc [F/(V m^2)].</td></tr>
+<tr><td><code>cit</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Interface state capacitance [F/m^2].</td></tr>
+<tr><td><code>nfactor</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Subthreshold swing Coefficient.</td></tr>
+<tr><td><code>xj</code></td><td><code>f64</code></td><td><code>1.5e-7</code></td><td>Junction depth in meters [m].</td></tr>
+<tr><td><code>vsat</code></td><td><code>f64</code></td><td><code>80000.0</code></td><td>Saturation velocity at tnom [m/s].</td></tr>
+<tr><td><code>at</code></td><td><code>f64</code></td><td><code>33000.0</code></td><td>Temperature coefficient of vsat [m/s].</td></tr>
+<tr><td><code>a0</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Non-uniform depletion width effect coefficient.</td></tr>
+<tr><td><code>ags</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Gate bias coefficient of Abulk [1/V].</td></tr>
+<tr><td><code>a1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Non-saturation effect coefficient [1/V].</td></tr>
+<tr><td><code>a2</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Non-saturation effect coefficient.</td></tr>
+<tr><td><code>keta</code></td><td><code>f64</code></td><td><code>-0.047</code></td><td>Body-bias coefficient of non-uniform depletion width effect [1/V].</td></tr>
+<tr><td><code>nsub</code></td><td><code>f64</code></td><td><code>6e16</code></td><td>Substrate doping concentration [cm^-3].</td></tr>
+<tr><td><code>nch</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Channel doping concentration [cm^-3].</td></tr>
+<tr><td><code>ngate</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Poly-gate doping concentration [cm^-3].</td></tr>
+<tr><td><code>gamma1</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Vth body coefficient [V^0.5].</td></tr>
+<tr><td><code>gamma2</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Vth body coefficient [V^0.5].</td></tr>
+<tr><td><code>vbx</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Vth transition body Voltage [V].</td></tr>
+<tr><td><code>vbm</code></td><td><code>f64</code></td><td><code>-3.0</code></td><td>Maximum body voltage [V].</td></tr>
+<tr><td><code>xt</code></td><td><code>f64</code></td><td><code>1.55e-7</code></td><td>Doping depth [m].</td></tr>
+<tr><td><code>k1</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Bulk effect coefficient 1 [V^0.5].</td></tr>
+<tr><td><code>kt1</code></td><td><code>f64</code></td><td><code>-0.11</code></td><td>Temperature coefficient of Vth [V].</td></tr>
+<tr><td><code>kt1l</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature coefficient of Vth [V m].</td></tr>
+<tr><td><code>kt2</code></td><td><code>f64</code></td><td><code>0.022</code></td><td>Body-coefficient of kt1.</td></tr>
+<tr><td><code>k2</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Bulk effect coefficient 2.</td></tr>
+<tr><td><code>k3</code></td><td><code>f64</code></td><td><code>80.0</code></td><td>Narrow width effect coefficient.</td></tr>
+<tr><td><code>k3b</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Body effect coefficient of k3 [1/V].</td></tr>
+<tr><td><code>w0</code></td><td><code>f64</code></td><td><code>2.5e-6</code></td><td>Narrow width effect parameter [m].</td></tr>
+<tr><td><code>nlx</code></td><td><code>f64</code></td><td><code>1.74e-7</code></td><td>Lateral non-uniform doping effect [m].</td></tr>
+<tr><td><code>dvt0</code></td><td><code>f64</code></td><td><code>2.2</code></td><td>Short channel effect coeff. 0.</td></tr>
+<tr><td><code>dvt1</code></td><td><code>f64</code></td><td><code>0.53</code></td><td>Short channel effect coeff. 1.</td></tr>
+<tr><td><code>dvt2</code></td><td><code>f64</code></td><td><code>-0.032</code></td><td>Short channel effect coeff. 2 [1/V].</td></tr>
+<tr><td><code>dvt0w</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Narrow Width coeff. 0 [1/m].</td></tr>
+<tr><td><code>dvt1w</code></td><td><code>f64</code></td><td><code>5300000.0</code></td><td>Narrow Width effect coeff. 1 [1/m].</td></tr>
+<tr><td><code>dvt2w</code></td><td><code>f64</code></td><td><code>-0.032</code></td><td>Narrow Width effect coeff. 2 [1/V].</td></tr>
+<tr><td><code>drout</code></td><td><code>f64</code></td><td><code>0.56</code></td><td>DIBL coefficient of output resistance.</td></tr>
+<tr><td><code>dsub</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>DIBL coefficient in the subthreshold region.</td></tr>
+<tr><td><code>vth0</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Threshold voltage [V].</td></tr>
+<tr><td><code>ua</code></td><td><code>f64</code></td><td><code>2.25e-9</code></td><td>Linear gate dependence of mobility [m/V].</td></tr>
+<tr><td><code>ua1</code></td><td><code>f64</code></td><td><code>4.31e-9</code></td><td>Temperature coefficient of ua [m/V].</td></tr>
+<tr><td><code>ub</code></td><td><code>f64</code></td><td><code>5.87e-19</code></td><td>Quadratic gate dependence of mobility [(m/V)^2].</td></tr>
+<tr><td><code>ub1</code></td><td><code>f64</code></td><td><code>-7.61e-18</code></td><td>Temperature coefficient of ub [(m/V)^2].</td></tr>
+<tr><td><code>uc</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Body-bias dependence of mobility [m/V^2 (<code>mobmod</code> 1, 2), 1/V (<code>mobmod</code> 3)].</td></tr>
+<tr><td><code>uc1</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Temperature coefficient of uc [m/V^2 (<code>mobmod</code> 1, 2), 1/V (<code>mobmod</code> 3)].</td></tr>
+<tr><td><code>u0</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Low-field mobility at Tnom [m^2/(V s) (a value above 1 is read in cm^2/(V s))].</td></tr>
+<tr><td><code>ute</code></td><td><code>f64</code></td><td><code>-1.5</code></td><td>Temperature coefficient of mobility.</td></tr>
+<tr><td><code>voff</code></td><td><code>f64</code></td><td><code>-0.08</code></td><td>Threshold voltage offset [V].</td></tr>
+<tr><td><code>tnom</code></td><td><code>f64</code></td><td><code>27.0</code></td><td>Parameter measurement temperature [°C].</td></tr>
+<tr><td><code>cgso</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Gate-source overlap capacitance per width [F/m].</td></tr>
+<tr><td><code>cgdo</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Gate-drain overlap capacitance per width [F/m].</td></tr>
+<tr><td><code>cgbo</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Gate-bulk overlap capacitance per length [F/m].</td></tr>
+<tr><td><code>xpart</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Channel charge partitioning.</td></tr>
+<tr><td><code>elm</code></td><td><code>f64</code></td><td><code>5.0</code></td><td>Non-quasi-static Elmore Constant Parameter.</td></tr>
+<tr><td><code>delta</code></td><td><code>f64</code></td><td><code>0.01</code></td><td>Effective Vds parameter [V].</td></tr>
+<tr><td><code>rsh</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Source-drain sheet resistance [Ω/□].</td></tr>
+<tr><td><code>rdsw</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Source-drain resistance per width [Ω µm^wr].</td></tr>
+<tr><td><code>prwg</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Gate-bias effect on parasitic resistance [1/V].</td></tr>
+<tr><td><code>prwb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Body-effect on parasitic resistance [V^-0.5].</td></tr>
+<tr><td><code>prt</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature coefficient of parasitic resistance [Ω µm^wr].</td></tr>
+<tr><td><code>eta0</code></td><td><code>f64</code></td><td><code>0.08</code></td><td>Subthreshold region DIBL coefficient.</td></tr>
+<tr><td><code>etab</code></td><td><code>f64</code></td><td><code>-0.07</code></td><td>Subthreshold region DIBL coefficient [1/V].</td></tr>
+<tr><td><code>pclm</code></td><td><code>f64</code></td><td><code>1.3</code></td><td>Channel length modulation Coefficient.</td></tr>
+<tr><td><code>pdiblc1</code></td><td><code>f64</code></td><td><code>0.39</code></td><td>Drain-induced barrier lowering coefficient.</td></tr>
+<tr><td><code>pdiblc2</code></td><td><code>f64</code></td><td><code>0.0086</code></td><td>Drain-induced barrier lowering coefficient.</td></tr>
+<tr><td><code>pdiblcb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Body-effect on drain-induced barrier lowering [1/V].</td></tr>
+<tr><td><code>pscbe1</code></td><td><code>f64</code></td><td><code>424000000.0</code></td><td>Substrate current body-effect coefficient [V/m].</td></tr>
+<tr><td><code>pscbe2</code></td><td><code>f64</code></td><td><code>1e-5</code></td><td>Substrate current body-effect coefficient [m/V].</td></tr>
+<tr><td><code>pvag</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Gate dependence of output resistance parameter.</td></tr>
+<tr><td><code>js</code></td><td><code>f64</code></td><td><code>0.0001</code></td><td>Source/drain junction reverse saturation current density [A/m^2].</td></tr>
+<tr><td><code>jsw</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Sidewall junction reverse saturation current density [A/m].</td></tr>
+<tr><td><code>pb</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Source/drain junction built-in potential [V].</td></tr>
+<tr><td><code>nj</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Source/drain junction emission coefficient.</td></tr>
+<tr><td><code>xti</code></td><td><code>f64</code></td><td><code>3.0</code></td><td>Junction current temperature exponent.</td></tr>
+<tr><td><code>mj</code></td><td><code>f64</code></td><td><code>0.5</code></td><td>Source/drain bottom junction capacitance grading coefficient.</td></tr>
+<tr><td><code>pbsw</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Source/drain sidewall junction capacitance built in potential [V].</td></tr>
+<tr><td><code>mjsw</code></td><td><code>f64</code></td><td><code>0.33</code></td><td>Source/drain sidewall junction capacitance grading coefficient.</td></tr>
+<tr><td><code>pbswg</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Source/drain (gate side) sidewall junction capacitance built in potential [V].</td></tr>
+<tr><td><code>mjswg</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Source/drain (gate side) sidewall junction capacitance grading coefficient.</td></tr>
+<tr><td><code>cj</code></td><td><code>f64</code></td><td><code>0.0005</code></td><td>Source/drain bottom junction capacitance per unit area [F/m^2].</td></tr>
+<tr><td><code>vfbcv</code></td><td><code>f64</code></td><td><code>-1.0</code></td><td>Flat Band Voltage parameter for capmod=0 only [V].</td></tr>
+<tr><td><code>vfb</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Flat Band Voltage [V].</td></tr>
+<tr><td><code>cjsw</code></td><td><code>f64</code></td><td><code>5e-10</code></td><td>Source/drain sidewall junction capacitance per unit periphery [F/m].</td></tr>
+<tr><td><code>cjswg</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Source/drain (gate side) sidewall junction capacitance per unit width [F/m].</td></tr>
+<tr><td><code>tpb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature coefficient of pb [V/K].</td></tr>
+<tr><td><code>tcj</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature coefficient of cj [1/K].</td></tr>
+<tr><td><code>tpbsw</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature coefficient of pbsw [V/K].</td></tr>
+<tr><td><code>tcjsw</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature coefficient of cjsw [1/K].</td></tr>
+<tr><td><code>tpbswg</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature coefficient of pbswg [V/K].</td></tr>
+<tr><td><code>tcjswg</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature coefficient of cjswg [1/K].</td></tr>
+<tr><td><code>acde</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Exponential coefficient for finite charge thickness [m/V].</td></tr>
+<tr><td><code>moin</code></td><td><code>f64</code></td><td><code>15.0</code></td><td>Coefficient for gate-bias dependent surface potential [V^0.5].</td></tr>
+<tr><td><code>noff</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>C-V turn-on/off parameter.</td></tr>
+<tr><td><code>voffcv</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>C-V lateral-shift parameter [V].</td></tr>
+<tr><td><code>lintnoi</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Lint offset for noise calculation [m].</td></tr>
+<tr><td><code>lint</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length reduction parameter [m].</td></tr>
+<tr><td><code>ll</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length reduction parameter [m^(1+lln)].</td></tr>
+<tr><td><code>llc</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Length reduction parameter for CV [m^(1+lln)].</td></tr>
+<tr><td><code>lln</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Length reduction parameter.</td></tr>
+<tr><td><code>lw</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length reduction parameter [m^(1+lwn)].</td></tr>
+<tr><td><code>lwc</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Length reduction parameter for CV [m^(1+lwn)].</td></tr>
+<tr><td><code>lwn</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Length reduction parameter.</td></tr>
+<tr><td><code>lwl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length reduction parameter [m^(1+lln+lwn)].</td></tr>
+<tr><td><code>lwlc</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Length reduction parameter for CV [m^(1+lln+lwn)].</td></tr>
+<tr><td><code>lmin</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Minimum length for the model [m].</td></tr>
+<tr><td><code>lmax</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Maximum length for the model [m].</td></tr>
+<tr><td><code>xl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length correction parameter [m].</td></tr>
+<tr><td><code>xw</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width correction parameter [m].</td></tr>
+<tr><td><code>wr</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Width dependence of rds.</td></tr>
+<tr><td><code>wint</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width reduction parameter [m].</td></tr>
+<tr><td><code>dwg</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width reduction parameter [m/V].</td></tr>
+<tr><td><code>dwb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width reduction parameter [m/V^0.5].</td></tr>
+<tr><td><code>wl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width reduction parameter [m^(1+wln)].</td></tr>
+<tr><td><code>wlc</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Width reduction parameter for CV [m^(1+wln)].</td></tr>
+<tr><td><code>wln</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Width reduction parameter.</td></tr>
+<tr><td><code>ww</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width reduction parameter [m^(1+wwn)].</td></tr>
+<tr><td><code>wwc</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Width reduction parameter for CV [m^(1+wwn)].</td></tr>
+<tr><td><code>wwn</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Width reduction parameter.</td></tr>
+<tr><td><code>wwl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width reduction parameter [m^(1+wln+wwn)].</td></tr>
+<tr><td><code>wwlc</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Width reduction parameter for CV [m^(1+wln+wwn)].</td></tr>
+<tr><td><code>wmin</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Minimum width for the model [m].</td></tr>
+<tr><td><code>wmax</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Maximum width for the model [m].</td></tr>
+<tr><td><code>b0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Abulk narrow width parameter [m].</td></tr>
+<tr><td><code>b1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Abulk narrow width parameter [m].</td></tr>
+<tr><td><code>cgsl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>New C-V model parameter [F/m].</td></tr>
+<tr><td><code>cgdl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>New C-V model parameter [F/m].</td></tr>
+<tr><td><code>ckappa</code></td><td><code>f64</code></td><td><code>0.6</code></td><td>New C-V model parameter [V].</td></tr>
+<tr><td><code>cf</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Fringe capacitance parameter [F/m].</td></tr>
+<tr><td><code>clc</code></td><td><code>f64</code></td><td><code>1e-7</code></td><td>Vdsat parameter for C-V model [m].</td></tr>
+<tr><td><code>cle</code></td><td><code>f64</code></td><td><code>0.6</code></td><td>Vdsat parameter for C-V model.</td></tr>
+<tr><td><code>dwc</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Delta W for C-V model [m].</td></tr>
+<tr><td><code>dlc</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Delta L for C-V model [m].</td></tr>
+<tr><td><code>hdif</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>ACM Parameter: Distance Gate - contact [m].</td></tr>
+<tr><td><code>ldif</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>ACM Parameter: Length of LDD Gate-Source/Drain [m].</td></tr>
+<tr><td><code>ld</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>ACM Parameter: Length of LDD under Gate [m].</td></tr>
+<tr><td><code>rd</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>ACM Parameter: Resistance of LDD drain side [Ω m].</td></tr>
+<tr><td><code>rs</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>ACM Parameter: Resistance of LDD source side [Ω m].</td></tr>
+<tr><td><code>rdc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>ACM Parameter: Resistance contact drain side [Ω].</td></tr>
+<tr><td><code>rsc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>ACM Parameter: Resistance contact source side [Ω].</td></tr>
+<tr><td><code>wmlt</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>ACM Parameter: Width shrink factor.</td></tr>
+<tr><td><code>alpha0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Substrate current model parameter [m/V].</td></tr>
+<tr><td><code>alpha1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Substrate current model parameter [1/V].</td></tr>
+<tr><td><code>beta0</code></td><td><code>f64</code></td><td><code>30.0</code></td><td>Substrate current model parameter [V].</td></tr>
+<tr><td><code>ijth</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Diode limiting current [A].</td></tr>
+<tr><td><code>lcdsc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of cdsc: adds this over <code>leff</code> to <code>cdsc</code> [(F/m^2) µm].</td></tr>
+<tr><td><code>lcdscb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of cdscb: adds this over <code>leff</code> to <code>cdscb</code> [(F/(V m^2)) µm].</td></tr>
+<tr><td><code>lcdscd</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of cdscd: adds this over <code>leff</code> to <code>cdscd</code> [(F/(V m^2)) µm].</td></tr>
+<tr><td><code>lcit</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of cit: adds this over <code>leff</code> to <code>cit</code> [(F/m^2) µm].</td></tr>
+<tr><td><code>lnfactor</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of nfactor: adds this over <code>leff</code> to <code>nfactor</code> [µm].</td></tr>
+<tr><td><code>lxj</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of xj: adds this over <code>leff</code> to <code>xj</code> [(m) µm].</td></tr>
+<tr><td><code>lvsat</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of vsat: adds this over <code>leff</code> to <code>vsat</code> [(m/s) µm].</td></tr>
+<tr><td><code>lat</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of at: adds this over <code>leff</code> to <code>at</code> [(m/s) µm].</td></tr>
+<tr><td><code>la0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of a0: adds this over <code>leff</code> to <code>a0</code> [µm].</td></tr>
+<tr><td><code>lags</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of ags: adds this over <code>leff</code> to <code>ags</code> [(1/V) µm].</td></tr>
+<tr><td><code>la1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of a1: adds this over <code>leff</code> to <code>a1</code> [(1/V) µm].</td></tr>
+<tr><td><code>la2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of a2: adds this over <code>leff</code> to <code>a2</code> [µm].</td></tr>
+<tr><td><code>lketa</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of keta: adds this over <code>leff</code> to <code>keta</code> [(1/V) µm].</td></tr>
+<tr><td><code>lnsub</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of nsub: adds this over <code>leff</code> to <code>nsub</code> [(cm^-3) µm].</td></tr>
+<tr><td><code>lnch</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of nch: adds this over <code>leff</code> to <code>nch</code> [(cm^-3) µm].</td></tr>
+<tr><td><code>lngate</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of ngate: adds this over <code>leff</code> to <code>ngate</code> [(cm^-3) µm].</td></tr>
+<tr><td><code>lgamma1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of gamma1: adds this over <code>leff</code> to <code>gamma1</code> [(V^0.5) µm].</td></tr>
+<tr><td><code>lgamma2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of gamma2: adds this over <code>leff</code> to <code>gamma2</code> [(V^0.5) µm].</td></tr>
+<tr><td><code>lvbx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of vbx: adds this over <code>leff</code> to <code>vbx</code> [(V) µm].</td></tr>
+<tr><td><code>lvbm</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of vbm: adds this over <code>leff</code> to <code>vbm</code> [(V) µm].</td></tr>
+<tr><td><code>lxt</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of xt: adds this over <code>leff</code> to <code>xt</code> [(m) µm].</td></tr>
+<tr><td><code>lk1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of k1: adds this over <code>leff</code> to <code>k1</code> [(V^0.5) µm].</td></tr>
+<tr><td><code>lkt1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of kt1: adds this over <code>leff</code> to <code>kt1</code> [(V) µm].</td></tr>
+<tr><td><code>lkt1l</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of kt1l: adds this over <code>leff</code> to <code>kt1l</code> [(V m) µm].</td></tr>
+<tr><td><code>lkt2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of kt2: adds this over <code>leff</code> to <code>kt2</code> [µm].</td></tr>
+<tr><td><code>lk2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of k2: adds this over <code>leff</code> to <code>k2</code> [µm].</td></tr>
+<tr><td><code>lk3</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of k3: adds this over <code>leff</code> to <code>k3</code> [µm].</td></tr>
+<tr><td><code>lk3b</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of k3b: adds this over <code>leff</code> to <code>k3b</code> [(1/V) µm].</td></tr>
+<tr><td><code>lw0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of w0: adds this over <code>leff</code> to <code>w0</code> [(m) µm].</td></tr>
+<tr><td><code>lnlx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of nlx: adds this over <code>leff</code> to <code>nlx</code> [(m) µm].</td></tr>
+<tr><td><code>ldvt0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of dvt0: adds this over <code>leff</code> to <code>dvt0</code> [µm].</td></tr>
+<tr><td><code>ldvt1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of dvt1: adds this over <code>leff</code> to <code>dvt1</code> [µm].</td></tr>
+<tr><td><code>ldvt2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of dvt2: adds this over <code>leff</code> to <code>dvt2</code> [(1/V) µm].</td></tr>
+<tr><td><code>ldvt0w</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of dvt0w: adds this over <code>leff</code> to <code>dvt0w</code> [(1/m) µm].</td></tr>
+<tr><td><code>ldvt1w</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of dvt1w: adds this over <code>leff</code> to <code>dvt1w</code> [(1/m) µm].</td></tr>
+<tr><td><code>ldvt2w</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of dvt2w: adds this over <code>leff</code> to <code>dvt2w</code> [(1/V) µm].</td></tr>
+<tr><td><code>ldrout</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of drout: adds this over <code>leff</code> to <code>drout</code> [µm].</td></tr>
+<tr><td><code>ldsub</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of dsub: adds this over <code>leff</code> to <code>dsub</code> [µm].</td></tr>
+<tr><td><code>lvth0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of vth0: adds this over <code>leff</code> to <code>vth0</code> [(V) µm].</td></tr>
+<tr><td><code>lua</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of ua: adds this over <code>leff</code> to <code>ua</code> [(m/V) µm].</td></tr>
+<tr><td><code>lua1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of ua1: adds this over <code>leff</code> to <code>ua1</code> [(m/V) µm].</td></tr>
+<tr><td><code>lub</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of ub: adds this over <code>leff</code> to <code>ub</code> [((m/V)^2) µm].</td></tr>
+<tr><td><code>lub1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of ub1: adds this over <code>leff</code> to <code>ub1</code> [((m/V)^2) µm].</td></tr>
+<tr><td><code>luc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of uc: adds this over <code>leff</code> to <code>uc</code> [(m/V^2 (<code>mobmod</code> 1, 2), 1/V (<code>mobmod</code> 3)) µm].</td></tr>
+<tr><td><code>luc1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of uc1: adds this over <code>leff</code> to <code>uc1</code> [(m/V^2 (<code>mobmod</code> 1, 2), 1/V (<code>mobmod</code> 3)) µm].</td></tr>
+<tr><td><code>lu0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of u0: adds this over <code>leff</code> to <code>u0</code> [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm].</td></tr>
+<tr><td><code>lute</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of ute: adds this over <code>leff</code> to <code>ute</code> [µm].</td></tr>
+<tr><td><code>lvoff</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of voff: adds this over <code>leff</code> to <code>voff</code> [(V) µm].</td></tr>
+<tr><td><code>lelm</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of elm: adds this over <code>leff</code> to <code>elm</code> [µm].</td></tr>
+<tr><td><code>ldelta</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of delta: adds this over <code>leff</code> to <code>delta</code> [(V) µm].</td></tr>
+<tr><td><code>lrdsw</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of rdsw: adds this over <code>leff</code> to <code>rdsw</code> [(Ω µm^wr) µm].</td></tr>
+<tr><td><code>lprwg</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of prwg: adds this over <code>leff</code> to <code>prwg</code> [(1/V) µm].</td></tr>
+<tr><td><code>lprwb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of prwb: adds this over <code>leff</code> to <code>prwb</code> [(V^-0.5) µm].</td></tr>
+<tr><td><code>lprt</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of prt: adds this over <code>leff</code> to <code>prt</code> [(Ω µm^wr) µm].</td></tr>
+<tr><td><code>leta0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of eta0: adds this over <code>leff</code> to <code>eta0</code> [µm].</td></tr>
+<tr><td><code>letab</code></td><td><code>f64</code></td><td><code>-0.0</code></td><td>Length dependence of etab: adds this over <code>leff</code> to <code>etab</code> [(1/V) µm].</td></tr>
+<tr><td><code>lpclm</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of pclm: adds this over <code>leff</code> to <code>pclm</code> [µm].</td></tr>
+<tr><td><code>lpdiblc1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of pdiblc1: adds this over <code>leff</code> to <code>pdiblc1</code> [µm].</td></tr>
+<tr><td><code>lpdiblc2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of pdiblc2: adds this over <code>leff</code> to <code>pdiblc2</code> [µm].</td></tr>
+<tr><td><code>lpdiblcb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of pdiblcb: adds this over <code>leff</code> to <code>pdiblcb</code> [(1/V) µm].</td></tr>
+<tr><td><code>lpscbe1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of pscbe1: adds this over <code>leff</code> to <code>pscbe1</code> [(V/m) µm].</td></tr>
+<tr><td><code>lpscbe2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of pscbe2: adds this over <code>leff</code> to <code>pscbe2</code> [(m/V) µm].</td></tr>
+<tr><td><code>lpvag</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of pvag: adds this over <code>leff</code> to <code>pvag</code> [µm].</td></tr>
+<tr><td><code>lwr</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of wr: adds this over <code>leff</code> to <code>wr</code> [µm].</td></tr>
+<tr><td><code>ldwg</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of dwg: adds this over <code>leff</code> to <code>dwg</code> [(m/V) µm].</td></tr>
+<tr><td><code>ldwb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of dwb: adds this over <code>leff</code> to <code>dwb</code> [(m/V^0.5) µm].</td></tr>
+<tr><td><code>lb0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of b0: adds this over <code>leff</code> to <code>b0</code> [(m) µm].</td></tr>
+<tr><td><code>lb1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of b1: adds this over <code>leff</code> to <code>b1</code> [(m) µm].</td></tr>
+<tr><td><code>lcgsl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of cgsl: adds this over <code>leff</code> to <code>cgsl</code> [(F/m) µm].</td></tr>
+<tr><td><code>lcgdl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of cgdl: adds this over <code>leff</code> to <code>cgdl</code> [(F/m) µm].</td></tr>
+<tr><td><code>lckappa</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of ckappa: adds this over <code>leff</code> to <code>ckappa</code> [(V) µm].</td></tr>
+<tr><td><code>lcf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of cf: adds this over <code>leff</code> to <code>cf</code> [(F/m) µm].</td></tr>
+<tr><td><code>lclc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of clc: adds this over <code>leff</code> to <code>clc</code> [(m) µm].</td></tr>
+<tr><td><code>lcle</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of cle: adds this over <code>leff</code> to <code>cle</code> [µm].</td></tr>
+<tr><td><code>lalpha0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of alpha0: adds this over <code>leff</code> to <code>alpha0</code> [(m/V) µm].</td></tr>
+<tr><td><code>lalpha1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of alpha1: adds this over <code>leff</code> to <code>alpha1</code> [(1/V) µm].</td></tr>
+<tr><td><code>lbeta0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of beta0: adds this over <code>leff</code> to <code>beta0</code> [(V) µm].</td></tr>
+<tr><td><code>lvfbcv</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of vfbcv: adds this over <code>leff</code> to <code>vfbcv</code> [(V) µm].</td></tr>
+<tr><td><code>lvfb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of vfb: adds this over <code>leff</code> to <code>vfb</code> [(V) µm].</td></tr>
+<tr><td><code>lacde</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of acde: adds this over <code>leff</code> to <code>acde</code> [(m/V) µm].</td></tr>
+<tr><td><code>lmoin</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of moin: adds this over <code>leff</code> to <code>moin</code> [(V^0.5) µm].</td></tr>
+<tr><td><code>lnoff</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of noff: adds this over <code>leff</code> to <code>noff</code> [µm].</td></tr>
+<tr><td><code>lvoffcv</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of voffcv: adds this over <code>leff</code> to <code>voffcv</code> [(V) µm].</td></tr>
+<tr><td><code>wcdsc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of cdsc: adds this over <code>weff</code> to <code>cdsc</code> [(F/m^2) µm].</td></tr>
+<tr><td><code>wcdscb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of cdscb: adds this over <code>weff</code> to <code>cdscb</code> [(F/(V m^2)) µm].</td></tr>
+<tr><td><code>wcdscd</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of cdscd: adds this over <code>weff</code> to <code>cdscd</code> [(F/(V m^2)) µm].</td></tr>
+<tr><td><code>wcit</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of cit: adds this over <code>weff</code> to <code>cit</code> [(F/m^2) µm].</td></tr>
+<tr><td><code>wnfactor</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of nfactor: adds this over <code>weff</code> to <code>nfactor</code> [µm].</td></tr>
+<tr><td><code>wxj</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of xj: adds this over <code>weff</code> to <code>xj</code> [(m) µm].</td></tr>
+<tr><td><code>wvsat</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of vsat: adds this over <code>weff</code> to <code>vsat</code> [(m/s) µm].</td></tr>
+<tr><td><code>wat</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of at: adds this over <code>weff</code> to <code>at</code> [(m/s) µm].</td></tr>
+<tr><td><code>wa0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of a0: adds this over <code>weff</code> to <code>a0</code> [µm].</td></tr>
+<tr><td><code>wags</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of ags: adds this over <code>weff</code> to <code>ags</code> [(1/V) µm].</td></tr>
+<tr><td><code>wa1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of a1: adds this over <code>weff</code> to <code>a1</code> [(1/V) µm].</td></tr>
+<tr><td><code>wa2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of a2: adds this over <code>weff</code> to <code>a2</code> [µm].</td></tr>
+<tr><td><code>wketa</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of keta: adds this over <code>weff</code> to <code>keta</code> [(1/V) µm].</td></tr>
+<tr><td><code>wnsub</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of nsub: adds this over <code>weff</code> to <code>nsub</code> [(cm^-3) µm].</td></tr>
+<tr><td><code>wnch</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of nch: adds this over <code>weff</code> to <code>nch</code> [(cm^-3) µm].</td></tr>
+<tr><td><code>wngate</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of ngate: adds this over <code>weff</code> to <code>ngate</code> [(cm^-3) µm].</td></tr>
+<tr><td><code>wgamma1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of gamma1: adds this over <code>weff</code> to <code>gamma1</code> [(V^0.5) µm].</td></tr>
+<tr><td><code>wgamma2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of gamma2: adds this over <code>weff</code> to <code>gamma2</code> [(V^0.5) µm].</td></tr>
+<tr><td><code>wvbx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of vbx: adds this over <code>weff</code> to <code>vbx</code> [(V) µm].</td></tr>
+<tr><td><code>wvbm</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of vbm: adds this over <code>weff</code> to <code>vbm</code> [(V) µm].</td></tr>
+<tr><td><code>wxt</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of xt: adds this over <code>weff</code> to <code>xt</code> [(m) µm].</td></tr>
+<tr><td><code>wk1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of k1: adds this over <code>weff</code> to <code>k1</code> [(V^0.5) µm].</td></tr>
+<tr><td><code>wkt1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of kt1: adds this over <code>weff</code> to <code>kt1</code> [(V) µm].</td></tr>
+<tr><td><code>wkt1l</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of kt1l: adds this over <code>weff</code> to <code>kt1l</code> [(V m) µm].</td></tr>
+<tr><td><code>wkt2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of kt2: adds this over <code>weff</code> to <code>kt2</code> [µm].</td></tr>
+<tr><td><code>wk2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of k2: adds this over <code>weff</code> to <code>k2</code> [µm].</td></tr>
+<tr><td><code>wk3</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of k3: adds this over <code>weff</code> to <code>k3</code> [µm].</td></tr>
+<tr><td><code>wk3b</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of k3b: adds this over <code>weff</code> to <code>k3b</code> [(1/V) µm].</td></tr>
+<tr><td><code>ww0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of w0: adds this over <code>weff</code> to <code>w0</code> [(m) µm].</td></tr>
+<tr><td><code>wnlx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of nlx: adds this over <code>weff</code> to <code>nlx</code> [(m) µm].</td></tr>
+<tr><td><code>wdvt0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of dvt0: adds this over <code>weff</code> to <code>dvt0</code> [µm].</td></tr>
+<tr><td><code>wdvt1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of dvt1: adds this over <code>weff</code> to <code>dvt1</code> [µm].</td></tr>
+<tr><td><code>wdvt2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of dvt2: adds this over <code>weff</code> to <code>dvt2</code> [(1/V) µm].</td></tr>
+<tr><td><code>wdvt0w</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of dvt0w: adds this over <code>weff</code> to <code>dvt0w</code> [(1/m) µm].</td></tr>
+<tr><td><code>wdvt1w</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of dvt1w: adds this over <code>weff</code> to <code>dvt1w</code> [(1/m) µm].</td></tr>
+<tr><td><code>wdvt2w</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of dvt2w: adds this over <code>weff</code> to <code>dvt2w</code> [(1/V) µm].</td></tr>
+<tr><td><code>wdrout</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of drout: adds this over <code>weff</code> to <code>drout</code> [µm].</td></tr>
+<tr><td><code>wdsub</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of dsub: adds this over <code>weff</code> to <code>dsub</code> [µm].</td></tr>
+<tr><td><code>wvth0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of vth0: adds this over <code>weff</code> to <code>vth0</code> [(V) µm].</td></tr>
+<tr><td><code>wua</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of ua: adds this over <code>weff</code> to <code>ua</code> [(m/V) µm].</td></tr>
+<tr><td><code>wua1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of ua1: adds this over <code>weff</code> to <code>ua1</code> [(m/V) µm].</td></tr>
+<tr><td><code>wub</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of ub: adds this over <code>weff</code> to <code>ub</code> [((m/V)^2) µm].</td></tr>
+<tr><td><code>wub1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of ub1: adds this over <code>weff</code> to <code>ub1</code> [((m/V)^2) µm].</td></tr>
+<tr><td><code>wuc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of uc: adds this over <code>weff</code> to <code>uc</code> [(m/V^2 (<code>mobmod</code> 1, 2), 1/V (<code>mobmod</code> 3)) µm].</td></tr>
+<tr><td><code>wuc1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of uc1: adds this over <code>weff</code> to <code>uc1</code> [(m/V^2 (<code>mobmod</code> 1, 2), 1/V (<code>mobmod</code> 3)) µm].</td></tr>
+<tr><td><code>wu0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of u0: adds this over <code>weff</code> to <code>u0</code> [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm].</td></tr>
+<tr><td><code>wute</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of ute: adds this over <code>weff</code> to <code>ute</code> [µm].</td></tr>
+<tr><td><code>wvoff</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of voff: adds this over <code>weff</code> to <code>voff</code> [(V) µm].</td></tr>
+<tr><td><code>welm</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of elm: adds this over <code>weff</code> to <code>elm</code> [µm].</td></tr>
+<tr><td><code>wdelta</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of delta: adds this over <code>weff</code> to <code>delta</code> [(V) µm].</td></tr>
+<tr><td><code>wrdsw</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of rdsw: adds this over <code>weff</code> to <code>rdsw</code> [(Ω µm^wr) µm].</td></tr>
+<tr><td><code>wprwg</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of prwg: adds this over <code>weff</code> to <code>prwg</code> [(1/V) µm].</td></tr>
+<tr><td><code>wprwb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of prwb: adds this over <code>weff</code> to <code>prwb</code> [(V^-0.5) µm].</td></tr>
+<tr><td><code>wprt</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of prt: adds this over <code>weff</code> to <code>prt</code> [(Ω µm^wr) µm].</td></tr>
+<tr><td><code>weta0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of eta0: adds this over <code>weff</code> to <code>eta0</code> [µm].</td></tr>
+<tr><td><code>wetab</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of etab: adds this over <code>weff</code> to <code>etab</code> [(1/V) µm].</td></tr>
+<tr><td><code>wpclm</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of pclm: adds this over <code>weff</code> to <code>pclm</code> [µm].</td></tr>
+<tr><td><code>wpdiblc1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of pdiblc1: adds this over <code>weff</code> to <code>pdiblc1</code> [µm].</td></tr>
+<tr><td><code>wpdiblc2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of pdiblc2: adds this over <code>weff</code> to <code>pdiblc2</code> [µm].</td></tr>
+<tr><td><code>wpdiblcb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of pdiblcb: adds this over <code>weff</code> to <code>pdiblcb</code> [(1/V) µm].</td></tr>
+<tr><td><code>wpscbe1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of pscbe1: adds this over <code>weff</code> to <code>pscbe1</code> [(V/m) µm].</td></tr>
+<tr><td><code>wpscbe2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of pscbe2: adds this over <code>weff</code> to <code>pscbe2</code> [(m/V) µm].</td></tr>
+<tr><td><code>wpvag</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of pvag: adds this over <code>weff</code> to <code>pvag</code> [µm].</td></tr>
+<tr><td><code>wwr</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of wr: adds this over <code>weff</code> to <code>wr</code> [µm].</td></tr>
+<tr><td><code>wdwg</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of dwg: adds this over <code>weff</code> to <code>dwg</code> [(m/V) µm].</td></tr>
+<tr><td><code>wdwb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of dwb: adds this over <code>weff</code> to <code>dwb</code> [(m/V^0.5) µm].</td></tr>
+<tr><td><code>wb0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of b0: adds this over <code>weff</code> to <code>b0</code> [(m) µm].</td></tr>
+<tr><td><code>wb1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of b1: adds this over <code>weff</code> to <code>b1</code> [(m) µm].</td></tr>
+<tr><td><code>wcgsl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of cgsl: adds this over <code>weff</code> to <code>cgsl</code> [(F/m) µm].</td></tr>
+<tr><td><code>wcgdl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of cgdl: adds this over <code>weff</code> to <code>cgdl</code> [(F/m) µm].</td></tr>
+<tr><td><code>wckappa</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of ckappa: adds this over <code>weff</code> to <code>ckappa</code> [(V) µm].</td></tr>
+<tr><td><code>wcf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of cf: adds this over <code>weff</code> to <code>cf</code> [(F/m) µm].</td></tr>
+<tr><td><code>wclc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of clc: adds this over <code>weff</code> to <code>clc</code> [(m) µm].</td></tr>
+<tr><td><code>wcle</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of cle: adds this over <code>weff</code> to <code>cle</code> [µm].</td></tr>
+<tr><td><code>walpha0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of alpha0: adds this over <code>weff</code> to <code>alpha0</code> [(m/V) µm].</td></tr>
+<tr><td><code>walpha1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of alpha1: adds this over <code>weff</code> to <code>alpha1</code> [(1/V) µm].</td></tr>
+<tr><td><code>wbeta0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of beta0: adds this over <code>weff</code> to <code>beta0</code> [(V) µm].</td></tr>
+<tr><td><code>wvfbcv</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of vfbcv: adds this over <code>weff</code> to <code>vfbcv</code> [(V) µm].</td></tr>
+<tr><td><code>wvfb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of vfb: adds this over <code>weff</code> to <code>vfb</code> [(V) µm].</td></tr>
+<tr><td><code>wacde</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of acde: adds this over <code>weff</code> to <code>acde</code> [(m/V) µm].</td></tr>
+<tr><td><code>wmoin</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of moin: adds this over <code>weff</code> to <code>moin</code> [(V^0.5) µm].</td></tr>
+<tr><td><code>wnoff</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of noff: adds this over <code>weff</code> to <code>noff</code> [µm].</td></tr>
+<tr><td><code>wvoffcv</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of voffcv: adds this over <code>weff</code> to <code>voffcv</code> [(V) µm].</td></tr>
+<tr><td><code>pcdsc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of cdsc: adds this over <code>leff weff</code> to <code>cdsc</code> [(F/m^2) µm^2].</td></tr>
+<tr><td><code>pcdscb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of cdscb: adds this over <code>leff weff</code> to <code>cdscb</code> [(F/(V m^2)) µm^2].</td></tr>
+<tr><td><code>pcdscd</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of cdscd: adds this over <code>leff weff</code> to <code>cdscd</code> [(F/(V m^2)) µm^2].</td></tr>
+<tr><td><code>pcit</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of cit: adds this over <code>leff weff</code> to <code>cit</code> [(F/m^2) µm^2].</td></tr>
+<tr><td><code>pnfactor</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of nfactor: adds this over <code>leff weff</code> to <code>nfactor</code> [µm^2].</td></tr>
+<tr><td><code>pxj</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of xj: adds this over <code>leff weff</code> to <code>xj</code> [(m) µm^2].</td></tr>
+<tr><td><code>pvsat</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of vsat: adds this over <code>leff weff</code> to <code>vsat</code> [(m/s) µm^2].</td></tr>
+<tr><td><code>pat</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of at: adds this over <code>leff weff</code> to <code>at</code> [(m/s) µm^2].</td></tr>
+<tr><td><code>pa0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of a0: adds this over <code>leff weff</code> to <code>a0</code> [µm^2].</td></tr>
+<tr><td><code>pags</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of ags: adds this over <code>leff weff</code> to <code>ags</code> [(1/V) µm^2].</td></tr>
+<tr><td><code>pa1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of a1: adds this over <code>leff weff</code> to <code>a1</code> [(1/V) µm^2].</td></tr>
+<tr><td><code>pa2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of a2: adds this over <code>leff weff</code> to <code>a2</code> [µm^2].</td></tr>
+<tr><td><code>pketa</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of keta: adds this over <code>leff weff</code> to <code>keta</code> [(1/V) µm^2].</td></tr>
+<tr><td><code>pnsub</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of nsub: adds this over <code>leff weff</code> to <code>nsub</code> [(cm^-3) µm^2].</td></tr>
+<tr><td><code>pnch</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of nch: adds this over <code>leff weff</code> to <code>nch</code> [(cm^-3) µm^2].</td></tr>
+<tr><td><code>pngate</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of ngate: adds this over <code>leff weff</code> to <code>ngate</code> [(cm^-3) µm^2].</td></tr>
+<tr><td><code>pgamma1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of gamma1: adds this over <code>leff weff</code> to <code>gamma1</code> [(V^0.5) µm^2].</td></tr>
+<tr><td><code>pgamma2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of gamma2: adds this over <code>leff weff</code> to <code>gamma2</code> [(V^0.5) µm^2].</td></tr>
+<tr><td><code>pvbx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of vbx: adds this over <code>leff weff</code> to <code>vbx</code> [(V) µm^2].</td></tr>
+<tr><td><code>pvbm</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of vbm: adds this over <code>leff weff</code> to <code>vbm</code> [(V) µm^2].</td></tr>
+<tr><td><code>pxt</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of xt: adds this over <code>leff weff</code> to <code>xt</code> [(m) µm^2].</td></tr>
+<tr><td><code>pk1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of k1: adds this over <code>leff weff</code> to <code>k1</code> [(V^0.5) µm^2].</td></tr>
+<tr><td><code>pkt1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of kt1: adds this over <code>leff weff</code> to <code>kt1</code> [(V) µm^2].</td></tr>
+<tr><td><code>pkt1l</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of kt1l: adds this over <code>leff weff</code> to <code>kt1l</code> [(V m) µm^2].</td></tr>
+<tr><td><code>pkt2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of kt2: adds this over <code>leff weff</code> to <code>kt2</code> [µm^2].</td></tr>
+<tr><td><code>pk2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of k2: adds this over <code>leff weff</code> to <code>k2</code> [µm^2].</td></tr>
+<tr><td><code>pk3</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of k3: adds this over <code>leff weff</code> to <code>k3</code> [µm^2].</td></tr>
+<tr><td><code>pk3b</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of k3b: adds this over <code>leff weff</code> to <code>k3b</code> [(1/V) µm^2].</td></tr>
+<tr><td><code>pw0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of w0: adds this over <code>leff weff</code> to <code>w0</code> [(m) µm^2].</td></tr>
+<tr><td><code>pnlx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of nlx: adds this over <code>leff weff</code> to <code>nlx</code> [(m) µm^2].</td></tr>
+<tr><td><code>pdvt0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of dvt0: adds this over <code>leff weff</code> to <code>dvt0</code> [µm^2].</td></tr>
+<tr><td><code>pdvt1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of dvt1: adds this over <code>leff weff</code> to <code>dvt1</code> [µm^2].</td></tr>
+<tr><td><code>pdvt2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of dvt2: adds this over <code>leff weff</code> to <code>dvt2</code> [(1/V) µm^2].</td></tr>
+<tr><td><code>pdvt0w</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of dvt0w: adds this over <code>leff weff</code> to <code>dvt0w</code> [(1/m) µm^2].</td></tr>
+<tr><td><code>pdvt1w</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of dvt1w: adds this over <code>leff weff</code> to <code>dvt1w</code> [(1/m) µm^2].</td></tr>
+<tr><td><code>pdvt2w</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of dvt2w: adds this over <code>leff weff</code> to <code>dvt2w</code> [(1/V) µm^2].</td></tr>
+<tr><td><code>pdrout</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of drout: adds this over <code>leff weff</code> to <code>drout</code> [µm^2].</td></tr>
+<tr><td><code>pdsub</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of dsub: adds this over <code>leff weff</code> to <code>dsub</code> [µm^2].</td></tr>
+<tr><td><code>pvth0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of vth0: adds this over <code>leff weff</code> to <code>vth0</code> [(V) µm^2].</td></tr>
+<tr><td><code>pua</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of ua: adds this over <code>leff weff</code> to <code>ua</code> [(m/V) µm^2].</td></tr>
+<tr><td><code>pua1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of ua1: adds this over <code>leff weff</code> to <code>ua1</code> [(m/V) µm^2].</td></tr>
+<tr><td><code>pub_</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of ub: adds this over <code>leff weff</code> to <code>ub</code> [((m/V)^2) µm^2] (ngspice: <code>pub</code>).</td></tr>
+<tr><td><code>pub1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of ub1: adds this over <code>leff weff</code> to <code>ub1</code> [((m/V)^2) µm^2].</td></tr>
+<tr><td><code>puc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of uc: adds this over <code>leff weff</code> to <code>uc</code> [(m/V^2 (<code>mobmod</code> 1, 2), 1/V (<code>mobmod</code> 3)) µm^2].</td></tr>
+<tr><td><code>puc1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of uc1: adds this over <code>leff weff</code> to <code>uc1</code> [(m/V^2 (<code>mobmod</code> 1, 2), 1/V (<code>mobmod</code> 3)) µm^2].</td></tr>
+<tr><td><code>pu0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of u0: adds this over <code>leff weff</code> to <code>u0</code> [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm^2].</td></tr>
+<tr><td><code>pute</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of ute: adds this over <code>leff weff</code> to <code>ute</code> [µm^2].</td></tr>
+<tr><td><code>pvoff</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of voff: adds this over <code>leff weff</code> to <code>voff</code> [(V) µm^2].</td></tr>
+<tr><td><code>pelm</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of elm: adds this over <code>leff weff</code> to <code>elm</code> [µm^2].</td></tr>
+<tr><td><code>pdelta</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of delta: adds this over <code>leff weff</code> to <code>delta</code> [(V) µm^2].</td></tr>
+<tr><td><code>prdsw</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of rdsw: adds this over <code>leff weff</code> to <code>rdsw</code> [(Ω µm^wr) µm^2].</td></tr>
+<tr><td><code>pprwg</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of prwg: adds this over <code>leff weff</code> to <code>prwg</code> [(1/V) µm^2].</td></tr>
+<tr><td><code>pprwb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of prwb: adds this over <code>leff weff</code> to <code>prwb</code> [(V^-0.5) µm^2].</td></tr>
+<tr><td><code>pprt</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of prt: adds this over <code>leff weff</code> to <code>prt</code> [(Ω µm^wr) µm^2].</td></tr>
+<tr><td><code>peta0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of eta0: adds this over <code>leff weff</code> to <code>eta0</code> [µm^2].</td></tr>
+<tr><td><code>petab</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of etab: adds this over <code>leff weff</code> to <code>etab</code> [(1/V) µm^2].</td></tr>
+<tr><td><code>ppclm</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of pclm: adds this over <code>leff weff</code> to <code>pclm</code> [µm^2].</td></tr>
+<tr><td><code>ppdiblc1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of pdiblc1: adds this over <code>leff weff</code> to <code>pdiblc1</code> [µm^2].</td></tr>
+<tr><td><code>ppdiblc2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of pdiblc2: adds this over <code>leff weff</code> to <code>pdiblc2</code> [µm^2].</td></tr>
+<tr><td><code>ppdiblcb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of pdiblcb: adds this over <code>leff weff</code> to <code>pdiblcb</code> [(1/V) µm^2].</td></tr>
+<tr><td><code>ppscbe1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of pscbe1: adds this over <code>leff weff</code> to <code>pscbe1</code> [(V/m) µm^2].</td></tr>
+<tr><td><code>ppscbe2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of pscbe2: adds this over <code>leff weff</code> to <code>pscbe2</code> [(m/V) µm^2].</td></tr>
+<tr><td><code>ppvag</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of pvag: adds this over <code>leff weff</code> to <code>pvag</code> [µm^2].</td></tr>
+<tr><td><code>pwr</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of wr: adds this over <code>leff weff</code> to <code>wr</code> [µm^2].</td></tr>
+<tr><td><code>pdwg</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of dwg: adds this over <code>leff weff</code> to <code>dwg</code> [(m/V) µm^2].</td></tr>
+<tr><td><code>pdwb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of dwb: adds this over <code>leff weff</code> to <code>dwb</code> [(m/V^0.5) µm^2].</td></tr>
+<tr><td><code>pb0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of b0: adds this over <code>leff weff</code> to <code>b0</code> [(m) µm^2].</td></tr>
+<tr><td><code>pb1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of b1: adds this over <code>leff weff</code> to <code>b1</code> [(m) µm^2].</td></tr>
+<tr><td><code>pcgsl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of cgsl: adds this over <code>leff weff</code> to <code>cgsl</code> [(F/m) µm^2].</td></tr>
+<tr><td><code>pcgdl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of cgdl: adds this over <code>leff weff</code> to <code>cgdl</code> [(F/m) µm^2].</td></tr>
+<tr><td><code>pckappa</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of ckappa: adds this over <code>leff weff</code> to <code>ckappa</code> [(V) µm^2].</td></tr>
+<tr><td><code>pcf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of cf: adds this over <code>leff weff</code> to <code>cf</code> [(F/m) µm^2].</td></tr>
+<tr><td><code>pclc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of clc: adds this over <code>leff weff</code> to <code>clc</code> [(m) µm^2].</td></tr>
+<tr><td><code>pcle</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of cle: adds this over <code>leff weff</code> to <code>cle</code> [µm^2].</td></tr>
+<tr><td><code>palpha0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of alpha0: adds this over <code>leff weff</code> to <code>alpha0</code> [(m/V) µm^2].</td></tr>
+<tr><td><code>palpha1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of alpha1: adds this over <code>leff weff</code> to <code>alpha1</code> [(1/V) µm^2].</td></tr>
+<tr><td><code>pbeta0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of beta0: adds this over <code>leff weff</code> to <code>beta0</code> [(V) µm^2].</td></tr>
+<tr><td><code>pvfbcv</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of vfbcv: adds this over <code>leff weff</code> to <code>vfbcv</code> [(V) µm^2].</td></tr>
+<tr><td><code>pvfb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of vfb: adds this over <code>leff weff</code> to <code>vfb</code> [(V) µm^2].</td></tr>
+<tr><td><code>pacde</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of acde: adds this over <code>leff weff</code> to <code>acde</code> [(m/V) µm^2].</td></tr>
+<tr><td><code>pmoin</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of moin: adds this over <code>leff weff</code> to <code>moin</code> [(V^0.5) µm^2].</td></tr>
+<tr><td><code>pnoff</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of noff: adds this over <code>leff weff</code> to <code>noff</code> [µm^2].</td></tr>
+<tr><td><code>pvoffcv</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of voffcv: adds this over <code>leff weff</code> to <code>voffcv</code> [(V) µm^2].</td></tr>
+<tr><td><code>noia</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Flicker noise parameter [1/(eV m^3) s^(1-ef)].</td></tr>
+<tr><td><code>noib</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Flicker noise parameter [1/(eV m) s^(1-ef)].</td></tr>
+<tr><td><code>noic</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Flicker noise parameter [m/eV s^(1-ef)].</td></tr>
+<tr><td><code>em</code></td><td><code>f64</code></td><td><code>41000000.0</code></td><td>Flicker noise parameter [V/m].</td></tr>
+<tr><td><code>ef</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Flicker noise frequency exponent.</td></tr>
+<tr><td><code>af</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Flicker noise exponent.</td></tr>
+<tr><td><code>kf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Flicker noise coefficient [A^(2-af) s^(1-ef) F].</td></tr>
+<tr><td><code>vgs_max</code></td><td><code>f64</code></td><td><code>1e99</code></td><td>Maximum voltage G-S branch [V].</td></tr>
+<tr><td><code>vgd_max</code></td><td><code>f64</code></td><td><code>1e99</code></td><td>Maximum voltage G-D branch [V].</td></tr>
+<tr><td><code>vgb_max</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Maximum voltage G-B branch [V].</td></tr>
+<tr><td><code>vds_max</code></td><td><code>f64</code></td><td><code>1e99</code></td><td>Maximum voltage D-S branch [V].</td></tr>
+<tr><td><code>vbs_max</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Maximum voltage B-S branch [V].</td></tr>
+<tr><td><code>vbd_max</code></td><td><code>f64</code></td><td><code>1e99</code></td><td>Maximum voltage B-D branch [V].</td></tr>
+<tr><td><code>vgsr_max</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Maximum voltage G-S branch [V].</td></tr>
+<tr><td><code>vgdr_max</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Maximum voltage G-D branch [V].</td></tr>
+<tr><td><code>vgbr_max</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Maximum voltage G-B branch [V].</td></tr>
+<tr><td><code>vbsr_max</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Maximum voltage B-S branch [V].</td></tr>
+<tr><td><code>vbdr_max</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Maximum voltage B-D branch [V].</td></tr>
+</tbody></table></div>
+
+<h3>The earlier versions</h3>
+
+<p>Cards outlive their models. A process characterized in 1997 for release 3.1 still has users, and its card means the 3.1 equations. Each earlier release is a module of its own, with the params that release has:</p>
+
+<ul>
+<li><code>Bsim3V32</code> is release 3.2. Its four revisions differ in a few equations, and the param <code>version</code>, of type <code>Bsim3V32Version</code>, chooses one: <code>V32</code>, <code>V322</code>, <code>V323</code> or <code>V324</code> (the default). It has no <code>acnqsmod</code>, no <code>lintnoi</code> and no initial voltages, and adds <code>lmlt</code>, a factor that shrinks the drawn length.</li>
+<li><code>Bsim3V1</code> is release 3.1: no area calculation method, no <code>ijth</code> limit of the junction current, no <code>toxm</code>, no temperature coefficients of the junction capacitances and potentials, no <code>voffcv</code>, <code>noff</code>, <code>acde</code> or <code>moin</code>, and no check of the safe operating area. <code>capmod</code> defaults to 2.</li>
+<li><code>Bsim3V0</code> is release 3.0: as 3.1, and also no gate-side sidewall junction, no <code>jsw</code>, <code>nj</code> or <code>xti</code>, and no <code>paramchk</code>. <code>capmod</code> defaults to 1 and <code>vbm</code> to −5.</li>
+</ul>
+
+<p>Every param they share with <code>Bsim3</code> has the same name and meaning, so a card moves to its release by changing the module's name. Save this as <code>versions.msl</code>:</p>
+
+<pre data-lang="msl">use std::spice::bsim::{Bsim3V0, Bsim3V1, Bsim3V32, Bsim3V32Version};
+use std::spice::source::VoltageSource;
+
+/// One transistor of each earlier release at one bias, every model param at its default.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 1.8 };
+    let vg = VoltageSource(g, gnd) { dc: 1.2 };
+    let m32 = Bsim3V32(d, g, gnd, gnd) { l: 1u, w: 10u, version: Bsim3V32Version::V322 };
+    let m31 = Bsim3V1(d, g, gnd, gnd) { l: 1u, w: 10u };
+    let m30 = Bsim3V0(d, g, gnd, gnd) { l: 1u, w: 10u };
+}</pre>
+
+<p>A param that one release does not have is refused at the placement, as any unknown param is, so a card written for 3.3 cannot run unnoticed under 3.1 with half its values dropped.</p>
+
+<h3>Use case: a ring oscillator</h3>
+
+<p>Three inverters in a loop have no stable state: each edge travels around the ring and comes back inverted, so the ring oscillates with a period of six inverter delays, one rising and one falling delay per stage. It is the usual first measure of a process's speed. Save this as <code>ring.msl</code>, beside <code>cards.msl</code>:</p>
+
+<pre data-lang="msl">mod cards;
+use cards::{Nch, Pch};
+use std::spice::passive::Capacitor;
+use std::spice::source::VoltageSource;
+
+/// Three inverters of the card in a loop, each output loaded by 10 fF; `n1` starts at 0 V.
+module Ring() {
+    signal vdd: Electrical;
+    signal n1: Electrical = 0.0;
+    signal n2: Electrical;
+    signal n3: Electrical;
+    let supply = VoltageSource(vdd, gnd) { dc: 1.8 };
+    let c1 = Capacitor(n1, gnd) { c: 10f };
+    let c2 = Capacitor(n2, gnd) { c: 10f };
+    let c3 = Capacitor(n3, gnd) { c: 10f };
+    let mn1 = Nch(n2, n1, gnd, gnd) { w: 2u, l: 0.18u };
+    let mp1 = Pch(n2, n1, vdd, vdd) { w: 4u, l: 0.18u };
+    let mn2 = Nch(n3, n2, gnd, gnd) { w: 2u, l: 0.18u };
+    let mp2 = Pch(n3, n2, vdd, vdd) { w: 4u, l: 0.18u };
+    let mn3 = Nch(n1, n3, gnd, gnd) { w: 2u, l: 0.18u };
+    let mp3 = Pch(n1, n3, vdd, vdd) { w: 4u, l: 0.18u };
+}
+
+digital for Ring {
+    on cross(v(n1) - 0.9) {
+        emit("rise", t: now());
+    }
+}</pre>
+
+<p>Each inverter is an n-channel transistor to ground and a p-channel one to the supply, with their gates joined. The p-channel transistor is twice as wide, because its holes are slower than the n-channel's electrons (<code>u0</code> of 250 against 670), so the two pull with similar strength. The initial value of <code>n1</code> starts the ring away from the balanced point where every node sits at half the supply; a ring started exactly there could wait at it. The <code>rise</code> stream writes one record each time <code>n1</code> rises through half the supply, located in time by the solver, so the period is the difference of two successive records.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run ring.msl --analysis transient --stop 5e-9 --stream rise</pre>
+  <p>After the first cycle the records come at a steady spacing: that spacing is the period. Change the three loads to <code>c: 20f</code> and the period grows: each stage has more charge to move.</p>
+</div>
+
+<h3>Use case: <code>gm/id</code> curves</h3>
+
+<p>Analog designers size a transistor by the ratio of its transconductance to its current, <code>gm/id</code>. It says how much gain each microampere buys, it depends on how strongly the transistor is inverted rather than on its size, and it is highest in weak inversion, where the current is exponential in the gate voltage and <code>gm/id</code> reaches <code>1 / (n·Vt)</code>. As the gate voltage rises into strong inversion it falls, because the current grows slower than an exponential. A curve of <code>gm/id</code> against the gate voltage, from one simulation, is the starting point of the method. Save this as <code>gmid.msl</code>, beside <code>cards.msl</code>:</p>
+
+<pre data-lang="msl">mod cards;
+use cards::Nch;
+use std::spice::source::VoltageSource;
+
+/// The card's transistor with its drain at half the supply, ready for a sweep of the gate.
+module Top() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = VoltageSource(d, gnd) { dc: 0.9 };
+    let vg = VoltageSource(g, gnd) { dc: 0.0 };
+    let m1 = Nch(d, g, gnd, gnd) { w: 10u, l: 1u };
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Sweep the gate source from 0 to 1.8&nbsp;V and print the current and the transconductance at each point:</p>
+<pre data-lang="sh">piperine run gmid.msl --analysis dc --sweep vg.dc --from 0 --to 1.8 --step 0.05 --print m1.id --print m1.gm</pre>
+  <p>Divide the two columns. The ratio is flat and high at the low gate voltages and falls once the gate passes the threshold. Plot it against <code>m1.id</code> divided by the width, and you have the curve a designer reads a size from: pick a <code>gm/id</code>, read the current density, divide the current the circuit needs by it, and the result is the width.</p>
+</div>
+
+<h3>Reading it back, and limits</h3>
+
+<p>A BSIM3 transistor reports its operating point as values of the instance, read by the instance's path: <code>m1.vth</code> for the threshold of <code>m1</code>. They are the same values, with the same names, that an ngspice user reads as <code>@m1[vth]</code>:</p>
+
+<div class="table-wrap"><table data-reported="Bsim3">
+<thead><tr><th>Name</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>id</code>, <code>ibs</code>, <code>ibd</code></td><td>The drain current, and the currents of the bulk-source and bulk-drain junctions.</td></tr>
+<tr><td><code>vgs</code>, <code>vds</code>, <code>vbs</code></td><td>The terminal voltages, on the internal nodes behind the series resistances.</td></tr>
+<tr><td><code>vth</code>, <code>vdsat</code></td><td>The threshold and the saturation voltage at this bias.</td></tr>
+<tr><td><code>gm</code>, <code>gds</code>, <code>gmbs</code></td><td>The transconductance, the output conductance and the body transconductance.</td></tr>
+<tr><td><code>gbd</code>, <code>gbs</code></td><td>The conductances of the two junctions.</td></tr>
+<tr><td><code>qg</code>, <code>qd</code>, <code>qb</code></td><td>The charges of the gate, the drain and the bulk.</td></tr>
+<tr><td><code>cqg</code>, <code>cqd</code>, <code>cqb</code></td><td>The currents of those charges, their time derivatives.</td></tr>
+<tr><td><code>cgg</code>, <code>cgd</code>, <code>cgs</code>, <code>cdg</code>, <code>cdd</code>, <code>cds</code>, <code>cbg</code>, <code>cbd</code>, <code>cbs</code></td><td>The intrinsic capacitances: the derivative of the first terminal's charge by the second terminal's voltage.</td></tr>
+<tr><td><code>capbd</code>, <code>capbs</code></td><td>The capacitances of the two junctions.</td></tr>
+</tbody></table></div>
+
+<p>Each is computed from the model's own equations at the solution, and the conductances and capacitances are derivatives taken by the language, not written by hand, so they agree with the current and the charges by construction. The noise analysis reports each source of a transistor by its name: <code>rd</code> and <code>rs</code>, the thermal noise of the drain and source resistances; <code>id</code>, the thermal noise of the channel; and <code>1overf</code>, its flicker noise.</p>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+<pre data-lang="sh">piperine run first.msl --analysis op --print m1.vth --print m1.vdsat --print m1.gds --print m1.cgs --print m1.cgd</pre>
+</div>
+
+<p>What differs from ngspice is small and deliberate. A selector value the model does not define is refused, where ngspice runs another branch. Every transistor has <code>temp</code> and <code>dtemp</code>, which ngspice's BSIM3 lacks; a card that leaves them out runs at the run's temperature, as it does there. The card's <code>level</code> and <code>version</code> are the choice of the module, and the <code>nmos</code> or <code>pmos</code> of the card is <code>polarity</code>. The vector <code>ic</code> of initial voltages is the three params <code>icvds</code>, <code>icvgs</code> and <code>icvbs</code>. ngspice's spelling <code>vtho</code> of <code>vth0</code> is not a param: write <code>vth0</code>.</p>
+</section>

@@ -365,7 +365,7 @@ fn the_cli_chapter_closes_the_fundamentals_before_the_cheat_sheet() {
         .map(|s| s.split_once('<').expect("the label closes").0.parse().expect("a chapter number"))
         .collect();
     assert_eq!(numbers, (1..=ids.len()).collect::<Vec<_>>(), "chapter numbers are consecutive from 1");
-    assert_eq!(ids.len(), 24, "{ids:?}");
+    assert_eq!(ids.len(), 25, "{ids:?}");
 }
 
 #[test]

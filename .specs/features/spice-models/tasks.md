@@ -2925,6 +2925,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-bsim; Run gates; Run spec
 **Commit**: `docs(book): spice phase 12`
+**Written, untested (2026-12-22)**: `docs/book/content.html` (chapter 25 "MOSFETs: BSIM", after chapter 24 of Part 3; the generated reference table of `Bsim3`), `tests/book/spice_bsim.rs` (its tone check is `the_chapter_uses_no_refused_phrase_and_names_no_manual`, box 3), `tests/book/main.rs`, `tests/book/inventory.tsv` (16 block and 86 claim rows), `tests/book/inventory_guard.rs` (counts re-pinned, `spice-bsim#10` a refusal by design), `crates/piperine-language/tests/spec_structure/book.rs` (25 chapters), `ROADMAP.md`; Appendix I not regenerated (needs cargo); needs F2, SC1, SC2, SC3
 
 ---
 
