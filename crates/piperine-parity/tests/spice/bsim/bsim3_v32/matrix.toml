@@ -512,3 +512,10 @@ analysis = "noise"
 case = "noise_full_card"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
+
+[[cell]]
+condition = "the dopings given per cubic metre (nch, its terms above 1e20, ngate above 1.000001e24, its terms above 1e23), read in cm^-3 as b3v32mpar.c stores them"
+analysis = "dc"
+case = "doping_per_cubic_metre"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
