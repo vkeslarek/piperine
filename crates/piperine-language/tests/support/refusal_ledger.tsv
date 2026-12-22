@@ -28,7 +28,6 @@ Value	Call	syntax kinds not typed here	unreachable, deleted	6
 Value	CallOfFunctionWithNoBodyExtern	the four extern rows	re-owned (foreign-models)	outside
 Value	CallOfGenericExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	CallOfStructOrVariantWithNamed	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	CallOfThisDeclaration	syntax kinds not typed here	unreachable, deleted	6
 Value	CallOfValueThatIsNotFunction	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	CallOfValueWhoseTypeIsUnknown	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	CallThatIsNotFunctionCall	syntax kinds not typed here	unreachable, deleted	6

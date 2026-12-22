@@ -25,3 +25,18 @@ fn diag02_ac2_form_spec_forbids_written_report_spec_s() {
     let codes = PomSource::codes(&design);
     assert!(codes.iter().any(|code| code == "E0264") && codes.iter().all(|code| code != "P0001"), "{codes:?}");
 }
+
+#[test]
+fn diag02_ac3_call_names_something_no_function_module_struct() {
+    // DIAG-02 AC 3 (§1.5, L83): a call of a declaration that is no function, module, struct, variant or local is `E0180`
+    // where it names a value or a type that is no function, `E0161` where it names a namespace or a trait
+    for (src, code, name) in [
+        ("enum E { A, B } module Top() { } analog for Top { let y = E(1.0); }", "E0180", "`E`"),
+        ("mod m { } module Top() { } analog for Top { let y = m(1.0); }", "E0161", "`m`"),
+        ("trait Tr { fn f(self) -> f64; } module Top() { } analog for Top { let y = Tr(1.0); }", "E0161", "`Tr`"),
+    ] {
+        let found = CheckedSource::standard_findings(src);
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), [code], "{src}: {found:?}");
+        assert!(found[0].1.contains(name), "{src}: {found:?}");
+    }
+}
