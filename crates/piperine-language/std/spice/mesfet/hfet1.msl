@@ -8,7 +8,7 @@
 //! internal nodes, the limiting of the gate voltages, the temperature update and the reported quantities. ngspice has no
 //! noise entry for this device: no noise source is placed. The channel functions are shared with `Hfet2`.
 
-use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE, REFERENCE_TEMPERATURE};
+use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE};
 
 use std::spice::junction::thermal_voltage;
 
@@ -300,6 +300,9 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
     temp: Option<f64>;
     /// Instance temperature difference [K].
     dtemp: f64 = 0.0;
+    /// Nominal temperature [°C]: ngspice has no such model param and reads the circuit's `.options tnom` (`hfettemp.c` 71-73); 27 °C
+    /// is the option's built-in value (design 3.4 rule 6).
+    tnom: f64 = 27.0;
     /// Pinch-off voltage [V]; left out, 0.15 for an `Nhfet` and -0.15 for a `Phfet`.
     vt0: Option<f64>;
     /// Output conductance parameter [1/V].
@@ -484,7 +487,7 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
     let two_layers = eta2.is_some() && d2.is_some();
 
     // hfettemp.c: the conductances, the thresholds and the instance quantities at the device temperature; ngspice's nominal
-    // temperature is the circuit's `tnom`, 27 degrees Celsius
+    // temperature is the circuit's `tnom`, the param `tnom`
     let drain_conductance = if rd != 0.0 {
         1.0 / rd
     } else {
@@ -514,7 +517,7 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
     let threshold = given_threshold * polarity_sign;
     let second_threshold = vt2.unwrap_or(threshold);
     let barrier_threshold = vt1.unwrap_or(threshold + CHARGE * nmax * di / epsi);
-    let temperature_rise = kelvin - REFERENCE_TEMPERATURE;
+    let temperature_rise = kelvin - (tnom + CELSIUS_TO_KELVIN);
     let lambda_at_temperature = lambda + klambda * temperature_rise;
     let mobility_at_temperature = mobility - kmu * temperature_rise;
     let threshold_at_temperature = threshold - kvto * temperature_rise;

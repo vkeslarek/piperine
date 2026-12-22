@@ -155,9 +155,11 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "a nominal temperature other than 27 C"
+condition = "the transfer curve of an nhfet at a nominal temperature of 50 C (.options tnom, read by hfettemp.c 71-73) and a run of 27 C, with the temperature coefficients"
 analysis = "dc"
-reason = "hfettemp.c reads the circuit's nominal temperature (CKTnomTemp, .options tnom) and the device has no tnom param; the model takes ngspice's built-in 27 C, so no cell can vary it"
+case = "temperature_tnom"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
 
 [[cell]]
 condition = "the reported quantities (vgs, vgd, cg, cd, cgd, gm, gds, ggs, ggd, qgs, cqgs, qgd, cqgd, cs, p) against ngspice's @z1[...]"

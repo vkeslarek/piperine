@@ -7,7 +7,7 @@
 //! `mesatemp.c`, the limiting of the two gate voltages and the output conductance of the small-signal sweep, which moves
 //! from `lambda` to `lambdahf` with the frequency. ngspice has no noise entry for the device: the module places none.
 
-use std::spice::constants::{BOLTZMANN, CHARGE, REFERENCE_TEMPERATURE};
+use std::spice::constants::{BOLTZMANN, CHARGE};
 
 use std::spice::junction::{critical_voltage, thermal_voltage};
 
@@ -418,6 +418,9 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
     ts: Option<f64>;
     /// Instance temperature difference [K].
     dtemp: f64 = 0.0;
+    /// Nominal temperature [°C]: ngspice has no such model param and reads the circuit's `.options tnom` (`mesatemp.c` 60-61, 97, 111-149); 27 °C
+    /// is the option's built-in value (design 3.4 rule 6).
+    tnom: f64 = 27.0;
     /// Pinch-off voltage [V].
     vto: f64 = -1.26;
     /// Output conductance parameter [1/V].
@@ -562,8 +565,9 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
     let source_kelvin = device_kelvin(ts, dtemp);
     let drain_kelvin = device_kelvin(td, dtemp);
     let trap_kelvin = device_kelvin(tf, 0.0);
-    let source_rise = source_kelvin - REFERENCE_TEMPERATURE;
-    let drain_rise = drain_kelvin - REFERENCE_TEMPERATURE;
+    let nominal_kelvin = tnom + CELSIUS_TO_KELVIN;
+    let source_rise = source_kelvin - nominal_kelvin;
+    let drain_rise = drain_kelvin - nominal_kelvin;
 
     // mesatemp.c, statement by statement
     let lambda_high_frequency = lambdahf.unwrap_or(lambda);

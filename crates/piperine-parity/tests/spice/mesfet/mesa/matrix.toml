@@ -168,9 +168,11 @@ quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "a nominal temperature other than 27 C"
+condition = "a nominal temperature of 50 C (.options tnom, read by mesatemp.c 60-61, 97, 111-149) at a run of 27 C: the transfer curve at vds = 2 V with tvto, the default xchi and rtc1, rtc2 on rd, rs, rg, rdi, rsi"
 analysis = "dc"
-reason = "Mesa has no tnom param: mesatemp.c reads the circuit's nominal temperature ckt->CKTnomTemp (.options tnom), and the module uses REFERENCE_TEMPERATURE; a .options tnom twin would compare a setting the MSL run does not have"
+case = "temperature_tnom"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
 
 [[cell]]
 condition = "level 2 amplifier through rd, rs, rg, ri and rf: the gate charges and the output conductance moving to lambdahf around flo (delfo, tf): the magnitude"

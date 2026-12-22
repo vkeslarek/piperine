@@ -7,7 +7,7 @@
 //! internal nodes, the limiting of the gate voltages, the temperature update and the reported quantities. ngspice has no
 //! noise entry for this device: no noise source is placed.
 
-use std::spice::constants::{CHARGE, REFERENCE_TEMPERATURE, VT0};
+use std::spice::constants::{CHARGE, VT0};
 
 use std::spice::junction::thermal_voltage;
 
@@ -65,6 +65,9 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
     temp: Option<f64>;
     /// Instance temperature difference [K].
     dtemp: f64 = 0.0;
+    /// Nominal temperature [°C]: ngspice has no such model param and reads the circuit's `.options tnom` (`hfet2temp.c` 48); 27 °C
+    /// is the option's built-in value (design 3.4 rule 6).
+    tnom: f64 = 27.0;
     /// Fringe capacitance of each side of the gate [F].
     cf: f64 = 0.0;
     /// Thickness of the barrier layer [m].
@@ -185,7 +188,7 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
     let two_layers = eta2.is_some() && d2.is_some();
 
     // hfet2temp.c: the thresholds and the instance quantities at the device temperature; `vt1` and `vt2` default to the
-    // `vt0` of the card, before its sign; ngspice's nominal temperature is the circuit's `tnom`, 27 degrees Celsius
+    // `vt0` of the card, before its sign; ngspice's nominal temperature is the circuit's `tnom`, the param `tnom`
     let drain_conductance = if rd != 0.0 {
         1.0 / rd
     } else {
@@ -199,7 +202,7 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
     let barrier_threshold = vt1.unwrap_or(threshold + CHARGE * nmax * di / epsi);
     let second_threshold = vt2.unwrap_or(threshold);
     let delta_square = delta * delta;
-    let temperature_rise = kelvin - REFERENCE_TEMPERATURE;
+    let temperature_rise = kelvin - (tnom + CELSIUS_TO_KELVIN);
     let lambda_at_temperature = lambda + klambda * temperature_rise;
     let mobility_at_temperature = mobility - kmu * temperature_rise;
     let nmax_at_temperature = nmax - knmax * temperature_rise;
