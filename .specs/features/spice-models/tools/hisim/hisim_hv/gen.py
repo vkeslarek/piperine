@@ -5,7 +5,7 @@ One table of cases; each case writes a `.cir` (ngspice-47) and a `.msl` (the twi
 cells of `matrix.toml`. The decks of `tests/hisimhv{1,2}/{nmos,pmos}/qaSpec` are translated by `qa.py`.
 Run: python3 gen.py 1; python3 gen.py 2 (from this directory), then python3 coverage.py 1; python3 coverage.py 2.
 """
-import os, re, sys, shutil
+import os, sys, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from params import read, modules
 from card import card
@@ -552,42 +552,6 @@ REFUSED = [
 ]
 
 
-# the AC stamps of hsmhv{0}ld.c that are not the derivative of the charges the device integrates (deviation HSM-3 for
-# HiSIM_HV 1, HSM-4 for HiSIM_HV 2): with `cvdsover` not 0 and `coadov` 1 the outer overlap charges are computed; the
-# transient integrates qgext and qbext in the gate and bulk states, whose counter-charge goes to the inner source, and qdext
-# as a state of the outer drain alone, with no counter-charge; the capacitance matrix `ydyn` that the AC analysis stamps puts
-# the counter-charge of all three, the derivatives of qsext = -(qdext + qgext + qbext), on the outer source. The library
-# writes the integrated charges (`i(d) +> ddt(qdext)`) and differentiates them exactly
-HAND_JACOBIAN = {
-    1: ('recorded deviation of ngspice-47, not of the library: with cvdsover not 0 and coadov 1, the transient integrates '
-        'Qgext and Qbext in the gate and bulk states (hsmhvld.c lines 2011 and 2017; their counter-charge, cq_sP of line 2365, '
-        'on the inner source) and Qdext as a state of the outer drain alone (line 2033, integrated at 2330; cq_sE is only '
-        'a Newton correction, 2410-2419), while the capacitance matrix ydyn that hsmhvacld.c stamps puts the derivatives of '
-        'Qsext = -(Qdext + Qgext + Qbext) (hsmhveval.c 6195-6214) on the outer source (hsmhvld.c 2088-2092): the AC stamps '
-        'are not the derivative of the charges ngspice integrates, which the library writes (i(d) +> ddt(qdext)) and '
-        'differentiates exactly; the twin (case {case}) is kept; the deviation is HSM-3 of '
-        '.specs/features/spice-models/deviations.md'),
-    2: ('recorded deviation of ngspice-47, not of the library: with cvdsover not 0 and coadov 1, the transient integrates '
-        'Qgext and Qbext in the gate and bulk states (hsmhv2ld.c lines 2186 and 2192; their counter-charge, cq_sP of line 2540, '
-        'on the inner source) and Qdext as a state of the outer drain alone (line 2208, integrated at 2505; cq_sE is only '
-        'a Newton correction, 2585-2594), while the capacitance matrix ydyn that hsmhv2acld.c stamps puts the derivatives of '
-        'Qsext = -(Qdext + Qgext + Qbext) (hsmhv2eval.c 5934-5960) on the outer source (hsmhv2ld.c 2263-2267): the AC stamps '
-        'are not the derivative of the charges ngspice integrates, which the library writes (i(d) +> ddt(qdext)) and '
-        'differentiates exactly; the twin (case {case}) is kept; the deviation is HSM-4 of '
-        '.specs/features/spice-models/deviations.md'),
-}
-
-
-def outer_overlap_charges(name):
-    """Whether the card of the twin `name` makes the outer overlap charges: `cvdsover` (or one of its binning terms) not 0,
-    `coadov` not 0; the last entry of a name on the card wins, as in ngspice."""
-    values = {}
-    for found in re.finditer(r'^\+\s*(\w+)\s*=\s*(\S+)', open(f'{OUT}/{name}.cir').read(), re.M):
-        values[found.group(1).lower()] = found.group(2)
-    outer = any(float(values.get(key, '0')) != 0.0 for key in ('cvdsover', 'lcvdsover', 'wcvdsover', 'pcvdsover'))
-    return outer and float(values.get('coadov', '1')) != 0.0
-
-
 def main():
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
@@ -610,12 +574,7 @@ def main():
     if DROPPED:
         head.append(f'# The QA card entries ngspice-47 hisimhv{GEN} does not know (it warns and ignores them) are left out: {", ".join(DROPPED)}.')
     head.append('')
-    deviating = 0
     for name, cond, analysis, q, c in rows:
-        if analysis in ('ac', 'noise') and outer_overlap_charges(name):
-            head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'reason = "{HAND_JACOBIAN[GEN].format(case=name)}"', '']
-            deviating += 1
-            continue
         qs = ', '.join(f'"{x}"' for x in q)
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
     for cond, analysis, reason in REFUSED:
@@ -624,7 +583,7 @@ def main():
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'reason = "{reason}"', '']
     open(f'{OUT}/matrix.toml', 'w').write('\n'.join(head))
     twins = len({r[0] for r in rows})
-    print(f'hisim_hv{GEN}: {len(rows)} cells, {twins} twins, {len(REFUSED) + len(qa_notes) + deviating} refusals; dropped card entries: {DROPPED}')
+    print(f'hisim_hv{GEN}: {len(rows)} cells, {twins} twins, {len(REFUSED) + len(qa_notes)} refusals; dropped card entries: {DROPPED}')
     from collections import Counter
     print(Counter(r[2] for r in rows))
 
