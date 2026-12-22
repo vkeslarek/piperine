@@ -408,6 +408,12 @@ const CHAIN_TERMS: u32 = 500;
 /// A term of the series of the chain matrix below this fraction of its sum ends the series.
 const CHAIN_TOLERANCE: f64 = 1.0e-17;
 
+/// The largest row norm of `F = cosh(l sqrt(R G))` the chain matrix is stamped with. The stamp loses about the norm of `F`
+/// times the rounding of a double: measured on a pair of the twins, a circuit error of 8e-16 V up to `l^2 |R G|` = 99
+/// (`F` near 1e4), 3.4e-3 V at 990 (`F` near 1e13); at 1e7 the loss is near 1e-9 V. A line above it, whose equilibrium
+/// attenuates the voltage by `e^16`, is refused by name (deviation CPL-6, finding 67).
+const CHAIN_CONDITION: f64 = 1.0e7;
+
 /// The three functions of a line.
 enum LineFunction {
     /// The characteristic admittance `Z^-1 sqrt(ZY)`.
@@ -1912,7 +1918,8 @@ fn row_norm<const N: usize>(matrix: [[f64; N]; N]) -> f64 {
 
 /// The chain matrix of a line of series resistance `r` and shunt conductance `g` per length at equilibrium (see
 /// `EquilibriumChain`): the two series summed term by term until a term is below `CHAIN_TOLERANCE` of the sum; a line
-/// whose series do not end in `CHAIN_TERMS` terms is refused by name (deviation CPL-6).
+/// whose series do not end in `CHAIN_TERMS` terms, or whose `F` passes `CHAIN_CONDITION`, is refused by name (deviation
+/// CPL-6).
 fn equilibrium_chain<const N: usize>(r: [[f64; N]; N], g: [[f64; N]; N], length: f64) -> EquilibriumChain<N> {
     let product = matrix_product(r, g);
     let square = [[0.0; N]; N];
@@ -1948,6 +1955,9 @@ fn equilibrium_chain<const N: usize>(r: [[f64; N]; N], g: [[f64; N]; N], length:
             }
         }
         ended = row_norm(even_term) <= CHAIN_TOLERANCE * row_norm(even) && row_norm(odd_term) <= CHAIN_TOLERANCE * row_norm(odd);
+    }
+    if !(row_norm(even) <= CHAIN_CONDITION) {
+        return panic("cpl: the equilibrium of the leaky lines attenuates beyond the accuracy of its chain matrix (cosh(length sqrt(R G)) above 1e7) during setup of CPL");
     }
     let impedance = matrix_product(odd, r);
     let admittance = matrix_product(g, odd);

@@ -538,6 +538,7 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
     let cases = [
         (LineRefusal::pair("[[5.0, 5.0], [5.0, 5.0]]", "[[2e-3, -5e-4], [-5e-4, 1e-3]]", "0.3"), "cpl: a leaky line needs a positive definite resistance matrix"),
         (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 5e-3], [5e-3, 1e-3]]", "0.3"), "cpl: the conductance matrix of the multiconductor system is not positive semidefinite"),
+        (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 2e-4], [2e-4, 1e-3]]", "300.0"), "cpl: the equilibrium of the leaky lines attenuates beyond the accuracy of its chain matrix"),
         (
             "let p1 = CoupledTransmissionLines::<1> { r: [[4.0]], l: [[2.0]], g: [[2.0]], c: [[1.0]], length: 1.0 }([a1], [b1]);".to_string(),
             "cpl: a distortionless lossy mode (G/C = R/L)",
