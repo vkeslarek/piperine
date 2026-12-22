@@ -64,9 +64,16 @@ ac('gate_ac_accumulation', f'the circuit of gate_ac with the gate at -2 V: an n-
 NOISY = {'test_nmos': ('nmos', {})} if level == 1 else {'nmos_resistive': ('nmos', {'rsh': 20.0})}
 add('noise_resistances', f'the thermal noise of the drain and the source resistances of an n-channel {B} transistor (rsh nrd = {"70" if level == 1 else "40"} ohm, rsh nrs = {"105" if level == 1 else "60"} ohm), the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V: each source at the output, which ngspice computes from real conductances (b{level}noi.c); the channel and flicker sources are the reason cell below', 'noise', ['onoise(m1.rd)', 'onoise(m1.rs)'], 'NOISE',
     [('V', 'v1', ['vin', '0'], (2.0, 1.0)), ('R', 'r1', ['vin', 'g'], 100000.0), ('V', 'v2', ['vdd', '0'], 5.0), ('R', 'r2', ['vdd', 'd'], 10000.0), ('M', 'm1', ['d', 'g', '0', '0'], (list(NOISY)[0], geo(nrd=2.0, nrs=3.0)))], '.noise v(d) v1 dec 10 1k 1G 1', NOISY)
-add('inverter', f'a CMOS inverter of {B} transistors of the card driving 1 pF, its input a 0 to 5 V pulse of 2 ns edges: the output', 'tran', ['v(output)'], 'TRAN_VOLTAGE',
-    [('V', 'vsupply', ['vdd', '0'], 5.0), ('VPULSE', 'vin', ['inp', '0'], (0.0, 5.0, 1e-9, 2e-9, 2e-9, 20e-9, 50e-9)), ('C', 'cl', ['output', '0'], 1e-12),
-     ('M', 'mn', ['output', 'inp', '0', '0'], ('test_nmos', geo())), ('M', 'mp', ['output', 'inp', 'vdd', 'vdd'], ('test_pmos', geo(w=100e-6)))], '.tran 0.1n 100n', {**N, **P})
+INVERTER = [('V', 'vsupply', ['vdd', '0'], 5.0), ('VPULSE', 'vin', ['inp', '0'], (0.0, 5.0, 1e-9, 2e-9, 2e-9, 20e-9, 50e-9)), ('C', 'cl', ['output', '0'], 1e-12),
+     ('M', 'mn', ['output', 'inp', '0', '0'], ('test_nmos', geo())), ('M', 'mp', ['output', 'inp', 'vdd', 'vdd'], ('test_pmos', geo(w=100e-6)))]
+if level == 1:
+    # ngspice-47's BSIM1 cannot hold a transistor at vds = 0: the plain inverter rests its on transistor there and aborts
+    # (timestep too small at 0.58 ns, input constant); a 2 kOhm load to 2.5 V keeps the output in 0.68 to 4.82 V
+    add('inverter', f'a CMOS inverter of {B} transistors of the card driving 1 pF and 2 kOhm to 2.5 V, its input a 0 to 5 V pulse of 2 ns edges, step cap 0.02 ns: the output (the load keeps both transistors off vds = 0, where ngspice-47 aborts the unloaded inverter with a timestep too small; measured, the run at 0.02 ns is within 0.47 of the bound of its 1 ps run)', 'tran', ['v(output)'], 'TRAN_VOLTAGE',
+        INVERTER + [('R', 'rl', ['output', 'mid'], 2000.0), ('V', 'vmid', ['mid', '0'], 2.5)], '.tran 0.1n 100n 0 0.02n', {**N, **P})
+else:
+    add('inverter', f'a CMOS inverter of {B} transistors of the card driving 1 pF, its input a 0 to 5 V pulse of 2 ns edges: the output', 'tran', ['v(output)'], 'TRAN_VOLTAGE',
+        INVERTER, '.tran 0.1n 100n', {**N, **P})
 UIC = {'test_nmos': ('nmos', {})} if level == 1 else {'nmos_resistive': ('nmos', {'rsh': 10.0})}
 UICNAME = list(UIC)[0]
 add('initial_conditions', f'vds = 2 V and vgs = 5 V of an n-channel {B} transistor with its drain and source resistances held in the operating point of a transient and released: a 100 nF drain capacitor at 2 V discharged through the channel (ngspice: the instance parameters vds, vgs, vbs with uic)', 'tran', ['v(output)'], 'TRAN_VOLTAGE',

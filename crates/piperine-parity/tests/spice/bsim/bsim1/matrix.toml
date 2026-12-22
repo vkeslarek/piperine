@@ -261,7 +261,7 @@ quantities = ["onoise(m1.rd)", "onoise(m1.rs)"]
 contract = "NOISE"
 
 [[cell]]
-condition = "a CMOS inverter of BSIM1 transistors of the card driving 1 pF, its input a 0 to 5 V pulse of 2 ns edges: the output"
+condition = "a CMOS inverter of BSIM1 transistors of the card driving 1 pF and 2 kOhm to 2.5 V, its input a 0 to 5 V pulse of 2 ns edges, step cap 0.02 ns: the output (the load keeps both transistors off vds = 0, where ngspice-47 aborts the unloaded inverter with a timestep too small; measured, the run at 0.02 ns is within 0.47 of the bound of its 1 ps run)"
 analysis = "tran"
 case = "inverter"
 quantities = ["v(output)"]
