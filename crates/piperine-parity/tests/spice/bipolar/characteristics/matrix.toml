@@ -64,7 +64,7 @@ quantities = ["v(c)", "v(b)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the quasi-saturation of a switched npn in a transient: rco, vo, gamma and the epitaxial charge qco"
+condition = "the quasi-saturation of an npn driven deeper by a base step, conducting throughout (vrci > 0): rco, vo, gamma and the epitaxial charges qco; ngspice stamps the external charge Qbcx without gbcx vbcx and the type in its right-hand side (bjtload.c 956-957), the module integrates the charge (a recorded deviation); switched from cut-off, ngspice-47 stops at the switch with Timestep too small, the charges jumping by qco where vrci crosses 0 (bjtload.c 508, 541-559)"
 analysis = "tran"
 case = "quasi_saturation_transient"
 quantities = ["v(out)", "v(b)"]
