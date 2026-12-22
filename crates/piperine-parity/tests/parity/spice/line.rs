@@ -603,6 +603,15 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
 }
 
 #[test]
+fn a_leak_one_mode_does_not_see_runs() {
+    // the first mode draws nothing through this G: the modal transform rounds its conductance to -2.1e-17 of the largest
+    // entry, which is a zero, not a negative loss (CPL-6, `rounding_cleared`)
+    let g = "[[0.000909090909091, 0.000995859195464], [0.000995859195464, 0.0010909090909091168]]";
+    let outcome = LineRefusal::outcome(&LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", g, "0.3"));
+    assert!(outcome.is_ok(), "refused with:\n{}", outcome.unwrap_err());
+}
+
+#[test]
 fn the_contract_of_a_coupled_loss_is_the_bound_the_setup_refuses_above() {
     // the setup refuses a fit whose reference error is above `FIT_BOUND`; the contract states that bound
     let text = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-language/std/spice/line/coupled.msl")).expect("coupled.msl");
