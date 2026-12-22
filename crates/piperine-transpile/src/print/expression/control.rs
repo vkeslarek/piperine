@@ -139,11 +139,11 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(ExpressionPiece::new(format!("{} as {ty}", piece.at(Precedence::Atom)), Precedence::Unary))
     }
 
-    /// The read of local `name` of type `ty` as a value: a value that holds a function value, itself or a part of an aggregate,
-    /// is cloned (the `Rc` is shared, the read leaves the local usable; its type is not `Copy`, `TypeItems::holds_function`);
+    /// The read of local `name` of type `ty` as a value: a value that holds a shared part (a function value or an indirect payload),
+    /// is cloned (the `Rc` is shared, the read leaves the local usable; its type is not `Copy`, `TypeItems::holds_shared`);
     /// any other local is its name.
     pub(super) fn local_value(&self, name: &str, ty: &ValueType) -> String {
-        if TypeItems::holds_function(self.ir, ty) { format!("{name}.clone()") } else { name.to_string() }
+        if TypeItems::holds_shared(self.ir, ty) { format!("{name}.clone()") } else { name.to_string() }
     }
 
     /// The line a closure that makes commits (an `emit` in its body) opens with: it takes its own handle to the reaction's
@@ -166,11 +166,18 @@ impl<'a> ExpressionPrinter<'a> {
     /// One arm of the dispatch `e` on `value`: the pattern of its variant, its fields bound to the arm's locals, and its body as a
     /// closure called at once.
     fn dispatch_arm(&self, e: ExpressionId, value: ExpressionId, index: usize, arm: &DispatchArm, result: &str) -> Result<String, TranspileError> {
-        let (variant, _) = self.variant_label(self.ir.expression_type(value), index as u32).ok_or_else(|| self.unsupported(e, "a dispatch on a value that is not an enum"))?;
+        let (variant, fields) = self.variant_label(self.ir.expression_type(value), index as u32).ok_or_else(|| self.unsupported(e, "a dispatch on a value that is not an enum"))?;
+        let ValueType::Enum(owner) = self.ir.expression_type(value).clone() else { return Err(self.unsupported(e, "a dispatch on a value that is not an enum")) };
+        let reach = piperine_ir::TypeReach::new(self.ir.types());
         let mut names = Vec::with_capacity(arm.environment.len());
-        for local in &arm.environment {
-            let name = self.local(*local).ok_or_else(|| self.unsupported(e, "a dispatch local out of range"))?;
-            names.push(Self::unused_prefix(self.ir, arm.body, *local, name));
+        let mut unwrapped = String::new();
+        for (local, (_, held)) in arm.environment.iter().zip(&fields) {
+            let name = Self::unused_prefix(self.ir, arm.body, *local, self.local(*local).ok_or_else(|| self.unsupported(e, "a dispatch local out of range"))?);
+            // a payload held behind an `Rc` (R-4) is bound to the value it holds
+            if name != "_" && reach.is_indirect(owner, held) {
+                unwrapped.push_str(&format!("let {name} = (*{name}).clone(); "));
+            }
+            names.push(name);
         }
         let pattern = if names.is_empty() { variant } else { format!("{variant}({})", names.join(", ")) };
         let loops = self.loops.replace(0);
@@ -178,7 +185,7 @@ impl<'a> ExpressionPrinter<'a> {
         let body = self.expression(arm.body);
         self.closures.set(self.closures.get() - 1);
         self.loops.set(loops);
-        Ok(format!("{pattern} => (|| -> {result} {{ {} }})(),", body?))
+        Ok(format!("{pattern} => (|| -> {result} {{ {unwrapped}{} }})(),", body?))
     }
 
     /// The closure `e` as a function value: `std::rc::Rc::new(move |a: A, ..| ..)`. A `move` closure

@@ -43,7 +43,6 @@ crates/piperine-ir/src/model/reading.rs::Ir::record_at	kept: the IR's decoder of
 crates/piperine-language/src/elaboration/constants/evaluator.rs::ConstEval::files_read	-
 crates/piperine-language/src/msl/parser/expression.rs::ExpressionGrammar::parse_block	kept: test surface of ExpressionGrammar
 crates/piperine-language/src/pom/design.rs::Design::from_json	-
-crates/piperine-language/src/pom/design.rs::Design::type_count	-
 crates/piperine-language/src/pom/design.rs::DesignBuilder::std_source	kept: the host seam that replaces the embedded standard library; only the tests of the front end replace it, no product caller does
 crates/piperine-language/src/pom/reflect/crates.rs::Design::crate_named	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/handle.rs::Reflect::is_pub	kept: the public reflection surface `docs/pom/reflection.md` documents

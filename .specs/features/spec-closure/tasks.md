@@ -9377,7 +9377,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `control::q1c_gives_31_for_g_of_10_at_n_7` passes (`lang-elab-values`)
+- [x] `control::q1c_gives_31_for_g_of_10_at_n_7` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/control.rs`
 **Gate**: Build; Run lang-elab-values

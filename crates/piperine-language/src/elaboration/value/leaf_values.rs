@@ -29,8 +29,8 @@ pub(in crate::elaboration) struct LeafEnumTables {
 struct LeafEnumEntry {
     /// The group, by index.
     group: usize,
-    /// The types of each leaf's environment.
-    environments: Vec<Vec<ValueType>>,
+    /// The types of each leaf's environment, `None` for a value of the group itself.
+    environments: Vec<Vec<Option<ValueType>>>,
     /// The arena entry.
     id: IrTypeId,
 }
@@ -54,6 +54,16 @@ struct LeafSignature {
     result: ValueType,
 }
 
+/// The types of the environment of a leaf, made concrete.
+struct LeafValueTypes;
+
+impl LeafValueTypes {
+    /// `environment` with each value of the group itself (`None`) of the enum `own`.
+    fn concrete(environment: &[Option<ValueType>], own: IrTypeId) -> Vec<ValueType> {
+        environment.iter().map(|held| held.clone().unwrap_or(ValueType::Enum(own))).collect()
+    }
+}
+
 impl LeafEnumTables {
     /// The groups of `design`, found on the first call.
     pub(in crate::elaboration) fn groups(&self, design: &Design, types: &Types<'_>) -> &LeafGroups {
@@ -66,7 +76,7 @@ impl LeafEnumTables {
     }
 
     /// The enum lowered for `group` with `environments`, if one was.
-    fn known(&self, group: usize, environments: &[Vec<ValueType>]) -> Option<IrTypeId> {
+    fn known(&self, group: usize, environments: &[Vec<Option<ValueType>>]) -> Option<IrTypeId> {
         self.enums.iter().find(|entry| entry.group == group && entry.environments == environments).map(|entry| entry.id)
     }
 
@@ -99,14 +109,21 @@ impl ValueLowering<'_, '_, '_> {
         let sites = self.leaf_groups().leaves(group).sites();
         let mut environments = Vec::with_capacity(sites.len());
         for site in &sites {
-            environments.push(self.leaf_environment_types(*site)?);
+            environments.push(self.leaf_environment_types(group, *site)?);
         }
         if let Some(id) = self.state.values.leaf_values.known(group, &environments) {
             return Some(id);
         }
+        // a leaf that captures a value of its own group holds the enum being added: its id is the next one (R-4)
+        let next = IrTypeId(self.state.builder.type_count() as u32);
+        let concrete = environments.iter().map(|environment| LeafValueTypes::concrete(environment, next)).collect();
         let origin = self.expression_origin(sites[0]);
         let path = format!("leaves at {}:{}:{}", origin.file, origin.line, origin.column);
-        let id = self.add_type_entry(LeafEnum { name: "Leaves".to_string(), path, origin, environments: environments.clone() }.type_data());
+        let id = self.add_type_entry(LeafEnum { name: "Leaves".to_string(), path, origin, environments: concrete }.type_data());
+        if id != next {
+            self.internal_error("the enum over the leaves of a group took another id than the next one");
+            return None;
+        }
         self.state.values.leaf_values.enums.push(LeafEnumEntry { group, environments, id });
         Some(id)
     }
@@ -116,9 +133,18 @@ impl ValueLowering<'_, '_, '_> {
         self.state.types.closure_captures(site).map(|captured| captured.iter().copied().collect()).unwrap_or_default()
     }
 
-    /// The IR types of the environment of the closure `site`.
-    fn leaf_environment_types(&self, site: BodyExpressionId) -> Option<Vec<ValueType>> {
-        self.leaf_captures(site).into_iter().map(|captured| self.typed_local(captured).and_then(|ty| self.value_type(&ty))).collect()
+    /// The IR types of the environment of the closure `site` of `group`: `None` for a captured local of the group itself, whose
+    /// type is the group's enum.
+    fn leaf_environment_types(&self, group: usize, site: BodyExpressionId) -> Option<Vec<Option<ValueType>>> {
+        let mut types = Vec::new();
+        for captured in self.leaf_captures(site) {
+            if self.leaf_groups().of_binding(captured) == Some(group) {
+                types.push(None);
+                continue;
+            }
+            types.push(Some(self.typed_local(captured).and_then(|ty| self.value_type(&ty))?));
+        }
+        Some(types)
     }
 
     /// The closure literal `closure` as the variant of its leaf, its fields the locals it captures, read where it is written: a
@@ -199,7 +225,7 @@ impl ValueLowering<'_, '_, '_> {
         let origin = self.expression_origin(sites[0]);
         let mut arms = Vec::with_capacity(sites.len());
         for site in sites {
-            arms.push(self.leaf_arm(&mut scope, site, &arguments)?);
+            arms.push(self.leaf_arm(&mut scope, (group, id), site, &arguments)?);
         }
         let value = self.emit(Expression::Local(0), ValueType::Enum(id), origin.clone());
         let body = self.emit(Expression::Dispatch { value, arms }, signature.result.clone(), origin.clone());
@@ -211,12 +237,12 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The arm of the leaf `site`: its captures bound to fresh locals, the fields of its variant, its parameters standing for the
     /// argument locals `arguments`, its body lowered as a closure's (a `return` leaves the arm).
-    fn leaf_arm(&mut self, scope: &mut ElaboratorScope, site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
+    fn leaf_arm(&mut self, scope: &mut ElaboratorScope, (group, id): (usize, IrTypeId), site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
         let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return None };
+        let types = LeafValueTypes::concrete(&self.leaf_environment_types(group, site)?, id);
         let mut environment = Vec::new();
-        for captured in self.leaf_captures(site) {
+        for (captured, value_type) in self.leaf_captures(site).into_iter().zip(types) {
             let name = self.state.design.declaration_data(captured).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-            let value_type = self.typed_local(captured).and_then(|ty| self.value_type(&ty))?;
             let local = scope.values.locals.len() as u32;
             scope.values.locals.push(Local { name, value_type, mutable: false });
             environment.push(local);

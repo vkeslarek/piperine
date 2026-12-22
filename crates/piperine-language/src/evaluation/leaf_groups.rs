@@ -3,8 +3,9 @@
 //!
 //! A group is the leaves that flow into one another's names and expressions ([`LeafSets`]). It is lowered as an enum when
 //! every place it reaches is one the enum stands in: a local `let` of a function, a branch, a block's value, a parenthesis,
-//! the right side of an assignment to one of its locals, or the callee of a call. A leaf that captures a local of its own
-//! group (the recursive environment of R-4) and a group that flows anywhere else keep the closure lowering.
+//! the right side of an assignment to one of its locals, or the callee of a call. A leaf may capture a local of its own group:
+//! its environment then holds a value of its own enum, held indirectly (R-4). A group that flows anywhere else keeps the
+//! closure lowering.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -173,8 +174,8 @@ impl LeafQualification<'_, '_> {
         matches!(self.design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(declaration)) if bindings.contains(&declaration))
     }
 
-    /// Whether the closure at `site` takes names of plain values, returns a plain value, and captures plain values none of
-    /// `bindings`.
+    /// Whether the closure at `site` takes names of plain values, returns a plain value, and captures plain values or the locals
+    /// of its own group, `bindings`.
     fn is_plain_leaf(&self, site: BodyExpressionId, bindings: &BTreeSet<DeclarationId>) -> bool {
         let BodyExpressionKind::Closure { params, .. } = &self.design.expression_node(site).kind else { return false };
         let plain_params = params.iter().all(|param| match self.design.pattern_node(param.pattern).kind {
@@ -183,7 +184,7 @@ impl LeafQualification<'_, '_> {
         });
         let plain_result = matches!(self.types.value_type(site), Some(CheckedType::Fn(_, result, _)) if self.is_plain(result));
         let captures = self.types.closure_captures(site).cloned().unwrap_or_default();
-        let plain_captures = captures.iter().all(|captured| !bindings.contains(captured) && self.is_plain_capture(*captured));
+        let plain_captures = captures.iter().all(|captured| bindings.contains(captured) || self.is_plain_capture(*captured));
         plain_params && plain_result && plain_captures
     }
 

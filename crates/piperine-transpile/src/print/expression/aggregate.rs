@@ -52,8 +52,11 @@ impl ExpressionPrinter<'_> {
             }
             Expression::VariantField { expression: expr, variant, field } => {
                 let (name, fields) = self.variant_label(self.ir.expression_type(*expr), *variant).ok_or_else(|| self.unsupported(e, "a variant field of a value that is not an enum"))?;
-                let label = fields.get(*field as usize).map(|(label, _)| label.clone()).ok_or_else(|| self.unsupported(e, "a variant field out of range"))?;
-                atom(format!("match {} {{ {name} {{ {label}: field_, .. }} => field_, _ => runtime::Panic::raise({:?}.to_string()) }}", self.piece(*expr)?.at(Precedence::Atom), format!("{}: the value is not the variant {name}", self.site(e))))
+                let (label, held) = fields.get(*field as usize).cloned().ok_or_else(|| self.unsupported(e, "a variant field out of range"))?;
+                // a payload held behind an `Rc` (R-4) is read as the value it holds
+                let ValueType::Enum(owner) = self.ir.expression_type(*expr).clone() else { return Err(self.unsupported(e, "a variant field of a value that is not an enum")) };
+                let read = if piperine_ir::TypeReach::new(self.ir.types()).is_indirect(owner, &held) { "(*field_).clone()" } else { "field_" };
+                atom(format!("match {} {{ {name} {{ {label}: field_, .. }} => {read}, _ => runtime::Panic::raise({:?}.to_string()) }}", self.piece(*expr)?.at(Precedence::Atom), format!("{}: the value is not the variant {name}", self.site(e))))
             }
             Expression::OptionPack { is, value } => {
                 if !matches!(self.ir.expression_type(e), ValueType::Option(_)) {
@@ -119,7 +122,8 @@ impl ExpressionPrinter<'_> {
     fn variant_expression(&self, e: ExpressionId, ty: IrTypeId, variant: u32, fields: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
         let ModelTypeKind::Enum { variants, .. } = &self.ir.type_data(ty).kind else { return Err(self.unsupported(e, "a variant expression of a type that is not an enum")) };
         let chosen = variants.get(variant as usize).ok_or_else(|| self.unsupported(e, "a variant out of range"))?;
-        let values = self.parts(fields)?;
+        let reach = piperine_ir::TypeReach::new(self.ir.types());
+        let values: Vec<String> = self.parts(fields)?.into_iter().zip(&chosen.fields).map(|(value, (_, held))| if reach.is_indirect(ty, held) { format!("std::rc::Rc::new({value})") } else { value }).collect();
         let items = TypeItems::new(self.ir);
         // an enum that holds a real is generic over it, and a variant that holds none (`Dot`) names no real
         // for Rust to infer: it is written on the instance, `Shape::<f64>::Dot`

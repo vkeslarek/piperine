@@ -244,3 +244,55 @@ pub struct AggregateData {
     /// one (`Some`).
     pub parts: Vec<TypeConstant>,
 }
+
+/// Which payloads of the type arena are held indirectly (R-4): a field of a variant of an enum whose type reaches that enum.
+/// The enum over the leaves of a closure that captures a value of its own group holds itself in the environment of a leaf;
+/// the field that does is indirect (a transpiled design holds it behind an `Rc`), and no other field is. The rule reads the
+/// types alone, so it covers every enum that reaches itself the same way.
+pub struct TypeReach<'t> {
+    /// The type arena.
+    types: &'t [TypeData],
+}
+
+impl<'t> TypeReach<'t> {
+    /// The rule over the arena `types`.
+    pub fn new(types: &'t [TypeData]) -> Self {
+        TypeReach { types }
+    }
+
+    /// Whether a field of type `field` of a variant of the enum `owner` is held indirectly: its type reaches `owner`.
+    pub fn is_indirect(&self, owner: IrTypeId, field: &ValueType) -> bool {
+        matches!(self.types.get(owner.index()).map(|data| &data.kind), Some(ModelTypeKind::Enum { .. })) && self.reaches(field, owner)
+    }
+
+    /// Whether a value of `ty` holds a value of `target`: itself, or through the parts of tuples, arrays and options and the
+    /// fields of structs and of the variants of enums.
+    pub fn reaches(&self, ty: &ValueType, target: IrTypeId) -> bool {
+        let mut visited = std::collections::BTreeSet::new();
+        let mut stack = vec![ty.clone()];
+        while let Some(next) = stack.pop() {
+            match next {
+                ValueType::Struct(id) | ValueType::Enum(id) if id == target => return true,
+                ValueType::Struct(id) | ValueType::Enum(id) => {
+                    if visited.insert(id.index()) && let Some(data) = self.types.get(id.index()) {
+                        stack.extend(data.kind.field_types());
+                    }
+                }
+                ValueType::Tuple(parts) => stack.extend(parts),
+                ValueType::Array(element, _) | ValueType::Option(element) => stack.push(*element),
+                _ => {}
+            }
+        }
+        false
+    }
+}
+
+impl ModelTypeKind {
+    /// The types of the fields of a struct, or of every variant of an enum, in order.
+    pub fn field_types(&self) -> Vec<ValueType> {
+        match self {
+            ModelTypeKind::Struct { fields, .. } => fields.iter().map(|(_, value_type)| value_type.clone()).collect(),
+            ModelTypeKind::Enum { variants, .. } => variants.iter().flat_map(|variant| variant.fields.iter().map(|(_, value_type)| value_type.clone())).collect(),
+        }
+    }
+}
