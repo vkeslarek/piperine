@@ -578,7 +578,7 @@ impl<'a> ExpressionPrinter<'a> {
 
     /// `name`, or `_` when `body` never reads local `local`: a parameter the code ignores. Not
     /// `_name`, which an MSL name could spell.
-    fn unused_prefix(ir: &Ir, body: ExpressionId, local: u32, name: &str) -> String {
+    pub(super) fn unused_prefix(ir: &Ir, body: ExpressionId, local: u32, name: &str) -> String {
         let mut exprs = vec![body];
         while let Some(e) = exprs.pop() {
             match ir.expression(e) {
@@ -609,6 +609,7 @@ impl<'a> ExpressionPrinter<'a> {
             }
             Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => out.extend(args),
             Expression::Closure { body, .. } => out.push(*body),
+            Expression::Dispatch { .. } => out.extend(expr.operands()),
             Expression::Limit { unlimited: x, limiter: f, seed, .. } => out.extend([*x, *f].into_iter().chain(*seed)),
             Expression::Stimulus { magnitude: mag, phase, .. } => out.extend([*mag].into_iter().chain(*phase)),
             Expression::Real(_)
@@ -833,6 +834,7 @@ impl<'a> ExpressionPrinter<'a> {
             Expression::TableDerivative { abscissa: x, order, table, control } => self.table_piece(*x, table, control, TablePart::Derivative(*order)),
             // a closure is a function value, the `Rc<dyn Fn>` every function value is, printed as that type
             Expression::Closure { .. } => self.typed_function_value(e, self.closure_value(e)?),
+            Expression::Dispatch { value, arms } => self.dispatch(e, *value, arms),
             Expression::Probe { plus, minus } => self.probe_piece(*plus, *minus).ok_or_else(|| self.unsupported(e, "probe")),
             Expression::Derivative(k) => match self.analog.as_ref().and_then(|r| r.derivatives.get(*k as usize)) {
                 Some(name) => atom(self.read(name)),

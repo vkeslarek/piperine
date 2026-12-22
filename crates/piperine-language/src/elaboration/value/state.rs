@@ -29,6 +29,8 @@ pub(in crate::elaboration) struct ExpressionTables {
     pub(in crate::elaboration) divergences: Divergences,
     /// The IR type each reached struct and enum has (`types.rs`).
     pub(in crate::elaboration) type_arena: TypeArena,
+    /// The closure groups lowered as enums over their leaves, and their enums (`leaf_values.rs`).
+    pub(in crate::elaboration) leaf_values: super::leaf_values::LeafEnumTables,
 }
 
 /// One loop of an `analog` block that is unrolled, as the code of its body sees it (`unroll.rs`): its iterations are lowered one by

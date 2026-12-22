@@ -503,6 +503,11 @@ impl IrBuilder {
         FunctionId(self.functions.len() as u32 - 1)
     }
 
+    /// How many structs and enums the type arena holds: the id the next one takes.
+    pub fn type_count(&self) -> usize {
+        self.types.len()
+    }
+
     /// How many functions the builder holds: the id the next one takes, a tangent function's included.
     pub fn function_count(&self) -> usize {
         self.functions.len()

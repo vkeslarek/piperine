@@ -479,12 +479,23 @@ fn q1c_gives_31_for_g_of_10_at_n_7() {
     let values = IrReading::param_values(&ElaborationForms::with_params(items, "p: u8 = wrap(7);"));
     assert_eq!(values, vec!["31".to_string()]);
 
-    // In a reaction today's lowering keeps the loop a run-time `while`: each wrap is a closure value of type `fn(u8) -> u8`
-    // whose environment is the copies made where it is written (`g$copy`, `i$copy`); the type is the signature alone, so a
-    // closure that holds a closure of its own type needs no recursive IR type (the record: `r4-recursive-environments.md`).
+    // In a reaction the loop stays a run-time `while` and `g` holds the enum over its two leaves (T249 re-pins the closure
+    // values and `$copy` lets of T240's record: the closures chosen at run time are now that enum, P2.2). The wrap is the variant
+    // of its leaf whose fields are the `g` and the `i` of its making, so its environment holds a value of its own enum: the
+    // nesting is `n` deep at run time, and the field is held indirectly (R-4, `TypeReach`).
     let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, "q <- wrap(7);"), "Top");
     let text = IrReading::function_text(&ir, "wrap");
-    assert!(text.contains("local g$copy4: fn(u8) -> u8") && text.contains("local mut g: fn(u8) -> u8"), "{text}");
-    assert!(text.contains("while (i < n) { g = { let g$copy4 = g; let i$copy5 = i; |x| (g$copy4(x) + i$copy5) }; i += 1u8 }"), "{text}");
-    assert!(text.contains("g(10u8)"), "{text}");
+    assert!(text.contains("local mut g: t0"), "{text}");
+    assert!(text.contains("let g = (Leaves::Leaf0() : t0)"), "{text}");
+    assert!(text.contains("while (i < n) { g = (Leaves::Leaf1(g, i) : t0); i += 1u8 }"), "{text}");
+    assert!(text.contains("wrap$leaves1(g, 10u8)"), "{text}");
+    // the dispatch: the wrap's arm calls the dispatch again on the `g` it holds
+    let dispatch = IrReading::function_text(&ir, "wrap$leaves1");
+    assert!(dispatch.contains("(dispatch value { Leaves::Leaf0() => argument0; Leaves::Leaf1(g, i) => (wrap$leaves1(g, argument0) + i) } : u8)"), "{dispatch}");
+    // the field of the wrap that holds `g` reaches its own enum, so it alone is held indirectly
+    let leaves = piperine_ir::IrTypeId(ir.types().iter().position(|data| data.name == "Leaves").expect("the enum over the leaves") as u32);
+    let piperine_ir::ModelTypeKind::Enum { variants, .. } = &ir.type_data(leaves).kind else { panic!("the leaves make an enum") };
+    let reach = piperine_ir::TypeReach::new(ir.types());
+    let indirect: Vec<Vec<bool>> = variants.iter().map(|variant| variant.fields.iter().map(|(_, held)| reach.is_indirect(leaves, held)).collect()).collect();
+    assert_eq!(indirect, vec![vec![], vec![true, false]]);
 }

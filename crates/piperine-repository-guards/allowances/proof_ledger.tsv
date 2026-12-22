@@ -5,11 +5,9 @@ front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can
 # interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.
 ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_modules
 # spec-closure (approved 2026-12-11): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
-spec-closure	C104	run lang-elab-values names no test elaboration_values::elab01_ac1_treat_value_whose_type_has_no_repr
 spec-closure	C105	run lang-elab-values names no test closures::elab01_ac2_closure_reassigned_under_run_time_reassigned_inside
 spec-closure	C106	run lang-elab-values names no test closures::elab01_ac3_closure_captures_local_capture_value_local_had
 spec-closure	C107	run lang-elab-values names no test closures::elab01_ac4_call_chain_through_environments_passes_call_depth
-spec-closure	C108	run lang-elab-values names no test elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read
 spec-closure	C109	run lang-elab-digital names no test commits::elab02_ac2_mem_addr_usize_7_written_addr_signal
 spec-closure	C110	run lang-elab-digital names no test commits::elab02_ac3_index_dispatched_commit_read_out_range_run
 spec-closure	C111	run lang-elab-digital names no test commits::elab02_ac4_guarded_commit_d_0_ys_0_acc

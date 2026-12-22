@@ -18,6 +18,9 @@ use crate::pom::{BodyClosureParam, DeclarationId, DeclarationKind, BodyExpressio
 impl ValueLowering<'_, '_, '_> {
     /// `|params| body`, its captured mutable locals copied first.
     pub(super) fn lower_closure(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, params: &[BodyClosureParam], body: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
+        if self.leaf_type_of_expression(closure).is_some() {
+            return self.lower_leaf(scope, closure, origin);
+        }
         let span = self.state.design.expression_node(closure).span;
         let (copies, lets) = self.copy_captured(scope, body);
         let mut locals = Vec::new();
@@ -79,7 +82,7 @@ impl ValueLowering<'_, '_, '_> {
     /// The body of the closure `closure`, lowered as a function of its own (§1.5.15): a `return` and a `?` in it leave the closure with
     /// a value of its result type, never the function or the loop around it, and an `Option` result is the pair packed. `None` after a
     /// diagnostic.
-    fn lower_closure_body(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, body: BodyExpressionId) -> Option<LoweredExpr> {
+    pub(super) fn lower_closure_body(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, body: BodyExpressionId) -> Option<LoweredExpr> {
         // the right operand of `||` and `&&` is the closure `|| rhs` (H.10), whose result is the operand's type
         let result = match self.typed(closure) {
             Some(crate::types::CheckedType::Fn(_, result, _)) => Some(*result),
@@ -175,6 +178,9 @@ impl ValueLowering<'_, '_, '_> {
 
     /// `f(args)` where the local `decl` holds a function value.
     pub(super) fn lower_value_call(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, decl: DeclarationId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
+        if let Some(group) = self.leaf_group_of_local(scope, decl) {
+            return self.lower_leaf_call(scope, decl, group, args, origin);
+        }
         let span = self.state.design.expression_node(expr).span;
         let mut lowered = Vec::new();
         for arg in args {

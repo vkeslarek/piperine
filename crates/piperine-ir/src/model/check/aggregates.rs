@@ -131,12 +131,12 @@ impl TypeCheck<'_> {
         false
     }
 
-    /// The field types of the type at `index`, all variants included.
+    /// The field types of the type at `index` that it holds directly, all variants included: a field of a variant held
+    /// indirectly (`TypeReach`, R-4) holds no value in place, so no type contains itself through one.
     fn parts_of_type(&self, index: usize) -> Vec<ValueType> {
-        match &self.reader.ir.types[index].kind {
-            ModelTypeKind::Struct { fields, .. } => fields.iter().map(|(_, value_type)| value_type.clone()).collect(),
-            ModelTypeKind::Enum { variants, .. } => variants.iter().flat_map(|v| v.fields.iter().map(|(_, value_type)| value_type.clone())).collect(),
-        }
+        let reach = crate::model::TypeReach::new(&self.reader.ir.types);
+        let owner = crate::ids::IrTypeId(index as u32);
+        self.reader.ir.types[index].kind.field_types().into_iter().filter(|field| !reach.is_indirect(owner, field)).collect()
     }
 }
 

@@ -1002,6 +1002,7 @@ enumerate
 enumeration
 enums
 environment
+environments
 epoch
 epsilon
 equal
@@ -1467,6 +1468,7 @@ indexed
 indexes
 indexing
 indices
+indirect
 inductance
 inductor
 inductors
@@ -2171,6 +2173,7 @@ pi
 pick
 picks
 piece
+pieces
 piecewise
 pin
 pinned
@@ -2323,6 +2326,7 @@ python
 quad
 quadrant
 quadratic
+qualification
 qualified
 quantities
 quantity
@@ -2523,6 +2527,7 @@ requirements
 requires
 reread
 reseeds
+reserve
 reserved
 reset
 reshape
@@ -3156,6 +3161,7 @@ transresistance
 trapezoid
 trapezoidal
 travel
+treat
 tree
 trees
 trend

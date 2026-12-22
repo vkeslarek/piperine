@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use super::TypeCheck;
 use super::walk::{CodeWalk, ExpressionVisit, WalkPosition, WalkStep};
 use crate::ids::{ExpressionId, FunctionId};
-use crate::model::{BinaryOp, ValueEnvironment, Expression, IrOrigin, Terminal, UnaryOp, ValueType};
+use crate::model::{BinaryOp, DispatchArm, ValueEnvironment, Expression, IrOrigin, ModelTypeKind, Terminal, TypeVariantData, UnaryOp, ValueType};
 use crate::real::IrReal;
 use crate::typing::Typing;
 
@@ -50,6 +50,7 @@ impl<'a> TypeCheck<'a> {
             Expression::Math { arguments: args, .. } => self.math(walk, visit, args),
             Expression::Table { abscissa: x, table, .. } | Expression::TableSlope { abscissa: x, table, .. } | Expression::TableDerivative { abscissa: x, table, .. } => self.table_model(walk, visit, *x, table),
             Expression::Closure { params, body } => self.closure(walk, visit, params, *body),
+            Expression::Dispatch { value, arms } => self.dispatch(walk, visit, *value, arms),
             Expression::Probe { plus, minus } => self.probe(walk, visit, [*plus, *minus]),
             Expression::Flow { branch } => self.flow_read(walk, visit, *branch),
             Expression::Environment(environment) => self.environment_read(walk, visit, *environment),
@@ -298,6 +299,56 @@ impl<'a> TypeCheck<'a> {
         walk.pending.push(WalkStep::Expression(body, WalkPosition { closure: Some(visit.id), enclosing_loop: None, ..visit.position }));
         // The parameters end with the closure.
         walk.pending.push(WalkStep::Restore(outside));
+    }
+
+    /// A dispatch (P2.3): the value an enum of the arena, one arm per variant, each arm's locals as many as the variant's fields and
+    /// of their types, bound in the arm only, and each arm's body of the dispatch's type. An arm is the body of its leaf: a `return`
+    /// in it leaves the arm.
+    fn dispatch(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, value: ExpressionId, arms: &[DispatchArm]) {
+        if visit.first {
+            self.dispatch_shape(walk, visit, value, arms);
+        }
+        walk.pending.push(WalkStep::Expression(value, visit.position));
+        let outside = walk.bound.clone();
+        let inside = WalkPosition { closure: Some(visit.id), enclosing_loop: None, ..visit.position };
+        for arm in arms {
+            walk.pending.extend(arm.environment.iter().map(|local| WalkStep::Bind(*local)));
+            walk.pending.extend([WalkStep::Expression(arm.body, inside), WalkStep::Restore(outside.clone())]);
+        }
+    }
+
+    /// The shape of a dispatch: its value an enum of as many variants as it has arms, each arm's locals typed as its variant's fields,
+    /// each body of the dispatch's type.
+    fn dispatch_shape(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, value: ExpressionId, arms: &[DispatchArm]) {
+        let variants = match self.reader.type_of(value) {
+            Some(ValueType::Enum(id)) => match self.reader.ir.types.get(id.index()).map(|t| &t.kind) {
+                Some(ModelTypeKind::Enum { variants, .. }) => variants,
+                _ => return self.wrong(walk, visit.origin.clone(), "the value of a dispatch is no enum of the arena".to_string()),
+            },
+            Some(other) => return self.wrong(walk, visit.origin.clone(), format!("the value of a dispatch must be an enum, found {other}")),
+            None => return,
+        };
+        if variants.len() != arms.len() {
+            return self.wrong(walk, visit.origin.clone(), format!("a dispatch has {} arms for {} variants", arms.len(), variants.len()));
+        }
+        for (arm, variant) in arms.iter().zip(variants) {
+            self.dispatch_arm(walk, visit, arm, variant);
+        }
+    }
+
+    /// One arm against its variant: a local per field, of the field's type, and a body of the dispatch's type.
+    fn dispatch_arm(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, arm: &DispatchArm, variant: &TypeVariantData) {
+        if arm.environment.len() != variant.fields.len() {
+            self.wrong(walk, visit.origin.clone(), format!("the arm of `{}` binds {} locals for {} fields", variant.name, arm.environment.len(), variant.fields.len()));
+        }
+        for (local, (_, field)) in arm.environment.iter().zip(&variant.fields) {
+            match walk.owner.locals.get(*local as usize) {
+                Some(held) if held != field => self.wrong(walk, visit.origin.clone(), format!("the arm of `{}` binds local {local} of type {held} to a field of type {field}", variant.name)),
+                Some(_) => {}
+                None => self.wrong(walk, visit.origin.clone(), format!("dispatch environment local {local} out of range")),
+            }
+        }
+        self.want(walk, arm.body, visit.recorded_type, "body of a dispatch arm");
     }
 
     /// A probe: an `f64` of a body, between nodes of the body or the ground.
@@ -710,6 +761,8 @@ impl<'a> TypeCheck<'a> {
         let origin = &visit.origin;
         // a `return` inside a closure is the closure's own exit, of the closure's result type; anywhere else it leaves the function
         let result = match visit.position.closure {
+            // an arm of a dispatch is the body of its leaf: its `return` gives the dispatch's value
+            Some(arm) if matches!(self.reader.ir.expressions.get(arm.index()).map(|e| &e.kind), Some(Expression::Dispatch { .. })) => self.reader.type_of(arm).cloned(),
             Some(closure) => match self.reader.type_of(closure) {
                 Some(ValueType::Fn(_, result)) => Some((**result).clone()),
                 _ => None,

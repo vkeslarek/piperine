@@ -81,13 +81,27 @@ impl Variants {
     /// Adds `spec`, a function no source `fn` stands for (the packing of a decode's two halves), after the
     /// variants requested so far; it takes the next id.
     pub(in crate::elaboration) fn add_synthetic(&mut self, spec: BuildFunctionSpec) -> FunctionId {
+        let id = self.reserve_synthetic(spec.return_type.clone());
+        self.fill_synthetic(id, spec);
+        id
+    }
+
+    /// Takes the next id for a function no source `fn` stands for, of result `result`, whose body is lowered after: a call in
+    /// that body may name it (the dispatch over the leaves of a recursive environment, `leaf_values.rs`).
+    pub(in crate::elaboration) fn reserve_synthetic(&mut self, result: ValueType) -> FunctionId {
         let id = FunctionId(self.results.len() as u32);
         self.generic.push(None);
-        self.results.push(Some(spec.return_type.clone()));
-        self.assumed.push(spec.return_type.clone());
+        self.results.push(None);
+        self.assumed.push(result);
         self.continuous.push(false);
-        self.specs.push(Some(spec));
+        self.specs.push(None);
         id
+    }
+
+    /// Gives the function `id` [`Variants::reserve_synthetic`] took its lowered `spec`.
+    pub(in crate::elaboration) fn fill_synthetic(&mut self, id: FunctionId, spec: BuildFunctionSpec) {
+        self.results[id.index()] = Some(spec.return_type.clone());
+        self.specs[id.index()] = Some(spec);
     }
 
     /// The ids from `from` up to `count` that the builder gave to functions of its own (the tangent functions a derivative
