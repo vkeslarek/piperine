@@ -21,7 +21,7 @@ jfet	jfet	5
 jfet2	jfet	5	
 mes	mesfet	5	
 bjt	bipolar	6	
-vbic	bipolar	13	Vbic
+vbic	bipolar	13	Vbic,VbicSelfHeating
 hicum2	bipolar	13	
 mos1	mosfet	7	
 mos2	mosfet	7	

@@ -2979,6 +2979,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Vbic: charge, excess phase, noise, self-heating`
+**Written, untested (2026-12-22)**: `std/spice/bipolar/vbic.msl` (the charges, the excess-phase nodes `xf1`, `xf2`, the 13 noise sources, the reported quantities, the SOA records, `VbicSelfHeating`), `bipolar/mod.msl`, `std/spice/NOTICE`, `tests/std/spice_devices.tsv`; needs SC1 (noise densities from `let`s and the multiplicity), SC2 (`ddx` through `limit` for `gm` to `cbcp` and the thermal-noise conductances), SC3 (reading the reported quantities), F2
 
 #### T112: Parity matrix: `Vbic`
 

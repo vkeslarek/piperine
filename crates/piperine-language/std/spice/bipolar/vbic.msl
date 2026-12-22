@@ -1,19 +1,21 @@
-// Derived from ngspice-47: src/spicelib/devices/vbic/vbicload.c, src/spicelib/devices/vbic/vbicsetup.c, src/spicelib/devices/vbic/vbictemp.c.
+// Derived from ngspice-47: src/spicelib/devices/vbic/vbicask.c, src/spicelib/devices/vbic/vbicload.c, src/spicelib/devices/vbic/vbicnoise.c, src/spicelib/devices/vbic/vbicsetup.c, src/spicelib/devices/vbic/vbicsoachk.c, src/spicelib/devices/vbic/vbictemp.c.
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
 //! The vertical bipolar inter-company model of ngspice (`Q`, levels 4 and 9; VBIC 1.2): the transport current with the
 //! Early effect through the depletion charges and the high-injection roll-off, the base currents of the intrinsic and
 //! the extrinsic base with the B-E breakdown, the parasitic substrate transistor, weak avalanche, the Kull
 //! quasi-saturation of the epitaxial collector, the resistances with their internal nodes, the limiting of the junction
-//! voltages and the temperature mapping of `vbictemp.c` and `vbicload.c`, in `Vbic`, ngspice's four-terminal instance.
-//! The functions of this file restate `vbic_4T_et_cf_t` (`vbictemp.c`) and `vbic_4T_et_cf_fj` (`vbicload.c`) value by
-//! value, in their order, without the derivatives the generated C carries beside each value.
-//! The charges, the excess phase, the noise, the reported quantities, the safe-operating-area records and
-//! `VbicSelfHeating` are not in this file yet.
+//! voltages, the temperature mapping of `vbictemp.c` and `vbicload.c`, the charges with the excess-phase network, the
+//! thirteen noise sources, the reported quantities and the safe-operating-area records. `Vbic` is ngspice's
+//! four-terminal instance; `VbicSelfHeating` adds the thermal node `dt`. The two share their equations through the
+//! functions of this file, which restate `vbic_4T_et_cf_t` (`vbictemp.c`) and `vbic_4T_et_cf_fj` (`vbicload.c`) value
+//! by value, in their order, without the derivatives the generated C carries beside each value.
 
 use std::spice::bipolar::bjt::BjtPolarity;
 
-use std::spice::junction::{critical_voltage, thermal_voltage};
+use std::spice::constants::{BOLTZMANN, CHARGE};
+
+use std::spice::junction::{critical_voltage, limitlog, thermal_voltage};
 
 use std::spice::temperature::device_kelvin;
 
@@ -25,6 +27,15 @@ const MODEL_BOLTZMANN: f64 = 1.380662e-23;
 /// `vbic_4T_et_cf_fj`, not ngspice's `CHARGE`.
 const MODEL_CHARGE: f64 = 1.602189e-19;
 
+/// The least magnitude a flicker-noise current is raised to before its logarithm is taken (`N_MINLOG` of ngspice).
+const MINIMUM_NOISE_LOG: f64 = 1e-38;
+
+/// The tolerance of the logarithmic damping of the temperature rise, K: the `100` that `vbicload.c` passes to
+/// `DEVlimitlog`.
+const RISE_TOLERANCE: f64 = 100.0;
+
+/// The least thermal capacitance of a model that gives `rth`, J/K (`vbicsetup.c` 482-483).
+const MINIMUM_THERMAL_CAPACITANCE: f64 = 1e-12;
 
 /// The params of a VBIC model that the temperature does not change: the entries of ngspice's `p[]` that
 /// `vbic_4T_et_cf_t` copies from the model (`vbictemp.c` 99-171), named as the params they are.
@@ -33,16 +44,24 @@ struct VbicModel {
     hrcf: f64,
     /// The param `fc` (`p[14]`).
     fc: f64,
+    /// The param `cbeo` (`p[15]`).
+    cbeo: f64,
     /// The param `me` (`p[18]`).
     me: f64,
     /// The param `aje` (`p[19]`).
     aje: f64,
+    /// The param `cbco` (`p[20]`).
+    cbco: f64,
+    /// The param `qco` (`p[22]`).
+    qco: f64,
     /// The param `mc` (`p[25]`).
     mc: f64,
     /// The param `ajc` (`p[26]`).
     ajc: f64,
     /// The param `ms` (`p[29]`).
     ms: f64,
+    /// The param `ajs` (`p[30]`).
+    ajs: f64,
     /// The param `wbe` (`p[32]`).
     wbe: f64,
     /// The param `nei` (`p[33]`).
@@ -71,6 +90,18 @@ struct VbicModel {
     ikr: f64,
     /// The param `ikp` (`p[55]`).
     ikp: f64,
+    /// The param `tf` (`p[56]`).
+    tf: f64,
+    /// The param `qtf` (`p[57]`).
+    qtf: f64,
+    /// The param `xtf` (`p[58]`).
+    xtf: f64,
+    /// The param `vtf` (`p[59]`).
+    vtf: f64,
+    /// The param `itf` (`p[60]`).
+    itf: f64,
+    /// The param `tr` (`p[61]`).
+    tr: f64,
     /// The param `xre` (`p[66]`).
     xre: f64,
     /// The param `xrbi` (`p[67]`).
@@ -107,10 +138,14 @@ struct VbicModel {
     tavc: f64,
     /// The param `rth` (`p[83]`).
     rth: f64,
+    /// The param `cth` (`p[84]`), raised to `MINIMUM_THERMAL_CAPACITANCE` when `rth` is given (`vbicsetup.c` 482-483).
+    cth: f64,
     /// The param `vrt` (`p[85]`).
     vrt: f64,
     /// The param `art` (`p[86]`).
     art: f64,
+    /// The param `ccso` (`p[87]`).
+    ccso: f64,
     /// The param `qbm` (`p[88]`).
     qbm: f64,
     /// The param `nkf` (`p[89]`).
@@ -283,16 +318,34 @@ struct VbicBranchValues {
     ire: f64,
     /// The current of the parasitic base resistance, modulated by `qbp` (`Irbp`).
     irbp: f64,
+    /// The intrinsic B-E charge, depletion and diffusion (`Qbe`).
+    qbe: f64,
+    /// The extrinsic B-E depletion charge (`Qbex`).
+    qbex: f64,
+    /// The intrinsic B-C charge, depletion, diffusion and epitaxial (`Qbc`).
+    qbc: f64,
+    /// The extrinsic B-C epitaxial charge (`Qbcx`).
+    qbcx: f64,
+    /// The parasitic B-E charge (`Qbep`).
+    qbep: f64,
+    /// The B-E overlap charge (`Qbeo`).
+    qbeo: f64,
+    /// The B-C overlap charge (`Qbco`).
+    qbco: f64,
     /// The parasitic B-C current (`Ibcp`).
     ibcp: f64,
     /// The parasitic transport current (`Iccp`).
     iccp: f64,
     /// The current of the substrate resistance (`Irs`).
     irs: f64,
+    /// The parasitic B-C charge (`Qbcp`).
+    qbcp: f64,
     /// The power flowing out of the thermal node through the thermal resistance (`Irth`).
     irth: f64,
     /// The dissipated power with its sign changed: the power the device draws from the thermal node (`Ith`).
     ith: f64,
+    /// The charge of the thermal capacitance (`Qcth`).
+    qcth: f64,
 }
 
 /// `value * ratio^exponent`: the temperature law of the resistances, `ikf` and `vo` (`vbictemp.c` 180-195, 336-337).
@@ -634,9 +687,23 @@ fn branch_values(
     let iikp = inverse_when_positive(model.ikp, model.ikp);
     let ivo = inverse_when_positive(ambient.vo, at.vo);
     let ihrcf = inverse_when_positive(model.hrcf, model.hrcf);
+    let ivtf = inverse_when_positive(model.vtf, model.vtf);
+    let iitf = inverse_when_positive(model.itf, model.itf);
+    let sltf = if model.itf > 0.0 {
+        0.0
+    } else {
+        1.0
+    };
     // the depletion charges of the five junctions
     let qdbe = depletion_charge(bias.vbei, at.pe, model.me, model.fc, model.aje);
+    let qdbex = depletion_charge(bias.vbex, at.pe, model.me, model.fc, model.aje);
     let qdbc = reach_through_charge(bias.vbci, at.pc, model.mc, model.fc, model.ajc, model.vrt, model.art);
+    let qdbep = reach_through_charge(bias.vbep, at.pc, model.mc, model.fc, model.ajc, model.vrt, model.art);
+    let qdbcp = if ambient.cjcp > 0.0 {
+        depletion_charge(bias.vbcp, at.ps, model.ms, model.fc, model.ajs)
+    } else {
+        0.0
+    };
     // the transport current
     let ifi = at.is * ((bias.vbei / (at.nf * vtv)).exp() - 1.0);
     let iri = at.is * at.isrr * ((bias.vbci / (at.nr * vtv)).exp() - 1.0);
@@ -741,6 +808,24 @@ fn branch_values(
     } else {
         0.0
     };
+    // the forward transit time and the charges
+    let sgif = if ifi > 0.0 {
+        1.0
+    } else {
+        0.0
+    };
+    let rif = ifi * sgif * iitf;
+    let mif = rif / (rif + 1.0);
+    let xvar2 = (bias.vbci * ivtf / 1.44).exp();
+    let tff = model.tf * (1.0 + model.qtf * q1) * (1.0 + model.xtf * xvar2 * (sltf + mif * mif) * sgif);
+    let qbe = at.cje * qdbe * model.wbe + tff * ifi / qb;
+    let qbex = at.cje * qdbex * (1.0 - model.wbe);
+    let qbc = at.cjc * qdbc + model.tr * iri + model.qco * kbci;
+    let qbcx = model.qco * kbcx;
+    let qbep = at.cjep * qdbep + model.tr * ifp;
+    let qbcp = at.cjcp * qdbcp + model.ccso * bias.vbcp;
+    let qbeo = bias.vbe * model.cbeo;
+    let qbco = bias.vbc * model.cbco;
     // the power and the thermal network
     let ith = -(ibe * bias.vbei
         + ibc * bias.vbci
@@ -761,6 +846,7 @@ fn branch_values(
     } else {
         0.0
     };
+    let qcth = bias.vrth * model.cth;
     // every output scaled by `area * m`
     VbicBranchValues {
         ibe: scale * ibe,
@@ -775,21 +861,33 @@ fn branch_values(
         irbi: scale * irbi,
         ire: scale * ire,
         irbp: scale * irbp,
+        qbe: scale * qbe,
+        qbex: scale * qbex,
+        qbc: scale * qbc,
+        qbcx: scale * qbcx,
+        qbep: scale * qbep,
+        qbeo: scale * qbeo,
+        qbco: scale * qbco,
         ibcp: scale * ibcp,
         iccp: scale * iccp,
         irs: scale * irs,
+        qbcp: scale * qbcp,
         irth: scale * irth,
         ith: scale * ith,
+        qcth: scale * qcth,
     }
 }
 
 /// A VBIC transistor with collector `c`, base `b`, emitter `e` and substrate `s` (ngspice levels 4 and 9, four
 /// terminals): the transport current with the Early effect and the high-injection roll-off, the intrinsic and extrinsic
 /// base currents with the B-E breakdown, weak avalanche, the parasitic substrate transistor, Kull's quasi-saturation,
-/// the resistances with their internal nodes and the temperature mapping of `vbictemp.c` and `vbicload.c`. ngspice ties
-/// the thermal node of a four-terminal instance to ground, so the rise is zero and `rth`, `cth`, `selft` change nothing
-/// here; `VbicSelfHeating` has the thermal port. From ngspice-47 `src/spicelib/devices/vbic/vbicload.c,
-/// src/spicelib/devices/vbic/vbicsetup.c, src/spicelib/devices/vbic/vbictemp.c`; see `std/spice/NOTICE`.
+/// the resistances with their internal nodes and the temperature mapping of `vbictemp.c` and `vbicload.c`, the charges,
+/// the excess phase of `td`, the thirteen noise sources of `vbicnoise.c`, the reported quantities of `vbicask.c` and
+/// the safe-operating-area records of `vbicsoachk.c`. ngspice ties the thermal node of a four-terminal instance to
+/// ground, so the rise is zero and `rth`, `cth`, `selft` change nothing here; `VbicSelfHeating` has the thermal port.
+/// From ngspice-47 `src/spicelib/devices/vbic/vbicask.c, src/spicelib/devices/vbic/vbicload.c,
+/// src/spicelib/devices/vbic/vbicnoise.c, src/spicelib/devices/vbic/vbicsetup.c,
+/// src/spicelib/devices/vbic/vbicsoachk.c, src/spicelib/devices/vbic/vbictemp.c`; see `std/spice/NOTICE`.
 pub module Vbic(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `npn` or `pnp` of the model card).
     polarity: BjtPolarity = BjtPolarity::Npn;
@@ -1060,6 +1158,11 @@ pub module Vbic(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     signal base_parasitic: Electrical;
     /// The intrinsic base, behind the resistance `rbi` (ngspice's `baseBI`).
     signal base_intrinsic: Electrical;
+    /// The first node of the excess-phase network, whose potential is a current [A]; `gnd` when `td` is not above zero.
+    signal xf1: Electrical;
+    /// The second node of the excess-phase network, whose potential is the delayed transport current [A]; `gnd` when
+    /// `td` is not above zero.
+    signal xf2: Electrical;
 }
 
 analog for Vbic {
@@ -1077,14 +1180,24 @@ analog for Vbic {
         0.0
     };
     let ambient_celsius = instance_kelvin - CELSIUS_TO_KELVIN;
+    // `vbicsetup.c` 482-483: a model that gives `rth` has a thermal capacitance of at least 1e-12
+    let thermal_capacitance = if rth > 0.0 {
+        cth.max(MINIMUM_THERMAL_CAPACITANCE)
+    } else {
+        cth
+    };
     let model = VbicModel {
         hrcf,
         fc,
+        cbeo,
         me,
         aje,
+        cbco,
+        qco,
         mc,
         ajc,
         ms,
+        ajs,
         wbe,
         nei,
         nen,
@@ -1099,6 +1212,12 @@ analog for Vbic {
         ver,
         ikr,
         ikp,
+        tf,
+        qtf,
+        xtf,
+        vtf,
+        itf,
+        tr,
         xre,
         xrbi,
         xrci,
@@ -1117,8 +1236,10 @@ analog for Vbic {
         tnf,
         tavc,
         rth,
+        cth: thermal_capacitance,
         vrt,
         art,
+        ccso,
         qbm,
         nkf,
         xikf,
@@ -1247,7 +1368,23 @@ analog for Vbic {
     };
     let branch = branch_values(bias, ambient, model, initial_kelvin, scale);
 
-    let iciei = branch.itzf - branch.itzr;
+    // the excess phase of `vbicload.c` 702-748: with `td` above zero the transport current passes the second-order
+    // network of `xf1`, `xf2`, whose potentials are currents; otherwise the two nodes are `gnd`
+    let vxf1 = v(xf1);
+    let vxf2 = v(xf2);
+    let itxf = if td > 0.0 {
+        vxf2
+    } else {
+        branch.itzf
+    };
+    if td > 0.0 {
+        i(xf1) +> vxf2 - branch.itzf + ddt(td * vxf1);
+        i(xf2) +> vxf2 - vxf1 + ddt(td * vxf2 / 3.0);
+    } else {
+        v(xf1) +> 0.0;
+        v(xf2) +> 0.0;
+    }
+    let iciei = itxf - branch.itzr;
 
     // `vbicload.c` 756-771: `gmin` across the junctions, and three times across the epitaxial collector, as ngspice
     // adds it
@@ -1258,48 +1395,887 @@ analog for Vbic {
     let irci = branch.irci + gmin() * vrci + gmin() * vbci + gmin() * vbcx;
     let ibcp = branch.ibcp + gmin() * vbcp;
 
+    // the reported quantities of `vbicask.c`: the junction voltages and the currents of the state vector, in the
+    // terminals' frame; the conductances and capacitances are the derivatives ngspice stores beside them
+    let vbe = vbei;
+    let vbc = vbci;
+    let ic = polarity_sign * (iciei - branch.iccp - ibc);
+    let ib = polarity_sign * (ibe + ibc + ibex + ibep + branch.iccp);
+    let ie = polarity_sign * (-ibe - ibex - iciei);
+    let is_ = polarity_sign * (branch.iccp - ibcp);
+    let p = branch.ith.abs();
+    let beta = if ib != 0.0 {
+        ic / ib
+    } else {
+        0.0
+    };
+    let gm = polarity_sign * ddx(iciei, v(base_intrinsic, emitter));
+    let go = polarity_sign * ddx(iciei, v(base_intrinsic, collector_intrinsic));
+    let gpi = polarity_sign * ddx(ibe, v(base_intrinsic, emitter));
+    let gmu = polarity_sign * ddx(ibc, v(base_intrinsic, collector_intrinsic));
+    let gx = polarity_sign * ddx(branch.irbi, v(base, base_intrinsic));
+    let cbe = polarity_sign * ddx(branch.qbe, v(base_intrinsic, emitter));
+    let cbex = polarity_sign * ddx(branch.qbex, v(base, emitter));
+    let cbc = polarity_sign * ddx(branch.qbc, v(base_intrinsic, collector_intrinsic));
+    let cbcx = polarity_sign * ddx(branch.qbcx, v(base_intrinsic, collector));
+    let cbep = polarity_sign * ddx(branch.qbep, v(base, base_parasitic));
+    let cbcp = polarity_sign * ddx(branch.qbcp, v(substrate, base_parasitic));
+    let qbe = branch.qbe;
+    let qbc = branch.qbc;
+
+    // the thermal noise of `vbicnoise.c`: `4 k T g` at the instance temperature (`NevalSrcInstanceTemp`), with `g` the
+    // derivative of each resistance's current against its own voltage, `gmin` included
+    let rc_conductance = polarity_sign * ddx(branch.ircx, v(c, collector));
+    let rci_conductance = polarity_sign * ddx(irci, v(collector, collector_intrinsic));
+    let rb_conductance = polarity_sign * ddx(branch.irbx, v(b, base));
+    let rbi_conductance = polarity_sign * ddx(branch.irbi, v(base, base_intrinsic));
+    let re_conductance = polarity_sign * ddx(branch.ire, v(e, emitter));
+    let rbp_conductance = polarity_sign * ddx(branch.irbp, v(base_parasitic, collector));
+    let rs_conductance = polarity_sign * ddx(branch.irs, v(s, substrate));
+    let thermal_density = 4.0 * BOLTZMANN * instance_kelvin;
+    // the flicker noise of `vbicnoise.c`: `m kfn |I / m|^afn / f^bfn` of the B-E and parasitic B-E currents
+    let base_emitter_flicker = multiplier * kfn * (afn * (ibe / multiplier).abs().max(MINIMUM_NOISE_LOG).ln()).exp();
+    let parasitic_flicker = multiplier * kfn * (afn * (ibep / multiplier).abs().max(MINIMUM_NOISE_LOG).ln()).exp();
+
+    // the charges of the overlaps and of the extrinsic B-C junction
+    i(b, e) +> polarity_sign * ddt(branch.qbeo);
+    i(b, c) +> polarity_sign * ddt(branch.qbco);
+    i(base_intrinsic, collector) +> polarity_sign * ddt(branch.qbcx);
 
     // the junctions; a given `icvbe`, `icvce` holds its branch in the operating point of a transient (H7)
     let held = analysis(Analysis::Transient) && is_static();
     if icvbe.is_some() && held {
         v(base_intrinsic, emitter) +> icvbe.unwrap();
     } else {
-        i(base_intrinsic, emitter) +> polarity_sign * ibe;
+        i(base_intrinsic, emitter) +> polarity_sign * (ibe + ddt(branch.qbe));
+        i(base_intrinsic, emitter) +> white_noise(2.0 * CHARGE * ibe.abs(), "ib");
+        i(base_intrinsic, emitter) +> flicker_noise(base_emitter_flicker, bfn, "1overfbe");
     }
-    i(base, emitter) +> polarity_sign * ibex;
+    i(base, emitter) +> polarity_sign * (ibex + ddt(branch.qbex));
     if icvce.is_some() && held {
         v(collector_intrinsic, emitter) +> icvce.unwrap();
     } else {
         i(collector_intrinsic, emitter) +> polarity_sign * iciei;
+        i(collector_intrinsic, emitter) +> white_noise(2.0 * CHARGE * iciei.abs(), "ic");
     }
-    i(base_intrinsic, collector_intrinsic) +> polarity_sign * ibc;
-    i(base, base_parasitic) +> polarity_sign * ibep;
+    i(base_intrinsic, collector_intrinsic) +> polarity_sign * (ibc + ddt(branch.qbc));
+    i(base, base_parasitic) +> polarity_sign * (ibep + ddt(branch.qbep));
+    i(base, base_parasitic) +> white_noise(2.0 * CHARGE * ibep.abs(), "ibep");
+    i(base, base_parasitic) +> flicker_noise(parasitic_flicker, bfn, "1overfbep");
 
     // the resistances: a node of `rcx`, `rbx`, `re`, `rs` exists when the model's value is not zero (`vbicsetup.c`),
     // else the branch is a short; the nodes of `rci`, `rbi`, `rbp` always exist
     if rcx != 0.0 {
         i(c, collector) +> polarity_sign * branch.ircx;
+        i(c, collector) +> white_noise(thermal_density * rc_conductance, "rc");
     } else {
         v(c, collector) +> 0.0;
     }
     i(collector, collector_intrinsic) +> polarity_sign * irci;
+    i(collector, collector_intrinsic) +> white_noise(thermal_density * rci_conductance, "rci");
     if rbx != 0.0 {
         i(b, base) +> polarity_sign * branch.irbx;
+        i(b, base) +> white_noise(thermal_density * rb_conductance, "rb");
     } else {
         v(b, base) +> 0.0;
     }
     i(base, base_intrinsic) +> polarity_sign * branch.irbi;
+    i(base, base_intrinsic) +> white_noise(thermal_density * rbi_conductance, "rbi");
     if re != 0.0 {
         i(e, emitter) +> polarity_sign * branch.ire;
+        i(e, emitter) +> white_noise(thermal_density * re_conductance, "re");
+        // `vbicnoise.c` places the noise of `rbp` between the emitter nodes, not across `rbp`; with `re` zero the two
+        // nodes are one and the source adds nothing
+        i(e, emitter) +> white_noise(thermal_density * rbp_conductance, "rbp");
     } else {
         v(e, emitter) +> 0.0;
     }
     i(base_parasitic, collector) +> polarity_sign * branch.irbp;
-    i(substrate, base_parasitic) +> polarity_sign * ibcp;
+    i(substrate, base_parasitic) +> polarity_sign * (ibcp + ddt(branch.qbcp));
     i(base, substrate) +> polarity_sign * branch.iccp;
+    i(base, substrate) +> white_noise(2.0 * CHARGE * branch.iccp.abs(), "iccp");
     if rs != 0.0 {
         i(s, substrate) +> polarity_sign * branch.irs;
+        i(s, substrate) +> white_noise(thermal_density * rs_conductance, "rs");
     } else {
         v(s, substrate) +> 0.0;
+    }
+}
+
+digital for Vbic {
+    // the safe-operating-area checks of `vbicsoachk.c`, once per accepted time point: a warning record of the
+    // instance's `log` stream per limit exceeded, with the external terminal voltages; the operating region, which
+    // ngspice prints under `.option soacheck=2` only, is a record of the stream `vbic_operating_region`
+    on settle() {
+        let polarity_sign = match polarity {
+            BjtPolarity::Npn => 1.0,
+            BjtPolarity::Pnp => -1.0,
+        };
+        let vbe_magnitude = v(b, e).abs();
+        let vbc_magnitude = v(b, c).abs();
+        let vce_magnitude = v(c, e).abs();
+        let vcs_magnitude = v(c, s).abs();
+        let substrate_forward = polarity_sign * v(s, c);
+        if vbe_magnitude > vbe_max {
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "|Vbe| has exceeded Vbe_max",
+                value: vbe_magnitude,
+                maximum: vbe_max,
+            );
+        }
+        if vbc_magnitude > vbc_max {
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "|Vbc| has exceeded Vbc_max",
+                value: vbc_magnitude,
+                maximum: vbc_max,
+            );
+        }
+        if vce_magnitude > vce_max {
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "|Vce| has exceeded Vce_max",
+                value: vce_magnitude,
+                maximum: vce_max,
+            );
+        }
+        if vcs_magnitude > vsub_max {
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "|Vcs| has exceeded Vcs_max",
+                value: vcs_magnitude,
+                maximum: vsub_max,
+            );
+        }
+        if substrate_forward > vsubfwd {
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "substrate juntion is forward biased",
+                value: substrate_forward,
+                maximum: vsubfwd,
+            );
+        }
+        // ngspice compares the B-C voltage with `vbefwd` too; `vbcfwd` is read by nothing
+        if vbe_magnitude <= vbefwd && vbc_magnitude <= vbefwd {
+            emit("vbic_operating_region", msg: "device is off", vbe: vbe_magnitude, vbc: vbc_magnitude);
+        } else if vbe_magnitude > vbefwd && vbc_magnitude > vbefwd {
+            emit("vbic_operating_region", msg: "device is in saturation", vbe: vbe_magnitude, vbc: vbc_magnitude);
+        } else if vbe_magnitude > vbefwd && vbc_magnitude <= vbefwd {
+            emit("vbic_operating_region", msg: "device is forward biased", vbe: vbe_magnitude, vbc: vbc_magnitude);
+        } else if vbe_magnitude <= vbefwd && vbc_magnitude > vbefwd {
+            emit("vbic_operating_region", msg: "device is reverse biased", vbe: vbe_magnitude, vbc: vbc_magnitude);
+        }
+    }
+}
+
+/// A VBIC transistor with the thermal port `dt` (ngspice levels 4 and 9, five terminals): the equations of `Vbic`, read
+/// at the instance temperature plus the rise, the potential of `dt` damped by `DEVlimitlog`, when self-heating is on
+/// (`rth` above zero and `selft` left out or 1, `vbicsetup.c` 471-481); the dissipated power then flows into `dt`, and
+/// `rth` and `cth`, scaled by `area` and `m`, carry it to `gnd`. From ngspice-47 `src/spicelib/devices/vbic/vbicask.c,
+/// src/spicelib/devices/vbic/vbicload.c, src/spicelib/devices/vbic/vbicnoise.c, src/spicelib/devices/vbic/vbicsetup.c,
+/// src/spicelib/devices/vbic/vbicsoachk.c, src/spicelib/devices/vbic/vbictemp.c`; see `std/spice/NOTICE`.
+pub module VbicSelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Electrical, dt: Thermal) {
+    /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `npn` or `pnp` of the model card).
+    polarity: BjtPolarity = BjtPolarity::Npn;
+    /// Area factor.
+    area: f64 = 1.0;
+    /// Device initially off.
+    off: bool = false;
+    /// Initial B-E voltage [V].
+    icvbe: Option<f64>;
+    /// Initial C-E voltage [V].
+    icvce: Option<f64>;
+    /// Instance temperature [°C].
+    temp: Option<f64>;
+    /// Instance delta temperature [K].
+    dtemp: f64 = 0.0;
+    /// Multiplier.
+    m: Option<f64>;
+    /// Self-heating switch: 0 off, 1 on (with `rth` above zero); read by `VbicSelfHeating` only, `Vbic` has no thermal
+    /// node.
+    selft: Option<i32>;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Extrinsic coll resistance [Ω].
+    rcx: f64 = 0.0;
+    /// Intrinsic coll resistance [Ω].
+    rci: f64 = 0.1;
+    /// Epi drift saturation voltage [V].
+    vo: f64 = 0.0;
+    /// Epi doping parameter.
+    gamm: f64 = 0.0;
+    /// High current RC factor.
+    hrcf: f64 = 1.0;
+    /// Extrinsic base resistance [Ω].
+    rbx: f64 = 0.0;
+    /// Intrinsic base resistance [Ω].
+    rbi: f64 = 0.1;
+    /// Intrinsic emitter resistance [Ω].
+    re: f64 = 0.0;
+    /// Intrinsic substrate resistance [Ω].
+    rs: f64 = 0.0;
+    /// Parasitic base resistance [Ω].
+    rbp: f64 = 0.1;
+    /// Transport saturation current [A].
+    is: f64 = 1e-16;
+    /// Forward emission coefficient.
+    nf: f64 = 1.0;
+    /// Reverse emission coefficient.
+    nr: f64 = 1.0;
+    /// Fwd bias depletion capacitance limit.
+    fc: f64 = 0.9;
+    /// Extrinsic B-E overlap capacitance [F].
+    cbeo: f64 = 0.0;
+    /// Zero bias B-E depletion capacitance [F].
+    cje: f64 = 0.0;
+    /// B-E built in potential [V].
+    pe: f64 = 0.75;
+    /// B-E junction grading coefficient.
+    me: f64 = 0.33;
+    /// B-E capacitance smoothing factor.
+    aje: f64 = -0.5;
+    /// Extrinsic B-C overlap capacitance [F].
+    cbco: f64 = 0.0;
+    /// Zero bias B-C depletion capacitance [F].
+    cjc: f64 = 0.0;
+    /// Epi charge parameter [C].
+    qco: f64 = 0.0;
+    /// B-C extrinsic zero bias capacitance [F].
+    cjep: f64 = 0.0;
+    /// B-C built in potential [V].
+    pc: f64 = 0.75;
+    /// B-C junction grading coefficient.
+    mc: f64 = 0.33;
+    /// B-C capacitance smoothing factor.
+    ajc: f64 = -0.5;
+    /// Zero bias S-C capacitance [F].
+    cjcp: f64 = 0.0;
+    /// S-C junction built in potential [V].
+    ps: f64 = 0.75;
+    /// S-C junction grading coefficient.
+    ms: f64 = 0.33;
+    /// S-C capacitance smoothing factor.
+    ajs: f64 = -0.5;
+    /// Ideal B-E saturation current [A].
+    ibei: f64 = 1e-18;
+    /// Portion of `ibei` from `Vbei`, `1 - wbe` from `Vbex`: 1 puts the whole B-E current on the intrinsic base, 0 on
+    /// the extrinsic base.
+    wbe: f64 = 1.0;
+    /// Ideal B-E emission coefficient.
+    nei: f64 = 1.0;
+    /// Non-ideal B-E saturation current [A].
+    iben: f64 = 0.0;
+    /// Non-ideal B-E emission coefficient.
+    nen: f64 = 2.0;
+    /// Ideal B-C saturation current [A].
+    ibci: f64 = 1e-16;
+    /// Ideal B-C emission coefficient.
+    nci: f64 = 1.0;
+    /// Non-ideal B-C saturation current [A].
+    ibcn: f64 = 0.0;
+    /// Non-ideal B-C emission coefficient.
+    ncn: f64 = 2.0;
+    /// B-C weak avalanche parameter 1 [1/V].
+    avc1: f64 = 0.0;
+    /// B-C weak avalanche parameter 2 [V].
+    avc2: f64 = 0.0;
+    /// Parasitic transport saturation current [A].
+    isp: f64 = 0.0;
+    /// Portion of ICCP.
+    wsp: f64 = 1.0;
+    /// Parasitic fwd emission coefficient.
+    nfp: f64 = 1.0;
+    /// Ideal parasitic B-E saturation current [A].
+    ibeip: f64 = 0.0;
+    /// Non-ideal parasitic B-E saturation current [A].
+    ibenp: f64 = 0.0;
+    /// Ideal parasitic B-C saturation current [A].
+    ibcip: f64 = 0.0;
+    /// Ideal parasitic B-C emission coefficient.
+    ncip: f64 = 1.0;
+    /// Nonideal parasitic B-C saturation current [A].
+    ibcnp: f64 = 0.0;
+    /// Nonideal parasitic B-C emission coefficient.
+    ncnp: f64 = 2.0;
+    /// Forward Early voltage [V].
+    vef: f64 = 0.0;
+    /// Reverse Early voltage [V].
+    ver: f64 = 0.0;
+    /// Forward knee current [A].
+    ikf: f64 = 0.0;
+    /// Reverse knee current [A].
+    ikr: f64 = 0.0;
+    /// Parasitic knee current [A].
+    ikp: f64 = 0.0;
+    /// Ideal forward transit time [s].
+    tf: f64 = 0.0;
+    /// Variation of TF with base-width modulation.
+    qtf: f64 = 0.0;
+    /// Coefficient for bias dependence of TF.
+    xtf: f64 = 0.0;
+    /// Voltage giving VBC dependence of TF [V].
+    vtf: f64 = 0.0;
+    /// High current dependence of TF [A].
+    itf: f64 = 0.0;
+    /// Ideal reverse transit time [s].
+    tr: f64 = 0.0;
+    /// Forward excess-phase delay time: above zero, the transport current passes the second-order network of the nodes
+    /// `xf1`, `xf2` (`vbicload.c` 702-748) [s].
+    td: f64 = 0.0;
+    /// B-E Flicker Noise Coefficient.
+    kfn: f64 = 0.0;
+    /// B-E Flicker Noise Exponent.
+    afn: f64 = 1.0;
+    /// B-E Flicker Noise 1/f dependence.
+    bfn: f64 = 1.0;
+    /// Temperature exponent of RE.
+    xre: f64 = 0.0;
+    /// Temperature exponent of RBI.
+    xrbi: f64 = 0.0;
+    /// Temperature exponent of RCI.
+    xrci: f64 = 0.0;
+    /// Temperature exponent of RS.
+    xrs: f64 = 0.0;
+    /// Temperature exponent of VO.
+    xvo: f64 = 0.0;
+    /// Activation energy for IS [eV].
+    ea: f64 = 1.12;
+    /// Activation energy for IBEI [eV].
+    eaie: f64 = 1.12;
+    /// Activation energy for IBCI/IBEIP [eV].
+    eaic: f64 = 1.12;
+    /// Activation energy for IBCIP [eV].
+    eais: f64 = 1.12;
+    /// Activation energy for IBEN [eV].
+    eane: f64 = 1.12;
+    /// Activation energy for IBCN/IBENP [eV].
+    eanc: f64 = 1.12;
+    /// Activation energy for IBCNP [eV].
+    eans: f64 = 1.12;
+    /// Temperature exponent of IS.
+    xis: f64 = 3.0;
+    /// Temperature exponent of IBEI,IBCI,IBEIP,IBCIP.
+    xii: f64 = 3.0;
+    /// Temperature exponent of IBEN,IBCN,IBENP,IBCNP.
+    xin: f64 = 3.0;
+    /// Temperature exponent of NF [1/K].
+    tnf: f64 = 0.0;
+    /// Temperature exponent of AVC2 [1/K].
+    tavc: f64 = 0.0;
+    /// Thermal resistance from the thermal node to the ambient; above zero it enables self-heating in `VbicSelfHeating`
+    /// (`Vbic` has no thermal node, as ngspice's four-terminal instance ties it to ground) [K/W].
+    rth: f64 = 0.0;
+    /// Thermal capacitance of the thermal node; raised to 1e-12 when `rth` is given (`vbicsetup.c` 482-483). Read by
+    /// `VbicSelfHeating` only [J/K].
+    cth: f64 = 0.0;
+    /// Punch-through voltage of internal B-C junction [V].
+    vrt: f64 = 0.0;
+    /// Smoothing parameter for reach-through.
+    art: f64 = 0.1;
+    /// Fixed C-S capacitance [F].
+    ccso: f64 = 0.0;
+    /// Selects the normalized base charge: below 0.5 VBIC's `qb = (q1 + (q1^(1/nkf) + 4 q2)^nkf) / 2`, else the SGP
+    /// form `qb = q1 (1 + (1 + 4 q2)^nkf) / 2` (`vbicload.c`).
+    qbm: f64 = 0.0;
+    /// High current beta rolloff.
+    nkf: f64 = 0.5;
+    /// Temperature exponent of IKF.
+    xikf: f64 = 0.0;
+    /// Temperature exponent of RCX.
+    xrcx: f64 = 0.0;
+    /// Temperature exponent of RBX.
+    xrbx: f64 = 0.0;
+    /// Temperature exponent of RBP.
+    xrbp: f64 = 0.0;
+    /// Separate IS for fwd and rev.
+    isrr: f64 = 1.0;
+    /// Temperature exponent of ISR.
+    xisr: f64 = 0.0;
+    /// Delta activation energy for ISRR [eV].
+    dear: f64 = 0.0;
+    /// Activation energy for ISP [eV].
+    eap: f64 = 1.12;
+    /// B-E breakdown voltage [V].
+    vbbe: f64 = 0.0;
+    /// B-E breakdown emission coefficient.
+    nbbe: f64 = 1.0;
+    /// B-E breakdown current [A].
+    ibbe: f64 = 1e-06;
+    /// Linear temperature coefficient of VBBE [1/K].
+    tvbbe1: f64 = 0.0;
+    /// Quadratic temperature coefficient of VBBE [1/K^2].
+    tvbbe2: f64 = 0.0;
+    /// Temperature coefficient of NBBE [1/K].
+    tnbbe: f64 = 0.0;
+    /// `exp(-vbbe / (nbbe vt))`: accepted, and replaced by the value ngspice computes at the device temperature
+    /// (`vbictemp.c` 338-339, `vbicload.c` `EBBEatT`); the value given is read by nothing.
+    ebbe: f64 = 0.0;
+    /// Locale temperature difference: added to the device temperature of the temperature mapping of the model
+    /// (`vbictemp.c` 176, `vbicload.c` 132), not to the thermal voltage of the limiting nor to the temperature of the
+    /// thermal noise [K] (ngspice: `dtemp` of the model).
+    dtemp_model: f64 = 0.0;
+    /// Maximum voltage B-E junction [V].
+    vbe_max: f64 = 1e99;
+    /// Maximum voltage B-C junction [V].
+    vbc_max: f64 = 1e99;
+    /// Maximum voltage C-E branch [V].
+    vce_max: f64 = 1e99;
+    /// Maximum voltage C-substrate branch [V].
+    vsub_max: f64 = 1e99;
+    /// Maximum forward voltage of the B-E junction: the bound of the operating-region record, for the B-E and, as
+    /// ngspice does (`vbicsoachk.c` 91-123), the B-C voltage [V].
+    vbefwd: f64 = 0.2;
+    /// Maximum forward voltage of the B-C junction: accepted and read by nothing; the operating-region check of
+    /// `vbicsoachk.c` (96-121) compares the B-C voltage with `vbefwd` [V].
+    vbcfwd: f64 = 0.2;
+    /// Maximum forward voltage C-substrate junction [V].
+    vsubfwd: f64 = 0.2;
+    /// The collector behind the extrinsic resistance `rcx` (ngspice's `collCX`); the collector `c` when `rcx` is zero.
+    signal collector: Electrical;
+    /// The base behind the extrinsic resistance `rbx` (ngspice's `baseBX`); the base `b` when `rbx` is zero.
+    signal base: Electrical;
+    /// The emitter behind the resistance `re` (ngspice's `emitEI`); the emitter `e` when `re` is zero.
+    signal emitter: Electrical;
+    /// The substrate behind the resistance `rs` (ngspice's `subsSI`); the substrate `s` when `rs` is zero.
+    signal substrate: Electrical;
+    /// The intrinsic collector, behind the epitaxial resistance `rci` (ngspice's `collCI`).
+    signal collector_intrinsic: Electrical;
+    /// The base of the parasitic transistor, behind its resistance `rbp` (ngspice's `baseBP`).
+    signal base_parasitic: Electrical;
+    /// The intrinsic base, behind the resistance `rbi` (ngspice's `baseBI`).
+    signal base_intrinsic: Electrical;
+    /// The first node of the excess-phase network, whose potential is a current [A]; `gnd` when `td` is not above zero.
+    signal xf1: Electrical;
+    /// The second node of the excess-phase network, whose potential is the delayed transport current [A]; `gnd` when
+    /// `td` is not above zero.
+    signal xf2: Electrical;
+}
+
+analog for VbicSelfHeating {
+    let polarity_sign = match polarity {
+        BjtPolarity::Npn => 1.0,
+        BjtPolarity::Pnp => -1.0,
+    };
+    let multiplier = m.or(multiplicity()).unwrap_or(1.0);
+    // `SCALE` of `vbicload.c`: every current, charge and power of the model is scaled by it
+    let scale = area * multiplier;
+    // `vbictemp.c` 39-41: the instance `dtemp` is added to the instance temperature also when `temp` is given
+    let instance_kelvin = device_kelvin(temp, dtemp) + if temp.is_some() {
+        dtemp
+    } else {
+        0.0
+    };
+    let ambient_celsius = instance_kelvin - CELSIUS_TO_KELVIN;
+    // `vbicsetup.c` 482-483: a model that gives `rth` has a thermal capacitance of at least 1e-12
+    let thermal_capacitance = if rth > 0.0 {
+        cth.max(MINIMUM_THERMAL_CAPACITANCE)
+    } else {
+        cth
+    };
+    let model = VbicModel {
+        hrcf,
+        fc,
+        cbeo,
+        me,
+        aje,
+        cbco,
+        qco,
+        mc,
+        ajc,
+        ms,
+        ajs,
+        wbe,
+        nei,
+        nen,
+        nci,
+        ncn,
+        avc1,
+        wsp,
+        nfp,
+        ncip,
+        ncnp,
+        vef,
+        ver,
+        ikr,
+        ikp,
+        tf,
+        qtf,
+        xtf,
+        vtf,
+        itf,
+        tr,
+        xre,
+        xrbi,
+        xrci,
+        xrs,
+        xvo,
+        ea,
+        eaie,
+        eaic,
+        eais,
+        eane,
+        eanc,
+        eans,
+        xis,
+        xii,
+        xin,
+        tnf,
+        tavc,
+        rth,
+        cth: thermal_capacitance,
+        vrt,
+        art,
+        ccso,
+        qbm,
+        nkf,
+        xikf,
+        xrcx,
+        xrbx,
+        xrbp,
+        xisr,
+        dear,
+        eap,
+        ibbe,
+        tvbbe1,
+        tvbbe2,
+        tnbbe,
+    };
+    let nominal_values = VbicTemperatureValues {
+        rcx,
+        rci,
+        vo,
+        gamm,
+        rbx,
+        rbi,
+        re,
+        rs,
+        rbp,
+        is,
+        nf,
+        nr,
+        cje,
+        pe,
+        cjc,
+        cjep,
+        pc,
+        cjcp,
+        ps,
+        ibei,
+        iben,
+        ibci,
+        ibcn,
+        avc2,
+        isp,
+        ibeip,
+        ibenp,
+        ibcip,
+        ibcnp,
+        ikf,
+        isrr,
+        vbbe,
+        nbbe,
+        ebbe,
+    };
+    // `vbictemp.c`: the params from `tnom` to the instance temperature raised by the model's `dtemp` (`Tdev`)
+    let ambient = temperature_values(
+        nominal_values,
+        model,
+        CELSIUS_TO_KELVIN + tnom,
+        (CELSIUS_TO_KELVIN + ambient_celsius) + dtemp_model,
+    );
+    // `vbicload.c` 132: the temperature the load starts its own mapping from (`Tini` of `vbic_4T_et_cf_fj`)
+    let initial_kelvin = CELSIUS_TO_KELVIN + (ambient_celsius + dtemp_model);
+
+    // the limiting of `vbicload.c`: the thermal voltage of the instance temperature and the critical voltage of the
+    // model's `is` (`vbictemp.c`, `VBICtVcrit`); the seeds are `MODEINITJCT`'s, which ngspice multiplies by the
+    // polarity
+    let vt = thermal_voltage(instance_kelvin);
+    let critical = critical_voltage(vt, is * area * multiplier);
+    let seed_forward = if off {
+        0.0
+    } else {
+        polarity_sign * critical
+    };
+    let seed_reverse = if off {
+        0.0
+    } else {
+        -polarity_sign * critical
+    };
+    // `vbicsetup.c` 471-481: self-heating is on when `rth` is above zero and `selft` is left out or 1; the rise is the
+    // potential of `dt`, damped by `DEVlimitlog` (`potential`, as the param `temp` takes the name of the probe `temp`)
+    let self_heating = (selft.is_none() || selft == Some(1)) && rth > 0.0;
+    let vrth = if self_heating {
+        limit(potential(dt), |new, old| limitlog(new, old, RISE_TOLERANCE), 0.0)
+    } else {
+        0.0
+    };
+    let vbei = limit(
+        polarity_sign * v(base_intrinsic, emitter),
+        |new, old| pnjlim(new, old, vt, critical),
+        seed_forward,
+    );
+    let vbex = limit(polarity_sign * v(base, emitter), |new, old| pnjlim(new, old, vt, critical), seed_forward);
+    let vbci = limit(
+        polarity_sign * v(base_intrinsic, collector_intrinsic),
+        |new, old| pnjlim(new, old, vt, critical),
+        seed_reverse,
+    );
+    let vbcx = limit(polarity_sign * v(base_intrinsic, collector), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbep = limit(polarity_sign * v(base, base_parasitic), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbcp = limit(
+        polarity_sign * v(substrate, base_parasitic),
+        |new, old| pnjlim(new, old, vt, critical),
+        seed_reverse,
+    );
+    let vrcx = polarity_sign * v(c, collector);
+    let vrci = polarity_sign * v(collector, collector_intrinsic);
+    let vrbx = polarity_sign * v(b, base);
+    let vrbi = polarity_sign * v(base, base_intrinsic);
+    let vre = polarity_sign * v(e, emitter);
+    let vrbp = polarity_sign * v(base_parasitic, collector);
+    let vrs = polarity_sign * v(s, substrate);
+    let vbe_external = polarity_sign * v(b, e);
+    let vbc_external = polarity_sign * v(b, c);
+    let vcei = vbei - vbci;
+    let vcep = vbep - vbcp;
+    let bias = VbicBias {
+        vrth,
+        vbei,
+        vbex,
+        vbci,
+        vbep,
+        vbcp,
+        vrcx,
+        vbcx,
+        vrci,
+        vrbx,
+        vrbi,
+        vre,
+        vrbp,
+        vrs,
+        vbe: vbe_external,
+        vbc: vbc_external,
+        vcei,
+        vcep,
+    };
+    let branch = branch_values(bias, ambient, model, initial_kelvin, scale);
+
+    // the excess phase of `vbicload.c` 702-748: with `td` above zero the transport current passes the second-order
+    // network of `xf1`, `xf2`, whose potentials are currents; otherwise the two nodes are `gnd`
+    let vxf1 = v(xf1);
+    let vxf2 = v(xf2);
+    let itxf = if td > 0.0 {
+        vxf2
+    } else {
+        branch.itzf
+    };
+    if td > 0.0 {
+        i(xf1) +> vxf2 - branch.itzf + ddt(td * vxf1);
+        i(xf2) +> vxf2 - vxf1 + ddt(td * vxf2 / 3.0);
+    } else {
+        v(xf1) +> 0.0;
+        v(xf2) +> 0.0;
+    }
+    let iciei = itxf - branch.itzr;
+
+    // `vbicload.c` 756-771: `gmin` across the junctions, and three times across the epitaxial collector, as ngspice
+    // adds it
+    let ibe = branch.ibe + gmin() * vbei;
+    let ibex = branch.ibex + gmin() * vbex;
+    let ibc = branch.ibc + gmin() * vbci;
+    let ibep = branch.ibep + gmin() * vbep;
+    let irci = branch.irci + gmin() * vrci + gmin() * vbci + gmin() * vbcx;
+    let ibcp = branch.ibcp + gmin() * vbcp;
+
+    // the reported quantities of `vbicask.c`: the junction voltages and the currents of the state vector, in the
+    // terminals' frame; the conductances and capacitances are the derivatives ngspice stores beside them
+    let vbe = vbei;
+    let vbc = vbci;
+    let ic = polarity_sign * (iciei - branch.iccp - ibc);
+    let ib = polarity_sign * (ibe + ibc + ibex + ibep + branch.iccp);
+    let ie = polarity_sign * (-ibe - ibex - iciei);
+    let is_ = polarity_sign * (branch.iccp - ibcp);
+    let p = branch.ith.abs();
+    let beta = if ib != 0.0 {
+        ic / ib
+    } else {
+        0.0
+    };
+    let gm = polarity_sign * ddx(iciei, v(base_intrinsic, emitter));
+    let go = polarity_sign * ddx(iciei, v(base_intrinsic, collector_intrinsic));
+    let gpi = polarity_sign * ddx(ibe, v(base_intrinsic, emitter));
+    let gmu = polarity_sign * ddx(ibc, v(base_intrinsic, collector_intrinsic));
+    let gx = polarity_sign * ddx(branch.irbi, v(base, base_intrinsic));
+    let cbe = polarity_sign * ddx(branch.qbe, v(base_intrinsic, emitter));
+    let cbex = polarity_sign * ddx(branch.qbex, v(base, emitter));
+    let cbc = polarity_sign * ddx(branch.qbc, v(base_intrinsic, collector_intrinsic));
+    let cbcx = polarity_sign * ddx(branch.qbcx, v(base_intrinsic, collector));
+    let cbep = polarity_sign * ddx(branch.qbep, v(base, base_parasitic));
+    let cbcp = polarity_sign * ddx(branch.qbcp, v(substrate, base_parasitic));
+    let qbe = branch.qbe;
+    let qbc = branch.qbc;
+
+    // the thermal noise of `vbicnoise.c`: `4 k T g` at the instance temperature (`NevalSrcInstanceTemp`), with `g` the
+    // derivative of each resistance's current against its own voltage, `gmin` included
+    let rc_conductance = polarity_sign * ddx(branch.ircx, v(c, collector));
+    let rci_conductance = polarity_sign * ddx(irci, v(collector, collector_intrinsic));
+    let rb_conductance = polarity_sign * ddx(branch.irbx, v(b, base));
+    let rbi_conductance = polarity_sign * ddx(branch.irbi, v(base, base_intrinsic));
+    let re_conductance = polarity_sign * ddx(branch.ire, v(e, emitter));
+    let rbp_conductance = polarity_sign * ddx(branch.irbp, v(base_parasitic, collector));
+    let rs_conductance = polarity_sign * ddx(branch.irs, v(s, substrate));
+    let thermal_density = 4.0 * BOLTZMANN * instance_kelvin;
+    // the flicker noise of `vbicnoise.c`: `m kfn |I / m|^afn / f^bfn` of the B-E and parasitic B-E currents
+    let base_emitter_flicker = multiplier * kfn * (afn * (ibe / multiplier).abs().max(MINIMUM_NOISE_LOG).ln()).exp();
+    let parasitic_flicker = multiplier * kfn * (afn * (ibep / multiplier).abs().max(MINIMUM_NOISE_LOG).ln()).exp();
+
+    // the charges of the overlaps and of the extrinsic B-C junction
+    i(b, e) +> polarity_sign * ddt(branch.qbeo);
+    i(b, c) +> polarity_sign * ddt(branch.qbco);
+    i(base_intrinsic, collector) +> polarity_sign * ddt(branch.qbcx);
+
+    // the junctions; a given `icvbe`, `icvce` holds its branch in the operating point of a transient (H7)
+    let held = analysis(Analysis::Transient) && is_static();
+    if icvbe.is_some() && held {
+        v(base_intrinsic, emitter) +> icvbe.unwrap();
+    } else {
+        i(base_intrinsic, emitter) +> polarity_sign * (ibe + ddt(branch.qbe));
+        i(base_intrinsic, emitter) +> white_noise(2.0 * CHARGE * ibe.abs(), "ib");
+        i(base_intrinsic, emitter) +> flicker_noise(base_emitter_flicker, bfn, "1overfbe");
+    }
+    i(base, emitter) +> polarity_sign * (ibex + ddt(branch.qbex));
+    if icvce.is_some() && held {
+        v(collector_intrinsic, emitter) +> icvce.unwrap();
+    } else {
+        i(collector_intrinsic, emitter) +> polarity_sign * iciei;
+        i(collector_intrinsic, emitter) +> white_noise(2.0 * CHARGE * iciei.abs(), "ic");
+    }
+    i(base_intrinsic, collector_intrinsic) +> polarity_sign * (ibc + ddt(branch.qbc));
+    i(base, base_parasitic) +> polarity_sign * (ibep + ddt(branch.qbep));
+    i(base, base_parasitic) +> white_noise(2.0 * CHARGE * ibep.abs(), "ibep");
+    i(base, base_parasitic) +> flicker_noise(parasitic_flicker, bfn, "1overfbep");
+
+    // the resistances: a node of `rcx`, `rbx`, `re`, `rs` exists when the model's value is not zero (`vbicsetup.c`),
+    // else the branch is a short; the nodes of `rci`, `rbi`, `rbp` always exist
+    if rcx != 0.0 {
+        i(c, collector) +> polarity_sign * branch.ircx;
+        i(c, collector) +> white_noise(thermal_density * rc_conductance, "rc");
+    } else {
+        v(c, collector) +> 0.0;
+    }
+    i(collector, collector_intrinsic) +> polarity_sign * irci;
+    i(collector, collector_intrinsic) +> white_noise(thermal_density * rci_conductance, "rci");
+    if rbx != 0.0 {
+        i(b, base) +> polarity_sign * branch.irbx;
+        i(b, base) +> white_noise(thermal_density * rb_conductance, "rb");
+    } else {
+        v(b, base) +> 0.0;
+    }
+    i(base, base_intrinsic) +> polarity_sign * branch.irbi;
+    i(base, base_intrinsic) +> white_noise(thermal_density * rbi_conductance, "rbi");
+    if re != 0.0 {
+        i(e, emitter) +> polarity_sign * branch.ire;
+        i(e, emitter) +> white_noise(thermal_density * re_conductance, "re");
+        // `vbicnoise.c` places the noise of `rbp` between the emitter nodes, not across `rbp`; with `re` zero the two
+        // nodes are one and the source adds nothing
+        i(e, emitter) +> white_noise(thermal_density * rbp_conductance, "rbp");
+    } else {
+        v(e, emitter) +> 0.0;
+    }
+    i(base_parasitic, collector) +> polarity_sign * branch.irbp;
+    i(substrate, base_parasitic) +> polarity_sign * (ibcp + ddt(branch.qbcp));
+    i(base, substrate) +> polarity_sign * branch.iccp;
+    i(base, substrate) +> white_noise(2.0 * CHARGE * branch.iccp.abs(), "iccp");
+    if rs != 0.0 {
+        i(s, substrate) +> polarity_sign * branch.irs;
+        i(s, substrate) +> white_noise(thermal_density * rs_conductance, "rs");
+    } else {
+        v(s, substrate) +> 0.0;
+    }
+
+    // the thermal node: the power flows out through `rth` and `cth` and the dissipated power flows in (`Ith` is its
+    // negative)
+    if self_heating {
+        pwr(dt) +> branch.irth + ddt(branch.qcth) + branch.ith;
+    } else {
+        pwr(dt) +> 0.0;
+    }
+}
+
+digital for VbicSelfHeating {
+    // the safe-operating-area checks of `vbicsoachk.c`, once per accepted time point: a warning record of the
+    // instance's `log` stream per limit exceeded, with the external terminal voltages; the operating region, which
+    // ngspice prints under `.option soacheck=2` only, is a record of the stream `vbic_operating_region`
+    on settle() {
+        let polarity_sign = match polarity {
+            BjtPolarity::Npn => 1.0,
+            BjtPolarity::Pnp => -1.0,
+        };
+        let vbe_magnitude = v(b, e).abs();
+        let vbc_magnitude = v(b, c).abs();
+        let vce_magnitude = v(c, e).abs();
+        let vcs_magnitude = v(c, s).abs();
+        let substrate_forward = polarity_sign * v(s, c);
+        if vbe_magnitude > vbe_max {
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "|Vbe| has exceeded Vbe_max",
+                value: vbe_magnitude,
+                maximum: vbe_max,
+            );
+        }
+        if vbc_magnitude > vbc_max {
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "|Vbc| has exceeded Vbc_max",
+                value: vbc_magnitude,
+                maximum: vbc_max,
+            );
+        }
+        if vce_magnitude > vce_max {
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "|Vce| has exceeded Vce_max",
+                value: vce_magnitude,
+                maximum: vce_max,
+            );
+        }
+        if vcs_magnitude > vsub_max {
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "|Vcs| has exceeded Vcs_max",
+                value: vcs_magnitude,
+                maximum: vsub_max,
+            );
+        }
+        if substrate_forward > vsubfwd {
+            emit(
+                "log",
+                severity: Severity::Warning,
+                msg: "substrate juntion is forward biased",
+                value: substrate_forward,
+                maximum: vsubfwd,
+            );
+        }
+        // ngspice compares the B-C voltage with `vbefwd` too; `vbcfwd` is read by nothing
+        if vbe_magnitude <= vbefwd && vbc_magnitude <= vbefwd {
+            emit("vbic_operating_region", msg: "device is off", vbe: vbe_magnitude, vbc: vbc_magnitude);
+        } else if vbe_magnitude > vbefwd && vbc_magnitude > vbefwd {
+            emit("vbic_operating_region", msg: "device is in saturation", vbe: vbe_magnitude, vbc: vbc_magnitude);
+        } else if vbe_magnitude > vbefwd && vbc_magnitude <= vbefwd {
+            emit("vbic_operating_region", msg: "device is forward biased", vbe: vbe_magnitude, vbc: vbc_magnitude);
+        } else if vbe_magnitude <= vbefwd && vbc_magnitude > vbefwd {
+            emit("vbic_operating_region", msg: "device is reverse biased", vbe: vbe_magnitude, vbc: vbc_magnitude);
+        }
     }
 }
