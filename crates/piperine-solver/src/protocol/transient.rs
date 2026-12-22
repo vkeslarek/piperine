@@ -123,6 +123,9 @@ struct PlannedStep {
     bound: ProposalBound,
     /// What the discrete side found before it.
     advance: AdvanceOutcome,
+    /// The step must be solved at its tick exactly (§15 T7): the step clamp raised the proposal to it, or an instant is
+    /// due at it.
+    exact: bool,
 }
 
 /// The accepted step's end: the instant the protocol runs there.
@@ -389,14 +392,14 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
             let c = self.checkpoint(unknowns);
             let now_tick = self.now_tick;
             let retaken = forced.is_some();
-            let PlannedStep { tick: tick_c, settle, final_mark, bound, advance: advanced } = self.plan_step(forced.take(), stop_tick, unknowns)?;
+            let PlannedStep { tick: tick_c, settle, final_mark, bound, advance: advanced, exact } = self.plan_step(forced.take(), stop_tick, unknowns)?;
             let t_c = self.step_time(tick_c);
             self.collect(SideAnalysisKind::Transient);
 
             // Steps 3 and 4: one analog attempt to t_c.
             let mut crossings = Vec::new();
             let samples = if unknowns {
-                let landing = !matches!(advanced, AdvanceOutcome::Reached) || self.settle_delivered;
+                let landing = !matches!(advanced, AdvanceOutcome::Reached) || self.settle_delivered || exact;
                 match self.attempt_step(tick_c, t_c, landing, now_tick)? {
                     StepAttempt::Retake(target) => {
                         self.restore(&c)?;
@@ -473,13 +476,16 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
     fn plan_step(&mut self, forced: Option<Tick>, stop_tick: Tick, unknowns: bool) -> Result<PlannedStep> {
         let now_tick = self.now_tick;
         let mut bound = ProposalBound::Stop;
+        let mut raised = false;
         let mut tick_c = match forced {
             Some(t) => t,
             None if unknowns => {
                 let next_due = self.discrete.next_due().map(|tick| self.offset(tick));
                 let proposed = self.analog.propose(self.now_offset(), self.offset(stop_tick), next_due);
                 bound = self.analog.proposal_bound();
-                self.floor_offset(proposed).clamp((now_tick + 1).min(stop_tick), stop_tick)
+                let least = (now_tick + 1).min(stop_tick);
+                raised = self.floor_offset(proposed) < least;
+                self.floor_offset(proposed).clamp(least, stop_tick)
             }
             None => stop_tick,
         };
@@ -505,7 +511,8 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
                 format!("a landing at tick {tick_c} does not advance from tick {now_tick} ({:e} s)", self.now),
             ));
         }
-        Ok(PlannedStep { tick: tick_c, settle, final_mark, bound, advance: advanced })
+        let exact = raised || self.discrete.next_due() == Some(tick_c);
+        Ok(PlannedStep { tick: tick_c, settle, final_mark, bound, advance: advanced, exact })
     }
 
     /// The failure of a step retaken `rejections` times in a row from the accepted time, last toward `t_c`.

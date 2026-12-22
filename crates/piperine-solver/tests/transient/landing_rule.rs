@@ -9,12 +9,13 @@ use piperine_device_fixtures::circuit;
 use piperine_device_fixtures::circuits::CircuitBuilding;
 use piperine_device_fixtures::mixed_design;
 use piperine_device_fixtures::digital;
+use piperine_device_fixtures::scripted::{Call, ScriptedAnalog, ScriptedDiscrete, ScriptedLog};
 use std::cell::RefCell;
 use std::rc::Rc;
 
 use piperine_solver::device_authoring::{ParamValue, BindPort};
 use piperine_solver::prelude::{CircuitBuilder, AnalysisContext, Solver, TimePointRule, TransientAnalysisOptions, TransientAnalysisResult};
-use piperine_solver::protocol::{SideObservation, ObservationKind, Sink, StepEnd, StepStatistics};
+use piperine_solver::protocol::{Ended, Protocol, ProtocolOptions, SideObservation, ObservationKind, Sink, StepEnd, StepStatistics};
 
 /// Half a period of the 200 MHz oscillator, seconds.
 const HALF_PERIOD: f64 = 2.5e-9;
@@ -179,4 +180,37 @@ fn a_bound_step_cap_applies_in_both_rules() {
         assert!(widest <= cap * (1.0 + 1.0e-9), "{rule:?}: a step of {widest:e} s beat the cap");
         assert!(run.statistics().ended(StepEnd::Cap) > 0, "{rule:?}: {:?}", run.statistics());
     }
+}
+
+#[test]
+fn core01_ac4_step_clamp_acts_scheduled_reaction_solver_land() {
+    // §15 T7: a tick is 1 s. The controller proposes 0.25 s, under a tick: the step clamp raises it to tick 1,
+    // where an instant is due, and the step is an exact landing there, so the reaction reads the solution at 1 s
+    let log = ScriptedLog::new();
+    let mut d = ScriptedDiscrete::new(&log);
+    let mut a = ScriptedAnalog::new(&log);
+    d.next = Some(1);
+    a.proposals.push_back(0.25);
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(1.0));
+    assert_eq!(p.transient(3.0).unwrap(), Ended::StopTime);
+    assert_eq!(
+        ScriptedLog::calls(&log, |c| matches!(c, Call::Attempt { .. })),
+        [Call::Attempt { to: 1.0, landing: true }, Call::Attempt { to: 3.0, landing: false }]
+    );
+}
+
+#[test]
+fn a_step_that_ends_on_a_due_instant_is_solved_at_its_tick() {
+    // §15 T7: the controller's own proposal ends on tick 2, where an instant is due: the step is exact there too
+    let log = ScriptedLog::new();
+    let mut d = ScriptedDiscrete::new(&log);
+    let mut a = ScriptedAnalog::new(&log);
+    d.next = Some(2);
+    a.proposals.push_back(2.0);
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(1.0));
+    assert_eq!(p.transient(3.0).unwrap(), Ended::StopTime);
+    assert_eq!(
+        ScriptedLog::calls(&log, |c| matches!(c, Call::Attempt { .. })),
+        [Call::Attempt { to: 2.0, landing: true }, Call::Attempt { to: 3.0, landing: false }]
+    );
 }
