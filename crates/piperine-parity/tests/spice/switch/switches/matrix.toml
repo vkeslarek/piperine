@@ -50,6 +50,27 @@ quantities = ["v(out)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "the default model, vt 0 and vh 0, with the control at 0 V: ngspice closes the switch at the tie"
+analysis = "op"
+case = "voltage_default_tie"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a negative hysteresis with the control exactly at the upper edge of the band closes the switch"
+analysis = "op"
+case = "voltage_negative_band_edge"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the default current model, it 0 and ih 0, with no control current: ngspice closes the switch at the tie"
+analysis = "op"
+case = "current_default_tie"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
 condition = "a control swept up and down through the hysteresis band, switching an RC load"
 analysis = "tran"
 case = "voltage_hysteresis"

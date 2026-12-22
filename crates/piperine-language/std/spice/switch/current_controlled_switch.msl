@@ -39,7 +39,7 @@ analog for CurrentControlledSwitch {
 }
 
 digital for CurrentControlledSwitch {
-    on init() && ih < 0.0 && i(sp, sn) > it - ih.abs() && i(sp, sn) < it + ih.abs() {
+    on init() && ih <= 0.0 && i(sp, sn) >= it - ih.abs() && i(sp, sn) <= it + ih.abs() {
         closed <- true;
     }
     on above(i(sp, sn) - (it + ih.abs())) {

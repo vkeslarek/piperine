@@ -1437,7 +1437,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-switch; Run stdlib
 **Commit**: `feat(std): spice The two switches`
 
-**Written, untested (2026-12-22)**: `std/spice/switch/{voltage_controlled_switch,current_controlled_switch}.msl` (`SwitchInitial`, the four states of `swload.c` as the `Bit`s `closed` and `held`, the inverted band of a negative `vh`/`ih`, the noise of `swnoise.c` with its `HYST_OFF` quirk), `switch/mod.msl`, `EMBEDDED`, NOTICE, `spice_devices.tsv`, smoke twins `tests/spice/switch/switches/{voltage_closed,current_closed}`, `parity/spice/switch.rs`; Appendix I not regenerated; needs SC1 (SM-01), SM-20 (the library sources in the twins)
+**Written, untested (2026-12-22)**: `std/spice/switch/{voltage_controlled_switch,current_controlled_switch}.msl` (`SwitchInitial`, the states of `swload.c` as the `Bit` `closed`, the inverted band of a negative `vh`/`ih`, the operating point inside a band of `vh <= 0` closed with its edges, the noise of the present conductance), `switch/mod.msl`, `EMBEDDED`, NOTICE, `spice_devices.tsv`, smoke twins `tests/spice/switch/switches/{voltage_closed,current_closed}`, `parity/spice/switch.rs`; Appendix I not regenerated; needs SC1 (SM-01), SM-20 (the library sources in the twins)
 
 #### T42: Parity matrix: the switches
 
@@ -1459,7 +1459,7 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-switch; Run gates
 **Commit**: `test(parity): spice the switches matrix`
 
-**Written, untested (2026-12-22)**: `tests/spice/switch/switches/` (18 twin cells: closed, open, `roff` left out, inside the band off and on, `on` overruled, the inverted band in the operating point; the control swept up and down through the band and through an inverted band, and a control current swept, each switching an RC load in a transient; the current switch closed, open and on inside the band; noise closed, open, held open inside the band, at 100 C and of the current switch) and 2 recorded reasons (a DC sweep does not carry the state from point to point in the walker; no `tnom`), the `coverage.tsv` row at ceiling 0; needs SC1 (SM-01), SM-20 (the library sources, a waveform template on `VoltageSource` and `CurrentSource`)
+**Written, untested (2026-12-22)**: `tests/spice/switch/switches/` (19 twin cells: closed, open, `roff` left out, inside the band off and on, `on` overruled, the inverted band in the operating point; the control swept up and down through the band and through an inverted band, and a control current swept, each switching an RC load in a transient; the current switch closed, open and on inside the band; the default tie `vt = vh = 0` at 0 V and the edge of an inverted band closed, for both switches where it applies; noise open, open inside the band and at 100 C) and 4 recorded reasons (the closed switches' noise, a defect of ngspice-47 held to the closed form, see `oracle.md`; a DC sweep does not carry the state from point to point in the walker; no `tnom`), the `coverage.tsv` row at ceiling 0; needs SC1 (SM-01), SM-20 (the library sources, a waveform template on `VoltageSource` and `CurrentSource`)
 
 #### T43: `LosslessTransmissionLine`
 

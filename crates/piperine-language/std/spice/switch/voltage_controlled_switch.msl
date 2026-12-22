@@ -26,7 +26,8 @@ pub fn switch_noise_density(conductance: f64) -> f64 {
 /// A switch controlled by the voltage `v(cp, cn)`: a conductance `1 / ron` from `p` to `n` while it is closed and `1 / roff`
 /// while it is open. It closes when the control rises through `vt + |vh|` and opens when it falls through `vt - |vh|`, and
 /// keeps its state between them; with a negative `vh` the band is inverted as `swload.c` does: falling into the band from
-/// above opens it, rising into it from below closes it.
+/// above opens it, rising into it from below closes it. In the operating point a control inside a band of `vh <= 0`, its
+/// edges included, closes the switch (`swload.c` takes that branch for `vh` 0 too, and its state before is `REALLY_OFF`).
 /// The noise source is the thermal noise of the present conductance.
 /// From ngspice-47 `src/spicelib/devices/sw/swload.c, src/spicelib/devices/sw/swmparam.c, src/spicelib/devices/sw/swnoise.c, src/spicelib/devices/sw/swsetup.c, src/spicelib/devices/sw/swtrunc.c`; see `std/spice/NOTICE`.
 pub module VoltageControlledSwitch(p: Electrical, n: Electrical, cp: Electrical, cn: Electrical) {
@@ -56,7 +57,7 @@ analog for VoltageControlledSwitch {
 }
 
 digital for VoltageControlledSwitch {
-    on init() && vh < 0.0 && v(cp, cn) > vt - vh.abs() && v(cp, cn) < vt + vh.abs() {
+    on init() && vh <= 0.0 && v(cp, cn) >= vt - vh.abs() && v(cp, cn) <= vt + vh.abs() {
         closed <- true;
     }
     on above(v(cp, cn) - (vt + vh.abs())) {
