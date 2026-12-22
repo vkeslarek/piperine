@@ -89,3 +89,58 @@ None found.
 - Every ngspice parity number, the buck, the twins and every Book listing that is clean today are the same before and after: the
   stage judge refuses the same programs and accepts the same programs, with the code of the position.
 - The tests of `E0121`, `E0126` and `E0350` for a module placed in a `fn` or a reaction body stay as they are.
+
+## Close (T230): what phase 5 changed against this census
+
+Read against the census above, over the head of the phase 5 integration (`sc-5-int`: lanes 5a, 5c, 5d and 5e and T229 merged
+onto `997a8a62b`). Method: `git diff 997a8a62b..HEAD` over `crates/*/tests/` and `tests/` (41 test files modified, none deleted
+or renamed, the rest new tests that pin new behaviour), reading each test that existed at the base and changed its expectation
+(the `re-pinned` comments and the changed assertions). The four rows of this phase in `compat_ledger.tsv` name their pinning test
+now; the guard `every_filled_row_names_a_test_that_exists` holds them.
+
+- **The census held for every row it named.** Each test of the first table still exists under its name and holds the re-pinned
+  expectation (`E0122` to the code of the position, `E0443` to `E0350` or the code of the position, the class words out of the
+  messages). Two keep the retired code in their name (`a_named_solve_reading_fn_in_a_const_is_e0122`,
+  `a_module_impl_function_that_reads_the_solve_is_e0122`), since older proof ledgers cite them.
+- **Rows now pinned by a test of the head** (filled in the ledger):
+  - a `fn` that places a module (`5b`): `types_analog/positions.rs::pos04_ac2_module_placed_reaction_body_body_fn_method`, `E0350` at
+    the placement in a `fn`, a reaction body or a closure (rows 22 and 24);
+  - a continuous definition (`5b`): `types_analog/positions.rs::pos03_ac1_definition_anonymous_definition_delay_after_later_than`,
+    `E0336` for a definition, an anonymous definition and the delay of its `after` (row 12);
+  - the constancy check of `delay` and `convolve` (`5c`): `types_analog/convolve.rs::elab05_ac3_lag_k_v_given_second_integral_convolve`,
+    a closure whose own stage is `const` and whose content stage is `continuous` is `E0458` (row 19, by the content stage);
+  - the code of a diagnostic (`5b`): `types_values/values.rs::a_named_solve_reading_fn_in_a_const_is_e0122`, `E0188` in a `const`
+    and `E0321` in a param default, the chain named.
+- **The refusal rows of this phase.** One row of `refusal_ledger.tsv` carried phase `5`, `Analog` `ThatIsNotConstantOrParam`
+  (`E0444`, T228); it is deleted (lane 5e), and the `Analog` sum, the row total (481) and the unnamed rows (eighteen) of
+  `refusals.rs` follow it. After this change no row of the ledger carries phase 5. `unswept_count.txt` holds 457, the count of the head
+  (lane 5e re-pinned it from 458 with the row; `the_unswept_count_only_shrinks` passes on the integration). The rows T229 left live (`AnalysisOf…`, `CorePrimitive`, the wrong-argument-count rows with `E0141`) carry phase 6 and
+  are T303's (the orchestrator's ruling of 2026-12-22).
+
+## Tests whose outcome changed with no row of the census (COMPAT-01 AC 3)
+
+These existed at `997a8a62b` and changed their expectation in phase 5, and the census named no row for them. Each is a re-pin of a
+diagnostic's code, span or message to the position table (Appendix B.2.1) the task states; none weakens an assertion and none moves
+a number of a twin, a golden or a parity target. The closest ledger row is the `5b` `behaves-otherwise` row, "the code of a
+diagnostic", for each that is refused before and after; the ones that change outcome are marked. They are listed for the user to
+rule on.
+
+| Test | Task | What changes |
+| --- | --- | --- |
+| `elab_analog/convolve.rs::a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458` | T223, T227 | A probe written in a closure is `E0458` (row 19), no longer `E0450`; the message names the row, not "module `M`" |
+| `elab_analog/convolve.rs::a_tolerance_that_is_not_a_constant_or_a_param_is_p0001` | T227 | `P0001` (a refusal by the form written) becomes `E0458` for a tolerance that probes; one constant during the analysis is **accepted** (refused today, legal after) |
+| `elab_analog/operators.rs::a_delay_without_max_whose_delay_varies_is_e0452` | T227, lane 5e | A `max` that reads a probe is `E0452` (row 15), no longer `P0001`; a `td` or `max` through a value input is `E0452` at the caller's argument |
+| `elab_digital/digital.rs::a_cross_tolerance_that_is_not_constant_is_p0001` | T228 | A tolerance that reads a carrier or a probe is `E0444` (row 17), no longer `P0001`; a block with a local of a constant is **accepted** (refused today, legal after) |
+| `elab_structure/alias.rs::each_refusal_has_its_code_its_span_and_the_names_the_rule_lists`, `types_modules/bound_values.rs::sm04_ac2_bound_param_value_reads_anything_later_than`, `types_modules/results.rs::now_and_analysis_static_are_typed` | T214, T216 | `now()` and `is_static()` read the solve: `E0321` (rows 7 and 8), no longer `E0323`, which is left to an `analysis`-stage read |
+| `elab_structure/structure.rs::a_param_value_let_that_reads_a_probe_is_e0321`, `elab_values/params.rs::a_bound_value_that_is_not_constant_is_refused` | T216 | The judge reports at the whole bound value with its chain; `temperature()` is `E0323` |
+| `types_modules/modules.rs::a_core_primitive_is_checked_where_it_is_written`, `::an_environment_function_in_a_const_context_is_e0323`, `types_modules/results.rs::a_placement_in_a_const_context_is_e0352` | T216, T217 | The `where` of a param is `E0318` and the `where` of a module `E0304` (row 9), at the whole condition; a probe in a param default is `E0321`, no longer `E0450`; a `source_scale()` `const` is `E0188` |
+| `types_carriers/handles.rs::a_probe_of_a_handle_in_a_function_is_not_e0450` | T223 | A probe in a function is `E0133` where it is no handle probe, no longer `E0450` |
+| `types_modules/structure.rs::a_continuous_argument_read_by_a_callee_definition_is_e0336`, `tests/book/mixed_design.rs` (`E0336`, `E0316`, `E0442`) | T218, lane 5e | The second `E0336` is at the caller's argument, naming the input and row 12; the Book messages are the judge's |
+| `types_analog/natures.rs::an_impure_resolve_is_e0203_naming_its_class` | T229 | Named in the census above: the message reads "reads the solve (stage `solve`)" and "emits" for the class words |
+| `std_declarations.rs::include_str_is_a_std_function`, `types_values/values.rs::include_str_outside_a_const_is_e0610`, `tests/book/packages.rs` (`packages~64f2111d`) | T215 | `E0610` is retired: `include_str` stands wherever an expression is (**accepted**, refused today); a path later than `const` is `E0611` |
+| `crates/piperine-parity/tests/source_host/implicit.rs::multiplicity_in_a_param_default_is_e0323` (was `…_is_e0321`), `tests/book/modules.rs` (`modules~b26ce4bf`) | 5a fix round | `multiplicity()` in a param default is `E0323` (an `analysis`-stage read, row 7), no longer `E0321`; the test is renamed with its code |
+| `tests/book/core_std.rs`, `tests/book/digital.rs`, `tests/book/errors.rs`, `tests/book/values.rs` (the `E0350` and `E0458` listings) | T221, T223, T227 | Same codes; the messages are the judge's, naming the row |
+| `elab_structure/generation.rs::sm09_ac2_initial_value_written_generation_reads_both_loop` | T217 | Named in the census above; the snippet is `temperature().unwrap_or(1.0)`, since the bare `Option` was also a type mismatch at the same span |
+
+The three **accepted** cases (a tolerance or a `max` constant during the analysis, and `include_str` outside a `const`) are the
+"refused today, legal after" direction; Part IV §14.14.2, §14.6.2 and Part VI §20 rule 1 as amended say so.
