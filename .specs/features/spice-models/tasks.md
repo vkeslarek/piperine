@@ -3423,6 +3423,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Bsim4Soi: setup, temperature, currents`
 
+**Written, untested (2026-12-22)**: `std/spice/soi/bsim4_soi.msl` (`Bsim4SoiDevice`: params, setup, temperature, the DC load), smoke twins `crates/piperine-parity/tests/spice/soi/smoke_bsim4_soi/`; needs F2, SC1, SC2, SC3.
+
 #### T134: `Bsim4Soi`: charge, networks, noise, self-heating
 
 **What**: Charges, the gate and body networks, noise, the thermal node, the terminal variants. Written from `bsimsoi/{b4soild,b4soinoi,b4soiask}.c`; the file's header names those files and carries the notice reference.

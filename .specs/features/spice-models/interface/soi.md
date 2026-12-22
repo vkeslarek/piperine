@@ -1531,7 +1531,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=10` or `58` (`bsimsoi/`). BSIM
 | `rbdb` | `rbdb` | `Option<f64>` | Ω | Body resistance. | option | none |
 | `rbsb` | `rbsb` | `Option<f64>` | Ω | Body resistance. | option | none |
 | `delvto` | `delvto` | `f64 = 0.0` | V | Zero bias threshold voltage variation. | default | none |
-| `soimod` | `soimod` | `i32`, required | — | Instance model selector for PD/FD operation. | unresolved: required | none |
+| `soimod` | `soimod` | `i32 = 0` | — | Instance model selector for PD/FD operation. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `nbc` | `nbc` | `f64 = 0.0` | — | Number of body contact isolation edge. | default | none |
 | `nseg` | `nseg` | `f64 = 1.0` | — | Number segments for width partitioning. | default | none |
 | `pdbcp` | `pdbcp` | `f64 = 0.0` | m | Perimeter length for bc parasitics at drain side. | default | none |
@@ -1541,8 +1541,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=10` or `58` (`bsimsoi/`). BSIM
 | `agbcpd` | `agbcpd` | `Option<f64>` | m^2 | Gate to body overlap area for bc parasitics in DC. | computed | none |
 | `aebcp` | `aebcp` | `f64 = 0.0` | m^2 | Substrate to body overlap area for bc prasitics. | default | none |
 | `vbsusr` | `vbsusr` | `Option<f64>` | V | Vbs specified by user. | option | none |
-| `rgatemod` | `rgatemod` | `i32`, required | — | Gate resistance model selector. | unresolved: required | none |
-| `rbodymod` | `rbodymod` | `i32`, required | — | Body R model selector. | unresolved: required | none |
+| `rgatemod` | `rgatemod` | `i32 = 0` | — | Gate resistance model selector. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
+| `rbodymod` | `rbodymod` | `i32 = 0` | — | Body R model selector. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `mtrlmod` | `mtrlmod` | `i32 = 0` | — | Parameter for non-silicon substrate or metal gate selector. | default | none |
 | `vgstcvmod` | `vgstcvmod` | `i32 = 1` | — | Improved VgsteffCV selector. | default | none |
 | `gidlmod` | `gidlmod` | `i32 = 0` | — | Parameter for GIDL selector. | default | none |

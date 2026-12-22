@@ -311,6 +311,10 @@ def table_of(device, rows, table, extra=()):
             skipped.append(row)
             continue
         name, declaration, given, where = DECLARATION_OVERRIDES.get((device.key, row.ngspice), declare(device, row, table))
+        shared = next((other for other in device.model if other.ngspice == row.ngspice), None) if table == "instance" else None
+        if "required" in declaration and shared is not None and (device.key, row.ngspice) not in DECLARATION_OVERRIDES:
+            name, declaration, given, where = declare(device, shared, "model")
+            given = f"{given} (the instance value overrides the model's, one param: design 3.2 rule 3)"
         unit = unit_of(device.key, row)
         if unit is None:
             unit = "—"
@@ -627,6 +631,7 @@ DECLARATION_OVERRIDES = {
     ("hisim2", "noise"): ("noise", "`i32 = 1`", "default (`hsm2set.c` 130 sets it to 1 whatever the card says: it changes nothing)", "none"),
     ("hisimhv1", "noise"): ("noise", "`i32 = 1`", "default (`hsmhvset.c` 74 sets it to 1 whatever the card says: it changes nothing)", "none"),
     ("hisimhv2", "noise"): ("noise", "`i32 = 1`", "default (`hsmhv2set.c` sets it to 1 whatever the card says: it changes nothing)", "none"),
+    ("hisimhv2", "coldrift"): ("coldrift", "`i32 = 1`", "default (`hsmhv2set.c` 183 sets it to 1 whatever the card says and warns when it is given: it changes nothing)", "none"),
     ("hisim2", "show"): ("show", "`i32 = 0`", "default (ngspice zero-allocates the model; `hsm2ld.c` 117 prints the physical values for the values it names: no equation reads it)", "none"),
     ("hisimhv1", "show"): ("show", "`i32 = 0`", "default (ngspice zero-allocates the model; `hsmhvld.c` 56 prints the physical values: no equation reads it)", "none"),
     ("hisimhv2", "show"): ("show", "`i32 = 0`", "default (ngspice zero-allocates the model; `hsmhv2ld.c` 98 prints the physical values: no equation reads it)", "none"),

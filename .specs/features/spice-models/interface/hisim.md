@@ -20,13 +20,13 @@ ngspice: element `M`, `.model ... nmos|pmos level=68` (`hisim2/`). HiSIM 2.8.0: 
 | `temp` | `temp` | `Option<f64>` | K | Lattice temperature [K]. | option | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `off` | `off` | `bool = false` | — | Device is initially off. | flag | none |
-| `corbnet` | `corbnet` | `i32`, required | — | Activate body resistance (1) or not (0). | unresolved: required | none |
+| `corbnet` | `corbnet` | `i32 = 0` | — | Activate body resistance (1) or not (0). | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `rbpb` | `rbpb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
 | `rbpd` | `rbpd` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
 | `rbps` | `rbps` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
 | `rbdb` | `rbdb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
 | `rbsb` | `rbsb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `corg` | `corg` | `i32`, required | — | Activate gate resistance (1) or not (0). | unresolved: required | none |
+| `corg` | `corg` | `i32 = 0` | — | Activate gate resistance (1) or not (0). | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `ngcon` | `ngcon` | `f64 = 1.0` | — | Number of gate contacts. | default | none |
 | `xgw` | `xgw` | `f64 = 0.0` | m | Distance from gate contact to channel edge. | default | none |
 | `xgl` | `xgl` | `f64 = 0.0` | m | Offset of gate length due to variation in patterning. | default | none |
@@ -585,8 +585,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`).
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
 | `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos`. | default (ngspice has no default: the card names one) | none |
-| `coselfheat` | `coselfheat` | `i32`, required | — | Calculation of self heating model. | unresolved: required | none |
-| `cosubnode` | `cosubnode` | `i32`, required | — | Switch tempNode to subNode. | unresolved: required | none |
+| `coselfheat` | `coselfheat` | `i32 = 0` | — | Calculation of self heating model. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
+| `cosubnode` | `cosubnode` | `i32 = 0` | — | Switch tempNode to subNode. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `l` | `l` | `f64 = 2e-06` | m | Length. | default | none |
 | `w` | `w` | `f64 = 5e-06` | m | Width. | default | none |
 | `ad` | `ad` | `f64 = 0.0` | m^2 | Drain area. | default | none |
@@ -597,13 +597,13 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`).
 | `nrs` | `nrs` | `f64 = 1.0` | — | Number of squares in source. | default | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `off` | `off` | `bool = false` | — | Device is initially off. | flag | none |
-| `corbnet` | `corbnet` | `i32`, required | — | Activate body resistance (1) or not (0). | unresolved: required | none |
+| `corbnet` | `corbnet` | `i32 = 0` | — | Activate body resistance (1) or not (0). | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `rbpb` | `rbpb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
 | `rbpd` | `rbpd` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
 | `rbps` | `rbps` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
 | `rbdb` | `rbdb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
 | `rbsb` | `rbsb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `corg` | `corg` | `i32`, required | — | Activate gate resistance (1) or not (0). | unresolved: required | none |
+| `corg` | `corg` | `i32 = 0` | — | Activate gate resistance (1) or not (0). | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `ngcon` | `ngcon` | `f64 = 1.0` | — | Number of gate contacts. | default | none |
 | `xgw` | `xgw` | `f64 = 0.0` | m | Distance from gate contact to channel edge. | default | none |
 | `xgl` | `xgl` | `f64 = 0.0` | m | Offset of gate length due to variation in patterning. | default | none |
@@ -1234,8 +1234,8 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=2.x` (`hisimhv2/`).
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
 | `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos`. | default (ngspice has no default: the card names one) | none |
-| `coselfheat` | `coselfheat` | `i32`, required | — | Calculation of self heating model. | unresolved: required | none |
-| `cosubnode` | `cosubnode` | `i32`, required | — | Switch tempNode to subNode. | unresolved: required | none |
+| `coselfheat` | `coselfheat` | `i32 = 0` | — | Calculation of self heating model. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
+| `cosubnode` | `cosubnode` | `i32 = 0` | — | Switch tempNode to subNode. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `l` | `l` | `f64 = 2e-06` | m | Length. | default | none |
 | `w` | `w` | `f64 = 5e-06` | m | Width. | default | none |
 | `ad` | `ad` | `f64 = 0.0` | m^2 | Drain area. | default | none |
@@ -1246,13 +1246,13 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=2.x` (`hisimhv2/`).
 | `nrs` | `nrs` | `f64 = 1.0` | — | Number of squares in source. | default | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `off` | `off` | `bool = false` | — | Device is initially off. | flag | none |
-| `corbnet` | `corbnet` | `i32`, required | — | Activate body resistance (1) or not (0). | unresolved: required | none |
+| `corbnet` | `corbnet` | `i32 = 0` | — | Activate body resistance (1) or not (0). | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `rbpb` | `rbpb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
 | `rbpd` | `rbpd` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
 | `rbps` | `rbps` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
 | `rbdb` | `rbdb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
 | `rbsb` | `rbsb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `corg` | `corg` | `i32`, required | — | Activate gate resistance (1) or not (0). | unresolved: required | none |
+| `corg` | `corg` | `i32 = 0` | — | Activate gate resistance (1) or not (0). | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `ngcon` | `ngcon` | `f64 = 1.0` | — | Number of gate contacts. | default | none |
 | `xgw` | `xgw` | `f64 = 0.0` | m | Distance from gate contact to channel edge. | default | none |
 | `xgl` | `xgl` | `f64 = 0.0` | m | Offset of gate length due to variation in patterning. | default | none |
@@ -1292,7 +1292,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=2.x` (`hisimhv2/`).
 | `coqovsm` | `coqovsm` | `i32 = 1` | — | Select smoothing method of Qover. | default | none |
 | `cosym` | `cosym` | `i32 = 0` | — | Model selector for symmetry device. | default | none |
 | `cotemp` | `cotemp` | `i32 = 0` | — | Model flag for temperature dependence. | default | none |
-| `coldrift` | `coldrift` | `i32`, required | — | Selector for Ldrift parameter. | unresolved: required | none |
+| `coldrift` | `coldrift` | `i32 = 1` | — | Selector for Ldrift parameter. | default (`hsmhv2set.c` 183 sets it to 1 whatever the card says and warns when it is given: it changes nothing) | none |
 | `cordrift` | `cordrift` | `i32 = 1` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `coerrrep` | `coerrrep` | `i32 = 1` | — | Selector for error report. | default | none |
 | `codep` | `codep` | `i32 = 0` | — | Selector for depletion device. | default | none |
