@@ -400,6 +400,8 @@ pub module Mesa(drain: Electrical, gate: Electrical, source: Electrical) {
     polarity: MesfetPolarity = MesfetPolarity::Nmf;
     /// The MESA level: 2, 3 or 4, one table for the three.
     level: MesaLevel = MesaLevel::Level2;
+    /// Device initially off: the gate voltages start at 0 V in place of -1 V (`mesaparam.c` 44, `mesaload.c` 136-146).
+    off: bool = false;
     /// Length of device [m].
     l: f64 = 1e-06;
     /// Width of device [m].
@@ -624,18 +626,24 @@ pub module Mesa(drain: Electrical, gate: Electrical, source: Electrical) {
     let input_conductance = conductance_of(resistance_at_temperature(ri, rtc1, rtc2, source_rise));
     let feedback_conductance = conductance_of(resistance_at_temperature(rf, rtc1, rtc2, drain_rise));
 
-    // mesaload.c: the gate voltages, limited by pnjlim and then fetlim, seeded at -1 V (MODEINITJCT)
+    // mesaload.c: the gate voltages, limited by pnjlim and then fetlim, seeded at -1 V, or at 0 V when the device is off
+    // (MODEINITJCT, mesaload.c 136-146)
     let source_emission_voltage = n * source_thermal_voltage;
     let drain_emission_voltage = n * drain_thermal_voltage;
+    let seed = if off {
+        0.0
+    } else {
+        -1.0
+    };
     let gate_source_voltage = limit(
         polarity_sign * v(gate_prime, source_prime),
         |new, old| fetlim(pnjlim(new, old, source_emission_voltage, source_critical), old, threshold),
-        -1.0,
+        seed,
     );
     let gate_drain_voltage = limit(
         polarity_sign * v(gate_prime, drain_prime),
         |new, old| fetlim(pnjlim(new, old, drain_emission_voltage, drain_critical), old, threshold),
-        -1.0,
+        seed,
     );
     let gate_source_charge_voltage = if ri != 0.0 {
         polarity_sign * v(gate_prime, source_double_prime)

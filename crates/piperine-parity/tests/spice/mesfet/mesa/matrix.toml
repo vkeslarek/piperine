@@ -58,6 +58,13 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "a level 2 device marked off (mesaparam.c 44, mesaload.c 136-146) reaches the operating point it has without off"
+analysis = "op"
+case = "off"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
 condition = "the reported quantities gm, gds, ggs, ggd, cg, cd, cgd, qgs, qgd, cqgs, cqgd, cs and p against ngspice's @z1[...]"
 analysis = "op"
 reason = "need SC3: the walker and the host read no operating-point variable; gm, gds, ggs and ggd also need SC2 (ddx through a limit)"
