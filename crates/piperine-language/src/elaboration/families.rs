@@ -4,6 +4,9 @@
 //! one place, which families the evaluator does not yet reach.
 //!
 //! The families partition the 24 rows of T1 ([`POSITIONS`](crate::types::POSITIONS)): every row stands in exactly one family.
+//! A family on the old path may hold rows whose value code already goes through `Evaluator::residual` (a definition, row 12, and
+//! the inputs of a core module, row 20): the row lists them in `through_evaluator`, and what stays on the old path is the
+//! lowering of the structure around that code.
 
 /// Whether the lowering of a family calls the evaluator or the path the evaluator replaces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +64,8 @@ pub struct FamilyRow {
     pub position_rows: &'static [u8],
     /// Whether the family calls the evaluator.
     pub lowering: FamilyLowering,
+    /// The rows of the family whose value code already goes through the evaluator, whatever its own lowering says.
+    pub through_evaluator: &'static [u8],
     /// The file, under `src/`, of the path the evaluator replaces; empty for a family that already calls it.
     pub old_path: &'static str,
     /// The task of spec-closure that flips the row.
@@ -74,14 +79,14 @@ pub struct FamilyTable;
 impl FamilyTable {
     /// The rows, in the order of [`PositionFamily::ALL`].
     pub const ROWS: [FamilyRow; 9] = [
-        FamilyRow { family: PositionFamily::ConstContexts, position_rows: &[1, 2, 5, 6], lowering: FamilyLowering::OldPath, old_path: "elaboration/constants/evaluator.rs", flipped_by: "T253" },
-        FamilyRow { family: PositionFamily::LoopUnroll, position_rows: &[18], lowering: FamilyLowering::OldPath, old_path: "elaboration/analog/unroll.rs", flipped_by: "T266" },
-        FamilyRow { family: PositionFamily::Definitions, position_rows: &[12], lowering: FamilyLowering::OldPath, old_path: "elaboration/digital/drives.rs", flipped_by: "T269" },
-        FamilyRow { family: PositionFamily::GuardsAndEventArguments, position_rows: &[13, 14], lowering: FamilyLowering::OldPath, old_path: "elaboration/digital/events.rs", flipped_by: "T270" },
-        FamilyRow { family: PositionFamily::Selectors, position_rows: &[16], lowering: FamilyLowering::OldPath, old_path: "elaboration/analog/selectors.rs", flipped_by: "T290" },
-        FamilyRow { family: PositionFamily::CoreModuleInputs, position_rows: &[15, 19, 20], lowering: FamilyLowering::OldPath, old_path: "elaboration/analog/noise.rs", flipped_by: "T291" },
-        FamilyRow { family: PositionFamily::Generation, position_rows: &[3, 4, 21], lowering: FamilyLowering::OldPath, old_path: "elaboration/structure/generation.rs", flipped_by: "T294" },
-        FamilyRow { family: PositionFamily::ParamsAndInitialValues, position_rows: &[7, 8, 9, 10, 11, 17], lowering: FamilyLowering::OldPath, old_path: "elaboration/structure/body.rs", flipped_by: "T295" },
-        FamilyRow { family: PositionFamily::ValueBodies, position_rows: &[22, 23, 24], lowering: FamilyLowering::Evaluator, old_path: "", flipped_by: "T242" },
+        FamilyRow { family: PositionFamily::ConstContexts, position_rows: &[1, 2, 5, 6], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/constants/evaluator.rs", flipped_by: "T253" },
+        FamilyRow { family: PositionFamily::LoopUnroll, position_rows: &[18], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/analog/unroll.rs", flipped_by: "T266" },
+        FamilyRow { family: PositionFamily::Definitions, position_rows: &[12], through_evaluator: &[12], lowering: FamilyLowering::OldPath, old_path: "elaboration/digital/drives.rs", flipped_by: "T269" },
+        FamilyRow { family: PositionFamily::GuardsAndEventArguments, position_rows: &[13, 14], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/digital/events.rs", flipped_by: "T270" },
+        FamilyRow { family: PositionFamily::Selectors, position_rows: &[16], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/analog/selectors.rs", flipped_by: "T290" },
+        FamilyRow { family: PositionFamily::CoreModuleInputs, position_rows: &[15, 19, 20], through_evaluator: &[20], lowering: FamilyLowering::OldPath, old_path: "elaboration/analog/noise.rs", flipped_by: "T291" },
+        FamilyRow { family: PositionFamily::Generation, position_rows: &[3, 4, 21], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/structure/generation.rs", flipped_by: "T294" },
+        FamilyRow { family: PositionFamily::ParamsAndInitialValues, position_rows: &[7, 8, 9, 10, 11, 17], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/structure/body.rs", flipped_by: "T295" },
+        FamilyRow { family: PositionFamily::ValueBodies, position_rows: &[22, 23, 24], through_evaluator: &[22, 23, 24], lowering: FamilyLowering::Evaluator, old_path: "", flipped_by: "T242" },
     ];
 }
