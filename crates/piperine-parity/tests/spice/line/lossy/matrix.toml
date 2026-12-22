@@ -92,6 +92,11 @@ quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
+condition = "an RLC line started from initial conditions with uic (rlc_initial_conditions: r = 5 ohm/m, 0.2 V and 2 mA at end 1, 0.3 V and -1 mA at end 2), and so an RC line"
+analysis = "tran"
+reason = "deviation LTRA-2: under uic ngspice-47 takes v1, i1, v2, i2 as the baseline of every convolution of the RLC and RC cases (ltraload.c 289-301, 611-628, 758-838), the library takes convolve's baseline, the solved start (spec 14.14.5-6, no uic form, spec 16 H6). Measured, ngspice starts at v(a) = 0.57504, v(b) = 0.19999 (the port equations with the initial conditions as baseline give 0.575 and 0.2); the library's port equations with the solved start as baseline give 0.64271 and 0.14326, which a_seeded_rlc_line_starts_from_its_solved_baseline holds at 10 ps (alpha t = 1e-4). The far wave before one delay is the one the initial conditions say in both, as lc_initial_conditions compares"
+
+[[cell]]
 condition = "AC of the LC line, matched: the transfer is exp(-j w td)"
 analysis = "ac"
 case = "lc_ac"

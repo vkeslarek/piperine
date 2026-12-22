@@ -176,6 +176,56 @@ fn a_lossless_ltra_line_equals_the_lossless_line() {
     }
 }
 
+/// The first instant of `lossy/rlc_initial_conditions`: an RLC line (`R` = 5 ohm/m, `L` = 250 nH/m, `C` = 100 pF/m, 1 m,
+/// `Z0` = 50 ohm, `T` = 5 ns, `alpha = R / 2L`) between a 1 V source through 50 ohm and a 50 ohm load, seeded with `v1`,
+/// `i1`, `v2`, `i2`. Before one delay each end draws `Y0 (v - v0) - (1 - e^(-alpha T)) i0' + Y0 e^(-alpha T) v0' -
+/// e^(-alpha T) (Y0 v_ic' + i_ic')`: the own convolution's weight is still `alpha t` small, every other convolution is its
+/// `steady` times its baseline, `convolve`'s solved start `v0`, `i0` (the series-resistance operating point), and the far
+/// wave is the seeded one (deviation LTRA-2).
+struct SeededLine;
+
+impl SeededLine {
+    /// Resistance per length [ohm/m].
+    const R: f64 = 5.0;
+    /// Inductance per length [H/m].
+    const L: f64 = 2.5e-7;
+    /// Capacitance per length [F/m].
+    const C: f64 = 1e-10;
+    /// The source and load resistance [ohm].
+    const ENDS: f64 = 50.0;
+    /// The seeds `(v1, i1, v2, i2)`.
+    const SEEDS: (f64, f64, f64, f64) = (0.2, 0.002, 0.3, -0.001);
+
+    /// `v(a)` and `v(b)` just after the start.
+    fn first_instant() -> (f64, f64) {
+        let admittance = (Self::C / Self::L).sqrt();
+        let delay = (Self::L * Self::C).sqrt();
+        let attenuation = (-Self::R / (2.0 * Self::L) * delay).exp();
+        let current_one = 1.0 / (2.0 * Self::ENDS + Self::R);
+        let voltage_two = Self::ENDS * current_one;
+        let voltage_one = voltage_two + Self::R * current_one;
+        let current_two = -current_one;
+        let (seed_voltage_one, seed_current_one, seed_voltage_two, seed_current_two) = Self::SEEDS;
+        let constant_one = -(1.0 - attenuation) * current_two + admittance * attenuation * voltage_two - attenuation * (admittance * seed_voltage_two + seed_current_two);
+        let constant_two = -(1.0 - attenuation) * current_one + admittance * attenuation * voltage_one - attenuation * (admittance * seed_voltage_one + seed_current_one);
+        // (1 - v(a)) / ENDS = Y0 (v(a) - v0) + K1 and -v(b) / ENDS = Y0 (v(b) - v0') + K2, with Y0 = 1 / ENDS
+        ((1.0 + voltage_one - Self::ENDS * constant_one) / 2.0, (voltage_two - Self::ENDS * constant_two) / 2.0)
+    }
+}
+
+#[test]
+fn a_seeded_rlc_line_starts_from_its_solved_baseline() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/lossy/rlc_initial_conditions.msl");
+    let (near, far) = SeededLine::first_instant();
+    let mut twin = TwinTrace::load("rlc_initial_conditions", path);
+    let traces = twin.waveforms(&["a".to_string(), "b".to_string()], 2e-10, 1e-11);
+    let time = 1e-11;
+    for (node, wanted, trace) in [("v(a)", near, &traces[0]), ("v(b)", far, &traces[1])] {
+        let point = Point::new("rlc_initial_conditions", node, Coordinate::Time(time));
+        ToleranceContract::TRAN_VOLTAGE.assert(&point, wanted, trace.at(time).expect("inside"));
+    }
+}
+
 #[test]
 fn each_case_of_the_lossy_line_runs_a_step_response() {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/lossy");
