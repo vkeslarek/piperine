@@ -307,3 +307,59 @@ analysis = "tran"
 case = "initial_conditions_two"
 quantities = ["v(d)", "v(g)", "v(b)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "k1 given without k2: k2 takes -0.0186, its length and width dependences dropped"
+analysis = "dc"
+case = "k1_alone"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "k2 positive: the body voltage the effective body voltage saturates at is 0.9 (phi - (k1 / 2 k2)^2), held between -30 V and -3 V, swept below it"
+analysis = "dc"
+case = "k2_positive"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the overlap capacitances, the fringe and dlc left out: cgso and cgdo are 0.6 xj cox, the charge length reduction is lint"
+analysis = "ac"
+case = "ac_overlap_from_junction_depth"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "mobmod 3 with uc and uc1 left out: -0.0465 and -0.056 1/V, at 125 degrees so the temperature coefficient counts"
+analysis = "dc"
+case = "mobility_model_3_defaults"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pmos with vth0 and u0 left out: the threshold and the mobility of its polarity"
+analysis = "dc"
+case = "pmos_defaults"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "noimod 1 with a multiplier of 2: the thermal and flicker densities of the parallel devices"
+analysis = "noise"
+case = "noise_spice_multiplier"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noimod 2 near threshold with a multiplier of 2: the oxide trap and weak-inversion densities of the parallel devices"
+analysis = "noise"
+case = "noise_bsim_multiplier"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "a latch of two cross-coupled devices with equal loads, the first started off: off picks the state with the first device off, where without it ngspice stops at the balanced point"
+analysis = "op"
+case = "latch_off"
+quantities = ["v(d1)", "v(d2)"]
+contract = "DC_VOLTAGE"
