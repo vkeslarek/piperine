@@ -475,7 +475,12 @@ class Bench:
         inst.update(instance or {})
         self.place(c, 'm1', self.card(c, 'nmos', 'floating', ch, full=full), 'floating', 'd', 'g', 's', 'e', instance=inst)
         c.analysis = '.noise v(d) vg dec 10 10 100meg'
-        c.cell('noise', ['onoise', 'onoise_total'], 'NOISE', 'the output noise density and its total')
+        if self.m.key == 'fd':
+            # b3soifdnoi.c 250 leaves the logarithm of the floating-body source unset and the integration reads it: ngspice's
+            # total is not a number (deviations.md B3SOIFD-4), so the density alone is compared
+            c.cell('noise', ['onoise'], 'NOISE', 'the output noise density')
+        else:
+            c.cell('noise', ['onoise', 'onoise_total'], 'NOISE', 'the output noise density and its total')
         return c
 
     def generated(self):
