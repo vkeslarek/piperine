@@ -1,9 +1,10 @@
-* nmos, stress with two fingers (nf = 2, sa, sb, sd): id-vds at vgs = 1.0 V
+* nmos, iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7): vgs = 0 V, the body 0.7 V forward: drain and body currents
 VD d 0 DC 0.0
-VG g 0 DC 1.0
+VG g 0 DC 0.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e mch l=4e-08 w=4e-07 sa=3e-07 sb=6e-07 sd=2e-07 nf=2.0
+VP p 0 DC 0.7
+M1 d g s e p mch l=4e-08 w=2e-07
 .model mch nmos level=10
 + binunit=1
 + mobmod=1
@@ -81,7 +82,7 @@ M1 d g s e mch l=4e-08 w=4e-07 sa=3e-07 sb=6e-07 sd=2e-07 nf=2.0
 + delta=0.01
 + vevb=0.075
 + vecb=0.026
-+ alpha0=5.0707e-009
++ alpha0=5e-07
 + beta0=0.0007605
 + beta1=0.0002767
 + beta2=0.094512
@@ -89,7 +90,7 @@ M1 d g s e mch l=4e-08 w=4e-07 sa=3e-07 sb=6e-07 sd=2e-07 nf=2.0
 + alphagb2=0.43
 + betagb1=0.03
 + betagb2=0.05
-+ fbjtii=0
++ fbjtii=1.0
 + vdsatii0=0.72051
 + tii=-0.5062
 + lii=2.835e-009
@@ -181,20 +182,5 @@ M1 d g s e mch l=4e-08 w=4e-07 sa=3e-07 sb=6e-07 sd=2e-07 nf=2.0
 + ef=1.119
 + kf=1.67e-026
 + w0flk=0.001
-+ saref=1.2e-06
-+ sbref=1.2e-06
-+ wlod=1e-07
-+ ku0=4e-08
-+ kvsat=0.2
-+ kvth0=2e-09
-+ tku0=0.1
-+ llodku0=1.0
-+ wlodku0=1.0
-+ llodvth=1.0
-+ wlodvth=1.0
-+ stk2=1e-09
-+ lodk2=1.1
-+ steta0=1e-09
-+ lodeta0=1.1
-.dc vd 0.0 1.2 0.05
+.dc vd 0.0 1.6 0.05
 .end

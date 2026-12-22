@@ -155,23 +155,51 @@ GIDL_SWEEP = dc('vg', -0.6, 0.4, 0.02)
 # GIDL is agidl T1 exp(-bgidl / T1) with T1 = (vds - vgs - egidl) / (3 toxe) (b4soild.c 4131-4191): bgidl = 2.3e9 and egidl = 0.8
 # leave it at 3e-14 A; bgidl = 1e9, egidl = 0.6 lift it to 1e-10 A
 add('gidlmod0', 'gidlmod 0: GIDL by agidl, bgidl = 1e9, cgidl, egidl = 0.6, at vds = 1.2 V, the body tied to the source: drain and body currents', variant='contact', bias=dict(vd=1.2), analysis=GIDL_SWEEP,
-    overrides={'agidl': 1e-9, 'bgidl': 1e9, 'cgidl': 0.4, 'egidl': 0.6, 'ngidl': 1.1}, cells=DC_I('i(vd)', 'i(vp)'))
-add('gidlmod1', 'gidlmod 1: GIDL and GISL by their own parameters (rgidl, kgidl, fgidl, the *gisl set): drain and body currents', variant='contact', bias=dict(vd=1.2), analysis=GIDL_SWEEP,
-    overrides={'gidlmod': 1, 'agidl': 1e-9, 'bgidl': 1e9, 'cgidl': 0.2, 'egidl': 0.6, 'rgidl': 0.8, 'kgidl': 0.1, 'fgidl': 0.2, 'agisl': 2e-9, 'bgisl': 1.5e9, 'cgisl': 0.3, 'egisl': 0.7, 'rgisl': 0.9, 'kgisl': 0.05, 'fgisl': 0.1}, cells=DC_I('i(vd)', 'i(vp)'))
+    overrides={'agidl': 1e-9, 'bgidl': 1e9, 'cgidl': 0.4, 'egidl': 0.6}, cells=DC_I('i(vd)', 'i(vp)'))
+add('gidlmod1', 'gidlmod 1: GIDL by its own parameters (rgidl, kgidl, fgidl) at vds = 1.2 V, the body tied to the source: drain and body currents', variant='contact', bias=dict(vd=1.2), analysis=GIDL_SWEEP,
+    overrides={'gidlmod': 1, 'agidl': 1e-9, 'bgidl': 1e9, 'egidl': 0.6, 'rgidl': 0.8, 'kgidl': 0.1, 'fgidl': 0.2}, cells=DC_I('i(vd)', 'i(vp)'))
+# GISL, the source side (b4soild.c 4065-4130 and 4193-4275), flows with -vds - rgisl vgd - egisl above 0: the gate below the source
+# with the drain near it. In gidlmod 0 it is cut by the factor -vbs^3 / (cgisl - vbs^3), zero with the body at the source, so the
+# body is held 0.4 V reverse. ngidl stands for egidl when egidl is not given (b4soiset.c 551-558), and egisl defaults to it
+# (b4soiset.c 584-586): the gidlmod 0 cell gives ngidl alone. In gidlmod 1, cgidl and cgisl only switch the current off when
+# negative (b4soild.c 4208-4212, 4288-4292): they are not set there. w = 10 um lifts the currents to 1e-9 A.
+GISL_SWEEP = dc('vg', -1.6, 0.0, 0.04)
+add('gisl_gidlmod0', 'gidlmod 0: GISL by agisl, bgisl, cgisl, egisl and GIDL with ngidl = 0.6 in place of egidl, w = 10 um, vds = 0.1 V, the body contact 0.4 V reverse: drain, source and body currents', variant='contact', bias=dict(vd=0.1, vp=-0.4), analysis=GISL_SWEEP, w=W_GATE,
+    overrides={'agidl': 1e-9, 'bgidl': 1e9, 'cgidl': 0.4, 'ngidl': 0.6, 'agisl': 2e-9, 'bgisl': 1.2e9, 'cgisl': 0.3, 'egisl': 0.5}, cells=DC_I('i(vd)', 'i(vs)', 'i(vp)'))
+add('gisl_gidlmod1', 'gidlmod 1: GISL by agisl, bgisl, egisl, rgisl, kgisl, fgisl beside GIDL, w = 10 um, vds = 0.1 V, the body contact 0.4 V reverse: drain, source and body currents', variant='contact', bias=dict(vd=0.1, vp=-0.4), analysis=GISL_SWEEP, w=W_GATE,
+    overrides={'gidlmod': 1, 'agidl': 1e-9, 'bgidl': 1e9, 'egidl': 0.6, 'rgidl': 0.8, 'kgidl': 0.1, 'fgidl': 0.2, 'agisl': 2e-9, 'bgisl': 5e8, 'egisl': 0.4, 'rgisl': 0.9, 'kgisl': 0.3, 'fgisl': 0.05}, cells=DC_I('i(vd)', 'i(vs)', 'i(vp)'))
 II_SWEEP = dc('vd', 0.0, 1.6, 0.05)
 add('iiimod0', 'iiimod 0: impact ionization at vgs = 1.2 V, the body tied to the source: drain and body currents', variant='contact', bias=dict(vg=1.2), analysis=II_SWEEP, cells=DC_I('i(vd)', 'i(vp)'))
-# iiimod 1 adds the bipolar part Iiibjt = T0 Ic T1 T4 (b4soild.c 5874-5961): Ic is 0 with the body at the source, so the body is
-# held 0.45 V forward
-add('iiimod1', 'iiimod 1: impact ionization with the BJT part (ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, fbjtii), the body 0.45 V forward: drain and body currents', variant='contact', bias=dict(vg=1.2, vp=0.45), analysis=II_SWEEP,
-    overrides={'iiimod': 1, 'ebjtii': 1e-3, 'cbjtii': 1e-6, 'vbci': 1.0, 'abjtii': 1e-4, 'mbjtii': 0.5, 'tvbci': 1e-3, 'fbjtii': 0.1}, cells=DC_I('i(vd)', 'i(vp)'))
+# iiimod 1 adds the bipolar part Iiibjt = T0 Ic T1 T4 (b4soild.c 5887-5964): T0 = (cbjtii + ebjtii leff) / leff,
+# T1 = vbci (1 + tvbci (T / tnom - 1)) - (vbs - vds), T4 = exp(-abjtii T1^(mbjtii - 1)). Ic is 0 with the body at the source, so the
+# body is held 0.45 V forward; ebjtii = 20 makes ebjtii leff near cbjtii, abjtii = 0.5 puts T4 near 0.6, and the cell runs at 150 C,
+# where tvbci acts. fbjtii is read by iiimod 0 alone (b4soild.c 5751-5756).
+add('iiimod1', 'iiimod 1 at 150 C: impact ionization with the BJT part (ebjtii = 20, cbjtii, vbci, abjtii = 0.5, mbjtii, tvbci = 0.5), the body 0.45 V forward: drain and body currents', variant='contact', bias=dict(vg=1.2, vp=0.45), analysis=II_SWEEP, temp=150.0,
+    overrides={'iiimod': 1, 'ebjtii': 20.0, 'cbjtii': 1e-6, 'vbci': 1.0, 'abjtii': 0.5, 'mbjtii': 0.5, 'tvbci': 0.5}, cells=DC_I('i(vd)', 'i(vp)'))
+# iiimod 0 multiplies Ids + fbjtii Ic (b4soild.c 5751): Ic is the bipolar current of a forward body, small beside Ids above the
+# threshold, so the gate is at 0 V, the body 0.7 V forward and alpha0 = 5e-7 lifts the impact ionization
+add('iiimod0_bjt', 'iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7): vgs = 0 V, the body 0.7 V forward: drain and body currents', variant='contact', bias=dict(vg=0.0, vp=0.7), analysis=II_SWEEP,
+    overrides={'fbjtii': 1.0, 'alpha0': 5e-7}, cells=DC_I('i(vd)', 'i(vp)'))
 
 # ---------------------------------------------------------------- body junctions
-JUNCTION_D = {'ndioded': 1.05, 'xdifd': 1.5, 'xrecd': 3e-11, 'xtund': 26.0, 'ntund': 1.1, 'nrecf0d': 1.6, 'nrecr0d': 2.1, 'idbjt': 1.1e-6, 'iddif': 1.1e-4, 'idrec': 1.1e-2,
-              'idtun': 5.5e-5, 'vrec0d': 1.1, 'vtun0d': 0.1, 'ahlid': 1e-15, 'ahli': 2e-15, 'ln': 3e-6, 'tcjswgd': 9.5e-4, 'tpbswgd': 6e-5, 'pbswgd': 0.75, 'mjswgd': 0.45, 'cjswgd': 1.1e-10, 'vtun0': 0.05}
+JUNCTION_D = {'ndioded': 1.05, 'xdifd': 1.5, 'xrecd': 3.0, 'xtund': 26.0, 'ntund': 1.1, 'nrecf0d': 1.6, 'nrecr0d': 2.1, 'idbjt': 1.1e-6, 'iddif': 1.1e-4, 'idrec': 1.1e-2,
+              'idtun': 5.5e-5, 'vrec0d': 1.1, 'vtun0d': 0.1, 'ahlid': 1e-15, 'ahli': 2e-15, 'ln': 3e-6, 'vtun0': 0.05}
 add('body_diode_forward', 'the body junctions forward: vbs from 0 to 0.8 V, drain and source at 0 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, 0.8, 0.02), cells=DC_I('i(vp)', 'i(vd)'))
 add('body_diode_reverse', 'the body junctions reverse (recombination and tunnelling): vbs from 0 to -1.0 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, -1.0, -0.02), cells=DC_I('i(vp)', 'i(vd)'))
 add('body_diode_asymmetric', 'the drain junction with its own parameters (the *d set, ahli, ahlid, ln): vbs from -0.6 to 0.8 V at vds = 0.3 V: body and drain currents', variant='contact', bias=dict(vd=0.3), analysis=dc('vp', -0.6, 0.8, 0.02), overrides=JUNCTION_D, cells=DC_I('i(vp)', 'i(vd)'))
 add('body_diode_asymmetric_hot', 'the drain junction with its own parameters at 150 C: body and drain currents', variant='contact', bias=dict(vd=0.3), analysis=dc('vp', -0.6, 0.8, 0.02), overrides=JUNCTION_D, temp=150.0, cells=DC_I('i(vp)', 'i(vd)'))
+# The drain diode's own currents (b4soild.c 4406-4880: diffusion iddif, ndioded; recombination idrec, nrecf0d, nrecr0d, vrec0d;
+# tunnelling idtun, ntund, vtun0d; their temperature exponents xdifd, xtund of b4soitemp.c 1222-1238) on a 10 um device, each set
+# well off the source's value, vds = 0: forward at 27 C, reverse to 2 V at 27 C and at 150 C. xrecd scales the recombination with
+# temperature: the asymmetric cell at 150 C holds it (xrecd = 3; the card's 2.6e-11 leaves exp(xrecd ...) at 1).
+JUNCTION_D_OWN = {'ndioded': 1.2, 'xdifd': 2.0, 'xtund': 35.0, 'ntund': 2.0, 'nrecf0d': 2.0, 'nrecr0d': 3.0, 'iddif': 5e-4, 'idrec': 5e-2, 'idtun': 2.5e-4, 'vrec0d': 0.5, 'vtun0d': 0.3, 'vtun0': 0.6}
+add('body_diode_drain_forward', 'the drain diode by its own parameters (iddif, ndioded, idrec, nrecf0d and the rest set well off the source values), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents', variant='contact', analysis=dc('vp', 0.0, 0.8, 0.02), overrides=JUNCTION_D_OWN, w=W_GATE, cells=DC_I('i(vd)', 'i(vp)'))
+add('body_diode_drain_reverse', 'the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents', variant='contact', analysis=dc('vp', 0.0, -2.0, -0.05), overrides=JUNCTION_D_OWN, w=W_GATE, cells=DC_I('i(vd)', 'i(vp)'))
+add('body_diode_drain_reverse_hot', 'the drain diode by its own parameters, reverse at 150 C (tunnelling idtun, ntund, vtun0d, xtund; diffusion xdifd), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents', variant='contact', analysis=dc('vp', 0.0, -2.0, -0.05), overrides=JUNCTION_D_OWN, w=W_GATE, temp=150.0, cells=DC_I('i(vd)', 'i(vp)'))
+# the drain sidewall capacitance with its own parameters (b4soitemp.c, the *d set of cjswg, mjswg, pbswg and their temperature
+# coefficients; each defaults to the source's): a capacitance, so an AC cell from the drain, at 150 C where tcjswgd, tpbswgd act
+JUNCTION_D_CV = {'cjswgd': 1.1e-10, 'mjswgd': 0.45, 'pbswgd': 0.75, 'tcjswgd': 3e-3, 'tpbswgd': 1.5e-3}
+add('ac_junction_drain_hot', 'the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V', variant='contact', bias=dict(vd=0.6), analysis=('ac', 'dec 5 1e6 1e11'), ac='vd', overrides=JUNCTION_D_CV, temp=150.0, cells=AC_I('i(vd)', 'i(vp)'))
 
 # ---------------------------------------------------------------- body contact, body node, self-heating (DC)
 # the body resistance drops a voltage only under a body current of microamperes: the junctions forward. rhalo > 0, else
@@ -185,10 +213,13 @@ add('self_heating_contact_idvd', 'self-heating with the body contact: id-vds at 
 add('self_heating_node_idvd', 'self-heating with the body node, the contact at vbs = -0.2 V: id-vds at vgs = 1.2 V', variant='node_heating', bias=dict(vg=1.2, vp=-0.2), analysis=VD_SWEEP, overrides={'shmod': 1}, cells=DC_I('i(vd)', 'i(vp)'))
 
 # ---------------------------------------------------------------- stress, pocket, mtrlmod
-STRESS = {'saref': 1.2e-6, 'sbref': 1.2e-6, 'wlod': 1e-7, 'ku0': 4e-8, 'kvsat': 0.2, 'kvth0': 2e-9, 'tku0': 0.1, 'llodku0': 1.0, 'wlodku0': 1.0, 'llodvth': 1.0, 'wlodvth': 1.0,
-          'stk2': 1e-9, 'lodk2': 1.1, 'steta0': 1e-9, 'lodeta0': 1.1}
-add('stress', 'stress: sa = sb = 0.5 um, sd = 0.3 um with the LOD parameters: id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides=STRESS, instance={'sa': 5e-7, 'sb': 5e-7, 'sd': 3e-7}, cells=DC_I('i(vd)'))
-add('stress_fingers', 'stress with two fingers (nf = 2, sa, sb, sd): id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides=STRESS, instance={'sa': 3e-7, 'sb': 6e-7, 'sd': 2e-7, 'nf': 2.0}, w=4e-7, cells=DC_I('i(vd)'))
+# The LOD exponents and wlod scale lku0, wku0, pku0 and lkvth0, wkvth0, pkvth0 (b4soitemp.c 1491-1505), 0 by default: each is set to a
+# fifth at the cell's l and w. lodk2, lodeta0 are powers of that kvth0 (b4soitemp.c 1560-1566), so stk2, steta0 are lifted to move
+# k2 and eta0 by 1e-2 and 1e-1. tku0 acts away from tnom (b4soitemp.c 1508-1509): the two-finger cell runs at 150 C.
+STRESS = {'saref': 1.2e-6, 'sbref': 1.2e-6, 'wlod': 1e-7, 'ku0': 4e-8, 'kvsat': 0.2, 'kvth0': 2e-9, 'tku0': 1.0, 'llodku0': 1.0, 'wlodku0': 1.0, 'llodvth': 1.0, 'wlodvth': 1.0,
+          'stk2': 1e-8, 'lodk2': 2.0, 'steta0': 1e-7, 'lodeta0': 2.0, 'lku0': 8e-9, 'wku0': 6e-8, 'pku0': 2.4e-15, 'lkvth0': 8e-9, 'wkvth0': 6e-8, 'pkvth0': 2.4e-15}
+add('stress', 'stress: sa = sb = 0.5 um, sd = 0.3 um with the LOD parameters (the l, w, p scalings of ku0 and kvth0): id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides=STRESS, instance={'sa': 5e-7, 'sb': 5e-7, 'sd': 3e-7}, cells=DC_I('i(vd)'))
+add('stress_fingers_hot', 'stress with two fingers (nf = 2, sa, sb, sd) at 150 C (tku0 = 1): id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides=STRESS, instance={'sa': 3e-7, 'sb': 6e-7, 'sd': 2e-7, 'nf': 2.0}, w=4e-7, temp=150.0, cells=DC_I('i(vd)'))
 POCKET = {'dvtp0': 1e-8, 'dvtp1': 0.1, 'dvtp2': 0.01, 'dvtp3': 0.5, 'dvtp4': 0.05, 'minv': 0.1, 'pdits': 0.1, 'pditsl': 1e5, 'pditsd': 0.1, 'fprout': 0.5, 'k1w1': 1e-8, 'k1w2': 1e-8, 'lpeb': 1e-9, 'nlx': 1.7e-7}
 add('pocket_idvg', 'the pocket implant (dvtp0-4, minv, pdits, pditsl, pditsd, fprout, k1w1, k1w2, lpeb, nlx): id-vgs at vds = 1.2 V', variant='contact', bias=dict(vd=1.2, vp=-0.2), analysis=VG_SWEEP, overrides=POCKET, cells=DC_I('i(vd)'))
 add('pocket_idvd', 'the pocket implant: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides=POCKET, cells=DC_I('i(vd)'))
@@ -316,8 +347,8 @@ add('transient_floating_body_vbsusr', 'the floating body in a transient with vbs
 # ---------------------------------------------------------------- the card's values that equal the defaults, moved
 add('gate_current_tunnelling_params', 'the gate tunnelling parameters moved from the card (ntox, ebg, vevb, vecb, vgb1, vgb2), w = 10 um: id-vgs at vds = 0.05 V, the gate and drain currents', bias=dict(vd=0.05), analysis=GATE_SWEEP, w=W_GATE,
     overrides={'ntox': 1.1, 'ebg': 1.15, 'vevb': 0.08, 'vecb': 0.03, 'vgb1': 280.0, 'vgb2': 18.0}, cells=DC_I('i(vg)', 'i(vd)'))
-add('ac_charge_params', 'the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg, asd with csdmin): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V', bias=dict(vg=0.6, vd=0.6), analysis=AC_GRID, ac='vg',
-    overrides={'dtoxcv': 1e-10, 'clc': 2e-8, 'cle': 0.6, 'dlcb': 1e-9, 'fbody': 0.9, 'dlbg': 1e-9, 'asd': 0.4, 'csdmin': 5e-5}, cells=AC_I('i(vg)', 'i(vd)', 'i(ve)'))
+add('ac_charge_params', 'the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V', bias=dict(vg=0.6, vd=0.6), analysis=AC_GRID, ac='vg',
+    overrides={'dtoxcv': 1e-10, 'clc': 2e-8, 'cle': 0.6, 'dlcb': 1e-9, 'fbody': 0.9, 'dlbg': 1e-9}, cells=AC_I('i(vg)', 'i(vd)', 'i(ve)'))
 add('ac_junction_grading', 'the sidewall junction grading moved (mjswg = 0.45): the admittances from the drain at vgs = 0 V, vds = 0.6 V', bias=dict(vg=0.0, vd=0.6), analysis=AC_GRID, ac='vd', overrides={'mjswg': 0.45}, cells=AC_I('i(vd)', 'i(vg)'))
 # dwbc narrows weff by nbc dwbc (b4soitemp.c 248-250); nbc is 0 by default, so the cell sets nbc = 1
 add('contact_width_offset', 'the body-contact width offset dwbc = 2e-8 on one contact (nbc = 1) with the resistive contact: id-vgs at vds = 1.2 V', variant='contact', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides={'dwbc': 2e-8, 'rbsh': 100.0}, instance={'nbc': 1.0}, cells=DC_I('i(vd)', 'i(vp)'))

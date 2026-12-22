@@ -184,7 +184,7 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + w0flk=0.001
 + ndioded=1.05
 + xdifd=1.5
-+ xrecd=3e-11
++ xrecd=3.0
 + xtund=26.0
 + ntund=1.1
 + nrecf0d=1.6
@@ -197,11 +197,6 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + vtun0d=0.1
 + ahlid=1e-15
 + ln=3e-06
-+ tcjswgd=0.00095
-+ tpbswgd=6e-05
-+ pbswgd=0.75
-+ mjswgd=0.45
-+ cjswgd=1.1e-10
 .options temp=150.0
 .dc vp 0.6 -0.8 -0.02
 .end
