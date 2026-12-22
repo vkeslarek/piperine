@@ -1003,6 +1003,8 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-passive; Run gates
 **Commit**: `test(parity): spice the resistors matrix`
 
+**Written, untested (2026-12-22)**: `tests/spice/passive/resistor/` (20 cells: value, geometry with and without width, a given value over geometry, tc1/tc2 at 75 and -20 C, tce at 60 C, model tnom 50 C, instance temp, dtemp, m and scale, bv_max, ac resistance in AC and its operating point, thermal noise cold and hot, flicker noise by value and by geometry, noisy off, `@r2[i]`/`@r2[p]` read back; the transient a recorded reason), the `coverage.tsv` row at ceiling 0, and the walker's quantity `@<instance>[<name>]` (`src/spice/run.rs`, read from the solver's kept bytes); needs SC1 (SM-01), SC3 (SM-03), SM-20 (the library `VoltageSource`)
+
 #### T23: `Capacitor` and `SemiconductorCapacitor`
 
 **What**: Both modules: `ddt(c_effective * v)`; the geometric value from `cj`, `cjsw`, `l`, `w`, `narrow`, `short`, `del`, or from `di` and `thick`; temperature coefficients; `m`, `scale`; `ic` by §16 H7; `bv_max`. Written from `cap/{capsetup,captemp,capload,capparam,capsoachk}.c`; the file's header names those files and carries the notice reference.

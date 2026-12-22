@@ -1,0 +1,7 @@
+* tce at 60 C, which replaces tc1
+V1 vin 0 DC 10
+R1 vin out 1k
+R2 out 0 3k tc1=0.002 tce=0.5
+.options temp=60
+.op
+.end

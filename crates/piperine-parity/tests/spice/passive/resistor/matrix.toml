@@ -13,3 +13,134 @@ analysis = "op"
 case = "geometry"
 quantities = ["v(out)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a geometric resistor with the default width of 10 um"
+analysis = "op"
+case = "geometry_default_width"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a geometric resistor whose given value wins over the geometry"
+analysis = "op"
+case = "geometry_given_value"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "tc1 and tc2 at 75 C (temp_res)"
+analysis = "op"
+case = "coefficients_hot"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "tc1 and tc2 at -20 C"
+analysis = "op"
+case = "coefficients_cold"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "tce at 60 C, which replaces tc1"
+analysis = "op"
+case = "exponential_coefficient"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "tc1 against a model tnom of 50 C at 27 C (tnom_res)"
+analysis = "op"
+case = "nominal_temperature"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an instance temperature of 80 C"
+analysis = "op"
+case = "instance_temperature"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "dtemp of 15 K over a run at 40 C"
+analysis = "op"
+case = "delta_temperature"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "m and scale"
+analysis = "op"
+case = "multiplier"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a bv_max the run stays below"
+analysis = "op"
+case = "safe_operating_area"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the ac resistance in an AC sweep"
+analysis = "ac"
+case = "small_signal"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the ac resistance leaves the operating point of an AC run"
+analysis = "ac"
+case = "small_signal_operating_point"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "thermal noise of a resistor into an RC pole (noise_rc)"
+analysis = "noise"
+case = "thermal_noise"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "thermal noise at an instance temperature of 120 C"
+analysis = "noise"
+case = "thermal_noise_hot"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "flicker noise of a biased resistor with kf, af and ef"
+analysis = "noise"
+case = "flicker_noise"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "flicker noise over the effective area of a geometric resistor with lf and wf"
+analysis = "noise"
+case = "flicker_noise_geometry"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noisy off on one of two resistors"
+analysis = "noise"
+case = "noiseless"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the current and the power read back against @r2[i] and @r2[p]"
+analysis = "op"
+case = "reported"
+quantities = ["@r2[i]", "@r2[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a transient"
+analysis = "tran"
+reason = "a resistor has no state: its transient is its operating point at each step, which the op cells cover"

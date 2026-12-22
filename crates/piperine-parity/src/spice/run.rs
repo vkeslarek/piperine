@@ -27,6 +27,14 @@ pub enum Quantity {
     /// a correlated process (`RandomStatistics::assert_correlated_consistent`); no variance, whose error is not that of
     /// independent samples.
     Spectrum(Box<Quantity>),
+    /// `@<instance>[<name>]`: the operating-point variable `name` of an instance of the twin's top module (a named `let` of
+    /// its `analog` block, §11 rule 6), against what ngspice prints for the same instance parameter.
+    Variable {
+        /// The instance, as the `.cir` names it.
+        instance: String,
+        /// The operating-point variable.
+        name: String,
+    },
 }
 
 impl Quantity {
@@ -39,7 +47,10 @@ impl Quantity {
         if let Some(wrapped) = inner("spectrum(") {
             return Quantity::parse(&wrapped).map(|quantity| Quantity::Spectrum(Box::new(quantity)));
         }
-        inner("v(").map(Quantity::Voltage).or_else(|| inner("i(").map(Quantity::Current)).ok_or_else(|| format!("`{text}` is no quantity of this analysis: write `v(<node>)` or `i(<source>)`"))
+        if let Some((instance, name)) = text.strip_prefix('@').and_then(|rest| rest.strip_suffix(']')).and_then(|rest| rest.split_once('[')).filter(|(instance, name)| !instance.is_empty() && !name.is_empty()) {
+            return Ok(Quantity::Variable { instance: instance.to_string(), name: name.to_string() });
+        }
+        inner("v(").map(Quantity::Voltage).or_else(|| inner("i(").map(Quantity::Current)).ok_or_else(|| format!("`{text}` is no quantity of this analysis: write `v(<node>)`, `i(<source>)` or `@<instance>[<name>]`"))
     }
 
     /// The vector as ngspice names it, in lower case.
@@ -48,6 +59,7 @@ impl Quantity {
             Quantity::Voltage(node) => format!("v({})", node.to_ascii_lowercase()),
             Quantity::Current(source) => format!("i({})", source.to_ascii_lowercase()),
             Quantity::Statistics(inner) | Quantity::Spectrum(inner) => inner.vector(),
+            Quantity::Variable { instance, name } => format!("@{}[{}]", instance.to_ascii_lowercase(), name.to_ascii_lowercase()),
         }
     }
 
@@ -58,6 +70,7 @@ impl Quantity {
             Quantity::Voltage(name) => node(name),
             Quantity::Current(name) => branch(name),
             Quantity::Statistics(inner) | Quantity::Spectrum(inner) => inner.read(node, branch),
+            Quantity::Variable { .. } => None,
         }
     }
 }
@@ -254,9 +267,11 @@ impl OperatingPointComparison<'_> {
         let solved = self.run.bench.circuit().dc(context).expect("dc").solve().map_err(|error| format!("{}: the operating point does not solve: {error}", self.run.label))?;
         let mut comparisons = 0;
         for quantity in &quantities {
-            let actual = quantity
-                .read(|node| solved.get_node(&self.run.bench.node(node)), |source| solved.get_branch(self.run.bench.source(source)))
-                .ok_or_else(|| format!("{}: the solve holds no `{}`", self.run.label, quantity.vector()))?;
+            let actual = match quantity {
+                Quantity::Variable { instance, name } => self.variable(instance, name),
+                _ => quantity.read(|node| solved.get_node(&self.run.bench.node(node)), |source| solved.get_branch(self.run.bench.source(source))),
+            }
+            .ok_or_else(|| format!("{}: the solve holds no `{}`", self.run.label, quantity.vector()))?;
             if let Some(golden) = self.run.golden() {
                 let name = quantity.vector();
                 let at = self.run.point(golden, &name, Coordinate::OperatingPoint);
@@ -265,6 +280,17 @@ impl OperatingPointComparison<'_> {
             }
         }
         Ok(comparisons)
+    }
+}
+
+impl OperatingPointComparison<'_> {
+    /// The operating-point variable `name` of the instance `instance` of the top module at the last accepted solution:
+    /// the bytes the solver kept (ABI §6.5), an `f64` as the device wrote it.
+    fn variable(&mut self, instance: &str, name: &str) -> Option<f64> {
+        let path = self.run.bench.path(&instance.to_ascii_lowercase());
+        let bytes = self.run.bench.circuit().bound().analog.var(&path, name)?;
+        let array: [u8; 8] = bytes.get(..8)?.try_into().ok()?;
+        Some(f64::from_ne_bytes(array))
     }
 }
 
@@ -666,6 +692,9 @@ mod tests {
         assert_eq!(Quantity::parse("v(MID)").map(|quantity| quantity.vector()), Ok("v(mid)".to_string()));
         assert!(Quantity::parse("mid").expect_err("no brackets").contains("no quantity"));
         assert!(Quantity::parse("v()").is_err());
+        assert_eq!(Quantity::parse("@D1[gd]"), Ok(Quantity::Variable { instance: "D1".into(), name: "gd".into() }));
+        assert_eq!(Quantity::parse("@D1[gd]").map(|quantity| quantity.vector()), Ok("@d1[gd]".to_string()));
+        assert!(Quantity::parse("@d1[]").is_err());
     }
 
     #[test]

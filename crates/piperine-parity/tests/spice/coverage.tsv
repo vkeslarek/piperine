@@ -1,4 +1,5 @@
 matrix	modules	ceiling
+passive/resistor	Resistor,SemiconductorResistor	0
 passive/capacitor	Capacitor,SemiconductorCapacitor	0
 passive/inductor	Inductor,GeometricInductor,MutualInductor	0
 source/independent	VoltageSource,CurrentSource	0

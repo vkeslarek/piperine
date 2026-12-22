@@ -1,0 +1,11 @@
+//! Twin of `flicker_noise_geometry.cir`: flicker noise over the effective area of a geometric resistor with lf and wf.
+use std::spice::passive::{Resistor, SemiconductorResistor};
+use std::spice::source::VoltageSource;
+
+module FlickerNoiseGeometry() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(2.0), acmag: Some(1.0) };
+    let r1 = SemiconductorResistor(vin, r#out) { rsh: 100.0, l: 20u, w: 2u, narrow: 0.1u, short: 0.2u, kf: 1e-21, af: 2.0, lf: 1.2, wf: 0.8 };
+    let r2 = Resistor(r#out, gnd) { r: 1k, noisy: false };
+}
