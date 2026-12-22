@@ -85,6 +85,10 @@ class Param:
         """The param as the public module declares it, with an added `where` when the variant asks one."""
         line = self.line
         if extra_where:
+            fixed = re.fullmatch(rf"{re.escape(self.name)} == (\S+)", extra_where)
+            if fixed:
+                # a variant that fixes the param's value also makes it the default, so a placement may leave it out
+                line = re.sub(r"^(\s*\w+\s*:\s*[^=;]+?=\s*)([^;]+?)(\s+where\b|\s*;)", lambda m: m.group(1) + fixed.group(1) + m.group(3), line, count=1)
             body = line.rstrip().rstrip(";")
             line = f"{body} && {extra_where};" if " where " in body else f"{body} where {extra_where};"
         return "\n".join(self.docs + [line])

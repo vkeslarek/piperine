@@ -7814,7 +7814,7 @@ pub module HisimHv2Substrate(d: Electrical, g: Electrical, s: Electrical, b: Ele
     /// Calculation of the self-heating model; the temperature node exists when it is positive (`hsmhv2set.c` 1171-1176); also an instance parameter.
     coselfheat: i32 = 0;
     /// Switch of the fifth node: 1 the substrate, 0 the temperature node; six nodes need 1 (`hsmhv2set.c` 1150-1167); also an instance parameter. Here the ports choose the terminals and `thermal_port` checks it.
-    cosubnode: i32 = 0 where cosubnode == 1;
+    cosubnode: i32 = 1 where cosubnode == 1;
     /// Model selector for symmetry device.
     cosym: i32 = 0;
     /// Model flag for temperature dependence.
@@ -10834,7 +10834,7 @@ pub module HisimHv2SubstrateSelfHeating(d: Electrical, g: Electrical, s: Electri
     /// Calculation of the self-heating model; the temperature node exists when it is positive (`hsmhv2set.c` 1171-1176); also an instance parameter.
     coselfheat: i32 = 0;
     /// Switch of the fifth node: 1 the substrate, 0 the temperature node; six nodes need 1 (`hsmhv2set.c` 1150-1167); also an instance parameter. Here the ports choose the terminals and `thermal_port` checks it.
-    cosubnode: i32 = 0 where cosubnode == 1;
+    cosubnode: i32 = 1 where cosubnode == 1;
     /// Model selector for symmetry device.
     cosym: i32 = 0;
     /// Model flag for temperature dependence.

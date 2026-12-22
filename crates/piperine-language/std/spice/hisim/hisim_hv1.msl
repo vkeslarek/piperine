@@ -4270,22 +4270,11 @@ analog for HisimHv1Device {
         v(dbody, b) +> 0.0;
         v(sbody, b) +> 0.0;
     }
-    // the channel, the noise of the channel (hsmhvnoi.c 126-160: the densities of `noise` 1, else the unit gain alone)
-    let thermal_density = if noise == 1 {
-        4.0 * C_KB * noise_kelvin * noithrml
-    } else {
-        1.0
-    };
-    let flicker_density = if noise == 1 {
-        noiflick / freq().powf(falph)
-    } else {
-        1.0
-    };
-    let induced_gate_density = if noise == 1 {
-        noiigate * noicross * noicross * freq() * freq()
-    } else {
-        1.0
-    };
+    // the channel, the noise of the channel (hsmhvnoi.c 126-160, the densities of `noise` 1: hsmhvset.c 74 sets `noise` to 1
+    // whatever the card gives)
+    let thermal_density = 4.0 * C_KB * noise_kelvin * noithrml;
+    let flicker_density = noiflick / freq().powf(falph);
+    let induced_gate_density = noiigate * noicross * noicross * freq() * freq();
     if icvds.is_some() && held {
         v(drain, source) +> polarity_sign * icvds.unwrap();
     } else {
@@ -5868,7 +5857,7 @@ pub module HisimHv1Substrate(d: Electrical, g: Electrical, s: Electrical, b: Ele
     /// Calculation of self heating model; the temperature node exists when it is positive (`hsmhvset.c` 942-948).
     coselfheat: i32 = 0;
     /// Switch tempNode to subNode; ngspice reads a fifth node as the substrate when it is 1 and as the temperature node when it is 0, and refuses six nodes with 0 (`hsmhvset.c` 920-940); here the ports choose the terminals and `thermal_port` checks it.
-    cosubnode: i32 = 0 where cosubnode == 1;
+    cosubnode: i32 = 1 where cosubnode == 1;
     /// Model selector for symmetry device.
     cosym: i32 = 0;
     /// Model flag for temperature dependence.
@@ -8402,7 +8391,7 @@ pub module HisimHv1SubstrateSelfHeating(d: Electrical, g: Electrical, s: Electri
     /// Calculation of self heating model; the temperature node exists when it is positive (`hsmhvset.c` 942-948).
     coselfheat: i32 = 0;
     /// Switch tempNode to subNode; ngspice reads a fifth node as the substrate when it is 1 and as the temperature node when it is 0, and refuses six nodes with 0 (`hsmhvset.c` 920-940); here the ports choose the terminals and `thermal_port` checks it.
-    cosubnode: i32 = 0 where cosubnode == 1;
+    cosubnode: i32 = 1 where cosubnode == 1;
     /// Model selector for symmetry device.
     cosym: i32 = 0;
     /// Model flag for temperature dependence.
