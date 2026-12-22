@@ -15,5 +15,6 @@ mod named_values;
 mod number_widths;
 mod operators;
 mod params;
+mod recursion;
 mod refusals;
 mod values;

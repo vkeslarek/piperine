@@ -1,38 +1,29 @@
 //! The code pass of the type check: every root of code in the IR (a param's `where`, a placement's
 //! param value, the `analog` block, a drive, an event, a guarded `limit`, a primitive's value input, a
-//! reaction, a function body) is walked once, with the owner that bounds it, and the functions the
-//! `analog` blocks reach are checked for recursion.
-
-use std::collections::BTreeSet;
+//! reaction, a function body) is walked once, with the owner that bounds it. A function may call
+//! itself wherever it is reached from, `analog` included (§3 rule 12): it makes no structure.
 
 use super::walk::{CodeWalk, Owner, WalkPosition, WalkStep};
 use super::{ClassCheck, TypeCheck};
-use crate::ids::{ExpressionId, FunctionId};
+use crate::ids::ExpressionId;
 use crate::model::{BodyData, CarrierRole, ChildValue, ConvolutionSite, EventSource, Expression, Local, ObservableScope, Projection, ValueType};
 
 impl TypeCheck<'_> {
-    /// Walks the code of every body, then of every function, then checks the recursion `analog`
-    /// reaches.
+    /// Walks the code of every body, then of every function.
     pub(super) fn code(&mut self) {
         let ir = self.reader.ir;
-        // The functions the `analog` blocks call, directly.
-        let mut analog_calls: BTreeSet<FunctionId> = BTreeSet::new();
         for body in &ir.bodies {
-            self.body_code(body, &mut analog_calls);
+            self.body_code(body);
         }
-        let mut graph: Vec<BTreeSet<FunctionId>> = Vec::new();
         for function in &ir.functions {
             let mut walk = CodeWalk::new(Owner::of_function(function), function.params.len());
             self.require_type(&walk, function.body, &function.return_type);
             self.walk_from(&mut walk, WalkStep::Expression(function.body, WalkPosition::top()));
-            graph.push(walk.calls);
         }
-        self.recursion(&graph, &analog_calls);
     }
 
-    /// The code of one body, position by position; the functions its `analog` block calls join
-    /// `analog_calls`.
-    fn body_code(&mut self, body: &BodyData, analog_calls: &mut BTreeSet<FunctionId>) {
+    /// The code of one body, position by position.
+    fn body_code(&mut self, body: &BodyData) {
         let ir = self.reader.ir;
         for param in &body.params {
             let Some(check) = param.check else { continue };
@@ -47,7 +38,6 @@ impl TypeCheck<'_> {
                 self.walk_from(&mut walk, WalkStep::Statement(statement, WalkPosition::top(), true));
             }
             self.site_claims(&walk);
-            analog_calls.extend(walk.calls);
         }
         self.observables(body);
         self.drives(body);
@@ -248,34 +238,6 @@ impl TypeCheck<'_> {
         for &root in roots {
             self.require_type(&walk, root, &ValueType::F64);
             self.walk_from(&mut walk, WalkStep::Expression(root, WalkPosition::top()));
-        }
-    }
-
-    /// Every function that reaches itself through calls and is reached from an `analog` body
-    /// (`analog_calls`, the functions that code calls, directly). Recursion elsewhere is allowed
-    /// (§3 rule 12): the elaborator unrolls the recursion `analog` reaches, since a solve needs
-    /// a bounded contribution.
-    fn recursion(&mut self, graph: &[BTreeSet<FunctionId>], analog_calls: &BTreeSet<FunctionId>) {
-        let reaches = |from: Vec<usize>| -> BTreeSet<usize> {
-            let mut seen: BTreeSet<usize> = BTreeSet::new();
-            let mut stack = from;
-            while let Some(f) = stack.pop() {
-                if f < graph.len() && seen.insert(f) {
-                    stack.extend(graph[f].iter().map(|g| g.index()));
-                }
-            }
-            seen
-        };
-        let from_analog = reaches(analog_calls.iter().map(|f| f.index()).collect());
-        for (i, function) in self.reader.ir.functions.iter().enumerate() {
-            let recursive = reaches(graph[i].iter().map(|f| f.index()).collect()).contains(&i);
-            if recursive && from_analog.contains(&i) {
-                self.findings.report(
-                    format!("function {}", function.name),
-                    function.origin.clone(),
-                    format!("function {} calls itself, directly or through other functions, and `analog` reaches it (§3 rule 12)", function.name),
-                );
-            }
         }
     }
 

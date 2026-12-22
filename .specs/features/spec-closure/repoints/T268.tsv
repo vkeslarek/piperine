@@ -1,0 +1,4 @@
+# T268: a recursion that makes no structure is a residual recursive function, in `analog` included (Part I §3 rule 12).
+replace piperine-ir/model::control::recursion_reached_from_analog_is_refused piperine-ir/model::control::recursion_reached_from_analog_is_accepted
+replace piperine-language/elab_values::control::a_recursion_reached_from_analog_is_unrolled piperine-language/elab_values::control::a_recursion_reached_from_analog_is_residual
+replace piperine-language/elab_values::control::an_unfoldable_recursion_from_analog_is_e0126 piperine-language/elab_values::control::an_unfoldable_recursion_from_analog_is_residual

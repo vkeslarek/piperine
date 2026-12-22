@@ -230,7 +230,6 @@ impl<'a> TypeCheck<'a> {
     /// A call of a function of the arena: its result type, one argument of each parameter's type.
     fn call(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, function: FunctionId, args: &[ExpressionId]) {
         if let Some(f) = self.reader.ir.functions.get(function.index()) {
-            walk.calls.insert(function);
             if visit.first {
                 self.own(walk, &visit.origin, visit.recorded_type, &f.return_type);
                 if args.len() != f.params.len() {
@@ -651,12 +650,11 @@ impl<'a> TypeCheck<'a> {
         }
     }
 
-    /// A `resolve` form: its own checks, and the functions it calls.
+    /// A `resolve` form's own checks.
     fn resolve(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, by_count: &[FunctionId], drives: &[u32], except: Option<u32>) {
         if visit.first {
             self.resolve_form(walk, &visit.origin, visit.recorded_type, by_count, drives, except);
         }
-        walk.calls.extend(by_count.iter().copied().filter(|f| f.index() < self.reader.ir.functions.len()));
     }
 
     /// The previous value of carrier `i`: in a body, of a carrier that is no array of carriers.
@@ -786,7 +784,6 @@ impl<'a> TypeCheck<'a> {
     /// A reference to a function of the arena: the function type of its parameters and result.
     fn function_reference(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, function: FunctionId) {
         if let Some(f) = self.reader.ir.functions.get(function.index()) {
-            walk.calls.insert(function);
             if visit.first {
                 let want = ValueType::Fn(f.params.iter().map(|p| p.value_type.clone()).collect(), Box::new(f.return_type.clone()));
                 self.own(walk, &visit.origin, visit.recorded_type, &want);

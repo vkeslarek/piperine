@@ -691,8 +691,9 @@ impl ValueLowering<'_, '_, '_> {
                 let slots = self.call_slots(expr);
                 self.digital().inline_emitting_value(scope, (expr, &slots), function, origin)
             }
-            // A recursion reached from an `analog` block is expanded where it is called (§3 rule 12, `unroll.rs`).
-            (_, Some(Callee::Function(function))) if scope.analog.in_analog_block && self.analog().reaches_recursion(function) => self.analog().lower_expanded_call(scope, expr, function, origin),
+            // A recursion that makes structure, reached from an `analog` block, is expanded where it is called; any other is a
+            // residual recursive function (§3 rule 12, `unroll.rs`).
+            (_, Some(Callee::Function(function))) if scope.analog.in_analog_block && self.analog().reaches_recursion(function) && self.analog().makes_structure(function) => self.analog().lower_expanded_call(scope, expr, function, origin),
             (_, Some(Callee::Function(function))) => {
                 let lowered = self.lower_arguments(scope, expr, function, &[])?;
                 let (id, ret) = self.functions().request(function, Half::Whole)?;
