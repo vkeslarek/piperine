@@ -635,20 +635,27 @@ pub module Bsim3V1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// of a transient (§16 H7); left out, each is 0 (`b3v1set.c` 808-813). ngspice also accepts one or two elements
     /// (`b3v1par.c` 88-106); the param takes all three.
     ic: Option<[f64; 3]>;
-    /// Non-quasi-static model selector: 0 off, 1 the charge node (an instance and a model parameter of ngspice).
-    nqsmod: i32 = 0 where nqsmod == 0 || nqsmod == 1;
-    /// Capacitance model selector: 0 the piecewise charges, 1 the charges of `Vgsteff`, 2 the smoothed charges.
+    /// Non-quasi-static model selector: 0 off, any other value the charge node (an instance and a model parameter of
+    /// ngspice, read as true when not zero: `b3v1set.c` 893, `b3v1ld.c` 1811, 2201, 2269).
+    nqsmod: i32 = 0;
+    /// Capacitance model selector: 0 the piecewise charges, 1 the charges of `Vgsteff`, 2 the smoothed charges. ngspice
+    /// computes no intrinsic charge for another value and reads stale ones (`b3v1ld.c` 1148, 1490, 1649), so only these
+    /// three are accepted.
     capmod: i32 = 2 where capmod == 0 || capmod == 1 || capmod == 2;
-    /// Mobility model selector: 1, 2 or 3, the three fields of the mobility degradation.
-    mobmod: i32 = 1 where mobmod == 1 || mobmod == 2 || mobmod == 3;
+    /// Mobility model selector: 1 and 2 the first two fields of the mobility degradation, any other value the third
+    /// (`b3v1ld.c` 694-718), with the `uc` and `uc1` defaults of `mobmod` 3 only for 3 (`b3v1set.c` 145-148).
+    mobmod: i32 = 1;
     /// Noise model selector: 1 the SPICE flicker and thermal noise, 2 the BSIM3 flicker and the charge thermal noise, 3
-    /// the BSIM3 flicker and the SPICE thermal noise, 4 the SPICE flicker and the charge thermal noise.
+    /// the BSIM3 flicker and the SPICE thermal noise, 4 the SPICE flicker and the charge thermal noise. ngspice leaves the
+    /// channel noise unset for another value (`b3v1noi.c` 165-186), so only these four are accepted.
     noimod: i32 = 1 where noimod == 1 || noimod == 2 || noimod == 3 || noimod == 4;
     /// Model parameter checking selector: 1 applies the replacements of `b3v1check.c` (`a2` into 0.01 to 1, a
-    /// negative `rdsw` or an `rds0` under 1 mΩ to 0, a negative overlap capacitance to 0).
-    paramchk: i32 = 0 where paramchk == 0 || paramchk == 1;
-    /// Bin unit selector: 1 the length, width and cross terms are in micrometres, 0 in metres.
-    binunit: i32 = 1 where binunit == 0 || binunit == 1;
+    /// negative `rdsw` or an `rds0` under 1 mΩ to 0, a negative overlap capacitance to 0); any other value applies none
+    /// (`b3v1check.c` 176 tests `== 1`).
+    paramchk: i32 = 0;
+    /// Bin unit selector: 1 the length, width and cross terms are in micrometres, any other value in metres
+    /// (`b3v1temp.c` 181 tests `== 1`).
+    binunit: i32 = 1;
     /// Gate oxide thickness in meters [m].
     tox: f64 = 150.0e-10 where tox > 0.0;
     /// Parameter measurement temperature [°C].
@@ -1367,7 +1374,7 @@ pub module Bsim3V1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     signal drain: Electrical;
     /// The source behind the source resistance `rsh nrs` (ngspice: the `source` node, `sNodePrime`).
     signal source: Electrical;
-    /// The deficit charge of the non-quasi-static model when `nqsmod` is 1 (ngspice: the `charge` node, `qNode`).
+    /// The deficit charge of the non-quasi-static model when `nqsmod` is not zero (ngspice: the `charge` node, `qNode`).
     signal charge: Electrical;
 }
 
@@ -2032,10 +2039,10 @@ analog for Bsim3V1 {
         capmod_two_charges(vgs_eff, vbseff_cv, channel_vds, vfb_cv, k1_effective, vgsteff_cv, coxwl, abulk_cv, xpart)
     };
 
-    // The non-quasi-static model (`nqsmod` 1, `capmod` 1 or 2): the channel charge `qcheq` moves to the charge node and
+    // The non-quasi-static model (`nqsmod` not zero, `capmod` 1 or 2): the channel charge `qcheq` moves to the charge node and
     // the intrinsic charges are zero; the relaxation conductance `gtau` is its drift and diffusion parts. With `capmod` 0
     // or a negative `xpart` ngspice keeps the diffusion part over `leff` and `qcheq` is zero.
-    let nqs = nqsmod == 1;
+    let nqs = nqsmod != 0;
     let nqs_charges = nqs && capmod != 0 && xpart >= 0.0;
     let qcheq = if nqs_charges {
         -qbulk_intrinsic - qgate_intrinsic

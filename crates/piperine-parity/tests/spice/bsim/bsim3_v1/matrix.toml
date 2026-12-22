@@ -106,6 +106,13 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "a mobility selector other than 1, 2 and 3 (mobmod 4): the field of mobmod 3, with the uc1 default of the other selectors, at 125 C"
+analysis = "dc"
+case = "mobility_model_other"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "k1 and k2 computed from the doping profile: gamma1, gamma2, vbx, vbm, xt and nsub given"
 analysis = "dc"
 case = "doping_profile"
