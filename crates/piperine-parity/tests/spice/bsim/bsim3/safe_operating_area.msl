@@ -1,4 +1,4 @@
-//! Twin of `safe_operating_area.cir`: the safe-operating-area bounds of b3soachk.c on four n-channel cards at one bias (vd 3.0, vg 2.0, vb 0.5 V; m4 has its source on g): each bound moves no voltage or current, it writes a record; m2 starts off.
+//! Twin of `safe_operating_area.cir`: the safe-operating-area bounds of b3soachk.c on five n-channel cards at one bias (vd 3.0, vg 2.0, vb 0.5 V; m4 has its source on g, m5 its drain on ground, gate on d and source on g): each bound moves no voltage or current, it writes a record; m2 starts off.
 mod devices;
 use devices::*;
 use std::spice::bsim::Bsim3;
@@ -11,6 +11,8 @@ alias Card1 = Bsim3 { paramchk: 1, nch: Some(1.7e17), toxm: Some(1.5e-08), xl: -
 alias Card2 = Bsim3 { paramchk: 1, nch: Some(1.7e17), toxm: Some(1.5e-08), xl: -3e-08, vth0: Some(0.7), k1: Some(0.5), k2: Some(0.0), dsub: Some(0.56), vfb: Some(-0.55), u0: Some(670.0), uc: Some(-4.65e-11), rsh: 10.0, rdsw: 100.0, cgbo: Some(0.0), cgdl: 2e-10, cgsl: 2e-10, noff: 0.9, voffcv: 0.02, kt2: -0.022, ute: -1.48, uc1: Some(-5.6e-11), pbswg: Some(1.0), cjswg: Some(5e-10), mjswg: Some(0.33), tpb: 0.005, tcj: 0.001, tpbsw: 0.005, tcjsw: 0.001, tpbswg: 0.005, tcjswg: 0.001, vgs_max: 1.0, vgsr_max: Some(0.5), vgd_max: 0.5, vgdr_max: Some(0.5), vgb_max: Some(1.0), vgbr_max: Some(0.5), vds_max: 5.0, vbd_max: 0.25, vbsr_max: Some(0.25), vbdr_max: Some(2.0) };
 /// The card `ncard3` of `safe_operating_area.cir`.
 alias Card3 = Bsim3 { paramchk: 1, nch: Some(1.7e17), toxm: Some(1.5e-08), xl: -3e-08, vth0: Some(0.7), k1: Some(0.5), k2: Some(0.0), dsub: Some(0.56), vfb: Some(-0.55), u0: Some(670.0), uc: Some(-4.65e-11), rsh: 10.0, rdsw: 100.0, cgbo: Some(0.0), cgdl: 2e-10, cgsl: 2e-10, noff: 0.9, voffcv: 0.02, kt2: -0.022, ute: -1.48, uc1: Some(-5.6e-11), pbswg: Some(1.0), cjswg: Some(5e-10), mjswg: Some(0.33), tpb: 0.005, tcj: 0.001, tpbsw: 0.005, tcjsw: 0.001, tpbswg: 0.005, tcjswg: 0.001, vgs_max: 1.0, vgsr_max: Some(1.0), vgd_max: 1.0, vgdr_max: Some(5.0), vgb_max: Some(1.0), vgbr_max: Some(0.25), vds_max: 0.5, vbs_max: Some(1.0), vbsr_max: Some(1.0), vbd_max: 5.0, vbdr_max: Some(5.0) };
+/// The card `ncard4` of `safe_operating_area.cir`.
+alias Card4 = Bsim3 { paramchk: 1, nch: Some(1.7e17), toxm: Some(1.5e-08), xl: -3e-08, vth0: Some(0.7), k1: Some(0.5), k2: Some(0.0), dsub: Some(0.56), vfb: Some(-0.55), u0: Some(670.0), uc: Some(-4.65e-11), rsh: 10.0, rdsw: 100.0, cgbo: Some(0.0), cgdl: 2e-10, cgsl: 2e-10, noff: 0.9, voffcv: 0.02, kt2: -0.022, ute: -1.48, uc1: Some(-5.6e-11), pbswg: Some(1.0), cjswg: Some(5e-10), mjswg: Some(0.33), tpb: 0.005, tcj: 0.001, tpbsw: 0.005, tcjsw: 0.001, tpbswg: 0.005, tcjswg: 0.001, vgd_max: 1.0, vgdr_max: Some(5.0), vbs_max: Some(5.0), vbd_max: 0.25, vbdr_max: Some(5.0) };
 
 module SafeOperatingArea() {
     signal b: Electrical;
@@ -23,4 +25,5 @@ module SafeOperatingArea() {
     let m2 = Card1 { w: 1e-05, l: 1e-05, off: true }(d, g, gnd, b);
     let m3 = Card2 { w: 1e-05, l: 1e-05 }(d, g, gnd, b);
     let m4 = Card3 { w: 1e-05, l: 1e-05 }(d, gnd, g, b);
+    let m5 = Card4 { w: 1e-05, l: 1e-05 }(gnd, d, g, b);
 }

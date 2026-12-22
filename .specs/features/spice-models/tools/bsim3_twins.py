@@ -456,26 +456,35 @@ def latch(N, P):
             'may land on another of the three, so no cell compares it; off is set by the twins safe_operating_area and safe_operating_area_pmos, '
             'where the circuit has one operating point and off moves i(vb) 7e-6 of itself')
 
-# The four ways of giving the safe-operating-area bounds that b3soachk.c 36-341 reads (as the Bsim3V32 twins give them):
-# no reverse bound (vgs_max also limits the gate-bulk voltage, vbd_max the bulk-source voltage); vgb_max and vbs_max alone;
-# every reverse bound without vbs_max (vbd_max limits the forward bulk-source voltage); every bound both ways
+# The five cards of the safe-operating-area bounds that b3soachk.c 36-341 reads (as the Bsim3V32 twins give them): the four
+# ways of giving them, no reverse bound (vgs_max also limits the gate-bulk voltage, vbd_max the bulk-source voltage); vgb_max
+# and vbs_max alone; every reverse bound without vbs_max (vbd_max limits the forward bulk-source voltage); every bound both
+# ways; and vgd_max and vbd_max with their reverse bounds given, on m5 (drain on ground, gate on d, source on g), whose
+# forward gate-drain and bulk-drain voltages exceed them
 SAFE_OPERATING_AREA_CARDS = [
     dict(vgs_max=1.0, vgd_max=0.5, vds_max=2.0, vbd_max=2.0, lmin=1e-08, lmax=0.001, wmin=1e-08, wmax=0.001),
     dict(vgb_max=1.0, vbs_max=0.25),
     dict(vgs_max=1.0, vgsr_max=0.5, vgd_max=0.5, vgdr_max=0.5, vgb_max=1.0, vgbr_max=0.5, vds_max=5.0, vbd_max=0.25, vbsr_max=0.25, vbdr_max=2.0),
     dict(vgs_max=1.0, vgsr_max=1.0, vgd_max=1.0, vgdr_max=5.0, vgb_max=1.0, vgbr_max=0.25, vds_max=0.5, vbs_max=1.0, vbsr_max=1.0, vbd_max=5.0, vbdr_max=5.0),
+    dict(vgd_max=1.0, vgdr_max=5.0, vbs_max=5.0, vbd_max=0.25, vbdr_max=5.0),
 ]
 
+# The nodes (drain, gate, source, bulk) of each instance of the safe-operating-area twins: m4 has its source on g, m5 its
+# drain on ground, gate on d and source on g
+SAFE_OPERATING_AREA_NODES = [['d', 'g', '0', 'b'], ['d', 'g', '0', 'b'], ['d', 'g', '0', 'b'], ['d', '0', 'g', 'b'], ['0', 'd', 'g', 'b']]
+
 def safe_operating_area(N, P):
-    """The safe-operating-area twins of the record test of tests/parity/spice/bsim.rs: four cards, one per way of giving the
-    bounds, at drain 3 V, gate 2 V, bulk 0.5 V (m4 with its source on the gate node), every voltage negated for the p-channel.
+    """The safe-operating-area twins of the record test of tests/parity/spice/bsim.rs: five cards, four, one per way of giving the
+    bounds and one that reaches the forward gate-drain and bulk-drain bounds under their reverse ones, at drain 3 V, gate 2 V,
+    bulk 0.5 V (m4 with its source on the gate node, m5 with its drain on ground, gate on the drain node and source on the
+    gate node), every voltage negated for the p-channel.
     A bound moves no voltage or current, so the cell compares the source currents; m2 starts `off`, which on a circuit of one
     operating point changes the path and not the answer (spec 22.13 rule 12); the bin limits sit on card a, where they move
     nothing either. The decks set `.options warn=1`, under which ngspice prints the warnings the test holds the records to."""
     for case, base, sign, label in (('safe_operating_area', N, 1.0, 'n'), ('safe_operating_area_pmos', P, -1.0, 'p')):
-        devices = [Device(f'm{index + 1}', ['d', '0', 'g', 'b'] if index == 3 else ['d', 'g', '0', 'b'], with_card(base, **bounds), dict(w=10e-6, l=10e-6, off=True) if index == 1 else dict(w=10e-6, l=10e-6))
+        devices = [Device(f'm{index + 1}', SAFE_OPERATING_AREA_NODES[index], with_card(base, **bounds), dict(w=10e-6, l=10e-6, off=True) if index == 1 else dict(w=10e-6, l=10e-6))
                    for index, bounds in enumerate(SAFE_OPERATING_AREA_CARDS)]
-        cell(case, f'the safe-operating-area bounds of b3soachk.c on four {label}-channel cards at one bias (vd {sign * 3.0}, vg {sign * 2.0}, vb {sign * 0.5} V; m4 has its source on g): each bound moves no voltage or current, it writes a record; m2 starts off', 'op',
+        cell(case, f'the safe-operating-area bounds of b3soachk.c on five {label}-channel cards at one bias (vd {sign * 3.0}, vg {sign * 2.0}, vb {sign * 0.5} V; m4 has its source on g, m5 its drain on ground, gate on d and source on g): each bound moves no voltage or current, it writes a record; m2 starts off', 'op',
              ['i(vd)', 'i(vb)'], 'DC_CURRENT', [V('vd', 'd', '0', sign * 3.0), V('vg', 'g', '0', sign * 2.0), V('vb', 'b', '0', sign * 0.5)], devices, '.op',
              options=('.options warn=1',))
 
