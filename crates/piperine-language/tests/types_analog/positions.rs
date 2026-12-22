@@ -796,6 +796,10 @@ mod one_fault_once {
         let src = format!("{lag}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> Lag(v(a), v(a) * 1n); }}");
         let found = FaultSource::diagnostics_of(&src);
         assert_eq!(found.iter().map(|(code, _, _)| code.as_str()).collect::<Vec<_>>(), ["E0311"], "{found:?}");
+        // v6a-check finding 5: a call that gives the input itself (`None`) is its own fault, a `td` read beside no `max`
+        let src = format!("{lag}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> Lag(v(a), v(a) * 1n, None); }}");
+        let found = FaultSource::diagnostics_of(&src);
+        assert_eq!(found.iter().map(|(code, _, _)| code.as_str()).collect::<Vec<_>>(), ["E0311", "E0452"], "{found:?}");
     }
 
     #[test]
