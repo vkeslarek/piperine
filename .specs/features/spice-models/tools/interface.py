@@ -962,6 +962,8 @@ def variant_row(line, givenness):
 # The status line of a variant's section once its module is written.
 BSIM3_VARIANT_STATUS = {
     "bsim3v1": "Delivered as `Bsim3V1` (`std/spice/bsim/bsim3_v1.msl`, T106): `Bsim3`'s rows with these changes (design 3.1 rule 1: a `version` selects another table, so another module). Every row of `Bsim3` above holds unless named here or in the notes below the table.",
+    "bsim3v32": "Delivered as `Bsim3V32` (`std/spice/bsim/bsim3_v32.msl`, T105): `Bsim3`'s rows with these changes (design 3.1 rule 1: a `version` selects another table, so another module; its own releases 3.2 to 3.2.4 share one table, so the enum param `version`). Every row of `Bsim3` above holds unless named here or in the notes below the table.",
+    "bsim3v0": "Delivered as `Bsim3V0` (`std/spice/bsim/bsim3_v0.msl`, T106): `Bsim3`'s rows with these changes (design 3.1 rule 1: a `version` selects another table, so another module). Every row of `Bsim3` above holds unless named here or in the notes below the table.",
 }
 
 # The given-ness a variant's setup gives a row the map leaves unresolved.
