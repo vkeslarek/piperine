@@ -1078,12 +1078,10 @@ fn instance_binned(
     binned_at_size(value, length_dependence, width_dependence, cross_dependence, leff, weff, binunit)
 }
 
-/// The channel doping at the instance size for the fatal check of `b3soiddcheck.c` 61-66: binned, or from `gamma1` when
-/// `nch` is left out and `gamma1` given. From ngspice-47 `b3soiddtemp.c` 299-302 and 566-570.
+/// The channel doping at the instance size for the fatal check of `b3soiddcheck.c` 61-66: the binned value, which
+/// `b3soiddtemp.c` 554 checks before 566-570 put the `gamma1`-derived value in its place when `nch` is left out.
 fn instance_npeak(
     nch: Option<f64>,
-    gamma1: Option<f64>,
-    tox: f64,
     lnch: f64,
     wnch: f64,
     pnch: f64,
@@ -1103,13 +1101,7 @@ fn instance_npeak(
     wwl: f64,
     binunit: i32,
 ) -> f64 {
-    match (nch, gamma1) {
-        (None, Some(gamma)) => {
-            let t0 = gamma * OXIDE_PERMITTIVITY / tox;
-            3.021E22 * t0 * t0
-        }
-        _ => instance_binned(model_npeak(nch), lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit),
-    }
+    instance_binned(model_npeak(nch), lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit)
 }
 
 /// A charge quantity as a debug node holds it: the value when the load computed the charges, else the 0 ngspice
@@ -1805,7 +1797,7 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, gamma1, tox, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
@@ -4097,7 +4089,7 @@ pub module Bsim3SoiDd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, gamma1, tox, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
@@ -4929,7 +4921,7 @@ pub module Bsim3SoiDdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, gamma1, tox, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
@@ -5761,7 +5753,7 @@ pub module Bsim3SoiDdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, gamma1, tox, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
@@ -6591,7 +6583,7 @@ pub module Bsim3SoiDdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, gamma1, tox, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
@@ -7421,7 +7413,7 @@ pub module Bsim3SoiDdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, gamma1, tox, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
@@ -8251,7 +8243,7 @@ pub module Bsim3SoiDdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     /// Width dependence of vsdth [V·µm].
     wvsdth: f64 = 0.0;
     /// Cross-term dependence of nch [1/cm^3·µm^2].
-    pnch: f64 = 0.0 where instance_npeak(nch, gamma1, tox, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
+    pnch: f64 = 0.0 where instance_npeak(nch, lnch, wnch, pnch, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) > 0.0;
     /// Cross-term dependence of nsub [1/cm^3·µm^2].
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].

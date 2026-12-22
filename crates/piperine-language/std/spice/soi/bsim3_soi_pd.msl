@@ -2228,15 +2228,28 @@ analog for Bsim3SoiPdDevice {
         cdbox * vsdth_effective
     };
 
+    // b3soipdcheck.c 160-171, which b3soipdtemp.c 661 calls before the sidewall: with cjswg > 0 a perimeter shorter than
+    // weff is raised to weff (it changes the sidewall only when weff > w); ngspice makes it inside the size block
+    // (b3soipdtemp.c 122-851), so of several instances of one size only the first is raised, where this raises each
+    let ps_checked = if cjswg > 0.0 && ps < weff {
+        weff
+    } else {
+        ps
+    };
+    let pd_checked = if cjswg > 0.0 && pd < weff {
+        weff
+    } else {
+        pd
+    };
     // b3soipdtemp.c 894-925: the sidewall fringing capacitances and the series conductances
     let sidewall_fringe = csdesw * (1.0 + tsi / tbox).ln();
-    let csesw = if ps - w > 0.0 {
-        sidewall_fringe * (ps - w)
+    let csesw = if ps_checked - w > 0.0 {
+        sidewall_fringe * (ps_checked - w)
     } else {
         0.0
     };
-    let cdesw = if pd - w > 0.0 {
-        sidewall_fringe * (pd - w)
+    let cdesw = if pd_checked - w > 0.0 {
+        sidewall_fringe * (pd_checked - w)
     } else {
         0.0
     };

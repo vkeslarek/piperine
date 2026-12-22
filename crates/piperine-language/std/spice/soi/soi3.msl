@@ -1496,8 +1496,8 @@ analog for Soi3Device {
         potential(tout4) +> 0.0;
     }
 
-    // soi3ask.c: the reported quantities (`qgb` and `iqgb` are rows of the table of `soi3.c` that `soi3ask.c` answers with
-    // no case; they are the back gate charge and its current)
+    // soi3ask.c: the reported quantities (the back gate charge and its current are not among them: their rows are
+    // commented out in the table of `soi3.c` and `soi3ask.c` has no case for them)
     let sourceconductance = source_conductance * multiplier;
     let drainconductance = drain_conductance * multiplier;
     let von = temperature_threshold;
@@ -1519,8 +1519,6 @@ analog for Soi3Device {
     let cbs0 = zero_bias_source * multiplier;
     let qgf = charge_front_gate * multiplier;
     let iqgf = ddt(charge_front_gate) * multiplier;
-    let qgb = charge_back_gate * multiplier;
-    let iqgb = ddt(charge_back_gate) * multiplier;
     let qd = charge_drain * multiplier;
     let iqd = ddt(charge_drain) * multiplier;
     let qs = charge_source * multiplier;
