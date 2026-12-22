@@ -1,0 +1,9 @@
+* the 50 MHz sine of rlc_sine with lininterp and nosteplimit at a 1 ns step cap: the far history read linearly, measured up to 36 uV (7 times the bound) from quadinterp
+V1 s 0 SIN(0 1 50Meg 0 0 90)
+Rs s a 50
+O1 a 0 b 0 lline
+Rl b 0 50
+.model lline ltra r=12.45 l=8.972e-9 c=0.468e-12 len=16 lininterp nosteplimit
+.options interp
+.tran 0.1n 60n 0 1n
+.end

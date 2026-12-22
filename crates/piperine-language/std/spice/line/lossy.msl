@@ -44,6 +44,18 @@ pub enum LineInterpolation {
     Mixed,
 }
 
+impl LineInterpolation {
+    /// The order `delay` reads the history by for this flag (`ltraload.c` 395-586; `LTRAquadInterp`, `LTRAlinInterp`).
+    /// `DelayInterpolation` and the fourth argument of `delay` are SC25's form, not the spec's yet.
+    pub fn order(self) -> DelayInterpolation {
+        match self {
+            LineInterpolation::Linear => DelayInterpolation::Linear,
+            LineInterpolation::Quadratic => DelayInterpolation::Quadratic,
+            LineInterpolation::Mixed => DelayInterpolation::Mixed,
+        }
+    }
+}
+
 /// Whether the step is held below the delay of the line.
 pub enum LineStepControl {
     /// `steplimit`: every step of an LC or RLC line is at most the delay (ngspice's default).
@@ -422,8 +434,8 @@ pub module LossyTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical,
     /// Length of the line [m].
     len: f64 where len > 0.0;
     /// How the far end's history is interpolated one delay ago (ngspice: the flags `lininterp`, `quadinterp`,
-    /// `mixedinterp`). The `delay` of the language interpolates by the simulator's rule: no form names the order yet
-    /// (`spice-models` need SC25), so the param is read by nothing until it does.
+    /// `mixedinterp`; `ltraload.c` 395-586): the order the `delay`s of the LC and RLC cases read the history by. That
+    /// argument of `delay` is SC25's form, not the spec's yet: until it lands the module is refused where it is written.
     interpolation: LineInterpolation = LineInterpolation::Quadratic;
     /// Whether the step of an LC or RLC line is held below its delay (ngspice: the flags `steplimit`, `nosteplimit`).
     step_control: LineStepControl = LineStepControl::StepLimit;
@@ -493,12 +505,12 @@ analog for LossyTransmissionLine {
             let from_two = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v2.unwrap_or(0.0) + i2.unwrap_or(0.0)
             } else {
-                delay(wave_two, delay_time, None)
+                delay(wave_two, delay_time, None, interpolation.order())
             };
             let from_one = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v1.unwrap_or(0.0) + i1.unwrap_or(0.0)
             } else {
-                delay(wave_one, delay_time, None)
+                delay(wave_one, delay_time, None, interpolation.order())
             };
             let earlier_time = last_accepted(now());
             let slope_two = match (last_accepted(wave_two), earlier_time) {
@@ -532,12 +544,12 @@ analog for LossyTransmissionLine {
             let from_two = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v2.unwrap_or(0.0) + i2.unwrap_or(0.0)
             } else {
-                delay(wave_two, delay_time, None)
+                delay(wave_two, delay_time, None, interpolation.order())
             };
             let from_one = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v1.unwrap_or(0.0) + i1.unwrap_or(0.0)
             } else {
-                delay(wave_one, delay_time, None)
+                delay(wave_one, delay_time, None, interpolation.order())
             };
             let own_one = convolve(voltage_one, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), compactrel, compactabs);
             let own_two = convolve(voltage_two, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), compactrel, compactabs);

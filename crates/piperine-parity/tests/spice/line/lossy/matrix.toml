@@ -138,3 +138,10 @@ reason = "the LTRA line has no noise source (ltra/ has no noise routine)"
 condition = "the RLC h2 and h3' kernels against ngspice's grid integral"
 analysis = "tran"
 reason = "ngspice integrates a linear interpolation of h2 and of the first integral of h3' between its own accepted points (ltramisc.c, twiceintlinfunc and intlinfunc in LTRArlcCoeffsSetup); the library integrates the exact kernels by quadrature, since convolve's weight is the exact integral of a kernel given by its lag alone (spec 14.14.6, 14.14.1) and ngspice's depends on its grid: deviation LTRA-1 of deviations.md (SC20, ruled 2026-12-22); the RLC cells above compare the whole line"
+
+[[cell]]
+condition = "the 50 MHz sine of rlc_sine with lininterp and nosteplimit at a 1 ns step cap: the order of the interpolation of the far history; measured in ngspice-47, up to 36 uV (7 times the bound) from quadinterp, so the cell tells Linear from Quadratic. mixedinterp on the same deck is within 0.07 of the bound of quadinterp: no deck tells Mixed apart, and rc_step's mixedinterp is on an RC line, which never interpolates (ltraload.c 591-592)"
+analysis = "tran"
+case = "rlc_sine_linear"
+quantities = ["v(b)"]
+contract = "TRAN_VOLTAGE"
