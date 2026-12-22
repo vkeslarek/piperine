@@ -65,7 +65,7 @@ class Version:
         imports = ", ".join(source_names)
         return (
             f"// Derived from ngspice-47: {derived}.\n"
-            "// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.\n\n"
+            "// Copyright 2004 - 2006 Regents of the University of California, and (c) 2025 University of California. BSIM4 terms of use and Educational Community License, Version 2.0; see `std/spice/NOTICE`.\n\n"
             f"//! The BSIM4 transistor of ngspice in its version {self.release} (`M`, level 14 and 54 with `version={self.release[:3]}`,\n"
             f"//! `{self.directory}/`): the module `Bsim4` of `bsim4.msl` (BSIM4.8.3) with the changes the C files of `{self.directory}/`\n"
             "//! make against those of `bsim4/`, each marked where it is made. The helpers are those of `bsim4.msl`.\n\n"

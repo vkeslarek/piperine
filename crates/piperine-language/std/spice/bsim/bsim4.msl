@@ -1,5 +1,5 @@
 // Derived from ngspice-47: src/spicelib/devices/bsim4/b4.c, src/spicelib/devices/bsim4/b4acld.c, src/spicelib/devices/bsim4/b4ask.c, src/spicelib/devices/bsim4/b4check.c, src/spicelib/devices/bsim4/b4geo.c, src/spicelib/devices/bsim4/b4ld.c, src/spicelib/devices/bsim4/b4mpar.c, src/spicelib/devices/bsim4/b4noi.c, src/spicelib/devices/bsim4/b4set.c, src/spicelib/devices/bsim4/b4soachk.c, src/spicelib/devices/bsim4/b4temp.c, src/spicelib/devices/bsim4/bsim4def.h.
-// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+// Copyright (c) 2025 University of California. Educational Community License, Version 2.0; see `std/spice/NOTICE`.
 
 //! The BSIM4 transistor of ngspice (`M`, level 14 and 54, BSIM4.8.3): the setup and the temperature update of
 //! `b4set.c` and `b4temp.c` with the binning of the size-dependent parameters, the stress and well-proximity terms, the

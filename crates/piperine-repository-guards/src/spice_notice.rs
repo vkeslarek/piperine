@@ -57,8 +57,19 @@ impl SpiceNoticeRules {
     /// The first line of a model file's header, up to the files it names.
     pub const HEADER_START: &'static str = "// Derived from ngspice-47: ";
 
-    /// The second line of a model file's header.
+    /// The second line of a model file's header: ngspice's Modified BSD licence.
     pub const HEADER_LICENCE: &'static str = "// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.";
+
+    /// The second line of the header of `bsim/bsim4.msl`: BSIM4 4.8.3 of ngspice-47 is under the Educational Community
+    /// License 2.0 (`bsim4/*.c`).
+    pub const HEADER_LICENCE_BSIM4: &'static str = "// Copyright (c) 2025 University of California. Educational Community License, Version 2.0; see `std/spice/NOTICE`.";
+
+    /// The second line of the header of the earlier BSIM4 versions: `bsim4v7/`, `bsim4v6/` and `bsim4v5/` are under their
+    /// `B4TERMS_OF_USE`, and the files are written as changes to `bsim4.msl`.
+    pub const HEADER_LICENCE_BSIM4_TERMS: &'static str = "// Copyright 2004 - 2006 Regents of the University of California, and (c) 2025 University of California. BSIM4 terms of use and Educational Community License, Version 2.0; see `std/spice/NOTICE`.";
+
+    /// The second lines a model file's header may carry, one per licence the notice holds.
+    pub const HEADER_LICENCES: [&'static str; 3] = [SpiceNoticeRules::HEADER_LICENCE, SpiceNoticeRules::HEADER_LICENCE_BSIM4, SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS];
 
     /// The start of the last line of a model's doc comment, up to the files it names.
     pub const SENTENCE_START: &'static str = "/// From ngspice-47 `";
@@ -121,7 +132,7 @@ impl SpiceNoticeRules {
             None => found.push(format!("`{}` does not start with `{}<ngspice files>.`", source.path, SpiceNoticeRules::HEADER_START)),
             Some(named) => found.extend(SpiceNoticeRules::unlisted(&source.path, named, listed)),
         }
-        if second != SpiceNoticeRules::HEADER_LICENCE {
+        if !SpiceNoticeRules::HEADER_LICENCES.contains(&second) {
             found.push(format!("`{}` does not carry the licence line of the header second", source.path));
         }
         found

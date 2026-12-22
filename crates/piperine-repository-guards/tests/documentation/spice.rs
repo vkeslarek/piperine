@@ -91,6 +91,15 @@ mod notice {
     }
 
     #[test]
+    fn a_model_file_under_a_bsim4_licence_carries_its_own_licence_line() {
+        let notice = NoticeText::listing(&["a.c"]);
+        for line in [SpiceNoticeRules::HEADER_LICENCE_BSIM4, SpiceNoticeRules::HEADER_LICENCE_BSIM4_TERMS] {
+            let text = ModelText::clean("a.c").replace(SpiceNoticeRules::HEADER_LICENCE, line);
+            assert!(SpiceNoticeRules::violations(&[SpiceSource::new("bsim/bsim4.msl", &text)], &notice, NGSPICE_LICENCE).is_empty(), "{line}");
+        }
+    }
+
+    #[test]
     fn a_module_whose_description_does_not_name_its_source_and_the_notice_is_refused() {
         let notice = NoticeText::listing(&["a.c"]);
         let sentence = "/// From ngspice-47 `a.c`; see `std/spice/NOTICE`.\n";
