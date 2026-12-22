@@ -63,8 +63,6 @@ pub enum ValueForm {
     CallOfGenericExternFunction,
     /// a call of a struct or variant with named fields: write a struct expression `Name { .. }`
     CallOfStructOrVariantWithNamed,
-    /// call of this declaration
-    CallOfThisDeclaration,
     /// a call of a value that is not a function
     CallOfValueThatIsNotFunction,
     /// a call of a value whose type is unknown
@@ -452,7 +450,6 @@ impl ValueForm {
         ValueForm::CallOfFunctionWithNoBodyExtern,
         ValueForm::CallOfGenericExternFunction,
         ValueForm::CallOfStructOrVariantWithNamed,
-        ValueForm::CallOfThisDeclaration,
         ValueForm::CallOfValueThatIsNotFunction,
         ValueForm::CallOfValueWhoseTypeIsUnknown,
         ValueForm::CallThatIsNotFunctionCall,
@@ -662,7 +659,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfFunctionWithNoBodyExtern), text: "a call of a function with no body (an `extern` function) that must be inlined", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfGenericExternFunction), text: "a call of the generic `extern` function `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfStructOrVariantWithNamed), text: "a call of a struct or variant with named fields: write a struct expression `Name { .. }`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::CallOfThisDeclaration), text: "call of this declaration", owner: RefusalOwner::Gap("L83") },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfValueThatIsNotFunction), text: "a call of a value that is not a function", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfValueWhoseTypeIsUnknown), text: "a call of a value whose type is unknown", owner: RefusalOwner::Gap("L84") },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallThatIsNotFunctionCall), text: "call that is not a function call", owner: RefusalOwner::Unswept },
