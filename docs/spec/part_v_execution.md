@@ -766,12 +766,17 @@ time points, and whose time the solver finds.
 > `E0510`. An argument that is `None` uses the default tolerance. A tolerance is a `param` value
 > (§13 rule 21, Appendix B.2.1 row 17), so a carrier there is `E0444`.
 
+> **Resolution.** A `cross` whose `e` is not finite at a solution does not fire, raises the warning `W0501` (a record on
+> `sim`, Part VI) and the analysis goes on. No crossing is located from or to such a solution: the next one compares with
+> no value.
+
 **Errors**
 
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0510` | `cross` with a `ttol` or `etol` that is not finite and positive. A value known at elaboration is reported there; a param the host set to such a value, at the run. | elaboration, or run |
 | §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
+| `W0501` | warning: the expression of a `cross` is not finite at a solution; the crossing does not fire and the analysis goes on | run |
 
 The reference implementation lands on the located crossing (Appendix C.2).
 

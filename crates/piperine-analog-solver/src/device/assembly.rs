@@ -461,7 +461,7 @@ impl Assembly {
         let mut acc = WatchAccepted { fired: Vec::new(), cap: f64::INFINITY };
         for (index, (inst, st)) in self.plan.instances.iter().zip(self.state.iter_mut()).enumerate() {
             let slots = SlotView { bytes: &self.slots, written: &self.written };
-            Watches::new(inst).accept(index, st, &slots, &mut acc)?;
+            Watches::new(inst).accept(index, st, &slots, &mut acc, &mut self.warnings)?;
             Limits::new(inst).advance(st, 1);
             for (ti, t) in inst.terms.iter().enumerate() {
                 if t.operator == TermOperator::Delay {
@@ -500,7 +500,7 @@ impl Assembly {
                 let Some((fi, write)) = w.value else { continue };
                 let now = st.functions[fi].f64(write);
                 let Some(before) = st.watched.crossings[wi] else { continue };
-                if before <= 0.0 && now > 0.0 {
+                if before <= 0.0 && now > 0.0 && now.is_finite() {
                     out.push(Rising {
                         instance: index,
                         watch: wi,

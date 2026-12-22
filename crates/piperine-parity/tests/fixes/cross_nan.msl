@@ -1,5 +1,5 @@
-//! A `cross` over a value that is NaN with every input known (FIX-05 Q2, ABI §9.5): a defect that
-//! fails the solve, as an infinity does, and no unknown value.
+//! A `cross` over a value that is not finite with every input known (FIX-05 Q2, §17.3, ABI §9.5): it does not fire,
+//! it raises `W0501`, and the run goes on.
 
 /// A node ramping at 1 V per microsecond.
 module Ramp(p: Electrical) {}

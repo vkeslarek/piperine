@@ -15,7 +15,8 @@ is the one of the earlier censuses, by reading: for each form a row changes, gre
 
 | Test (or fixture) | Row | Task | What changes |
 | --- | --- | --- | --- |
-| `piperine-analog-solver/tests/assembly/assembly_watch.rs::an_infinite_cross_watch_fails_the_solve` | behaves-otherwise: a non-finite `cross` expression warns (`W0501`) (`9a`) | T367 | An infinite watch failed the solve (ABI §9.5); it now fires nothing and raises `W0501`. The test is renamed and re-pinned to the warning, its watch and its value |
+| `piperine-analog-solver/tests/assembly/assembly_watch.rs::an_infinite_cross_watch_fails_the_solve` | behaves-otherwise: a non-finite `cross` expression warns (`W0501`) (`9a`) | T367 | An infinite watch failed the solve (ABI §9.5); it now fires nothing and raises `W0501`. Renamed to `an_infinite_cross_watch_warns_and_never_fires` and re-pinned to the warning, its watch and its value |
+| `piperine-parity/tests/source_values/fixes.rs::a_cross_over_a_nan_of_known_values_fails_the_solve` | the same row | T367 | A NaN of known values failed the transient; it now warns and completes. Renamed to `..._warns_and_the_run_goes_on` and re-pinned |
 | `piperine-transpile/src/print/digital/cross.rs` (unit test of the printed `cross` function) | the same row | T367 | The generated function writes the value as computed: the mapping of a NaN to `+∞` leaves it |
 
 ## Forms searched with no hit

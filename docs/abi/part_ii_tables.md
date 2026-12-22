@@ -268,7 +268,7 @@ A strength that no function writes is 0.
 **6.4 Crossings.** A crossing has a real value. When it goes from non-positive at one accepted
 solution to positive at the next, the solver commits a firing of `event_pin` at microstep 0 of the
 accepted tick, having located the crossing in time within `time_tolerance` and in value within
-`value_tolerance`. A value that is not a number does not fire.
+`value_tolerance`. A value that is not finite does not fire.
 
 **6.5 Operating-point variables.** At each accepted solution the solver stores the value that the
 variable's function wrote, and the host reads it by instance path and name.

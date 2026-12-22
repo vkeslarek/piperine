@@ -267,3 +267,6 @@ params-and-io	C110	run bookpackages names no test e0610_is_raised_for_include_st
 params-and-io	C69	run typesresults names no test a_continuous_result_read_where_probes_are_not_allowed_is_e0354
 # spec-closure T245 (EVAL-07): a chain of instantiations of one function that never ends is the specialisation limit of Appendix C.2, `E0106`, no longer `E0341`; the test is renamed to what it proves now, an_endless_instantiation_chain_is_e0106.
 generics	C46	run elabgen names no test an_endless_instantiation_chain_is_e0341
+# spec-closure T367 (DIAG-03 AC 4): a `cross` expression that is not finite warns (`W0501`) and fails nothing, so the frozen msl-fixes C19 and C83 name no test; the tests are renamed to what they prove now, an_infinite_cross_watch_warns_and_never_fires and a_cross_over_a_nan_of_known_values_warns_and_the_run_goes_on.
+msl-fixes	C19	run watch names no test an_infinite_cross_watch_fails_the_solve
+msl-fixes	C83	run sfix names no test a_cross_over_a_nan_of_known_values_fails_the_solve
