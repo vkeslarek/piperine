@@ -259,7 +259,8 @@ fn cut_erfc(argument: f64) -> f64 {
     }
 }
 
-/// The second integral of `h1'` of an RC line (`LTRArcH1dashTwiceIntFunc`): `sqrt(4 cbyr time / pi)`.
+/// The second integral of `h1'` of an RC line (`LTRArcH1dashTwiceIntFunc`): `sqrt(4 cbyr time / pi)`. Its derivative
+/// is unbounded at 0, which §14.14's precondition `K'(0) = 0` does not admit: the RC case needs SC26.
 pub fn rc_h1_dash_twice_integral(time: f64, cbyr: f64) -> f64 {
     (4.0 * cbyr * time / PI).sqrt()
 }
