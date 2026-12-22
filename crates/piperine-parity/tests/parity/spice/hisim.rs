@@ -27,7 +27,7 @@ impl HisimMatrix {
 #[test]
 fn the_hisim2_transistor_solves_its_smoke_operating_points_as_ngspice_does() {
     let (cells, comparisons) = HisimMatrix::walk("smoke_hisim2");
-    assert!(cells >= 8 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 15 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]

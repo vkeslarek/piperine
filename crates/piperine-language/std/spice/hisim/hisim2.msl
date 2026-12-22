@@ -1,15 +1,17 @@
-// Derived from ngspice-47: src/spicelib/devices/hisim2/hsm2set.c, src/spicelib/devices/hisim2/hsm2temp.c, src/spicelib/devices/hisim2/hsm2eval.c, src/spicelib/devices/hisim2/hsm2eval_dep.h, src/spicelib/devices/hisim2/hsm2evalenv.h, src/spicelib/devices/hisim2/hsm2ld.c, src/spicelib/devices/hisim2/hsm2getic.c, src/spicelib/devices/hisim2/hsm2soachk.c, src/spicelib/devices/hisim2/hsm2def.h, src/spicelib/devices/hisim2/hsm2.c.
+// Derived from ngspice-47: src/spicelib/devices/hisim2/hsm2set.c, src/spicelib/devices/hisim2/hsm2temp.c, src/spicelib/devices/hisim2/hsm2eval.c, src/spicelib/devices/hisim2/hsm2eval_dep.h, src/spicelib/devices/hisim2/hsm2evalenv.h, src/spicelib/devices/hisim2/hsm2ld.c, src/spicelib/devices/hisim2/hsm2acld.c, src/spicelib/devices/hisim2/hsm2noi.c, src/spicelib/devices/hisim2/hsm2ask.c, src/spicelib/devices/hisim2/hsm2getic.c, src/spicelib/devices/hisim2/hsm2soachk.c, src/spicelib/devices/hisim2/hsm2def.h, src/spicelib/devices/hisim2/hsm2.c.
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
 //! HiSIM 2.8.0 of ngspice (`M`, level 68): the Hiroshima University STARC IGFET Model, a surface-potential model,
 //! developed by Hiroshima University and the Semiconductor Technology Academic Research Center (STARC), HiSIM (C) 2014
 //! Hiroshima University & STARC. This file restates the setup defaults and replacements of `hsm2set.c`, the temperature
 //! and size dependence of `hsm2temp.c`, and of `hsm2eval.c`, `hsm2eval_dep.h` and `hsm2ld.c` the surface potentials
-//! (the Newton solutions of Ps0, Psl and Pds and the short-channel loop of `corecip`), the drain current with channel
-//! length modulation, mobility, velocity saturation, the STI leak and the `corsrd = 1` series-resistance loop, the
-//! substrate, gate, GIDL and GISL currents, the junction diode currents, the internal nodes of the source and drain
-//! resistances, the gate resistance and the body resistance network, the limiting of the junction voltages and the
-//! initial conditions. The charges, the NQS model, the noise and the reported capacitances are task T139.
+//! (the Newton solutions of Ps0, Psl and Pds and the short-channel loop of `corecip`), the depletion-mode channel of
+//! `codep = 1`, the drain current with channel length modulation, mobility, velocity saturation, the STI leak and the
+//! `corsrd = 1` series-resistance loop, the substrate, gate, GIDL and GISL currents, the junction diode currents and
+//! charges, the intrinsic, overlap, fringing and lateral-field charges, the NQS charges (with `hsm2acld.c` for the
+//! small-signal ones), the noise intensities and the noise sources of `hsm2noi.c`, the reported charges and
+//! capacitances of `hsm2ask.c`, the internal nodes of the source and drain resistances, the gate resistance and the
+//! body resistance network, the limiting of the junction voltages and the initial conditions.
 
 use std::spice::mosfet::MosfetPolarity;
 use std::spice::temperature::device_kelvin;
@@ -152,6 +154,37 @@ const SHORT_CHANNEL_ARGUMENT_FLOOR: f64 = 0.01;
 const CURRENT_MAX_VARIATION: f64 = 0.1;
 /// The smallest drain-source conductance of the channel [S]. From ngspice-47 `hsm2eval.c` (`Gdsmin`, 0 in 2.8.0); see `std/spice/NOTICE`.
 const DRAIN_SOURCE_CONDUCTANCE_MIN: f64 = 0.0;
+/// Pi as HiSIM writes it. From ngspice-47 `hsm2evalenv.h` (`C_Pi`); see `std/spice/NOTICE`.
+const HISIM_PI: f64 = 3.141592653589793;
+/// The offset of the overlap body bias below its clamp [V]. From ngspice-47 `hsm2eval.c` (`small2`); see `std/spice/NOTICE`.
+const OVERLAP_SMALL: f64 = 1.0e-12;
+/// The iteration limit of the overlap surface-potential Newton loop (`2 lp_s0_max + 1`). From ngspice-47 `hsm2eval.c`
+/// line 6276; see `std/spice/NOTICE`.
+const OVERLAP_LOOP_MAX: i32 = 2 * POTENTIAL_LOOP_MAX + 1;
+/// The shift of the potentials of the `Pslk` smoothing [V]. From ngspice-47 `hsm2eval.c` (`C_PSLK_SHIFT`); see `std/spice/NOTICE`.
+const PSLK_SHIFT: f64 = 1.0;
+/// The smoothing width of `Pslk` [V]. From ngspice-47 `hsm2eval.c` (`C_PSLK_DELTA`); see `std/spice/NOTICE`.
+const PSLK_DELTA: f64 = 1.0e-3;
+/// The drain-current integral below which the lateral field `Ec` is 0. From ngspice-47 `hsm2eval.c` (`C_IDD_MIN`); see
+/// `std/spice/NOTICE`.
+const IDD_MINIMUM: f64 = 1.0e-15;
+/// The saturation velocity of the thermal noise [m/s]. From ngspice-47 `hsm2evalenv.h` (`C_vmax`); see `std/spice/NOTICE`.
+const NOISE_SATURATION_VELOCITY: f64 = 1.0e5;
+/// The fraction of the gate capacitance below which the induced gate noise is 0. From ngspice-47 `hsm2eval.c`
+/// (`Cox_small`); see `std/spice/NOTICE`.
+const GATE_CAPACITANCE_SMALL: f64 = 1.0e-6;
+/// 16 / 135, the factor of the induced gate noise. From ngspice-47 `hsm2eval.c` (`c_16o135`); see `std/spice/NOTICE`.
+const SIXTEEN_OVER_135: f64 = 1.185185185185185e-1;
+/// The square root of 15, of the cross-correlation of the induced gate noise. From ngspice-47 `hsm2eval.c`
+/// (`c_sqrt_15`); see `std/spice/NOTICE`.
+const SQUARE_ROOT_15: f64 = 3.872983346207417e0;
+/// The threshold of the induced gate noise terms. From ngspice-47 `hsm2eval.c` (the `Fn_SZ` delta of lines 5326-5327);
+/// see `std/spice/NOTICE`.
+const INDUCED_GATE_DELTA: f64 = 1.0e-3;
+/// The potential per coulomb of the signals that carry the NQS charges outside a transient [V/C]: a charge of 1 pC
+/// is 1 V, so the signals sit at the scale of a node potential. A choice of this restatement (ngspice stamps the
+/// relaxation `1 / (1 + j w tau)` into its matrix directly); it leaves the charges unchanged.
+const NQS_CHARGE_SCALE: f64 = 1.0e12;
 
 /// A quantity of the evaluation with its derivatives with respect to the internal body-source, drain-source and
 /// gate-source biases and to the `corecip` short-channel potential `PS0Z_SCE`: ngspice carries each of these by hand
@@ -757,6 +790,64 @@ struct Hisim2Instance {
     gleak7: f64,
     /// `glksd3`, MKS.
     glksd3: f64,
+    /// `sc4` of the model card, unbinned (`model->HSM2_sc4`, read by the depletion-mode threshold).
+    sc4_model: f64,
+    /// The fringing capacitance `cfrng = C_EOX / (pi / 2) Weff nf ln(1 + tpoly / tox)` [F].
+    cfrng: f64,
+    /// The body coefficient of the lateral-field charge `cqyb0 = 1e6 Weff nf xqy1 / LG^xqy2` [F].
+    cqyb0: f64,
+    /// `sqrt(2 esi q nover / beta)` of the overlap, 0 when `nover` is 0.
+    cnst0over: f64,
+    /// `coadov`.
+    coadov: i32,
+    /// `coovlp`.
+    coovlp: i32,
+    /// `coqovsm`.
+    coqovsm: i32,
+    /// `coqy` after the setup replacement (0 with `corecip`).
+    coqy: i32,
+    /// `coflick`.
+    coflick: i32,
+    /// `conqs`.
+    conqs: i32,
+    /// The binned `lover` [m].
+    lover: f64,
+    /// The binned `vfbover` [V].
+    vfbover: f64,
+    /// The binned `nover`, MKS [1/m^3].
+    nover: f64,
+    /// `ovslp`, MKS.
+    ovslp: f64,
+    /// `ovmag` [V].
+    ovmag: f64,
+    /// The binned `cgso` [F/m].
+    cgso: f64,
+    /// The binned `cgdo` [F/m].
+    cgdo: f64,
+    /// Whether `cgso` is given.
+    cgso_given: bool,
+    /// Whether `cgdo` is given.
+    cgdo_given: bool,
+    /// `cgbo` [F/m].
+    cgbo: f64,
+    /// `xqy` [m].
+    xqy: f64,
+    /// `xqy1`.
+    xqy1: f64,
+    /// `qyrat`.
+    qyrat: f64,
+    /// `dly1` [s].
+    dly1: f64,
+    /// `dly2`.
+    dly2: f64,
+    /// `dly3`, MKS [s/F m^2].
+    dly3: f64,
+    /// The binned `nftrp`, MKS.
+    nftrp: f64,
+    /// The binned `nfalp`, MKS.
+    nfalp: f64,
+    /// `cit`, MKS [F/m^2].
+    cit: f64,
 }
 
 /// The internal biases of one pass of the evaluation, each a `Sensitivity` seeded on itself, and the symmetry terms
@@ -1244,6 +1335,11 @@ struct DrainCurrent {
     beta_wl: Sensitivity,
     /// The channel length `Lch` [m].
     lch: Sensitivity,
+    /// The mobility before velocity saturation `Muun` [m^2/Vs], read by the thermal noise.
+    muun: Sensitivity,
+    /// The pinch-off measure `Alpha` of the inversion charge (0 in zone 1 and when PART-1 ends early), read by the
+    /// thermal noise.
+    alpha: Sensitivity,
 }
 
 /// The drain current of one pass: `Idd` from `Eta`, `F00`, `F10`, `F30` and `F11`; the channel-length modulation
@@ -1276,6 +1372,7 @@ fn drain_current(c: Hisim2Instance, b: Biases, ox: Oxide, th: Threshold, p: Pote
     let qdrat = Sensitivity::constant(0.5);
     let lred = Sensitivity::constant(0.0);
     let psdl = psl;
+    let pinch_off = Sensitivity::constant(0.0);
     if p.zone != 1 {
         // CLM (4472-4582)
         if c.clm2 < EPSILON_10 && c.clm3 < EPSILON_10 {
@@ -1312,6 +1409,7 @@ fn drain_current(c: Hisim2Instance, b: Biases, ox: Oxide, th: Threshold, p: Pote
         let achi = pds + dt_pds;
         let tx = achi / p.vgvt;
         let alpha = -ceiling_power(tx, 1.0, 4) + 1.0;
+        pinch_off = alpha;
         let qinm = alpha * (alpha + 1.0) + 1.0;
         let qidn = alpha + 1.0;
         if qidn.value < EPSILON_10 {
@@ -1400,7 +1498,7 @@ fn drain_current(c: Hisim2Instance, b: Biases, ox: Oxide, th: Threshold, p: Pote
     if c.coisti != 0 {
         ids = ids + shallow_trench_current(c, b, ox, th, mu, lch);
     }
-    DrainCurrent { ids, idd, qbu, qiu, qdrat, lred, psdl, mu, ey, beta_wl, lch, }
+    DrainCurrent { ids, idd, qbu, qiu, qdrat, lred, psdl, mu, ey, beta_wl, lch, muun, alpha: pinch_off, }
 }
 
 /// The leak current of the STI parasitic transistor: its threshold shift, surface potential and charge.
@@ -1472,6 +1570,9 @@ struct Channel {
     rd: f64,
     /// The `corecip` short-channel potential `PS0Z_SCE` [V].
     ps0z_sce: Sensitivity,
+    /// The inversion charge per area the flicker noise reads, `Qiu_noi`: `Qiu` in normal mode, the inversion part
+    /// alone in the depletion mode.
+    qiu_noise: Sensitivity,
 }
 
 /// PART-1 of `hsm2eval.c` in normal mode (`codep = 0`): the bias loop (one pass, or up to 10 Newton passes on the
@@ -1588,6 +1689,7 @@ fn channel(c: Hisim2Instance, vbsc: f64, vdsc: f64, vgsc: f64, vbsc_dvbse: f64, 
         rs,
         rd,
         ps0z_sce: result.ps0z_sce,
+        qiu_noise: result.current.qiu,
     }
 }
 
@@ -1654,7 +1756,21 @@ fn short_channel_step(ps0z_sce: Sensitivity, ps0: Sensitivity, pzadd_argument: S
 /// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c`; see `std/spice/NOTICE`.
 fn no_current(qbu: Sensitivity, psl: Sensitivity, c: Hisim2Instance) -> DrainCurrent {
     let zero = Sensitivity::constant(0.0);
-    DrainCurrent { ids: zero, idd: zero, qbu, qiu: zero, qdrat: Sensitivity::constant(0.5), lred: zero, psdl: psl, mu: zero, ey: zero, beta_wl: zero, lch: Sensitivity::constant(c.leff), }
+    DrainCurrent {
+        ids: zero,
+        idd: zero,
+        qbu,
+        qiu: zero,
+        qdrat: Sensitivity::constant(0.5),
+        lred: zero,
+        psdl: psl,
+        mu: zero,
+        ey: zero,
+        beta_wl: zero,
+        lch: Sensitivity::constant(c.leff),
+        muun: zero,
+        alpha: zero,
+    }
 }
 
 /// One pass of the bias loop at the biases `b`: the oxide, the `corecip` loop around the threshold, the potentials
@@ -1845,6 +1961,977 @@ fn channel_pass(c: Hisim2Instance, b: Biases, ps0: Sensitivity, psl: Sensitivity
     Pass { biases: b, oxide: ox, threshold: th, ps0, psl, pds, xi0, xil, noqi, zone, vgvt, qn0, current, ps0z_sce, }
 }
 
+/// The offset of the gate bias of the effective drain bias of the depletion-mode device [V]. From ngspice-47
+/// `hsm2eval_dep.h` (`DEPQFN1`); see `std/spice/NOTICE`.
+const DEPLETION_DRAIN_OFFSET: f64 = 2.0;
+/// The floor of the saturation potential of the effective drain bias of the depletion-mode device [V]. From ngspice-47
+/// `hsm2eval_dep.h` (`DEPQFN3`); see `std/spice/NOTICE`.
+const DEPLETION_DRAIN_FLOOR: f64 = 0.3;
+/// The smoothing width of the root argument of the effective drain bias of the depletion-mode device. From ngspice-47
+/// `hsm2eval_dep.h` (`DEPQFN_dlt`); see `std/spice/NOTICE`.
+const DEPLETION_DRAIN_DELTA: f64 = 2.0;
+/// The smoothing width of the surface potential of the current charges of the depletion-mode device [V]. From
+/// ngspice-47 `hsm2eval_dep.h` (`Ps_delta`); see `std/spice/NOTICE`.
+const CURRENT_POTENTIAL_DELTA: f64 = 0.06;
+/// The surface potential of the floor of the drift charge of the depletion-mode device [V]. From ngspice-47
+/// `hsm2eval_dep.h` (`Ps_delta0`); see `std/spice/NOTICE`.
+const DRIFT_POTENTIAL_DELTA: f64 = 0.08;
+/// The smoothing width of the reference bulk potential of the depletion-mode device [V]. From ngspice-47
+/// `hsm2eval_dep.h` (`sm_delta`); see `std/spice/NOTICE`.
+const REFERENCE_SMOOTHING: f64 = 0.12;
+/// The iteration limit of the potential loops of the depletion-mode device. From ngspice-47 `hsm2eval.c`
+/// (`lp_se_max`); see `std/spice/NOTICE`.
+const DEPLETION_LOOP_MAX: i32 = 150;
+/// The coarse potential tolerance [V]. From ngspice-47 `hsm2eval.c` (`ps_conv2`); see `std/spice/NOTICE`.
+const COARSE_POTENTIAL_TOLERANCE: f64 = 1.0e-10;
+/// `ps_conv * 1000` [V]. From ngspice-47 `hsm2eval_dep.h` (`ps_conv3`); see `std/spice/NOTICE`.
+const POTENTIAL_MARGIN_FINE: f64 = POTENTIAL_TOLERANCE * 1000.0;
+/// `ps_conv2 * 1000` [V]. From ngspice-47 `hsm2eval_dep.h` (`ps_conv23`); see `std/spice/NOTICE`.
+const POTENTIAL_MARGIN_COARSE: f64 = COARSE_POTENTIAL_TOLERANCE * 1000.0;
+/// The shift added to the effective gate bias on entry to the depletion-mode model [V]. From ngspice-47
+/// `hsm2eval_dep.h` line 231 (`epsm10 * 1.0e7`); see `std/spice/NOTICE`.
+const DEPLETION_GATE_SHIFT: f64 = EPSILON_10 * 1.0e7;
+
+/// A plain value seeded with a unit slope in its `vbs` slot, so that `f(probe(x)).vbs` is the slope `df/dx` that
+/// ngspice's smoothing macros return beside their value (their `dx` argument), read by the hand-written Jacobians of
+/// the depletion-mode Newton loops. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c`; see `std/spice/NOTICE`.
+fn probe(x: f64) -> Sensitivity {
+    Sensitivity { value: x, vbs: 1.0, vds: 0.0, vgs: 0.0, ps0z: 0.0, }
+}
+
+/// A quantity with the given value whose derivatives are `first_factor` times those of `first` plus `second_factor`
+/// times those of `second` (the chain rule of a function of two quantities).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c`; see `std/spice/NOTICE`.
+fn blended(value: f64, first: Sensitivity, first_factor: f64, second: Sensitivity, second_factor: f64) -> Sensitivity {
+    Sensitivity {
+        value,
+        vbs: first.vbs * first_factor + second.vbs * second_factor,
+        vds: first.vds * first_factor + second.vds * second_factor,
+        vgs: first.vgs * first_factor + second.vgs * second_factor,
+        ps0z: first.ps0z * first_factor + second.ps0z * second_factor,
+    }
+}
+
+/// `Fn_CP2` (and `Fn_CP`): the ceiling power `x xmax / (x^{2 pw} + xmax^{2 pw})^{1 / (2 pw)}` with both `x` and
+/// `xmax` carrying derivatives; the root is taken by repeated square roots for `pw` 1, 2, 4 and 8 as ngspice does.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 296-352; see `std/spice/NOTICE`.
+fn ceiling_power_pair(x: Sensitivity, xmax: Sensitivity, pw: i32) -> Sensitivity {
+    let x2 = x.value * x.value;
+    let xmax2 = xmax.value * xmax.value;
+    let xp = 1.0;
+    let xmp = 1.0;
+    let m = 0;
+    while m < pw {
+        xp *= x2;
+        xmp *= xmax2;
+        m += 1;
+    }
+    let argument = xp + xmp;
+    let denominator = argument;
+    if pw == 1 || pw == 2 || pw == 4 || pw == 8 {
+        let roots = if pw == 1 { 1 } else if pw == 2 { 2 } else if pw == 4 { 3 } else { 4 };
+        let k = 0;
+        while k < roots {
+            denominator = denominator.sqrt();
+            k += 1;
+        }
+    } else {
+        denominator = power_or_zero(denominator, 1.0 / (2.0 * pw as f64));
+    }
+    denominator = 1.0 / denominator;
+    let slope_x = xmax.value * xmp * denominator / argument;
+    let slope_xmax = x.value * xp * denominator / argument;
+    blended(x.value * xmax.value * denominator, x, slope_x, xmax, slope_xmax)
+}
+
+/// `Fn_SU_CP`, `Fn_SU_CP2` and `Fn_SU_CP3`: the smooth ceiling `xmax - delta + CP(x - xmax + delta, delta)` when
+/// `x > xmax - delta` and `delta >= 0`, else `x`; `xmax` and `delta` may carry derivatives (the `dxmax` and `ddelta`
+/// of the two- and three-slope forms).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 317-382; see `std/spice/NOTICE`.
+fn smooth_upper_ceiling(x: Sensitivity, xmax: Sensitivity, delta: Sensitivity, pw: i32) -> Sensitivity {
+    if x.value > xmax.value - delta.value && delta.value >= 0.0 {
+        xmax - delta + ceiling_power_pair(x - xmax + delta, delta, pw)
+    } else {
+        x
+    }
+}
+
+/// `Fn_SL_CP`, `Fn_SL_CP2` and `Fn_SL_CP3`: the smooth floor `xmin + delta - CP(xmin + delta - x, delta)` when
+/// `x < xmin + delta` and `delta >= 0`, else `x`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 384-410 and `hsm2eval_dep.h` lines 182-198; see `std/spice/NOTICE`.
+fn smooth_lower_ceiling(x: Sensitivity, xmin: Sensitivity, delta: Sensitivity, pw: i32) -> Sensitivity {
+    if x.value < xmin.value + delta.value && delta.value >= 0.0 {
+        xmin + delta - ceiling_power_pair(xmin + delta - x, delta, pw)
+    } else {
+        x
+    }
+}
+
+/// The constants of the depletion-mode model, from the N- layer concentration `Ndepm` and the substrate `Nsub`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 200-217; see `std/spice/NOTICE`.
+struct DepletionConstants {
+    /// The built-in potential of the N- layer and the substrate `Vbi_DEP` [V].
+    vbi: f64,
+    /// `q Ndepm` [C/m^3].
+    q_ndepm: f64,
+    /// `Ndepm^2` [1/m^6].
+    ndepm2: f64,
+    /// `q Ndepm esi`.
+    q_ndepm_esi: f64,
+    /// `q Nsub` [C/m^3].
+    q_nsub: f64,
+    /// The N- layer thickness squared `tndep^2` [m^2].
+    tn2: f64,
+    /// `2 esi / (q Ndepm)` (`C_2ESIpq_Ndepm`).
+    width_ndepm: f64,
+    /// `q Ndepm / (2 esi)` (`C_2ESIpq_Ndepm_inv`).
+    width_ndepm_inverse: f64,
+    /// `2 esi q Ndepm` (`C_2ESI_q_Ndepm`).
+    field_ndepm: f64,
+    /// `2 esi / (q Nsub)` (`C_2ESIpq_Nsub`).
+    width_nsub: f64,
+    /// `q Nsub / (2 esi)` (`C_2ESIpq_Nsub_inv`).
+    width_nsub_inverse: f64,
+    /// `Ndepm / Nsub` (`NdepmpNsub`).
+    ndepm_over_nsub: f64,
+    /// `1 / (1 + Ndepm / Nsub)` (`NdepmpNsub_inv1`).
+    junction_share: f64,
+    /// `8 q Ndepm esi tndep^2`, the denominator of the reference bulk potential.
+    reference_denominator: f64,
+}
+
+/// The constants of the depletion-mode model.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 200-217; see `std/spice/NOTICE`.
+fn depletion_constants(c: Hisim2Instance) -> DepletionConstants {
+    let q_ndepm = HISIM_CHARGE * c.ndepm;
+    let q_nsub = HISIM_CHARGE * c.nsub;
+    let q_ndepm_esi = HISIM_CHARGE * c.ndepm * SILICON_PERMITTIVITY;
+    let tn2 = c.tndep * c.tndep;
+    let ndepm_over_nsub = c.ndepm / c.nsub;
+    DepletionConstants {
+        vbi: c.vbipn,
+        q_ndepm,
+        ndepm2: c.ndepm * c.ndepm,
+        q_ndepm_esi,
+        q_nsub,
+        tn2,
+        width_ndepm: 2.0 * SILICON_PERMITTIVITY / q_ndepm,
+        width_ndepm_inverse: q_ndepm / (2.0 * SILICON_PERMITTIVITY),
+        field_ndepm: 2.0 * SILICON_PERMITTIVITY * q_ndepm,
+        width_nsub: 2.0 * SILICON_PERMITTIVITY / q_nsub,
+        width_nsub_inverse: q_nsub / (2.0 * SILICON_PERMITTIVITY),
+        ndepm_over_nsub,
+        junction_share: 1.0 / (1.0 + ndepm_over_nsub),
+        reference_denominator: 8.0 * q_ndepm_esi * tn2,
+    }
+}
+
+/// The threshold shifts of the depletion-mode device: `Qb0`, `Vthp`, `Pbsum` with the `depeta Vdsz` term, the pocket
+/// term `dVthLP` (with no `small` in `Vdx2`), the short-channel term `dVthSC` in its depletion-mode form `sc2 Vdsz (1
+/// + sc4 Pbsum)` with the unbinned model `sc4`, the narrow-channel term, `Vth` (with `Vbsz` under the root), the poly
+/// depletion and `Vgp`, `Vgs_fb`. ngspice does not compute `Vgpz` in this mode; it keeps its declared 0.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1460-1835; see `std/spice/NOTICE`.
+fn depletion_threshold(c: Hisim2Instance, b: Biases, ox: Oxide) -> Threshold {
+    let vbsz2 = b.vbsz;
+    // Vthp (1470-1484)
+    let qb0 = ((-vbsz2 + c.pb20) * c.qnsub_esi_2).sqrt();
+    let vthp = qb0 * ox.cox_inv + (c.pb20 + c.vfbc + c.ptovr);
+    // Pbsum (1486-1518)
+    let pb20b = c.pb20;
+    let t1 = -vbsz2 + (0.95 * pb20b - 1.0e-3);
+    let t2 = (t1 * t1 + 4.0 * 0.95 * pb20b * 1.0e-3).sqrt();
+    let t3 = -(t1 + t2) * 0.5 + 0.95 * pb20b;
+    let pbsum = -t3 + pb20b + b.vdsz * c.depeta;
+    let sqrt_pbsum = pbsum.sqrt();
+    // dVthLP (1524-1606)
+    let dvth_lp = Sensitivity::constant(0.0);
+    if c.lp != 0.0 {
+        let t3b = -vbsz2 + c.bs2 + SMALL;
+        let t4b = (t3b * t3b + 4.0 * THRESHOLD_DELTA).sqrt();
+        let t5b = (t3b + t4b) * 0.5;
+        let bs12 = t5b.reciprocal() * c.bs1;
+        let t10 = smooth_upper(vbsz2 + bs12, Sensitivity::constant(0.93 * c.pb20), THRESHOLD_DELTA);
+        let qbmm = ((-t10 + c.pb20) * c.qnsub_esi_2).sqrt();
+        let dqb = (qb0 - qbmm) * ox.cox_inv;
+        let t1n = 2.0 * HISIM_CHARGE * c.nsubc * SILICON_PERMITTIVITY;
+        let vth0 = ((-vbsz2 + c.pb2c) * t1n).sqrt() * ox.cox_inv + (c.pb2c + c.vfbc);
+        let t5 = ox.cox_inv * (2.0 * (c.vbi - pb20b) * SILICON_PERMITTIVITY * c.wdplp / (c.lp * c.lp));
+        let dvth0 = t5 * sqrt_pbsum;
+        let t1p = vthp - vth0;
+        let t2p = pbsum * (c.scp3 / c.lp) + c.scp1;
+        let t3p = t2p + b.vdsz * c.scp2;
+        let vdx = b.vdsz + c.scp21;
+        let vdx2 = vdx * vdx;
+        dvth_lp = t1p * dvth0 * t3p + dqb - vdx2.reciprocal() * c.msc;
+    }
+    // dVthSC (1615-1651)
+    let length_term = 1.0 / ((c.lgate - c.parl2) * (c.lgate - c.parl2));
+    let t5 = ox.cox_inv * (2.0 * (c.vbi - pb20b) * SILICON_PERMITTIVITY * c.wdpl * length_term);
+    let dvth0 = t5 * sqrt_pbsum;
+    let t4 = pbsum * (c.sc3 / c.lgate) + c.sc1;
+    let t5s = t4 + b.vdsz * c.sc2 * (pbsum * c.sc4_model + 1.0);
+    let dvth_sc = dvth0 * t5s;
+    // dVthW (1656-1668)
+    let dvth_w = qb0 * (ox.cox.reciprocal() - (ox.cox + c.wfc / c.weff).reciprocal()) + c.wvth0 / c.wg;
+    // dVth and Vth (1674-1685)
+    let dvth = dvth_sc + dvth_lp + dvth_w + c.dvthsm;
+    let cox0_inv = c.tox / c.cecox;
+    let vth = ((-b.vbsz + c.pb2) * c.qnsub_esi_2).sqrt() * cox0_inv + (c.pb2 + c.vfbc) - dvth;
+    // dPpg (1700-1820)
+    let dppg = Sensitivity::constant(0.0);
+    if c.flg_pgd {
+        let exponential = limited_exponential(b.vgsz - c.pgd2);
+        let floored = smooth_zero(exponential - 1.0, POLY_DELTA) * c.cnstpgd;
+        dppg = smooth_upper(floored, Sensitivity::constant(POLY_CEILING), POLY_DELTA);
+    }
+    // Vgp, Vgs_fb (1825-1835)
+    let vgp = b.vgs - c.vfbc + dvth - dppg;
+    let vgs_fb = -dvth + dppg + b.vbs + c.vfbc;
+    Threshold { dvth, dvth_sc, dvth_lp, pb20b, pbsum, sqrt_pbsum, vth, dppg, vgp, vgpz: Sensitivity::constant(0.0), vgs_fb, }
+}
+
+/// The region of one end of the channel of the depletion-mode device before its Poisson solution: whether the N-
+/// layer is fully depleted at zero gate drive (`W_bsub > tndep`), the gate bias bounds `Vgp0` (accumulation) and
+/// `Vgp1` (full depletion), the highest surface potential `Psbmax`, the bulk potential limit, the starting bulk and
+/// junction potentials, `depmode` and the threshold of inversion `vthn`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 236-327 and 963-1062; see `std/spice/NOTICE`.
+struct DepletionRegion {
+    /// `W_bsub > tndep`.
+    fully_depleted: bool,
+    /// `Vgp0` [V].
+    gate_bound: f64,
+    /// `Vgp1` [V].
+    depletion_bound: f64,
+    /// `Psbmax` [V].
+    surface_maximum: f64,
+    /// `phi_b_DEP_lim` [V].
+    bulk_limit: f64,
+    /// `phi_j_DEP` [V].
+    junction: f64,
+    /// `phi_b_DEP` [V].
+    bulk: f64,
+    /// `phi_s_DEP` [V] (its declared 0 unless fully depleted).
+    surface: f64,
+    /// `depmode`: 1 accumulation, 2 depletion and inversion, 3 full depletion.
+    mode: i32,
+    /// `vthn` [V].
+    inversion_threshold: f64,
+}
+
+/// The region of one end of the channel: the source (`offset` 0) or the drain (`offset` the effective drain bias),
+/// `width` the depletion width `W_bsub0` or `W_bsubL` as ngspice computes it. When fully depleted, the Newton loop on
+/// `(Vgp0, phi_j)` at `phi_b = offset` and `W_b = tndep` gives the accumulation bound.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 236-327 and 963-1062; see `std/spice/NOTICE`.
+fn depletion_region(c: Hisim2Instance, k: DepletionConstants, cox: f64, vgp: f64, vbsc: f64, offset: f64, width: f64) -> DepletionRegion {
+    let fully_depleted = width > c.tndep;
+    let gate_bound = offset;
+    let depletion_bound = offset;
+    let surface_maximum = offset;
+    let bulk_limit = offset;
+    let junction = 0.0;
+    let bulk = 0.0;
+    let surface = 0.0;
+    let mode = 2;
+    if fully_depleted {
+        bulk = offset;
+        junction = bulk - k.width_ndepm_inverse * c.tndep * c.tndep;
+        let gate_old = gate_bound;
+        let junction_old = junction;
+        let iteration = 1;
+        while iteration <= DEPLETION_LOOP_MAX + 1 {
+            let raw = (k.width_ndepm * (bulk - junction)).sqrt();
+            let ceiling = smooth_upper_ceiling(probe(raw), Sensitivity::constant(c.tndep), Sensitivity::constant(1.0e-8), 2);
+            let width_bulk = ceiling.value;
+            let width_substrate = (k.width_nsub * (junction - vbsc + k.vbi)).sqrt();
+            let charge_bulk = width_bulk * k.q_ndepm;
+            let charge_bulk_slope = -SILICON_PERMITTIVITY / width_bulk * ceiling.vbs;
+            let charge_substrate = -width_substrate * k.q_nsub;
+            let charge_substrate_slope = -SILICON_PERMITTIVITY / width_substrate;
+            let y1 = cox * (gate_bound - bulk) + charge_bulk + charge_substrate;
+            let y11 = cox;
+            let y12 = charge_bulk_slope + charge_substrate_slope;
+            let y2 = junction - k.junction_share * (k.ndepm_over_nsub * bulk + vbsc - k.vbi);
+            let y21 = 0.0;
+            let y22 = 1.0;
+            let determinant = y11 * y22 - y21 * y12;
+            let inverse_11 = y22 / determinant;
+            let inverse_12 = -y12 / determinant;
+            let inverse_21 = -y21 / determinant;
+            let inverse_22 = y11 / determinant;
+            let gate_step = inverse_11 * y1 + inverse_12 * y2;
+            let junction_step = inverse_21 * y1 + inverse_22 * y2;
+            if gate_step.abs() > 0.5 {
+                gate_bound = gate_bound - 0.5 * sign_of(gate_step);
+                junction = junction - 0.5 * sign_of(junction_step);
+            } else {
+                gate_bound = gate_bound - gate_step;
+                junction = junction - junction_step;
+            }
+            if (gate_bound - gate_old).abs() <= POTENTIAL_TOLERANCE && (junction - junction_old).abs() <= POTENTIAL_TOLERANCE {
+                break;
+            }
+            gate_old = gate_bound;
+            junction_old = junction;
+            iteration += 1;
+        }
+        let width_substrate = c.tndep * k.ndepm_over_nsub;
+        junction = k.width_nsub_inverse * width_substrate * width_substrate + vbsc - k.vbi;
+        bulk = junction + k.width_ndepm_inverse * k.tn2;
+        surface = bulk;
+        surface_maximum = bulk;
+        depletion_bound = bulk;
+        mode = if vgp > gate_bound { 1 } else if vgp > depletion_bound { 3 } else { 2 };
+    } else {
+        let width_substrate = width * k.ndepm_over_nsub;
+        junction = k.width_nsub_inverse * width_substrate * width_substrate + vbsc - k.vbi;
+        bulk = k.width_ndepm_inverse * width * width + junction;
+        mode = if vgp > gate_bound { 1 } else { 2 };
+    }
+    // vthn (310-315, 1057-1062)
+    let t1 = k.field_ndepm * (surface_maximum - (-c.pb2n + vbsc));
+    let inversion_threshold = if t1 > 0.0 { -c.pb2n + vbsc - t1.sqrt() / cox } else { -c.pb2n + vbsc };
+    DepletionRegion { fully_depleted, gate_bound, depletion_bound, surface_maximum, bulk_limit, junction, bulk, surface, mode, inversion_threshold, }
+}
+
+/// The starting surface and bulk potentials of the Poisson solution of one end of the channel.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 317-438 and 1064-1147; see `std/spice/NOTICE`.
+struct DepletionStart {
+    /// `phi_s_DEP_ini` [V].
+    surface: f64,
+    /// `phi_b_DEP_ini` [V].
+    bulk: f64,
+}
+
+/// The starting potentials: in accumulation (`Vgp > Vgp0`) the analytical surface potential over a bulk at `offset`,
+/// floored above the bulk limit; in full depletion (`Vgp > Vgp1`) the potentials of the region; above `vthn` the
+/// depletion quadratic with the loop that widens the bulk until the two depletion widths fill `tndep`; below it, at the
+/// source, the inversion guess with its loop (`lp_s0_max`, tolerance 1e-5), at the drain the solution at the source
+/// (`source_surface`, `source_bulk`). The depletion guess is clamped below `Psbmax - ps_conv3` at the source and
+/// `Psbmax - ps_conv23` at the drain, as ngspice writes them.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 317-438 and 1064-1147; see `std/spice/NOTICE`.
+fn depletion_start(c: Hisim2Instance, k: DepletionConstants, region: DepletionRegion, afact: f64, afact2: f64, vgp: f64, vbsc: f64, offset: f64, at_drain: bool, source_surface: f64, source_bulk: f64) -> DepletionStart {
+    if vgp > region.gate_bound {
+        let surface = (afact * vgp * vgp).ln() / (c.beta + 2.0 / vgp) + offset;
+        if surface < region.bulk_limit + POTENTIAL_MARGIN_COARSE {
+            surface = region.bulk_limit + POTENTIAL_MARGIN_COARSE;
+        }
+        DepletionStart { surface, bulk: offset, }
+    } else if vgp > region.depletion_bound {
+        DepletionStart { surface: region.surface, bulk: region.bulk, }
+    } else if vgp > region.inversion_threshold {
+        let clamp = if at_drain { POTENTIAL_MARGIN_COARSE } else { POTENTIAL_MARGIN_FINE };
+        depletion_start_loop(c, k, region, afact, vgp, vbsc, clamp)
+    } else if at_drain {
+        DepletionStart { surface: source_surface, bulk: source_bulk, }
+    } else {
+        inversion_start_loop(c, k, region, afact2, vgp, vbsc)
+    }
+}
+
+/// The slope `dy/dPsm` of the sum of the two depletion widths against the bulk potential, as ngspice writes it.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 345-347; see `std/spice/NOTICE`.
+fn depletion_width_slope(c: Hisim2Instance, k: DepletionConstants, width_surface: f64, width_bulk: f64) -> f64 {
+    SILICON_PERMITTIVITY / k.q_ndepm / width_surface
+        + SILICON_PERMITTIVITY / k.q_ndepm * (1.0 - (c.ndepm / c.nsub) / (1.0 + k.ndepm_over_nsub)) / width_bulk
+}
+
+/// The step of the bulk potential of the starting loops: Newton on `W_s + W_b - tndep`, at most 0.5 V, floored at
+/// `Vbsc - Vbi_DEP + epsm10`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 349-358 and 413-424; see `std/spice/NOTICE`.
+fn bulk_step(c: Hisim2Instance, k: DepletionConstants, bulk: f64, width_surface: f64, width_bulk: f64, vbsc: f64) -> f64 {
+    let residual = width_surface + width_bulk - c.tndep;
+    let slope = depletion_width_slope(c, k, width_surface, width_bulk);
+    let next = if (residual / slope).abs() > 0.5 { bulk - 0.5 * sign_of(residual / slope) } else { bulk - residual / slope };
+    if next - vbsc + k.vbi < EPSILON_10 { vbsc - k.vbi + EPSILON_10 } else { next }
+}
+
+/// The depletion guess (`Vgp > vthn`): the root of `afact Ps^2 + bfact Ps + cfact`, and while the two depletion widths
+/// overflow `tndep` the bulk is moved (at most `lp_se_max + 1` passes, tolerance 1e-8 V), the root taken again and held
+/// below `Psbmax` and below the bulk (which ends the loop after the pass completes, as ngspice's `lp_s0 = lp_se_max + 1`).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 330-402 and 1087-1134; see `std/spice/NOTICE`.
+fn depletion_start_loop(c: Hisim2Instance, k: DepletionConstants, region: DepletionRegion, afact: f64, vgp: f64, vbsc: f64, clamp: f64) -> DepletionStart {
+    let bulk = region.bulk;
+    let junction = region.junction;
+    let bfact = -2.0 * afact * vgp + c.beta;
+    let cfact = afact * vgp * vgp - c.beta * bulk;
+    let bulk_old = bulk;
+    let surface = (-bfact + (bfact * bfact - 4.0 * afact * cfact).sqrt()) / 2.0 / afact;
+    if surface > region.surface_maximum - clamp {
+        surface = region.surface_maximum - clamp;
+    }
+    let width_surface = (k.width_ndepm * (bulk - surface)).sqrt();
+    let width_bulk = (k.width_ndepm * (bulk - junction)).sqrt();
+    if width_surface + width_bulk > c.tndep {
+        let iteration = 1;
+        let stop = false;
+        while iteration <= DEPLETION_LOOP_MAX + 1 && !stop {
+            bulk = bulk_step(c, k, bulk, width_surface, width_bulk, vbsc);
+            cfact = afact * vgp * vgp - c.beta * bulk;
+            let discriminant = bfact * bfact - 4.0 * afact * cfact;
+            surface = if discriminant > 0.0 { (-bfact + discriminant.sqrt()) / 2.0 / afact } else { (-bfact) / 2.0 / afact };
+            if surface > region.surface_maximum {
+                surface = region.surface_maximum;
+            }
+            if surface > bulk {
+                surface = bulk - POTENTIAL_MARGIN_COARSE;
+                stop = true;
+            }
+            width_surface = (k.width_ndepm * (bulk - surface)).sqrt();
+            junction = (k.ndepm_over_nsub * bulk + vbsc - k.vbi) / (1.0 + k.ndepm_over_nsub);
+            width_bulk = (k.width_ndepm * (bulk - junction)).sqrt();
+            if (bulk - bulk_old).abs() <= 1.0e-8 {
+                stop = true;
+            }
+            bulk_old = bulk;
+            iteration += 1;
+        }
+    }
+    DepletionStart { surface, bulk, }
+}
+
+/// The inversion guess at the source (`Vgp <= vthn`): `Ps = ln(afact3 Vgp^2) / (2 / Vgp - beta)`, `afact3 = afact2 /
+/// exp(beta Vbsc)`, and while the two depletion widths overflow `tndep` the bulk is moved (at most `lp_s0_max + 1`
+/// passes, tolerance 1e-5 V) with the surface guess kept.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 404-434; see `std/spice/NOTICE`.
+fn inversion_start_loop(c: Hisim2Instance, k: DepletionConstants, region: DepletionRegion, afact2: f64, vgp: f64, vbsc: f64) -> DepletionStart {
+    let afact3 = afact2 / (c.beta * vbsc).exp();
+    let bulk = region.bulk;
+    let junction = region.junction;
+    let bulk_old = bulk;
+    let surface = (afact3 * vgp * vgp).ln() / (-c.beta + 2.0 / vgp);
+    let width_surface = (k.width_ndepm * (bulk - surface)).sqrt();
+    let width_bulk = (k.width_ndepm * (bulk - junction)).sqrt();
+    if width_surface + width_bulk > c.tndep {
+        let iteration = 1;
+        while iteration <= POTENTIAL_LOOP_MAX + 1 {
+            bulk = bulk_step(c, k, bulk, width_surface, width_bulk, vbsc);
+            width_surface = (k.width_ndepm * (bulk - surface)).sqrt();
+            junction = (k.ndepm_over_nsub * bulk + vbsc - k.vbi) / (1.0 + k.ndepm_over_nsub);
+            width_bulk = (k.width_ndepm * (bulk - junction)).sqrt();
+            if (bulk - bulk_old).abs() <= 1.0e-5 {
+                break;
+            }
+            bulk_old = bulk;
+            iteration += 1;
+        }
+    }
+    DepletionStart { surface, bulk, }
+}
+
+/// The reference bulk potential `phib_ref` from the junction and surface potentials:
+/// `(4 pj^2 esi^2 - 8 pj esi^2 ps + 4 esi^2 ps^2 + 4 pj q Ndepm esi tn^2 + 4 ps q Ndepm esi tn^2 + Ndepm^2 q^2 tn^4)
+/// / (8 q Ndepm esi tn^2)`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 466-471; see `std/spice/NOTICE`.
+fn reference_bulk_potential(k: DepletionConstants, junction: Sensitivity, surface: Sensitivity) -> Sensitivity {
+    let esi2 = SILICON_PERMITTIVITY * SILICON_PERMITTIVITY;
+    let charge2 = HISIM_CHARGE * HISIM_CHARGE;
+    (junction * 4.0 * junction * esi2 - junction * 8.0 * esi2 * surface + surface * (4.0 * esi2) * surface
+        + junction * 4.0 * k.q_ndepm_esi * k.tn2
+        + surface * 4.0 * k.q_ndepm_esi * k.tn2
+        + k.ndepm2 * charge2 * k.tn2 * k.tn2)
+        / k.reference_denominator
+}
+
+/// The residual of the two equations of one end of the channel at fixed surface and bulk potentials: `y1 = phi_b -
+/// SU_CP(phib_ref, phi_b_lim, sm_delta, 4)` and `y2 = Cox (Vgp - phi_s) + Q_s + Q_b_dep + Q_sub_dep`, each a function
+/// of the biases (its derivatives are the partials ngspice writes as `y*_dV*`), and the inverse of the Jacobian in the
+/// two potentials as ngspice writes its entries (`rev11` ... `rev22`).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 454-514 and 1162-1218; see `std/spice/NOTICE`.
+struct DepletionResidual {
+    /// `y1`.
+    bulk_equation: Sensitivity,
+    /// `y2`.
+    charge_equation: Sensitivity,
+    /// `rev11`.
+    inverse_11: f64,
+    /// `rev12`.
+    inverse_12: f64,
+    /// `rev21`.
+    inverse_21: f64,
+    /// `rev22`.
+    inverse_22: f64,
+}
+
+/// The residual and inverse Jacobian of one end of the channel at `surface` and `bulk`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 454-514 and 1162-1218; see `std/spice/NOTICE`.
+fn depletion_residual(c: Hisim2Instance, k: DepletionConstants, surface: f64, bulk: f64, vgp: Sensitivity, cox: Sensitivity, vbsc: Sensitivity, limit: Sensitivity) -> DepletionResidual {
+    let junction = (vbsc + k.ndepm_over_nsub * bulk - k.vbi) * k.junction_share;
+    let junction_slope = k.junction_share * k.ndepm_over_nsub;
+    let difference = -junction + bulk;
+    let floored = smooth_lower_ceiling(difference, Sensitivity::constant(0.0), Sensitivity::constant(0.1), 2);
+    let floor_slope = smooth_lower_ceiling(probe(difference.value), Sensitivity::constant(0.0), Sensitivity::constant(0.1), 2).vbs;
+    let width_raw = (floored * k.width_ndepm).sqrt();
+    let width_bulk = smooth_upper_ceiling(width_raw, Sensitivity::constant(c.tndep), Sensitivity::constant(1.0e-8), 2);
+    let ceiling_slope = smooth_upper_ceiling(probe(width_raw.value), Sensitivity::constant(c.tndep), Sensitivity::constant(1.0e-8), 2).vbs;
+    let width_substrate = ((junction - vbsc + k.vbi) * k.width_nsub).sqrt();
+    let charge_bulk = width_bulk * k.q_ndepm;
+    let charge_bulk_bulk = SILICON_PERMITTIVITY / width_bulk.value * floor_slope * ceiling_slope;
+    let charge_bulk_junction = -SILICON_PERMITTIVITY / width_bulk.value * floor_slope * ceiling_slope;
+    let charge_substrate = -width_substrate * k.q_nsub;
+    let charge_substrate_junction = -SILICON_PERMITTIVITY / width_substrate.value;
+    let esi2 = SILICON_PERMITTIVITY * SILICON_PERMITTIVITY;
+    let reference = reference_bulk_potential(k, junction, Sensitivity::constant(surface));
+    let reference_surface = (-8.0 * junction.value * esi2 + 8.0 * esi2 * surface + 4.0 * k.q_ndepm_esi * k.tn2) / k.reference_denominator;
+    let reference_junction = (8.0 * junction.value * esi2 - 8.0 * esi2 * surface + 4.0 * k.q_ndepm_esi * k.tn2) / k.reference_denominator;
+    // Q_s (474-488)
+    let t1 = c.beta * (surface - bulk);
+    let t2 = t1.exp();
+    let surface_charge = Sensitivity::constant(0.0);
+    let surface_slope = 0.0;
+    let bulk_slope = 0.0;
+    if surface >= bulk {
+        surface_charge = Sensitivity::constant(-c.cnst0 * (t2 - 1.0 - t1 + 1.0e-15).sqrt());
+        surface_slope = 0.5 * c.cnst0 * c.cnst0 / surface_charge.value * (c.beta * t2 - c.beta);
+        bulk_slope = -surface_slope;
+    } else {
+        let t3 = ((-vbsc + surface) * (-c.beta)).exp();
+        let t4 = ((-vbsc + bulk) * (-c.beta)).exp();
+        surface_charge = ((t3 - t4) * c.cnst1 + (t2 - 1.0 - t1 + 1.0e-15)).sqrt() * c.cnst0;
+        let t5 = 0.5 * c.cnst0 * c.cnst0 / surface_charge.value;
+        surface_slope = t5 * (c.beta * t2 - c.beta + c.cnst1 * (-c.beta * t3.value));
+        bulk_slope = t5 * (-c.beta * t2 + c.beta + c.cnst1 * c.beta * t4.value);
+    }
+    // y1, y2 and the Jacobian (490-503, 1204-1218)
+    let ceiling = smooth_upper_ceiling(reference, limit, Sensitivity::constant(REFERENCE_SMOOTHING), 4);
+    let reference_slope = smooth_upper_ceiling(probe(reference.value), Sensitivity::constant(limit.value), Sensitivity::constant(REFERENCE_SMOOTHING), 4).vbs;
+    let y1 = -ceiling + bulk;
+    let y11 = -reference_surface * reference_slope;
+    let y12 = 1.0 - reference_junction * junction_slope * reference_slope;
+    let y2 = cox * (vgp - surface) + surface_charge + charge_bulk + charge_substrate;
+    let y21 = -cox.value + surface_slope;
+    let y22 = bulk_slope + charge_bulk_bulk + charge_bulk_junction * junction_slope + charge_substrate_junction * junction_slope;
+    let determinant = y11 * y22 - y21 * y12;
+    DepletionResidual {
+        bulk_equation: y1,
+        charge_equation: y2,
+        inverse_11: y22 / determinant,
+        inverse_12: -y12 / determinant,
+        inverse_21: -y21 / determinant,
+        inverse_22: y11 / determinant,
+    }
+}
+
+/// The surface and bulk potentials of one end of the channel.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h`; see `std/spice/NOTICE`.
+struct DepletionPair {
+    /// `phi_s_DEP` [V].
+    surface: Sensitivity,
+    /// `phi_b_DEP` [V].
+    bulk: Sensitivity,
+}
+
+/// The Newton solution of the two equations of one end of the channel from its start: each step `-rev y`, both
+/// potentials moved by `step_bound` in the sign of their step when the bulk step exceeds it (0.5 V at the source, 0.2 V
+/// at the drain), at most `lp_se_max + 1` steps, converged when both move by `ps_conv` or less; then the derivatives
+/// by the implicit-function rule, `-rev (y1_dV, y2_dV)`, from the residual at the solution. ngspice warns on stdout
+/// when the loop does not converge (lines 524-527 and 1236-1239) and goes on with the last iterate, as here.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 440-563 and 1147-1275; see `std/spice/NOTICE`.
+fn solve_depletion(c: Hisim2Instance, k: DepletionConstants, start: DepletionStart, vgp: Sensitivity, cox: Sensitivity, vbsc: Sensitivity, limit: Sensitivity, step_bound: f64) -> DepletionPair {
+    let surface = start.surface;
+    let bulk = start.bulk;
+    let surface_old = surface;
+    let bulk_old = bulk;
+    let iteration = 1;
+    while iteration <= DEPLETION_LOOP_MAX + 1 {
+        let r = depletion_residual(c, k, surface, bulk, vgp, cox, vbsc, limit);
+        let y1 = r.bulk_equation.value;
+        let y2 = r.charge_equation.value;
+        let surface_step = r.inverse_11 * y1 + r.inverse_12 * y2;
+        let bulk_step = r.inverse_21 * y1 + r.inverse_22 * y2;
+        if bulk_step.abs() > step_bound {
+            surface = surface - step_bound * sign_of(surface_step);
+            bulk = bulk - step_bound * sign_of(bulk_step);
+        } else {
+            surface = surface - surface_step;
+            bulk = bulk - bulk_step;
+        }
+        if (surface - surface_old).abs() <= POTENTIAL_TOLERANCE && (bulk - bulk_old).abs() <= POTENTIAL_TOLERANCE {
+            break;
+        }
+        surface_old = surface;
+        bulk_old = bulk;
+        iteration += 1;
+    }
+    let r = depletion_residual(c, k, surface, bulk, vgp, cox, vbsc, limit);
+    let y1 = r.bulk_equation;
+    let y2 = r.charge_equation;
+    DepletionPair {
+        surface: Sensitivity {
+            value: surface,
+            vbs: -(r.inverse_11 * y1.vbs + r.inverse_12 * y2.vbs),
+            vds: -(r.inverse_11 * y1.vds + r.inverse_12 * y2.vds),
+            vgs: -(r.inverse_11 * y1.vgs + r.inverse_12 * y2.vgs),
+            ps0z: -(r.inverse_11 * y1.ps0z + r.inverse_12 * y2.ps0z),
+        },
+        bulk: Sensitivity {
+            value: bulk,
+            vbs: -(r.inverse_21 * y1.vbs + r.inverse_22 * y2.vbs),
+            vds: -(r.inverse_21 * y1.vds + r.inverse_22 * y2.vds),
+            vgs: -(r.inverse_21 * y1.vgs + r.inverse_22 * y2.vgs),
+            ps0z: -(r.inverse_21 * y1.ps0z + r.inverse_22 * y2.ps0z),
+        },
+    }
+}
+
+/// The charges of one end of the channel after its Poisson solution, per area: the surface charge `Q_s`, the
+/// inversion charge `Q_n` (`Q_s` when the surface is above the bulk, else 0), the substrate charge `Q_sub` and the
+/// depletion charges of the surface `Q_s_dep`, of the N- layer `Q_b_dep` and of the substrate `Q_sub_dep`, the charge
+/// of the current `Q_n_cur`, and the potentials (the bulk held below the surface when `clipped`) with the reference
+/// bulk potential `phib_ref` at them.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 565-801 and 1277-1465; see `std/spice/NOTICE`.
+struct SideCharges {
+    /// `phi_s_DEP` [V].
+    surface: Sensitivity,
+    /// `phi_b_DEP` [V].
+    bulk: Sensitivity,
+    /// `phi_j_DEP` [V].
+    junction: Sensitivity,
+    /// `phib_ref` [V].
+    reference: Sensitivity,
+    /// `Q_s` [C/m^2].
+    surface_charge: Sensitivity,
+    /// `Q_n` [C/m^2].
+    inversion: Sensitivity,
+    /// `Q_sub` [C/m^2].
+    substrate: Sensitivity,
+    /// `Q_s_dep` [C/m^2].
+    surface_depletion: Sensitivity,
+    /// `Q_b_dep` [C/m^2].
+    bulk_depletion: Sensitivity,
+    /// `Q_sub_dep` [C/m^2].
+    substrate_depletion: Sensitivity,
+    /// `Q_n_cur` [C/m^2].
+    current_charge: Sensitivity,
+}
+
+/// The charges of one end of the channel. `clipped` is `W_bsub > tndep && depmode != 2` of that end; `ceiling_delta`
+/// is the smoothing width of `W_b` at `tndep` (5e-8 at the source, 1e-8 at the drain, as ngspice writes them).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 565-801 and 1277-1465; see `std/spice/NOTICE`.
+fn side_charges(c: Hisim2Instance, k: DepletionConstants, pair: DepletionPair, vbsc: Sensitivity, limit: Sensitivity, clipped: bool, ceiling_delta: f64) -> SideCharges {
+    let zero = Sensitivity::constant(0.0);
+    let surface = pair.surface;
+    let bulk = if clipped { smooth_upper_ceiling(pair.bulk, surface, Sensitivity::constant(0.04), 2) } else { pair.bulk };
+    let junction = (vbsc + bulk * k.ndepm_over_nsub - k.vbi) * k.junction_share;
+    let reference = reference_bulk_potential(k, junction, surface);
+    let t1 = (surface - bulk) * c.beta;
+    let t2 = t1.exp();
+    let width_substrate = ((junction - vbsc + k.vbi) * k.width_nsub).sqrt();
+    let substrate_depletion = -width_substrate * k.q_nsub;
+    let surface_charge = zero;
+    let inversion = zero;
+    let substrate = zero;
+    let surface_depletion = zero;
+    let bulk_depletion = zero;
+    if surface.value >= bulk.value {
+        let t3 = (t2 - 1.0 - t1 + 1.0e-15).sqrt();
+        surface_charge = t3 * (-c.cnst0);
+        let width_bulk = ((bulk - junction) * k.width_ndepm).sqrt();
+        bulk_depletion = smooth_upper_ceiling(width_bulk, Sensitivity::constant(c.tndep), Sensitivity::constant(ceiling_delta), 2) * k.q_ndepm;
+        inversion = surface_charge;
+    } else {
+        let t3 = ((-vbsc + surface) * (-c.beta)).exp();
+        let t4 = ((-vbsc + bulk) * (-c.beta)).exp();
+        surface_charge = (t2 - 1.0 - t1 + (t3 - t4) * c.cnst1 + 1.0e-15).sqrt() * c.cnst0;
+        if !clipped {
+            let t5 = (-t1 + (t3 - t4) * c.cnst1).sqrt();
+            substrate = t5 * c.cnst0 - (-t1).sqrt() * c.cnst0;
+            surface_depletion = (t2 - 1.0 - t1 + 1.0e-15).sqrt() * c.cnst0;
+        }
+        let floored = smooth_lower_ceiling(bulk - junction, zero, Sensitivity::constant(0.1), 2);
+        let width_bulk = (floored * k.width_ndepm).sqrt();
+        bulk_depletion = smooth_upper_ceiling(width_bulk, Sensitivity::constant(c.tndep), Sensitivity::constant(ceiling_delta), 2) * k.q_ndepm;
+    }
+    // Q_n_cur (783-801, 1447-1465)
+    let shifted = smooth_lower_ceiling(surface - limit, zero, Sensitivity::constant(CURRENT_POTENTIAL_DELTA), 2);
+    let t3c = (shifted * c.beta).exp();
+    let t4c = t3c - 1.0 - shifted * c.beta;
+    let current_charge = t4c.sqrt() * (-c.cnst0);
+    SideCharges { surface, bulk, junction, reference, surface_charge, inversion, substrate, surface_depletion, bulk_depletion, substrate_depletion, current_charge, }
+}
+
+/// The charges of the resistive and back regions at the source: `Qn_res0 = -q Ndepm W_res0`, the undepleted part
+/// `W_res0` of `tndep` floored at 1e-20 m, and `Qn_bac0 = -q Ndepm exp(beta (T3 - phi_b_lim)) W_b`, `T3` the smooth
+/// ceiling at `phi_b_lim` of the surface potential (`clipped`) or of `phib_ref`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 739-781; see `std/spice/NOTICE`.
+struct BackCharges {
+    /// `Qn_res0` [C/m^2].
+    resistive: Sensitivity,
+    /// `Qn_bac0` [C/m^2].
+    back: Sensitivity,
+}
+
+/// The charges of the resistive and back regions at the source.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 739-781; see `std/spice/NOTICE`.
+fn back_charges(c: Hisim2Instance, k: DepletionConstants, side: SideCharges, limit: Sensitivity, clipped: bool) -> BackCharges {
+    let zero = Sensitivity::constant(0.0);
+    let floored_bulk = smooth_lower_ceiling(side.bulk - side.junction, zero, Sensitivity::constant(0.1), 2);
+    let width_bulk = (floored_bulk * k.width_ndepm).sqrt();
+    let ceiling = smooth_upper_ceiling(width_bulk, Sensitivity::constant(c.tndep), Sensitivity::constant(1.0e-8), 2);
+    let floored_surface = smooth_lower_ceiling(side.bulk - side.surface, zero, Sensitivity::constant(0.1), 2);
+    let width_surface = (floored_surface * k.width_ndepm).sqrt();
+    let remainder = Sensitivity::constant(c.tndep) - ceiling - width_surface;
+    let width_resistive = smooth_lower_ceiling(remainder, Sensitivity::constant(1.0e-20), Sensitivity::constant(1.0e-14), 2);
+    let resistive = width_resistive * (-k.q_ndepm);
+    let potential = if clipped {
+        smooth_upper_ceiling(side.surface, limit, Sensitivity::constant(0.8), 2)
+    } else {
+        smooth_upper_ceiling(side.reference, limit, Sensitivity::constant(0.8), 2)
+    };
+    let t4 = ((potential - limit) * c.beta).exp();
+    let back = t4 * (-HISIM_CHARGE * c.ndepm) * ceiling;
+    BackCharges { resistive, back, }
+}
+
+/// The effective drain bias of the depletion-mode channel (`Vds > 1e-3`): the saturation potential from `Vgp +
+/// DEPQFN1`, floored at `DEPQFN3`, `Vdseff = Vds / (1 + (Vds / T10)^ddlt)^(1 / ddlt)`, then held below `Vgpp`, the
+/// smooth floor at 0 of `Vgp`, with the smoothing width `0.8 Vgpp` (ngspice writes it back into `Vds`); else `Vds`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 816-907; see `std/spice/NOTICE`.
+fn depletion_drain_bias(c: Hisim2Instance, k: DepletionConstants, vds: Sensitivity, vgp: Sensitivity, cox: Sensitivity, vbsz: Sensitivity) -> Sensitivity {
+    if vds.value > 1.0e-3 {
+        let zero = Sensitivity::constant(0.0);
+        let t2 = (cox * cox).reciprocal() * k.q_ndepm_esi;
+        let t0 = vgp + DEPLETION_DRAIN_OFFSET - c.beta_inv - vbsz;
+        let t4 = t0 / t2 * 2.0 + 1.0;
+        let t9 = smooth_lower_ceiling(t4, zero, Sensitivity::constant(DEPLETION_DRAIN_DELTA), 2) + SMALL;
+        let t3 = t9.sqrt();
+        let t10 = vgp + DEPLETION_DRAIN_OFFSET + t2 * (-t3 + 1.0);
+        t10 = smooth_lower_ceiling(t10, Sensitivity::constant(DEPLETION_DRAIN_FLOOR), Sensitivity::constant(0.2), 4);
+        let ratio = vds / t10;
+        let t7 = ratio.power(c.ddlt - 1.0) * ratio;
+        let t3d = t7 + 1.0;
+        let t6 = t3d.power(1.0 / c.ddlt - 1.0) * t3d;
+        let vdseff = vds / t6;
+        let vgpp = smooth_lower_ceiling(vgp, zero, Sensitivity::constant(0.5), 2);
+        smooth_upper_ceiling(vdseff, vgpp, vgpp * 0.8, 2)
+    } else {
+        vds
+    }
+}
+
+/// The effective drain bias of the resistive and back regions (`Vdsorg > 1e-3`): the saturation potential from `Vgp +
+/// depvdsef1`, scaled by `depvdsef2`, floored at `depleak` and shifted by `epsm10`, then `Vdseff0 = Vdsorg / (1 +
+/// (Vdsorg / T10)^ddlt)^(1 / ddlt)`; else `Vdsorg`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 1679-1748; see `std/spice/NOTICE`.
+fn resistive_drain_bias(c: Hisim2Instance, k: DepletionConstants, vds: Sensitivity, vgp: Sensitivity, cox: Sensitivity, vbsz: Sensitivity) -> Sensitivity {
+    if vds.value > 1.0e-3 {
+        let zero = Sensitivity::constant(0.0);
+        let t2 = (cox * cox).reciprocal() * k.q_ndepm_esi;
+        let t0 = vgp + c.depvdsef1 - c.beta_inv - vbsz;
+        let t4 = t0 / t2 * 2.0 + 1.0;
+        let t9 = smooth_lower_ceiling(t4, zero, Sensitivity::constant(DEPLETION_DRAIN_DELTA), 2) + SMALL;
+        let t3 = t9.sqrt();
+        let t10 = (vgp + c.depvdsef1 + t2 * (-t3 + 1.0)) * c.depvdsef2;
+        t10 = smooth_lower_ceiling(t10, Sensitivity::constant(c.depleak), Sensitivity::constant(1.0), 4) + EPSILON_10;
+        let ratio = vds / t10;
+        let t7 = ratio.power(c.ddlt - 1.0) * ratio;
+        let t3d = t7 + 1.0;
+        let t6 = t3d.power(1.0 / c.ddlt - 1.0) * t3d;
+        vds / t6
+    } else {
+        vds
+    }
+}
+
+/// The universal mobility of a region of the depletion-mode device, MKS: `1 / (1 / (mue0 + mue1 Rns / 1e11) +
+/// depmphn0 Eeff^depmueph0) / 1e4`, `Rns = Qiu / (q 1e4)`, `Eeff = Qiu / (1 + ninvd Pdsz)`; `mue0`, `mue1` are
+/// `depmue0`, `depmue1` (resistive region) or `depmueback0`, `depmueback1` (back region).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 1750-1804 and 1846-1898; see `std/spice/NOTICE`.
+fn region_mobility(c: Hisim2Instance, qiu: Sensitivity, pdsz: Sensitivity, coulomb0: f64, coulomb1: f64) -> Sensitivity {
+    let t4 = pdsz * c.ninvd + 1.0;
+    let eeff = qiu / t4;
+    let phonon = eeff.power(c.depmueph0 - 1.0) * eeff;
+    let rns = qiu / (HISIM_CHARGE * METRE_TO_CENTIMETRE_SQUARED);
+    let scattering = (rns * (coulomb1 / 1.0e11) + coulomb0).reciprocal() + phonon * c.depmphn0;
+    scattering.reciprocal() / METRE_TO_CENTIMETRE_SQUARED
+}
+
+/// The velocity-saturated mobility of a region of the depletion-mode device: `Muun / (1 + (Muun Edri / depvmax +
+/// small)^depbb)^(1 / depbb)`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 1811-1831 and 1907-1929; see `std/spice/NOTICE`.
+fn region_saturated_mobility(c: Hisim2Instance, muun: Sensitivity, field: Sensitivity) -> Sensitivity {
+    let t1 = muun * field / c.depvmax + SMALL;
+    let t2 = t1.power(c.depbb);
+    let t3 = t2 + 1.0;
+    muun / t3.power(1.0 / c.depbb)
+}
+
+/// The channel mobility of the depletion-mode device from its universal mobility and field: `Muun (1 + (Em /
+/// Vmax)^bb)^(-1 / bb)`, `Em = Muun Ey`, with the closed forms of ngspice for `bb` 1 and 2.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 1636-1665; see `std/spice/NOTICE`.
+fn depletion_channel_mobility(c: Hisim2Instance, muun: Sensitivity, ey: Sensitivity) -> Sensitivity {
+    let em = muun * ey;
+    let t1 = em / c.vmax;
+    let linear = 1.0 - EPSILON_10 <= c.bb && c.bb <= 1.0 + EPSILON_10;
+    let square = 2.0 - EPSILON_10 <= c.bb && c.bb <= 2.0 + EPSILON_10;
+    let t3 = if linear { Sensitivity::constant(1.0) } else if square { t1 } else { t1.power(c.bb - 1.0) };
+    let t4 = t1 * t3 + 1.0;
+    let t5 = if linear {
+        t4.reciprocal()
+    } else if square {
+        t4.sqrt().reciprocal()
+    } else {
+        t4 * t4.power(-1.0 / c.bb - 1.0)
+    };
+    muun * t5
+}
+
+/// The punch-through and drain-induced terms of the depletion-mode current, `Pds (T9 + T8)` when positive (ngspice's
+/// `Idd1`), else 0.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval_dep.h` lines 1959-2047; see `std/spice/NOTICE`.
+fn depletion_parasitic_integral(c: Hisim2Instance, b: Biases, cox: Sensitivity, ps0: Sensitivity, pds: Sensitivity) -> Sensitivity {
+    let t9 = Sensitivity::constant(0.0);
+    if c.ptl != 0.0 {
+        let t6 = symmetry_addition((b.vds - pds) * 0.5, 0.01);
+        let t2 = smooth_zero(-(ps0 + t6) + 1.1, 0.05) + SMALL;
+        let t3 = cox * (c.beta * c.ptl0);
+        t9 = t3 * t2.power(c.ptp);
+        let t4 = b.vdsz * c.pt2 + 1.0 + b.vdsz * c.pt40 * (ps0 + t6 - b.vbsz);
+        t9 = t9 * t4;
+    }
+    let t8 = Sensitivity::constant(0.0);
+    if c.gdl != 0.0 {
+        t8 = cox * (c.beta * c.gdl0) * b.vdsz;
+    }
+    if t9.value + t8.value > 0.0 { pds * (t9 + t8) } else { Sensitivity::constant(0.0) }
+}
+
+/// PART-1 of `hsm2eval.c` for the depletion-mode device (`codep = 1`): the threshold of lines 1381-1835 and the model
+/// of `hsm2eval_dep.h`, outside the bias loop (setup turns `corsrd = 1` into -1 in this mode; `corsrd = 2` is applied
+/// to the current). The source and drain ends each take their region, starting potentials, the Newton solution of
+/// their two equations and their charges; the current is the channel drift and diffusion current plus the resistive
+/// and back region currents and the punch-through and drain-induced terms. ngspice sets `Vbsc = Vbs` and
+/// `Vbsc_dVbse = 1` on entry (lines 222-223), so the clamped body bias is the one of `Biases`. What ngspice leaves at
+/// its declaration in this mode stays there: `Xi0`, `Xil` and their powers, `VgVt`, `Lred`, `Psdl`, `Vgpz` and
+/// `PS0Z_SCE` are 0, `flg_zone` is 0, `Alpha` is 0.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1381-1841 and `hsm2eval_dep.h` lines 1-2112; see `std/spice/NOTICE`.
+fn depletion_channel(c: Hisim2Instance, vbsc: f64, vdsc: f64, vgsc: f64, vbsc_dvbse: f64, flg_rsrd: i32) -> Channel {
+    let zero = Sensitivity::constant(0.0);
+    let b = symmetric_biases(vbsc, vdsc, vgsc, vbsc_dvbse, c.vzadd0);
+    let ox = oxide(c, b);
+    let th = depletion_threshold(c, b, ox);
+    let k = depletion_constants(c);
+    let body = b.vbs;
+    // hsm2eval_dep.h 231: the shift of Vgp, kept for what PART-2 and PART-3 read
+    let vgp = th.vgp + DEPLETION_GATE_SHIFT;
+    th.vgp = vgp;
+    let cox = ox.cox;
+    let afact = cox.value * cox.value / c.cnst0 / c.cnst0;
+    let afact2 = afact / c.nin / c.nin * k.ndepm2;
+    // the source end (233-810)
+    let source_width = (2.0 * SILICON_PERMITTIVITY / HISIM_CHARGE * c.nsub / (c.nsub + c.ndepm) / c.ndepm * (-body.value + k.vbi)).sqrt();
+    let source_region = depletion_region(c, k, cox.value, vgp.value, body.value, 0.0, source_width);
+    let source_start = depletion_start(c, k, source_region, afact, afact2, vgp.value, body.value, 0.0, false, 0.0, 0.0);
+    let source_limit = Sensitivity::constant(source_region.bulk_limit);
+    let source_pair = solve_depletion(c, k, source_start, vgp, cox, body, source_limit, 0.5);
+    let source_clipped = source_region.fully_depleted && source_region.mode != 2;
+    let source = side_charges(c, k, source_pair, body, source_limit, source_clipped, 5.0e-8);
+    let regions = back_charges(c, k, source, source_limit, source_clipped);
+    let drift_floor = c.cnst0 * ((c.beta * DRIFT_POTENTIAL_DELTA).exp() - 1.0 - c.beta * DRIFT_POTENTIAL_DELTA).sqrt();
+    // the drain end (816-1470); with Vds < 0 it is the source's, but for Q_sL which keeps its declared 0
+    let vds_effective = depletion_drain_bias(c, k, b.vds, vgp, cox, b.vbsz);
+    let drain = SideCharges {
+        surface: source.surface,
+        bulk: source.bulk,
+        junction: source.junction,
+        reference: source.reference,
+        surface_charge: zero,
+        inversion: source.inversion,
+        substrate: source.substrate,
+        surface_depletion: source.surface_depletion,
+        bulk_depletion: source.bulk_depletion,
+        substrate_depletion: source.substrate_depletion,
+        current_charge: source.current_charge,
+    };
+    if vds_effective.value >= 0.0 {
+        let drain_width = (k.width_ndepm * c.nsub / (c.nsub + c.ndepm) * (vds_effective.value - body.value + k.vbi)).sqrt();
+        let drain_region = depletion_region(c, k, cox.value, vgp.value, body.value, vds_effective.value, drain_width);
+        let drain_start = depletion_start(c, k, drain_region, afact, afact2, vgp.value, body.value, vds_effective.value, true, source.surface.value, source.bulk.value);
+        let drain_pair = solve_depletion(c, k, drain_start, vgp, cox, body, vds_effective, 0.2);
+        let drain_clipped = drain_region.fully_depleted && drain_region.mode != 2;
+        drain = side_charges(c, k, drain_pair, body, vds_effective, drain_clipped, 1.0e-8);
+    }
+    // Pds and Idd (1475-1522)
+    let ps0 = source.surface;
+    let psl = drain.surface;
+    let pds = psl - ps0 + EPSILON_10;
+    let idd = zero;
+    if pds.value < 0.0 {
+        pds = zero;
+    } else {
+        let charge = -(source.surface_charge + drain.surface_charge);
+        let drift = smooth_lower_ceiling(charge, zero, Sensitivity::constant(drift_floor), 2);
+        idd = drift * c.beta / 2.0 * pds - (-drain.current_charge + source.current_charge);
+    }
+    // the channel mobility (1525-1665)
+    let lch = c.leff;
+    let channel_charge = -source.current_charge;
+    let pdsz = (pds * pds + c.vzadd0).sqrt() - c.vzadd0.sqrt();
+    let eeff = channel_charge * (c.ninv_o_esi / METRE_TO_CENTIMETRE) / (pdsz * c.ninvd + 1.0);
+    let phonon = eeff.power(c.mueph0 - 1.0) * eeff;
+    let roughness = eeff.power(c.muesr - 1.0) * eeff;
+    let rns = channel_charge / (HISIM_CHARGE * METRE_TO_CENTIMETRE_SQUARED);
+    let scattering = (rns * (c.muecb1 / 1.0e11) + c.muecb0).reciprocal() + phonon * c.mphn0 + roughness / c.muesr1;
+    let muun = scattering.reciprocal() / METRE_TO_CENTIMETRE_SQUARED;
+    let ty = idd * ((channel_charge + SMALL) * lch * c.beta).reciprocal();
+    let saturation = muun.reciprocal() * (0.2 * c.vmax);
+    let ey = (ty * ty + saturation * saturation).sqrt();
+    let mu = depletion_channel_mobility(c, muun, ey);
+    // the resistive region (1667-1840) and the back region (1842-1940)
+    let vdseff0 = resistive_drain_bias(c, k, b.vds, vgp, cox, b.vbsz);
+    let field = vdseff0 / lch;
+    let resistive_charge = -regions.resistive;
+    let muun_resistive = region_mobility(c, resistive_charge, pdsz, c.depmue0, c.depmue1);
+    let ids_resistive = resistive_charge * region_saturated_mobility(c, muun_resistive, field) * field * c.weff_nf;
+    let back_charge = -regions.back;
+    let muun_back = region_mobility(c, back_charge, pdsz, c.depmueback0, c.depmueback1);
+    let ids_back = back_charge * region_saturated_mobility(c, muun_back, field) * field * c.weff_nf;
+    // Ids (1942-2072); Vds is Vdsorg again from here (1957)
+    let beta_wl = Sensitivity::constant(c.weff_nf * c.beta_inv / lch);
+    let ids0 = beta_wl * idd * mu + ids_resistive + ids_back;
+    ids0 = ids0 + beta_wl * depletion_parasitic_integral(c, b, cox, ps0, pds) * mu;
+    let ids = if flg_rsrd == 2 { ids0 / (ids0 * c.rd / (b.vds + SMALL) + 1.0) } else { ids0 };
+    // the charges (2074-2108)
+    let qbu = -(source.substrate + drain.substrate + source.substrate_depletion + drain.substrate_depletion) * 0.5;
+    let qiu = -(source.inversion + drain.inversion + source.surface_depletion + drain.surface_depletion + source.bulk_depletion + drain.bulk_depletion) * 0.5;
+    let qiu_noise = -(source.inversion + drain.inversion) * 0.5;
+    let qn0 = -source.inversion;
+    let no_powers = DepletionPowers { xi: zero, xip12: zero, xip32: zero, };
+    Channel {
+        biases: b,
+        oxide: ox,
+        threshold: th,
+        ps0,
+        psl,
+        pds,
+        xi0: no_powers,
+        xil: no_powers,
+        noqi: qn0.value < SMALL,
+        zone: 0,
+        vgvt: zero,
+        qn0,
+        current: DrainCurrent {
+            ids,
+            idd,
+            qbu,
+            qiu,
+            qdrat: Sensitivity::constant(0.5),
+            lred: zero,
+            psdl: zero,
+            mu,
+            ey,
+            beta_wl,
+            lch: Sensitivity::constant(lch),
+            muun: muun_back,
+            alpha: zero,
+        },
+        dji: 1.0,
+        rs: 0.0,
+        rd: 0.0,
+        ps0z_sce: zero,
+        qiu_noise,
+    }
+}
+
 /// The currents of PART-2: the substrate current, the drain-current change of the impact-ionization bulk potential
 /// (IBPC), the gate tunnelling currents (to the channel, `Igate`, split by `GLPART1`; to source and drain overlaps,
 /// `Igs` and `Igd`; to the bulk, `Igb`) and the GIDL and GISL currents, in the mode's orientation, per finger set
@@ -2014,7 +3101,7 @@ fn junction_current(c: Hisim2Instance, vj: f64, isb: f64, isb2: f64, vbt: f64, e
 
 /// What one evaluation of HiSIM 2 reports to the load, per instance (the multiplier `m` applied), in ngspice's names:
 /// the currents in the orientation of the load (the mode swap of `igd`/`igs` and `igidl`/`igisl` done), and the
-/// channel the charges of T139 read.
+/// channel, the charges with their derivatives against the external biases, and the noise intensities.
 /// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 7234-8060; see `std/spice/NOTICE`.
 struct Evaluation {
     /// The drain current `ids` [A], with the IBPC term.
@@ -2035,7 +3122,7 @@ struct Evaluation {
     von: f64,
     /// The saturation voltage `vdsat` [V].
     vdsat: f64,
-    /// The channel of the last pass, for the charges of T139.
+    /// The channel of the last pass.
     channel: Channel,
     /// The leak currents of PART-2, before the multiplier.
     leaks: LeakCurrents,
@@ -2043,6 +3130,10 @@ struct Evaluation {
     clamp: i32,
     /// `Vbse - Vbsc`, the body bias beyond its lower bound [V].
     overshoot: f64,
+    /// The charges of PART-3 to PART-7.
+    charges: ChargeOutputs,
+    /// The noise intensities of PART-6.
+    noise: NoiseIntensities,
 }
 
 /// The slope of a quantity with respect to the external body bias `Vbse` (PART-7): its `Vbs` derivative, or for
@@ -2069,13 +3160,788 @@ fn extrapolated(x: f64, slope: f64, overshoot: f64) -> f64 {
     if tx * x >= 0.0 { tx } else { 0.0 }
 }
 
+/// The external biases of the mode as quantities seeded on themselves, for the overlap charges of `nover != 0`, which
+/// `hsm2eval.c` computes on them rather than on the internal biases.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5938-5944; see `std/spice/NOTICE`.
+struct ExternalBiases {
+    /// `Vbse`.
+    body: Sensitivity,
+    /// `Vdse`.
+    drain: Sensitivity,
+    /// `Vgse`.
+    gate: Sensitivity,
+}
+
+/// The residual of the surface potential of one overlap, `Fs0 = VgpLD - Ps0LD - fac1 fs02`, with `fs01` and `fs02` and
+/// the power `Xi0p12` of the depletion charge at `Ps0LD`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 6284-6435; see `std/spice/NOTICE`.
+struct OverlapResidual {
+    /// `Fs0`.
+    fs0: Sensitivity,
+    /// `fs01`, the inversion term.
+    fs01: Sensitivity,
+    /// `fs02`.
+    fs02: Sensitivity,
+    /// `Xi0p12`: `fb + epsm10` below `znbd5`, `sqrt(Chi - 1)` above.
+    xi0p12: Sensitivity,
+}
+
+/// The overlap residual at `Ps0LD = ps0ld`: zone D1/D2 below `Chi = 5` (the series `fi` and `fb`), zone D3 above it
+/// (the exponential, taken as `exp(beta Ps0LD) - exp(-beta Vxbgmtcl)` beyond `Chi = 80`). `exp_bvbs` is
+/// `exp(-beta Vxbgmtcl)`. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 6284-6332 and 6385-6435; see `std/spice/NOTICE`.
+fn overlap_residual(c: Hisim2Instance, vgpld: Sensitivity, vxbgmtcl: Sensitivity, ps0ld: Sensitivity, fac1: f64) -> OverlapResidual {
+    let t0 = c.nin / c.nover;
+    let cnst1over = t0 * t0;
+    let exp_bvbs = (vxbgmtcl * -c.beta).exp();
+    let cfs1 = exp_bvbs * cnst1over;
+    let chi = (ps0ld + vxbgmtcl) * c.beta;
+    if chi.value < ZONE_BOUND_5 {
+        let fi = chi * chi * chi * ((chi * SERIES_IM55 + SERIES_IM54) * chi + SERIES_IM53);
+        let fs01 = cfs1 * fi * fi;
+        let fb = chi * ((((chi * SERIES_NC55 + SERIES_NC54) * chi + SERIES_NC53) * chi + SERIES_NC52) * chi + SERIES_NC51);
+        let fs02 = (fb * fb + fs01 + SMALL).sqrt();
+        OverlapResidual { fs0: vgpld - ps0ld - fs02 * fac1, fs01, fs02, xi0p12: fb + EPSILON_10, }
+    } else {
+        let fs01 = if chi.value < LARGE_ARGUMENT {
+            cfs1 * (chi.exp() - 1.0)
+        } else {
+            ((ps0ld * c.beta).exp() - exp_bvbs) * cnst1over
+        };
+        let fs02 = (chi - 1.0 + fs01).sqrt();
+        OverlapResidual { fs0: vgpld - ps0ld - fs02 * fac1, fs01, fs02, xi0p12: (chi - 1.0).sqrt(), }
+    }
+}
+
+/// The charges per area of one overlap (`nover != 0`): the total `QsuLD` and its depletion part `QbuLD`, and the
+/// `Xi0p12` the `coqovsm = 1` Newton solution leaves in ngspice's variable of the channel (`None` when this overlap
+/// does not run it).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5930-6486; see `std/spice/NOTICE`.
+struct OverlapSide {
+    /// `QsuLD`.
+    total: Sensitivity,
+    /// `QbuLD`.
+    depletion: Sensitivity,
+    /// The `Xi0p12` of the `coqovsm = 1` solution.
+    xi0p12: Option<f64>,
+}
+
+/// One pass of the overlap loop of `hsm2eval.c` (`lcover` -1 for the source overlap, +1 for the drain overlap, in the
+/// mode's orientation): the geometric biases, the clamp of the junction bias `Vxbgmt` as the body bias is clamped,
+/// then the charge in accumulation (the analytical solution of `Ps0LD`), or in depletion and inversion the initial
+/// value from two relaxation steps, the zone-D1 cubic, the upper bound of `coqovsm > 0` and for `coqovsm = 1` the
+/// Newton solution of `Ps0LD` (at most `2 lp_s0_max + 1` steps), whose slopes are those of the implicit function.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5930-6486; see `std/spice/NOTICE`.
+fn overlap_side(c: Hisim2Instance, e: ExternalBiases, normal_mode: bool, source_loop: bool, vbs_max: f64, vbs_bnd: f64) -> OverlapSide {
+    let cox0 = c.cecox / c.tox;
+    let cox0_inv = 1.0 / cox0;
+    // geometric biases (5938-5948)
+    let vbsgmt = if normal_mode { e.body } else { e.body - e.drain };
+    let vdsgmt = if normal_mode { e.drain } else { -e.drain };
+    let vgsgmt = if normal_mode { e.gate } else { e.gate - e.drain };
+    let vdbgmt = vdsgmt - vbsgmt;
+    let vgbgmt = vgsgmt - vbsgmt;
+    let vsbgmt = -vbsgmt;
+    let geometric_source = source_loop == normal_mode;
+    let vxbgmt = (if geometric_source { vsbgmt } else { vdbgmt }) + EPSILON_10;
+    // the clamp of -Vxbgmt (5952-5963)
+    let t0 = -vxbgmt;
+    let t10 = if t0.value > vbs_bnd { smooth_upper_polynomial(t0 - vbs_bnd, vbs_max - vbs_bnd) + vbs_bnd } else { t0 };
+    let vxbgmtcl = -t10 - OVERLAP_SMALL;
+    let fac1 = c.cnst0over * cox0_inv;
+    let fac1p2 = fac1 * fac1;
+    let vgpld = -vgbgmt + c.vfbover;
+    let pb2over = 2.0 / c.beta * (c.nover / c.nin).ln();
+    let vgb_fb_ld = -vxbgmtcl;
+    if vgpld.value < vgb_fb_ld.value {
+        // accumulation (5978-6058)
+        let ty = 1.0 / (c.beta * c.cnst0over) * cox0;
+        let ac41 = 2.0 + 3.0 * SQUARE_ROOT_2 * ty;
+        let ac4 = 8.0 * ac41 * ac41 * ac41;
+        let ps0_min = c.eg - pb2over;
+        let tx = (vgpld + vxbgmtcl) * c.beta;
+        let ac31 = -(tx - 2.0) * (9.0 * ty) + 7.0 * SQUARE_ROOT_2;
+        let ac3 = ac31 * ac31;
+        let ac2 = (ac3 + ac4).sqrt();
+        let ac1 = (ac2 - 7.0 * SQUARE_ROOT_2) + (tx - 2.0) * (9.0 * ty);
+        let acd = ac1.power(ONE_THIRD);
+        let acn = (acd * 2.0 + (-4.0 * SQUARE_ROOT_2 - 12.0 * ty)) + acd * SQUARE_ROOT_2 * acd;
+        let chi = acn / acd;
+        let psa = chi * c.beta_inv - vxbgmtcl;
+        let t1 = psa + vxbgmtcl;
+        let t2 = t1 / ps0_min;
+        let t3 = (t2 * t2 + 1.0).sqrt();
+        let ps0ld = t1 / t3 - vxbgmtcl;
+        let qsu = (vgpld - ps0ld) * cox0;
+        return OverlapSide { total: qsu, depletion: qsu, xi0p12: None, };
+    }
+    // depletion and inversion: two relaxation steps from Chi = znbd3 (6085-6128)
+    let chi = Sensitivity::constant(ZONE_BOUND_3);
+    let ps0_ini_a = chi / c.beta - vxbgmtcl;
+    let relaxation = 1;
+    while relaxation <= 2 {
+        let ty = (-chi).exp();
+        let tx = ((vgpld + vxbgmtcl) * c.beta - 1.0 + ty) * 4.0 / (fac1p2 * c.beta2) + 1.0;
+        if tx.value < EPSILON_10 {
+            tx = Sensitivity::constant(EPSILON_10);
+        }
+        ps0_ini_a = vgpld + (-tx.sqrt() + 1.0) * (fac1p2 * c.beta / 2.0);
+        chi = (ps0_ini_a + vxbgmtcl) * c.beta;
+        relaxation += 1;
+    }
+    // zone D1 (6130-6160)
+    if chi.value < ZONE_BOUND_3 {
+        let two: f64 = 2.0;
+        let minus_three: f64 = -3.0;
+        let root_two = two.sqrt();
+        let e3 = minus_three.exp();
+        let ta = 1.0 / (9.0 * root_two) - (5.0 + 7.0 * e3) / (54.0 * (2.0 + e3).sqrt());
+        let tb = (1.0 + e3) / (2.0 * (2.0 + e3).sqrt()) - root_two / 3.0;
+        let tc = 1.0 / root_two + 1.0 / (c.beta * fac1);
+        let td = -(vgpld + vxbgmtcl) / fac1;
+        let tq = td / (2.0 * ta) + (tb * tb * tb / (27.0 * ta * ta * ta) - tb * tc / (6.0 * ta * ta));
+        let tp = (3.0 * ta * tc - tb * tb) / (9.0 * ta * ta);
+        let t5 = (tq * tq + tp * tp * tp).sqrt();
+        let tu = (-tq + t5).power(ONE_THIRD);
+        let tv = -(tq + t5).power(ONE_THIRD);
+        let tx = tu + tv - tb / (3.0 * ta);
+        ps0_ini_a = tx * c.beta_inv - vxbgmtcl;
+        chi = (ps0_ini_a + vxbgmtcl) * c.beta;
+    }
+    // the upper bound Ps0_iniB (6162-6232)
+    if c.coqovsm > 0 {
+        let vgpld_shift = vgpld + vxbgmtcl + 0.1;
+        let exp_bvbs = (vxbgmtcl * -c.beta).exp() + SMALL;
+        let t0n = c.nin / c.nover;
+        let cnst1over = t0n * t0n;
+        let gamma = exp_bvbs * cnst1over;
+        let t0b = c.beta2 * fac1p2;
+        let psi = vgpld_shift * c.beta;
+        let chi_1 = (gamma * t0b + psi * psi).ln() - (cnst1over * t0b).ln() + vxbgmtcl * c.beta;
+        chi_1 = smooth_upper(chi_1, psi, 1.0);
+        psi = psi - chi_1 + c.beta * 0.1;
+        let chi_b = (gamma * t0b + psi * psi).ln() - (cnst1over * t0b).ln() + vxbgmtcl * c.beta;
+        chi = smooth_upper(chi, chi_b, PS0_GUESS_DELTA * 75.0);
+    }
+    let ps0ld = chi / c.beta - vxbgmtcl;
+    let t1 = chi - 1.0 + (-chi).exp();
+    if t1.value < EPSILON_10 {
+        t1 = Sensitivity::constant(EPSILON_10);
+    }
+    let depletion = t1.sqrt() * c.cnst0over;
+    let total = (vgpld - ps0ld) * cox0;
+    if c.coqovsm != 1 {
+        return OverlapSide { total, depletion, xi0p12: None, };
+    }
+    // the Newton solution of Ps0LD (6262-6370): the residual and its slope against Ps0LD (the `ps0z` slot of the probe)
+    let fixed_gate = Sensitivity::constant(vgpld.value);
+    let fixed_body = Sensitivity::constant(vxbgmtcl.value);
+    let p = ps0ld.value;
+    let evaluated = p;
+    let converged = false;
+    let step = 1;
+    while step <= OVERLAP_LOOP_MAX {
+        let probe = Sensitivity { value: p, vbs: 0.0, vds: 0.0, vgs: 0.0, ps0z: 1.0, };
+        let r = overlap_residual(c, fixed_gate, fixed_body, probe, fac1);
+        evaluated = p;
+        if converged {
+            break;
+        }
+        let dps0 = -r.fs0.value / r.fs0.ps0z;
+        let dplim = 0.5 * POTENTIAL_STEP_MAX * (1.0 + p.abs().max(1.0));
+        if dps0.abs() > dplim {
+            dps0 = dplim * sign_of(dps0);
+        }
+        p = p + dps0;
+        let floor = -vxbgmtcl.value + POTENTIAL_TOLERANCE / 2.0;
+        if p < floor {
+            p = floor;
+        }
+        if dps0.abs() <= POTENTIAL_TOLERANCE && r.fs0.value.abs() <= RESIDUAL_TOLERANCE {
+            converged = true;
+        }
+        step += 1;
+    }
+    // the slopes of the implicit function at the last evaluated point (6343-6370), then QbuLD and QiuLD (6449-6476)
+    let probe = Sensitivity { value: evaluated, vbs: 0.0, vds: 0.0, vgs: 0.0, ps0z: 1.0, };
+    let slope = overlap_residual(c, fixed_gate, fixed_body, probe, fac1).fs0.ps0z;
+    let partial = overlap_residual(c, vgpld, vxbgmtcl, Sensitivity::constant(evaluated), fac1).fs0;
+    let solution = Sensitivity::chained(evaluated, partial, -1.0 / slope);
+    let r = overlap_residual(c, vgpld, vxbgmtcl, solution, fac1);
+    let bulk = r.xi0p12 * c.cnst0over;
+    let inversion = r.fs01 * c.cnst0over * (r.fs02 + r.xi0p12).reciprocal();
+    OverlapSide { total: bulk + inversion, depletion: bulk, xi0p12: Some(r.xi0p12.value), }
+}
+
+/// The overlap charges of PART-3 in the mode's orientation, per finger set: `Qgos` and `Qgod` (the overlap of
+/// `nover = 0` on the internal biases, or the constant capacitances of `cgso` and `cgdo`), `Qovs` and `Qovd` with
+/// their depletion parts (`QbsLD`, `QbdLD`) for `nover != 0` (the inversion parts `QisLD` and `QidLD` are the
+/// differences, which ngspice reads only in its capacitances, derivatives here), and what the
+/// `nover != 0` loop leaves in ngspice's variables of the channel that PART-7 reads for `Vdsat` (`fac1`, and `Xi0p12`
+/// from the last `coqovsm = 1` solution).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5866-6597; see `std/spice/NOTICE`.
+struct OverlapCharges {
+    /// `Qgos`.
+    qgos: Sensitivity,
+    /// `Qgod`.
+    qgod: Sensitivity,
+    /// `Qovs`.
+    qovs: Sensitivity,
+    /// `Qovd`.
+    qovd: Sensitivity,
+    /// `QbsLD`.
+    qbsld: Sensitivity,
+    /// `QbdLD`.
+    qbdld: Sensitivity,
+    /// `fac1` as the overlap loop leaves it, when it runs.
+    fac1: Option<f64>,
+    /// `Xi0p12` as the last `coqovsm = 1` solution leaves it, when one runs.
+    xi0p12: Option<f64>,
+}
+
+/// The overlap charges of PART-3.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5908-6597; see `std/spice/NOTICE`.
+fn overlap_charges(c: Hisim2Instance, ch: Channel, e: ExternalBiases, normal_mode: bool, vbs_max: f64, vbs_bnd: f64) -> OverlapCharges {
+    let b = ch.biases;
+    let zero = Sensitivity::constant(0.0);
+    let cox0 = c.cecox / c.tox;
+    let result = OverlapCharges { qgos: zero, qgod: zero, qovs: zero, qovd: zero, qbsld: zero, qbdld: zero, fac1: None, xi0p12: None, };
+    let drain_given = if normal_mode { c.cgdo_given } else { c.cgso_given };
+    let source_given = if normal_mode { c.cgso_given } else { c.cgdo_given };
+    let drain_capacitance = if normal_mode { c.cgdo } else { c.cgso };
+    let source_capacitance = if normal_mode { c.cgso } else { c.cgdo };
+    if c.coovlp >= 1 && c.lover > 0.0 {
+        let t1 = cox0 * c.weff_nf;
+        if c.nover == 0.0 {
+            // 5918-5932
+            let t4 = (b.vgs + c.ovmag) * (c.ovslp * t1);
+            let t5 = c.lover * t1;
+            result.qgos = b.vgs * t5 - (-ch.ps0 + 1.2) * t4;
+            let t4d = (b.vgs + c.ovmag - b.vds) * (c.ovslp * t1);
+            result.qgod = (b.vgs - b.vds) * t5 - t4d * (-(ch.psl - b.vds) + 1.2);
+        } else {
+            // 5934-6545: the source overlap, then the drain overlap
+            let t4 = c.weff_nf * c.lover;
+            let source = overlap_side(c, e, normal_mode, true, vbs_max, vbs_bnd);
+            result.qovs = source.total * t4;
+            result.qbsld = source.depletion * t4;
+            let drain = overlap_side(c, e, normal_mode, false, vbs_max, vbs_bnd);
+            result.qovd = drain.total * t4;
+            result.qbdld = drain.depletion * t4;
+            result.fac1 = Some(c.cnst0over * (1.0 / cox0));
+            result.xi0p12 = match drain.xi0p12 {
+                Some(value) => Some(value),
+                None => source.xi0p12,
+            };
+        }
+        // the additional constant capacitances (6548-6566)
+        if drain_given {
+            let cgdo = drain_capacitance * -c.weff_nf;
+            result.qgod = result.qgod + (b.vgs - b.vds) * -cgdo;
+        }
+        if source_given {
+            let cgso = source_capacitance * -c.weff_nf;
+            result.qgos = result.qgos + b.vgs * -cgso;
+        }
+    } else {
+        // 6567-6584
+        let cgdo = if !drain_given { -cox0 * c.lover * c.weff_nf } else { drain_capacitance * -c.weff_nf };
+        result.qgod = (b.vgs - b.vds) * -cgdo;
+        let cgso = if !source_given { -cox0 * c.lover * c.weff_nf } else { source_capacitance * -c.weff_nf };
+        result.qgos = b.vgs * -cgso;
+    }
+    result
+}
+
+/// The lateral-field-induced charge `Qy` of PART-3: with `coqy` and `xqy`, from the potential `Pslk` at the end of
+/// the lateral field `Ec Leff` (smoothed below `Psdl`); with `xqy1`, the body term `cqyb0 Vbs`; all times `FMDVDS`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5874-5907 and 6603-6640; see `std/spice/NOTICE`.
+fn lateral_field_charge(c: Hisim2Instance, ch: Channel, psdl: Sensitivity) -> Sensitivity {
+    let b = ch.biases;
+    let qy = Sensitivity::constant(0.0);
+    if c.coqy != 0 && c.xqy != 0.0 {
+        let ec = Sensitivity::constant(0.0);
+        if !ch.noqi && ch.current.idd.value >= IDD_MINIMUM {
+            ec = ch.current.idd * (c.beta_inv / c.leff) * (ch.qn0 + 1.0e-20).reciprocal();
+        }
+        let pslk = ec * c.leff + ch.ps0;
+        let t10 = smooth_upper(pslk + PSLK_SHIFT, psdl + PSLK_SHIFT, PSLK_DELTA);
+        pslk = t10 - PSLK_SHIFT;
+        let aclm = c.clm1;
+        let t1 = (b.vds + ch.ps0) * aclm + pslk * (1.0 - aclm);
+        let t2 = SILICON_PERMITTIVITY * c.weff_nf * (c.wdpl * 1.3);
+        let t4 = t2 / c.xqy.max(1.0e-9);
+        qy = -(ch.ps0 + b.vds - t1) * t4;
+    }
+    if c.xqy1 != 0.0 {
+        qy = qy + b.vbs * c.cqyb0;
+    }
+    qy * ch.oxide.fmdvds
+}
+
+/// The relaxation times of the NQS charges (PART-5): `tau` of the inversion charge, `dly1 dly2 Lch^2 / (Mu VgVt dly1
+/// + dly2 Lch^2 + small)` (`dly1 + small` when the inversion charge is neglected), and `taub = dly3 Cox` of the bulk
+/// charge. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 7020-7044, 7066-7071 and 7099-7125; see `std/spice/NOTICE`.
+struct RelaxationTimes {
+    /// `tau` [s].
+    inversion: Sensitivity,
+    /// `taub` [s].
+    bulk: Sensitivity,
+}
+
+/// The relaxation times of the NQS charges.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 7020-7125; see `std/spice/NOTICE`.
+fn relaxation_times(c: Hisim2Instance, ch: Channel) -> RelaxationTimes {
+    let inversion = if !ch.noqi {
+        let lch = ch.current.lch;
+        lch * (c.dly1 * c.dly2) * lch / (ch.current.mu * ch.vgvt * c.dly1 + lch * c.dly2 * lch + SMALL)
+    } else {
+        Sensitivity::constant(c.dly1 + SMALL)
+    };
+    RelaxationTimes { inversion, bulk: ch.oxide.cox * c.dly3, }
+}
+
+/// What ngspice keeps of the transient for the NQS charges: the inversion and bulk NQS charges of the last accepted
+/// point (`CKTstate1`) and the time step `CKTdelta`; `None` outside the steps of a transient.
+struct NqsHistory {
+    /// `Qi_nqs` of the last accepted point.
+    inversion: Option<f64>,
+    /// `Qb_nqs` of the last accepted point.
+    bulk: Option<f64>,
+    /// The time step [s].
+    step: Option<f64>,
+}
+
+impl NqsHistory {
+    /// No history: an analysis without time, or the operating point of a transient.
+    fn none() -> NqsHistory {
+        NqsHistory { inversion: None, bulk: None, step: None, }
+    }
+}
+
+/// The NQS charge of a transient step (PART-5): `prev + h / (h + tau) (Q - prev)` from the charge `prev` of the last
+/// accepted point; `Q` itself without one (ngspice's `MODEINITTRAN` and the analyses without time).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 7008-7098; see `std/spice/NOTICE`.
+fn relaxed_charge(charge: Sensitivity, tau: Sensitivity, previous: Option<f64>, step: Option<f64>) -> Sensitivity {
+    match (previous, step) {
+        (Some(prev), Some(h)) => {
+            let denominator = tau + h;
+            let ratio = Sensitivity::chained(h / denominator.value, denominator, -h / (denominator.value * denominator.value));
+            ratio * (charge - prev) + prev
+        }
+        _ => charge,
+    }
+}
+
+/// The induced gate noise of one evaluation, before the gate capacitance `cgsb` that its intensity reads: whether it
+/// is on (`coign`, `cothrml`, `flg_ign` and the inversion charge), the floor `Cox_small Cox Weff nf Leff` of `-cgsb`,
+/// the channel conductance `gds0_ign`, the parameter `kusai_ig`, the mobility correction `correct_w1` and the
+/// cross-correlation `crl_f`. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5321-5335, 7206-7228
+/// and 8148-8172; see `std/spice/NOTICE`.
+struct InducedGateNoise {
+    /// Whether the induced gate noise is computed.
+    active: bool,
+    /// `Cox_small Cox Weff nf Leff` [F].
+    floor: f64,
+    /// `gds0_ign = Weff nf / Lch Mu Cox` [S].
+    conductance: f64,
+    /// `kusai_ig`.
+    parameter: f64,
+    /// `correct_w1`.
+    correction: f64,
+    /// `crl_f`, the cross-correlation coefficient with the channel thermal noise.
+    correlation: f64,
+}
+
+/// The noise intensities of PART-6, per instance (the multiplier applied to the flicker and thermal intensities):
+/// `noiflick`, `noithrml` and the induced gate noise.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 7142-8172; see `std/spice/NOTICE`.
+struct NoiseIntensities {
+    /// `noiflick = M Nflic` [A^2].
+    flicker: f64,
+    /// `noithrml = M Nthrml` [S].
+    thermal: f64,
+    /// The induced gate noise.
+    gate: InducedGateNoise,
+}
+
+/// The noise intensities of PART-6: the flicker noise `Nflic` (`coflick`), the channel thermal noise `Nthrml`
+/// (`cothrml`) with the mobility `Mud_hoso` at the drain field, and the terms of the induced gate noise (`coign`).
+/// `qi_noise` is `Qi_noi`. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5321-5335, 7142-7228 and
+/// 8140-8172; see `std/spice/NOTICE`.
+fn noise_intensities(c: Hisim2Instance, ch: Channel, qi_noise: f64, m: f64) -> NoiseIntensities {
+    let b = ch.biases;
+    let cox = ch.oxide.cox.value;
+    let qn0 = ch.qn0.value;
+    let vgvt = ch.vgvt.value;
+    let mu = ch.current.mu.value;
+    let muun = ch.current.muun.value;
+    let lch = ch.current.lch.value;
+    let ey = ch.current.ey.value;
+    // 1/f noise (7147-7165)
+    let nflic = 0.0;
+    if c.coflick != 0 && !ch.noqi {
+        let t1 = qn0 / HISIM_CHARGE;
+        let t2 = (cox + qn0 / (ch.ps0.value - b.vbs.value) + c.cit) * c.beta_inv / HISIM_CHARGE;
+        let t3 = -2.0 * qi_noise / HISIM_CHARGE / lch / c.weff_nf - t1;
+        let t4 = if t3 != t1 {
+            1.0 / (t1 + t2) / (t3 + t2) + 2.0 * c.nfalp * ey * mu / (t3 - t1) * ((t3 + t2) / (t1 + t2)).ln()
+                + c.nfalp * ey * mu * c.nfalp * ey * mu
+        } else {
+            1.0 / (t1 + t2) / (t3 + t2) + 2.0 * c.nfalp * ey * mu / (t1 + t2) + c.nfalp * ey * mu * c.nfalp * ey * mu
+        };
+        let ids = ch.current.ids.value;
+        nflic = ids * ids * c.nftrp / (lch * c.beta * c.weff_nf) * t4;
+    }
+    // thermal noise (7169-7200)
+    let nthrml = 0.0;
+    let mud_hoso = 0.0;
+    if c.cothrml != 0 && !ch.noqi {
+        let eyd = (ch.current.psdl.value - ch.ps0.value) / lch;
+        let t12 = muun * eyd / NOISE_SATURATION_VELOCITY;
+        let t7 = if 1.0 - EPSILON_10 <= c.bb && c.bb <= 1.0 + EPSILON_10 {
+            1.0
+        } else if 2.0 - EPSILON_10 <= c.bb && c.bb <= 2.0 + EPSILON_10 {
+            t12
+        } else {
+            power_or_zero(eyd, c.bb - 1.0)
+        };
+        let t9 = 1.0 + t12 * t7;
+        let t10 = power_or_zero(t9, -1.0 / c.bb - 1.0);
+        mud_hoso = muun * t9 * t10;
+        let mu_ave = (mu + mud_hoso) / 2.0;
+        let alpha = ch.current.alpha.value;
+        let t0 = alpha * alpha;
+        nthrml = c.weff_nf * cox * vgvt * mu
+            * ((1.0 + 3.0 * alpha + 6.0 * t0) * mud_hoso * mud_hoso
+                + (3.0 + 4.0 * alpha + 3.0 * t0) * mud_hoso * mu
+                + (6.0 + 3.0 * alpha + t0) * mu * mu)
+            / (15.0 * lch * (1.0 + alpha) * mu_ave * mu_ave);
+    }
+    // induced gate noise, parts 1 to 3 (5321-5335, 7206-7228, 8148-8166)
+    let gate = InducedGateNoise { active: false, floor: 0.0, conductance: 0.0, parameter: 0.0, correction: 0.0, correlation: 0.0, };
+    let part_1_ran = ch.zone != -1 && ch.zone != 4;
+    if c.coign != 0 && c.cothrml != 0 && part_1_ran {
+        let kusai00 = smooth_zero(Sensitivity::constant(vgvt * vgvt), INDUCED_GATE_DELTA).value;
+        let kusaidd = 2.0 * c.beta_inv * ch.oxide.cox_inv.value * ch.current.idd.value;
+        let kusai_l = smooth_zero(Sensitivity::constant(vgvt * vgvt - kusaidd), INDUCED_GATE_DELTA).value;
+        let kusai00_l = kusai00 - kusai_l;
+        let flg_ign = !(qn0 < EPSILON_10 || kusai00_l < EPSILON_10);
+        if flg_ign && !ch.noqi {
+            let sqrt_kusai_l = kusai_l.sqrt();
+            let t2 = vgvt + sqrt_kusai_l;
+            let t5 = 42.0 * kusai00 * kusai_l;
+            t5 += 4.0 * (kusai00 * kusai00 + kusai_l * kusai_l);
+            t5 += 20.0 * sqrt_kusai_l * vgvt * (kusai00 + kusai_l);
+            let t10 = t2 * t2;
+            t10 *= t10;
+            let kusai_ig = t5 / (t10 * t2);
+            let gds0_ign = c.weff_nf / lch * mu * cox;
+            let gds0_h2 = gds0_ign * vgvt;
+            let gamma = nthrml / gds0_h2;
+            let t7 = kusai00 + 4.0 * vgvt * sqrt_kusai_l + kusai_l;
+            let crl_f = SQUARE_ROOT_15 * kusai00_l * t7 / (6.0 * t2 * (gamma * t2 * vgvt * t5).sqrt());
+            let correct_w1 = if kusai00_l > EPSILON_10 && b.vds.value > EPSILON_10 {
+                let mu_mod_a = muun / mu;
+                let mu_mod_b = (muun / mud_hoso - mu_mod_a) / b.vds.value;
+                mu_mod_a + TWO_THIRDS * mu_mod_b * (kusai00 + vgvt * sqrt_kusai_l + kusai_l) / (vgvt + sqrt_kusai_l)
+            } else {
+                muun / mud_hoso
+            };
+            gate = InducedGateNoise {
+                active: true,
+                floor: GATE_CAPACITANCE_SMALL * cox * c.weff_nf * c.leff,
+                conductance: gds0_ign,
+                parameter: kusai_ig,
+                correction: correct_w1,
+                correlation: crl_f,
+            };
+        }
+    }
+    NoiseIntensities { flicker: m * nflic, thermal: m * nthrml, gate, }
+}
+
+/// The charges of one evaluation as `hsm2eval.c` PART-7 reports them, per instance (the multiplier applied), in the
+/// mode's orientation, and what the small-signal NQS model of `hsm2acld.c` and the reported overlap capacitances read.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 7754-7950; see `std/spice/NOTICE`.
+struct ChargeOutputs {
+    /// The gate charge `qg` [C].
+    gate: f64,
+    /// The drain charge `qd` [C].
+    drain: f64,
+    /// The source charge `qs` [C].
+    source: f64,
+    /// The quasi-static inversion charge `M Qi` [C].
+    inversion: f64,
+    /// The quasi-static bulk charge `M Qb` [C].
+    bulk: f64,
+    /// The drain share of the inversion charge `Qdrat`.
+    drain_share: f64,
+    /// The relaxation time of the inversion charge `tau` [s].
+    tau: f64,
+    /// The relaxation time of the bulk charge `taub` [s].
+    taub: f64,
+    /// The gate overlap charge `M (Qgod + Qgos + Qgbo - Qovd - Qovs)`, fringing included [C].
+    gate_overlap: f64,
+    /// The drain overlap charge `M (-Qgod + QbdLD)` [C].
+    drain_overlap: f64,
+    /// The source overlap charge `M (-Qgos + QbsLD)` [C].
+    source_overlap: f64,
+    /// The drain part of the lateral-field charge `M qyrat Qy` [C].
+    lateral_drain: f64,
+    /// The NQS inversion charge `Qi_nqs` ngspice keeps as its state, per finger set [C].
+    inversion_nqs: f64,
+    /// The NQS bulk charge `Qb_nqs` ngspice keeps as its state, per finger set [C].
+    bulk_nqs: f64,
+}
+
+/// The extrapolation of PART-7 for `flg_vbsc = -1` that keeps a change of sign: `X + (Vbse - Vbsc) dX/dVbse`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 7479-7481 and 7699-7700; see `std/spice/NOTICE`.
+fn extrapolated_through_zero(x: f64, slope: f64, overshoot: f64) -> f64 {
+    x + overshoot * slope
+}
+
+/// What the charges of one evaluation give: the outputs, what the overlap loop leaves in ngspice's variables of the
+/// channel for `Vdsat`, and the inversion charge of the flicker noise.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5341-5356, 5866-6640, 7008-7125 and 7254-7950; see `std/spice/NOTICE`.
+struct ChargeEvaluation {
+    /// The outputs.
+    outputs: ChargeOutputs,
+    /// `fac1` as the overlap loop leaves it, when it runs.
+    fac1: Option<f64>,
+    /// `Xi0p12` as the last `coqovsm = 1` overlap solution leaves it, when one runs.
+    xi0p12: Option<f64>,
+    /// `Qi_noi`, the inversion charge the flicker noise reads [C].
+    inversion_noise: f64,
+}
+
+/// The inputs of the charges besides the channel: the external biases of the mode, the mode, the body-bias bounds
+/// and clamp, the multiplier and the NQS history.
+struct ChargeInputs {
+    /// The external biases of the mode.
+    external: ExternalBiases,
+    /// Whether the mode is normal.
+    normal_mode: bool,
+    /// `Vbs_max` [V].
+    vbs_max: f64,
+    /// `Vbs_bnd` [V].
+    vbs_bnd: f64,
+    /// `flg_vbsc`.
+    clamp: i32,
+    /// `Vbse - Vbsc` [V].
+    overshoot: f64,
+    /// `flg_rsrd`.
+    flg_rsrd: i32,
+    /// The multiplier `M`.
+    m: f64,
+    /// The NQS history.
+    history: NqsHistory,
+}
+
+/// The charges of PART-3 to PART-7 from the channel: the intrinsic charges `Qb`, `Qi`, `Qd`, the overlap, gate-bulk,
+/// lateral-field and fringing charges, the NQS charges and relaxation times, the extrapolation below the body-bias
+/// clamp (`clamp = -1`; `Qb` and `Qb_nqs` keep a change of sign, the others are set to 0 by one) and the outputs.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5341-5356, 5866-6640, 7008-7125 and 7254-7950; see `std/spice/NOTICE`.
+fn charges(c: Hisim2Instance, ch: Channel, k: ChargeInputs) -> ChargeEvaluation {
+    let b = ch.biases;
+    let m = k.m;
+    // integrated charges (5341-5356)
+    let width_length = -c.weff_nf * c.leff;
+    let qb = ch.current.qbu * width_length;
+    let qi = ch.current.qiu * width_length;
+    let qi_noise = ch.qiu_noise * width_length;
+    let qdrat = ch.current.qdrat;
+    let qd = qi * qdrat;
+    // Psdl when the inversion charge is neglected (5874-5886)
+    let psdl = ch.current.psdl;
+    if ch.noqi {
+        let aclm = c.clm1;
+        psdl = (b.vds + ch.ps0) * aclm + ch.psl * (1.0 - aclm);
+        if psdl.value > ch.ps0.value + b.vds.value - EPSILON_10 {
+            psdl = ch.ps0 + b.vds - EPSILON_10;
+        }
+    }
+    let overlap = overlap_charges(c, ch, k.external, k.normal_mode, k.vbs_max, k.vbs_bnd);
+    let qgbo = (b.vgs - b.vbs) * (c.cgbo * c.lgate);
+    let qy = lateral_field_charge(c, ch, psdl);
+    let cf = c.cfrng;
+    // NQS (7008-7125)
+    let times = relaxation_times(c, ch);
+    let qi_nqs = relaxed_charge(qi, times.inversion, k.history.inversion, k.history.step);
+    let qb_nqs = relaxed_charge(qb, times.bulk, k.history.bulk, k.history.step);
+    // the extrapolation below the body-bias clamp (7468-7731)
+    let qb_value = qb.value;
+    let qi_value = qi.value;
+    let qd_value = qd.value;
+    let qdrat_value = qdrat.value;
+    let qgod = overlap.qgod.value;
+    let qgos = overlap.qgos.value;
+    let qgbo_value = qgbo.value;
+    let qy_value = qy.value;
+    let qovd = overlap.qovd.value;
+    let qbdld = overlap.qbdld.value;
+    let qovs = overlap.qovs.value;
+    let qbsld = overlap.qbsld.value;
+    let qi_nqs_value = qi_nqs.value;
+    let qb_nqs_value = qb_nqs.value;
+    let tau = times.inversion.value;
+    let taub = times.bulk.value;
+    if k.clamp == -1 {
+        let t1 = k.overshoot;
+        qb_value = extrapolated_through_zero(qb_value, external_body_slope(qb, ch, k.flg_rsrd), t1);
+        qd_value = extrapolated(qd_value, external_body_slope(qd, ch, k.flg_rsrd), t1);
+        qi_value = extrapolated(qi_value, external_body_slope(qi, ch, k.flg_rsrd), t1);
+        qgod = extrapolated(qgod, external_body_slope(overlap.qgod, ch, k.flg_rsrd), t1);
+        qgos = extrapolated(qgos, external_body_slope(overlap.qgos, ch, k.flg_rsrd), t1);
+        qgbo_value = extrapolated(qgbo_value, external_body_slope(qgbo, ch, k.flg_rsrd), t1);
+        qy_value = extrapolated(qy_value, external_body_slope(qy, ch, k.flg_rsrd), t1);
+        qdrat_value = extrapolated(qdrat_value, external_body_slope(qdrat, ch, k.flg_rsrd), t1);
+        qovd = extrapolated(qovd, external_body_slope(overlap.qovd, ch, k.flg_rsrd), t1);
+        qbdld = extrapolated(qbdld, external_body_slope(overlap.qbdld, ch, k.flg_rsrd), t1);
+        qovs = extrapolated(qovs, external_body_slope(overlap.qovs, ch, k.flg_rsrd), t1);
+        qbsld = extrapolated(qbsld, external_body_slope(overlap.qbsld, ch, k.flg_rsrd), t1);
+        if c.conqs != 0 {
+            qi_nqs_value = extrapolated(qi_nqs_value, external_body_slope(qi_nqs, ch, k.flg_rsrd), t1);
+            qb_nqs_value = extrapolated_through_zero(qb_nqs_value, external_body_slope(qb_nqs, ch, k.flg_rsrd), t1);
+            tau = extrapolated(tau, external_body_slope(times.inversion, ch, k.flg_rsrd), t1);
+            taub = extrapolated(taub, external_body_slope(times.bulk, ch, k.flg_rsrd), t1);
+        }
+    }
+    // the fringing charges (7768-7774)
+    qgod = qgod + cf * (b.vgs.value - b.vds.value);
+    qgos = qgos + cf * b.vgs.value;
+    // the lateral-field charge split by qyrat (7809-7818)
+    let qys = qy_value * (1.0 - c.qyrat);
+    let qy_drain = qy_value * c.qyrat;
+    // the intrinsic charges (7835-7865): the NQS charges in a transient step, the quasi-static ones otherwise
+    let transient_nqs = c.conqs != 0 && k.history.step.is_some();
+    let gate = if transient_nqs { m * -(qb_nqs_value + qi_nqs_value) } else { m * -(qb_value + qi_value) };
+    let drain = if transient_nqs { m * qi_nqs_value * qdrat_value } else { m * qd_value };
+    let source = if transient_nqs { m * qi_nqs_value * (1.0 - qdrat_value) } else { m * (qi_value - qd_value) };
+    if c.coqy == 1 {
+        gate += m * (qy_drain + qys);
+        drain += m * -qy_drain;
+        source += m * -qys;
+    }
+    let gate_overlap = m * (qgod + qgos + qgbo_value - qovd - qovs);
+    let drain_overlap = m * (-qgod + qbdld);
+    let source_overlap = m * (-qgos + qbsld);
+    if c.coadov == 1 {
+        gate += gate_overlap;
+        drain += drain_overlap;
+        source += source_overlap;
+    }
+    let outputs = ChargeOutputs {
+        gate,
+        drain,
+        source,
+        inversion: m * qi_value,
+        bulk: m * qb_value,
+        drain_share: qdrat_value,
+        tau,
+        taub,
+        gate_overlap,
+        drain_overlap,
+        source_overlap,
+        lateral_drain: m * qy_drain,
+        inversion_nqs: qi_nqs_value,
+        bulk_nqs: qb_nqs_value,
+    };
+    ChargeEvaluation { outputs, fac1: overlap.fac1, xi0p12: overlap.xi0p12, inversion_noise: qi_noise.value, }
+}
+
+/// The capacitance parameters of the source/drain-bulk junctions.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 6796-7002; see `std/spice/NOTICE`.
+struct JunctionCapacitance {
+    /// `cj` [F/m^2].
+    cj: f64,
+    /// `cjsw` [F/m].
+    cjsw: f64,
+    /// `cjswg` [F/m].
+    cjswg: f64,
+    /// `mj`.
+    mj: f64,
+    /// `mjsw`.
+    mjsw: f64,
+    /// `mjswg`.
+    mjswg: f64,
+    /// `pb` [V].
+    pb: f64,
+    /// `pbsw` [V].
+    pbsw: f64,
+    /// `pbswg` [V].
+    pbswg: f64,
+    /// `Weff nf` [m].
+    weff_nf: f64,
+    /// `TTEMP - ktnom`, the circuit temperature (with `dtemp`) less the nominal one [K].
+    temperature_rise: f64,
+}
+
+/// One side of the junction: its area and perimeter and the temperature coefficients of its bottom, sidewall and
+/// gate-edge capacitances.
+struct JunctionSide {
+    /// The area (`as` or `ad`) [m^2].
+    area: f64,
+    /// The perimeter (`ps` or `pd`) [m].
+    perimeter: f64,
+    /// `tcjbs` or `tcjbd` [1/K].
+    bottom_coefficient: f64,
+    /// `tcjbssw` or `tcjbdsw` [1/K].
+    sidewall_coefficient: f64,
+    /// `tcjbsswg` or `tcjbdswg` [1/K].
+    gate_coefficient: f64,
+}
+
+/// The depletion charge of one component of a junction for `vj < 0`: `pb cz (1 - arg^{1 - mj}) / (1 - mj)`,
+/// `arg = 1 - vj / pb`, with `1 / sqrt(arg)` for `mj = 0.5`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 6827-6833; see `std/spice/NOTICE`.
+fn reverse_junction_charge(cz: f64, vj: f64, pb: f64, mj: f64) -> f64 {
+    let arg = 1.0 - vj / pb;
+    let sarg = if mj == 0.5 { 1.0 / arg.sqrt() } else { power_or_zero(arg, -mj) };
+    pb * cz * (1.0 - arg * sarg) / (1.0 - mj)
+}
+
+/// The charge of one source/drain-bulk junction at its node-based bias `vj`, per finger set (before `M`): the bottom,
+/// the sidewall away from the gate (when the perimeter exceeds `Weff nf`) and the gate-edge sidewall, each scaled by
+/// `1 + tcj (TTEMP - ktnom)`; for `vj < 0` the depletion charge of each (the bottom one when its capacitance is
+/// positive, the sidewalls when theirs are), for `vj > 0` the quadratic `vj (C + vj C'/2)`. At `vj = 0` the charge is
+/// 0 with the capacitance the sum of the three, which `vj` times that sum states with its slope.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 6810-7002; see `std/spice/NOTICE`.
+fn junction_charge(j: JunctionCapacitance, side: JunctionSide, vj: f64) -> f64 {
+    let bottom = j.cj * side.area * (1.0 + side.bottom_coefficient * j.temperature_rise);
+    let wide = side.perimeter > j.weff_nf;
+    let sidewall = if wide { j.cjsw * (side.perimeter - j.weff_nf) * (1.0 + side.sidewall_coefficient * j.temperature_rise) } else { 0.0 };
+    let gate_edge = (if wide { j.cjswg * j.weff_nf } else { j.cjswg * side.perimeter }) * (1.0 + side.gate_coefficient * j.temperature_rise);
+    if vj == 0.0 {
+        let total = if wide { bottom + sidewall + gate_edge } else { bottom + gate_edge };
+        vj * total
+    } else if vj < 0.0 {
+        let charge = if bottom > 0.0 { reverse_junction_charge(bottom, vj, j.pb, j.mj) } else { 0.0 };
+        if wide && sidewall > 0.0 {
+            charge += reverse_junction_charge(sidewall, vj, j.pbsw, j.mjsw);
+        }
+        if gate_edge > 0.0 {
+            charge += reverse_junction_charge(gate_edge, vj, j.pbswg, j.mjswg);
+        }
+        charge
+    } else if wide {
+        let t1 = bottom + sidewall + gate_edge;
+        let t2 = bottom * j.mj / j.pb + sidewall * j.mjsw / j.pbsw + gate_edge * j.mjswg / j.pbswg;
+        vj * (t1 + vj * 0.5 * t2)
+    } else {
+        let t1 = bottom + gate_edge;
+        let t2 = bottom * j.mj / j.pb + gate_edge * j.mjswg / j.pbswg;
+        vj * (t1 + vj * 0.5 * t2)
+    }
+}
+
 /// The evaluation of HiSIM 2 (`HSM2evaluate`) at the mode-oriented biases `vbse`, `vdse` and `vgse` (ngspice's
-/// `ivbs`, `ivds` and `ivgs`), `normal_mode` from the sign of `vds`, `m` the multiplier. The body bias is bent below
-/// `Vbs_max` and held at -10.5 V below that bound (lines 1171-1237); the channel, PART-2, the IBPC term, the slopes
-/// and extrapolation of PART-7 and the outputs follow. The derived model of `codep = 1` (`hsm2eval_dep.h`) is not
-/// restated by this part. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1110-1378, 5376-5866 and
-/// 7234-8060; see `std/spice/NOTICE`.
-fn evaluate(c: Hisim2Instance, vbse: f64, vdse: f64, vgse: f64, normal_mode: bool, m: f64, bypass: bool) -> Evaluation {
+/// `ivbs`, `ivds` and `ivgs`), `normal_mode` from the sign of `vds`, `m` the multiplier, `history` what a transient keeps
+/// for the NQS charges. The body bias is bent below `Vbs_max` and held at -10.5 V below that bound (lines 1171-1237);
+/// the channel of the normal mode or of the depletion mode (`codep = 1`), PART-2, the IBPC term, the charges of PART-3
+/// to PART-5, the noise intensities of PART-6, the slopes and extrapolation of PART-7 and the outputs follow.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1110-1378, 1381-1841, 5376-8172 and
+/// `hsm2eval_dep.h`; see `std/spice/NOTICE`.
+fn evaluate(c: Hisim2Instance, vbse: f64, vdse: f64, vgse: f64, normal_mode: bool, m: f64, bypass: bool, history: NqsHistory) -> Evaluation {
     // body-bias bounds (1176-1237)
     let vbs_max = BODY_BIAS_MAX;
     if c.pb2 - c.vzadd0 < vbs_max {
@@ -2112,13 +3978,43 @@ fn evaluate(c: Hisim2Instance, vbse: f64, vdse: f64, vgse: f64, normal_mode: boo
             flg_rsrd = 2;
         }
     }
-    let ch = channel(c, vbsc, vdse, vgse, vbsc_dvbse, normal_mode, bypass);
+    // PART-1: the depletion mode replaces the channel of the normal mode (1381-1841)
+    let ch = if c.codep == 1 {
+        depletion_channel(c, vbsc, vdse, vgse, vbsc_dvbse, flg_rsrd)
+    } else {
+        channel(c, vbsc, vdse, vgse, vbsc_dvbse, normal_mode, bypass)
+    };
     // PART-2 runs after an early end of PART-1 too (5342-5400).
     let leaks = leak_currents(c, ch);
-    // Vdsat (7241-7250)
+    // PART-3 to PART-5 and the charges of PART-7; the overlaps of nover != 0 read the external biases (5938-5944)
+    let external = ExternalBiases {
+        body: Sensitivity { value: vbse, vbs: 1.0, vds: 0.0, vgs: 0.0, ps0z: 0.0, },
+        drain: Sensitivity { value: vdse, vbs: 0.0, vds: 1.0, vgs: 0.0, ps0z: 0.0, },
+        gate: Sensitivity { value: vgse, vbs: 0.0, vds: 0.0, vgs: 1.0, ps0z: 0.0, },
+    };
+    let charge = charges(c, ch, ChargeInputs {
+        external,
+        normal_mode,
+        vbs_max,
+        vbs_bnd,
+        clamp,
+        overshoot: vbse - vbsc,
+        flg_rsrd,
+        m,
+        history,
+    });
+    // Vdsat (7241-7250) reads fac1 and Xi0p12 as the overlap loop of nover != 0 leaves them, when it runs
+    let vdsat_fac1 = match charge.fac1 {
+        Some(value) => value,
+        None => ch.oxide.fac1.value,
+    };
+    let vdsat_xi0p12 = match charge.xi0p12 {
+        Some(value) => value,
+        None => ch.xi0.xip12.value,
+    };
     let pslsat = 0.0;
     if !ch.noqi && ch.vgvt.value > OVERDRIVE_SMALL {
-        let delta = ch.oxide.fac1.value * c.beta / (2.0 * ch.xi0.xip12.value);
+        let delta = vdsat_fac1 * c.beta / (2.0 * vdsat_xi0p12);
         pslsat = ch.vgvt.value / (1.0 + delta) + ch.ps0.value;
     }
     let vdsat = (pslsat - c.pb2).max(0.0);
@@ -2163,6 +4059,8 @@ fn evaluate(c: Hisim2Instance, vbse: f64, vdse: f64, vgse: f64, normal_mode: boo
         leaks,
         clamp,
         overshoot,
+        charges: charge.outputs,
+        noise: noise_intensities(c, ch, charge.inversion_noise, m),
     }
 }
 
@@ -2336,20 +4234,18 @@ fn split_excess(voltage: f64, polarity_sign: f64, maximum: f64, reverse_maximum:
 }
 
 /// HiSIM 2.8.0 (ngspice level 68): a surface-potential MOSFET with four terminals, drain `d`, gate `g`, source `s` and
-/// bulk `b`. Part A (T138) restates the parameters, the setup of `hsm2set.c`, the temperature and size dependence of
-/// `hsm2temp.c`, the currents of `hsm2eval.c` (channel, substrate, gate, GIDL/GISL and junction currents), the internal
-/// nodes of the series, gate and body resistances, the limiting and initial conditions of `hsm2ld.c`, and the safe
-/// operating area check of `hsm2soachk.c`; the charges, NQS and noise are T139. An internal node exists when ngspice
-/// makes one (`hsm2set.c` lines 876-923); otherwise it is shorted to its terminal. The depletion-mode model (`codep =
-/// 1`) is refused by the `where` until its equations are restated.
-/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2set.c, src/spicelib/devices/hisim2/hsm2temp.c, src/spicelib/devices/hisim2/hsm2eval.c, src/spicelib/devices/hisim2/hsm2ld.c, src/spicelib/devices/hisim2/hsm2soachk.c`; see `std/spice/NOTICE`.
+/// bulk `b`. It restates the parameters, the setup of `hsm2set.c`, the temperature and size dependence of `hsm2temp.c`,
+/// the evaluation of `hsm2eval.c` and `hsm2eval_dep.h` (the normal and the depletion-mode channel, the substrate, gate,
+/// GIDL/GISL and junction currents, the intrinsic, overlap, fringing, lateral-field and junction charges, the NQS
+/// charges, the noise intensities and the reported capacitances), the internal nodes of the series, gate and body
+/// resistances, the limiting, initial conditions and charge stamps of `hsm2ld.c`, the noise sources of `hsm2noi.c`, the
+/// small-signal NQS charges of `hsm2acld.c` and the safe operating area check of `hsm2soachk.c`. An internal node exists
+/// when ngspice makes one (`hsm2set.c` lines 876-923); otherwise it is shorted to its terminal.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2set.c, src/spicelib/devices/hisim2/hsm2temp.c, src/spicelib/devices/hisim2/hsm2eval.c, src/spicelib/devices/hisim2/hsm2eval_dep.h, src/spicelib/devices/hisim2/hsm2ld.c, src/spicelib/devices/hisim2/hsm2acld.c, src/spicelib/devices/hisim2/hsm2noi.c, src/spicelib/devices/hisim2/hsm2ask.c, src/spicelib/devices/hisim2/hsm2soachk.c`; see `std/spice/NOTICE`.
 pub module Hisim2(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
 where
     // ngspice stops with a fatal error for Leff <= 1 nm and Weff <= 0 (hsm2temp.c lines 284-311)
     effective_length(l, xl, xld, ll, lld, lln) > 1.0e-9 && effective_width(w, nf, xw, xwd, wl, wld, wln) > 0.0
-    // the depletion-mode model (codep = 1, hsm2eval.c lines 1381-1841 and hsm2eval_dep.h) is not restated yet: it is
-    // refused here rather than evaluated with the normal-mode equations
-    && codep != 1
 {
     /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
@@ -2433,7 +4329,7 @@ where
     coiprv: i32 = 1;
     /// Uses the potentials of the previous call as the initial guess (1) or not (0); when not given, 1, or 0 for codep = 1; the guesses it selects need a value kept between Newton iterations, so it changes no value here [-].
     copprv: Option<i32>;
-    /// Add overlap to intrisic [-]. Read by the charges, NQS or noise of T139.
+    /// Add overlap to intrisic [-].
     coadov: i32 = 1;
     /// Calculate isub [-].
     coisub: i32 = 0;
@@ -2441,13 +4337,13 @@ where
     coiigs: i32 = 0;
     /// Calculate igidl [-].
     cogidl: i32 = 0;
-    /// Calculate overlap charge [-]. Read by the charges, NQS or noise of T139.
+    /// Calculate overlap charge [-].
     coovlp: i32 = 1;
-    /// Calculate 1/f noise [-]. Read by the charges, NQS or noise of T139.
+    /// Calculate 1/f noise [-].
     coflick: i32 = 0;
     /// Calculate STI [-].
     coisti: i32 = 0;
-    /// Calculate in nqs mode or qs mode [-]. Read by the charges, NQS or noise of T139.
+    /// Calculate in nqs mode or qs mode [-].
     conqs: i32 = 0;
     /// Calculate thermal noise [-].
     cothrml: i32 = 0;
@@ -2457,9 +4353,9 @@ where
     codfm: i32 = 0;
     /// Capacitance reciprocity takes first priority (1) or not (0); when not given, 1, or 0 for codep = 1 [-].
     corecip: Option<i32>;
-    /// Calculate lateral-field-induced charge/capacitance [-]. Read by the charges, NQS or noise of T139.
+    /// Calculate lateral-field-induced charge/capacitance [-].
     coqy: i32 = 0;
-    /// Select smoothing method of Qover [-]. Read by the charges, NQS or noise of T139.
+    /// Select smoothing method of Qover [-].
     coqovsm: i32 = 1;
     /// Selector for error report [-].
     coerrrep: i32 = 1;
@@ -2487,9 +4383,9 @@ where
     ddltslp: Option<f64>;
     /// Intercept of the smoothing exponent of the effective drain bias; when not given, 10 for coddlt = 0 and 0 for coddlt = 1 [-].
     ddltict: Option<f64>;
-    /// Flat-band voltage of the overlap region (read by the overlap charge of T139) [V].
+    /// Flat-band voltage of the overlap region [V].
     vfbover: f64 = 0.0;
-    /// Impurity concentration of the overlap region (read by the overlap charge of T139) [1/cm^3].
+    /// Impurity concentration of the overlap region [1/cm^3].
     nover: f64 = 1E19;
     /// Lateral diffusion along the width dir. [m].
     xwd: f64 = 0.0;
@@ -2521,13 +4417,13 @@ where
     wld: f64 = 0.0;
     /// Gate width parameter [-].
     wln: f64 = 0.0;
-    /// [m]. Read by the charges, NQS or noise of T139.
+    /// [m].
     xqy: f64 = 10e-9;
-    /// [F m^{XQY2}]. Read by the charges, NQS or noise of T139.
+    /// [F m^{XQY2}].
     xqy1: f64 = 0.0;
-    /// [-]. Read by the charges, NQS or noise of T139.
+    /// [-].
     xqy2: f64 = 2.0;
-    /// Share of the lateral-field charge on the drain (read by T139) [-]. Read by the charges, NQS or noise of T139.
+    /// Share of the lateral-field charge on the drain [-].
     qyrat: f64 = 0.5;
     /// Source contact resistance [ohm m].
     rs: f64 = 0.0;
@@ -2729,17 +4625,17 @@ where
     scp22: f64 = 0.0;
     /// Drain-bias offset of the pocket short-channel effect [V].
     scp21: f64 = 0.0;
-    /// Body-bias smoothing coefficient of the pocket (read by T139) [V^2].
+    /// Body-bias smoothing coefficient of the pocket [V^2].
     bs1: f64 = 0.0;
-    /// Body-bias smoothing offset of the pocket (read by T139) [V].
+    /// Body-bias smoothing offset of the pocket [V].
     bs2: f64 = 0.9;
-    /// Gate-to-source overlap capacitance; when not given, 0 and the overlap charge of T139 is computed from the overlap length [F/m].
+    /// Gate-to-source overlap capacitance; when not given, the overlap charge is computed from the overlap length [F/m].
     cgso: Option<f64>;
-    /// Gate-to-drain overlap capacitance; when not given, 0 and the overlap charge of T139 is computed from the overlap length [F/m].
+    /// Gate-to-drain overlap capacitance; when not given, the overlap charge is computed from the overlap length [F/m].
     cgdo: Option<f64>;
-    /// G-B overlap capacitance per unit L [F/m]. Read by the charges, NQS or noise of T139.
+    /// G-B overlap capacitance per unit L [F/m].
     cgbo: f64 = 0.0;
-    /// Hight of poly gate [m]. Read by the charges, NQS or noise of T139.
+    /// Hight of poly gate [m].
     tpoly: f64 = 200e-9;
     /// Saturation current density [A/m^2].
     js0: f64 = 0.5e-6;
@@ -2751,35 +4647,35 @@ where
     njsw: f64 = 1.0;
     /// Junction current temparature exponent coefficient [-].
     xti: f64 = 2.0;
-    /// Bottom junction capacitance per unit area at zero bias [F/m^2]. Read by the charges, NQS or noise of T139.
+    /// Bottom junction capacitance per unit area at zero bias [F/m^2].
     cj: f64 = 5.0e-04;
-    /// Source/drain sidewall junction capacitance grading coefficient per unit length at zero bias [F/m]. Read by the charges, NQS or noise of T139.
+    /// Source/drain sidewall junction capacitance grading coefficient per unit length at zero bias [F/m].
     cjsw: f64 = 5.0e-10;
-    /// Source/drain gate sidewall junction capacitance per unit length at zero bias [F/m]. Read by the charges, NQS or noise of T139.
+    /// Source/drain gate sidewall junction capacitance per unit length at zero bias [F/m].
     cjswg: f64 = 5.0e-10;
-    /// Bottom junction capacitance grading coefficient [-]. Read by the charges, NQS or noise of T139.
+    /// Bottom junction capacitance grading coefficient [-].
     mj: f64 = 0.5e0;
-    /// Source/drain sidewall junction capacitance grading coefficient [-]. Read by the charges, NQS or noise of T139.
+    /// Source/drain sidewall junction capacitance grading coefficient [-].
     mjsw: f64 = 0.33e0;
-    /// Source/drain gate sidewall junction capacitance grading coefficient [-]. Read by the charges, NQS or noise of T139.
+    /// Source/drain gate sidewall junction capacitance grading coefficient [-].
     mjswg: f64 = 0.33e0;
-    /// Bottom junction build-in potential [V]. Read by the charges, NQS or noise of T139.
+    /// Bottom junction build-in potential [V].
     pb: f64 = 1.0e0;
-    /// Source/drain sidewall junction build-in potential [V]. Read by the charges, NQS or noise of T139.
+    /// Source/drain sidewall junction build-in potential [V].
     pbsw: f64 = 1.0e0;
-    /// Source/drain gate sidewall junction build-in potential [V]. Read by the charges, NQS or noise of T139.
+    /// Source/drain gate sidewall junction build-in potential [V].
     pbswg: f64 = 1.0e0;
-    /// Temperature dependence of czbd [1/K]. Read by the charges, NQS or noise of T139.
+    /// Temperature dependence of czbd [1/K].
     tcjbd: f64 = 0.0;
-    /// Temperature dependence of czbs [1/K]. Read by the charges, NQS or noise of T139.
+    /// Temperature dependence of czbs [1/K].
     tcjbs: f64 = 0.0;
-    /// Temperature dependence of czbdsw [1/K]. Read by the charges, NQS or noise of T139.
+    /// Temperature dependence of czbdsw [1/K].
     tcjbdsw: f64 = 0.0;
-    /// Temperature dependence of czbssw [1/K]. Read by the charges, NQS or noise of T139.
+    /// Temperature dependence of czbssw [1/K].
     tcjbssw: f64 = 0.0;
-    /// Temperature dependence of czbdswg [1/K]. Read by the charges, NQS or noise of T139.
+    /// Temperature dependence of czbdswg [1/K].
     tcjbdswg: f64 = 0.0;
-    /// Temperature dependence of czbsswg [1/K]. Read by the charges, NQS or noise of T139.
+    /// Temperature dependence of czbsswg [1/K].
     tcjbsswg: f64 = 0.0;
     /// Temperature coefficient [-].
     xti2: f64 = 0.0e0;
@@ -2877,29 +4773,29 @@ where
     vzadd0: f64 = 20.0e-3;
     /// Pzadd at Vds=0 [V].
     pzadd0: f64 = 20.0e-3;
-    /// Trap density of the flicker noise (read by T139) [1/(eV m^2)].
+    /// Trap density of the flicker noise [1/(eV m^2)].
     nftrp: f64 = 10e9;
-    /// Mobility fluctuation of the flicker noise (read by T139) [cm s].
+    /// Mobility fluctuation of the flicker noise [cm s].
     nfalp: f64 = 1.0e-19;
-    /// Parameter for 1/f noise [-]. Read by the charges, NQS or noise of T139.
+    /// Parameter for 1/f noise [-].
     falph: f64 = 1.0;
-    /// Interface-trap capacitance (read by the noise of T139) [F/cm^2]. Read by the charges, NQS or noise of T139.
+    /// Interface-trap capacitance [F/cm^2].
     cit: f64 = 0e0;
     /// Dielectric constant for high-k stacked gate [-].
     kappa: f64 = 3.90e0;
     /// Threshold voltage for S/D junction diode [V].
     vdiffj: f64 = 0.6e-3;
-    /// Parameter for transit time [-]. Read by the charges, NQS or noise of T139.
+    /// Parameter for transit time [-].
     dly1: f64 = 100.0e-12;
-    /// Parameter for transit time [-]. Read by the charges, NQS or noise of T139.
+    /// Parameter for transit time [-].
     dly2: f64 = 0.7e0;
-    /// Parameter for trandforming bulk charge [s/F]. Read by the charges, NQS or noise of T139.
+    /// Parameter for trandforming bulk charge [s/F].
     dly3: f64 = 0.8e-6;
     /// Nominal temperature [K].
     tnom: f64 = 27.0;
-    /// Slope of the overlap charge (read by T139) [m]. Read by the charges, NQS or noise of T139.
+    /// Slope of the overlap charge [m].
     ovslp: f64 = 2.1e-7;
-    /// Magnitude of the overlap charge (read by T139) [V]. Read by the charges, NQS or noise of T139.
+    /// Magnitude of the overlap charge [V].
     ovmag: f64 = 0.6e0;
     /// Minimum conductance added in parallel with each body resistance [S].
     gbmin: f64 = 1.0e-12;
@@ -3503,6 +5399,12 @@ where
     signal body: Electrical;
     /// The source-side body node of the body resistance network (`corbnet = 1`).
     signal sbody: Electrical;
+    /// The NQS inversion charge outside a transient (`conqs = 1`): its potential is `NQS_CHARGE_SCALE` times the
+    /// charge, relaxed with the time constant `tau` (hsm2acld.c lines 124-190).
+    signal inversion_relaxation: Electrical;
+    /// The NQS bulk charge outside a transient (`conqs = 1`): its potential is `NQS_CHARGE_SCALE` times the charge,
+    /// relaxed with the time constant `taub` (hsm2acld.c lines 124-190).
+    signal bulk_relaxation: Electrical;
 }
 
 analog for Hisim2 {
@@ -3965,19 +5867,54 @@ analog for Hisim2 {
         gleak5: gleak5_mks,
         gleak7: gleak7_mks,
         glksd3: glksd3_mks,
+        sc4_model: sc4,
+        cfrng: OXIDE_PERMITTIVITY / (HISIM_PI / 2.0) * weff_nf * (1.0 + tpoly / tox).ln(),
+        cqyb0: METRE_TO_MICROMETRE * weff_nf * xqy1 / lg.powf(xqy2),
+        cnst0over: if b_nover != 0.0 { (2.0 * SILICON_PERMITTIVITY * HISIM_CHARGE * b_nover / beta).sqrt() } else { 0.0 },
+        coadov,
+        coovlp,
+        coqovsm,
+        coqy: if reciprocal { 0 } else { coqy },
+        coflick,
+        conqs,
+        lover: b_lover,
+        vfbover: b_vfbover,
+        nover: b_nover,
+        ovslp: ovslp / METRE_TO_CENTIMETRE,
+        ovmag,
+        cgso: b_cgso,
+        cgdo: b_cgdo,
+        cgso_given: cgso.is_some(),
+        cgdo_given: cgdo.is_some(),
+        cgbo,
+        xqy,
+        xqy1,
+        qyrat,
+        dly1,
+        dly2,
+        dly3: dly3 / METRE_TO_CENTIMETRE_SQUARED,
+        nftrp: b_nftrp,
+        nfalp: b_nfalp,
+        cit: cit * METRE_TO_CENTIMETRE_SQUARED,
     };
     // the limit of sc3 (hsm2temp.c lines 706-802), written back into the binned sc3 as ngspice does
     let device = instance;
     device.sc3 = short_channel_sc3_limit(instance, sc3vbs, b_wvth0);
+    // the depletion mode writes q Ndepm esi into qnsub_esi at each evaluation (hsm2eval_dep.h line 217), after the
+    // limit of sc3 has read the one of nsub
+    if depletion {
+        device.qnsub_esi = HISIM_CHARGE * ndepm_size * SILICON_PERMITTIVITY;
+    }
 
     // the internal nodes (hsm2set.c lines 876-923): a node ngspice does not make is shorted to its terminal
+    // the thermal noise of the series resistances (hsm2noi.c lines 151-162), at the noise temperature of hsm2noi.c
     if has_drain_node {
-        i(d, drain) +> drain_conductance * v(d, drain);
+        i(d, drain) +> drain_conductance * v(d, drain) + white_noise(4.0 * NGSPICE_BOLTZMANN * kelvin * drain_conductance, "rd");
     } else {
         v(d, drain) +> 0.0;
     }
     if has_source_node {
-        i(s, source) +> source_conductance * v(s, source);
+        i(s, source) +> source_conductance * v(s, source) + white_noise(4.0 * NGSPICE_BOLTZMANN * kelvin * source_conductance, "rs");
     } else {
         v(s, source) +> 0.0;
     }
@@ -4004,7 +5941,7 @@ analog for Hisim2 {
     let seed_vgs = if off { 0.0 } else if initial_given { polarity_sign * icvgs.unwrap_or(0.0) } else { 0.1 };
     let seed_vbs = if off { 0.0 } else if initial_given { polarity_sign * icvbs.unwrap_or(0.0) } else { 0.0 };
     // the threshold ngspice's fetlim reads (`von`) is that of the previous iteration; the one at zero bias is taken
-    let reference_threshold = evaluate(device, 0.0, 0.0, 0.0, true, 1.0, false).von;
+    let reference_threshold = evaluate(device, 0.0, 0.0, 0.0, true, 1.0, false, NqsHistory::none()).von;
 
     // the limiting of hsm2ld.c lines 600-660; the branch in use follows the sign of vds
     let vgs_limited = limit(polarity_sign * v(gate, source), |new, old| fetlim(new, old, reference_threshold), seed_vgs);
@@ -4036,13 +5973,81 @@ analog for Hisim2 {
     let ivds = if normal_mode { vds } else { -vds };
     let ivgs = if normal_mode { vgs } else { vgd };
     let ivbs = if normal_mode { vbs } else { vbd };
-    let evaluation = evaluate(device, ivbs, ivds, ivgs, normal_mode, multiplier, false);
+    // the NQS history of hsm2eval.c PART-5 (lines 7008-7098): the NQS charges of the last accepted point and the time
+    // step. ngspice relaxes the first step from its MODEINITTRAN copy of the operating point's charges, which is what
+    // the operating point leaves here: there the NQS charges are the quasi-static ones.
+    let nqs_step = match last_accepted(now()) {
+        Some(time) => Some(now() - time),
+        None => None,
+    };
+    let evaluation = evaluate(device, ivbs, ivds, ivgs, normal_mode, multiplier, false, NqsHistory {
+        inversion: last_accepted(inversion_nqs),
+        bulk: last_accepted(bulk_nqs),
+        step: nqs_step,
+    });
+    // the NQS charges ngspice keeps as its states `qi_nqs` and `qb_nqs` (hsm2eval.c lines 7841-7842)
+    let inversion_nqs = evaluation.charges.inversion_nqs;
+    let bulk_nqs = evaluation.charges.bulk_nqs;
+    let charge_outputs = evaluation.charges;
 
     // the junction diodes (hsm2eval.c lines 6684-6795), with Gjmin = gmin
     let ibs = multiplier * junction_current(device, vbs_jct, isbs, isbs2, vbst, device.jd_expcs, true, gmin());
     let ibd = multiplier * junction_current(device, vbd_jct, isbd, isbd2, vbdt, device.jd_expcd, false, gmin());
+    // the junction charges (hsm2eval.c lines 6796-7002 and 8054-8057), at the circuit temperature with dtemp
+    let junction = JunctionCapacitance {
+        cj,
+        cjsw,
+        cjswg,
+        mj,
+        mjsw,
+        mjswg,
+        pb,
+        pbsw,
+        pbswg,
+        weff_nf,
+        temperature_rise: device_kelvin(None, dtemp) - nominal,
+    };
+    let source_side = JunctionSide { area: as_, perimeter: ps, bottom_coefficient: tcjbs, sidewall_coefficient: tcjbssw, gate_coefficient: tcjbsswg, };
+    let drain_side = JunctionSide { area: ad, perimeter: pd, bottom_coefficient: tcjbd, sidewall_coefficient: tcjbdsw, gate_coefficient: tcjbdswg, };
+    let qbs = multiplier * junction_charge(junction, source_side, vbs_jct);
+    let qbd = multiplier * junction_charge(junction, drain_side, vbd_jct);
 
-    // the reported quantities of hsm2eval.c PART-7 and hsm2ld.c, in ngspice's names
+    // the charges of the nodes (hsm2ld.c lines 742-744 and 955-972; hsm2acld.c lines 124-190, 256-281 and 362-414):
+    // in reverse mode the drain takes the mode's source charge. With conqs outside a transient the intrinsic charges
+    // are the relaxations `inversion_relaxation` and `bulk_relaxation` (hsm2acld.c: Qi / (1 + j w tau), Qb / (1 + j w
+    // taub)) and the overlap and lateral-field charges join them only with coadov = 1.
+    let nqs_small_signal = conqs != 0 && !analysis(Analysis::Transient);
+    if nqs_small_signal {
+        i(inversion_relaxation) +> v(inversion_relaxation) - NQS_CHARGE_SCALE * charge_outputs.inversion + charge_outputs.tau * ddt(v(inversion_relaxation));
+        i(bulk_relaxation) +> v(bulk_relaxation) - NQS_CHARGE_SCALE * charge_outputs.bulk + charge_outputs.taub * ddt(v(bulk_relaxation));
+    } else {
+        v(inversion_relaxation) +> 0.0;
+        v(bulk_relaxation) +> 0.0;
+    }
+    let relaxed_inversion = v(inversion_relaxation) / NQS_CHARGE_SCALE;
+    let relaxed_bulk = v(bulk_relaxation) / NQS_CHARGE_SCALE;
+    let small_signal_overlap = coadov == 1;
+    let gate_charge_mode = if nqs_small_signal {
+        -(relaxed_bulk + relaxed_inversion) + (if small_signal_overlap { charge_outputs.gate_overlap + charge_outputs.lateral_drain } else { 0.0 })
+    } else {
+        charge_outputs.gate
+    };
+    let drain_charge_mode = if nqs_small_signal {
+        charge_outputs.drain_share * relaxed_inversion + (if small_signal_overlap { charge_outputs.drain_overlap - charge_outputs.lateral_drain } else { 0.0 })
+    } else {
+        charge_outputs.drain
+    };
+    let source_charge_mode = if nqs_small_signal {
+        (1.0 - charge_outputs.drain_share) * relaxed_inversion + (if small_signal_overlap { charge_outputs.source_overlap } else { 0.0 })
+    } else {
+        charge_outputs.source
+    };
+    let gate_charge = gate_charge_mode;
+    let drain_charge = if normal_mode { drain_charge_mode } else { source_charge_mode };
+    let body_charge = -(gate_charge_mode + drain_charge_mode + source_charge_mode);
+
+    // the reported quantities of hsm2eval.c PART-7, hsm2ld.c and hsm2ask.c, in ngspice's names; a derivative against
+    // the mode's drain is the one against v(drain, source) in normal mode and its negative in reverse mode
     let ids = evaluation.ids;
     let isub = evaluation.isub;
     let igidl = evaluation.igidl;
@@ -4055,38 +6060,130 @@ analog for Hisim2 {
     let gm = if normal_mode { polarity_sign * ddx(ids, v(gate, source)) } else { polarity_sign * ddx(ids, v(gate, drain)) };
     let gds = if normal_mode { polarity_sign * ddx(ids, v(drain, source)) } else { -polarity_sign * ddx(ids, v(drain, source)) };
     let gmbs = if normal_mode { polarity_sign * ddx(ids, v(body, source)) } else { polarity_sign * ddx(ids, v(body, drain)) };
-    let gbs = polarity_sign * ddx(ibs, v(sbody, source));
-    let gbd = polarity_sign * ddx(ibd, v(dbody, drain));
+    // the junction biases are those of the body network's nodes with corbnet = 1, of the body otherwise
+    let gbs = if has_body_network {
+        if normal_mode { polarity_sign * ddx(ibs, v(sbody, source)) } else { polarity_sign * ddx(ibs, v(sbody, drain)) }
+    } else {
+        if normal_mode { polarity_sign * ddx(ibs, v(body, source)) } else { polarity_sign * ddx(ibs, v(body, drain)) }
+    };
+    let gbd = if has_body_network {
+        if normal_mode { polarity_sign * ddx(ibd, v(dbody, source)) } else { polarity_sign * ddx(ibd, v(dbody, drain)) }
+    } else {
+        if normal_mode { polarity_sign * ddx(ibd, v(body, source)) } else { polarity_sign * ddx(ibd, v(body, drain)) }
+    };
+    let capbs = if has_body_network {
+        if normal_mode { polarity_sign * ddx(qbs, v(sbody, source)) } else { polarity_sign * ddx(qbs, v(sbody, drain)) }
+    } else {
+        if normal_mode { polarity_sign * ddx(qbs, v(body, source)) } else { polarity_sign * ddx(qbs, v(body, drain)) }
+    };
+    let capbd = if has_body_network {
+        if normal_mode { polarity_sign * ddx(qbd, v(dbody, source)) } else { polarity_sign * ddx(qbd, v(dbody, drain)) }
+    } else {
+        if normal_mode { polarity_sign * ddx(qbd, v(body, source)) } else { polarity_sign * ddx(qbd, v(body, drain)) }
+    };
+    // the capacitances of hsm2eval.c lines 7835-7935, mode-oriented, of the charges ngspice evaluates (the NQS ones in
+    // a transient with conqs, the quasi-static ones otherwise)
+    let evaluated_gate = charge_outputs.gate;
+    let evaluated_drain = charge_outputs.drain;
+    let evaluated_bulk = -(charge_outputs.gate + charge_outputs.drain + charge_outputs.source);
+    let cgg = if normal_mode { polarity_sign * ddx(evaluated_gate, v(gate, source)) } else { polarity_sign * ddx(evaluated_gate, v(gate, drain)) };
+    let cgd = if normal_mode { polarity_sign * ddx(evaluated_gate, v(drain, source)) } else { -polarity_sign * ddx(evaluated_gate, v(drain, source)) };
+    let cgb = if normal_mode { polarity_sign * ddx(evaluated_gate, v(body, source)) } else { polarity_sign * ddx(evaluated_gate, v(body, drain)) };
+    let cgs = -(cgg + cgd + cgb);
+    let cdg = if normal_mode { polarity_sign * ddx(evaluated_drain, v(gate, source)) } else { polarity_sign * ddx(evaluated_drain, v(gate, drain)) };
+    let cdd = if normal_mode { polarity_sign * ddx(evaluated_drain, v(drain, source)) } else { -polarity_sign * ddx(evaluated_drain, v(drain, source)) };
+    let cdb = if normal_mode { polarity_sign * ddx(evaluated_drain, v(body, source)) } else { polarity_sign * ddx(evaluated_drain, v(body, drain)) };
+    let cds = -(cdg + cdd + cdb);
+    let cbg = if normal_mode { polarity_sign * ddx(evaluated_bulk, v(gate, source)) } else { polarity_sign * ddx(evaluated_bulk, v(gate, drain)) };
+    let cbd = if normal_mode { polarity_sign * ddx(evaluated_bulk, v(drain, source)) } else { -polarity_sign * ddx(evaluated_bulk, v(drain, source)) };
+    let cbb = if normal_mode { polarity_sign * ddx(evaluated_bulk, v(body, source)) } else { polarity_sign * ddx(evaluated_bulk, v(body, drain)) };
+    let cbs = -(cbg + cbd + cbb);
+    // the overlap capacitances of hsm2eval.c lines 7796-7804, of the gate overlap charge with the fringing charges;
+    // `cgdo`, `cgso` and `cgbo` are also parameters, so the reported values carry `_op`
+    let gate_overlap = charge_outputs.gate_overlap;
+    let cggo = if normal_mode { polarity_sign * ddx(gate_overlap, v(gate, source)) } else { polarity_sign * ddx(gate_overlap, v(gate, drain)) };
+    let cgdo_op = if normal_mode { polarity_sign * ddx(gate_overlap, v(drain, source)) } else { -polarity_sign * ddx(gate_overlap, v(drain, source)) };
+    let cgbo_op = if normal_mode { polarity_sign * ddx(gate_overlap, v(body, source)) } else { polarity_sign * ddx(gate_overlap, v(body, drain)) };
+    let cgso_op = -(cggo + cgdo_op + cgbo_op);
+    // the charge states of hsm2ld.c lines 966-972 that hsm2ask.c reports; hsm2ld.c stores them only where it computes
+    // charges (ChargeComputationNeeded, lines 292-295: a transient step, an ac or noise analysis), 0 before that
+    let charges_stored = analysis(Analysis::Ac) || analysis(Analysis::Noise) || (analysis(Analysis::Transient) && !is_static());
+    let drain_state = if normal_mode { charge_outputs.drain } else { charge_outputs.source };
+    let bulk_state = if has_body_network { evaluated_bulk } else { evaluated_bulk + qbd + qbs };
+    let qg = if charges_stored { charge_outputs.gate } else { 0.0 };
+    let qd = if charges_stored { drain_state - qbd } else { 0.0 };
+    let qb = if charges_stored { bulk_state } else { 0.0 };
 
-    // the currents of hsm2ld.c lines 1100-1250 (each branch from its first node to its second)
+    // the noise of hsm2noi.c (lines 136-251) at the temperature it reads (`kelvin`); the shot noise is 2 q |I|
+    let intensities = evaluation.noise;
+    let induced = intensities.gate;
+    // the induced gate noise (hsm2eval.c lines 8146-8170) reads the mode's cgsb
+    let gate_source_capacitance = cgs / multiplier;
+    let induced_on = induced.active && -gate_source_capacitance > induced.floor;
+    let induced_intensity = if induced_on {
+        let nign0 = SIXTEEN_OVER_135 * HISIM_CHARGE * beta_inv * gate_source_capacitance * gate_source_capacitance / induced.conductance;
+        (multiplier * nign0 * induced.parameter * induced.correction).max(0.0)
+    } else {
+        0.0
+    };
+    let induced_correlation = if induced_on { induced.correlation } else { 0.0 };
+    // the channel thermal noise conductance, with the internal resistances of corsrd > 0 (hsm2temp.c lines 452-466)
+    let internal_drain = if corsrd_set > 0 && rd_size > 0.0 && cothrml_set != 0 { multiplier / rd_size } else { 0.0 };
+    let internal_source = if corsrd_set > 0 && rs_size > 0.0 && cothrml_set != 0 { multiplier / rs_size } else { 0.0 };
+    let thermal = intensities.thermal;
+    let channel_noise_conductance = if corsrd_set <= 0 || internal_drain <= 0.0 {
+        thermal
+    } else if thermal * internal_drain * internal_source > 0.0 {
+        thermal * internal_drain * internal_source / (thermal * internal_drain + internal_drain * internal_source + thermal * internal_source)
+    } else {
+        0.0
+    };
+    // the induced gate noise is a gate current j w sigma n correlated with the channel noise; ngspice's density
+    // 2 w ci sigma sid (Xgs_r Xds_i - Xds_r Xgs_i) + w^2 sigma^2 sid |Xgs - Qdrat Xds|^2 (sid = 4 k T noithrml) is that of
+    // one source `n` (psd sid) read as `ci n` in the drain and `ddt(sigma n)` in the gate, its return split by Qdrat;
+    // the channel noise keeps 4 k T G less the share `ci^2 sid` the drain reading of `n` carries
+    let thermal_density = 4.0 * NGSPICE_BOLTZMANN * kelvin * thermal;
+    let induced_sigma = if thermal_density > 0.0 && induced_intensity > 0.0 { (induced_intensity / thermal_density).sqrt() } else { 0.0 };
+    let induced_density = if induced_sigma > 0.0 { thermal_density } else { 0.0 };
+    let induced_source = white_noise(induced_density, "ign");
+    let channel_noise = white_noise(4.0 * NGSPICE_BOLTZMANN * kelvin * channel_noise_conductance - induced_correlation * induced_correlation * induced_density, "id");
+    let flicker = flicker_noise(intensities.flicker, falph, "1ovf");
+    // sigma reads cgsb, a derivative: it multiplies the derivative of the source rather than entering ddt
+    let induced_gate_current = induced_sigma * ddt(induced_source);
+    let drain_noise = channel_noise + flicker + induced_correlation * induced_source - charge_outputs.drain_share * induced_gate_current;
+
+    // the currents and charges of hsm2ld.c lines 995-1250 (each branch from its first node to its second)
     let held = analysis(Analysis::Transient) && is_static();
     let channel_current = if normal_mode { polarity_sign * ids } else { -polarity_sign * ids };
     if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap();
+        v(drain, source) +> icvds.unwrap_or(0.0);
     } else {
-        i(drain, source) +> channel_current;
+        i(drain, source) +> channel_current + polarity_sign * ddt(drain_charge) + drain_noise;
     }
     let drain_bulk = if normal_mode { isub + igidl } else { igidl };
     let source_bulk = if normal_mode { igisl } else { isub + igisl };
     i(drain, body) +> polarity_sign * drain_bulk;
     i(source, body) +> polarity_sign * source_bulk;
+    i(body, source) +> polarity_sign * ddt(body_charge);
     if coiigs != 0 {
         i(gate, body) +> polarity_sign * igb;
         i(gate, drain) +> polarity_sign * igd;
     }
+    i(gate, body) +> white_noise(2.0 * NGSPICE_CHARGE * igb.abs(), "igb");
+    i(gate, drain) +> white_noise(2.0 * NGSPICE_CHARGE * igd.abs(), "igd");
     if icvgs.is_some() && held {
-        v(gate, source) +> icvgs.unwrap();
-    } else if coiigs != 0 {
-        i(gate, source) +> polarity_sign * igs;
+        v(gate, source) +> icvgs.unwrap_or(0.0);
+    } else {
+        let gate_source_current = if coiigs != 0 { polarity_sign * igs } else { 0.0 };
+        i(gate, source) +> gate_source_current + polarity_sign * ddt(gate_charge) + induced_gate_current
+            + white_noise(2.0 * NGSPICE_CHARGE * igs.abs(), "igs");
     }
     if icvbs.is_some() && held {
-        v(sbody, source) +> icvbs.unwrap();
+        v(sbody, source) +> icvbs.unwrap_or(0.0);
     } else {
-        i(sbody, source) +> polarity_sign * ibs;
+        i(sbody, source) +> polarity_sign * (ibs + ddt(qbs));
     }
-    i(dbody, drain) +> polarity_sign * ibd;
-
-    // T139: charges, NQS, noise
+    i(dbody, drain) +> polarity_sign * (ibd + ddt(qbd));
 }
 
 digital for Hisim2 {

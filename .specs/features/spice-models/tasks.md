@@ -3562,6 +3562,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice Hisim2: charge, NQS, noise`
 
+**Written, untested (2026-12-22)**: `std/spice/hisim/hisim2.msl` (the charges, NQS, the noise, the depletion mode `codep` 1, the reported charges and capacitances), smoke twins `crates/piperine-parity/tests/spice/hisim/smoke_hisim2/` (7 cells more); needs F2, SC1, SC2, SC3, SC5.
+
 #### T140: Parity matrix: `Hisim2`
 
 **What**: Fill the parity matrix of `Hisim2` (design §6.2): the MOS rows; the geometry grid; the selectors; ngspice's `tests/hisim` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
