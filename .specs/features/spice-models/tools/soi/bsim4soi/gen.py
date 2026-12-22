@@ -108,9 +108,19 @@ add('process_derived', 'the threshold derived from the process (no k1, k2: gamma
 add('given_threshold', 'the threshold given (vth0 = 0.35 V, vfb = -0.95 V): id-vgs at vds = 0.05 V, vbs = -0.3 V', variant='contact', bias=dict(vd=0.05, vp=-0.3), analysis=VG_SWEEP, overrides={'vth0': 0.35, 'vfb': -0.95}, cells=DC_I('i(vd)', 'i(vp)'))
 
 # ---------------------------------------------------------------- gate current
+# The CMC card's aigc = 1, aigsd = 0.43 (b4soiset.c 738-748 defaults, in the units of 7.46e11 * toxqm of b4soitemp.c 1340-1361) put
+# the exponent of the channel tunnelling current of b4soild.c 5135-5160 near -1500: the current is MIN_EXPL. The gate cells take
+# values of BSIM4's scale (aigc = aigsd = 0.008, bigc = bigsd = 0.0008, cigc = cigsd = 0.03) and a wide device (w = 10 um, gate to
+# 2 V), so the tunnelling currents stand above the contract floor for both polarities (the pmos factor is 1.17e12 * toxqm).
+IGC = {'aigc': 0.008, 'bigc': 0.0008, 'cigc': 0.03, 'aigsd': 0.008, 'bigsd': 0.0008, 'cigsd': 0.03}
+GATE_SWEEP = dc('vg', 0.0, 2.0, 0.05)
+W_GATE = 10e-6
 for igbmod, igcmod in ((0, 0), (1, 0), (0, 1), (1, 1)):
-    extra = {'dlcig': 2e-9} if (igbmod, igcmod) == (1, 1) else {}
-    add(f'gate_current_igbmod{igbmod}_igcmod{igcmod}', f'the gate current with igbmod {igbmod}, igcmod {igcmod}: id-vgs at vds = 0.05 V, the gate and drain currents' + (' (dlcig set)' if extra else ''), bias=dict(vd=0.05), analysis=dc('vg', 0.0, 1.6, 0.05), overrides={'igbmod': igbmod, 'igcmod': igcmod} | extra, cells=DC_I('i(vg)', 'i(vd)'))
+    # dlcig defaults to lint (2e-9 on the card): 1e-8 moves the edge currents
+    extra = {'dlcig': 1e-8} if (igbmod, igcmod) == (1, 1) else {}
+    # with both off the gate carries no current at all: the cell compares the drain current
+    quantities = ('i(vd)',) if (igbmod, igcmod) == (0, 0) else ('i(vg)', 'i(vd)')
+    add(f'gate_current_igbmod{igbmod}_igcmod{igcmod}', f'the gate current with igbmod {igbmod}, igcmod {igcmod} (tunnelling values of the BSIM4 scale, w = 10 um): id-vgs at vds = 0.05 V, the gate and drain currents' + (' (dlcig set)' if extra else ''), bias=dict(vd=0.05), analysis=GATE_SWEEP, w=W_GATE, overrides={'igbmod': igbmod, 'igcmod': igcmod} | IGC | extra, cells=DC_I(*quantities))
 add('gate_body_contact_overlap', 'the gate-to-body-contact overlap current (agbcp2 with aigbcp2, bigbcp2, cigbcp2) and the contact parasitics (agbcp, agbcpd, aebcp, pdbcp, psbcp, nbc): id-vgs at vds = 0.05 V', variant='contact', bias=dict(vd=0.05), analysis=dc('vg', 0.0, 1.6, 0.05),
     overrides={'aigbcp2': 0.05, 'bigbcp2': 0.006, 'cigbcp2': 0.008}, instance={'agbcp2': 2e-15, 'agbcp': 4e-15, 'agbcpd': 3e-15, 'aebcp': 5e-15, 'pdbcp': 1e-7, 'psbcp': 1e-7, 'nbc': 1.0}, cells=DC_I('i(vg)', 'i(vp)', 'i(vd)'))
 
@@ -240,7 +250,7 @@ add('transient_self_heating', 'self-heating in a transient: the gate steps to 1.
 add('transient_floating_body', 'the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 
 # ---------------------------------------------------------------- the card's values that equal the defaults, moved
-add('gate_current_tunnelling_params', 'the gate tunnelling parameters moved from the card (ntox, ebg, vevb, vecb, vgb1, vgb2): id-vgs at vds = 0.05 V, the gate and drain currents', bias=dict(vd=0.05), analysis=dc('vg', 0.0, 1.6, 0.05),
+add('gate_current_tunnelling_params', 'the gate tunnelling parameters moved from the card (ntox, ebg, vevb, vecb, vgb1, vgb2), w = 10 um: id-vgs at vds = 0.05 V, the gate and drain currents', bias=dict(vd=0.05), analysis=GATE_SWEEP, w=W_GATE,
     overrides={'ntox': 1.1, 'ebg': 1.15, 'vevb': 0.08, 'vecb': 0.03, 'vgb1': 280.0, 'vgb2': 18.0}, cells=DC_I('i(vg)', 'i(vd)'))
 add('ac_charge_params', 'the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg, asd with csdmin): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V', bias=dict(vg=0.6, vd=0.6), analysis=AC_GRID, ac='vg',
     overrides={'dtoxcv': 1e-10, 'clc': 2e-8, 'cle': 0.6, 'dlcb': 1e-9, 'fbody': 0.9, 'dlbg': 1e-9, 'asd': 0.4, 'csdmin': 5e-5}, cells=AC_I('i(vg)', 'i(vd)', 'i(ve)'))
@@ -254,8 +264,8 @@ add('output_params_moved', 'the output parameters moved from the card (ags, a1, 
     overrides={'ags': 0.1, 'a1': 0.01, 'delta': 0.012, 'pclm': 1.4, 'pdiblc1': 0.41, 'wr': 0.95, 'dwg': 1e-9, 'dwb': 1e-9, 'b0': 1e-8, 'b1': 1e-8, 'ketas': 0.01, 'ua': 2.4e-9}, cells=DC_I('i(vd)', 'i(vp)'))
 add('body_diode_params_moved', 'the body junction parameters moved from the card (ndiode, isbjt, ndif): vbs from 0 to 0.8 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, 0.8, 0.02), overrides={'ndiode': 1.05, 'isbjt': 1.2e-6, 'ndif': 2.0}, cells=DC_I('i(vp)', 'i(vd)'))
 add('ac_junction_params_moved', 'the sidewall junction capacitance moved (pbswg, cjswg) and acde: the admittances from the drain at vgs = 0 V, vds = 0.6 V', bias=dict(vg=0.0, vd=0.6), analysis=AC_GRID, ac='vd', overrides={'pbswg': 0.75, 'cjswg': 1.1e-10, 'acde': 1.1}, cells=AC_I('i(vd)', 'i(vg)'))
-add('gate_current_params_moved', 'the gate current parameters moved from the card (alphagb1, betagb1, alphagb2, betagb2, nigc, pigcd, poxedge): id-vgs at vds = 0.3 V, the gate and drain currents', bias=dict(vd=0.3), analysis=dc('vg', 0.0, 1.6, 0.05),
-    overrides={'alphagb1': 0.37, 'betagb1': 0.035, 'alphagb2': 0.45, 'betagb2': 0.055, 'nigc': 1.1, 'pigcd': 1.1, 'poxedge': 1.1}, cells=DC_I('i(vg)', 'i(vd)'))
+add('gate_current_params_moved', 'the gate current parameters moved from the card (alphagb1, betagb1, alphagb2, betagb2, nigc, pigcd, poxedge) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents', bias=dict(vd=0.3), analysis=GATE_SWEEP, w=W_GATE,
+    overrides=IGC | {'alphagb1': 0.37, 'betagb1': 0.035, 'alphagb2': 0.45, 'betagb2': 0.055, 'nigc': 1.1, 'pigcd': 1.1, 'poxedge': 1.1}, cells=DC_I('i(vg)', 'i(vd)'))
 
 # ---------------------------------------------------------------- binned cards
 def binned_overrides(unit_um=True, length=L0, width=W0):

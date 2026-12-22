@@ -1,9 +1,9 @@
-* nmos, the gate tunnelling parameters moved from the card (ntox, ebg, vevb, vecb, vgb1, vgb2): id-vgs at vds = 0.05 V, the gate and drain currents
+* nmos, the gate tunnelling parameters moved from the card (ntox, ebg, vevb, vecb, vgb1, vgb2), w = 10 um: id-vgs at vds = 0.05 V, the gate and drain currents
 VD d 0 DC 0.05
 VG g 0 DC 0.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e mch l=4e-08 w=2e-07
+M1 d g s e mch l=4e-08 w=1e-05
 .model mch nmos level=10
 + binunit=1
 + mobmod=1
@@ -181,5 +181,5 @@ M1 d g s e mch l=4e-08 w=2e-07
 + ef=1.119
 + kf=1.67e-026
 + w0flk=0.001
-.dc vg 0.0 1.6 0.05
+.dc vg 0.0 2.0 0.05
 .end

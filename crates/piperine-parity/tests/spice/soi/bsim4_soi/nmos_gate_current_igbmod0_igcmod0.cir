@@ -1,9 +1,9 @@
-* nmos, the gate current with igbmod 0, igcmod 0: id-vgs at vds = 0.05 V, the gate and drain currents
+* nmos, the gate current with igbmod 0, igcmod 0 (tunnelling values of the BSIM4 scale, w = 10 um): id-vgs at vds = 0.05 V, the gate and drain currents
 VD d 0 DC 0.05
 VG g 0 DC 0.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e mch l=4e-08 w=2e-07
+M1 d g s e mch l=4e-08 w=1e-05
 .model mch nmos level=10
 + binunit=1
 + mobmod=1
@@ -98,12 +98,12 @@ M1 d g s e mch l=4e-08 w=2e-07
 + sii1=0.04093
 + sii2=9.8e-011
 + siid=0.008025
-+ aigc=1
-+ bigc=0.05022
-+ cigc=0.075
-+ aigsd=0.43
-+ bigsd=0.054
-+ cigsd=0.075
++ aigc=0.008
++ bigc=0.0008
++ cigc=0.03
++ aigsd=0.008
++ bigsd=0.0008
++ cigsd=0.03
 + nigc=1
 + poxedge=1
 + pigcd=1
@@ -181,5 +181,5 @@ M1 d g s e mch l=4e-08 w=2e-07
 + ef=1.119
 + kf=1.67e-026
 + w0flk=0.001
-.dc vg 0.0 1.6 0.05
+.dc vg 0.0 2.0 0.05
 .end
