@@ -34,7 +34,7 @@ impl BsimMatrix {
 #[test]
 fn the_bsim3_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = BsimMatrix::walk("bsim3");
-    assert!(cells >= 148 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 150 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 /// A twin of a matrix whose four terminals one AC source drives together: a closed form, since a model that depends on
@@ -63,6 +63,81 @@ fn the_acnqs_bsim3_carries_no_current_when_every_terminal_moves_together() {
         let point = Point::new("acnqs_common_mode", "|i(vd)|", Coordinate::Frequency(frequency));
         ToleranceContract::AC_MAGNITUDE.assert(&point, 0.0, current);
     }
+}
+
+/// The safe-operating-area records of `Bsim3` (`b3soachk.c` 36-341) on the twins `safe_operating_area` (n-channel) and
+/// `safe_operating_area_pmos` (the same bounds on p-channel cards at the mirrored bias) of the `bsim3` matrix: four cards,
+/// one per way of giving the bounds, at drain 3 V, gate 2 V, bulk 0.5 V (m4 with its source on the gate node). The
+/// voltages are those of the internal nodes, behind the 10 Ohm source and drain resistances of the cards.
+struct Bsim3SafeOperatingArea;
+
+impl Bsim3SafeOperatingArea {
+    /// The warnings ngspice-47 prints for `safe_operating_area.cir` under `.options warn=1`, as records: the instance, the
+    /// stream of the module, the voltage and the bound of the message `<V>=<voltage> has exceeded <bound>=<limit>`. A
+    /// message ngspice prints twice (m2's `Vgb`, from the block of `vgs_max` and from that of `vgb_max`) is one record.
+    const NMOS: [(&'static str, &'static str, f64, f64); 16] = [
+        // card a, no reverse bound: Vgs > Vgs_max, Vgb > Vgs_max (vgb_max left out), Vgd > Vgd_max, Vds > Vds_max, Vbd > Vbd_max
+        ("m1", "bsim3_bulk_drain_over_voltage", -2.49929, 2.0),
+        ("m1", "bsim3_drain_source_over_voltage", 2.99855, 2.0),
+        ("m1", "bsim3_gate_bulk_over_voltage", 1.5, 1.0),
+        ("m1", "bsim3_gate_drain_over_voltage", -0.999289, 0.5),
+        ("m1", "bsim3_gate_source_over_voltage", 1.99926, 1.0),
+        // card b, vgb_max and vbs_max given (and m2 off): Vgb > Vgb_max, Vbs > Vbs_max
+        ("m2", "bsim3_bulk_source_over_voltage", 0.499265, 0.25),
+        ("m2", "bsim3_gate_bulk_over_voltage", 1.5, 1.0),
+        // card c, every reverse bound, no vbs_max: Vgs > Vgs_max, Vgd < -Vgdr_max, Vgb > Vgb_max, Vbs > Vbd_max, Vbd < -Vbdr_max
+        ("m3", "bsim3_bulk_drain_over_voltage", -2.49929, 2.0),
+        ("m3", "bsim3_bulk_source_over_voltage", 0.499265, 0.25),
+        ("m3", "bsim3_gate_bulk_over_voltage", 1.5, 1.0),
+        ("m3", "bsim3_gate_drain_over_voltage", -0.999289, 0.5),
+        ("m3", "bsim3_gate_source_over_voltage", 1.99926, 1.0),
+        // card d, every bound both ways: Vgs < -Vgsr_max, Vds > Vds_max, Vgb < -Vgbr_max, Vbs < -Vbsr_max
+        ("m4", "bsim3_bulk_source_over_voltage", -1.5, 1.0),
+        ("m4", "bsim3_drain_source_over_voltage", 1.0, 0.5),
+        ("m4", "bsim3_gate_bulk_over_voltage", -0.5, 0.25),
+        ("m4", "bsim3_gate_source_over_voltage", -2.0, 1.0),
+    ];
+
+    /// The warnings ngspice-47 prints for `safe_operating_area_pmos.cir` under `.options warn=1`: the same messages with
+    /// the voltages of the p-channel cards (`u0` 250, so the internal nodes sit elsewhere), the reverse bounds read with the
+    /// polarity as `b3soachk.c` reads them.
+    const PMOS: [(&'static str, &'static str, f64, f64); 16] = [
+        ("m1", "bsim3_bulk_drain_over_voltage", 2.49973, 2.0),
+        ("m1", "bsim3_drain_source_over_voltage", -2.99944, 2.0),
+        ("m1", "bsim3_gate_bulk_over_voltage", -1.5, 1.0),
+        ("m1", "bsim3_gate_drain_over_voltage", 0.999732, 0.5),
+        ("m1", "bsim3_gate_source_over_voltage", -1.99971, 1.0),
+        ("m2", "bsim3_bulk_source_over_voltage", -0.499707, 0.25),
+        ("m2", "bsim3_gate_bulk_over_voltage", -1.5, 1.0),
+        ("m3", "bsim3_bulk_drain_over_voltage", 2.49973, 2.0),
+        ("m3", "bsim3_bulk_source_over_voltage", -0.499707, 0.25),
+        ("m3", "bsim3_gate_bulk_over_voltage", -1.5, 1.0),
+        ("m3", "bsim3_gate_drain_over_voltage", 0.999732, 0.5),
+        ("m3", "bsim3_gate_source_over_voltage", -1.99971, 1.0),
+        ("m4", "bsim3_bulk_source_over_voltage", 1.5, 1.0),
+        ("m4", "bsim3_drain_source_over_voltage", -1.0, 0.5),
+        ("m4", "bsim3_gate_bulk_over_voltage", 0.5, 0.25),
+        ("m4", "bsim3_gate_source_over_voltage", 2.0, 1.0),
+    ];
+
+    /// Holds the records of the twin `case` (top `top`) to `wanted`, ngspice's warnings for the same deck.
+    fn hold(case: &str, top: &str, wanted: &[(&str, &str, f64, f64)]) {
+        let written = HostOperatingPoint::run("bsim3", case, top, &[]).distinct_records(top);
+        let streams: Vec<(&str, &str)> = wanted.iter().map(|(instance, stream, _, _)| (*instance, *stream)).collect();
+        let found: Vec<(&str, &str)> = written.iter().map(|(instance, stream, _, _)| (instance.as_str(), stream.as_str())).collect();
+        assert_eq!(found, streams, "{case}: the records are those of ngspice's warnings: {written:?}");
+        for ((instance, stream, voltage, limit), written) in wanted.iter().zip(&written) {
+            let quantity = format!("{instance} {stream}");
+            ToleranceContract::DC_VOLTAGE.assert(&Point::new(case, &quantity, Coordinate::OperatingPoint), *voltage, written.2);
+            assert_eq!(written.3, *limit, "{case}: {quantity}: the limit is the card's bound");
+        }
+    }
+}
+
+#[test]
+fn the_bsim3_writes_a_record_for_each_bound_ngspice_warns_of() {
+    Bsim3SafeOperatingArea::hold("safe_operating_area", "SafeOperatingArea", &Bsim3SafeOperatingArea::NMOS);
+    Bsim3SafeOperatingArea::hold("safe_operating_area_pmos", "SafeOperatingAreaPmos", &Bsim3SafeOperatingArea::PMOS);
 }
 
 #[test]

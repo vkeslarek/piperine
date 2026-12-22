@@ -449,6 +449,28 @@ def latch(N, P):
     cell('latch_off', 'a latch of two cross-coupled inverters: off on one nmos picks the state of the operating point', 'op', ['v(q)', 'v(qb)'], 'DC_VOLTAGE',
          [V('v1', 'vdd', '0', 1.8)], devices, '.op')
 
+# The four ways of giving the safe-operating-area bounds that b3soachk.c 36-341 reads (as the Bsim3V32 twins give them):
+# no reverse bound (vgs_max also limits the gate-bulk voltage, vbd_max the bulk-source voltage); vgb_max and vbs_max alone;
+# every reverse bound without vbs_max (vbd_max limits the forward bulk-source voltage); every bound both ways
+SAFE_OPERATING_AREA_CARDS = [
+    dict(vgs_max=1.0, vgd_max=0.5, vds_max=2.0, vbd_max=2.0, lmin=1e-08, lmax=0.001, wmin=1e-08, wmax=0.001),
+    dict(vgb_max=1.0, vbs_max=0.25),
+    dict(vgs_max=1.0, vgsr_max=0.5, vgd_max=0.5, vgdr_max=0.5, vgb_max=1.0, vgbr_max=0.5, vds_max=5.0, vbd_max=0.25, vbsr_max=0.25, vbdr_max=2.0),
+    dict(vgs_max=1.0, vgsr_max=1.0, vgd_max=1.0, vgdr_max=5.0, vgb_max=1.0, vgbr_max=0.25, vds_max=0.5, vbs_max=1.0, vbsr_max=1.0, vbd_max=5.0, vbdr_max=5.0),
+]
+
+def safe_operating_area(N, P):
+    """The safe-operating-area twins of the record test of tests/parity/spice/bsim.rs: four cards, one per way of giving the
+    bounds, at drain 3 V, gate 2 V, bulk 0.5 V (m4 with its source on the gate node), every voltage negated for the p-channel.
+    A bound moves no voltage or current, so the cell compares the source currents; m2 starts `off`, which on a circuit of one
+    operating point changes the path and not the answer (spec 22.13 rule 12); the bin limits sit on card a, where they move
+    nothing either."""
+    for case, base, sign, label in (('safe_operating_area', N, 1.0, 'n'), ('safe_operating_area_pmos', P, -1.0, 'p')):
+        devices = [Device(f'm{index + 1}', ['d', '0', 'g', 'b'] if index == 3 else ['d', 'g', '0', 'b'], with_card(base, **bounds), dict(w=10e-6, l=10e-6, off=True) if index == 1 else dict(w=10e-6, l=10e-6))
+                   for index, bounds in enumerate(SAFE_OPERATING_AREA_CARDS)]
+        cell(case, f'the safe-operating-area bounds of b3soachk.c on four {label}-channel cards at one bias (vd {sign * 3.0}, vg {sign * 2.0}, vb {sign * 0.5} V; m4 has its source on g): each bound moves no voltage or current, it writes a record; m2 starts off', 'op',
+             ['i(vd)', 'i(vb)'], 'DC_CURRENT', [V('vd', 'd', '0', sign * 3.0), V('vg', 'g', '0', sign * 2.0), V('vb', 'b', '0', sign * 0.5)], devices, '.op')
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     for old in OUT.glob('*.cir'):
@@ -585,8 +607,7 @@ def main():
     charge_coverage_cells(N)
     default_noise_cells(N, P)
     binned_cells(N)
-    refused('the safe-operating-area records of b3soachk.c', 'tran',
-            'ngspice writes a warning to its output and no vector a twin can compare; the records of the on settle() reaction are held by the language tests of the library, not by parity')
+    safe_operating_area(N, P)
     header = '# The parity matrix of the BSIM3v3.3.0 transistor (design §6.2): the library\'s Bsim3 against ngspice-47.\n# Written by .specs/features/spice-models/tools/bsim3_twins.py (T104); untested (2026-12-22).\n'
     (OUT / 'matrix.toml').write_text(header + '\n' + '\n'.join(ROWS))
     coverage()

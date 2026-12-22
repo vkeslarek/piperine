@@ -1,0 +1,14 @@
+* the safe-operating-area bounds of b3soachk.c on four p-channel cards at one bias (vd -3.0, vg -2.0, vb -0.5 V; m4 has its source on g): each bound moves no voltage or current, it writes a record; m2 starts off
+VD d 0 DC -3.0
+VG g 0 DC -2.0
+VB b 0 DC -0.5
+M1 d g 0 b pcard w=1e-05 l=1e-05
+M2 d g 0 b pcard1 w=1e-05 l=1e-05 off
+M3 d g 0 b pcard2 w=1e-05 l=1e-05
+M4 d 0 g b pcard3 w=1e-05 l=1e-05
+.model pcard pmos (level=8 version=3.3.0 paramchk=1 nch=1.7e17 toxm=1.5e-08 xl=-3e-08 vth0=-0.7 k1=0.5 k2=0.0 dsub=0.56 vfb=-0.55 u0=250.0 uc=-4.65e-11 rsh=10.0 rdsw=100.0 cgbo=0.0 cgdl=2e-10 cgsl=2e-10 noff=0.9 voffcv=0.02 kt2=-0.022 ute=-1.48 uc1=-5.6e-11 pbswg=1.0 cjswg=5e-10 mjswg=0.33 tpb=0.005 tcj=0.001 tpbsw=0.005 tcjsw=0.001 tpbswg=0.005 tcjswg=0.001 vgs_max=1.0 vgd_max=0.5 vds_max=2.0 vbd_max=2.0 lmin=1e-08 lmax=0.001 wmin=1e-08 wmax=0.001)
+.model pcard1 pmos (level=8 version=3.3.0 paramchk=1 nch=1.7e17 toxm=1.5e-08 xl=-3e-08 vth0=-0.7 k1=0.5 k2=0.0 dsub=0.56 vfb=-0.55 u0=250.0 uc=-4.65e-11 rsh=10.0 rdsw=100.0 cgbo=0.0 cgdl=2e-10 cgsl=2e-10 noff=0.9 voffcv=0.02 kt2=-0.022 ute=-1.48 uc1=-5.6e-11 pbswg=1.0 cjswg=5e-10 mjswg=0.33 tpb=0.005 tcj=0.001 tpbsw=0.005 tcjsw=0.001 tpbswg=0.005 tcjswg=0.001 vgb_max=1.0 vbs_max=0.25)
+.model pcard2 pmos (level=8 version=3.3.0 paramchk=1 nch=1.7e17 toxm=1.5e-08 xl=-3e-08 vth0=-0.7 k1=0.5 k2=0.0 dsub=0.56 vfb=-0.55 u0=250.0 uc=-4.65e-11 rsh=10.0 rdsw=100.0 cgbo=0.0 cgdl=2e-10 cgsl=2e-10 noff=0.9 voffcv=0.02 kt2=-0.022 ute=-1.48 uc1=-5.6e-11 pbswg=1.0 cjswg=5e-10 mjswg=0.33 tpb=0.005 tcj=0.001 tpbsw=0.005 tcjsw=0.001 tpbswg=0.005 tcjswg=0.001 vgs_max=1.0 vgsr_max=0.5 vgd_max=0.5 vgdr_max=0.5 vgb_max=1.0 vgbr_max=0.5 vds_max=5.0 vbd_max=0.25 vbsr_max=0.25 vbdr_max=2.0)
+.model pcard3 pmos (level=8 version=3.3.0 paramchk=1 nch=1.7e17 toxm=1.5e-08 xl=-3e-08 vth0=-0.7 k1=0.5 k2=0.0 dsub=0.56 vfb=-0.55 u0=250.0 uc=-4.65e-11 rsh=10.0 rdsw=100.0 cgbo=0.0 cgdl=2e-10 cgsl=2e-10 noff=0.9 voffcv=0.02 kt2=-0.022 ute=-1.48 uc1=-5.6e-11 pbswg=1.0 cjswg=5e-10 mjswg=0.33 tpb=0.005 tcj=0.001 tpbsw=0.005 tcjsw=0.001 tpbswg=0.005 tcjswg=0.001 vgs_max=1.0 vgsr_max=1.0 vgd_max=1.0 vgdr_max=5.0 vgb_max=1.0 vgbr_max=0.25 vds_max=0.5 vbs_max=1.0 vbsr_max=1.0 vbd_max=5.0 vbdr_max=5.0)
+.op
+.end

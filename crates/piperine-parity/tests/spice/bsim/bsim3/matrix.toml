@@ -1048,6 +1048,15 @@ quantities = ["v(g)", "v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the safe-operating-area records of b3soachk.c"
-analysis = "tran"
-reason = "ngspice writes a warning to its output and no vector a twin can compare; the records of the on settle() reaction are held by the language tests of the library, not by parity"
+condition = "the safe-operating-area bounds of b3soachk.c on four n-channel cards at one bias (vd 3.0, vg 2.0, vb 0.5 V; m4 has its source on g): each bound moves no voltage or current, it writes a record; m2 starts off"
+analysis = "op"
+case = "safe_operating_area"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the safe-operating-area bounds of b3soachk.c on four p-channel cards at one bias (vd -3.0, vg -2.0, vb -0.5 V; m4 has its source on g): each bound moves no voltage or current, it writes a record; m2 starts off"
+analysis = "op"
+case = "safe_operating_area_pmos"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
