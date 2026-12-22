@@ -45,9 +45,9 @@ fn diag02_ac3_call_names_something_no_function_module_struct() {
 fn diag02_ac4_trait_used_type_report_e0189() {
     // DIAG-02 AC 4 (§3.7.10): a trait named where a type stands is `E0189`, a parameter, a result and a field alike
     for src in [
-        "trait Tr { fn f(self) -> f64; } fn g(x: Tr) -> f64 { 1.0 } module Top() { } analog for Top { }",
-        "trait Tr { fn f(self) -> f64; } fn g() -> Tr { 1.0 } module Top() { } analog for Top { }",
-        "trait Tr { fn f(self) -> f64; } struct S { a: Tr } module Top() { } analog for Top { }",
+        "trait Tr { fn f(self) -> f64; } fn g(x: Tr) -> f64 { 1.0 } module Top() { } analog for Top { let y = g(1.0); }",
+        "trait Tr { fn f(self) -> f64; } fn g() -> Tr { 1.0 } module Top() { } analog for Top { let y = g(); }",
+        "trait Tr { fn f(self) -> f64; } struct S { a: Tr } module Top() { } analog for Top { let s = S { a: 1.0 }; }",
     ] {
         let found = CheckedSource::standard_findings(src);
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0189"], "{src}: {found:?}");
