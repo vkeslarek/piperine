@@ -195,6 +195,23 @@ impl FunctionFlow {
         std::iter::once(body).chain(Self::returns_in(design, vec![body])).collect()
     }
 
+    /// The value of each `break` of the `loop` whose body is `body`: the ones written in it, outside the closures it writes and the
+    /// loops inside it (a `break` there ends that loop). A `loop` yields the join of these, as a block yields its tail.
+    pub(in crate::types) fn breaks_of_loop(design: &Design, body: &BlockNode) -> Vec<BodyExpressionId> {
+        let walk = crate::pom::BodyWalk::new(design);
+        let mut pending = walk.block_expressions(body);
+        let mut breaks = Vec::new();
+        while let Some(expr) = pending.pop() {
+            match &design.expression_node(expr).kind {
+                BodyExpressionKind::Closure { .. } | BodyExpressionKind::Loop { .. } | BodyExpressionKind::While { .. } | BodyExpressionKind::For { .. } => continue,
+                BodyExpressionKind::Break(Some(value)) => breaks.push(*value),
+                _ => {}
+            }
+            pending.extend(walk.expression_children(&design.expression_node(expr).kind));
+        }
+        breaks
+    }
+
     /// The value of each `return` written in `roots` and their parts, outside the closures they write.
     fn returns_in(design: &Design, roots: Vec<BodyExpressionId>) -> Vec<BodyExpressionId> {
         let walk = crate::pom::BodyWalk::new(design);

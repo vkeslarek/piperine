@@ -9235,7 +9235,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_loop_break_value_holds_its_function_value` passes: `loop { break later; }` called is `E0188` in a `const` naming `later`, `E0601` for an emitting one in a module body, and a `loop` that breaks with `early` stays clean (`lang-types-analog`)
+- [x] `positions::a_loop_break_value_holds_its_function_value` passes: `loop { break later; }` called is `E0188` in a `const` naming `later`, `E0601` for an emitting one in a module body, and a `loop` that breaks with `early` stays clean (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog

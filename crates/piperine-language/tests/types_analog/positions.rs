@@ -839,6 +839,24 @@ mod held_function_values {
         assert!(piperine_language::types::Types::check_model(&CheckedSource::standard_design_of(&format!("{ITEMS}const K: f64 = {clean};\nmodule Top() {{ }}"))).is_ok());
         CheckedSource::assert_standard_top_clean(&format!("{ITEMS}module Top() {{ k: f64 = {clean}; }}"), "Top");
     }
+
+    #[test]
+    fn a_loop_break_value_holds_its_function_value() {
+        // T652 (5a verification round 6, lp1): a `loop` yields the join of the values of its `break`s, as a block yields its tail,
+        // so the call of `loop { break later; }` reads what `later` reads: `E0188` in a `const`, `E0601` for an emitting one in a
+        // module body; a `loop` that breaks with `early` stays clean
+        let looped = "{ let g = loop { break later; }; g() }";
+        let (codes, snippet, message) = PositionSource::model_refused(&format!("{ITEMS}const K: f64 = {looped};\nmodule Top() {{ }}"));
+        assert_eq!((codes, snippet.as_str()), (vec!["E0188".to_string()], looped), "{message}");
+        assert!(message.contains("`later`"), "the message names `later`: {message}");
+        let emitting = "{ let g = loop { break note; }; g(1.0) }";
+        PositionSource::assert_refused(&format!("{ITEMS}module Top() {{ let y = {emitting}; }}"), "E0601", "g(1.0)", &["note"]);
+        let clean = "{ let g = loop { break early; }; g() }";
+        assert!(piperine_language::types::Types::check_model(&CheckedSource::standard_design_of(&format!("{ITEMS}const K: f64 = {clean};\nmodule Top() {{ }}"))).is_ok());
+        // a `break` inside a nested loop ends that loop, so it gives the outer one nothing
+        let nested = "{ let g = loop { loop { break later; } break early; }; g() }";
+        assert!(piperine_language::types::Types::check_model(&CheckedSource::standard_design_of(&format!("{ITEMS}const K: f64 = {nested};\nmodule Top() {{ }}"))).is_ok());
+    }
 }
 
 /// The content stage at a position (P2.6; Part III §8.1.19): a position judges the content stage of what stands there, so a

@@ -365,7 +365,21 @@ impl<'a, 'd> StageInference<'a, 'd> {
             let gives = self.part_gives(kind, part, &part_staged, limited.contains(&part));
             staged = staged.latest(gives);
         }
+        if let BodyExpressionKind::Loop { body } = kind {
+            staged.held.join(&self.break_values(body));
+        }
         staged
+    }
+
+    /// The function values the `break`s of the `loop` whose body is `body` give it: a `loop` yields the join of the values of
+    /// its `break`s, as a block yields its tail.
+    fn break_values(&mut self, body: &crate::pom::BlockNode) -> HeldValues {
+        let mut held = HeldValues::default();
+        for value in FunctionFlow::breaks_of_loop(self.design, body) {
+            let root_held = self.staged(value).held;
+            held.join(&self.kept(value, &root_held, None));
+        }
+        held
     }
 
     /// What `part` (of stage `part_staged`) gives the expression of kind `kind` it is a part of: its stage and effect as a
