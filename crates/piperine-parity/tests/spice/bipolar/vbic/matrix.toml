@@ -365,7 +365,7 @@ quantities = ["i(vs)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "Kull's quasi-saturation at 125 degrees Celsius: the collector swept at a fixed base current, the drift saturation vo with its temperature exponent xvo and the epitaxial resistance with xrci"
+condition = "Kull's quasi-saturation at 200 degrees Celsius: the collector swept at a fixed base current of 50 uA, the drift saturation vo with its temperature exponent xvo and the epitaxial resistance rci of 500 Ohm with xrci (removing xvo moves i(v2) by 129 times the contract, a tenth more on xvo by 9.9 times)"
 analysis = "dc"
 case = "quasi_saturation_hot"
 quantities = ["i(v2)", "v(b)"]
