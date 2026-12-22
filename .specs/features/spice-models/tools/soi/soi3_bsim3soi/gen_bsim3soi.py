@@ -295,10 +295,11 @@ class Bench:
             c.analysis = '.dc vg 0 1.5 0.01'
             c.cell('dc', ['i(vs)'], 'DC_CURRENT', 'the source current')
 
-    def inverter(self, c):
-        """The inverter of inv2.cir between `dd`, `ss` and the back gate `e`, input `nin`, output `nout`."""
+    def inverter(self, c, nmos_instance=None):
+        """The inverter of inv2.cir between `dd`, `ss` and the back gate `e`, input `nin`, output `nout`; `nmos_instance`
+        adds instance params to the n-channel device."""
         self.place(c, 'm1', self.card(c, 'pmos', 'floating'), 'floating', 'nout', 'nin', 'dd', 'e', instance={'w': '2e-05', 'l': '2.5e-07'})
-        self.place(c, 'm2', self.card(c, 'nmos', 'floating'), 'floating', 'nout', 'nin', 'ss', 'e', instance={'w': '1e-05', 'l': '2.5e-07'})
+        self.place(c, 'm2', self.card(c, 'nmos', 'floating'), 'floating', 'nout', 'nin', 'ss', 'e', instance={'w': '1e-05', 'l': '2.5e-07'} | (nmos_instance or {}))
 
     def deck_inv2(self):
         c = self.new('inv2', "ngspice's tests/%s/inv2.cir (its nodes in and out named nin and nout, its options left out): a floating-body CMOS inverter, the back gate at 1.25 V, its transfer curve" % self.m.spec['sub'])
@@ -307,15 +308,15 @@ class Bench:
         c.analysis = '.dc vin 0 2.5 0.01'
         c.cell('dc', ['v(nout)'], 'DC_VOLTAGE', 'the output voltage')
 
-    def inverter_transient(self):
+    def inverter_transient(self, name='inverter_transient', what='the intrinsic, overlap and junction charges in transient', nmos_instance=None):
         # B3SOIDD: from an input at 0 V ngspice-47 aborts at the first time point ('Timestep too small ... trouble with node
         # ve#branch', its operating point found by source stepping only); from 0.5 V it steps
         low, high = (0.5, 2.0) if self.m.key == 'dd' else (0.0, 2.5)
-        c = self.new('inverter_transient', 'the inverter of inv2.cir driven by a %g to %g V pulse through 1 kOhm and loaded by 10 fF: the intrinsic, overlap and junction charges in transient' % (low, high))
+        c = self.new(name, 'the inverter of inv2.cir driven by a %g to %g V pulse through 1 kOhm and loaded by 10 fF: %s' % (low, high, what))
         c.pulse('vin', 'drive', '0', low, low, high, 1e-10, 1e-10, 1e-10, 1e-09, 2e-09)
         c.resistor('rin', 'drive', 'nin', 1000.0)
         c.source('vdd', 'dd', '0', 2.5); c.source('vss', 'ss', '0', 0.0); c.source('ve', 'e', '0', 0.0)
-        self.inverter(c)
+        self.inverter(c, nmos_instance)
         c.capacitor('cl', 'nout', '0', 1e-14)
         c.analysis = '.tran 5p 3n'
         c.cell('tran', ['v(nout)', 'v(nin)'], 'TRAN_VOLTAGE', 'the output and input voltages')
@@ -664,6 +665,17 @@ class Bench:
             self.ac('ac_vbsusr', 'the capacitances of an n-channel floating-body device (%s with capmod 3, vbsusr 0.5) in saturation: the small-signal load at vbs = vbsusr' % nm, 1.5, 2.0, changes={'capmod': '3'}, instance={'vbsusr': '0.5'})
             self.noise('noise_vbsusr', 'the noise of an n-channel floating-body device (%s, kf 1e-26, af 1.2, ef 1.1, vbsusr 0.5) in saturation, the drain fed through 2 kOhm: the noise load at vbs = vbsusr' % nm, instance={'vbsusr': '0.5'})
             self.ac('ac_multiplier', 'the capacitances of two parallel n-channel floating-body devices (%s, m 2) in saturation' % nm, 1.5, 2.0, instance={'m': '2.0'})
+            # b3soipdld.c 327-348 and 3779-3790: with vbsusr given, the first step integrates from the charges of a load at
+            # vbs = vbsusr (ledger B3SOIPD-5: the module's evaluation vbsusr_load, its charges the ddt arguments at the
+            # operating point)
+            self.inverter_transient('inverter_transient_vbsusr', 'vbsusr 0.5 on the n-channel device, so the first step starts from its charges at vbs = vbsusr', nmos_instance={'vbsusr': '0.5'})
+            # b3soipdld.c 305-325 with dcop.c 87 and 113: with vbsusr given, the values an operating point reports are those of
+            # the load ngspice makes after it at vbs = vbsusr (ledger B3SOIPD-4: the module's evaluation vbsusr_load, read
+            # under is_operating_point())
+            c = self.new('reported_quantities_vbsusr', 'an n-channel floating-body device (%s, vbsusr 0.5) at vds 1.5 V and vgs 1.0 V: the quantities ngspice reports of the instance (b3soipdask.c), those of its load at vbs = vbsusr after the solve' % nm)
+            self.bias(c, 'nmos', 'floating', 1.5, 1.0, instance={'vbsusr': '0.5'})
+            c.analysis = '.op'
+            c.cell('op', ['@m1[%s=device.%s]' % (q, q) for q in ('ids', 'gm', 'gds', 'gmbs', 'vth', 'vdsat', 'vbs')], 'DC_CURRENT', 'the reported ids, gm, gds, gmbs, vth, vdsat and vbs')
             # b3soipdtemp.c 661 checks the perimeters inside the size block (122-851): ngspice raises those of the first instance of a
             # size only (deviations.md B3SOIPD-3, a measured ngspice bug)
             self.refusals.append(('two n-channel floating-body devices of one size (%s with wint -5e-7, so weff 11 um against w 10 um, and csdesw 1e-10; pd = ps = 0, below weff) at vgs 1.5 V and vds 2 V, the back gate of each driven by its own source with AC 1: the AC current of each back-gate source' % nm, 'ac',

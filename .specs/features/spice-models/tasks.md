@@ -3353,7 +3353,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **What**: Partially depleted BSIM3SOI with body, gate current and self-heating; its terminal variants. Written from `bsim3soi_pd/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/soi/bsim3_soi_pd.msl`
 **Depends on**: T129
-**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC3 (their values compared with ngspice's); SC28 (the values an operating point reports with `vbsusr` given, ledger B3SOIPD-4); SC29 (the `vbsusr` history of the first transient point, ledger B3SOIPD-5). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC3 (their values compared with ngspice's); SC28 (the values an operating point reports with `vbsusr` given: `is_operating_point()`); SC29 (the evaluation at `vbsusr`, the placement `vbsusr_load` whose charges the first transient point integrates from and whose values the operating point reports, read as `vbsusr_load.analog.<name>` from the placer's `analog` block). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-08 to SPM-12, SPM-15 to SPM-26
 **Executor**: Opus
 
@@ -3367,7 +3367,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Bsim3SoiPd`
 
-**Written, untested (2026-12-22)**: `std/spice/soi/bsim3_soi_pd.msl` (`Bsim3SoiPdDevice` and the six terminal-list modules by `tools/variants.py`), smoke twins `crates/piperine-parity/tests/spice/soi/smoke_bsim3_soi_pd/`; needs F2, SC1, SC2, SC3, SC28.
+**Written, untested (2026-12-22)**: `std/spice/soi/bsim3_soi_pd.msl` (`Bsim3SoiPdDevice` and the six terminal-list modules by `tools/variants.py`), smoke twins `crates/piperine-parity/tests/spice/soi/smoke_bsim3_soi_pd/`, the evaluation at `vbsusr` (`vbsusr_load`); needs F2, SC1, SC2, SC3, SC28, SC29.
 
 #### T131: `Bsim3SoiFd` and `Bsim3SoiDd`
 

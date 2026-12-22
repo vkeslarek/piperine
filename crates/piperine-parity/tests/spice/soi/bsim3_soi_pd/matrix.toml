@@ -634,6 +634,20 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "the inverter of inv2.cir driven by a 0 to 2.5 V pulse through 1 kOhm and loaded by 10 fF: vbsusr 0.5 on the n-channel device, so the first step starts from its charges at vbs = vbsusr: the output and input voltages"
+analysis = "tran"
+case = "inverter_transient_vbsusr"
+quantities = ["v(nout)", "v(nin)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, vbsusr 0.5) at vds 1.5 V and vgs 1.0 V: the quantities ngspice reports of the instance (b3soipdask.c), those of its load at vbs = vbsusr after the solve: the reported ids, gm, gds, gmbs, vth, vdsat and vbs"
+analysis = "op"
+case = "reported_quantities_vbsusr"
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]", "@m1[vbs=device.vbs]"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod with rsh 10, so the drain and source resistances keep the holds of the initial conditions from closing a loop of potentials with the sources and the capacitor) started with uic from ic=vds,vgs,vbs,ves,vps: the drain on 1 pF charged to 1 V and fed through 10 kOhm, the gate held at 1 V, the contact on 10 kOhm: the drain and contact voltages"
 analysis = "tran"
 case = "initial_conditions"
