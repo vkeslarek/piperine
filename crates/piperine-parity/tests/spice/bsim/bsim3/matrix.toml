@@ -686,23 +686,9 @@ quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "every length, width and cross term of the binned parameters set to a small share of its base"
-analysis = "dc"
-case = "binned_every_term"
-quantities = ["i(v2)"]
-contract = "DC_CURRENT"
-
-[[cell]]
 condition = "the remaining process terms: cdscb, cdscd, cit, ags, poly depletion (ngate), k3b, dvt0w, prwg, prwb, prt, kt1l, b0, b1, dwg, dwb, the offsets of length and width and their exponents, the CV offsets, tox and the bin limits"
 analysis = "dc"
 case = "process_terms"
-quantities = ["i(v2)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "the length, width and cross terms of the process terms above, of k2, a1, pdiblcb, pvag, alpha0 and alpha1"
-analysis = "dc"
-case = "binned_process_terms"
 quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
@@ -978,6 +964,83 @@ analysis = "noise"
 case = "noise_nmos_defaults"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
+
+[[cell]]
+condition = "the length, width and cross terms of every drain-current param, each moving its sized value by a tenth"
+analysis = "dc"
+case = "binned_drain_current"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the same terms seen in the output characteristic: id against vds at vgs = 1.2 V, vbs = -0.5 V"
+analysis = "dc"
+case = "binned_drain_output"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the length, width and cross terms of the temperature coefficients at 100 C, each moving its sized value by a tenth"
+analysis = "dc"
+case = "binned_temperature"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "k1 and k2 left out: the length, width and cross terms of gamma1, gamma2, vbx, vbm and xt, each moving its sized value by a tenth"
+analysis = "dc"
+case = "binned_body_effect"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "k1, k2, gamma2 and vbx left out: gamma2 from nsub, vbx from xt, and the length, width and cross terms of nsub and xt"
+analysis = "dc"
+case = "body_effect_doping"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the length, width and cross terms of every charge param, capmod 3, accumulation (vgs = -1.0 V)"
+analysis = "ac"
+case = "binned_charge_accumulation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of every charge param, capmod 3, depletion (vgs = 0.4 V)"
+analysis = "ac"
+case = "binned_charge_depletion"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of every charge param, capmod 3, linear (vgs = 1.8 V)"
+analysis = "ac"
+case = "binned_charge_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of every charge param, capmod 1"
+analysis = "ac"
+case = "binned_charge_capmod1"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of vfbcv, capmod 0 in depletion"
+analysis = "ac"
+case = "binned_charge_capmod0"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of elm under nqsmod = 1, a gate step"
+analysis = "tran"
+case = "binned_nqs"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "the safe-operating-area records of b3soachk.c"

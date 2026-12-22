@@ -274,6 +274,23 @@ def noise_cell(case, condition, card, vg=1.2, instance=dict(w=10e-6, l=0.2e-6)):
          [V('v1', 'g', '0', sign * vg, 1.0), V('v2', 'vdd', '0', sign * 1.6), R('rd', 'vdd', 'd', 1000.0)],
          [Device('m1', ['d', 'g', '0', '0'], card, instance)], '.noise v(d) V1 dec 10 1e3 1e8')
 
+def binned_shares(card, bases, share, leff, weff):
+    """The length, width and cross terms of each base of `bases` that move its sized value by a share of its value on `card`
+    each (`share` a number, or a dict by base with the key `*` for the rest), at the drawn `leff`, `weff` (m) with `binunit` 1
+    (terms over µm): `+share` by length, `-share` by width, `+share` by the cross term, so that taking any one term away moves
+    the sized value by that share."""
+    terms = {}
+    length, width = leff * 1e6, weff * 1e6
+    for base in bases:
+        value = card.get(base)
+        if value is None:
+            value = number(PARAMS[base][1])
+        size = share.get(base, share['*']) if isinstance(share, dict) else share
+        terms['l' + base] = size * value * length
+        terms['w' + base] = -size * value * width
+        terms['pub_' if base == 'ub' else 'p' + base] = size * value * length * width
+    return terms
+
 def tran_cell(case, condition, card, instance=WIDE):
     cell(case, condition, 'tran', ['v(g)', 'v(d)'], 'TRAN_VOLTAGE',
          [V('v1', 'vg', '0', pulse=(0.0, 1.8, '0.2n', '0.1n', '0.1n', '1n', '2n')), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 1000.0)],
@@ -292,6 +309,19 @@ def full_card(N):
                      dwg=-5e-9, dwb=5e-9, b0=2e-7, b1=3e-7, alpha0=4e-7, alpha1=2.0, beta0=8.0, rdsw=500.0, vfb=-0.5)
 
 TEMPERATURE_CHANGES = dict(kt1=-0.15, kt1l=1e-8, kt2=-0.03, ua1=5e-9, ub1=-9e-18, uc1=-2e-10, at=4e4, ute=-1.7, prt=500.0)
+
+DC_BASES = ['cdsc', 'cdscb', 'cdscd', 'cit', 'nfactor', 'xj', 'vsat', 'a0', 'ags', 'a1', 'a2', 'keta', 'nsub', 'nch', 'ngate', 'k1', 'k2',
+            'k3', 'k3b', 'w0', 'nlx', 'dvt0', 'dvt1', 'dvt2', 'dvt0w', 'dvt1w', 'dvt2w', 'drout', 'dsub', 'vth0', 'ua', 'ub', 'uc', 'u0',
+            'voff', 'delta', 'rdsw', 'prwg', 'prwb', 'wr', 'eta0', 'etab', 'pclm', 'pdiblc1', 'pdiblc2', 'pdiblcb', 'pscbe1', 'pscbe2',
+            'pvag', 'dwg', 'dwb', 'b0', 'b1', 'alpha0', 'alpha1', 'beta0', 'vfb']
+TEMPERATURE_BASES = ['kt1', 'kt1l', 'kt2', 'ua1', 'ub1', 'uc1', 'at', 'ute', 'prt']
+CHARGE_BASES = ['cgsl', 'cgdl', 'ckappa', 'cf', 'clc', 'cle', 'acde', 'moin', 'noff', 'voffcv']
+# The shares of the binned terms: a tenth moves most sized values enough; these need more to move the answer
+SHARES = {'*': 0.2, 'cdscb': 0.5, 'ags': 0.5, 'a1': 1.0, 'dvt0w': 0.5, 'dvt2w': 0.5, 'ub': 0.5, 'uc': 0.5, 'delta': 0.5, 'prwg': 0.5,
+          'prwb': 0.5, 'pdiblcb': 0.5, 'dwg': 0.5, 'dwb': 0.5, 'b0': 0.5, 'b1': 0.5, 'dvt1w': 0.5, 'pdiblc2': 0.5, 'uc1': 0.5, 'prt': 0.5,
+          'ckappa': 0.5, 'clc': 0.5, 'cle': 0.5, 'voffcv': 1.0, 'pscbe1': 0.5, 'pscbe2': 0.5, 'alpha0': 1.0, 'alpha1': 2.0, 'beta0': 0.5,
+          'vfbcv': 0.5, 'acde': 2.0, 'moin': 3.0, 'vfb': 0.5, 'noff': 1.0}
+BODY_BASES = ['gamma1', 'gamma2', 'vbx', 'vbm', 'xt']
 
 def charge_card(N):
     """The card of the charge coverage cells (B13): overlaps, the CV offsets of length and width and every charge param off its
@@ -342,6 +372,31 @@ def default_noise_cells(N, P):
     """The noise of each polarity with `noia`, `noib`, `noic` left out (B15): the defaults that depend on the polarity."""
     noise_cell('noise_pmos_defaults', 'a pmos with noimod = 2 and noia, noib, noic left out: the defaults of a pmos', with_card(P, noimod=2, ef=1.1))
     noise_cell('noise_nmos_defaults', 'an nmos with noimod = 2 and noia, noib, noic left out: the defaults of an nmos', with_card(N, noimod=2, ef=1.1))
+
+def binned_cells(N):
+    """The binned terms (B14), each sized so that taking it away moves the answer: the drain current, the temperature
+    coefficients, the body effect (`k1`, `k2` left out), the doping, the charges and `elm`."""
+    full = full_card(N)
+    hot = with_card(full, **TEMPERATURE_CHANGES)
+    gate_sweep('binned_drain_current', 'the length, width and cross terms of every drain-current param, each moving its sized value by a tenth', with_card(full, **binned_shares(full, DC_BASES, SHARES, SMALL_LENGTH, SMALL_WIDTH)), 1.8, -0.5, 0.0, 1.8, 0.1, instance=SMALL)
+    drain_sweep('binned_drain_output', 'the same terms seen in the output characteristic: id against vds at vgs = 1.2 V, vbs = -0.5 V', with_card(full, **binned_shares(full, DC_BASES, SHARES, SMALL_LENGTH, SMALL_WIDTH)), 1.2, -0.5, 0.0, 1.8, 0.1, instance=SMALL)
+    gate_sweep('binned_temperature', 'the length, width and cross terms of the temperature coefficients at 100 C, each moving its sized value by a tenth', with_card(hot, **binned_shares(hot, TEMPERATURE_BASES, SHARES, SMALL_LENGTH, SMALL_WIDTH)), 1.8, -0.5, 0.0, 1.8, 0.1, instance=SMALL, options=('.options temp=100.0',))
+    body = with_card(N, gamma1=0.6, gamma2=0.5, vbx=-1.0, xt=3e-7, vbm=-2.5)
+    del body['k1']
+    del body['k2']
+    gate_sweep('binned_body_effect', 'k1 and k2 left out: the length, width and cross terms of gamma1, gamma2, vbx, vbm and xt, each moving its sized value by a tenth', with_card(body, **binned_shares(body, BODY_BASES, SHARES, SMALL_LENGTH, SMALL_WIDTH)), 0.1, -1.5, 0.0, 1.8, 0.1, instance=SMALL)
+    doping = with_card(N, gamma1=0.6, nsub=1e17, xt=3e-7)
+    for name in ('k1', 'k2'):
+        del doping[name]
+    gate_sweep('body_effect_doping', 'k1, k2, gamma2 and vbx left out: gamma2 from nsub, vbx from xt, and the length, width and cross terms of nsub and xt', with_card(doping, **binned_shares(doping, ['nsub', 'xt'], SHARES, SMALL_LENGTH, SMALL_WIDTH)), 0.1, -1.5, 0.0, 1.8, 0.1, instance=SMALL)
+    charge = charge_card(N)
+    cv = dict(w=2e-6, l=0.5e-6)
+    charge_terms = binned_shares(charge, CHARGE_BASES, SHARES, 0.5e-6 - 30e-9, 2e-6)
+    for label, (vg, vd) in dict(accumulation=(-1.0, 0.05), depletion=(0.4, 0.05), linear=(1.8, 0.5)).items():
+        ac_cell(f'binned_charge_{label}', f'the length, width and cross terms of every charge param, capmod 3, {label} (vgs = {vg} V)', with_card(charge, **charge_terms), vg, vd, instance=cv)
+    ac_cell('binned_charge_capmod1', 'the length, width and cross terms of every charge param, capmod 1', with_card(charge, capmod=1, **binned_shares(charge, CHARGE_BASES, SHARES, 0.5e-6 - 30e-9, 2e-6)), 0.6, 0.5, instance=cv)
+    ac_cell('binned_charge_capmod0', 'the length, width and cross terms of vfbcv, capmod 0 in depletion', with_card(charge, capmod=0, vfbcv=-0.8, **binned_shares(with_card(charge, vfbcv=-0.8), ['vfbcv'], SHARES, 0.5e-6 - 30e-9, 2e-6)), 0.0, 0.5, instance=cv)
+    tran_cell('binned_nqs', 'the length, width and cross terms of elm under nqsmod = 1, a gate step', with_card(N, elm=2.0, **binned_shares(with_card(N, elm=2.0), ['elm'], 0.1, 5e-6 - 30e-9, 10e-6)), instance=dict(w=10e-6, l=5e-6, nqsmod=1))
 
 def latch(N, P):
     """Two cross-coupled inverters: the operating point has two stable states, and `off` on one transistor picks one."""
@@ -450,11 +505,8 @@ def main():
     # a binned card
     gate_sweep('binned', 'a binned card: length, width and cross terms of vth0, k1, u0, vsat, rdsw', with_card(N, lvth0=0.01, wvth0=-0.005, pvth0=0.001, lk1=0.02, wk1=0.01, lu0=5.0, wu0=-2.0, pu0=0.5, lvsat=1000.0, wrdsw=-5.0), 1.8, 0.0, 0.0, 1.8, 0.1, instance=dict(w=2e-6, l=0.5e-6))
     gate_sweep('binunit_meters', 'binunit = 0: the binned terms read in meters', with_card(N, binunit=0, lvth0=1e-8, wvth0=-5e-9), 1.8, 0.0, 0.0, 1.8, 0.1, instance=dict(w=2e-6, l=0.5e-6))
-    gate_sweep('binned_every_term', 'every length, width and cross term of the binned parameters set to a small share of its base', with_card(N, **binned_terms(N)), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6))
     gate_sweep('process_terms', 'the remaining process terms: cdscb, cdscd, cit, ags, poly depletion (ngate), k3b, dvt0w, prwg, prwb, prt, kt1l, b0, b1, dwg, dwb, the offsets of length and width and their exponents, the CV offsets, tox and the bin limits', with_card(N, cdscb=1e-5, cdscd=1e-5, cit=1e-5, ags=0.02, ngate=5e20, k3b=1.0, dvt0w=0.1, prwg=0.05, prwb=-0.05, prt=10.0, kt1l=1e-9, b0=1e-8, b1=1e-7, dwg=-1e-9, dwb=1e-9, cf=1e-10, cgso=1e-10, cgdo=1e-10, tox=1.4e-8, lint=1e-8, wint=5e-8, ll=1e-15, lw=1e-15, lwl=1e-22, wl=1e-15, ww=1e-15, wwl=1e-22, lln=1.1, wln=1.1, lwn=1.1, wwn=1.1, llc=1e-15, lwc=1e-15, lwlc=1e-22, wlc=1e-15, wwc=1e-15, wwlc=1e-22, dlc=2e-8, dwc=3e-8, lintnoi=1e-9, xw=1e-8, lmin=1e-8, lmax=1e-3, wmin=1e-8, wmax=1e-3), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=0.6e-6, l=0.25e-6))
     process = with_card(N, cdscb=1e-5, cdscd=1e-5, cit=1e-5, ags=0.02, ngate=5e20, k3b=1.0, dvt0w=0.1, prwg=0.05, prwb=-0.05, prt=10.0, kt1l=1e-9, b0=1e-8, b1=1e-7, dwg=-1e-9, dwb=1e-9, cf=1e-10, cgso=1e-10, cgdo=1e-10, tox=1.4e-8, lint=1e-8, wint=5e-8, ll=1e-15, lw=1e-15, lwl=1e-22, wl=1e-15, ww=1e-15, wwl=1e-22, lln=1.1, wln=1.1, lwn=1.1, wwn=1.1, llc=1e-15, lwc=1e-15, lwlc=1e-22, wlc=1e-15, wwc=1e-15, wwlc=1e-22, dlc=2e-8, dwc=3e-8, lintnoi=1e-9, xw=1e-8, lmin=1e-8, lmax=1e-3, wmin=1e-8, wmax=1e-3)
-    process_binned = with_card(process, k2=0.01, a1=0.1, pdiblcb=-0.05, pvag=0.5, alpha0=1e-6, alpha1=0.5)
-    gate_sweep('binned_process_terms', 'the length, width and cross terms of the process terms above, of k2, a1, pdiblcb, pvag, alpha0 and alpha1', with_card(process_binned, **binned_terms(process_binned)), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6))
     gate_sweep('doping_per_cubic_metre', 'nch, lnch, ngate and lngate given in m^-3 (above the thresholds of b3mpar.c): ngspice reads each times 1e-6', with_card(N, nch=2.4e23, lnch=1e22, ngate=5e25, lngate=2e24), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=0.5e-6))
     body = with_card(N, gamma1=0.6, gamma2=0.5, vbx=-1.0, xt=3e-7, vbm=-2.5)
     del body['k1']
@@ -478,6 +530,7 @@ def main():
     full_card_cells(N, P)
     charge_coverage_cells(N)
     default_noise_cells(N, P)
+    binned_cells(N)
     refused('the safe-operating-area records of b3soachk.c', 'tran',
             'ngspice writes a warning to its output and no vector a twin can compare; the records of the on settle() reaction are held by the language tests of the library, not by parity')
     header = '# The parity matrix of the BSIM3v3.3.0 transistor (design §6.2): the library\'s Bsim3 against ngspice-47.\n# Written by .specs/features/spice-models/tools/bsim3_twins.py (T104); untested (2026-12-22).\n'
