@@ -9,9 +9,9 @@ use piperine_ir::TypeConstant;
 
 use crate::elaboration::{Bindings, ConstEval, ConstFault, ConstTree};
 use crate::pom::{BodyExpressionId, Design};
-use crate::types::{Admits, PositionRow, Stage, Substitution, Types};
+use crate::types::{PositionRow, Substitution, Types};
 
-use super::{Evaluated, ResidualLowering};
+use super::{Evaluated, PositionClass, ResidualLowering};
 
 /// A value the evaluator computed: a scalar, or a composite taken apart down to its scalars (§1.2, §1.3).
 #[derive(Debug, Clone, PartialEq)]
@@ -104,8 +104,8 @@ impl<'e, 'd, 't> Evaluator<'e, 'd, 't> {
         }
     }
 
-    /// Whether `position` asks a known value: its row admits nothing later than `const`.
+    /// Whether `position` asks a known value: its class is the required one (P3.3).
     fn asks_known(position: &PositionRow) -> bool {
-        position.admits == Admits::Stage(Stage::Const)
+        PositionClass::of_row(position).asks_known()
     }
 }

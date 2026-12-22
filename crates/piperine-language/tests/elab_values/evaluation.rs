@@ -4,9 +4,9 @@
 
 use piperine_ir::TypeConstant;
 use piperine_language::elaboration::{Bindings, CompositeKind, ConstFault, ConstTree};
-use piperine_language::evaluation::{EvaluationEnvironment, Evaluator};
+use piperine_language::evaluation::{EvaluationEnvironment, Evaluator, PositionClass, PositionContent};
 use piperine_language::pom::{BodyExpressionId, Design, Reflect};
-use piperine_language::types::Types;
+use piperine_language::types::{Stage, Types, POSITIONS};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::elaboration_forms::ElaborationForms;
 
@@ -105,6 +105,39 @@ fn eval03_ac4_expression_no_required_position_lower_written_not() {
     let ir = SourceElaboration::ir(&ElaborationForms::reacting("const K: u8 = 3u8 * 4u8;", "q <- K;"), "Top");
     let text = ir.print_structural();
     assert!(text.contains("q <- 12u8"), "{text}");
+}
+
+#[test]
+fn eval03_ac1_position_admits_only_const_const_row_t1() {
+    // EVAL-03 AC 1, P3.3: a position that admits only `const` is required, and the rows of T1 say which: 1 to 7 and 18, and no
+    // other. The class comes from the row, never from what could be computed.
+    let required: Vec<u8> = POSITIONS.iter().filter(|row| PositionClass::of_row(row) == PositionClass::Required).map(|row| row.number).collect();
+    assert_eq!(required, [1, 2, 3, 4, 5, 6, 7, 18]);
+    for row in POSITIONS.iter().filter(|row| !required.contains(&row.number)) {
+        assert_eq!(PositionClass::of_row(row), PositionClass::Residual, "row {}", row.number);
+    }
+
+    // what stands there changes nothing in a required row: a condition that selects a leaf is required, not conditional
+    let condition = PositionContent::Condition { arms_make_structure: true };
+    assert_eq!(PositionClass::of(&POSITIONS[3], condition), PositionClass::Required);
+    // outside them the shape of the content decides: a condition whose arm makes structure, a call whose signature has an
+    // elaboration-value type, anything else
+    let reaction = &POSITIONS[21];
+    assert_eq!(PositionClass::of(reaction, condition), PositionClass::Conditional);
+    assert_eq!(PositionClass::of(reaction, PositionContent::Condition { arms_make_structure: false }), PositionClass::Residual);
+    assert_eq!(PositionClass::of(reaction, PositionContent::Call { elaboration_value_signature: true }), PositionClass::Specialised);
+    assert_eq!(PositionClass::of(reaction, PositionContent::Call { elaboration_value_signature: false }), PositionClass::Residual);
+    assert_eq!(PositionClass::of(reaction, PositionContent::Plain), PositionClass::Residual);
+
+    // a conditional class reduces exactly when its stage is `const`; the required one always; the others never
+    assert!(PositionClass::Conditional.is_reduced_at(Stage::Const) && !PositionClass::Conditional.is_reduced_at(Stage::Param));
+    assert!(PositionClass::Required.is_reduced_at(Stage::Const) && !PositionClass::Specialised.is_reduced_at(Stage::Const) && !PositionClass::Residual.is_reduced_at(Stage::Const));
+
+    // a panic is `E0104` in a required position and none elsewhere (in a run it is `E0105`)
+    assert_eq!(PositionClass::Required.panic_code(), Some("E0104"));
+    assert_eq!(PositionClass::Residual.panic_code(), None);
+    let refused = SourceElaboration::run("module Top() { a: u8 = 1u8 / (2u8 - 2u8); }", "Top").expect_err("a division by zero in a param default");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0104"]);
 }
 
 /// The diagnostics a source gives, by code and message, from the check or from elaboration.

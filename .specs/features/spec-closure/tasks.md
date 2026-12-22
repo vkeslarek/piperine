@@ -9013,7 +9013,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C152 (EVAL-03 AC 1): `evaluation::eval03_ac1_position_admits_only_const_const_row_t1` passes (`lang-elab-values`)
+- [x] C152 (EVAL-03 AC 1): `evaluation::eval03_ac1_position_admits_only_const_const_row_t1` passes (`lang-elab-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/elab_values/evaluation.rs`
 **Gate**: Build; Run lang-elab-values

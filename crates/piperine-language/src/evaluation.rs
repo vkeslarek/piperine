@@ -6,15 +6,18 @@
 //! * `known.rs`: [`Evaluator::known`], the required mode (P3.2): an expression to its [`KnownValue`], building no IR.
 //! * `residual.rs`: [`Evaluator::residual`], every expression to the IR a run evaluates ([`Evaluated`]), with its known value
 //!   only where its position asks one (P3.3).
+//! * `classes.rs`: [`PositionClass`], how a position is treated (required, conditional, specialised, residual), from its row and stage (P3.3).
 //! * `demand.rs`: the order of evaluations, each demanded when reached, and the [`DemandChain`] of one that reaches itself.
 //!
 //! The engine under it is the constant evaluator of `elaboration/constants`, which the evaluator replaces piece by piece.
 //! The value lowering of the elaborator writes every expression through the residual mode (`elaboration/value/residual_lowering.rs`).
 
+mod classes;
 mod demand;
 mod known;
 mod residual;
 
+pub use classes::{PositionClass, PositionContent};
 pub use demand::DemandChain;
 pub use known::{EvaluationEnvironment, Evaluator, KnownValue};
 pub use residual::{Evaluated, ResidualLowering};
