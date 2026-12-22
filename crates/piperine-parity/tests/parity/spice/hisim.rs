@@ -1,7 +1,7 @@
 //! Scope: the parity of the HiSIM transistors of `std::spice::hisim` with ngspice-47 (design §6.2): the matrix of `Hisim2`
 //! and of the HiSIM_HV models, and the smoke matrix of each model of the family, walked against the real oracle, every
 //! cell compared under its contract; the cells a recorded deviation of ngspice-47 touches are `reason` cells of their matrix
-//! (`.specs/features/spice-models/deviations.md`, HSM-1 to HSM-4).
+//! (`.specs/features/spice-models/deviations.md`, its `HSM` rows).
 
 use std::path::{Path, PathBuf};
 
