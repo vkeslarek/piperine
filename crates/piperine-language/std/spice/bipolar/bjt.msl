@@ -603,57 +603,6 @@ analog for Bjt {
         gamma
     };
 
-    // the temperature update of the capacitances and potentials, `bjttemp.c` after the currents (`tlevc` 0 and 1)
-    let coefficient = fc.unwrap_or(0.5).min(0.9999);
-    let transit_forward = tf * quadratic_factor(ttf1, ttf2, delta);
-    let transit_reverse = tr * quadratic_factor(ttr1, ttr2, delta);
-    let transit_high_current = itf * quadratic_factor(titf1, titf2, delta) * emitter_area;
-    let transit_vbc_factor = transit_time_vbc_factor(vtf);
-    let excess_phase_factor = ptf / (180.0 / PI) * tf;
-    let grading_base_emitter = (mje * quadratic_factor(tmje1, tmje2, delta)).min(0.999);
-    let grading_base_collector = (mjc * quadratic_factor(tmjc1, tmjc2, delta)).min(0.999);
-    let grading_substrate = (mjs * quadratic_factor(tmjs1, tmjs2, delta)).min(0.999);
-    let gap = band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin);
-    let gap_nominal = band_gap_energy(1.16, 7.02e-4, 1108.0, nominal);
-    let base_emitter_capacitance = (if tlevc == 0 {
-        capacitance_at_temperature(cje, grading_base_emitter, vje, nominal, kelvin, gap_nominal, gap)
-    } else {
-        cje * (1.0 + cte * delta)
-    }) * emitter_area;
-    let base_emitter_potential = if tlevc == 0 {
-        potential_at_temperature(vje, nominal, kelvin, gap_nominal, gap)
-    } else {
-        vje - tvje * delta
-    };
-    let base_collector_capacitance = (if tlevc == 0 {
-        capacitance_at_temperature(cjc, grading_base_collector, vjc, nominal, kelvin, gap_nominal, gap)
-    } else {
-        cjc * (1.0 + ctc * delta)
-    }) * (if vertical {
-        base_area
-    } else {
-        collector_area
-    });
-    let base_collector_potential = if tlevc == 0 {
-        potential_at_temperature(vjc, nominal, kelvin, gap_nominal, gap)
-    } else {
-        vjc - tvjc * delta
-    };
-    let substrate_capacitance = (if tlevc == 0 {
-        capacitance_at_temperature(cjs, grading_substrate, vjs, nominal, kelvin, gap_nominal, gap)
-    } else {
-        cjs * (1.0 + cts * delta)
-    }) * (if vertical {
-        collector_area
-    } else {
-        base_area
-    });
-    let substrate_potential = if tlevc == 0 {
-        potential_at_temperature(vjs, nominal, kelvin, gap_nominal, gap)
-    } else {
-        vjs - tvjs * delta
-    };
-
     let critical = critical_voltage(vt, saturation);
     let critical_substrate = if has_substrate_junction {
         critical_voltage(vt, saturation_substrate)
@@ -666,16 +615,14 @@ analog for Bjt {
         critical
     };
 
-    // the internal nodes: each resistance that is given and not zero has its node and its thermal noise, the others are short
+    // the internal nodes: each resistance that is given and not zero has its node, the others are short
     if collector_conductance != 0.0 {
-        i(c, cx) +> multiplier * collector_conductance * v(c, cx)
-            + white_noise(4.0 * BOLTZMANN * kelvin * collector_conductance * multiplier, "rc");
+        i(c, cx) +> multiplier * collector_conductance * v(c, cx);
     } else {
         v(c, cx) +> 0.0;
     }
     if emitter_conductance != 0.0 {
-        i(e, ep) +> multiplier * emitter_conductance * v(e, ep)
-            + white_noise(4.0 * BOLTZMANN * kelvin * emitter_conductance * multiplier, "re");
+        i(e, ep) +> multiplier * emitter_conductance * v(e, ep);
     } else {
         v(e, ep) +> 0.0;
     }
@@ -688,17 +635,6 @@ analog for Bjt {
     let vbc = limit(polarity_sign * v(bp, cp), |new, old| pnjlim(new, old, vt, critical), 0.0);
     let vbcx = polarity_sign * v(bp, cx);
     let vrci = vbc - vbcx;
-    let vbx = polarity_sign * v(b, cp);
-    let substrate_reference = if vertical {
-        v(s, cp)
-    } else {
-        v(s, bp)
-    };
-    let vsub = limit(
-        substrate_sign * substrate_reference,
-        |new, old| pnjlim(new, old, vt, critical_substrate),
-        0.0,
-    );
 
     let vtn_forward = vt * emission_forward;
     let vtn_reverse = vt * emission_reverse;
@@ -708,11 +644,6 @@ analog for Bjt {
     let cben = junction_current(vbe, leak_base_emitter, vte) + gmin() * vbe;
     let cbc = junction_current(vbc, saturation_base_collector, vtn_reverse);
     let cbcn = junction_current(vbc, leak_base_collector, vtc) + gmin() * vbc;
-    let cdsub = (if has_substrate_junction {
-        substrate_current(vsub, saturation_substrate, vt * emission_substrate)
-    } else {
-        0.0
-    }) + gmin() * vsub;
     let qb = base_charge(
         vbe,
         vbc,
@@ -724,123 +655,27 @@ analog for Bjt {
         inverse_knee_reverse,
         nkf,
     );
-
-    // Weil's excess phase in a transient step: ngspice's second-order filter of `cbe / qb`, stepped by backward Euler over
-    // the two accepted points before (`CKTstate1`, `CKTstate2` of `cexbc`) and the two steps (`CKTdelta`, `CKTdeltaOld[1]`)
-    let excess_last = last_accepted(excess_state);
-    let excess_previous = excess_last.unwrap_or(cbe / qb);
-    let excess_before = last_accepted(excess_previous);
-    let step = match last_accepted(now()) {
-        Some(time) => now() - time,
-        None => 0.0,
-    };
-    let step_before = last_accepted(step);
-    let filtered = if excess_phase_factor != 0.0 {
-        match (excess_last, excess_before, step_before) {
-            (Some(last), Some(before), Some(previous_step)) => Some(
-                excess_phase_state(cbe, qb, last, before, step, previous_step, excess_phase_factor),
-            ),
-            _ => None,
-        }
-    } else {
-        None
-    };
-    let excess_state = filtered.unwrap_or(cbe / qb);
-    let transport = match filtered {
-        Some(state) => state - cbc / qb,
-        None => (cbe - cbc) / qb,
-    };
-    let cc = transport - cbc / beta_reverse - cbcn;
+    let cc = (cbe - cbc) / qb - cbc / beta_reverse - cbcn;
     let cb = cbe / beta_forward + cben + cbc / beta_reverse + cbcn;
     let gx = base_conductance(cb, qb, base_resistance, minimum_base_resistance, half_current);
 
-    // the excess phase of a small-signal sweep (`bjtacld.c`): the part of the transport current that follows `vbe` is
-    // delayed by `td`, `(gm + go) exp(-j omega td)`; the part that follows `vbc` is not (§11.1.6)
-    let excess_phase_in_sweep = excess_phase_factor != 0.0 && !analysis(Analysis::Transient);
-    let collector_current = if excess_phase_in_sweep {
-        let vbe_delayed = delay(vbe, excess_phase_factor);
-        let cbe_delayed = junction_current(vbe_delayed, saturation_base_emitter, vtn_forward);
-        let qb_delayed = base_charge(
-            vbe_delayed,
-            vbc,
-            cbe_delayed,
-            cbc,
-            inverse_early_forward,
-            inverse_early_reverse,
-            inverse_knee_forward,
-            inverse_knee_reverse,
-            nkf,
-        );
-        (cbe_delayed - cbc) / qb_delayed - cbc / beta_reverse - cbcn
-    } else {
-        cc
-    };
-
-    // the charges, `bjtload.c` "charge storage elements": the diffusion charges with the bias dependence of `tf`, the
-    // depletion charges, the `xcjc` split of the base-collector capacitance, Kull's epitaxial charges `qco` and the substrate
-    let base_collector_internal = base_collector_capacitance * xcjc;
-    let base_collector_external = base_collector_capacitance - base_collector_internal;
-    let forward_diffusion = forward_diffusion_current(
-        cbe,
-        vbe,
-        vbc,
-        qb,
-        transit_forward,
-        xtf,
-        transit_vbc_factor,
-        transit_high_current,
-    );
-    let base_emitter_charge = transit_forward * forward_diffusion
-        + depletion_charge(vbe, base_emitter_capacitance, base_emitter_potential, grading_base_emitter, coefficient);
-    let epitaxial_internal_charge = if has_epitaxial {
-        epitaxial_charge(vrci, vbc, vt, epitaxial_doping, qco)
-    } else {
-        0.0
-    };
-    let base_collector_charge = transit_reverse * cbc
-        + depletion_charge(vbc, base_collector_internal, base_collector_potential, grading_base_collector, coefficient)
-        + epitaxial_internal_charge;
-    let base_external_charge = depletion_charge(
-        vbx,
-        base_collector_external,
-        base_collector_potential,
-        grading_base_collector,
-        coefficient,
-    );
-    let substrate_junction_charge = substrate_charge(vsub, substrate_capacitance, substrate_potential, grading_substrate);
-    let base_emitter_charge_current = ddt(base_emitter_charge);
-    let base_collector_charge_current = ddt(base_collector_charge);
-    let base_external_charge_current = ddt(base_external_charge);
-    let substrate_charge_current = ddt(substrate_junction_charge);
-
-    // the shot noise of the collector and the base currents and the flicker noise of the base current (`bjtnoise.c`)
-    let collector_shot_noise = white_noise(2.0 * CHARGE * (cc * multiplier).abs(), "ic");
-    let base_shot_noise = white_noise(2.0 * CHARGE * (cb * multiplier).abs(), "ib");
-    let base_flicker_noise = flicker_noise(
-        multiplier * kf * (af * cb.abs().max(MINIMUM_LOGARITHM_ARGUMENT).ln()).exp(),
-        1.0,
-        "1overf",
-    );
-
     if base_resistance != 0.0 {
-        i(b, bp) +> multiplier * gx * v(b, bp) + white_noise(4.0 * BOLTZMANN * kelvin * gx * multiplier, "rb");
+        i(b, bp) +> multiplier * gx * v(b, bp);
     } else {
         v(b, bp) +> 0.0;
     }
 
     let held = analysis(Analysis::Transient) && is_static();
     if icvbe.is_some() && held {
-        v(bp, ep) +> icvbe.unwrap();
+        v(bp, ep) +> polarity_sign * icvbe.unwrap();
     } else {
-        i(bp, ep) +> multiplier * polarity_sign * (cb + base_emitter_charge_current) + base_shot_noise + base_flicker_noise;
+        i(bp, ep) +> multiplier * polarity_sign * cb;
     }
     if icvce.is_some() && held {
-        v(cp, ep) +> icvce.unwrap();
+        v(cp, ep) +> polarity_sign * icvce.unwrap();
     } else {
-        i(cp, ep) +> multiplier * polarity_sign * collector_current + collector_shot_noise;
+        i(cp, ep) +> multiplier * polarity_sign * cc;
     }
-    i(bp, cp) +> multiplier * polarity_sign * base_collector_charge_current;
-    i(b, cp) +> multiplier * polarity_sign * base_external_charge_current;
 
     if has_epitaxial {
         let current = quasi_saturation_current(
@@ -853,103 +688,33 @@ analog for Bjt {
             epitaxial_saturation_voltage,
         ) + gmin() * vrci;
         i(cx, cp) +> multiplier * polarity_sign * current;
-        let epitaxial_external_charge = epitaxial_charge(vrci, vbcx, vt, epitaxial_doping, qco);
-        i(bp, cx) +> multiplier * polarity_sign * ddt(epitaxial_external_charge);
     } else {
         v(cx, cp) +> 0.0;
     }
 
     if vertical {
-        i(s, cp) +> multiplier * substrate_sign * (cdsub + substrate_charge_current);
+        let vsub = limit(
+            substrate_sign * v(s, cp),
+            |new, old| pnjlim(new, old, vt, critical_substrate),
+            0.0,
+        );
+        let current = (if has_substrate_junction {
+            substrate_current(vsub, saturation_substrate, vt * emission_substrate)
+        } else {
+            0.0
+        }) + gmin() * vsub;
+        i(s, cp) +> multiplier * substrate_sign * current;
     } else {
-        i(s, bp) +> multiplier * substrate_sign * (cdsub + substrate_charge_current);
-    }
-
-    // the reported quantities of `bjtask.c`, by the names of ngspice's instance table, each scaled by the multiplicity as
-    // `bjtask.c` scales it; `vbe` and `vbc` are the limited junction voltages above
-    let collector_state = cc - base_collector_charge_current;
-    let base_state = cb + base_emitter_charge_current + base_collector_charge_current;
-    let substrate_state = cdsub + substrate_charge_current;
-    let ic = multiplier * polarity_sign * collector_state;
-    let ib = multiplier * polarity_sign * (if vertical {
-        base_state
-    } else {
-        base_state - substrate_state
-    });
-    let ie = multiplier * polarity_sign * (if vertical {
-        -collector_state - base_state + substrate_state
-    } else {
-        -collector_state - base_state
-    });
-    let substrate_contact_voltage = -substrate_reference;
-    let p = multiplier * ((collector_state * v(c, e)).abs() + (base_state * v(b, e)).abs()
-        + (cdsub * substrate_contact_voltage).abs() + substrate_charge_current * substrate_contact_voltage.abs());
-    let go = -multiplier * polarity_sign * ddx(transport, v(bp, cp));
-    let gm = multiplier * polarity_sign * ddx(transport, v(bp, ep)) - go;
-    let gpi = multiplier * polarity_sign * ddx(cb, v(bp, ep));
-    let gmu = multiplier * polarity_sign * ddx(cb, v(bp, cp));
-    let gx = multiplier * gx;
-    let cpi = multiplier * polarity_sign * ddx(base_emitter_charge, v(bp, ep));
-    let cmu = multiplier * polarity_sign * ddx(base_collector_charge, v(bp, cp));
-    let cbx = multiplier * polarity_sign * ddx(base_external_charge, v(b, cp));
-    let csub = multiplier * substrate_sign * (if vertical {
-        ddx(substrate_junction_charge, v(s, cp))
-    } else {
-        ddx(substrate_junction_charge, v(s, bp))
-    });
-    let gdsub = multiplier * substrate_sign * (if vertical {
-        ddx(cdsub, v(s, cp))
-    } else {
-        ddx(cdsub, v(s, bp))
-    });
-    let qbe = multiplier * base_emitter_charge;
-    let qbc = multiplier * base_collector_charge;
-    let qbx = multiplier * base_external_charge;
-    let qsub = multiplier * substrate_junction_charge;
-    // an operating point holds the capacitance in the charge's current slot, as `bjtload.c` stores it for the small-signal
-    // sweep (`MODEINITSMSIG`); a transient step holds the current of the charge
-    let static_solve = is_static();
-    let cqbe = if static_solve {
-        cpi
-    } else {
-        multiplier * base_emitter_charge_current
-    };
-    let cqbc = if static_solve {
-        cmu
-    } else {
-        multiplier * base_collector_charge_current
-    };
-    let cqbx = if static_solve {
-        cbx
-    } else {
-        multiplier * base_external_charge_current
-    };
-    let cqsub = if static_solve {
-        csub
-    } else {
-        multiplier * substrate_charge_current
-    };
-    let cexbc = multiplier * match filtered {
-        Some(state) => state,
-        None => polarity_sign * ddx(base_emitter_charge, v(bp, cp)),
-    };
-}
-
-digital for Bjt {
-    // the safe-operating-area checks of `bjtsoachk.c` on the voltages: once per accepted time point, a warning record of
-    // the instance's `log` stream for each limit exceeded
-    on settle() {
-        let vbe_magnitude = v(bp, ep).abs();
-        let vbc_magnitude = v(bp, cp).abs();
-        let vce_magnitude = v(cp, ep).abs();
-        if vbe_magnitude > vbe_max {
-            emit("log", severity: Severity::Warning, msg: "|Vbe| has exceeded Vbe_max", value: vbe_magnitude, limit: vbe_max);
-        }
-        if vbc_magnitude > vbc_max {
-            emit("log", severity: Severity::Warning, msg: "|Vbc| has exceeded Vbc_max", value: vbc_magnitude, limit: vbc_max);
-        }
-        if vce_magnitude > vce_max {
-            emit("log", severity: Severity::Warning, msg: "|Vce| has exceeded Vce_max", value: vce_magnitude, limit: vce_max);
-        }
+        let vsub = limit(
+            substrate_sign * v(s, bp),
+            |new, old| pnjlim(new, old, vt, critical_substrate),
+            0.0,
+        );
+        let current = (if has_substrate_junction {
+            substrate_current(vsub, saturation_substrate, vt * emission_substrate)
+        } else {
+            0.0
+        }) + gmin() * vsub;
+        i(s, bp) +> multiplier * substrate_sign * current;
     }
 }
