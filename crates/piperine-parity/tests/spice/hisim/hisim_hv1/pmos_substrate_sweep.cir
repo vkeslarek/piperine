@@ -1,6 +1,6 @@
-* pmos, the substrate swept from 0 to -20 V at vgs = 5 V, vds = 10 V: drain and substrate currents
+* pmos, the substrate swept from 0 to -20 V at vgs = vds = 10 V with rd = 0.01 (the substrate sets the depletion of the drift region in the drain resistance): drain and substrate currents
 VD d 0 DC -10.0
-VG g 0 DC -5.0
+VG g 0 DC -10.0
 VS s 0 DC 0.0
 VB b 0 DC 0.0
 VSUB sub 0 DC 0.0
@@ -72,7 +72,7 @@ M1 d g s b sub hm l=5e-06 w=5e-05
 + xqy1=0
 + xqy2=2
 + rs=0
-+ rd=0
++ rd=0.01
 + vfbc=-1
 + vbi=1.1
 + nsubc=3e+17

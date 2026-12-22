@@ -1,4 +1,4 @@
-* nmos, the temperature dependences of the drift resistance (rdtemp1, rdtemp2, rdvdtemp1, rdvdtemp2) at 150 C: id-vds at vgs = 10 V
+* nmos, the temperature dependences of the drift resistance (rdtemp1 = rdvdtemp1 = 1e-3, rdtemp2 = rdvdtemp2 = 1e-6, rd = 0.01 (the nmos card's value; the pmos card has rd = 0, which the temperature factors multiply), cordrift 0) at 150 C: id-vds at vgs = 10 V
 VD d 0 DC 0.0
 VG g 0 DC 10.0
 VS s 0 DC 0.0
@@ -27,7 +27,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + cosubnode=0
 + cosym=0
 + cotemp=0
-+ cordrift=1
++ cordrift=0
 + coerrrep=1
 + vmax=1e+07
 + vmaxt1=0
@@ -287,10 +287,10 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rd23sp=1
 + rds=0
 + rdsp=1
-+ rdtemp1=5e-05
-+ rdtemp2=1e-07
-+ rdvdtemp1=0.0001
-+ rdvdtemp2=1e-07
++ rdtemp1=0.001
++ rdtemp2=1e-06
++ rdvdtemp1=0.001
++ rdvdtemp2=1e-06
 + rth0w=0
 + rth0wp=1
 + cvdsover=0

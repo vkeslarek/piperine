@@ -1,4 +1,4 @@
-//! Twin of `nmos_substrate_sweep.cir`: nmos, the substrate swept from 0 to -20 V at vgs = 5 V, vds = 10 V: drain and substrate currents.
+//! Twin of `nmos_substrate_sweep.cir`: nmos, the substrate swept from 0 to -20 V at vgs = vds = 10 V with rd = 0.01 (the substrate sets the depletion of the drift region in the drain resistance): drain and substrate currents.
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv1Substrate;
@@ -10,7 +10,7 @@ module NmosSubstrateSweep() {
     signal s: Electrical;
     signal sub: Electrical;
     let vd = Source { dc: 10.0 }(d, gnd);
-    let vg = Source { dc: 5.0 }(g, gnd);
+    let vg = Source { dc: 10.0 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let vb = Source { dc: 0.0 }(b, gnd);
     let vsub = Source { dc: 0.0 }(sub, gnd);

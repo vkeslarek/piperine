@@ -49,14 +49,47 @@ LEFT_OUT_POINTS = {
         'pmos_qa_acvg_qovadd_vgm5_t27_g', 'pmos_qa_acvg_qovadd_vgm5_t27_d', 'pmos_qa_acvg_qovadd_vgm10_t27_g',
         'pmos_qa_acvg_qovadd_vgm10_t27_d'],
 }
+# the points that answer what another written point answers, within the contract (measured with ngspice-47 in sm-f fix round
+# 3): the point, and the point it equals; HiSIM_HV 1 has no qovadd, so its acVg_QOVADD test is the card at those biases
+DUPLICATES = {
+    1: {'nmos_qa_acvg_qovadd_vg10_t27_g': 'nmos_qa_acvd_coadov_vd1_t27_g', 'nmos_qa_acvg_qovadd_vg10_t27_d': 'nmos_qa_acvd_coadov_vd1_t27_d',
+        'pmos_qa_acvg_qovadd_vgm10_t27_g': 'pmos_qa_acvd_coadov_vdm1_t27_g', 'pmos_qa_acvg_qovadd_vgm10_t27_d': 'pmos_qa_acvd_coadov_vdm1_t27_d'},
+    2: {'nmos_qa_acvd_corbnet_vd10_t150_d': 'nmos_qa_acvd_coadov_vd10_t150_d', 'pmos_qa_acvd_corbnet_vdm10_t150_d': 'pmos_qa_acvd_coadov_vdm10_t150_d',
+        'nmos_qa_acvd_rdrbb_vd20_t27_g': 'nmos_qa_acvd_cvdsover_vd20_t27_g', 'pmos_qa_acvd_rdrbb_vdm10_t150_g': 'pmos_qa_acvd_cvdsover_vdm10_t150_g',
+        'pmos_qa_acvd_coisti_vdm10_t150_g': 'pmos_qa_acvd_coadov_vdm10_t150_g'},
+}
 POINTS_REASON = ('the parameters of its test move none of the three admittances at that drive and bias (rel under 1e-3); '
                  'the other points of the test compare them')
+
+
+# the QA points kept although their test's parameters move none of their quantities above the contract's floor (measured
+# with ngspice-47, each parameter of the test put back): each is the only point of its bias, geometry and temperature, so it is
+# kept as the QA test's coverage of that point, not as a cell of the test's parameters; (the pattern of the twin names, the
+# gens, the reason)
+KEPT = [
+    (r'qa_dcsw_ig1_(vb1|vb0_jd)_', (1, 2), 'dcSw_Ig1_vb1 and dcSw_Ig1_vb0_jd compare I(g) on the QA card, which has coiigs 0, so '
+     'ngspice-47 gives a gate current under the floor of DC_CURRENT at every point (and in HiSIM_HV 2 a bulk current under it '
+     'too): the gate-current test compares no gate current, and its points are held by I(d) and I(s) at the biases of the test'),
+]
+
+
+def kept(gen, names):
+    """The groups of written twins kept as QA coverage, with the reason of each group."""
+    out = []
+    for pattern, gens, reason in KEPT:
+        twins = [n for n in names if gen in gens and re.search(pattern, n)]
+        if twins:
+            out.append((twins, reason))
+    return out
 
 
 def left_out(gen, twin):
     """The reason `twin` is not written, or None."""
     if twin in LEFT_OUT_POINTS[gen]:
         return POINTS_REASON
+    if twin in DUPLICATES[gen]:
+        return (f'it answers what {DUPLICATES[gen][twin]} answers, within the contract (its test\'s parameters move none of its '
+                'admittances at that bias and drive' + (', and HiSIM_HV 1 has no qovadd' if 'qovadd' in twin else '') + ')')
     return next((reason for pattern, gens, reason in LEFT_OUT if gen in gens and re.search(pattern, twin)), None)
 
 

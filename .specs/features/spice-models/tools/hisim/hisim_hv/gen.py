@@ -179,8 +179,8 @@ add('drift_impact_ionization', 'the impact ionization of the drift region (coisu
     overrides=perturb('subld1', 'subld2', 'subld1l', 'subld1lp', 'xpdv', 'xpvdth', 'xpvdthg', coisub=1), cells=DC_I('i(vd)', 'i(vb)'))
 add('drift_size_dependence', 'the size dependences of the drift resistance (rds, rdsp, rdvds, rdvdsp, rd23l, rd23lp, rd23s, rd23sp) at nf = 4: id-vds at vgs = 10 V', bias=dict(vg=10.0), analysis=VD_SWEEP,
     overrides=perturb('rds', 'rdsp', 'rdvds', 'rdvdsp', 'rd23l', 'rd23lp', 'rd23s', 'rd23sp') | OLD_DRIFT, instance={'nf': 4.0}, cells=DC_I('i(vd)'))
-add('drift_temperature', 'the temperature dependences of the drift resistance (rdtemp1, rdtemp2, rdvdtemp1, rdvdtemp2) at 150 C: id-vds at vgs = 10 V', bias=dict(vg=10.0), analysis=VD_SWEEP,
-    overrides=perturb('rdtemp1', 'rdtemp2', 'rdvdtemp1', 'rdvdtemp2'), temp=150.0, cells=DC_I('i(vd)'))
+add('drift_temperature', 'the temperature dependences of the drift resistance (rdtemp1 = rdvdtemp1 = 1e-3, rdtemp2 = rdvdtemp2 = 1e-6, rd = 0.01 (the nmos card\'s value; the pmos card has rd = 0, which the temperature factors multiply)' + (', cordrift 0' if GEN == 2 else '') + ') at 150 C: id-vds at vgs = 10 V', bias=dict(vg=10.0), analysis=VD_SWEEP,
+    overrides=perturb(rdtemp1=1e-3, rdtemp2=1e-6, rdvdtemp1=1e-3, rdvdtemp2=1e-6, rd=0.01) | OLD_DRIFT, temp=150.0, cells=DC_I('i(vd)'))
 add('drift_series_resistance_corsrd1', 'corsrd 1 with rd = 0.1, rs = 0.05, xwdld = 5 um (the drift width of rd, hsmhvtemp.c 202, hsmhveval.c 1358) and the sheet resistance rsh = 10 with nrd, nrs' + (', cordrift 0' if GEN == 2 else '') + ': id-vds at vgs = 10 V', bias=dict(vg=10.0), analysis=VD_SWEEP,
     overrides={'corsrd': 1, 'rd': 0.1, 'rs': 0.05, 'rsh': 10.0, 'xwdld': 5e-6} | OLD_DRIFT, instance={'nrd': 2.0, 'nrs': 1.5}, cells=DC_I('i(vd)'))
 RDR = perturb('rdrmue', 'rdrvmax', 'rdrmuetmp', 'rdrvtmp', 'rdrdjunc', 'rdrcx', 'rdrcar', 'rdrdl1', 'rdrdl2', 'rdrvmaxw', 'rdrvmaxwp', 'rdrvmaxl', 'rdrvmaxlp', 'rdrmuel', 'rdrmuelp', 'rdrqover', 'rdrbb', 'rdrbbtmp')
@@ -216,7 +216,11 @@ add('noise_self_heating', 'the output noise under self-heating (coselfheat 1, co
 # the pmos substrate at +5 V and +20 V give one answer the contract cannot tell apart: the -20 V row is nmos only
 for vsub, stag, pols in ((-5.0, 'minus5', ('nmos', 'pmos')), (-20.0, 'minus20', ('nmos',))):
     add(f'substrate_bias_{stag}', f'the substrate as a terminal (cosubnode 1) at {vsub} V: id-vds at vgs = 5 V, drain and substrate currents', variant='substrate', bias=dict(vg=5.0, vsub=vsub), analysis=VD_SWEEP, polarities=pols, cells=DC_I('i(vd)', 'i(vsub)'))
-add('substrate_sweep', 'the substrate swept from 0 to -20 V at vgs = 5 V, vds = 10 V: drain and substrate currents', variant='substrate', bias=dict(vg=5.0, vd=10.0), analysis=dc('vsub', 0.0, -20.0, -0.5), cells=DC_I('i(vd)', 'i(vsub)'))
+# the substrate acts only through the depletion of the drift region it sets in the drain resistance (hsmhveval.c 1290-1347,
+# hsmhv2eval.c 1387-1444, with nover above 0 and cosym 0): the sweep runs where that resistance carries the current, with
+# rd = 0.01 (the nmos card's value; the pmos card has rd = 0) and in HiSIM_HV 2 the old drift model, whose resistance it is
+add('substrate_sweep', 'the substrate swept from 0 to -20 V at vgs = vds = 10 V with rd = 0.01' + (', cordrift 0' if GEN == 2 else '') + ' (the substrate sets the depletion of the drift region in the drain resistance): drain and substrate currents', variant='substrate', bias=dict(vg=10.0, vd=10.0), analysis=dc('vsub', 0.0, -20.0, -0.5),
+    overrides={'rd': 0.01} | OLD_DRIFT, cells=DC_I('i(vd)', 'i(vsub)'))
 SUB = perturb('rdvsub', 'rdvdsub', 'ddrift', 'vbisub', 'nsubsub')
 add('substrate_params', 'the substrate parameters moved (rdvsub, rdvdsub, ddrift, vbisub, nsubsub), the substrate at -10 V: id-vds at vgs = 5 V', variant='substrate', bias=dict(vg=5.0, vsub=-10.0), analysis=VD_SWEEP, overrides=SUB, cells=DC_I('i(vd)', 'i(vsub)'))
 add('ac_substrate', 'the substrate parameters: the admittances from the substrate at vgs = 5 V, vds = 10 V, vsub = -5 V', variant='substrate', bias=dict(vg=5.0, vd=10.0, vsub=-5.0), analysis=AC_GRID, ac='vsub', overrides=SUB, cells=AC_I('i(vsub)', 'i(vd)'))
@@ -712,6 +716,12 @@ def main():
             head += wrapped(f'`{name}` moves no compared quantity in any cell: {reason}.')
     for name, reason in NOT_MOVED.items():
         head += wrapped(f'`{name}` moves no compared quantity in any cell (measured): {reason}.')
+    head += wrapped(f'The substrate current i(vsub) of the substrate rows is 0 in ngspice-47 at every bias: {G}ld.c stamps the '
+                    'substrate node only as a control of the drain and source resistances (the columns of the substrate in the '
+                    'drain and source rows), with no row of its own, so the substrate draws no current; the cells compare it as the '
+                    'check that the twin draws none, and each moves i(vd) with the substrate.')
+    for twins, reason in qa.kept(GEN, names):
+        head += wrapped(f'QA points kept whose test parameters move none of their quantities ({", ".join(twins)}): {reason}.')
     head += wrapped('The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them, and the '
                     'transient that reads them (with uic) is refused below.')
     head.append('')
