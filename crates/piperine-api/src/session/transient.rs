@@ -45,11 +45,7 @@ impl<'s> TransientRunner<'s> {
         delivery.recorder = Some(recorder.clone());
         let stamps = Rc::new(RefCell::new(StepStamps::default()));
         session.step_stamps = Some(Rc::clone(&stamps));
-        let options = Session::transient_options(stop, max_step);
-        let options = match session.spec.options.max_steps {
-            Some(budget) => options.with_max_steps(budget as usize),
-            None => options,
-        };
+        let options = Session::bounded(Session::transient_options(stop, max_step), &session.spec.options);
         let mut solver = Solver::new(circuit)
             .with_context(session.context.clone())
             .with_tran_opts(options)

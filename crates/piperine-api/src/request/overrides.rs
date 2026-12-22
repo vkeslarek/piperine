@@ -67,6 +67,10 @@ pub struct RequestOverrides {
     pub maxmicro: Option<u32>,
     /// Budget of transient step attempts.
     pub max_steps: Option<u32>,
+    /// Crossing time tolerance in seconds.
+    pub ttol: Option<f64>,
+    /// Smallest step of a transient in seconds.
+    pub dt_min: Option<f64>,
     /// `--input`: the voltage source a `tf` or `pz` run excites.
     pub input: Option<String>,
     /// `--output`: the node a `tf` or `pz` run measures.
@@ -134,6 +138,8 @@ impl Keys {
         RequestGiven::over(&mut self.maxrounds, &o.maxrounds);
         RequestGiven::over(&mut self.maxmicro, &o.maxmicro);
         RequestGiven::over(&mut self.max_steps, &o.max_steps);
+        RequestGiven::over(&mut self.ttol, &o.ttol);
+        RequestGiven::over(&mut self.dt_min, &o.dt_min);
         RequestGiven::over(&mut self.input, &o.input);
         RequestGiven::over(&mut self.output, &o.output);
         RequestGiven::over(&mut self.period, &o.period);

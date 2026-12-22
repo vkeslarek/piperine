@@ -117,6 +117,29 @@ impl Rules<'_> {
         }
     }
 
+    /// A positive number that is finite, naming `key` otherwise.
+    fn finite_positive(&self, key: &str, given: &Option<RequestGiven<f64>>) -> Result<(), Failure> {
+        match given {
+            Some(RequestGiven { value, at }) if !(value.is_finite() && *value > 0.0) => {
+                Err(self.fault(*at, format!("run `{}`: `{key}` must be a finite number greater than 0, found {value}", self.name), "not finite and positive"))
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// The smallest step of a transient, `dt_min`, may not lie above its largest: `max_step`, else the stop time over
+    /// 100 (Appendix C.2.1).
+    fn floor_under_ceiling(&self) -> Result<(), Failure> {
+        let keys = self.keys;
+        let (Some(floor), Some(stop)) = (&keys.dt_min, &keys.stop) else { return Ok(()) };
+        let ceiling = keys.max_step.as_ref().map_or(stop.value / 100.0, |step| step.value);
+        if floor.value > ceiling {
+            let message = format!("run `{}`: `dt_min` is {:e} s, above the largest step of the transient, {ceiling:e} s", self.name, floor.value);
+            return Err(self.fault(floor.at, message, "above the largest step"));
+        }
+        Ok(())
+    }
+
     /// The `analysis` key of the run, which every run needs.
     fn analysis(&self) -> Result<&RequestGiven<String>, Failure> {
         match &self.keys.analysis {
@@ -169,6 +192,10 @@ impl Rules<'_> {
                 return Err(self.fault(*at, message, "not above absolute zero"));
             }
         }
+        for (key, given) in [("ttol", &keys.ttol), ("dt_min", &keys.dt_min)] {
+            self.finite_positive(key, given)?;
+        }
+        self.floor_under_ceiling()?;
         for (key, given) in [("maxrounds", &keys.maxrounds), ("maxmicro", &keys.maxmicro), ("max_steps", &keys.max_steps)] {
             if let Some(RequestGiven { value: 0, at }) = given {
                 return Err(self.fault(*at, format!("run `{}`: `{key}` must be a whole number of at least 1, found 0", self.name), "less than 1"));
@@ -194,6 +221,8 @@ impl Rules<'_> {
             maxrounds: keys.maxrounds.as_ref().map(|g| g.value),
             maxmicro: keys.maxmicro.as_ref().map(|g| g.value),
             max_steps: keys.max_steps.as_ref().map(|g| g.value),
+            ttol: keys.ttol.as_ref().map(|g| g.value),
+            dt_min: keys.dt_min.as_ref().map(|g| g.value),
             nodeset: keys.nodeset.clone(),
             session_parameters: keys.simparam.clone(),
             time_point_rule: None,

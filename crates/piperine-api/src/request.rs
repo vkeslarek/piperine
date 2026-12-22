@@ -226,20 +226,22 @@ struct Keys {
     simparam: Vec<(String, f64)>,
     table_file: Option<PathBuf>,
     record_file: Option<PathBuf>,
+    ttol: Option<RequestGiven<f64>>,
+    dt_min: Option<RequestGiven<f64>>,
 }
 
 /// The names `simparam` may not set: each has its own key (a solver option or the temperatures).
-const OPTION_NAMES: [&str; 5] = ["reltol", "abstol", "vntol", "trtol", "temp"];
+const OPTION_NAMES: [&str; 7] = ["reltol", "abstol", "vntol", "trtol", "temp", "ttol", "dt_min"];
 
 /// The lowest temperature, degrees Celsius: `temp` must be above it.
 const ABSOLUTE_ZERO: f64 = -273.15;
 
 /// The keys of a run table, in the order of the request spec, then the session options of
 /// a session.
-const RUN_KEYS: [&str; 35] = [
+const RUN_KEYS: [&str; 37] = [
     "bench", "top", "analysis", "stop", "max_step", "print_step", "sweep", "from", "to", "step", "per_decade", "points", "print", "streams",
     "params", "csv", "records", "plot", "all_checks", "reltol", "abstol", "vntol", "trtol", "temp", "resolution", "maxrounds",
-    "maxmicro", "nodeset", "max_steps", "input", "output", "wrt", "period", "tstab", "simparam",
+    "maxmicro", "nodeset", "max_steps", "ttol", "dt_min", "input", "output", "wrt", "period", "tstab", "simparam",
 ];
 
 /// The keys whose meaning belongs to an analysis; each analysis reads the ones `reads` lists.
@@ -355,6 +357,8 @@ mod tests {
                 maxrounds: Some(30),
                 maxmicro: Some(500),
                 max_steps: Some(4_000_000),
+                ttol: None,
+                dt_min: None,
                 nodeset: vec![("Top.a".into(), 1.5), ("Top.b".into(), 0.0)],
                 session_parameters: vec![],
                 time_point_rule: None,

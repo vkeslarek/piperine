@@ -973,6 +973,20 @@ impl Session {
         options.with_keep(Keep::Last)
     }
 
+    /// `options` with the run's step budget, crossing time tolerance and smallest step in their place.
+    fn bounded(mut options: TransientAnalysisOptions, run: &RequestOptions) -> TransientAnalysisOptions {
+        if let Some(budget) = run.max_steps {
+            options = options.with_max_steps(budget as usize);
+        }
+        if let Some(ttol) = run.ttol {
+            options.ttol = ttol;
+        }
+        if let Some(floor) = run.dt_min {
+            options.min_time_step = floor;
+        }
+        options
+    }
+
     /// The bytes of the discrete net at `path` in the bound design: its index in the digital
     /// plan is its id.
     fn discrete(circuit: &CircuitInstance, path: &str) -> Option<Vec<u8>> {

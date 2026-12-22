@@ -819,3 +819,28 @@ fn a_carrier_of_a_struct_with_an_f32_field_prints() {
     assert_eq!(leaf(&last[1]), "K { v: 2.5 }");
     assert_eq!(leaf(&last[2]), "G<f32> { v: 1.5 }");
 }
+
+#[test]
+fn core03_ac3_where_run_key_ttol_dt_min_given() {
+    // CORE-03 AC 3, Appendix C.2.1: `dt_min` is the smallest step the transient takes and `ttol` the session's
+    // crossing time tolerance. An RC to 1 us with `dt_min = max_step = 0.1 us` takes no step under 0.1 us;
+    // a value that is not finite and positive is refused before anything compiles, naming the key
+    let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let settings = CompileCache::shared().settings();
+    let source = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Capacitor(p: Electrical, n: Electrical) { c: f64 = 1.0; }\nanalog for Capacitor { i(p, n) +> ddt(c * v(p, n)); }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, b) { r: 1k };\n    let c1 = Capacitor(b, gnd) { c: 1.0e-9 };\n}\n";
+    let run = |ttol: Option<f64>, dt_min: Option<f64>| {
+        let overrides = RequestOverrides { stop: Some(1e-6), max_step: Some(1e-7), ttol, dt_min, ..SessionOpening::flags("transient", Some("Top")) };
+        SessionOpening::open(source, &overrides, &settings)
+    };
+    let mut session = run(Some(1e-9), Some(1e-7)).unwrap_or_else(|failure| panic!("{failure}"));
+    session.run(Rc::new(RefCell::new(Ignore))).unwrap_or_else(|failure| panic!("{failure}"));
+    let smallest = session.statistics().expect("a transient ran").analog().min_time_step;
+    assert!(smallest >= 1e-7 * (1.0 - 1e-9), "no step is under dt_min: {smallest:e}");
+    for (ttol, dt_min, key) in [(Some(0.0), None, "ttol"), (Some(f64::INFINITY), None, "ttol"), (None, Some(-1e-15), "dt_min"), (None, Some(f64::NAN), "dt_min"), (None, Some(1e-6), "dt_min")] {
+        match run(ttol, dt_min) {
+            Err(Failure::Host { code: "P0010", message }) => assert!(message.contains(&format!("`{key}`")), "{key}: {message}"),
+            Err(other) => panic!("{key}: P0010 naming it, found {other}"),
+            Ok(_) => panic!("{key}: accepted"),
+        }
+    }
+}

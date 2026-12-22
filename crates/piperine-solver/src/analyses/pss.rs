@@ -47,6 +47,10 @@ pub struct PssAnalysisOptions {
     /// The step budget of every transient of the run (pre-roll and shots); `None` leaves the
     /// transient's own default.
     pub max_steps: Option<usize>,
+    /// The default `ttol` of a crossing in every transient of the run; `None` leaves the transient's own default.
+    pub ttol: Option<f64>,
+    /// The smallest step of every transient of the run; `None` leaves the transient's own default.
+    pub min_time_step: Option<f64>,
     /// Whether each kept step of the orbit carries the bytes of every operating-point variable
     /// (`TransientAnalysisOptions::record_operating_point_variables`); off by default.
     pub record_operating_point_variables: bool,
@@ -55,7 +59,7 @@ pub struct PssAnalysisOptions {
 impl PssAnalysisOptions {
     /// Configures a drive period with default shooting and transient limits.
     pub fn new(period: f64) -> Self {
-        Self { period, tstab: 0.0, max_shoot_iter: 40, shoot_tolerance: 1.0e-6, time_step: None, max_time_step: None, max_steps: None, record_operating_point_variables: false }
+        Self { period, tstab: 0.0, max_shoot_iter: 40, shoot_tolerance: 1.0e-6, time_step: None, max_time_step: None, max_steps: None, ttol: None, min_time_step: None, record_operating_point_variables: false }
     }
 
     /// Sets the pre-roll duration before shooting begins.
@@ -72,6 +76,12 @@ impl PssAnalysisOptions {
         }
         if let Some(budget) = self.max_steps {
             options = options.with_max_steps(budget);
+        }
+        if let Some(ttol) = self.ttol {
+            options.ttol = ttol;
+        }
+        if let Some(floor) = self.min_time_step {
+            options.min_time_step = floor;
         }
         options.record_operating_point_variables = self.record_operating_point_variables;
         options
