@@ -64,7 +64,7 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the reported quantities gm, gds, ggs, ggd, ig, id, igd, qgs, qgd, p compared with ngspice's @j1[...]"
+condition = "the reported quantities gm, gds, ggs, ggd, ig, id, igd, is, qgs, qgd, p compared with ngspice's @j1[...]"
 analysis = "op"
 reason = "need SC3: the walker and the host read no operating-point variable of an instance yet"
 

@@ -182,7 +182,7 @@ reason = "need SC3 of tasks.md: the host reads no operating-point variable, so n
 [[cell]]
 condition = "the reported substrate current is, and the companion conductances geqcb, gcsub, geqbx"
 analysis = "op"
-reason = "not written in bjt.msl: is shares its name with the param is and a shadowing let is not listed (spec §21 rule 5); geqcb, gcsub, geqbx are the integrator's coefficient CKTag[0] times a capacitance in ngspice (bjtload.c), which no form of the language reads"
+reason = "need SC3 of tasks.md for is, written in bjt.msl as the last let of analog, shadowing the param (need SC22 for its name); it is the substrate current in every solve, where bjtask.c reports 0 in an equilibrium solve; geqcb, gcsub, geqbx are the integrator's coefficient CKTag[0] times a capacitance in ngspice (bjtload.c), which no form of the language reads"
 
 [[cell]]
 condition = "the safe-operating-area warnings of bjtsoachk.c"

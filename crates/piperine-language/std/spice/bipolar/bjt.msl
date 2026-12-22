@@ -1119,6 +1119,11 @@ analog for Bjt {
         Some(state) => state,
         None => polarity_sign * ddx(base_emitter_charge, v(bp, cp)),
     };
+    // the reported quantity that shares its name with the param `is` comes last, since a local shadows the param from its
+    // `let` on (§3.4.15): the substrate current of `bjtask.c`, `-subs type (cqsub + cdsub)` times the multiplicity, the
+    // current that leaves the substrate port; `bjtask.c` 248-252 report 0 in an equilibrium solve, where `ie` holds `cdsub`,
+    // and the module reports the current in every solve so that `ic + ib + ie + is` is zero
+    let is = -multiplier * substrate_sign * substrate_state;
 }
 
 digital for Bjt {

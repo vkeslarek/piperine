@@ -612,4 +612,9 @@ analog for Jfet2 {
         i(drain, source) +> white_noise(thermal_density(circuit_kelvin, channel_conductance), "id");
         i(drain, source) +> flicker_noise(flicker_coefficient, 1.0, "1overf");
     }
+
+    // the reported quantities that share their names with the params `is` and `p` come last, since a local shadows the param
+    // from its `let` on (§3.4.15): the source current and the power of `jfet2ask.c`, each times the multiplicity
+    let is = -(id + ig);
+    let p = id * v(d) + ig * v(g) - (id + ig) * v(s);
 }

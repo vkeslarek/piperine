@@ -359,4 +359,8 @@ analog for Jfet {
         i(drain, source) +> white_noise(thermal_density(kelvin, channel_conductance), "id");
         i(drain, source) +> flicker_noise(flicker_coefficient, 1.0, "1overf");
     }
+
+    // the reported quantity that shares its name with the param `is` comes last, since a local shadows the param from its
+    // `let` on (§3.4.15): the source current of `jfetask.c`, `-(cd + cg)` times the multiplicity
+    let is = -(id + ig);
 }
