@@ -693,14 +693,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, rdsmod 1, the bias-dependent source and drain resistances (rsw, rdw, rswmin, rdwmin): id-vds at vgs = 1.2 V"
+condition = "nmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin) behind rsh = 100: id-vds at vgs = 1.2 V"
 analysis = "dc"
 case = "nmos_rdsmod1"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, rdsmod 1, the bias-dependent source and drain resistances (rsw, rdw, rswmin, rdwmin): id-vds at vgs = 1.2 V"
+condition = "pmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin) behind rsh = 100: id-vds at vgs = 1.2 V"
 analysis = "dc"
 case = "pmos_rdsmod1"
 quantities = ["i(vd)"]
@@ -791,28 +791,56 @@ quantities = ["i(vg)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the gate-to-body-contact overlap current (agbcp2 with aigbcp2, bigbcp2, cigbcp2) and the contact parasitics (agbcp, agbcpd, aebcp, pdbcp, psbcp, nbc): id-vgs at vds = 0.05 V"
+condition = "nmos, the gate-to-body-contact overlap current (agbcp2 = 1e-14 with aigbcp2 = 0.006, bigbcp2, cigbcp2) and the gate-to-body tunnelling area agbcpd: id-vgs from -2 V to 2 V at vds = 0.05 V, the gate and contact currents"
 analysis = "dc"
 case = "nmos_gate_body_contact_overlap"
-quantities = ["i(vg)", "i(vp)", "i(vd)"]
+quantities = ["i(vg)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the gate-to-body-contact overlap current (agbcp2 with aigbcp2, bigbcp2, cigbcp2) and the contact parasitics (agbcp, agbcpd, aebcp, pdbcp, psbcp, nbc): id-vgs at vds = 0.05 V"
+condition = "pmos, the gate-to-body-contact overlap current (agbcp2 = 1e-14 with aigbcp2 = 0.006, bigbcp2, cigbcp2) and the gate-to-body tunnelling area agbcpd: id-vgs from -2 V to 2 V at vds = 0.05 V, the gate and contact currents"
 analysis = "dc"
 case = "pmos_gate_body_contact_overlap"
-quantities = ["i(vg)", "i(vp)", "i(vd)"]
+quantities = ["i(vg)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, gidlmod 0: GIDL and GISL by agidl, bgidl, cgidl, egidl, ngidl, at vds = 1.2 V, the body tied to the source: drain and body currents"
+condition = "nmos, the gate-to-body-contact overlap capacitances (agbcp = 4e-14, agbcp2 = 2e-14; b4soild.c 6471-6479): the admittances from the gate at vgs = vds = 0.6 V"
+analysis = "ac"
+case = "nmos_ac_body_contact_overlap"
+quantities = ["i(vg)", "i(vp)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the gate-to-body-contact overlap capacitances (agbcp = 4e-14, agbcp2 = 2e-14; b4soild.c 6471-6479): the admittances from the gate at vgs = vds = 0.6 V"
+analysis = "ac"
+case = "pmos_ac_body_contact_overlap"
+quantities = ["i(vg)", "i(vp)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the body-contact perimeters pdbcp = 1e-7, psbcp = 5e-8 (the junction widths): vbs from 0 to 0.8 V at vds = 0: body, drain and source currents"
+analysis = "dc"
+case = "nmos_body_contact_perimeters"
+quantities = ["i(vp)", "i(vd)", "i(vs)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the body-contact perimeters pdbcp = 1e-7, psbcp = 5e-8 (the junction widths): vbs from 0 to 0.8 V at vds = 0: body, drain and source currents"
+analysis = "dc"
+case = "pmos_body_contact_perimeters"
+quantities = ["i(vp)", "i(vd)", "i(vs)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, gidlmod 0: GIDL by agidl, bgidl = 1e9, cgidl, egidl = 0.6, at vds = 1.2 V, the body tied to the source: drain and body currents"
 analysis = "dc"
 case = "nmos_gidlmod0"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, gidlmod 0: GIDL and GISL by agidl, bgidl, cgidl, egidl, ngidl, at vds = 1.2 V, the body tied to the source: drain and body currents"
+condition = "pmos, gidlmod 0: GIDL by agidl, bgidl = 1e9, cgidl, egidl = 0.6, at vds = 1.2 V, the body tied to the source: drain and body currents"
 analysis = "dc"
 case = "pmos_gidlmod0"
 quantities = ["i(vd)", "i(vp)"]
@@ -931,14 +959,14 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the resistive contact with nseg = 2, nbc = 1, pdbcp, psbcp: id-vgs at vds = 1.2 V"
+condition = "nmos, the body contact with nseg = 2, nbc = 1 (rbsh = 100: its drop at these body currents is under the floor): id-vgs at vds = 1.2 V"
 analysis = "dc"
 case = "nmos_contact_resistive_segments"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the resistive contact with nseg = 2, nbc = 1, pdbcp, psbcp: id-vgs at vds = 1.2 V"
+condition = "pmos, the body contact with nseg = 2, nbc = 1 (rbsh = 100: its drop at these body currents is under the floor): id-vgs at vds = 1.2 V"
 analysis = "dc"
 case = "pmos_contact_resistive_segments"
 quantities = ["i(vd)", "i(vp)"]
@@ -1645,17 +1673,17 @@ quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, capmod 3 with cgeo, cfrcoeff, csdmin, vsdfb, vsdth, toxp, the overlaps: the admittances from the gate at vgs = 0.6 V, vds = 0.6 V"
+condition = "nmos, capmod 3 with cgeo, csdmin, vsdfb, vsdth, asd, as = 4.5e-13, ad = 4e-13 and the back-gate contact area aebcp = 5e-13 (cfrcoeff, toxp set and read nowhere): the admittances from the back gate at vgs = 0.6 V, vds = 0.6 V"
 analysis = "ac"
 case = "nmos_ac_capacitance_extras"
-quantities = ["i(vg)", "i(vd)", "i(ve)"]
+quantities = ["i(ve)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, capmod 3 with cgeo, cfrcoeff, csdmin, vsdfb, vsdth, toxp, the overlaps: the admittances from the gate at vgs = 0.6 V, vds = 0.6 V"
+condition = "pmos, capmod 3 with cgeo, csdmin, vsdfb, vsdth, asd, as = 4.5e-13, ad = 4e-13 and the back-gate contact area aebcp = 5e-13 (cfrcoeff, toxp set and read nowhere): the admittances from the back gate at vgs = 0.6 V, vds = 0.6 V"
 analysis = "ac"
 case = "pmos_ac_capacitance_extras"
-quantities = ["i(vg)", "i(vd)", "i(ve)"]
+quantities = ["i(ve)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
@@ -1995,14 +2023,14 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the output noise with the body behind rbody (the rbody source), vgs = 0.8 V"
+condition = "nmos, the output noise with the body behind rbody = 1e5, rhalo = 1e13, rbsh = 3e5 (the rbody source of b4soinoi.c 308-314), vgs = 0.8 V"
 analysis = "noise"
 case = "nmos_noise_body_contact_resistive"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the output noise with the body behind rbody (the rbody source), vgs = 0.8 V"
+condition = "pmos, the output noise with the body behind rbody = 1e5, rhalo = 1e13, rbsh = 3e5 (the rbody source of b4soinoi.c 308-314), vgs = 0.8 V"
 analysis = "noise"
 case = "pmos_noise_body_contact_resistive"
 quantities = ["onoise", "onoise_total"]
