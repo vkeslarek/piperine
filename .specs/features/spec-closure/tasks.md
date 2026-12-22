@@ -9317,7 +9317,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_variant_constructor_holds_the_function_value_it_is_given` passes: `const K: f64 = { let o = Some(later); 1.0 };` is clean, `const K: f64 = { let o = Some(later); if let Some(g) = o { g() } else { 0.0 } };` is one `E0188` naming `o` and `later`, and the same with `early` is clean (`lang-types-analog`)
+- [x] `positions::a_variant_constructor_holds_the_function_value_it_is_given` passes: `const K: f64 = { let o = Some(later); 1.0 };` is clean, `const K: f64 = { let o = Some(later); if let Some(g) = o { g() } else { 0.0 } };` is one `E0188` naming `o` and `later`, and the same with `early` is clean (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog

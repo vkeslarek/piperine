@@ -163,10 +163,21 @@ impl FunctionFlow {
             BodyExpressionKind::If { then, else_, .. } if Self::tail(design, then) == Some(part) || *else_ == Some(part) => FunctionFlow::Kept(None),
             BodyExpressionKind::Match { arms, .. } if arms.iter().any(|arm| arm.body == part) => FunctionFlow::Kept(None),
             BodyExpressionKind::Call { callee, .. } if *callee == part => FunctionFlow::Called,
+            // a variant constructor builds a value that holds each argument at the variant's field, as a tuple does: it is no call
+            // of a function with a body, so it reads nothing of what it holds
+            BodyExpressionKind::Call { callee, arguments, .. } if Self::constructs_variant(design, *callee) && arguments.iter().any(|argument| argument.value == part) => {
+                Self::kept_at(arguments.iter().position(|argument| argument.value == part).map(|index| PartStep::Field(index.to_string())))
+            }
             BodyExpressionKind::MethodCall { receiver, .. } if *receiver == part => FunctionFlow::Given,
             BodyExpressionKind::Call { arguments, .. } | BodyExpressionKind::MethodCall { arguments, .. } if arguments.iter().any(|argument| argument.value == part) => FunctionFlow::Given,
             _ => FunctionFlow::Dropped,
         }
+    }
+
+    /// Whether `callee` names a variant of an enum: a call of it constructs a value.
+    fn constructs_variant(design: &Design, callee: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return false };
+        matches!(design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(crate::pom::PomResolution::Declaration(declaration)) if matches!(design.declaration_data(declaration).kind, crate::pom::DeclarationKind::Variant(_)))
     }
 
     /// Kept under `step`, or dropped when the part sits at no step.

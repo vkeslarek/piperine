@@ -916,6 +916,22 @@ mod held_function_values {
     }
 
     #[test]
+    fn a_variant_constructor_holds_the_function_value_it_is_given() {
+        // T656 (merge-5 verification, later item 2; §1.2.11): `Some(later)` builds a value that holds `later` at its field and
+        // reads nothing; only a call of what it holds reads the solve
+        let held = "{ let o = Some(later); 1.0 }";
+        assert!(piperine_language::types::Types::check_model(&CheckedSource::standard_design_of(&format!("{ITEMS}const K: f64 = {held};\nmodule Top() {{ }}"))).is_ok());
+        let called = "{ let o = Some(later); if let Some(g) = o { g() } else { 0.0 } }";
+        let (codes, snippet, message) = PositionSource::model_refused(&format!("{ITEMS}const K: f64 = {called};\nmodule Top() {{ }}"));
+        assert_eq!((codes, snippet.as_str()), (vec!["E0188".to_string()], called), "{message}");
+        for name in ["o", "later"] {
+            assert!(message.contains(&format!("`{name}`")), "the message names `{name}`: {message}");
+        }
+        let clean = "{ let o = Some(early); if let Some(g) = o { g() } else { 0.0 } }";
+        assert!(piperine_language::types::Types::check_model(&CheckedSource::standard_design_of(&format!("{ITEMS}const K: f64 = {clean};\nmodule Top() {{ }}"))).is_ok());
+    }
+
+    #[test]
     fn a_loop_break_value_holds_its_function_value() {
         // T652 (5a verification round 6, lp1): a `loop` yields the join of the values of its `break`s, as a block yields its tail,
         // so the call of `loop { break later; }` reads what `later` reads: `E0188` in a `const`, `E0601` for an emitting one in a
