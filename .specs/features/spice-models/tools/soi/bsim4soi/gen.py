@@ -271,6 +271,9 @@ REPORTED_CURRENTS = ['@m1[ids=device.ids]', '@m1[gm=device.gm]', '@m1[gds=device
 REPORTED_VOLTAGES = ['@m1[vth=device.vth]', '@m1[vdsat=device.vdsat]', '@m1[vbs=device.vbs]', '@m1[vgs=device.vgs]', '@m1[vds=device.vds]']
 add('reported_op', 'the operating point at vgs = vds = 1.0 V, the body floating, m = 1e6: the quantities ngspice reports, by value', kind='op', bias=dict(vd=1.0, vg=1.0),
     instance={'m': 1e6}, cells=[(REPORTED_CURRENTS, 'DC_CURRENT'), (REPORTED_VOLTAGES, 'DC_VOLTAGE')])
+# In reverse mode ngspice swaps ibs with ibd and vbs keeps the source as its reference (b4soild.c 4938-4944, b4soiask.c 264-292)
+add('reported_op_reverse', 'the operating point in reverse mode, vgs = 1.0 V, vds = -1.0 V, the body floating, m = 1e6: the quantities ngspice reports, by value', kind='op', bias=dict(vd=-1.0, vg=1.0),
+    instance={'m': 1e6}, cells=[(REPORTED_CURRENTS, 'DC_CURRENT'), (REPORTED_VOLTAGES, 'DC_VOLTAGE')])
 # b4soild.c 506-530 with dcop.c 87 and 113: with vbsusr given, the values an operating point reports are those of the load
 # ngspice makes after it at vbs = vbsusr (ledger B4SOI-4: the module's evaluation vbsusr_load, read under is_operating_point())
 add('reported_op_vbsusr', 'the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V, m = 1e6: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve', kind='op', bias=dict(vd=1.0, vg=1.0),
