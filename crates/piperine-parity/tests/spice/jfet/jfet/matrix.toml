@@ -207,3 +207,10 @@ analysis = "tran"
 case = "initial_conditions_pjf"
 quantities = ["v(g)", "v(d)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "noise with nlev=4, outside the documented 0 to 3, and gdsnoi=1.5 in the linear region: ngspice accepts it and, testing only nlev < 3, gives the noise of the channel charge"
+analysis = "noise"
+case = "noise_nlev4"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
