@@ -305,7 +305,9 @@ pub fn mos3_punch_through(delxl: f64, length: f64) -> f64 {
 /// The drain current of `moseq3` with the device on, at the mode's gate, drain and bulk voltages and the thermal voltage
 /// `thermal`, from the threshold `vth`, the turn-on voltage `von`, the weak inversion slope `xn` and the body factor
 /// `fbody`: the mobility modulation, the saturation voltage, the linear-region current, the velocity saturation, the
-/// channel length modulation with its punch-through approximation and the weak inversion below `von`.
+/// channel length modulation with its punch-through approximation and the weak inversion below `von`. At `vds = 0` the
+/// expression gives no current and its tangent against `vds` is `beta fgate (vgsx - vth)`, times the weak inversion
+/// factor below `von`: the special case `line900` of `moseq3` (its `gds`, with `gm` and `gmbs` zero).
 /// From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
 pub fn mos3_conduction(vgs: f64, vds: f64, vth: f64, von: f64, xn: f64, fbody: f64, thermal: f64, parameters: Mos3ChannelParameters) -> Mos3Channel {
     let onfbdy = 1.0 / (1.0 + fbody);
@@ -315,47 +317,43 @@ pub fn mos3_conduction(vgs: f64, vds: f64, vth: f64, von: f64, xn: f64, fbody: f
     let us = parameters.surface_mobility * 1e-4 * fgate;
     let vdsat = mos3_saturation_voltage(vgsx, vth, onfbdy, us, parameters);
     let vdsx = vds.min(vdsat);
-    if vdsx == 0.0 {
-        Mos3Channel { current: 0.0, von, vdsat }
+    let cdo = vgsx - vth - 0.5 * (1.0 + fbody) * vdsx;
+    let cdnorm = cdo * vdsx;
+    let beta = parameters.beta * fgate;
+    let gated = beta * cdnorm;
+    let onvdsc = if parameters.maximum_drift_velocity > 0.0 {
+        1.0 / mos3_velocity_voltage(us, parameters)
     } else {
-        let cdo = vgsx - vth - 0.5 * (1.0 + fbody) * vdsx;
-        let cdnorm = cdo * vdsx;
-        let beta = parameters.beta * fgate;
-        let gated = beta * cdnorm;
-        let onvdsc = if parameters.maximum_drift_velocity > 0.0 {
-            1.0 / mos3_velocity_voltage(us, parameters)
-        } else {
-            0.0
-        };
-        let fdrain = if parameters.maximum_drift_velocity > 0.0 {
-            1.0 / (1.0 + vdsx * onvdsc)
-        } else {
-            0.0
-        };
-        let saturated = if parameters.maximum_drift_velocity > 0.0 {
-            fdrain * gated
-        } else {
-            gated
-        };
-        let modulated = match mos3_channel_shortening(vds, vdsat, saturated, fdrain, onvdsc, parameters) {
-            Some(shortening) => {
-                let delxl = mos3_punch_through(shortening, parameters.length);
-                let dlonxl = delxl * (1.0 / parameters.length);
-                let xlfact = 1.0 / (1.0 - dlonxl);
-                saturated * xlfact
-            }
-            None => saturated,
-        };
-        let current = if vgs < von {
-            let onxn = 1.0 / xn;
-            let ondvt = onxn / thermal;
-            let wfact = ((vgs - von) * ondvt).exp();
-            modulated * wfact
-        } else {
-            modulated
-        };
-        Mos3Channel { current, von, vdsat }
-    }
+        0.0
+    };
+    let fdrain = if parameters.maximum_drift_velocity > 0.0 {
+        1.0 / (1.0 + vdsx * onvdsc)
+    } else {
+        0.0
+    };
+    let saturated = if parameters.maximum_drift_velocity > 0.0 {
+        fdrain * gated
+    } else {
+        gated
+    };
+    let modulated = match mos3_channel_shortening(vds, vdsat, saturated, fdrain, onvdsc, parameters) {
+        Some(shortening) => {
+            let delxl = mos3_punch_through(shortening, parameters.length);
+            let dlonxl = delxl * (1.0 / parameters.length);
+            let xlfact = 1.0 / (1.0 - dlonxl);
+            saturated * xlfact
+        }
+        None => saturated,
+    };
+    let current = if vgs < von {
+        let onxn = 1.0 / xn;
+        let ondvt = onxn / thermal;
+        let wfact = ((vgs - von) * ondvt).exp();
+        modulated * wfact
+    } else {
+        modulated
+    };
+    Mos3Channel { current, von, vdsat }
 }
 
 /// The channel of the level-3 model (`moseq3` of `mos3load.c`) at the mode's gate voltage `vgs`, drain voltage `vds`
