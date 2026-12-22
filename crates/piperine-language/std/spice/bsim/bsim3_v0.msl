@@ -823,11 +823,14 @@ pub module Bsim3V0(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
     ldvt1: f64 = 0.0;
     /// Length dependence of `dvt2` [1/V·µm; m in place of µm with `binunit` other than 1].
     ldvt2: f64 = 0.0;
-    /// Length dependence of `dvt0w` [1/m·µm; m in place of µm with `binunit` other than 1].
+    /// Length dependence of `dvt0w` [1/m·µm; m in place of µm with `binunit` other than 1]. The library keeps it apart; ngspice-47 resets it to 0 whatever the card says
+    /// (`b3v0mpar.c` 509-520, ledger BSIM3V0-1).
     ldvt0w: f64 = 0.0;
-    /// Length dependence of `dvt1w` [1/m·µm; m in place of µm with `binunit` other than 1].
+    /// Length dependence of `dvt1w` [1/m·µm; m in place of µm with `binunit` other than 1]. The library keeps it apart; ngspice-47 stores the card's value into `ldvt1` and keeps this one 0
+    /// (`b3v0mpar.c` 509-520, ledger BSIM3V0-1).
     ldvt1w: f64 = 0.0;
-    /// Length dependence of `dvt2w` [1/V·µm; m in place of µm with `binunit` other than 1].
+    /// Length dependence of `dvt2w` [1/V·µm; m in place of µm with `binunit` other than 1]. The library keeps it apart; ngspice-47 stores the card's value into `ldvt2` and keeps this one 0
+    /// (`b3v0mpar.c` 509-520, ledger BSIM3V0-1).
     ldvt2w: f64 = 0.0;
     /// Length dependence of `drout` [µm; m in place of µm with `binunit` other than 1].
     ldrout: f64 = 0.0;
