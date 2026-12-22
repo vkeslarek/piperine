@@ -214,3 +214,123 @@ fn the_small_signal_lines_equal_the_matched_line_in_closed_form() {
         }
     }
 }
+
+/// A complex number of the closed form of a lossy line.
+#[derive(Clone, Copy)]
+struct Phasor {
+    /// The real part.
+    real: f64,
+    /// The imaginary part.
+    imaginary: f64,
+}
+
+impl Phasor {
+    /// The number `real + j imaginary`.
+    fn new(real: f64, imaginary: f64) -> Phasor {
+        Phasor { real, imaginary }
+    }
+
+    /// The sum.
+    fn plus(self, other: Phasor) -> Phasor {
+        Phasor::new(self.real + other.real, self.imaginary + other.imaginary)
+    }
+
+    /// The product.
+    fn times(self, other: Phasor) -> Phasor {
+        Phasor::new(self.real * other.real - self.imaginary * other.imaginary, self.real * other.imaginary + self.imaginary * other.real)
+    }
+
+    /// The quotient.
+    fn over(self, other: Phasor) -> Phasor {
+        let modulus = other.real * other.real + other.imaginary * other.imaginary;
+        Phasor::new((self.real * other.real + self.imaginary * other.imaginary) / modulus, (self.imaginary * other.real - self.real * other.imaginary) / modulus)
+    }
+
+    /// The principal square root.
+    fn root(self) -> Phasor {
+        let magnitude = self.magnitude().sqrt();
+        let half = self.phase() / 2.0;
+        Phasor::new(magnitude * half.cos(), magnitude * half.sin())
+    }
+
+    /// `e` to this power.
+    fn exponential(self) -> Phasor {
+        let scale = self.real.exp();
+        Phasor::new(scale * self.imaginary.cos(), scale * self.imaginary.sin())
+    }
+
+    /// The modulus.
+    fn magnitude(self) -> f64 {
+        self.real.hypot(self.imaginary)
+    }
+
+    /// The argument, radians, in `(-pi, pi]`.
+    fn phase(self) -> f64 {
+        self.imaginary.atan2(self.real)
+    }
+}
+
+/// The exact far end of a lossy line between a 1 V source through `ends` ohms and a load of `ends` ohms: the two-port
+/// `[cosh(g l), Z0 sinh(g l); sinh(g l) / Z0, cosh(g l)]` with `g = sqrt((R + sL)(G + sC))` and `Z0 = sqrt((R + sL) / (G + sC))`.
+struct ExactLossyLine {
+    /// Resistance per length [ohm/m].
+    r: f64,
+    /// Inductance per length [H/m].
+    l: f64,
+    /// Conductance per length [S/m].
+    g: f64,
+    /// Capacitance per length [F/m].
+    c: f64,
+    /// Length [m].
+    length: f64,
+    /// The source and load resistance [ohm].
+    ends: f64,
+}
+
+impl ExactLossyLine {
+    /// The line of `analytic/lossy_ac`.
+    const LINE: ExactLossyLine = ExactLossyLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0, ends: 50.0 };
+
+    /// The far-end voltage at `frequency` hertz.
+    fn far_end(&self, frequency: f64) -> Phasor {
+        let omega = 2.0 * std::f64::consts::PI * frequency;
+        let series = Phasor::new(self.r, omega * self.l);
+        let shunt = Phasor::new(self.g, omega * self.c);
+        let gamma_length = series.times(shunt).root().times(Phasor::new(self.length, 0.0));
+        let impedance = series.over(shunt).root();
+        let forward = gamma_length.exponential();
+        let backward = Phasor::new(1.0, 0.0).over(forward);
+        let half = Phasor::new(0.5, 0.0);
+        let cosh = forward.plus(backward).times(half);
+        let sinh = forward.plus(backward.times(Phasor::new(-1.0, 0.0))).times(half);
+        let load = Phasor::new(1.0 / self.ends, 0.0);
+        let source = Phasor::new(self.ends, 0.0);
+        // v1 = A v2 + B v2 / ends, i1 = C v2 + A v2 / ends, 1 = v1 + ends i1
+        let first = cosh.plus(impedance.times(sinh).times(load));
+        let second = sinh.over(impedance).plus(cosh.times(load)).times(source);
+        Phasor::new(1.0, 0.0).over(first.plus(second))
+    }
+
+    /// `expected` moved by whole turns to the turn of `actual`, so that two arguments near `pi` compare.
+    fn nearest_turn(expected: f64, actual: f64) -> f64 {
+        let turn = 2.0 * std::f64::consts::PI;
+        actual + (expected - actual + std::f64::consts::PI).rem_euclid(turn) - std::f64::consts::PI
+    }
+}
+
+#[test]
+fn the_small_signal_lossy_lines_equal_the_exact_line() {
+    // ngspice-47 gives no reference (deviations TXL-1, CPL-2); the band is where the three-pole forms of txlsetup.c are
+    // within 1.6e-5 of the exact line in magnitude and phase, and the pole terms are 11 to 35 % of the admittance and 4 to 12 % of the propagation
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/lossy_ac.msl");
+    for node in ["b", "d"] {
+        let response = TwinTrace::load("lossy_ac", &path).response(node, 3e8, 1e9, 5);
+        for (frequency, magnitude, phase) in response {
+            let exact = ExactLossyLine::LINE.far_end(frequency);
+            let magnitude_point = Point::new("lossy_ac", node, Coordinate::Frequency(frequency));
+            ToleranceContract::AC_MAGNITUDE.assert(&magnitude_point, exact.magnitude(), magnitude);
+            let phase_point = Point::new("lossy_ac", node, Coordinate::Frequency(frequency));
+            ToleranceContract::AC_PHASE.assert(&phase_point, ExactLossyLine::nearest_turn(exact.phase(), phase), phase);
+        }
+    }
+}
