@@ -2726,7 +2726,10 @@ analog for Bsim3 {
                 "1overf",
             );
     }
-    // b3ld.c 2930-2933, 2956-2959: the substrate current leaves the mode's drain (`ceqbd` forward, `ceqbs` reverse). Each
+    // b3ld.c 2930-2933, 2956-2959: the substrate current leaves the mode's drain (`ceqbd` forward, `ceqbs` reverse). The
+    // companion there pairs `gbds`, `gbgs`, `gbbs` with the same `vds`, `vgs`, `vbs` (`vbd` reverse) its matrix stamps
+    // multiply (2935-2940, 2961-2971), so ngspice's converged current is `csub` itself (1230, 1250), the `isub` written
+    // here; its `Gbb` already carries `dVbseff_dVb` (1238). (`b3v1ld.c` differs, see `Bsim3V1`.) Each
     // contribution is always written and the mode chooses its value, so no selector reads a probe (§11 rule 3). The
     // reverse-mode part runs on the branch (b, source), which the `icvbs` hold makes a potential branch: it sits in the
     // `else` of the hold, so the branch never has both kinds in one solve (§11 rule 2, E0418). Under the hold the branch
