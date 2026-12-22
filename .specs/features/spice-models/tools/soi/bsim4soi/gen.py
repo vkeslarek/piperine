@@ -232,6 +232,7 @@ for tag, desc, ov in NOISE_CASES:
     add(f'noise_{tag}', f'the output noise at the drain behind 1 kOhm, {desc}' + (', the body tied to the contact at the source' if variant == 'contact' else '') + ', vgs = 0.8 V', kind='noise', variant=variant, bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides=ov, temp=150.0 if tag == 'hot' else None, cells=NOISE)
 add('noise_body_contact_resistive', 'the output noise with the body behind rbody (the rbody source), vgs = 0.8 V', kind='noise', variant='contact', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides={'rbody': 50.0, 'rbsh': 100.0}, cells=NOISE)
 add('noise_self_heating', 'the output noise under self-heating, vgs = 0.8 V', kind='noise', variant='heating', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides={'shmod': 1}, cells=NOISE)
+add('noise_vbsusr', 'the output noise with vbsusr = 0.1 V (ngspice evaluates the small-signal load of the noise analysis at it, noisean.c 217, b4soild.c 506-517), vgs = 0.8 V', kind='noise', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, instance={'vbsusr': 0.1}, cells=NOISE)
 add('noise_gate_current', 'the shot noise of the gate currents (igs, igd, igb) at vgs = 1.4 V', kind='noise', bias=dict(vg=1.4, vd=1.0), analysis=NOISE_GRID, cells=NOISE)
 
 # ---------------------------------------------------------------- transient: self-heating step

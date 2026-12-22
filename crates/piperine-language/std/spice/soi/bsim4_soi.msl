@@ -3794,21 +3794,26 @@ analog for Bsim4SoiDevice {
     let vses = sign * (v(s) - v(source));
     let vdes = sign * (v(d) - v(source));
     let vbs_node = sign * (body_node_voltage - v(source));
-    // b4soild.c 507-517: with vbsusr ngspice linearizes the small-signal analysis at the body voltage the user gives
-    let vbs_user = match vbsusr {
-        Some(value) => if analysis(Analysis::Ac) {
-            Some(value)
-        } else {
-            None
-        },
-        None => None,
-    };
     let vbs_limited = if vds >= 0.0 {
         limit(vbs_node, |new, old| step_limit(new, old, 0.2), 0.0)
     } else {
         limit(vbs_node - vds, |new, old| step_limit(new, old, 0.2), 0.0) + vds
     };
-    let vbs = vbs_user.unwrap_or(vbs_limited);
+    // b4soild.c 506-517: with vbsusr given, the small-signal load (MODEINITSMSIG: the AC and the noise analyses, acan.c 148,
+    // noisean.c 217) evaluates the device at vbs = vbsusr and keeps every stamp against the body. So the sweep reads vbs
+    // shifted by a constant: the operating point's vbs is read through ddx, which a small-signal sweep holds at its value at
+    // the operating point (§16.2), so the shift carries no tangent and d vbs / d v(b) stays 1. vbs_node is linear in
+    // v(source) with the slope -sign, so the quotient is vbs_node itself. The operating point is solved without the shift.
+    let small_signal_sweep = !is_static() && (analysis(Analysis::Ac) || analysis(Analysis::Noise));
+    let vbs_shift = match vbsusr {
+        Some(value) => if small_signal_sweep {
+            value - ddx(0.5 * vbs_node * vbs_node, v(source)) / ddx(vbs_node, v(source))
+        } else {
+            0.0
+        },
+        None => 0.0,
+    };
+    let vbs = vbs_limited + vbs_shift;
     let vdbs_node = sign * (v(dbody) - v(source));
     let vsbs_node = sign * (v(sbody) - v(source));
     let vdbs = if rbodymod_selected != 0 {

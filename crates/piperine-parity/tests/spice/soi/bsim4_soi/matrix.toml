@@ -2009,6 +2009,20 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
+condition = "nmos, the output noise with vbsusr = 0.1 V (ngspice evaluates the small-signal load of the noise analysis at it, noisean.c 217, b4soild.c 506-517), vgs = 0.8 V"
+analysis = "noise"
+case = "nmos_noise_vbsusr"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the output noise with vbsusr = 0.1 V (ngspice evaluates the small-signal load of the noise analysis at it, noisean.c 217, b4soild.c 506-517), vgs = 0.8 V"
+analysis = "noise"
+case = "pmos_noise_vbsusr"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
 condition = "nmos, the shot noise of the gate currents (igs, igd, igb) at vgs = 1.4 V"
 analysis = "noise"
 case = "nmos_noise_gate_current"
