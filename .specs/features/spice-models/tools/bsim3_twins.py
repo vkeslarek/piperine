@@ -249,8 +249,9 @@ def bulk_sweep(case, condition, card, instance=WIDE, stop=0.8, quantities=('i(v1
          [Device('m1', ['d', 'g', '0', 'b'], card, instance)], f'.dc V1 -2.0 {stop} 0.05')
 
 def ac_cell(case, condition, card, vg, vd, vb=0.0, instance=WIDE, contract='AC_MAGNITUDE'):
+    sign = -1.0 if card['polarity'] == 'pmos' else 1.0
     cell(case, condition, 'ac', ['v(g)', 'v(d)'], contract,
-         [V('v1', 'vg', '0', vg, 1.0), R('rg', 'vg', 'g', 100000.0), V('v2', 'vdd', '0', vd), R('rd', 'vdd', 'd', 1000.0), V('v3', 'b', '0', vb)],
+         [V('v1', 'vg', '0', sign * vg, 1.0), R('rg', 'vg', 'g', 100000.0), V('v2', 'vdd', '0', sign * vd), R('rd', 'vdd', 'd', 1000.0), V('v3', 'b', '0', sign * vb)],
          [Device('m1', ['d', 'g', '0', 'b'], card, instance)], '.ac dec 10 1e6 1e10')
 
 def drain_ac_cell(case, condition, card, vg, vb=0.0, instance=WIDE, resistance=3000.0, contract='AC_MAGNITUDE'):
@@ -261,14 +262,20 @@ def drain_ac_cell(case, condition, card, vg, vb=0.0, instance=WIDE, resistance=3
          [Device('m1', ['d', 'g', '0', 'b'], card, instance)], '.ac dec 10 1e6 1e11')
 
 def noise_cell(case, condition, card, vg=1.2, instance=dict(w=10e-6, l=0.2e-6)):
+    sign = -1.0 if card['polarity'] == 'pmos' else 1.0
     cell(case, condition, 'noise', ['onoise', 'onoise_total'], 'NOISE',
-         [V('v1', 'g', '0', vg, 1.0), V('v2', 'vdd', '0', 1.6), R('rd', 'vdd', 'd', 1000.0)],
+         [V('v1', 'g', '0', sign * vg, 1.0), V('v2', 'vdd', '0', sign * 1.6), R('rd', 'vdd', 'd', 1000.0)],
          [Device('m1', ['d', 'g', '0', '0'], card, instance)], '.noise v(d) V1 dec 10 1e3 1e8')
 
 def tran_cell(case, condition, card, instance=WIDE):
     cell(case, condition, 'tran', ['v(g)', 'v(d)'], 'TRAN_VOLTAGE',
          [V('v1', 'vg', '0', pulse=(0.0, 1.8, '0.2n', '0.1n', '0.1n', '1n', '2n')), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 1000.0)],
          [Device('m1', ['d', 'g', '0', '0'], card, instance)], '.tran 5p 3n')
+
+def default_noise_cells(N, P):
+    """The noise of each polarity with `noia`, `noib`, `noic` left out (B15): the defaults that depend on the polarity."""
+    noise_cell('noise_pmos_defaults', 'a pmos with noimod = 2 and noia, noib, noic left out: the defaults of a pmos', with_card(P, noimod=2, ef=1.1))
+    noise_cell('noise_nmos_defaults', 'an nmos with noimod = 2 and noia, noib, noic left out: the defaults of an nmos', with_card(N, noimod=2, ef=1.1))
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
@@ -312,10 +319,14 @@ def main():
     mobmod_other = with_card(N, mobmod=4)
     del mobmod_other['uc']
     gate_sweep('mobmod4', 'mobmod = 4, uc left out: the third form with the uc default of the first (b3ld.c 804-822, b3set.c 170)', mobmod_other, 0.1, -0.5, 0.0, 1.8, 0.05)
-    for value in (0, 1, 2):
-        ac_cell(f'capmod{value}', f'the charge model capmod = {value} in AC at vgs = 1.0 V', with_card(N, capmod=value), 1.0, 1.8)
-    for value in (0.5, 1.0):
-        ac_cell(f'xpart{int(value * 10)}', f'the charge partition xpart = {value} in AC', with_card(N, xpart=value), 1.0, 1.8)
+    # every charge model by every partition, in the linear region and in saturation (B15)
+    for capmod in (0, 1, 2, 3):
+        for xpart in (0.0, 0.5, 1.0):
+            for region, (vg, vd) in dict(linear=(1.8, 0.05), saturation=(1.2, 1.8)).items():
+                ac_cell(f'charge_capmod{capmod}_xpart{int(xpart * 10)}_{region}', f'the charge model capmod = {capmod} with the partition xpart = {xpart} in AC, {region} (vgs = {vg} V, vds about {vd} V)', with_card(N, capmod=capmod, xpart=xpart), vg, vd)
+    ac_cell('charge_pmos_linear', 'a pmos in AC in the linear region (vgs = -1.8 V, vds about -0.05 V)', P, 1.8, 0.05)
+    ac_cell('charge_pmos_saturation', 'a pmos in AC in saturation (vgs = -1.2 V, vds about -1.8 V)', P, 1.2, 1.8)
+    ac_cell('charge_reverse_mode', 'the reverse mode in AC: the drain held below the source (vds about -0.5 V), vgs = 1.2 V', N, 1.2, -0.5)
     ac_cell('xpart_none', 'xpart below 0: no intrinsic charge, the overlaps and junctions alone', with_card(N, xpart=-1.0), 1.0, 1.8)
     for value in range(1, 7):
         extra = dict(noimod=value, kf=1e-30, af=1.2, ef=1.1) if value in (1, 4, 5) else dict(noimod=value, noia=1e20, noib=5e4, noic=-1.4e-12, em=3e7, ef=1.1)
@@ -391,6 +402,7 @@ def main():
     ac_cell('regression_ac_mobmod', 'ngspice tests/bsim3 acFreq_mobmod: mobmod = 2 at vgs = vds = 1.8 V', with_card(N, mobmod=2), 1.8, 1.8)
     noise_cell('regression_noise1', 'ngspice tests/bsim3 noise1 at vgs = 1.4 V', with_card(N, noimod=1, kf=1e-30, af=1.2, ef=1.1), vg=1.4)
     noise_cell('regression_noise2', 'ngspice tests/bsim3 noise2 at vgs = 1.4 V', with_card(N, noimod=2, noia=1e20, noib=5e4, noic=-1.4e-12, em=4.1e7, ef=1.1), vg=1.4)
+    default_noise_cells(N, P)
     refused('the safe-operating-area records of b3soachk.c', 'tran',
             'ngspice writes a warning to its output and no vector a twin can compare; the records of the on settle() reaction are held by the language tests of the library, not by parity')
     header = '# The parity matrix of the BSIM3v3.3.0 transistor (design §6.2): the library\'s Bsim3 against ngspice-47.\n# Written by .specs/features/spice-models/tools/bsim3_twins.py (T104); untested (2026-12-22).\n'

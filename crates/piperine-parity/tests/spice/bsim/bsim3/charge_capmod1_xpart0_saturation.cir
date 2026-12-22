@@ -1,5 +1,5 @@
-* the charge model capmod = 1 in AC at vgs = 1.0 V
-V1 vg 0 DC 1.0 AC 1.0
+* the charge model capmod = 1 with the partition xpart = 0.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)
+V1 vg 0 DC 1.2 AC 1.0
 RG vg g 100000.0
 V2 vdd 0 DC 1.8
 RD vdd d 1000.0

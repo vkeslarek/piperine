@@ -219,37 +219,191 @@ quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the charge model capmod = 0 in AC at vgs = 1.0 V"
+condition = "the charge model capmod = 0 with the partition xpart = 0.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
 analysis = "ac"
-case = "capmod0"
+case = "charge_capmod0_xpart0_linear"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the charge model capmod = 1 in AC at vgs = 1.0 V"
+condition = "the charge model capmod = 0 with the partition xpart = 0.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
 analysis = "ac"
-case = "capmod1"
+case = "charge_capmod0_xpart0_saturation"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the charge model capmod = 2 in AC at vgs = 1.0 V"
+condition = "the charge model capmod = 0 with the partition xpart = 0.5 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
 analysis = "ac"
-case = "capmod2"
+case = "charge_capmod0_xpart5_linear"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the charge partition xpart = 0.5 in AC"
+condition = "the charge model capmod = 0 with the partition xpart = 0.5 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
 analysis = "ac"
-case = "xpart5"
+case = "charge_capmod0_xpart5_saturation"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the charge partition xpart = 1.0 in AC"
+condition = "the charge model capmod = 0 with the partition xpart = 1.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
 analysis = "ac"
-case = "xpart10"
+case = "charge_capmod0_xpart10_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 0 with the partition xpart = 1.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod0_xpart10_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 1 with the partition xpart = 0.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod1_xpart0_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 1 with the partition xpart = 0.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod1_xpart0_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 1 with the partition xpart = 0.5 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod1_xpart5_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 1 with the partition xpart = 0.5 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod1_xpart5_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 1 with the partition xpart = 1.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod1_xpart10_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 1 with the partition xpart = 1.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod1_xpart10_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 2 with the partition xpart = 0.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod2_xpart0_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 2 with the partition xpart = 0.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod2_xpart0_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 2 with the partition xpart = 0.5 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod2_xpart5_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 2 with the partition xpart = 0.5 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod2_xpart5_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 2 with the partition xpart = 1.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod2_xpart10_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 2 with the partition xpart = 1.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod2_xpart10_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 3 with the partition xpart = 0.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod3_xpart0_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 3 with the partition xpart = 0.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod3_xpart0_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 3 with the partition xpart = 0.5 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod3_xpart5_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 3 with the partition xpart = 0.5 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod3_xpart5_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 3 with the partition xpart = 1.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)"
+analysis = "ac"
+case = "charge_capmod3_xpart10_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charge model capmod = 3 with the partition xpart = 1.0 in AC, saturation (vgs = 1.2 V, vds about 1.8 V)"
+analysis = "ac"
+case = "charge_capmod3_xpart10_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a pmos in AC in the linear region (vgs = -1.8 V, vds about -0.05 V)"
+analysis = "ac"
+case = "charge_pmos_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a pmos in AC in saturation (vgs = -1.2 V, vds about -1.8 V)"
+analysis = "ac"
+case = "charge_pmos_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the reverse mode in AC: the drain held below the source (vds about -0.5 V), vgs = 1.2 V"
+analysis = "ac"
+case = "charge_reverse_mode"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
@@ -654,6 +808,20 @@ contract = "NOISE"
 condition = "ngspice tests/bsim3 noise2 at vgs = 1.4 V"
 analysis = "noise"
 case = "regression_noise2"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "a pmos with noimod = 2 and noia, noib, noic left out: the defaults of a pmos"
+analysis = "noise"
+case = "noise_pmos_defaults"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "an nmos with noimod = 2 and noia, noib, noic left out: the defaults of an nmos"
+analysis = "noise"
+case = "noise_nmos_defaults"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 

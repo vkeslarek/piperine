@@ -1,7 +1,7 @@
-* the charge partition xpart = 1.0 in AC
-V1 vg 0 DC 1.0 AC 1.0
+* the charge model capmod = 3 with the partition xpart = 1.0 in AC, linear (vgs = 1.8 V, vds about 0.05 V)
+V1 vg 0 DC 1.8 AC 1.0
 RG vg g 100000.0
-V2 vdd 0 DC 1.8
+V2 vdd 0 DC 0.05
 RD vdd d 1000.0
 V3 b 0 DC 0.0
 M1 d g 0 b ncard w=1e-05 l=1e-06
