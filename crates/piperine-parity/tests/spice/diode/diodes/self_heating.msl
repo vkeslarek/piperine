@@ -9,5 +9,5 @@ module SelfHeating() {
     signal tj: Thermal;
     let v1 = VoltageSource(vin, gnd) { dc: Some(2.0) };
     let r1 = Resistor(vin, r#out) { r: 10.0 };
-    let d1 = DiodeSelfHeating(r#out, gnd, tj) { rs: 1.0, rth0: Some(200.0), tnom: 25.0, te_max: 50.0, pd_max: 10m };
+    let d1 = DiodeSelfHeating(r#out, gnd, tj) { rs: 1.0, rth0: Some(200.0), tnom: Some(25.0), te_max: Some(50.0), pd_max: Some(10m) };
 }

@@ -183,6 +183,9 @@ const NOISE_FLOOR: f64 = 1e-38;
 /// One ångström in metres: the unit of the oxide thicknesses `xom` and `xoi` (`diompar.c`, "Angstrom -> m").
 const ANGSTROM: f64 = 1e-10;
 
+/// The nominal temperature of a diode whose `tnom` is left out [°C]: the run's nominal temperature when no option sets it.
+const DEFAULT_NOMINAL_TEMPERATURE: f64 = 27.0;
+
 /// The limit of a temperature step of a self-heating diode, kelvin (`DEVlimitlog(delTemp, .., 100, ..)` of `dioload.c`).
 const TEMPERATURE_STEP_LIMIT: f64 = 100.0;
 
@@ -443,11 +446,7 @@ fn diode_temperature(card: DiodeCard, kelvin: f64, ambient: f64, scale: f64, sid
     };
     let transit_time = card.tt * quadratic_factor(card.ttt1, card.ttt2, delta);
     let resistance_factor = quadratic_factor(card.trs, card.trs2, delta);
-    let conductance = if card.rs > 0.0 {
-        (1.0 / card.rs) * scale / resistance_factor
-    } else {
-        0.0
-    };
+    let conductance = series_conductance(card, kelvin, scale);
     let conductance_sidewall = if separate && card.rsw.unwrap_or(0.0) > 0.0 {
         (1.0 / card.rsw.unwrap_or(1.0)) * sidewall_scale / resistance_factor
     } else {
@@ -603,10 +602,38 @@ fn flicker_coefficient(current: f64, multiplier: f64, kf: f64, af: f64) -> f64 {
     kf * (current / multiplier).abs().max(NOISE_FLOOR).powf(af) * multiplier
 }
 
-/// The power of `diosoachk.c` and of the operating-point variable `p` of `dioask.c`: `|i v + i² / g|` with the junction's
-/// current, its voltage and the series conductance; ngspice divides by the conductance even when it is 0.
+/// The power of `diosoachk.c` and of the operating-point variable `p` of `dioask.c`: `i v + i² / g` with the junction's
+/// current, its voltage and the series conductance. Without a series resistance (`g` 0) the second term is 0: ngspice
+/// divides by the zero conductance there (`diosoachk.c` lines 72-75, `dioask.c` lines 104-107) and prints `inf`, a defect
+/// recorded in `oracle.md`.
 fn dissipated_power(current: f64, voltage: f64, conductance: f64) -> f64 {
-    current * voltage + current * current / conductance
+    if conductance > 0.0 {
+        current * voltage + current * current / conductance
+    } else {
+        current * voltage
+    }
+}
+
+/// The power limit `pd_max` derated above the nominal temperature (`diosoachk.c`): `pd_max` up to `nominal`, then less
+/// `(temperature - nominal) / rth0`, never below 0. Both temperatures are as ngspice compares them: the instance's
+/// temperature in kelvin, or the rise of the thermal terminal, against `tnom` in kelvin.
+fn derated_power(limit: f64, temperature: f64, nominal: f64, resistance: f64) -> f64 {
+    if temperature < nominal {
+        limit
+    } else {
+        (limit - (temperature - nominal) / resistance).max(0.0)
+    }
+}
+
+/// The series conductance of the bottom junction at `kelvin` (`DIOtConductance` of `diotemp.c`): `area · m / rs` over the
+/// quadratic factor of `trs` and `trs2`, and 0 without a series resistance.
+fn series_conductance(card: DiodeCard, kelvin: f64, scale: f64) -> f64 {
+    let delta = kelvin - (card.tnom + CELSIUS_TO_KELVIN);
+    if card.rs > 0.0 {
+        (1.0 / card.rs) * scale / quadratic_factor(card.trs, card.trs2, delta)
+    } else {
+        0.0
+    }
 }
 
 /// A junction diode by its area and perimeter (ngspice level 1): the DC current of the bottom junction and of the
@@ -636,8 +663,9 @@ pub module Diode(a: Electrical, k: Electrical) {
     is: f64 = 1e-14;
     /// Saturation current of the sidewall per unit of `pj` [A] (ngspice: `jsw`, `isw`); zero is no sidewall term.
     jsw: f64 = 0.0;
-    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`).
-    tnom: f64 = 27.0;
+    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`); left out, 27 °C, the run's nominal
+    /// temperature when no option sets it. Given, it also lets `pd_max` be derated when `rth0` is given (`diosoachk.c`).
+    tnom: Option<f64>;
     /// Ohmic resistance of the bottom junction [Ω]; zero is no internal node.
     rs: f64 = 0.0 where rs >= 0.0;
     /// Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node.
@@ -731,16 +759,25 @@ pub module Diode(a: Electrical, k: Electrical) {
     nr: f64 = 2.0 where nr > 0.0;
     /// Soft reverse-recovery parameter [V]; non-zero with a non-zero `tt`, the diode has the node `qp`.
     vp: f64 = 0.0;
-    /// Safe-operating-area limit of the forward voltage [V]; exceeded, a warning record is written.
-    fv_max: f64 = 1e99;
-    /// Safe-operating-area limit of the reverse voltage [V]; exceeded, a warning record is written.
-    bv_max: f64 = 1e99;
-    /// Safe-operating-area limit of the current [A]; exceeded, a warning record is written.
-    id_max: f64 = 1e99;
-    /// Safe-operating-area limit of the temperature [°C]; exceeded, a warning record is written (self-heating only).
-    te_max: f64 = 1e99;
-    /// Safe-operating-area limit of the dissipated power [W]; exceeded, a warning record is written.
-    pd_max: f64 = 1e99;
+    /// Safe-operating-area limit of the forward voltage `v(a, k)` [V]; given, a warning record is written when it is exceeded
+    /// and no result changes.
+    fv_max: Option<f64>;
+    /// Safe-operating-area limit of the reverse voltage `-v(a, k)` [V]; as `fv_max`.
+    bv_max: Option<f64>;
+    /// Safe-operating-area limit of the junction current [A]; as `fv_max`. The current is the flow of the junction branch
+    /// the solver holds, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also
+    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not.
+    id_max: Option<f64>;
+    /// Safe-operating-area limit of the temperature [°C]; with the thermal terminal, `rth0`, `pd_max` and `tnom` all given,
+    /// a warning record is written when the rise `v(tj)` exceeds it: ngspice compares the rise in kelvin with this limit in
+    /// degrees Celsius (`diosoachk.c`), and so does the module.
+    te_max: Option<f64>;
+    /// Safe-operating-area limit of the dissipated power `|id · vd + id² / gspr|` [W], with the current of `id_max`; as
+    /// `fv_max`. With `rth0` and `tnom` given it is derated above `tnom` by `(T - tnom) / rth0`, `T` the instance's
+    /// temperature, or with the thermal terminal and `te_max` given the rise `v(tj)` (`diosoachk.c`).
+    pd_max: Option<f64>;
+    /// Thermal resistance [K/W]; on a diode without the thermal terminal it only derates `pd_max` (`diosoachk.c`).
+    rth0: Option<f64> where rth0.is_none() || rth0.unwrap_or(1.0) > 0.0;
     /// The anode behind the series resistance of the bottom junction (ngspice: `internal`).
     signal ai: Electrical;
     /// The anode behind the series resistance of the sidewall (ngspice: `internal_sw`).
@@ -798,7 +835,7 @@ pub module Diode(a: Electrical, k: Electrical) {
         fc: fc,
         fcs: fcs,
         vp: vp,
-        tnom: tnom,
+        tnom: tnom.unwrap_or(DEFAULT_NOMINAL_TEMPERATURE),
     };
 }
 
@@ -888,32 +925,28 @@ analog for Diode {
 digital for Diode {
     on settle() {
         let voltage = v(a, k);
-        if voltage > fv_max {
-            emit("diode_forward_voltage", voltage: voltage, limit: fv_max);
+        if fv_max.is_some() && voltage > fv_max.unwrap() {
+            emit("diode_forward_voltage", voltage: voltage, limit: fv_max.unwrap());
         }
-        if -voltage > bv_max {
-            emit("diode_reverse_voltage", voltage: voltage, limit: bv_max);
+        if bv_max.is_some() && -voltage > bv_max.unwrap() {
+            emit("diode_reverse_voltage", voltage: voltage, limit: bv_max.unwrap());
         }
-        let ambient = device_kelvin(temp, dtemp);
-        let state = diode_temperature(card, ambient, ambient, scale, sidewall_scale, breakdown_scale);
         let junction_voltage = v(ai, k);
-        let sidewall_voltage = if rsw.is_some() {
-            v(asw, k)
-        } else {
-            junction_voltage
-        };
-        let bottom = bottom_dc_current(junction_voltage, card, state);
-        let current = if rsw.is_some() {
-            bottom + gmin() * junction_voltage
-        } else {
-            bottom + sidewall_dc_current(junction_voltage, sidewall_voltage, card, state) + gmin() * junction_voltage
-        };
-        if current.abs() > id_max.abs() {
-            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max);
+        let current = i(ai, k);
+        if id_max.is_some() && current.abs() > id_max.unwrap().abs() {
+            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max.unwrap());
         }
-        let power = dissipated_power(current, junction_voltage, state.conductance).abs();
-        if power > pd_max {
-            emit("diode_power", power: power, voltage: voltage, limit: pd_max);
+        let kelvin = device_kelvin(temp, dtemp);
+        let power = dissipated_power(current, junction_voltage, series_conductance(card, kelvin, scale)).abs();
+        if pd_max.is_some() {
+            let limit = if rth0.is_some() && tnom.is_some() {
+                derated_power(pd_max.unwrap(), kelvin, tnom.unwrap() + CELSIUS_TO_KELVIN, rth0.unwrap())
+            } else {
+                pd_max.unwrap()
+            };
+            if power > limit {
+                emit("diode_power", power: power, voltage: voltage, temperature: kelvin - CELSIUS_TO_KELVIN, limit: limit);
+            }
         }
     }
 }
@@ -966,8 +999,9 @@ pub module GeometricDiode(a: Electrical, k: Electrical) {
     is: f64 = 1e-14;
     /// Saturation current of the sidewall per unit of `pj` [A] (ngspice: `jsw`, `isw`); zero is no sidewall term.
     jsw: f64 = 0.0;
-    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`).
-    tnom: f64 = 27.0;
+    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`); left out, 27 °C, the run's nominal
+    /// temperature when no option sets it. Given, it also lets `pd_max` be derated when `rth0` is given (`diosoachk.c`).
+    tnom: Option<f64>;
     /// Ohmic resistance of the bottom junction [Ω]; zero is no internal node.
     rs: f64 = 0.0 where rs >= 0.0;
     /// Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node.
@@ -1061,16 +1095,25 @@ pub module GeometricDiode(a: Electrical, k: Electrical) {
     nr: f64 = 2.0 where nr > 0.0;
     /// Soft reverse-recovery parameter [V]; non-zero with a non-zero `tt`, the diode has the node `qp`.
     vp: f64 = 0.0;
-    /// Safe-operating-area limit of the forward voltage [V]; exceeded, a warning record is written.
-    fv_max: f64 = 1e99;
-    /// Safe-operating-area limit of the reverse voltage [V]; exceeded, a warning record is written.
-    bv_max: f64 = 1e99;
-    /// Safe-operating-area limit of the current [A]; exceeded, a warning record is written.
-    id_max: f64 = 1e99;
-    /// Safe-operating-area limit of the temperature [°C]; exceeded, a warning record is written (self-heating only).
-    te_max: f64 = 1e99;
-    /// Safe-operating-area limit of the dissipated power [W]; exceeded, a warning record is written.
-    pd_max: f64 = 1e99;
+    /// Safe-operating-area limit of the forward voltage `v(a, k)` [V]; given, a warning record is written when it is exceeded
+    /// and no result changes.
+    fv_max: Option<f64>;
+    /// Safe-operating-area limit of the reverse voltage `-v(a, k)` [V]; as `fv_max`.
+    bv_max: Option<f64>;
+    /// Safe-operating-area limit of the junction current [A]; as `fv_max`. The current is the flow of the junction branch
+    /// the solver holds, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also
+    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not.
+    id_max: Option<f64>;
+    /// Safe-operating-area limit of the temperature [°C]; with the thermal terminal, `rth0`, `pd_max` and `tnom` all given,
+    /// a warning record is written when the rise `v(tj)` exceeds it: ngspice compares the rise in kelvin with this limit in
+    /// degrees Celsius (`diosoachk.c`), and so does the module.
+    te_max: Option<f64>;
+    /// Safe-operating-area limit of the dissipated power `|id · vd + id² / gspr|` [W], with the current of `id_max`; as
+    /// `fv_max`. With `rth0` and `tnom` given it is derated above `tnom` by `(T - tnom) / rth0`, `T` the instance's
+    /// temperature, or with the thermal terminal and `te_max` given the rise `v(tj)` (`diosoachk.c`).
+    pd_max: Option<f64>;
+    /// Thermal resistance [K/W]; on a diode without the thermal terminal it only derates `pd_max` (`diosoachk.c`).
+    rth0: Option<f64> where rth0.is_none() || rth0.unwrap_or(1.0) > 0.0;
     /// The anode behind the series resistance of the bottom junction (ngspice: `internal`).
     signal ai: Electrical;
     /// The anode behind the series resistance of the sidewall (ngspice: `internal_sw`).
@@ -1139,7 +1182,7 @@ pub module GeometricDiode(a: Electrical, k: Electrical) {
         fc: fc,
         fcs: fcs,
         vp: vp,
-        tnom: tnom,
+        tnom: tnom.unwrap_or(DEFAULT_NOMINAL_TEMPERATURE),
     };
 }
 
@@ -1229,32 +1272,28 @@ analog for GeometricDiode {
 digital for GeometricDiode {
     on settle() {
         let voltage = v(a, k);
-        if voltage > fv_max {
-            emit("diode_forward_voltage", voltage: voltage, limit: fv_max);
+        if fv_max.is_some() && voltage > fv_max.unwrap() {
+            emit("diode_forward_voltage", voltage: voltage, limit: fv_max.unwrap());
         }
-        if -voltage > bv_max {
-            emit("diode_reverse_voltage", voltage: voltage, limit: bv_max);
+        if bv_max.is_some() && -voltage > bv_max.unwrap() {
+            emit("diode_reverse_voltage", voltage: voltage, limit: bv_max.unwrap());
         }
-        let ambient = device_kelvin(temp, dtemp);
-        let state = diode_temperature(card, ambient, ambient, scale, sidewall_scale, breakdown_scale);
         let junction_voltage = v(ai, k);
-        let sidewall_voltage = if rsw.is_some() {
-            v(asw, k)
-        } else {
-            junction_voltage
-        };
-        let bottom = bottom_dc_current(junction_voltage, card, state);
-        let current = if rsw.is_some() {
-            bottom + gmin() * junction_voltage
-        } else {
-            bottom + sidewall_dc_current(junction_voltage, sidewall_voltage, card, state) + gmin() * junction_voltage
-        };
-        if current.abs() > id_max.abs() {
-            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max);
+        let current = i(ai, k);
+        if id_max.is_some() && current.abs() > id_max.unwrap().abs() {
+            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max.unwrap());
         }
-        let power = dissipated_power(current, junction_voltage, state.conductance).abs();
-        if power > pd_max {
-            emit("diode_power", power: power, voltage: voltage, limit: pd_max);
+        let kelvin = device_kelvin(temp, dtemp);
+        let power = dissipated_power(current, junction_voltage, series_conductance(card, kelvin, scale)).abs();
+        if pd_max.is_some() {
+            let limit = if rth0.is_some() && tnom.is_some() {
+                derated_power(pd_max.unwrap(), kelvin, tnom.unwrap() + CELSIUS_TO_KELVIN, rth0.unwrap())
+            } else {
+                pd_max.unwrap()
+            };
+            if power > limit {
+                emit("diode_power", power: power, voltage: voltage, temperature: kelvin - CELSIUS_TO_KELVIN, limit: limit);
+            }
         }
     }
 }
@@ -1283,8 +1322,9 @@ pub module DiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) {
     is: f64 = 1e-14;
     /// Saturation current of the sidewall per unit of `pj` [A] (ngspice: `jsw`, `isw`); zero is no sidewall term.
     jsw: f64 = 0.0;
-    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`).
-    tnom: f64 = 27.0;
+    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`); left out, 27 °C, the run's nominal
+    /// temperature when no option sets it. Given, it also lets `pd_max` be derated when `rth0` is given (`diosoachk.c`).
+    tnom: Option<f64>;
     /// Ohmic resistance of the bottom junction [Ω]; zero is no internal node.
     rs: f64 = 0.0 where rs >= 0.0;
     /// Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node.
@@ -1378,17 +1418,24 @@ pub module DiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) {
     nr: f64 = 2.0 where nr > 0.0;
     /// Soft reverse-recovery parameter [V]; non-zero with a non-zero `tt`, the diode has the node `qp`.
     vp: f64 = 0.0;
-    /// Safe-operating-area limit of the forward voltage [V]; exceeded, a warning record is written.
-    fv_max: f64 = 1e99;
-    /// Safe-operating-area limit of the reverse voltage [V]; exceeded, a warning record is written.
-    bv_max: f64 = 1e99;
-    /// Safe-operating-area limit of the current [A]; exceeded, a warning record is written.
-    id_max: f64 = 1e99;
-    /// Safe-operating-area limit of the temperature [°C]; exceeded, a warning record is written (self-heating only).
-    te_max: f64 = 1e99;
-    /// Safe-operating-area limit of the dissipated power [W]; exceeded, a warning record is written.
-    pd_max: f64 = 1e99;
-    /// Thermal resistance [K/W]; left out, the diode has no self-heating and its terminal `tj` is not loaded.
+    /// Safe-operating-area limit of the forward voltage `v(a, k)` [V]; given, a warning record is written when it is exceeded
+    /// and no result changes.
+    fv_max: Option<f64>;
+    /// Safe-operating-area limit of the reverse voltage `-v(a, k)` [V]; as `fv_max`.
+    bv_max: Option<f64>;
+    /// Safe-operating-area limit of the junction current [A]; as `fv_max`. The current is the flow of the junction branch
+    /// the solver holds, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also
+    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not.
+    id_max: Option<f64>;
+    /// Safe-operating-area limit of the temperature [°C]; with the thermal terminal, `rth0`, `pd_max` and `tnom` all given,
+    /// a warning record is written when the rise `v(tj)` exceeds it: ngspice compares the rise in kelvin with this limit in
+    /// degrees Celsius (`diosoachk.c`), and so does the module.
+    te_max: Option<f64>;
+    /// Safe-operating-area limit of the dissipated power `|id · vd + id² / gspr|` [W], with the current of `id_max`; as
+    /// `fv_max`. With `rth0` and `tnom` given it is derated above `tnom` by `(T - tnom) / rth0`, `T` the instance's
+    /// temperature, or with the thermal terminal and `te_max` given the rise `v(tj)` (`diosoachk.c`).
+    pd_max: Option<f64>;
+    /// Thermal resistance [K/W]; left out, the diode has no self-heating.
     rth0: Option<f64> where rth0.is_none() || rth0.unwrap_or(1.0) > 0.0;
     /// Thermal capacitance [J/K].
     cth0: f64 = 1e-5 where cth0 >= 0.0;
@@ -1449,7 +1496,7 @@ pub module DiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) {
         fc: fc,
         fcs: fcs,
         vp: vp,
-        tnom: tnom,
+        tnom: tnom.unwrap_or(DEFAULT_NOMINAL_TEMPERATURE),
     };
 }
 
@@ -1555,51 +1602,34 @@ analog for DiodeSelfHeating {
 digital for DiodeSelfHeating {
     on settle() {
         let voltage = v(a, k);
-        if voltage > fv_max {
-            emit("diode_forward_voltage", voltage: voltage, limit: fv_max);
+        if fv_max.is_some() && voltage > fv_max.unwrap() {
+            emit("diode_forward_voltage", voltage: voltage, limit: fv_max.unwrap());
         }
-        if -voltage > bv_max {
-            emit("diode_reverse_voltage", voltage: voltage, limit: bv_max);
+        if bv_max.is_some() && -voltage > bv_max.unwrap() {
+            emit("diode_reverse_voltage", voltage: voltage, limit: bv_max.unwrap());
         }
-        let ambient = device_kelvin(temp, dtemp);
+        let junction_voltage = v(ai, k);
+        let current = i(ai, k);
+        if id_max.is_some() && current.abs() > id_max.unwrap().abs() {
+            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max.unwrap());
+        }
         let rise = if rth0.is_some() {
             potential(tj, gnd)
         } else {
             0.0
         };
-        let state = diode_temperature(card, ambient + rise, ambient, scale, sidewall_scale, breakdown_scale);
-        let junction_voltage = v(ai, k);
-        let sidewall_voltage = if rsw.is_some() {
-            v(asw, k)
-        } else {
-            junction_voltage
-        };
-        let bottom = bottom_dc_current(junction_voltage, card, state);
-        let current = if rsw.is_some() {
-            bottom + gmin() * junction_voltage
-        } else {
-            bottom + sidewall_dc_current(junction_voltage, sidewall_voltage, card, state) + gmin() * junction_voltage
-        };
-        if current.abs() > id_max.abs() {
-            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max);
-        }
-        let power = dissipated_power(current, junction_voltage, state.conductance).abs();
-        if rth0.is_some() {
-            let rise_now = potential(tj, gnd);
-            let nominal = tnom + CELSIUS_TO_KELVIN;
-            let derated = if rise_now < nominal {
-                pd_max
-            } else {
-                (pd_max - (rise_now - nominal) / rth0.unwrap_or(1.0)).max(0.0)
-            };
-            if power > derated {
-                emit("diode_power", power: power, voltage: voltage, temperature: rise_now, limit: derated);
+        let power = dissipated_power(current, junction_voltage, series_conductance(card, device_kelvin(temp, dtemp) + rise, scale)).abs();
+        let derating = rth0.is_some() && pd_max.is_some() && te_max.is_some() && tnom.is_some();
+        if derating {
+            let limit = derated_power(pd_max.unwrap(), rise, tnom.unwrap() + CELSIUS_TO_KELVIN, rth0.unwrap());
+            if power > limit {
+                emit("diode_power", power: power, voltage: voltage, temperature: rise, limit: limit);
             }
-            if rise_now > te_max {
-                emit("diode_temperature", temperature: rise_now, voltage: voltage, limit: te_max);
+            if rise > te_max.unwrap() {
+                emit("diode_temperature", temperature: rise, voltage: voltage, limit: te_max.unwrap());
             }
-        } else if power > pd_max {
-            emit("diode_power", power: power, voltage: voltage, limit: pd_max);
+        } else if pd_max.is_some() && power > pd_max.unwrap() {
+            emit("diode_power", power: power, voltage: voltage, limit: pd_max.unwrap());
         }
     }
 }
@@ -1650,8 +1680,9 @@ pub module GeometricDiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) 
     is: f64 = 1e-14;
     /// Saturation current of the sidewall per unit of `pj` [A] (ngspice: `jsw`, `isw`); zero is no sidewall term.
     jsw: f64 = 0.0;
-    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`).
-    tnom: f64 = 27.0;
+    /// Temperature at which the parameters hold [°C] (ngspice: `tnom`, `tref`); left out, 27 °C, the run's nominal
+    /// temperature when no option sets it. Given, it also lets `pd_max` be derated when `rth0` is given (`diosoachk.c`).
+    tnom: Option<f64>;
     /// Ohmic resistance of the bottom junction [Ω]; zero is no internal node.
     rs: f64 = 0.0 where rs >= 0.0;
     /// Ohmic resistance of the sidewall [Ω]; given, the sidewall is a separate diode behind its own node.
@@ -1745,17 +1776,24 @@ pub module GeometricDiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) 
     nr: f64 = 2.0 where nr > 0.0;
     /// Soft reverse-recovery parameter [V]; non-zero with a non-zero `tt`, the diode has the node `qp`.
     vp: f64 = 0.0;
-    /// Safe-operating-area limit of the forward voltage [V]; exceeded, a warning record is written.
-    fv_max: f64 = 1e99;
-    /// Safe-operating-area limit of the reverse voltage [V]; exceeded, a warning record is written.
-    bv_max: f64 = 1e99;
-    /// Safe-operating-area limit of the current [A]; exceeded, a warning record is written.
-    id_max: f64 = 1e99;
-    /// Safe-operating-area limit of the temperature [°C]; exceeded, a warning record is written (self-heating only).
-    te_max: f64 = 1e99;
-    /// Safe-operating-area limit of the dissipated power [W]; exceeded, a warning record is written.
-    pd_max: f64 = 1e99;
-    /// Thermal resistance [K/W]; left out, the diode has no self-heating and its terminal `tj` is not loaded.
+    /// Safe-operating-area limit of the forward voltage `v(a, k)` [V]; given, a warning record is written when it is exceeded
+    /// and no result changes.
+    fv_max: Option<f64>;
+    /// Safe-operating-area limit of the reverse voltage `-v(a, k)` [V]; as `fv_max`.
+    bv_max: Option<f64>;
+    /// Safe-operating-area limit of the junction current [A]; as `fv_max`. The current is the flow of the junction branch
+    /// the solver holds, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also
+    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not.
+    id_max: Option<f64>;
+    /// Safe-operating-area limit of the temperature [°C]; with the thermal terminal, `rth0`, `pd_max` and `tnom` all given,
+    /// a warning record is written when the rise `v(tj)` exceeds it: ngspice compares the rise in kelvin with this limit in
+    /// degrees Celsius (`diosoachk.c`), and so does the module.
+    te_max: Option<f64>;
+    /// Safe-operating-area limit of the dissipated power `|id · vd + id² / gspr|` [W], with the current of `id_max`; as
+    /// `fv_max`. With `rth0` and `tnom` given it is derated above `tnom` by `(T - tnom) / rth0`, `T` the instance's
+    /// temperature, or with the thermal terminal and `te_max` given the rise `v(tj)` (`diosoachk.c`).
+    pd_max: Option<f64>;
+    /// Thermal resistance [K/W]; left out, the diode has no self-heating.
     rth0: Option<f64> where rth0.is_none() || rth0.unwrap_or(1.0) > 0.0;
     /// Thermal capacitance [J/K].
     cth0: f64 = 1e-5 where cth0 >= 0.0;
@@ -1827,7 +1865,7 @@ pub module GeometricDiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) 
         fc: fc,
         fcs: fcs,
         vp: vp,
-        tnom: tnom,
+        tnom: tnom.unwrap_or(DEFAULT_NOMINAL_TEMPERATURE),
     };
 }
 
@@ -1933,51 +1971,34 @@ analog for GeometricDiodeSelfHeating {
 digital for GeometricDiodeSelfHeating {
     on settle() {
         let voltage = v(a, k);
-        if voltage > fv_max {
-            emit("diode_forward_voltage", voltage: voltage, limit: fv_max);
+        if fv_max.is_some() && voltage > fv_max.unwrap() {
+            emit("diode_forward_voltage", voltage: voltage, limit: fv_max.unwrap());
         }
-        if -voltage > bv_max {
-            emit("diode_reverse_voltage", voltage: voltage, limit: bv_max);
+        if bv_max.is_some() && -voltage > bv_max.unwrap() {
+            emit("diode_reverse_voltage", voltage: voltage, limit: bv_max.unwrap());
         }
-        let ambient = device_kelvin(temp, dtemp);
+        let junction_voltage = v(ai, k);
+        let current = i(ai, k);
+        if id_max.is_some() && current.abs() > id_max.unwrap().abs() {
+            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max.unwrap());
+        }
         let rise = if rth0.is_some() {
             potential(tj, gnd)
         } else {
             0.0
         };
-        let state = diode_temperature(card, ambient + rise, ambient, scale, sidewall_scale, breakdown_scale);
-        let junction_voltage = v(ai, k);
-        let sidewall_voltage = if rsw.is_some() {
-            v(asw, k)
-        } else {
-            junction_voltage
-        };
-        let bottom = bottom_dc_current(junction_voltage, card, state);
-        let current = if rsw.is_some() {
-            bottom + gmin() * junction_voltage
-        } else {
-            bottom + sidewall_dc_current(junction_voltage, sidewall_voltage, card, state) + gmin() * junction_voltage
-        };
-        if current.abs() > id_max.abs() {
-            emit("diode_current", current: current.abs(), voltage: voltage, limit: id_max);
-        }
-        let power = dissipated_power(current, junction_voltage, state.conductance).abs();
-        if rth0.is_some() {
-            let rise_now = potential(tj, gnd);
-            let nominal = tnom + CELSIUS_TO_KELVIN;
-            let derated = if rise_now < nominal {
-                pd_max
-            } else {
-                (pd_max - (rise_now - nominal) / rth0.unwrap_or(1.0)).max(0.0)
-            };
-            if power > derated {
-                emit("diode_power", power: power, voltage: voltage, temperature: rise_now, limit: derated);
+        let power = dissipated_power(current, junction_voltage, series_conductance(card, device_kelvin(temp, dtemp) + rise, scale)).abs();
+        let derating = rth0.is_some() && pd_max.is_some() && te_max.is_some() && tnom.is_some();
+        if derating {
+            let limit = derated_power(pd_max.unwrap(), rise, tnom.unwrap() + CELSIUS_TO_KELVIN, rth0.unwrap());
+            if power > limit {
+                emit("diode_power", power: power, voltage: voltage, temperature: rise, limit: limit);
             }
-            if rise_now > te_max {
-                emit("diode_temperature", temperature: rise_now, voltage: voltage, limit: te_max);
+            if rise > te_max.unwrap() {
+                emit("diode_temperature", temperature: rise, voltage: voltage, limit: te_max.unwrap());
             }
-        } else if power > pd_max {
-            emit("diode_power", power: power, voltage: voltage, limit: pd_max);
+        } else if pd_max.is_some() && power > pd_max.unwrap() {
+            emit("diode_power", power: power, voltage: voltage, limit: pd_max.unwrap());
         }
     }
 }

@@ -8,5 +8,5 @@ module NominalTemperature() {
     signal r#out: Electrical;
     let v1 = VoltageSource(vin, gnd) { dc: Some(1.0) };
     let r1 = Resistor(vin, r#out) { r: 100.0 };
-    let d1 = Diode(r#out, gnd) { tnom: 50.0 };
+    let d1 = Diode(r#out, gnd) { tnom: Some(50.0) };
 }

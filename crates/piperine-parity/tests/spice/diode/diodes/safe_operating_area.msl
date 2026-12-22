@@ -8,5 +8,5 @@ module SafeOperatingArea() {
     signal r#out: Electrical;
     let v1 = VoltageSource(vin, gnd) { dc: Some(5.0) };
     let r1 = Resistor(vin, r#out) { r: 10.0 };
-    let d1 = Diode(r#out, gnd) { rs: 1.0, fv_max: 0.5, bv_max: 3.0, id_max: 1m, pd_max: 1m };
+    let d1 = Diode(r#out, gnd) { rs: 1.0, fv_max: Some(0.5), bv_max: Some(3.0), id_max: Some(1m), pd_max: Some(1m) };
 }

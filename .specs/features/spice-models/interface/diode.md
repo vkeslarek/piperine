@@ -20,7 +20,7 @@ A junction diode by its area and perimeter (ngspice level 1, element `D`). The a
 | `level` | `level` | not a param | — | The module: level 1 is `Diode`, level 3 `GeometricDiode`; level 2 is refused by ngspice (`diosetup.c`) and has no module. | — | — |
 | `is` | `is`, `js` | `f64 = 1e-14` | A | Saturation current of the bottom junction; floored at ngspice's `epsmin` (1e-28). | default | none |
 | `jsw` | `jsw`, `isw` | `f64 = 0.0` | A | Saturation current of the sidewall, per unit of `pj`. Zero is the same as ngspice's "not given": no sidewall term. | default | none |
-| `tnom` | `tnom`, `tref` | `f64 = 27.0` | °C | Temperature at which the parameters hold (ngspice: the run's nominal temperature, 27 °C when no option sets it, design §3.4 rule 6). | computed | none |
+| `tnom` | `tnom`, `tref` | `Option<f64>` | °C | Temperature at which the parameters hold; left out, 27 °C (ngspice: the run's nominal temperature, 27 °C when no option sets it, design §3.4 rule 6). Its given-ness is read by the derating of `pd_max` (`diosoachk.c`), so it is an `Option` (design §3.4 rule 3). | option | none |
 | `rs` | `rs` | `f64 = 0.0` | Ω | Ohmic resistance of the bottom junction, divided by `area` and `m`. Zero: no internal node. | default | `rs >= 0.0` |
 | `rsw` | `rsw` | `Option<f64>` | Ω | Ohmic resistance of the sidewall; given, the sidewall is a separate diode behind its own internal node, with its own voltage and breakdown that is not applied to it (`dioload.c`). | option (structural) | `rsw.is_none() \|\| rsw.unwrap_or(1.0) >= 0.0` |
 | `trs` | `trs`, `trs1` | `f64 = 0.0` | 1/K | First-order temperature coefficient of `rs` and `rsw`. | default | none |
@@ -67,11 +67,12 @@ A junction diode by its area and perimeter (ngspice level 1, element `D`). The a
 | `isr` | `isr` | `f64 = 0.0` | A | Saturation current of the recombination current per unit of `area`. ngspice's default 1e-14 applies only when `isr` is not given, and then the term is not evaluated, which a value of zero reproduces (`dioload.c`: `DIOrecSatCurGiven`). | default | none |
 | `nr` | `nr` | `f64 = 2.0` | — | Emission coefficient of the recombination current. | default | `nr > 0.0` |
 | `vp` | `vp` | `f64 = 0.0` | V | Soft reverse-recovery parameter; non-zero with a non-zero `tt`, the diode has the node `qp` (T49). | default | none |
-| `fv_max` | `fv_max` | `f64 = 1e99` | V | Safe-operating-area limit of the forward voltage; exceeded, a warning record is written and no result changes (T49). | default | none |
-| `bv_max` | `bv_max` | `f64 = 1e99` | V | Safe-operating-area limit of the reverse voltage (T49). | default | none |
-| `id_max` | `id_max` | `f64 = 1e99` | A | Safe-operating-area limit of the current (T49). | default | none |
-| `te_max` | `te_max` | `f64 = 1e99` | °C | Safe-operating-area limit of the temperature (T49). | default | none |
-| `pd_max` | `pd_max` | `f64 = 1e99` | W | Safe-operating-area limit of the dissipated power (T49). | default | none |
+| `fv_max` | `fv_max` | `Option<f64>` | V | Safe-operating-area limit of the forward voltage; given, a warning record is written when it is exceeded and no result changes (design §4 `DEVsoaCheck`: the reaction is placed only when a limit is given). | option | none |
+| `bv_max` | `bv_max` | `Option<f64>` | V | Safe-operating-area limit of the reverse voltage; as `fv_max`. | option | none |
+| `id_max` | `id_max` | `Option<f64>` | A | Safe-operating-area limit of the current; as `fv_max`. The current is the junction branch's flow, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also holds the `qp` term, which ngspice's does not. | option | none |
+| `te_max` | `te_max` | `Option<f64>` | °C | Safe-operating-area limit of the temperature; checked only with the thermal terminal and `rth0`, `pd_max`, `tnom` given, against the rise `v(tj)` in kelvin, as `diosoachk.c` compares it. | option | none |
+| `pd_max` | `pd_max` | `Option<f64>` | W | Safe-operating-area limit of the dissipated power `|id·vd + id²/gspr|` (the series term 0 without `rs`, where ngspice divides by zero, `oracle.md`); derated above `tnom` by `(T − tnom)/rth0` when `rth0` and `tnom` are given (with the thermal terminal, and `te_max` given, `T` is the rise `v(tj)`). | option | none |
+| `rth0` | `rth0` | `Option<f64>` | K/W | Thermal resistance; on a diode without the thermal terminal it only derates `pd_max` (`diosoachk.c` line 109: ngspice accepts it on any card). | option | `rth0.is_none() \|\| rth0.unwrap_or(1.0) > 0.0` |
 
 Read back (T49): `vd`, `id`, `gd`, `cd`, `charge`, `capcur`, `p`, and `cond`, as operating-point variables of the same names. `gd` is `ddx(id, vd)` and the capacitances are `ddx` of the charge (design §3.8 rule 1).
 

@@ -72,3 +72,12 @@ The library follows the state: the density is `4 k T` times the present conducta
 recorded deviations, held to the closed form `4 k T / ron` into `1k || ron` by
 `the_closed_switch_has_the_thermal_noise_of_its_on_resistance` and
 `the_closed_current_switch_has_the_thermal_noise_of_its_on_resistance` (`tests/parity/spice/switch.rs`).
+
+## A defect of ngspice-47: a diode's power without a series resistance (`dio`, recorded 2026-12-22)
+
+`dio/diosoachk.c` lines 72-75 and `dio/dioask.c` lines 104-107 compute the dissipated power as
+`id · vd + id² / DIOtConductance`, and `DIOtConductance` is 0 when `rs` is 0 (the default), so the power is `inf`:
+`@d1[p]` prints `inf` for any default diode with a current, and with `.option warn` the `pd_max` check warns at every
+point. The library takes the series term as 0 without a series resistance (`dissipated_power` in
+`std/spice/diode/diode.msl`), the physical value `id · vd`. No cell reads `@d1[p]` of a diode without `rs`; the
+`reported` cells give `rs`.
