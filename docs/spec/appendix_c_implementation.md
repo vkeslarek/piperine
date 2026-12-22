@@ -96,7 +96,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | --- | --- | --- |
 | time resolution (tick) | 1 fs | §15 |
 | microsteps per instant | 1000 | §15: a loop that never goes quiet is an error |
-| iterations of one loop in one evaluation | 2^24 (16 777 216); the next iteration is a panic | §1 rule 11 |
+| iterations of one loop in one evaluation | 2^24 (16 777 216); the next iteration is a panic. An iteration is also a step (below), so under the default step limit a loop that never ends is cut by `E0106` first; this limit binds where the host raises the step limit | §1 rule 11 |
 | call depth | 1 024; the next nested call is a panic | §1 rule 11 |
 | steps in one required evaluation | 2^24 (16 777 216); the next step is `E0106` | §1.2, P3.8 |
 | specialisations of one function | 1 024; the next is `E0106` | P3.8 |

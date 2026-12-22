@@ -77,6 +77,10 @@ pub struct ConstEval<'d, 't> {
     templates: crate::elaboration::structure::templates::Templates,
     /// The `impl`s of the design, for the calls through a bound (`dispatch.rs`).
     impls: crate::types::ImplTable<'d>,
+    /// The bounds that make an evaluation end (Appendix C.2).
+    limits: crate::evaluation::EvaluationLimits,
+    /// The steps of the required evaluation in progress.
+    steps: crate::evaluation::StepCounter,
 }
 
 use std::sync::Arc;
@@ -89,6 +93,38 @@ use crate::types::{CheckedType, ConstTerm, GenericValue, Length, Nominal};
 const CALL_DEPTH: usize = 1024;
 
 impl<'d, 't> ConstEval<'d, 't> {
+    /// The bounds that make an evaluation end (Appendix C.2).
+    pub fn limits(&self) -> crate::evaluation::EvaluationLimits {
+        self.limits
+    }
+
+    /// Bounds the evaluations that follow by `limits`; the previous bounds come back.
+    pub fn set_limits(&mut self, limits: crate::evaluation::EvaluationLimits) -> crate::evaluation::EvaluationLimits {
+        std::mem::replace(&mut self.limits, limits)
+    }
+
+    /// Runs `evaluation` as one required evaluation: the steps it takes are counted from zero, unless it is nested in another,
+    /// whose steps it shares (Appendix C.2).
+    fn required<T>(&mut self, evaluation: impl FnOnce(&mut Self) -> T) -> T {
+        self.steps.open();
+        let result = evaluation(self);
+        self.steps.close();
+        result
+    }
+
+    /// Takes one step of the evaluation at `expr` (a call or a loop iteration): past the step limit it is `E0106`, naming the
+    /// declaration the expression is written in.
+    pub(super) fn take_step(&mut self, expr: BodyExpressionId) -> Result<(), ConstFault> {
+        let taken = self.steps.step();
+        if !self.limits.passed_by_steps(taken) {
+            return Ok(());
+        }
+        let owner = self.design.declaration_data(self.design.expression_node(expr).owner);
+        let name = owner.name.as_ref().map_or_else(String::new, |written| written.text.clone());
+        let message = format!("the required evaluation in `{name}` passes the step limit of {} steps (Appendix C.2)", self.limits.steps);
+        Err(ConstFault::Coded { expression: expr, code: "E0106", message, label: "past the step limit" })
+    }
+
     /// Reads the module params of the frame being lowered as `params` from here on; the previous ones come back.
     pub(in crate::elaboration) fn set_frame_params(&mut self, params: Bindings) -> Bindings {
         std::mem::replace(&mut self.frame_params, params)
@@ -209,7 +245,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design) }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default() }
     }
 
     /// How many `const` items this evaluator has folded, each counted once however many times
@@ -312,13 +348,20 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// The value of `expr` as it is written, with the params of `bindings` bound: an argument the checker lifted is not passed through its
     /// `lift` (the lowering of a body lifts the value it lowered, `lower_lift`).
     pub fn written_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let value = self.fold_written(expr, bindings)?;
-        self.scalar(expr, value)
+        self.required(|this| {
+            let value = this.fold_written(expr, bindings)?;
+            this.scalar(expr, value)
+        })
     }
 
     /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted by a model's
     /// own `Lift` impl is that impl's `lift` of its value (§3.2.3); the `Some` of an `Option` is read where the argument is.
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        self.required(|this| this.fold_lifted(expr, bindings))
+    }
+
+    /// [`ConstEval::fold`] without the opening of an evaluation: the function values, the lifts and the expression as written.
+    fn fold_lifted(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         // a function value is a value: the function `expr` is, held in this evaluator's arena (`control.rs`)
         if matches!(self.types.value_type(expr), Some(CheckedType::Fn(..)))
             && let Some(function) = self.function_value(expr, bindings)?

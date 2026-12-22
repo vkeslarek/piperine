@@ -141,12 +141,13 @@ fn equal_arguments_make_one_instance() {
 }
 
 #[test]
-fn an_endless_instantiation_chain_is_e0341() {
-    // D7: `deep::<(f64,)>`, `deep::<((f64,),)>`, ... never ends: past 1 024 open instantiations it is
-    // E0341 naming the function
+fn an_endless_instantiation_chain_is_e0106() {
+    // D7, re-pinned by EVAL-07 (Appendix C.2): `deep::<(f64,)>`, `deep::<((f64,),)>`, ... never ends: the 1 025th specialisation of
+    // one function is the specialisation limit, `E0106` naming the function. It was `E0341` while a chain of open instantiations
+    // was the bound; `E0341` is the instance depth of modules alone.
     let items = "fn deep<T>(x: T) -> f64 { deep((x,)) }";
     let found = GenericCall::found(items, "v(o) +> deep(1.0);");
-    assert!(found.iter().any(|(code, message)| code == "E0341" && message.contains("`deep`")), "{found:?}");
+    assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`deep`")), "{found:?}");
 }
 
 /// The declarations of a design named `name`, with whether each writes a `<..>` list.

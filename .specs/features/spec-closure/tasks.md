@@ -9052,9 +9052,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C171 (EVAL-07 AC 1): `evaluation::eval07_ac1_required_evaluation_passes_step_limit_appendix_c` passes (`lang-elab-values`)
-- [ ] C172 (EVAL-07 AC 2): `instances::eval07_ac2_nesting_instances_passes_instance_depth_limit_c` passes (`lang-elab-structure`)
-- [ ] C383 (edge case 7): `evaluation::edge7_recursion_s_type_const_arguments_grow_level` passes (`lang-elab-values`)
+- [x] C171 (EVAL-07 AC 1): `evaluation::eval07_ac1_required_evaluation_passes_step_limit_appendix_c` passes (`lang-elab-values`)
+- [x] C172 (EVAL-07 AC 2): `instances::eval07_ac2_nesting_instances_passes_instance_depth_limit_c` passes (`lang-elab-structure`)
+- [x] C383 (edge case 7): `evaluation::edge7_recursion_s_type_const_arguments_grow_level` passes (`lang-elab-values`)
 
 **Tests**: unit: `elab_values/evaluation.rs`, `elab_structure/instances.rs`
 **Gate**: Build; Run lang-elab-values; Run lang-elab-structure

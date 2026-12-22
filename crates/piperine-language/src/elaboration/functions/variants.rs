@@ -19,9 +19,6 @@ use super::instances::{ConcreteValue, FunctionInstance};
 use crate::msl::Diagnostic;
 use crate::pom::{DeclarationId, DeclarationKind};
 
-/// The most instantiations of generic functions that may be open at once: a chain deeper than this never ends (D7).
-const MOST_NESTED_INSTANTIATIONS: usize = 1024;
-
 /// Which value of the function's result a variant computes. An `Option` result is no IR value, so
 /// the function is two IR functions, one for each half of the pair `(is, val)` (MD-67 item 2): both
 /// run the whole body, each returns its half.
@@ -66,6 +63,8 @@ pub(in crate::elaboration) struct Variants {
     assumed: Vec<ValueType>,
     /// The variants a recursive call was met in.
     recursive: BTreeSet<FunctionId>,
+    /// How many variants each function has: the specialisations the limit of Appendix C.2 bounds.
+    specialisations: BTreeMap<DeclarationId, usize>,
 }
 
 impl Variants {
@@ -119,8 +118,8 @@ impl FunctionLowering<'_, '_, '_> {
 
     /// [`FunctionLowering::request`] for the instance of a generic function with `arguments`: one IR function
     /// for each distinct list (§3.8.10), named from the function and its arguments, with the substitution
-    /// of the arguments set while its body is lowered. A chain of instantiations deeper than 1 024 is
-    /// `E0341` (D7).
+    /// of the arguments set while its body is lowered. The 1 025th specialisation of one function is `E0106`
+    /// (Appendix C.2): a recursion whose type or const arguments grow at each level ends there.
     pub(in crate::elaboration) fn request_instance(&mut self, function: DeclarationId, arguments: Vec<ConcreteValue>, half: Half) -> Option<(FunctionId, ValueType)> {
         let key = (function, arguments.clone(), half);
         if let Some(id) = self.state.functions.variants.ids.get(&key).copied() {
@@ -134,10 +133,14 @@ impl FunctionLowering<'_, '_, '_> {
                 None => None,
             };
         }
-        if self.state.functions.variants.open.len() > MOST_NESTED_INSTANTIATIONS {
+        let specialisations = self.state.functions.variants.specialisations.entry(function).or_default();
+        *specialisations += 1;
+        let (count, limits) = (*specialisations, self.state.constants.limits());
+        if limits.passed_by_specialisations(count) {
             let data = self.state.design.declaration_data(function);
             let (file, span, name) = (data.file, data.span, data.name.as_ref().map_or_else(String::new, |n| n.text.clone()));
-            self.report(file, Diagnostic::new("E0341", format!("instantiating `{name}` never ends: the chain of instantiations is deeper than {MOST_NESTED_INSTANTIATIONS} (D7)"), span, "an instantiation chain that does not end"));
+            let message = format!("specialising `{name}` never ends: it passes the specialisation limit of {} (Appendix C.2)", limits.specialisations);
+            self.report(file, Diagnostic::new("E0106", message, span, "a specialisation chain that does not end"));
             return None;
         }
         let id = FunctionId(self.state.functions.variants.results.len() as u32);

@@ -258,6 +258,7 @@ impl ConstEval<'_, '_> {
         if *trips > TRIPS {
             return Err(ConstFault::Panic { expression: expr, what: "a loop that runs more than 2^24 iterations (§1 rule 11)".to_string() });
         }
+        self.take_step(expr)?;
         match self.exec_block(expr, &body.statements, bindings) {
             Ok(_) | Err(ConstFault::Leaves { exit: FaultExit::Continue, .. }) => {
                 self.release(mark, &mut []);
@@ -483,6 +484,7 @@ impl ConstEval<'_, '_> {
         if self.depth >= super::CALL_DEPTH {
             return Err(ConstFault::Panic { expression: expr, what: "a call nested deeper than 1 024 (§1 rule 11)".to_string() });
         }
+        self.take_step(expr)?;
         self.depth += 1;
         Ok(())
     }

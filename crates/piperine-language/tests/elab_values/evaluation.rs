@@ -4,7 +4,7 @@
 
 use piperine_ir::TypeConstant;
 use piperine_language::elaboration::{Bindings, CompositeKind, ConstFault, ConstTree};
-use piperine_language::evaluation::{EvaluationEnvironment, Evaluator, PositionClass, PositionContent};
+use piperine_language::evaluation::{EvaluationEnvironment, EvaluationLimits, Evaluator, PositionClass, PositionContent};
 use piperine_language::pom::{BodyExpressionId, Design, Reflect};
 use piperine_language::types::{Stage, Types, POSITIONS};
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -173,4 +173,44 @@ fn eval02_ac3_required_evaluation_reaches_itself_const_usize_b() {
     let found = Findings::of(&ElaborationForms::reaching("fn f() -> usize { let a: [f64; f()] = [0.0; 1]; 1 }", &["f()"]));
     assert!(!found.is_empty() && found.iter().all(|(code, _)| code == "E0188"), "{found:?}");
     assert!(found.iter().any(|(_, message)| message.contains("`f` -> `f`")), "{found:?}");
+}
+
+#[test]
+fn eval07_ac1_required_evaluation_passes_step_limit_appendix_c() {
+    // EVAL-07 AC 1, Appendix C.2: a step is one call or one loop iteration of a required evaluation, and the step after the limit
+    // is `E0106` naming the evaluation. The defaults are the ones C.2.1 writes.
+    let limits = EvaluationLimits::default();
+    assert_eq!((limits.steps, limits.specialisations, limits.instance_depth), (1 << 24, 1024, 1024));
+
+    // two loops that each stay under their own limit of 2^24 iterations, 10 000 000 each, take 20 000 000 steps together
+    let items = "fn spin() -> u32 { let s = 0u32; for i in 0..10000000u32 { s += 1; } for j in 0..10000000u32 { s += 1; } s }";
+    let found = Findings::of(&ElaborationForms::with_params(items, "total: u32 = spin();"));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "E0106");
+    assert!(found[0].1.contains("`spin`") && found[0].1.contains("16777216"), "{found:?}");
+
+    // the limit is the engine's, held in one `EvaluationLimits`, and the steps count from zero at each required evaluation: a
+    // loop of 20 iterations and one call is 21 steps, which fits a limit of 25 asked twice and passes a limit of 10
+    let source = EvaluatedSource::new("fn few() -> u32 { let s = 0u32; for i in 0..20u32 { s += 1; } s }", "total: u32 = few();");
+    let types = Types::check(&source.design, "Top").expect("the source is in the subset");
+    let mut engine = Evaluator::engine(&source.design, &types);
+    engine.set_limits(EvaluationLimits { steps: 25, ..limits });
+    for _ in 0..2 {
+        let total = Evaluator::over(&mut engine).known(source.default_of("total"), &EvaluationEnvironment::new()).expect("within the limit");
+        assert_eq!(total.scalar(), Some(TypeConstant::Integer(20)));
+    }
+    engine.set_limits(EvaluationLimits { steps: 10, ..limits });
+    match Evaluator::over(&mut engine).known(source.default_of("total"), &EvaluationEnvironment::new()) {
+        Err(ConstFault::Coded { code, message, .. }) => assert!(code == "E0106" && message.contains("`few`") && message.contains("10 steps"), "{code} {message}"),
+        other => panic!("the step after the limit is E0106, got {other:?}"),
+    }
+}
+
+#[test]
+fn edge7_recursion_s_type_const_arguments_grow_level() {
+    // Edge case 7: a recursion whose const arguments grow at each level has no end; it stops at the specialisation limit of one
+    // function, `E0106` naming the function, never a hang and never a raw panic.
+    let items = "fn grow<const N: usize>() -> usize { grow::<{ N + 1 }>() }";
+    let found = Findings::of(&ElaborationForms::reaching(items, &["grow::<1>()"]));
+    assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`grow`")), "{found:?}");
 }
