@@ -249,14 +249,14 @@ analysis = "op"
 reason = "outside a transient's operating point a given ic only seeds the first Newton iterate (b3v32ld.c 194-208, spec 22.13 rule 12 and 16 H7): ngspice-47 lands on v(d1) 1.8000 V, v(d2) 0.0591 V, the M2 seed on the mirror, no seed on the saddle 0.9330 V. Which of the three a solver reaches is its path; the hold of ic is compared by the transient cells initial_conditions, initial_conditions_pmos and initial_conditions_drain_only"
 
 [[cell]]
-condition = "the safe-operating-area bounds of b3v32soachk.c on four n-channel cards at one bias: no voltage or current moves, every bound in both directions given or left out; m2 starts off"
+condition = "the safe-operating-area bounds of b3v32soachk.c on five n-channel cards at one bias: no voltage or current moves, every bound in both directions given or left out; m2 starts off"
 analysis = "op"
 case = "safe_operating_area"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the safe-operating-area bounds of b3v32soachk.c on four p-channel cards at the mirrored bias; m2 starts off"
+condition = "the safe-operating-area bounds of b3v32soachk.c on five p-channel cards at the mirrored bias; m2 starts off"
 analysis = "op"
 case = "safe_operating_area_pmos"
 quantities = ["i(vd)", "i(vb)"]

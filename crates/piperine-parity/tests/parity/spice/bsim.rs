@@ -259,8 +259,10 @@ impl HostOperatingPoint {
 }
 
 /// The safe-operating-area records of `Bsim3V32` (`b3v32soachk.c` 36-341) on the twins `safe_operating_area` (n-channel)
-/// and `safe_operating_area_pmos` (the same cards at the mirrored bias): four cards, one per way of giving the bounds,
-/// at drain 3 V, gate 2 V, bulk 0.5 V (m4 with its source on the gate node), every voltage negated for the p-channel.
+/// and `safe_operating_area_pmos` (the same cards at the mirrored bias): five cards, one per way of giving the bounds,
+/// at drain 3 V, gate 2 V, bulk 0.5 V (m4 with its source on the gate node, m5 with its drain on ground, gate on the
+/// drain node and source on the gate node), every voltage negated for the p-channel. Each of the seventeen `emit` sites of
+/// the module's reaction is reached on some card.
 struct Bsim3V32SafeOperatingArea;
 
 impl Bsim3V32SafeOperatingArea {
@@ -268,7 +270,7 @@ impl Bsim3V32SafeOperatingArea {
     /// the stream of the module, the voltage and the bound of the message `<V>=<voltage> has exceeded <bound>=<limit>`,
     /// for the n-channel twin. A message ngspice prints twice (m2's `Vgb`, from the blocks of `vgsr_max` and of
     /// `vgbr_max`) is one record here.
-    const NMOS: [(&'static str, &'static str, f64, f64); 16] = [
+    const NMOS: [(&'static str, &'static str, f64, f64); 18] = [
         // card a, no reverse bound: Vgs=2 > Vgs_max=1, Vgb=1.5 > Vgs_max=1, Vgd=-1 > Vgd_max=0.5, Vds=3 > Vds_max=2, Vbd=-2.5 > Vbd_max=2
         ("m1", "bsim3v32_bulk_drain_over_voltage", -2.5, 2.0),
         ("m1", "bsim3v32_drain_source_over_voltage", 3.0, 2.0),
@@ -290,6 +292,9 @@ impl Bsim3V32SafeOperatingArea {
         ("m4", "bsim3v32_drain_source_over_voltage", 1.0, 0.5),
         ("m4", "bsim3v32_gate_bulk_reverse_over_voltage", -0.5, 0.25),
         ("m4", "bsim3v32_gate_source_reverse_over_voltage", -2.0, 1.0),
+        // card e, vgd_max and vbd_max under their reverse bounds, on m5: Vbd=0.5 > Vbd_max=0.25, Vgd=3 > Vgd_max=1
+        ("m5", "bsim3v32_bulk_drain_over_voltage", 0.5, 0.25),
+        ("m5", "bsim3v32_gate_drain_over_voltage", 3.0, 1.0),
     ];
 
     /// Holds the records of the twin `case` (top `top`) to ngspice's warnings, each voltage times `sign` (1 for the
