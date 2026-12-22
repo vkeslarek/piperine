@@ -447,3 +447,17 @@ fn a_read_that_requires_no_type_keeps_the_literal_open() {
     CheckedSource::assert_clean(&source);
     assert_eq!(CheckedSource::local_type(&source, "a").name(&CheckedSource::design_of(&source)), "u32", "{source}");
 }
+
+#[test]
+fn an_integer_literal_stays_open_through_two_lets() {
+    // §1.4.4, CALL-02 AC 3 (T700): an unsuffixed literal stays open through every `let` with no type until a later use fixes it;
+    // the `u64` of the `const`, of the param default and the `u8` of the reaction fix it at the end
+    let block = "{ let a = 2; let b = a * 3; b + 1 }";
+    let in_const = format!("const K: usize = {block};\nmodule Top() {{ p: usize = K; }}");
+    CheckedSource::assert_clean_module(&in_const, "a const");
+    let in_default = format!("module Top() {{ p: usize = {block}; }}");
+    CheckedSource::assert_clean_module(&in_default, "a param default");
+    let in_reaction = format!("module Top(in clk: Bit, out q: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ q <- {block}; }} }}");
+    CheckedSource::assert_clean_module(&in_reaction, "a reaction");
+    CheckedSource::assert_clean_module("module Top() { p: usize = { let a = 2; a + 1 }; }", "one let");
+}

@@ -9655,7 +9655,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `integers::an_integer_literal_stays_open_through_two_lets` passes: `const K: usize = { let a = 2; let b = a * 3; b + 1 };` checks clean and `K` is 7; the same block given to `q: Bit<u8>` in a reaction checks clean (`lang-types-values`)
+- [x] `integers::an_integer_literal_stays_open_through_two_lets` passes: `const K: usize = { let a = 2; let b = a * 3; b + 1 };` checks clean and `K` is 7; the same block given to `q: Bit<u8>` in a reaction checks clean (`lang-types-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/integers.rs`
 **Gate**: Build; Run lang-types-values; Run lang-elab-values
