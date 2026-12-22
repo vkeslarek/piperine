@@ -3802,19 +3802,49 @@ analog for Bsim4SoiDevice {
     } else {
         sign * instance_vth0 + 0.1
     };
-    let vg = limit(v(gate), |new, old| step_limit(new, old, 3.0), sign * seed_vgs);
-    let vd = limit(v(drain), |new, old| step_limit(new, old, 3.0), 0.0);
-    let vs = limit(v(source), |new, old| step_limit(new, old, 3.0), 0.0);
-    let vp = if body_contact_exists {
+    // The evaluation at vbsusr limits nothing: ngspice's MODEINITSMSIG load reads the operating point's voltages as they are
+    // (b4soild.c 506-524), and the evaluation owns no limit state
+    let vg = if stamps {
+        limit(v(gate), |new, old| step_limit(new, old, 3.0), sign * seed_vgs)
+    } else {
+        v(gate)
+    };
+    let vd = if stamps {
+        limit(v(drain), |new, old| step_limit(new, old, 3.0), 0.0)
+    } else {
+        v(drain)
+    };
+    let vs = if stamps {
+        limit(v(source), |new, old| step_limit(new, old, 3.0), 0.0)
+    } else {
+        v(source)
+    };
+    let vp = if body_contact_exists && stamps {
         limit(v(p), |new, old| step_limit(new, old, 3.0), 0.0)
+    } else if body_contact_exists {
+        v(p)
     } else {
         0.0
     };
-    let ve = limit(v(e), |new, old| step_limit(new, old, 3.0), 0.0);
-    let vgge = limit(v(g), |new, old| step_limit(new, old, 3.0), sign * seed_vgs);
-    let vggm = limit(v(midgate), |new, old| step_limit(new, old, 3.0), sign * seed_vgs);
-    let del_temp = if selfheat {
+    let ve = if stamps {
+        limit(v(e), |new, old| step_limit(new, old, 3.0), 0.0)
+    } else {
+        v(e)
+    };
+    let vgge = if stamps {
+        limit(v(g), |new, old| step_limit(new, old, 3.0), sign * seed_vgs)
+    } else {
+        v(g)
+    };
+    let vggm = if stamps {
+        limit(v(midgate), |new, old| step_limit(new, old, 3.0), sign * seed_vgs)
+    } else {
+        v(midgate)
+    };
+    let del_temp = if selfheat && stamps {
         limit(potential(t), |new, old| step_limit(new, old, 5.0), 0.0)
+    } else if selfheat {
+        potential(t)
     } else {
         0.0
     };
@@ -3827,7 +3857,9 @@ analog for Bsim4SoiDevice {
     let vses = sign * (v(s) - v(source));
     let vdes = sign * (v(d) - v(source));
     let vbs_node = sign * (body_node_voltage - v(source));
-    let vbs_limited = if vds >= 0.0 {
+    let vbs_limited = if !stamps {
+        vbs_node
+    } else if vds >= 0.0 {
         limit(vbs_node, |new, old| step_limit(new, old, 0.2), 0.0)
     } else {
         limit(vbs_node - vds, |new, old| step_limit(new, old, 0.2), 0.0) + vds
@@ -3849,7 +3881,7 @@ analog for Bsim4SoiDevice {
     let vbs = vbs_limited + vbs_shift;
     let vdbs_node = sign * (v(dbody) - v(source));
     let vsbs_node = sign * (v(sbody) - v(source));
-    let vdbs = if rbodymod_selected != 0 {
+    let vdbs = if rbodymod_selected != 0 && stamps {
         if vds >= 0.0 {
             limit(vdbs_node, |new, old| step_limit(new, old, 0.2), 0.0)
         } else {
@@ -3858,7 +3890,7 @@ analog for Bsim4SoiDevice {
     } else {
         vdbs_node
     };
-    let vsbs = if rbodymod_selected != 0 {
+    let vsbs = if rbodymod_selected != 0 && stamps {
         if vds >= 0.0 {
             limit(vsbs_node, |new, old| step_limit(new, old, 0.2), 0.0)
         } else {
