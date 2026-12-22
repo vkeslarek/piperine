@@ -1,5 +1,5 @@
 device	family	phase	modules
-res	passive	1	
+res	passive	1	Resistor,SemiconductorResistor
 cap	passive	1	Capacitor,SemiconductorCapacitor
 ind	passive	2	Inductor,GeometricInductor,MutualInductor
 vsrc	source	1	VoltageSource,pulse,sine,exponential,piecewise_linear,frequency_modulated,amplitude_modulated,transient_noise,transient_random

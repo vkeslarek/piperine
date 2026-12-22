@@ -1,0 +1,15 @@
+# The parity matrix of the resistors (design §6.2): the library's Resistor and SemiconductorResistor against ngspice-47.
+
+[[cell]]
+condition = "a divider of two resistors by value"
+analysis = "op"
+case = "value"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a resistor by its sheet resistance and geometry, with narrow and short"
+analysis = "op"
+case = "geometry"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"

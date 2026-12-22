@@ -1,0 +1,225 @@
+// Derived from ngspice-47: src/spicelib/devices/res/resload.c, src/spicelib/devices/res/resnoise.c, src/spicelib/devices/res/resparam.c, src/spicelib/devices/res/ressetup.c, src/spicelib/devices/res/ressoachk.c, src/spicelib/devices/res/restemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The resistors of ngspice (`R`): a resistor by its value and a resistor by its geometry and sheet resistance, with the
+//! temperature factor of `restemp.c`, the small-signal resistance `ac`, and the thermal and flicker noise of `resnoise.c`.
+
+use std::spice::constants::BOLTZMANN;
+
+use std::spice::temperature::device_kelvin;
+
+/// The least magnitude of a resistance ngspice accepts (`RESMIN` of `resparam.c`): a value closer to 0 is taken as it, with
+/// the sign of the value.
+const RESISTANCE_FLOOR: f64 = 1e-12;
+
+/// The resistance ngspice takes when none can be formed (`RESupdate_conduct` of `restemp.c`: "resistance too low or not
+/// given, set to 1 mOhm").
+const FALLBACK_RESISTANCE: f64 = 1e-3;
+
+/// A given resistance as `resparam.c` stores it: a value from 0 to `RESMIN` is `RESMIN`, a value from `-RESMIN` to 0 is
+/// `-RESMIN`, any other value is itself.
+fn floored_resistance(resistance: f64) -> f64 {
+    if resistance >= 0.0 && resistance < RESISTANCE_FLOOR {
+        RESISTANCE_FLOOR
+    } else if resistance < 0.0 && resistance > -RESISTANCE_FLOOR {
+        -RESISTANCE_FLOOR
+    } else {
+        resistance
+    }
+}
+
+/// The factor of the resistance at the device's temperature (`RESupdate_conduct` of `restemp.c`): `1.01^(tce ΔT)` when
+/// `tce` is given, else `(tc2 ΔT + tc1) ΔT + 1`, with `ΔT` the device's temperature (kelvin) less `tnom` (degrees Celsius).
+fn resistance_temperature_factor(temp: Option<f64>, dtemp: f64, tnom: f64, tc1: Option<f64>, tc2: Option<f64>, tce: Option<f64>) -> f64 {
+    let difference = device_kelvin(temp, dtemp) - (tnom + CELSIUS_TO_KELVIN);
+    if tce.is_some() {
+        1.01_f64.powf(tce.unwrap_or(0.0) * difference)
+    } else {
+        ((tc2.unwrap_or(0.0) * difference) + tc1.unwrap_or(0.0)) * difference + 1.0
+    }
+}
+
+/// Whether the solve is a small-signal sweep (`ac` or `noise`, out of their operating point), where ngspice loads the
+/// conductance of `ac` (`RESacload` of `resload.c`).
+fn small_signal_sweep() -> bool {
+    (analysis(Analysis::Ac) || analysis(Analysis::Noise)) && !is_static()
+}
+
+/// The thermal noise density of a conductance at a temperature, `4 k T g` (`NevalSrcInstanceTemp`, `THERMNOISE`, of
+/// `nevalsrc.c`) [A²/Hz].
+fn thermal_density(kelvin: f64, conductance: f64) -> f64 {
+    4.0 * BOLTZMANN * kelvin * conductance
+}
+
+/// The flicker coefficient of a resistor (`resnoise.c`): `m kf |i / m|^af / area`, the density at 1 Hz before the
+/// frequency exponent `ef` divides it.
+fn flicker_coefficient(current: f64, multiplier: f64, kf: f64, af: f64, area: f64) -> f64 {
+    multiplier * kf * (current / multiplier).abs().powf(af) / area
+}
+
+/// A resistor by its value: the conductance is `m / (r · factor · scale)`, with the temperature factor of `tc1` and `tc2`, or
+/// of `tce` when it is given; in a small-signal sweep the resistance is `ac` when it is given. A value of `r` within 1 pΩ of
+/// 0 is taken as 1 pΩ with its sign. The noise sources are `thermal` (`4 k T g`) and `1overf` (`m kf |i / m|^af / f^ef`),
+/// both left out when `noisy` is false.
+/// From ngspice-47 `src/spicelib/devices/res/resload.c, src/spicelib/devices/res/resnoise.c, src/spicelib/devices/res/resparam.c, src/spicelib/devices/res/ressetup.c, src/spicelib/devices/res/ressoachk.c, src/spicelib/devices/res/restemp.c`; see `std/spice/NOTICE`.
+pub module Resistor(p: Electrical, n: Electrical) {
+    /// Resistance at `tnom` [Ω] (ngspice: `resistance`, `r`); a value within 1 pΩ of 0 is 1 pΩ with its sign.
+    r: f64;
+    /// Resistance in the small-signal analyses, when it differs from `r` [Ω].
+    ac: Option<f64>;
+    /// Temperature of this instance [°C].
+    temp: Option<f64>;
+    /// Added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Divides the conductance.
+    scale: f64 = 1.0;
+    /// First-order temperature coefficient [1/K] (ngspice: `tc`, `tc1`, `tc1r`).
+    tc1: Option<f64>;
+    /// Second-order temperature coefficient [1/K²] (ngspice: `tc2`, `tc2r`).
+    tc2: Option<f64>;
+    /// Exponential temperature coefficient [%/K]: given, the factor is `1.01^(tce ΔT)` and `tc1`, `tc2` are not used.
+    tce: Option<f64>;
+    /// Temperature at which `r` holds [°C].
+    tnom: f64 = 27.0;
+    /// Whether the resistor has its noise sources `thermal` and `1overf` (ngspice: `noisy`, `noise`).
+    noisy: bool = true;
+    /// Flicker-noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker-noise exponent of the current.
+    af: f64 = 1.0;
+    /// Flicker-noise exponent of the frequency.
+    ef: f64 = 1.0;
+    /// Safe-operating-area limit of the branch voltage [V]; exceeded, a warning record is written.
+    bv_max: Option<f64>;
+}
+
+analog for Resistor {
+    let kelvin = device_kelvin(temp, dtemp);
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let factor = resistance_temperature_factor(temp, dtemp, tnom, tc1, tc2, tce);
+    let conductance = multiplier / (floored_resistance(r) * factor * scale);
+    let small_signal_conductance = if ac.is_some() {
+        multiplier / (ac.unwrap_or(1.0) * factor * scale)
+    } else {
+        conductance
+    };
+    let loaded = if small_signal_sweep() {
+        small_signal_conductance
+    } else {
+        conductance
+    };
+    i(p, n) +> loaded * v(p, n);
+    if noisy {
+        let current = v(p, n) * conductance;
+        i(p, n) +> white_noise(thermal_density(kelvin, conductance), "thermal") + flicker_noise(flicker_coefficient(current, multiplier, kf, af, 1.0), ef, "1overf");
+    }
+    let power = v(p, n) * v(p, n) * conductance;
+    let i = v(p, n) * conductance;
+}
+
+digital for Resistor {
+    on settle() {
+        if bv_max.is_some() && v(p, n).abs() > bv_max.unwrap() {
+            emit("resistor_over_voltage", voltage: v(p, n).abs(), limit: bv_max.unwrap());
+        }
+    }
+}
+
+/// A resistor by its geometry: the resistance is `r` when it is given, else `(l - 2 short) / (w - 2 narrow) · rsh` when
+/// `l · w · rsh` is positive, else 1 mΩ with a warning record. The flicker noise is over the effective area
+/// `(l - 2 short)^lf · (w - 2 narrow)^wf`; the rest is as `Resistor`.
+/// From ngspice-47 `src/spicelib/devices/res/resload.c, src/spicelib/devices/res/resnoise.c, src/spicelib/devices/res/resparam.c, src/spicelib/devices/res/ressetup.c, src/spicelib/devices/res/ressoachk.c, src/spicelib/devices/res/restemp.c`; see `std/spice/NOTICE`.
+pub module SemiconductorResistor(p: Electrical, n: Electrical) {
+    /// Resistance at `tnom` [Ω]; given, the geometry only sizes the flicker-noise area (ngspice: `resistance`, `r`, `res`).
+    r: Option<f64>;
+    /// Sheet resistance [Ω/□].
+    rsh: f64;
+    /// Drawn length [m].
+    l: f64;
+    /// Drawn width [m] (ngspice: instance `w`, model `defw`).
+    w: f64 = 10u;
+    /// Narrowing per side [m]: the effective width is `w - 2 narrow` (ngspice: `narrow`, `dw`).
+    narrow: f64 = 0.0;
+    /// Shortening per side [m]: the effective length is `l - 2 short` (ngspice: `short`, `dlr`).
+    short: f64 = 0.0;
+    /// Exponent of the length in the flicker-noise area.
+    lf: f64 = 1.0;
+    /// Exponent of the width in the flicker-noise area.
+    wf: f64 = 1.0;
+    /// Resistance in the small-signal analyses, when it differs from the resistance [Ω].
+    ac: Option<f64>;
+    /// Temperature of this instance [°C].
+    temp: Option<f64>;
+    /// Added to the run's temperature when `temp` is not given [K].
+    dtemp: f64 = 0.0;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Divides the conductance.
+    scale: f64 = 1.0;
+    /// First-order temperature coefficient [1/K] (ngspice: `tc`, `tc1`, `tc1r`).
+    tc1: Option<f64>;
+    /// Second-order temperature coefficient [1/K²] (ngspice: `tc2`, `tc2r`).
+    tc2: Option<f64>;
+    /// Exponential temperature coefficient [%/K]: given, the factor is `1.01^(tce ΔT)` and `tc1`, `tc2` are not used.
+    tce: Option<f64>;
+    /// Temperature at which the resistance holds [°C].
+    tnom: f64 = 27.0;
+    /// Whether the resistor has its noise sources `thermal` and `1overf` (ngspice: `noisy`, `noise`).
+    noisy: bool = true;
+    /// Flicker-noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker-noise exponent of the current.
+    af: f64 = 1.0;
+    /// Flicker-noise exponent of the frequency.
+    ef: f64 = 1.0;
+    /// Safe-operating-area limit of the branch voltage [V]; exceeded, a warning record is written.
+    bv_max: Option<f64>;
+}
+
+analog for SemiconductorResistor {
+    let kelvin = device_kelvin(temp, dtemp);
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let geometric = if l * w * rsh > 0.0 {
+        (l - 2.0 * short) / (w - 2.0 * narrow) * rsh
+    } else {
+        FALLBACK_RESISTANCE
+    };
+    let resistance = if r.is_some() {
+        floored_resistance(r.unwrap_or(1.0))
+    } else {
+        geometric
+    };
+    let noise_area = (l - 2.0 * short).powf(lf) * (w - 2.0 * narrow).powf(wf);
+    let factor = resistance_temperature_factor(temp, dtemp, tnom, tc1, tc2, tce);
+    let conductance = multiplier / (resistance * factor * scale);
+    let small_signal_conductance = if ac.is_some() {
+        multiplier / (ac.unwrap_or(1.0) * factor * scale)
+    } else {
+        conductance
+    };
+    let loaded = if small_signal_sweep() {
+        small_signal_conductance
+    } else {
+        conductance
+    };
+    i(p, n) +> loaded * v(p, n);
+    if noisy {
+        let current = v(p, n) * conductance;
+        i(p, n) +> white_noise(thermal_density(kelvin, conductance), "thermal") + flicker_noise(flicker_coefficient(current, multiplier, kf, af, noise_area), ef, "1overf");
+    }
+    let power = v(p, n) * v(p, n) * conductance;
+    let i = v(p, n) * conductance;
+}
+
+digital for SemiconductorResistor {
+    on settle() {
+        if r.is_none() && l * w * rsh <= 0.0 {
+            emit("resistor_resistance_too_low", resistance: FALLBACK_RESISTANCE);
+        }
+        if bv_max.is_some() && v(p, n).abs() > bv_max.unwrap() {
+            emit("resistor_over_voltage", voltage: v(p, n).abs(), limit: bv_max.unwrap());
+        }
+    }
+}

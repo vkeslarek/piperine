@@ -26,7 +26,7 @@ A resistor by its value. ngspice: element `R` with a value (`res/`).
 | `ef` | `ef` | `f64 = 1.0` | — | Flicker-noise frequency exponent. | default | none |
 | `bv_max` | `bv_max` | `Option<f64>` | V | Safe-operating-area limit; exceeded, a warning record is written and no result changes. | option | none |
 
-Read back: `i` (current, A) and `p` (power, W) of ngspice's instance table, as operating-point variables of the same names.
+Read back: `i` (current, A) and `power` (ngspice `p`, W) of ngspice's instance table, as operating-point variables (decision 10).
 
 ## `SemiconductorResistor(p, n)`
 
@@ -148,3 +148,4 @@ A coupling between two inductors, `K` in ngspice (`ind/mut*`). `a` and `b` are t
 7. **`narrow`, `short` and `di` of `SemiconductorCapacitor` are `Option<f64>`** (T23): `capsetup.c` gives `narrow` and `short` the value `2·del` only when they are not given, and `captemp.c`/`capsetup.c` read whether `di` was given; a default of 0.0 cannot tell given-0 from absent. `del` stays `f64 = 0.0` (given 0 and absent give the same result).
 8. **Inductor `ind` and `inductance` are one param, `l`**, and `nt` of the instance and of the model are one param (decision 1's extension). The rule is then `l` when given, else `nt²` times the one-turn inductance; ngspice's order (instance inductance, instance `nt`, model `ind`, model `nt`) differs only when a model's `ind` and an instance's `nt` are both given: ngspice takes the instance `nt`, the library takes `l`.
 9. **`MutualInductor` is `a`, `b` and `k`**: `link` of each inductor is a public node (design §5.2); a mutual inductor of an inductor with itself is refused by ngspice (`MUTsetup`) and is not expressible here.
+10. **The power of a resistor is read back as `power`** (T21, 2026-12-22): ngspice's name `p` is the name of the port `p`, and a `let` with the name of a port is not listed (Part VI §21 rule 5: the item of the body keeps the path). `i` keeps ngspice's name; the module binds it last, after every probe `i(..)` of the block.

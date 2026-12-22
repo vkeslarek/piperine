@@ -981,6 +981,8 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-passive; Run stdlib
 **Commit**: `feat(std): spice Resistor and SemiconductorResistor`
 
+**Written, untested (2026-12-22)**: `std/spice/passive/resistor.msl` (`Resistor`, `SemiconductorResistor`), `passive/mod.msl`, `EMBEDDED`, NOTICE, `spice_devices.tsv`, smoke twins `tests/spice/passive/resistor/{value,geometry}`, `parity/spice/passive.rs`; Appendix I not regenerated (no cargo); needs SC1 (SM-01), SC3 (SM-03), SC11/SM-20 (the library `VoltageSource` in the twins)
+
 #### T22: Parity matrix: the resistors
 
 **What**: Fill the parity matrix of the resistors (design §6.2): value; geometry with `narrow` and `short`; `tc1`/`tc2` and `tce` at three temperatures; `tnom`; `m` and `scale`; `ac` in an AC sweep; thermal and flicker noise with and without geometry; `noisy` off. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. Reuse the netlists `divider`, `temp_res`, `tnom_res`, `noise_rc` of `tests/e2e/twins/`. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.

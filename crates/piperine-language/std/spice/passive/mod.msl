@@ -1,4 +1,8 @@
-//! The SPICE passive: resistors, capacitors, inductors and the mutual inductor (ngspice R, C, L, K). The capacitors and the inductors are delivered.
+//! The SPICE passive: resistors, capacitors, inductors and the mutual inductor (ngspice R, C, L, K).
+
+pub mod resistor;
+
+pub use resistor::{Resistor, SemiconductorResistor};
 
 pub mod capacitor;
 

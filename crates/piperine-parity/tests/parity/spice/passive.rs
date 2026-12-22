@@ -34,3 +34,9 @@ fn the_inductors_match_ngspice_in_every_cell_of_their_matrix() {
     let (cells, comparisons) = PassiveMatrix::walk("inductor");
     assert!(cells >= 3 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
+
+#[test]
+fn the_resistors_match_ngspice_in_every_cell_of_their_matrix() {
+    let (cells, comparisons) = PassiveMatrix::walk("resistor");
+    assert!(cells >= 2 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
