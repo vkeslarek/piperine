@@ -17,15 +17,15 @@ ngspice: element `M`, `.model ... nmos|pmos level=68` (`hisim2/`). HiSIM 2.8.0: 
 | `ps` | `ps` | `f64 = 0.0` | m | Source perimeter. | default | none |
 | `nrd` | `nrd` | `f64 = 0.0` | — | Number of squares in drain. | default | none |
 | `nrs` | `nrs` | `f64 = 0.0` | — | Number of squares in source. | default | none |
-| `temp` | `temp` | `Option<f64>` | K | Lattice temperature [K]. | option | none |
+| `temp` | `temp` | `Option<f64>` | °C | Instance temperature, in degrees Celsius (spec 22.13 rule 10): ngspice's table says [K], but `hsm2set.c` 1010 adds 273.15 to it; read only when given (`hsm2temp.c` 539-544), else the circuit temperature plus `dtemp`. | option | none |
 | `dtemp` | `dtemp` | `f64 = 0.0` | K | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `off` | `off` | `bool = false` | — | Device is initially off. | flag | none |
 | `corbnet` | `corbnet` | `i32 = 0` | — | Activate body resistance (1) or not (0). | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
-| `rbpb` | `rbpb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `rbpd` | `rbpd` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `rbps` | `rbps` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `rbdb` | `rbdb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
-| `rbsb` | `rbsb` | `Option<f64>` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | option | none |
+| `rbpb` | `rbpb` | `f64 = 50.0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (`hsm2set.c` 445-449 sets the model's 50.0 when not given; the instance value overrides the model's, `hsm2set.c` 854-858, one param: design 3.2 rule 3) | none |
+| `rbpd` | `rbpd` | `f64 = 50.0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (`hsm2set.c` 445-449 sets the model's 50.0 when not given; the instance value overrides the model's, `hsm2set.c` 854-858, one param: design 3.2 rule 3) | none |
+| `rbps` | `rbps` | `f64 = 50.0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (`hsm2set.c` 445-449 sets the model's 50.0 when not given; the instance value overrides the model's, `hsm2set.c` 854-858, one param: design 3.2 rule 3) | none |
+| `rbdb` | `rbdb` | `f64 = 50.0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (`hsm2set.c` 445-449 sets the model's 50.0 when not given; the instance value overrides the model's, `hsm2set.c` 854-858, one param: design 3.2 rule 3) | none |
+| `rbsb` | `rbsb` | `f64 = 50.0` | Ω | No description in ngspice's parameter table; the quantity the load function reads under this name. | default (`hsm2set.c` 445-449 sets the model's 50.0 when not given; the instance value overrides the model's, `hsm2set.c` 854-858, one param: design 3.2 rule 3) | none |
 | `corg` | `corg` | `i32 = 0` | — | Activate gate resistance (1) or not (0). | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `ngcon` | `ngcon` | `f64 = 1.0` | — | Number of gate contacts. | default | none |
 | `xgw` | `xgw` | `f64 = 0.0` | m | Distance from gate contact to channel edge. | default | none |
@@ -35,7 +35,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=68` (`hisim2/`). HiSIM 2.8.0: 
 | `sb` | `sb` | `f64 = 0.0` | m | Distance from STI edge to Gate edge [m]. | default | none |
 | `sd` | `sd` | `f64 = 0.0` | m | Distance from Gate edge to Gate edge [m]. | default | none |
 | `nsubcdfm` | `nsubcdfm` | `Option<f64>` | 1/cm^3 | Constant part of Nsub for DFM [1/cm^3]. | option | none |
-| `mphdfm` | `mphdfm` | `Option<f64>` | — | NSUBCDFM dependence of phonon scattering for DFM. | option | none |
+| `mphdfm` | `mphdfm` | `f64 = -0.3` | — | NSUBCDFM dependence of phonon scattering for DFM. | default (`hsm2set.c` 454 sets the model's -0.3 when not given; the instance value overrides the model's, `hsm2set.c` 868, one param: design 3.2 rule 3) | none |
 | `m` | `m` | `Option<f64>` | - | Multiplication factor [-]. | option | none |
 | `sca` | `sca` | `f64 = 0.0` | — | WPE sca. | default | none |
 | `scb` | `scb` | `f64 = 0.0` | — | WPE scb. | default | none |
@@ -45,7 +45,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=68` (`hisim2/`). HiSIM 2.8.0: 
 | `show` | `show` | `i32 = 0` | — | Show physical value. | default (ngspice zero-allocates the model; `hsm2ld.c` 117 prints the physical values for the values it names: no equation reads it) | none |
 | `corsrd` | `corsrd` | `i32 = 0` | — | Solve equations accounting Rs and Rd. | default | none |
 | `coiprv` | `coiprv` | `i32 = 1` | — | Use ids_prv as initial guess of Ids (internal flag). | default | none |
-| `copprv` | `copprv` | `i32 = 1` | — | Use ps{0/l}_prv as initial guess of Ps{0/l} (internal flag). | default | none |
+| `copprv` | `copprv` | `i32 = 1` | — | Use ps{0/l}_prv as initial guess of Ps{0/l} (internal flag). | default (`hsm2set.c` 149; with `codep` 1 the setup sets it to 0 whether given or not, 524 and 782-785, so its given-ness changes nothing) | none |
 | `coadov` | `coadov` | `i32 = 1` | — | Add overlap to intrisic. | default | none |
 | `coisub` | `coisub` | `i32 = 0` | — | Calculate isub. | default | none |
 | `coiigs` | `coiigs` | `i32 = 0` | — | Calculate igate. | default | none |
@@ -57,7 +57,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=68` (`hisim2/`). HiSIM 2.8.0: 
 | `cothrml` | `cothrml` | `i32 = 0` | — | Calculate thermal noise. | default | none |
 | `coign` | `coign` | `i32 = 0` | — | Calculate induced gate noise. | default | none |
 | `codfm` | `codfm` | `i32 = 0` | — | Calculation of model for DFM. | default | none |
-| `corecip` | `corecip` | `i32 = 1` | — | Capacitance reciprocity takes first priority. | default | none |
+| `corecip` | `corecip` | `i32 = 1` | — | Capacitance reciprocity takes first priority. | default (`hsm2set.c` 166; with `codep` 1 the setup sets it to 0 whether given or not, 523 and 778-781, so its given-ness changes nothing) | none |
 | `coqy` | `coqy` | `i32 = 0` | — | Calculate lateral-field-induced charge/capacitance. | default | none |
 | `coqovsm` | `coqovsm` | `i32 = 1` | — | Select smoothing method of Qover. | default | none |
 | `coerrrep` | `coerrrep` | `i32 = 1` | — | Selector for error report. | default | none |
@@ -277,7 +277,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=68` (`hisim2/`). HiSIM 2.8.0: 
 | `dly1` | `dly1` | `f64 = 1e-10` | - | Parameter for transit time [-]. | default | none |
 | `dly2` | `dly2` | `f64 = 0.7` | - | Parameter for transit time [-]. | default | none |
 | `dly3` | `dly3` | `f64 = 8e-07` | s/F | Parameter for trandforming bulk charge [s/F]. | default | none |
-| `tnom` | `tnom` | `f64 = 27.0` | K | Nominal temperature [K]. | computed (ngspice: the run's nominal temperature, design 3.4 rule 6) | none |
+| `tnom` | `tnom` | `f64 = 27.0` | °C | Nominal temperature, in degrees Celsius (spec 22.13 rule 10): ngspice's table says [K], but `hsm2set.c` 1246 adds 273.15 to it. | default (`hsm2set.c` 439 sets 27 when not given, not the run's nominal temperature) | none |
 | `ovslp` | `ovslp` | `f64 = 2.1e-07` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `ovmag` | `ovmag` | `f64 = 0.6` | V | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `gbmin` | `gbmin` | `f64 = 1e-12` | S | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |

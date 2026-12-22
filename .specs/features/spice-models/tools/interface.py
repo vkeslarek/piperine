@@ -643,6 +643,20 @@ DECLARATION_OVERRIDES = {
     ("hisimhv2", "show"): ("show", "`i32 = 0`", "default (ngspice zero-allocates the model; `hsmhv2ld.c` 98 prints the physical values: no equation reads it)", "none"),
 }
 
+# `Hisim2` follows `hsm2set.c`: a param the setter defaults when not given is `T = default`; one whose given-ness changes an
+# equation is an `Option` (ruling 2026-12-22, R4)
+for name in ("rbpb", "rbpd", "rbps", "rbdb", "rbsb"):
+    DECLARATION_OVERRIDES[("hisim2", name)] = (name, "`f64 = 50.0`", f"default (`hsm2set.c` 445-449 sets the model's 50.0 when not given; the instance value overrides the model's, `hsm2set.c` 854-858, one param: design 3.2 rule 3)", "none")
+DECLARATION_OVERRIDES.update({
+    ("hisim2", "mphdfm"): ("mphdfm", "`f64 = -0.3`", "default (`hsm2set.c` 454 sets the model's -0.3 when not given; the instance value overrides the model's, `hsm2set.c` 868, one param: design 3.2 rule 3)", "none"),
+    ("hisim2", "copprv"): ("copprv", "`i32 = 1`", "default (`hsm2set.c` 149; with `codep` 1 the setup sets it to 0 whether given or not, 524 and 782-785, so its given-ness changes nothing)", "none"),
+    ("hisim2", "corecip"): ("corecip", "`i32 = 1`", "default (`hsm2set.c` 166; with `codep` 1 the setup sets it to 0 whether given or not, 523 and 778-781, so its given-ness changes nothing)", "none"),
+})
+ROW_OVERRIDES.update({
+    ("hisim2", "temp"): {"unit": "°C", "meaning": "Instance temperature, in degrees Celsius (spec 22.13 rule 10): ngspice's table says [K], but `hsm2set.c` 1010 adds 273.15 to it; read only when given (`hsm2temp.c` 539-544), else the circuit temperature plus `dtemp`."},
+    ("hisim2", "tnom"): {"unit": "°C", "meaning": "Nominal temperature, in degrees Celsius (spec 22.13 rule 10): ngspice's table says [K], but `hsm2set.c` 1246 adds 273.15 to it.", "given": "default (`hsm2set.c` 439 sets 27 when not given, not the run's nominal temperature)"},
+})
+
 INTROS.update({
     "bsim3soi_pd": "ngspice: element `M`, `.model ... nmos|pmos level=57` (`bsim3soi_pd/`). BSIM3SOI 2.2.3, partially depleted: the floating or contacted body with its diode, bipolar, recombination, tunnelling, GIDL and impact-ionization currents, the gate tunnelling current, self-heating and the charges of each `capmod`. The equations are written once in the private module `Bsim3SoiPdDevice(d, g, s, e, p, b, t)`; the six terminal lists ngspice accepts are the public modules below.",
     "bsim3soi_fd": "ngspice: element `M`, `.model ... nmos|pmos level=55` (`bsim3soi_fd/`). BSIM3SOI 2.1, fully depleted. The equations are written once in the private module `Bsim3SoiFdDevice(d, g, s, e, p, b, t)`; the six terminal lists are the public modules below.",

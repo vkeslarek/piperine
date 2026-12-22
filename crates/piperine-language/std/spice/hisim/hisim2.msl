@@ -4273,7 +4273,8 @@ where
     nrd: f64 = 0.0;
     /// Number of squares in source [-].
     nrs: f64 = 0.0;
-    /// Instance temperature [C]; when not given, the circuit temperature plus `dtemp`.
+    /// Instance temperature [°C] (ngspice: `temp`, read in degrees Celsius: `hsm2set.c` 1010 adds 273.15); when not given,
+    /// the circuit temperature plus `dtemp` (`hsm2temp.c` 539-544 reads `temp` only when given).
     temp: Option<f64>;
     /// Temperature rise of this instance over the circuit temperature [K].
     dtemp: f64 = 0.0;
@@ -4327,8 +4328,10 @@ where
     corsrd: i32 = 0;
     /// Use ids_prv as initial guess of Ids (internal flag); the guesses from the previous call it selects need a value kept between Newton iterations, so it changes no value here [-].
     coiprv: i32 = 1;
-    /// Uses the potentials of the previous call as the initial guess (1) or not (0); when not given, 1, or 0 for codep = 1; the guesses it selects need a value kept between Newton iterations, so it changes no value here [-].
-    copprv: Option<i32>;
+    /// Uses the potentials of the previous call as the initial guess (1) or not (0); with `codep` 1 ngspice sets it to 0
+    /// whether given or not (`hsm2set.c` 524 and 782-785), so its given-ness changes nothing; the guesses it selects need a
+    /// value kept between Newton iterations, so it changes no value here [-].
+    copprv: i32 = 1;
     /// Add overlap to intrisic [-].
     coadov: i32 = 1;
     /// Calculate isub [-].
@@ -4351,8 +4354,9 @@ where
     coign: i32 = 0;
     /// Calculation of model for DFM [-].
     codfm: i32 = 0;
-    /// Capacitance reciprocity takes first priority (1) or not (0); when not given, 1, or 0 for codep = 1 [-].
-    corecip: Option<i32>;
+    /// Capacitance reciprocity takes first priority (1) or not (0); with `codep` 1 ngspice sets it to 0 whether given or not
+    /// (`hsm2set.c` 523 and 778-781), so its given-ness changes nothing [-].
+    corecip: i32 = 1;
     /// Calculate lateral-field-induced charge/capacitance [-].
     coqy: i32 = 0;
     /// Select smoothing method of Qover [-].
@@ -4791,7 +4795,7 @@ where
     dly2: f64 = 0.7e0;
     /// Parameter for trandforming bulk charge [s/F].
     dly3: f64 = 0.8e-6;
-    /// Nominal temperature [K].
+    /// Nominal temperature [°C] (ngspice: `tnom`, read in degrees Celsius: `hsm2set.c` 1246 adds 273.15).
     tnom: f64 = 27.0;
     /// Slope of the overlap charge [m].
     ovslp: f64 = 2.1e-7;
@@ -5430,7 +5434,7 @@ analog for Hisim2 {
     let lp_set = lp.unwrap_or(if depletion { 0.0 } else { 15.0e-9 });
     let nsubp_set = nsubp.unwrap_or(if depletion { 1.0e17 } else { 1.0e18 });
     let muesr1_set = muesr1.unwrap_or(if depletion { 5.0e15 } else { 1.0e15 });
-    let corecip_set = if depletion { 0 } else { corecip.unwrap_or(1) };
+    let corecip_set = if depletion { 0 } else { corecip };
     let corsrd_set = if depletion && corsrd == 1 { -1 } else { corsrd };
     let coisti_set = if depletion { 0 } else { coisti };
     let cothrml_set = if depletion { 0 } else { cothrml };
