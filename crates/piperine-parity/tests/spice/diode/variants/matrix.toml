@@ -1,0 +1,50 @@
+# The smoke matrix of the geometric and self-heating diodes (T50): the library's GeometricDiode, DiodeSelfHeating and GeometricDiodeSelfHeating against ngspice-47.
+
+[[cell]]
+condition = "a level-3 diode drawn by w, l and xw, forward"
+analysis = "op"
+case = "geometric_drawn"
+quantities = ["@d1[id]", "@d1[cd]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a level-3 diode with the metal and polysilicon plates, reverse"
+analysis = "op"
+case = "geometric_plates"
+quantities = ["@d1[cd]", "@d1[charge]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a level-3 diode given area and pj, breakdown current per unit of area"
+analysis = "op"
+case = "geometric_area"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a self-heating diode with a negligible thermal resistance equals the plain one"
+analysis = "op"
+case = "self_heating_held"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a self-heating diode in DC: the rise of the junction and its current"
+analysis = "op"
+case = "self_heating"
+quantities = ["v(out)", "v(tj)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a self-heating diode heated by a pulse through its thermal capacitance"
+analysis = "tran"
+case = "self_heating_transient"
+quantities = ["v(out)", "v(tj)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a level-3 self-heating diode drawn by w and l"
+analysis = "op"
+case = "geometric_self_heating"
+quantities = ["v(out)", "v(tj)"]
+contract = "DC_VOLTAGE"

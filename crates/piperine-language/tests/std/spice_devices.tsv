@@ -16,7 +16,7 @@ urc	line	4
 txl	line	10	
 cpl	line	10	
 ltra	line	10	
-dio	diode	4	
+dio	diode	4	Diode,GeometricDiode,DiodeSelfHeating,GeometricDiodeSelfHeating
 jfet	jfet	5	
 jfet2	jfet	5	
 mes	mesfet	5	

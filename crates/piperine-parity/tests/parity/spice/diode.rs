@@ -72,6 +72,12 @@ fn the_diode_charge_noise_and_reported_quantities_match_ngspice_in_every_cell_of
     assert!(cells >= 6 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
+#[test]
+fn the_geometric_and_self_heating_diodes_match_ngspice_in_every_cell_of_their_matrix() {
+    let (cells, comparisons) = DiodeMatrix::walk("variants");
+    assert!(cells >= 7 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
 /// The count of nodes of a design that places one `Diode` with the given params between a node and ground.
 struct DiodeNodes;
 

@@ -1,0 +1,8 @@
+* a self-heating diode heated by a pulse through its thermal capacitance
+V1 vin 0 PULSE(0 2 1u 0.1u 0.1u 20u 50u)
+R1 vin out 10
+D1 out 0 tj dm thermal
+.model dm D is=3e-14 rs=1 rth0=200 cth0=1e-7
+.options interp
+.tran 0.1u 50u 0 0.1u
+.end

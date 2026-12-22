@@ -1,5 +1,5 @@
-//! The SPICE diode: the junction diode (D) by its area and perimeter.
+//! The SPICE diode: the junction diodes (D), by area and perimeter or by geometry, each with and without self-heating.
 
 pub mod diode;
 
-pub use diode::Diode;
+pub use diode::{Diode, DiodeSelfHeating, GeometricDiode, GeometricDiodeSelfHeating};

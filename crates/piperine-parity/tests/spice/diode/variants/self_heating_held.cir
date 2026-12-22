@@ -1,0 +1,7 @@
+* a self-heating diode with a negligible thermal resistance equals the plain one
+V1 vin 0 DC 2
+R1 vin out 10
+D1 out 0 tj dm thermal
+.model dm D is=3e-14 rs=1 rth0=1e-9
+.op
+.end

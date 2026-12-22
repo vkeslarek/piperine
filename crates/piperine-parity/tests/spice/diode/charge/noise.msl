@@ -8,5 +8,5 @@ module Noise() {
     signal r#out: Electrical;
     let v1 = VoltageSource(vin, gnd) { dc: Some(2.0), acmag: Some(1.0) };
     let r1 = Resistor(vin, r#out) { r: 1k, noisy: false };
-    let d1 = Diode(r#out, gnd) { is: 1e-14, rs: 5.0, kf: 1e-14, af: 1.2 };
+    let d1 = Diode(r#out, gnd) { is: 2e-14, rs: 5.0, kf: 1e-14, af: 1.2 };
 }

@@ -8,5 +8,5 @@ module ReportedForward() {
     signal r#out: Electrical;
     let v1 = VoltageSource(vin, gnd) { dc: Some(2.0) };
     let r1 = Resistor(vin, r#out) { r: 1k };
-    let d1 = Diode(r#out, gnd) { is: 1e-14, rs: 5.0, cjo: 2p, vj: 0.7, mj: 0.4, tt: 5n };
+    let d1 = Diode(r#out, gnd) { is: 2e-14, rs: 5.0, cjo: 2p, vj: 0.7, mj: 0.4, tt: 5n };
 }

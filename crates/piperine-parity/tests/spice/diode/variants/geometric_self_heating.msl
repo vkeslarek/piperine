@@ -1,0 +1,13 @@
+//! Twin of `geometric_self_heating.cir`: a level-3 self-heating diode drawn by w and l.
+use std::spice::diode::GeometricDiodeSelfHeating;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module GeometricSelfHeating() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    signal tj: Thermal;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(2.0) };
+    let r1 = Resistor(vin, r#out) { r: 10.0 };
+    let d1 = GeometricDiodeSelfHeating(r#out, gnd, tj) { w: Some(10u), l: Some(10u), is: 1e-4, rs: 1e-10, rth0: Some(500.0) };
+}
