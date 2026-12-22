@@ -620,8 +620,8 @@ def main():
     refused("the reported quantities of b3ask.c (id, ibs, ibd, vth, vdsat, gm, gds, gmbs, gbd, gbs, qg, qd, qb, cqg, cqd, cqb, cgg to cbs, capbd, capbs) against ngspice's @m1[...] after a plain .op", 'op',
             "needs SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801) and the walker compares node voltages and source "
             "currents. ngspice-47 reports every one after a plain .op, the charges and capacitances included: dcop.c 87 loads once more with "
-            "MODEINITSMSIG, which b3ld.c 177-179 counts for ChargeComputationNeeded (measured, the default card at vgs 3 V, vds 3.3 V with junction "
-            "areas: cgg 1.904363e-14, cgs -1.50223e-14, qg 6.732178e-14, capbd 1.223786e-14 F), so once SC3 lands this is a twin cell at .op; "
+            "MODEINITSMSIG, which b3ld.c 177-179 counts for ChargeComputationNeeded (measured, the default card, w = 1e-05 m, l = 1e-06 m, ad = as = 2e-11 m^2, "
+            "pd = ps = 24e-6 m, at vgs 3 V, vds 3.3 V, vbs 0: cgg 1.904363e-14, cgs -1.50223e-14, qg 6.732178e-14, capbd 1.223786e-14 F), so once SC3 lands this is a twin cell at .op; "
             "meanwhile the DC cells hold the currents, the AC cells the conductances and capacitances through the response")
     header = '# The parity matrix of the BSIM3v3.3.0 transistor (design §6.2): the library\'s Bsim3 against ngspice-47.\n# Written by .specs/features/spice-models/tools/bsim3_twins.py (T104); untested (2026-12-22).\n'
     (OUT / 'matrix.toml').write_text(header + '\n' + '\n'.join(ROWS))
