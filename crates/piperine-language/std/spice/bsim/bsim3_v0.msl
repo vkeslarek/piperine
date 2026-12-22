@@ -135,7 +135,9 @@ fn bounded_decay(exponent: f64) -> f64 {
 
 /// The current of a bulk junction of saturation current `saturation` at `voltage`, with the shunt `shunt` (`CKTgmin`): the
 /// shunt alone without a saturation current, the reverse current below -0.5 V, the exponential up to 0.5 V and its value
-/// at 0.5 V above. From ngspice-47 `b3v0ld.c` (the source and drain junctions).
+/// at 0.5 V above. Above 0.5 V ngspice stamps the conductance `saturation e^(0.5/vt)/vt + shunt` with the held current
+/// (`b3v0ld.c` 322-328, 348-354); the converged current is the same, the small-signal conductance here is that of the held
+/// value (ledger BSIM3V0-2). From ngspice-47 `b3v0ld.c` (the source and drain junctions).
 fn junction_current(voltage: f64, saturation: f64, shunt: f64) -> f64 {
     if saturation <= 0.0 {
         shunt * voltage
