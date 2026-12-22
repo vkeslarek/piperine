@@ -2,6 +2,8 @@
 # The cards are those of ngspice's tests/bsim3soifd/{nmosfd.mod,pmosfd.mod}; the decks t3, t4, t5, inv2, RampVg2 and ring51 of that
 # directory are translated case by case (a nested sweep becomes one case per value of its second source, `.option` lines
 # other than temp are left out because the twin has no such knob). Written by T132's generator; every twin is compiled.
+# For the build lane: `MatrixWalker::walk_case` splits the cases ring51_transient out of this matrix's test, each a test of its own, because
+# they are heavy (104 instances) and may need their own memory scope.
 
 [[cell]]
 condition = "ngspice's tests/bsim3soifd/t3.cir, its second sweep taken at vgs 0.5 V (one case per gate voltage), its options left out: an n-channel floating-body output characteristic and its kink: the source and drain currents"

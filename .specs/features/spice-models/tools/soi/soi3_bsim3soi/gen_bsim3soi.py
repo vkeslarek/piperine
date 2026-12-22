@@ -607,6 +607,10 @@ def main(key):
               "The cards are those of ngspice's tests/%s/{%s,%s}; the decks t3, t4, t5, inv2, RampVg2 and ring51 of that" % (model.spec['sub'], model.spec['nmod'], model.spec['pmod']),
               'directory are translated case by case (a nested sweep becomes one case per value of its second source, `.option` lines',
               'other than temp are left out because the twin has no such knob). Written by T132\'s generator; every twin is compiled.']
+    rings = sorted(case.name for case in bench.cases if case.name.startswith('ring51_'))
+    if rings:
+        header.append('For the build lane: `MatrixWalker::walk_case` splits the cases %s out of this matrix\'s test, each a test of its own, because' % ', '.join(rings))
+        header.append('they are heavy (104 instances) and may need their own memory scope.')
     write_matrix(directory, header, bench.cases, bench.refusals)
     write_devices(directory)
     uncovered, defaulted = coverage(model, directory)

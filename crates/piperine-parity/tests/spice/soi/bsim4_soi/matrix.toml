@@ -3,6 +3,8 @@
 # a row says otherwise). The MOS rows, each soimod, the body contact and node, self-heating, every model selector, stress, the
 # geometry grid, binned cards, three temperatures and tnom = 50 C, and the decks of ngspice's tests/bsimsoi translated. Written by
 # a generator from one table of cases; the pmos twins negate every bias.
+# For the build lane: `MatrixWalker::walk_case` splits the case ring_oscillator out of this matrix's test, a test of its own,
+# because it is heavy (a transient of six Bsim4Soi instances) and may need its own memory scope.
 
 [[cell]]
 condition = "nmos, id-vgs at vds = 0.05 V, the body floating, the back gate at 0 V"

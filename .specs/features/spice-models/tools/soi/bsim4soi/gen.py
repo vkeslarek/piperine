@@ -548,7 +548,9 @@ def main():
             '# terminal lists against ngspice-47, from the CMC QA cards of `tests/bsimsoi/{nmos,pmos}/parameters` (w = 0.2 um, l = 0.04 um unless',
             '# a row says otherwise). The MOS rows, each soimod, the body contact and node, self-heating, every model selector, stress, the',
             '# geometry grid, binned cards, three temperatures and tnom = 50 C, and the decks of ngspice\'s tests/bsimsoi translated. Written by',
-            '# a generator from one table of cases; the pmos twins negate every bias.', '']
+            '# a generator from one table of cases; the pmos twins negate every bias.',
+            '# For the build lane: `MatrixWalker::walk_case` splits the case ring_oscillator out of this matrix\'s test, a test of its own,',
+            '# because it is heavy (a transient of six Bsim4Soi instances) and may need its own memory scope.', '']
     for name, cond, analysis, q, c in rows:
         qs = ', '.join(f'"{x}"' for x in q)
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
