@@ -311,10 +311,12 @@ def exclusion(dev, key, row):
         return "node-vector"
     if dev == "asrc" and n in ("i", "v"):
         return "expression"
-    if n == "thermal" and dev in ("dio", "vdmos"):
+    if (n == "thermal" and dev in ("dio", "vdmos")) or (n == "tnodeout" and dev in ("bsim3soi_pd", "bsimsoi")):
         return "thermal-flag"
     if n == "cosubnode" and dev in ("hisimhv1", "hisimhv2"):
         return "node-switch"
+    if n == "ddmod" and dev == "bsim3soi_pd":
+        return "table-only"
     if dev in ("sw", "csw") and n in ("on", "off"):
         return "switch-state"
     if dev == "ltra" and n in LTRA_FLAGS:

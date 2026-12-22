@@ -7514,7 +7514,7 @@ bsim3soi_pd	instance	psbcp	psbcp	real
 bsim3soi_pd	instance	agbcp	agbcp	real	
 bsim3soi_pd	instance	aebcp	aebcp	real	
 bsim3soi_pd	instance	vbsusr	vbsusr	real	
-bsim3soi_pd	instance	tnodeout	tnodeout	flag	
+bsim3soi_pd	instance	tnodeout		flag	thermal-flag
 bsim3soi_pd	model	capmod	capmod	integer	
 bsim3soi_pd	model	mobmod	mobmod	integer	
 bsim3soi_pd	model	noimod	noimod	integer	
@@ -7588,7 +7588,7 @@ bsim3soi_pd	model	pdiblc2	pdiblc2	real
 bsim3soi_pd	model	pdiblcb	pdiblcb	real	
 bsim3soi_pd	model	pvag	pvag	real	
 bsim3soi_pd	model	shmod	shmod	integer	
-bsim3soi_pd	model	ddmod	ddmod	integer	
+bsim3soi_pd	model	ddmod		integer	table-only
 bsim3soi_pd	model	tbox	tbox	real	
 bsim3soi_pd	model	tsi	tsi	real	
 bsim3soi_pd	model	xj	xj	real	
@@ -8016,7 +8016,7 @@ bsimsoi	instance	agbcp2	agbcp2	real
 bsimsoi	instance	agbcpd	agbcpd	real	
 bsimsoi	instance	aebcp	aebcp	real	
 bsimsoi	instance	vbsusr	vbsusr	real	
-bsimsoi	instance	tnodeout	tnodeout	flag	
+bsimsoi	instance	tnodeout		flag	thermal-flag
 bsimsoi	instance	rgatemod	rgatemod	integer	
 bsimsoi	instance	rbodymod	rbodymod	integer	
 bsimsoi	model	mtrlmod	mtrlmod	integer	
