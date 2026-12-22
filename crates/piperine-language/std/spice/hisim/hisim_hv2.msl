@@ -5961,7 +5961,6 @@ analog for HisimHv2Device {
         v(sbody, b) +> 0.0;
     }
     let thermal_density = 4.0 * C_KB * noise_kelvin * noithrml;
-    let flicker_density = noiflick / freq().powf(falph);
     let induced_gate_density = noiigate * noicross * noicross * freq() * freq();
     // a given `ic` holds the branches in the operating point of a transient (§16 H7) at the node differences it names:
     // `hsmhv2getic.c` 79-92 stores node differences and `hsmhv2ld.c` 490-492 sets the device frame to `type * icV…`, so
@@ -5970,7 +5969,7 @@ analog for HisimHv2Device {
         v(drain, source) +> ic_vds;
     } else {
         i(drain, source) +> type_sign * (ids_node + ddt(qd_state)) + white_noise(thermal_density, "id")
-            + white_noise(flicker_density, "1ovf") + white_noise(induced_gate_density, "ign");
+            + flicker_noise(noiflick, falph, "1ovf") + white_noise(induced_gate_density, "ign");
     }
     if ic.is_some() && held {
         v(gate, source) +> ic_vgs;

@@ -4281,7 +4281,6 @@ analog for HisimHv1Device {
     // the channel, the noise of the channel (hsmhvnoi.c 126-160, the densities of `noise` 1: hsmhvset.c 74 sets `noise` to 1
     // whatever the card gives)
     let thermal_density = 4.0 * C_KB * noise_kelvin * noithrml;
-    let flicker_density = noiflick / freq().powf(falph);
     let induced_gate_density = noiigate * noicross * noicross * freq() * freq();
     // a given `ic` holds the branches in the operating point of a transient (§16 H7) at the node differences it names:
     // `hsmhvgetic.c` 37-50 stores node differences and `hsmhvld.c` 444-446 sets the device frame to `type * icV…`, so the
@@ -4290,7 +4289,7 @@ analog for HisimHv1Device {
         v(drain, source) +> initial_voltages[0];
     } else {
         i(drain, source) +> polarity_sign * (ids_node + ddt(qd_state)) + white_noise(thermal_density, "id")
-            + white_noise(flicker_density, "1ovf") + white_noise(induced_gate_density, "ign");
+            + flicker_noise(noiflick, falph, "1ovf") + white_noise(induced_gate_density, "ign");
     }
     if ic.is_some() && held {
         v(gate, source) +> initial_voltages[1];
