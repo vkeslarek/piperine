@@ -730,6 +730,9 @@ pub module CoupledTransmissionLines<const N: usize>(near: [Electrical; N], far: 
     signal near_end: [Electrical; N];
     /// The far ends behind the sensing branches.
     signal far_end: [Electrical; N];
+
+    // cplsetup.c, once per instance: the modes, their delays and the three-pole terms
+    let approximation = coupled_line_approximation(r, l, g, c, length);
 }
 
 /// Whether the matrix `m` is symmetric.
@@ -746,7 +749,6 @@ fn symmetric<const N: usize>(m: [[f64; N]; N]) -> bool {
 }
 
 analog<N> for CoupledTransmissionLines<N> {
-    let approximation = coupled_line_approximation(r, l, g, c, length);
     for m in 0..N {
         let leak = 0.1 * gmin() * (v(near[m]) + v(far[m]));
         i(near[m]) +> leak;

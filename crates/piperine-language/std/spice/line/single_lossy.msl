@@ -339,9 +339,8 @@ pub module SingleLossyTransmissionLine(p1: Electrical, p2: Electrical) {
     signal end_one: Electrical;
     /// The end of the line behind the sensing branch of `p2`.
     signal end_two: Electrical;
-}
 
-analog for SingleLossyTransmissionLine {
+    // txlsetup.c, once per instance: the delay and the Padé terms
     let approximation = lossy_line_approximation(r, l, g, c, length);
     let delay_time = approximation.delay;
     let admittance = approximation.admittance;
@@ -356,6 +355,9 @@ analog for SingleLossyTransmissionLine {
     let near_pair: PairSection = pair_section(near);
     let far_pole: PoleSection = first_section(far);
     let far_pair: PairSection = pair_section(far);
+}
+
+analog for SingleLossyTransmissionLine {
     let current_one = i(p1, end_one);
     let current_two = i(p2, end_two);
     let leak = 0.1 * gmin() * (v(p1) + v(p2));
