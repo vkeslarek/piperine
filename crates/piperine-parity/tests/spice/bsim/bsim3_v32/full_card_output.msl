@@ -186,5 +186,5 @@ module FullCardOutput() {
     let vd = Source { dc: 0.0 }(d, gnd);
     let vg = Source { dc: 1.5 }(g, gnd);
     let vb = Source { dc: -0.5 }(b, gnd);
-    let m1 = FullNmos { l: 3.5e-07, w: 1.0e-05, ad: Some(2.0e-11), pd: Some(2.2e-05), as_: 2.0e-11, ps: Some(2.2e-05) }(d, g, gnd, b);
+    let m1 = FullNmos { l: 3.5e-07, w: 1.0e-05, ad: Some(2.0e-11), pd: Some(2.2e-05), as_: Some(2.0e-11), ps: Some(2.2e-05) }(d, g, gnd, b);
 }
