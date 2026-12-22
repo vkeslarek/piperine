@@ -1102,3 +1102,11 @@ fn a_field_bounded_by_fn_is_called() {
     let items = "struct W<F> { g: F }\nfn ap<F: Fn(f64) -> f64>(w: W<F>, x: f64) -> f64 { (w.g)(x) }";
     BoundDispatchDesign::assert_in_every_position(items, "ap(W { g: |a: f64| a * 3.0 }, 2.0)", 6.0);
 }
+
+/// C107 (ELAB-01 AC 4): a chain of 2 000 environments passes the call depth of Appendix C.2: `E0104` in a param value and
+/// `E0105` in an analog body and in a digital body, the message naming the depth.
+#[test]
+fn a_call_chain_through_environments_past_the_call_depth_panics() {
+    let items = "fn chain(n: u16) -> u16 { let g = |x: u16| x; let i = 0u16; while i < n { g = |x: u16| g(x) + 1u16; i += 1u16; } g(0u16) }";
+    BoundDispatchDesign::assert_panics_in_every_position(items, "chain(2000u16) as f64", "deeper than");
+}
