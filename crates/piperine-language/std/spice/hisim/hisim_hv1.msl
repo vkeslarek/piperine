@@ -4286,8 +4286,8 @@ analog for HisimHv1Device {
     if ic.is_some() && held {
         v(drain, source) +> initial_voltages[0];
     } else {
-        i(drain, source) +> polarity_sign * (ids_node + ddt(qd_state)) + noise(thermal_density, "id")
-            + noise(flicker_density, "1ovf") + noise(induced_gate_density, "ign");
+        i(drain, source) +> polarity_sign * (ids_node + ddt(qd_state)) + white_noise(thermal_density, "id")
+            + white_noise(flicker_density, "1ovf") + white_noise(induced_gate_density, "ign");
     }
     if ic.is_some() && held {
         v(gate, source) +> initial_voltages[1];

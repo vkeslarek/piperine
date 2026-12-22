@@ -5962,8 +5962,8 @@ analog for HisimHv2Device {
     if ic.is_some() && held {
         v(drain, source) +> ic_vds;
     } else {
-        i(drain, source) +> type_sign * (ids_node + ddt(qd_state)) + noise(thermal_density, "id")
-            + noise(flicker_density, "1ovf") + noise(induced_gate_density, "ign");
+        i(drain, source) +> type_sign * (ids_node + ddt(qd_state)) + white_noise(thermal_density, "id")
+            + white_noise(flicker_density, "1ovf") + white_noise(induced_gate_density, "ign");
     }
     if ic.is_some() && held {
         v(gate, source) +> ic_vgs;
