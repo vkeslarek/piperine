@@ -350,7 +350,6 @@ Structure	RecursionReachedFromAnalogWhoseFunctionReturns	under ddx and recursion
 Structure	RecursionReachedFromAnalogWithOptionParameter	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	RecursionThroughFunctionWithoutBody	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
 Structure	StrThatIsNotTextAfterExpansion	under ddx and recursion	implemented; E0126; the no-body cases re-owned	6
-Structure	StringLiteralBoundByLet	initial values and params (SM-09, L93, SM-04, SM-06)	implemented; E0311 where T2 says, E0210 past param	8
 Structure	WindowOfArrayOfCarriersAtOut	templates	implemented	7
 Constant	ArgumentThatIsNotClosureOrFunction	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	ArrayLengthThatIsNotNonNegative	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6

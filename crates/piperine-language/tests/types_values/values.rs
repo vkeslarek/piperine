@@ -486,15 +486,12 @@ fn include_str_outside_a_const_is_e0610() {
     let analog = CheckedSource::source("", &format!("let a = {call};"));
     let module_let = format!("module Top() {{\n    let a = {call};\n}}");
     let fn_body = CheckedSource::source(&format!("fn read() -> f64 {{ let a = {call}; 1.0 }}"), "let x = read();");
-    // `include_str` is a `std` function: the source is checked over the standard library. A `fn` body and an `analog` block
-    // check, and a `let` that binds the text in a module body is the refusal of a string bound by a `let` (`P0001`), no
-    // longer `E0610`
-    for (position, src) in [("an `analog` let", &analog), ("a `fn` body", &fn_body)] {
+    // `include_str` is a `std` function: the source is checked over the standard library. A `fn` body, an `analog` block and a
+    // module body check. Re-pinned (T607): a `let` that binds the text in a module body was the refusal of a string bound by a
+    // `let` (`P0001`); it binds the text as any value, which the elaborator reads (`bound_dispatch::a_literal_include_str_reads_the_file_anywhere`)
+    for (position, src) in [("an `analog` let", &analog), ("a `fn` body", &fn_body), ("a module-body let", &module_let)] {
         assert!(CheckedSource::standard_outcome(src).is_empty(), "{position}: {src}");
     }
-    let d = CheckedSource::standard_expected_diagnostics(&module_let);
-    assert_eq!(CheckedSource::codes(&d), ["P0001"], "{module_let}");
-    assert!(d[0].diagnostic.message.contains("a string literal bound by a `let`"), "{}", d[0].diagnostic.message);
     // the default of a param is a position too: its text is a `str`, so the only fault is the type of the param
     let param_default = format!("module Top() {{ a: f64 = {call}; }}");
     let d = CheckedSource::standard_expected_diagnostics(&param_default);

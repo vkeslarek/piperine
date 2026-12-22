@@ -1433,8 +1433,6 @@ pub enum StructureForm {
     RecursionThroughFunctionWithoutBody,
     /// a `str` that is not a text after expansion, inside a `ddx`
     StrThatIsNotTextAfterExpansion,
-    /// a string literal bound by a `let`
-    StringLiteralBoundByLet,
     /// a window of an array of carriers at the `out` port of a hoisted module
     WindowOfArrayOfCarriersAtOut,
 }
@@ -1481,7 +1479,6 @@ impl StructureForm {
         StructureForm::RecursionReachedFromAnalogWithOptionParameter,
         StructureForm::RecursionThroughFunctionWithoutBody,
         StructureForm::StrThatIsNotTextAfterExpansion,
-        StructureForm::StringLiteralBoundByLet,
         StructureForm::WindowOfArrayOfCarriersAtOut,
     ];
 
@@ -1526,7 +1523,6 @@ impl StructureForm {
         RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionReachedFromAnalogWithOptionParameter), text: "a recursion reached from `analog` with an `Option` parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::RecursionThroughFunctionWithoutBody), text: "a recursion through a function without a body", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::StrThatIsNotTextAfterExpansion), text: "a `str` that is not a text after expansion, inside a `ddx`", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Structure(StructureForm::StringLiteralBoundByLet), text: "a string literal bound by a `let`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Structure(StructureForm::WindowOfArrayOfCarriersAtOut), text: "a window of an array of carriers at the `out` port of a hoisted module", owner: RefusalOwner::Unswept },
     ];
 

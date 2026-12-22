@@ -50,6 +50,16 @@ A program refused today that becomes legal is not one COMPAT-01 AC 3 stops the p
 if reached (EVAL-03 AC 4). The row is the user's to add; its test is
 `evaluation::eval03_ac4_expression_no_required_position_lower_written_not` (`lang-elab-values`).
 
+## Recount after T620, T607 and T716 (lane `sc-6c-rest`)
+
+| Test (or fixture) | What changes | Row |
+| --- | --- | --- |
+| `types_values/values.rs::name09_ac3_parse_table_parse_hex_table_model_logic` | The text of `parse_table`, `parse_hex`, `logic`, `matches_bits` and `table_model` is held to stage `const` by the `#[stage(const)]` of its parameter in `std` (row 1 of T1, `E0188`), no longer by a check keyed by the function that refused every call. A call of a function that reads no later value (`fn later(x: f64) -> str { "10" }`) is a const expression: it checks clean, and its text is `P0001` at elaboration (`TextThatIsNoIncludeStrOr`, the evaluator holds no `str` value). The test's `later` now reads `now()` and stays `E0188`; its message names row 1 and the chain | none: a program refused today stays refused (the code moves from the check to elaboration for a const call) |
+| `std_declarations.rs::include_str_is_a_std_function` | `include_str`'s parameter is written `#[stage(const)]`, as §20 declares it; the outcomes it pins do not move | not a change |
+| `elab_values/values.rs::eval01_ac3_a_wide_index_at_run_time_is_read_saturated_by_the_transpiler` | An index of an integer wider than 64 bits at run time is printed through `runtime::IndexPosition` (T716); it was `Unsupported` by name | none: a program refused today becomes legal |
+| `types_analog/events.rs::emit_is_typed_in_a_reaction`, `types_values/values.rs::include_str_outside_a_const_is_e0610` | A module-body `let` that binds a `str` (`let s = "a";`, `let a = include_str("data.txt");`) checks clean and binds the text, its reads standing for it; it was the `P0001` "a string literal bound by a `let`" (`StringLiteralBoundByLet`, whose row T607 empties and deletes) | none: a program refused today becomes legal |
+| `session/bound_dispatch.rs` (`a_const_path_is_read_by_include_str`, `a_literal_include_str_reads_the_file_anywhere`) | `include_str` with a `const` path, and with a literal path outside a `const` (a param default, a module-body `let`, an analog body, a reaction), reads the file; both were `P0001` at elaboration | none: a program refused today becomes legal |
+
 ## Tests whose outcome changes with no row (COMPAT-01 AC 3: the phase stops, the user rules)
 
 None found.

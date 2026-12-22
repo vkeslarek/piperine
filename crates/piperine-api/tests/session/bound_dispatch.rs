@@ -1121,3 +1121,25 @@ fn a_const_path_is_read_by_include_str() {
     BoundDispatchDesign::assert_in_every_position(path, "if include_str(PATH) == \"of\" { 3.0 } else { 1.0 }", 1.0);
     BoundDispatchDesign::assert_in_every_position(&format!("{path}\nconst TEXT: str = include_str(PATH);"), "if TEXT == \"on\" { 3.0 } else { 1.0 }", 3.0);
 }
+
+/// `include_str("data.txt")` outside a `const` reads the file beside the source wherever the call stands (§20 rule 1): in a
+/// param default, through a module-body `let`, in an analog body and in a digital body. The file holds `on`, so a comparison
+/// with `"on"` gives 3 and one with `"of"` gives 1.
+#[test]
+fn a_literal_include_str_reads_the_file_anywhere() {
+    let reading = |text: &str| format!("if include_str(\"data.txt\") == \"{text}\" {{ 3.0 }} else {{ 1.0 }}");
+    BoundDispatchDesign::assert_in_the_bodies("", &reading("on"), 3.0);
+    BoundDispatchDesign::assert_in_the_bodies("", &reading("of"), 1.0);
+    let defaults = format!(
+        "pub module Matched(p: Electrical, n: Electrical) {{ dc: f64 = {}; }}\nanalog for Matched {{ v(p, n) +> dc; }}\n\
+         pub module Unmatched(p: Electrical, n: Electrical) {{ dc: f64 = {}; }}\nanalog for Unmatched {{ v(p, n) +> dc; }}\n\
+         module Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Matched(a, gnd);\n    let v2 = Unmatched(b, gnd);\n}}\n",
+        reading("on"),
+        reading("of")
+    );
+    BoundDispatchDesign::assert_values(&defaults, 3.0, 1.0);
+    let body_let = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+         module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let t = include_str(\"data.txt\");\n\
+         let v1 = Vsource(a, gnd) { dc: if t == \"on\" { 3.0 } else { 1.0 } };\n    let v2 = Vsource(b, gnd) { dc: if t == \"of\" { 3.0 } else { 1.0 } };\n}\n";
+    BoundDispatchDesign::assert_values(body_let, 3.0, 1.0);
+}

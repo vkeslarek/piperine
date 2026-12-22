@@ -240,10 +240,7 @@ impl ModuleTyping<'_, '_> {
             self.state.values.bind_closure(*binding, closure);
         }
         match ty {
-            Some(CheckedType::Str) => {
-                self.refuse(file, pat.span, StructureForm::StringLiteralBoundByLet);
-                self.state.values.poison(*binding);
-            }
+            // a `str` is bound as any value: its reads stand for its text (§20 rule 1, T607)
             Some(ty) => {
                 self.hold_accepted_feedback(file, pat.span, *binding, &ty);
                 // inside a generation `for` the binding is the array of its element (§8.2.23)
