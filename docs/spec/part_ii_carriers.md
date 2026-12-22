@@ -643,9 +643,11 @@ A **view** is the way one module sees a bundle: which of its one-driver fields i
   to a consumer.
 - **§7 rule 8.** A bundle literal names every field once. Each field is given a carrier of
   that field's nature, or a nested literal. The literal is written only as a connection.
-- **§7 rule 9.** A bundle is not a value. It **MUST NOT** be a param type, the type argument
-  of a nature, a function result, or the operand of a value operator. It does not implement
-  `Repr`.
+- **§7 rule 9.** A **bundle is a reference**, an elaboration value (P2.1): it is not carried, committed or stored where a
+  `Repr` value is required (`E0112`), and it does not implement `Repr`. A param of bundle type is a bound param value of T1
+  row 8, whose content stage must be at most `param`, so a bundle is no param value (`E0321`): a bundle is passed by a port
+  (P2.10). A bundle is a function parameter and a function result as any reference is; an operand of an operator reads its
+  value (P2.8), and a bundle has none, so it is `E0264` there. A bundle is not the type argument of a nature.
 - **§7 rule 10.** A bundle signal or port has no initial value. A field's initial value comes
   from its driver ([§5.2.3](#52-drives)), or from the field's own declaration: an `in` or `out`
   carrier field may carry `= value` after its type, `out valid: Bit = false`,
@@ -663,9 +665,8 @@ A **view** is the way one module sees a bundle: which of its one-driver fields i
 - **§7 rule 12.** Fields are reached with `.`: `tx.valid`, `c.bl`. Each field is a carrier
   with the rules of [§5](#5-discrete-carriers) or [§6](#6-continuous-carriers). Carrier
   methods apply to a field, not to the bundle.
-- **§7 rule 13.** A function takes a bundle as a handle
-  ([§3.1](part_i_values.md#31-impl)). Through a handle every field is read-only, whatever
-  the view.
+- **§7 rule 13.** A function takes a bundle as a reference (§3 rule 7). Through it every field is read-only, whatever the
+  view.
 
 > **Resolution.** Rules 1, 5, 6, 8 and 10 close the cases the use table leaves open: mixed
 > structs, directions on nested bundles, what a literal's fields may be, and initial values.
