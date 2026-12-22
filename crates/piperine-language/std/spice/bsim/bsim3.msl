@@ -1,13 +1,16 @@
-// Derived from ngspice-47: src/spicelib/devices/bsim3/b3set.c, src/spicelib/devices/bsim3/b3temp.c, src/spicelib/devices/bsim3/b3check.c, src/spicelib/devices/bsim3/b3ld.c, src/spicelib/devices/devsup.c.
+// Derived from ngspice-47: src/spicelib/devices/bsim3/b3set.c, src/spicelib/devices/bsim3/b3temp.c, src/spicelib/devices/bsim3/b3check.c, src/spicelib/devices/bsim3/b3ld.c, src/spicelib/devices/bsim3/b3noi.c, src/spicelib/devices/bsim3/b3ask.c, src/spicelib/devices/bsim3/b3soachk.c, src/spicelib/devices/bsim3/b3acld.c, src/spicelib/devices/bsim3/b3.c, src/spicelib/devices/devsup.c.
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
 //! The BSIM3v3.3.0 transistor of ngspice (`M`, level 8 and 49, `bsim3/`): the params of the model card and the instance,
 //! the size- and temperature-dependent parameters (ngspice's `pParam`, the 83 binned sets and what `b3temp.c` derives
 //! from them) as body `let`s, the fatal checks of `b3temp.c` and `b3check.c` as `where`s, and the drain current of
 //! `b3ld.c` (threshold, mobility per `mobmod`, saturation, output resistance, substrate current, the junction diodes,
-//! the series resistances and the limiting). The charges, the noise and the reported quantities are not in this file yet.
+//! the series resistances and the limiting), its charges (`capmod` 0 to 3, each `xpart`, the overlaps and the junctions)
+//! and the charge-deficit node of `nqsmod` 1, the noise of `b3noi.c`, the reported quantities of `b3ask.c` as named
+//! `let`s, and the safe-operating-area records of `b3soachk.c`. The small-signal relaxation of `acnqsmod` 1
+//! (`b3acld.c`) is written under `analysis(Analysis::Ac)` and `analysis(Analysis::Noise)`.
 
-use std::spice::constants::VT0;
+use std::spice::constants::{BOLTZMANN, CHARGE, VT0};
 use std::spice::mosfet::MosfetPolarity;
 
 use std::spice::temperature::device_kelvin;
@@ -38,6 +41,21 @@ const EXPONENT_THRESHOLD: f64 = 34.0;
 
 /// The square root of 2, `CONSTroot2` of ngspice (`sqrt(2.0)`, correctly rounded).
 const ROOT_TWO: f64 = 1.4142135623730951;
+
+/// The smoothing of the overlap charge of `capmod` 2 and 3, `DELTA_1` of `b3ld.c` [V].
+const OVERLAP_SMOOTHING: f64 = 0.02;
+
+/// The smoothing of the effective flat-band voltage of `capmod` 2 and 3, `DELTA_3` of `b3ld.c` [V].
+const FLAT_BAND_SMOOTHING: f64 = 0.02;
+
+/// The smoothing of the effective drain voltage of the charge model, `DELTA_4` of `b3ld.c` [V].
+const DRAIN_SMOOTHING: f64 = 0.02;
+
+/// The scale of the charge-deficit node of `nqsmod` 1, `ScalingFactor` of `b3ld.c`.
+const NQS_SCALING: f64 = 1.0e-9;
+
+/// The floor of a logarithm's argument in the noise, `N_MINLOG` of ngspice.
+const MINIMUM_LOGARITHM_ARGUMENT: f64 = 1.0e-38;
 
 /// The offset of a channel dimension, `dl`, `dlc`, `dw` or `dwc` of `b3temp.c` 186-201: `base + (by_length / L^length_exponent
 /// + by_width / W^width_exponent + by_area / (L^length_exponent W^width_exponent))`, summed in ngspice's order.
@@ -269,9 +287,163 @@ fn smoothed_abulk(value: f64) -> f64 {
     }
 }
 
+/// The area of a source or drain diffusion as `ACM_junctionCapacitances` of `devsup.c` 355-555 reads it: `acm` 1 and 11 from
+/// the width; `acm` 2 (and 12 with `calcacm` 1) from `hdif` when the area is not given, else the given area times `wmlt^2`;
+/// `acm` 3 the same, halved for a diffusion the `geo` of the instance shares; `acm` 12 without `calcacm` the given area as
+/// it stands; `acm` 13 the given area times `wmlt^2` always.
+fn capacitance_diffusion_area(acm: i32, calcacm: i32, unshared: bool, given: bool, area: f64, hdif: f64, wmlt: f64, w: f64, xw: f64) -> f64 {
+    let width = diffusion_width(w, wmlt, xw);
+    if acm == 1 || acm == 11 {
+        width * wmlt
+    } else if acm == 12 && calcacm != 1 {
+        area
+    } else if given || acm == 13 {
+        area * wmlt * wmlt
+    } else if acm == 2 || acm == 12 || unshared {
+        2.0 * (hdif * wmlt) * width
+    } else {
+        (hdif * wmlt) * width
+    }
+}
+
+/// The perimeter of a source or drain diffusion as `ACM_junctionCapacitances` of `devsup.c` 355-555 reads it, in the same
+/// cases as `capacitance_diffusion_area`.
+fn capacitance_diffusion_perimeter(acm: i32, calcacm: i32, unshared: bool, given: bool, perimeter: f64, hdif: f64, wmlt: f64, w: f64, xw: f64) -> f64 {
+    let width = diffusion_width(w, wmlt, xw);
+    if acm == 1 || acm == 11 {
+        width
+    } else if acm == 12 && calcacm != 1 {
+        perimeter
+    } else if given || acm == 13 {
+        perimeter * wmlt
+    } else if acm == 2 || acm == 12 {
+        4.0 * (hdif * wmlt) + 2.0 * width
+    } else if unshared {
+        4.0 * (hdif * wmlt) + width
+    } else {
+        2.0 * (hdif * wmlt)
+    }
+}
+
+/// The zero-bias sidewall capacitance of a junction along the field oxide: `b3ld.c` 2268-2295 for `acm` 0 (the perimeter
+/// beyond the channel width `weff`), `ACM_junctionCapacitances` of `devsup.c` 355-555 otherwise (`acm` 2 puts a perimeter
+/// no longer than the width on the gate capacitance, as ngspice does).
+fn sidewall_capacitance(acm: i32, perimeter: f64, width: f64, sidewall: f64, gate: f64) -> f64 {
+    if acm == 0 {
+        if perimeter < width {
+            0.0
+        } else {
+            sidewall * (perimeter - width)
+        }
+    } else if acm == 1 || acm == 11 || acm == 3 {
+        perimeter * sidewall
+    } else if perimeter > width {
+        (perimeter - width) * sidewall
+    } else if acm == 2 {
+        perimeter * gate
+    } else {
+        0.0
+    }
+}
+
+/// The zero-bias sidewall capacitance of a junction along the gate, in the cases of `sidewall_capacitance`.
+fn gate_edge_capacitance(acm: i32, perimeter: f64, width: f64, gate: f64) -> f64 {
+    if acm == 0 {
+        if perimeter < width {
+            gate * perimeter
+        } else {
+            gate * width
+        }
+    } else if acm == 1 || acm == 11 {
+        0.0
+    } else if acm == 3 {
+        width * gate
+    } else if perimeter > width {
+        width * gate
+    } else if acm == 2 {
+        0.0
+    } else {
+        perimeter * gate
+    }
+}
+
+/// The charge of one part of a reverse-biased junction, `b3ld.c` 2327-2365: `pb cz (1 - (1 - v/pb)^(1 - mj)) / (1 - mj)`,
+/// with the square root ngspice takes for `mj = 0.5`; 0 when the capacitance is not positive.
+fn reverse_depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64) -> f64 {
+    if capacitance > 0.0 {
+        let argument = 1.0 - voltage / potential;
+        let power = if grading == 0.5 {
+            1.0 / argument.sqrt()
+        } else {
+            (-grading * argument.ln()).exp()
+        };
+        potential * capacitance * (1.0 - argument * power) / (1.0 - grading)
+    } else {
+        0.0
+    }
+}
+
+/// The charge of a junction from the bulk at `voltage`, `b3ld.c` 2321-2410: 0 at no bias, the sum of the three
+/// reverse-biased parts below it, and the linear extension `v (C0 + v C1 / 2)` above it.
+fn junction_charge(voltage: f64, bottom: f64, sidewall: f64, gate_edge: f64, potentials: (f64, f64, f64), gradings: (f64, f64, f64)) -> f64 {
+    if voltage == 0.0 {
+        0.0
+    } else if voltage < 0.0 {
+        reverse_depletion_charge(voltage, bottom, potentials.0, gradings.0)
+            + reverse_depletion_charge(voltage, sidewall, potentials.1, gradings.1)
+            + reverse_depletion_charge(voltage, gate_edge, potentials.2, gradings.2)
+    } else {
+        let total = bottom + sidewall + gate_edge;
+        let slope = voltage * (bottom * gradings.0 / potentials.0 + sidewall * gradings.1 / potentials.1 + gate_edge * gradings.2 / potentials.2);
+        voltage * (total + 0.5 * slope)
+    }
+}
+
+/// The gate overlap charge at the drain or the source, `b3ld.c` 2495-2550: linear for `capmod` 0; with the lightly doped
+/// region `cgdl`/`cgsl` of bias-dependent width for `capmod` 1; its smoothed form for 2 and 3.
+fn overlap_charge(capmod: i32, voltage: f64, overlap: f64, width: f64, lightly_doped: f64, kappa: f64) -> f64 {
+    if capmod == 0 {
+        overlap * voltage
+    } else if capmod == 1 {
+        if voltage < 0.0 {
+            let root = (1.0 - 4.0 * voltage / kappa).sqrt();
+            overlap * voltage - width * 0.5 * lightly_doped * kappa * (root - 1.0)
+        } else {
+            (width * lightly_doped + overlap) * voltage
+        }
+    } else {
+        let shifted = voltage + OVERLAP_SMOOTHING;
+        let shifted_root = (shifted * shifted + 4.0 * OVERLAP_SMOOTHING).sqrt();
+        let smoothed = 0.5 * (shifted - shifted_root);
+        let lightly_doped_capacitance = width * lightly_doped;
+        let root = (1.0 - 4.0 * smoothed / kappa).sqrt();
+        (overlap + lightly_doped_capacitance) * voltage - lightly_doped_capacitance * (smoothed + 0.5 * kappa * (root - 1.0))
+    }
+}
+
+/// The source charge of the 40/60 partition of `capmod` 1 to 3 (`b3ld.c` 1700-1720, 1880-1895, 2155-2170):
+/// `-(capacitance / 2 / s^2) (v (2 a^2 / 3 + v (v - 4 a / 3)) - 2 a^3 / 15)` with `s` the twelfth of the denominator `12 (v - a / 2)`.
+fn forty_sixty_source_charge(capacitance: f64, overdrive: f64, bulk_drop: f64, denominator: f64) -> f64 {
+    let twelfth = denominator / 12.0;
+    let scale = 0.5 * capacitance / (twelfth * twelfth);
+    let cubic = overdrive * (2.0 * bulk_drop * bulk_drop / 3.0 + overdrive * (overdrive - 4.0 * bulk_drop / 3.0)) - 2.0 * bulk_drop * bulk_drop * bulk_drop / 15.0;
+    -scale * cubic
+}
+
+/// The flicker density of `noimod` 2, 3 and 6 (`b3noi.c` 236-258): the parallel combination `Ssi Swi / (Ssi + Swi)` of the
+/// strong- and weak-inversion densities, 0 when their sum is not positive.
+fn parallel_density(strong: f64, weak: f64) -> f64 {
+    let sum = weak + strong;
+    if sum > 0.0 {
+        (strong * weak) / sum
+    } else {
+        0.0
+    }
+}
+
 /// The BSIM3v3.3.0 MOSFET. The size- and temperature-dependent parameters are body `let`s, evaluated when a param or the
 /// run's temperature changes (design 3.7 rule 2), named `sized_<param>` for the binned value of a param.
-/// From ngspice-47 `src/spicelib/devices/bsim3/b3set.c, src/spicelib/devices/bsim3/b3temp.c, src/spicelib/devices/bsim3/b3check.c, src/spicelib/devices/bsim3/b3ld.c, src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
+/// From ngspice-47 `src/spicelib/devices/bsim3/b3set.c, src/spicelib/devices/bsim3/b3temp.c, src/spicelib/devices/bsim3/b3check.c, src/spicelib/devices/bsim3/b3ld.c, src/spicelib/devices/bsim3/b3noi.c, src/spicelib/devices/bsim3/b3ask.c, src/spicelib/devices/bsim3/b3soachk.c, src/spicelib/devices/bsim3/b3acld.c, src/spicelib/devices/bsim3/b3.c, src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
 pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card, `type` +1 or -1).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
@@ -1608,24 +1780,77 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
         )
     };
 
+    // ---- b3ld.c 2253-2320: the zero-bias capacitances of the junctions, from the drawn areas and perimeters (`acm` 0, the
+    // perimeter split at the channel width) or the area calculation method (`ACM_junctionCapacitances`, whose gate-edge
+    // capacitance is the one of the card, not scaled by the temperature, as `b3ld.c` passes it)
+    let junction_width = if acm == 0 {
+        channel_width
+    } else {
+        diffusion_width(w, wmlt, xw)
+    };
+    let junction_gate_capacitance = if acm == 0 {
+        gate_sidewall_junction_capacitance
+    } else {
+        gate_sidewall_capacitance
+    };
+    let drain_junction_area = if acm == 0 {
+        drain_area
+    } else {
+        capacitance_diffusion_area(acm, area_calculation, drain_unshared, ad.is_some(), drain_area, hdif, wmlt, w, xw)
+    };
+    let drain_junction_perimeter = if acm == 0 {
+        drain_perimeter
+    } else {
+        capacitance_diffusion_perimeter(acm, area_calculation, drain_unshared, pd.is_some(), drain_perimeter, hdif, wmlt, w, xw)
+    };
+    let source_junction_area = if acm == 0 {
+        source_area
+    } else {
+        capacitance_diffusion_area(acm, area_calculation, source_unshared, as_.is_some(), source_area, hdif, wmlt, w, xw)
+    };
+    let source_junction_perimeter = if acm == 0 {
+        source_perimeter
+    } else {
+        capacitance_diffusion_perimeter(acm, area_calculation, source_unshared, ps.is_some(), source_perimeter, hdif, wmlt, w, xw)
+    };
+    let drain_bottom_capacitance = area_junction_capacitance * drain_junction_area;
+    let drain_sidewall_capacitance = sidewall_capacitance(acm, drain_junction_perimeter, junction_width, sidewall_junction_capacitance, junction_gate_capacitance);
+    let drain_gate_edge_capacitance = gate_edge_capacitance(acm, drain_junction_perimeter, junction_width, junction_gate_capacitance);
+    let source_bottom_capacitance = area_junction_capacitance * source_junction_area;
+    let source_sidewall_capacitance = sidewall_capacitance(acm, source_junction_perimeter, junction_width, sidewall_junction_capacitance, junction_gate_capacitance);
+    let source_gate_edge_capacitance = gate_edge_capacitance(acm, source_junction_perimeter, junction_width, junction_gate_capacitance);
+    let junction_potentials = (bulk_potential_at_temperature, sidewall_potential_at_temperature, gate_sidewall_potential_at_temperature);
+    let junction_gradings = (mj, mjsw, gate_sidewall_grading);
+    // b3ld.c 1290: the gate area of the charge model, `CoxWL`
+    let charge_gate_capacitance = oxide_capacitance * channel_width_capacitance * channel_length_capacitance;
+
     /// The drain behind the drain series resistance (`rsh nrd`, or the area calculation's), the terminal `d` when it is 0.
     signal drain: Electrical;
     /// The source behind the source series resistance, the terminal `s` when it is 0.
     signal source: Electrical;
+    /// The charge deficit of the non-quasi-static channel (`nqsmod` 1), ngspice's `qNode`, scaled by 1e9; held at 0 when
+    /// `nqsmod` is 0.
+    signal charge_deficit_node: Electrical;
+    /// The drain flow of the channel relaxed by `taunet` (`acnqsmod` 1 in a small-signal sweep, `b3acld.c`), as a voltage
+    /// equal to the flow in amperes; held at 0 otherwise.
+    signal drain_relaxation_node: Electrical;
+    /// The source flow of the channel relaxed by `taunet`, as `drain_relaxation_node`.
+    signal source_relaxation_node: Electrical;
 }
 
 analog for Bsim3 {
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let held = analysis(Analysis::Transient) && is_static();
 
-    // ---- b3set.c 990-1060: a series resistance that is not 0 has its internal node, else the node is the terminal
+    // ---- b3set.c 990-1060: a series resistance that is not 0 has its internal node, else the node is the terminal; its
+    // thermal noise is `rd` and `rs` of `b3noi.c` 171-179
     if drain_resistance != 0.0 {
-        i(d, drain) +> multiplier * drain_conductance * v(d, drain);
+        i(d, drain) +> multiplier * drain_conductance * v(d, drain) + white_noise(4.0 * BOLTZMANN * kelvin * (drain_conductance * multiplier), "rd");
     } else {
         v(d, drain) +> 0.0;
     }
     if source_resistance != 0.0 {
-        i(s, source) +> multiplier * source_conductance * v(s, source);
+        i(s, source) +> multiplier * source_conductance * v(s, source) + white_noise(4.0 * BOLTZMANN * kelvin * (source_conductance * multiplier), "rs");
     } else {
         v(s, source) +> 0.0;
     }
@@ -1695,8 +1920,8 @@ analog for Bsim3 {
     let vgb = vgs - vbs;
 
     // ---- b3ld.c 418-480: the junction diodes, with the linear extension above `ijth`
-    let ibs = junction_diode_current(vbs, source_saturation, junction_thermal_voltage, source_limit_voltage, source_limit_current, ijth, gmin());
-    let ibd = junction_diode_current(vbd, drain_saturation, junction_thermal_voltage, drain_limit_voltage, drain_limit_current, ijth, gmin());
+    let bulk_source_current = junction_diode_current(vbs, source_saturation, junction_thermal_voltage, source_limit_voltage, source_limit_current, ijth, gmin());
+    let bulk_drain_current = junction_diode_current(vbd, drain_saturation, junction_thermal_voltage, drain_limit_voltage, drain_limit_current, ijth, gmin());
 
     // ---- b3ld.c 483-497: the mode; the channel is computed in the frame whose drain is the higher terminal
     let drain_source_frame = if forward {
@@ -1928,8 +2153,524 @@ analog for Bsim3 {
         multiplication * saturation_current
     };
 
-    // ---- b3ld.c 2900-3010: the currents into the nodes, scaled by `m` and the polarity: the channel from the higher of
-    // drain and source to the other, the substrate current from that terminal to the bulk, the junctions from the bulk
+    // ---- b3ld.c 1252-2250: the intrinsic charges in the frame of the channel (`Vgs`, `Vds`, `Vbs` of the mode). With `xpart`
+    // below 0 ngspice computes none (1254-1258)
+    let charge_body_bias = if vbseff < 0.0 {
+        bulk_frame
+    } else {
+        surface_potential - phis
+    };
+    let abulk_cv = abulk_zero * abulk_cv_factor;
+    let one_third_charge = charge_gate_capacitance / 3.0;
+    let two_thirds_charge = 2.0 * one_third_charge;
+
+    // b3ld.c 1260-1583: `capmod` 0, with its own threshold `vfbcv + phi + k1ox sqrtPhis`
+    let zero_threshold = sized_vfbcv + surface_potential + oxide_bulk_coefficient_one * sqrt_phis;
+    let zero_overdrive = vgs_effective - zero_threshold;
+    let zero_argument = vgs_effective - charge_body_bias - sized_vfbcv;
+    let zero_saturation_voltage = zero_overdrive / abulk_cv;
+    let zero_saturated = zero_saturation_voltage <= drain_source_frame;
+    let zero_linear_drop = 2.0 * zero_saturation_voltage - drain_source_frame;
+    let zero_linear_ratio = drain_source_frame / (3.0 * zero_linear_drop);
+    let zero_linear_term = zero_linear_ratio * drain_source_frame;
+    let zero_partition_scale = 0.25 * charge_gate_capacitance * (zero_overdrive / zero_saturation_voltage);
+    let zero_saturation_charge = -two_thirds_charge * zero_overdrive;
+    let zero_gate = if zero_argument <= 0.0 {
+        charge_gate_capacitance * zero_argument
+    } else if zero_overdrive <= 0.0 {
+        let half_coefficient = 0.5 * oxide_bulk_coefficient_one;
+        charge_gate_capacitance * oxide_bulk_coefficient_one * ((half_coefficient * half_coefficient + zero_argument).sqrt() - half_coefficient)
+    } else if zero_saturated {
+        charge_gate_capacitance * (vgs_effective - sized_vfbcv - surface_potential - zero_saturation_voltage / 3.0)
+    } else {
+        charge_gate_capacitance * (vgs_effective - sized_vfbcv - surface_potential - 0.5 * (drain_source_frame - zero_linear_term))
+    };
+    let zero_drain = if zero_argument <= 0.0 || zero_overdrive <= 0.0 {
+        0.0
+    } else if zero_saturated {
+        if xpart > 0.5 {
+            0.0
+        } else if xpart < 0.5 {
+            0.4 * zero_saturation_charge
+        } else {
+            0.5 * zero_saturation_charge
+        }
+    } else if xpart > 0.5 {
+        zero_partition_scale * (2.0 * drain_source_frame - zero_linear_drop - 3.0 * zero_linear_term)
+    } else if xpart < 0.5 {
+        let quadratic = 8.0 * zero_saturation_voltage * zero_saturation_voltage - 6.0 * zero_saturation_voltage * drain_source_frame + 1.2 * drain_source_frame * drain_source_frame;
+        zero_partition_scale * (drain_source_frame - zero_linear_drop - zero_linear_ratio / zero_linear_drop * quadratic)
+    } else {
+        -zero_partition_scale * (zero_linear_drop + zero_linear_term)
+    };
+    let zero_bulk = if zero_argument <= 0.0 || zero_overdrive <= 0.0 {
+        -zero_gate
+    } else if zero_saturated {
+        -(zero_gate + zero_saturation_charge)
+    } else if xpart > 0.5 {
+        -(zero_gate + zero_drain + zero_partition_scale * (zero_linear_term - zero_linear_drop - 2.0 * drain_source_frame))
+    } else if xpart < 0.5 {
+        -(zero_gate - zero_partition_scale * (2.0 * (zero_linear_drop + zero_linear_term)))
+    } else {
+        -(zero_gate + zero_drain + zero_drain)
+    };
+    let zero_inversion = if zero_argument <= 0.0 || zero_overdrive <= 0.0 {
+        0.0
+    } else {
+        -(zero_gate + zero_bulk)
+    };
+
+    // b3ld.c 1584-1606: the overdrive of `capmod` 1 to 3, with `noff` and `voffcv`
+    let charge_swing = device_thermal_voltage * (swing * sized_noff);
+    let charge_overdrive_ratio = (vgst - sized_voffcv) / charge_swing;
+    let vgsteff_cv = if charge_overdrive_ratio > EXPONENT_THRESHOLD {
+        vgst - sized_voffcv
+    } else if charge_overdrive_ratio < -EXPONENT_THRESHOLD {
+        charge_swing * (1.0 + MINIMUM_EXPONENTIAL).ln()
+    } else {
+        charge_swing * (1.0 + charge_overdrive_ratio.exp()).ln()
+    };
+
+    // b3ld.c 1607-1789: `capmod` 1
+    let one_argument = vgs_effective - charge_body_bias - flat_band_zero_bias - vgsteff_cv;
+    let one_depletion = if one_argument <= 0.0 {
+        charge_gate_capacitance * one_argument
+    } else {
+        let half_coefficient = 0.5 * oxide_bulk_coefficient_one;
+        charge_gate_capacitance * oxide_bulk_coefficient_one * ((half_coefficient * half_coefficient + one_argument).sqrt() - half_coefficient)
+    };
+    let one_saturation_voltage = vgsteff_cv / abulk_cv;
+    let one_saturated = one_saturation_voltage < drain_source_frame;
+    let one_bulk_drop = abulk_cv * drain_source_frame;
+    let one_denominator = 12.0 * (vgsteff_cv - 0.5 * one_bulk_drop + 1.e-20);
+    let one_correction = one_bulk_drop * (drain_source_frame / one_denominator);
+    let one_gate = if one_saturated {
+        one_depletion + charge_gate_capacitance * (vgsteff_cv - one_saturation_voltage / 3.0)
+    } else {
+        one_depletion + charge_gate_capacitance * (vgsteff_cv - 0.5 * drain_source_frame + one_correction)
+    };
+    let one_bulk = if one_saturated {
+        -one_depletion + one_third_charge * (one_saturation_voltage - vgsteff_cv)
+    } else {
+        -one_depletion + charge_gate_capacitance * (1.0 - abulk_cv) * (0.5 * drain_source_frame - one_correction)
+    };
+    let one_source = if one_saturated {
+        if xpart > 0.5 {
+            -two_thirds_charge * vgsteff_cv
+        } else if xpart < 0.5 {
+            -0.4 * charge_gate_capacitance * vgsteff_cv
+        } else {
+            -one_third_charge * vgsteff_cv
+        }
+    } else if xpart > 0.5 {
+        let doubled = one_denominator + one_denominator;
+        -charge_gate_capacitance * (0.5 * vgsteff_cv + 0.25 * one_bulk_drop - one_bulk_drop * one_bulk_drop / doubled)
+    } else if xpart < 0.5 {
+        forty_sixty_source_charge(charge_gate_capacitance, vgsteff_cv, one_bulk_drop, one_denominator)
+    } else {
+        -0.5 * (one_gate + one_bulk)
+    };
+
+    // b3ld.c 1790-1915 and 1916-1950: the accumulation and depletion charges shared by `capmod` 2 and 3
+    let flat_band_offset = flat_band_zero_bias - vgs_effective + charge_body_bias - FLAT_BAND_SMOOTHING;
+    let flat_band_root = if flat_band_zero_bias <= 0.0 {
+        (flat_band_offset * flat_band_offset - 4.0 * FLAT_BAND_SMOOTHING * flat_band_zero_bias).sqrt()
+    } else {
+        (flat_band_offset * flat_band_offset + 4.0 * FLAT_BAND_SMOOTHING * flat_band_zero_bias).sqrt()
+    };
+    let effective_flat_band = flat_band_zero_bias - 0.5 * (flat_band_offset + flat_band_root);
+    let depletion_argument = vgs_effective - effective_flat_band - charge_body_bias - vgsteff_cv;
+    let half_bulk_coefficient = 0.5 * oxide_bulk_coefficient_one;
+    let depletion_root = if oxide_bulk_coefficient_one == 0.0 {
+        0.0
+    } else if depletion_argument < 0.0 {
+        half_bulk_coefficient + depletion_argument / oxide_bulk_coefficient_one
+    } else {
+        (half_bulk_coefficient * half_bulk_coefficient + depletion_argument).sqrt()
+    };
+
+    // b3ld.c 1790-1900: `capmod` 2
+    let two_accumulation = charge_gate_capacitance * (effective_flat_band - flat_band_zero_bias);
+    let two_depletion = charge_gate_capacitance * oxide_bulk_coefficient_one * (depletion_root - half_bulk_coefficient);
+    let two_saturation_voltage = vgsteff_cv / abulk_cv;
+    let two_saturation_offset = two_saturation_voltage - drain_source_frame - DRAIN_SMOOTHING;
+    let two_saturation_root = (two_saturation_offset * two_saturation_offset + 4.0 * DRAIN_SMOOTHING * two_saturation_voltage).sqrt();
+    let two_drain_voltage = if drain_source_frame == 0.0 {
+        0.0
+    } else {
+        two_saturation_voltage - 0.5 * (two_saturation_offset + two_saturation_root)
+    };
+    let two_bulk_drop = abulk_cv * two_drain_voltage;
+    let two_denominator = 12.0 * (vgsteff_cv - 0.5 * two_bulk_drop + 1e-20);
+    let two_correction = two_bulk_drop * (two_drain_voltage / two_denominator);
+    let two_inversion = -charge_gate_capacitance * (vgsteff_cv - 0.5 * two_bulk_drop + abulk_cv * two_correction);
+    let two_channel_gate = charge_gate_capacitance * (vgsteff_cv - 0.5 * two_drain_voltage + two_correction);
+    let two_channel_bulk = charge_gate_capacitance * (1.0 - abulk_cv) * (0.5 * two_drain_voltage - two_correction);
+    let two_source = if xpart > 0.5 {
+        let doubled = two_denominator + two_denominator;
+        -charge_gate_capacitance * (0.5 * vgsteff_cv + 0.25 * two_bulk_drop - two_bulk_drop * two_bulk_drop / doubled)
+    } else if xpart < 0.5 {
+        forty_sixty_source_charge(charge_gate_capacitance, vgsteff_cv, two_bulk_drop, two_denominator)
+    } else {
+        -0.5 * (two_channel_gate + two_channel_bulk)
+    };
+    let two_gate = two_channel_gate + two_accumulation + two_depletion;
+    let two_bulk = two_channel_bulk - (two_accumulation + two_depletion);
+
+    // b3ld.c 1916-2250: `capmod` 3, the charge-thickness model
+    let scaled_oxide = 1.0e8 * tox;
+    let centroid_exponent = (vgs_effective - charge_body_bias - flat_band_zero_bias) / scaled_oxide * charge_thickness_coefficient;
+    let centroid_raw = if -EXPONENT_THRESHOLD < centroid_exponent && centroid_exponent < EXPONENT_THRESHOLD {
+        debye_length * centroid_exponent.exp()
+    } else if centroid_exponent <= -EXPONENT_THRESHOLD {
+        debye_length * MINIMUM_EXPONENTIAL
+    } else {
+        debye_length * MAXIMUM_EXPONENTIAL
+    };
+    let centroid_link = 1.0e-3 * tox;
+    let centroid_offset = debye_length - centroid_raw - centroid_link;
+    let centroid_root = (centroid_offset * centroid_offset + 4.0 * centroid_link * debye_length).sqrt();
+    let accumulation_centroid = debye_length - 0.5 * (centroid_offset + centroid_root);
+    let accumulation_centroid_capacitance = SILICON_PERMITTIVITY / accumulation_centroid;
+    let accumulation_oxide_capacitance = oxide_capacitance / (oxide_capacitance + accumulation_centroid_capacitance) * accumulation_centroid_capacitance;
+    let accumulation_gate_capacitance = charge_gate_capacitance * accumulation_oxide_capacitance / oxide_capacitance;
+    let three_accumulation = accumulation_gate_capacitance * (effective_flat_band - flat_band_zero_bias);
+    let three_depletion = accumulation_gate_capacitance * oxide_bulk_coefficient_one * (depletion_root - half_bulk_coefficient);
+    let potential_denominator = if oxide_bulk_coefficient_one <= 0.0 {
+        0.25 * sized_moin * device_thermal_voltage
+    } else {
+        sized_moin * device_thermal_voltage * oxide_bulk_coefficient_one * oxide_bulk_coefficient_one
+    };
+    let potential_offset = if oxide_bulk_coefficient_one <= 0.0 {
+        0.5 * sqrt_surface_potential
+    } else {
+        oxide_bulk_coefficient_one * sqrt_surface_potential
+    };
+    let surface_potential_shift = device_thermal_voltage * (1.0 + (2.0 * potential_offset + vgsteff_cv) * vgsteff_cv / potential_denominator).ln();
+    let shifted_overdrive_offset = vgsteff_cv - surface_potential_shift - 0.001;
+    let shifted_overdrive = 0.5 * (shifted_overdrive_offset + (shifted_overdrive_offset * shifted_overdrive_offset + vgsteff_cv * 0.004).sqrt());
+    let inversion_field_offset = 4.0 * (vth - flat_band_zero_bias - surface_potential);
+    let doubled_oxide = scaled_oxide + scaled_oxide;
+    let inversion_field = if inversion_field_offset >= 0.0 {
+        (vgsteff_cv + inversion_field_offset) / doubled_oxide
+    } else {
+        (vgsteff_cv + 1.0e-20) / doubled_oxide
+    };
+    let inversion_centroid = 1.9e-9 / (1.0 + (0.7 * inversion_field.ln()).exp());
+    let inversion_centroid_capacitance = SILICON_PERMITTIVITY / inversion_centroid;
+    let inversion_oxide_capacitance = oxide_capacitance / (oxide_capacitance + inversion_centroid_capacitance) * inversion_centroid_capacitance;
+    let inversion_gate_capacitance = charge_gate_capacitance * inversion_oxide_capacitance / oxide_capacitance;
+    let three_saturation_voltage = shifted_overdrive / abulk_cv;
+    let three_saturation_offset = three_saturation_voltage - drain_source_frame - DRAIN_SMOOTHING;
+    let three_saturation_root = (three_saturation_offset * three_saturation_offset + 4.0 * DRAIN_SMOOTHING * three_saturation_voltage).sqrt();
+    let three_drain_voltage = if drain_source_frame == 0.0 {
+        0.0
+    } else if three_saturation_offset >= 0.0 {
+        three_saturation_voltage - 0.5 * (three_saturation_offset + three_saturation_root)
+    } else {
+        three_saturation_voltage * (1.0 - (DRAIN_SMOOTHING + DRAIN_SMOOTHING) / (three_saturation_root - three_saturation_offset))
+    };
+    let three_bulk_drop = abulk_cv * three_drain_voltage;
+    let three_denominator = 12.0 * (shifted_overdrive - 0.5 * three_bulk_drop + 1.0e-20);
+    let three_ratio = three_bulk_drop / three_denominator;
+    let three_channel_gate = inversion_gate_capacitance * (shifted_overdrive - three_bulk_drop * (0.5 - three_ratio));
+    let three_channel_bulk = inversion_gate_capacitance * (1.0 - abulk_cv) * (0.5 * three_drain_voltage - three_bulk_drop * three_drain_voltage / three_denominator);
+    let three_source = if xpart > 0.5 {
+        -inversion_gate_capacitance * (shifted_overdrive / 2.0 + three_bulk_drop / 4.0 - 0.5 * three_bulk_drop * three_bulk_drop / three_denominator)
+    } else if xpart < 0.5 {
+        forty_sixty_source_charge(inversion_gate_capacitance, shifted_overdrive, three_bulk_drop, three_denominator)
+    } else {
+        -0.5 * three_channel_gate
+    };
+    let three_gate = three_channel_gate + three_accumulation + three_depletion - three_channel_bulk;
+    let three_bulk = three_channel_bulk - (three_accumulation + three_depletion);
+
+    // b3ld.c 1254-2250: the intrinsic charges of the selected `capmod` (the drain charge closes the sum of the four)
+    let gate_intrinsic = if xpart < 0.0 {
+        0.0
+    } else if capmod == 0 {
+        zero_gate
+    } else if capmod == 1 {
+        one_gate
+    } else if capmod == 2 {
+        two_gate
+    } else {
+        three_gate
+    };
+    let bulk_intrinsic = if xpart < 0.0 {
+        0.0
+    } else if capmod == 0 {
+        zero_bulk
+    } else if capmod == 1 {
+        one_bulk
+    } else if capmod == 2 {
+        two_bulk
+    } else {
+        three_bulk
+    };
+    let drain_intrinsic = if xpart < 0.0 {
+        0.0
+    } else if capmod == 0 {
+        zero_drain
+    } else if capmod == 1 {
+        -(one_gate + one_bulk + one_source)
+    } else if capmod == 2 {
+        -(two_gate + two_bulk + two_source)
+    } else {
+        -(three_gate + three_bulk + three_source)
+    };
+    // The inversion charge the thermal noise of `noimod` 2 and 4 reads (`here->BSIM3qinv`); ngspice leaves it unset with
+    // `xpart` below 0, 0 here
+    let inversion_charge = if xpart < 0.0 {
+        0.0
+    } else if capmod == 0 {
+        zero_inversion
+    } else if capmod == 1 {
+        -(one_gate + one_bulk)
+    } else if capmod == 2 {
+        two_inversion
+    } else {
+        -three_channel_gate
+    };
+
+    // ---- b3ld.c 2476-2494: the relaxation of the non-quasi-static channel charge (`nqsmod` 1, Elmore), and its time
+    // constant `taunet` for the small-signal model of `acnqsmod` 1. In a small-signal sweep (`Ac`, and `Noise`, whose
+    // transfer ngspice also loads from `b3acld.c`) `acnqsmod` 1 replaces `nqsmod`: the charges are the quasi-static ones
+    // and the deficit node is held at 0 (`b3acld.c` 106-125, 431-440)
+    let small_signal_nqs = ac_nqs_mode != 0 && (analysis(Analysis::Ac) || analysis(Analysis::Noise));
+    let charge_deficit_mode = nqs_mode != 0 && !small_signal_nqs;
+    let channel_charge = -(bulk_intrinsic + gate_intrinsic);
+    let charge_deficit = polarity_sign * v(charge_deficit_node);
+    let relaxation_conductance = if nqs_mode != 0 || ac_nqs_mode != 0 {
+        (elmore_constant * channel_charge).abs() * NQS_SCALING + 16.0 * mobility * device_thermal_voltage / (channel_length_capacitance * channel_length_capacitance) * NQS_SCALING
+    } else {
+        0.0
+    };
+    // b3ld.c 2606-2640 and 2722-2756: the share of the channel charge the drain takes
+    let default_partition = if xpart < 0.5 {
+        0.4
+    } else if xpart > 0.5 {
+        0.0
+    } else {
+        0.5
+    };
+    let partition_fraction = if channel_charge.abs() <= 1.0e-5 * charge_gate_capacitance {
+        default_partition
+    } else {
+        drain_intrinsic / channel_charge
+    };
+    let drain_partition = if forward {
+        partition_fraction
+    } else {
+        1.0 - partition_fraction
+    };
+    let source_partition = if forward {
+        1.0 - partition_fraction
+    } else {
+        partition_fraction
+    };
+    // b3acld.c 50-100: with `acnqsmod` 1 the small-signal drain and source flows of the channel (`gm`, `gds`, `gmbs` and the
+    // intrinsic drain and source capacitances) are those of the quasi-static model through `1 / (1 + j omega taunet)`:
+    // ngspice writes the real part times `T2 = 1 / (1 + (omega taunet)^2)` and the imaginary part times
+    // `T3 = omega taunet T2`, which is that product. Here each flow is relaxed by a node of its own,
+    // `taunet ddt(y) + y = x`, which at the operating point is `y = x` and in the sweep is `x / (1 + j omega taunet)`. The
+    // gate takes what the drain and source do not, the bulk charge is not relaxed (`Cggr = -(Cdgr + Csgr + cbgb)`,
+    // `Cggi = -(Cdgi + Csgi)`). The junctions, the overlaps and the substrate current are not relaxed either
+    let relaxation_time = if relaxation_conductance != 0.0 {
+        NQS_SCALING / relaxation_conductance
+    } else {
+        0.0
+    };
+    let drain_intrinsic_node = if forward {
+        drain_intrinsic
+    } else {
+        -(gate_intrinsic + bulk_intrinsic + drain_intrinsic)
+    };
+    let source_intrinsic_node = if forward {
+        -(gate_intrinsic + bulk_intrinsic + drain_intrinsic)
+    } else {
+        drain_intrinsic
+    };
+
+    // ---- b3ld.c 2495-2550: the overlap charges of the gate
+    let gate_drain_overlap = overlap_charge(capmod, vgd, drain_overlap_capacitance, channel_width_capacitance, sized_cgdl, sized_ckappa);
+    let gate_source_overlap = overlap_charge(capmod, vgs, source_overlap_capacitance, channel_width_capacitance, sized_cgsl, sized_ckappa);
+    let gate_bulk_overlap = bulk_overlap_capacitance * vgb;
+
+    // ---- b3ld.c 2559-2790: the charges of the terminals in the frame of the nodes: the drain charge of the channel is the
+    // source's in the reverse mode; with `nqsmod` 1 only the overlaps (the channel reaches the nodes through the deficit)
+    let gate_charge = if charge_deficit_mode {
+        gate_drain_overlap + gate_source_overlap + gate_bulk_overlap
+    } else {
+        gate_intrinsic + (gate_drain_overlap + gate_source_overlap + gate_bulk_overlap)
+    };
+    let bulk_charge = if charge_deficit_mode {
+        -gate_bulk_overlap
+    } else {
+        bulk_intrinsic - gate_bulk_overlap
+    };
+    let drain_charge = if forward {
+        if charge_deficit_mode {
+            -gate_drain_overlap
+        } else {
+            drain_intrinsic - gate_drain_overlap
+        }
+    } else if charge_deficit_mode {
+        -(gate_charge + bulk_charge + -gate_source_overlap)
+    } else {
+        -(gate_charge + bulk_charge + (drain_intrinsic - gate_source_overlap))
+    };
+    let source_charge = -(gate_charge + bulk_charge + drain_charge);
+
+    // ---- b3ld.c 2321-2410: the charges of the junctions
+    let bulk_source_charge = junction_charge(vbs, source_bottom_capacitance, source_sidewall_capacitance, source_gate_edge_capacitance, junction_potentials, junction_gradings);
+    let bulk_drain_charge = junction_charge(vbd, drain_bottom_capacitance, drain_sidewall_capacitance, drain_gate_edge_capacitance, junction_potentials, junction_gradings);
+
+    // ---- b3ask.c 70-240: the reported quantities, with the names of `b3.c` 36-65, scaled by `m` where ngspice scales them.
+    // The conductances and the capacitances of the channel are in its frame (the drain is the higher terminal), as ngspice
+    // keeps them
+    let id = multiplier * ids;
+    let ibs = multiplier * bulk_source_current;
+    let ibd = multiplier * bulk_drain_current;
+    let gate_transconductance = polarity_sign * if forward {
+        ddx(ids, v(g, source))
+    } else {
+        ddx(ids, v(g, drain))
+    };
+    let output_conductance = polarity_sign * if forward {
+        ddx(ids, v(drain, source))
+    } else {
+        -ddx(ids, v(drain, source))
+    };
+    let body_transconductance = polarity_sign * if forward {
+        ddx(ids, v(b, source))
+    } else {
+        ddx(ids, v(b, drain))
+    };
+    let gm = multiplier * gate_transconductance;
+    let gds = multiplier * output_conductance;
+    let gmbs = multiplier * body_transconductance;
+    let gbs = multiplier * polarity_sign * if forward {
+        ddx(bulk_source_current, v(b, source))
+    } else {
+        ddx(bulk_source_current, v(b, drain))
+    };
+    let gbd = multiplier * polarity_sign * if forward {
+        ddx(bulk_drain_current, v(b, source))
+    } else {
+        ddx(bulk_drain_current, v(b, drain))
+    };
+    let qg = multiplier * gate_charge;
+    let qd = multiplier * (drain_charge - bulk_drain_charge);
+    let qb = multiplier * (bulk_charge + bulk_drain_charge + bulk_source_charge);
+    let source_node_charge = multiplier * (source_charge - bulk_source_charge);
+    let cqg = ddt(qg);
+    let cqd = ddt(qd);
+    let cqb = ddt(qb);
+    let cgg = multiplier * polarity_sign * if forward {
+        ddx(gate_intrinsic, v(g, source))
+    } else {
+        ddx(gate_intrinsic, v(g, drain))
+    };
+    let cgd = multiplier * polarity_sign * if forward {
+        ddx(gate_intrinsic, v(drain, source))
+    } else {
+        -ddx(gate_intrinsic, v(drain, source))
+    };
+    let gate_bulk_capacitance = multiplier * polarity_sign * if forward {
+        ddx(gate_intrinsic, v(b, source))
+    } else {
+        ddx(gate_intrinsic, v(b, drain))
+    };
+    let cgs = -(cgg + cgd + gate_bulk_capacitance);
+    let cdg = multiplier * polarity_sign * if forward {
+        ddx(drain_intrinsic, v(g, source))
+    } else {
+        ddx(drain_intrinsic, v(g, drain))
+    };
+    let cdd = multiplier * polarity_sign * if forward {
+        ddx(drain_intrinsic, v(drain, source))
+    } else {
+        -ddx(drain_intrinsic, v(drain, source))
+    };
+    let drain_bulk_capacitance = multiplier * polarity_sign * if forward {
+        ddx(drain_intrinsic, v(b, source))
+    } else {
+        ddx(drain_intrinsic, v(b, drain))
+    };
+    let cds = -(cdg + cdd + drain_bulk_capacitance);
+    let cbg = multiplier * polarity_sign * if forward {
+        ddx(bulk_intrinsic, v(g, source))
+    } else {
+        ddx(bulk_intrinsic, v(g, drain))
+    };
+    let cbd = multiplier * polarity_sign * if forward {
+        ddx(bulk_intrinsic, v(drain, source))
+    } else {
+        -ddx(bulk_intrinsic, v(drain, source))
+    };
+    let bulk_bulk_capacitance = multiplier * polarity_sign * if forward {
+        ddx(bulk_intrinsic, v(b, source))
+    } else {
+        ddx(bulk_intrinsic, v(b, drain))
+    };
+    let cbs = -(cbg + cbd + bulk_bulk_capacitance);
+    let capbs = multiplier * polarity_sign * if forward {
+        ddx(bulk_source_charge, v(b, source))
+    } else {
+        ddx(bulk_source_charge, v(b, drain))
+    };
+    let capbd = multiplier * polarity_sign * if forward {
+        ddx(bulk_drain_charge, v(b, source))
+    } else {
+        ddx(bulk_drain_charge, v(b, drain))
+    };
+
+    // ---- b3noi.c 165-262: the noise of the channel. Thermal (`id`) per `noimod`: from `gm + gds + gmbs` (1, 3), the same
+    // weighted by the drain voltage below saturation (5, 6), or the inversion charge (2, 4). Flicker (`1overf`): `kf`, `af`,
+    // `ef` (1, 4, 5) or the unified model `StrongInversionNoiseEval` (`b3noi.c` 58-101) in parallel with its weak-inversion
+    // part (2, 3, 6). ngspice reads the circuit temperature; `kelvin` is it when `temp` and `dtemp` are left out
+    let noise_drain_voltage = if vds < vdsat {
+        vds
+    } else {
+        vdsat
+    };
+    let channel_thermal_conductance = if noimod == 1 || noimod == 3 {
+        2.0 * (gate_transconductance + output_conductance + body_transconductance).abs() / 3.0 * multiplier
+    } else if noimod == 5 || noimod == 6 {
+        (3.0 - noise_drain_voltage / vdsat) * (gate_transconductance + output_conductance + body_transconductance).abs() / 3.0 * multiplier
+    } else {
+        multiplier * ueff * inversion_charge.abs() / (channel_length * channel_length + ueff * inversion_charge.abs() * rds)
+    };
+    let noise_drain_magnitude = vds.abs();
+    let noise_length = channel_length - 2.0 * lintnoi;
+    let noise_length_squared = noise_length * noise_length;
+    let noise_saturation_field = 2.0 * saturation_velocity / ueff;
+    let modulation_length = if em <= 0.0 {
+        0.0
+    } else {
+        let argument = (((noise_drain_magnitude - vdseff) / characteristic_length) + em) / noise_saturation_field;
+        let length = characteristic_length * at_least(argument, MINIMUM_LOGARITHM_ARGUMENT).ln();
+        if length < 0.0 {
+            0.0
+        } else {
+            length
+        }
+    };
+    let strong_numerator = CHARGE * CHARGE * 8.62e-5 * ids.abs() * kelvin * ueff;
+    let source_carriers = oxide_capacitance * vgsteff / CHARGE;
+    let drain_carriers = oxide_capacitance * vgsteff * (1.0 - abulk_over_overdrive * vdseff) / CHARGE;
+    let trap_sum = trap_density_a * at_least((source_carriers + 2.0e14) / (drain_carriers + 2.0e14), MINIMUM_LOGARITHM_ARGUMENT).ln()
+        + trap_density_b * (source_carriers - drain_carriers)
+        + trap_density_c * 0.5 * (source_carriers * source_carriers - drain_carriers * drain_carriers);
+    let modulation_numerator = 8.62e-5 * kelvin * ids.abs() * ids.abs();
+    let trap_density_at_drain = trap_density_a + trap_density_b * drain_carriers + trap_density_c * drain_carriers * drain_carriers;
+    let carrier_offset_squared = (drain_carriers + 2.0e14) * (drain_carriers + 2.0e14);
+    let weak_numerator = trap_density_a * 8.62e-5 * kelvin;
+
+    // ---- b3ld.c 2900-3160: the currents into the nodes, scaled by `m` and the polarity: the channel from the higher of
+    // drain and source to the other, with its thermal and flicker noise; the substrate current from that terminal to the
+    // bulk; the junctions from the bulk; the charges of the nodes; the deficit node of `nqsmod` 1
     let channel_current = if forward {
         ids
     } else {
@@ -1938,7 +2679,20 @@ analog for Bsim3 {
     if icvds.is_some() && held {
         v(drain, source) +> polarity_sign * icvds.unwrap();
     } else {
-        i(drain, source) +> multiplier * polarity_sign * channel_current;
+        i(drain, source) +> multiplier * polarity_sign * channel_current
+            + white_noise(4.0 * BOLTZMANN * kelvin * channel_thermal_conductance, "id")
+            + noise(
+                if noimod == 1 || noimod == 4 || noimod == 5 {
+                    multiplier * kf * (af * at_least(ids.abs(), MINIMUM_LOGARITHM_ARGUMENT).ln()).exp() / (freq().powf(ef) * channel_length * channel_length * oxide_capacitance)
+                } else {
+                    multiplier * parallel_density(
+                        strong_numerator / (1.0e8 * freq().powf(ef) * abulk_unscaled * oxide_capacitance * noise_length_squared) * trap_sum
+                            + modulation_numerator / (1.0e8 * freq().powf(ef) * noise_length_squared * channel_width) * modulation_length * trap_density_at_drain / carrier_offset_squared,
+                        weak_numerator / (channel_width * channel_length * freq().powf(ef) * 4.0e36) * ids * ids,
+                    )
+                },
+                "1overf",
+            );
     }
     if forward {
         i(drain, b) +> multiplier * polarity_sign * isub;
@@ -1948,12 +2702,161 @@ analog for Bsim3 {
     if icvbs.is_some() && held {
         v(b, source) +> polarity_sign * icvbs.unwrap();
     } else {
-        i(b, source) +> multiplier * polarity_sign * ibs;
+        i(b, source) +> polarity_sign * ibs;
     }
-    i(b, drain) +> multiplier * polarity_sign * ibd;
+    i(b, drain) +> polarity_sign * ibd;
     if icvgs.is_some() && held {
         v(g, source) +> polarity_sign * icvgs.unwrap();
     } else {
         i(g, source) +> 0.0;
+    }
+    i(g) +> polarity_sign * cqg;
+    i(drain) +> polarity_sign * cqd;
+    i(b) +> polarity_sign * cqb;
+    i(source) +> polarity_sign * ddt(source_node_charge);
+    if charge_deficit_mode {
+        i(charge_deficit_node) +> multiplier * polarity_sign * (ddt(NQS_SCALING * charge_deficit) + relaxation_conductance * charge_deficit - ddt(channel_charge));
+        i(g) +> -multiplier * polarity_sign * relaxation_conductance * charge_deficit;
+        i(drain) +> multiplier * polarity_sign * drain_partition * relaxation_conductance * charge_deficit;
+        i(source) +> multiplier * polarity_sign * source_partition * relaxation_conductance * charge_deficit;
+    } else {
+        v(charge_deficit_node) +> 0.0;
+    }
+    // b3acld.c 50-100 and 330-420: the relaxed flows of `acnqsmod` 1 in a small-signal sweep, added as the difference to
+    // the quasi-static ones above, so that the operating point is unchanged
+    if small_signal_nqs {
+        let drain_flow = channel_current + ddt(drain_intrinsic_node);
+        let source_flow = -channel_current + ddt(source_intrinsic_node);
+        i(drain_relaxation_node) +> v(drain_relaxation_node) - drain_flow + relaxation_time * ddt(v(drain_relaxation_node));
+        i(source_relaxation_node) +> v(source_relaxation_node) - source_flow + relaxation_time * ddt(v(source_relaxation_node));
+        let drain_correction = v(drain_relaxation_node) - drain_flow;
+        let source_correction = v(source_relaxation_node) - source_flow;
+        i(drain) +> multiplier * polarity_sign * drain_correction;
+        i(source) +> multiplier * polarity_sign * source_correction;
+        i(g) +> -multiplier * polarity_sign * (drain_correction + source_correction);
+    } else {
+        v(drain_relaxation_node) +> 0.0;
+        v(source_relaxation_node) +> 0.0;
+    }
+}
+
+digital for Bsim3 {
+    // b3soachk.c 30-341: the safe operating area, checked on the internal nodes after each accepted solution. A bound
+    // `*r_max` given makes the check one-sided by the polarity: the forward bound `*_max`, the reverse bound `*r_max`
+    on settle() {
+        let gate_source = v(g, source);
+        let gate_drain = v(g, drain);
+        let gate_bulk = v(g, b);
+        let drain_source = v(drain, source);
+        let bulk_source = v(b, source);
+        let bulk_drain = v(b, drain);
+        if vgsr_max.is_none() {
+            if gate_source.abs() > vgs_max {
+                emit("bsim3_gate_source_over_voltage", voltage: gate_source, limit: vgs_max);
+            }
+            if vgb_max.is_none() {
+                if gate_bulk.abs() > vgs_max {
+                    emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: vgs_max);
+                }
+            } else if gate_bulk.abs() > vgb_max.unwrap() {
+                emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: vgb_max.unwrap());
+            }
+        } else if polarity_sign > 0.0 {
+            if gate_source > vgs_max {
+                emit("bsim3_gate_source_over_voltage", voltage: gate_source, limit: vgs_max);
+            }
+            if -1.0 * gate_source > vgsr_max.unwrap() {
+                emit("bsim3_gate_source_over_voltage", voltage: gate_source, limit: vgsr_max.unwrap());
+            }
+        } else {
+            if gate_source > vgsr_max.unwrap() {
+                emit("bsim3_gate_source_over_voltage", voltage: gate_source, limit: vgsr_max.unwrap());
+            }
+            if -1.0 * gate_source > vgs_max {
+                emit("bsim3_gate_source_over_voltage", voltage: gate_source, limit: vgs_max);
+            }
+        }
+        if vgdr_max.is_none() {
+            if gate_drain.abs() > vgd_max {
+                emit("bsim3_gate_drain_over_voltage", voltage: gate_drain, limit: vgd_max);
+            }
+        } else if polarity_sign > 0.0 {
+            if gate_drain > vgd_max {
+                emit("bsim3_gate_drain_over_voltage", voltage: gate_drain, limit: vgd_max);
+            }
+            if -1.0 * gate_drain > vgdr_max.unwrap() {
+                emit("bsim3_gate_drain_over_voltage", voltage: gate_drain, limit: vgdr_max.unwrap());
+            }
+        } else {
+            if gate_drain > vgdr_max.unwrap() {
+                emit("bsim3_gate_drain_over_voltage", voltage: gate_drain, limit: vgdr_max.unwrap());
+            }
+            if -1.0 * gate_drain > vgd_max {
+                emit("bsim3_gate_drain_over_voltage", voltage: gate_drain, limit: vgd_max);
+            }
+        }
+        if drain_source.abs() > vds_max {
+            emit("bsim3_drain_source_over_voltage", voltage: drain_source, limit: vds_max);
+        }
+        let gate_bulk_limit = vgb_max.unwrap_or(1e99);
+        if vgbr_max.is_none() {
+            if gate_bulk.abs() > gate_bulk_limit {
+                emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: gate_bulk_limit);
+            }
+        } else if polarity_sign > 0.0 {
+            if gate_bulk > gate_bulk_limit {
+                emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: gate_bulk_limit);
+            }
+            if -1.0 * gate_bulk > vgbr_max.unwrap() {
+                emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: vgbr_max.unwrap());
+            }
+        } else {
+            if gate_bulk > vgbr_max.unwrap() {
+                emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: vgbr_max.unwrap());
+            }
+            if -1.0 * gate_bulk > gate_bulk_limit {
+                emit("bsim3_gate_bulk_over_voltage", voltage: gate_bulk, limit: gate_bulk_limit);
+            }
+        }
+        // b3soachk.c 230-290: without `vbs_max` the bulk-source bound is `vbd_max`
+        let bulk_source_limit = vbs_max.unwrap_or(vbd_max);
+        if vbsr_max.is_none() {
+            if bulk_source.abs() > bulk_source_limit {
+                emit("bsim3_bulk_source_over_voltage", voltage: bulk_source, limit: bulk_source_limit);
+            }
+        } else if polarity_sign > 0.0 {
+            if bulk_source > bulk_source_limit {
+                emit("bsim3_bulk_source_over_voltage", voltage: bulk_source, limit: bulk_source_limit);
+            }
+            if -1.0 * bulk_source > vbsr_max.unwrap() {
+                emit("bsim3_bulk_source_over_voltage", voltage: bulk_source, limit: vbsr_max.unwrap());
+            }
+        } else {
+            if bulk_source > vbsr_max.unwrap() {
+                emit("bsim3_bulk_source_over_voltage", voltage: bulk_source, limit: vbsr_max.unwrap());
+            }
+            if -1.0 * bulk_source > bulk_source_limit {
+                emit("bsim3_bulk_source_over_voltage", voltage: bulk_source, limit: bulk_source_limit);
+            }
+        }
+        if vbdr_max.is_none() {
+            if bulk_drain.abs() > vbd_max {
+                emit("bsim3_bulk_drain_over_voltage", voltage: bulk_drain, limit: vbd_max);
+            }
+        } else if polarity_sign > 0.0 {
+            if bulk_drain > vbd_max {
+                emit("bsim3_bulk_drain_over_voltage", voltage: bulk_drain, limit: vbd_max);
+            }
+            if -1.0 * bulk_drain > vbdr_max.unwrap() {
+                emit("bsim3_bulk_drain_over_voltage", voltage: bulk_drain, limit: vbdr_max.unwrap());
+            }
+        } else {
+            if bulk_drain > vbdr_max.unwrap() {
+                emit("bsim3_bulk_drain_over_voltage", voltage: bulk_drain, limit: vbdr_max.unwrap());
+            }
+            if -1.0 * bulk_drain > vbd_max {
+                emit("bsim3_bulk_drain_over_voltage", voltage: bulk_drain, limit: vbd_max);
+            }
+        }
     }
 }

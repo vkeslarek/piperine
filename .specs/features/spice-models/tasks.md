@@ -2817,6 +2817,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3: charge, NQS, noise, reported quantities`
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim3.msl` (charges of `capmod` 0-3 per `xpart`, overlaps, junction charges, signal `charge_deficit_node` for `nqsmod` 1, noise `rd`/`rs`/`id`/`1overf` per `noimod`, the 30 reported quantities of `b3ask.c`, `digital for Bsim3` with the SOA records; the small-signal relaxation of `acnqsmod` 1 (`b3acld.c`) under `analysis(Analysis::Ac)` and `analysis(Analysis::Noise)`, signals `drain_relaxation_node`, `source_relaxation_node`); `std/spice/NOTICE` (`b3.c`, `b3acld.c`, `b3ask.c`, `b3noi.c`, `b3soachk.c`); needs SC1, SC2, SC3, SC13, SC14, F2
 
 #### T104: Parity matrix: `Bsim3`
 
