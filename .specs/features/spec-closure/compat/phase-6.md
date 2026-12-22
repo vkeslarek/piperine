@@ -23,7 +23,7 @@ integration that is under its merge verification, and each task of phase 6 runs 
 | `crates/piperine-language/std/option.msl:68` (`Option::expect`), any caller in `std` | removed: `Option::expect` | T253 to T265 | The method leaves `std`; no test, listing or `.msl` file calls it (the `.expect(` of the Rust tests are Rust's `Result::expect`) |
 | `types_values/values.rs:55` (`1.0 < true`) | removed: order on `bool` | T253 to T265 | Refused before and after, with the same code; the message names the missing `PartialOrd` impl. No outcome change |
 | `types_values/expected_types.rs:81` (`None` with no type: "cannot infer the type parameter `T`" `E0180`) | removed: `None`, `[]` and float literals typed from later uses | T253 to T265 | Refused before and after; the text of the message is the checker's and moves only if the task rewords it. The cases that rely on a later use to type `None` or `[]` are refused after (none found in the tests of the head) |
-| `types_patterns/aggregates.rs:156 to 167` (`a_discriminant_that_does_not_fit_or_repeats_is_e0111`), `types_patterns/compound.rs:86` | removed: sparse or negative discriminants without `#[repr(uN)]` | T253 to T265 | The `#[repr(u8)]` enum of the test is clean before and after; a sparse enum with no `#[repr]` is refused after (none found in the tests of the head) |
+| `types_patterns/aggregates.rs:156 to 167` (`a_discriminant_that_does_not_fit_or_repeats_is_e0111`), `types_patterns/compound.rs:86` | removed: sparse or negative discriminants without `#[repr(uN)]` | T253 to T265 | The `#[repr(u8)]` enum of the test is clean before and after; a sparse enum with no `#[repr]` is refused after. Tests of the head that changed: `types_patterns/aggregates.rs:170` (`enum Op { A, B = 2 }`, clean before and `E0111` after: re-pinned), and `types_generics/traits.rs`, `types_analog/positions.rs` and the parity `enum_tag_width*.msl`, which gained `#[repr(u3)]` |
 | `piperine-api/tests/host/host_actions.rs:216` (`a_timed_set_of_a_structural_param_is_e0803`), `host/carrier_arrays.rs:109` (`Wide.n`), `session/session.rs:506` (the structural switch) | behaves-otherwise: a param read only by a condition or index that chooses which node a probe reads | T247 to T252 | These tests mark a param structural by the elaborator's own rule (a length, a generation bound, a module `where`); none writes a param read only by a chooser of a probe's node, so none moves. The ledger row stays unpinned until 6b writes the test of probe `q3` |
 | `elab_values/values.rs:245` and `:488`, `elab_structure/templates.rs:559`, `session/bound_dispatch.rs:139 to 145` (`E0104` for a panic at elaboration) | legal-after: a literal index past the end of a commit target (`E0104` today, probe `c3`) | T247 to T252 | The panics named here are a run-time division or a constant `rem_euclid` by zero; they stay `E0104`. Only `xs[7] <- 7;` over a shorter target becomes legal; no test of the head writes one |
 | `elab_structure/handles.rs:90 to 104` (`E0133` at an `if` over handles) | legal-after: a reference to a discrete carrier bound, passed or returned where the type is written | T279 to T289 | The `E0133` of an `if` that chooses between two handles stays (the `if` itself, not the type written); no test passes `Bit<u8>` as a function parameter or bound `let c: Bit<u8> = a;` |
@@ -57,8 +57,12 @@ None found.
 ## Rows with no test of the head that pins them
 
 - `Option::expect` (T253 to T265): no test, example, `.msl` fixture or Book listing calls it.
-- A `None`, `[]` or float literal typed from a later use, and a sparse or negative discriminant without `#[repr(uN)]`: no test of
-  the head writes one that passes today.
+- A `None`, `[]` or float literal typed from a later use, and a sparse or negative discriminant without `#[repr(uN)]`: one test of
+  the head wrote a sparse one, `types_patterns/aggregates.rs:170` (`enum Op { A, B = 2 }`), and is re-pinned to `E0111`; three tests
+  and the parity `enum_tag_width*.msl` gained `#[repr(u3)]` (`types_generics/traits.rs`, `types_analog/positions.rs`).
+- Changed by the checker lane of 6c, each with its reason in the test: a comparison of two function values (T594) is `E0180` where it
+  was `P0001`; a block whose literal passes through two `let`s (T700) checks where it was `E0180` (`E0432` in a reaction); a method
+  of a range without a bound, a float range included, is `E0161` as it was before T680 (T680 had made the float range `E0187`).
 - A param read only by a condition or index that chooses a probe's node (probe `q3`), a literal index past the end of a commit
   target (probe `c3`), `let c: Bit<u8> = a;` and `fn pass(c: Bit<u8>) -> Bit<u8>` (probe `l3`): no test writes them.
 
