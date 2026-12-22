@@ -19,34 +19,89 @@ pub(in crate::elaboration) enum OptionalInputRead {
     Expression,
 }
 
+/// An optional input of a core module once elaboration has read whether it is given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::elaboration) enum OptionalInput {
+    /// Left out, or `None` in this instance: the solver's default.
+    Left,
+    /// `Some(x)` in this instance: `x`, lowered.
+    Given(LoweredExpr),
+    /// An `Option` whose presence no fold settles before the run: an `if` whose condition, or a `match` whose scrutinee, reads
+    /// what the run gives (`temperature()`, a probe).
+    Unsettled(BodyExpressionId),
+}
+
 impl ValueLowering<'_, '_, '_> {
     /// The optional input `arg`, lowered as `read` says: `Some(None)` for one left out or given `None`, `Some(Some(value))` for a
-    /// value, `None` after a diagnostic.
+    /// value, `None` after a diagnostic. One whose presence is not settled is lowered as any expression, as it always was.
     pub(in crate::elaboration) fn optional_input(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, read: OptionalInputRead) -> Option<Option<LoweredExpr>> {
-        let Some(arg) = arg else { return Some(None) };
+        match self.optional_presence(scope, arg, read)? {
+            OptionalInput::Left => Some(None),
+            OptionalInput::Given(value) => Some(Some(value)),
+            OptionalInput::Unsettled(arg) => Some(Some(self.lower_optional_value(scope, arg, read)?)),
+        }
+    }
+
+    /// The optional input `arg` read by whether it is given in this instance: a param, a `let`, an `if` or a `match` that folds
+    /// is read through to the arm it selects, a value input of a placed module through what its caller gave, read in the
+    /// caller's frame; `Unsettled` for one no fold decides. `None` after a diagnostic.
+    pub(in crate::elaboration) fn optional_presence(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, read: OptionalInputRead) -> Option<OptionalInput> {
+        let Some(arg) = arg else { return Some(OptionalInput::Left) };
         let node = self.state.design.expression_node(arg).clone();
         match &node.kind {
-            BodyExpressionKind::Parenthesized(inner) => return self.optional_input(scope, Some(*inner), read),
+            BodyExpressionKind::Parenthesized(inner) => return self.optional_presence(scope, Some(*inner), read),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-                Some(resolution) if self.state.design.language_items().names(resolution, LanguageItem::OptionNone) => return Some(None),
+                Some(resolution) if self.state.design.language_items().names(resolution, LanguageItem::OptionNone) => return Some(OptionalInput::Left),
                 Some(PomResolution::Declaration(declaration)) => match self.structure().input_of(scope, declaration) {
-                    Some(None) => return Some(None),
-                    Some(Some(given)) => return self.structure().in_caller(scope, |this, scope| this.values().optional_input(scope, Some(given), read)),
+                    Some(None) => return Some(OptionalInput::Left),
+                    Some(Some(given)) => return self.structure().in_caller(scope, |this, scope| this.values().optional_presence(scope, Some(given), read)),
                     None => {}
                 },
                 _ => {}
             },
-            BodyExpressionKind::Call { arguments, .. } if self.is_some_call(arg) => return self.optional_input(scope, arguments.first().map(|argument| argument.value), read),
+            BodyExpressionKind::Call { arguments, .. } if self.is_some_call(arg) => {
+                let value = arguments.first().map(|argument| argument.value);
+                return Some(self.optional_input(scope, value, read)?.map_or(OptionalInput::Left, OptionalInput::Given));
+            }
+            BodyExpressionKind::If { condition, then, else_: Some(otherwise) } if self.typed(arg).is_some_and(|ty| ty.is_optional(self.state.design)) => {
+                if let Some(holds) = self.analog().folded_decision(scope, *condition) {
+                    let chosen = if holds { Self::block_tail(self.state.design, then) } else { Some(*otherwise) };
+                    if let Some(chosen) = chosen {
+                        return self.optional_presence(scope, Some(chosen), read);
+                    }
+                }
+            }
+            BodyExpressionKind::Match { scrutinee, arms } if self.typed(arg).is_some_and(|ty| ty.is_optional(self.state.design)) => {
+                if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms) {
+                    return self.optional_presence(scope, Some(arms[selected].body), read);
+                }
+            }
+            BodyExpressionKind::Block(block) if let Some(tail) = Self::block_tail(self.state.design, block).filter(|_| block.statements.len() == 1) => return self.optional_presence(scope, Some(tail), read),
             _ => {}
         }
         if let Some(folded) = self.folded_option(scope, arg) {
-            return folded;
+            return Some(folded?.map_or(OptionalInput::Left, OptionalInput::Given));
         }
-        let lowered = match read {
+        if self.typed(arg).is_some_and(|ty| ty.is_optional(self.state.design)) {
+            return Some(OptionalInput::Unsettled(arg));
+        }
+        Some(OptionalInput::Given(self.lower_optional_value(scope, arg, read)?))
+    }
+
+    /// `arg` lowered as `read` says.
+    fn lower_optional_value(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId, read: OptionalInputRead) -> Option<LoweredExpr> {
+        match read {
             OptionalInputRead::EventArgument => self.digital().event_argument(scope, arg),
             OptionalInputRead::Expression => self.lower_expression(scope, arg),
-        };
-        Some(Some(lowered?))
+        }
+    }
+
+    /// The value of `block`: its last statement when it is an expression with no semicolon.
+    fn block_tail(design: &crate::pom::Design, block: &crate::pom::BlockNode) -> Option<BodyExpressionId> {
+        match &design.statement_node(*block.statements.last()?).kind {
+            crate::pom::BodyStatementKind::Expression { expression, semi: false } => Some(*expression),
+            _ => None,
+        }
     }
 
     /// The optional input `arg` read by its value when it is an `Option` that folds over the params of the frame: a param, a

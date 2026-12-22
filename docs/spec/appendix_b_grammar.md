@@ -127,7 +127,7 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 | 1 | initializer of a `const`; array length; bound of a range index; const generic argument; discriminant; `where` of a `fn`; argument of a `#[stage(const)]` parameter (a stream name excepted) † | `const` | no | no (`E0352`) | `E0188` (its row gains "a discriminant, the `where` of a `fn`, an argument of a parameter declared `const`"); a false `fn` `where` is `E0127` |
 | 2 | integer or float width † | `const` | no | no | `E0103` |
 | 3 | range or condition of a `for`/`if` at the statement level of a module body or of a `digital` block (generation) † | `const` | no | no | `E0340` |
-| 4 | the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head, an optional input of a core module whose value elaboration consumes (the `max` of a `delay`) † | `const` | no | no | `E0362` (template), `E0188` (an index that does not fold), `E0133` (a condition or a call) |
+| 4 | the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head † | `const` | no | no | `E0362` (template), `E0188` (an index that does not fold), `E0133` (a condition or a call) |
 | 5 | stream name of `emit` | `const` | n/a | no | `E0602` |
 | 6 | argument of `include_str` | `const` | no | no | `E0611` (reworded: "not a `str` known at elaboration") |
 | 7 | default of a param † | `const` | no | no (`E0352`) | `E0321`; `E0323` when the excess is an `analysis`-stage read |
@@ -138,7 +138,7 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 | 12 | definition, anonymous definition, the delay of its `after` | `discrete` | no | yes | `E0336` |
 | 13 | argument of an `in` port | `discrete` | no | yes | `E0316` |
 | 14 | argument of `at` | `discrete` | no | yes | `E0442` |
-| 15 | `td` of `delay` when `max` is left out; `max` of `delay` | `analysis` | no | yes | `E0452` |
+| 15 | `td` of `delay` when `max` is left out; `max` of `delay` (whether it is given: †, §8.1.2) | `analysis` | no | yes | `E0452` |
 | 16 | selector of a contribution to a branch that has a potential contribution (§11 rule 3) | `solve` | no | n/a | `E0414`. When every selector of the branch is at most `param`, those params are structural and two kinds enabled together are `E0415`; else `E0418` in the run |
 | 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
 | 18 | trip count of a loop whose body places or contributes † | `const` | no | n/a | `E0416` |

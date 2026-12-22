@@ -175,6 +175,11 @@ impl PositionSites {
         true
     }
 
+    /// What each placement or call gave each value input of its module, kept once the judge has matched the positions.
+    pub(in crate::types) fn given_inputs(&self) -> &[GivenInput] {
+        &self.given_inputs
+    }
+
     /// The expressions whose params are structural, in order of recording; the sites the judge took included.
     pub(in crate::types) fn structural_roots(&self) -> &[BodyExpressionId] {
         &self.structural_roots
@@ -243,6 +248,8 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
         self.checker.state.positions.structural_roots = roots;
         self.checker.state.positions.default_owners = std::mem::take(&mut taken.default_owners);
+        // kept for the reads of whether a `max` is given, which follow a value input to the arguments (`structural_sites.rs`)
+        self.checker.state.positions.given_inputs = given;
         let mut sites: Vec<PositionSite> = taken.sites.into_values().collect();
         sites.sort_by_key(|site| {
             let span = self.checker.state.design.expression_node(site.expression).span;

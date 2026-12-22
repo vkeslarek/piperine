@@ -16,6 +16,16 @@ impl StructuralSource {
         let types = CheckedSource::checked(&design, src);
         names.iter().map(|name| types.is_structural_param(CheckedSource::declaration(&design, name, |kind| matches!(kind, DeclarationKind::Param(_))))).collect()
     }
+
+    /// For each param named in `names` of `src`, whether the checker marks it structural and whether the body of `Top` that
+    /// elaboration builds keys it, in that order.
+    fn checker_and_keys(src: &str, names: &[&str]) -> (Vec<bool>, Vec<bool>) {
+        let checker = Self::is_structural(src, names);
+        let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+        let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
+        let keys = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.structural)).collect();
+        (checker, keys)
+    }
 }
 
 #[test]
@@ -96,20 +106,21 @@ fn the_checker_and_the_key_params_agree_on_what_is_structural() {
     assert_eq!(checker, [true, true, true, false, false, false]);
     // a param that only its own default reads is no structure (§8.1.2: the default of a *later* param)
     assert_eq!(StructuralSource::is_structural("module Top() { g: f64 = 1.0; h: f64 = g * 2.0; }", &["g", "h"]), [true, false]);
-    // v6a-check round 2, R2-3: what only the checker reads. A condition that chooses between placements of a module (row 4) and the
-    // `max` an optional input of a core module takes (the amendment of §8.1.2) are structural by the checker; with `KeyParams` no
-    // longer reading it, the keys of these params fall away and this test fails
-    let src = "module Leaf(s: Electrical) { }\n\
+    // v6a-check round 2, R2-3, and round 3: what only the checker reads, each claim on a source of its own so each reaches its
+    // assertion. A condition that chooses between placements of a module (row 4) is structural by the checker; with `KeyParams`
+    // no longer reading it, the key of `pl` falls away and the first assertion fails
+    let placements = "module Leaf(s: Electrical) { }\n\
                module Top(s: Electrical, o: Electrical) {\n\
-               pl: bool = true; pm: Option<f64> = Some(1u); mk: bool = true; idle: f64 = 0.5;\n\
+               pl: bool = true; idle: f64 = 0.5;\n\
                let maybe = if pl { Leaf(s) } else { Leaf(s) };\n\
+               }";
+    assert_eq!(StructuralSource::checker_and_keys(placements, &["pl", "idle"]), ([true, false].to_vec(), [true, false].to_vec()), "the checker and the keys agree on `pl`");
+    // whether the `max` of a `delay` is given is a choice of structure (§8.1.2, row 15 †): `mk` and `pm` decide it, and are
+    // structural; `pv` only feeds the value of a `max` that `Some` gives whatever `pv` is, so it stays at row 15 and is not
+    let max = "module Top(s: Electrical, o: Electrical) {\n\
+               pm: Option<f64> = Some(1u); mk: bool = true; pv: f64 = 2.0; idle: f64 = 0.5;\n\
                }\n\
-               analog for Top { v(o) +> delay(v(s), 1n, if mk { pm } else { None }); }";
-    let names = ["pl", "pm", "mk", "idle"];
-    let checker = StructuralSource::is_structural(src, &names);
-    let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
-    let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
-    let keys: Vec<bool> = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.structural)).collect();
-    assert_eq!(checker, [true, true, true, false]);
-    assert_eq!(checker, keys, "the checker and the keys agree");
+               analog for Top { v(o) +> delay(v(s), 1n, if mk { pm } else { None }) + delay(v(s), 1n, Some(pv * 1n)); }";
+    let expected = [true, true, false, false].to_vec();
+    assert_eq!(StructuralSource::checker_and_keys(max, &["pm", "mk", "pv", "idle"]), (expected.clone(), expected), "the checker and the keys agree on the `max`");
 }

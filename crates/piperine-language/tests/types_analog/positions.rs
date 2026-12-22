@@ -1190,7 +1190,8 @@ mod input_positions {
     #[test]
     fn a_none_max_passed_on_through_a_param_a_const_a_let_an_if_or_a_fn_is_judged() {
         // row 15 (T650, §14.6.2): a `max` that is `None` or `Some(..)` is read by its value however it is passed on: through a
-        // param, a `const`, a `let`, an `if` or a function, in the caller or in the callee. None gives no `P0001`; the `td` that
+        // param, a `const`, a `let`, an `if` or a function, each written in the caller and read by the callee through its value input `m`
+        // (an `if` over a param of the caller: `a_max_a_caller_gives_a_value_input_is_decided_by_the_callers_params`). None gives no `P0001`; the `td` that
         // reaches a probe with a `max` of `None` is `E0452` at the argument, one with a `Some` is clean, and the `td` is never left
         // as a conditional position that no caller settles
         let items = "const NO_MAX: Option<f64> = None;\nconst SOME_MAX: Option<f64> = Some(1u);\nfn no_max() -> Option<f64> { None }\nfn some_max() -> Option<f64> { Some(1u) }\n";
@@ -1315,6 +1316,45 @@ mod input_positions {
         // through a value input: the hoisted callee's `td` is the caller's argument
         let lag = |binding: &str| format!("module Lag(x: f64, t: f64) -> f64 {{ pm: Option<f64> = Some(1u); delay(x, t, pm) }}\nmodule Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> (Lag {binding})(v(a), v(a) * 1n); }}");
         assert_eq!(CallerSource::delay_sites(&lag("{ pm: Some(2u) }")), Ok(vec!["delay0(probe(a, gnd), (probe(a, gnd) * 1e-9), 2e-6)".to_string()]));
+    }
+
+    #[test]
+    fn a_max_a_caller_gives_a_value_input_is_decided_by_the_callers_params() {
+        // T650 (v6a-check round 3, R3-1; §8.1.2): whether the `max` is given is decided at elaboration, so a param the caller reads
+        // to decide the argument it gives the value input `m` is structural in the caller, and elaboration folds it per instance:
+        // `k = true` lowers the `max`, `k = false` (written, or bound by the host) is `E0452` at the `td`, never `P0001`
+        let lag = "module Lag(x: f64, t: f64, m: Option<f64>) -> f64 { delay(x, t, m) }";
+        let top = |k: &str| format!("{lag}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = {k}; }}\nanalog for Top {{ v(o) +> Lag(v(a), v(a) * 1n, if k {{ Some(1u) }} else {{ None }}); }}");
+        CheckedSource::assert_standard_top_clean(&top("true"), "Top");
+        assert_eq!(CallerSource::delay_sites(&top("true")), Ok(vec!["delay0(probe(a, gnd), (probe(a, gnd) * 1e-9), 1e-6)".to_string()]));
+        assert_eq!(CallerSource::delay_sites(&top("false")), Err(vec!["E0452".to_string()]));
+        assert_eq!(CallerSource::delay_sites_with(&top("true"), &[("Top.k", "false")]), Err(vec!["E0452".to_string()]));
+        // passed on through a value input of a module between, and through a `let` of the caller
+        let mid = format!("{lag}\nmodule Mid(x: f64, t: f64, n: Option<f64>) -> f64 {{ Lag(x, t, n) }}");
+        let through = |k: &str| format!("{mid}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = {k}; let pick = if k {{ Some(1u) }} else {{ None }}; }}\nanalog for Top {{ v(o) +> Mid(v(a), v(a) * 1n, pick); }}");
+        assert_eq!(CallerSource::delay_sites(&through("true")), Ok(vec!["delay0(probe(a, gnd), (probe(a, gnd) * 1e-9), 1e-6)".to_string()]));
+        assert_eq!(CallerSource::delay_sites(&through("false")), Err(vec!["E0452".to_string()]));
+    }
+
+    #[test]
+    fn a_max_whose_presence_the_run_decides_is_e0452_at_the_td() {
+        // v6a-check round 3, R3-2 (§8.1.2, §14.6.2): whether a `max` is given MUST be decidable at elaboration; one an `if` over
+        // `temperature()` decides is not, so it is refused by name, `E0452` at the `td`, never the `P0001` of a form not lowered,
+        // written at the `delay` or given through a value input. A `max` whose value alone reads the run is legal (row 15)
+        use piperine_language_fixtures::elaboration::SourceElaboration;
+        let unsettled = "if temperature().is_some() { Some(1u) } else { None }";
+        let direct = format!("module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> delay(v(a), 1n, {unsettled}); }}");
+        let forwarded = format!("module Lag(x: f64, t: f64, m: Option<f64>) -> f64 {{ delay(x, t, m) }}\nmodule Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> Lag(v(a), 1n, {unsettled}); }}");
+        for src in [direct, forwarded] {
+            CheckedSource::assert_standard_top_clean(&src, "Top");
+            let found = SourceElaboration::run(&src, "Top").err().unwrap_or_default();
+            let said: Vec<(String, String)> = found.iter().map(|d| (d.diagnostic.code.to_string(), CheckedSource::snippet(&src, d).to_string())).collect();
+            assert_eq!(said, [("E0452".to_string(), "1n".to_string())], "{src}");
+            assert!(found[0].diagnostic.message.contains("whether the `max` of this `delay` is given is not settled before the run"), "{}", found[0].diagnostic.message);
+        }
+        let valued = "module Top(a: Electrical, o: Electrical) { }\nanalog for Top { v(o) +> delay(v(a), v(a) * 1n, Some(temperature().unwrap_or(300.0) * 1n)); }";
+        CheckedSource::assert_standard_top_clean(valued, "Top");
+        assert_eq!(CallerSource::delay_sites(valued).map(|sites| sites.len()), Ok(1));
     }
 
     #[test]

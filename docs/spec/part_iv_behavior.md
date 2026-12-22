@@ -870,7 +870,7 @@ Appendix B.2.1 (pending user review: the limit on `x` is written since the 5a fi
 | --- | --- | --- |
 | `E0450` | an expression of stage `linearized` outside `analog`, written there or reached through a function (a body `let`, a value input or an input of a core module of a module placed in a module body, a reaction, the body of a `fn`; the input of `last_accepted` wherever it stands); `emit` is `E0601`. A `linearized` read in a definition is `E0336` (Appendix B.2.1, row 12). *(PARA REVISÃO, pending user review)* | elaboration |
 | `E0451` | the second argument of `ddx` is not a potential or flow probe of a branch (§14.2.2) | elaboration |
-| `E0452` | `delay` without `max` whose `td` is later than `analysis`, or a `max` later than `analysis` (§14.6.2; Appendix B.2.1, row 15) | elaboration |
+| `E0452` | `delay` without `max` whose `td` is later than `analysis`, a `max` later than `analysis`, or a `max` whose presence is not settled before the run (§14.6.2, §8.1.2; Appendix B.2.1, row 15) | elaboration |
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
 | §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`, Appendix B.2.1, row 17); a transient of a circuit with a chain of derivatives (`E0512`) | run, or elaboration for a known value |

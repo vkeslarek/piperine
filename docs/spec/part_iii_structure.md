@@ -187,9 +187,10 @@ argument, a generation range or condition, an array length, a param default and 
   (Appendix B.2.1, the rows marked with a dagger): generation (§8.2.7), a const generic
   argument, an array length, an integer or float width, a discriminant, the default of a later param
   (§8.1.16), the template at the head of a placement and every condition, index and call that
-  chooses structure, an optional input of a core module whose value elaboration consumes (the
-  `max` of a `delay`, §14.6.2: whether it is given shapes the site the body lowers), the trip count of a
-  loop whose body places or contributes (§8.3.4). Nothing
+  chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). Whether the
+  `max` of a `delay` is given (`Some` or `None`) is a choice of structure decided at elaboration, so a param
+  read to decide it is structural, the value of a given `max` stays at row 15 (`analysis`, §14.6.2), and a
+  `max` whose presence is not settled before the run is `E0452` at the `td`. Nothing
   else makes one structural: the class of the conditional `if` reads this classification and does
   not feed it. One reader is not of this kind and is kept as it is: a param that alone selects the
   kind of a branch is structural (§11 rule 3). A structural param is fixed at elaboration; a host

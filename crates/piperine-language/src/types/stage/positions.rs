@@ -139,7 +139,7 @@ pub const POSITIONS: [PositionRow; 24] = [
     },
     PositionRow {
         number: 4,
-        position: "the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head, an optional input of a core module whose value elaboration consumes (the `max` of a `delay`)",
+        position: "the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head",
         structural: true,
         admits: Admits::Stage(Stage::Const),
         emits: Emits::No,
@@ -238,7 +238,7 @@ pub const POSITIONS: [PositionRow; 24] = [
     },
     PositionRow {
         number: 15,
-        position: "`td` of `delay` when `max` is left out; `max` of `delay`",
+        position: "`td` of `delay` when `max` is left out; `max` of `delay` (whether it is given: †, §8.1.2)",
         structural: false,
         admits: Admits::Stage(Stage::Analysis),
         emits: Emits::No,
