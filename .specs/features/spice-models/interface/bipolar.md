@@ -56,7 +56,7 @@ ngspice: element `Q`, `.model ... npn|pnp`, level 1 (`bjt/`). The Gummel-Poon mo
 | `cjs` | `cjs` | `f64 = 0.0` | F | Zero bias Substrate capacitance. | default | none |
 | `vjs` | `vjs` | `f64 = 0.75` | V | Substrate junction built in potential. | default | none |
 | `mjs` | `mjs` | `f64 = 0.0` | — | Substrate junction grading coefficient. | default | none |
-| `xtb` | `xtb` | `f64 = 0.0` | — | Forward and reverse beta temp. exp. | default | none |
+| `xtb` | `xtb` | `f64 = 0.0` | — | Forward and reverse beta temp. exp.: the exponent of `(T/tnom)^xtb` at `tlev` 0 (pure number), the coefficient of `1 + xtb ΔT` at `tlev` 1 (then in 1/K) (`bjttemp.c` 231-235). | default | none |
 | `eg` | `eg` | `f64 = 1.11` | eV | Energy gap for IS temp. dependency. | default | none |
 | `xti` | `xti` | `f64 = 3.0` | — | Temp. exponent for IS. | default | none |
 | `fc` | `fc` | `Option<f64>` | — | Forward bias junction fit parameter. | option | none |
@@ -66,28 +66,28 @@ ngspice: element `Q`, `.model ... npn|pnp`, level 1 (`bjt/`). The Gummel-Poon mo
 | `ns` | `ns` | `f64 = 1.0` | — | Substrate current emission coefficient. | default | none |
 | `rco` | `rco` | `Option<f64>` | Ω | Intrinsic coll. resistance. | option: given enables the quasi-saturation set (`bjtload.c` 507 reads `BJTintCollResistGiven`); a value under 0.01 is clamped to 0.01 (`bjtsetup.c` 163), so a card without `rco` has no quasi-saturation and the internal collector resistance of 0.01 Ω | none |
 | `vo` | `vo` | `f64 = 10.0` | V | Epi drift saturation voltage. | default | none |
-| `gamma` | `gamma` | `f64 = 1e-11` | V^0.5 | Epi doping parameter. | default | none |
+| `gamma` | `gamma` | `f64 = 1e-11` | — | Epi doping parameter: a pure number, `sqrt(1 + gamma exp(vbc / vt))` (`bjtload.c` 513). | default | none |
 | `qco` | `qco` | `f64 = 0.0` | C | Epi Charge parameter. | default | none |
-| `tlev` | `tlev` | `i32 = 0` | — | Selects the law of the temperature dependence of the currents and the gain (`bjttemp.c` 166-290): 0 and 1 the SPICE law, `is` by `exp(factlog)` (the energy gap and `xti`), the gain by `(T/tnom)^xtb` at 0 and by `1 + xtb ΔT` at 1; 3 the power laws `is^(1 + tis1 ΔT + tis2 ΔT²)` (and `tise`, `tisc`, `tiss` for the leakage and substrate currents); the gain by its own `tbf1`, `tbf2`, `tbr1`, `tbr2` when one is given. 2 selects no current law (the gain factor is unset, ngspice reads an unset variable): the module accepts 0, 1 and 3. | default | the values the model accepts (the model task writes the range) |
-| `tlevc` | `tlevc` | `i32 = 0` | — | Selects the law of the temperature dependence of the junction capacitances and potentials (`bjttemp.c` 260-310): 0 the SPICE law (`pbo`, `gmaold`, `gmanew` of the band-gap factor), 1 the linear laws `cje (1 + cte ΔT)`, `vje - tvje ΔT` (likewise `ctc`, `tvjc`, `cts`, `tvjs`); any other value leaves the capacitances and potentials at their values at `tnom`. | default | the values the model accepts (the model task writes the range) |
-| `tbf1` | `tbf1` | `Option<f64>` | — | BF 1. temperature coefficient. | option | none |
-| `tbf2` | `tbf2` | `Option<f64>` | — | BF 2. temperature coefficient. | option | none |
-| `tbr1` | `tbr1` | `Option<f64>` | — | BR 1. temperature coefficient. | option | none |
-| `tbr2` | `tbr2` | `Option<f64>` | — | BR 2. temperature coefficient. | option | none |
-| `tikf1` | `tikf1` | `f64 = 0.0` | — | IKF 1. temperature coefficient. | default | none |
-| `tikf2` | `tikf2` | `f64 = 0.0` | — | IKF 2. temperature coefficient. | default | none |
-| `tikr1` | `tikr1` | `f64 = 0.0` | — | IKR 1. temperature coefficient. | default | none |
-| `tikr2` | `tikr2` | `f64 = 0.0` | — | IKR 2. temperature coefficient. | default | none |
-| `tirb1` | `tirb1` | `f64 = 0.0` | — | IRB 1. temperature coefficient. | default | none |
-| `tirb2` | `tirb2` | `f64 = 0.0` | — | IRB 2. temperature coefficient. | default | none |
-| `tnc1` | `tnc1` | `f64 = 0.0` | — | NC 1. temperature coefficient. | default | none |
-| `tnc2` | `tnc2` | `f64 = 0.0` | — | NC 2. temperature coefficient. | default | none |
-| `tne1` | `tne1` | `f64 = 0.0` | — | NE 1. temperature coefficient. | default | none |
-| `tne2` | `tne2` | `f64 = 0.0` | — | NE 2. temperature coefficient. | default | none |
-| `tnf1` | `tnf1` | `f64 = 0.0` | — | NF 1. temperature coefficient. | default | none |
-| `tnf2` | `tnf2` | `f64 = 0.0` | — | NF 2. temperature coefficient. | default | none |
-| `tnr1` | `tnr1` | `f64 = 0.0` | — | NR 1. temperature coefficient. | default | none |
-| `tnr2` | `tnr2` | `f64 = 0.0` | — | NR 2. temperature coefficient. | default | none |
+| `tlev` | `tlev` | `i32 = 0` | — | Selects the law of the temperature dependence of the currents and the gain (`bjttemp.c` 166-290): 0 and 1 the SPICE law, `is` by `exp(factlog)` (the energy gap and `xti`), the gain by `(T/tnom)^xtb` at 0 and by `1 + xtb ΔT` at 1; 3 the power laws `is^(1 + tis1 ΔT + tis2 ΔT²)` (and `tise`, `tisc`, `tiss` for the leakage and substrate currents); the gain by its own `tbf1`, `tbf2`, `tbr1`, `tbr2` when one is given. 2 selects no current law (the gain factor is unset, ngspice reads an unset variable): the module accepts 0, 1 and 3. | default | `tlev == 0 \|\| tlev == 1 \|\| tlev == 3` (ngspice raises no error, but any other value computes no saturation current: `bjttemp.c` 166-183 set `BJTtSatCur` only for 0, 1 and 3) |
+| `tlevc` | `tlevc` | `i32 = 0` | — | Selects the law of the temperature dependence of the junction capacitances and potentials (`bjttemp.c` 260-310): 0 the SPICE law (`pbo`, `gmaold`, `gmanew` of the band-gap factor), 1 the linear laws `cje (1 + cte ΔT)`, `vje - tvje ΔT` (likewise `ctc`, `tvjc`, `cts`, `tvjs`); any other value sets none of them (`bjttemp.c` 260-310 have no other branch; the instance's fields stay zero). | default | `tlevc == 0 \|\| tlevc == 1` (ngspice raises no error, but any other value leaves the junction capacitances and potentials unset, `bjttemp.c` 260-310) |
+| `tbf1` | `tbf1` | `Option<f64>` | 1/K | BF 1. temperature coefficient. | option | none |
+| `tbf2` | `tbf2` | `Option<f64>` | 1/K^2 | BF 2. temperature coefficient. | option | none |
+| `tbr1` | `tbr1` | `Option<f64>` | 1/K | BR 1. temperature coefficient. | option | none |
+| `tbr2` | `tbr2` | `Option<f64>` | 1/K^2 | BR 2. temperature coefficient. | option | none |
+| `tikf1` | `tikf1` | `f64 = 0.0` | 1/K | IKF 1. temperature coefficient. | default | none |
+| `tikf2` | `tikf2` | `f64 = 0.0` | 1/K^2 | IKF 2. temperature coefficient. | default | none |
+| `tikr1` | `tikr1` | `f64 = 0.0` | 1/K | IKR 1. temperature coefficient. | default | none |
+| `tikr2` | `tikr2` | `f64 = 0.0` | 1/K^2 | IKR 2. temperature coefficient. | default | none |
+| `tirb1` | `tirb1` | `f64 = 0.0` | 1/K | IRB 1. temperature coefficient. | default | none |
+| `tirb2` | `tirb2` | `f64 = 0.0` | 1/K^2 | IRB 2. temperature coefficient. | default | none |
+| `tnc1` | `tnc1` | `f64 = 0.0` | 1/K | NC 1. temperature coefficient. | default | none |
+| `tnc2` | `tnc2` | `f64 = 0.0` | 1/K^2 | NC 2. temperature coefficient. | default | none |
+| `tne1` | `tne1` | `f64 = 0.0` | 1/K | NE 1. temperature coefficient. | default | none |
+| `tne2` | `tne2` | `f64 = 0.0` | 1/K^2 | NE 2. temperature coefficient. | default | none |
+| `tnf1` | `tnf1` | `f64 = 0.0` | 1/K | NF 1. temperature coefficient. | default | none |
+| `tnf2` | `tnf2` | `f64 = 0.0` | 1/K^2 | NF 2. temperature coefficient. | default | none |
+| `tnr1` | `tnr1` | `f64 = 0.0` | 1/K | NR 1. temperature coefficient. | default | none |
+| `tnr2` | `tnr2` | `f64 = 0.0` | 1/K^2 | NR 2. temperature coefficient. | default | none |
 | `trb1` | `trb1` | `f64 = 0.0` | 1/K | RB 1. temperature coefficient. | default | none |
 | `trb2` | `trb2` | `f64 = 0.0` | 1/K^2 | RB 2. temperature coefficient. | default | none |
 | `trc1` | `trc1` | `f64 = 0.0` | 1/K | RC 1. temperature coefficient. | default | none |
@@ -96,50 +96,50 @@ ngspice: element `Q`, `.model ... npn|pnp`, level 1 (`bjt/`). The Gummel-Poon mo
 | `tre2` | `tre2` | `f64 = 0.0` | 1/K^2 | RE 2. temperature coefficient. | default | none |
 | `trm1` | `trm1` | `f64 = 0.0` | 1/K | RBM 1. temperature coefficient. | default | none |
 | `trm2` | `trm2` | `f64 = 0.0` | 1/K^2 | RBM 2. temperature coefficient. | default | none |
-| `tvaf1` | `tvaf1` | `f64 = 0.0` | — | VAF 1. temperature coefficient. | default | none |
-| `tvaf2` | `tvaf2` | `f64 = 0.0` | — | VAF 2. temperature coefficient. | default | none |
-| `tvar1` | `tvar1` | `f64 = 0.0` | — | VAR 1. temperature coefficient. | default | none |
-| `tvar2` | `tvar2` | `f64 = 0.0` | — | VAR 2. temperature coefficient. | default | none |
+| `tvaf1` | `tvaf1` | `f64 = 0.0` | 1/K | VAF 1. temperature coefficient. | default | none |
+| `tvaf2` | `tvaf2` | `f64 = 0.0` | 1/K^2 | VAF 2. temperature coefficient. | default | none |
+| `tvar1` | `tvar1` | `f64 = 0.0` | 1/K | VAR 1. temperature coefficient. | default | none |
+| `tvar2` | `tvar2` | `f64 = 0.0` | 1/K^2 | VAR 2. temperature coefficient. | default | none |
 | `ctc` | `ctc` | `f64 = 0.0` | 1/K | CJC temperature coefficient. | default | none |
 | `cte` | `cte` | `f64 = 0.0` | 1/K | CJE temperature coefficient. | default | none |
 | `cts` | `cts` | `f64 = 0.0` | 1/K | CJS temperature coefficient. | default | none |
-| `tvjc` | `tvjc` | `f64 = 0.0` | — | VJC temperature coefficient. | default | none |
-| `tvje` | `tvje` | `f64 = 0.0` | — | VJE temperature coefficient. | default | none |
-| `tvjs` | `tvjs` | `f64 = 0.0` | — | VJS temperature coefficient. | default | none |
-| `titf1` | `titf1` | `f64 = 0.0` | — | ITF 1. temperature coefficient. | default | none |
-| `titf2` | `titf2` | `f64 = 0.0` | — | ITF 2. temperature coefficient. | default | none |
-| `ttf1` | `ttf1` | `f64 = 0.0` | — | TF 1. temperature coefficient. | default | none |
-| `ttf2` | `ttf2` | `f64 = 0.0` | — | TF 2. temperature coefficient. | default | none |
-| `ttr1` | `ttr1` | `f64 = 0.0` | — | TR 1. temperature coefficient. | default | none |
-| `ttr2` | `ttr2` | `f64 = 0.0` | — | TR 2. temperature coefficient. | default | none |
-| `tmje1` | `tmje1` | `f64 = 0.0` | — | MJE 1. temperature coefficient. | default | none |
-| `tmje2` | `tmje2` | `f64 = 0.0` | — | MJE 2. temperature coefficient. | default | none |
-| `tmjc1` | `tmjc1` | `f64 = 0.0` | — | MJC 1. temperature coefficient. | default | none |
-| `tmjc2` | `tmjc2` | `f64 = 0.0` | — | MJC 2. temperature coefficient. | default | none |
-| `tmjs1` | `tmjs1` | `f64 = 0.0` | — | MJS 1. temperature coefficient. | default | none |
-| `tmjs2` | `tmjs2` | `f64 = 0.0` | — | MJS 2. temperature coefficient. | default | none |
-| `tns1` | `tns1` | `f64 = 0.0` | — | NS 1. temperature coefficient. | default | none |
-| `tns2` | `tns2` | `f64 = 0.0` | — | NS 2. temperature coefficient. | default | none |
+| `tvjc` | `tvjc` | `f64 = 0.0` | V/K | VJC temperature coefficient: `vjc - tvjc ΔT` at `tlevc` 1 (`bjttemp.c` 289). | default | none |
+| `tvje` | `tvje` | `f64 = 0.0` | V/K | VJE temperature coefficient: `vje - tvje ΔT` at `tlevc` 1 (`bjttemp.c` 273). | default | none |
+| `tvjs` | `tvjs` | `f64 = 0.0` | V/K | VJS temperature coefficient: `vjs - tvjs ΔT` at `tlevc` 1 (`bjttemp.c` 308). | default | none |
+| `titf1` | `titf1` | `f64 = 0.0` | 1/K | ITF 1. temperature coefficient. | default | none |
+| `titf2` | `titf2` | `f64 = 0.0` | 1/K^2 | ITF 2. temperature coefficient. | default | none |
+| `ttf1` | `ttf1` | `f64 = 0.0` | 1/K | TF 1. temperature coefficient. | default | none |
+| `ttf2` | `ttf2` | `f64 = 0.0` | 1/K^2 | TF 2. temperature coefficient. | default | none |
+| `ttr1` | `ttr1` | `f64 = 0.0` | 1/K | TR 1. temperature coefficient. | default | none |
+| `ttr2` | `ttr2` | `f64 = 0.0` | 1/K^2 | TR 2. temperature coefficient. | default | none |
+| `tmje1` | `tmje1` | `f64 = 0.0` | 1/K | MJE 1. temperature coefficient. | default | none |
+| `tmje2` | `tmje2` | `f64 = 0.0` | 1/K^2 | MJE 2. temperature coefficient. | default | none |
+| `tmjc1` | `tmjc1` | `f64 = 0.0` | 1/K | MJC 1. temperature coefficient. | default | none |
+| `tmjc2` | `tmjc2` | `f64 = 0.0` | 1/K^2 | MJC 2. temperature coefficient. | default | none |
+| `tmjs1` | `tmjs1` | `f64 = 0.0` | 1/K | MJS 1. temperature coefficient. | default | none |
+| `tmjs2` | `tmjs2` | `f64 = 0.0` | 1/K^2 | MJS 2. temperature coefficient. | default | none |
+| `tns1` | `tns1` | `f64 = 0.0` | 1/K | NS 1. temperature coefficient. | default | none |
+| `tns2` | `tns2` | `f64 = 0.0` | 1/K^2 | NS 2. temperature coefficient. | default | none |
 | `nkf` | `nkf` | `Option<f64>` | — | NKF High current beta rolloff exponent. | option | none |
-| `tis1` | `tis1` | `f64 = 0.0` | — | IS 1. temperature coefficient. | default | none |
-| `tis2` | `tis2` | `f64 = 0.0` | — | IS 2. temperature coefficient. | default | none |
-| `tise1` | `tise1` | `f64 = 0.0` | — | ISE 1. temperature coefficient. | default | none |
-| `tise2` | `tise2` | `f64 = 0.0` | — | ISE 2. temperature coefficient. | default | none |
-| `tisc1` | `tisc1` | `f64 = 0.0` | — | ISC 1. temperature coefficient. | default | none |
-| `tisc2` | `tisc2` | `f64 = 0.0` | — | ISC 2. temperature coefficient. | default | none |
-| `tiss1` | `tiss1` | `f64 = 0.0` | — | ISS 1. temperature coefficient. | default | none |
-| `tiss2` | `tiss2` | `f64 = 0.0` | — | ISS 2. temperature coefficient. | default | none |
-| `quasimod` | `quasimod` | `i32 = 0` | — | Selects whether the quasi-saturation parameters follow the temperature (`bjttemp.c` 216): 1 gives `rco` (by `cn`), `vo` (by `d`) and `gamma` (by `xti` and the gap `vg`) their temperature laws; any other value keeps them at their values at `tnom`. Its table text in ngspice is a copy of `tlev`'s; it does not enable the quasi-saturation set (`rco` given does). | default | the values the model accepts (the model task writes the range) |
+| `tis1` | `tis1` | `f64 = 0.0` | 1/K | IS 1. temperature coefficient. | default | none |
+| `tis2` | `tis2` | `f64 = 0.0` | 1/K^2 | IS 2. temperature coefficient. | default | none |
+| `tise1` | `tise1` | `f64 = 0.0` | 1/K | ISE 1. temperature coefficient. | default | none |
+| `tise2` | `tise2` | `f64 = 0.0` | 1/K^2 | ISE 2. temperature coefficient. | default | none |
+| `tisc1` | `tisc1` | `f64 = 0.0` | 1/K | ISC 1. temperature coefficient. | default | none |
+| `tisc2` | `tisc2` | `f64 = 0.0` | 1/K^2 | ISC 2. temperature coefficient. | default | none |
+| `tiss1` | `tiss1` | `f64 = 0.0` | 1/K | ISS 1. temperature coefficient. | default | none |
+| `tiss2` | `tiss2` | `f64 = 0.0` | 1/K^2 | ISS 2. temperature coefficient. | default | none |
+| `quasimod` | `quasimod` | `i32 = 0` | — | Selects whether the quasi-saturation parameters follow the temperature (`bjttemp.c` 216): 1 gives `rco` (by `cn`), `vo` (by `d`) and `gamma` (by `xti` and the gap `vg`) their temperature laws; any other value keeps them at their values at `tnom`. Its table text in ngspice is a copy of `tlev`'s; it does not enable the quasi-saturation set (`rco` given does). | default | none (ngspice raises no error and any value other than 1 is the law of 0, `bjttemp.c` 216; ruling 2026-12-22 as for `nlev`) |
 | `vg` | `vg` | `f64 = 1.206` | V | Energy gap for QS temp. dependency. | default | none |
 | `cn` | `cn` | `Option<f64>` | — | Temperature exponent of RCI. | option | none |
-| `d` | `d` | `Option<f64>` | m | Temperature exponent of VO. | option | none |
+| `d` | `d` | `Option<f64>` | — | Temperature exponent of VO: `vo (T / tnom)^d`, a pure number (`bjttemp.c` 219). | option | none |
 | `vbe_max` | `vbe_max` | `f64 = 1e99` | V | Maximum voltage B-E junction. | default | none |
 | `vbc_max` | `vbc_max` | `f64 = 1e99` | V | Maximum voltage B-C junction. | default | none |
 | `vce_max` | `vce_max` | `f64 = 1e99` | V | Maximum voltage C-E branch. | default | none |
 | `pd_max` | `pd_max` | `Option<f64>` | W | Maximum device power dissipation. | option | none |
 | `ic_max` | `ic_max` | `f64 = 1e99` | A | Maximum collector current. | default | none |
 | `ib_max` | `ib_max` | `f64 = 1e99` | A | Maximum base current. | default | none |
-| `te_max` | `te_max` | `f64 = 1e99` | K | Maximum temperature. | default | none |
+| `te_max` | `te_max` | `f64 = 1e99` | K | Maximum temperature: ngspice-47 stores it (`bjtmpar.c` 521-523, `bjtsetup.c` 401-402) and reads it in no check (`bjtsoachk.c` tests only `vbe_max` to `pd_max`). | default | none |
 | `rth0` | `rth0` | `Option<f64>` | K/W | Thermal resistance junction to ambient. | option | none |
 
 ## Ngspice parameters with no param
