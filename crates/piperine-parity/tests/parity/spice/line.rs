@@ -229,7 +229,7 @@ fn a_seeded_rlc_line_starts_from_its_solved_baseline() {
 #[test]
 fn each_case_of_the_lossy_line_runs_a_step_response() {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/lossy");
-    for (case, stop, far_end) in [("rlc_step", 47e-9, 0.1), ("lc_step", 30e-9, 0.4), ("rc_step", 3e-9, 0.5)] {
+    for (case, stop, far_end) in [("rlc_step", 47e-9, 0.1), ("lc_step", 30e-9, 0.4), ("rc_step", 3e-9, 0.5), ("rg_step", 20e-9, 0.5)] {
         let trace = TwinTrace::load(case, directory.join(format!("{case}.msl"))).waveform("b", stop, stop / 400.0);
         let reached = (1..400).map(|index| trace.at(index as f64 * stop / 400.0).expect("inside")).fold(f64::MIN, f64::max);
         assert!(reached > far_end, "{case}: the far end reaches {reached} V, below {far_end} V");

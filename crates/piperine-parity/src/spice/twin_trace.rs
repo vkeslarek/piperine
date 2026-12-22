@@ -14,6 +14,20 @@ pub struct TwinTrace {
     bench: Bench,
 }
 
+/// One noise source of one instance, read at an output over a sweep: what [`TwinTrace::noise_density`] reads.
+pub struct NoiseProbe<'a> {
+    /// The output node.
+    pub output: &'a str,
+    /// The input source of the sweep.
+    pub input: &'a str,
+    /// The instance whose source is read.
+    pub instance: &'a str,
+    /// The name of the noise source of the instance.
+    pub source: &'a str,
+    /// The logarithmic sweep: from and to [Hz], and its points.
+    pub sweep: (f64, f64, usize),
+}
+
 impl TwinTrace {
     /// The twin at `path`, elaborated and compiled, labelled `label` in a failure.
     pub fn load(label: &str, path: impl AsRef<Path>) -> TwinTrace {
@@ -75,19 +89,20 @@ impl TwinTrace {
         sources.iter().map(|source| solved.get_branch(self.bench.source(source)).expect("the source has a current")).collect()
     }
 
-    /// The output power density at the node `output` of the noise source `source` of the instance `instance`, over a
-    /// logarithmic sweep of `steps` points from `start` to `stop` hertz whose input is the source `input`, as
+    /// The output power density of the noise source `probe.source` of the instance `probe.instance` at the node
+    /// `probe.output`, over the logarithmic sweep `probe.sweep` whose input is the source `probe.input`, as
     /// `(frequency, density)` in V^2/Hz.
-    pub fn noise_density(&mut self, output: &str, input: &str, instance: &str, source: &str, start: f64, stop: f64, steps: usize) -> Vec<(f64, f64)> {
+    pub fn noise_density(&mut self, probe: &NoiseProbe<'_>) -> Vec<(f64, f64)> {
+        let (start, stop, steps) = probe.sweep;
         let sweep_options = AcSweepAnalysisOptions { start_frequency: start, stop_frequency: stop, steps, logarithmic: true };
-        let options = NoiseAnalysisOptions { sweep_options, output_node: self.bench.node(output), reference_node: NodeIdentifier::Gnd, input_source_name: Some(self.bench.path(input)), output_flow: None };
+        let options = NoiseAnalysisOptions { sweep_options, output_node: self.bench.node(probe.output), reference_node: NodeIdentifier::Gnd, input_source_name: Some(self.bench.path(probe.input)), output_flow: None };
         let result = self.bench.circuit().noise(options, AnalysisContext::default()).expect("noise").solve().expect("the noise sweep of the twin solves");
-        let element = self.bench.path(instance);
+        let element = self.bench.path(probe.instance);
         let contribution = result
             .contributions()
             .iter()
-            .find(|contribution| contribution.element == element && contribution.source == source)
-            .unwrap_or_else(|| panic!("no noise source `{source}` of `{element}`"));
+            .find(|contribution| contribution.element == element && contribution.source == probe.source)
+            .unwrap_or_else(|| panic!("no noise source `{}` of `{element}`", probe.source));
         result.frequencies.iter().copied().zip(contribution.psd.iter().copied()).collect()
     }
 
