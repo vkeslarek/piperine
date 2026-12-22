@@ -211,6 +211,11 @@ def cell(case, condition, analysis, quantities, contract, elements, devices, ana
 def refused(condition, analysis, reason):
     ROWS.append(f'[[cell]]\ncondition = "{condition}"\nanalysis = "{analysis}"\nreason = "{reason}"\n')
 
+def closed_form(case, condition, analysis, elements, devices, analysis_card, reason):
+    """A twin held by a closed-form test of `tests/parity/spice/bsim.rs`, not by ngspice: its row is a reason."""
+    write_twin(case, condition, elements, devices, analysis_card, ())
+    refused(condition, analysis, reason)
+
 def V(name, a, b, dc=0.0, ac=0.0, pulse=None):
     return ('V', name, a, b, (dc, ac, pulse))
 
@@ -329,6 +334,10 @@ def main():
     tran_cell('nqs_tran', 'the non-quasi-static charge nqsmod = 1 under a gate step', N, instance=dict(w=10e-6, l=5e-6, nqsmod=1))
     ac_cell('acnqs_ac', 'the AC non-quasi-static model acnqsmod = 1 (ngspice regression acFreq_acnqsmod) at vgs = vds = 1.8 V', with_card(N, acnqsmod=1), 1.8, 1.8, instance=dict(w=10e-6, l=5e-6))
     ac_cell('acnqs_with_nqs', 'acnqsmod = 1 with nqsmod = 1: the small-signal relaxation replaces the deficit node in AC', with_card(N, acnqsmod=1), 1.0, 1.8, instance=dict(w=10e-6, l=5e-6, nqsmod=1))
+    closed_form('acnqs_common_mode', 'acnqsmod = 1 with the four terminals driven by one AC source at vgs = vds = 1.8 V: no terminal current', 'ac',
+                [V('v0', 'cm', '0', 0.0, 1.0), V('vg', 'g', 'cm', 1.8), V('vd', 'd', 'cm', 1.8), V('vs', 's', 'cm', 0.0), V('vb', 'b', 'cm', 0.0)],
+                [Device('m1', ['d', 'g', 's', 'b'], with_card(N, acnqsmod=1), dict(w=10e-6, l=5e-6))], '.ac dec 10 1e6 1e10',
+                'ngspice-47 stamps the body column of the drain and source rows with the imaginary gmbs part of the opposite sign (b3acld.c 383, 386), so its drain current under a common-mode drive is -2 m Gmbsi, not 0: deviation BSIM3-2. The twin is held by the closed-form test the_acnqs_bsim3_carries_no_current_when_every_terminal_moves_together of tests/parity/spice/bsim.rs')
     # capacitances in AC at five biases
     for index, (vg, vd) in enumerate([(0.0, 0.0), (0.5, 0.0), (1.0, 0.05), (1.8, 0.05), (1.8, 1.8)]):
         ac_cell(f'capacitance_bias{index}', f'the overlap and intrinsic capacitances in AC at vgs = {vg} V, vds = {vd} V', N, vg, vd)

@@ -429,6 +429,11 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "acnqsmod = 1 with the four terminals driven by one AC source at vgs = vds = 1.8 V: no terminal current"
+analysis = "ac"
+reason = "ngspice-47 stamps the body column of the drain and source rows with the imaginary gmbs part of the opposite sign (b3acld.c 383, 386), so its drain current under a common-mode drive is -2 m Gmbsi, not 0: deviation BSIM3-2. The twin is held by the closed-form test the_acnqs_bsim3_carries_no_current_when_every_terminal_moves_together of tests/parity/spice/bsim.rs"
+
+[[cell]]
 condition = "the overlap and intrinsic capacitances in AC at vgs = 0.0 V, vds = 0.0 V"
 analysis = "ac"
 case = "capacitance_bias0"
