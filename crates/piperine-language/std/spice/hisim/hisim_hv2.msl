@@ -4587,7 +4587,9 @@ analog for HisimHv2Device {
     let p_vover = binned(vover, lvover, wvover, pvover, lbin, wbin);
     // hsmhv2set.c 1483-1491: `xpdv` bounded by `1 / xldld`; the drift model of the instance needs `nover`
     let xpdv_value = if xpdv * xldld_value > 1.0 { 1.0 / xldld_value } else { xpdv };
-    let instance_cordrift = cordrift != 0 && p_nover != 0.0;
+    // hsmhv2set.c 1487-1490 and hsmhv2ld.c 1128: the drift model runs for `cordrift` 1 alone (another nonzero value still
+    // forces corsrd 0, hsmhv2set.c 996, but runs no drift model)
+    let instance_cordrift = cordrift == 1 && p_nover != 0.0;
     // hsmhv2set.c 1672-1721: the model parameters in MKS units
     let ll_mks = ll / C_M2CM.powf(lln);
     let wl_mks = wl / C_M2CM.powf(wln);
@@ -6012,10 +6014,12 @@ analog for HisimHv2Device {
     // hsmhv2ask.c 89-420: the reported quantities. The conductances are the derivatives of the drain current of the mode
     // against the biases of the mode (`dIds_dV…si`); the capacitances `cgg` … `cds` those of the intrinsic charges
     // (the charges less the overlap parts `cggo` … of hsmhv2eval.c 5895-5921; with NQS, the DC terms of hsmhv2ask.c
-    // 123-171, which are the same derivatives of `Qi` and `Qbulk`)
+    // 123-171, which are the same derivatives of `Qi` and `Qbulk`). A `ddx` leaf is a branch (§14.2.3), so the derivative
+    // against a node of the channel is read off the three branches the evaluation reads (`v(gate, source)`,
+    // `v(drain, source)`, `v(body, source)`): the gate, the drain and the bulk are their own branch, the source is minus
+    // their sum. The outer biases (`v(gate, s)`, `v(d, s)`, `v(body, s)` of corsrd 2) are other leaves and stay fixed, as
+    // ngspice's `dIds_dVgsi` … are the derivatives against the inner biases alone (hsmhv2ask.c 277-288)
     // ---------------------------------------------------------------------------------------------------------------
-    let mode_drain_potential = if normal_mode { v(drain) } else { v(source) };
-    let mode_source_potential = if normal_mode { v(source) } else { v(drain) };
     let von = vth;
     let ids = ids_out;
     let isub = isub_out;
@@ -6026,9 +6030,13 @@ analog for HisimHv2Device {
     let igd = igd_out;
     let igs = igs_out;
     let igb = igb_out;
-    let gm = type_sign * ddx(ids_out, v(gate));
-    let gds = type_sign * ddx(ids_out, mode_drain_potential);
-    let gmbs = type_sign * ddx(ids_out, v(body));
+    let ids_gate = ddx(ids_out, v(gate, source));
+    let ids_drain = ddx(ids_out, v(drain, source));
+    let ids_body = ddx(ids_out, v(body, source));
+    let ids_mode_drain = if normal_mode { ids_drain } else { -(ids_gate + ids_drain + ids_body) };
+    let gm = type_sign * ids_gate;
+    let gds = type_sign * ids_mode_drain;
+    let gmbs = type_sign * ids_body;
     let gmt = if temperature_node { ddx(ids_out, temp(t)) } else { 0.0 };
     let qb = qb_state;
     let qg = qg_state;
@@ -6037,32 +6045,50 @@ analog for HisimHv2Device {
     let qg_intrinsic_device = multiplier * -(qb_channel + qi_channel);
     let qd_intrinsic_device = if normal_mode { multiplier * qd_channel } else { multiplier * (qi_channel - qd_channel) };
     let qb_intrinsic_device = multiplier * qb_channel;
-    let cgg = type_sign * ddx(qg_intrinsic_device, v(gate));
-    let cgd = type_sign * ddx(qg_intrinsic_device, v(drain));
-    let cgs = type_sign * ddx(qg_intrinsic_device, v(source));
-    let cdg = type_sign * ddx(qd_intrinsic_device, v(gate));
-    let cdd = type_sign * ddx(qd_intrinsic_device, v(drain));
-    let cds = type_sign * ddx(qd_intrinsic_device, v(source));
-    let cbg = type_sign * ddx(qb_intrinsic_device, v(gate));
-    let cbd = type_sign * ddx(qb_intrinsic_device, v(drain));
-    let cbs = type_sign * ddx(qb_intrinsic_device, v(source));
+    let qg_gate = ddx(qg_intrinsic_device, v(gate, source));
+    let qg_drain = ddx(qg_intrinsic_device, v(drain, source));
+    let qg_body = ddx(qg_intrinsic_device, v(body, source));
+    let qd_gate = ddx(qd_intrinsic_device, v(gate, source));
+    let qd_drain = ddx(qd_intrinsic_device, v(drain, source));
+    let qd_body = ddx(qd_intrinsic_device, v(body, source));
+    let qb_gate = ddx(qb_intrinsic_device, v(gate, source));
+    let qb_drain = ddx(qb_intrinsic_device, v(drain, source));
+    let qb_body = ddx(qb_intrinsic_device, v(body, source));
+    let cgg = type_sign * qg_gate;
+    let cgd = type_sign * qg_drain;
+    let cgs = type_sign * -(qg_gate + qg_drain + qg_body);
+    let cdg = type_sign * qd_gate;
+    let cdd = type_sign * qd_drain;
+    let cds = type_sign * -(qd_gate + qd_drain + qd_body);
+    let cbg = type_sign * qb_gate;
+    let cbd = type_sign * qb_drain;
+    let cbs = type_sign * -(qb_gate + qb_drain + qb_body);
     // `cgdo`, `cgso` and `cgbo` are reported by these names in ngspice and are also model parameters; the top-level lets
     // below shadow the params from there on and the host reads them at `<instance>.analog.<name>` (§8.2.11); no read of
     // the params follows them
     let qg_overlap = if overlap_added { multiplier * (qgod + qgos + qgbo + qy - qovd - qovs) } else { 0.0 };
-    let cgdo_mode = type_sign * ddx(qg_overlap, mode_drain_potential);
-    let cggo_mode = type_sign * ddx(qg_overlap, v(gate));
-    let cgbo_mode = type_sign * ddx(qg_overlap, v(body));
+    let qg_overlap_gate = ddx(qg_overlap, v(gate, source));
+    let qg_overlap_drain = ddx(qg_overlap, v(drain, source));
+    let qg_overlap_body = ddx(qg_overlap, v(body, source));
+    let qg_overlap_mode_drain = if normal_mode {
+        qg_overlap_drain
+    } else {
+        -(qg_overlap_gate + qg_overlap_drain + qg_overlap_body)
+    };
+    let cgdo_mode = type_sign * qg_overlap_mode_drain;
+    let cggo_mode = type_sign * qg_overlap_gate;
+    let cgbo_mode = type_sign * qg_overlap_body;
     let cgso_mode = -(cgdo_mode + cggo_mode + cgbo_mode);
     let cgdo = if normal_mode { cgdo_mode } else { cgso_mode };
     let cgso = if normal_mode { cgso_mode } else { cgdo_mode };
     let cgbo = cgbo_mode;
     let ibd = ibd_out;
     let ibs = ibs_out;
-    let gbd = type_sign * ddx(ibd_out, v(dbody));
-    let gbs = type_sign * ddx(ibs_out, v(sbody));
-    let capbd = type_sign * ddx(qbd_out, v(dbody));
-    let capbs = type_sign * ddx(qbs_out, v(sbody));
+    // the junction biases are the branches `v(dbody, d)`, `v(sbody, s)` (the derivatives against vbd, vbs of hsmhv2ask.c)
+    let gbd = type_sign * ddx(ibd_out, v(dbody, d));
+    let gbs = type_sign * ddx(ibs_out, v(sbody, s));
+    let capbd = type_sign * ddx(qbd_out, v(dbody, d));
+    let capbs = type_sign * ddx(qbs_out, v(sbody, s));
     let qbs = qbs_out;
     let qbd = qbd_out;
     let sourceconduct = source_conductance;

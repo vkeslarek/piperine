@@ -4331,17 +4331,12 @@ analog for HisimHv1Device {
     // hsmhvask.c: the reported quantities. The conductances are the derivatives of the drain current of the mode
     // against the biases of the mode (`dIds_dV…si`), the capacitances those of the charges less their overlap parts
     // (`cggo`, `cgdo`, … of hsmhveval.c 6155-6212, the derivatives of the overlap charges), as hsmhvask.c 266-312.
+    // A `ddx` leaf is a branch (§14.2.3), so the derivative against a node of the channel is read off the three branches
+    // the evaluation reads (`v(gate, source)`, `v(drain, source)`, `v(body, source)`): the gate, the drain and the bulk
+    // are their own branch, the source is minus their sum. The outer biases (`v(gate, s)`, `v(d, s)`, `v(body, s)` of
+    // corsrd 2) are other leaves and stay fixed, as ngspice's `dIds_dVgsi` … are the derivatives against the inner biases
+    // alone (hsmhvask.c 229-240, hsmhvld.c 580-588).
     // ---------------------------------------------------------------------------------------------------------------
-    let mode_drain_potential = if normal_mode {
-        v(drain)
-    } else {
-        v(source)
-    };
-    let mode_source_potential = if normal_mode {
-        v(source)
-    } else {
-        v(drain)
-    };
     let sourceconduct = source_conductance;
     let drainconduct = drain_conductance;
     let ids = ids_eval;
@@ -4351,9 +4346,13 @@ analog for HisimHv1Device {
     let igd = igd_eval;
     let igs = igs_eval;
     let igb = igb_eval;
-    let gm = polarity_sign * ddx(ids_eval, v(gate));
-    let gds = polarity_sign * ddx(ids_eval, mode_drain_potential);
-    let gmbs = polarity_sign * ddx(ids_eval, v(body));
+    let ids_gate = ddx(ids_eval, v(gate, source));
+    let ids_drain = ddx(ids_eval, v(drain, source));
+    let ids_body = ddx(ids_eval, v(body, source));
+    let ids_mode_drain = if normal_mode { ids_drain } else { -(ids_gate + ids_drain + ids_body) };
+    let gm = polarity_sign * ids_gate;
+    let gds = polarity_sign * ids_mode_drain;
+    let gmbs = polarity_sign * ids_body;
     let gmt = if temperature_node {
         ddx(ids_eval, temp(t))
     } else {
@@ -4368,55 +4367,96 @@ analog for HisimHv1Device {
     let qg_overlap = multiplier * (qgod + qgos + qgbo + qy - qovd - qovs);
     let qd_overlap = multiplier * (-qgod - qy + qbd_ld);
     let qb_overlap = -(qg_overlap + qd_overlap + multiplier * (-qgos + qbs_ld));
-    let cggo = polarity_sign * ddx(qg_overlap, v(gate));
-    let cgdo_mode = polarity_sign * ddx(qg_overlap, mode_drain_potential);
-    let cgbo_mode = polarity_sign * ddx(qg_overlap, v(body));
+    // each charge against the gate, the drain of the mode and the source of the mode, read off the three branches
+    let qg_overlap_gate = ddx(qg_overlap, v(gate, source));
+    let qg_overlap_drain = ddx(qg_overlap, v(drain, source));
+    let qg_overlap_body = ddx(qg_overlap, v(body, source));
+    let qd_overlap_gate = ddx(qd_overlap, v(gate, source));
+    let qd_overlap_drain = ddx(qd_overlap, v(drain, source));
+    let qd_overlap_body = ddx(qd_overlap, v(body, source));
+    let qb_overlap_gate = ddx(qb_overlap, v(gate, source));
+    let qb_overlap_drain = ddx(qb_overlap, v(drain, source));
+    let qb_overlap_body = ddx(qb_overlap, v(body, source));
+    let cggo = polarity_sign * qg_overlap_gate;
+    let qg_overlap_mode_drain = if normal_mode {
+        qg_overlap_drain
+    } else {
+        -(qg_overlap_gate + qg_overlap_drain + qg_overlap_body)
+    };
+    let cgdo_mode = polarity_sign * qg_overlap_mode_drain;
+    let cgbo_mode = polarity_sign * qg_overlap_body;
     let cgso_mode = -(cgdo_mode + cggo + cgbo_mode);
-    let cdgo = polarity_sign * ddx(qd_overlap, v(gate));
-    let cddo = polarity_sign * ddx(qd_overlap, mode_drain_potential);
-    let cdbo = polarity_sign * ddx(qd_overlap, v(body));
-    let cbgo = polarity_sign * ddx(qb_overlap, v(gate));
-    let cbdo = polarity_sign * ddx(qb_overlap, mode_drain_potential);
-    let cbbo = polarity_sign * ddx(qb_overlap, v(body));
+    let cdgo = polarity_sign * qd_overlap_gate;
+    let qd_overlap_mode_drain = if normal_mode {
+        qd_overlap_drain
+    } else {
+        -(qd_overlap_gate + qd_overlap_drain + qd_overlap_body)
+    };
+    let cddo = polarity_sign * qd_overlap_mode_drain;
+    let cdbo = polarity_sign * qd_overlap_body;
+    let cbgo = polarity_sign * qb_overlap_gate;
+    let qb_overlap_mode_drain = if normal_mode {
+        qb_overlap_drain
+    } else {
+        -(qb_overlap_gate + qb_overlap_drain + qb_overlap_body)
+    };
+    let cbdo = polarity_sign * qb_overlap_mode_drain;
+    let cbbo = polarity_sign * qb_overlap_body;
     let qs_mode_charge = qs_eval;
     let qb_mode_charge = -(qg_eval + qd_eval + qs_eval);
-    let cgg = polarity_sign * ddx(qg_eval, v(gate)) - cggo;
+    let qg_gate = ddx(qg_eval, v(gate, source));
+    let qg_drain = ddx(qg_eval, v(drain, source));
+    let qg_body = ddx(qg_eval, v(body, source));
+    let qg_source = -(qg_gate + qg_drain + qg_body);
+    let qd_gate = ddx(qd_eval, v(gate, source));
+    let qd_drain = ddx(qd_eval, v(drain, source));
+    let qd_body = ddx(qd_eval, v(body, source));
+    let qd_source = -(qd_gate + qd_drain + qd_body);
+    let qs_gate = ddx(qs_mode_charge, v(gate, source));
+    let qs_drain = ddx(qs_mode_charge, v(drain, source));
+    let qs_body = ddx(qs_mode_charge, v(body, source));
+    let qs_source = -(qs_gate + qs_drain + qs_body);
+    let qb_gate = ddx(qb_mode_charge, v(gate, source));
+    let qb_drain = ddx(qb_mode_charge, v(drain, source));
+    let qb_body = ddx(qb_mode_charge, v(body, source));
+    let qb_source = -(qb_gate + qb_drain + qb_body);
+    let cgg = polarity_sign * qg_gate - cggo;
+    // the drain and the source of the device: in the normal mode those of the mode, in reverse swapped
     let cgd = if normal_mode {
-        polarity_sign * ddx(qg_eval, mode_drain_potential) - cgdo_mode
+        polarity_sign * qg_drain - cgdo_mode
     } else {
-        polarity_sign * ddx(qg_eval, mode_source_potential) - cgso_mode
+        polarity_sign * qg_drain - cgso_mode
     };
     let cgs = if normal_mode {
-        polarity_sign * ddx(qg_eval, mode_source_potential) - cgso_mode
+        polarity_sign * qg_source - cgso_mode
     } else {
-        polarity_sign * ddx(qg_eval, mode_drain_potential) - cgdo_mode
+        polarity_sign * qg_source - cgdo_mode
     };
     let cdg = if normal_mode {
-        polarity_sign * ddx(qd_eval, v(gate)) - cdgo
+        polarity_sign * qd_gate - cdgo
     } else {
-        polarity_sign * ddx(qs_mode_charge, v(gate)) + (cdgo + cggo + cbgo)
+        polarity_sign * qs_gate + (cdgo + cggo + cbgo)
     };
     let cdd = if normal_mode {
-        polarity_sign * ddx(qd_eval, mode_drain_potential) - cddo
+        polarity_sign * qd_drain - cddo
     } else {
-        polarity_sign * ddx(qs_mode_charge, mode_source_potential)
-            + (-(cddo + cgdo_mode + cbdo) - (cdgo + cggo + cbgo) - (cdbo + cgbo_mode + cbbo))
+        polarity_sign * qs_drain + (-(cddo + cgdo_mode + cbdo) - (cdgo + cggo + cbgo) - (cdbo + cgbo_mode + cbbo))
     };
     let cds = if normal_mode {
-        polarity_sign * ddx(qd_eval, mode_source_potential) + (cddo + cdgo + cdbo)
+        polarity_sign * qd_source + (cddo + cdgo + cdbo)
     } else {
-        polarity_sign * ddx(qs_mode_charge, mode_drain_potential) + (cddo + cgdo_mode + cbdo)
+        polarity_sign * qs_source + (cddo + cgdo_mode + cbdo)
     };
-    let cbg = polarity_sign * ddx(qb_mode_charge, v(gate)) - cbgo;
+    let cbg = polarity_sign * qb_gate - cbgo;
     let cbd = if normal_mode {
-        polarity_sign * ddx(qb_mode_charge, mode_drain_potential) - cbdo
+        polarity_sign * qb_drain - cbdo
     } else {
-        polarity_sign * ddx(qb_mode_charge, mode_source_potential) + (cbdo + cbgo + cbbo)
+        polarity_sign * qb_drain + (cbdo + cbgo + cbbo)
     };
     let cbs = if normal_mode {
-        polarity_sign * ddx(qb_mode_charge, mode_source_potential) + (cbdo + cbgo + cbbo)
+        polarity_sign * qb_source + (cbdo + cbgo + cbbo)
     } else {
-        polarity_sign * ddx(qb_mode_charge, mode_drain_potential) - cbdo
+        polarity_sign * qb_source - cbdo
     };
     // `cgdo`, `cgso` and `cgbo` are reported by these names in ngspice and are also model parameters; the top-level lets
     // below shadow the params from there on and the host reads them at `<instance>.analog.<name>` (§8.2.11); no read of
@@ -4434,10 +4474,11 @@ analog for HisimHv1Device {
     let cgbo = cgbo_mode;
     let ibd = ibd_eval;
     let ibs = ibs_eval;
-    let gbd = polarity_sign * ddx(ibd_eval, v(dbody));
-    let gbs = polarity_sign * ddx(ibs_eval, v(sbody));
-    let capbd = polarity_sign * ddx(qbd_eval, v(dbody));
-    let capbs = polarity_sign * ddx(qbs_eval, v(sbody));
+    // the junction biases are the branches `v(dbody, d)`, `v(sbody, s)` (the derivatives against vbd, vbs of hsmhvask.c)
+    let gbd = polarity_sign * ddx(ibd_eval, v(dbody, d));
+    let gbs = polarity_sign * ddx(ibs_eval, v(sbody, s));
+    let capbd = polarity_sign * ddx(qbd_eval, v(dbody, d));
+    let capbs = polarity_sign * ddx(qbs_eval, v(sbody, s));
     let qbs = qbs_eval;
     let qbd = qbd_eval;
 }
