@@ -146,6 +146,11 @@ impl Design {
         matches!(&self.expression_node(value).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.last_resolution(*path), LanguageItem::OptionNone))
     }
 
+    /// Whether `resolution` names the constructor of the present value of the optional enum (`Some`).
+    pub fn names_some_constructor(&self, resolution: PomResolution) -> bool {
+        self.language_items().names(resolution, LanguageItem::OptionSome)
+    }
+
     /// The value input of the enclosing module that `expr` forwards: a port of a value type that `expr` is, once what only
     /// passes a value on is looked through. A param, a `let` or a `const` is no value input.
     pub fn input_it_forwards(&self, expr: BodyExpressionId) -> Option<DeclarationId> {

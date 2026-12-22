@@ -39,10 +39,28 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Call { arguments, .. } if self.is_some_call(arg) => return self.optional_input(scope, arguments.first().map(|argument| argument.value), read),
             _ => {}
         }
+        if let Some(folded) = self.folded_option(scope, arg) {
+            return folded;
+        }
         let lowered = match read {
             OptionalInputRead::EventArgument => self.digital().event_argument(scope, arg),
             OptionalInputRead::Expression => self.lower_expression(scope, arg),
         };
         Some(Some(lowered?))
+    }
+
+    /// The optional input `arg` read by its value when it is an `Option` that folds over the params of the frame: a param, a
+    /// `const`, a `let`, an `if` or a function's result that holds `None` or `Some(x)` is read as that, however it is written
+    /// (`Some(None)` for `None`, `Some(Some(x))` for `Some(x)`). `None` when `arg` is no `Option` or does not fold (it reads
+    /// what the solve gives), which is then lowered as any expression.
+    fn folded_option(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Option<Option<LoweredExpr>>> {
+        if !self.typed(arg).is_some_and(|ty| ty.is_optional(self.state.design)) {
+            return None;
+        }
+        let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        let piperine_ir::TypeConstant::Aggregate(id) = self.composite_constant(arg, &bindings).ok()? else { return None };
+        let parts = self.state.builder.aggregate_at(id).parts.clone();
+        let origin = self.expression_origin(arg);
+        Some(Some(parts.first().map(|payload| self.constant_expression(*payload, piperine_ir::ValueType::F64, origin))))
     }
 }

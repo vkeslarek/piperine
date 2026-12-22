@@ -9193,7 +9193,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_none_max_passed_on_through_a_param_a_const_a_let_an_if_or_a_fn_is_judged` passes: each of the five forms gives no `P0001`; the `td` that reaches a probe with such a `max` of `None` is `E0452` at the argument, and a `Some` one is clean; none is ever left as a conditional position that no caller can settle (`lang-types-analog`)
+- [x] `positions::a_none_max_passed_on_through_a_param_a_const_a_let_an_if_or_a_fn_is_judged` passes: each of the five forms gives no `P0001`; the `td` that reaches a probe with such a `max` of `None` is `E0452` at the argument, and a `Some` one is clean; none is ever left as a conditional position that no caller can settle (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog

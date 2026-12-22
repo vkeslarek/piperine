@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, Design, PomResolution};
 
 use super::judge::{GivenInput, PositionJudge, PositionSite, PositionSites};
-use super::{BindingValues, Stage};
+use super::{BindingValues, OptionalValue, OptionalValues, Stage};
 
 /// The reads of the value inputs of a design: which inputs the expression at a position reads.
 pub(super) struct InputPositions<'s> {
@@ -22,12 +22,14 @@ pub(super) struct InputPositions<'s> {
     design: &'s Design,
     /// The value a `let` stands for, to read through it.
     bindings: &'s BindingValues,
+    /// The type the check gave each expression.
+    types: &'s [Option<crate::types::CheckedType>],
 }
 
 impl<'s> InputPositions<'s> {
     /// The reads over `design`, a `let` read through by `bindings`.
-    pub(super) fn new(design: &'s Design, bindings: &'s BindingValues) -> Self {
-        InputPositions { design, bindings }
+    pub(super) fn new(design: &'s Design, bindings: &'s BindingValues, types: &'s [Option<crate::types::CheckedType>]) -> Self {
+        InputPositions { design, bindings, types }
     }
 
     /// Make each argument given to a value input that a limited position reads a position of that position's row, the
@@ -58,12 +60,10 @@ impl<'s> InputPositions<'s> {
         let Some(condition) = position.when_none else { return positions.note_input_argument(argument, entry.input, position) };
         let Some(given_condition) = given.iter().find(|other| other.call == entry.call && other.input == condition) else { return false };
         let Some(value) = given_condition.argument else { return positions.note_input_argument(argument, entry.input, position) };
-        if self.design.names_none(value) {
-            return positions.note_input_argument(argument, entry.input, position);
-        }
-        match self.design.input_it_forwards(value) {
-            Some(forwarded) => positions.note_conditional_argument(argument, entry.input, position, forwarded),
-            None => false,
+        match OptionalValues::new(self.design, self.bindings, self.types).of(value) {
+            OptionalValue::Present => false,
+            OptionalValue::Input(forwarded) => positions.note_conditional_argument(argument, entry.input, position, forwarded),
+            OptionalValue::Absent | OptionalValue::Either => positions.note_input_argument(argument, entry.input, position),
         }
     }
 

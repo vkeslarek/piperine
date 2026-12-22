@@ -220,7 +220,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     pub(in crate::types) fn judge(&mut self) {
         let given = std::mem::take(&mut self.checker.state.positions.given_inputs);
         let state = &mut self.checker.state;
-        InputPositions::new(state.design, state.analog.bindings()).note_arguments(&mut state.positions, &given);
+        InputPositions::new(state.design, state.analog.bindings(), &state.result.expressions).note_arguments(&mut state.positions, &given);
         let mut taken = std::mem::take(&mut self.checker.state.positions);
         let (pure_functions, const_reads) = (std::mem::take(&mut taken.pure_functions), std::mem::take(&mut taken.const_reads));
         let mut roots = std::mem::take(&mut taken.structural_roots);

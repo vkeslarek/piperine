@@ -175,7 +175,7 @@ impl FunctionFlow {
     }
 
     /// The value of `block`: the expression of its last statement when no semicolon follows it.
-    fn tail(design: &Design, block: &BlockNode) -> Option<BodyExpressionId> {
+    pub(in crate::types) fn tail(design: &Design, block: &BlockNode) -> Option<BodyExpressionId> {
         match &design.statement_node(*block.statements.last()?).kind {
             BodyStatementKind::Expression { expression, semi: false } => Some(*expression),
             _ => None,

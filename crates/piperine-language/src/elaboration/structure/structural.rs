@@ -393,7 +393,7 @@ impl StructureLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn classify_folded_param_keys(&mut self, modules: &[DeclarationId]) {
         for module in modules {
             let order = self.params_of(*module);
-            let read: Vec<DeclarationId> = self.params_read_by_node_choices(*module).into_iter().chain(self.params_read_by_defaults(*module)).collect();
+            let read: Vec<DeclarationId> = self.params_read_by_node_choices(*module).into_iter().chain(self.params_read_by_defaults(*module)).chain(self.params_read_by_optional_inputs(*module)).collect();
             for param in read {
                 self.state.structure.keys.add(*module, param, &order);
             }
@@ -479,6 +479,29 @@ impl StructureLowering<'_, '_, '_> {
                 }
             }
         }
+    }
+
+    /// The params of `module` that an `Option` given to a core module reads (`delay(x, td, pm)`): whether the optional input is
+    /// present shapes the site the body lowers, so each variant folds its own value, as it does for a node choice.
+    fn params_read_by_optional_inputs(&self, module: DeclarationId) -> Vec<DeclarationId> {
+        let DeclarationKind::Module(data) = &self.state.design.declaration_data(module).kind else { return Vec::new() };
+        let mut owners = BTreeSet::new();
+        let mut pending: Vec<DeclarationId> = std::iter::once(module).chain(data.behaviors.iter().copied()).collect();
+        while let Some(decl) = pending.pop() {
+            if owners.insert(decl) {
+                pending.extend(self.state.design.declaration_data(decl).children.iter().copied());
+            }
+        }
+        let mut found = Vec::new();
+        for index in 0..self.state.design.expression_count() {
+            let expr = BodyExpressionId(index as u32);
+            let node = self.state.design.expression_node(expr);
+            let (true, BodyExpressionKind::Call { arguments, .. }) = (owners.contains(&node.owner) && matches!(self.state.types.callee(expr), Some(crate::types::Callee::Core(_))), &node.kind) else { continue };
+            for argument in arguments.iter().filter(|argument| self.typed(argument.value).is_some_and(|ty| ty.is_optional(self.state.design))) {
+                found.extend(StructuralParamReads::new(self.state.design, self.state.types).of(argument.value).into_iter().flatten());
+            }
+        }
+        found
     }
 
     /// The params of `module` that the condition or the scrutinee of a node chosen at elaboration reads (`v(if k > 0.5 { x } else
@@ -665,7 +688,7 @@ impl StructureLowering<'_, '_, '_> {
         if !self.is_hoisted(module) || visited.contains(&module) {
             return false;
         }
-        if self.params_read_by_initial_values(module).contains(&input) {
+        if self.params_read_by_initial_values(module).contains(&input) || self.params_read_by_optional_inputs(module).contains(&input) {
             return true;
         }
         visited.push(module);

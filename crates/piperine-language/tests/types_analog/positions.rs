@@ -1015,6 +1015,35 @@ mod input_positions {
     }
 
     #[test]
+    fn a_none_max_passed_on_through_a_param_a_const_a_let_an_if_or_a_fn_is_judged() {
+        // row 15 (T650, §14.6.2): a `max` that is `None` or `Some(..)` is read by its value however it is passed on: through a
+        // param, a `const`, a `let`, an `if` or a function, in the caller or in the callee. None gives no `P0001`; the `td` that
+        // reaches a probe with a `max` of `None` is `E0452` at the argument, one with a `Some` is clean, and the `td` is never left
+        // as a conditional position that no caller settles
+        let items = "const NO_MAX: Option<f64> = None;\nconst SOME_MAX: Option<f64> = Some(1u);\nfn no_max() -> Option<f64> { None }\nfn some_max() -> Option<f64> { Some(1u) }\n";
+        let lag = "module Lag(x: f64, t: f64, m: Option<f64>) -> f64 { delay(x, t, m) }";
+        let top = |setup: &str, max: &str| format!("{items}{lag}\nmodule Top(a: Electrical, o: Electrical) {{ {setup} }}\nanalog for Top {{ v(o) +> Lag(v(a), v(a) * 1n, {max}); }}\n");
+        for (setup, none, some) in [
+            ("pn: Option<f64> = None; ps: Option<f64> = Some(1u);", "pn", "ps"),
+            ("", "NO_MAX", "SOME_MAX"),
+            ("let ln = None::<f64>; let ls = Some(1u);", "ln", "ls"),
+            ("", "if true { None } else { None }", "if true { Some(1u) } else { Some(2u) }"),
+            ("", "no_max()", "some_max()"),
+        ] {
+            CallerSource::assert_refused(&top(setup, none), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+            CheckedSource::assert_standard_top_clean(&top(setup, some), "Top");
+        }
+        // no form reaches elaboration as the `P0001` of an expression with no value type: a `None` or a `Some` max with a
+        // constant `td` builds, whichever way it is passed on
+        for (setup, max) in [("pn: Option<f64> = None;", "pn"), ("", "NO_MAX"), ("let ln = None::<f64>;", "ln"), ("", "if true { None } else { None }"), ("", "no_max()"), ("ps: Option<f64> = Some(1u);", "ps"), ("", "SOME_MAX"), ("", "some_max()")] {
+            use piperine_language_fixtures::elaboration::SourceElaboration;
+            let src = format!("{items}{lag}\nmodule Top(a: Electrical, o: Electrical) {{ {setup} }}\nanalog for Top {{ v(o) +> Lag(v(a), 1n, {max}); }}\n");
+            let found = SourceElaboration::run(&src, "Top").err().map(|found| found.iter().map(|d| (d.diagnostic.code.to_string(), CheckedSource::snippet(&src, d).to_string())).collect::<Vec<_>>());
+            assert_eq!(found, None, "{src}");
+        }
+    }
+
+    #[test]
     fn a_convolve_input_through_a_value_input_is_e0458_at_the_argument() {
         // row 19 (§14.14): a tolerance of `convolve` and a kernel closure that read a value input: a probe given there is `E0458`
         // at the argument; the temperature and a param stand there
