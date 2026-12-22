@@ -213,10 +213,38 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "off and the initial voltages only seed the operating point of an amplifier"
-analysis = "op"
+condition = "a transient from a held start, n-channel: each element of ic holds its branch in the operating point of the transient, released through the resistances"
+analysis = "tran"
 case = "initial_conditions"
-quantities = ["v(vout)"]
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a transient from a held start, p-channel: each element of ic holds the node difference it names, unsigned"
+analysis = "tran"
+case = "initial_conditions_pmos"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a transient from a held start with one value of ic, the drain-source voltage: that branch alone is held"
+analysis = "tran"
+case = "initial_conditions_drain_only"
+quantities = ["v(d)", "v(g)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "off picks the operating point of a latch of two cross-coupled transistors: M1 starts with every voltage at 0"
+analysis = "op"
+case = "latch_off"
+quantities = ["v(d1)", "v(d2)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the initial voltages seed the operating point of the latch, without off: M1 starts at vds 1.8 V and vgs 0 V"
+analysis = "op"
+case = "latch_initial_voltages"
+quantities = ["v(d1)", "v(d2)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]

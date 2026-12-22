@@ -1,11 +1,11 @@
-//! Twin of `initial_conditions.cir`: off and the initial voltages only seed the operating point of an amplifier.
+//! Twin of `initial_conditions.cir`: a transient from a held start, n-channel: each element of ic holds its branch in the operating point of the transient (ngspice: the same node voltages by .ic, without uic), released through the load, gate and bulk resistances.
 mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim3V32, Bsim3V32Version};
 use std::spice::mosfet::MosfetPolarity;
 
-/// The card of the twin (`.model qa_nmos`).
-alias QaNmos = Bsim3V32 {
+/// The card of the twin (`.model qa_nmos_initial`).
+alias QaNmosInitial = Bsim3V32 {
     polarity: MosfetPolarity::Nmos,
     version: Bsim3V32Version::V324,
     binunit: 1,
@@ -79,7 +79,7 @@ alias QaNmos = Bsim3V32 {
     delta: 0.01,
     pscbe1: 424000000.0,
     pscbe2: 1.0e-05,
-    rsh: 10.0,
+    rsh: 0.0,
     rdsw: 100.0,
     prwg: 0.0,
     prwb: 0.0,
@@ -127,10 +127,16 @@ alias QaNmos = Bsim3V32 {
 
 module InitialConditions() {
     signal dd: Electrical;
+    signal d: Electrical;
+    signal gs: Electrical;
     signal g: Electrical;
-    signal vout: Electrical;
+    signal bs: Electrical;
+    signal b: Electrical;
     let vdd = Source { dc: 1.8 }(dd, gnd);
-    let vg = Source { dc: 0.9, ac: 1.0 }(g, gnd);
-    let rl = NoisyResistor { r: 5000.0 }(dd, vout);
-    let m1 = QaNmos { l: 3.5e-07, w: 1.0e-05, off: true, ic: Some([0.5, 0.9, 0.0]) }(vout, g, gnd, gnd);
+    let rd = NoisyResistor { r: 100000.0 }(dd, d);
+    let vg = Source { dc: 0.9 }(gs, gnd);
+    let rg = NoisyResistor { r: 1000000.0 }(gs, g);
+    let vb = Source { dc: 0.0 }(bs, gnd);
+    let rb = NoisyResistor { r: 1000000.0 }(bs, b);
+    let m1 = QaNmosInitial { l: 3.5e-07, w: 1.0e-05, ad: Some(2.0e-11), pd: Some(2.2e-05), as_: Some(2.0e-11), ps: Some(2.2e-05), ic: [Some(1.5), Some(0.2), Some(-0.4)] }(d, g, gnd, b);
 }
