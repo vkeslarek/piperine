@@ -463,6 +463,21 @@ class Bench:
         c.cell('tran', ['v(e)'], 'TRAN_VOLTAGE', 'the back gate voltage')
         return c
 
+    def sidewall_alone(self, name, perimeter):
+        """One instance of the two of the ledger's shared-sidewall case (B3SOIFD-3, B3SOIDD-3), placed alone: the full card with
+        wint -5e-7 (weff 11 um against w 10 um), csdesw 1e-10 and no rth0, cth0, its perimeters `perimeter`, vds 1 V, vgs 1 V and
+        its back gate pulsed from 0 to 3 V through 100 kOhm: the value that instance has in ngspice when no other of its size
+        comes first, and the one the library gives it in any design."""
+        c = self.new(name, 'one n-channel floating-body device of the full card with wint -5e-7 (weff 11 um against w 10 um), csdesw 1e-10 and no rth0, cth0, pd = ps = %s, alone: vds 1 V, vgs 1 V, its back gate pulsed from 0 to 3 V through 100 kOhm (the instance %s of the reason cell of ledger %s-3, alone; the sidewall csesw, cdesw of the perimeter %s weff)' % (perimeter, 'm1' if float(perimeter) == 0.0 else 'm2', self.m.spec['sub'].upper().replace('BSIM3SOI', 'B3SOI'), 'below' if float(perimeter) == 0.0 else 'beyond'))
+        c.source('vd', 'd', '0', 1.0); c.source('vg', 'g', '0', 1.0); c.source('vs', 's', '0', 0.0)
+        c.pulse('vback', 'drive', '0', 0.0, 0.0, 3.0, 1e-10, 5e-10, 5e-10, 2e-09, 5e-09)
+        c.resistor('re', 'drive', 'e', 100000.0)
+        card = self.card(c, 'nmos', 'floating', {'wint': '-5e-07', 'csdesw': '1e-10', 'rth0': None, 'cth0': None}, full=True)
+        self.place(c, 'm1', card, 'floating', 'd', 'g', 's', 'e', instance={'w': '1e-05', 'l': '2.5e-07', 'pd': perimeter, 'ps': perimeter})
+        c.analysis = '.tran 10p 3n'
+        c.cell('tran', ['v(e)'], 'TRAN_VOLTAGE', 'the back gate voltage')
+        return c
+
     def noise(self, name, title, changes=None, full=False, instance=None, vg=1.0, vdd=2.0):
         c = self.new(name, title)
         c.source('vdd', 'dd', '0', vdd); c.resistor('rd', 'dd', 'd', 2000.0, noisy=True)
@@ -629,6 +644,9 @@ class Bench:
             # b3soi{fd,dd}temp.c compute the sidewall csesw, cdesw inside the size block, from the perimeters of the first instance
             # of a size, and every instance of the size reads it (deviations.md B3SOIFD-3, B3SOIDD-3, a measured ngspice bug)
             led = m.spec['sub'].upper().replace('BSIM3SOI', 'B3SOI')
+            # each of the two instances alone: the library's value of each, which the reason cell below states for m1
+            self.sidewall_alone('sidewall_below_weff_alone', '0.0')
+            self.sidewall_alone('sidewall_beyond_weff_alone', '3e-05')
             moved, alone, at = {'fd': ('1.751844', '2.085937', '0.965 ns'), 'dd': ('1.645639', '2.262104', '0.665 ns')}[m.key]
             self.refusals.append(('two n-channel floating-body devices of one size (the card of full_card_back_gate_transient with wint -5e-7, so weff 11 um against w 10 um, csdesw 1e-10, no rth0, cth0 on the card): m1 with pd = ps = 0, m2 with pd = ps = 3e-5, the deck writing m1 first, each with vds 1 V, vgs 1 V and its back gate pulsed from 0 to 3 V through 100 kOhm: the back-gate voltage of each', 'tran',
                                   'a measured ngspice bug (ledger %s-3): %stemp.c computes the sidewall csesw, cdesw (the perimeter beyond weff) inside the size block, from the perimeters of the first instance of a size it reaches (ngspice takes instances in reverse, so m2), and every instance of the size reads it, so m1 runs with the sidewall of m2. Its back-gate voltage is %s V at %s, where m1 alone gives %s V (m2 agrees with m2 alone). The library gives each instance its own sidewall, so m1 gives %s V' % (led, 'b3soi' + m.key, moved, at, alone, alone)))

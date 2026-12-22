@@ -537,6 +537,20 @@ quantities = ["v(e)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
+condition = "one n-channel floating-body device of the full card with wint -5e-7 (weff 11 um against w 10 um), csdesw 1e-10 and no rth0, cth0, pd = ps = 0.0, alone: vds 1 V, vgs 1 V, its back gate pulsed from 0 to 3 V through 100 kOhm (the instance m1 of the reason cell of ledger B3SOIDD-3, alone; the sidewall csesw, cdesw of the perimeter below weff): the back gate voltage"
+analysis = "tran"
+case = "sidewall_below_weff_alone"
+quantities = ["v(e)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "one n-channel floating-body device of the full card with wint -5e-7 (weff 11 um against w 10 um), csdesw 1e-10 and no rth0, cth0, pd = ps = 3e-05, alone: vds 1 V, vgs 1 V, its back gate pulsed from 0 to 3 V through 100 kOhm (the instance m2 of the reason cell of ledger B3SOIDD-3, alone; the sidewall csesw, cdesw of the perimeter beyond weff): the back gate voltage"
+analysis = "tran"
+case = "sidewall_beyond_weff_alone"
+quantities = ["v(e)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
 condition = "the noise of an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card) in saturation: the output noise density and its total"
 analysis = "noise"
 case = "full_card_noise"
