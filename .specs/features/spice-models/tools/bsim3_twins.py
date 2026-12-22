@@ -133,7 +133,7 @@ def write_twin(case, condition, elements, devices, analysis_card, options, held=
             label = device.card['polarity'][0] + 'card' + (str(len(cards_seen)) if cards_seen else '')
             alias = 'Card' if not cards_seen else f'Card{len(cards_seen)}'
             cards_seen[key] = (label, alias)
-            ng = ' '.join(f'{k}={ng_value(v)}' for k, v in kept.items())
+            ng = ' '.join(f'{ngspice_model_name(k)}={ng_value(v)}' for k, v in kept.items())
             models.append(f'.model {label} {device.card["polarity"]} (level=8 version=3.3.0 {ng})')
             fields = []
             if device.card['polarity'] == 'pmos':
@@ -172,6 +172,10 @@ def node(name):
     if name == '0':
         return 'gnd'
     return f'r#{name}' if name in RESERVED else name
+
+def ngspice_model_name(name):
+    """The name ngspice reads for a model param: `pub_` (a keyword renamed, design 3.2 rule 3) is `pub`."""
+    return 'pub' if name == 'pub_' else name
 
 def ngspice_instance_name(name):
     return 'as' if name == 'as_' else name
