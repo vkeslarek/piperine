@@ -2227,6 +2227,7 @@ analog for Bsim3SoiPdDevice {
     // b3soipdcheck.c 160-171, which b3soipdtemp.c 661 calls before the sidewall: with cjswg > 0 a perimeter shorter than
     // weff is raised to weff (it changes the sidewall only when weff > w); ngspice makes it inside the size block
     // (b3soipdtemp.c 122-851), so of several instances of one size only the first is raised, where this raises each
+    // (a measured ngspice bug, deviations.md B3SOIPD-3)
     let ps_checked = if cjswg > 0.0 && ps < weff {
         weff
     } else {

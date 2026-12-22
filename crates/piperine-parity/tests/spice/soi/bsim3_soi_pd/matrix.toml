@@ -644,3 +644,8 @@ contract = "TRAN_VOLTAGE"
 condition = "ngspice's tests/bsim3soipd/RampVg2.cir: the body potential @m1[vbs] its print line reads"
 analysis = "tran"
 reason = "the floating body is a signal inside the device module; the walker reads a reported value (`@m1[name=device.name]`, SPM-17) at an operating point only, and RampVg2 is a transient, so the drain voltage of the case ramp_vg2 is compared instead (the case reported_quantities compares reported values at an operating point)"
+
+[[cell]]
+condition = "two n-channel floating-body devices of one size (the card of tests/bsim3soipd/nmospd.mod with wint -5e-7, so weff 11 um against w 10 um, and csdesw 1e-10; pd = ps = 0, below weff) at vgs 1.5 V and vds 2 V, the back gate of each driven by its own source with AC 1: the AC current of each back-gate source"
+analysis = "ac"
+reason = "a measured ngspice bug (ledger B3SOIPD-3): b3soipdcheck.c 159-173 raises pd and ps below weff to weff from inside the size block of b3soipdtemp.c (122-851, the call at 661), which runs for the first instance of a size only, so ngspice raises one of the two. Its back-gate current at 1 MHz is -4.15574e-11 - 9.66889e-9 j A for the raised instance (the second of the deck) and for one instance alone, and -4.15574e-11 - 8.64985e-9 j A for the other (10.5 percent of the magnitude, 96 times the AC_MAGNITUDE bound; at 1 GHz -8.65312e-6 j against -7.63408e-6 j A). The library raises each instance, so it gives both the raised value, -9.66889e-9 j A at 1 MHz"
