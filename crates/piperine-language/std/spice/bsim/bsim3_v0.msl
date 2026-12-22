@@ -1848,11 +1848,14 @@ analog for Bsim3V0 {
     let idsa = idl * (1.0 + diff_vds / va);
     let ids = idsa * (1.0 + diff_vds / vascbe);
 
-    // the substrate current. b3v0ld.c 1008 stamps `csub = Isub - (Gbb Vbseff + Gbd Vds + Gbg Vgs)` against the matrix
-    // entries Gbb on vbs, so ngspice converges to `Isub + Gbb (Vbs - Vbseff)`; the module contributes `Isub`, the value of
-    // the model. Measured with ngspice-47 on the card of `substrate_current` at vbs = -3 V the residue is at most 0.55 of
-    // the DC_CURRENT bound of the body current (Vbs - Vbseff = -4.3e-4 V); the twin `substrate_reverse_body` holds it
+    // the substrate current. ngspice forms its companion with `Gbb * Vbseff` (`csub`, b3v0ld.c 1008) and stamps `Gbb` on
+    // the body voltage of the mode (`ceqbs` and `gbbsp` of 1811-1816, `ceqbd` and `gbbdp` of 1832-1837), so the current it
+    // converges to is `Isub + Gbb (Vbs - Vbseff)`, as in `Bsim3V1`. Version 3.0 multiplies `Gbg`, not `Gbb`, by
+    // `dVbseff_dVb` (996), so its `Gbb` is the slope of `Isub` against `Vbseff` (991-994): the slope against the body
+    // voltage over that of `Vbseff`. The `Gbg` slip cancels at the converged point (it is in the companion and the stamp)
     let isub = substrate_current(sized_alpha0, sized_beta0, leff, diff_vds, idsa);
+    let substrate_body_slope = ddx(isub, v(b, source)) / ddx(vbseff, v(b, source));
+    let isub_converged = isub + substrate_body_slope * (vbs_mode - vbseff);
     let cdrain = ids;
 
     // the inversion charge the noise reads: the substrate block sets Vdseff to Vds when Vds - Vdseff is negative
@@ -2065,11 +2068,11 @@ analog for Bsim3V0 {
     let substrate_drain = if vds >= 0.0 {
         0.0
     } else {
-        isub
+        isub_converged
     };
     let drain_flow = polarity_sign * (mode * cdrain - cbd - gmin() * vbd + substrate_drain + ddt(qd));
     let gate_flow = polarity_sign * ddt(qgate);
-    let bulk_flow = polarity_sign * (cbs + gmin() * vbs + cbd + gmin() * vbd - isub + ddt(qb));
+    let bulk_flow = polarity_sign * (cbs + gmin() * vbs + cbd + gmin() * vbd - isub_converged + ddt(qb));
     // each given element of `ic` holds its branch in the operating point of a transient (§16 H7) at the node difference it
     // names, with no polarity sign: `b3v0getic.c` 24-33 stores node differences and `b3v0ld.c` 142-144 sets the device frame
     // to `type * icV…`
