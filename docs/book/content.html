@@ -12758,7 +12758,7 @@ icc = (itf − itr) / qb</pre>
 <tbody>
 <tr><td><code>polarity</code></td><td><code>BjtPolarity</code></td><td><code>BjtPolarity::Npn</code></td><td>The type of the transistor: <code>Npn</code> or <code>Pnp</code> (ngspice: the <code>npn</code> or <code>pnp</code> of the model card).</td></tr>
 <tr><td><code>area</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Area factor.</td></tr>
-<tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>Device initially off.</td></tr>
+<tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>Device initially off: the first Newton iterate of the operating point starts with the junctions at 0 V instead of at their critical voltage (<code>vbicload.c</code> 250-268). It changes the path to the operating point, never the answer (spec 22.13 rule 12): a circuit with one operating point solves to it either way.</td></tr>
 <tr><td><code>icvbe</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Initial B-E voltage [V].</td></tr>
 <tr><td><code>icvce</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Initial C-E voltage [V].</td></tr>
 <tr><td><code>temp</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Instance temperature [°C].</td></tr>
@@ -13078,7 +13078,7 @@ module TransitFrequency() {
 <tbody>
 <tr><td><code>polarity</code></td><td><code>BjtPolarity</code></td><td><code>BjtPolarity::Npn</code></td><td>The type of the transistor: <code>Npn</code> or <code>Pnp</code> (ngspice: the <code>type</code> of the model card, or its <code>npn</code> or <code>pnp</code> flag). A pnp is the npn mirrored, the type applied once; ngspice-47 applies it twice and solves no pnp (<code>deviations.md</code> HICUM-1).</td></tr>
 <tr><td><code>area</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Area factor.</td></tr>
-<tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>Device initially off.</td></tr>
+<tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>Device initially off: a path-only param. It seeds the first Newton iterate with the junctions at 0 V, as ngspice's MODEINITJCT seed and INITFIX test do (<code>hicumL2.cpp</code> 1267, 1285, 2749), and changes the path to the operating point, never the answer (spec §22.13 rule 12); no circuit was found where it selects ngspice's answer.</td></tr>
 <tr><td><code>ic</code></td><td><code>[Option&lt;f64&gt;; 3]</code></td><td><code>[None, None, None]</code></td><td>Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage; a card giving k values gives the first k (<code>hicum2param.c</code> 48-63). ngspice names the third the C-S voltage (<code>hicum2getic.c</code> 43-47) but its load uses it as the S-C junction voltage (<code>hicumL2.cpp</code> 1255), and the module holds it there, as <code>v(si, ci)</code> [V].</td></tr>
 <tr><td><code>m</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Multiplier.</td></tr>
 <tr><td><code>temp</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Instance temperature [°C].</td></tr>
@@ -13587,7 +13587,7 @@ module Top() {
 <tr><td><code>ps</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Source perimeter [m].</td></tr>
 <tr><td><code>nrd</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Number of squares in drain.</td></tr>
 <tr><td><code>nrs</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Number of squares in source.</td></tr>
-<tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>Device is initially off.</td></tr>
+<tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>The device starts off: the first Newton iterate of an equilibrium solve has every limited voltage at zero (ngspice's <code>MODEINITJCT</code> with <code>off</code>, <code>b3ld.c</code> 203-215). A path-only param: it changes the path to the operating point, never the answer (spec §22.13 rule 12); in a circuit with several operating points no run is held to the one it reaches.</td></tr>
 <tr><td><code>nqsmod</code></td><td><code>i32</code></td><td><code>0</code></td><td>Non-quasi-static model selector.</td></tr>
 <tr><td><code>acnqsmod</code></td><td><code>i32</code></td><td><code>0</code></td><td>AC NQS model selector.</td></tr>
 <tr><td><code>geo</code></td><td><code>i32</code></td><td><code>0</code></td><td>ACM model drain/source connection: 0 and 2 leave the drain unshared, 0 and 1 the source; any other value shares both, as <code>devsup.c</code> 309-333 reads it (no <code>where</code>: ngspice maps every value).</td></tr>
@@ -13658,7 +13658,7 @@ module Top() {
 <tr><td><code>cgdo</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Gate-drain overlap capacitance per width [F/m].</td></tr>
 <tr><td><code>cgbo</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Gate-bulk overlap capacitance per length [F/m].</td></tr>
 <tr><td><code>xpart</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Channel charge partitioning.</td></tr>
-<tr><td><code>elm</code></td><td><code>f64</code></td><td><code>5.0</code></td><td>Non-quasi-static Elmore Constant Parameter: scales the drift part of the relaxation rate of the charge node, <code>u0 elm / (cox weffCV leffCV^3)</code> times the channel charge (<code>b3temp.c</code> 620-621; ngspice's instance copy differs, deviation BSIM3-3).</td></tr>
+<tr><td><code>elm</code></td><td><code>f64</code></td><td><code>5.0</code></td><td>Non-quasi-static Elmore Constant Parameter: scales the drift part of the relaxation rate of the charge node, <code>u0 elm / (cox weffCV leffCV^3)</code> times the channel charge (<code>b3temp.c</code> 620-621). ngspice's instance copy (802-803) divides by a stale root where <code>leffCV^2</code> is meant, so in ngspice-47 <code>elm</code> changes nothing and a card with <code>nqsmod</code> or <code>acnqsmod</code> 1 runs away from ngspice-47's answer here (136 to 667 contracts on the matrix's cards), deviation BSIM3-3.</td></tr>
 <tr><td><code>delta</code></td><td><code>f64</code></td><td><code>0.01</code></td><td>Effective Vds parameter [V].</td></tr>
 <tr><td><code>rsh</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Source-drain sheet resistance [Ω/□].</td></tr>
 <tr><td><code>rdsw</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Source-drain resistance per width [Ω µm^wr].</td></tr>
