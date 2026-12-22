@@ -665,7 +665,9 @@ impl ValueLowering<'_, '_, '_> {
             }
             self.state.constants.set_substitution(outer);
             let lowered = self.lower_arguments(scope, expr, instance.item, &instance.arguments)?;
-            let (id, ret) = self.functions().request_instance(instance.item, instance.arguments, Half::Whole)?;
+            // an argument chosen at run time specialises the function for its leaves too (P3.3, third class)
+            let leaves = self.leaf_arguments(expr, instance.item);
+            let (id, ret) = self.functions().request_specialisation(instance.item, instance.arguments, leaves, Half::Whole)?;
             return Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin));
         }
         // an associated function of a generic `impl` runs for the arguments the checker read from the call (`Logic::from(b)`)
