@@ -462,11 +462,6 @@ analysis = "op"
 reason = "needs SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801); the derived_* cells hold the derived values through the drain current and the AC cells hold the capacitances and conductances through the response meanwhile"
 
 [[cell]]
-condition = "xd, alpha and input_delta given on the card"
-analysis = "op"
-reason = "ngspice-47 lists them in mos3.c but mos3mpar.c has no case for them, so a card that gives one fails with E_BADPARM; Mos3 refuses them by its where clauses, and there is no run to compare"
-
-[[cell]]
 condition = "the channel conductance at vds = 0 (line900 of mos3load.c): the drain at 0 V driven in AC through 3 kOhm, the gate at 2 V in strong inversion, nsub, vmax and nfs given: the magnitude"
 analysis = "ac"
 case = "channel_ac_zero_drain"

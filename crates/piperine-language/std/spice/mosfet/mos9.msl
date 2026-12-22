@@ -154,17 +154,10 @@ pub module Mos9(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     xj: f64 = 0.0;
     /// Fast surface state density [1/(cm^2 V)].
     nfs: f64 = 0.0;
-    /// Depletion layer width [m/V^0.5]: computed from `nsub`; ngspice refuses a value set on the card.
-    xd: Option<f64> where xd.is_none();
-    /// Alpha [m^2/V]: the depletion factor computed from `nsub`; ngspice refuses a value set on the card.
-    alpha: Option<f64> where alpha.is_none();
     /// Vds dependence of threshold voltage.
     eta: f64 = 0.0;
     /// Width effect on threshold.
     delta: f64 = 0.0;
-    /// No description in ngspice's parameter table; the quantity the load function reads under this name (`delta`);
-    /// ngspice refuses a value set on the card.
-    input_delta: Option<f64> where input_delta.is_none();
     /// Vgs dependence on mobility [1/V].
     theta: f64 = 0.0;
     /// Kappa [1/V].
