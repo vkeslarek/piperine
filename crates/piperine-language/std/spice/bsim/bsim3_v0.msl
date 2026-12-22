@@ -164,8 +164,9 @@ fn reverse_junction_charge(voltage: f64, capacitance: f64, potential: f64, gradi
     }
 }
 
-/// The depletion charge of a bulk junction with the bottom capacitance `bottom` and the sidewall capacitance `side`: zero at
-/// zero bias, the two parts in reverse bias, and the quadratic form in forward bias. From ngspice-47 `b3v0ld.c`.
+/// The depletion charge of a bulk junction with the bottom capacitance `bottom` and the sidewall capacitance `side`: the two
+/// parts in reverse bias, and the quadratic form from zero bias on, which at exactly zero is the charge 0 and the capacitance
+/// `bottom + side` of `b3v0ld.c` 1434-1437 (1473-1476 for the drain). From ngspice-47 `b3v0ld.c`.
 fn junction_charge(
     voltage: f64,
     bottom: f64,
@@ -175,9 +176,7 @@ fn junction_charge(
     bottom_grading: f64,
     side_grading: f64,
 ) -> f64 {
-    if voltage == 0.0 {
-        0.0
-    } else if voltage < 0.0 {
+    if voltage < 0.0 {
         reverse_junction_charge(voltage, bottom, bottom_potential, bottom_grading) + reverse_junction_charge(voltage, side, side_potential, side_grading)
     } else {
         voltage * (bottom + side) + voltage * voltage * (bottom * bottom_grading * 0.5 / bottom_potential + side * side_grading * 0.5 / side_potential)

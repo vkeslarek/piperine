@@ -279,3 +279,10 @@ analysis = "dc"
 case = "mobility_in_square_centimetres"
 quantities = ["i(v2)", "i(v3)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the bulk junctions and the channel at zero bias: the drain driven in AC through 10 kOhm, the source to ground through 10 kOhm, gate and bulk at 0 V, rsh at zero, so the junction capacitances are czb + czbsw"
+analysis = "ac"
+case = "ac_zero_bias"
+quantities = ["v(d)", "v(s)"]
+contract = "AC_MAGNITUDE"
