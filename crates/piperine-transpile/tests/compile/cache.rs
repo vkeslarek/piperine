@@ -617,3 +617,23 @@ fn a_staging_whose_lock_is_held_stays() {
     Cache::at(bounded.root.path()).unwrap();
     assert!(!staging.exists(), "released, it is removed");
 }
+
+// The lock of an absent entry is removed only while the lock is held and the entry is still not there: a build holds it
+// before it places its entry, so one placed at the moment of the look keeps its lock file.
+#[test]
+fn a_discarded_lock_never_takes_a_placed_entrys_lock() {
+    let bounded = BoundedCache::of(1 << 30);
+    let rust = bounded.root.path().join("rust");
+    let name = BoundedCache::key(1);
+    let lock = rust.join(format!("{}.lock", name.as_str()));
+    bounded.cache.discard_lock_looking(name.as_str(), |entry| {
+        let builder = std::fs::File::options().write(true).open(&lock).unwrap();
+        assert!(builder.try_lock_shared().is_err(), "the look is made while the lock is held, so no build places the entry after it");
+        std::fs::create_dir(entry).unwrap();
+        entry.exists()
+    });
+    assert!(lock.is_file(), "a placed entry keeps its lock file");
+    std::fs::remove_dir(rust.join(name.as_str())).unwrap();
+    bounded.cache.discard_lock_looking(name.as_str(), Path::exists);
+    assert!(!lock.exists(), "an absent entry's lock file is removed");
+}

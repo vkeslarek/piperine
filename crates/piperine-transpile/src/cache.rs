@@ -529,18 +529,36 @@ impl Cache {
 
     /// Removes the lock file of `name` when no process holds it and nothing is stored under the name.
     fn discard_lock(&self, name: &str) {
+        self.discard_lock_looking(name, Path::exists);
+    }
+
+    /// Removes the lock file of the entry named `name` when no process holds it and `stored` says nothing is under the
+    /// entry's directory. The lock is taken first and the look is made while it is held: a build holds the lock before it
+    /// places its entry, so none is placed between the look and the removal. The look is the caller's so that a test can
+    /// act at the moment of it.
+    pub fn discard_lock_looking(&self, name: &str, stored: impl FnOnce(&Path) -> bool) {
         let path = self.lock_path(name);
-        let Ok(lock) = Self::open_lock(&path) else { return };
-        if !self.rust.join(name).exists() && lock.try_lock().is_ok() {
+        let Some(_held) = Self::lock_alone(&path) else { return };
+        if !stored(&self.rust.join(name)) {
             let _ = std::fs::remove_file(&path);
         }
+    }
+
+    /// The lock file at `path`, locked exclusive; `None` when another process holds it, or removed the file between the open
+    /// and the lock, so that what `path` names now is another's.
+    fn lock_alone(path: &Path) -> Option<File> {
+        let lock = Self::open_lock(path).ok()?;
+        lock.try_lock().ok()?;
+        let opened = lock.metadata().ok().and_then(|metadata| Self::identity(&metadata));
+        let named = std::fs::metadata(path).ok().and_then(|metadata| Self::identity(&metadata));
+        (opened.is_some() && opened == named).then_some(lock)
     }
 
     /// Removes the entry `name` and its lock file when no process holds the lock; whether it did.
     fn remove_unless_held(&self, name: &str) -> bool {
         let lock_path = self.lock_path(name);
-        let Ok(lock) = Self::open_lock(&lock_path) else { return false };
-        if lock.try_lock().is_err() || std::fs::remove_dir_all(self.rust.join(name)).is_err() {
+        let Some(_held) = Self::lock_alone(&lock_path) else { return false };
+        if std::fs::remove_dir_all(self.rust.join(name)).is_err() {
             return false;
         }
         let _ = std::fs::remove_file(&lock_path);
