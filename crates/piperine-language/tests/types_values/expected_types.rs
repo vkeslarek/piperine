@@ -749,3 +749,21 @@ fn a_capturing_closure_where_a_function_pointer_is_required_is_e0180() {
     }
     CheckedSource::assert_clean(&CheckedSource::source(items, "let c: fn(f64) -> f64 = |x: f64| x + 1.0; let r = apply(c);"));
 }
+
+#[test]
+fn an_overlap_of_lift_impls_is_one_diagnostic() {
+    // §3.7.6: the two impls overlap at `i8`, which is the `E0187`; the choice of a lift over them adds no `E0181`
+    let items = "struct L(f64);
+impl<const M: usize> Lift<Int<M>> for L { fn lift(x: Int<M>) -> L { L(x as f64) } }
+impl Lift<i8> for L { fn lift(x: i8) -> L { L(x as f64) } }
+fn lf(l: L) -> f64 { l.0 }
+fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }";
+    for top in [
+        "module Top() { p: f64 = w(7i8); }",
+        "module Top() { }\nanalog for Top { let y = w(7i8); }",
+        "module Top(in c: Bit, out q: Bit<f64> = 0.0) { }\ndigital for Top { on c.rise() { q <- w(7i8); } }",
+    ] {
+        let found = CheckedSource::standard_outcome(&format!("{items}\n{top}"));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0187"], "{top}: {found:?}");
+    }
+}
