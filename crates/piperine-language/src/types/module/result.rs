@@ -8,6 +8,7 @@ use crate::msl::Span;
 use crate::pom::{CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, ModuleData, PomResolution};
 
 use crate::types::check::TypeCheckContext;
+use crate::types::stage::ConstRead;
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
 use crate::types::{Callee, CheckedType};
@@ -74,22 +75,16 @@ impl ModuleTyping<'_, '_> {
         matches!(self.state.result.callees.get(&value), Some(Callee::Module(_)))
     }
 
-    /// `E0354` (§8.3.10): the name `binding` of a continuous result (a `let`, or a placement's
-    /// result) read in a const context (a param default, a `where`, a `const` initializer), where no
-    /// probe may be written. Reports and returns true when it is one.
-    pub(in crate::types) fn continuous_result_in_const(&mut self, file: FileId, span: Span, binding: DeclarationId) -> bool {
+    /// The name `binding` of a `let` (or a placement's result) read in a const context (a param default, a `where`, a `const`
+    /// initializer), where no probe may be written (§8.3.10): recorded for the judge, which reports `E0354` when the value
+    /// the binding stands for reads the solve (`types/stage/purity.rs`).
+    pub(in crate::types) fn note_const_read(&mut self, file: FileId, span: Span, binding: DeclarationId) {
         if self.state.values.context() != TypeCheckContext::Const {
-            return false;
+            return;
         }
-        let Some(init) = self.analog().binding_initial_value(binding) else { return false };
-        if !self.analog().continuous(init) {
-            return false;
+        if let Some(value) = self.analog().binding_initial_value(binding) {
+            self.state.positions.note_const_read(ConstRead { file, span, binding, value });
         }
-        let name = self.state.design.declaration_data(binding).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-        let message = format!("the continuous result `{name}` is read in a const context, where no probe may be written (§8.3.10)");
-        self.coded(file, "E0354", span, message, "a continuous result where probes are not allowed");
-        self.state.values.poison(binding);
-        true
     }
 
     /// `E0354` (§8.3.10): the placement `expr` has an `Event` result and stands outside an event

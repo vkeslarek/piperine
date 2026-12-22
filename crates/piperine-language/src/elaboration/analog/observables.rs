@@ -161,7 +161,7 @@ impl AnalogLowering<'_, '_, '_> {
         });
         match module {
             Some(name) => Some(UnlistedPlacement::Module(name)),
-            None => calls.iter().any(|callee| matches!(callee, Callee::CoreModule(_))).then_some(UnlistedPlacement::Primitive),
+            None => calls.iter().any(|callee| matches!(callee, Callee::Core(item) if item.is_core_module())).then_some(UnlistedPlacement::Primitive),
         }
     }
 

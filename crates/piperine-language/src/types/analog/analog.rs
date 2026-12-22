@@ -224,7 +224,7 @@ impl AnalogTyping<'_, '_> {
         }
         let class = StageContract::of(self.state.design, module).placement();
         self.note_core_placement(class, expr);
-        self.state.result.callees.insert(expr, Callee::CoreModule(item));
+        self.state.result.callees.insert(expr, Callee::Core(item));
         let parameters = CallParameters::declared(&mut self.expressions(), module, 0, &params);
         // `last_accepted`'s result has no direct dependence on its input (§14.15.3); every other core module's has (§8.3.6)
         let placement = if item == LanguageItem::LastAccepted { OpenPlacement::AcceptedPast } else { OpenPlacement::DirectCore };
@@ -278,7 +278,7 @@ impl AnalogTyping<'_, '_> {
     pub(in crate::types) fn core_function_call(&mut self, expr: BodyExpressionId, function: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
         let class = StageContract::of(self.state.design, function).placement();
         self.note_core_placement(class, expr);
-        self.state.result.callees.insert(expr, Callee::CoreFunction(item));
+        self.state.result.callees.insert(expr, Callee::Core(item));
         match item {
             LanguageItem::AnalysisFunction => return self.analysis_call(expr, args),
             _ => {}

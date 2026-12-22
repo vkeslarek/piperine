@@ -155,19 +155,10 @@ impl<'checker, 'design> ResolveImpls<'checker, 'design> {
         }
     }
 
-    /// `E0203` when `function`, or a function it reaches, reads the environment of the solve or
-    /// emits: `resolve` MUST be of class pure (§4 rule 8), since it runs wherever drives combine.
+    /// `resolve` MUST be pure (§4 rule 8), since it runs wherever drives combine: the judge reports `E0203` once every declaration
+    /// is typed, when `function`, or a function it reaches, reads the solve or emits (`types/stage/purity.rs`).
     fn check_purity(&mut self, function: DeclarationId, head: &str) {
-        let design = self.checker.state.design;
-        let class = self.checker.expressions().function_class(function, &mut std::collections::BTreeSet::new());
-        let impure = if class.solve_reading {
-            "solve-reading"
-        } else if class.emitting {
-            "emitting"
-        } else {
-            return;
-        };
-        self.refuse(design.declaration_data(function).file, design.declaration_data(function).span, &format!("{head}: `resolve` is {impure}, and it MUST be pure (§4 rule 8)"));
+        self.checker.state.positions.note_pure_function(function, head);
     }
 
     /// One `E0203` at `span`.

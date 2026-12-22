@@ -190,15 +190,10 @@ impl<'d> Checker<'d> {
             return Err(self.sorted_diagnostics());
         }
         let typed: Vec<BodyExpressionId> = (0..self.state.result.expressions.len()).map(|i| BodyExpressionId(i as u32)).filter(|e| self.state.result.expressions[e.index()].is_some()).collect();
-        for expr in typed.iter().copied() {
-            self.analog().continuous(expr);
-        }
-        let continuous: BTreeSet<BodyExpressionId> = self.state.analog.continuous_set().collect();
         let stages = StageInference::new(self.state.design, &self.state.result, self.state.analog.bindings()).of_every(typed);
         let structural_params = StructuralParams::new(self.state.design, &stages).of_every(self.state.positions.structural_roots());
         let emits = self.state.modules.emitting();
         let mut result = self.state.result;
-        result.continuous = continuous;
         result.stages = stages;
         result.structural_params = structural_params;
         result.emits = emits;

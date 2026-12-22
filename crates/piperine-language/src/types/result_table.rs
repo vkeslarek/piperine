@@ -38,16 +38,6 @@ pub enum RecordArgument {
     },
 }
 
-/// Whether an expression reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or
-/// `is_static()`, directly or through a `let`, a function argument or a result (part III §8.2).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ResultTableContinuity {
-    /// The expression does not read any of the listed continuous sources.
-    Discrete,
-    /// The expression reads at least one of the listed continuous sources.
-    Continuous,
-}
-
 /// The types of everything one top module reaches.
 ///
 /// Equality compares the tables, not the borrowed design.
@@ -112,7 +102,6 @@ pub struct Types<'d> {
     pub(super) record_arguments: BTreeMap<BodyExpressionId, Vec<RecordArgument>>,
     /// The type the context gave each read of an item of a child placed through a template (§8.4.8, `template_items.rs`).
     pub(super) template_items: BTreeMap<BodyExpressionId, CheckedType>,
-    pub(super) continuous: BTreeSet<BodyExpressionId>,
     /// The stage of each typed expression and of each value read through (`stage/inference.rs`).
     pub(super) stages: super::stage::StageTable,
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
@@ -220,7 +209,7 @@ pub struct ImplHeader {
 
 impl PartialEq for Types<'_> {
     fn eq(&self, other: &Self) -> bool {
-        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.continuous == other.continuous && self.emits == other.emits && self.assigned == other.assigned
+        self.expressions == other.expressions && self.locals == other.locals && self.methods == other.methods && self.callees == other.callees && self.bindings == other.bindings && self.reached == other.reached && self.somes == other.somes && self.omissions == other.omissions && self.lifts == other.lifts && self.carriers == other.carriers && self.builtins == other.builtins && self.event_reads == other.event_reads && self.widths == other.widths && self.layouts == other.layouts && self.enum_tags == other.enum_tags && self.written == other.written && self.emits == other.emits && self.assigned == other.assigned
     }
 }
 
@@ -297,7 +286,6 @@ impl<'d> Types<'d> {
             method_arguments: BTreeMap::new(),
             record_arguments: BTreeMap::new(),
             template_items: BTreeMap::new(),
-            continuous: BTreeSet::new(),
             stages: super::stage::StageTable::default(),
             emits: BTreeMap::new(),
             structural_params: BTreeSet::new(),
@@ -451,13 +439,6 @@ impl<'d> Types<'d> {
         super::traits::derives::DerivedTrait::is_listed(self.design, decl, item)
     }
 
-    /// Whether an expression of the reachable set is discrete or continuous (part III §8.2);
-    /// `None` outside it.
-    pub fn continuity(&self, expr: BodyExpressionId) -> Option<ResultTableContinuity> {
-        self.value_type(expr)?;
-        Some(if self.continuous.contains(&expr) { ResultTableContinuity::Continuous } else { ResultTableContinuity::Discrete })
-    }
-
     /// The stage of an expression of the reachable set (Part I §3, P4.1): the latest stage of its parts and of what it names
     /// or calls; `None` outside it.
     pub fn stage(&self, expr: BodyExpressionId) -> Option<super::Stage> {
@@ -571,6 +552,15 @@ impl<'d> Types<'d> {
     /// What a call or a placement refers to.
     pub fn callee(&self, expr: BodyExpressionId) -> Option<Callee> {
         self.callees.get(&expr).copied()
+    }
+
+    /// The language item of the core module or core function of `std/core.msl` (§14) the call or placement `expr` calls; `None`
+    /// for any other callee.
+    pub fn core_item(&self, expr: BodyExpressionId) -> Option<LanguageItem> {
+        match self.callee(expr)? {
+            Callee::Core(item) => Some(item),
+            Callee::Function(_) | Callee::Module(_) | Callee::Method(_) | Callee::Bound { .. } => None,
+        }
     }
 
     /// The arguments of a call of a function, one slot per parameter in order: the argument bound

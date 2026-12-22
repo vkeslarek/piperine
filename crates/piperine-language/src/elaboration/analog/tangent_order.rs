@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyWalk, DeclarationId, Design, LanguageItem, PatternId, PomResolution};
-use crate::types::{Callee, Types};
+use crate::types::Types;
 
 /// What the `ddx` calls of one loop body read: the highest order of tangent one of them reads.
 pub(in crate::elaboration) struct TangentReach {
@@ -131,7 +131,7 @@ impl<'d, 't> TangentOrder<'d, 't> {
 
     /// Whether `expression` is a call of `ddx`.
     fn is_ddx(&self, expression: BodyExpressionId) -> bool {
-        matches!(self.types.callee(expression), Some(Callee::CoreFunction(LanguageItem::Ddx)))
+        self.types.core_item(expression) == Some(LanguageItem::Ddx)
     }
 
     /// The highest order of tangent the value of `expression` holds: one more than its argument's for a `ddx`, what a local

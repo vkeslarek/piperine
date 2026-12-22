@@ -2,7 +2,6 @@
 
 mod analog;
 mod probe_functions;
-pub(super) mod continuity;
 pub(super) mod nature;
 pub(super) mod nature_rules;
 pub(super) mod tables;

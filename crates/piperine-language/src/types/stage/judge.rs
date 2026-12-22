@@ -20,6 +20,7 @@ use crate::types::Callee;
 use super::effect::EmissionJudge;
 use super::content::ContentStage;
 use super::inference::{StageCause, StageInference, StageTable};
+use super::purity::{ConstRead, PureFunction};
 use super::input_positions::InputPositions;
 use super::rows::RowRules;
 use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
@@ -62,6 +63,10 @@ pub(in crate::types) struct PositionSites {
     /// The positions that hold only where a call gives some value input `None` (`PositionSite::when_none`), the callee's own and
     /// those a caller's argument took on: never judged themselves, they make an argument a position once a call is matched.
     conditional_sites: Vec<PositionSite>,
+    /// The `resolve` functions that MUST be pure (§4 rule 8), judged once every declaration is typed (`purity.rs`).
+    pure_functions: Vec<PureFunction>,
+    /// The reads of a `let` in a const context (§8.3.10), judged once every declaration is typed (`purity.rs`).
+    const_reads: Vec<ConstRead>,
 }
 
 /// What a placement gave one value input of its module: an argument, or nothing when it was left out.
@@ -95,6 +100,20 @@ impl PositionSites {
     /// placement, row 4): a param it reads is structural.
     pub(in crate::types) fn note_structural_read(&mut self, expression: BodyExpressionId) {
         self.structural_roots.push(expression);
+    }
+
+    /// Record that `function`, the `resolve` of the `impl` written `head`, MUST be pure (§4 rule 8): the judge reports `E0203` when
+    /// it reads the solve or emits.
+    pub(in crate::types) fn note_pure_function(&mut self, function: DeclarationId, head: &str) {
+        self.pure_functions.push(PureFunction { function, head: head.to_string() });
+    }
+
+    /// Record that the read of a `let` of the value `read.value` is written in a const context (§8.3.10): the judge reports `E0354`
+    /// when that value reads the solve. A read typed twice is recorded once.
+    pub(in crate::types) fn note_const_read(&mut self, read: ConstRead) {
+        if !self.const_reads.contains(&read) {
+            self.const_reads.push(read);
+        }
     }
 
     /// Record that `argument` was given to the value input `input`.
@@ -203,6 +222,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let state = &mut self.checker.state;
         InputPositions::new(state.design, state.analog.bindings()).note_arguments(&mut state.positions, &given);
         let mut taken = std::mem::take(&mut self.checker.state.positions);
+        let (pure_functions, const_reads) = (std::mem::take(&mut taken.pure_functions), std::mem::take(&mut taken.const_reads));
         let mut roots = std::mem::take(&mut taken.structural_roots);
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
         self.checker.state.positions.structural_roots = roots;
@@ -211,11 +231,14 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             let span = self.checker.state.design.expression_node(site.expression).span;
             (span.start, std::cmp::Reverse(span.end))
         });
-        if sites.is_empty() {
+        if sites.is_empty() && pure_functions.is_empty() && const_reads.is_empty() {
             return;
         }
         let state = &self.checker.state;
-        let table = StageInference::new(state.design, &state.result, state.analog.bindings()).of_every(sites.iter().map(|site| site.expression));
+        let judged: Vec<BodyExpressionId> = sites.iter().map(|site| site.expression).chain(pure_functions.iter().flat_map(|pure| pure.roots(state.design))).chain(const_reads.iter().map(|read| read.value)).collect();
+        let table = StageInference::new(state.design, &state.result, state.analog.bindings()).of_every(judged);
+        self.judge_purity(&table, &pure_functions);
+        self.judge_const_reads(&table, &const_reads);
         // the outer position first: an excess inside a position of the same row that already reported it is the same fault, said once
         let mut reported: Vec<(FileId, u8, Span)> = Vec::new();
         for site in &sites {
@@ -229,6 +252,26 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             if site.row.emits == Emits::No {
                 EmissionJudge::new(self.checker, &table).judge_site(site.expression);
             }
+        }
+    }
+
+    /// `E0203` for each `resolve` of `pure_functions` that reads the solve or emits (§4 rule 8): it runs wherever drives combine.
+    fn judge_purity(&mut self, table: &StageTable, pure_functions: &[PureFunction]) {
+        for pure in pure_functions {
+            let design = self.checker.state.design;
+            let Some(reason) = pure.reason_to_refuse(design, table) else { continue };
+            let data = design.declaration_data(pure.function);
+            let message = format!("{}: `resolve` {reason}, and it MUST be pure (§4 rule 8)", pure.head);
+            self.checker.coded(data.file, "E0203", data.span, message, "not an `impl Resolve<X, V>`");
+        }
+    }
+
+    /// `E0354` for each read in a const context of a `let` whose value reads the solve (§8.3.10): no probe may be written there.
+    fn judge_const_reads(&mut self, table: &StageTable, reads: &[ConstRead]) {
+        for read in reads.iter().filter(|read| table.stage(read.value).is_some_and(Stage::reads_the_solve)) {
+            let name = self.checker.state.design.declaration_data(read.binding).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
+            let message = format!("the continuous result `{name}` is read in a const context, where no probe may be written (§8.3.10)");
+            self.checker.coded(read.file, "E0354", read.span, message, "a continuous result where probes are not allowed");
         }
     }
 

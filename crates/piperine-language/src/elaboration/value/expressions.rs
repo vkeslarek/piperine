@@ -681,8 +681,8 @@ impl ValueLowering<'_, '_, '_> {
                 let (id, ret) = self.functions().request(function, Half::Whole)?;
                 Some(self.emit(Expression::Call { function: id, arguments: lowered }, ret, origin))
             }
-            (_, Some(Callee::CoreModule(item))) => self.analog().lower_core_module(scope, expr, item, args, ty, origin),
-            (_, Some(Callee::CoreFunction(item))) => self.analog().lower_core_function(scope, expr, item, args, ty, origin),
+            (_, Some(Callee::Core(item))) if item.is_core_module() => self.analog().lower_core_module(scope, expr, item, args, ty, origin),
+            (_, Some(Callee::Core(item))) => self.analog().lower_core_function(scope, expr, item, args, ty, origin),
             // A module with a result is hoisted: its result is read where the placement stands.
             (_, Some(Callee::Module(_)) | None) if self.structure().result_callee(expr).is_some() => self.structure().lower_result(scope, expr),
             (_, Some(Callee::Module(_))) => {

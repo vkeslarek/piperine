@@ -4,7 +4,6 @@
 //! made (`CarrierFrame::forget_sites_of`), so the list that unrolls a loop and the list a copy renews cannot drift apart.
 
 use crate::pom::LanguageItem;
-use crate::types::Callee;
 
 /// A core module whose placement in an `analog` block is a site of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -27,9 +26,9 @@ impl CoreSite {
     /// Every site, in the order a loop's diagnostic looks for them.
     pub(in crate::elaboration) const ALL: [CoreSite; 6] = [CoreSite::Delay, CoreSite::Convolution, CoreSite::LastAccepted, CoreSite::Limit, CoreSite::Derivative, CoreSite::Noise];
 
-    /// The site a call to `callee` makes; `None` for a callee that makes none.
-    pub(in crate::elaboration) fn of(callee: Option<Callee>) -> Option<CoreSite> {
-        let Some(Callee::CoreModule(item)) = callee else { return None };
+    /// The site a call to the core item `callee` (`Types::core_item`) makes; `None` for a callee that makes none.
+    pub(in crate::elaboration) fn of(callee: Option<LanguageItem>) -> Option<CoreSite> {
+        let item = callee?;
         CoreSite::ALL.into_iter().find(|site| site.item() == item)
     }
 

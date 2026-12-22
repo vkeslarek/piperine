@@ -544,9 +544,9 @@ impl ConstEval<'_, '_> {
     /// closure, a call whose result is a function). A core function and an instance have their value from the run.
     pub(super) fn called_function(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<FnValue, ConstFault> {
         match self.types.callee(expr) {
-            Some(Callee::Function(function)) => return Ok(FnValue::Named(function)),
             // a core function of `std/core.msl` has its value from the run (§14)
-            Some(Callee::CoreFunction(_)) => return Err(ConstFault::Dynamic { expression: expr, what: "a call that is not a function".to_string() }),
+            Some(Callee::Core(item)) if item.is_core_function() => return Err(ConstFault::Dynamic { expression: expr, what: "a call that is not a function".to_string() }),
+            Some(Callee::Function(function)) => return Ok(FnValue::Named(function)),
             _ => {}
         }
         let callee = match &self.design.expression_node(expr).kind {

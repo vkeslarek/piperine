@@ -435,7 +435,7 @@ impl<'a, 'd> StageInference<'a, 'd> {
         match self.types.callee(expr) {
             Some(Callee::Function(declaration) | Callee::Module(declaration) | Callee::Method(declaration)) => Some(declaration),
             Some(Callee::Bound { item }) => Some(item),
-            Some(Callee::CoreModule(item) | Callee::CoreFunction(item)) => self.design.language_items().declaration(item),
+            Some(Callee::Core(item)) => self.design.language_items().declaration(item),
             None => match &self.design.expression_node(expr).kind {
                 BodyExpressionKind::MethodCall { resolution: PomResolution::Declaration(declaration), .. } => Some(*declaration),
                 BodyExpressionKind::Call { callee, .. } => self.named(*callee),

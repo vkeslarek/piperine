@@ -7,7 +7,6 @@ use piperine_ir::{ValueAnalysisKind, Branch, BranchKind, ValueEnvironment, Expre
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::bound_lets::NamedValues;
 use crate::refusal::forms::AnalogForm;
-use crate::types::Callee;
 use crate::pom::{BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId, BodyStatementKind, PathId};
 
 impl AnalogLowering<'_, '_, '_> {
@@ -401,9 +400,8 @@ impl AnalogLowering<'_, '_, '_> {
         let expr = self.peel_parentheses(expr);
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Call { arguments: args, .. } = &node.kind else { return None };
-        match self.state.types.callee(expr) {
-            Some(Callee::CoreFunction(LanguageItem::BoundStep)) => {}
-            _ => return None,
+        if self.state.types.core_item(expr) != Some(LanguageItem::BoundStep) {
+            return None;
         }
         if scope.analog.nesting > 0 {
             self.refuse(scope.values.file, node.span, AnalogForm::BoundStepInsideClosureOrOptionMethod);

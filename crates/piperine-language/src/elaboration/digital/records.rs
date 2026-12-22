@@ -97,7 +97,7 @@ impl DigitalLowering<'_, '_, '_> {
                     continue;
                 }
                 match self.state.types.callee(expr) {
-                    Some(Callee::CoreFunction(crate::pom::LanguageItem::Simparam)) => return true,
+                    _ if self.state.types.core_item(expr) == Some(crate::pom::LanguageItem::Simparam) => return true,
                     Some(Callee::Function(callee)) => pending.push(callee),
                     _ => {}
                 }

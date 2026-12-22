@@ -244,8 +244,8 @@ impl DigitalLowering<'_, '_, '_> {
             // The same through a method: `Trait::fires(x)` and a call through a bound.
             Some(Callee::Method(_) | Callee::Bound { .. }) if self.functions().is_event_method(expr) => self.functions().event_method_disjuncts(scope, expr),
             // `settle()`, the event of the settle phase (§13 rules 10, 14, 17)
-            Some(Callee::CoreFunction(LanguageItem::Settle)) => Some(vec![Disjunct { source: EventSource::Settle, discrete: Vec::new(), continuous: Vec::new(), origin }]),
-            Some(Callee::CoreModule(LanguageItem::Cross)) => {
+            _ if self.state.types.core_item(expr) == Some(LanguageItem::Settle) => Some(vec![Disjunct { source: EventSource::Settle, discrete: Vec::new(), continuous: Vec::new(), origin }]),
+            _ if self.state.types.core_item(expr) == Some(LanguageItem::Cross) => {
                 // `cross(e, ttol, etol)`: the arguments the checker bound to its ports, positionally or by name (§3.2)
                 let slots = self.state.types.binding(expr)?.to_vec();
                 let slot = |port: usize| slots.get(port).copied().flatten();
@@ -255,7 +255,7 @@ impl DigitalLowering<'_, '_, '_> {
                 let etol = self.tolerance(scope, etol)?;
                 Some(vec![Disjunct { source: EventSource::Cross { expression: watched, ttol, etol }, discrete: Vec::new(), continuous: Vec::new(), origin }])
             }
-            Some(Callee::CoreModule(LanguageItem::At)) => {
+            _ if self.state.types.core_item(expr) == Some(LanguageItem::At) => {
                 let time = self.event_argument(scope, args.first()?.value)?;
                 Some(vec![Disjunct { source: EventSource::At(time), discrete: Vec::new(), continuous: Vec::new(), origin }])
             }
