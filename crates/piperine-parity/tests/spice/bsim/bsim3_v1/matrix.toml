@@ -169,6 +169,69 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "every temperature term of the size-dependent parameters with a length, a width and a cross term in micrometres, at 125 C: kt1, kt1l, kt2, at, ute, ua1, ub1, uc1 and prt, with a large prt and uc1"
+analysis = "dc"
+case = "binning_hot"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the doping profile with every size-dependent term in micrometres, vbx and gamma2 left out: vbx from xt and gamma2 from nsub, with their length, width and cross terms"
+analysis = "dc"
+case = "binning_profile"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the size-dependent terms of the charge parameters in micrometres, in saturation with the charges of capmod 2: cgsl, cgdl, ckappa and cf with a length, a width and a cross term, the overlap of the drain reverse biased: the magnitude"
+analysis = "ac"
+case = "binning_charges"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the size-dependent terms of the charge parameters in micrometres, in saturation with the charges of capmod 2: cgsl, cgdl, ckappa and cf with a length, a width and a cross term, the overlap of the drain reverse biased: the phase"
+analysis = "ac"
+case = "binning_charges"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the size-dependent terms of the charge parameters in micrometres, in saturation with the charges of capmod 0: clc, cle and cf with a length, a width and a cross term: the magnitude"
+analysis = "ac"
+case = "binning_charges_capmod_zero"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the size-dependent terms of the charge parameters in micrometres, in saturation with the charges of capmod 0: clc, cle and cf with a length, a width and a cross term: the phase"
+analysis = "ac"
+case = "binning_charges_capmod_zero"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the size-dependent terms of vfbcv in micrometres, the gate in depletion (0 V) with the charges of capmod 0, where the flat-band voltage of the charges sets the gate capacitance: the magnitude"
+analysis = "ac"
+case = "binning_charges_depletion"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the size-dependent terms of vfbcv in micrometres, the gate in depletion (0 V) with the charges of capmod 0, where the flat-band voltage of the charges sets the gate capacitance: the phase"
+analysis = "ac"
+case = "binning_charges_depletion"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "off in a latch: two transistors cross-coupled through their gates, each with a 20 kOhm load; the first started off settles with its drain high and the second's low"
+analysis = "op"
+case = "off_latch"
+quantities = ["v(d1)", "v(d2)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
 condition = "the depletion of the poly gate, ngate given in m^-3"
 analysis = "dc"
 case = "poly_depletion"
