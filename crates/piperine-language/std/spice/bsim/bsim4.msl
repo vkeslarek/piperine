@@ -662,6 +662,37 @@ fn tunnel_exponential(voltage: f64, vts: f64, nvtm: f64) -> f64 {
     guarded_exp(argument)
 }
 
+/// The smooth positive part `scale ln(1 + exp(x / scale))` of the gate-current models (`Vaux` of `b4ld.c` 2578-2604,
+/// 2803-2875): `x` above `EXP_THRESHOLD` scales, `scale ln(1 + MIN_EXP)` below `-EXP_THRESHOLD` scales.
+fn gate_tunnel_auxiliary(x: f64, scale: f64) -> f64 {
+    let ratio = x / scale;
+    if ratio > EXP_THRESHOLD {
+        x
+    } else if ratio < -EXP_THRESHOLD {
+        scale * (1.0 + MIN_EXP).ln()
+    } else {
+        scale * (1.0 + ratio.exp()).ln()
+    }
+}
+
+/// `exp(x)` held at `MAX_EXP` above `EXP_THRESHOLD` and at `MIN_EXP` below `-EXP_THRESHOLD`: the tunnelling exponentials of
+/// `b4ld.c` 2628-2640, 2740-2750, 2836-2846.
+fn clamped_exp(x: f64) -> f64 {
+    if x > EXP_THRESHOLD {
+        MAX_EXP
+    } else if x < -EXP_THRESHOLD {
+        MIN_EXP
+    } else {
+        x.exp()
+    }
+}
+
+/// The tunnelling current density factor `exp(b (a + (a c - b) vox - b c vox^2))` of a gate-current component: `a`, `b`,
+/// `c` the card's `aig..`, `big..`, `cig..`, `vox` the oxide voltage and `slope` the `Bechvb` of the component.
+fn tunnel_factor(slope: f64, a: f64, b: f64, c: f64, vox: f64) -> f64 {
+    clamped_exp(slope * (a + (a * c - b) * vox - b * c * vox * vox))
+}
+
 /// A BSIM4 transistor with drain `d`, gate `g`, source `s` and bulk `b` (ngspice level 14 and 54, BSIM4.8.3). The internal
 /// nodes are those of `b4set.c`: `drain` and `source` behind the series resistances, `gate` and `midgate` of the gate
 /// network, `dbody`, `body`, `sbody` of the body network and `charge`, the node of the charge-deficit NQS; each is a short
@@ -3635,11 +3666,12 @@ analog for Bsim4 {
     let gdtot = if resistance_model != 0 { drain_conductance / (1.0 + drain_conductance * rd_bias) } else { drain_conductance };
 
     // ---- the contributions of the channel, the substrate current, the junctions and the series resistances
-    i(drain, source) +> multiplier * polarity_sign * mode_sign * cdrain;
+    // the channel and the substrate current are those of one finger (b4ld.c 2922-2932 multiply them by nf)
+    i(drain, source) +> multiplier * polarity_sign * mode_sign * nf * cdrain;
     if forward {
-        i(drain, body) +> multiplier * polarity_sign * isub;
+        i(drain, body) +> multiplier * polarity_sign * nf * isub;
     } else {
-        i(source, body) +> multiplier * polarity_sign * isub;
+        i(source, body) +> multiplier * polarity_sign * nf * isub;
     }
     i(sbody, source) +> multiplier * polarity_sign * ibs;
     i(dbody, drain) +> multiplier * polarity_sign * ibd;
@@ -3654,11 +3686,163 @@ analog for Bsim4 {
         v(s, source) +> 0.0;
     }
 
-    // ---- the gate, body and charge nodes: shorts (no gate or body network, no NQS)
-    v(g, gate) +> 0.0;
-    v(gate, midgate) +> 0.0;
-    v(b, body) +> 0.0;
-    v(body, dbody) +> 0.0;
-    v(body, sbody) +> 0.0;
+    // ---- GIDL and GISL (b4ld.c 2307-2520): at the drain and at the source, whatever the mode
+    let gidl_depth = if material_model == 0 { 3.0 * toxe_used } else { epsrsub * toxe_used / oxide_permittivity };
+    let gidl_offset = if material_model == 0 { 0.0 } else { vfbsd };
+    let igidl_finger = if gidlmod == 0 {
+        let field = (vds - vgs_eff_source - size_egidl + gidl_offset) / gidl_depth;
+        if size_agidl <= 0.0 || size_bgidl <= 0.0 || field <= 0.0 || size_cgidl <= 0.0 || vbd > 0.0 {
+            0.0
+        } else {
+            let exponent = size_bgidl / field;
+            let base = if exponent < 100.0 { size_agidl * weff_cj * field * (-exponent).exp() } else { size_agidl * weff_cj * MIN_EXPL * field };
+            let cube = -vbd * vbd * vbd;
+            base * cube / (size_cgidl + cube)
+        }
+    } else {
+        let field = (vds - size_rgidl * vgs_eff_source - size_egidl + gidl_offset) / gidl_depth;
+        if size_agidl <= 0.0 || size_bgidl <= 0.0 || field <= 0.0 || size_cgidl < 0.0 {
+            0.0
+        } else {
+            let exponent = size_bgidl / field;
+            let base = if exponent < EXPL_THRESHOLD { weff_cj * size_agidl * field * (-exponent).exp() } else { weff_cj * size_agidl * MIN_EXPL * field };
+            let body_term = (vbd - size_fgidl).min(gidlclamp);
+            let body_exponent = if body_term == 0.0 { EXPL_THRESHOLD } else { size_kgidl / body_term };
+            base * (if body_exponent < EXPL_THRESHOLD { body_exponent.exp() } else { MAX_EXPL })
+        }
+    };
+    let igisl_finger = if gidlmod == 0 {
+        let field = (-vds - vgd_eff_drain - size_egisl + gidl_offset) / gidl_depth;
+        if size_agisl <= 0.0 || size_bgisl <= 0.0 || field <= 0.0 || size_cgisl <= 0.0 || vbs > 0.0 {
+            0.0
+        } else {
+            let exponent = size_bgisl / field;
+            let base = if exponent < 100.0 { size_agisl * weff_cj * field * (-exponent).exp() } else { size_agisl * weff_cj * MIN_EXPL * field };
+            let cube = -vbs * vbs * vbs;
+            base * cube / (size_cgisl + cube)
+        }
+    } else {
+        let field = (-vds - size_rgisl * vgd_eff_drain - size_egisl + gidl_offset) / gidl_depth;
+        if size_agisl <= 0.0 || size_bgisl <= 0.0 || field <= 0.0 || size_cgisl < 0.0 {
+            0.0
+        } else {
+            let exponent = size_bgisl / field;
+            let base = if exponent < EXPL_THRESHOLD { weff_cj * size_agisl * field * (-exponent).exp() } else { weff_cj * size_agisl * MIN_EXPL * field };
+            let body_term = (vbs - size_fgisl).min(gidlclamp);
+            let body_exponent = if body_term == 0.0 { EXPL_THRESHOLD } else { size_kgisl / body_term };
+            base * (if body_exponent < EXPL_THRESHOLD { body_exponent.exp() } else { MAX_EXPL })
+        }
+    };
+    let igidl = igidl_finger * nf;
+    let igisl = igisl_finger * nf;
+
+    // ---- the oxide voltages of the gate currents (b4ld.c 2528-2570)
+    let vfb_charge = vfbzb;
+    let accumulation_v3 = vfb_charge - vgs_eff + vbseff - DELTA_SMOOTHING;
+    let accumulation_root = if vfb_charge <= 0.0 {
+        (accumulation_v3 * accumulation_v3 - 4.0 * DELTA_SMOOTHING * vfb_charge).sqrt()
+    } else {
+        (accumulation_v3 * accumulation_v3 + 4.0 * DELTA_SMOOTHING * vfb_charge).sqrt()
+    };
+    let vfbeff = vfb_charge - 0.5 * (accumulation_v3 + accumulation_root);
+    let voxacc = (vfb_charge - vfbeff).max(0.0);
+    let depletion_drop = vgs_eff - vfbeff - vbseff - vgsteff;
+    let voxdepinv = vgsteff + if k1ox == 0.0 {
+        0.0
+    } else if depletion_drop < 0.0 {
+        -depletion_drop
+    } else {
+        k1ox * ((0.25 * k1ox * k1ox + depletion_drop).sqrt() - 0.5 * k1ox)
+    };
+    let tunnel_thermal = if temperature_model < 2 { vtm } else { vtm0 };
+
+    // the gate-to-channel and the gate-to-diffusion currents of igcmod 1 and 2 (b4ld.c 2578-2800), of one finger
+    let channel_threshold = if gate_channel_model == 2 { vth } else { polarity_sign * instance_vth0 };
+    let igc = if gate_channel_model != 0 {
+        let auxiliary = gate_tunnel_auxiliary(vgs_eff - channel_threshold, tunnel_thermal * size_nigc);
+        aechvb * vgs_mode * auxiliary * tunnel_factor(bechvb, size_aigc, size_bigc, size_cigc, voxdepinv)
+    } else {
+        0.0
+    };
+    let pigcd_value = if pigcd.is_some() {
+        size_pigcd
+    } else {
+        let overdrive = vgsteff + 1.0e-20;
+        -bechvb / overdrive / overdrive * (1.0 - 0.5 * vdseff / overdrive)
+    };
+    let partition_exponent = -pigcd_value * vdseff;
+    let partition_denominator = partition_exponent * partition_exponent + 2.0e-4;
+    let partition_exponential = clamped_exp(partition_exponent);
+    let igcs_mode = igc * (partition_exponential - 1.0 + 1.0e-4 - partition_exponent) / partition_denominator;
+    let igcd_mode = igc * (partition_exponent * partition_exponential - (partition_exponential - 1.0 - 1.0e-4)) / partition_denominator;
+    let edge_offset = vfbsd + vfbsdoff_t;
+    let vgs_edge = ((vgs - edge_offset) * (vgs - edge_offset) + 1.0e-4).sqrt();
+    let vgd_edge = ((vgd - edge_offset) * (vgd - edge_offset) + 1.0e-4).sqrt();
+    let igs = if gate_channel_model != 0 { aechvb_edge_source * vgs * vgs_edge * tunnel_factor(bechvb_edge, size_aigs, size_bigs, size_cigs, vgs_edge) } else { 0.0 };
+    let igd = if gate_channel_model != 0 { aechvb_edge_drain * vgd * vgd_edge * tunnel_factor(bechvb_edge, size_aigd, size_bigd, size_cigd, vgd_edge) } else { 0.0 };
+    // the channel components belong to the source and drain of the mode
+    let igcs = nf * (if forward { igcs_mode } else { igcd_mode });
+    let igcd = nf * (if forward { igcd_mode } else { igcs_mode });
+
+    // the gate-to-body current of igbmod 1 (b4ld.c 2803-2916), of one finger
+    let igb_area = 4.97232e-7 * weff * leff * tox_ratio;
+    let igb_slope = -7.45669e11 * toxe_used;
+    let igbacc = if gate_body_model != 0 {
+        let auxiliary = gate_tunnel_auxiliary(-vgs_eff + vbseff + vfb_charge, tunnel_thermal * size_nigbacc);
+        igb_area * (vgs_mode - vbs_mode) * auxiliary * tunnel_factor(igb_slope, size_aigbacc, size_bigbacc, size_cigbacc, voxacc)
+    } else {
+        0.0
+    };
+    let igbinv = if gate_body_model != 0 {
+        let auxiliary = gate_tunnel_auxiliary(voxdepinv - size_eigbinv, tunnel_thermal * size_nigbinv);
+        igb_area * 0.75610 * (vgs_mode - vbs_mode) * auxiliary * tunnel_factor(igb_slope * 1.31724, size_aigbinv, size_bigbinv, size_cigbinv, voxdepinv)
+    } else {
+        0.0
+    };
+    let igb = nf * (igbacc + igbinv);
+    let igs_total = nf * igs;
+    let igd_total = nf * igd;
+
+    // ---- the gate resistance (b4ld.c 2192-2225): the electrode and, for rgatemod 2 and 3, the channel-reflected resistance
+    let gcrg_finger = size_xrcrg1 * (size_xrcrg2 * vtm * beta + ids_per_vdseff);
+    let gcrg_channel = gcrg_finger * nf;
+    let gcrg = if gate_model == 2 { grgeltd * gcrg_channel / (grgeltd + gcrg_channel) } else { gcrg_channel };
+
+    // ---- the contributions of GIDL, GISL and the gate currents
+    i(drain, body) +> multiplier * polarity_sign * igidl;
+    i(source, body) +> multiplier * polarity_sign * igisl;
+    i(gate, source) +> multiplier * polarity_sign * (igs_total + igcs);
+    i(gate, drain) +> multiplier * polarity_sign * (igd_total + igcd);
+    i(gate, body) +> multiplier * polarity_sign * igb;
+
+    // the gate network of rgatemod (b4set.c 2533-2566)
+    if gate_model == 1 {
+        i(g, gate) +> multiplier * grgeltd * v(g, gate);
+    } else if gate_model == 2 {
+        i(g, gate) +> multiplier * gcrg * v(g, gate);
+    } else if gate_model == 3 {
+        i(g, midgate) +> multiplier * grgeltd * v(g, midgate);
+        i(midgate, gate) +> multiplier * gcrg * v(midgate, gate);
+    } else {
+        v(g, gate) +> 0.0;
+    }
+    if gate_model != 3 {
+        v(gate, midgate) +> 0.0;
+    }
+
+    // the body network of rbodymod 1 and 2 (b4set.c 2567-2580)
+    if body_model != 0 {
+        i(dbody, body) +> multiplier * grbpd * v(dbody, body);
+        i(sbody, body) +> multiplier * grbps * v(sbody, body);
+        i(body, b) +> multiplier * grbpb * v(body, b);
+        i(dbody, b) +> multiplier * grbdb * v(dbody, b);
+        i(sbody, b) +> multiplier * grbsb * v(sbody, b);
+    } else {
+        v(b, body) +> 0.0;
+        v(body, dbody) +> 0.0;
+        v(body, sbody) +> 0.0;
+    }
+
+    // ---- the charge node: a short (no NQS)
     v(charge, gnd) +> 0.0;
 }

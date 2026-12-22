@@ -3185,6 +3185,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4: gate current, GIDL, the gate and body networks`
 
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim4.msl` (GIDL and GISL of `gidlmod` 0 and 1, the gate tunnelling of `igcmod` 1 and 2 and `igbmod` 1, the electrode and channel-reflected gate resistance of `rgatemod` 1 to 3, the body network of `rbodymod` 1 and 2; the per-finger currents scaled by `nf` as `b4ld.c` 2922-2965 does, the channel and substrate current of T120 included); needs F2
+
 #### T122: `Bsim4`: charge, NQS, noise, reported quantities
 
 **What**: Charges for each `capmod`; transient and AC NQS; thermal noise for each `tnoimod` with the correlated induced gate noise as one source on two paths; flicker for each `fnoimod`; gate-current shot noise; the reported quantities. Written from `bsim4/{b4ld,b4noi,b4ask,b4soachk}.c`; the file's header names those files and carries the notice reference.
