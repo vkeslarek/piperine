@@ -549,16 +549,17 @@ analog for Jfet2 {
         v(s, source) +> 0.0;
     }
 
-    // PSacload: in a small-signal sweep the trap and the averaged power lag their inputs by `taug` and `taud`; in a
-    // transient (its operating point included) they are the states of the body, and the deviations are zero
-    if analysis(Analysis::Transient) {
-        rate(first_trap_deviation) +> pos(first_trap_deviation);
-        rate(second_trap_deviation) +> pos(second_trap_deviation);
-        rate(power_deviation) +> pos(power_deviation);
-    } else {
+    // PSacload: in a small-signal sweep the trap and the averaged power lag their inputs by `taug` and `taud` (in a `Dc`
+    // solve `ddt` is 0 and the rows hold the deviations at zero); in a transient (its operating point included) they are the
+    // states of the body, and the deviations are zero
+    if !analysis(Analysis::Transient) {
         rate(first_trap_deviation) +> taug * ddt(pos(first_trap_deviation)) + pos(first_trap_deviation) - taug * ddt(first);
         rate(second_trap_deviation) +> taug * ddt(pos(second_trap_deviation)) + pos(second_trap_deviation) - taug * ddt(second);
         rate(power_deviation) +> taud * ddt(pos(power_deviation)) + pos(power_deviation) - taud * ddt(instant_power);
+    } else {
+        rate(first_trap_deviation) +> pos(first_trap_deviation);
+        rate(second_trap_deviation) +> pos(second_trap_deviation);
+        rate(power_deviation) +> pos(power_deviation);
     }
 
     // PSids: the gate junction diodes, the same function of each gate voltage in both modes
@@ -566,19 +567,20 @@ analog for Jfet2 {
     let gate_source_current = gate_junction_current(vgs, saturation * area, emission_voltage, ibd * area, vbd, gmin());
     let gate_drain_current = gate_junction_current(vgd, saturation * area, emission_voltage, ibd * area, vbd, gmin());
 
-    // PScharge: the capacitances are the derivatives of the branch charges; in a transient the branches integrate the
-    // charges, elsewhere ngspice stamps the capacitances of the operating point (`JFET2qgs`, `JFET2qgd` at `MODEINITSMSIG`)
+    // PScharge: the capacitances are the derivatives of the branch charges; outside a transient ngspice stamps the
+    // capacitances of the operating point (`JFET2qgs`, `JFET2qgd` at `MODEINITSMSIG`; in a `Dc` solve `ddt` is 0 either
+    // way), in a transient the branches integrate the charges
     let gate_source_capacitance = polarity_sign * ddx(gate_source_charge, v(g, source));
     let gate_drain_capacitance = polarity_sign * ddx(gate_drain_charge, v(g, drain));
-    let gate_source_charge_current = if analysis(Analysis::Transient) {
-        ddt(gate_source_charge)
-    } else {
+    let gate_source_charge_current = if !analysis(Analysis::Transient) {
         gate_source_capacitance * ddt(vgs)
-    };
-    let gate_drain_charge_current = if analysis(Analysis::Transient) {
-        ddt(gate_drain_charge)
     } else {
+        ddt(gate_source_charge)
+    };
+    let gate_drain_charge_current = if !analysis(Analysis::Transient) {
         gate_drain_capacitance * ddt(vgd)
+    } else {
+        ddt(gate_drain_charge)
     };
     let drain_source_charge_current = ddt(drain_source_charge);
 
