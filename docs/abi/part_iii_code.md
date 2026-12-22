@@ -43,7 +43,9 @@ names at most one table: eight aspects name none, the seven of the call environm
 
 `Read.element` chooses an element of an array and is taken only by the three aspects of a discrete pin;
 it MUST be 0 elsewhere. It is 0 for a single value. For an array it is a constant element below the
-element count, or `WHOLE_ARRAY` (`u64::MAX`), in which case the read holds an `ArrayView` (8.6).
+element count, or `WHOLE_ARRAY` (`u64::MAX`), in which case the read holds an `ArrayView` (8.6). `WHOLE_ARRAY` is valid for `DISCRETE_PIN_VALUE` and
+`DISCRETE_PIN_PREVIOUS` alone: the view answers `CHANGED` for each element, so a whole-array read of
+`DISCRETE_PIN_CHANGED` adds nothing and is refused (V4(e), section 10).
 
 | `aspect::` | Value | Table | Bytes | Read | Written |
 | --- | --- | --- | --- | --- | --- |
@@ -99,8 +101,9 @@ fault names the function.
 stored: it is this definition, and `piperine-abi` implements it once for every consumer.
 
 Two sorts of function are never called. One that writes nothing is neither kind; its reads are checked
-for known constants and indices in range (V2, V3) and for nothing else; this costs nothing, because
-neither solver calls a function that writes nothing. One whose only writes are traces is analog, and no
+for known constants, indices in range and what must be zero (V1 to V4) and for nothing else; this costs
+nothing, because neither solver calls a function that writes nothing. Checking more is harmless: the
+function is never called. One whose only writes are traces is analog, and no
 solve needs it (6.6).
 
 | | Analog function | Digital function |

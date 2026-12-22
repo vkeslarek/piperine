@@ -111,8 +111,8 @@ fn an_analog_bind_error_names_its_entry() {
         assert!(err.contains(part), "`{err}` does not name {part}");
     }
 
-    // A limit written with a term and no OWNS_LIMIT_CORRECTION (ABI §10, V9): the caller refuses the shape `create` returns
-    // (ABI §8.2), so no instance of it reaches the bind.
+    // A limit written with a term and no OWNS_LIMIT_CORRECTION (ABI §10, V9): the caller refuses the device type's default
+    // shape before it creates anything, so no instance of it reaches the bind.
     let err = DeviceHandle::create(m.bad_limit, &[]).expect_err("V9").to_string();
     for part in ["BadLimit", "functions `both`", "fixture:bad_limit:fn0", "OWNS_LIMIT_CORRECTION"] {
         assert!(err.contains(part), "`{err}` does not name {part}");

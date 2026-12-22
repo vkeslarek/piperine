@@ -13,22 +13,30 @@ before it is known. Each rule is one sort of defect, and the right column lists 
 | V1 | `UnreadableList` | a list's stride is under the element's size, breaks its alignment, or its pointer is misaligned |
 | V2 | `UnrecognizedConstant` | a constant is outside the group its field allows, or a flag or presence bit is not defined |
 | V3 | `IndexOutOfRange` | an index is past the end of what it indexes: (a) a table; (b) the elements of an array, which includes `WHOLE_ARRAY` on a single value; (c) the bytes of a layout, for a field or for the byte range of a commit site |
-| V4 | `NotApplicable` | something is set where the listing says it MUST be zero: (a) an optional field whose presence bit is clear; (b) `Read.element` on an aspect that is not of a discrete pin; (c) an index on an aspect that names no table; (d) `port_position` on a linkage that is not `PORT` |
+| V4 | `NotApplicable` | something is set where the listing says it MUST be zero: (a) an optional field whose presence bit is clear; (b) `Read.element` on an aspect that is not of a discrete pin; (c) an index on an aspect that names no table; (d) `port_position` on a linkage that is not `PORT`; (e) `WHOLE_ARRAY` in a `Read.element` of `DISCRETE_PIN_CHANGED` |
 | V5 | `LinkageNotAllowed` | a linkage kind is used in a table that the table of section 5 does not give it |
 | V6 | `LinkageRepeated` | (a) the port positions are not the integers from 0, each once; (b) two parameters have one name |
-| V7 | `ValueNotAsRequired` | bytes do not have the form their use requires: (a) a partial's write or read byte is not the start of a real; (b) a tolerance or bound of a term (its state tolerance, maximum delay or two compaction tolerances) or of a crossing names a discrete pin without a real at byte 0; (c) a `WHERE_CONDITION` pin has no boolean at byte 0; (d) an array's initial value is neither one element nor every element long; (e) an element count is 0 |
+| V7 | `ValueNotAsRequired` | bytes do not have the form their use requires: (a) a partial's write or read byte is not the start of a real; (b) a tolerance or bound of a term (its state tolerance, maximum delay or two compaction tolerances) or of a crossing names a discrete pin without a real at byte 0; (c) a `WHERE_CONDITION` pin has no boolean at byte 0; (d) an initial value is not the length of one element, or, on an array pin, of every element; (e) an element count is 0 |
 | V8 | `AccessNotAllowed` | a read, a write or a commit target is outside the table and the five conditions of 7.3, which include the one writer of each kernel aspect of a `CONVOLUTION` term (condition 5); or a function writes both a pin and an analog table (7.2) |
 | V9 | `LimitCorrection` | a function writes a limit and a term (a) without `OWNS_LIMIT_CORRECTION`, or (b) with it and a partial against that limit |
 
-That is nine rules. Eight of them have twenty-three cases between them, counting the three of V1 and the
+That is nine rules. Eight of them have twenty-four cases between them, counting the three of V1 and the
 three of V2; the ninth, V8, is the table of 7.3, of fifteen rows and five conditions, and one
 sentence of 7.2.
 
+Before V1, a shape whose `size` is under the size of the `Shape` the reader knows is refused as V1 (there is no
+table to walk), and a function or reaction frame whose `size` is under the frame the device reads is answered
+`FAULT` with no message, as 11.3 does for `Library` and as `CommitQueue` is checked.
+
 **Checks that need more than one shape** are made elsewhere:
 
+- at load, before the first instance of a device type is created: its default shape passes V1 to V9, once;
 - by the caller when `create` returns: the parameters of the created shape against those of the default
   shape (3.3, 8.2);
-- at bind: one writer per net; one writer per term value and per strength of a small-signal source; the
+- at bind: one writer per net; one writer per written facet of an analog table (a term's value and delay, a
+  strength of a small-signal source, a crossing value, an operating-point variable, a limit's value and proposed
+  value, a kernel aspect), each by one function, the second refused naming the table, the entry and the two
+  functions; the
   discrete pins read by the kernel, steady-gain and response functions of a `CONVOLUTION` term in the
   parameter cone (7.3, condition 4); equal layouts on a net; an array
   pin on an array net of the same element count, and on a window of its own length (5.1); loops only
@@ -84,7 +92,7 @@ thread of that call.
 | Where | What is reported |
 | --- | --- |
 | A shape refused by validation | the rule, the entry (table and name), its origin, and a detail |
-| A shape refused against the default shape | the instance path, the parameter number and what differs |
+| A shape refused against the default shape | the instance path, the parameter's name and what differs |
 | `FAULT` from `create` | the build of the circuit fails with the device type, the code and the text of the message |
 | `FAULT` from `evaluate`, on an analog function | the analysis fails with the instance path, the function's name and origin, the code and the text |
 | `FAULT` from `evaluate` on a digital function, or from `react` | the analysis fails with the tick, the instance path, the code and the text |

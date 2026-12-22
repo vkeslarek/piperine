@@ -1,4 +1,4 @@
-//! The generic `extern "C"` entries over the authoring surface (ABI §9, §15): `RawDeviceType::implemented_by::<D>`
+//! The generic `extern "C"` entries over the authoring surface (ABI §8): `RawDeviceType::implemented_by::<D>`
 //! over a `DeviceImplementation` and `RawDeviceType::made_by` over a `&'static` `DeviceFactory` (the factory then
 //! being the device type's data) fill a device type with entries that lend the frame to the lens as a window, call
 //! the device inside `catch_unwind`, and turn its result into a status and a failure message. No function unwinds
@@ -322,6 +322,11 @@ impl<T> Thunk<T> {
         frame: *const RawFunctionFrame,
         run: impl FnOnce(&T, FunctionIndex, &mut FunctionFrameLens<'_>) -> Result<(), Fault>,
     ) -> u32 {
+        // SAFETY: ABI §8.1.2: `frame` is one function frame, whose first field is its size.
+        if (unsafe { (*frame).size } as usize) < size_of::<RawFunctionFrame>() {
+            // A frame this short may not reach `message`: the status alone says so (ABI §10).
+            return status::FAULT;
+        }
         // SAFETY: ABI §8.1.2: `frame` is one function frame.
         let message = unsafe { (*frame).message };
         Self::guarded(message, || {
@@ -364,6 +369,11 @@ impl<T> Thunk<T> {
         frame: *const RawReactionFrame,
         run: impl FnOnce(&T, ReactionIndex, &mut ReactionFrameLens<'_>) -> Result<ReactionOutcome, Fault>,
     ) -> u32 {
+        // SAFETY: ABI §8.1.2: `frame` is one reaction frame, whose first field is its size.
+        if (unsafe { (*frame).size } as usize) < size_of::<RawReactionFrame>() {
+            // As for a short function frame: the status alone says so (ABI §10).
+            return status::FAULT;
+        }
         // SAFETY: ABI §8.1.2: `frame` is one reaction frame.
         let message = unsafe { (*frame).message };
         Self::guarded(message, || {
