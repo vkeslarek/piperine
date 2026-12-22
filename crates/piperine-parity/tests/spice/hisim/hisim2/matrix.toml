@@ -9,7 +9,7 @@
 # converged point does not see; coiprv and copprv take the previous iteration as the start of the surface-potential solve
 # (hsm2eval.c 1265, 1329), the converged value the same; lmin, lmax, wmin, wmax only check the instance (hsm2set.c 1002; the
 # choice among name.N cards is the netlist reader's, inpgmod.c 309-320); the *_max limits feed the safe-operating-area
-# warnings of hsm2soachk.c only; ic is ignored by .op on both sides; noise is set to 1 whatever the card gives (hsm2set.c 130).
+# warnings of hsm2soachk.c only; ic is ignored by .op on both sides (the case initial_conditions compares it); noise is set to 1 whatever the card gives (hsm2set.c 130).
 # The selector values whose currents agree within the contract at one bias by the C are at different biases: corsrd -1 and 1
 # (the same series resistances as nodes or inside the bias loop; their noise differs). coqovsm 0, 1 and 2 (the overlap
 # surface potential from its lower or upper analytical bound, or solved) are at one bias in accumulation with nover = 1e18,
@@ -2336,6 +2336,20 @@ analysis = "op"
 case = "pmos_instance_flags_op"
 quantities = ["i(vd)", "i(vg)", "i(vb)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the initial conditions ic = 0.5 V, 0.3 V, -0.4 V (drain, gate and bulk to source) released in a transient with uic, the drain, the gate and the bulk each fed through 10 kOhm from 1.2 V, 1 V, 0 V"
+analysis = "tran"
+case = "nmos_initial_conditions"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "pmos, the initial conditions ic = 0.5 V, 0.3 V, -0.4 V (drain, gate and bulk to source) released in a transient with uic, the drain, the gate and the bulk each fed through 10 kOhm from 1.2 V, 1 V, 0 V"
+analysis = "tran"
+case = "pmos_initial_conditions"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "nmos, a binned card (the l, w, p parameters of the threshold, mobility and channel-length-modulation bases, each 20 % of its base at L = 100 nm, W = 10 um, with clm1 = 0.5, sc3 = 1e-8, scp1 = 0.5, muecb1 = 30): id-vds at vgs = 1.2 V"
@@ -5962,11 +5976,6 @@ analysis = "tran"
 case = "ring_oscillator"
 quantities = ["v(n1)", "v(n2)", "v(n3)"]
 contract = "TRAN_VOLTAGE"
-
-[[cell]]
-condition = "the initial conditions `ic` in a transient with uic"
-analysis = "tran"
-reason = "the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the `ic` param is set in the operating-point twin `instance_flags_op`, where both sides ignore them"
 
 [[cell]]
 condition = "binned cards selected by geometry (lmin, lmax, wmin, wmax)"

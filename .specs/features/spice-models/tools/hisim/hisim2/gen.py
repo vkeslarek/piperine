@@ -415,6 +415,10 @@ add('reported_charges_sweep', 'the reported charges (qb, qg, qd), which ngspice 
 DIAG = perturb('info', 'show', 'coiprv', 'copprv', 'coerrrep', 'byptol', 'lmin', 'lmax', 'wmin', 'wmax', 'vgs_max', 'vgd_max', 'vgb_max', 'vds_max', 'vbs_max', 'vbd_max', 'vgsr_max', 'vgdr_max', 'vgbr_max', 'vbsr_max', 'vbdr_max')
 add('instance_flags_op', 'the operating point with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print, check or guess only (info, show, coiprv, copprv, coerrrep, byptol, the safe-operating-area limits, lmin-wmax)', kind='op', bias=dict(vd=1.0, vg=1.2),
     overrides=DIAG, ic=(1.0, 1.2, 0.0), off=True, cells=[(['i(vd)', 'i(vg)', 'i(vb)'], 'DC_CURRENT')])
+# the walker solves a twin from its operating point, where the library holds the branches of a given ic (§16 H7): the start ngspice's
+# uic run takes; each terminal but the source is behind a resistor, so the holds close no loop of potentials
+add('initial_conditions', 'the initial conditions ic = 0.5 V, 0.3 V, -0.4 V (drain, gate and bulk to source) released in a transient with uic, the drain, the gate and the bulk each fed through 10 kOhm from 1.2 V, 1 V, 0 V', kind='tran_release', bias=dict(vd=1.2, vg=1.0),
+    ic=(0.5, 0.3, -0.4), analysis=('tran', '1e-11 4e-09 uic'), cells=[(['v(d)', 'v(g)', 'v(b)'], 'TRAN_VOLTAGE')])
 
 
 # ---------------------------------------------------------------- binned cards
@@ -570,6 +574,13 @@ def write_case(case, pol, name=None):
             ac = ' AC 1' if case.ac == src else ''
             cir.append(f'{src.upper()} {node} 0 DC {number(b[src])}{ac}')
             body.append(f'let {src} = Source {{ dc: {number(b[src])}' + (', ac: 1.0' if ac else '') + f' }}({node}, gnd);')
+    elif case.kind == 'tran_release':
+        sig += ['supply', 'gate_supply', 'body_supply']
+        for src, supply, node, r in (('vd', 'supply', 'd', 'r1'), ('vg', 'gate_supply', 'g', 'r2'), ('vb', 'body_supply', 'b', 'r3')):
+            cir += [f'{src.upper()} {supply} 0 DC {number(b[src])}', f'{r.upper()} {supply} {node} 10000.0']
+            body += [f'let {src} = Source {{ dc: {number(b[src])} }}({supply}, gnd);', f'let {r} = Resistor {{ r: 10000.0 }}({supply}, {node});']
+        cir.append(f'VS s 0 DC {number(b["vs"])}')
+        body.append(f'let vs = Source {{ dc: {number(b["vs"])} }}(s, gnd);')
     elif case.kind == 'noise_gate':
         sig.append('gate_supply')
         cir.append(f'VD d 0 DC {number(b["vd"])}')
@@ -699,7 +710,6 @@ PMOS_UNDER_CONTRACT = ('depleaklp', 'ibpc2', 'libpc1', 'libpc2', 'lmuecb0', 'lmu
                        'pscp2', 'wibpc1', 'wibpc2', 'wmuecb0', 'wmuecb1', 'wnsubcsti1', 'wnsubcsti2', 'wnsubcsti3', 'wscp2')
 
 REFUSED = [
-    ('the initial conditions `ic` in a transient with uic', 'tran', 'the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the `ic` param is set in the operating-point twin `instance_flags_op`, where both sides ignore them'),
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'the choice among the cards hm.1, hm.2, ... of the one whose lmin-lmax, wmin-wmax holds the instance is made by the netlist reader of ngspice-47, outside the device (src/spicelib/parser/inpgmod.c lines 309-320 list HiSIM2 as binnable, inp2m.c line 84 calls INPgetModBin with the instance line), and a twin is one module with one set of params, so the selection has no twin. Measured in ngspice-47 with hm.1 (lmin = 0, lmax = 0.2 um, vfbc = -0.9) and hm.2 (lmin = 0.2 um, lmax = 1 um, vfbc = -1.1) at vgs = vds = 1 V, W = 10 um: L = 100 nm gives i(vd) = -3.726717586e-03 A, that of hm.1 alone, and L = 500 nm -2.850456450e-03 A, that of hm.2 alone. The device itself only checks the instance against lmin-lmax, wmin-wmax (hsm2set.c line 1002); the binned rows are the l, w, p parameters of one card, and the range parameters are set in `instance_flags_op`'),
 ]
 
@@ -736,7 +746,7 @@ def main():
     head.append('# converged point does not see; coiprv and copprv take the previous iteration as the start of the surface-potential solve')
     head.append('# (hsm2eval.c 1265, 1329), the converged value the same; lmin, lmax, wmin, wmax only check the instance (hsm2set.c 1002; the')
     head.append('# choice among name.N cards is the netlist reader\'s, inpgmod.c 309-320); the *_max limits feed the safe-operating-area')
-    head.append('# warnings of hsm2soachk.c only; ic is ignored by .op on both sides; noise is set to 1 whatever the card gives (hsm2set.c 130).')
+    head.append('# warnings of hsm2soachk.c only; ic is ignored by .op on both sides (the case initial_conditions compares it); noise is set to 1 whatever the card gives (hsm2set.c 130).')
     head.append('# The selector values whose currents agree within the contract at one bias by the C are at different biases: corsrd -1 and 1')
     head.append('# (the same series resistances as nodes or inside the bias loop; their noise differs). coqovsm 0, 1 and 2 (the overlap')
     head.append('# surface potential from its lower or upper analytical bound, or solved) are at one bias in accumulation with nover = 1e18,')

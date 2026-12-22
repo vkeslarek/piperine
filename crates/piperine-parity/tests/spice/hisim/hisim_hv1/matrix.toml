@@ -154,8 +154,8 @@
 # in the pmos cells, when put back (measured with ngspice-47, sm-f fix round 4, one param at a time). The params whose
 # terms are small on the QA card's device (the size, stress, temperature, tunnelling, junction and binning terms) are
 # held by the rows that give them a value and a bias where they act.
-# The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them, and the transient
-# that reads them (with uic) is refused below.
+# The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them. The case
+# initial_conditions compares them.
 
 [[cell]]
 condition = "nmos, id-vds to 20 V at vgs = 7.5 V, vbs = 0.0 V (the fourth gate bias beside the QA decks 2.5, 5, 10 V): drain and bulk currents"
@@ -1633,6 +1633,20 @@ analysis = "op"
 case = "pmos_instance_flags_op"
 quantities = ["i(vd)", "i(vg)", "i(vb)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the initial conditions ic = 4 V, 2 V, -1 V (drain, gate and bulk to source) released in a transient with uic, no drain resistance (corsrd 0), the drain, the gate and the bulk each fed through 10 kOhm from 10 V, 5 V, 0 V"
+analysis = "tran"
+case = "nmos_initial_conditions"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "pmos, the initial conditions ic = 4 V, 2 V, -1 V (drain, gate and bulk to source) released in a transient with uic, no drain resistance (corsrd 0), the drain, the gate and the bulk each fed through 10 kOhm from 10 V, 5 V, 0 V"
+analysis = "tran"
+case = "pmos_initial_conditions"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "nmos, the operating point at vgs = 5 V, vds = 10 V, vbs = -1 V with coisub 1: the quantities ngspice reports (ids, gm, gds, gmbs, isub), by value, against the operating-point lets of the device the module places"
@@ -5213,8 +5227,3 @@ reason = "HiSIM_HV has no well-proximity effect: hsmhv.c names no `sca`/`scb`/`s
 condition = "binned cards selected by geometry (lmin, lmax, wmin, wmax)"
 analysis = "dc"
 reason = "the choice among the cards hm.1, hm.2, ... of the one whose lmin-lmax, wmin-wmax holds the instance is made by the netlist reader of ngspice-47, outside the device (src/spicelib/parser/inpgmod.c lines 309-320 list HiSIMHV1 as binnable, inp2m.c line 84 calls INPgetModBin with the instance line), and a twin is one module with one set of params, so the selection has no twin. Measured in ngspice-47 with hm.1 (lmin = 0, lmax = 3 um, vfbc = -1.0) and hm.2 (lmin = 3 um, lmax = 100 um, vfbc = -1.2), W = 50 um, vgs = vds = 5 V: L = 2 um gives i(vd) = -1.4477062657e-02 A, that of hm.1 alone, and L = 5 um -7.9289016987e-03 A, that of hm.2 alone. The device itself only checks the instance against lmin-lmax, wmin-wmax (hsmhvset.c); the binned rows are the l, w, p parameters of one card, and the range parameters are set in `instance_flags_op`"
-
-[[cell]]
-condition = "the initial conditions `ic` in a transient with uic"
-analysis = "tran"
-reason = "the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the `ic` param is set in the operating-point twin `instance_flags_op`, where both sides ignore them"

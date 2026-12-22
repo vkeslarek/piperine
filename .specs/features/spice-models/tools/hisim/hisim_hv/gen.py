@@ -342,6 +342,10 @@ add('instance_multiplier_fingers', 'the instance: m = 2, nf = 2, ad, as, pd, ps,
 DIAG = perturb('info', 'show', 'coiprv', 'copprv', 'coerrrep', 'isbreak', 'rwell', 'lmin', 'lmax', 'wmin', 'wmax', 'vgs_max', 'vgd_max', 'vgb_max', 'vds_max', 'vbs_max', 'vbd_max', 'vgsr_max', 'vgdr_max', 'vgbr_max', 'vbsr_max', 'vbdr_max', 'cvbk', 'rth0r', 'dlyov')
 add('instance_flags_op', 'the operating point at 150 C with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print or check only (info, show, coiprv, copprv, the safe-operating-area limits, lmin-wmax)', kind='op', bias=dict(vd=10.0, vg=5.0),
     overrides=DIAG, ic=(10.0, 5.0, 0.0), off=True, temp=150.0, cells=[(['i(vd)', 'i(vg)', 'i(vb)'], 'DC_CURRENT')])
+# the walker solves a twin from its operating point, where the library holds the branches of a given ic (§16 H7): the start ngspice's
+# uic run takes; each terminal but the source is behind a resistor, so the holds close no loop of potentials
+add('initial_conditions', 'the initial conditions ic = 4 V, 2 V, -1 V (drain, gate and bulk to source) released in a transient with uic, no drain resistance (corsrd 0' + (', cordrift 0' if GEN == 2 else '') + '), the drain, the gate and the bulk each fed through 10 kOhm from 10 V, 5 V, 0 V', kind='tran_release', bias=dict(vd=10.0, vg=5.0),
+    overrides={'corsrd': 0} | OLD_DRIFT, ic=(4.0, 2.0, -1.0), analysis=('tran', '1e-10 4e-08 uic'), cells=[(['v(d)', 'v(g)', 'v(b)'], 'TRAN_VOLTAGE')])
 REPORTED = ['ids', 'gm', 'gds', 'gmbs', 'isub']
 add('reported_op', 'the operating point at vgs = 5 V, vds = 10 V, vbs = -1 V with coisub 1: the quantities ngspice reports (ids, gm, gds, gmbs, isub), by value, against the operating-point lets of the device the module places', kind='op', bias=dict(vg=5.0, vd=10.0, vb=-1.0),
     overrides={'coisub': 1}, polarities=('nmos',), cells=[([f'@m1[{name}=device.{name}]' for name in REPORTED], 'DC_CURRENT')])
@@ -650,6 +654,13 @@ def write_case(case, pol, name=None):
             ac = ' AC 1' if case.ac == src else ''
             cir.append(f'{src.upper()} {node} 0 DC {number(b[src])}{ac}')
             body.append(f'let {src} = Source {{ dc: {number(b[src])}' + (', ac: 1.0' if ac else '') + f' }}({node}, gnd);')
+    elif case.kind == 'tran_release':
+        sig += ['supply', 'gate_supply', 'body_supply']
+        for src, supply, node, r in (('vd', 'supply', 'd', 'r1'), ('vg', 'gate_supply', 'g', 'r2'), ('vb', 'body_supply', 'b', 'r3')):
+            cir += [f'{src.upper()} {supply} 0 DC {number(b[src])}', f'{r.upper()} {supply} {node} 10000.0']
+            body += [f'let {src} = Source {{ dc: {number(b[src])} }}({supply}, gnd);', f'let {r} = Resistor {{ r: 10000.0 }}({supply}, {node});']
+        cir.append(f'VS s 0 DC {number(b["vs"])}')
+        body.append(f'let vs = Source {{ dc: {number(b["vs"])} }}(s, gnd);')
     else:
         sig.append('supply')
         r = case.resistor if case.kind == 'noise' else 1000.0
@@ -773,7 +784,6 @@ BIN_SELECTION = {g: ('the choice among the cards hm.1, hm.2, ... of the one whos
 REFUSED = [
     ('well-proximity and stress parameters of the BSIM kind', 'dc', 'HiSIM_HV has no well-proximity effect: hsmhv{0}.c names no `sca`/`scb`/`scc`/`web`/`wec`; its stress is the STI/LOD model (`coisti`, sa, sb, sd, the *sti* parameters), which the rows `sti` and `binned_features` cover'),
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', '{1}'),
-    ('the initial conditions `ic` in a transient with uic', 'tran', 'the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the `ic` param is set in the operating-point twin `instance_flags_op`, where both sides ignore them'),
 ]
 
 
@@ -816,8 +826,7 @@ def main():
                     'and in the pmos cells, when put back (measured with ngspice-47, sm-f fix round 4, one param at a time). The params '
                     'whose terms are small on the QA card\'s device (the size, stress, temperature, tunnelling, junction and binning '
                     'terms) are held by the rows that give them a value and a bias where they act.')
-    head += wrapped('The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them, and the '
-                    'transient that reads them (with uic) is refused below.')
+    head += wrapped('The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them. The case initial_conditions compares them.')
     head.append('')
     for name, cond, analysis, q, c in rows:
         qs = ', '.join(f'"{x}"' for x in q)
