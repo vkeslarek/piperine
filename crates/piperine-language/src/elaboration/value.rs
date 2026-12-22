@@ -22,6 +22,7 @@ pub(super) mod patterns;
 mod repr;
 mod assignments;
 mod replays;
+mod residual_lowering;
 mod returns;
 mod try_impls;
 pub(super) mod state;

@@ -255,6 +255,8 @@ impl ConstEval<'_, '_> {
     /// loop holds no more than its locals do, however many times it runs (`arena_marks.rs`).
     fn iterate(&mut self, expr: BodyExpressionId, body: &BlockNode, trips: &mut u64, mark: ArenaMark, bindings: &Bindings) -> Result<IterationOutcome, ConstFault> {
         *trips += 1;
+        // the iteration is a step first: under the default step limit a loop that never ends is `E0106` (Appendix C.2.1)
+        self.take_step(expr)?;
         if *trips > TRIPS {
             return Err(ConstFault::Panic { expression: expr, what: "a loop that runs more than 2^24 iterations (§1 rule 11)".to_string() });
         }
@@ -483,6 +485,7 @@ impl ConstEval<'_, '_> {
         if self.depth >= super::CALL_DEPTH {
             return Err(ConstFault::Panic { expression: expr, what: "a call nested deeper than 1 024 (§1 rule 11)".to_string() });
         }
+        self.take_step(expr)?;
         self.depth += 1;
         Ok(())
     }
@@ -631,7 +634,9 @@ impl ConstEval<'_, '_> {
         let mark = self.arena_mark();
         let frame = self.function_frame(function, arguments);
         let outer = std::mem::replace(&mut self.locals, frame);
+        self.open_demands.push(function);
         let result = crate::stack::Stack::deep(|| self.exec_block(expr, &body.statements, &Bindings::new()));
+        self.open_demands.pop();
         self.depth -= 1;
         self.locals = outer;
         let value = self.returned(expr, result)?;

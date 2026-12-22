@@ -110,6 +110,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let guard = self.disjunction(&arms);
         let mut body = ElaboratorScope::sub_scope(scope);
+        body.values.position = crate::types::PositionRow::numbered(22);
         if let Some(stmts) = self.reaction_body_under(&mut body, &r.body.statements, |_| guard) {
             self.state.digital.structure.reactions.push(DigitalReaction { on, statements: stmts, locals: body.values.locals, origin });
         }

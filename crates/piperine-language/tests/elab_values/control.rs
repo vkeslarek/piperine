@@ -229,8 +229,8 @@ fn phase_a_forms_fold_in_const_contexts() {
 
 #[test]
 fn a_panic_in_a_const_evaluation_names_the_expression() {
-    // §1 rule 11 and Q5 (CV-36 AC 2): a division by zero reached through a loop, a loop past 2^24
-    // iterations and a call nested past 1 024 are elaboration errors, `E0104`, at the expression.
+    // §1 rule 11 and Q5 (CV-36 AC 2): a division by zero reached through a loop and a call nested past 1 024
+    // are elaboration errors, `E0104`, at the expression; a loop that never ends is `E0106` (below).
     let division = "const fn bad() -> u32 { let s = 0u32; loop { s += 1; if s > 3 { break; } } 10 / (s - 4) }\nconst X: u32 = bad();\nmodule Top() { a: f64 = X as f64; }";
     let refused = SourceElaboration::run(division, "Top").expect_err("a division by zero");
     assert_eq!(SourceElaboration::codes(&refused), ["E0104"]);
@@ -240,9 +240,12 @@ fn a_panic_in_a_const_evaluation_names_the_expression() {
     assert_eq!(&division[span.start..span.end], "10 / (s - 4)", "the diagnostic sits on the expression that panics");
 
     let endless = "const fn spin() -> u32 { let s = 0u32; loop { s += 1; } }\nconst X: u32 = spin();\nmodule Top() { a: f64 = X as f64; }";
+    // Re-pinned by EVAL-07 (Appendix C.2): each iteration is a step, so a loop that never ends is cut by the step limit of the
+    // evaluation (2^24, `E0106`) before the limit of one loop (2^24 iterations, `E0104`) can be passed; the loop's own limit
+    // binds only where a host raises the step limit.
     let refused = SourceElaboration::run(endless, "Top").expect_err("a loop with no end");
-    assert_eq!(SourceElaboration::codes(&refused), ["E0104"]);
-    assert!(refused[0].diagnostic.message.contains("2^24"), "{:?}", refused[0].diagnostic.message);
+    assert_eq!(SourceElaboration::codes(&refused), ["E0106"]);
+    assert!(refused[0].diagnostic.message.contains("`spin`") && refused[0].diagnostic.message.contains("step limit"), "{:?}", refused[0].diagnostic.message);
 
     let deep = "const fn down(n: u32) -> u32 { if n == 0 { 0 } else { down(n - 1) } }\nconst X: u32 = down(2000);\nmodule Top() { a: f64 = X as f64; }";
     let refused = SourceElaboration::run(deep, "Top").expect_err("a call nested too deep");
@@ -464,4 +467,24 @@ fn a_try_in_the_right_operand_of_a_logical_operator_leaves_its_closure() {
     // the closure of a `bool` operator returns a `bool`, so a `?` of an `Option` in it is the `E0180` of a result `Try` does not give
     let refused = SourceElaboration::run(&ThreePositions::sources("fn f(x: Option<bool>) -> Option<bool> { Some(false || x?) }", "if f(None).unwrap_or(true) { 1.0 } else { 2.0 }")[1].1, "Top").expect_err("a `?` of an `Option` in a `bool` operand");
     assert_eq!(SourceElaboration::codes(&refused), ["E0180"]);
+}
+
+#[test]
+fn q1c_gives_31_for_g_of_10_at_n_7() {
+    // R-4 (probe `q1c.msl`): a closure that wraps itself in a run-time loop, `g = |x: u8| g(x) + i`, each wrap capturing the
+    // `g` and the `i` of its making (§1.5.14). At `n = 7` it gives `10 + 0 + 1 + .. + 6 = 31`.
+    let items = "fn wrap(n: u8) -> u8 { let g = |x: u8| x; let i = 0u8; while i < n { g = |x: u8| g(x) + i; i += 1; } g(10) }";
+
+    // In a param value the elaborator evaluates the loop and every wrap: the default is 31.
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, "p: u8 = wrap(7);"));
+    assert_eq!(values, vec!["31".to_string()]);
+
+    // In a reaction today's lowering keeps the loop a run-time `while`: each wrap is a closure value of type `fn(u8) -> u8`
+    // whose environment is the copies made where it is written (`g$copy`, `i$copy`); the type is the signature alone, so a
+    // closure that holds a closure of its own type needs no recursive IR type (the record: `r4-recursive-environments.md`).
+    let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, "q <- wrap(7);"), "Top");
+    let text = IrReading::function_text(&ir, "wrap");
+    assert!(text.contains("local g$copy4: fn(u8) -> u8") && text.contains("local mut g: fn(u8) -> u8"), "{text}");
+    assert!(text.contains("while (i < n) { g = { let g$copy4 = g; let i$copy5 = i; |x| (g$copy4(x) + i$copy5) }; i += 1u8 }"), "{text}");
+    assert!(text.contains("g(10u8)"), "{text}");
 }

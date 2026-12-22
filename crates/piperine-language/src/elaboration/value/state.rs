@@ -74,6 +74,9 @@ pub(in crate::elaboration) enum UnrolledExit {
 pub(in crate::elaboration) struct ValueScope {
     /// The file of the code being lowered.
     pub(in crate::elaboration) file: FileId,
+    /// The row of T1 the code being lowered stands in: what the evaluator reads to know whether an expression there asks a
+    /// known value (`Evaluator::residual`).
+    pub(in crate::elaboration) position: &'static crate::types::PositionRow,
     /// Param declaration to its index in the body's params.
     pub(in crate::elaboration) params: BTreeMap<DeclarationId, u32>,
     /// The locals the code has declared so far, by index.
@@ -158,10 +161,12 @@ pub(in crate::elaboration) struct ValueScope {
 }
 
 impl ValueScope {
-    /// The value scope of code written in `file`: no param, no local, frame 0, outside every loop and function.
+    /// The value scope of code written in `file`: no param, no local, frame 0, outside every loop and function, standing in
+    /// the code of a module body (row 20 of T1: a body `let`, a value input, a result).
     pub(in crate::elaboration) fn new(file: FileId) -> Self {
         ValueScope {
             file,
+            position: crate::types::PositionRow::numbered(20),
             params: BTreeMap::new(),
             locals: Vec::new(),
             local_index: BTreeMap::new(),

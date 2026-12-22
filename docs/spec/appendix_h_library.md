@@ -260,7 +260,7 @@ The ten adaptors and consumers below, on an array's `iter()` and on a range. The
 
 **Static semantics**
 
-1. An iterator is a value that yields a finite sequence of elements, in order, once. It comes from `iter()` of an array (H.5), from an integer range (H.6), or from an adaptor below. Its type is `Iterator<T>`, `T` the type of its elements (H.9); it can be bound by a `let`, passed to a `for` (§1.8.9) and be the receiver of the methods of this section, and nothing else.
+1. An iterator is a value that yields a finite sequence of elements, in order, once. It comes from `iter()` of an array (H.5), from an integer range (H.6), or from an adaptor below. Its type is `Iterator<T>`, `T` the type of its elements (H.9). It is an elaboration value (P2.1): its leaves are the sources and adaptors that make it, so it may stand wherever a value of its type may stand (P2.7): bound by a `let`, passed, returned, stored in an aggregate, matched, named as a type in a signature, passed to a `for` (§1.8.9), and be the receiver of the methods of this section. It has no `Repr`, so it is never carried or committed (`E0112`) and is not a record field.
 2. `map`, `filter`, `zip`, `enumerate` and `rev` are adaptors: each yields a new iterator. `fold`, `sum`, `count`, `any` and `all` are consumers: each reads the sequence and yields a value.
 3. `rev` is the function of `Reversible<T>`, implemented for the iterator of an array, for an integer range, and for a `map`, `enumerate`, `zip` or `rev` of those; a `rev` on any other iterator has no impl and is `E0180`, naming the missing impl. `sum` requires `Add` and `Zero` of the element type, which `std` implements for the integer and float types.
 
@@ -327,7 +327,7 @@ The types a model may name besides the carriers of Part II and the types it decl
 
 The unit type, tuples, arrays and function pointers are written with the type syntax of §1.2 and have no name. A closure has a type that cannot be written (§1.2.11).
 
-`Range<T>`, the type of a range expression (§1.5.11, H.6), and `Iterator<T>`, the type of `iter()` (H.5) and of every adaptor of H.7, are declared in the standard library as `extern "intrinsic"` structs (§22.10, §3 rule 10), so a signature of the library names them. Naming them gives a range or an iterator no new position: it lives where it is used or bound by a `let` (H.7 rule 1), so a model writes neither type, as a parameter, a field, a result or the type of a `let` (`P0001`: the written type is the refusal, though a `let` binds the value itself), and no struct expression makes one (`E0186`). `Event` (§13), `Analysis` (§11.1) and the natures and bundles are the types of Parts II to IV.
+`Range<T>`, the type of a range expression (§1.5.11, H.6), and `Iterator<T>`, the type of `iter()` (H.5) and of every adaptor of H.7, are declared in the standard library as `extern "intrinsic"` structs (§22.10, §3 rule 10), so a signature of the library names them. A model may name them as well: as a parameter, a result, a field of a struct that is not a carrier, and the type of a `let`. They are elaboration values (P2.1), so they stand where an elaboration value stands (P2.7) and nowhere a value must have a `Repr`: they are never carried or committed (`E0112`). No struct expression makes one (`E0186`). `Event` (§13), `Analysis` (§11.1) and the natures and bundles are the types of Parts II to IV.
 
 ## H.10 Operator traits
 

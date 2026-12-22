@@ -170,7 +170,7 @@ body Dpwm
     local off_at: u9
     local w: u9
     local wrap: bool
-    let wrap = (count == 399u9)
+    let wrap = (count == (400u9 - 1u9))
     let next = if wrap { 0u9 } else { (count + 1u9) }
     let enabled = run
     let w = if wrap { dithered_width(duty, (frame + 1u3)) } else { width }
@@ -178,7 +178,7 @@ body Dpwm
     let ls_trip = ((!wrap) && (ls_cut || (ls && sink_oc)))
     let hs_next = ((enabled && (!hs_trip)) && (next < w))
     let off_at = if wrap { w } else { if (hs && (!hs_next)) { next } else { hs_off } }
-    let ls_next = ((((enabled && (!hs_next)) && (!ls_trip)) && (next >= (off_at + 4u9))) && (next < 396u9))
+    let ls_next = ((((enabled && (!hs_next)) && (!ls_trip)) && (next >= (off_at + 4u9))) && (next < (400u9 - 4u9)))
     count <- next
     width <- w
     hs_off <- off_at
@@ -284,7 +284,7 @@ body Pid
     local u: i32
     local u_max: i32
     local windup: bool
-    if (!run) { integ <- 0i32; deriv <- 0i32; e_prev <- 0i16; duty <- 0u12 } else { let e = ((reference as i16) - (meas as i16)).clamp(-256i16, 255i16); let p = (64i32 * (e as i32)); let d = ((deriv >> 2i32) + (1024i32 * ((e - e_prev) as i32))); let u = (((p + integ) + d) >> 4i32); let u_max = 2880i32; let windup = (((u > u_max) && (e > 0i16)) || ((u < 0i32) && (e < 0i16))); if (!windup) { integ <- (integ + (8i32 * (e as i32))).clamp(0i32, (u_max << 4i32)) } else { () }; deriv <- d; e_prev <- e; duty <- (u.clamp(0i32, u_max) as u12) }
+    if (!run) { integ <- 0i32; deriv <- 0i32; e_prev <- 0i16; duty <- 0u12 } else { let e = ((reference as i16) - (meas as i16)).clamp(-256i16, 255i16); let p = (64i32 * (e as i32)); let d = ((deriv >> 2i32) + (1024i32 * ((e - e_prev) as i32))); let u = (((p + integ) + d) >> 4i32); let u_max = (2880u12 as i32); let windup = (((u > u_max) && (e > 0i16)) || ((u < 0i32) && (e < 0i16))); if (!windup) { integ <- (integ + (8i32 * (e as i32))).clamp(0i32, (u_max << 4i32)) } else { () }; deriv <- d; e_prev <- e; duty <- (u.clamp(0i32, u_max) as u12) }
 body PowerStage
   param l: f64 = 4.7e-6
   param dcr: f64 = 0.015
@@ -433,7 +433,7 @@ body Supervisor
     let fault_now.val = if (oc_n >= 8u4) { (Fault::OverCurrent() : t1) } else { if (ov_n >= 2u2) { (Fault::OverVoltage() : t1) } else { (Fault::Clear() : t1) } }
     oc_count <- oc_n
     ov_count <- ov_n
-    if (!enabled) { mode <- (Mode::Off() : t0) } else { let match$0 = mode; if matches!(match$0, Mode::Off) { mode <- (Mode::SoftStart() : t0) } else { if matches!(match$0, Mode::Hiccup) { if (retry == 0u11) { mode <- (Mode::SoftStart() : t0) } else { retry <- (retry - 1u11) } } else { if fault_now.is { let f = fault_now.val; mode <- (Mode::Hiccup() : t0); fault <- f; retry <- 999u11; let log.severity = (Severity::Warning() : t2); emit log(severity = log.severity, msg = "buck: fault, entering hiccup") } else { if ((mode == (Mode::SoftStart() : t0)) && at_target) { mode <- (Mode::Regulate() : t0); fault <- (Fault::Clear() : t1) } else { () } } } } }
+    if (!enabled) { mode <- (Mode::Off() : t0) } else { let match$0 = mode; if matches!(match$0, Mode::Off) { mode <- (Mode::SoftStart() : t0) } else { if matches!(match$0, Mode::Hiccup) { if (retry == 0u11) { mode <- (Mode::SoftStart() : t0) } else { retry <- (retry - 1u11) } } else { if fault_now.is { let f = fault_now.val; mode <- (Mode::Hiccup() : t0); fault <- f; retry <- (1000u11 - 1u11); let log.severity = (Severity::Warning() : t2); emit log(severity = log.severity, msg = "buck: fault, entering hiccup") } else { if ((mode == (Mode::SoftStart() : t0)) && at_target) { mode <- (Mode::Regulate() : t0); fault <- (Fault::Clear() : t1) } else { () } } } } }
     let regulating = (((mode == (Mode::Regulate() : t0)) && enabled) && (!fault_now.is))
     let inside = in_window(m, r)
     let in_n = if (!(regulating && inside)) { 0u7 } else { if (pg_in < 64u7) { (pg_in + 1u7) } else { 64u7 } }

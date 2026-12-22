@@ -7,6 +7,8 @@ use crate::msl::lexer::NumberLiteral;
 use crate::pom::{BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LiteralKind, PomResolution};
 
 use super::widths::FloatText;
+use crate::elaboration::ConstFault;
+use crate::evaluation::{DemandChain, EvaluationEnvironment, Evaluator};
 use super::ExpressionTyping;
 use crate::types::{Length, CheckedType};
 
@@ -41,20 +43,88 @@ impl ExpressionTyping<'_, '_> {
         Some(CheckedType::array((**element).clone(), (high - low) as u64))
     }
 
-    /// The folded bound of a range index, `absent` when it is not written; `E0188` naming a bound
-    /// that is no const expression.
+    /// The bound of a range index, folded or evaluated in demand order, `absent` when it is not written; `E0188` naming a
+    /// bound that is no const expression.
     fn range_bound(&mut self, file: crate::pom::FileId, bound: Option<BodyExpressionId>, absent: u128) -> Option<u128> {
         let Some(bound) = bound else { return Some(absent) };
         self.state.positions.note(bound, 1, "the bound of a range index");
-        match self.fold_integer(bound, NESTING) {
-            Some(value) => Some(value),
-            None => {
+        if let Some(value) = self.fold_integer(bound, NESTING) {
+            return Some(value);
+        }
+        match self.evaluated_integer(file, bound) {
+            EvaluatedInteger::Value(value) => Some(value),
+            EvaluatedInteger::Reported => None,
+            EvaluatedInteger::NotOne => {
                 let span = self.state.design.expression_node(bound).span;
                 let name = self.expression_name(bound);
                 self.coded(file, "E0188", span, format!("the bound {name} of a range index is not a const expression (§1.5.9)"), "not a const expression");
                 None
             }
         }
+    }
+
+    /// The non-negative integer the const expression `expr` evaluates to when the folder cannot read it off the expression (a
+    /// call, a block, an `if`), in demand order (P3.2): `expr` is typed, every function and constant it reaches is checked,
+    /// then the one evaluator gives its value, building no IR. The caller keeps the value in the type it builds.
+    pub(in crate::types) fn evaluated_integer(&mut self, file: crate::pom::FileId, expr: BodyExpressionId) -> EvaluatedInteger {
+        if let Some(known) = self.state.values.evaluated_integers.get(&expr) {
+            return *known;
+        }
+        let evaluated = self.evaluate_on_demand(file, expr);
+        self.state.values.evaluated_integers.insert(expr, evaluated);
+        evaluated
+    }
+
+    /// The one demand of `evaluated_integer`: typed, the callees checked, then evaluated.
+    fn evaluate_on_demand(&mut self, file: crate::pom::FileId, expr: BodyExpressionId) -> EvaluatedInteger {
+        let mark = self.checker.state.diagnostics.count();
+        let (typed, reached) = self.checker.reaching(|checker| ExpressionTyping::new(checker).infer(expr));
+        // typed first: a fault of its type is said, and the value of an expression that has none is not asked
+        if typed.is_none() || self.checker.state.diagnostics.count() > mark {
+            return EvaluatedInteger::Reported;
+        }
+        if let Some(chain) = reached.into_iter().find_map(|decl| self.checker.demand(decl).err()) {
+            self.depends_on_itself(file, expr, &chain);
+            return EvaluatedInteger::Reported;
+        }
+        let design = self.state.design;
+        let mut engine = Evaluator::engine(design, &self.checker.state.result);
+        match Evaluator::over(&mut engine).known(expr, &EvaluationEnvironment::new()) {
+            Ok(known) => match known.scalar() {
+                Some(piperine_ir::TypeConstant::Integer(value)) => u128::try_from(value).map_or(EvaluatedInteger::NotOne, EvaluatedInteger::Value),
+                _ => EvaluatedInteger::NotOne,
+            },
+            Err(ConstFault::Cyclic { chain, .. }) => {
+                self.depends_on_itself(file, expr, &chain);
+                EvaluatedInteger::Reported
+            }
+            Err(ConstFault::Panic { expression, what }) => {
+                let node = self.state.design.expression_node(expression);
+                let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+                self.coded(file, "E0104", span, format!("a const expression panics while it is evaluated: {what}"), "panics");
+                EvaluatedInteger::Reported
+            }
+            Err(ConstFault::Coded { expression, code, message, label }) => {
+                let node = self.state.design.expression_node(expression);
+                let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+                self.coded(file, code, span, message, label);
+                EvaluatedInteger::Reported
+            }
+            Err(ConstFault::Refused { expression, refusal }) => {
+                let node = self.state.design.expression_node(expression);
+                let (file, span) = (self.state.design.declaration_data(node.owner).file, node.span);
+                self.state.diagnostics.report(file, refusal.diagnostic(span));
+                EvaluatedInteger::Reported
+            }
+            Err(_) => EvaluatedInteger::NotOne,
+        }
+    }
+
+    /// `E0188` at `expr`: its value depends on itself through `chain` (§1.2.3, §3.9.5).
+    fn depends_on_itself(&mut self, file: crate::pom::FileId, expr: BodyExpressionId, chain: &DemandChain) {
+        let span = self.state.design.expression_node(expr).span;
+        let message = format!("{} depends on itself: {} (§1.2.3, §3.9.5)", self.expression_name(expr), chain.spelled(self.state.design));
+        self.coded(file, "E0188", span, message, "depends on itself");
     }
 
     /// The length an array type or an array repeat gives, when `expr` folds to one.
@@ -67,6 +137,17 @@ impl ExpressionTyping<'_, '_> {
     pub(in crate::types) fn fold_integer(&self, expr: BodyExpressionId, nesting: u8) -> Option<u128> {
         IntegerFolder::of(self.state.design).fold(expr, nesting)
     }
+}
+
+/// What the checker learns when it demands the value of a const expression it cannot fold (`evaluated_integer`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::types) enum EvaluatedInteger {
+    /// The non-negative integer it evaluates to.
+    Value(u128),
+    /// It has no such value: the caller's own code says so.
+    NotOne,
+    /// A diagnostic already said why it has none.
+    Reported,
 }
 
 /// Folds a const expression to a non-negative integer from the POM alone (no type table).

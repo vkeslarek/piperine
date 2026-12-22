@@ -147,7 +147,8 @@ fn integers_lower_to_typed_ir() {
     let methods: Vec<ValueMethod> = bounded.iter().filter_map(|e| if let Expression::Method { method, .. } = ir.expression(*e) { Some(*method) } else { None }).collect();
     assert_eq!(methods, [ValueMethod::Max, ValueMethod::Min, ValueMethod::Clamp], "outermost first");
     assert!(bounded.iter().all(|e| !matches!(ir.expression(*e), Expression::Method { .. }) || *ir.expression_type(*e) == ValueType::Integer(16)), "each method gives the receiver's type");
-    assert!(read.function_text("bounded").contains("x.clamp(-256i16, 255i16).min(x).max(-1i16)"), "{}", read.function_text("bounded"));
+    // a leading `-` is the negation operator (A.6 rule 7), lowered as written in a function body (P3.3)
+    assert!(read.function_text("bounded").contains("x.clamp((-256i16), 255i16).min(x).max((-1i16))"), "{}", read.function_text("bounded"));
 
     let down = read.reach(read.body_of("down"));
     assert!(matches!(ir.expression(down[0]), Expression::Cast { to: ValueType::UnsignedInteger(8), .. }) && *ir.expression_type(down[0]) == ValueType::UnsignedInteger(8));
@@ -163,27 +164,45 @@ fn integers_lower_to_typed_ir() {
 
 #[test]
 fn integer_constants_fold() {
-    // DIG-08 AC 2: `N_PERIOD - 1` with `N_PERIOD: u9 = 400` is the literal 399 of `u9`; the
-    // other constant expressions of `Dpwm` fold the same way (400 - 4 = 396).
-    let items = "const N_PERIOD: u9 = 400;\nconst DEAD_COUNTS: u9 = 4;\nconst E_MIN: i16 = -256;\n\
+    // DIG-08 AC 2, re-pinned by P3.3 (EVAL-03 AC 4): the read of `N_PERIOD: u9 = 400` is the value its `const` fixed, 400 of
+    // `u9`; a function body asks no known value, so `N_PERIOD - 1` is lowered as written over that value, `(400u9 - 1u9)`,
+    // where it was folded to 399 before (and `400 - 4` to 396). A `const` folds: `LAST` is 399.
+    let items = "const N_PERIOD: u9 = 400;\nconst DEAD_COUNTS: u9 = 4;\nconst E_MIN: i16 = -256;\nconst LAST: u9 = N_PERIOD - 1;\n\
                  fn last() -> u9 { N_PERIOD - 1 }\n\
+                 fn last_known() -> u9 { LAST }\n\
                  fn wrap(count: u9) -> bool { count == N_PERIOD - 1 }\n\
                  fn tail(next: u9, off_at: u9) -> bool { next >= off_at + DEAD_COUNTS && next < N_PERIOD - DEAD_COUNTS }\n\
                  fn floor_e() -> i16 { E_MIN }\n\
                  fn widened() -> i32 { (N_PERIOD as i32) * 2 }";
-    let src = ElaborationForms::reaching(items, &["last()", "wrap(3)", "tail(1, 2)", "floor_e()", "widened()"]);
+    let src = ElaborationForms::reaching(items, &["last()", "last_known()", "wrap(3)", "tail(1, 2)", "floor_e()", "widened()"]);
     let ir = SourceElaboration::ir(&src, "Top");
     let read = Read { ir: &ir };
     let folded = |name: &str| {
         let body = read.body_of(name);
         (ir.expression(body).clone(), ir.expression_type(body).clone())
     };
-    assert_eq!(folded("last"), (Expression::Integer(399), ValueType::UnsignedInteger(9)));
+    assert_eq!(folded("last_known"), (Expression::Integer(399), ValueType::UnsignedInteger(9)));
+    assert!(read.function_text("last").contains("(400u9 - 1u9)"), "{}", read.function_text("last"));
     assert_eq!(folded("floor_e"), (Expression::Integer(-256), ValueType::Integer(16)));
-    assert_eq!(folded("widened"), (Expression::Integer(800), ValueType::Integer(32)), "a cast of a constant reads only constants: folded");
-    assert!(read.function_text("wrap").contains("(count == 399u9)"), "{}", read.function_text("wrap"));
+    assert!(read.function_text("widened").contains("((400u9 as i32) * 2i32)"), "a cast of a constant is the run's: {}", read.function_text("widened"));
+    assert!(read.function_text("wrap").contains("(count == (400u9 - 1u9))"), "{}", read.function_text("wrap"));
     let tail = read.function_text("tail");
-    assert!(tail.contains("(next >= (off_at + 4u9))") && tail.contains("(next < 396u9)"), "{tail}");
+    assert!(tail.contains("(next >= (off_at + 4u9))") && tail.contains("(next < (400u9 - 4u9))"), "{tail}");
+}
+
+/// A one-line function `fn name() -> T { e }` with its body moved into a `const` the function reads: the form whose value
+/// elaboration knows (a `const` is a required position, P3.3), where a function body is lowered as written.
+struct FoldedConstant;
+
+impl FoldedConstant {
+    /// `const NAME: T = e; fn name() -> T { NAME }` for `function`, `fn name() -> T { e }`.
+    fn of(function: &str) -> String {
+        let (head, body) = function.split_once(" { ").expect("a one-line function");
+        let body = body.strip_suffix(" }").expect("a one-line function");
+        let (name, ty) = head.trim_start_matches("fn ").split_once("() -> ").expect("a function of no parameter");
+        let constant = name.to_uppercase();
+        format!("const {constant}: {ty} = {body};\n{head} {{ {constant} }}")
+    }
 }
 
 /// One folded case: the function, the type its result has, the value the specification gives
@@ -228,7 +247,9 @@ fn folded_casts_shifts_and_sums_wrap_as_compiled_code_does() {
         // `clamp`, `min`, `max` of constants.
         Fold { function: "fn f17() -> i16 { 300i16.clamp(-256, 255) }", value_type: ValueType::Integer(16), spec: 255, compiled: i128::from(Integer::<16>::new(300).clamp(Integer::<16>::new(-256), Integer::<16>::new(255)).get()) },
     ];
-    let items: Vec<&str> = cases.iter().map(|c| c.function).collect();
+    // Each case is evaluated where a known value is asked, a `const` (P3.3): `fn fk() -> T { e }` is read as
+    // `const Fk: T = e; fn fk() -> T { Fk }`, so the function returns the value the `const` fixed.
+    let items: Vec<String> = cases.iter().map(|c| FoldedConstant::of(c.function)).collect();
     let calls: Vec<String> = (0..cases.len()).map(|k| format!("f{k}()")).collect();
     let src = ElaborationForms::reaching(&items.join("\n"), &calls.iter().map(String::as_str).collect::<Vec<_>>());
     let ir = SourceElaboration::ir(&src, "Top");
@@ -242,12 +263,13 @@ fn folded_casts_shifts_and_sums_wrap_as_compiled_code_does() {
 
 #[test]
 fn a_constant_division_by_zero_is_e0104() {
-    // DIG-08 AC 4, §1 rule 11: a panic while a const expression is evaluated is `E0104`.
+    // DIG-08 AC 4, §1 rule 11: a panic while a const expression is evaluated is `E0104`. Re-pinned by P3.3 (EVAL-03 AC 4):
+    // a function body is no const expression, so each failing form stands in a `const` the function reads.
     for (src, at) in [
         ("const K: u8 = 1 / 0;\nfn f() -> u8 { K }", "1 / 0"),
-        ("fn f() -> u8 { 7 % 0 }", "7 % 0"),
-        ("const Z: i8 = 0;\nfn f() -> i8 { 5i8 / Z }", "5i8 / Z"),
-        ("fn f() -> i16 { 3i16.clamp(2, 1) }", "3i16.clamp(2, 1)"),
+        ("const K: u8 = 7 % 0;\nfn f() -> u8 { K }", "7 % 0"),
+        ("const Z: i8 = 0;\nconst K: i8 = 5i8 / Z;\nfn f() -> i8 { K }", "5i8 / Z"),
+        ("const K: i16 = 3i16.clamp(2, 1);\nfn f() -> i16 { K }", "3i16.clamp(2, 1)"),
     ] {
         let src = ElaborationForms::reaching(src, &["f()"]);
         let err = SourceElaboration::run(&src, "Top").expect_err(at);
@@ -255,8 +277,10 @@ fn a_constant_division_by_zero_is_e0104() {
         let span = err[0].diagnostic.span();
         assert_eq!(&src[span.start..span.end], at);
     }
-    // A division whose divisor is not a constant is left to the run (§1 rule 11).
+    // A division in a function body is left to the run (§1 rule 11), its divisor a constant or not: it panics there (`E0105`)
+    // only if the run reaches it.
     SourceElaboration::ir(&ElaborationForms::reaching("fn f(d: u8) -> u8 { 7 / d }", &["f(0)"]), "Top");
+    SourceElaboration::ir(&ElaborationForms::reaching("fn f() -> u8 { 7 % 0 }\nfn g() -> i16 { 3i16.clamp(2, 1) }", &["f()", "g()"]), "Top");
 }
 
 #[test]
@@ -475,19 +499,22 @@ fn numeric_rows_lower_to_methods_and_checked_operations_to_pairs() {
     assert_eq!(overflows.iter().map(|(m, _)| *m).collect::<Vec<_>>(), [AddOverflows, MulOverflows, SubOverflows]);
     assert!(overflows.iter().all(|(_, ty)| *ty == ValueType::Bool));
 
-    // Over constants the rows fold at elaboration with the values the spec states (CAT-02 AC 2,
-    // 3, 6): `pow` and `abs` wrap, `saturating_*` clamp, `signum` and `rem_euclid` follow Rust.
-    let folded = "fn k0() -> u8 { 2u8.pow(9) }\nfn k1() -> u8 { 250u8.saturating_add(10) }\nfn k2() -> i8 { (-100i8).saturating_sub(100) }\n\
-                  fn k3() -> i8 { (-128i8).abs() }\nfn k4() -> i8 { (-5i8).signum() }\nfn k5() -> i8 { (-7i8).rem_euclid(3) }\nfn k6() -> u8 { 16u8.saturating_mul(16) }";
-    let ir = SourceElaboration::ir(&ElaborationForms::reaching(folded, &["k0()", "k1()", "k2()", "k3()", "k4()", "k5()", "k6()"]), "Top");
+    // Over constants, in a `const` (a required position, P3.3), the rows fold at elaboration with the values the spec states
+    // (CAT-02 AC 2, 3, 6): `pow` and `abs` wrap, `saturating_*` clamp, `signum` and `rem_euclid` follow Rust.
+    let folded = ["fn k0() -> u8 { 2u8.pow(9) }", "fn k1() -> u8 { 250u8.saturating_add(10) }", "fn k2() -> i8 { (-100i8).saturating_sub(100) }",
+                  "fn k3() -> i8 { (-128i8).abs() }", "fn k4() -> i8 { (-5i8).signum() }", "fn k5() -> i8 { (-7i8).rem_euclid(3) }", "fn k6() -> u8 { 16u8.saturating_mul(16) }"]
+        .map(FoldedConstant::of).join("\n");
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(&folded, &["k0()", "k1()", "k2()", "k3()", "k4()", "k5()", "k6()"]), "Top");
     let read = Read { ir: &ir };
     for (k, want, ty) in [(0, 0, ValueType::UnsignedInteger(8)), (1, 255, ValueType::UnsignedInteger(8)), (2, -128, ValueType::Integer(8)), (3, -128, ValueType::Integer(8)), (4, -1, ValueType::Integer(8)), (5, 2, ValueType::Integer(8)), (6, 255, ValueType::UnsignedInteger(8))] {
         let body = read.body_of(&format!("k{k}"));
         assert_eq!((ir.expression(body).clone(), ir.expression_type(body).clone()), (Expression::Integer(want), ty), "k{k}");
     }
-    // A constant `rem_euclid` by zero is a panic while a const expression is evaluated (`E0104`).
-    let err = SourceElaboration::run(&ElaborationForms::reaching("fn f() -> u8 { 7u8.rem_euclid(0) }", &["f()"]), "Top").expect_err("rem_euclid by zero");
+    // A constant `rem_euclid` by zero is a panic while a const expression is evaluated (`E0104`); in a function body it is
+    // the run's panic (`E0105`), and elaboration lowers it as written.
+    let err = SourceElaboration::run(&ElaborationForms::reaching(&FoldedConstant::of("fn f() -> u8 { 7u8.rem_euclid(0) }"), &["f()"]), "Top").expect_err("rem_euclid by zero");
     assert_eq!(SourceElaboration::codes(&err), ["E0104"]);
+    SourceElaboration::ir(&ElaborationForms::reaching("fn f() -> u8 { 7u8.rem_euclid(0) }", &["f()"]), "Top");
 }
 
 #[test]
@@ -510,7 +537,8 @@ fn the_surveyed_methods_fold_over_constants() {
     ];
     let mut source = String::new();
     for (index, (ty, call, _)) in integers.iter().enumerate() {
-        source.push_str(&format!("fn k{index}() -> {ty} {{ {call} }}\n"));
+        // in a `const`, a required position, the call folds (P3.3)
+        source.push_str(&format!("{}\n", FoldedConstant::of(&format!("fn k{index}() -> {ty} {{ {call} }}"))));
     }
     let calls: Vec<String> = (0..integers.len()).map(|index| format!("k{index}()")).collect();
     let calls: Vec<&str> = calls.iter().map(String::as_str).collect();
@@ -519,8 +547,10 @@ fn the_surveyed_methods_fold_over_constants() {
     for (index, (_, call, want)) in integers.iter().enumerate() {
         assert_eq!(ir.expression(read.body_of(&format!("k{index}"))).clone(), Expression::Integer(*want), "{call}");
     }
-    let err = SourceElaboration::run(&ElaborationForms::reaching("fn f() -> u8 { 7u8.div_euclid(0) }", &["f()"]), "Top").expect_err("div_euclid by zero");
+    let err = SourceElaboration::run(&ElaborationForms::reaching(&FoldedConstant::of("fn f() -> u8 { 7u8.div_euclid(0) }"), &["f()"]), "Top").expect_err("div_euclid by zero");
     assert_eq!(SourceElaboration::codes(&err), ["E0104"]);
+    // in a function body it is the run's panic (`E0105`): elaboration lowers it as written
+    SourceElaboration::ir(&ElaborationForms::reaching("fn f() -> u8 { 7u8.div_euclid(0) }", &["f()"]), "Top");
 }
 
 #[test]

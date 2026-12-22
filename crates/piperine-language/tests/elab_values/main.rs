@@ -6,6 +6,7 @@ mod closures;
 mod control;
 mod element_assignment;
 mod entry_points;
+mod evaluation;
 mod explicit;
 mod implicit;
 mod named_values;

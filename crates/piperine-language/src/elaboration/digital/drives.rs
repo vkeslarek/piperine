@@ -79,6 +79,7 @@ impl DigitalLowering<'_, '_, '_> {
     /// test and a `let` inside one is `P0001`.
     pub(in crate::elaboration) fn lower_drive_value(&mut self, scope: &ElaboratorScope, value: BodyExpressionId, after: Option<BodyExpressionId>, wanted: Option<&ValueType>) -> Option<(LoweredExpr, Option<LoweredExpr>)> {
         let mut sub = ElaboratorScope::sub_scope(scope);
+        sub.values.position = crate::types::PositionRow::numbered(12);
         sub.digital.no_locals = true;
         let lowered = match wanted {
             Some(ty) => self.values().lower_stored(&mut sub, value, ty),

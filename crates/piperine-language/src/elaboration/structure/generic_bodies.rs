@@ -1,7 +1,7 @@
 //! The bodies of a generic module (part III §8): a placement of a generic module folds the
 //! arguments the checker recorded for it under the substitution of the body that places it, discharges the module's
 //! `where` and length obligations for them, and asks for the body of that instance. Equal arguments share one body; a
-//! chain of instances that grows without end is `E0341` at depth [`MOST_NESTED_MODULE_INSTANCES`] (D7).
+//! chain of instances that grows without end is `E0341` past the instance depth of the evaluation limits (Appendix C.2, D7).
 
 use super::StructureLowering;
 use piperine_ir::TypeConstant;
@@ -12,9 +12,6 @@ use super::structural::BodyKey;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyTypeId};
 use crate::types::CheckedType;
-
-/// How many instances of generic modules may place one another before the chain is cut (D7, as for functions).
-const MOST_NESTED_MODULE_INSTANCES: usize = 1024;
 
 impl StructureLowering<'_, '_, '_> {
     /// Whether `module` is a generic module: it has no body of its own, each instance is one.
@@ -102,10 +99,11 @@ impl StructureLowering<'_, '_, '_> {
     pub(super) fn admit_instance_depth(&mut self, key: &BodyKey) -> Option<()> {
         let depth = self.state.structure.lowering.as_ref().and_then(|asking| self.state.structure.body_depths.get(asking)).map_or(0, |asking| asking + 1);
         self.state.structure.body_depths.insert(key.clone(), depth);
-        if depth > MOST_NESTED_MODULE_INSTANCES {
+        let limits = self.state.constants.limits();
+        if limits.passed_by_instance_depth(depth) {
             let data = self.state.design.declaration_data(key.module);
             let name = key.instance.as_ref().map_or_else(|| data.name.as_ref().map_or_else(String::new, |n| n.text.clone()), |instance| instance.item_name(self));
-            let message = format!("instantiating module `{name}` never ends: the chain of instantiations is deeper than {MOST_NESTED_MODULE_INSTANCES} (D7)");
+            let message = format!("instantiating module `{name}` never ends: the chain of instantiations is deeper than {} (Appendix C.2)", limits.instance_depth);
             self.report(data.file, Diagnostic::new("E0341", message, data.span, "an instantiation chain that does not end"));
             return None;
         }
