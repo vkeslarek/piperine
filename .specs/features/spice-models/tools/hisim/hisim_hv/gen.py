@@ -156,7 +156,7 @@ JUNCTION_REVERSE = perturb('cisb', 'cvb', 'ctemp', 'cisbk', 'divx', 'xti2', 'js0
 for temp, ttag in ((None, 'room'), (150.0, 'hot')):
     add(f'body_diode_reverse_{ttag}', 'the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj)' + (' at 150 C' if temp else ''), analysis=dc('vd', 0.0, 20.0, 0.5),
         overrides=JUNCTION_REVERSE, instance=JUNCTION_AREAS, temp=temp, cells=DC_I('i(vd)', 'i(vb)'))
-add('body_diode_junction_params', 'the forward junctions with js0, js0sw, nj, njsw, xti moved at 150 C (xti acts away from tnom; njsw sets the sidewall current of js0sw, which the QA card leaves at 0, hsmhvtemp_eval.h 303-305): vbs from 0 to 0.8 V', analysis=dc('vb', 0.0, 0.8, 0.02), overrides=perturb('js0', 'js0sw', 'nj', 'njsw', 'xti'), temp=150.0,
+add('body_diode_junction_params', 'the forward junctions with js0, js0sw, nj, njsw, xti moved at 150 C (xti acts away from tnom; njsw sets the sidewall current of js0sw, which the QA card leaves at 0, hsmhvtemp_eval.h 303-305; js0sw = 1e-13, so the area current of js0 is not hidden under it): vbs from 0 to 0.8 V', analysis=dc('vb', 0.0, 0.8, 0.02), overrides=perturb('js0', 'nj', 'njsw', 'xti', js0sw=1e-13), temp=150.0,
     instance=JUNCTION_AREAS, cells=DC_I('i(vb)', 'i(vd)'))
 # vdiffj sets the forward knee of the junction, where the exponential diode current turns linear (hsmhvtemp_eval.h 348-351,
 # hsmhv2temp_eval_dio.h): the forward sweep passes it
