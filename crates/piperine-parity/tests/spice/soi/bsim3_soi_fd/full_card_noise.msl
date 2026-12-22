@@ -1,4 +1,4 @@
-//! Twin of `full_card_noise.cir`: the noise of an n-channel floating-body device of every param of the module the cards of tests/bsim3soifd leave at their defaults given another value (the full card) in saturation.
+//! Twin of `full_card_noise.cir`: the noise of an n-channel floating-body device of every param of the module the cards of tests/bsim3soifd leave at their defaults given another value (the full card), the drain fed from 2 V through 2 kOhm.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;

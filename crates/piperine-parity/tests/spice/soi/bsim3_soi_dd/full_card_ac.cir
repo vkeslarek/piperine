@@ -1,4 +1,4 @@
-* the capacitances of an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card) in saturation, ad, as, pd and ps 0 so the diffusion-to-back-gate charge is 0 (ngspice-47 leaves it out of its AC load, deviations.md B3SOIDD-2)
+* the capacitances of an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card), ad, as, pd and ps 0 so the diffusion-to-back-gate charge is 0 (ngspice-47 leaves it out of its AC load, deviations.md B3SOIDD-2), the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm
 VIN vgate 0 DC 1.5 AC 1.0
 RG vgate g 100000.0
 VDD dd 0 DC 2.0

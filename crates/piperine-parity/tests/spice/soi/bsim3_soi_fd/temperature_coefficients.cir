@@ -1,4 +1,4 @@
-* an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod with kt2 0.05 and ub1 -1.5e-17) at 125 °C, vds 0.05 V, the contact at 0 V
+* an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod with kt2 0.05, kt1l 2e-8 and ub1 -1.5e-17) at 125 °C, vds 0.05 V, the contact at 0 V
 VD d 0 DC 0.05
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -103,7 +103,7 @@ M1 d g s e p N1 w=1e-05 l=2.5e-07
 + cgdl=1e-20
 + cgsl=1e-20
 + kt1=-0.3
-+ kt1l=0
++ kt1l=2e-08
 + kt2=0.05
 + ute=-1.5
 + ua1=4.31e-09

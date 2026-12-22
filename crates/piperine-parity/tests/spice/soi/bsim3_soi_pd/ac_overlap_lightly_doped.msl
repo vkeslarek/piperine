@@ -1,4 +1,4 @@
-//! Twin of `ac_overlap_lightly_doped.cir`: the capacitances of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod with cgdl, cgsl 1e-9 and ckappa 0.1) in saturation, the gate at 0.7 V.
+//! Twin of `ac_overlap_lightly_doped.cir`: the capacitances of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod with cgdl, cgsl 1e-9 and ckappa 0.1), the drain fed from 2 V through 10 kOhm and the gate from 0.7 V through 100 kOhm.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;

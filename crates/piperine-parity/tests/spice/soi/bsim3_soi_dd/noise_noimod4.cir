@@ -1,4 +1,4 @@
-* the noise of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, kf 1e-26, af 1.2, ef 1.1, noimod 4) in saturation, the drain fed through 2 kOhm
+* the noise of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, kf 1e-26, af 1.2, ef 1.1, noimod 4) with the drain fed through 2 kOhm
 VDD dd 0 DC 2.0
 RD dd d 2000.0
 VG g 0 DC 1.0 AC 1.0

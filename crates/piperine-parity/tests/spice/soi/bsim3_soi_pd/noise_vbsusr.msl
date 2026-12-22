@@ -1,4 +1,4 @@
-//! Twin of `noise_vbsusr.cir`: the noise of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, kf 1e-26, af 1.2, ef 1.1, vbsusr 0.5) in saturation, the drain fed through 2 kOhm: the noise load at vbs = vbsusr.
+//! Twin of `noise_vbsusr.cir`: the noise of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, kf 1e-26, af 1.2, ef 1.1, vbsusr 0.5) with the drain fed through 2 kOhm: the noise load at vbs = vbsusr.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;

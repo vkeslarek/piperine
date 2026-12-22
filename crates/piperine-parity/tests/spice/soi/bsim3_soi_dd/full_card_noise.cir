@@ -1,4 +1,4 @@
-* the noise of an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card) in saturation
+* the noise of an n-channel floating-body device of every param of the module the cards of tests/bsim3soidd leave at their defaults given another value (the full card), the drain fed from 2 V through 2 kOhm
 VDD dd 0 DC 2.0
 RD dd d 2000.0
 VG g 0 DC 1.0 AC 1.0

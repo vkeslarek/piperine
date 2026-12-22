@@ -1,4 +1,4 @@
-* the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod with cgdl, cgsl 1e-9 and ckappa 0.1) in saturation, the gate at 0.7 V
+* the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod with cgdl, cgsl 1e-9 and ckappa 0.1), the drain fed from 2 V through 10 kOhm and the gate from 0.7 V through 100 kOhm
 VIN vgate 0 DC 0.7 AC 1.0
 RG vgate g 100000.0
 VDD dd 0 DC 2.0

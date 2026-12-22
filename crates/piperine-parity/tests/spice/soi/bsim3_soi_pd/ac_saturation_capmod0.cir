@@ -1,4 +1,4 @@
-* the capacitances of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod) in saturation with capmod 0: no intrinsic charge
+* the capacitances of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod) with capmod 0: no intrinsic charge, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm
 VIN vgate 0 DC 1.5 AC 1.0
 RG vgate g 100000.0
 VDD dd 0 DC 2.0

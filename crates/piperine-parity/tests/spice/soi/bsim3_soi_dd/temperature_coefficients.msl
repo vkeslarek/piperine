@@ -1,4 +1,4 @@
-//! Twin of `temperature_coefficients.cir`: an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with kt2 0.05 and ub1 -1.5e-17) at 125 °C, vds 0.05 V, the contact at -0.3 V.
+//! Twin of `temperature_coefficients.cir`: an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with kt2 0.05, kt1l 2e-8 and ub1 -1.5e-17) at 125 °C, vds 0.05 V, the contact at -0.3 V.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -104,7 +104,7 @@ alias N1BodyContact = Bsim3SoiDdBodyContact {
     cgdl: 1e-20,
     cgsl: 1e-20,
     kt1: -0.3,
-    kt1l: 0.0,
+    kt1l: 2e-08,
     kt2: 0.05,
     ute: -1.5,
     ua1: 4.31e-09,

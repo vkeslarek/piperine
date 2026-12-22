@@ -1,4 +1,4 @@
-//! Twin of `noise_noimod4.cir`: the noise of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, kf 1e-26, af 1.2, ef 1.1, noimod 4) in saturation, the drain fed through 2 kOhm.
+//! Twin of `noise_noimod4.cir`: the noise of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, kf 1e-26, af 1.2, ef 1.1, noimod 4) with the drain fed through 2 kOhm.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;

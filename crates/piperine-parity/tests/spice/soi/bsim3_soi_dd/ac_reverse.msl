@@ -1,4 +1,4 @@
-//! Twin of `ac_reverse.cir`: the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, capmod 3) in reverse mode, the gate driven through 100 kOhm and the drain through 10 kOhm.
+//! Twin of `ac_reverse.cir`: the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod, capmod 3) in reverse mode, the drain fed from -0.5 V through 10 kOhm and the gate from 1.5 V through 100 kOhm.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;

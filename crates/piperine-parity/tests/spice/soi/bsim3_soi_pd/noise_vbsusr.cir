@@ -1,4 +1,4 @@
-* the noise of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, kf 1e-26, af 1.2, ef 1.1, vbsusr 0.5) in saturation, the drain fed through 2 kOhm: the noise load at vbs = vbsusr
+* the noise of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, kf 1e-26, af 1.2, ef 1.1, vbsusr 0.5) with the drain fed through 2 kOhm: the noise load at vbs = vbsusr
 VDD dd 0 DC 2.0
 RD dd d 2000.0
 VG g 0 DC 1.0 AC 1.0

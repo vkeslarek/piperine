@@ -1,4 +1,4 @@
-//! Twin of `ac_saturation_xpart05.cir`: the capacitances of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod) in saturation with xpart 0.5, the gate at 0.7 V.
+//! Twin of `ac_saturation_xpart05.cir`: the capacitances of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod) with xpart 0.5, the drain fed from 2 V through 10 kOhm and the gate from 0.7 V through 100 kOhm.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;

@@ -1,4 +1,4 @@
-//! Twin of `ac_saturation.cir`: the capacitances of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, capmod 2) in saturation, the gate driven through 100 kOhm and the drain through 10 kOhm.
+//! Twin of `ac_saturation.cir`: the capacitances of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, capmod 2) in strong inversion, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
