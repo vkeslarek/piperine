@@ -130,10 +130,11 @@ class VersionMatrix(Matrix):
         # 5e17 under 4.8's 1e23
         cells.append(Cell("doping_nsd_below_old_limit", "nsd = 5e23 on a short channel: 1/cm^3 before 4.8 (limit 1.000001e24)", "op",
                           {"nsd": "5e23", "l": "1e-7", "w": "1e-6"}))
-        ngate = Cell("doping_ngate_below_old_limit", "ngate = 1.1e23 on toxe 1 nm at a 3 V gate: 1/cm^3 before 4.8 (limit 1.000001e24), "
-                     "the poly depletion on", "op", {"ngate": "1.1e23", "toxe": "1e-9"})
-        ngate.gate = 3.0
-        ngate.quantities, ngate.contract = ["i(v1)"], "DC_CURRENT"
+        # ngate is read by vfbsd = Vtm0 ln(ngate / nsd) (b4v7temp.c), which the bias-dependent resistance of rdsmod 1 reads
+        # (vgs - vfbsd): the two readings of 1.1e23 differ there by Vtm0 ln(1e6); rsh, nrs, nrd keep the conductance unreset
+        ngate = Cell("doping_ngate_below_old_limit", "ngate = 1.1e23 under rdsmod 1 (vfbsd reads it): 1/cm^3 before 4.8 "
+                     "(limit 1.000001e24)", "op", {"ngate": "1.1e23", "rdsmod": "1", "rsw": "500.0", "rdw": "500.0", "prwg": "1.0",
+                                                    "rsh": "10.0", "nrs": "1.0", "nrd": "1.0", "l": "1e-7", "w": "1e-6"})
         cells.append(ngate)
         return cells
 
