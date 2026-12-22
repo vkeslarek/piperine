@@ -528,6 +528,27 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "ndep = 2e23, given in 1/m^3: read as 2e17 1/cm^3"
+analysis = "op"
+case = "doping_ndep_per_cubic_metre"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nsd = 3e26, given in 1/m^3: read as 3e20 1/cm^3, on a short channel"
+analysis = "op"
+case = "doping_nsd_per_cubic_metre"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "ngate = 5e25, given in 1/m^3: read as 5e19 1/cm^3, the poly depletion on"
+analysis = "op"
+case = "doping_ngate_per_cubic_metre"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
 condition = "the run at -40 C"
 analysis = "op"
 case = "temperature_minus40"
@@ -612,133 +633,133 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params at to dvt0w moved off their defaults"
+condition = "the params at to drout moved off their defaults"
 analysis = "op"
 case = "coverage_02"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params dvt1w to prt moved off their defaults"
+condition = "the params dsub to pclm moved off their defaults"
 analysis = "op"
 case = "coverage_03"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params eta0 to cjswd moved off their defaults"
+condition = "the params pdiblc1 to vfb moved off their defaults"
 analysis = "op"
 case = "coverage_04"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params cjswgd to wint moved off their defaults"
+condition = "the params tpb to wl moved off their defaults"
 analysis = "op"
 case = "coverage_05"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params dwg to aigsd moved off their defaults"
+condition = "the params wlc to aigs moved off their defaults"
 analysis = "op"
 case = "coverage_06"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params bigsd to njtsd moved off their defaults"
+condition = "the params bigs to xtss moved off their defaults"
 analysis = "op"
 case = "coverage_07"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params njtsswd to rbdbx0 moved off their defaults"
+condition = "the params xtsd to rbsdbxw moved off their defaults"
 analysis = "op"
 case = "coverage_08"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params rbdby0 to llpe0 moved off their defaults"
+condition = "the params rbsdbxnf to ldvt1 moved off their defaults"
 analysis = "op"
 case = "coverage_09"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params llpeb to lpditsd moved off their defaults"
+condition = "the params ldvt2 to lpvag moved off their defaults"
 analysis = "op"
 case = "coverage_10"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params lpscbe1 to lbigbacc moved off their defaults"
+condition = "the params lwr to lbigbinv moved off their defaults"
 analysis = "op"
 case = "coverage_11"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params lcigbacc to wketa moved off their defaults"
+condition = "the params lcigbinv to wnsd moved off their defaults"
 analysis = "op"
 case = "coverage_12"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params wnsub to wute moved off their defaults"
+condition = "the params wphin to wminv moved off their defaults"
 analysis = "op"
 case = "coverage_13"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params wucste to wbgidl moved off their defaults"
+condition = "the params wminvcv to wagisl moved off their defaults"
 analysis = "op"
 case = "coverage_14"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params wcgidl to wlambda moved off their defaults"
+condition = "the params wbgisl to weu moved off their defaults"
 analysis = "op"
 case = "coverage_15"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params wvtl to pdvtp1 moved off their defaults"
+condition = "the params wucs to pdvt0 moved off their defaults"
 analysis = "op"
 case = "coverage_16"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params plpe0 to ppdits moved off their defaults"
+condition = "the params pdvt1 to ppscbe2 moved off their defaults"
 analysis = "op"
 case = "coverage_17"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params ppditsd to paigbacc moved off their defaults"
+condition = "the params ppvag to paigbinv moved off their defaults"
 analysis = "op"
 case = "coverage_18"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params pbigbacc to noic moved off their defaults"
+condition = "the params pbigbinv to rnoia moved off their defaults"
 analysis = "op"
 case = "coverage_19"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the params tnoia to vbdr_max moved off their defaults"
+condition = "the params rnoib to vbdr_max moved off their defaults"
 analysis = "op"
 case = "coverage_20"
 quantities = ["v(d)"]

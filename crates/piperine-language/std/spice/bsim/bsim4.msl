@@ -85,6 +85,12 @@ pub fn bounded_inverse_one_plus(x: f64) -> f64 {
     }
 }
 
+/// A doping given in 1/m^3 read as 1/cm^3: the model setter multiplies a value above `limit` by 1e-6 (1e20 for `ndep` and
+/// its bins, 1e23 for `nsd`, `ngate` and theirs). From ngspice-47 `b4mpar.c` 283-300, 1560-1578, 2184-2202, 2808-2826.
+pub fn doping_per_cubic_centimetre(value: f64, limit: f64) -> f64 {
+    if value > limit { value * 1.0e-6 } else { value }
+}
+
 /// The gate voltage after the poly-silicon depletion (`BSIM4polyDepletion`): `vgs` lowered by the voltage across the
 /// depleted gate when the gate doping `ngate` is between 1e18 and 1e25 cm^-3. From ngspice-47 `b4ld.c`.
 pub fn poly_depletion(phi: f64, ngate: f64, gate_permittivity: f64, coxe: f64, vgs: f64) -> f64 {
@@ -1035,13 +1041,13 @@ pub module Bsim4(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     tbgbsub: f64 = 1108.0;
     /// Substrate doping concentration [1/cm^3].
     nsub: Option<f64>;
-    /// Channel doping concentration at the depletion edge [1/cm^3].
+    /// Channel doping concentration at the depletion edge [1/cm^3]; a value above 1e20 is in 1/m^3 and read times 1e-6.
     ndep: Option<f64>;
-    /// S/D doping concentration [1/cm^3].
+    /// S/D doping concentration [1/cm^3]; a value above 1e23 is in 1/m^3 and read times 1e-6.
     nsd: f64 = 1e20;
     /// Adjusting parameter for surface potential due to non-uniform vertical doping [V].
     phin: f64 = 0.0;
-    /// Poly-gate doping concentration [1/cm^3].
+    /// Poly-gate doping concentration [1/cm^3]; a value above 1e23 is in 1/m^3 and read times 1e-6.
     ngate: f64 = 0.0;
     /// Vth body coefficient [V^0.5].
     gamma1: Option<f64>;
@@ -2686,7 +2692,7 @@ pub module Bsim4(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// Maximum voltage B-S branch [V].
     vbsr_max: Option<f64>;
     /// Maximum voltage B-D branch [V].
-    vbdr_max: Option<f64> where bsim4_size_checks_pass(Bsim4SizeCheck { geometry: Bsim4Geometry { l, w, nf, xl, xw, lint, ll, lw, lwl, lln, lwn, wint, wl, ww, wwl, wln, wwn, dlc: dlc.unwrap_or(lint), llc: llc.unwrap_or(ll), lwc: lwc.unwrap_or(lw), lwlc: lwlc.unwrap_or(lwl), dwc: dwc.unwrap_or(wint), wlc: wlc.unwrap_or(wl), wwc: wwc.unwrap_or(ww), wwlc: wwlc.unwrap_or(wwl), dwj: dwj.unwrap_or(dwc.unwrap_or(wint)), binunit }, oxide: oxide_thicknesses(toxe, toxp, dtox, toxm, eot, epsrox, mtrlmod, mtrlcompatmod), sa, sb, sd: sd.unwrap_or(2.0 * dmcg), saref, sbref, xgl, lintnoi, igcmod, igbmod, mtrlmod, tnom, ni0sub, bg0sub, tbgasub, tbgbsub, epsrox, ndep, ndep_bin: Bin { base: 0.0, length: lndep, width: wndep, area: pndep }, gamma1, gamma1_bin: Bin { base: 0.0, length: lgamma1, width: wgamma1, area: pgamma1 }, phin: Bin { base: phin, length: lphin, width: wphin, area: pphin }, nsub: Bin { base: nsub.unwrap_or(6.0e16), length: lnsub, width: wnsub, area: pnsub }, ngate: Bin { base: ngate, length: lngate, width: wngate, area: pngate }, xj: Bin { base: xj, length: lxj, width: wxj, area: pxj }, dvt1: Bin { base: dvt1, length: ldvt1, width: wdvt1, area: pdvt1 }, dvt1w: Bin { base: dvt1w, length: ldvt1w, width: wdvt1w, area: pdvt1w }, w0: Bin { base: w0, length: lw0, width: ww0, area: pw0 }, drout: Bin { base: drout, length: ldrout, width: wdrout, area: pdrout }, b1: Bin { base: b1, length: lb1, width: wb1, area: pb1 }, delta: Bin { base: delta, length: ldelta, width: wdelta, area: pdelta }, pclm: Bin { base: pclm, length: lpclm, width: wpclm, area: ppclm }, fprout: Bin { base: fprout, length: lfprout, width: wfprout, area: pfprout }, pdits: Bin { base: pdits, length: lpdits, width: wpdits, area: ppdits }, nigbinv: Bin { base: nigbinv, length: lnigbinv, width: wnigbinv, area: pnigbinv }, nigbacc: Bin { base: nigbacc, length: lnigbacc, width: wnigbacc, area: pnigbacc }, nigc: Bin { base: nigc, length: lnigc, width: wnigc, area: pnigc }, poxedge: Bin { base: poxedge, length: lpoxedge, width: wpoxedge, area: ppoxedge }, clc: Bin { base: clc, length: lclc, width: wclc, area: pclc }, lpe0: Bin { base: lpe0, length: llpe0, width: wlpe0, area: plpe0 }, lpeb: Bin { base: lpeb, length: llpeb, width: wlpeb, area: plpeb }, dsub: Bin { base: dsub.unwrap_or(drout), length: ldsub, width: wdsub, area: pdsub }, pigcd: Bin { base: pigcd.unwrap_or(1.0), length: lpigcd, width: wpigcd, area: ppigcd } });
+    vbdr_max: Option<f64> where bsim4_size_checks_pass(Bsim4SizeCheck { geometry: Bsim4Geometry { l, w, nf, xl, xw, lint, ll, lw, lwl, lln, lwn, wint, wl, ww, wwl, wln, wwn, dlc: dlc.unwrap_or(lint), llc: llc.unwrap_or(ll), lwc: lwc.unwrap_or(lw), lwlc: lwlc.unwrap_or(lwl), dwc: dwc.unwrap_or(wint), wlc: wlc.unwrap_or(wl), wwc: wwc.unwrap_or(ww), wwlc: wwlc.unwrap_or(wwl), dwj: dwj.unwrap_or(dwc.unwrap_or(wint)), binunit }, oxide: oxide_thicknesses(toxe, toxp, dtox, toxm, eot, epsrox, mtrlmod, mtrlcompatmod), sa, sb, sd: sd.unwrap_or(2.0 * dmcg), saref, sbref, xgl, lintnoi, igcmod, igbmod, mtrlmod, tnom, ni0sub, bg0sub, tbgasub, tbgbsub, epsrox, ndep: if ndep.is_some() { Some(doping_per_cubic_centimetre(ndep.unwrap(), 1.0e20)) } else { None }, ndep_bin: Bin { base: 0.0, length: doping_per_cubic_centimetre(lndep, 1.0e20), width: doping_per_cubic_centimetre(wndep, 1.0e20), area: doping_per_cubic_centimetre(pndep, 1.0e20) }, gamma1, gamma1_bin: Bin { base: 0.0, length: lgamma1, width: wgamma1, area: pgamma1 }, phin: Bin { base: phin, length: lphin, width: wphin, area: pphin }, nsub: Bin { base: nsub.unwrap_or(6.0e16), length: lnsub, width: wnsub, area: pnsub }, ngate: Bin { base: doping_per_cubic_centimetre(ngate, 1.0e23), length: doping_per_cubic_centimetre(lngate, 1.0e23), width: doping_per_cubic_centimetre(wngate, 1.0e23), area: doping_per_cubic_centimetre(pngate, 1.0e23) }, xj: Bin { base: xj, length: lxj, width: wxj, area: pxj }, dvt1: Bin { base: dvt1, length: ldvt1, width: wdvt1, area: pdvt1 }, dvt1w: Bin { base: dvt1w, length: ldvt1w, width: wdvt1w, area: pdvt1w }, w0: Bin { base: w0, length: lw0, width: ww0, area: pw0 }, drout: Bin { base: drout, length: ldrout, width: wdrout, area: pdrout }, b1: Bin { base: b1, length: lb1, width: wb1, area: pb1 }, delta: Bin { base: delta, length: ldelta, width: wdelta, area: pdelta }, pclm: Bin { base: pclm, length: lpclm, width: wpclm, area: ppclm }, fprout: Bin { base: fprout, length: lfprout, width: wfprout, area: pfprout }, pdits: Bin { base: pdits, length: lpdits, width: wpdits, area: ppdits }, nigbinv: Bin { base: nigbinv, length: lnigbinv, width: wnigbinv, area: pnigbinv }, nigbacc: Bin { base: nigbacc, length: lnigbacc, width: wnigbacc, area: pnigbacc }, nigc: Bin { base: nigc, length: lnigc, width: wnigc, area: pnigc }, poxedge: Bin { base: poxedge, length: lpoxedge, width: wpoxedge, area: ppoxedge }, clc: Bin { base: clc, length: lclc, width: wclc, area: pclc }, lpe0: Bin { base: lpe0, length: llpe0, width: wlpe0, area: plpe0 }, lpeb: Bin { base: lpeb, length: llpeb, width: wlpeb, area: plpeb }, dsub: Bin { base: dsub.unwrap_or(drout), length: ldsub, width: wdsub, area: pdsub }, pigcd: Bin { base: pigcd.unwrap_or(1.0), length: lpigcd, width: wpigcd, area: ppigcd } });
 
     /// The drain behind the drain resistance (ngspice: the node `drain`).
     signal drain: Electrical;
@@ -2906,10 +2912,11 @@ analog for Bsim4 {
     let size_keta = binned(keta, lketa, wketa, pketa, dimensions);
     let size_ketac = binned(ketac.unwrap_or(keta), lketac.unwrap_or(lketa), wketac.unwrap_or(wketa), pketac.unwrap_or(pketa), dimensions);
     let size_nsub = binned(nsub.unwrap_or(6.0e16), lnsub, wnsub, pnsub, dimensions);
-    let size_ndep = binned(ndep.unwrap_or(1.7e17), lndep, wndep, pndep, dimensions);
-    let size_nsd = binned(nsd, lnsd, wnsd, pnsd, dimensions);
+    // the doping as the model setter leaves it: a value given in 1/m^3 read in 1/cm^3 (b4mpar.c 283-300 and the bins)
+    let size_ndep = binned(doping_per_cubic_centimetre(ndep.unwrap_or(1.7e17), 1.0e20), doping_per_cubic_centimetre(lndep, 1.0e20), doping_per_cubic_centimetre(wndep, 1.0e20), doping_per_cubic_centimetre(pndep, 1.0e20), dimensions);
+    let size_nsd = binned(doping_per_cubic_centimetre(nsd, 1.0e23), doping_per_cubic_centimetre(lnsd, 1.0e23), doping_per_cubic_centimetre(wnsd, 1.0e23), doping_per_cubic_centimetre(pnsd, 1.0e23), dimensions);
     let size_phin = binned(phin, lphin, wphin, pphin, dimensions);
-    let size_ngate = binned(ngate, lngate, wngate, pngate, dimensions);
+    let size_ngate = binned(doping_per_cubic_centimetre(ngate, 1.0e23), doping_per_cubic_centimetre(lngate, 1.0e23), doping_per_cubic_centimetre(wngate, 1.0e23), doping_per_cubic_centimetre(pngate, 1.0e23), dimensions);
     let size_gamma1 = binned(gamma1.unwrap_or(0.0), lgamma1, wgamma1, pgamma1, dimensions);
     let size_gamma2 = binned(gamma2.unwrap_or(0.0), lgamma2, wgamma2, pgamma2, dimensions);
     let size_vbx = binned(vbx.unwrap_or(0.0), lvbx, wvbx, pvbx, dimensions);

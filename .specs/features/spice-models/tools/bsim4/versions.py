@@ -174,6 +174,7 @@ def version_seven():
                  "    let size_tvoffcv = 0.0;")
     check_corrections(version, "b4v7check.c 577-735", "true", "thermal_model == 1 || thermal_model == 2", "thermal_model == 2")
     size_corrections(version, "b4v7check.c", "336-345", "492-497", "498-504", "506-511", "513-533")
+    version.edit("(b4mpar.c 283-300 and the bins)", "(b4v7mpar.c 279-294 and the bins)")
     # b4v7ask.c 321-324: the NQS conductance is reported scaled by m
     version.edit("let gtau = if transient_nqs != 0 || ac_nqs != 0 { relaxation_conductance } else { 0.0 };",
                  "let gtau = if transient_nqs != 0 || ac_nqs != 0 { multiplier * relaxation_conductance } else { 0.0 };")
@@ -201,6 +202,7 @@ def version_six():
                  "    let material_model = mtrlmod;")
     check_corrections(version, "b4v6check.c 391-470", "false", "thermal_model == 1", None)
     size_corrections(version, "b4v6check.c", "335-344", "491-496", "497-503", "505-510", "512-532")
+    version.edit("(b4mpar.c 283-300 and the bins)", "(b4v6mpar.c 270-285 and the bins)")
     return version
 
 
@@ -379,6 +381,7 @@ def version_five():
                  "    if gate_model == 1 || gate_model == 2 {\n        i(gate, g) +> white_noise(thermal_density * grgeltd * current_multiplier, \"rg\");")
     check_corrections(version, "b4v5check.c 383-460", "false", "thermal_model == 1", None)
     size_corrections(version, "b4v5check.c", "329-338", "485-490", "491-497", "499-504", "506-526")
+    version.edit("(b4mpar.c 283-300 and the bins)", "(b4v5mpar.c 198-213 and the bins)")
     # b4v5ask.c 191-192: the NQS conductance is reported scaled by m
     version.edit("let gtau = if transient_nqs != 0 || ac_nqs != 0 { relaxation_conductance } else { 0.0 };",
                  "let gtau = if transient_nqs != 0 || ac_nqs != 0 { multiplier * relaxation_conductance } else { 0.0 };")

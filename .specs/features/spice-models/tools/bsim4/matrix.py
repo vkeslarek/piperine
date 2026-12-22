@@ -490,6 +490,10 @@ class Matrix:
         binned = {"lmin": "5e-7", "lmax": "2e-6", "wmin": "5e-6", "wmax": "2e-5", "lvth0": "0.01", "wvth0": "0.02",
                   "pvth0": "0.001", "lu0": "0.001", "wu0": "0.002", "pu0": "0.0001", "lk1": "0.01", "wk1": "0.02"}
         cells.append(Cell("binned_card", "a binned card: length, width and area terms inside the bin", "op", binned))
+        # the doping given in 1/m^3, which the model setter reads times 1e-6 (b4mpar.c 283-300)
+        cells.append(Cell("doping_ndep_per_cubic_metre", "ndep = 2e23, given in 1/m^3: read as 2e17 1/cm^3", "op", {"ndep": "2e23"}))
+        cells.append(Cell("doping_nsd_per_cubic_metre", "nsd = 3e26, given in 1/m^3: read as 3e20 1/cm^3, on a short channel", "op", {"nsd": "3e26", "l": "1e-7", "w": "1e-6"}))
+        cells.append(Cell("doping_ngate_per_cubic_metre", "ngate = 5e25, given in 1/m^3: read as 5e19 1/cm^3, the poly depletion on", "op", {"ngate": "5e25"}))
         for temperature in ("-40", "27", "125"):
             label = temperature.replace("-", "minus")
             cells.append(Cell(f"temperature_{label}", f"the run at {temperature} C", "op", {"tnom": "27.0"}, temperature=temperature))

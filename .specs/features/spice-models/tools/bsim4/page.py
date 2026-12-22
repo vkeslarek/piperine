@@ -78,6 +78,7 @@ DEC = [
  "**`tnoimod` 1 and the noise analysis.** ngspice creates the `drain` and `source` nodes for `tnoimod` 1 only when the deck holds a noise analysis (`b4set.c` 2436), and then, with no resistance, stamps 1e3 S (`b4temp.c` 2065). The module has the two signals always; their branch is that conductance under `analysis(Analysis::Noise)` with `tnoimod` 1, and a short otherwise.",
  "**The SOA limits** keep ngspice's declarations; the `given-ness read` ones are `Option`, and the check (T122) places its warning only for a limit that is given, as `b4soachk.c` does.",
  "**The fatal checks** are the `where`s of the table; the size-dependent ones are one `where` on the last param, `vbdr_max`, through the function `bsim4_size_checks_pass` of the model file, which restates the effective dimensions and the binning of `b4temp.c` (design 3.5 rules 1, 3, 4).",
+ "**Doping given in 1/m^3.** The model setters of every version multiply `ndep` and its bins above 1e20, and `nsd`, `ngate` and their bins above 1e23, by 1e-6 (`b4mpar.c` 283-300, 1560-1578, 2184-2202, 2808-2826; `b4v7mpar.c` 279-294, `b4v6mpar.c` 270-285, `b4v5mpar.c` 198-213 and their bins): the module reads each through `doping_per_cubic_centimetre`, in the body and in the size check of the `where` (design 3.5).",
 ]
 for i, d in enumerate(DEC, 1):
     out.append(f'{i}. {d}')

@@ -597,6 +597,27 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "ndep = 2e23, given in 1/m^3: read as 2e17 1/cm^3"
+analysis = "op"
+case = "doping_ndep_per_cubic_metre"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nsd = 3e26, given in 1/m^3: read as 3e20 1/cm^3, on a short channel"
+analysis = "op"
+case = "doping_nsd_per_cubic_metre"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "ngate = 5e25, given in 1/m^3: read as 5e19 1/cm^3, the poly depletion on"
+analysis = "op"
+case = "doping_ngate_per_cubic_metre"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
 condition = "the run at -40 C"
 analysis = "op"
 case = "temperature_minus40"
