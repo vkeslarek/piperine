@@ -1800,7 +1800,7 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     pnsub: f64 = 0.0;
     /// Cross-term dependence of ngate [1/cm^3·µm^2].
     pngate: f64 = 0.0 where instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) >= 0.0
-        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.e25;
+        && instance_binned(ngate_scaled(ngate), lngate, wngate, pngate, l, w, lint, ll, lln, lw, lwn, lwl, wint, wl, wln, ww, wwn, wwl, binunit) <= 1.0e25;
     /// Cross-term dependence of vth0 [V·µm^2].
     pvth0: f64 = 0.0;
     /// Cross-term dependence of k1 [V^0.5·µm^2].
