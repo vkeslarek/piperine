@@ -115,12 +115,15 @@ fn the_checker_and_the_key_params_agree_on_what_is_structural() {
                let maybe = if pl { Leaf(s) } else { Leaf(s) };\n\
                }";
     assert_eq!(StructuralSource::checker_and_keys(placements, &["pl", "idle"]), ([true, false].to_vec(), [true, false].to_vec()), "the checker and the keys agree on `pl`");
-    // whether the `max` of a `delay` is given is a choice of structure (§8.1.2, row 15 †): `mk` and `pm` decide it, and are
-    // structural; `pv` only feeds the value of a `max` that `Some` gives whatever `pv` is, so it stays at row 15 and is not
-    let max = "module Top(s: Electrical, o: Electrical) {\n\
-               pm: Option<f64> = Some(1u); mk: bool = true; pv: f64 = 2.0; idle: f64 = 0.5;\n\
+    // whether the `max` of a `delay` is given is a choice of structure (§8.1.2, row 15 †), read by the evaluator as the params its
+    // variant tag depends on (v6a-check round 4, R4-2): `mc`, `pm` and `k` decide it, and are structural; `pv` and `w` only feed
+    // the value of a given `max` (the argument of `Some`, a payload a function returns, the function `map` applies), so they stay
+    // at row 15 and are not
+    let max = "fn mk(b: bool, w: f64) -> Option<f64> { if b { Some(w) } else { None } }\n\
+               module Top(s: Electrical, o: Electrical) {\n\
+               pm: Option<f64> = Some(1u); mc: bool = true; pv: f64 = 2.0; k: bool = true; w: f64 = 1n; idle: f64 = 0.5;\n\
                }\n\
-               analog for Top { v(o) +> delay(v(s), 1n, if mk { pm } else { None }) + delay(v(s), 1n, Some(pv * 1n)); }";
-    let expected = [true, true, false, false].to_vec();
-    assert_eq!(StructuralSource::checker_and_keys(max, &["pm", "mk", "pv", "idle"]), (expected.clone(), expected), "the checker and the keys agree on the `max`");
+               analog for Top { v(o) +> delay(v(s), 1n, if mc { pm } else { None }) + delay(v(s), 1n, Some(pv * 1n)) + delay(v(s), 1n, mk(k, w)) + delay(v(s), 1n, pm.map(|x| x * w)); }";
+    let expected = [true, true, false, true, false, false].to_vec();
+    assert_eq!(StructuralSource::checker_and_keys(max, &["pm", "mc", "pv", "k", "w", "idle"]), (expected.clone(), expected), "the checker and the keys agree on the `max`");
 }

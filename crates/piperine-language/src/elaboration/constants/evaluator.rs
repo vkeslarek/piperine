@@ -18,6 +18,7 @@ mod options;
 mod parsed;
 mod patterns;
 mod places;
+mod presence;
 mod arena_marks;
 mod kept_region;
 mod sequences;
@@ -27,6 +28,7 @@ mod tables;
 mod templates;
 
 pub use composite::{CompositeKind, ConstTree};
+pub use presence::ProbedTag;
 
 use std::collections::BTreeMap;
 use piperine_ir::TypeConstant;
@@ -82,6 +84,8 @@ pub struct ConstEval<'d, 't> {
     limits: crate::evaluation::EvaluationLimits,
     /// The steps of the required evaluation in progress.
     steps: crate::evaluation::StepCounter,
+    /// The presence probe in progress, `None` outside one (`presence.rs`).
+    probe: Option<presence::PresenceProbe>,
 }
 
 use std::sync::Arc;
@@ -246,7 +250,7 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default() }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
     }
 
     /// How many `const` items this evaluator has folded, each counted once however many times

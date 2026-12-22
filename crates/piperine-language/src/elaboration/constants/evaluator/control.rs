@@ -607,7 +607,9 @@ impl ConstEval<'_, '_> {
                 },
                 // a function value is a value: an argument that holds one (`Y { g: |a| a * 2.0 }`) runs once, as any other
                 Some(arg) => {
-                    let value = self.fold(arg, bindings)?;
+                    // an argument the body may not read: a probe does not need it until it is read (`presence.rs`)
+                    let value = self.fold(arg, bindings);
+                    let value = self.payload(value)?;
                     let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
                     ControlArgument { value }
                 }

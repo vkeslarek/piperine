@@ -2,7 +2,8 @@
 //! Appendix B.2.1 marked †, and no other read makes one. The checker reads each expression recorded at such a row (the sites
 //! of the judge and the template at the head of a placement), follows the names it reads through the `let`s that hold a value,
 //! and keeps the params it meets. A param that alone selects the kind of a branch (§11 rule 3) is the one reader that is not a
-//! position of this table, and elaboration marks it (`elaboration/structure/structural.rs`).
+//! position of this table, and elaboration marks it (`elaboration/structure/structural.rs`). Whether an optional input of a
+//! core module is given (row 15 †) is read by the evaluator: the params its tag depends on (`evaluation/presence.rs`).
 
 use std::collections::BTreeSet;
 
@@ -61,5 +62,24 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
         } else if let Some(value) = self.table.value_root(declaration) {
             pending.push(value);
         }
+    }
+
+    /// The params that decide whether each of `inputs`, an optional input of a core module, is given (row 15 †, §8.1.2): the
+    /// params its variant tag depends on, evaluated over `types` with every other param unknown, each bound to its default
+    /// when the tag reads it. An input whose tag no such binding settles (it reads the run, a value input, or a form the
+    /// evaluator does not apply) is decided by every param it reads.
+    pub(in crate::types) fn deciding_presence(&self, types: &crate::types::Types<'d>, inputs: &[BodyExpressionId]) -> BTreeSet<DeclarationId> {
+        let mut found = BTreeSet::new();
+        if inputs.is_empty() {
+            return found;
+        }
+        let mut engine = crate::elaboration::ConstEval::new(self.design, types);
+        for input in inputs {
+            match crate::evaluation::Presence::over(&mut engine).depends_on(*input, &mut |engine, param, bindings| engine.bind_default(param, bindings)) {
+                Some(params) => found.extend(params),
+                None => found.extend(self.of_every(&[*input])),
+            }
+        }
+        found
     }
 }

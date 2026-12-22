@@ -202,8 +202,9 @@ impl<'d> Checker<'d> {
         let typed: Vec<BodyExpressionId> = (0..self.state.result.expressions.len()).map(|i| BodyExpressionId(i as u32)).filter(|e| self.state.result.expressions[e.index()].is_some()).collect();
         let stages = StageInference::new(self.state.design, &self.state.result, self.state.analog.bindings()).of_every(typed);
         let mut roots = self.state.positions.structural_roots().to_vec();
-        let choices = StructuralSites::new(self.state.design, &self.state.result.expressions, &self.state.result.callees, self.state.analog.bindings(), self.state.positions.given_inputs()).roots();
-        roots.extend(choices);
+        let sites = StructuralSites::new(self.state.design, &self.state.result.expressions, &self.state.result.callees, self.state.positions.given_inputs());
+        roots.extend(sites.roots());
+        let optional_inputs = sites.optional_inputs();
         let reader = StructuralParams::new(self.state.design, &stages);
         // the default of a param makes structural only the params declared before it (§8.1.2)
         let (defaults, roots): (Vec<BodyExpressionId>, Vec<BodyExpressionId>) = roots.into_iter().partition(|root| self.state.positions.default_owner(*root).is_some());
@@ -217,6 +218,9 @@ impl<'d> Checker<'d> {
         result.structural_params = structural_params;
         result.emits = emits;
         result.assigned = self.state.values.into_assigned();
+        // whether an optional input of a core module is given is read by the evaluator over the checked design (row 15 †)
+        let deciding = StructuralParams::new(self.state.design, &result.stages).deciding_presence(&result, &optional_inputs);
+        result.structural_params.extend(deciding);
         Ok(result)
     }
 

@@ -1352,6 +1352,19 @@ mod input_positions {
     }
 
     #[test]
+    fn a_max_held_in_a_let_of_the_analog_block_is_decided_by_its_value() {
+        // v6a-check round 4, R4-1 (§8.1.2): the evaluator reads a `let` of an `analog` block through its value and the values
+        // assigned to it, as it reads one of the module body: `k = true` lowers the `max`, `k = false` (written, or bound by the
+        // host) is `E0452` at the `td`
+        let top = |k: &str, body: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = {k}; }}\nanalog for Top {{ {body} v(o) +> delay(v(a), v(a) * 1n, lm); }}");
+        let held = "let lm = if k { Some(1u) } else { None };";
+        CheckedSource::assert_standard_top_clean(&top("true", held), "Top");
+        assert_eq!(CallerSource::delay_sites(&top("true", held)).map(|sites| sites.len()), Ok(1));
+        assert_eq!(CallerSource::delay_sites(&top("false", held)), Err(vec!["E0452".to_string()]));
+        assert_eq!(CallerSource::delay_sites_with(&top("true", held), &[("Top.k", "false")]), Err(vec!["E0452".to_string()]));
+    }
+
+    #[test]
     fn a_max_whose_presence_the_run_decides_is_e0452_at_the_td() {
         // v6a-check round 3, R3-2 (§8.1.2, §14.6.2): whether a `max` is given MUST be decidable at elaboration; one an `if` over
         // `temperature()` decides is not, so it is refused by name, `E0452` at the `td`, never the `P0001` of a form not lowered,

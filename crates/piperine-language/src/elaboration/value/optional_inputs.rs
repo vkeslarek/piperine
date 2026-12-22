@@ -8,7 +8,7 @@ use piperine_ir::ExpressionId as LoweredExpr;
 
 use super::ValueLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind};
 
 /// How the value of an optional input is lowered once it is unwrapped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -42,50 +42,48 @@ impl ValueLowering<'_, '_, '_> {
         }
     }
 
-    /// The optional input `arg` read by whether it is given in this instance: a param, a `let`, an `if` or a `match` that folds
-    /// is read through to the arm it selects, a value input of a placed module through what its caller gave, read in the
-    /// caller's frame; `Unsettled` for one no fold decides. `None` after a diagnostic.
+    /// The optional input `arg` read by whether it is given in this instance: a value input of a placed module is what its
+    /// caller gave, read in the caller's frame; any other is settled by the evaluator (`evaluation/presence.rs`), its tag over
+    /// the params the frame knows, and a given one is lowered as its value; `Unsettled` for one whose tag reads what the run
+    /// gives. `None` after a diagnostic.
     pub(in crate::elaboration) fn optional_presence(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, read: OptionalInputRead) -> Option<OptionalInput> {
         let Some(arg) = arg else { return Some(OptionalInput::Left) };
-        let node = self.state.design.expression_node(arg).clone();
-        match &node.kind {
-            BodyExpressionKind::Parenthesized(inner) => return self.optional_presence(scope, Some(*inner), read),
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-                Some(resolution) if self.state.design.language_items().names(resolution, LanguageItem::OptionNone) => return Some(OptionalInput::Left),
-                Some(PomResolution::Declaration(declaration)) => match self.structure().input_of(scope, declaration) {
-                    Some(None) => return Some(OptionalInput::Left),
-                    Some(Some(given)) => return self.structure().in_caller(scope, |this, scope| this.values().optional_presence(scope, Some(given), read)),
-                    None => {}
-                },
-                _ => {}
-            },
-            BodyExpressionKind::Call { arguments, .. } if self.is_some_call(arg) => {
-                let value = arguments.first().map(|argument| argument.value);
-                return Some(self.optional_input(scope, value, read)?.map_or(OptionalInput::Left, OptionalInput::Given));
-            }
-            BodyExpressionKind::If { condition, then, else_: Some(otherwise) } if self.typed(arg).is_some_and(|ty| ty.is_optional(self.state.design)) => {
-                if let Some(holds) = self.analog().folded_decision(scope, *condition) {
-                    let chosen = if holds { Self::block_tail(self.state.design, then) } else { Some(*otherwise) };
-                    if let Some(chosen) = chosen {
-                        return self.optional_presence(scope, Some(chosen), read);
-                    }
-                }
-            }
-            BodyExpressionKind::Match { scrutinee, arms } if self.typed(arg).is_some_and(|ty| ty.is_optional(self.state.design)) => {
-                if let Some(selected) = self.analog().folded_selection(scope, *scrutinee, arms) {
-                    return self.optional_presence(scope, Some(arms[selected].body), read);
-                }
-            }
-            BodyExpressionKind::Block(block) if let Some(tail) = Self::block_tail(self.state.design, block).filter(|_| block.statements.len() == 1) => return self.optional_presence(scope, Some(tail), read),
-            _ => {}
+        // a value the check made the `Some` of the input (§3.2.3) is given, whatever it holds or forwards
+        if self.state.types.implicit_some(arg) {
+            return Some(OptionalInput::Given(self.given_value(scope, arg, read)?));
         }
-        if let Some(folded) = self.folded_option(scope, arg) {
-            return Some(folded?.map_or(OptionalInput::Left, OptionalInput::Given));
+        if let Some(input) = self.state.design.input_it_forwards(arg) {
+            return match self.structure().input_of(scope, input) {
+                Some(None) => Some(OptionalInput::Left),
+                Some(Some(given)) => self.structure().in_caller(scope, |this, scope| this.values().optional_presence(scope, Some(given), read)),
+                None => Some(OptionalInput::Unsettled(arg)),
+            };
         }
-        if self.typed(arg).is_some_and(|ty| ty.is_optional(self.state.design)) {
-            return Some(OptionalInput::Unsettled(arg));
+        let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        match crate::evaluation::Presence::over(&mut self.state.constants).settled(arg, &bindings) {
+            Some(false) => Some(OptionalInput::Left),
+            Some(true) => Some(OptionalInput::Given(self.given_value(scope, arg, read)?)),
+            None => Some(OptionalInput::Unsettled(arg)),
         }
-        Some(OptionalInput::Given(self.lower_optional_value(scope, arg, read)?))
+    }
+
+    /// The value of `arg`, an `Option` given in this instance: its payload when the whole value folds, else the payload half of
+    /// the pair it lowers to (`compound.rs`); an event argument is read as one. `None` after a diagnostic.
+    fn given_value(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId, read: OptionalInputRead) -> Option<LoweredExpr> {
+        if self.state.types.implicit_some(arg) {
+            return self.lower_optional_value(scope, arg, read);
+        }
+        if let Some(Some(Some(value))) = self.folded_option(scope, arg) {
+            return Some(value);
+        }
+        match read {
+            OptionalInputRead::EventArgument if self.is_some_call(arg) => {
+                let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(arg).kind else { return None };
+                let value = arguments.first()?.value;
+                self.digital().event_argument(scope, value)
+            }
+            _ => Some(self.lower_option(scope, arg)?.value),
+        }
     }
 
     /// `arg` lowered as `read` says.
@@ -93,14 +91,6 @@ impl ValueLowering<'_, '_, '_> {
         match read {
             OptionalInputRead::EventArgument => self.digital().event_argument(scope, arg),
             OptionalInputRead::Expression => self.lower_expression(scope, arg),
-        }
-    }
-
-    /// The value of `block`: its last statement when it is an expression with no semicolon.
-    fn block_tail(design: &crate::pom::Design, block: &crate::pom::BlockNode) -> Option<BodyExpressionId> {
-        match &design.statement_node(*block.statements.last()?).kind {
-            crate::pom::BodyStatementKind::Expression { expression, semi: false } => Some(*expression),
-            _ => None,
         }
     }
 

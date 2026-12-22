@@ -84,6 +84,8 @@ impl ConstEval<'_, '_> {
                 None => Err(ConstFault::refused(expr, ConstantForm::CompositeParamInConstExpression)),
             },
             Some(value) => Ok(value),
+            // a probe reads an unbound param as an unknown, and reports it (`presence.rs`)
+            None if self.probing() => Ok(self.unknown(Some(decl))),
             None => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
         }
     }
@@ -96,16 +98,20 @@ impl ConstEval<'_, '_> {
             // recursion, bound to its constant for this iteration or call (`unroll.rs`)
             (None, Some(TypeConstant::Aggregate(_))) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueBoundFromOutsideEvaluation)),
             (None, Some(value)) => Ok(value),
+            // a probe reads a `let` of an `analog` block or a reaction through the values it takes (`presence.rs`)
+            (None, None) if self.probing() && Self::body_let_value(self.design, decl).is_none() => self.probed_local(expr, decl, bindings),
             (None, None) => self.body_let(expr, decl, bindings),
         }
     }
 
     /// A port or a signal read at `expr`: a value input the caller binds to a constant (`structural.rs`), else dynamic.
-    fn port_or_signal_name(&self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+    fn port_or_signal_name(&mut self, expr: BodyExpressionId, decl: DeclarationId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let is_port = matches!(self.design.declaration_data(decl).kind, DeclarationKind::Port(_));
         match bindings.get(decl) {
             Some(TypeConstant::Aggregate(_)) if is_port => Err(ConstFault::refused(expr, ConstantForm::CompositeValueInputInConstExpression)),
             Some(value) if is_port => Ok(value),
+            // a value input no caller bound is an unknown of a probe (`presence.rs`)
+            None if is_port && self.probing() && self.types.carrier(decl).is_none() => Ok(self.unknown(None)),
             _ if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expression: expr, what: "a carrier".to_string() }),
             _ => Err(ConstFault::Dynamic { expression: expr, what: "a node".to_string() }),
         }

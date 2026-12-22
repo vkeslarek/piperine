@@ -87,10 +87,15 @@ placed the `max` of a `delay` at row 4 and so contradicted row 15 and §14.6.2 (
 whether the `max` of a `delay` is given (`Some` or `None`) is a choice of structure and MUST be decidable at elaboration, so a
 param read to decide it is structural; the value of a given `max` stays at row 15 (`analysis`). The row 4 entries of Appendix
 B.2.1 and `POSITIONS` are reverted; §8.1.2 says the rule in one sentence and row 15 carries a † note on its `max` that points to
-it. The checker (`StructuralSites::presence_roots`) marks only what decides presence: a param that is the `max`, the condition of
-an `if` and the scrutinee and guards of a `match` that choose between its arms, followed through parentheses, blocks, `let`s and
-a value input to each caller's argument (the T602 argument map, R3-1); `Some(k * 1n)` leaves `k` non-structural; any other form
-(a call, a method) is decided by all it reads. A `max` whose presence no fold settles before the run (`if temperature().is_some()
+it. Round 4 (R4-2, R4-1): one evaluator path for the checker and elaboration. The tag of the `max` (`Some` or `None`) is evaluated
+with the params it does not know as unknowns (`evaluation/presence.rs` over the engine's probe,
+`elaboration/constants/evaluator/presence.rs`): an unbound param read is an unknown that no condition, operator or pattern reads
+as a value; the payload of `Some`, the function `map` applies and an argument of a call are not needed for the tag; a `let` of an
+`analog` block is read through its value and its assignments. The checker binds a param the probe needed to its default until
+the tag is known, then keeps only the params the tag still needs: these are structural, so `Some(k * 1n)`, `mk(k, w)` and
+`pm.map(|x| x * w)` leave `w` non-structural. Elaboration settles the tag with the instance's keys bound. A value input is
+followed to each caller's argument (the argument map). Where no binding settles the tag (it reads the run, a value input below
+the top of the `max`, or a form the engine does not apply) the checker marks every param the `max` reads. A `max` whose presence no fold settles before the run (`if temperature().is_some()
 { .. } else { None }`) is `E0452` at the `td`, its message saying that whether the `max` is given is not settled before the run;
 no new code. The `E0452` row of Part IV names it.
 
