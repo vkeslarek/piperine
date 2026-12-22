@@ -37,7 +37,10 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
             if let Some(declaration) = self.read_declaration(kind) {
                 self.take(declaration, &mut found, &mut pending);
             }
-            pending.extend(BodyWalk::new(self.design).expression_children(kind));
+            // the block of a template literal (`M { g: gain }`) is row 8, which carries no †: a param it reads is not structural
+            if !matches!(kind, BodyExpressionKind::Struct { class: crate::pom::StructClass::Template(_), .. }) {
+                pending.extend(BodyWalk::new(self.design).expression_children(kind));
+            }
         }
         found
     }

@@ -1275,8 +1275,8 @@ T243 -> T246
 
 **Done when**:
 
-- [ ] `structural_params::a_param_read_in_a_row_4_condition_a_row_18_site_or_a_discriminant_is_structural` passes (`lang-types-modules`)
-- [ ] `structural_params::a_template_block_held_in_a_let_marks_as_at_the_head` passes: a param read in the block of a template placed through a `let` and the same block at the head give the same `is_structural_param` answer, not structural (`lang-types-modules`)
+- [x] `structural_params::a_param_read_in_a_row_4_condition_a_row_18_site_or_a_discriminant_is_structural` passes (`lang-types-modules`)
+- [x] `structural_params::a_template_block_held_in_a_let_marks_as_at_the_head` passes: a param read in the block of a template placed through a `let` and the same block at the head give the same `is_structural_param` answer, not structural (`lang-types-modules`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_modules/structural_params.rs`
 **Gate**: Build; Run lang-types-modules

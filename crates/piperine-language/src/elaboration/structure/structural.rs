@@ -415,6 +415,14 @@ impl StructureLowering<'_, '_, '_> {
                 }
             }
         }
+        // A param the checker found read by what chooses structure (Appendix B.2.1, rows 4 and 18) is a key of its module.
+        for module in modules {
+            let order = self.params_of(*module);
+            let marked: Vec<DeclarationId> = order.iter().copied().filter(|param| self.state.types.is_structural_choice_param(*param)).collect();
+            for param in marked {
+                self.state.structure.keys.add(*module, param, &order);
+            }
+        }
         // A param read by the initial value of a node or a carrier is structural too: the body folds it.
         for module in modules {
             let order = self.params_of(*module);

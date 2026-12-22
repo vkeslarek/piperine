@@ -44,3 +44,34 @@ fn stage05_ac2_selector_branch_has_potential_contribution_depends_params() {
     assert_eq!(structural("if kind > 0.5 { v(p, n) +> 1.0; } else { i(p, n) +> 1.0; }"), ["kind"]);
     assert!(structural("if free > 0.5 { i(p, n) +> 1.0; } else { i(p, n) +> 2.0; }").is_empty(), "between flow contributions of one branch the selector is no structure");
 }
+
+#[test]
+fn a_param_read_in_a_row_4_condition_a_row_18_site_or_a_discriminant_is_structural() {
+    // STAGE-05 (T643): the checker marks a param read at the other † sites of T1 too: the condition of an `if` and the discriminant
+    // of a `match` that choose a node (row 4), the condition of one that places an instance (row 4), and the trip count of a
+    // loop whose body contributes or places (row 18); a param that decides only a value is no structure
+    let src = "module Leaf(a: Electrical) { }\n\
+               module Top(p: Electrical, n: Electrical) {\n\
+               sel: bool = true; kind: u8 = 1; place: bool = true; trips: usize = 2; idle: f64 = 1.0; value: f64 = 2.0; wide: usize = 2;\n\
+               signal a: Electrical; signal b: Electrical; signal c: Electrical;\n\
+               let chosen = Leaf(if sel { a } else { b });\n\
+               let by_kind = Leaf(match kind { 1 => a, _ => c });\n\
+               let maybe = if place { Leaf(a) } else { Leaf(b) };\n\
+               let scaled = if idle > 0.5 { value } else { 0.0 };\n\
+               }\n\
+               analog for Top { for k in 0..trips { v(p, n) +> 1.0; } }";
+    let found = StructuralSource::is_structural(src, &["sel", "kind", "place", "trips", "idle", "value"]);
+    assert_eq!(found, [true, true, true, true, false, false], "sel, kind, place and trips are read at a row 4 or 18 site; idle and value choose a value only");
+}
+
+#[test]
+fn a_template_block_held_in_a_let_marks_as_at_the_head() {
+    // STAGE-05 (T643, the v5c1 verification): row 8 (the block of a template) carries no †, so a param read in it is not structural,
+    // written at the head of a placement or in a template held in a `let` and placed
+    let leaf = "module M(a: Electrical) { g: f64 = 1.0; }\n";
+    let held = format!("{leaf}module Top(s: Electrical) {{ gain: f64 = 2.0; let t = M {{ g: gain }}; let u = t(s); }}");
+    let at_head = format!("{leaf}module Top(s: Electrical) {{ gain: f64 = 2.0; let u = M {{ g: gain }}(s); }}");
+    let (held_found, head_found) = (StructuralSource::is_structural(&held, &["gain"]), StructuralSource::is_structural(&at_head, &["gain"]));
+    assert_eq!(held_found, head_found, "the same block gives the same answer in a `let` and at the head");
+    assert_eq!(held_found, [false], "a template's block is no † row");
+}

@@ -20,7 +20,7 @@ use super::module::ModuleTyping;
 use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
 use super::pattern::PatternTyping;
-use super::stage::{PositionJudge, PositionSites, StageInference, StructuralParams};
+use super::stage::{PositionJudge, PositionSites, StageInference, StructuralParams, StructuralSites};
 use super::{CheckedType, Types};
 
 /// Where the expression being checked is written: the §14 table allows a core primitive by it.
@@ -191,11 +191,16 @@ impl<'d> Checker<'d> {
         }
         let typed: Vec<BodyExpressionId> = (0..self.state.result.expressions.len()).map(|i| BodyExpressionId(i as u32)).filter(|e| self.state.result.expressions[e.index()].is_some()).collect();
         let stages = StageInference::new(self.state.design, &self.state.result, self.state.analog.bindings()).of_every(typed);
-        let structural_params = StructuralParams::new(self.state.design, &stages).of_every(self.state.positions.structural_roots());
+        let mut roots = self.state.positions.structural_roots().to_vec();
+        let choices = StructuralSites::new(self.state.design, &self.state.result.expressions, &self.state.result.callees).roots();
+        let choice_params = StructuralParams::new(self.state.design, &stages).of_every(&choices);
+        roots.extend(choices);
+        let structural_params = StructuralParams::new(self.state.design, &stages).of_every(&roots);
         let emits = self.state.modules.emitting();
         let mut result = self.state.result;
         result.stages = stages;
         result.structural_params = structural_params;
+        result.choice_params = choice_params;
         result.emits = emits;
         result.assigned = self.state.values.into_assigned();
         Ok(result)

@@ -19,6 +19,7 @@ mod positions;
 mod purity;
 mod rows;
 mod structural;
+mod structural_sites;
 
 pub(in crate::types) use bindings::BindingValues;
 pub(in crate::types) use content::ContentStage;
@@ -28,6 +29,7 @@ pub(in crate::types) use judge::{PositionJudge, PositionSites};
 pub(in crate::types) use optional_values::{OptionalValue, OptionalValues};
 pub(in crate::types) use purity::ConstRead;
 pub(in crate::types) use structural::StructuralParams;
+pub(in crate::types) use structural_sites::StructuralSites;
 pub(in crate::types) use rows::{AnalysisArguments, ConstArguments, ContinuousInputs, CrossToleranceArguments, DelayArguments, FunctionBodyPositions, MisplacedPlacement, ReactionBody};
 pub use inference::StageLink;
 pub use positions::{Admits, Emits, InstancePlacement, PositionRow, POSITIONS};
