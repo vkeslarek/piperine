@@ -351,6 +351,7 @@ mod delay_row {
         // row 15: `None` written as the `max` is the same as leaving it out
         let top = |call: &str| format!("module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o, gnd) +> {call}; }}");
         PositionSource::assert_refused(&top("delay(v(a, gnd), v(a, gnd) * 1n, None)"), "E0452", "v(a, gnd) * 1n", &["v"]);
+        PositionSource::assert_refused(&top("delay(v(a, gnd), v(a, gnd) * 1n, (None))"), "E0452", "v(a, gnd) * 1n", &["v"]);
     }
 
     #[test]
@@ -770,6 +771,14 @@ mod input_positions {
         CallerSource::assert_refused(&CallerSource::analog(&passed_on, "Out(v(a), v(a) * 1n, None)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
         let none_inside = format!("{lag}\nmodule Out(x: f64, t: f64) -> f64 {{ Lag(x, t, None) }}");
         CallerSource::assert_refused(&CallerSource::analog(&none_inside, "Out(v(a), v(a) * 1n)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        // the value is what counts, not its spelling: parentheses around the `None` or around the forwarded input change nothing
+        CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(v(a), v(a) * 1n, (None))"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        let parenthesized_pass = format!("{lag}\nmodule Out(x: f64, t: f64, m: Option<f64>) -> f64 {{ Lag(x, t, (m)) }}");
+        CallerSource::assert_refused(&CallerSource::analog(&parenthesized_pass, "Out(v(a), v(a) * 1n, None)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        let parenthesized_max = "module Lag(x: f64, t: f64, m: Option<f64>) -> f64 { delay(x, t, (m)) }";
+        CallerSource::assert_refused(&CallerSource::analog(parenthesized_max, "Lag(v(a), v(a) * 1n, None)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        CheckedSource::assert_standard_top_clean(&CallerSource::analog(parenthesized_max, "Lag(v(a), v(a) * 1n, Some(1u))"), "Top");
+        CheckedSource::assert_standard_top_clean(&CallerSource::analog(&parenthesized_pass, "Out(v(a), v(a) * 1n, (Some(1u)))"), "Top");
         // a `max` given is the delay line's size and `td` may vary up to it: nothing is refused at the `td`
         CheckedSource::assert_standard_top_clean(&CallerSource::analog(lag, "Lag(v(a), v(a) * 1n, Some(1u))"), "Top");
         CheckedSource::assert_standard_top_clean(&CallerSource::analog(&passed_on, "Out(v(a), v(a) * 1n, Some(1u))"), "Top");

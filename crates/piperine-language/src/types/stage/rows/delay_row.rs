@@ -4,7 +4,7 @@
 //! judge; any expression constant during the analysis stands there, a function's result and `temperature()` included. With
 //! a `max`, `td` is any expression of stage at most `continuous` and is no position of this row.
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, Design, PomResolution};
+use crate::pom::{BodyExpressionId, Design};
 
 use super::super::judge::PositionSites;
 use super::RowRule;
@@ -36,20 +36,11 @@ impl DelayArguments {
         let maximum = slots.get(2).copied().flatten();
         if let Some(maximum) = maximum.filter(|maximum| !design.names_none(*maximum)) {
             positions.note(maximum, 15, "the `max` of a `delay`");
-            if let (Some(time), Some(input)) = (time, Self::named_declaration(design, maximum)) {
+            if let (Some(time), Some(input)) = (time, design.input_it_forwards(maximum)) {
                 positions.note_conditional(time, 15, "the `td` of a `delay` with no `max`", input);
             }
         } else if let Some(time) = time {
             positions.note(time, 15, "the `td` of a `delay` with no `max`");
-        }
-    }
-
-    /// The declaration `expression` names, when it is a path.
-    pub(in crate::types) fn named_declaration(design: &Design, expression: BodyExpressionId) -> Option<DeclarationId> {
-        let BodyExpressionKind::Path(path) = &design.expression_node(expression).kind else { return None };
-        match design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(PomResolution::Declaration(declaration)) => Some(declaration),
-            _ => None,
         }
     }
 }

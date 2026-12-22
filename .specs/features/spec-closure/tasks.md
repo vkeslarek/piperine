@@ -9175,7 +9175,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T650: A `None` max passed on through a param, a `let`, an `if` or a `fn` is judged
 
-**What**: A `max` of `None` that reaches `delay` through a param `Option`, a `let`, an `if` or a `fn` gives `P0001` ("an expression the type checker gave no value type") at every build (a pre-existing find of the v5e verification, F1 round): the type checker gives such a form no value type. The form is typed like any `Option<f64>` expression, so the `td` that the `max` leaves unbounded is `E0452` at the argument by the conditional row-15 rule of the input-positions file.
+**What**: A `max` of `None` that reaches `delay` through a param `Option`, a `const`, a `let`, an `if` or a `fn` gives `P0001` ("an expression the type checker gave no value type") at every build (a pre-existing find of the v5e verification, F1 round): the type checker gives such a form no value type. The form is typed like any `Option<f64>` expression, so the `td` that the `max` leaves unbounded is `E0452` at the argument by the conditional row-15 rule of the input-positions file.
 **Where**: `crates/piperine-language/src/types/stage/`, `crates/piperine-language/tests/types_analog/positions.rs`
 **Depends on**: T602
 **Requirement**: POS-04
@@ -9185,7 +9185,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_none_max_passed_on_through_a_let_an_if_or_a_fn_is_judged` passes: each form gives no `P0001`, and a `td` that reaches a probe with such a `max` of `None` is `E0452` at the argument (`lang-types-analog`)
+- [ ] `positions::a_none_max_passed_on_through_a_param_a_const_a_let_an_if_or_a_fn_is_judged` passes: each of the five forms gives no `P0001`; the `td` that reaches a probe with such a `max` of `None` is `E0452` at the argument, and a `Some` one is clean; none is ever left as a conditional position that no caller can settle (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog

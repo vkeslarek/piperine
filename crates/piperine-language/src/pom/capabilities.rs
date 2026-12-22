@@ -121,9 +121,39 @@ impl Design {
         matches!(&self.expression_node(expr).kind, BodyExpressionKind::Path(path) if self.last_resolution(*path) == PomResolution::Declaration(wanted))
     }
 
-    /// Whether `expr` is a path that names `Option::None`: a probe's second node left out.
+    /// The expression that carries the value of `expr` when `expr` only passes it on: through parentheses and through a block
+    /// whose one statement is its value (`(m)`, `{ m }`). What an expression is read as, not how it is written.
+    pub fn same_value(&self, expr: BodyExpressionId) -> BodyExpressionId {
+        let mut at = expr;
+        loop {
+            match &self.expression_node(at).kind {
+                BodyExpressionKind::Parenthesized(inner) => at = *inner,
+                BodyExpressionKind::Block(block) => match block.statements.as_slice() {
+                    [only] => match &self.statement_node(*only).kind {
+                        BodyStatementKind::Expression { expression, semi: false } => at = *expression,
+                        _ => return at,
+                    },
+                    _ => return at,
+                },
+                _ => return at,
+            }
+        }
+    }
+
+    /// Whether `expr` is the value `Option::None`: a probe's second node left out, a `max` left out.
     pub fn names_none(&self, expr: BodyExpressionId) -> bool {
-        matches!(&self.expression_node(expr).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.last_resolution(*path), LanguageItem::OptionNone))
+        let value = self.same_value(expr);
+        matches!(&self.expression_node(value).kind, BodyExpressionKind::Path(path) if self.language_items().names(self.last_resolution(*path), LanguageItem::OptionNone))
+    }
+
+    /// The value input of the enclosing module that `expr` forwards: a port of a value type that `expr` is, once what only
+    /// passes a value on is looked through. A param, a `let` or a `const` is no value input.
+    pub fn input_it_forwards(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+        let value = self.same_value(expr);
+        let BodyExpressionKind::Path(path) = &self.expression_node(value).kind else { return None };
+        let PomResolution::Declaration(declaration) = self.last_resolution(*path) else { return None };
+        let DeclarationKind::Port(port) = &self.declaration_data(declaration).kind else { return None };
+        (self.nature_of(port.value_type).is_none() && !self.is_bundle_owner(declaration)).then_some(declaration)
     }
 
     /// What the last segment of `path` resolved to.

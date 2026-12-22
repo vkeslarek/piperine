@@ -14,7 +14,7 @@ use std::collections::BTreeSet;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, Design, PomResolution};
 
 use super::judge::{GivenInput, PositionJudge, PositionSite, PositionSites};
-use super::{BindingValues, DelayArguments, Stage};
+use super::{BindingValues, Stage};
 
 /// The reads of the value inputs of a design: which inputs the expression at a position reads.
 pub(super) struct InputPositions<'s> {
@@ -61,7 +61,7 @@ impl<'s> InputPositions<'s> {
         if self.design.names_none(value) {
             return positions.note_input_argument(argument, entry.input, position);
         }
-        match DelayArguments::named_declaration(self.design, value) {
+        match self.design.input_it_forwards(value) {
             Some(forwarded) => positions.note_conditional_argument(argument, entry.input, position, forwarded),
             None => false,
         }
