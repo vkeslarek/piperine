@@ -746,7 +746,8 @@ def main():
     head.append('# sets them (measured in ngspice-47, each reverted alone; largest 0.99 contract units, the *scp2 terms of binned_reciprocity_off):')
     head.append('# ' + ', '.join(PMOS_UNDER_CONTRACT) + '.')
     head.append('# The QA tests kept at one point per polarity (the selector off with the parameters it gates set; the same test with the')
-    head.append('# selector on differs there by more than the contract): ' + '; '.join(f'{name}' + ''.join(f', {pol} V = {v:g}' for pol, v in by_pol.items() if v is not None) for name, by_pol in qa.ONE_POINT.items()) + '.')
+    head.append('# selector on differs there by more than the contract; each equals in ngspice-47 the test after the arrow, as it should):')
+    head += [f'#   {name} -> {same}' + ''.join(f'; {pol} V = {v:g}' for pol, v in by_pol.items() if v is not None) for name, (by_pol, same) in qa.ONE_POINT.items()]
     if DROPPED:
         head.append(f'# The QA card entries ngspice-47 hisim2 does not know are left out: {", ".join(DROPPED)}.')
     head.append('')

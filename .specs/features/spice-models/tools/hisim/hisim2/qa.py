@@ -96,10 +96,11 @@ SAME_AS = {
 # cell sets those parameters with the selector off, so a module that read them regardless would pass every other cell; each
 # is kept at one point per polarity (the value of its biasList, at its first temperature), where the test of the selector on
 # differs from it by more than the contract (measured in ngspice-47).
+# Their values equal those of the test named in SAME_AS before (21, 20, 45): that is what a module which honours the selector gives.
 ONE_POINT = {
-    '6_dcSweep_COISUB=0': {'nmos': 1.0, 'pmos': -1.0},  # sub1, sub2l, svgs, svds, slg, svbs set; QA 7 is the same with coisub 1
-    '23_dcSweep_CODFM=0': {'nmos': 1.0, 'pmos': -1.0},  # the instance's nsubcdfm; QA 24 is the same with codfm 1
-    '58_acFreq_CORG=0': {'nmos': None, 'pmos': None},  # rshg and the instance's ngcon in AC; QA 59 is the same with corg 1
+    '6_dcSweep_COISUB=0': ({'nmos': 1.0, 'pmos': -1.0}, '21_dcSweep_CORBNET=0'),  # sub1, sub2l, svgs, svds, slg, svbs set; QA 7 is the same with coisub 1
+    '23_dcSweep_CODFM=0': ({'nmos': 1.0, 'pmos': -1.0}, '20_dcSweep_CORG=1'),  # the instance's nsubcdfm; QA 24 is the same with codfm 1
+    '58_acFreq_CORG=0': ({'nmos': None, 'pmos': None}, '45_acFreq_COOVLP=1'),  # rshg and the instance's ngcon in AC; QA 59 is the same with corg 1
 }
 
 
@@ -145,7 +146,7 @@ def write_test(G, pol, test):
             quantities.append('i(vd)')
         values = test['list'][1] if 'list' in test else [None]
         if name in ONE_POINT:
-            values = [ONE_POINT[name][pol]]
+            values = [ONE_POINT[name][0][pol]]
         middle = values[len(values) // 2]
         for temp in [first] + others:
             for value in (values if temp == first else [middle]):
