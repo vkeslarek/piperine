@@ -1,9 +1,9 @@
-* pmos, the reported GIDL, GISL and gate-to-bulk currents (igidl, igisl, igb) with the GIDL of gidl_idvd and the gate currents of gate_current_room at m = 1000, vgs = -1.5 V, vds = 1.5 V, vbs = -0.3 V (igb needs vbs - vgs above -vfb, hsm2eval.c 5691-5713; igisl a positive vsb, 5850-5861)
+* pmos, the reported GIDL, GISL and gate-to-bulk currents (igidl, igisl, igb) with the GIDL of gidl_idvd and the gate currents of gate_current_room at m = 1e6, vgs = -1.5 V, vds = 1.5 V, vbs = -0.3 V (igb needs vbs - vgs above -vfb, hsm2eval.c 5691-5713; igisl a positive vsb, 5850-5861)
 VD d 0 DC -1.5
 VG g 0 DC 1.5
 VS s 0 DC 0.0
 VB b 0 DC 0.3
-M1 d g s b hm l=1e-07 w=1e-05 m=1000.0 ad=1e-10 as=1e-10 pd=2.5e-05 ps=2.5e-05
+M1 d g s b hm l=1e-07 w=1e-05 m=1000000.0 ad=1e-10 as=1e-10 pd=2.5e-05 ps=2.5e-05
 .model hm pmos level=68
 + corsrd=0
 + corg=0

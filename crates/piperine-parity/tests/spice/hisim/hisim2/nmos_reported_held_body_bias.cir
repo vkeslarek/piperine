@@ -1,9 +1,9 @@
-* nmos, the reported drain current and its conductances (ids, gm, gds, gmbs) below the body-bias bound, where gm and gds are the held point's slopes (hsm2eval.c 1227-1231, 7468-7480), at m = 1000, vgs = 1.2 V, vds = 1 V, vbs = -11 V
+* nmos, the reported drain current and its conductances (ids, gm, gds, gmbs) below the body-bias bound, where gm and gds are the held point's slopes (hsm2eval.c 1227-1231, 7468-7480), at m = 1e6, vgs = 1.2 V, vds = 1 V, vbs = -11 V
 VD d 0 DC 1.0
 VG g 0 DC 1.2
 VS s 0 DC 0.0
 VB b 0 DC -11.0
-M1 d g s b hm l=1e-07 w=1e-05 m=1000.0 ad=1e-10 as=1e-10 pd=2.5e-05 ps=2.5e-05
+M1 d g s b hm l=1e-07 w=1e-05 m=1000000.0 ad=1e-10 as=1e-10 pd=2.5e-05 ps=2.5e-05
 .model hm nmos level=68
 + corsrd=0
 + corg=0

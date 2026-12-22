@@ -292,11 +292,15 @@ for tag, desc, ov, vg in NOISE_CASES:
 # series of noithrml, Gd and Gs (hsm2noi.c lines 185-196): rd = rs = 1e-3 (100 Ohm each at W = 10 um) put G at 0.35 and 0.27 of
 # noithrml and rho^2 = ci^2 noithrml / G at about 0.38 (measured in ngspice-47 by fitting its ign), inside the region where
 # the library's pair of sources is the C's density exactly (deviation HSM-1). The gate is fed through 1 kOhm, so the
-# induced gate noise and its cross part reach the drain (coign 1 moves onoise by 2.2 % and 2.9 % at 100 GHz); nmos only,
-# as the form has no polarity term.
+# induced gate noise and its cross part reach the drain (coign 1 moves onoise by 2.2 % and 2.9 % at 100 GHz); both polarities,
+# and once in reverse mode (the drain supply at -1 V, so the mode's drain is the source terminal). rho^2 measured in ngspice-47 from
+# its printed noithrml and crl_f (info = 5) with Gd = Gs = 1e-2 S: nmos 0.37 (corsrd 1), 0.36 reverse; pmos 0.23, 0.22, 0.19 reverse.
+INDUCED_GATE = {'cothrml': 1, 'coign': 1, 'rd': 1e-3, 'rs': 1e-3, 'rsh': 0.0}
 for corsrd in (1, 2):
     add(f'noise_induced_gate_corsrd{corsrd}', f'the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1, corsrd {corsrd} with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)',
-        kind='noise_gated', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides={'cothrml': 1, 'coign': 1, 'corsrd': corsrd, 'rd': 1e-3, 'rs': 1e-3, 'rsh': 0.0}, polarities=('nmos',), cells=NOISE)
+        kind='noise_gated', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides=INDUCED_GATE | {'corsrd': corsrd}, cells=NOISE)
+add('noise_induced_gate_reverse', 'reverse mode: the output noise at the drain behind 100 Ohm from -1 V, the gate fed through 1 kOhm from 0 V (1 V above the mode\'s source, the drain), cothrml 1, coign 1, corsrd 1 with rd = rs = 1e-3 (rho^2 0.36 in ngspice-47)',
+    kind='noise_gated', bias=dict(vg=0.0, vd=-1.0), analysis=NOISE_GRID, overrides=INDUCED_GATE | {'corsrd': 1}, cells=NOISE)
 for temp, ttag in ((150.0, 'hot'), (-55.0, 'cold')):
     add(f'noise_{ttag}', f'the output noise at {temp:g} C, cothrml 1, coflick 1 with nftrp, nfalp moved, coign 1, vgs = 1 V', kind='noise', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides=perturb('nftrp', 'nfalp', cothrml=1, coflick=1, coign=1), temp=temp, cells=NOISE)
 
@@ -362,9 +366,10 @@ add('geometry_reductions', 'the length and width offsets (xl, xw, xld, xwd, ll, 
 add('instance_multiplier_fingers', 'the instance: m = 2, nf = 2, ad, as, pd, ps, nrd = 2, nrs = 1.5 with rsh = 10 (corsrd -1): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'rsh': 10.0, 'corsrd': -1},
     instance={'m': 2.0, 'nf': 2.0, 'ad': 1e-12, 'as': 1.2e-12, 'pd': 4e-6, 'ps': 4.4e-6, 'nrd': 2.0, 'nrs': 1.5}, cells=DC_I('i(vd)', 'i(vb)'))
 # the quantities ngspice reports (hsm2.c OP table, hsm2ask.c), read by value on both sides (SPM-17; Hisim2 is the public
-# module itself, so the twin's variable has ngspice's name): at m = 1000 every one of them is above the floor of the contract
-# but cbg, cbd and cgbo (below 1e-12 at this bias), which are left out; the charges qb, qg, qd are those of the last load of
-# the operating point, made under MODEINITSMSIG (dcop.c 87, hsm2ld.c 292-295)
+# module itself, so the twin's variable has ngspice's name): at m = 1e6 each is above 1e-9, so the contract holds it at its
+# relative 1e-3 rather than at its floor 1e-12; cbg, cbd and cgbo are below that in saturation and are read where they are
+# not (reported_linear, reported_accumulation); the charges qb, qg, qd are those of the last load of the operating point,
+# made under MODEINITSMSIG (dcop.c 87, hsm2ld.c 292-295)
 REPORTED = ('ids', 'gm', 'gds', 'gmbs', 'von', 'vdsat', 'qb', 'qg', 'qd', 'cgg', 'cgd', 'cgs', 'cbs', 'cdg', 'cdd', 'cds', 'cgdo', 'cgso',
             'ibd', 'ibs', 'gbd', 'gbs', 'capbd', 'capbs')
 
@@ -374,20 +379,28 @@ def reported(*names):
     return [([f'@m1[{n}={n}]' for n in names], 'DC_CURRENT')]
 
 
-REPORTED_INSTANCE = {'m': 1000.0, 'ad': 1e-10, 'as': 1e-10, 'pd': 25e-6, 'ps': 25e-6}
-add('reported_operating_point', 'the reported quantities (ids, gm, gds, gmbs, von, vdsat, the charges and capacitances, the junction currents, conductances and capacitances) at m = 1000, vgs = 1.2 V, vds = 1 V, vbs = -0.5 V', kind='op',
+REPORTED_INSTANCE = {'m': 1e6, 'ad': 1e-10, 'as': 1e-10, 'pd': 25e-6, 'ps': 25e-6}
+add('reported_operating_point', 'the reported quantities (ids, gm, gds, gmbs, von, vdsat, the charges and capacitances, the junction currents, conductances and capacitances) at m = 1e6, vgs = 1.2 V, vds = 1 V, vbs = -0.5 V', kind='op',
     bias=dict(vd=1.0, vg=1.2, vb=-0.5), instance=REPORTED_INSTANCE, cells=reported(*REPORTED))
-add('reported_leakage', 'the reported substrate and gate currents (isub, igs, igd) with the substrate current of substrate_current and the gate currents of gate_current_room at m = 1000, vgs = 1.2 V, vds = 1.5 V, vbs = -0.5 V', kind='op',
+add('reported_leakage', 'the reported substrate and gate currents (isub, igs, igd) with the substrate current of substrate_current and the gate currents of gate_current_room at m = 1e6, vgs = 1.2 V, vds = 1.5 V, vbs = -0.5 V', kind='op',
     bias=dict(vd=1.5, vg=1.2, vb=-0.5), overrides=ISUB | GATE, instance=REPORTED_INSTANCE, cells=reported('isub', 'igs', 'igd', 'ids'))
-add('reported_accumulation', 'the reported GIDL, GISL and gate-to-bulk currents (igidl, igisl, igb) with the GIDL of gidl_idvd and the gate currents of gate_current_room at m = 1000, vgs = -1.5 V, vds = 1.5 V, vbs = -0.3 V (igb needs vbs - vgs above -vfb, hsm2eval.c 5691-5713; igisl a positive vsb, 5850-5861)', kind='op',
-    bias=dict(vd=1.5, vg=-1.5, vb=-0.3), overrides=GIDL | GATE, instance=REPORTED_INSTANCE, cells=reported('igidl', 'igisl', 'igb'))
+add('reported_accumulation', 'the reported GIDL, GISL and gate-to-bulk currents (igidl, igisl, igb) with the GIDL of gidl_idvd and the gate currents of gate_current_room at m = 1e6, vgs = -1.5 V, vds = 1.5 V, vbs = -0.3 V (igb needs vbs - vgs above -vfb, hsm2eval.c 5691-5713; igisl a positive vsb, 5850-5861)', kind='op',
+    bias=dict(vd=1.5, vg=-1.5, vb=-0.3), overrides=GIDL | GATE, instance=REPORTED_INSTANCE, cells=reported('igidl', 'igisl', 'igb', 'cbg', 'cgg'))
+# in the linear region the drain couples to the bulk charge (cbd); the gate-bulk overlap capacitance is cgbo Lgate per
+# finger (hsm2eval.c 5995-6000), so the parameter is set where m = 1e6 makes it 1e-8 F
+add('reported_linear', 'the reported capacitances of the drain and the bulk in the linear region (cbd, cbs, cdd, cgd, cgg) and the gate-bulk overlap capacitance cgbo with cgbo = 1e-7 F/m at m = 1e6, vgs = 1.2 V, vds = 0.05 V, vbs = -0.5 V', kind='op',
+    bias=dict(vd=0.05, vg=1.2, vb=-0.5), overrides={'cgbo': 1e-7}, instance=REPORTED_INSTANCE, cells=reported('cbd', 'cbs', 'cdd', 'cgd', 'cgg', 'cgbo'))
+# reverse mode (vds < 0): hsm2eval.c and hsm2ld.c exchange the drain and the source, and the reported slopes and capacitances
+# are taken against the mode's drain and source; vbs = -1.5 V keeps the body 0.5 V below the drain, the mode's source
+add('reported_reverse', 'the reported quantities of reported_operating_point in reverse mode (the drain and source exchanged) at m = 1e6, vgs = 1.2 V, vds = -1 V, vbs = -1.5 V', kind='op',
+    bias=dict(vd=-1.0, vg=1.2, vb=-1.5), instance=REPORTED_INSTANCE, cells=reported(*REPORTED))
 # below Vbs = -10.5 V hsm2eval.c lines 1227-1231 hold the body bias at Vbsc = -10.5 V and 7468-7480 extrapolate the current
 # but keep the held point's Ids_dVgse and Ids_dVdse, which 7788-7791 report as gm and gds (gmbs is the extrapolation's slope)
-add('reported_held_body_bias', 'the reported drain current and its conductances (ids, gm, gds, gmbs) below the body-bias bound, where gm and gds are the held point\'s slopes (hsm2eval.c 1227-1231, 7468-7480), at m = 1000, vgs = 1.2 V, vds = 1 V, vbs = -11 V', kind='op',
+add('reported_held_body_bias', 'the reported drain current and its conductances (ids, gm, gds, gmbs) below the body-bias bound, where gm and gds are the held point\'s slopes (hsm2eval.c 1227-1231, 7468-7480), at m = 1e6, vgs = 1.2 V, vds = 1 V, vbs = -11 V', kind='op',
     bias=dict(vd=1.0, vg=1.2, vb=-11.0), instance=REPORTED_INSTANCE, cells=reported('ids', 'gm', 'gds', 'gmbs'))
 # a point of a DC sweep loads without MODEINITSMSIG (dctrcurv.c), so ngspice reports the charges as 0 there (hsm2ld.c 292-295):
-# the charges are a zero check at every point, the drain current at m = 1000 the compared quantity above the floor
-add('reported_charges_sweep', 'the reported charges (qb, qg, qd), which ngspice reports as 0 at a point of a DC sweep, with the drain current at m = 1000, vgs = 1.2 V, vbs = -0.5 V: vds from 0.5 V to 1 V', kind='direct',
+# the charges are a zero check at every point, the drain current at m = 1e6 the compared quantity above the floor
+add('reported_charges_sweep', 'the reported charges (qb, qg, qd), which ngspice reports as 0 at a point of a DC sweep, with the drain current at m = 1e6, vgs = 1.2 V, vbs = -0.5 V: vds from 0.5 V to 1 V', kind='direct',
     bias=dict(vg=1.2, vb=-0.5), analysis=dc('vd', 0.5, 1.0, 0.25), instance=REPORTED_INSTANCE, polarities=('nmos',),
     cells=[(['i(vd)', '@m1[qb=qb]', '@m1[qg=qg]', '@m1[qd=qd]'], 'DC_CURRENT')])
 DIAG = perturb('info', 'show', 'coiprv', 'copprv', 'coerrrep', 'byptol', 'lmin', 'lmax', 'wmin', 'wmax', 'vgs_max', 'vgd_max', 'vgb_max', 'vds_max', 'vbs_max', 'vbd_max', 'vgsr_max', 'vgdr_max', 'vgbr_max', 'vbsr_max', 'vbdr_max')

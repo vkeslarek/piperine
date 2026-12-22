@@ -1,9 +1,9 @@
-* pmos, the reported quantities (ids, gm, gds, gmbs, von, vdsat, the charges and capacitances, the junction currents, conductances and capacitances) at m = 1000, vgs = 1.2 V, vds = 1 V, vbs = -0.5 V
+* pmos, the reported quantities (ids, gm, gds, gmbs, von, vdsat, the charges and capacitances, the junction currents, conductances and capacitances) at m = 1e6, vgs = 1.2 V, vds = 1 V, vbs = -0.5 V
 VD d 0 DC -1.0
 VG g 0 DC -1.2
 VS s 0 DC 0.0
 VB b 0 DC 0.5
-M1 d g s b hm l=1e-07 w=1e-05 m=1000.0 ad=1e-10 as=1e-10 pd=2.5e-05 ps=2.5e-05
+M1 d g s b hm l=1e-07 w=1e-05 m=1000000.0 ad=1e-10 as=1e-10 pd=2.5e-05 ps=2.5e-05
 .model hm pmos level=68
 + corsrd=0
 + corg=0
