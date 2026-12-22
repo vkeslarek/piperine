@@ -1,4 +1,4 @@
-//! Twin of `rlc_length_one.cir`: the RLC line, 1 m long, between 50 ohm ends (its Z0 is 138.5 ohm, so both ends reflect).
+//! Twin of `rlc_length_one.cir`: the RLC line, 1 m long, its load matched (138.5 ohm, the line's Z0) and its 50 ohm source end reflecting.
 mod devices;
 use devices::*;
 use std::spice::line::LossyTransmissionLine;

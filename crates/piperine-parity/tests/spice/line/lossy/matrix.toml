@@ -64,14 +64,14 @@ quantities = ["v(a)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the RLC line, 1 m long, between 50 ohm ends (its Z0 is 138.5 ohm, so both ends reflect)"
+condition = "the RLC line, 1 m long, its load matched (138.5 ohm, the line's Z0) and its 50 ohm source end reflecting"
 analysis = "tran"
 case = "rlc_length_one"
 quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the RLC line, 50 m long, between 50 ohm ends (its Z0 is 138.5 ohm, so both ends reflect)"
+condition = "the RLC line, 50 m long, its load matched (138.5 ohm, the line's Z0) and its 50 ohm source end reflecting"
 analysis = "tran"
 case = "rlc_length_fifty"
 quantities = ["v(a)", "v(b)"]
