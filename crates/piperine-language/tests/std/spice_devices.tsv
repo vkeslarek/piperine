@@ -13,9 +13,9 @@ sw	switch	3
 csw	switch	3	
 tra	line	3	LosslessTransmissionLine
 urc	line	4	
-txl	line	10	
-cpl	line	10	
-ltra	line	10	
+txl	line	10	SingleLossyTransmissionLine
+cpl	line	10	CoupledTransmissionLines
+ltra	line	10	LossyTransmissionLine
 dio	diode	4	
 jfet	jfet	5	
 jfet2	jfet	5	
@@ -32,8 +32,8 @@ vdmos	mosfet	8
 mesa	mesfet	8	
 hfet1	mesfet	8	
 hfet2	mesfet	8	
-bsim1	bsim	11	
-bsim2	bsim	11	
+bsim1	bsim	11	Bsim1
+bsim2	bsim	11	Bsim2
 bsim3	bsim	12	
 bsim3v32	bsim	12	
 bsim3v1	bsim	12	
