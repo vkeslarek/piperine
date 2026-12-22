@@ -245,56 +245,56 @@ quantities = ["v(c)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb above latl (latb 3, latl 1): magnitude"
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb above latl (latb 3, latl 1): magnitude"
 analysis = "ac"
 case = "ac_lateral_spreading"
 quantities = ["v(c)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb above latl (latb 3, latl 1): phase"
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb above latl (latb 3, latl 1): phase"
 analysis = "ac"
 case = "ac_lateral_spreading"
 quantities = ["v(c)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb at most latl (latb 1, latl 3): magnitude"
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb at most latl (latb 1, latl 3): magnitude"
 analysis = "ac"
 case = "ac_lateral_spreading_length"
 quantities = ["v(c)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb at most latl (latb 1, latl 3): phase"
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb at most latl (latb 1, latl 3): phase"
 analysis = "ac"
 case = "ac_lateral_spreading_length"
 quantities = ["v(c)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb above latl under flcomp 2.2, whose transit-time factor is HICFCT's: magnitude"
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb above latl under flcomp 2.2, whose transit-time factor is HICFCT's: magnitude"
 analysis = "ac"
 case = "ac_lateral_spreading_legacy"
 quantities = ["v(c)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb above latl under flcomp 2.2, whose transit-time factor is HICFCT's: phase"
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb above latl under flcomp 2.2, whose transit-time factor is HICFCT's: phase"
 analysis = "ac"
 case = "ac_lateral_spreading_legacy"
 quantities = ["v(c)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb at most latl under flcomp 2.2, whose transit-time factor is its own: magnitude"
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb at most latl under flcomp 2.2, whose transit-time factor is its own: magnitude"
 analysis = "ac"
 case = "ac_lateral_spreading_length_legacy"
 quantities = ["v(c)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb at most latl under flcomp 2.2, whose transit-time factor is its own: phase"
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load to a 0.6 V supply, in quasi-saturation) with the lateral spreading of the collector charge (HICQFC), latb at most latl under flcomp 2.2, whose transit-time factor is its own: phase"
 analysis = "ac"
 case = "ac_lateral_spreading_length_legacy"
 quantities = ["v(c)"]
