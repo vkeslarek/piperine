@@ -10,7 +10,9 @@ root file named by a keyword). The census reads the tasks against the tests of t
 | Test | Task | Row | What changes |
 | --- | --- | --- | --- |
 | `crates/piperine-solver/tests/protocol/protocol_operating_point.rs::a_settle_commit_of_a_dc_point_lands_at_the_next_point` | T400 | 10a | the second point of the sweep continues the discrete side where it called `start` again |
-| `crates/piperine-api/tests/params/options.rs::maxrounds_bounds_the_operating_point` | T402 | 10a | its driver is `on at(0.0)` in an `op`, which arms nothing now; re-pinned on `on init()` with the same two rounds |
+| `crates/piperine-api/tests/params/options.rs::maxrounds_bounds_the_operating_point` | T402 | 10a | its driver is `on at(0.0)` in an `op`, which arms nothing now; re-pinned on `on init()` with the same two rounds (`maxmicro_bounds_an_instant` moves its `at(0.0)` to `init()` the same way) |
+| `crates/piperine-plan/tests/shape/amended_shape.rs::an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement` | T402 | 10a | the arming reaction also reads the `analysis:tran` pin |
+| `crates/piperine-digital-solver/tests/engine/queue.rs::commits_apply_in_made_statement_call_order`, `::transport_removes_later_commits_of_the_same_statement_only` | T398 | 10a | at one instant the writing reaction orders before the statement index |
 | `crates/piperine-solver/tests/transient/transient_reentry.rs::an_off_grid_reentry_reaches_a_stop_within_the_next_tick_once` | T403 | 10a | the last time is the stop rounded to the nearest tick, not the stop |
 | `crates/piperine-solver/tests/transient/transient_reentry.rs::a_stop_inside_the_reentry_tick_fails_loud` | T403 | 10a | its stop rounds to the next tick and is reached; the refusal is pinned on a stop that rounds back |
 | `crates/piperine-solver/tests/protocol/protocol_transient.rs::a_resume_off_the_grid_steps_on_from_its_tick` | T403 | 10a | the third case's stop rounds to the next tick; re-pinned on a stop that rounds back |

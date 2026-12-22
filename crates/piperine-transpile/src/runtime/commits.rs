@@ -184,10 +184,12 @@ impl Commits {
     /// Arms a timer through statement `statement`, a `REPLACE` statement on an event pin (ABI
     /// §8.5, §9.2), for the time `at` seen at the instant `now`: a later time is due `at - now`
     /// from now, the time of the instant itself at the next microstep (a delay of 0, C1), and a
-    /// past time never (`+inf`, C1). Since the statement is `REPLACE`, each arming removes the
+    /// past time never (`+inf`, C1); in an analysis without time (`timed` false) nothing is armed, which is `+inf`
+    /// too (§16.1 rule 3). Since the statement is `REPLACE`, each arming removes the
     /// firing an earlier one left pending, so a timer never fires for a time it no longer holds.
-    pub fn arm(&mut self, statement: u32, at: f64, now: f64) {
+    pub fn arm(&mut self, statement: u32, at: f64, now: f64, timed: bool) {
         let after = match at {
+            _ if !timed => f64::INFINITY,
             at if at > now => at - now,
             at if at == now => 0.0,
             _ => f64::INFINITY,
@@ -279,8 +281,8 @@ impl SharedCommits {
     }
 
     /// Arms a timer through statement `statement`.
-    pub fn arm(&self, statement: u32, at: f64, now: f64) {
-        self.commits.borrow_mut().arm(statement, at, now);
+    pub fn arm(&self, statement: u32, at: f64, now: f64, timed: bool) {
+        self.commits.borrow_mut().arm(statement, at, now, timed);
     }
 
     /// `finish(value)` (§19 Resolution): the analysis ends when `value` is true.
@@ -400,15 +402,16 @@ pub(crate) mod tests {
     #[test]
     fn a_timer_is_armed_for_a_later_time_only() {
         // msl-digital A3 on ABI §8.6, §4.3: an arming fires its event pin (no bytes) `t - now`
-        // later, at the next microstep for `t == now`, and never (`+inf`) for a past time
-        let made = RecordedReaction::react_with(vec![CommitSiteTarget::new(true, 0); 3], |cx| {
+        // later, at the next microstep for `t == now`, and never (`+inf`) for a past time or in an analysis without time
+        let made = RecordedReaction::react_with(vec![CommitSiteTarget::new(true, 0); 4], |cx| {
             let mut commits = Commits::new();
-            commits.arm(0, 15e-9, 5e-9);
-            commits.arm(1, 5e-9, 5e-9);
-            commits.arm(2, 0.0, 5e-9);
+            commits.arm(0, 15e-9, 5e-9, true);
+            commits.arm(1, 5e-9, 5e-9, true);
+            commits.arm(2, 0.0, 5e-9, true);
+            commits.arm(3, 15e-9, 5e-9, false);
             commits.flush(cx).expect("every arming accepted");
         });
-        assert_eq!(made, [(0, vec![], 15e-9 - 5e-9), (1, vec![], 0.0), (2, vec![], f64::INFINITY)]);
+        assert_eq!(made, [(0, vec![], 15e-9 - 5e-9), (1, vec![], 0.0), (2, vec![], f64::INFINITY), (3, vec![], f64::INFINITY)]);
     }
 
     #[test]

@@ -29,7 +29,7 @@ use piperine_abi::raw::{RawShape, SESSION_DEFAULT, ShapeField, GROUND, ShapeLayo
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
 use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinSpecification, FunctionSpecification, Linkage, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::shape::index::{TermIndex, WritePosition};
-use piperine_ir::{ValueAnalysisKind, Body, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, Statement, DependencyTarget as Query, Terminal};
+use piperine_ir::{ValueAnalysisKind, Body, EventSource, Branch, BranchKind, Dependencies, ValueEnvironment, Operator, IrOrigin, Statement, DependencyTarget as Query, Terminal};
 
 mod authored;
 mod builder;
@@ -1059,9 +1059,10 @@ impl BodyPlan {
         Self::queries(body).iter().any(|q| body.dependencies(*q).environment.contains(&ValueEnvironment::TemperatureGiven))
     }
 
-    /// The analysis kinds some target of the body reads, in `ValueAnalysisKind` order.
+    /// The analysis kinds some target of the body reads, and `Transient` for a body with an `at`, in `ValueAnalysisKind`
+    /// order.
     fn reads_analysis(body: Body<'_>) -> Vec<ValueAnalysisKind> {
-        let kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
+        let mut kinds: BTreeSet<ValueAnalysisKind> = Self::queries(body)
             .iter()
             .flat_map(|q| body.dependencies(*q).environment)
             .filter_map(|e| match e {
@@ -1069,6 +1070,10 @@ impl BodyPlan {
                 _ => None,
             })
             .collect();
+        // an `at` is armed in a transient alone (§16.1 rule 3), so its arming reaction reads whether one is running
+        if body.events().iter().any(|e| matches!(e.source, EventSource::At(_))) {
+            kinds.insert(ValueAnalysisKind::Transient);
+        }
         kinds.into_iter().collect()
     }
 

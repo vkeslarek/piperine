@@ -16,7 +16,7 @@
 //! `Commits::arm` with the instant's `TIME`: one `REPLACE` firing of the timer's pin, `t - now`
 //! later, at the next microstep when `t` is now, never when `t` is past.
 
-use piperine_ir::{ValueEnvironment, EventSource};
+use piperine_ir::{ValueAnalysisKind, ValueEnvironment, EventSource};
 use piperine_plan::{ReactionMode, ReactionPlan, PlanSource, StatementPlan};
 
 use crate::TranspileError;
@@ -141,9 +141,10 @@ impl<'a> DigitalPrinter<'a> {
         };
         let values = ExpressionPrinter::of_digital(self.ir, self.body).with_reads(self.reads());
         let at = values.expression(time)?;
-        // the time is compared with the instant's own `TIME` (ABI §7.1)
+        // the time is compared with the instant's own `TIME` (ABI §7.1); outside a transient nothing is armed (§16.1)
         let now = self.names.read_name(PlanSource::Time);
-        Ok(ReactionLines { values, lines: vec![format!("commits_.arm(0, {at}, {now});")], origin: event.origin.clone() })
+        let timed = self.names.read_name(PlanSource::Analysis(ValueAnalysisKind::Transient));
+        Ok(ReactionLines { values, lines: vec![format!("commits_.arm(0, {at}, {now}, {timed});")], origin: event.origin.clone() })
     }
 
     /// The statements `plan`'s reaction commits through, as the printer numbered them.
@@ -172,11 +173,11 @@ impl<'a> DigitalPrinter<'a> {
     }
 
     /// The sources the reaction binds whatever its statements read: a drive's `.now` pin, an
-    /// arming's `TIME`.
+    /// arming's `TIME` and whether a transient is running.
     pub(crate) fn forced_sources(plan: &ReactionPlan) -> Vec<PlanSource> {
         match plan.mode {
             ReactionMode::Delayed(d) => vec![PlanSource::Delayed(d)],
-            ReactionMode::Arm(_) => vec![PlanSource::Time],
+            ReactionMode::Arm(_) => vec![PlanSource::Time, PlanSource::Analysis(ValueAnalysisKind::Transient)],
             ReactionMode::Reaction(_) => Vec::new(),
         }
     }
