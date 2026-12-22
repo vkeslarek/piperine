@@ -131,8 +131,9 @@ def before_eight(version, mobility_models):
     version.edit("let mobility_model = if mobmod >= 0 && mobmod <= 6 { mobmod } else { 0 };",
                  f"// mobmod 0 to {mobility_models}, any other value 0 ({prefix}set.c)\n"
                  f"    let mobility_model = if mobmod >= 0 && mobmod <= {mobility_models} {{ mobmod }} else {{ 0 }};\n"
-                 f"    // rgeomod 0 and 1 of the model, any other value 1 ({prefix}set.c); the instance takes the model's\n"
-                 "    let resistance_geometry = if rgeomod == 0 || rgeomod == 1 { rgeomod } else { 1 };")
+                 f"    // rgeomod is the instance's: a value other than 0 and 1 takes the model's, 0 by default ({prefix}set.c, the\n"
+                 "    // instance block: b4v7set.c 2285-2291, b4v6set.c 2134-2140, b4v5set.c 1780-1786)\n"
+                 "    let resistance_geometry = if rgeomod == 0 || rgeomod == 1 { rgeomod } else { 0 };")
     multipliers(version)
     version.edit("let card_cf = cf.unwrap_or(2.0 * oxide_permittivity * EPS0 / BSIM4_PI * (1.0 + 0.4e-6 / toxe_used).ln());",
                  f"// cf left out from epsrox and toxe of the card as given ({prefix}set.c)\n"

@@ -1658,8 +1658,9 @@ analog for Bsim4V5 {
     let is_nmos = polarity_sign > 0.0;
     // mobmod 0 to 2, any other value 0 (b4v5set.c)
     let mobility_model = if mobmod >= 0 && mobmod <= 2 { mobmod } else { 0 };
-    // rgeomod 0 and 1 of the model, any other value 1 (b4v5set.c); the instance takes the model's
-    let resistance_geometry = if rgeomod == 0 || rgeomod == 1 { rgeomod } else { 1 };
+    // rgeomod is the instance's: a value other than 0 and 1 takes the model's, 0 by default (b4v5set.c, the
+    // instance block: b4v7set.c 2285-2291, b4v6set.c 2134-2140, b4v5set.c 1780-1786)
+    let resistance_geometry = if rgeomod == 0 || rgeomod == 1 { rgeomod } else { 0 };
     let diode_model = if diomod >= 0 && diomod <= 2 { diomod } else { 1 };
     let capacitance_model = if capmod >= 0 && capmod <= 2 { capmod } else { 2 };
     let resistance_model = if rdsmod == 0 || rdsmod == 1 { rdsmod } else { 0 };

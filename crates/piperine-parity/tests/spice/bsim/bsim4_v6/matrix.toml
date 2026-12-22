@@ -598,6 +598,13 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "an instance rgeomod 3, which takes the model's 0, with rsh 50 and dmcg 1e-7"
+analysis = "op"
+case = "rgeomod_outside"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
 condition = "a nmos with the defaults of the card, the drain swept from 0 V to 1.2 V"
 analysis = "dc"
 case = "dc_sweep_nmos"

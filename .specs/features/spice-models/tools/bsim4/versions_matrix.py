@@ -122,6 +122,9 @@ class VersionMatrix(Matrix):
                 continue
             cell.card = {name: value for name, value in cell.card.items() if name in self.page.by_name}
             cells.append(cell)
+        # an instance rgeomod outside 0 and 1 takes the model's value, 0 (b4v7set.c 2285-2291), where rgeomod 1 would differ
+        cells.append(Cell("rgeomod_outside", "an instance rgeomod 3, which takes the model's 0, with rsh 50 and dmcg 1e-7", "op",
+                          {"rgeomod": "3", "rsh": "50.0", "dmcg": "1e-7"}))
         return cells
 
     def cells(self):
