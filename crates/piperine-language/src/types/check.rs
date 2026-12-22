@@ -461,6 +461,14 @@ impl<'d> Checker<'d> {
         self.state.diagnostics.refuse_with(file, span, form, details);
     }
 
+    /// `P0004` at `span`: the check was left with no answer for `what` and nothing said why (a bug in the checker, not in
+    /// the model). After another diagnostic the missing answer is that fault, said once.
+    pub(super) fn broken_invariant(&mut self, file: FileId, span: Span, what: &str) {
+        if self.state.diagnostics.count() == 0 {
+            self.coded(file, "P0004", span, format!("internal error: {what}"), "this is a bug in the checker, not in the model");
+        }
+    }
+
     /// `P0004` at `span`: the compiler needs the language item `item` and the standard library does not declare it at
     /// its path (a defect of that standard library, not of the model).
     pub(super) fn missing_language_item(&mut self, file: FileId, span: Span, item: LanguageItem) {

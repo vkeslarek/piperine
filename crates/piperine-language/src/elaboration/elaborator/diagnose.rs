@@ -109,6 +109,14 @@ impl<'d, 't> Elaboration<'d, 't> {
         self.report(file, Diagnostic::new("P0004", format!("internal error: {what}"), span, "this is a bug in the elaborator, not in the model"));
     }
 
+    /// `P0004` at `span`: elaboration runs only after a clean check, so `what` missing from its tables is a bug in the
+    /// compiler, not in the model. After another diagnostic the missing answer is that fault, said once.
+    pub(in crate::elaboration) fn broken_invariant(&mut self, file: FileId, span: Span, what: &str) {
+        if self.state.diagnostics.is_empty() {
+            self.report(file, Diagnostic::new("P0004", format!("internal error: {what}"), span, "this is a bug in the elaborator, not in the model"));
+        }
+    }
+
     /// `P0001` at `span`, naming `form`: a construct inside the type-checked subset that elaboration does not lower.
     pub(in crate::elaboration) fn refuse(&mut self, file: FileId, span: Span, form: impl Into<RefusedForm>) {
         self.report(file, Refusal::of(form).diagnostic(span));

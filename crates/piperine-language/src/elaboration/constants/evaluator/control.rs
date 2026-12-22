@@ -703,7 +703,7 @@ impl<'d, 't> ConstEval<'d, 't> {
                 // a parameter left out is `Omittable::omitted()` of its type, which the checker named (§3.2.2)
                 None => match self.types.omitted(expr, index).map(|omission| omission.item) {
                     Some(omitted) => ControlArgument { value: self.apply_function(expr, omitted, Vec::new())? },
-                    None => return Err(ConstFault::refused(expr, ValueForm::CallWhoseArgumentsTypeCheckerDidNot)),
+                    None => return Err(ConstFault::Internal { expression: expr, what: "a parameter left out whose default the checker did not name".to_string() }),
                 },
                 // a function value is a value: an argument that holds one (`Y { g: |a| a * 2.0 }`) runs once, as any other
                 Some(arg) => {

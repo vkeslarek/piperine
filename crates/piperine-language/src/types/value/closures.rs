@@ -7,7 +7,6 @@
 
 use std::collections::BTreeSet;
 
-use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 use super::ExpressionTyping;
@@ -157,7 +156,12 @@ impl ExpressionTyping<'_, '_> {
                     let message = format!("`{name}` is called, but its type `{}` is no function and no template (§1.5)", found.name(self.state.design));
                     self.coded(file, "E0180", span, message, "a call of a value that is not a function");
                 }
-                None if !self.state.values.poisoned.contains(&decl) => self.refuse(file, span, ValueForm::CallOfValueWhoseTypeIsUnknown),
+                // a local no path assigned is `E0183` where it is called (§1.7.5)
+                None if !self.state.values.poisoned.contains(&decl) => {
+                    if !self.read_before_assignment(file, span, decl) {
+                        self.broken_invariant(file, span, "the checker gave no type to a value that is called");
+                    }
+                }
                 None => {}
             }
             for arg in args {

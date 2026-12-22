@@ -163,7 +163,7 @@ impl ValueLowering<'_, '_, '_> {
             other => other.and_then(|t| self.value_type(&t)),
         };
         let Some(ty) = ty else {
-            self.refuse(file, node.span, ValueForm::ExpressionTypeCheckerGaveNoValueType);
+            self.broken_invariant(file, node.span, "an expression the checker gave no value type");
             return None;
         };
         // a value of a closure group lowered as an enum over its leaves has that enum's type (`leaf_values.rs`)
@@ -717,7 +717,7 @@ impl ValueLowering<'_, '_, '_> {
                 self.lower_expression_call(scope, callee, args, origin)
             }
             (_, None) => {
-                self.refuse(scope.values.file, span, ValueForm::CallTypeCheckerDidNotResolve);
+                self.broken_invariant(scope.values.file, span, "a call the checker did not resolve");
                 None
             }
         }
@@ -728,7 +728,7 @@ impl ValueLowering<'_, '_, '_> {
     /// `Option<T>` parameter takes two, its flag and its payload, a parameter left out `(false, zero)`. `None` after a diagnostic.
     pub(in crate::elaboration) fn lower_arguments(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, function: DeclarationId, instance: &[ConcreteValue]) -> Option<Vec<LoweredExpr>> {
         let Some(binding) = self.state.types.binding(expr).map(<[_]>::to_vec) else {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);
+            self.elaboration.broken_invariant(scope.values.file, self.state.design.expression_node(expr).span, "a call whose arguments the checker did not bind");
             return None;
         };
         self.lower_slots(scope, expr, (function, instance), &binding)

@@ -824,7 +824,7 @@ impl ExpressionTyping<'_, '_> {
                 }
             },
             PomResolution::Unresolved => {
-                self.refuse(file, node.span, ValueForm::UnresolvedName);
+                self.broken_invariant(file, node.span, "a name the resolver left unresolved reached the checker with no diagnostic");
                 None
             }
         }
@@ -918,7 +918,7 @@ impl ExpressionTyping<'_, '_> {
             if self.state.values.fn_where {
                 self.refuse(file, span, ValueForm::ValueParameterInWhereOfFn);
             } else {
-                self.refuse(file, span, ValueForm::NameWhoseTypeIsUnknown);
+                self.broken_invariant(file, span, "the checker gave no type to a name that is read");
             }
         }
         local

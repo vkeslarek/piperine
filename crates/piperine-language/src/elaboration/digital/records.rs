@@ -502,7 +502,7 @@ impl DigitalLowering<'_, '_, '_> {
         let variadic = self.state.design.named_variadic(function)?;
         let Some(slots) = self.state.types.binding(call).map(<[_]>::to_vec) else {
             let span = self.state.design.expression_node(call).span;
-            self.refuse(scope.values.file, span, ValueForm::CallWhoseArgumentsTypeCheckerDidNot);
+            self.broken_invariant(scope.values.file, span, "a call whose arguments the checker did not bind");
             return None;
         };
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());

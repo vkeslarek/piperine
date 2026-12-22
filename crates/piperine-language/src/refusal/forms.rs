@@ -65,14 +65,8 @@ pub enum ValueForm {
     CallOfStructOrVariantWithNamed,
     /// a call of a value that is not a function
     CallOfValueThatIsNotFunction,
-    /// a call of a value whose type is unknown
-    CallOfValueWhoseTypeIsUnknown,
     /// call that is not a function call
     CallThatIsNotFunctionCall,
-    /// a call the type checker did not resolve
-    CallTypeCheckerDidNotResolve,
-    /// a call whose arguments the type checker did not bind
-    CallWhoseArgumentsTypeCheckerDidNot,
     /// a callee whose function value has no function type once lowered
     CalleeWhoseFunctionValueHasNoFunction,
     /// a carrier of a child read by its parent that the child's body could not place where the parent expects it
@@ -117,8 +111,6 @@ pub enum ValueForm {
     ExpectWithMessageThatIsNotString,
     /// expression statement
     ExpressionStatement,
-    /// an expression the type checker gave no value type
-    ExpressionTypeCheckerGaveNoValueType,
     /// `extern` function
     ExternFunction,
     /// `extern` module
@@ -237,8 +229,6 @@ pub enum ValueForm {
     NameOfWhichHasFieldsUsedAs,
     /// a name whose type is not a value type
     NameWhoseTypeIsNotValueType,
-    /// a name whose type is unknown
-    NameWhoseTypeIsUnknown,
     /// a name with no value here
     NameWithNoValueHere,
     /// a node declared in generation of a module a parent reads through
@@ -363,8 +353,6 @@ pub enum ValueForm {
     ThisExpression,
     /// this type
     ThisType,
-    /// the top module (its elaboration failed without a diagnostic)
-    TopModuleItsElaborationFailedWithoutDiagnostic,
     /// `?` expression
     TryExpression,
     /// tuple expression
@@ -395,8 +383,6 @@ pub enum ValueForm {
     UnderMatchArmWithGuard,
     /// unit type
     UnitType,
-    /// an unresolved name
-    UnresolvedName,
     /// {} used as a type
     UsedAsType,
     /// {} used as a value
@@ -451,10 +437,7 @@ impl ValueForm {
         ValueForm::CallOfGenericExternFunction,
         ValueForm::CallOfStructOrVariantWithNamed,
         ValueForm::CallOfValueThatIsNotFunction,
-        ValueForm::CallOfValueWhoseTypeIsUnknown,
         ValueForm::CallThatIsNotFunctionCall,
-        ValueForm::CallTypeCheckerDidNotResolve,
-        ValueForm::CallWhoseArgumentsTypeCheckerDidNot,
         ValueForm::CalleeWhoseFunctionValueHasNoFunction,
         ValueForm::CarrierOfChildReadByItsParent,
         ValueForm::Closure,
@@ -477,7 +460,6 @@ impl ValueForm {
         ValueForm::EventPassedAsSelf,
         ValueForm::ExpectWithMessageThatIsNotString,
         ValueForm::ExpressionStatement,
-        ValueForm::ExpressionTypeCheckerGaveNoValueType,
         ValueForm::ExternFunction,
         ValueForm::ExternModule,
         ValueForm::FieldAccess,
@@ -537,7 +519,6 @@ impl ValueForm {
         ValueForm::NameOfChildThatIsNotOne,
         ValueForm::NameOfWhichHasFieldsUsedAs,
         ValueForm::NameWhoseTypeIsNotValueType,
-        ValueForm::NameWhoseTypeIsUnknown,
         ValueForm::NameWithNoValueHere,
         ValueForm::NodeDeclaredInGenerationOfModuleParent,
         ValueForm::NodeOfChildReadAsValue,
@@ -600,7 +581,6 @@ impl ValueForm {
         ValueForm::ThatReadsParam,
         ValueForm::ThisExpression,
         ValueForm::ThisType,
-        ValueForm::TopModuleItsElaborationFailedWithoutDiagnostic,
         ValueForm::TryExpression,
         ValueForm::TupleExpression,
         ValueForm::TupleLetComponentThatIsNotName,
@@ -616,7 +596,6 @@ impl ValueForm {
         ValueForm::UnderIfLet,
         ValueForm::UnderMatchArmWithGuard,
         ValueForm::UnitType,
-        ValueForm::UnresolvedName,
         ValueForm::UsedAsType,
         ValueForm::UsedAsValue,
         ValueForm::ValueParameterInWhereOfFn,
@@ -660,10 +639,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfGenericExternFunction), text: "a call of the generic `extern` function `{}`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfStructOrVariantWithNamed), text: "a call of a struct or variant with named fields: write a struct expression `Name { .. }`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallOfValueThatIsNotFunction), text: "a call of a value that is not a function", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::CallOfValueWhoseTypeIsUnknown), text: "a call of a value whose type is unknown", owner: RefusalOwner::Gap("L84") },
         RefusalRow { form: RefusedForm::Value(ValueForm::CallThatIsNotFunctionCall), text: "call that is not a function call", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::CallTypeCheckerDidNotResolve), text: "a call the type checker did not resolve", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::CallWhoseArgumentsTypeCheckerDidNot), text: "a call whose arguments the type checker did not bind", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CalleeWhoseFunctionValueHasNoFunction), text: "a callee whose function value has no function type once lowered", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::CarrierOfChildReadByItsParent), text: "a carrier of a child read by its parent that the child's body could not place where the parent expects it", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Closure), text: "closure", owner: RefusalOwner::Unswept },
@@ -686,7 +662,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::EventPassedAsSelf), text: "an `Event` passed as `self` to a method of an `impl` for `Event`", owner: RefusalOwner::Task("T279") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpectWithMessageThatIsNotString), text: "`expect` with a message that is not a string literal", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionStatement), text: "expression statement", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ExpressionTypeCheckerGaveNoValueType), text: "an expression the type checker gave no value type", owner: RefusalOwner::Gap("L86") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternFunction), text: "`extern` function", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ExternModule), text: "`extern` module", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::FieldAccess), text: "field access", owner: RefusalOwner::Unswept },
@@ -746,7 +721,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::NameOfChildThatIsNotOne), text: "a name of a child that is not one of its nodes, as a node", owner: RefusalOwner::Gap("L96") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameOfWhichHasFieldsUsedAs), text: "the name of {}, which has fields, used as a value: build it with a call or a struct expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsNotValueType), text: "a name whose type is not a value type", owner: RefusalOwner::Gap("L86") },
-        RefusalRow { form: RefusedForm::Value(ValueForm::NameWhoseTypeIsUnknown), text: "a name whose type is unknown", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NameWithNoValueHere), text: "a name with no value here", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeDeclaredInGenerationOfModuleParent), text: "a node declared in generation of a module a parent reads through", owner: RefusalOwner::Gap("L94") },
         RefusalRow { form: RefusedForm::Value(ValueForm::NodeOfChildReadAsValue), text: "a node of a child read as a value", owner: RefusalOwner::Unswept },
@@ -809,7 +783,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ThatReadsParam), text: "{} that reads a param", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ThisExpression), text: "this expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ThisType), text: "this type", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::TopModuleItsElaborationFailedWithoutDiagnostic), text: "the top module (its elaboration failed without a diagnostic)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::TryExpression), text: "`?` expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::TupleExpression), text: "tuple expression", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::TupleLetComponentThatIsNotName), text: "a tuple `let` component that is not a name", owner: RefusalOwner::Unswept },
@@ -825,7 +798,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::UnderIfLet), text: "{} under an `if let`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnderMatchArmWithGuard), text: "{} under a `match` arm with a guard", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UnitType), text: "unit type", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::UnresolvedName), text: "an unresolved name", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UsedAsType), text: "{} used as a type", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::UsedAsValue), text: "{} used as a value", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ValueParameterInWhereOfFn), text: "a value parameter in the `where` of a `fn`", owner: RefusalOwner::Unswept },

@@ -29,10 +29,7 @@ Value	CallOfFunctionWithNoBodyExtern	the four extern rows	re-owned (foreign-mode
 Value	CallOfGenericExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	CallOfStructOrVariantWithNamed	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	CallOfValueThatIsNotFunction	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	CallOfValueWhoseTypeIsUnknown	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	CallThatIsNotFunctionCall	syntax kinds not typed here	unreachable, deleted	6
-Value	CallTypeCheckerDidNotResolve	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
-Value	CallWhoseArgumentsTypeCheckerDidNot	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	CalleeWhoseFunctionValueHasNoFunction	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	CarrierOfChildReadByItsParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	Closure	syntax kinds not typed here	unreachable, deleted	6
@@ -55,7 +52,6 @@ Value	EnumWhoseTagHasMoreThan64Levels	types	unimplemented; L110	6
 Value	EventPassedAsSelf	elaboration values	implemented (T279)	6
 Value	ExpectWithMessageThatIsNotString	types	implemented or the code of the type rule	6
 Value	ExpressionStatement	syntax kinds not typed here	unreachable, deleted	6
-Value	ExpressionTypeCheckerGaveNoValueType	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	ExternFunction	the four extern rows	re-owned (foreign-models)	outside
 Value	ExternModule	the four extern rows	re-owned (foreign-models)	outside
 Value	FieldAccess	syntax kinds not typed here	unreachable, deleted	6
@@ -115,7 +111,6 @@ Value	NameAsValue	syntax kinds not typed here	unreachable, deleted	6
 Value	NameOfChildThatIsNotOne	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	NameOfWhichHasFieldsUsedAs	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NameWhoseTypeIsNotValueType	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	NameWhoseTypeIsUnknown	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	NameWithNoValueHere	unnamed by any sub-family (design D-1)	E0161 (T302)	6
 Value	NodeDeclaredInGenerationOfModuleParent	reach	implemented; no such item E0161, not pub E0343, not elaborated E0342, not its drive E0222	7
 Value	NodeOfChildReadAsValue	unnamed by any sub-family (design D-1)	E0180 (T302)	6
@@ -178,7 +173,6 @@ Value	StructItemUsedAsTypeHasCarrier	control flow and let forms	implemented; bre
 Value	ThatReadsParam	unnamed by any sub-family (design D-1)	implemented (T1) (T302)	6
 Value	ThisExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	ThisType	syntax kinds not typed here	unreachable, deleted	6
-Value	TopModuleItsElaborationFailedWithoutDiagnostic	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	TryExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	TupleExpression	syntax kinds not typed here	unreachable, deleted	6
 Value	TupleLetComponentThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
@@ -194,7 +188,6 @@ Value	UnderConditionThatBindsLocal	elaboration values	implemented; structure cho
 Value	UnderIfLet	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
 Value	UnderMatchArmWithGuard	elaboration values	implemented; structure chosen at run time E0133, carried E0112, a name parameter not const E0188	6
 Value	UnitType	syntax kinds not typed here	unreachable, deleted	6
-Value	UnresolvedName	checker left no answer	deleted (elaboration does not run after a failed check; an invariant is P0004)	9
 Value	UsedAsType	syntax kinds not typed here	unreachable, deleted	6
 Value	UsedAsValue	syntax kinds not typed here	unreachable, deleted	6
 Value	ValueParameterInWhereOfFn	six rows named with their codes	E0188	6
