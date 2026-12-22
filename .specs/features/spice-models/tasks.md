@@ -3459,7 +3459,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **What**: Fill the parity matrix of `Bsim4Soi` (design §6.2): the MOS rows; each `soimod`; body contact; self-heating; ngspice's `tests/bsimsoi` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
 **Where**: `crates/piperine-parity/tests/spice/soi/`, `crates/piperine-parity/tests/parity/spice/soi.rs`
 **Depends on**: T134
-**Needs**: SC1 (the noise cells, and the library's `Resistor` in its twins); SC28 (the values an operating point reports with `vbsusr` given, ledger B4SOI-4); SC29 (the `vbsusr` history of the first transient point, ledger B4SOI-3). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: SC1 (the noise cells, and the library's `Resistor` in its twins); SC28 (the values an operating point reports with `vbsusr` given: `is_operating_point()`); SC29 (the evaluation at `vbsusr`, the placement `vbsusr_load` whose charges the first transient point integrates from and whose values the operating point reports, read as `vbsusr_load.analog.<name>` from the placer's `analog` block). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
 
@@ -3474,7 +3474,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run gates
 **Commit**: `test(parity): spice Bsim4Soi matrix`
 
-**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/soi/bsim4_soi/` (438 twins, 5 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, SC28, F2.
+**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/soi/bsim4_soi/` (440 twins, 5 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, SC28, SC29, F2.
 
 #### T136: Book and close: phase 15
 

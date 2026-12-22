@@ -195,6 +195,10 @@ REPORTED_CURRENTS = ['@m1[ids=device.ids]', '@m1[gm=device.gm]', '@m1[gds=device
 REPORTED_VOLTAGES = ['@m1[vth=device.vth]', '@m1[vdsat=device.vdsat]', '@m1[vbs=device.vbs]', '@m1[vgs=device.vgs]', '@m1[vds=device.vds]']
 add('reported_op', 'the operating point at vgs = vds = 1.0 V, the body floating: the quantities ngspice reports, by value', kind='op', bias=dict(vd=1.0, vg=1.0),
     cells=[(REPORTED_CURRENTS, 'DC_CURRENT'), (REPORTED_VOLTAGES, 'DC_VOLTAGE')])
+# b4soild.c 506-530 with dcop.c 87 and 113: with vbsusr given, the values an operating point reports are those of the load
+# ngspice makes after it at vbs = vbsusr (ledger B4SOI-4: the module's evaluation vbsusr_load, read under is_operating_point())
+add('reported_op_vbsusr', 'the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve', kind='op', bias=dict(vd=1.0, vg=1.0),
+    instance={'vbsusr': 0.1}, cells=[([q for q in REPORTED_CURRENTS if q != '@m1[ibs=device.ibs]'], 'DC_CURRENT'), (REPORTED_VOLTAGES, 'DC_VOLTAGE')])  # ibs (2.3e-15 A at vbs = 0.1 V) is below the floor of DC_CURRENT
 for l, w, tag in ((0.04e-6, 5e-6, 'short_wide'), (1e-6, 0.2e-6, 'long_narrow'), (1e-6, 5e-6, 'long_wide'), (0.1e-6, 1e-6, 'middle')):
     add(f'geometry_{tag}', f'geometry {tag.replace("_", " ")} (l = {l*1e6:g} um, w = {w*1e6:g} um): id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, l=l, w=w, cells=DC_I('i(vd)'))
 # The length and width reductions: each term ~1 nm at l = 0.1 um, w = 1 um.
@@ -277,6 +281,9 @@ add('noise_gate_current', 'the shot noise of the gate currents (igs, igd, igb) a
 # ---------------------------------------------------------------- transient: self-heating step
 add('transient_self_heating', 'self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0', kind='tran_step', variant='heating', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), overrides={'shmod': 1}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 add('transient_floating_body', 'the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+# b4soild.c 545-575 and 9797-9815: with vbsusr given, the first step integrates from the charges of a load at vbs = vbsusr
+# (ledger B4SOI-3: the module's evaluation vbsusr_load, its charges the ddt arguments at the operating point)
+add('transient_floating_body_vbsusr', 'the floating body in a transient with vbsusr = 0.1 V: the first step starts from the charges at vbs = vbsusr; the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), instance={'vbsusr': 0.1}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 
 # ---------------------------------------------------------------- the card's values that equal the defaults, moved
 add('gate_current_tunnelling_params', 'the gate tunnelling parameters moved from the card (ntox, ebg, vevb, vecb, vgb1, vgb2), w = 10 um: id-vgs at vds = 0.05 V, the gate and drain currents', bias=dict(vd=0.05), analysis=GATE_SWEEP, w=W_GATE,

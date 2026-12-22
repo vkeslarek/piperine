@@ -1155,6 +1155,34 @@ quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]", "@m1[vbs=device.
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "nmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve"
+analysis = "op"
+case = "nmos_reported_op_vbsusr"
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[isub=device.isub]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve"
+analysis = "op"
+case = "nmos_reported_op_vbsusr"
+quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]", "@m1[vbs=device.vbs]", "@m1[vgs=device.vgs]", "@m1[vds=device.vds]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "pmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve"
+analysis = "op"
+case = "pmos_reported_op_vbsusr"
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[isub=device.isub]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve"
+analysis = "op"
+case = "pmos_reported_op_vbsusr"
+quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]", "@m1[vbs=device.vbs]", "@m1[vgs=device.vgs]", "@m1[vds=device.vds]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
 condition = "nmos, geometry short wide (l = 0.04 um, w = 5 um): id-vgs at vds = 1.2 V"
 analysis = "dc"
 case = "nmos_geometry_short_wide"
@@ -2061,6 +2089,20 @@ contract = "TRAN_VOLTAGE"
 condition = "pmos, the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm"
 analysis = "tran"
 case = "pmos_transient_floating_body"
+quantities = ["v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "nmos, the floating body in a transient with vbsusr = 0.1 V: the first step starts from the charges at vbs = vbsusr; the gate steps to 1.2 V, the drain behind 10 kOhm"
+analysis = "tran"
+case = "nmos_transient_floating_body_vbsusr"
+quantities = ["v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "pmos, the floating body in a transient with vbsusr = 0.1 V: the first step starts from the charges at vbs = vbsusr; the gate steps to 1.2 V, the drain behind 10 kOhm"
+analysis = "tran"
+case = "pmos_transient_floating_body_vbsusr"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
