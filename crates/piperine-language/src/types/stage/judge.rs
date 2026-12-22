@@ -240,19 +240,44 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         self.judge_purity(&table, &pure_functions);
         self.judge_const_reads(&table, &const_reads);
         // the outer position first: an excess inside a position of the same row that already reported it is the same fault, said once
-        let mut reported: Vec<(FileId, u8, Span)> = Vec::new();
+        // (a closure literal is a position of its own, row 24: what it holds is never covered by the statement around it)
+        let mut reported: Vec<(FileId, u8, Span, BodyExpressionId)> = Vec::new();
         for site in &sites {
             let span = self.checker.state.design.expression_node(site.expression).span;
             let file = self.checker.file_of_expression(site.expression);
-            let covered = reported.iter().any(|(reported_file, row, outer)| *reported_file == file && *row == site.row.number && outer.start <= span.start && span.end <= outer.end);
+            let covered = reported.iter().any(|(reported_file, row, outer, root)| {
+                *reported_file == file && *row == site.row.number && outer.start <= span.start && span.end <= outer.end && self.reaches_outside_closures(*root, site.expression)
+            });
             if !self.judge_placements(site) && !covered && self.judge_stage(&table, site, &sites) {
-                reported.push((file, site.row.number, span));
+                reported.push((file, site.row.number, span, site.expression));
                 self.reported_values.insert(site.expression);
             }
             if site.row.emits == Emits::No {
                 EmissionJudge::new(self.checker, &table).judge_site(site.expression);
             }
         }
+    }
+
+    /// Whether `inner` is written in `outer` without a closure literal between them: a closure's body is a position of its own
+    /// (row 24), so a fault there is not the fault `outer` said.
+    fn reaches_outside_closures(&self, outer: BodyExpressionId, inner: BodyExpressionId) -> bool {
+        let design = self.checker.state.design;
+        let walk = BodyWalk::new(design);
+        let mut pending = vec![outer];
+        let mut visited = BTreeSet::new();
+        while let Some(at) = pending.pop() {
+            if at == inner {
+                return true;
+            }
+            if !visited.insert(at) {
+                continue;
+            }
+            let kind = &design.expression_node(at).kind;
+            if at == outer || !matches!(kind, BodyExpressionKind::Closure { .. }) {
+                pending.extend(walk.expression_children(kind));
+            }
+        }
+        false
     }
 
     /// `E0203` for each `resolve` of `pure_functions` that reads the solve or emits (§4 rule 8): it runs wherever drives combine.

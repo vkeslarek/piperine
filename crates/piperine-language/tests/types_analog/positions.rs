@@ -763,6 +763,51 @@ mod one_fault_once {
     }
 }
 
+/// An intrinsic function value called out of place, and a closure in a statement that already reported.
+mod function_value_positions {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn an_intrinsic_function_value_called_out_of_place_has_its_position_code() {
+        // T610 (5a round 2, candidate 3): an intrinsic function value (`now`, `gmin`) chosen by an `if` or taken from a tuple and
+        // called where it is written is judged by the row it stands at, never a `P0001` from elaboration: one `E0336` in a
+        // definition (row 12), one `E0321` in a param default (row 7) and one `E0188` in a `const` (row 1), each naming `now`
+        let chosen = "(if true { now } else { gmin })()";
+        let taken = "{ let h = (now, 1.0); (h.0)() }";
+        for (value, names) in [(chosen, &["now"][..]), (taken, &["h", "now"][..])] {
+            let definition = format!("module Top(out q: Bit<f64>) {{ q = {value}; }}");
+            PositionSource::assert_refused(&definition, "E0336", value, names);
+            assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(&definition)), ["E0336"], "{definition}");
+            let default = format!("module Top() {{ k: f64 = {value}; }}");
+            PositionSource::assert_refused(&default, "E0321", value, names);
+            assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(&default)), ["E0321"], "{default}");
+            let constant = format!("const K: f64 = {value};\nmodule Top() {{ }}");
+            let (codes, snippet, message) = PositionSource::model_refused(&constant);
+            assert_eq!((codes, snippet.as_str()), (vec!["E0188".to_string()], value), "{constant}: {message}");
+            names.iter().for_each(|name| assert!(message.contains(&format!("`{name}`")), "the message names `{name}`: {message}"));
+        }
+    }
+
+    #[test]
+    fn a_closure_in_a_reported_statement_is_judged() {
+        // T609 (5b verification F2): the closure literal is a position of its own (row 24), so the outer-first skip does not
+        // hide what its body says: both `ac_stim(1.0)` and `bound_step(x)` are `E0450`, one each
+        let src = "module Top() { let y = ac_stim(1.0) + { let g = |x: f64| { bound_step(x); x }; 0.0 }; }";
+        let found = CheckedSource::standard_expected_diagnostics(src);
+        assert_eq!(CheckedSource::codes(&found), ["E0450", "E0450"], "{:?}", CheckedSource::messages(&found));
+        // a `let` of the same row written in the closure is not the outer statement's fault: it is said too, once, and a call
+        // that is not inside a closure stays covered by the outer one
+        let src = "module Top() { let y = ac_stim(1.0) + { let g = |x: f64| { let z = ac_stim(2.0); x }; 0.0 }; }";
+        let found = CheckedSource::standard_expected_diagnostics(src);
+        assert_eq!(CheckedSource::codes(&found), ["E0450", "E0450"], "{:?}", CheckedSource::messages(&found));
+        let snippets: Vec<&str> = found.iter().map(|found| CheckedSource::snippet(src, found)).collect();
+        assert_eq!(snippets, ["ac_stim(1.0) + { let g = |x: f64| { let z = ac_stim(2.0); x }; 0.0 }", "{ let z = ac_stim(2.0); x }"]);
+        let src = "module Top() { let y = ac_stim(1.0) + { let z = ac_stim(2.0); 0.0 }; }";
+        assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(src)), ["E0450"], "{src}");
+    }
+}
+
 /// The content stage at a position (P2.6; Part III §8.1.19): a position judges the content stage of what stands there, so a
 /// function value is judged by what its call reads, its parameters `const`.
 mod content_stage {
