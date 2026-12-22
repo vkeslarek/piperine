@@ -416,3 +416,15 @@ fn the_table_and_the_records_of_a_run_are_those_of_a_sink_that_reads_everything(
     let edges: Vec<&Record> = records.iter().filter(|record| record.stream == "edge").collect();
     assert_eq!(edges.len(), 2, "the rises at 0.5 and 1.5 us: {records:?}");
 }
+
+#[test]
+fn core02_ac1_cover_never_hit_test_not_fail_verdict() {
+    // CORE-02 AC 1 (§22.6.3): a `cover` is a hit count. `rare` is never hit, `seen` is hit once of two
+    // records: neither fails the run, the three records count as checks and the hits are kept by name
+    let m = "module M() {}\ndigital for M { on at(1u) { cover(\"rare\", false); cover(\"seen\", true); } on at(2u) { cover(\"seen\", false); } }\n";
+    let all = RecordRun::records(&RecordSource::design(m, "    let m = M();\n"));
+    let verdict = ApiVerdict::judge(&all);
+    assert!(verdict.passed(), "{all:?}");
+    assert_eq!((verdict.checks(), verdict.failed().len()), (3, 0), "{all:?}");
+    assert_eq!(verdict.covers(), [("rare".to_string(), 0), ("seen".to_string(), 1)]);
+}

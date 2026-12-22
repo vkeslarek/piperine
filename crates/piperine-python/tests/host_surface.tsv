@@ -25,11 +25,13 @@ ApiProject::runs	Project.runs	bound	a property listing the run names
 ApiRecordField	-	exception	record fields arrive as typed Python values, not mirror classes
 ApiVerdict	Verdict	bound	the judged verdict
 ApiVerdict	Verdict.checks	bound	a field of the judged verdict
+ApiVerdict	Verdict.covers	bound	a field of the judged verdict
 ApiVerdict	Verdict.failed	bound	a field of the judged verdict
 ApiVerdict	Verdict.fatal	bound	a field of the judged verdict
 ApiVerdict	Verdict.passed	bound	a field of the judged verdict
 ApiVerdict	Verdict.targets	bound	a field of the judged verdict
 ApiVerdict::checks	Verdict.checks	bound	the method's value is the field on the judged verdict
+ApiVerdict::covers	Verdict.covers	bound	the method's value is the field on the judged verdict
 ApiVerdict::failed	Verdict.failed	bound	the method's value is the field on the judged verdict
 ApiVerdict::fatal	Verdict.fatal	bound	the method's value is the field on the judged verdict
 ApiVerdict::is_fatal	-	exception	the fatal record is read through Verdict.fatal

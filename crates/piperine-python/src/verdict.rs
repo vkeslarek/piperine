@@ -53,6 +53,12 @@ impl NativeVerdict {
         self.verdict.targets().to_vec()
     }
 
+    /// The hits of each cover, in the order of its first record.
+    #[getter]
+    fn covers(&self) -> Vec<(String, usize)> {
+        self.verdict.covers().to_vec()
+    }
+
     /// A readable summary of the verdict.
     fn __repr__(&self) -> String {
         format!("Verdict(passed={}, checks={}, failed={}, targets={})", self.verdict.passed(), self.verdict.checks(), self.verdict.failed().len(), self.verdict.targets().len())
