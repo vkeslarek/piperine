@@ -1,0 +1,15 @@
+# The parity matrix of the switches (design §6.2): the library's VoltageControlledSwitch and CurrentControlledSwitch against ngspice-47.
+
+[[cell]]
+condition = "a voltage-controlled switch closed above its upper threshold"
+analysis = "op"
+case = "voltage_closed"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a current-controlled switch closed above its upper threshold"
+analysis = "op"
+case = "current_closed"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"

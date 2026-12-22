@@ -11,6 +11,7 @@ mod line;
 mod passive;
 mod scaffold;
 mod source;
+mod switch;
 
 /// The constants `std::spice::constants` handed to the prelude move no number: the matrices of the models that read
 /// them (the temperature of the diode, the transistor, the capacitor and the inductor, the phase of the sources) still agree

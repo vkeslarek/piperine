@@ -1,1 +1,9 @@
-//! The SPICE switch: the voltage- and current-controlled switches (S, W). No module is delivered yet.
+//! The SPICE switch: the voltage- and current-controlled switches (S, W).
+
+pub mod voltage_controlled_switch;
+
+pub use voltage_controlled_switch::{SwitchInitial, VoltageControlledSwitch};
+
+pub mod current_controlled_switch;
+
+pub use current_controlled_switch::CurrentControlledSwitch;

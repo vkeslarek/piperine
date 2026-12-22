@@ -1435,6 +1435,8 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-switch; Run stdlib
 **Commit**: `feat(std): spice The two switches`
 
+**Written, untested (2026-12-22)**: `std/spice/switch/{voltage_controlled_switch,current_controlled_switch}.msl` (`SwitchInitial`, the four states of `swload.c` as the `Bit`s `closed` and `held`, the inverted band of a negative `vh`/`ih`, the noise of `swnoise.c` with its `HYST_OFF` quirk), `switch/mod.msl`, `EMBEDDED`, NOTICE, `spice_devices.tsv`, smoke twins `tests/spice/switch/switches/{voltage_closed,current_closed}`, `parity/spice/switch.rs`; Appendix I not regenerated; needs SC1 (SM-01), SM-20 (the library sources in the twins)
+
 #### T42: Parity matrix: the switches
 
 **What**: Fill the parity matrix of the switches (design §6.2): on and off in DC; a sweep up and down through the hysteresis; `initial` each way; transient switching of a load; noise in each state (the `noise_switch`, `noise_switch_off`, `noise_csw` netlists). Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.

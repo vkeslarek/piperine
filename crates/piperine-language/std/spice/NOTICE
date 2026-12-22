@@ -59,6 +59,11 @@ Files this library derives from:
 - src/spicelib/devices/ccvs/ccvspar.c
 - src/spicelib/devices/ccvs/ccvssacl.c
 - src/spicelib/devices/ccvs/ccvsset.c
+- src/spicelib/devices/csw/cswload.c
+- src/spicelib/devices/csw/cswmpar.c
+- src/spicelib/devices/csw/cswnoise.c
+- src/spicelib/devices/csw/cswsetup.c
+- src/spicelib/devices/csw/cswtrunc.c
 - src/spicelib/devices/devsup.c
 - src/spicelib/devices/dio/dioload.c
 - src/spicelib/devices/dio/diosetup.c
@@ -81,6 +86,11 @@ Files this library derives from:
 - src/spicelib/devices/res/ressetup.c
 - src/spicelib/devices/res/ressoachk.c
 - src/spicelib/devices/res/restemp.c
+- src/spicelib/devices/sw/swload.c
+- src/spicelib/devices/sw/swmparam.c
+- src/spicelib/devices/sw/swnoise.c
+- src/spicelib/devices/sw/swsetup.c
+- src/spicelib/devices/sw/swtrunc.c
 - src/spicelib/devices/tra/traacld.c
 - src/spicelib/devices/tra/traload.c
 - src/spicelib/devices/tra/trasetup.c

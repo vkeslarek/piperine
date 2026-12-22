@@ -9,8 +9,8 @@ vcvs	controlled	1	VoltageControlledVoltageSource
 vccs	controlled	1	VoltageControlledCurrentSource
 cccs	controlled	1	CurrentControlledCurrentSource
 ccvs	controlled	1	CurrentControlledVoltageSource
-sw	switch	3	
-csw	switch	3	
+sw	switch	3	VoltageControlledSwitch
+csw	switch	3	CurrentControlledSwitch
 tra	line	3	LosslessTransmissionLine
 urc	line	4	
 txl	line	10	
