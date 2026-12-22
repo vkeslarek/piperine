@@ -287,6 +287,18 @@ impl ToleranceContract {
                     decided by the orchestrator, PARA REVISÃO by the user",
     };
 
+    /// Agreement bound of the end voltages of `analytic/cpl_leaky_shared_return` (a singular `R` with a leak) with the exact
+    /// line: its own measured error, rounded up.
+    pub const COUPLED_LINE_LEAKY_SHARED_RETURN: Self = Self {
+        reltol: 0.0,
+        abstol: 3e-4,
+        class: ContractClass::Point,
+        rationale: "the measured end-voltage error of the fitted terms on the asymmetric pair over a shared return with a leak \
+                    (R = 5, 5, 5 ohm/m, singular, G = 1 mS/m on each line, 0.3 m, 50 ohm ends, 1 V) over the 31 frequencies \
+                    of the golden, 2.26e-4 V (measure.py leaky_shared_return), rounded up; zeroed residues give 5.78e-3 V \
+                    (deviations CPL-1, CPL-6); decided by the orchestrator, PARA REVISÃO by the user",
+    };
+
     /// Agreement bound of the end voltages of `analytic/cpl_open_ends` (the `asymmetric` line, its far ends open) with the
     /// exact line: its own measured error, rounded up.
     pub const COUPLED_LINE_OPEN_ENDS: Self = Self {

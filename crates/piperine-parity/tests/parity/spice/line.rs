@@ -504,6 +504,18 @@ fn the_shared_return_coupled_loss_equals_the_exact_line() {
 }
 
 #[test]
+fn the_leaky_coupled_loss_over_a_shared_return_equals_the_exact_line() {
+    // finding 64: a singular R with a leak, whose characteristic admittance is infinite at s = 0, runs through its even
+    // admittance and odd impedance (CPL-1, CPL-6); the exact two-port gives a1 = 0.503559, b1 = 0.488997 at equilibrium
+    let golden = CoupledLossGolden::load("cpl_leaky_shared_return");
+    for (node, volts) in [("a1", 0.503559), ("b1", 0.488997)] {
+        assert_eq!((golden.operating_point(node) * 1e6).round() / 1e6, volts, "{node} of the exact two-port at s = 0");
+    }
+    golden.hold_operating_point();
+    golden.hold_sweep(ToleranceContract::COUPLED_LINE_LEAKY_SHARED_RETURN);
+}
+
+#[test]
 fn the_coupled_loss_with_open_far_ends_equals_the_exact_line() {
     // finding 59: the termination a self-check in the 50 ohm circuit alone did not see (CPL-5)
     let golden = CoupledLossGolden::load("cpl_open_ends");
