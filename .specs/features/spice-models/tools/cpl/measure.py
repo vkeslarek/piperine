@@ -26,6 +26,7 @@ CASES = {
                     [[1e-10, -1e-11, -2e-12], [-1e-11, 1.2e-10, -1e-11], [-2e-12, -1e-11, 1.1e-10]], 0.4),
     "light_loss": ([[0.5, 0.1], [0.1, 0.8]], PAIR_L, NO_G, PAIR_C, 0.3),
     "shared_return": ([[5.0, 5.0], [5.0, 5.0]], PAIR_L, NO_G, PAIR_C, 0.3),
+    "negative_mutual": ([[5.0, -1.0], [-1.0, 8.0]], PAIR_L, NO_G, PAIR_C, 0.3),
     "unequal_series": ([[5.0, 0.0], [0.0, 80.0]], PAIR_L, NO_G, PAIR_C, 0.3),
     "heavy": ([[100.0, 20.0], [20.0, 160.0]], PAIR_L, NO_G, PAIR_C, 0.3),
     "lossy_1m": ([[50.0, 10.0], [10.0, 80.0]], PAIR_L, NO_G, PAIR_C, 1.0),

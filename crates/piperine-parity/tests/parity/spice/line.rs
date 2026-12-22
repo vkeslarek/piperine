@@ -499,6 +499,13 @@ fn the_shared_return_coupled_loss_equals_the_exact_line() {
     golden.hold_operating_point();
 }
 
+#[test]
+fn the_floor_of_a_coupled_loss_keeps_a_negative_mutual_resistance() {
+    // CPL-3: the diagonal alone is raised to 1e-4 ohm/m; the mutual -1 ohm/m kept gives a2 = -1.443 mV at the operating
+    // point, raised to 1e-4 as ReadCpL raises it +0.14 uV, so DC_VOLTAGE tells the two apart ten thousand times over
+    CoupledLossGolden::load("cpl_negative_mutual").hold_operating_point();
+}
+
 /// A design that places one line, elaborated to its refusal.
 struct LineRefusal;
 
