@@ -129,10 +129,7 @@ impl<'d> ProbeChoices<'d> {
                 let data = self.design.declaration_data(read);
                 match &data.kind {
                     DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Variant(_) => true,
-                    DeclarationKind::Binding(_) => match data.parent.map(|parent| &self.design.declaration_data(parent).kind) {
-                        Some(DeclarationKind::Let(bound)) => self.reads_values_through(bound.value, lets + 1),
-                        _ => false,
-                    },
+                    DeclarationKind::Binding(_) => crate::elaboration::constants::ConstEval::body_let_value(self.design, read).is_some_and(|value| self.reads_values_through(value, lets + 1)),
                     _ => false,
                 }
             }
