@@ -1,9 +1,13 @@
-//! The SPICE soi: the silicon-on-insulator transistors (M). STAG (`Soi3`) is written; the BSIMSOI models follow.
+//! The SPICE soi: the silicon-on-insulator transistors (M). STAG (`Soi3`) and the BSIMSOI models, each with its terminal lists.
 
 pub mod terminals;
 
 pub mod soi3;
 
+pub mod bsim3_soi_pd;
+
 pub use terminals::SoiBody;
 
 pub use soi3::{Soi3, Soi3Body, Soi3BodySelfHeating, Soi3Polarity};
+
+pub use bsim3_soi_pd::{Bsim3SoiPd, Bsim3SoiPdBodyContact, Bsim3SoiPdBodyContactSelfHeating, Bsim3SoiPdBodyNode, Bsim3SoiPdBodyNodeSelfHeating, Bsim3SoiPdSelfHeating};
