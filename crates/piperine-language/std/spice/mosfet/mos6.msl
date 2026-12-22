@@ -649,11 +649,11 @@ analog for Mos6 {
     });
     let gbd = multiplier * polarity_sign * ddx(bulk_drain_current, v(b, source));
     let gbs = multiplier * polarity_sign * ddx(bulk_source_current, v(b, source));
-    // the Meyer capacitances as mos6ask.c reports them: twice the present half plus the overlap. Its `cgd` adds the
-    // gate-source overlap `cgso * w` where the gate-drain one `cgdo * w` is meant (mos6ask.c, case MOS6_CAPGD): an ngspice
-    // defect, kept as ngspice computes it so that the reported value is ngspice's
-    let cgs = multiplier * (2.0 * gate_source_half + gate_source_overlap);
-    let cgd = multiplier * (2.0 * gate_drain_half + overlap_capacitance(cgso, width, 1.0));
+    // the Meyer capacitances as ngspice reports them by name: `cgs` and `cgd` are the first entries of that name in
+    // mos6.c 44-45 (`MOS6_CGS`, `MOS6_CGD`; mos6ask.c 35-42), twice the present half times `m`, without the overlap;
+    // `cgb` is `MOS6_CAPGB`, twice the half plus the overlap
+    let cgs = multiplier * 2.0 * gate_source_half;
+    let cgd = multiplier * 2.0 * gate_drain_half;
     let cgb = multiplier * (2.0 * gate_bulk_half + gate_bulk_overlap);
     let cbd0 = multiplier * drain_bottom;
     let cbdsw0 = multiplier * drain_sidewall;
