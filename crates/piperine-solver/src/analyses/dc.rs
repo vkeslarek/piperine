@@ -179,6 +179,8 @@ pub struct DcSolver<'a> {
     more_points: bool,
     /// The solve is a point of a DC sweep, so `ANALYSIS_DC_SWEEP` holds beside `ANALYSIS_DC` (§11.1.1).
     sweep_point: bool,
+    /// Another point of a sweep came before this one: the discrete side goes on from the state it left (§16.1 rule 2).
+    after_point: bool,
 }
 
 impl<'a> DcSolver<'a> {
@@ -218,6 +220,7 @@ impl<'a> DcSolver<'a> {
             analysis: LinkageKind::AnalysisDc,
             more_points: false,
             sweep_point: false,
+            after_point: false,
         };
         // every analysis that takes an operating point of its own builds this solver, so the
         // context's nodeset reaches them all (ac, transient, tf, pz, sens, pss)
@@ -258,6 +261,13 @@ impl<'a> DcSolver<'a> {
     /// that of `ANALYSIS_DC`, so `is_operating_point()` is false here and true at an operating point alone.
     pub fn as_a_sweep_point(mut self) -> Self {
         self.sweep_point = true;
+        self
+    }
+
+    /// Whether another point of a sweep came before this solve (§16.1 rule 2): the discrete side then does not start
+    /// again, and commits only what the host changed since that point.
+    pub fn after_another_point(mut self, after_point: bool) -> Self {
+        self.after_point = after_point;
         self
     }
 
@@ -314,12 +324,20 @@ impl<'a> DcSolver<'a> {
         // Reactions and discrete functions read the continuation values at rest: every
         // instant runs after the last solve of its sequence (ABI §7.1).
         digital.set_continuation(self.system.context.tolerances.gmin, 1.0);
+        let changes = std::mem::take(&mut bound.host_changes);
+        let after_point = self.after_point;
         let analyses: &[LinkageKind] = if self.sweep_point { &[self.analysis, LinkageKind::AnalysisDcSweep] } else { &[self.analysis] };
-        let side = DigitalSolverAdapter::new(digital, bound, analyses)?;
+        let mut side = DigitalSolverAdapter::new(digital, bound, analyses)?;
+        if after_point {
+            side = side.continuing(changes)?;
+        }
         let hooks = self.host.clone();
         let nets = hooks.nets(bound);
         let options = ProtocolOptions { max_rounds: self.system.context.max_rounds, ..ProtocolOptions::new(spt) };
-        let protocol = Protocol::new(side, EquilibriumSide { dc: self, solution: None }, options);
+        let mut protocol = Protocol::new(side, EquilibriumSide { dc: self, solution: None }, options);
+        if after_point {
+            protocol = protocol.continue_sweep();
+        }
         let mut protocol = hooks.install(protocol, nets.as_deref().unwrap_or(&[]));
         let ran = nets.and_then(|_| protocol.operating_point());
         if !more_points {

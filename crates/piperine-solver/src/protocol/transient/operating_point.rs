@@ -26,7 +26,12 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         let at = self.now_tick;
         let analysis = SideAnalysisKind::OperatingPoint;
         let unknowns = self.analog.has_unknowns();
-        self.discrete.start(at)?;
+        // The discrete side starts once per sweep (§16.1 rule 2): a later point goes on from the state the last left.
+        if self.started {
+            self.discrete.continue_point(at)?;
+        } else {
+            self.discrete.start(at)?;
+        }
         self.land_previous_point_settle_commits(at);
         self.started = true;
         self.collect(analysis);
@@ -75,6 +80,12 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
             return Ok(Ended::Finish(self.now));
         }
         Ok(Ended::StopTime)
+    }
+
+    /// This protocol's operating point is the next point of a sweep whose discrete side already started.
+    pub fn continue_sweep(mut self) -> Self {
+        self.started = true;
+        self
     }
 
     /// §15 S6: where time does not advance the next time point is the next sweep point, so the

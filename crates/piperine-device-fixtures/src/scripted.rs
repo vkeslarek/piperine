@@ -20,6 +20,8 @@ use piperine_solver::protocol::{
 pub enum Call {
     /// The discrete side started.
     Start,
+    /// The discrete side went on to the next point of a sweep, at a tick.
+    ContinuePoint(Tick),
     /// The discrete side advanced to a tick.
     Advance(Tick),
     /// An instant of a look-ahead finished at a tick and was handed to the delivery.
@@ -185,6 +187,10 @@ impl DigitalSide for ScriptedDiscrete {
 
     fn start(&mut self, _at: Tick) -> Result<()> {
         self.record(Call::Start);
+        Ok(())
+    }
+    fn continue_point(&mut self, at: Tick) -> Result<()> {
+        self.record(Call::ContinuePoint(at));
         Ok(())
     }
     fn next_due(&self) -> Option<Tick> {

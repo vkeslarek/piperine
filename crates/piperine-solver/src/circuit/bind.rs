@@ -363,6 +363,9 @@ pub struct BindBound {
     /// The host's writes to param nets between analyses: committed at the
     /// start of every analysis after the `init`s (ABI Annex D).
     pub host_writes: Vec<(DigitalNetId, Vec<u8>)>,
+    /// Each net the host wrote since the last operating point, with the value the engine held before the first of those
+    /// writes: what the next point of a sweep commits (§16.1 rule 1).
+    pub host_changes: Vec<(DigitalNetId, Vec<u8>)>,
     /// The run's temperature and whether the run set it, each when it is not
     /// what its net was seeded with: committed at the start of every analysis
     /// (the `TEMPERATURE` and `TEMPERATURE_GIVEN` globals hold the session's
@@ -1219,6 +1222,6 @@ impl Bind<'_> {
         }
         let digital = EngineDigital::new(digital_plan, DigitalLimits { max_delta_cycles: microsteps, ..DigitalLimits::default() }, time_point_rule);
         let (holds, vntol, branch_abstol, analyses) = (self.holds, self.vntol, self.branch_abstol, self.analyses);
-        Ok(BindBound { analog, digital, names, holds, vntol, branch_abstol, analyses, host_writes: Vec::new(), temperature: Vec::new(), microsteps, slice_layouts })
+        Ok(BindBound { analog, digital, names, holds, vntol, branch_abstol, analyses, host_writes: Vec::new(), host_changes: Vec::new(), temperature: Vec::new(), microsteps, slice_layouts })
     }
 }
