@@ -1937,14 +1937,14 @@ quantities = ["i(vg)", "i(ve)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, vgstcvmod 0: the admittances from the gate at vgs = 0.4 V, vds = 0.6 V"
+condition = "nmos, vgstcvmod 0 (minv = -0.3): the admittances from the gate at vgs = 0.4 V, vds = 0.6 V"
 analysis = "ac"
 case = "nmos_ac_vgstcvmod0"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, vgstcvmod 0: the admittances from the gate at vgs = 0.4 V, vds = 0.6 V"
+condition = "pmos, vgstcvmod 0 (minv = -0.3): the admittances from the gate at vgs = 0.4 V, vds = 0.6 V"
 analysis = "ac"
 case = "pmos_ac_vgstcvmod0"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]

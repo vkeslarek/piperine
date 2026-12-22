@@ -319,9 +319,11 @@ for xpart, tag in ((0.0, 'forty_sixty'), (0.5, 'fifty')):
 # back-gate admittance of the inverted device
 add('ac_capmod3_charge_layer', 'capmod 3 with acde = 0.5: the admittances from the gate at vgs = 1.2 V, vds = 0', bias=dict(vg=1.2), analysis=AC_GRID, ac='vg', overrides={'acde': 0.5}, cells=AC_I('i(vg)', 'i(ve)'))
 # 3 takes the else branch of b4soild.c 6490-6561 with 2: the same law, held at a bias and values of its own
+# vgstcvmod 0 squares the DC exponential and 1 raises it to 1/mstar (b4soild.c 6490, 6561): with minv = 0 mstar is 1/2 and the two are one
+# answer, so the cell of 0 sets minv
 for vgstcvmod, vgcv in ((0, 0.4), (2, 0.4), (3, 0.5)):
-    extra = {0: {}, 2: {'minvcv': -5.0, 'voffcv': -0.1}, 3: {'minvcv': 3.0, 'voffcv': -0.03}}[vgstcvmod]
-    add(f'ac_vgstcvmod{vgstcvmod}', f'vgstcvmod {vgstcvmod}' + (f' (minvcv = {extra["minvcv"]:g}, voffcv = {extra["voffcv"]:g})' if extra else '') + f': the admittances from the gate at vgs = {vgcv} V, vds = 0.6 V', bias=dict(vg=vgcv, vd=0.6), analysis=AC_GRID, ac='vg', overrides={'vgstcvmod': vgstcvmod} | extra, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
+    extra = {0: {'minv': -0.3}, 2: {'minvcv': -5.0, 'voffcv': -0.1}, 3: {'minvcv': 3.0, 'voffcv': -0.03}}[vgstcvmod]
+    add(f'ac_vgstcvmod{vgstcvmod}', f'vgstcvmod {vgstcvmod}' + ' (' + ', '.join(f'{name} = {value:g}' for name, value in extra.items()) + ')' + f': the admittances from the gate at vgs = {vgcv} V, vds = 0.6 V', bias=dict(vg=vgcv, vd=0.6), analysis=AC_GRID, ac='vg', overrides={'vgstcvmod': vgstcvmod} | extra, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 # The source and drain bottom to the substrate (csdmin with vsdfb, vsdth, asd; b4soild.c 9201-9313, b4soitemp.c 1593-1605) scale
 # with the instance's as and ad, 0 by default, and the back-gate area aebcp (b4soild.c 7683) is a capacitance to the substrate:
 # the cell sets as, ad and drives the back gate. cfrcoeff scales the source sidewall fringe csdesw ln(cfrcoeff (1 + tsi / tbox))
