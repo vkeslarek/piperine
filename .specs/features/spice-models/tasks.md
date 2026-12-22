@@ -1867,6 +1867,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run book; Run parity-jfet; Run gates; Run spec
 **Commit**: `docs(book): spice phase 5`
 
+**Not written (2026-12-22, lane b)**: the sections state values a run gives, and this round runs no simulation; the Book is rewritten by Fable and reviewed by the user before merge (the Book review gate); and the frame of Part 3 these sections hang from is another lane's task. Written when the phase's needs are met and its matrices run.
+
 ---
 
 ### Phase 6: The bipolar transistor
@@ -1980,6 +1982,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-bipolar; Run gates; Run spec
 **Commit**: `docs(book): spice phase 6`
+
+**Not written (2026-12-22, lane b)**: the sections state values a run gives, and this round runs no simulation; the Book is rewritten by Fable and reviewed by the user before merge (the Book review gate); and the frame of Part 3 these sections hang from is another lane's task. Written when the phase's needs are met and its matrices run.
 
 ---
 
@@ -2201,6 +2205,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run book; Run parity-mosfet; Run gates; Run spec
 **Commit**: `docs(book): spice phase 7`
 
+**Not written (2026-12-22, lane b)**: the sections state values a run gives, and this round runs no simulation; the Book is rewritten by Fable and reviewed by the user before merge (the Book review gate); and the frame of Part 3 these sections hang from is another lane's task. Written when the phase's needs are met and its matrices run.
+
 ---
 
 ### Phase 8: The power MOSFET, MESA and HFET
@@ -2353,6 +2359,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-mesfet; Run gates; Run spec
 **Commit**: `docs(book): spice phase 8`
+
+**Not written (2026-12-22, lane b)**: the sections state values a run gives, and this round runs no simulation; the Book is rewritten by Fable and reviewed by the user before merge (the Book review gate); and the frame of Part 3 these sections hang from is another lane's task. Written when the phase's needs are met and its matrices run.
 
 ---
 
