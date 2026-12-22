@@ -248,6 +248,20 @@ quantities = ["v(d1)", "v(d2)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "the safe-operating-area bounds of b3v32soachk.c on four n-channel cards at one bias: no voltage or current moves, every bound in both directions given or left out; m2 starts off"
+analysis = "op"
+case = "safe_operating_area"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the safe-operating-area bounds of b3v32soachk.c on four p-channel cards at the mirrored bias; m2 starts off"
+analysis = "op"
+case = "safe_operating_area_pmos"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "the small-signal gain of a common-source stage, capmod 0, the 40/60 partition"
 analysis = "ac"
 case = "amplifier_capmod0_xpart0"
