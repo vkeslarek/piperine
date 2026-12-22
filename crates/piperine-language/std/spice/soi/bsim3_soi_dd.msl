@@ -2287,8 +2287,6 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     };
     let u0temp = u0_scaled * temperature_ratio.powf(ute);
     let vsattemp = vsat_size - at * t0_ratio;
-    // b3soiddcheck.c 135-140: vsat at the temperature must be positive
-    check_fatal(vsattemp <= 0.0, "Vsat at current temperature is not positive");
     // b3soiddcheck.c 333-348: with paramchk 1 an rds0 of a negative rdsw, or above 0 and below 0.001 ohm, is 0
     let rds0_unchecked = (rdsw_binned + prt * t0_ratio) / (weff * 1E6).powf(wr_size);
     let rds0 = if paramchk == 1 && (rdsw_binned < 0.0 || (rds0_unchecked > 0.0 && rds0_unchecked < 0.001)) {
@@ -2494,6 +2492,8 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
 }
 
 analog for Bsim3SoiDdDevice {
+    // b3soiddcheck.c 135-140: vsat at the temperature must be positive
+    check_fatal(vsattemp <= 0.0, "Vsat at current temperature is not positive");
     // b3soiddld.c 4096-4124: the drain and source series resistances (b3soiddnoi.c 166-173: their thermal noise)
     if drain_resistive {
         i(d, drain) +> multiplier * drain_conductance * v(d, drain);
