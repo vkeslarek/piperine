@@ -76,10 +76,13 @@ impl ConstEval<'_, '_> {
         for step in steps {
             positions.push(match step {
                 PlaceStep::Field(at) => *at,
-                PlaceStep::Element(index) => match self.fold(*index, bindings)? {
-                    TypeConstant::Integer(at) if at >= 0 => at as usize,
-                    _ => return Err(ConstFault::refused(*index, ConstantForm::ElementIndexThatIsNotNonNegative)),
-                },
+                PlaceStep::Element(index) => {
+                    let folded = self.fold(*index, bindings)?;
+                    match self.saturated_integer(*index, folded) {
+                        Some(at) if at >= 0 => usize::try_from(at).unwrap_or(usize::MAX),
+                        _ => return Err(ConstFault::refused(*index, ConstantForm::ElementIndexThatIsNotNonNegative)),
+                    }
+                }
             });
         }
         let rebuilt = self.replaced(expr, root, &positions, assigned)?;

@@ -278,7 +278,7 @@ fn a_shadowed_intrinsic_is_the_models_own_function() {
     // T101: the model's own `parse_hex` is another declaration than `std::io::parse_hex`, so a call of it is an
     // ordinary call; the std one, called where no model item shadows it, is still the intrinsic (a generic function whose
     // parameters no argument and no expected type give, `E0181`; it was `P0001`, the refusal of a contract row T192 deleted).
-    let intrinsic = "pub const extern \"intrinsic\" fn parse_hex<T, const N: usize>(text: str) -> [T; N];\n";
+    let intrinsic = "pub extern \"intrinsic\" fn parse_hex<T, const N: usize>(text: str) -> [T; N];\n";
     let shadowed = StdCrate::declaring("pub use crate::io::*;\n", &format!("fn parse_hex(x: f64) -> f64 {{ x + x }}\n{TOP}analog for Top {{ let y = parse_hex(2.0); }}"))
         .with_namespace("io", intrinsic);
     assert_eq!(shadowed.findings(), Vec::<(String, String)>::new());
@@ -852,13 +852,13 @@ fn a_kept_case_without_a_reason_is_found() {
 
 #[test]
 fn include_str_is_a_std_function() {
-    // §20 (code-clarity T123): `include_str` is the `const extern "intrinsic" fn include_str(path: str) -> str` of
+    // §20 (code-clarity T123): `include_str` is the `extern "intrinsic" fn include_str(path: str) -> str` of
     // `std::io`, a language item like `parse_table`; a call of it is a `str` wherever an expression is (`E0610` is retired), a
     // path later than `const` is `E0611`, and the form `include_str!(` is the macro `E0901`
     let design = Design::builder().build();
     assert!(design.language_items().declaration(LanguageItem::IncludeStr).is_some(), "std declares include_str");
     let declared = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("std/io.msl")).expect("std/io.msl");
-    assert!(declared.contains("pub const extern \"intrinsic\" fn include_str(path: str) -> str;"), "{declared}");
+    assert!(declared.contains("pub extern \"intrinsic\" fn include_str(path: str) -> str;"), "{declared}");
     let in_const = "const T: str = include_str(\"data.txt\");\nmodule Top() { }\nanalog for Top { let t = T; }\n";
     assert!(CheckedSource::standard_outcome(in_const).is_empty(), "{:?}", CheckedSource::standard_outcome(in_const));
     let outside = "fn read() -> f64 { let t = include_str(\"data.txt\"); 1.0 }\nmodule Top() { signal a: Electrical; let x = read(); }\n";

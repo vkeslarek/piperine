@@ -290,6 +290,53 @@ impl<'a> HexText<'a> {
         words.into_iter().enumerate().map(|(address, word)| word.ok_or_else(|| TableFault::misfit(self.source, row, format!("the text never writes address {address}")))).collect()
     }
 
+    /// The `count` words of the image as bit patterns of `bits` bits, low limb first, for an integer type wider than 64 bits:
+    /// the same errors as [`HexText::words`], a word of any length held as limbs.
+    pub fn wide_words(&self, count: usize, bits: u32) -> Result<Vec<Vec<u64>>, TableFault> {
+        let mut words: Vec<Option<Vec<u64>>> = vec![None; count];
+        let mut at = 0usize;
+        let mut row = 1usize;
+        for (number, token) in self.tokens(&mut row) {
+            if let Some(address) = token.strip_prefix('@') {
+                at = usize::from_str_radix(&address.replace('_', ""), 16).map_err(|_| TableFault::format(self.source, number, &token, "is not a hexadecimal address"))?;
+                continue;
+            }
+            let digits = token.replace('_', "");
+            if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+                let why = if digits.chars().any(|c| matches!(c, 'x' | 'X' | 'z' | 'Z')) { "holds an unknown digit, which an integer cannot hold" } else { "is not a hexadecimal word" };
+                return Err(TableFault::format(self.source, number, &token, why));
+            }
+            let limbs = Self::limbs_of(&digits);
+            if Self::bit_length(&limbs) > bits {
+                return Err(TableFault::format(self.source, number, &token, &format!("does not fit {bits} bits")));
+            }
+            let Some(slot) = words.get_mut(at) else {
+                return Err(TableFault::misfit(self.source, number, format!("the word is at address {at}, past the {count} elements of the type")));
+            };
+            *slot = Some(limbs);
+            at += 1;
+        }
+        words.into_iter().enumerate().map(|(address, word)| word.ok_or_else(|| TableFault::misfit(self.source, row, format!("the text never writes address {address}")))).collect()
+    }
+
+    /// The limbs of the hexadecimal `digits`, low limb first.
+    fn limbs_of(digits: &str) -> Vec<u64> {
+        let bytes = digits.as_bytes();
+        let mut limbs = Vec::new();
+        let mut end = bytes.len();
+        while end > 0 {
+            let start = end.saturating_sub(16);
+            limbs.push(u64::from_str_radix(&digits[start..end], 16).unwrap_or(0));
+            end = start;
+        }
+        limbs
+    }
+
+    /// The number of bits `limbs` needs: the position of its highest set bit.
+    fn bit_length(limbs: &[u64]) -> u32 {
+        limbs.iter().enumerate().rev().find(|(_, limb)| **limb != 0).map_or(0, |(at, limb)| at as u32 * 64 + (64 - limb.leading_zeros()))
+    }
+
     /// The tokens of the text, comments removed, each with its line; `last` ends as the last line.
     fn tokens(&self, last: &mut usize) -> Vec<(usize, String)> {
         let (mut tokens, mut line, mut current) = (Vec::new(), 1usize, String::new());

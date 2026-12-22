@@ -9712,9 +9712,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C145 (EVAL-01 AC 3): `number_widths::eval01_ac3_integer_wider_than_64_bits_array_index` passes (`lang-elab-values`)
-- [ ] C146 (EVAL-01 AC 4): `number_widths::eval01_ac4_match_over_integer_any_width_covers_value` passes (`lang-elab-values`)
-- [ ] C147 (EVAL-01 AC 5): `number_widths::eval01_ac5_parse_hex_fills_array_integers_wider_than` passes (`lang-elab-values`)
+- [x] C145 (EVAL-01 AC 3): `number_widths::eval01_ac3_integer_wider_than_64_bits_array_index` passes (`lang-elab-values`)
+- [x] C146 (EVAL-01 AC 4): `number_widths::eval01_ac4_match_over_integer_any_width_covers_value` passes (`lang-elab-values`)
+- [x] C147 (EVAL-01 AC 5): `number_widths::eval01_ac5_parse_hex_fills_array_integers_wider_than` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/number_widths.rs`
 **Gate**: Build; Run lang-elab-values

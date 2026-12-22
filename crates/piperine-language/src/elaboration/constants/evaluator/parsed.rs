@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use piperine_ir::TypeConstant;
+use piperine_numbers::dynamic::DynamicInteger;
 
 use super::composite::CompositeKind;
 use super::table_cells::TableRowSite;
@@ -40,6 +41,11 @@ impl ConstEval<'_, '_> {
         let table = |fault: TableFault| ConstFault::Coded { expression: expr, code: fault.code, message: fault.message, label: "the text parsed here" };
         let elements: Vec<TypeConstant> = match (reader, &*element) {
             (LanguageItem::ParseTable, row_type) => self.parse_table_rows(expr, &source, &text, row_type, count)?,
+            (LanguageItem::ParseHex, ty) if ty.is_wide_integer() => {
+                let Some((bits, signed)) = ty.integer_shape() else { return Err(ConstFault::refused(expr, ConstantForm::HexImageOfOtherThanIntegers)) };
+                let patterns = HexText::new(&source, &text).wide_words(count, bits).map_err(table)?;
+                patterns.iter().map(|limbs| self.integer_constant(&DynamicInteger::from_pattern(bits, signed, limbs))).collect()
+            }
             (LanguageItem::ParseHex, ty) => {
                 let Some(width) = Width::of(ty) else {
                     return Err(ConstFault::refused(expr, ConstantForm::HexImageOfOtherThanIntegers));

@@ -11,7 +11,7 @@ use crate::msl::Span;
 use crate::pom::{BlockNode, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, Name, PatternId, BodyPatternKind, PomResolution, SyntaxUnaryOperator};
 
 use super::PatternTyping;
-use super::cover::{Coverage, Covers};
+use super::cover::{Coverage, Covers, IntegerDomain};
 use crate::types::CheckedType;
 
 /// One name a pattern binds, with its type.
@@ -228,21 +228,17 @@ impl PatternTyping<'_, '_> {
     /// What a range pattern covers: the integers it holds, when every written bound is known;
     /// nothing the checker can list otherwise, and for a float.
     fn range_covers(scrut: &CheckedType, low: Option<Option<PatternNumber>>, high: Option<Option<PatternNumber>>, inclusive: bool) -> Covers {
-        let (type_low, type_high) = match scrut {
-            // the checker lists the values of a type up to 126 bits; a wider one is opaque (a wildcard covers it)
-            CheckedType::UnsignedInteger(n) if *n <= 126 => (0, (1i128 << n) - 1),
-            CheckedType::Integer(n) if *n <= 126 => (-(1i128 << (n - 1)), (1i128 << (n - 1)) - 1),
-            _ => return Covers::Opaque,
-        };
+        // the checker lists the values of an integer of any width (`IntegerDomain`); a float is opaque (a wildcard covers it)
+        let Some(domain) = IntegerDomain::of(scrut) else { return Covers::Opaque };
         let first = match low {
-            None => Some(type_low),
-            Some(Some(PatternNumber::Integer(v))) => Some(v),
+            None => domain.first_of(None),
+            Some(Some(PatternNumber::Integer(v))) => domain.first_of(Some(v)),
             Some(_) => None,
         };
         let last = match (high, inclusive) {
-            (None, _) => Some(type_high),
-            (Some(Some(PatternNumber::Integer(v))), true) => Some(v),
-            (Some(Some(PatternNumber::Integer(v))), false) => Some(v - 1),
+            (None, _) => domain.last_of(None),
+            (Some(Some(PatternNumber::Integer(v))), true) => domain.last_of(Some(v)),
+            (Some(Some(PatternNumber::Integer(v))), false) => domain.last_of(v.checked_sub(1)),
             (Some(_), _) => None,
         };
         match (first, last) {
