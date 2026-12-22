@@ -150,7 +150,7 @@ ngspice: element `Q`, `.model ... npn|pnp level=4` (or `level=9`) (`vbic/`). VBI
 | --- | --- | --- | --- | --- | --- | --- |
 | `polarity` | `npn`, `pnp` | `BjtPolarity = BjtPolarity::Npn` | — | The type keyword of the model card: `npn`, `pnp`. | default (ngspice has no default: the card names one) | none |
 | `area` | `area` | `f64 = 1.0` | — | Area factor. | default | none |
-| `off` | `off` | `bool = false` | — | Device initially off. | flag | none |
+| `off` | `off` | `bool = false` | — | Device initially off: the first Newton iterate of the operating point starts with the junctions at 0 V instead of at their critical voltage (`vbicload.c` 250-268); it changes the path to the operating point, never the answer (spec 22.13 rule 12). | flag | none |
 | `icvbe` | `icvbe` | `Option<f64>` | V | Initial B-E voltage. | computed | none |
 | `icvce` | `icvce` | `Option<f64>` | V | Initial C-E voltage. | computed | none |
 | `temp` | `temp` | `Option<f64>` | °C | Instance temperature. | option | none |

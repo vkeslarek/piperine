@@ -541,6 +541,7 @@ ROW_OVERRIDES.update({
     ("vbic", "vbcfwd"): {"meaning": "Maximum forward voltage of the B-C junction: accepted and read by nothing; the operating-region check of `vbicsoachk.c` (96-121) compares the B-C voltage with `vbefwd`."},
     ("vbic", "vbefwd"): {"meaning": "Maximum forward voltage of the B-E junction: the bound of the operating-region record, for the B-E and, as ngspice does (`vbicsoachk.c` 91-123), the B-C voltage."},
     ("vbic", "rcx"): {"meaning": "Extrinsic coll resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 43-49) and the node `collector` exists; left out, 0 and the branch is a short (`vbicsetup.c`)."},
+    ("vbic", "off"): {"meaning": "Device initially off: the first Newton iterate of the operating point starts with the junctions at 0 V instead of at their critical voltage (`vbicload.c` 250-268); it changes the path to the operating point, never the answer (spec 22.13 rule 12)."},
     ("vbic", "rci"): {"meaning": "Intrinsic coll resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 50-56)."},
     ("vbic", "rbx"): {"meaning": "Extrinsic base resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 69-75) and the node `base` exists; left out, 0 and the branch is a short (`vbicsetup.c`)."},
     ("vbic", "rbi"): {"meaning": "Intrinsic base resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 76-82)."},
