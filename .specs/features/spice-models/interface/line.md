@@ -61,7 +61,7 @@ ngspice: element `O`, `.model ... ltra` (`ltra/`). The lossy line of Lee and Roh
 | `c` | `c` | `f64 = 0.0` | F/m | Capacitance per metre. | default | `g == 0.0 \|\| (r != 0.0 && c == 0.0 && l == 0.0)`: the last of the four (design §3.5 rule 3); ngspice: "Nonzero G (except RG) line not supported yet", fatal |
 | `len` | `len` | `f64`, required | m | Length of the line. | required | `len > 0.0` |
 | `interpolation` | `lininterp`, `quadinterp`, `mixedinterp` | `LineInterpolation = LineInterpolation::Quadratic` | — | How the history is interpolated between accepted points: `Linear`, `Quadratic`, `Mixed` (linear where the quadratic result looks unacceptable). | default (ngspice: quadratic) | none |
-| `step_control` | `steplimit`, `nosteplimit` | `LineStepControl = LineStepControl::StepLimit` | — | `StepLimit` limits the step to 0.8 of the delay of the line; `NoStepLimit` does not. | default (ngspice: step limit) | none |
+| `step_control` | `steplimit`, `nosteplimit` | `LineStepControl = LineStepControl::StepLimit` | — | `StepLimit` limits the step to the delay of the line (`ltratrun.c`); `NoStepLimit` does so only after a changing slope (the test of `rel`, `abs`). | default (ngspice: step limit) | none |
 | `nocontrol` | `nocontrol` | `bool = false` | — | No truncation-error step control. | flag | none |
 | `truncnr` | `truncnr` | `bool = false` | — | Use Newton-Raphson iterations for the step calculation of the truncation error. | flag | none |
 | `truncdontcut` | `truncdontcut` | `bool = false` | — | Do not limit the step to keep the errors of the impulse-response calculation low. | flag | none |

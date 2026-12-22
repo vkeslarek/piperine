@@ -61,6 +61,8 @@ pub struct CoupledLineApproximation<const N: usize> {
     pub currents: [[[PoleTerm; N]; N]; N],
     /// The voltage transfer, entry `[j][k][l]` from the far voltage of line `k` in mode `l` (`h3t`).
     pub voltages: [[[PoleTerm; N]; N]; N],
+    /// Whether an entry of a transfer matrix has a zero constant term, a line ngspice refuses at its first transient load.
+    pub forbidden: bool,
 }
 
 /// One Newton step of ngspice's cubic root polish in Horner's form (`root3` of `cplsetup.c`).
@@ -560,12 +562,13 @@ fn mode_series(w: [f64; 8], length: f64, scaling: f64) -> ([f64; 8], f64) {
 
 /// The term of one entry of a transfer matrix from its polynomial `poly`: its constant term `C_0`, the polynomial divided by
 /// it, and its Padé form with the limit `limit / C_0` (`generate_out` of `cplsetup.c`); the residues multiplied by `C_0`
-/// as `ReadCpL` multiplies them. An entry whose constant term is zero has no term in ngspice, which refuses the line
-/// ("Forbidden combination of model parameters!", `cplload.c`).
+/// as `ReadCpL` multiplies them. An entry whose constant term is zero has no term in ngspice, which refuses the line at
+/// its first transient load ("Forbidden combination of model parameters!", `cplload.c` 204-207, 229-232, 240-243): here
+/// the empty term, zero for every input, and the approximation's `forbidden` the refusal reads.
 fn transfer_term(poly: [f64; 8], limit: f64) -> PoleTerm {
     let constant = poly[0];
     if constant == 0.0 {
-        return panic("cpl: Forbidden combination of model parameters!");
+        return PoleTerm { constant: 0.0, residues: [0.0, 0.0, 0.0], poles: [1.0, 1.0, 1.0], complex: false };
     }
     let normalized = [0.0; 8];
     for k in 0..DEGREE + 1 {
@@ -669,6 +672,7 @@ pub fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]
     let admittance = [[unit; N]; N];
     let currents = [[[unit; N]; N]; N];
     let voltages = [[[unit; N]; N]; N];
+    let forbidden = false;
     for i in 0..N {
         for j in 0..N {
             let diagonal_admittance = if i == j {
@@ -676,6 +680,7 @@ pub fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]
             } else {
                 0.0
             };
+            forbidden = forbidden || admittance_poly[i][j][0] == 0.0;
             admittance[i][j] = transfer_term(admittance_poly[i][j], diagonal_admittance);
             for k in 0..N {
                 let own = i == j && k == i;
@@ -689,12 +694,15 @@ pub fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]
                 } else {
                     0.0
                 };
-                currents[i][j][k] = transfer_term(product_entry(current_poly, modes, inverse_current_poly, i, j, k), current_limit);
-                voltages[i][j][k] = transfer_term(product_entry(current_poly, modes, inverse_voltage_poly, i, j, k), voltage_limit);
+                let current_entry = product_entry(current_poly, modes, inverse_current_poly, i, j, k);
+                let voltage_entry = product_entry(current_poly, modes, inverse_voltage_poly, i, j, k);
+                forbidden = forbidden || current_entry[0] == 0.0 || voltage_entry[0] == 0.0;
+                currents[i][j][k] = transfer_term(current_entry, current_limit);
+                voltages[i][j][k] = transfer_term(voltage_entry, voltage_limit);
             }
         }
     }
-    CoupledLineApproximation { delays: delays, admittance: admittance, currents: currents, voltages: voltages }
+    CoupledLineApproximation { delays: delays, admittance: admittance, currents: currents, voltages: voltages, forbidden: forbidden }
 }
 
 /// The least delay of the modes [s].
@@ -713,7 +721,8 @@ fn least_delay<const N: usize>(delays: [f64; N]) -> f64 {
 /// currents are zero, as `cplload.c` holds them. In an equilibrium solve each line is its own series resistance
 /// `R[m][m] length` between its ends (`cplload.c`, `MODEDC`). Each end carries ngspice's `0.1 gmin` stamp on both of its
 /// node rows. The step is capped at 0.9 of the least modal delay, the cap `cplload.c` sets once a step passes it. ngspice
-/// refuses a line in which an entry of a transfer matrix has a zero constant term (uncoupled lines among them).
+/// refuses, at its first transient load, a line in which an entry of a transfer matrix has a zero constant term (uncoupled
+/// lines among them); an operating point of it runs.
 /// From ngspice-47 `src/spicelib/devices/cpl/cplload.c, src/spicelib/devices/cpl/cplsetup.c`; see `std/spice/NOTICE`.
 pub module CoupledTransmissionLines<const N: usize>(near: [Electrical; N], far: [Electrical; N]) where N >= 1 && N <= 8 {
     /// Resistance per length matrix [Ω/m] (ngspice: model `r`, the upper triangle by rows); every entry is raised to 1e-4.
@@ -724,7 +733,7 @@ pub module CoupledTransmissionLines<const N: usize>(near: [Electrical; N], far: 
     g: [[f64; N]; N] where symmetric(g);
     /// Capacitance per length matrix [F/m] (ngspice: model `c`, the upper triangle by rows).
     c: [[f64; N]; N] where symmetric(c);
-    /// Length of the lines [m] (ngspice: model `length`, or the instance's `len`, which wins).
+    /// Length of the lines [m] (ngspice: model `length`, or the instance's `length`, which wins).
     length: f64 where length > 0.0;
     /// The near ends behind the sensing branches: the current from `near[m]` into `near_end[m]` is line `m`'s near current.
     signal near_end: [Electrical; N];
@@ -749,6 +758,11 @@ fn symmetric<const N: usize>(m: [[f64; N]; N]) -> bool {
 }
 
 analog<N> for CoupledTransmissionLines<N> {
+    // cplload.c 204-207, 229-232, 240-243: the refusal of a zero constant term comes at the first transient load; an
+    // operating point runs
+    if analysis(Analysis::Transient) && approximation.forbidden {
+        panic("cpl: Forbidden combination of model parameters!");
+    }
     for m in 0..N {
         let leak = 0.1 * gmin() * (v(near[m]) + v(far[m]));
         i(near[m]) +> leak;

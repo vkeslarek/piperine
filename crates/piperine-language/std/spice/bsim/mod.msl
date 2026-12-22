@@ -1,5 +1,5 @@
-//! The SPICE bsim: the BSIM1 to BSIM4 transistors (M). BSIM1 (`level=4`) and BSIM2 (`level=5`) are delivered, with the
-//! bulk junctions and the overlap charges they share.
+//! The SPICE bsim: the BSIM1 (`level=4`) and BSIM2 (`level=5`) transistors (M), with the bulk junctions and the overlap
+//! charges they share.
 
 pub mod bulk;
 pub mod bsim1;

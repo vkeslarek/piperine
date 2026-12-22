@@ -653,5 +653,9 @@ analog for Bsim1 {
     i(b, drain) +> polarity_sign * multiplier * bulk_drain_current;
 
     // ngspice-47 reports no operating-point quantity of BSIM1 by name: `b1.c` has no `OP` row (`b1ask.c` answers only the
-    // numeric ids of `bsim1def.h`), so the quantities of the evaluation stay the locals above
+    // numeric ids of `bsim1def.h`). Every named `let` of this block is an operating-point variable of Piperine's own (§11
+    // rule 6), the ones meant to be read: `cd`, the channel current less the bulk-drain junction current, as ngspice's `B1cd`,
+    // in the device frame (an n-channel's, whatever the polarity); `gm`, the transconductance, an absolute value as the noise
+    // reads it; `qg`, `qd`, `qb`, the terminal charges in the device frame; `drain_source`, `gate_source`, `bulk_source`,
+    // the limited voltages in the device frame. The rest are steps of the evaluation
 }

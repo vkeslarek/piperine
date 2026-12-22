@@ -320,7 +320,8 @@ pub fn lossy_line_approximation(r: f64, l: f64, g: f64, c: f64, length: f64) -> 
 /// point's and the delayed current is zero, as `txlload.c` holds them. In an equilibrium solve the line is the series
 /// resistance `R length` between its ends, with no conductance to ground (`txlload.c`, `MODEDC`). Each end also carries
 /// ngspice's `0.1 gmin` stamp on both of its node rows. A line with `R/L` below 5e5 and `G` below 1e-2 is lossless in a
-/// transient (`ReadTxL`). The step is capped at 0.9 of the delay, the cap `txlload.c` sets once a step passes the delay.
+/// transient (`ReadTxL`). The step of a lossy line is capped at 0.9 of the delay, the cap `txlload.c` 118 sets once a step
+/// passes the delay (a lossless one, `tx->lsl`, is not capped).
 /// From ngspice-47 `src/spicelib/devices/txl/txlload.c, src/spicelib/devices/txl/txlsetup.c`; see `std/spice/NOTICE`.
 pub module SingleLossyTransmissionLine(p1: Electrical, p2: Electrical) {
     /// Resistance per length [Ω/m] (ngspice: model `r`).
@@ -332,7 +333,7 @@ pub module SingleLossyTransmissionLine(p1: Electrical, p2: Electrical) {
     /// Capacitance per length [F/m] (ngspice: model `c`). Zero is refused: ngspice-47 takes it and aborts the run
     /// (measured on `step_matched` with `C=0`), and the characteristic admittance `sqrt(C / L)` is then 0.
     c: f64 where c > 0.0;
-    /// Length of the line [m] (ngspice: model `length`, or the instance's `len`, which wins); zero is fatal in
+    /// Length of the line [m] (ngspice: model `length`, or the instance's `length`, which wins); zero is fatal in
     /// `txlsetup.c`.
     length: f64 where length != 0.0;
     /// The end of the line behind the sensing branch of `p1`: the current from `p1` into it is the line current at end 1.
@@ -403,7 +404,9 @@ analog for SingleLossyTransmissionLine {
         i(end_one) +> -current_two;
         v(end_two) +> v(p1) - r * length * current_one;
     } else {
-        bound_step(0.9 * delay_time);
+        if !approximation.lossless {
+            bound_step(0.9 * delay_time);
+        }
         i(end_one) +> admitted_one - arriving_one;
         i(end_two) +> admitted_two - arriving_two;
     }
