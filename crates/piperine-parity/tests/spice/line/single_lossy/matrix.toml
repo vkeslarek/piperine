@@ -68,3 +68,31 @@ reason = "the txl line has no temperature parameter: txl/ has no temperature rou
 condition = "noise"
 analysis = "noise"
 reason = "the txl line has no noise source"
+
+[[cell]]
+condition = "a pulse into a lossy line (R = 20 ohm/m, L = 300 nH/m, G = 0.1 mS/m, C = 100 pF/m, 20 m) whose propagation term has a complex pole pair (txlsetup.c 1012-1016, txlload.c 501-568), from 0 V so the pair starts at rest, a 50 ohm load"
+analysis = "tran"
+case = "complex_pair"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a pulse into a line with R = 0: the lossless branch of ReadTxL (R/L below 5e5, G below 1e-2), matched source, a 50 ohm load"
+analysis = "tran"
+case = "lossless_zero_resistance"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a pulse into a line with R/L = 4e5, below 5e5, and G = 0: lossless in a transient by ReadTxL's test though R is not 0, matched source, a 50 ohm load"
+analysis = "tran"
+case = "lossless_low_loss"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a pulse into a line with R/L = 4e5, below 5e5, but G = 10 mS/m: lossy by ReadTxL's test of G, a 50 ohm load"
+analysis = "tran"
+case = "lossy_by_conductance"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"

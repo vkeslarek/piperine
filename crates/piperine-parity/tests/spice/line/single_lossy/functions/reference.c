@@ -899,5 +899,6 @@ int main(void) {
     line(12.45, 8.972e-9, 0.0, 0.468e-12, 16.0);    /* the txl1_1_line deck */
     line(100.0, 3.0e-7, 1.0e-4, 1.0e-10, 0.5);      /* a resistive board trace with leakage */
     line(5.0, 2.5e-7, 0.0, 1.0e-10, 2.0);           /* a low-loss cable */
+    line(20.0, 3.0e-7, 1.0e-4, 1.0e-10, 20.0);     /* the line of complex_pair: its propagation has a complex pole pair */
     return 0;
 }

@@ -1,0 +1,9 @@
+* a pulse into a line with R = 0: the lossless branch of ReadTxL (R/L below 5e5, G below 1e-2), matched source, a 50 ohm load
+V1 s 0 PULSE(0 1 1n 0.2n 0.2n 5n 20n)
+Rs s a 50
+Y1 a 0 b 0 ymod
+Rl b 0 50
+.model ymod txl R=0 L=2.5e-7 G=0 C=1e-10 length=1
+.options interp
+.tran 0.05n 30n 0 0.05n
+.end

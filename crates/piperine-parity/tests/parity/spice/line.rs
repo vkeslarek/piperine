@@ -93,7 +93,7 @@ fn the_poles_and_residues_of_the_single_lossy_line_equal_the_setup_of_ngspice() 
     let differences = grid.differences(&values);
     assert!(differences.is_empty(), "{} of {} rows differ:\n{}", differences.len(), grid.rows.len(), differences.join("\n"));
     let lines: Vec<&[f64]> = grid.rows.iter().filter(|row| row.function == "single_lossy_delay").map(|row| row.arguments.as_slice()).collect();
-    assert_eq!(lines.len(), 3, "the grid holds three lines");
+    assert_eq!(lines.len(), 4, "the grid holds four lines, the last with a complex pole pair");
 }
 
 #[test]

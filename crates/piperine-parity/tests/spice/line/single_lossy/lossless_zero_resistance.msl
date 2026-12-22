@@ -1,0 +1,15 @@
+//! Twin of `lossless_zero_resistance.cir`: a pulse into a line with R = 0: the lossless branch of ReadTxL (R/L below 5e5, G below 1e-2), matched source, a 50 ohm load.
+mod devices;
+use devices::*;
+use std::spice::line::SingleLossyTransmissionLine;
+use std::spice::source::{VoltageSource, pulse};
+
+module LosslessZeroResistance() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.2n, tf: 0.2n, pw: Some(5n), per: Some(20n) } };
+    let rs = Resistor { r: 50.0 }(s, a);
+    let y1 = SingleLossyTransmissionLine { r: 0.0, l: 2.5e-07, g: 0.0, c: 1e-10, length: 1.0 }(a, b);
+    let rl = Resistor { r: 50.0 }(b, gnd);
+}
