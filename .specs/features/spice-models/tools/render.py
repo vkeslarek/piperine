@@ -111,6 +111,7 @@ TYPE_FLAG = {"npn", "pnp", "nmos", "pmos", "njf", "pjf", "nmf", "pmf", "nhfet", 
 # the closed rename table of design.md section 3.2: (device, table, ngspice name) -> MSL name
 RENAMES = {("dio", "model", "m"): "mj", ("vdmos", "model", "m"): "mj", ("mesa", "model", "m"): "m_knee",
            ("hfet1", "model", "m"): "m_knee", ("hfet2", "model", "m"): "m_knee", ("mos6", "model", "ps"): "ps_sat",
+           ("vbic", "model", "dtemp"): "dtemp_model",
            ("jfet", "instance", "ic-vds"): "icvds", ("jfet", "instance", "ic-vgs"): "icvgs",
            ("jfet2", "instance", "ic-vds"): "icvds", ("jfet2", "instance", "ic-vgs"): "icvgs"}
 

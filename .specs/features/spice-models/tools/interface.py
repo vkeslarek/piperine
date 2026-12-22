@@ -579,7 +579,8 @@ FAMILY_NOTES["bipolar"] = FAMILY_NOTES["bipolar"] + [
     "**The model's `dtemp` is the param `dtemp_model`**: the model and the instance both have a `dtemp`, with two meanings "
     "(the instance's is added to the run's temperature, the model's only to the device temperature of the temperature mapping, "
     "`vbictemp.c` 176 and `vbicload.c` 132), so design 3.2 rule 3 does not merge them and the module needs two names. This "
-    "adds a row to the closed rename table of design 3.2 rule 2 and spec 22.13 rule 6, which the user approves.",
+    "is the row `(vbic, model, dtemp) -> dtemp_model` of the closed rename table of design 3.2 rule 2 and spec 22.13 rule 6 "
+    "(coordinator ruling 2026-12-22).",
     "**The instance temperature is ngspice's**: `vbictemp.c` 39-41 adds the instance `dtemp` to `temp` when both are given, "
     "where `device_kelvin(temp, dtemp)` ignores `dtemp`; the module calls `device_kelvin` and adds `dtemp` when `temp` is "
     "given (spec 22.13 rule 10 is kept: the call is there, and the sum is ngspice's).",

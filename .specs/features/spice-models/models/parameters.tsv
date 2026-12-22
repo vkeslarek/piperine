@@ -530,7 +530,7 @@ vbic	model	tvbbe1	tvbbe1	real
 vbic	model	tvbbe2	tvbbe2	real	
 vbic	model	tnbbe	tnbbe	real	
 vbic	model	ebbe	ebbe	real	
-vbic	model	dtemp	dtemp	real	
+vbic	model	dtemp	dtemp_model	real	
 vbic	model	vers	vers	real	
 vbic	model	vref	vref	real	
 vbic	model	vbe_max	vbe_max	real	
