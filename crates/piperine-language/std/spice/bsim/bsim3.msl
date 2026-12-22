@@ -2100,15 +2100,16 @@ analog for Bsim3 {
     // ---- b3ld.c 937-1007: the effective drain voltage `Vdseff` and `Vasat`
     let vdseff_offset = vdsat - drain_source_frame - sized_delta;
     let vdseff_root = (vdseff_offset * vdseff_offset + 4.0 * sized_delta * vdsat).sqrt();
-    let vdseff_smooth = if drain_source_frame == 0.0 {
-        0.0
-    } else {
-        vdsat - 0.5 * (vdseff_offset + vdseff_root)
-    };
+    // b3ld.c 976-981 set `Vdseff` and its gate and bulk derivatives to 0 at `Vds == 0` and keep `dVdseff_dVd`: the smooth
+    // expression is analytically 0 there with zero gate and bulk derivatives and that drain derivative, so it is written
+    // once, with no arm at zero (the arm would lose `gds`). ngspice's 0 is then never above `Vds` and the clamp of 1008
+    // does not apply at `Vds == 0`; the clamp below skips that point too, so the rounding residue of the smooth value
+    // cannot swap its drain derivative for 1
+    let vdseff_smooth = vdsat - 0.5 * (vdseff_offset + vdseff_root);
     let saturation_share = 1.0 - 0.5 * abulk * vdsat / vgst2vtm;
     let overdrive_resistance_product = width_velocity_resistance * vgsteff;
     let vasat = (esat_length + vdsat + 2.0 * overdrive_resistance_product * saturation_share) / (2.0 / lambda - 1.0 + width_velocity_resistance * abulk);
-    let vdseff = if vdseff_smooth > drain_source_frame {
+    let vdseff = if drain_source_frame != 0.0 && vdseff_smooth > drain_source_frame {
         drain_source_frame
     } else {
         vdseff_smooth

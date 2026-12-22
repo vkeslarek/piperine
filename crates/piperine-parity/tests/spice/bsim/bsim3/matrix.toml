@@ -387,6 +387,13 @@ quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "the channel conductance and capacitances at exactly vds = 0 in AC (b3ld.c 976-981, 2122-2127: Vdseff and VdseffCV are 0 with their drain derivative kept), the gate at 1.8 V, capmod 3"
+analysis = "ac"
+case = "channel_ac_zero_drain"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "the non-quasi-static charge nqsmod = 1 in AC"
 analysis = "ac"
 case = "nqs_ac"

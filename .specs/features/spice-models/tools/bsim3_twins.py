@@ -322,6 +322,7 @@ def main():
         bulk_sweep(f'geo{value}', f'acm = 3 with the shared diffusion geo = {value}', with_card(N, acm=3, hdif=1e-6, js=1e-4, jsw=1e-10), dict(w=10e-6, l=1e-6, geo=value))
     gate_sweep('paramchk_off', 'paramchk = 0: the card as given, a1 and a2 not replaced', with_card(N, paramchk=0, a1=0.1, a2=0.8), 1.8, 0.0, 0.0, 1.8, 0.1)
     drain_ac_cell('junction_ac_zero_bias', 'the drain and source junctions at exactly zero bias in AC (b3ld.c 2334-2337, 2384-2387: capbs and capbd are the sum of the three zero-bias capacitances), the channel off', N, 0.0, instance=dict(w=10e-6, l=1e-6, ad=2e-11, as_=2e-11, pd=24e-6, ps=24e-6), resistance=10000.0)
+    drain_ac_cell('channel_ac_zero_drain', 'the channel conductance and capacitances at exactly vds = 0 in AC (b3ld.c 976-981, 2122-2127: Vdseff and VdseffCV are 0 with their drain derivative kept), the gate at 1.8 V, capmod 3', N, 1.8, instance=dict(w=10e-6, l=5e-6))
     # NQS in AC and transient
     ac_cell('nqs_ac', 'the non-quasi-static charge nqsmod = 1 in AC', N, 1.0, 1.8, instance=dict(w=10e-6, l=5e-6, nqsmod=1))
     tran_cell('nqs_tran', 'the non-quasi-static charge nqsmod = 1 under a gate step', N, instance=dict(w=10e-6, l=5e-6, nqsmod=1))
