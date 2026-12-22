@@ -1,0 +1,12 @@
+//! Twin of `level2_transfer.cir`: level 2 transfer curve at vds = 2 V with rd, rs and rg: the drain and the gate current (ngspice tests/mesa/mesa13.cir, mesa15.cir).
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel};
+
+module Level2Transfer() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 2.0 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let z1 = Mesa { level: MesaLevel::Level2, rd: 31.0, rs: 31.0, rg: 10.0, l: 1e-6, w: 2e-5 }(d, g, gnd);
+}

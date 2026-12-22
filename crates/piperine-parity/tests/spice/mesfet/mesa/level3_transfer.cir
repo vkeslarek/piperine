@@ -1,0 +1,7 @@
+* level 3 transfer curve at vds = 2 V (ngspice tests/mesa/mesa21.cir)
+V1 d 0 DC 2.0
+V2 g 0 DC 0.0
+Z1 d g 0 mm l=1u w=150u
+.model mm nmf level=3 rdi=2.7 rsi=2.7 mu=0.2 m=2.2 vto=-2.04 eta=1.5 lambda=0.04 tc=0.001 sigma0=0.02 vsigma=0.1 vsigmat=1.37 delta=5 beta=0.0085
+.dc v2 -2.5 0.3 0.05
+.end

@@ -1,0 +1,63 @@
+# The parity matrix of the MESA model (design §6.2): the library's Mesa against ngspice-47, each level on a grid and one
+# smoke twin per polarity.
+
+[[cell]]
+condition = "level 2 output curve at vgs = -0.4 V (ngspice tests/mesa/mesa11.cir)"
+analysis = "dc"
+case = "level2_output"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "level 2 transfer curve at vds = 2 V with rd, rs and rg: the drain and the gate current (ngspice tests/mesa/mesa13.cir, mesa15.cir)"
+analysis = "dc"
+case = "level2_transfer"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "level 3 output curve at vgs = 0 V (ngspice tests/mesa/mesa21.cir)"
+analysis = "dc"
+case = "level3_output"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "level 3 transfer curve at vds = 2 V (ngspice tests/mesa/mesa21.cir)"
+analysis = "dc"
+case = "level3_transfer"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "level 4 output curve at vgs = 0 V, the defaults of the table"
+analysis = "dc"
+case = "level4_output"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "level 4 transfer curve at vds = 2 V with rd and rs"
+analysis = "dc"
+case = "level4_transfer"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "smoke: an nmf amplifier with a drain resistor at its operating point"
+analysis = "op"
+case = "smoke_nmf"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "smoke: a pmf amplifier with a drain resistor at its operating point"
+analysis = "op"
+case = "smoke_pmf"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the reported quantities gm, gds, ggs, ggd, cg, cd, cgd, qgs, qgd, cqgs, cqgd, cs and p against ngspice's @z1[...]"
+analysis = "op"
+reason = "need SC3: the walker and the host read no operating-point variable; gm, gds, ggs and ggd also need SC2 (ddx through a limit)"

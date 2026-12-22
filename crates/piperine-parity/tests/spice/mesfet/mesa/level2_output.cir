@@ -1,0 +1,7 @@
+* level 2 output curve at vgs = -0.4 V (ngspice tests/mesa/mesa11.cir)
+V1 d 0 DC 0.0
+V2 g 0 DC -0.4
+Z1 d g 0 mm l=1u w=20u
+.model mm nmf level=2
+.dc v1 0.1 2.0 0.05
+.end

@@ -2242,6 +2242,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run stdlib
 **Commit**: `feat(std): spice Mesa`
 
+**Written, untested (2026-12-22)**: `std/spice/mesfet/mesa.msl` (`Mesa`, `MesaLevel`), the matrix `tests/spice/mesfet/mesa/` (8 twins and an SC3 reason cell); needs SC2 (`gm`, `gds`, `ggs`, `ggd` through the limits), SC3 (the reported quantities), SC21 (`last_accepted`, the gate charges of `mesaload.c` 341-351). The ports are `drain, gate, source`: the model param `d` takes the name `d` (§8.2.11, `E0330`).
+
 #### T80: `Hfet1`
 
 **What**: The HFET model with its gate and parasitic nodes. Written from `hfet1/*`; the file's header names those files and carries the notice reference.

@@ -85,6 +85,13 @@ Files this library derives from:
 - src/spicelib/devices/mes/mesparam.c
 - src/spicelib/devices/mes/messetup.c
 - src/spicelib/devices/mes/mestemp.c
+- src/spicelib/devices/mesa/mesaacl.c
+- src/spicelib/devices/mesa/mesaask.c
+- src/spicelib/devices/mesa/mesaload.c
+- src/spicelib/devices/mesa/mesamparam.c
+- src/spicelib/devices/mesa/mesaparam.c
+- src/spicelib/devices/mesa/mesasetup.c
+- src/spicelib/devices/mesa/mesatemp.c
 - src/spicelib/devices/mos1/mos1load.c
 - src/spicelib/devices/mos1/mos1temp.c
 - src/spicelib/devices/res/restemp.c

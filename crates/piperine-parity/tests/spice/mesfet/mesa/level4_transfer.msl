@@ -1,0 +1,12 @@
+//! Twin of `level4_transfer.cir`: level 4 transfer curve at vds = 2 V with rd and rs.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel};
+
+module Level4Transfer() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 2.0 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let z1 = Mesa { level: MesaLevel::Level4, rd: 31.0, rs: 31.0, l: 1e-6, w: 2e-5 }(d, g, gnd);
+}
