@@ -3000,6 +3000,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bipolar; Run gates
 **Commit**: `test(parity): spice Vbic matrix`
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bipolar/vbic/` (`matrix.toml`: 42 twins and one reason cell, the CEamp pole-zero; `devices.msl` with a `ThermalResistor`; the six ngspice `tests/vbic` decks, one analysis card each; the smoke twins of both modules and polarities), the test in `tests/parity/spice/bipolar.rs`, the row of `tests/spice/coverage.tsv` (ceiling 0); needs SC1, SC2, SC3, F2 and ngspice on `PATH`
 
 #### T113: Interface page: `Hicum2`, `Hicum2SelfHeating`
 

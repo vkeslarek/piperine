@@ -1,0 +1,10 @@
+* the B-E breakdown current: the base swept to -6 V against the emitter, at 60 degrees Celsius for its temperature coefficients
+V1 b 0 DC 0
+V2 c 0 DC 1
+Q1 c b 0 0 n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 rcx=10 rci=60 rbx=10
++ rbi=40 re=2 rs=20 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 cje=1e-13 cjc=2e-14 tf=1e-11 tr=1e-10
++ vbbe=4 nbbe=1.5 ibbe=1e-07 tvbbe1=0.001 tvbbe2=1e-06 tnbbe=0.001 ebbe=0.5)
+.options temp=60
+.dc v1 0 -6 -0.1
+.end

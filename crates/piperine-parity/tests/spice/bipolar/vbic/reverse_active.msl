@@ -1,0 +1,14 @@
+//! Twin of `reverse_active.cir`: an npn in reverse active: the emitter as collector, the reverse current ISRR and the reverse knee.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Vbic;
+
+module ReverseActive() {
+    signal b: Electrical;
+    signal e: Electrical;
+    signal vcc: Electrical;
+    let v1 = Source { dc: 3.0 }(vcc, gnd);
+    let r1 = Resistor { r: 1000.0 }(vcc, e);
+    let r2 = Resistor { r: 100000.0 }(vcc, b);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 5e-15, rcx: 10.0, rci: 60.0, rbx: 10.0, rbi: 40.0, re: 2.0, rs: 20.0, rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, ikr: 0.0002, cje: 1e-13, cjc: 2e-14, tf: 1e-11, tr: 1e-10, isrr: 0.5 }(gnd, b, e, gnd);
+}

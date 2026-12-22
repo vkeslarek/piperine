@@ -1,0 +1,301 @@
+# The parity matrix of VBIC (design 6.2): the library's Vbic and VbicSelfHeating against ngspice-47, the bipolar rows,
+# avalanche, self-heating in DC and transient, three temperatures and a tnom other than 27, and ngspice's tests/vbic decks.
+
+[[cell]]
+condition = "ngspice's tests/vbic/CEamp.cir: the common-emitter stage, the AC current of the load from 100 kHz to 10 GHz"
+analysis = "ac"
+case = "deck_ceamp_ac"
+quantities = ["i(vmeas)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ngspice's tests/vbic/CEamp.cir: the poles and zeros from the current source I1 to the load"
+analysis = "pz"
+reason = "the deck's `.pz 1 0 4 0 cur pz` takes a current input, and the walker reads the input of a pole-zero cell as a voltage source (`TransferInput::Voltage` in `src/spice/run.rs`); the same stage is held in AC by `deck_ceamp_ac`"
+
+[[cell]]
+condition = "ngspice's tests/vbic/diffamp.cir: the differential pair with its pnp mirror loads, `.op`"
+analysis = "op"
+case = "deck_diffamp_op"
+quantities = ["v(e1_p)", "v(q1_e)", "v(q5_b)", "v(q9_b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's tests/vbic/diffamp.cir: the differential pair with its pnp mirror loads, `.tran 1n 1u 0 10n`"
+analysis = "tran"
+case = "deck_diffamp_tran"
+quantities = ["v(e1_p)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's tests/vbic/diffamp.cir: the differential pair with its pnp mirror loads, `.ac dec 25 100k 1G`"
+analysis = "ac"
+case = "deck_diffamp_ac"
+quantities = ["v(e1_p)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ngspice's tests/vbic/FG.cir: the Gummel plot of a pnp, the emitter swept, the collector and base currents"
+analysis = "dc"
+case = "deck_fg"
+quantities = ["i(vc)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's tests/vbic/FO.cir: the output characteristic of an npn, the collector swept at a base of 0.8 V"
+analysis = "dc"
+case = "deck_fo_low"
+quantities = ["i(vc)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's tests/vbic/FO.cir: the output characteristic of an npn, the collector swept at a base of 1.0 V"
+analysis = "dc"
+case = "deck_fo_high"
+quantities = ["i(vc)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's tests/vbic/noise_scale_test.cir: the output and input noise of a stage of two parallel transistors (m = 2), the resistors noiseless"
+analysis = "noise"
+case = "deck_noise_scale"
+quantities = ["onoise", "inoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "ngspice's tests/vbic/temp.cir: the Gummel plot of an npn at 150 degrees Celsius"
+analysis = "dc"
+case = "deck_temp"
+quantities = ["i(vc)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the Gummel plot of an npn with the emission coefficients of every base current, the share wbe of the extrinsic base and the SGP base charge (qbm, nkf)"
+analysis = "dc"
+case = "gummel_npn_base_currents"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic of a pnp with both Early voltages, the base held by a current"
+analysis = "dc"
+case = "output_pnp"
+quantities = ["i(v2)", "v(b)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an npn in reverse active: the emitter as collector, the reverse current ISRR and the reverse knee"
+analysis = "op"
+case = "reverse_active"
+quantities = ["v(c)", "v(b)", "v(e)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an npn in saturation: the parasitic substrate transistor on, its currents read at the substrate"
+analysis = "op"
+case = "saturation_parasitic"
+quantities = ["i(vs)", "i(vc)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an npn off: both junctions reverse biased, the instance flag off"
+analysis = "op"
+case = "cut_off"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "Kull's quasi-saturation of the epitaxial collector: the collector swept at a fixed base current, with the drift saturation vo, hrcf and the epitaxial charge"
+analysis = "dc"
+case = "quasi_saturation"
+quantities = ["i(v2)", "v(b)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "weak avalanche of the B-C junction: the collector swept to 12 V at a fixed base current, at 85 degrees Celsius for tavc"
+analysis = "dc"
+case = "avalanche"
+quantities = ["i(v2)", "v(b)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the B-E breakdown current: the base swept to -6 V against the emitter, at 60 degrees Celsius for its temperature coefficients"
+analysis = "dc"
+case = "breakdown"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ft against ic at a base of 0.7 V: the smoothed depletion charges, the reach-through of the B-C junction, the overlaps, the transit time with qtf, xtf, vtf, itf and the excess phase td"
+analysis = "ac"
+case = "ft_low"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ft against ic at a base of 0.82 V: the smoothed depletion charges, the reach-through of the B-C junction, the overlaps, the transit time with qtf, xtf, vtf, itf and the excess phase td"
+analysis = "ac"
+case = "ft_peak"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the B-C capacitance beyond the reach-through voltage with no smoothing (ajc not above zero, vrt given), read in AC at a reverse bias of 8 V"
+analysis = "ac"
+case = "reach_through_sharp"
+quantities = ["i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "an npn switch driven through 5 kOhm by a base pulse: the diffusion charges, the excess phase and the storage time"
+analysis = "tran"
+case = "storage_time"
+quantities = ["v(out)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the transient of an npn from the initial junction voltages icvbe and icvce (uic)"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(c)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the shot noise ic and ib: no resistance, no parasitic transistor, at 1 kHz to 1 MHz"
+analysis = "noise"
+case = "noise_shot"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the flicker noise 1overfbe of the B-E current, with kfn, afn and bfn"
+analysis = "noise"
+case = "noise_flicker"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the thermal noise of rc, rb and re, and the noise rbp that ngspice places across re"
+analysis = "noise"
+case = "noise_extrinsic_resistances"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the thermal noise of rci and rbi, the base resistance modulated by qb"
+analysis = "noise"
+case = "noise_intrinsic_resistances"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate; ngspice adds neither rs nor iccp to its output total"
+analysis = "noise"
+case = "noise_parasitic"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "every temperature law of the model at -40 degrees Celsius, with the model's dtemp"
+analysis = "op"
+case = "temperature_cold"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "every temperature law of the model at the nominal 27 degrees Celsius, the model's dtemp alone moving it"
+analysis = "op"
+case = "temperature_nominal"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "every temperature law of the model at 125 degrees Celsius, with the model's dtemp"
+analysis = "op"
+case = "temperature_hot"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a model measured at tnom = 50 degrees Celsius, run at 27"
+analysis = "op"
+case = "temperature_tnom"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an instance at temp = 85 degrees Celsius with dtemp = 5, which ngspice adds to it"
+analysis = "op"
+case = "temperature_instance"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an instance at the run's temperature plus dtemp = 20"
+analysis = "op"
+case = "temperature_dtemp"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an instance of area 2 and multiplier 3: every current, charge and the critical voltage scaled"
+analysis = "op"
+case = "areas_and_multiplier"
+quantities = ["v(c)", "v(b)", "i(v1)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the safe-operating-area limits and the forward bounds of the operating region set on a biased npn"
+analysis = "op"
+case = "soa_limits"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "self-heating in DC: the output characteristic with rth = 300 K/W, the rise of the thermal node"
+analysis = "dc"
+case = "self_heating_dc"
+quantities = ["i(v2)", "v(dt)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "self-heating in a transient: a base step and the thermal time constant of rth and cth"
+analysis = "tran"
+case = "self_heating_tran"
+quantities = ["v(c)", "v(dt)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a five-terminal instance with selft = 0: no self-heating, the thermal node held by a resistor"
+analysis = "op"
+case = "self_heating_off"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the smoke twin of Vbic as an npn: a biased stage with every part of the tests' card"
+analysis = "op"
+case = "smoke_npn"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the smoke twin of Vbic as a pnp: a biased stage with every part of the tests' card"
+analysis = "op"
+case = "smoke_pnp"
+quantities = ["v(c)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the smoke twin of VbicSelfHeating as an npn: a biased stage with every part of the tests' card"
+analysis = "op"
+case = "smoke_self_heating_npn"
+quantities = ["v(c)", "v(b)", "v(dt)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the smoke twin of VbicSelfHeating as a pnp: a biased stage with every part of the tests' card"
+analysis = "op"
+case = "smoke_self_heating_pnp"
+quantities = ["v(c)", "v(b)", "v(dt)"]
+contract = "DC_VOLTAGE"

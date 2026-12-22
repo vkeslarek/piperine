@@ -1,0 +1,13 @@
+//! Twin of `avalanche.cir`: weak avalanche of the B-C junction: the collector swept to 12 V at a fixed base current, at 85 degrees Celsius for tavc.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Vbic;
+use std::spice::source::CurrentSource;
+
+module Avalanche() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let i1 = CurrentSource { dc: Some(2e-06) }(gnd, b);
+    let v2 = Source { dc: 0.0 }(c, gnd);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 5e-15, rcx: 10.0, rci: 60.0, rbx: 10.0, rbi: 40.0, re: 2.0, rs: 20.0, rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, ikr: 0.0002, cje: 1e-13, cjc: 2e-14, tf: 1e-11, tr: 1e-10, avc1: 2.0, avc2: 12.0, pc: 0.7, mc: 0.35, tavc: 0.002 }(c, b, gnd, gnd);
+}

@@ -28,3 +28,9 @@ fn the_transistor_currents_match_ngspice_in_every_cell_of_their_matrix() {
     let (cells, comparisons) = BipolarMatrix::walk("currents");
     assert!(cells >= 16 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
+
+#[test]
+fn the_vbic_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = BipolarMatrix::walk("vbic");
+    assert!(cells >= 42 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}

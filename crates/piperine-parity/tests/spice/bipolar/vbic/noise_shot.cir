@@ -1,0 +1,10 @@
+* the shot noise ic and ib: no resistance, no parasitic transistor, at 1 kHz to 1 MHz
+V1 vin 0 DC 0.75 AC 1
+R1 vin b 1000 noisy=0
+V2 vcc 0 DC 3
+R2 vcc c 1000 noisy=0
+Q1 c b 0 0 n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 rci=0 rbi=0 rbp=0
++ cje=1e-13)
+.noise v(c) v1 dec 3 1k 1Meg
+.end

@@ -1,0 +1,8 @@
+* the output characteristic of a pnp with both Early voltages, the base held by a current
+I1 b 0 DC 5e-06
+V2 c 0 DC 0
+Q1 c b 0 0 p1
+.model p1 pnp (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 rcx=10 rci=60 rbx=10
++ rbi=40 re=2 rs=20 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 cje=1e-13 cjc=2e-14 tf=1e-11 tr=1e-10)
+.dc v2 0 -5 -0.1
+.end

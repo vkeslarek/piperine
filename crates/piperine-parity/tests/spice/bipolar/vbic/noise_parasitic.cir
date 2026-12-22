@@ -1,0 +1,11 @@
+* the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate; ngspice adds neither rs nor iccp to its output total
+V1 vin 0 DC 0.9 AC 1
+R1 vin b 1000 noisy=0
+V2 vcc 0 DC 0.3
+R2 vcc c 1000 noisy=0
+Q1 c b 0 0 n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 rci=0 rbi=0 rbp=0 rs=20 cje=1e-13 isp=1e-15 wsp=0.7
++ nfp=1.05 ibeip=1e-18 ibenp=2e-15 ibcip=1e-17 ncip=1.1 ibcnp=3e-15 ncnp=1.8 ikp=0.0002 kfn=1e-15
++ afn=1.2 bfn=1.1)
+.noise v(c) v1 dec 3 1k 1Meg
+.end
