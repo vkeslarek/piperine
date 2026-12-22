@@ -917,6 +917,20 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, iiimod 0 with the saturation terms sii2 = 0.02 and siid = 0.02: impact ionization at vgs = 1.2 V, the body tied to the source: drain and body currents"
+analysis = "dc"
+case = "nmos_iiimod0_saturation"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, iiimod 0 with the saturation terms sii2 = 0.02 and siid = 0.02: impact ionization at vgs = 1.2 V, the body tied to the source: drain and body currents"
+analysis = "dc"
+case = "pmos_iiimod0_saturation"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, iiimod 1 at 150 C: impact ionization with the BJT part (ebjtii = 20, cbjtii, vbci, abjtii = 0.5, mbjtii, tvbci = 0.5), the body 0.45 V forward: drain and body currents"
 analysis = "dc"
 case = "nmos_iiimod1"
@@ -931,14 +945,14 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7): vgs = 0 V, the body 0.7 V forward: drain and body currents"
+condition = "nmos, iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7) and an Early voltage near 60 V (vabjt = 20, aely = 1e9): vgs = 0 V, the body 0.7 V forward: drain and body currents"
 analysis = "dc"
 case = "nmos_iiimod0_bjt"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7): vgs = 0 V, the body 0.7 V forward: drain and body currents"
+condition = "pmos, iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7) and an Early voltage near 60 V (vabjt = 20, aely = 1e9): vgs = 0 V, the body 0.7 V forward: drain and body currents"
 analysis = "dc"
 case = "pmos_iiimod0_bjt"
 quantities = ["i(vd)", "i(vp)"]
@@ -1082,6 +1096,20 @@ condition = "pmos, the drain sidewall junction capacitance with its own paramete
 analysis = "ac"
 case = "pmos_ac_junction_drain_hot"
 quantities = ["i(vd)", "i(vp)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the sidewall junction capacitance temperature coefficients tcjswg = 3e-3, tpbswg = 1.5e-3 at 150 C: the admittances from the body contact at vgs = 0, vds = 0.6 V"
+analysis = "ac"
+case = "nmos_ac_junction_source_hot"
+quantities = ["i(vp)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the sidewall junction capacitance temperature coefficients tcjswg = 3e-3, tpbswg = 1.5e-3 at 150 C: the admittances from the body contact at vgs = 0, vds = 0.6 V"
+analysis = "ac"
+case = "pmos_ac_junction_source_hot"
+quantities = ["i(vp)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
@@ -1586,6 +1614,20 @@ condition = "pmos, at 150 C, the body tied to the source: id-vds at vgs = 1.0 V"
 analysis = "dc"
 case = "pmos_temperature_hot_contact"
 quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the temperature terms of the mobility (ua1, ub1, uc1) at 150 C, vbs = -0.4 V: id-vgs at vds = 0.05 V"
+analysis = "dc"
+case = "nmos_mobility_temperature"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the temperature terms of the mobility (ua1, ub1, uc1) at 150 C, vbs = -0.4 V: id-vgs at vds = 0.05 V"
+analysis = "dc"
+case = "pmos_mobility_temperature"
+quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -2345,14 +2387,14 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0"
+condition = "nmos, self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0 (cth0 = 2e-6)"
 analysis = "tran"
 case = "nmos_transient_self_heating"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "pmos, self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0"
+condition = "pmos, self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0 (cth0 = 2e-6)"
 analysis = "tran"
 case = "pmos_transient_self_heating"
 quantities = ["v(d)"]
@@ -2457,14 +2499,14 @@ quantities = ["i(vp)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, dvt1w, dvt2w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
+condition = "nmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, dvt1w, dvt2w, k3b, etab, toxm): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
 analysis = "dc"
 case = "nmos_threshold_params_moved"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, dvt1w, dvt2w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
+condition = "pmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, dvt1w, dvt2w, k3b, etab, toxm): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
 analysis = "dc"
 case = "pmos_threshold_params_moved"
 quantities = ["i(vd)", "i(vp)"]
@@ -2513,14 +2555,14 @@ quantities = ["i(vd)", "i(vg)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
+condition = "nmos, the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox, toxqm) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
 analysis = "dc"
 case = "nmos_gate_current_params_moved"
 quantities = ["i(vg)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
+condition = "pmos, the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox, toxqm) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
 analysis = "dc"
 case = "pmos_gate_current_params_moved"
 quantities = ["i(vg)", "i(vd)"]
@@ -2779,14 +2821,14 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the l, w and p terms of aely, fbjtii, vabjt on this cell: iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7): vgs = 0 V, the body 0.7 V forward: drain and body currents"
+condition = "nmos, the l, w and p terms of aely, fbjtii, vabjt on this cell: iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7) and an Early voltage near 60 V (vabjt = 20, aely = 1e9): vgs = 0 V, the body 0.7 V forward: drain and body currents"
 analysis = "dc"
 case = "nmos_binned_iiimod0_bjt"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the l, w and p terms of aely, fbjtii, vabjt on this cell: iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7): vgs = 0 V, the body 0.7 V forward: drain and body currents"
+condition = "pmos, the l, w and p terms of aely, fbjtii, vabjt on this cell: iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7) and an Early voltage near 60 V (vabjt = 20, aely = 1e9): vgs = 0 V, the body 0.7 V forward: drain and body currents"
 analysis = "dc"
 case = "pmos_binned_iiimod0_bjt"
 quantities = ["i(vd)", "i(vp)"]
@@ -3017,14 +3059,14 @@ quantities = ["i(vp)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the l, w and p terms of cdscb, cdscd, dvt1w, dvt2w, k2, k3b on this cell: the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, dvt1w, dvt2w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
+condition = "nmos, the l, w and p terms of cdscb, cdscd, dvt1w, dvt2w, k2, k3b on this cell: the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, dvt1w, dvt2w, k3b, etab, toxm): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
 analysis = "dc"
 case = "nmos_binned_threshold_params_moved"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the l, w and p terms of cdscb, cdscd, dvt1w, dvt2w, k2, k3b on this cell: the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, dvt1w, dvt2w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
+condition = "pmos, the l, w and p terms of cdscb, cdscd, dvt1w, dvt2w, k2, k3b on this cell: the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, dvt1w, dvt2w, k3b, etab, toxm): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
 analysis = "dc"
 case = "pmos_binned_threshold_params_moved"
 quantities = ["i(vd)", "i(vp)"]
@@ -3045,14 +3087,14 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the l, w and p terms of aigc, aigsd, betagb1, bigc, bigsd, cigc, cigsd, nigc, pigcd, poxedge on this cell: the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
+condition = "nmos, the l, w and p terms of aigc, aigsd, betagb1, bigc, bigsd, cigc, cigsd, nigc, pigcd, poxedge on this cell: the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox, toxqm) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
 analysis = "dc"
 case = "nmos_binned_gate_current_params_moved"
 quantities = ["i(vg)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the l, w and p terms of aigc, aigsd, betagb1, bigc, bigsd, cigc, cigsd, nigc, pigcd, poxedge on this cell: the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
+condition = "pmos, the l, w and p terms of aigc, aigsd, betagb1, bigc, bigsd, cigc, cigsd, nigc, pigcd, poxedge on this cell: the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox, toxqm) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
 analysis = "dc"
 case = "pmos_binned_gate_current_params_moved"
 quantities = ["i(vg)", "i(vd)"]
