@@ -39,16 +39,25 @@ when §17.2.2 makes it one.
   multiple of the time resolution.
 - **T2.** Every scheduled time is a tick. `at(x)` is scheduled at the tick nearest `x`. A
   commit made at time `t` with `after d` is **due** at the tick nearest `t + d`. A host
-  action and the stop time are scheduled at the tick nearest the time the host gave.
+  action and the stop time are scheduled at the tick nearest the time the host gave. A
+  scheduled time that lies outside the tick range is `E0502`, which names the **instance**,
+  the **statement** (the `at`, the commit or the host action) and the **instant** `(t, n)` at
+  which the time was computed (Errors, below).
 - **T3.** A commit with no `after`, with `d ≤ 0`, or whose due tick is not later than its own
   time `t`, is due at the next microstep, `(t, n + 1)`.
 - **T4.** A located crossing (§17.3) is rounded **up** to a tick. The solution is evaluated at
   that tick and the crossing's reactions run there. The expression has crossed where they
-  read it.
+  read it. A located crossing never lands before the time where `e` is `> 0` (§17.3 rule 3),
+  so the rounding never moves it earlier.
 - **T5.** A time point chosen by step control alone (§17.2) need not be a tick. Only the
   settle phase, and the commits it made at the previous time point, act there (S1).
 - **T6.** Two event times are equal when they are the same tick. Events and commits that
   should coincide therefore do.
+- **T7.** **A scheduled reaction reads the solution at its tick.** When the step clamp raises a
+  candidate to a tick, or an instant is due at that tick, the transient step is taken as an
+  exact landing on the tick (§17.2.2), and a reaction due there reads the solution at that
+  tick, never the solution of an earlier time. With a coarse resolution, a step smaller than
+  a tick therefore cannot run a reaction on a solution of up to one tick before.
 
 > **Resolution.** T2 rounds a half-tick tie toward the later tick. T2 rounds the absolute due
 > time `t + d`, not `d`; the two differ only when `t` is not a tick (T5). T3 extends the rule
@@ -56,7 +65,8 @@ when §17.2.2 makes it one.
 > (G.60).
 
 > **Resolution.** Tick counts are signed integers of at least 64 bits. A scheduled time
-> outside that range is error `E0502`.
+> outside that range is error `E0502`; the stop time is rounded by T2 first, and a stop time
+> that rounds outside the range is `E0502` before the run starts.
 
 ### Solves
 
@@ -85,15 +95,25 @@ produce the result of the following procedure.
    reads no change made at `t`. Its solution is the solution at `t`.
 2. *Collect* what is due at `t`: `at` events, delayed commits and host drives (§23.1.4).
    Collected commits are due at `(t, 0)`. Collected events fire at `(t, 0)`. A host `set` due at `t` is collected here, as a host
-   commit due at `(t, 0)`.
+   commit due at `(t, 0)`. An `at` is armed only in an analysis with time (§16.1.3): in `op`,
+   `dc` and the operating point of `ac` nothing is armed, so none is collected there. What is
+   collected is taken in the order of its due tick, and at one tick in the order of §12.1.2.
 3. *Microstep loop*, for `n = 0, 1, …`:
    1. *Apply* the commits due at `(t, n)`. Commits to one level of one drive are ordered by
-      §12.1.2; the last one is the value.
+      §12.1.2: by the instant they were made, then by source order over the module's blocks
+      (statement order in a reaction, reaction order in the blocks, then execution order of one
+      statement); the last one is the value. The order is that of the source whatever the size
+      of each reaction, and whether the module's instances run as one fused unit or not
+      (ABI §9.2).
    2. *Settle the structure.* Recompute every definition and every `resolve` whose inputs
       changed, in dependency order, loops by relaxation (§8.2.3). Every carrier or param
-      whose value changed, here or in 3.1, fires its `changed()` at `(t, n)`.
+      whose value changed, here or in 3.1, fires its `changed()` at `(t, n)`. At `(0, 0)` this
+      step runs **before the first solve** (§16 step 2): the definitions settle from the
+      committed initial values before the equilibrium is solved, so no `cross` compares the
+      settled state with an unsettled one.
    3. *React.* Run each reaction whose event fires at `(t, n)`, once, to completion. Each
-      reads the state settled in 3.2 and the solution at `t` (step 1). Its commits are due
+      reads the state settled in 3.2 and the solution at `t` (step 1), the solution at the tick
+      of rule T7. Its commits are due
       at `(t, n + 1)`, or later under T2. An `extern "cosim"` module runs here as one reaction
       (§8.5).
    4. *Exit test.* Leave the loop when nothing is pending at `(t, n + 1)`. A change made at `t`
@@ -115,6 +135,7 @@ The table fixes the microstep at which each event fires; §13 defines the events
 | `cross(e)`, located at `t` (§17.3) | `(t, 0)`, after the solve of step 1 |
 | `cross(e)`, across a jump read by the step to `t` (§15.2.4) | the same: `(t, 0)`; it is not located |
 | `settle` | the settle phase of `t`; no microstep |
+| `at(x)` in an analysis without time | never armed (§16.1.3) |
 | `a \|\| b`, `ev && c`, a function or module returning `Event` | whenever its definition (§13) fires from the rows above |
 
 > **Resolution.** In the settle phase the only primitive event that has fired is `settle`.
@@ -205,7 +226,7 @@ The operating point and the instant an analysis ends are always time points (§1
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0501` | The microstep loop at one time does not go quiet within the session's bound. The report names the carriers that kept changing. | run |
-| `E0502` | A scheduled time lies outside the tick range. The report names the `at`, commit or host action. | run |
+| `E0502` | A scheduled time lies outside the tick range. The report names the **instance**, the **statement** that scheduled it (the `at`, the commit or the host action) and the **instant** `(t, n)` at which it was made, not the time in seconds alone. | run |
 | §8.2.3 | A loop of resolved drives still moves after its bounded passes (`E0511`). The report names the loop's drives. | run |
 
 ### 15.1 An instant, traced
@@ -391,8 +412,10 @@ starts another round (step 4) instead of waiting for a step.
    no initial value is `E0187`.
 2. *Commit the initial values* at `(0, 0)`: every `= value` of the design, and every drive
    the host made before the run (§23.1.4). This is step 3.1 of §15. Definitions and
-   `resolve`s settle and `changed()` fires (step 3.2; §13 rule 6). A `set` made before the
-   run binds the param; it is not a change (§5.3.11).
+   `resolve`s then settle, and `changed()` fires (step 3.2; §13 rule 6), **before the
+   equilibrium is solved**: the first solve reads the settled state, so the first round has no
+   definition still at its unsettled value and no `cross` fires from a state the second round
+   corrects. A `set` made before the run binds the param; it is not a change (§5.3.11).
 3. *Solve* the equilibrium with that state. Newton starts from the host's nodesets (§18),
    else from the nodes' `= value`, else from zero. When Newton alone fails, the simulator
    uses continuation methods. A continuation method **MUST NOT** change the answer: the last
@@ -415,8 +438,10 @@ every round of it (§11.1).
 - **O2.** A crossing found between round `r` and round `r + 1` fires at the microstep after
   the one that caused round `r + 1`.
 - **O3.** In a `Transient` analysis, time advances from this instant. A delayed commit made at
-  `(0, n)` is due at its time (§15 T2). `at(x)` with `x` at tick 0 is armed with a time equal
-  to the current one and fires at `(0, 1)` (§13 rule 4); a negative time never fires.
+  `(0, n)` is due at its time (§15 T2). `at(x)` is armed in a `Transient` analysis only, and
+  with `x` at tick 0 it is armed with a time equal to the current one and fires at `(0, 1)`
+  (§13 rule 4); a negative time never fires. In `op`, `dc` and the operating point of `ac` no
+  `at` is armed.
 - **O4.** A settle commit made at the operating point follows §15 S1 and S6.
 - **O5.** `transition`, `zi_nd` and `inertial` seed their state under `is_static()`
   (§22).
@@ -472,11 +497,16 @@ analysis sweeps; an unswept `Dc` has one.
 2. **Discrete state carries from one sweep point to the next.** Initial values are committed,
    and `init()` fires, at the first point only. For `settle` a sweep point is a time point
    (§15 S6). `cross` compares the last solution of one point with the first of the next
-   (§13 rule 5), and such a crossing fires at microstep 0 of the later point.
-3. **What waits for time does not happen.** `at` never fires. A commit with `after d` whose
-   due time is later than the current time never comes due: it is dropped when the analysis
-   ends. A delayed definition is such a commit (§8.2.4), so a delayed drive holds its
-   value through the analysis. A gate that should follow its input here says so (G.32).
+   (§13 rule 5), and such a crossing fires at microstep 0 of the later point. The discrete
+   side starts once per sweep, not once per point: the carriers, `init()` and `settle` state
+   of a point are those the previous point left, and a point commits only what the host
+   changed.
+3. **What waits for time does not happen.** `at` is never armed: `at(0.0)` and
+   `every(0.0, p)` fire in no `op`, `dc` or `ac` operating point (the operating point of a
+   transient is different: O3). A commit with `after d` whose due time is later than the
+   current time never comes due: it is dropped when the analysis ends. A delayed definition is
+   such a commit (§8.2.4), so a delayed drive holds its value through the analysis. A gate
+   that should follow its input here says so (G.32).
 4. A small-signal analysis linearizes at the fixed point of step 4 of §16, with the discrete
    state found there (§11.1). If the fixed point does not go quiet the analysis fails
    (`E0501` or `E0506`). It never linearizes around an oscillating state.
@@ -532,7 +562,7 @@ The second table is what happens at instants. A sweep over frequency has none.
 | At instants | Where time does not advance (`Dc` points; the operating point of `Ac`, `Noise`) | Transient | Small-signal sweep |
 | --- | --- | --- | --- |
 | commits with no delay or `after 0`, definitions, `resolve`, `changed()`, reactions | at the microsteps of `(0, ·)`, and of each sweep point | at every instant | none |
-| `cross(e)` | compares successive solves and sweep points; nothing to locate | located in time; also compared across a jump and across the rounds of the operating point | none |
+| `cross(e)` | compares successive solves and sweep points, after the definitions settled at the first point (§16 step 2); nothing to locate | located in time; also compared across a jump and across the rounds of the operating point | none |
 | `at`, `after d` with `d > 0` | never due | due at their times | none |
 | `settle` | once per operating point or sweep point | once per time point | none |
 
@@ -743,8 +773,9 @@ A **located crossing** is a `cross` whose expression `e` goes from `≤ 0` to `>
 time points, and whose time the solver finds.
 
 1. The step is retaken until the crossing time is known within `ttol`, or `0 < e < etol`.
-2. Defaults: `ttol` is a session option; `etol` is the `ABSTOL` of the nature of the quantity
-   crossed (§4 rule 5).
+2. Defaults: `ttol` is a session option (the run key `ttol`, §23.1); `etol` is the `ABSTOL`
+   of the nature of the quantity crossed (§4 rule 5). `etol` and `ttol` are `param` values
+   (§13 rule 21).
 3. The landing time is rounded up to a tick (§15 T4). At the landing time point `e > 0`
    holds, and `e ≤ 0` held at the previous time point.
 4. When several crossings fall in one step the solver lands on the earliest. Crossings that
