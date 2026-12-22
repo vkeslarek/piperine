@@ -48,6 +48,9 @@ CHOSEN = {
     "wint": "1e-8", "xl": "1e-8", "xw": "1e-8", "dwg": "1e-9", "dwb": "1e-9", "vfbsdoff": "0.01",
     "vgb_max": "10.0", "vbs_max": "10.0", "vgsr_max": "10.0", "vgdr_max": "10.0", "vgbr_max": "10.0",
     "vbsr_max": "10.0", "vbdr_max": "10.0",
+    # the length and width dependences are lengths to a power: a value of their order keeps leff and weff positive
+    "ll": "1e-14", "lw": "1e-14", "wl": "1e-14", "ww": "1e-14", "llc": "1e-14", "lwc": "1e-14", "wlc": "1e-14",
+    "wwc": "1e-14", "lwl": "1e-20", "wwl": "1e-20", "lwlc": "1e-20", "wwlc": "1e-20",
 }
 
 # the internal ngspice fields the page names as computed defaults, by the param that sets them

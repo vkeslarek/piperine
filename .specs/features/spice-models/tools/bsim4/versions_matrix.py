@@ -64,6 +64,16 @@ class VersionWriter(Writer):
         self.module = module
         self.release = release
 
+    def entries(self, cell):
+        """The entries of `matrix.py`, with `icvds`, `icvgs`, `icvbs` as the vector `ic` of the instance line: the versions'
+        parsers know only the vector (`b4v7.c` 68, `b4v6.c` 66, `b4v5.c` 60), in the order DS, GS, BS."""
+        instance, model, msl = super().entries(cell)
+        scalars = {entry.split("=")[0]: entry.split("=")[1] for entry in instance if entry.split("=")[0] in ("icvds", "icvgs", "icvbs")}
+        if scalars:
+            instance = [entry for entry in instance if entry.split("=")[0] not in scalars]
+            instance.append("ic=" + ",".join(scalars[name] for name in ("icvds", "icvgs", "icvbs")))
+        return instance, model, msl
+
     def netlist(self, cell, instance, model):
         text = super().netlist(cell, instance, model)
         return text.replace(f".model card {cell.polarity} (level=14", f".model card {cell.polarity} (level=14 version={self.release}")
@@ -112,6 +122,16 @@ class VersionMatrix(Matrix):
                 continue
             cell.card = {name: value for name, value in cell.card.items() if name in self.page.by_name}
             cells.append(cell)
+        return cells
+
+    def cells(self):
+        """The cells, each that sets one of `icvds`, `icvgs`, `icvbs` setting all three: the vector `ic` gives them in order."""
+        cells = super().cells()
+        names = ("icvds", "icvgs", "icvbs")
+        for cell in cells:
+            if any(name in cell.card for name in names):
+                for name in names:
+                    cell.card.setdefault(name, self.values.value(self.page.by_name[name]))
         return cells
 
     def qa(self):

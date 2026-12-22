@@ -15,8 +15,8 @@ module Coverage04() {
     let m1 = Bsim4 {
         polarity: MosfetPolarity::Nmos,
         wwn: 1.05,
-        wwl: 0.01,
-        wwlc: Some(0.011),
+        wwl: 1e-20,
+        wwlc: Some(1e-20),
         b1: 1e-8,
         cf: Some(0.01),
         clc: 1.05e-7,

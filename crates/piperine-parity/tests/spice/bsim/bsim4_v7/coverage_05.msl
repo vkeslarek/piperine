@@ -48,11 +48,11 @@ module Coverage05() {
         tvoffcv: 0.01,
         lintnoi: 1e-8,
         lint: 1e-8,
-        ll: 0.01,
-        llc: Some(0.011),
+        ll: 1e-14,
+        llc: Some(1e-14),
         lln: 1.05,
-        lw: 0.01,
-        lwc: Some(0.011),
+        lw: 1e-14,
+        lwc: Some(1e-14),
         lwn: 1.05,
     }(d, g, gnd, b);
 }
