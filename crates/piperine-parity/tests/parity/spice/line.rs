@@ -542,6 +542,11 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
             "cpl: a distortionless lossy mode (G/C = R/L)",
         ),
         ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2.0, g: 2.0, c: 1.0, length: 1.0 }(a1, b1);".to_string(), "txl: a distortionless lossy line (G/C = R/L)"),
+        (
+            "let p1 = CoupledTransmissionLines::<1> { r: [[4.0]], l: [[2e-6]], g: [[-2e-3]], c: [[1e-10]], length: 1.0 }([a1], [b1]);".to_string(),
+            "cpl: a lossy mode with a negative R or G",
+        ),
+        ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2e-6, g: -2e-3, c: 1e-10, length: 1.0 }(a1, b1);".to_string(), "txl: a lossy line with a negative R or G"),
     ];
     for (placement, message) in cases {
         let refused = LineRefusal::of(&placement);

@@ -48,6 +48,16 @@ impl LineSetup {
         }
     }
 
+    /// The refusal of a lossy line with a negative `R` or `G`: the root `sqrt((G/C) / (R/L))` of its admittance at `s = 0`
+    /// is not real, so the Padé form of `txlsetup.c` has no real coefficients (ngspice computes NaN and stops in the
+    /// transient; deviation CPL-6).
+    pub fn negative_loss_message(self) -> str {
+        match self {
+            LineSetup::Single => "txl: a lossy line with a negative R or G has no Pade form of its admittance during setup of TXL",
+            LineSetup::Coupled => "cpl: a lossy mode with a negative R or G has no Pade form of its admittance during setup of CPL",
+        }
+    }
+
     /// The refusal of a distortionless lossy line (`G / C = R / L`), whose admittance is the constant `sqrt(C / L)` and has
     /// no Padé form: `mac` of `txlsetup.c` divides by `G / C - R / L` (deviation TXL-2).
     pub fn distortionless_message(self) -> str {
@@ -159,10 +169,14 @@ fn admittance_series(a: f64, b: f64) -> [f64; 6] {
 }
 
 /// The admittance's Padé form, its poles and residues (`y_pade` of `txlsetup.c`), the residues not yet scaled by `sqrt(C/L)`;
-/// a distortionless line, whose series divides by zero in `mac`, is refused by name (deviation TXL-2).
+/// a negative `R` or `G`, whose root at `s = 0` is not real, and a distortionless line, whose series divides by zero in
+/// `mac`, are refused by name (deviations CPL-6, TXL-2).
 fn admittance_term(r: f64, l: f64, g: f64, c: f64, setup: LineSetup) -> PoleTerm {
     let rate = r / l;
     let leak = g / c;
+    if !(leak / rate >= 0.0) {
+        return panic(setup.negative_loss_message());
+    }
     if leak == rate {
         return panic(setup.distortionless_message());
     }
