@@ -119,7 +119,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 | real vector that is data (`pwl`, the matrices of `cpl`) | an array param with a const-generic length |
 | expression (`asrc`) | a value input |
 | instance name (`control` of F, H, W; the inductors of K) | ports |
-| string (`version`) | not a param: the module |
+| string (`version`) | not a param: the module; a `version` whose releases share one table is an enum param (`Bsim3V32`, §3.1 rule 2; ruling 2026-12-22) |
 
 ### 3.4 Defaults and given-ness
 
