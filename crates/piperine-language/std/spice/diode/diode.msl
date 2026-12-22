@@ -643,7 +643,7 @@ fn series_conductance(card: DiodeCard, kelvin: f64, scale: f64) -> f64 {
 /// `1overf`, and `rsw`, `idsw`, `1overfsw` for a separate sidewall); the temperature update of `diotemp.c`. `rs` above zero
 /// gives an internal anode node; `rsw` given gives the sidewall its own junction behind a second node. The operating-point
 /// variables are ngspice's: `vd`, `id`, `gd`, `cd`, `charge`, `capcur`, `p` and `cond`.
-/// From ngspice-47 `src/spicelib/devices/dio/` (`dioask.c`, `dioload.c`, `dionoise.c`, `diosetup.c`, `diosoachk.c`, `diotemp.c`); see `std/spice/NOTICE`.
+/// From ngspice-47 `src/spicelib/devices/dio/dioask.c, src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/dionoise.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diosoachk.c, src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
 pub module Diode(a: Electrical, k: Electrical) {
     /// Initially off: the first iterate of the junction is 0 V and not the critical voltage.
     off: bool = false;
@@ -961,7 +961,7 @@ digital for Diode {
 /// `xw` when both are given, the breakdown current per unit of area, and the capacitances of the metal and polysilicon
 /// plates over their oxides added to the junction's charge. ngspice multiplies the drawn area by `m` and the saturation
 /// current by `m` again; the module does the same.
-/// From ngspice-47 `src/spicelib/devices/dio/` (`dioask.c`, `dioload.c`, `dionoise.c`, `diosetup.c`, `diosoachk.c`, `diotemp.c`); see `std/spice/NOTICE`.
+/// From ngspice-47 `src/spicelib/devices/dio/dioask.c, src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/dionoise.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diosoachk.c, src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
 pub module GeometricDiode(a: Electrical, k: Electrical) {
     /// Initially off: the first iterate of the junction is 0 V and not the critical voltage.
     off: bool = false;
@@ -1314,7 +1314,7 @@ digital for GeometricDiode {
 /// temperature is the instance's plus `potential(tj)`, limited per iteration as `DEVlimitlog` does, every quantity of the
 /// temperature update follows it, and the dissipated power `vd · id + vrs² gspr` (with the sidewall's) flows into `tj`
 /// against `rth0` and `cth0`. The noise stays at the instance's temperature, as in `dionoise.c`.
-/// From ngspice-47 `src/spicelib/devices/dio/` (`dioask.c`, `dioload.c`, `dionoise.c`, `diosetup.c`, `diosoachk.c`, `diotemp.c`); see `std/spice/NOTICE`.
+/// From ngspice-47 `src/spicelib/devices/dio/dioask.c, src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/dionoise.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diosoachk.c, src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
 pub module DiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) {
     /// Initially off: the first iterate of the junction is 0 V and not the critical voltage.
     off: bool = false;
@@ -1656,7 +1656,7 @@ digital for DiodeSelfHeating {
 
 /// A `GeometricDiode` with the thermal terminal `tj`: the geometry of `GeometricDiode` and the self-heating of
 /// `DiodeSelfHeating`.
-/// From ngspice-47 `src/spicelib/devices/dio/` (`dioask.c`, `dioload.c`, `dionoise.c`, `diosetup.c`, `diosoachk.c`, `diotemp.c`); see `std/spice/NOTICE`.
+/// From ngspice-47 `src/spicelib/devices/dio/dioask.c, src/spicelib/devices/dio/dioload.c, src/spicelib/devices/dio/dionoise.c, src/spicelib/devices/dio/diosetup.c, src/spicelib/devices/dio/diosoachk.c, src/spicelib/devices/dio/diotemp.c`; see `std/spice/NOTICE`.
 pub module GeometricDiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) {
     /// Initially off: the first iterate of the junction is 0 V and not the critical voltage.
     off: bool = false;
