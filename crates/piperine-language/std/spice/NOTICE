@@ -98,6 +98,11 @@ Files this library derives from:
 - src/spicelib/devices/mos1/mos1noi.c
 - src/spicelib/devices/mos1/mos1set.c
 - src/spicelib/devices/mos1/mos1temp.c
+- src/spicelib/devices/mos6/mos6.c
+- src/spicelib/devices/mos6/mos6ask.c
+- src/spicelib/devices/mos6/mos6load.c
+- src/spicelib/devices/mos6/mos6set.c
+- src/spicelib/devices/mos6/mos6temp.c
 - src/spicelib/devices/res/restemp.c
 - src/spicelib/devices/tra/traacld.c
 - src/spicelib/devices/tra/traload.c

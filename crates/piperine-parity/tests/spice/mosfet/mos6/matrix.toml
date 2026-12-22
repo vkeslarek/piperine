@@ -1,0 +1,70 @@
+# The parity matrix of the level-6 MOS transistor (design §6.2): the library's Mos6 against ngspice-47, its cards those of
+# ngspice's own deck tests/mos6 (N10L5, P12L5). Phase A of T72: the smoke twin of each polarity and the current on a grid.
+
+[[cell]]
+condition = "an n-channel transistor of the level-6 inverter deck in saturation through a drain resistor (smoke twin, nmos)"
+analysis = "op"
+case = "smoke_nmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a p-channel transistor of the level-6 inverter deck in saturation through a drain resistor (smoke twin, pmos)"
+analysis = "op"
+case = "smoke_pmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the current of an n-channel transistor against vds at vgs 3 V: the linear region and saturation"
+analysis = "dc"
+case = "output_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the current of an n-channel transistor against vgs at vds 0.1 V: cut-off and the linear region"
+analysis = "dc"
+case = "transfer_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the current of an n-channel transistor against vgs at vds 2 V with the bulk at -2 V: the body effect and lambda1"
+analysis = "dc"
+case = "body_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the current of an n-channel transistor at a negative vds: source and drain interchanged"
+analysis = "dc"
+case = "reverse_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the current of a p-channel transistor against vds at vgs -3 V: the linear region and saturation"
+analysis = "dc"
+case = "output_pmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the current of a p-channel transistor against vgs at vds -0.1 V: cut-off and the linear region"
+analysis = "dc"
+case = "transfer_pmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the current of a p-channel transistor against vgs at vds -2 V with the bulk at 2 V: the body effect and lambda1"
+analysis = "dc"
+case = "body_pmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the noise of the transistor"
+analysis = "noise"
+reason = "ngspice-47 has no noise function for level 6 (DEVnoise is NULL in mos6init.c) and the module places no noise source: there is no density to compare"

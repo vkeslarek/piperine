@@ -2100,6 +2100,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos6`
 
+**Written, untested (2026-12-22)**: `std/spice/mosfet/mos6.msl` (`Mos6`), the matrix `tests/spice/mosfet/mos6/` (9 twins from the N10L5 and P12L5 cards of `tests/mos6`, a reason cell for noise); needs SC2 (`gm`, `gds`, `gmbs`, `gbd`, `gbs`, `cbd`, `cbs` through the limits), SC3 (the reported quantities), SC21 (`last_accepted`, the Meyer gate charges). No noise source (ngspice-47 has none).
+
 #### T73: `Mos9`
 
 **What**: The modified level 3. Written from `mos9/*`; the file's header names those files and carries the notice reference.
