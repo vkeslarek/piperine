@@ -83,6 +83,11 @@ impl LeafSet {
         self.leaves.iter().position(|leaf| leaf.site == site)
     }
 
+    /// Whether `leaf` is one of the set.
+    pub fn contains(&self, leaf: &Leaf) -> bool {
+        self.leaves.contains(leaf)
+    }
+
     /// Adds the leaves of `other`; gives whether the set grew.
     pub fn absorb(&mut self, other: &LeafSet) -> bool {
         let before = self.leaves.len();
@@ -184,6 +189,16 @@ impl LeafSets {
         let mut flow = LeafFlow { design, types, judge: ElaborationTypes::new(types), sets: LeafSets::default() };
         while flow.pass() {}
         flow.sets
+    }
+
+    /// Every expression of an elaboration-value type with its leaves, in the order of the expressions.
+    pub fn expressions(&self) -> impl Iterator<Item = (BodyExpressionId, &LeafSet)> {
+        self.expressions.iter().map(|(expression, set)| (*expression, set))
+    }
+
+    /// Every name an elaboration value is bound or assigned to, with its leaves.
+    pub fn bindings(&self) -> impl Iterator<Item = (DeclarationId, &LeafSet)> {
+        self.bindings.iter().map(|(binding, set)| (*binding, set))
     }
 
     /// The leaves that can reach `expression`; `None` for an expression of a type that is no elaboration value.

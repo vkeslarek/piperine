@@ -382,6 +382,16 @@ impl Design {
         &self.paths[id.index()]
     }
 
+    /// The expression `expr` is a direct child of, `None` for one that is the own expression of a statement or a declaration.
+    pub fn parent_expression(&self, expr: BodyExpressionId) -> Option<BodyExpressionId> {
+        self.expression_parent.get(expr.index()).copied().flatten()
+    }
+
+    /// The statement `expr` is an own expression of (the initial value of a `let`, the expression of an expression statement).
+    pub fn enclosing_statement(&self, expr: BodyExpressionId) -> Option<BodyStatementId> {
+        self.expression_statement.get(expr.index()).copied().flatten()
+    }
+
     /// Returns the number of expressions in the design arena.
     pub fn expression_count(&self) -> usize {
         self.expressions.len()

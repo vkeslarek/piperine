@@ -218,6 +218,10 @@ impl<'a> IrPrinter<'a> {
                 let params: Vec<String> = params.iter().map(u32::to_string).collect();
                 format!("closure ({}) {}", params.join(", "), e(body))
             }
+            Expression::Dispatch { value, arms } => {
+                let arms: Vec<String> = arms.iter().map(|arm| format!("({}) {}", arm.environment.iter().map(u32::to_string).collect::<Vec<_>>().join(", "), e(&arm.body))).collect();
+                format!("dispatch {} [{}]", e(value), arms.join("; "))
+            }
             Expression::Probe { plus, minus } => format!("probe {} {}", terminal(plus), terminal(minus)),
             Expression::Environment(ValueEnvironment::Analysis(kind)) => format!("env analysis {kind:?}"),
             Expression::Environment(environment) => format!("env {}", IrPrinter::environment_name(*environment)),

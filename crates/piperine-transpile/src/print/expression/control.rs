@@ -5,7 +5,7 @@
 //! iterations is a panic, not a hang (Q5 (b), §1 rule 11). The methods are
 //! `ExpressionPrinter`'s: `print/expression.rs` only dispatches to them.
 
-use piperine_ir::{Expression, ExpressionId, FunctionId, StatementId, ValueType};
+use piperine_ir::{DispatchArm, Expression, ExpressionId, FunctionId, StatementId, ValueType};
 
 use crate::TranspileError;
 use crate::print::expression::{ExpressionPrinter, ExpressionPiece, Precedence};
@@ -150,6 +150,36 @@ impl<'a> ExpressionPrinter<'a> {
     /// `SharedCommits`, as it takes a copy of every function value it captures. A reaction or a kernel whose code holds this line
     /// makes its commits in a `SharedCommits` (`ReactionCommits`).
     pub(crate) const SHARE_COMMITS: &'static str = "let commits_ = commits_.clone();";
+
+    /// The dispatch `e` (P2.3): `match value.clone() { E::Leaf0(a, b) => (|| -> T { body })(), .. }`. Each arm is the body of its
+    /// leaf, so it is a Rust closure called where it stands: a `return` in it leaves the arm, as it leaves a closure.
+    pub(super) fn dispatch(&self, e: ExpressionId, value: ExpressionId, arms: &[DispatchArm]) -> Result<ExpressionPiece, TranspileError> {
+        let result = self.rust_type(self.ir.expression_type(e), &self.path)?;
+        let scrutinee = self.piece(value)?.at(Precedence::Atom);
+        let mut lines = Vec::with_capacity(arms.len());
+        for (index, arm) in arms.iter().enumerate() {
+            lines.push(self.dispatch_arm(e, value, index, arm, &result)?);
+        }
+        Ok(ExpressionPiece::new(format!("match {scrutinee}.clone() {{ {} }}", lines.join(" ")), Precedence::Atom))
+    }
+
+    /// One arm of the dispatch `e` on `value`: the pattern of its variant, its fields bound to the arm's locals, and its body as a
+    /// closure called at once.
+    fn dispatch_arm(&self, e: ExpressionId, value: ExpressionId, index: usize, arm: &DispatchArm, result: &str) -> Result<String, TranspileError> {
+        let (variant, _) = self.variant_label(self.ir.expression_type(value), index as u32).ok_or_else(|| self.unsupported(e, "a dispatch on a value that is not an enum"))?;
+        let mut names = Vec::with_capacity(arm.environment.len());
+        for local in &arm.environment {
+            let name = self.local(*local).ok_or_else(|| self.unsupported(e, "a dispatch local out of range"))?;
+            names.push(Self::unused_prefix(self.ir, arm.body, *local, name));
+        }
+        let pattern = if names.is_empty() { variant } else { format!("{variant}({})", names.join(", ")) };
+        let loops = self.loops.replace(0);
+        self.closures.set(self.closures.get() + 1);
+        let body = self.expression(arm.body);
+        self.closures.set(self.closures.get() - 1);
+        self.loops.set(loops);
+        Ok(format!("{pattern} => (|| -> {result} {{ {} }})(),", body?))
+    }
 
     /// The closure `e` as a function value: `std::rc::Rc::new(move |a: A, ..| ..)`. A `move` closure
     /// takes each local it reads, so each function value it captures from outside is cloned

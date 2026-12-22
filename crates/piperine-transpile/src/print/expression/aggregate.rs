@@ -98,7 +98,7 @@ impl ExpressionPrinter<'_> {
     }
 
     /// `Enum::Variant` and the labelled fields of variant `variant` of the enum `ty`.
-    fn variant_label(&self, ty: &ValueType, variant: u32) -> Option<(String, Vec<(String, ValueType)>)> {
+    pub(super) fn variant_label(&self, ty: &ValueType, variant: u32) -> Option<(String, Vec<(String, ValueType)>)> {
         let ValueType::Enum(id) = ty else { return None };
         let ModelTypeKind::Enum { variants, .. } = &self.ir.type_data(*id).kind else { return None };
         let chosen = variants.get(variant as usize)?;

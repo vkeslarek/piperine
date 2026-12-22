@@ -149,7 +149,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Adds the arena entry `data`, after the ones before it.
-    fn add_type_entry(&mut self, data: TypeData) -> IrTypeId {
+    pub(super) fn add_type_entry(&mut self, data: TypeData) -> IrTypeId {
         let shape = match &data.kind {
             ModelTypeKind::Struct { fields, .. } => vec![fields.iter().map(|(_, ty)| ty.clone()).collect()],
             ModelTypeKind::Enum { variants, .. } => variants.iter().map(|v| v.fields.iter().map(|(_, ty)| ty.clone()).collect()).collect(),

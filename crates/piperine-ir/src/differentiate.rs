@@ -590,6 +590,7 @@ impl<'b> Differentiation<'b> {
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => "a loop",
             Expression::Break(_) | Expression::Continue | Expression::Return(_) => "a break, continue or return",
             Expression::Unwrap { .. } | Expression::Same { .. } | Expression::LevelCast { .. } => "an `unwrap`, `same` or `cast::<..>`",
+            Expression::Dispatch { .. } => "a call of an elaboration value chosen at run time",
             _ => "this form",
         }
     }

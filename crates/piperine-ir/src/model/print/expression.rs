@@ -1,7 +1,7 @@
 //! The code of the tree: statements and expressions, written by an iterative walk.
 
 use crate::ids::{ExpressionId, StatementId};
-use crate::model::{
+use crate::model::{DispatchArm, 
     BinaryOp, CommitTarget, Drive, EmitField, ValueEnvironment, Expression, ExpressionData, Ir, LevelPart, Operator, Place, Projection, QuantityRole, Statement, Terminal, UnaryOp, ValueType,
 };
 use crate::typing::Typing;
@@ -205,6 +205,23 @@ impl<'a> IrPrinter<'a> {
         }
     }
 
+    /// A dispatch: `dispatch value { Leaves::Leaf0(a, b) => body; Leaves::Leaf1() => body }`, one arm per variant, its locals the
+    /// fields of the variant.
+    fn dispatch_pieces(&self, scope: PrintScope<'_>, next: &mut Vec<PrintPiece>, value: ExpressionId, arms: &[DispatchArm]) {
+        let enumeration = match self.ir.expressions.get(value.index()).map(|data| &data.value_type) {
+            Some(ValueType::Enum(id)) => Some(*id),
+            _ => None,
+        };
+        next.extend([PrintPiece::Text("dispatch ".into()), PrintPiece::Expression(value), PrintPiece::Text(" { ".into())]);
+        for (index, arm) in arms.iter().enumerate() {
+            let variant = enumeration.map_or_else(|| format!("<variant {index}>"), |id| self.variant_name(id, index as u32));
+            let locals: Vec<String> = arm.environment.iter().map(|local| IrPrinter::local(scope, *local)).collect();
+            let separator = if index == 0 { "" } else { "; " };
+            next.extend([PrintPiece::Text(format!("{separator}{variant}({}) => ", locals.join(", "))), PrintPiece::Expression(arm.body)]);
+        }
+        next.push(PrintPiece::Text(" }".into()));
+    }
+
     /// A loop body: `head { s0; s1 }`, the statements written in order.
     pub(super) fn statements(next: &mut Vec<PrintPiece>, head: &str, statements: &[StatementId]) {
         next.push(PrintPiece::Text(if head.is_empty() { "{ ".to_string() } else { format!("{head} {{ ") }));
@@ -322,6 +339,7 @@ impl<'a> IrPrinter<'a> {
                 next.extend([text("matches!(".into()), PrintPiece::Expression(*expression), text(format!(", {name})"))]);
             }
             Expression::VariantField { expression, variant, field } => next.extend([PrintPiece::Expression(*expression), text(format!(" as variant {variant} .{field}"))]),
+            Expression::Dispatch { value, arms } => self.dispatch_pieces(scope, next, *value, arms),
             Expression::OptionPack { is, value } => next.extend([text("option(".into()), PrintPiece::Expression(*is), text(", ".into()), PrintPiece::Expression(*value), text(")".into())]),
             Expression::OptionPart { option, part } => next.extend([PrintPiece::Expression(*option), text(if *part == LevelPart::Is { ".is" } else { ".value" }.into())]),
             Expression::Default(value_type) => next.push(text(format!("{value_type}::default()"))),
@@ -527,6 +545,7 @@ impl<'a> IrPrinter<'a> {
             Expression::If { then, .. } => value_type(then),
             Expression::Block { value, .. } => Some(IrPrinter::block_type(ir, value)),
             Expression::Call { function, .. } => ir.functions.get(function.index()).map(|f| f.return_type.clone()),
+            Expression::Dispatch { .. } => None,
             Expression::Closure { params, body } => {
                 let params: Option<Vec<ValueType>> = params.iter().map(|p| scope.locals.get(*p as usize).map(|l| l.value_type.clone())).collect();
                 Some(ValueType::Fn(params?, Box::new(value_type(body)?)))

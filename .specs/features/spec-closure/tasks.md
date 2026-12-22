@@ -9358,7 +9358,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C108 (ELAB-02 AC 1): `elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read` passes (`lang-elab-values`)
+- [x] C108 (ELAB-02 AC 1): `elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/elaboration_values.rs`
 **Gate**: Build; Run lang-elab-values

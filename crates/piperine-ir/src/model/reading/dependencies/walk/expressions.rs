@@ -28,6 +28,15 @@ impl<'a> DependencyWalk<'a> {
         next.push(Task::Finish(id));
     }
 
+    /// Schedules the dispatch `id` on `value`: each arm is walked inside the value, its environment bound to the value's fields.
+    fn schedule_dispatch(&mut self, id: ExpressionId, value: ExpressionId, arms: &[crate::model::DispatchArm], next: &mut Vec<Task>) {
+        next.extend([Task::Expression(value), Task::Hold(id)]);
+        for (index, arm) in arms.iter().enumerate() {
+            let outside = self.scope().locals.clone();
+            next.extend([Task::Enter(id), Task::BindEnvironment { at: id, arm: index }, Task::Expression(arm.body), Task::CloseArm, Task::Leave, Task::Restore(outside)]);
+        }
+    }
+
     /// Schedules the operands of a form that is combined once they are walked (`finish`).
     fn schedule_operands(&mut self, id: ExpressionId, in_body: bool, next: &mut Vec<Task>) {
         let ir = self.ir;
@@ -63,6 +72,7 @@ impl<'a> DependencyWalk<'a> {
                 next.extend(ir.expressions[id.index()].kind.operands().into_iter().map(Task::Expression));
             }
             Expression::CallValue { callee, arguments: args } => next.extend([Task::Expression(*callee)].into_iter().chain(args.iter().map(|&a| Task::Expression(a)))),
+            Expression::Dispatch { value, arms } => self.schedule_dispatch(id, *value, arms, next),
             Expression::Closure { body, .. } => {
                 // The parameters end with the closure.
                 let outside = self.scope().locals.clone();

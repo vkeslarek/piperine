@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::ids::{WideId, ExpressionId, FunctionId, StatementId, IrTypeId};
 use crate::real::IrReal;
-use crate::model::{CommitTarget, EmitField, IrOrigin, Terminal, ValueType};
+use crate::model::{CommitTarget, DispatchArm, EmitField, IrOrigin, Terminal, ValueType};
 
 /// An expression together with its value type and source origin.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -252,6 +252,15 @@ pub enum Expression {
         /// Arguments in parameter order.
         arguments: Vec<ExpressionId>
     },
+    /// The dispatch of an elaboration value (P2.3): `value`, an enum over its leaves (`leaf_enums.rs`), runs the arm of the
+    /// variant it holds, the arm's locals bound to the variant's fields. An arm is the body of its leaf: a `return` in it leaves
+    /// the arm with a value of the dispatch's type.
+    Dispatch {
+        /// The enum over the leaves.
+        value: ExpressionId,
+        /// One arm per variant, in variant order.
+        arms: Vec<DispatchArm>,
+    },
     /// `(a, b, ..)`: a tuple of the operands, lowest field first. Its type is `Tuple`.
     Tuple(Vec<ExpressionId>),
     /// `[a, b, ..]`: an array of the operands, all of one type. Its type is `Array`.
@@ -476,6 +485,7 @@ impl Expression {
             Expression::ForRange { low, high, .. } => vec![*low, *high],
             Expression::Break(value) | Expression::Return(value) => value.iter().copied().collect(),
             Expression::CallValue { callee, arguments: args } => [*callee].into_iter().chain(args.iter().copied()).collect(),
+            Expression::Dispatch { value, arms } => [*value].into_iter().chain(arms.iter().map(|arm| arm.body)).collect(),
             Expression::Tuple(parts) | Expression::Array(parts) | Expression::StructOf { fields: parts, .. } | Expression::VariantOf { fields: parts, .. } => parts.clone(),
             Expression::ArrayRepeat { element, .. } => vec![*element],
             Expression::Field { expression, .. } | Expression::Length(expression) | Expression::IsVariant { expression, .. } | Expression::VariantField { expression, .. } => vec![*expression],
@@ -525,6 +535,7 @@ impl Expression {
             Expression::Break(_) => Expression::Break(operands.first().copied()),
             Expression::Return(_) => Expression::Return(operands.first().copied()),
             Expression::CallValue { .. } => Expression::CallValue { callee: at(0), arguments: after(1) },
+            Expression::Dispatch { arms, .. } => Expression::Dispatch { value: at(0), arms: arms.iter().zip(after(1)).map(|(arm, body)| DispatchArm { environment: arm.environment.clone(), body }).collect() },
             Expression::Tuple(_) => Expression::Tuple(after(0)),
             Expression::Array(_) => Expression::Array(after(0)),
             Expression::StructOf { value_type, .. } => Expression::StructOf { value_type: *value_type, fields: after(0) },

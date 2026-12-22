@@ -6,6 +6,7 @@ use piperine_language::evaluation::{LeafKind, LeafSets, Selector};
 use piperine_language::pom::{BodyExpressionId, Design, Reflect};
 use piperine_language::types::Types;
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
 
 /// A checked source and the leaf sets of its elaboration values, read by the text of the source's own expressions.
 struct LeafProbe {
@@ -104,4 +105,45 @@ fn elab01_ac1_treat_value_whose_type_has_no_repr() {
 
     // a value with a `Repr` is no elaboration value
     assert!(!probe.is_elaboration_value("(label(true) == \"high\") as u8", "q <-"));
+}
+
+#[test]
+fn elab02_ac1_elaboration_value_chosen_run_time_called_read() {
+    // C108 (ELAB-02 AC 1): a closure chosen at run time is a value of the enum over its leaves, the variant its leaf and the
+    // fields the locals it captures; a call evaluates its argument once, into a local, then dispatches on the value. The local is
+    // read (`let h = g`) and assigned a third leaf in a branch, and a `return` in a leaf leaves its arm.
+    let items = "fn pick(c: bool, a: u8) -> u8 {
+        let k = a + 1;
+        let g = if c { |x: u8| x + k } else { |x: u8| x * 2 };
+        let h = g;
+        let first = g(a);
+        if a > 3 { g = |x: u8| { if x > 100 { return 0; } x - 1 }; }
+        first + g(a + 1) + h(1)
+    }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, "q <- pick(q > 3, q);"), "Top");
+    let text = IrReading::function_text(&ir, "pick");
+
+    // the local holds the enum: each closure literal is the variant of its leaf, its field the `k` it captures
+    assert!(text.contains("local mut g: t0") && text.contains("local h: t0"), "{text}");
+    assert!(text.contains("let g = if c { (Leaves::Leaf0(k) : t0) } else { (Leaves::Leaf1() : t0) }"), "{text}");
+    assert!(text.contains("if (a > 3u8) { g = (Leaves::Leaf2() : t0) } else { () }"), "{text}");
+    // read: the value is copied whole
+    assert!(text.contains("let h = g"), "{text}");
+    // called: the call of the dispatch function of the enum, which takes the value and the argument, so the argument is evaluated
+    // once, before the dispatch
+    assert!(text.contains("let first = pick$leaves1(g, a)"), "{text}");
+    assert!(text.contains("((first + pick$leaves1(g, (a + 1u8))) + pick$leaves1(h, 1u8))"), "{text}");
+    assert!(!text.contains("|x|"), "{text}");
+    // the dispatch: one arm per leaf, its captures bound to the variant's fields; a `return` in a leaf leaves its arm
+    let dispatch = IrReading::function_text(&ir, "pick$leaves1");
+    assert!(dispatch.starts_with("fn pick$leaves1(value: t0, argument0: u8) -> u8"), "{dispatch}");
+    let arms = "Leaves::Leaf0(k) => (argument0 + k); Leaves::Leaf1() => (argument0 * 2u8); Leaves::Leaf2() => { if (argument0 > 100u8) { (return 0u8 : ()) } else { () }; (argument0 - 1u8) }";
+    assert!(dispatch.contains(&format!("(dispatch value {{ {arms} }} : u8)")), "{dispatch}");
+    // the IR checks (`SourceElaboration::ir`) and reads back as it was written
+    let round_trip: piperine_ir::Ir = serde_json::from_str(&serde_json::to_string(&ir).expect("serializes")).expect("deserializes");
+    assert_eq!(round_trip, ir);
+
+    // the same function evaluated at elaboration gives what the dispatch gives at run time: `g(7) + g(8) + h(1)` = 15 + 7 + 9
+    let values = IrReading::param_values(&ElaborationForms::with_params(items, "p: u8 = pick(true, 7);"));
+    assert_eq!(values, vec!["31".to_string()]);
 }
