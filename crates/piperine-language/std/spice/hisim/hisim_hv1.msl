@@ -2264,6 +2264,8 @@ analog for HisimHv1Device {
     let p_rdvg11 = binned(rdvg11, lrdvg11, wrdvg11, prdvg11, lbin, wbin);
     let p_rs = binned(rs_model, lrs, wrs, prs, lbin, wbin);
     let p_rth0 = binned(rth0, lrth0, wrth0, prth0, lbin, wbin) / C_M2CM;
+    // hsmhvset.c 1201 (read at hsmhvtemp.c 291)
+    let p_vover = binned(vover, lvover, wvover, pvover, lbin, wbin);
     // hsmhvset.c 1264-1265: the instance values in the units of the evaluation (`hereMKS`)
     let nsubcdfm_mks = match nsubcdfm {
         Some(given) => Some(given / 1.0e-6),
