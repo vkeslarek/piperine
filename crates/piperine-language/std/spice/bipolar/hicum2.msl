@@ -1,0 +1,2103 @@
+// Derived from ngspice-47: src/spicelib/devices/hicum2/hicum2setup.c, src/spicelib/devices/hicum2/hicumL2.cpp, src/spicelib/devices/hicum2/hicumL2temp.cpp.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! HICUM level 2 of ngspice (`Q`, level 8, model version 2.4.0): the transfer current of the generalized integral
+//! charge-control relation, whose hole charge ngspice finds by a loop of its own (restated here as the `while` of
+//! `hole_charge`), the internal and peripheral base currents, the recombination at the base-collector barrier, the
+//! tunnelling and avalanche currents, the external base-collector diode, the substrate transistor and the
+//! collector-substrate diode, the internal base resistance with its conductivity modulation and emitter current crowding,
+//! the series resistances with their internal nodes, the limiting of the junction voltages and the temperature update. The
+//! charges, the vertical NQS network, the noise, the reported quantities, the safe-operating-area check and the
+//! self-heating are not in this file yet.
+
+use std::spice::bipolar::bjt::BjtPolarity;
+use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE};
+use std::spice::temperature::device_kelvin;
+
+/// The largest argument of the junction exponential before it turns linear (`Dexp_lim`, `Cexp_lim` of `hicumL2.cpp`).
+const EXPONENT_LIMIT: f64 = 80.0;
+
+/// The punch-through voltage at and above which a depletion charge has no punch-through (`VPT_thresh`).
+const PUNCH_THROUGH_THRESHOLD: f64 = 100.0;
+
+/// The smoothing constant of the depletion and hole-charge functions (`DFa_fj`).
+const SMOOTHING: f64 = 1.921812;
+
+/// The relative tolerance of the hole-charge loop (`RTOLC`).
+const CHARGE_TOLERANCE: f64 = 1.0e-5;
+
+/// The most passes of the hole-charge loop beyond the first (`l_itmax`).
+const ITERATION_LIMIT: i32 = 100;
+
+/// The passes the hole-charge loop makes after it has converged, to settle the derivatives (`extra_round`).
+const EXTRA_ROUNDS: i32 = 5;
+
+/// The smallest series resistance ngspice counts in the power and the emitter flicker noise (`MIN_R`) [Ω].
+const MINIMUM_RESISTANCE: f64 = 0.001;
+
+/// The highest device temperature before the clipping of `hicumL2temp.cpp` bends it (`TMAX`) [°C].
+const MAXIMUM_CELSIUS: f64 = 326.85;
+
+/// The lowest device temperature before the clipping of `hicumL2temp.cpp` bends it (`TMIN`) [°C].
+const MINIMUM_CELSIUS: f64 = -100.0;
+
+/// The argument of the smoothing of `vlim` above which it is left as it is (`LN_EXP_LIMIT`).
+const LOG_EXPONENT_LIMIT: f64 = 11.0;
+
+/// The params of a card that the equations of this file read, as written, with the multiplier of the instance.
+struct Hicum2Card {
+    /// The multiplier: `m`, else the multiplicity of the placement, else 1.
+    multiplier: f64,
+    /// The param `area`.
+    area: f64,
+    /// The param `tnom`.
+    tnom: f64,
+    /// The param `c10`.
+    c10: f64,
+    /// The param `qp0`.
+    qp0: f64,
+    /// The param `ich`.
+    ich: f64,
+    /// The param `hf0`.
+    hf0: f64,
+    /// The param `hfe`.
+    hfe: f64,
+    /// The param `hfc`.
+    hfc: f64,
+    /// The param `hjei`.
+    hjei: f64,
+    /// The param `ahjei`.
+    ahjei: f64,
+    /// The param `rhjei`.
+    rhjei: f64,
+    /// The param `hjci`.
+    hjci: f64,
+    /// The param `ibeis`.
+    ibeis: f64,
+    /// The param `mbei`.
+    mbei: f64,
+    /// The param `ireis`.
+    ireis: f64,
+    /// The param `mrei`.
+    mrei: f64,
+    /// The param `ibeps`.
+    ibeps: f64,
+    /// The param `mbep`.
+    mbep: f64,
+    /// The param `ireps`.
+    ireps: f64,
+    /// The param `mrep`.
+    mrep: f64,
+    /// The param `mcf`.
+    mcf: f64,
+    /// The param `tbhrec`.
+    tbhrec: f64,
+    /// The param `ibcis`.
+    ibcis: f64,
+    /// The param `mbci`.
+    mbci: f64,
+    /// The param `ibcxs`.
+    ibcxs: f64,
+    /// The param `mbcx`.
+    mbcx: f64,
+    /// The param `ibets`.
+    ibets: f64,
+    /// The param `abet`.
+    abet: f64,
+    /// The param `tunode`.
+    tunode: i32,
+    /// The param `favl`.
+    favl: Option<f64>,
+    /// The param `qavl`.
+    qavl: f64,
+    /// The param `kavl`.
+    kavl: f64,
+    /// The param `alfav`.
+    alfav: f64,
+    /// The param `alqav`.
+    alqav: f64,
+    /// The param `alkav`.
+    alkav: f64,
+    /// The param `rbi0`.
+    rbi0: f64,
+    /// The param `rbx`.
+    rbx: f64,
+    /// The param `fgeo`.
+    fgeo: f64,
+    /// The param `fdqr0`.
+    fdqr0: f64,
+    /// The param `fcrbi`.
+    fcrbi: f64,
+    /// The param `fqi`.
+    fqi: f64,
+    /// The param `re`.
+    re: f64,
+    /// The param `rcx`.
+    rcx: f64,
+    /// The param `itss`.
+    itss: f64,
+    /// The param `msf`.
+    msf: f64,
+    /// The param `iscs`.
+    iscs: f64,
+    /// The param `msc`.
+    msc: f64,
+    /// The param `tsf`.
+    tsf: f64,
+    /// The param `cjei0`.
+    cjei0: f64,
+    /// The param `vdei`.
+    vdei: f64,
+    /// The param `zei`.
+    zei: f64,
+    /// The param `ajei`.
+    ajei: f64,
+    /// The param `cjep0`.
+    cjep0: f64,
+    /// The param `vdep`.
+    vdep: f64,
+    /// The param `zep`.
+    zep: f64,
+    /// The param `ajep`.
+    ajep: f64,
+    /// The param `cjci0`.
+    cjci0: f64,
+    /// The param `vdci`.
+    vdci: f64,
+    /// The param `zci`.
+    zci: f64,
+    /// The param `vptci`.
+    vptci: f64,
+    /// The param `cjcx0`.
+    cjcx0: f64,
+    /// The param `vdcx`.
+    vdcx: f64,
+    /// The param `zcx`.
+    zcx: f64,
+    /// The param `vptcx`.
+    vptcx: f64,
+    /// The param `fbcpar`.
+    fbcpar: f64,
+    /// The param `fbepar`.
+    fbepar: f64,
+    /// The param `cjs0`.
+    cjs0: f64,
+    /// The param `vds`.
+    vds: f64,
+    /// The param `zs`.
+    zs: f64,
+    /// The param `vpts`.
+    vpts: f64,
+    /// The param `cscp0`.
+    cscp0: f64,
+    /// The param `vdsp`.
+    vdsp: f64,
+    /// The param `zsp`.
+    zsp: f64,
+    /// The param `vptsp`.
+    vptsp: f64,
+    /// The param `t0`.
+    t0: f64,
+    /// The param `dt0h`.
+    dt0h: f64,
+    /// The param `tbvl`.
+    tbvl: f64,
+    /// The param `tef0`.
+    tef0: f64,
+    /// The param `gtfe`.
+    gtfe: f64,
+    /// The param `thcs`.
+    thcs: f64,
+    /// The param `ahc`.
+    ahc: f64,
+    /// The param `fthc`.
+    fthc: f64,
+    /// The param `rci0`.
+    rci0: f64,
+    /// The param `vlim`.
+    vlim: f64,
+    /// The param `vces`.
+    vces: f64,
+    /// The param `vpt`.
+    vpt: f64,
+    /// The param `aick`.
+    aick: f64,
+    /// The param `delck`.
+    delck: f64,
+    /// The param `tr`.
+    tr: f64,
+    /// The param `vcbar`.
+    vcbar: f64,
+    /// The param `icbar`.
+    icbar: f64,
+    /// The param `acbar`.
+    acbar: f64,
+    /// The param `cbepar`.
+    cbepar: f64,
+    /// The param `cbcpar`.
+    cbcpar: f64,
+    /// The param `latb`.
+    latb: f64,
+    /// The param `latl`.
+    latl: f64,
+    /// The param `vgb`.
+    vgb: f64,
+    /// The param `alt0`.
+    alt0: f64,
+    /// The param `kt0`.
+    kt0: f64,
+    /// The param `zetaci`.
+    zetaci: f64,
+    /// The param `alvs`.
+    alvs: f64,
+    /// The param `alces`.
+    alces: f64,
+    /// The param `zetarbi`.
+    zetarbi: f64,
+    /// The param `zetarbx`.
+    zetarbx: f64,
+    /// The param `zetarcx`.
+    zetarcx: f64,
+    /// The param `zetare`.
+    zetare: f64,
+    /// The param `zetacx`.
+    zetacx: f64,
+    /// The param `vge`.
+    vge: f64,
+    /// The param `vgc`.
+    vgc: f64,
+    /// The param `vgs`.
+    vgs: f64,
+    /// The param `f1vg`.
+    f1vg: f64,
+    /// The param `f2vg`.
+    f2vg: f64,
+    /// The param `zetact`.
+    zetact: f64,
+    /// The param `zetabet`.
+    zetabet: f64,
+    /// The param `alb`.
+    alb: f64,
+    /// The param `dvgbe`.
+    dvgbe: f64,
+    /// The param `zetahjei`.
+    zetahjei: f64,
+    /// The param `zetavgbe`.
+    zetavgbe: f64,
+    /// The param `rth`.
+    rth: f64,
+    /// The param `zetarth`.
+    zetarth: f64,
+    /// The param `alrth`.
+    alrth: f64,
+    /// The param `cth`.
+    cth: f64,
+    /// The param `flcomp`.
+    flcomp: f64,
+}
+
+/// The values of the temperature update (`hicum_thermal_update`) and of the area scaling of `hicum2setup.c`: the params
+/// with `_t` at the device temperature and those with `_scaled` multiplied by the area and the multiplier, as ngspice
+/// names them.
+struct Hicum2Device {
+    /// The device temperature, clipped [K].
+    kelvin: f64,
+    /// The slope of the clipping at the device temperature: 1 between the two bends.
+    clipping_slope: f64,
+    /// The thermal voltage at the device temperature [V].
+    vt: f64,
+    /// The thermal voltage at `tnom` [V].
+    vt0: f64,
+    /// The critical voltage of the junction limiting (`tVcrit`) [V].
+    critical_voltage: f64,
+    /// `c10` at the temperature [A² s].
+    c10_t: f64,
+    /// `qp0` at the temperature [C].
+    qp0_t: f64,
+    /// `ibeis` at the temperature [A].
+    ibeis_t: f64,
+    /// `ireis` at the temperature [A].
+    ireis_t: f64,
+    /// `ibeps` at the temperature [A].
+    ibeps_t: f64,
+    /// `ireps` at the temperature [A].
+    ireps_t: f64,
+    /// `ibcis` at the temperature [A].
+    ibcis_t: f64,
+    /// `ibcxs` at the temperature [A].
+    ibcxs_t: f64,
+    /// `itss` at the temperature [A].
+    itss_t: f64,
+    /// `iscs` at the temperature [A].
+    iscs_t: f64,
+    /// `ibets` at the temperature [A].
+    ibets_t: f64,
+    /// `abet` at the temperature.
+    abet_t: f64,
+    /// `cjei0` at the temperature [F].
+    cjei0_t: f64,
+    /// `vdei` at the temperature [V].
+    vdei_t: f64,
+    /// `ajei` at the temperature.
+    ajei_t: f64,
+    /// `cjep0` at the temperature [F].
+    cjep0_t: f64,
+    /// `vdep` at the temperature [V].
+    vdep_t: f64,
+    /// `ajep` at the temperature.
+    ajep_t: f64,
+    /// `cjci0` at the temperature [F].
+    cjci0_t: f64,
+    /// `vdci` at the temperature [V].
+    vdci_t: f64,
+    /// `vptci` at the temperature [V].
+    vptci_t: f64,
+    /// The part of `cjcx0` on the external base node, at the temperature [F].
+    cjcx01_t: f64,
+    /// The part of `cjcx0` on the base node behind `rbx`, at the temperature [F].
+    cjcx02_t: f64,
+    /// `vdcx` at the temperature [V].
+    vdcx_t: f64,
+    /// `vptcx` at the temperature [V].
+    vptcx_t: f64,
+    /// `cjs0` at the temperature [F].
+    cjs0_t: f64,
+    /// `vds` at the temperature [V].
+    vds_t: f64,
+    /// `vpts` at the temperature [V].
+    vpts_t: f64,
+    /// `cscp0` at the temperature [F].
+    cscp0_t: f64,
+    /// `vdsp` at the temperature [V].
+    vdsp_t: f64,
+    /// `vptsp` at the temperature [V].
+    vptsp_t: f64,
+    /// `rci0` at the temperature [Ω].
+    rci0_t: f64,
+    /// `vlim` at the temperature [V].
+    vlim_t: f64,
+    /// `vces` at the temperature [V].
+    vces_t: f64,
+    /// `t0` at the temperature [s].
+    t0_t: f64,
+    /// `thcs` at the temperature [s].
+    thcs_t: f64,
+    /// `tef0` at the temperature [s].
+    tef0_t: f64,
+    /// `favl` at the temperature [1/V].
+    favl_t: f64,
+    /// `qavl` at the temperature [C].
+    qavl_t: f64,
+    /// `kavl` at the temperature.
+    kavl_t: f64,
+    /// `rbi0` at the temperature [Ω].
+    rbi0_t: f64,
+    /// `rcx` at the temperature [Ω].
+    rcx_t: f64,
+    /// `rbx` at the temperature [Ω].
+    rbx_t: f64,
+    /// `re` at the temperature [Ω].
+    re_t: f64,
+    /// `tsf` at the temperature [s].
+    tsf_t: f64,
+    /// `ahjei` at the temperature.
+    ahjei_t: f64,
+    /// `hjei` at the temperature, at zero bias.
+    hjei0_t: f64,
+    /// `hf0` at the temperature.
+    hf0_t: f64,
+    /// `hfe` at the temperature.
+    hfe_t: f64,
+    /// `hfc` at the temperature.
+    hfc_t: f64,
+    /// `rth` at the temperature [K/W].
+    rth_t: f64,
+    /// `icbar` scaled [A].
+    icbar_scaled: f64,
+    /// `rci0` scaled [Ω].
+    rci0_scaled: f64,
+    /// `rth` scaled [K/W].
+    rth_scaled: f64,
+    /// `cth` scaled [J/K].
+    cth_scaled: f64,
+    /// `cbepar` scaled [F].
+    cbepar_scaled: f64,
+    /// `cbcpar` scaled [F].
+    cbcpar_scaled: f64,
+    /// The part of `cbcpar` between the base node and the internal collector (`cbcpar1`) [F].
+    parasitic_base_collector_outer: f64,
+    /// The part of `cbcpar` between the base node behind `rbx` and the internal collector (`cbcpar2`) [F].
+    parasitic_base_collector_inner: f64,
+    /// The part of `cbepar` between the base node and the emitter node (`cbepar1`) [F].
+    parasitic_base_emitter_outer: f64,
+    /// The part of `cbepar` between the base node behind `rbx` and the emitter node (`cbepar2`) [F].
+    parasitic_base_emitter_inner: f64,
+}
+
+/// The temperature ratios the junction updates share (`vt`, `vt0`, `qtt0`, `ln_qtt0`, `mg` of `hicumL2temp.cpp`).
+struct ThermalRatio {
+    /// The thermal voltage at the device temperature [V].
+    vt: f64,
+    /// The thermal voltage at `tnom` [V].
+    vt0: f64,
+    /// The device temperature over `tnom`.
+    ratio: f64,
+    /// The logarithm of `ratio`.
+    log_ratio: f64,
+    /// The exponent of the band gap (`mg`).
+    gap_exponent: f64,
+}
+
+/// A depletion capacitance at the temperature: the zero-bias capacitance, the built-in potential and the third value of
+/// the junction, the ratio `aj` or the punch-through voltage `vpt` (`TMPHICJ`).
+struct JunctionAtTemperature {
+    /// The zero-bias capacitance [F].
+    capacitance: f64,
+    /// The built-in potential [V].
+    potential: f64,
+    /// The ratio `aj`, or the punch-through voltage [V].
+    bound: f64,
+}
+
+/// The saturation currents and the values `hicumL2temp.cpp` computes in one of its two branches of `flcomp`.
+struct CurrentsAtTemperature {
+    /// `ibeis` at the temperature [A].
+    ibeis_t: f64,
+    /// `ireis` at the temperature [A].
+    ireis_t: f64,
+    /// `ibeps` at the temperature [A].
+    ibeps_t: f64,
+    /// `ireps` at the temperature [A].
+    ireps_t: f64,
+    /// `ibcis` at the temperature [A].
+    ibcis_t: f64,
+    /// `ibcxs` at the temperature [A].
+    ibcxs_t: f64,
+    /// `itss` at the temperature [A].
+    itss_t: f64,
+    /// `iscs` at the temperature [A].
+    iscs_t: f64,
+    /// `qp0` at the temperature [C].
+    qp0_t: f64,
+    /// `vlim` at the temperature [V].
+    vlim_t: f64,
+    /// `tef0` at the temperature [s].
+    tef0_t: f64,
+}
+
+/// A depletion capacitance and its charge at a voltage (`QJMODF`, `QJMOD`, `HICJQ`).
+struct DepletionCharge {
+    /// The capacitance [F].
+    capacitance: f64,
+    /// The charge [C].
+    charge: f64,
+}
+
+/// A lateral spreading function and its derivative (`HICFCI`, `HICFCT`).
+struct SpreadingFunction {
+    /// The value.
+    value: f64,
+    /// The derivative by the normalized width.
+    derivative: f64,
+}
+
+/// The collector minority charge with lateral spreading and its transit times (`HICQFC`).
+struct CollectorCharge {
+    /// The charge (`Q_fC`) [C].
+    charge: f64,
+    /// The charge of the total transit time (`Q_CT`) [C].
+    charge_total: f64,
+    /// The transit time (`T_fC`) [s].
+    transit_time: f64,
+    /// The total transit time (`T_cT`) [s].
+    transit_time_total: f64,
+}
+
+/// The forward minority charge and transit time with their high-current parts (`HICQFF`).
+struct ForwardCharge {
+    /// The forward transit time (`T_f`) [s].
+    transit_time: f64,
+    /// The forward minority charge (`Q_f`) [C].
+    charge: f64,
+    /// The transit time of the total charge (`T_fT`) [s].
+    transit_time_total: f64,
+    /// The total charge, weighted by `hf0`, `hfe`, `hfc` (`Q_fT`) [C].
+    charge_total: f64,
+    /// The charge stored in the base by the barrier at high injection (`Q_bf`) [C].
+    barrier_charge: f64,
+}
+
+/// The transfer current and its charges (`calc_it_initial`, `calc_it_final`).
+struct TransferCurrent {
+    /// The forward transfer current (`itf`) [A].
+    forward: f64,
+    /// The reverse transfer current (`itr`) [A].
+    reverse: f64,
+    /// The forward minority charge (`Qf`) [C].
+    forward_charge: f64,
+    /// The reverse minority charge (`Qr`) [C].
+    reverse_charge: f64,
+    /// The barrier charge (`Q_bf`) [C].
+    barrier_charge: f64,
+    /// The forward transit time (`Tf`) [s].
+    transit_time: f64,
+    /// The high-current correction (`a_h`).
+    correction: f64,
+    /// The hole charge of the first estimate (`Q_p`) [C].
+    hole_charge: f64,
+}
+
+/// The current and the charge of the substrate transistor (`calc_itss`).
+struct SubstrateTransfer {
+    /// The transfer current (`HSI_Tsu`) [A].
+    current: f64,
+    /// The diffusion charge (`Qdsu`) [C].
+    charge: f64,
+}
+
+/// The device temperature bent below `MINIMUM_CELSIUS + 1` and above `MAXIMUM_CELSIUS - 1` degrees Celsius, as written in
+/// `clip_temperature` (the sum `kelvin - TMIN + CtoK - 1` is ngspice's text). From ngspice-47 `hicumL2temp.cpp`.
+fn clip_temperature(kelvin: f64) -> f64 {
+    if kelvin < MINIMUM_CELSIUS + CELSIUS_TO_KELVIN + 1.0 {
+        MINIMUM_CELSIUS + CELSIUS_TO_KELVIN + (kelvin - MINIMUM_CELSIUS + CELSIUS_TO_KELVIN - 1.0).exp()
+    } else if kelvin > MAXIMUM_CELSIUS + CELSIUS_TO_KELVIN - 1.0 {
+        MAXIMUM_CELSIUS + CELSIUS_TO_KELVIN - (MAXIMUM_CELSIUS + CELSIUS_TO_KELVIN - kelvin - 1.0).exp()
+    } else {
+        kelvin
+    }
+}
+
+/// The slope of `clip_temperature` at `kelvin`: the derivative ngspice's dual number carries out of the clipping, which
+/// one value of the update reads (`itss_t`, see `saturation_currents_legacy`). From ngspice-47 `hicumL2temp.cpp`.
+fn clip_temperature_slope(kelvin: f64) -> f64 {
+    if kelvin < MINIMUM_CELSIUS + CELSIUS_TO_KELVIN + 1.0 {
+        (kelvin - MINIMUM_CELSIUS + CELSIUS_TO_KELVIN - 1.0).exp()
+    } else if kelvin > MAXIMUM_CELSIUS + CELSIUS_TO_KELVIN - 1.0 {
+        (MAXIMUM_CELSIUS + CELSIUS_TO_KELVIN - kelvin - 1.0).exp()
+    } else {
+        1.0
+    }
+}
+
+/// The depletion capacitance, built-in potential and ratio or punch-through voltage of a junction at the temperature
+/// (`TMPHICJ`); `scales_bound` scales the third value with the potential (`is_al`). From ngspice-47 `hicumL2temp.cpp`.
+fn junction_at_temperature(
+    thermal: ThermalRatio,
+    capacitance: f64,
+    potential: f64,
+    grading: f64,
+    bound: f64,
+    scales_bound: bool,
+    gap: f64,
+) -> JunctionAtTemperature {
+    if capacitance > 0.0 {
+        let vt = thermal.vt;
+        let vt0 = thermal.vt0;
+        let potential_nominal = 2.0 * vt0 * ((potential * 0.5 / vt0).exp() - (-0.5 * potential / vt0).exp()).ln();
+        let potential_shifted = potential_nominal * thermal.ratio + gap * (1.0 - thermal.ratio) - thermal.gap_exponent * vt * thermal.log_ratio;
+        let potential_t = potential_shifted + 2.0 * vt * (0.5 * (1.0 + (1.0 + 4.0 * (-potential_shifted / vt).exp()).sqrt())).ln();
+        let capacitance_t = capacitance * (grading * (potential / potential_t).ln()).exp();
+        let bound_t = if scales_bound {
+            bound * potential_t / potential
+        } else {
+            bound
+        };
+        JunctionAtTemperature { capacitance: capacitance_t, potential: potential_t, bound: bound_t }
+    } else {
+        JunctionAtTemperature { capacitance, potential, bound }
+    }
+}
+
+/// The saturation currents, `qp0`, `vlim` and `tef0` at the temperature for `flcomp` under 2.3 (HICUM 2.1 compatible).
+/// `itss_t` is, as ngspice writes it (`hicumL2temp.cpp` 258-259, the value overwritten by the derivative part), the
+/// derivative by the temperature of `itss exp(r_VgVT / msf)` times the slope of the clipping, not that value.
+/// From ngspice-47 `hicumL2temp.cpp`.
+fn saturation_currents_legacy(
+    card: Hicum2Card,
+    thermal: ThermalRatio,
+    kelvin: f64,
+    clipping_slope: f64,
+    nominal: f64,
+    vdei_t: f64,
+) -> CurrentsAtTemperature {
+    let area_times_multiplier = card.multiplier * card.area;
+    let vt = thermal.vt;
+    let ratio = thermal.ratio;
+    let delta = kelvin - nominal;
+    let gap_voltage = 3.0 * vt * thermal.log_ratio + card.vgb * (ratio - 1.0);
+    let gap_ratio = gap_voltage / vt;
+    let ibeis_t = card.ibeis * area_times_multiplier * (card.mcf * gap_ratio / card.mbei - card.alb * delta).exp();
+    let ireis_t = card.ireis * area_times_multiplier * (card.mcf * gap_ratio / card.mrei - card.alb * delta).exp();
+    let ibeps_t = card.ibeps * card.multiplier * (card.mcf * gap_ratio / card.mbep - card.alb * delta).exp();
+    let ireps_t = card.ireps * card.multiplier * (card.mcf * gap_ratio / card.mrep - card.alb * delta).exp();
+    let ibcis_t = card.ibcis * area_times_multiplier * (gap_ratio / card.mbci).exp();
+    let ibcxs_t = card.ibcxs * card.multiplier * (gap_ratio / card.mbcx).exp();
+    // `itss_t.rpart = a.dpart()` (hicumL2temp.cpp 259): the temperature derivative of `itss exp(gap_ratio / msf)`;
+    // d(gap_ratio)/dT is 3/T + vgb/(k/q T^2), and the dual number carries the slope of the clipping.
+    let substrate_transfer = card.itss * (gap_ratio / card.msf).exp();
+    let itss_t = substrate_transfer * (3.0 / kelvin + card.vgb / (BOLTZMANN_OVER_CHARGE * kelvin * kelvin)) / card.msf * clipping_slope;
+    let iscs_t = card.iscs * (gap_ratio / card.msc).exp();
+    let qp0_t = card.qp0 * area_times_multiplier * (1.0 + 0.5 * card.zei * (1.0 - vdei_t / card.vdei));
+    let vlim_raw = card.vlim * (1.0 - card.alvs * delta) * (card.zetaci * thermal.log_ratio).exp();
+    let vlim_argument = (vlim_raw - vt) / vt;
+    let vlim_t = if vlim_argument < LOG_EXPONENT_LIMIT {
+        vt + vt * (1.0 + vlim_argument.exp()).ln()
+    } else {
+        vlim_raw
+    };
+    let gain_factor = 1.0 + card.alb * delta;
+    let gain_smoothed = 0.5 * (gain_factor + (gain_factor * gain_factor + 0.01).sqrt());
+    let tef0_t = card.tef0 * ratio / gain_smoothed;
+    CurrentsAtTemperature { ibeis_t, ireis_t, ibeps_t, ireps_t, ibcis_t, ibcxs_t, itss_t, iscs_t, qp0_t, vlim_t, tef0_t }
+}
+
+/// The saturation currents, `qp0`, `vlim` and `tef0` at the temperature for `flcomp` at or above 2.3. The inner tests of
+/// `flcomp` are ngspice's (always true in this branch; their other side, with `0.5 mg qtt0` for `ireps`, is restated).
+/// From ngspice-47 `hicumL2temp.cpp`.
+fn saturation_currents(card: Hicum2Card, thermal: ThermalRatio, vdei_t: f64) -> CurrentsAtTemperature {
+    let area_times_multiplier = card.multiplier * card.area;
+    let vt = thermal.vt;
+    let ratio = thermal.ratio;
+    let log_ratio = thermal.log_ratio;
+    let gap_exponent = thermal.gap_exponent;
+    let gap_base_emitter = (card.vgb + card.vge) / 2.0;
+    let gap_base_collector_exponent = gap_exponent + 1.0 - card.zetaci;
+    let gap_external_collector_exponent = gap_exponent + 1.0 - card.zetacx;
+    let gap_substrate_exponent = gap_exponent - 1.5;
+    let ibeis_t = card.ibeis * area_times_multiplier * (card.zetabet * log_ratio + card.vge / vt * (ratio - 1.0)).exp();
+    let ireis_t = if card.flcomp >= 2.3 {
+        card.ireis * area_times_multiplier * (gap_exponent / card.mrei * log_ratio + gap_base_emitter / (card.mrei * vt) * (ratio - 1.0)).exp()
+    } else {
+        card.ireis * area_times_multiplier * (0.5 * gap_exponent * log_ratio + 0.5 * gap_base_emitter / vt * (ratio - 1.0)).exp()
+    };
+    let ibeps_t = card.ibeps * card.multiplier * (card.zetabet * log_ratio + card.vge / vt * (ratio - 1.0)).exp();
+    let ireps_t = if card.flcomp >= 2.3 {
+        card.ireps * card.multiplier * (gap_exponent / card.mrep * log_ratio + gap_base_emitter / (card.mrep * vt) * (ratio - 1.0)).exp()
+    } else {
+        card.ireps * card.multiplier * (0.5 * gap_exponent * ratio + 0.5 * gap_base_emitter / vt * (ratio - 1.0)).exp()
+    };
+    let ibcis_t = card.ibcis * area_times_multiplier * (gap_base_collector_exponent * log_ratio + card.vgc / vt * (ratio - 1.0)).exp();
+    let ibcxs_t = card.ibcxs * card.multiplier * (gap_external_collector_exponent * log_ratio + card.vgc / vt * (ratio - 1.0)).exp();
+    let itss_t = card.itss * (gap_substrate_exponent * log_ratio + card.vgc / vt * (ratio - 1.0)).exp();
+    let iscs_t = card.iscs * (gap_substrate_exponent * log_ratio + card.vgs / vt * (ratio - 1.0)).exp();
+    let qp0_t = card.qp0 * area_times_multiplier * (2.0 - (card.zei * (vdei_t / card.vdei).ln()).exp());
+    let velocity_coefficient = card.alvs * (card.tnom + CELSIUS_TO_KELVIN);
+    let vlim_t = card.vlim * ((card.zetaci - velocity_coefficient) * log_ratio).exp();
+    let tef0_t = if card.flcomp >= 2.3 {
+        card.tef0
+    } else {
+        let exponent = card.zetabet - card.zetact - 0.5;
+        let gap_difference = card.vgb - card.vge;
+        card.tef0 * (exponent * log_ratio - gap_difference / vt * (ratio - 1.0)).exp()
+    };
+    CurrentsAtTemperature { ibeis_t, ireis_t, ibeps_t, ireps_t, ibcis_t, ibcxs_t, itss_t, iscs_t, qp0_t, vlim_t, tef0_t }
+}
+
+/// The area scaling of `hicum2setup.c` and the temperature update of `hicum_thermal_update` at `kelvin` (the device
+/// temperature before the clipping), in ngspice's order. From ngspice-47 `hicum2setup.c`, `hicumL2temp.cpp`.
+fn temperature_update(card: Hicum2Card, unclipped: f64) -> Hicum2Device {
+    let multiplier = card.multiplier;
+    let area_times_multiplier = multiplier * card.area;
+    let nominal = card.tnom + CELSIUS_TO_KELVIN;
+    let first_gap_nominal = card.f1vg * nominal * nominal.ln();
+    let second_gap_nominal = card.f2vg * nominal;
+    let gap_base_nominal = card.vgb + first_gap_nominal + second_gap_nominal;
+    let gap_emitter_nominal = card.vge + first_gap_nominal + second_gap_nominal;
+    let gap_base_emitter_nominal = (gap_base_nominal + gap_emitter_nominal) / 2.0;
+    let gap_base_emitter = (card.vgb + card.vge) / 2.0;
+    let gap_base_collector = (card.vgb + card.vgc) / 2.0;
+    let gap_substrate_collector = (card.vgs + card.vgc) / 2.0;
+    let gap_exponent = 3.0 - card.f1vg / BOLTZMANN_OVER_CHARGE;
+
+    let kelvin = clip_temperature(unclipped);
+    let clipping_slope = clip_temperature_slope(unclipped);
+    let vt = kelvin * BOLTZMANN_OVER_CHARGE;
+    let vt0 = nominal * BOLTZMANN_OVER_CHARGE;
+    let delta = kelvin - nominal;
+    let ratio = kelvin / nominal;
+    let log_ratio = ratio.ln();
+    let first_gap = card.f1vg * kelvin * kelvin.ln();
+    let second_gap = card.f2vg * kelvin;
+    let gap_base = card.vgb + first_gap + second_gap;
+    let gap_emitter = card.vge + first_gap + second_gap;
+    let gap_base_emitter_hot = (gap_base + gap_emitter) / 2.0;
+    let thermal = ThermalRatio { vt, vt0, ratio, log_ratio, gap_exponent };
+
+    let ibeis_scaled = card.ibeis * area_times_multiplier;
+    let critical_voltage = vt * (vt / (f64::SQRT_2 * ibeis_scaled)).ln();
+
+    let cjei0_scaled = card.cjei0 * area_times_multiplier;
+    let internal_emitter = junction_at_temperature(thermal, cjei0_scaled, card.vdei, card.zei, card.ajei, true, gap_base_emitter);
+    let cjei0_t = internal_emitter.capacitance;
+    let vdei_t = internal_emitter.potential;
+    let ajei_t = internal_emitter.bound;
+
+    let currents = if card.flcomp < 2.3 {
+        saturation_currents_legacy(card, thermal, kelvin, clipping_slope, nominal, vdei_t)
+    } else {
+        saturation_currents(card, thermal, vdei_t)
+    };
+
+    let c10_t = card.c10 * area_times_multiplier * area_times_multiplier * (card.zetact * log_ratio + card.vgb / vt * (ratio - 1.0)).exp();
+    let rci0_scaled = card.rci0 / area_times_multiplier;
+    let rci0_t = rci0_scaled * (card.zetaci * log_ratio).exp();
+    let vces_t = card.vces * (1.0 + card.alces * delta);
+
+    let cjci0_scaled = card.cjci0 * area_times_multiplier;
+    let internal_collector = junction_at_temperature(thermal, cjci0_scaled, card.vdci, card.zci, card.vptci, false, gap_base_collector);
+    let t0_t = card.t0 * (1.0 + card.alt0 * delta + card.kt0 * delta * delta);
+    let thcs_t = card.thcs * ((card.zetaci - 1.0) * log_ratio).exp();
+    let favl_t = card.favl.unwrap_or(0.0) * (card.alfav * delta).exp();
+    let qavl_t = card.qavl * area_times_multiplier * (card.alqav * delta).exp();
+    let kavl_t = card.kavl * (card.alkav * delta).exp();
+    let rbi0_t = card.rbi0 / area_times_multiplier * (card.zetarbi * log_ratio).exp();
+
+    let cjep0_scaled = card.cjep0 * multiplier;
+    let peripheral_emitter = junction_at_temperature(thermal, cjep0_scaled, card.vdep, card.zep, card.ajep, true, gap_base_emitter);
+    let cjep0_t = peripheral_emitter.capacitance;
+    let vdep_t = peripheral_emitter.potential;
+
+    let ibets_scaled = card.ibets * area_times_multiplier;
+    let tunnelling_gap = gap_base_emitter_nominal / gap_base_emitter_hot;
+    let ibets_t = if ibets_scaled > 0.0 {
+        if card.tunode == 1 && cjep0_scaled > 0.0 && card.vdep > 0.0 {
+            ibets_scaled * (cjep0_t / cjep0_scaled) * tunnelling_gap.sqrt() * vdep_t * vdep_t / (card.vdep * card.vdep)
+        } else if card.tunode == 0 && cjei0_scaled > 0.0 && card.vdei > 0.0 {
+            ibets_scaled * (cjei0_t / cjei0_scaled) * tunnelling_gap.sqrt() * vdei_t * vdei_t / (card.vdei * card.vdei)
+        } else {
+            ibets_scaled
+        }
+    } else {
+        0.0
+    };
+    let abet_t = if ibets_scaled > 0.0 {
+        if card.tunode == 1 && cjep0_scaled > 0.0 && card.vdep > 0.0 {
+            card.abet * (card.vdep / vdep_t) * (cjep0_scaled / cjep0_t) * tunnelling_gap.powf(-1.5)
+        } else if card.tunode == 0 && cjei0_scaled > 0.0 && card.vdei > 0.0 {
+            card.abet * (card.vdei / vdei_t) * (cjei0_scaled / cjei0_t) * tunnelling_gap.powf(-1.5)
+        } else {
+            card.abet
+        }
+    } else {
+        1.0
+    };
+
+    let cjcx0_scaled = card.cjcx0 * multiplier;
+    let cbcpar_scaled = card.cbcpar * multiplier;
+    let external_total = (1.0 - card.fbcpar) * (cjcx0_scaled + cbcpar_scaled);
+    let cjcx01 = if external_total >= cbcpar_scaled {
+        external_total - cbcpar_scaled
+    } else {
+        0.0
+    };
+    let cjcx02 = if external_total >= cbcpar_scaled {
+        cjcx0_scaled - cjcx01
+    } else {
+        cjcx0_scaled
+    };
+    let external_collector = junction_at_temperature(thermal, 1.0, card.vdcx, card.zcx, card.vptcx, false, gap_base_collector);
+    let rcx_t = card.rcx / area_times_multiplier * (card.zetarcx * log_ratio).exp();
+    let rbx_t = card.rbx / area_times_multiplier * (card.zetarbx * log_ratio).exp();
+    let re_t = card.re / area_times_multiplier * (card.zetare * log_ratio).exp();
+    let tsf_t = card.tsf * ((card.zetacx - 1.0) * log_ratio).exp();
+    let substrate = junction_at_temperature(thermal, card.cjs0, card.vds, card.zs, card.vpts, false, gap_substrate_collector);
+    let substrate_peripheral = if card.vdsp > 0.0 {
+        junction_at_temperature(thermal, card.cscp0, card.vdsp, card.zsp, card.vptsp, false, gap_substrate_collector)
+    } else {
+        JunctionAtTemperature { capacitance: card.cscp0, potential: card.vdsp, bound: card.vptsp }
+    };
+    let ahjei_t = card.ahjei * (card.zetahjei * log_ratio).exp();
+    let hjei0_t = card.hjei * (card.dvgbe / vt * ((card.zetavgbe * ratio.ln()).exp() - 1.0)).exp();
+    let hf0_t = card.hf0 * (card.dvgbe / vt * (ratio - 1.0)).exp();
+    let hfe_t = if card.flcomp >= 2.3 {
+        card.hfe * ((card.vgb - card.vge) / vt * (ratio - 1.0)).exp()
+    } else {
+        card.hfe
+    };
+    let hfc_t = if card.flcomp >= 2.3 {
+        card.hfc * ((card.vgb - card.vgc) / vt * (ratio - 1.0)).exp()
+    } else {
+        card.hfc
+    };
+    let rth_scaled = card.rth / area_times_multiplier;
+    let rth_t = rth_scaled * (card.zetarth * log_ratio).exp() * (1.0 + card.alrth * delta);
+
+    // the per-instance split of the parasitic capacitances (hicumL2.cpp 1144-1157)
+    let cbepar_scaled = card.cbepar * multiplier;
+    let parasitic_base_collector_outer = if external_total >= cbcpar_scaled {
+        cbcpar_scaled
+    } else {
+        external_total
+    };
+    let parasitic_base_collector_inner = cbcpar_scaled - parasitic_base_collector_outer;
+    let parasitic_base_emitter_inner = card.fbepar * cbepar_scaled;
+    let parasitic_base_emitter_outer = cbepar_scaled - parasitic_base_emitter_inner;
+
+    Hicum2Device {
+        kelvin,
+        clipping_slope,
+        vt,
+        vt0,
+        critical_voltage,
+        c10_t,
+        qp0_t: currents.qp0_t,
+        ibeis_t: currents.ibeis_t,
+        ireis_t: currents.ireis_t,
+        ibeps_t: currents.ibeps_t,
+        ireps_t: currents.ireps_t,
+        ibcis_t: currents.ibcis_t,
+        ibcxs_t: currents.ibcxs_t,
+        itss_t: currents.itss_t,
+        iscs_t: currents.iscs_t,
+        ibets_t,
+        abet_t,
+        cjei0_t,
+        vdei_t,
+        ajei_t,
+        cjep0_t,
+        vdep_t,
+        ajep_t: peripheral_emitter.bound,
+        cjci0_t: internal_collector.capacitance,
+        vdci_t: internal_collector.potential,
+        vptci_t: internal_collector.bound,
+        cjcx01_t: external_collector.capacitance * cjcx01,
+        cjcx02_t: external_collector.capacitance * cjcx02,
+        vdcx_t: external_collector.potential,
+        vptcx_t: external_collector.bound,
+        cjs0_t: substrate.capacitance,
+        vds_t: substrate.potential,
+        vpts_t: substrate.bound,
+        cscp0_t: substrate_peripheral.capacitance,
+        vdsp_t: substrate_peripheral.potential,
+        vptsp_t: substrate_peripheral.bound,
+        rci0_t,
+        vlim_t: currents.vlim_t,
+        vces_t,
+        t0_t,
+        thcs_t,
+        tef0_t: currents.tef0_t,
+        favl_t,
+        qavl_t,
+        kavl_t,
+        rbi0_t,
+        rcx_t,
+        rbx_t,
+        re_t,
+        tsf_t,
+        ahjei_t,
+        hjei0_t,
+        hf0_t,
+        hfe_t,
+        hfc_t,
+        rth_t,
+        icbar_scaled: card.icbar * area_times_multiplier,
+        rci0_scaled,
+        rth_scaled,
+        cth_scaled: card.cth * area_times_multiplier,
+        cbepar_scaled,
+        cbcpar_scaled,
+        parasitic_base_collector_outer,
+        parasitic_base_collector_inner,
+        parasitic_base_emitter_outer,
+        parasitic_base_emitter_inner,
+    }
+}
+
+/// The current of a junction diode (`HICDIO`): linear beyond `EXPONENT_LIMIT` thermal voltages, `-saturation` at and
+/// below -14, zero without a saturation current. From ngspice-47 `hicumL2.cpp`.
+fn junction_diode(kelvin: f64, saturation: f64, ideality: f64, voltage: f64) -> f64 {
+    let vt = BOLTZMANN * kelvin / CHARGE;
+    let normalized = voltage / (ideality * vt);
+    if saturation > 0.0 {
+        if normalized > EXPONENT_LIMIT {
+            let linear = 1.0 + (normalized - EXPONENT_LIMIT);
+            saturation * (linear * EXPONENT_LIMIT.exp() - 1.0)
+        } else if normalized <= -14.0 {
+            -saturation
+        } else {
+            saturation * (normalized.exp() - 1.0)
+        }
+    } else {
+        0.0
+    }
+}
+
+/// The depletion capacitance and charge without punch-through (`QJMODF`). From ngspice-47 `hicumL2.cpp`.
+fn depletion_charge(kelvin: f64, zero_bias: f64, potential: f64, grading: f64, ratio: f64, voltage: f64) -> DepletionCharge {
+    let vt = BOLTZMANN * kelvin / CHARGE;
+    if zero_bias > 0.0 {
+        let forward_limit = potential * (1.0 - (-ratio.ln() / grading).exp());
+        let normalized = (forward_limit - voltage) / vt;
+        let root = (normalized * normalized + SMOOTHING).sqrt();
+        let half = (normalized + root) * 0.5;
+        let junction_voltage = forward_limit - vt * half;
+        let slope = half / root;
+        let logarithm = (1.0 - junction_voltage / potential).ln();
+        let capacitance_depleted = zero_bias * (-grading * logarithm).exp() * slope;
+        let capacitance = capacitance_depleted + ratio * zero_bias * (1.0 - slope);
+        let charge_depleted = zero_bias * potential * (1.0 - (logarithm * (1.0 - grading)).exp()) / (1.0 - grading);
+        let charge = charge_depleted + ratio * zero_bias * (voltage - junction_voltage);
+        DepletionCharge { capacitance, charge }
+    } else {
+        DepletionCharge { capacitance: 0.0, charge: 0.0 }
+    }
+}
+
+/// The depletion capacitance and charge with punch-through at `punch_through` (`QJMOD`). From ngspice-47 `hicumL2.cpp`.
+fn depletion_charge_punch_through(
+    kelvin: f64,
+    zero_bias: f64,
+    potential: f64,
+    grading: f64,
+    ratio: f64,
+    punch_through: f64,
+    voltage: f64,
+) -> DepletionCharge {
+    let vt = BOLTZMANN * kelvin / CHARGE;
+    if zero_bias > 0.0 {
+        let grading_reduced = grading / 4.0;
+        let punch_span = punch_through - potential;
+        let forward_limit = potential * (1.0 - (-ratio.ln() / grading).exp());
+        let maximum = ratio * zero_bias;
+        let at_punch_through = zero_bias * ((grading_reduced - grading) * (punch_through / potential).ln()).exp();
+        let normalized = (forward_limit - voltage) / vt;
+        let first_weight = if normalized < EXPONENT_LIMIT {
+            let exponential = normalized.exp();
+            exponential / (1.0 + exponential)
+        } else {
+            1.0
+        };
+        let first_voltage = if normalized < EXPONENT_LIMIT {
+            forward_limit - vt * (1.0 + normalized.exp()).ln()
+        } else {
+            voltage
+        };
+        let span = 0.1 * punch_span + 4.0 * vt;
+        let reduced = (punch_span + first_voltage) / span;
+        let second_weight = if reduced < EXPONENT_LIMIT {
+            let exponential = reduced.exp();
+            exponential / (1.0 + exponential)
+        } else {
+            1.0
+        };
+        let second_voltage = if reduced < EXPONENT_LIMIT {
+            -punch_span + span * ((1.0 + reduced.exp()).ln() - (-(punch_span + forward_limit) / span).exp())
+        } else {
+            first_voltage
+        };
+        let excess = voltage - first_voltage;
+        let first_logarithm = (1.0 - first_voltage / potential).ln();
+        let second_logarithm = (1.0 - second_voltage / potential).ln();
+        let grading_complement = 1.0 - grading;
+        let reduced_complement = 1.0 - grading_reduced;
+        let capacitance_first = zero_bias * (second_logarithm * (-grading)).exp() * first_weight * second_weight;
+        let capacitance_second = at_punch_through * (first_logarithm * (-grading_reduced)).exp() * (1.0 - second_weight);
+        let capacitance_third = maximum * (1.0 - first_weight);
+        let charge_first = zero_bias * (1.0 - (second_logarithm * grading_complement).exp()) / grading_complement;
+        let charge_second = at_punch_through * (1.0 - (first_logarithm * reduced_complement).exp()) / reduced_complement;
+        let charge_third = at_punch_through * (1.0 - (second_logarithm * reduced_complement).exp()) / reduced_complement;
+        DepletionCharge {
+            capacitance: capacitance_first + capacitance_second + capacitance_third,
+            charge: (charge_first + charge_second - charge_third) * potential + maximum * excess,
+        }
+    } else {
+        DepletionCharge { capacitance: 0.0, charge: 0.0 }
+    }
+}
+
+/// The depletion capacitance and charge of a junction with the ratio 2.4 (`HICJQ`): with punch-through when `vpt` is under
+/// `PUNCH_THROUGH_THRESHOLD`, else without. From ngspice-47 `hicumL2.cpp`.
+fn junction_charge(kelvin: f64, zero_bias: f64, potential: f64, grading: f64, punch_through: f64, voltage: f64) -> DepletionCharge {
+    if punch_through < PUNCH_THROUGH_THRESHOLD {
+        depletion_charge_punch_through(kelvin, zero_bias, potential, grading, 2.4, punch_through, voltage)
+    } else {
+        depletion_charge(kelvin, zero_bias, potential, grading, 2.4, voltage)
+    }
+}
+
+/// The weight of the B-E depletion charge in the hole charge, by the internal B-E voltage (`calc_hjei_vbe`): `hjei` when
+/// `ahjei` is zero. From ngspice-47 `hicumL2.cpp`.
+fn depletion_weight(card: Hicum2Card, device: Hicum2Device, kelvin: f64, vbiei: f64) -> f64 {
+    if card.ahjei == 0.0 {
+        card.hjei
+    } else {
+        let vt = BOLTZMANN * kelvin / CHARGE;
+        let potential = device.vdei_t;
+        let first = (potential - vbiei) / (card.rhjei * vt);
+        let second = potential - card.rhjei * vt * (first + (first * first + SMOOTHING).sqrt()) * 0.5;
+        let third = (second - vt) / vt;
+        let junction_voltage = vt * (1.0 + (third + (third * third + SMOOTHING).sqrt()) * 0.5);
+        let exponent = (1.0 - (card.zei * (1.0 - junction_voltage / potential).ln()).exp()) * device.ahjei_t;
+        device.hjei0_t * (exponent.exp() - 1.0) / exponent
+    }
+}
+
+/// The lateral spreading function of the collector charge (`HICFCI`). From ngspice-47 `hicumL2.cpp`.
+fn spreading_charge(width_factor: f64, length_factor: f64, width: f64) -> SpreadingFunction {
+    let normalized = width_factor * width;
+    let logarithm = (1.0 + width_factor * width).ln();
+    if normalized > 1.0e-6 {
+        let shifted = 1.0 + normalized;
+        let square = shifted * shifted;
+        let second = 0.250 * (square * (2.0 * logarithm - 1.0) + 1.0);
+        let third = (square * shifted * (3.0 * logarithm - 1.0) + 1.0) / 9.0;
+        let ratio = length_factor / width_factor;
+        SpreadingFunction {
+            value: ((1.0 - ratio) * second + ratio * third) / width_factor,
+            derivative: ((1.0 - ratio) * shifted + ratio * square) * logarithm,
+        }
+    } else {
+        let square = normalized * normalized;
+        let second = 3.0 + normalized - 0.25 * square + 0.10 * normalized * square;
+        let third = 2.0 * normalized + 0.75 * square - 0.20 * square * normalized;
+        SpreadingFunction {
+            value: (width_factor * second + length_factor * third) * width * width / 6.0,
+            derivative: (1.0 + length_factor * width) * (1.0 + normalized) * logarithm,
+        }
+    }
+}
+
+/// The lateral spreading function of the collector transit time (`HICFCT`). From ngspice-47 `hicumL2.cpp`.
+fn spreading_time(factor: f64, width: f64) -> SpreadingFunction {
+    let normalized = factor * width;
+    let logarithm = (1.0 + factor * width).ln();
+    if normalized > 1.0e-6 {
+        SpreadingFunction { value: (normalized - logarithm) / factor, derivative: normalized / (1.0 + normalized) }
+    } else {
+        SpreadingFunction { value: 0.5 * normalized * width, derivative: normalized }
+    }
+}
+
+/// The collector minority charge with the lateral spreading of the current (`HICQFC`), for `latb` or `latl` above zero.
+/// `FFdVc` and `FFdVc_ditf` are locals of `HICQFC` that ngspice never assigns: dual zeros, so the barrier term reads 0.
+/// From ngspice-47 `hicumL2.cpp`.
+fn collector_charge(card: Hicum2Card, kelvin: f64, current: f64, critical: f64, transit_time: f64) -> CollectorCharge {
+    let vt = BOLTZMANN * kelvin / CHARGE;
+    let barrier_drop = 0.0;
+    let barrier_slope = 0.0;
+    let latb = card.latb;
+    let latl = card.latl;
+    let charge_start = transit_time * current;
+    let injection = 1.0 - critical / current;
+    let root = (injection * injection + card.ahc).sqrt();
+    let smoothed = 1.0 - (injection + root) / (1.0 + (1.0 + card.ahc).sqrt());
+    let smoothed_slope = (smoothed - 1.0) * (1.0 - injection) / (root * current);
+    let spread = if latb > latl {
+        let difference = latb - latl;
+        let length_shift = 1.0 + latl;
+        let width_shift = 1.0 + latb;
+        let width = if latb > 0.01 {
+            let logarithm = (width_shift / length_shift).ln();
+            let power = ((smoothed - 1.0) * logarithm).exp();
+            (power - 1.0) / (latl - power * latb)
+        } else {
+            (1.0 - smoothed) / (1.0 + smoothed * latb)
+        };
+        let width_slope = if latb > 0.01 {
+            let logarithm = (width_shift / length_shift).ln();
+            let power = ((smoothed - 1.0) * logarithm).exp();
+            let denominator = 1.0 / (latl - power * latb);
+            -difference * power * logarithm * denominator * denominator
+        } else {
+            let denominator = 1.0 / (1.0 + smoothed * latb);
+            -1.0 * denominator * denominator * width_shift * denominator
+        };
+        let weight = if latb > 0.01 {
+            ((1.0 + latb * width) / (1.0 + latl * width)).ln()
+        } else {
+            difference * width
+        };
+        let weight_slope = if latb > 0.01 {
+            latb / (1.0 + latb * width) - latl / (1.0 + latl * width)
+        } else {
+            difference
+        };
+        let scale = 2.0 / difference;
+        let width_square = width * width;
+        let cubic = latb * latl * width * width_square / 3.0 + (latb + latl) * width_square / 2.0 + width;
+        let cubic_slope = latb * latl * width_square + (latb + latl) * width + 1.0;
+        let width_part = spreading_charge(latb, latl, width);
+        let length_part = spreading_charge(latl, latb, width);
+        let charge_factor = scale * (weight * cubic - width_part.value + length_part.value);
+        let charge_factor_slope = scale * (weight * cubic_slope + weight_slope * cubic - width_part.derivative + length_part.derivative);
+        let width_by_current = width_slope * smoothed_slope;
+        let charge_factor_by_current = charge_factor_slope * width_by_current;
+        if card.flcomp < 2.3 {
+            let width_time = spreading_time(latb, width);
+            let length_time = spreading_time(latl, width);
+            let time_factor = scale * (width_time.value - length_time.value);
+            let time_factor_slope = time_factor * (width_time.derivative - length_time.derivative);
+            (charge_factor, charge_factor_by_current, time_factor, time_factor_slope * width_by_current)
+        } else {
+            (charge_factor, charge_factor_by_current, charge_factor, charge_factor_by_current)
+        }
+    } else {
+        let width = if latb > 0.01 {
+            (1.0 - smoothed) / (1.0 + smoothed * latb)
+        } else {
+            1.0 - smoothed - smoothed * latb
+        };
+        let width_slope = if latb > 0.01 {
+            let denominator = 1.0 / (1.0 + smoothed * latb);
+            -(1.0 + latb) * denominator * denominator
+        } else {
+            -(1.0 + latb)
+        };
+        let width_square = width * width;
+        let spread = latb * width;
+        let spread_shift = 1.0 + spread;
+        let reciprocal = 1.0 / spread_shift;
+        let charge_factor = width_square * (1.0 + spread / 3.0) * reciprocal;
+        let charge_factor_slope = 2.0 * width * (spread_shift + spread * spread / 3.0) * reciprocal * reciprocal;
+        let width_by_current = width_slope * smoothed_slope;
+        let charge_factor_by_current = charge_factor_slope * width_by_current;
+        if card.flcomp < 2.3 {
+            let time_factor = if spread > 0.001 {
+                2.0 * (spread_shift * spread_shift.ln() - spread) / (latb * latb * spread_shift)
+            } else {
+                width_square * (1.0 - spread / 3.0) * reciprocal
+            };
+            let time_factor_slope = if spread > 0.001 {
+                2.0 * width * reciprocal * reciprocal
+            } else {
+                2.0 * width * (1.0 - spread * spread / 3.0) * reciprocal * reciprocal
+            };
+            (charge_factor, charge_factor_by_current, time_factor, time_factor_slope * width_by_current)
+        } else {
+            (charge_factor, charge_factor_by_current, charge_factor, charge_factor_by_current)
+        }
+    };
+    let (charge_factor, charge_factor_by_current, time_factor, time_factor_by_current) = spread;
+    let barrier = ((barrier_drop - card.vcbar) / vt).exp();
+    let charge_total = charge_start * time_factor * barrier;
+    let charge = charge_start * charge_factor * barrier;
+    CollectorCharge {
+        charge,
+        charge_total,
+        transit_time: transit_time * barrier * (charge_factor + current * charge_factor_by_current) + charge / vt * barrier_slope,
+        transit_time_total: transit_time * barrier * (time_factor + current * time_factor_by_current) + charge_total / vt * barrier_slope,
+    }
+}
+
+/// The forward minority charge and transit time with the emitter, base and collector parts of the high-current region
+/// (`HICQFF`), from the low-current `transit_time` and `charge`. From ngspice-47 `hicumL2.cpp`.
+fn forward_charge(
+    card: Hicum2Card,
+    device: Hicum2Device,
+    kelvin: f64,
+    forward_current: f64,
+    critical: f64,
+    transit_time: f64,
+    charge: f64,
+) -> ForwardCharge {
+    let vt = BOLTZMANN * kelvin / CHARGE;
+    if forward_current < 1.0e-6 * critical {
+        ForwardCharge { transit_time, charge, transit_time_total: transit_time, charge_total: charge, barrier_charge: 0.0 }
+    } else {
+        let injection = forward_current / critical;
+        let emitter_time = device.tef0_t * (card.gtfe * injection.ln()).exp();
+        let emitter_charge = emitter_time * forward_current / (1.0 + card.gtfe);
+        let barrier_off = device.icbar_scaled < 0.05 * (card.vlim / device.rci0_scaled);
+        let barrier_current = if barrier_off {
+            0.0
+        } else {
+            let normalized = (forward_current - critical) / device.icbar_scaled;
+            if normalized < -1.0e10 {
+                -1.0e10
+            } else {
+                normalized
+            }
+        };
+        let barrier_factor = (barrier_current + (barrier_current * barrier_current + card.acbar).sqrt()) / 2.0;
+        let barrier_drop = if barrier_off {
+            0.0
+        } else {
+            card.vcbar * (-1.0 / barrier_factor).exp()
+        };
+        let barrier_drop_slope = if barrier_off {
+            0.0
+        } else {
+            let current_slope = barrier_factor / (barrier_current * barrier_current + card.acbar).sqrt() / device.icbar_scaled;
+            barrier_drop / (barrier_factor * barrier_factor) * current_slope
+        };
+        let base_barrier_charge = (1.0 - card.fthc) * device.thcs_t * forward_current * ((barrier_drop / vt).exp() - 1.0);
+        let base_barrier_time = base_barrier_charge / forward_current
+            + (1.0 - card.fthc) * device.thcs_t * forward_current * (barrier_drop / vt).exp() / vt * barrier_drop_slope;
+        let excess = 1.0 - 1.0 / injection;
+        let excess_root = (excess * excess + card.ahc).sqrt();
+        let width = (excess + excess_root) / (1.0 + (1.0 + card.ahc).sqrt());
+        let high_current_charge = device.thcs_t * forward_current * width * width * ((barrier_drop - card.vcbar) / vt).exp();
+        let high_current_time = high_current_charge
+            * (1.0 / forward_current * (1.0 + 2.0 / (injection * excess_root)) + 1.0 / vt * barrier_drop_slope);
+        let collector = if card.latb <= 0.0 && card.latl <= 0.0 {
+            CollectorCharge {
+                charge: card.fthc * high_current_charge,
+                charge_total: card.fthc * high_current_charge,
+                transit_time: card.fthc * high_current_time,
+                transit_time_total: card.fthc * high_current_time,
+            }
+        } else {
+            collector_charge(card, kelvin, forward_current, critical, card.fthc * device.thcs_t)
+        };
+        let base_charge = (1.0 - card.fthc) * high_current_charge;
+        let base_time = (1.0 - card.fthc) * high_current_time;
+        ForwardCharge {
+            transit_time: transit_time + (base_barrier_time + base_time) + emitter_time + collector.transit_time,
+            charge: charge + (base_barrier_charge + base_charge) + emitter_charge + collector.charge,
+            transit_time_total: device.hf0_t * transit_time
+                + base_barrier_time
+                + base_time
+                + device.hfe_t * emitter_time
+                + device.hfc_t * collector.transit_time_total,
+            charge_total: device.hf0_t * charge
+                + base_barrier_charge
+                + base_charge
+                + device.hfe_t * emitter_charge
+                + device.hfc_t * collector.charge_total,
+            barrier_charge: base_barrier_charge + base_charge,
+        }
+    }
+}
+
+/// The zero-bias hole charge with the depletion charges, smoothed below 5 % of `qp0` (`calc_Q_0`). From ngspice-47
+/// `hicumL2.cpp`.
+fn zero_bias_hole_charge(card: Hicum2Card, device: Hicum2Device, emitter_charge: f64, collector_charge: f64, weight: f64) -> f64 {
+    let ratio_breakpoint = 0.05;
+    let charge = device.qp0_t + weight * emitter_charge + card.hjci * collector_charge;
+    let breakpoint = ratio_breakpoint * device.qp0_t;
+    let normalized = charge / breakpoint - 1.0;
+    breakpoint * (1.0 + (normalized + (normalized * normalized + SMOOTHING).sqrt()) / 2.0)
+}
+
+/// The low-current forward transit time with the base-width modulation by the internal B-C voltage (`calc_T_f0`). From
+/// ngspice-47 `hicumL2.cpp`.
+fn low_current_transit_time(card: Hicum2Card, device: Hicum2Device, kelvin: f64, vbici: f64) -> f64 {
+    let vt = BOLTZMANN * kelvin / CHARGE;
+    let capacitance = if device.cjci0_t > 0.0 {
+        let ratio_maximum = 2.4;
+        let forward_limit = device.vdci_t * (1.0 - (-ratio_maximum.ln() / card.zci).exp());
+        let normalized = (forward_limit - vbici) / vt;
+        let root = (normalized * normalized + SMOOTHING).sqrt();
+        let half = (normalized + root) * 0.5;
+        let junction_voltage = forward_limit - vt * half;
+        let slope = half / root;
+        device.cjci0_t * (-card.zci * (1.0 - junction_voltage / device.vdci_t).ln()).exp() * slope + 2.4 * device.cjci0_t * (1.0 - slope)
+    } else {
+        0.0
+    };
+    let ratio = if capacitance > 0.0 {
+        device.cjci0_t / capacitance
+    } else {
+        1.0
+    };
+    device.t0_t + card.dt0h * (ratio - 1.0) + card.tbvl * (1.0 / ratio - 1.0)
+}
+
+/// The critical current of the high-current effects, by the internal C-E voltage (`calc_ick`). From ngspice-47
+/// `hicumL2.cpp`.
+fn critical_current(card: Hicum2Card, device: Hicum2Device, kelvin: f64, vciei: f64) -> f64 {
+    let voltage = vciei - device.vces_t;
+    let vt = BOLTZMANN * kelvin / CHARGE;
+    let conductance = 1.0 / device.rci0_t;
+    let punch_through = 1.0 / card.vpt;
+    let normalized = voltage / vt;
+    let shifted = normalized - 1.0;
+    let effective = (1.0 + ((shifted + (shifted * shifted + SMOOTHING).sqrt()) / 2.0)) * vt;
+    let over_limit = effective / device.vlim_t;
+    let ohmic = effective * conductance;
+    let inverse_exponent = 1.0 / card.delck;
+    let saturation = (inverse_exponent * (1.0 + (card.delck * over_limit.ln()).exp()).ln()).exp();
+    let current = ohmic / saturation;
+    let excess = (effective - device.vlim_t) * punch_through;
+    current * (1.0 + 0.5 * (excess + (excess * excess + card.aick).sqrt()))
+}
+
+/// The tunnelling current of the B-E junction (`calc_ibet`): on the peripheral junction for `tunode` 1, on the internal one
+/// for 0, from the depletion capacitance there; zero for any other `tunode`. From ngspice-47 `hicumL2.cpp`.
+fn tunnelling_current(
+    card: Hicum2Card,
+    device: Hicum2Device,
+    vbiei: f64,
+    vbpei: f64,
+    internal_capacitance: f64,
+    peripheral_capacitance: f64,
+) -> f64 {
+    if card.tunode == 1 && device.cjep0_t > 0.0 && device.vdep_t > 0.0 {
+        let power = ((1.0 - 1.0 / card.zep) * (peripheral_capacitance / device.cjep0_t).ln()).exp();
+        let prefactor = -(vbpei / device.vdep_t) * device.ibets_t * power;
+        prefactor * (-device.abet_t / power).exp()
+    } else if card.tunode == 0 && device.cjei0_t > 0.0 && device.vdei_t > 0.0 {
+        let power = ((1.0 - 1.0 / card.zei) * (internal_capacitance / device.cjei0_t).ln()).exp();
+        let prefactor = -(vbiei / device.vdei_t) * device.ibets_t * power;
+        prefactor * (-device.abet_t / power).exp()
+    } else {
+        0.0
+    }
+}
+
+/// The avalanche current of the internal B-C junction (`calc_iavl`), with the strong-avalanche limit when `kavl` is above
+/// zero; zero unless `favl` and `cjci0` are above zero (`use_aval`). From ngspice-47 `hicumL2.cpp`.
+fn avalanche_current(card: Hicum2Card, device: Hicum2Device, vbici: f64, capacitance: f64, forward_current: f64) -> f64 {
+    let enabled = card.favl.unwrap_or(0.0) > 0.0 && card.cjci0 > 0.0;
+    let border = device.vdci_t - vbici;
+    if enabled && border > 0.0 {
+        let charge_voltage = device.qavl_t / capacitance;
+        let reference = device.qavl_t / device.cjci0_t;
+        let factor = if border > reference {
+            let slope = device.favl_t * (-charge_voltage / reference).exp();
+            slope * (reference + (1.0 + charge_voltage / reference) * (border - reference))
+        } else {
+            device.favl_t * border * (-charge_voltage / border).exp()
+        };
+        if card.kavl > 0.0 {
+            let denominator = 1.0 - device.kavl_t * factor;
+            let smoothed = (denominator * denominator + 0.01).sqrt();
+            let limit = 0.5 * (denominator + smoothed);
+            forward_current * factor / limit
+        } else {
+            forward_current * factor
+        }
+    } else {
+        0.0
+    }
+}
+
+/// The internal base resistance with the conductivity modulation by the charges and the emitter current crowding
+/// (`calc_rbi`); zero when `rbi0` is not above zero. From ngspice-47 `hicumL2.cpp`.
+fn internal_base_resistance(
+    card: Hicum2Card,
+    device: Hicum2Device,
+    kelvin: f64,
+    emitter_charge: f64,
+    collector_charge: f64,
+    forward_charge: f64,
+    base_emitter_current: f64,
+) -> f64 {
+    let vt = BOLTZMANN * kelvin / CHARGE;
+    if device.rbi0_t > 0.0 {
+        let reference = (1.0 + card.fdqr0) * device.qp0_t;
+        let total = emitter_charge + collector_charge + forward_charge;
+        let normalized = 1.0 + total / reference;
+        let modulation = 0.5 * (normalized + (normalized * normalized + 0.01).sqrt());
+        let modulated = device.rbi0_t / modulation;
+        let crowded = if base_emitter_current > 0.0 {
+            let crowding = modulated * base_emitter_current * card.fgeo / vt;
+            if crowding < 1.0e-6 {
+                modulated * (1.0 - 0.5 * crowding)
+            } else {
+                modulated * (1.0 + crowding).ln() / crowding
+            }
+        } else {
+            modulated
+        };
+        if forward_charge > 0.0 {
+            crowded * (emitter_charge + forward_charge * card.fqi) / (emitter_charge + forward_charge)
+        } else {
+            crowded
+        }
+    } else {
+        0.0
+    }
+}
+
+/// The transfer current and its charges from a hole charge (`calc_it_initial` when `hole_charge` is `None`, which first
+/// solves the quadratic of the low-current charges; `calc_it_final` with the hole charge of the loop). From ngspice-47
+/// `hicumL2.cpp`.
+fn transfer_current(
+    card: Hicum2Card,
+    device: Hicum2Device,
+    kelvin: f64,
+    vbiei: f64,
+    vbici: f64,
+    zero_bias: f64,
+    low_current_time: f64,
+    critical: f64,
+    hole_charge: Option<f64>,
+) -> TransferCurrent {
+    let vt = BOLTZMANN * kelvin / CHARGE;
+    let forward_vt = card.mcf * vt;
+    let forward_saturation = device.c10_t * (vbiei / forward_vt).exp();
+    let reverse_saturation = device.c10_t * (vbici / vt).exp();
+    let inverse_ich = if card.ich != 0.0 {
+        1.0 / card.ich
+    } else {
+        0.0
+    };
+    let charge = match hole_charge {
+        Some(solved) => solved,
+        None => {
+            if low_current_time > 0.0 || card.tr > 0.0 {
+                let half = 0.5 * zero_bias;
+                half + (half * half + low_current_time * forward_saturation + card.tr * reverse_saturation).sqrt()
+            } else {
+                zero_bias
+            }
+        }
+    };
+    let ideal = forward_saturation / charge;
+    let correction = inverse_ich * ideal;
+    let forward = ideal * (1.0 + correction);
+    let reverse = reverse_saturation / charge;
+    let minority = forward_charge(card, device, kelvin, forward, critical, low_current_time, low_current_time * forward);
+    TransferCurrent {
+        forward,
+        reverse,
+        forward_charge: minority.charge,
+        reverse_charge: card.tr * reverse,
+        barrier_charge: minority.barrier_charge,
+        transit_time: minority.transit_time,
+        correction,
+        hole_charge: charge,
+    }
+}
+
+/// The hole charge of the generalized integral charge-control relation (`calc_it`): ngspice's Newton loop on
+/// `Q_pT = Q_0 + Q_fT + Qr`, its step limited to 30 % of the charge, stopped when the step is under `CHARGE_TOLERANCE` of
+/// the charge or after `ITERATION_LIMIT` passes, then run `EXTRA_ROUNDS` more converged passes. Called only when the first
+/// estimate has a forward charge or a high-current correction (the test of `hicumL2.cpp` 1862); outside that test ngspice's
+/// `Q_pT` is never set (a dual zero), which this function returns. From ngspice-47 `hicumL2.cpp`.
+fn hole_charge(
+    card: Hicum2Card,
+    device: Hicum2Device,
+    kelvin: f64,
+    vbiei: f64,
+    vbici: f64,
+    zero_bias: f64,
+    low_current_time: f64,
+    critical: f64,
+) -> f64 {
+    let vt = BOLTZMANN * kelvin / CHARGE;
+    let forward_vt = card.mcf * vt;
+    let forward_saturation = device.c10_t * (vbiei / forward_vt).exp();
+    let reverse_saturation = device.c10_t * (vbici / vt).exp();
+    let inverse_ich = if card.ich != 0.0 {
+        1.0 / card.ich
+    } else {
+        0.0
+    };
+    let start = transfer_current(card, device, kelvin, vbiei, vbici, zero_bias, low_current_time, critical, None);
+    let start_total = forward_charge(card, device, kelvin, start.forward, critical, low_current_time, low_current_time * start.forward);
+    let total = 0.0;
+    if start.forward_charge > CHARGE_TOLERANCE * start.hole_charge || start.correction > CHARGE_TOLERANCE {
+        let forward_estimate = (low_current_time * start.forward * start_total.charge_total).sqrt();
+        total = zero_bias + forward_estimate + start.reverse_charge;
+        let step = total;
+        let passes = 0;
+        let extra_round = 1;
+        while ((step.abs() >= CHARGE_TOLERANCE * total.abs()) && (passes <= ITERATION_LIMIT)) || (extra_round < EXTRA_ROUNDS) {
+            let ideal = forward_saturation / total;
+            let correction = inverse_ich * ideal;
+            let forward = ideal * (1.0 + correction);
+            let reverse = reverse_saturation / total;
+            let minority = forward_charge(card, device, kelvin, forward, critical, low_current_time, low_current_time * forward);
+            let reverse_charge = card.tr * reverse;
+            let denominator = if inverse_ich == 0.0 {
+                1.0 + (minority.transit_time_total * forward + reverse_charge) / total
+            } else {
+                1.0 + (minority.transit_time_total * ideal * (1.0 + 2.0 * correction) + reverse_charge) / total
+            };
+            step = -(total - (zero_bias + minority.charge_total + reverse_charge)) / denominator;
+            let bound = (0.3 * total).abs();
+            if step.abs() > bound {
+                step = if step >= 0.0 {
+                    bound
+                } else {
+                    -bound
+                };
+            }
+            total = total + step;
+            passes = passes + 1;
+            if !(step.abs() >= CHARGE_TOLERANCE * total.abs()) {
+                extra_round = extra_round + 1;
+            }
+        }
+    }
+    total
+}
+
+/// The current and the diffusion charge of the parasitic substrate transistor (`calc_itss`), zero unless `itss` is above
+/// zero. From ngspice-47 `hicumL2.cpp`.
+fn substrate_transfer(card: Hicum2Card, device: Hicum2Device, kelvin: f64, vbpci: f64, vsici: f64) -> SubstrateTransfer {
+    let vt = BOLTZMANN * kelvin / CHARGE;
+    if card.itss > 0.0 {
+        let emission_voltage = card.msf * vt;
+        let forward = (vbpci / emission_voltage).exp();
+        let reverse = (vsici / emission_voltage).exp();
+        let charge = if card.tsf > 0.0 {
+            device.tsf_t * device.itss_t * forward
+        } else {
+            0.0
+        };
+        SubstrateTransfer { current: device.itss_t * (forward - reverse), charge }
+    } else {
+        SubstrateTransfer { current: 0.0, charge: 0.0 }
+    }
+}
+
+/// The limiting of the internal B-C voltage (`hicumL2.cpp` 1757-1772): with `favl` given and the voltage under
+/// `min(0, -avalanche)`, `pnjlim` of the voltage reflected about the avalanche voltage `3 vdci_t`; else `pnjlim`.
+/// From ngspice-47 `hicumL2.cpp`.
+fn base_collector_limit(new: f64, old: f64, vt: f64, critical: f64, avalanche: f64, avalanche_given: bool) -> f64 {
+    if avalanche_given && new < (-avalanche).min(0.0) {
+        let reflected = pnjlim(-(new + avalanche), -(old + avalanche), vt, critical);
+        -(reflected + avalanche)
+    } else {
+        pnjlim(new, old, vt, critical)
+    }
+}
+
+/// The branch voltages of the model, each multiplied by the polarity, the junction voltages limited (`Vbiei`, `Vbici`,
+/// ... of `hicumL2.cpp`).
+struct JunctionVoltages {
+    /// The internal B-E voltage, limited.
+    vbiei: f64,
+    /// The internal B-C voltage, limited.
+    vbici: f64,
+    /// The peripheral B-E voltage, limited.
+    vbpei: f64,
+    /// The external B-C voltage, limited.
+    vbpci: f64,
+    /// The substrate-collector voltage, limited.
+    vsici: f64,
+    /// The voltage across the internal base resistance, limited.
+    vbpbi: f64,
+}
+
+/// The currents of the model at a bias point, without the `gmin` shunts, in the order `hicumL2.cpp` computes them
+/// (1817-2111): the values of its lambdas and of `HICDIO`.
+struct Hicum2Currents {
+    /// The internal B-E diode current (`ibei`) [A].
+    base_emitter_current: f64,
+    /// The internal B-E recombination current (`irei`) [A].
+    base_emitter_recombination: f64,
+    /// The internal B-E depletion capacitance and charge (`Cjei`, `Qjei`).
+    internal_emitter: DepletionCharge,
+    /// The weight of the B-E depletion charge in the hole charge (`hjei_vbe`).
+    weight: f64,
+    /// The internal B-C depletion capacitance and charge (`Cjci`, `Qjci`).
+    internal_collector: DepletionCharge,
+    /// The zero-bias hole charge (`Q_0`) [C].
+    zero_bias: f64,
+    /// The low-current forward transit time (`T_f0`) [s].
+    low_current_time: f64,
+    /// The critical current (`ick`) [A].
+    critical: f64,
+    /// The transfer current and its charges.
+    transfer: TransferCurrent,
+    /// The internal B-C diode current (`ibci`) [A].
+    base_collector_current: f64,
+    /// The avalanche current (`iavl`) [A].
+    avalanche: f64,
+    /// The recombination current at the base-collector barrier (`ibh_rec`) [A].
+    barrier_recombination: f64,
+    /// The internal base resistance (`rbi`) [Ω].
+    base_resistance: f64,
+    /// The peripheral B-E diode current (`ibep`) [A].
+    peripheral_current: f64,
+    /// The peripheral B-E recombination current (`irep`) [A].
+    peripheral_recombination: f64,
+    /// The peripheral B-E depletion capacitance and charge (`Cjep`, `Qjep`).
+    peripheral_emitter: DepletionCharge,
+    /// The tunnelling current (`ibet`) [A].
+    tunnelling: f64,
+    /// The external B-C diode current (`ijbcx`) [A].
+    external_collector_current: f64,
+    /// The substrate transistor (`HSI_Tsu`, `Qdsu`).
+    substrate: SubstrateTransfer,
+    /// The collector-substrate diode current (`ijsc`) [A].
+    substrate_collector_current: f64,
+}
+
+/// The currents of the model at the limited voltages, in ngspice's order: the internal B-E diodes and depletion charge,
+/// the depletion weight, the internal B-C depletion charge, the zero-bias hole charge, the low-current transit time, the
+/// critical current, the transfer current (the first estimate of `calc_it_initial`, or the loop of `calc_it` and
+/// `calc_it_final` when the estimate has a forward charge or a high-current correction, `hicumL2.cpp` 1862), then the
+/// B-C diode, the avalanche, the barrier recombination, `rbi`, the peripheral B-E diodes and depletion charge, the
+/// tunnelling current, the external B-C diode, the substrate transistor and the C-S diode. From ngspice-47 `hicumL2.cpp`.
+fn branch_currents(card: Hicum2Card, device: Hicum2Device, voltages: JunctionVoltages) -> Hicum2Currents {
+    let kelvin = device.kelvin;
+    let vbiei = voltages.vbiei;
+    let vbici = voltages.vbici;
+    let vciei = vbiei - vbici;
+    let base_emitter_current = junction_diode(kelvin, device.ibeis_t, card.mbei, vbiei);
+    let base_emitter_recombination = junction_diode(kelvin, device.ireis_t, card.mrei, vbiei);
+    let internal_emitter = depletion_charge(kelvin, device.cjei0_t, device.vdei_t, card.zei, device.ajei_t, vbiei);
+    let weight = depletion_weight(card, device, kelvin, vbiei);
+    let internal_collector = junction_charge(kelvin, device.cjci0_t, device.vdci_t, card.zci, device.vptci_t, vbici);
+    let zero_bias = zero_bias_hole_charge(card, device, internal_emitter.charge, internal_collector.charge, weight);
+    let low_current_time = low_current_transit_time(card, device, kelvin, vbici);
+    let critical = critical_current(card, device, kelvin, vciei);
+    let first = transfer_current(card, device, kelvin, vbiei, vbici, zero_bias, low_current_time, critical, None);
+    let transfer = if first.forward_charge > CHARGE_TOLERANCE * first.hole_charge || first.correction > CHARGE_TOLERANCE {
+        let solved = hole_charge(card, device, kelvin, vbiei, vbici, zero_bias, low_current_time, critical);
+        transfer_current(card, device, kelvin, vbiei, vbici, zero_bias, low_current_time, critical, Some(solved))
+    } else {
+        first
+    };
+    let base_collector_current = junction_diode(kelvin, device.ibcis_t, card.mbci, vbici);
+    let avalanche = avalanche_current(card, device, vbici, internal_collector.capacitance, transfer.forward);
+    let inverse_tbhrec = if card.tbhrec != 0.0 {
+        1.0 / card.tbhrec
+    } else {
+        0.0
+    };
+    let barrier_recombination = transfer.barrier_charge * inverse_tbhrec;
+    let base_resistance = internal_base_resistance(
+        card,
+        device,
+        kelvin,
+        internal_emitter.charge,
+        internal_collector.charge,
+        transfer.forward_charge,
+        base_emitter_current,
+    );
+    let peripheral_current = junction_diode(kelvin, device.ibeps_t, card.mbep, voltages.vbpei);
+    let peripheral_recombination = junction_diode(kelvin, device.ireps_t, card.mrep, voltages.vbpei);
+    let peripheral_emitter = depletion_charge(kelvin, device.cjep0_t, device.vdep_t, card.zep, device.ajep_t, voltages.vbpei);
+    let tunnelling = tunnelling_current(card, device, vbiei, voltages.vbpei, internal_emitter.capacitance, peripheral_emitter.capacitance);
+    let external_collector_current = junction_diode(kelvin, device.ibcxs_t, card.mbcx, voltages.vbpci);
+    let substrate = substrate_transfer(card, device, kelvin, voltages.vbpci, voltages.vsici);
+    let substrate_collector_current = junction_diode(kelvin, device.iscs_t, card.msc, voltages.vsici);
+    Hicum2Currents {
+        base_emitter_current,
+        base_emitter_recombination,
+        internal_emitter,
+        weight,
+        internal_collector,
+        zero_bias,
+        low_current_time,
+        critical,
+        transfer,
+        base_collector_current,
+        avalanche,
+        barrier_recombination,
+        base_resistance,
+        peripheral_current,
+        peripheral_recombination,
+        peripheral_emitter,
+        tunnelling,
+        external_collector_current,
+        substrate,
+        substrate_collector_current,
+    }
+}
+
+/// The HICUM level 2 bipolar transistor of ngspice (`Q`, level 8): the transfer current with the hole charge of the
+/// generalized integral charge-control relation, the base, recombination, tunnelling and avalanche currents, the substrate
+/// transistor, the series resistances `rcx`, `rbx`, `re`, `rsu` and the internal base resistance with their internal nodes
+/// (a node exists when its resistance is not zero, as in `hicum2setup.c`), the limiting of the junction voltages and the
+/// temperature update.
+/// From ngspice-47 `src/spicelib/devices/hicum2/hicum2setup.c, src/spicelib/devices/hicum2/hicumL2.cpp, src/spicelib/devices/hicum2/hicumL2temp.cpp`; see `std/spice/NOTICE`.
+pub module Hicum2(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
+    /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `type` of the model card, or its `npn` or `pnp` flag).
+    polarity: BjtPolarity = BjtPolarity::Npn;
+    /// Area factor.
+    area: f64 = 1.0;
+    /// Device initially off.
+    off: bool = false;
+    /// Initial B-E voltage (an element of ngspice's `ic` vector) [V].
+    icvbe: Option<f64>;
+    /// Initial C-E voltage (an element of ngspice's `ic` vector) [V].
+    icvce: Option<f64>;
+    /// Initial C-S voltage (an element of ngspice's `ic` vector) [V].
+    icvcs: Option<f64>;
+    /// Multiplier.
+    m: Option<f64>;
+    /// Instance temperature [°C].
+    temp: Option<f64>;
+    /// Instance delta temperature [K] (ngspice `dt`).
+    dtemp: f64 = 0.0;
+    /// Temperature at which parameters are specified [°C].
+    tnom: f64 = 27.0;
+    /// GICCR constant [A² s].
+    c10: f64 = 2e-30;
+    /// Zero-bias hole charge [C].
+    qp0: f64 = 2e-14;
+    /// High-current correction for 2D and 3D effects [A].
+    ich: f64 = 0.0;
+    /// Weight factor for the low current minority charge.
+    hf0: f64 = 1.0;
+    /// Emitter minority charge weighting factor in HBTs.
+    hfe: f64 = 1.0;
+    /// Collector minority charge weighting factor in HBTs.
+    hfc: f64 = 1.0;
+    /// B-E depletion charge weighting factor in HBTs.
+    hjei: f64 = 1.0;
+    /// Parameter describing the slope of hjEi(VBE).
+    ahjei: f64 = 0.0;
+    /// Smoothing parameter for hjEi(VBE) at high voltage.
+    rhjei: f64 = 1.0;
+    /// B-C depletion charge weighting factor in HBTs.
+    hjci: f64 = 1.0;
+    /// Internal B-E saturation current [A].
+    ibeis: f64 = 1e-18;
+    /// Internal B-E current ideality factor.
+    mbei: f64 = 1.0;
+    /// Internal B-E recombination saturation current [A].
+    ireis: f64 = 0.0;
+    /// Internal B-E recombination current ideality factor.
+    mrei: f64 = 2.0;
+    /// Peripheral B-E saturation current [A].
+    ibeps: f64 = 0.0;
+    /// Peripheral B-E current ideality factor.
+    mbep: f64 = 1.0;
+    /// Peripheral B-E recombination saturation current [A].
+    ireps: f64 = 0.0;
+    /// Peripheral B-E recombination current ideality factor.
+    mrep: f64 = 2.0;
+    /// Non-ideality factor for III-V HBTs.
+    mcf: f64 = 1.0;
+    /// Base current recombination time constant at B-C barrier for high forward injection [s].
+    tbhrec: f64 = 0.0;
+    /// Internal B-C saturation current [A].
+    ibcis: f64 = 1e-16;
+    /// Internal B-C current ideality factor.
+    mbci: f64 = 1.0;
+    /// External B-C saturation current [A].
+    ibcxs: f64 = 0.0;
+    /// External B-C current ideality factor.
+    mbcx: f64 = 1.0;
+    /// B-E tunneling saturation current [A].
+    ibets: f64 = 0.0;
+    /// Exponent factor for tunneling current.
+    abet: f64 = 40.0;
+    /// Specifies the base node connection for the tunneling current.
+    tunode: i32 = 1;
+    /// Avalanche current factor [1/V].
+    favl: Option<f64>;
+    /// Exponent factor for avalanche current [C].
+    qavl: f64 = 0.0;
+    /// Flag/factor for turning strong avalanche on.
+    kavl: f64 = 0.0;
+    /// Relative TC for FAVL [1/K].
+    alfav: f64 = 0.0;
+    /// Relative TC for QAVL [1/K].
+    alqav: f64 = 0.0;
+    /// Relative TC for KAVL [1/K].
+    alkav: f64 = 0.0;
+    /// Zero bias internal base resistance [Ω].
+    rbi0: f64 = 0.0;
+    /// External base series resistance [Ω].
+    rbx: f64 = 0.0;
+    /// Factor for geometry dependence of emitter current crowding.
+    fgeo: f64 = 0.6557;
+    /// Correction factor for modulation by B-E and B-C space charge layer.
+    fdqr0: f64 = 0.0;
+    /// Ratio of HF shunt to total internal capacitance (lateral NQS effect).
+    fcrbi: f64 = 0.0;
+    /// Ration of internal to total minority charge.
+    fqi: f64 = 1.0;
+    /// Emitter series resistance [Ω].
+    re: f64 = 0.0;
+    /// External collector series resistance [Ω].
+    rcx: f64 = 0.0;
+    /// Substrate transistor transfer saturation current [A].
+    itss: f64 = 0.0;
+    /// Forward ideality factor of substrate transfer current.
+    msf: f64 = 1.0;
+    /// C-S diode saturation current [A].
+    iscs: f64 = 0.0;
+    /// Ideality factor of C-S diode current.
+    msc: f64 = 1.0;
+    /// Transit time for forward operation of substrate transistor [s].
+    tsf: f64 = 0.0;
+    /// Substrate series resistance [Ω].
+    rsu: f64 = 0.0;
+    /// Substrate shunt capacitance [F].
+    csu: f64 = 0.0;
+    /// Internal B-E zero-bias depletion capacitance [F].
+    cjei0: f64 = 1e-20;
+    /// Internal B-E built-in potential [V].
+    vdei: f64 = 0.9;
+    /// Internal B-E grading coefficient.
+    zei: f64 = 0.5;
+    /// Ratio of maximum to zero-bias value of internal B-E capacitance.
+    ajei: f64 = 2.5;
+    /// Peripheral B-E zero-bias depletion capacitance [F].
+    cjep0: f64 = 1e-20;
+    /// Peripheral B-E built-in potential [V].
+    vdep: f64 = 0.9;
+    /// Peripheral B-E grading coefficient.
+    zep: f64 = 0.5;
+    /// Ratio of maximum to zero-bias value of peripheral B-E capacitance.
+    ajep: f64 = 2.5;
+    /// Internal B-C zero-bias depletion capacitance [F].
+    cjci0: f64 = 1e-20;
+    /// Internal B-C built-in potential [V].
+    vdci: f64 = 0.7;
+    /// Internal B-C grading coefficient.
+    zci: f64 = 0.4;
+    /// Internal B-C punch-through voltage [V].
+    vptci: f64 = 100.0;
+    /// External B-C zero-bias depletion capacitance [F].
+    cjcx0: f64 = 1e-20;
+    /// External B-C built-in potential [V].
+    vdcx: f64 = 0.7;
+    /// External B-C grading coefficient.
+    zcx: f64 = 0.4;
+    /// External B-C punch-through voltage [V].
+    vptcx: f64 = 100.0;
+    /// Partitioning factor of parasitic B-C cap.
+    fbcpar: f64 = 0.0;
+    /// Partitioning factor of parasitic B-E cap.
+    fbepar: f64 = 1.0;
+    /// C-S zero-bias depletion capacitance [F].
+    cjs0: f64 = 0.0;
+    /// C-S built-in potential [V].
+    vds: f64 = 0.6;
+    /// C-S grading coefficient.
+    zs: f64 = 0.5;
+    /// C-S punch-through voltage [V].
+    vpts: f64 = 100.0;
+    /// Perimeter S-C zero-bias depletion capacitance [F].
+    cscp0: f64 = 0.0;
+    /// Perimeter S-C built-in potential [V].
+    vdsp: f64 = 0.6;
+    /// Perimeter S-C grading coefficient.
+    zsp: f64 = 0.5;
+    /// Perimeter S-C punch-through voltage [V].
+    vptsp: f64 = 100.0;
+    /// Low current forward transit time at VBC=0V [s].
+    t0: f64 = 0.0;
+    /// Time constant for base and B-C space charge layer width modulation [s].
+    dt0h: f64 = 0.0;
+    /// Time constant for modeling carrier jam at low VCE [s].
+    tbvl: f64 = 0.0;
+    /// Neutral emitter storage time [s].
+    tef0: f64 = 0.0;
+    /// Exponent factor for current dependence of neutral emitter storage time.
+    gtfe: f64 = 1.0;
+    /// Saturation time constant at high current densities [s].
+    thcs: f64 = 0.0;
+    /// Smoothing factor for current dependence of base and collector transit time.
+    ahc: f64 = 0.1;
+    /// Partitioning factor for base and collector portion.
+    fthc: f64 = 0.0;
+    /// Internal collector resistance at low electric field [Ω].
+    rci0: f64 = 150.0;
+    /// Voltage separating ohmic and saturation velocity regime [V].
+    vlim: f64 = 0.5;
+    /// Internal C-E saturation voltage [V].
+    vces: f64 = 0.1;
+    /// Collector punch-through voltage [V].
+    vpt: f64 = 100.0;
+    /// Smoothing term for ICK.
+    aick: f64 = 0.001;
+    /// Fitting factor for critical current.
+    delck: f64 = 2.0;
+    /// Storage time for inverse operation [s].
+    tr: f64 = 0.0;
+    /// Barrier voltage [V].
+    vcbar: f64 = 0.0;
+    /// Normalization parameter [A].
+    icbar: f64 = 0.0;
+    /// Smoothing parameter for barrier voltage.
+    acbar: f64 = 0.01;
+    /// Total parasitic B-E capacitance [F].
+    cbepar: f64 = 0.0;
+    /// Total parasitic B-C capacitance [F].
+    cbcpar: f64 = 0.0;
+    /// Factor for additional delay time of minority charge.
+    alqf: f64 = 0.167;
+    /// Factor for additional delay time of transfer current.
+    alit: f64 = 0.333;
+    /// Flag for turning on and off of vertical NQS effect.
+    flnqs: i32 = 0;
+    /// Flicker noise coefficient [A^(1-af)].
+    kf: f64 = 0.0;
+    /// Flicker noise exponent factor.
+    af: f64 = 2.0;
+    /// Flag for determining where to tag the flicker noise source.
+    cfbe: i32 = -1;
+    /// Flag for turning on and off of correlated noise implementation.
+    flcono: i32 = 0;
+    /// Emitter resistance flicker noise coefficient [A^(1-afre)].
+    kfre: f64 = 0.0;
+    /// Emitter resistance flicker noise exponent factor.
+    afre: f64 = 2.0;
+    /// Scaling factor for collector minority charge in direction of emitter width.
+    latb: f64 = 0.0;
+    /// Scaling factor for collector minority charge in direction of emitter length.
+    latl: f64 = 0.0;
+    /// Bandgap voltage extrapolated to 0 K [V].
+    vgb: f64 = 1.17;
+    /// First order relative TC of parameter T0 [1/K].
+    alt0: f64 = 0.0;
+    /// Second order relative TC of parameter T0 [1/K²].
+    kt0: f64 = 0.0;
+    /// Temperature exponent for RCI0.
+    zetaci: f64 = 0.0;
+    /// Relative TC of saturation drift velocity [1/K].
+    alvs: f64 = 0.0;
+    /// Relative TC of VCES [1/K].
+    alces: f64 = 0.0;
+    /// Temperature exponent of internal base resistance.
+    zetarbi: f64 = 0.0;
+    /// Temperature exponent of external base resistance.
+    zetarbx: f64 = 0.0;
+    /// Temperature exponent of external collector resistance.
+    zetarcx: f64 = 0.0;
+    /// Temperature exponent of emitter resistance.
+    zetare: f64 = 0.0;
+    /// Temperature exponent of mobility in substrate transistor transit time.
+    zetacx: f64 = 1.0;
+    /// Effective emitter bandgap voltage [V].
+    vge: f64 = 1.17;
+    /// Effective collector bandgap voltage [V].
+    vgc: f64 = 1.17;
+    /// Effective substrate bandgap voltage [V].
+    vgs: f64 = 1.17;
+    /// Coefficient K1 in T-dependent band-gap equation [V/K].
+    f1vg: f64 = -0.000102377;
+    /// Coefficient K2 in T-dependent band-gap equation [V/K].
+    f2vg: f64 = 0.00043215;
+    /// Exponent coefficient in transfer current temperature dependence.
+    zetact: f64 = 3.0;
+    /// Exponent coefficient in B-E junction current temperature dependence.
+    zetabet: f64 = 3.5;
+    /// Relative TC of forward current gain for V2.1 model [1/K].
+    alb: f64 = 0.0;
+    /// Bandgap difference between B and B-E junction used for hjEi0 and hf0 [V].
+    dvgbe: f64 = 0.0;
+    /// Temperature coefficient for ahjEi.
+    zetahjei: f64 = 1.0;
+    /// Temperature coefficient for hjEi0.
+    zetavgbe: f64 = 1.0;
+    /// Flag for turning on and off self-heating effect.
+    flsh: i32 = 0;
+    /// Thermal resistance [K/W].
+    rth: f64 = 0.0;
+    /// Temperature coefficient for Rth.
+    zetarth: f64 = 0.0;
+    /// First order relative TC of parameter Rth [1/K].
+    alrth: f64 = 0.0;
+    /// Thermal capacitance [J/K].
+    cth: f64 = 0.0;
+    /// Flag for compatibility with v2.1 model (0=v2.1).
+    flcomp: f64 = 0.0;
+    /// Maximum voltage B-E junction [V].
+    vbe_max: f64 = 1e99;
+    /// Maximum voltage B-C junction [V].
+    vbc_max: f64 = 1e99;
+    /// Maximum voltage C-E branch [V].
+    vce_max: f64 = 1e99;
+    /// The collector behind `rcx` (ngspice `collCI`).
+    signal ci: Electrical;
+    /// The base behind `rbx` (ngspice `baseBP`).
+    signal bp: Electrical;
+    /// The emitter behind `re` (ngspice `emitEI`).
+    signal ei: Electrical;
+    /// The substrate behind `rsu` (ngspice `subsSI`).
+    signal si: Electrical;
+    /// The internal base behind `rbi` (ngspice `baseBI`).
+    signal bi: Electrical;
+}
+
+analog for Hicum2 {
+    let polarity_sign = match polarity {
+        BjtPolarity::Npn => 1.0,
+        BjtPolarity::Pnp => -1.0,
+    };
+    let multiplier = m.or(multiplicity()).unwrap_or(1.0);
+    let card = Hicum2Card { multiplier, area, tnom, c10, qp0, ich, hf0, hfe, hfc, hjei, ahjei, rhjei, hjci, ibeis, mbei, ireis, mrei, ibeps, mbep, ireps, mrep, mcf, tbhrec, ibcis, mbci, ibcxs, mbcx, ibets, abet, tunode, favl, qavl, kavl, alfav, alqav, alkav, rbi0, rbx, fgeo, fdqr0, fcrbi, fqi, re, rcx, itss, msf, iscs, msc, tsf, cjei0, vdei, zei, ajei, cjep0, vdep, zep, ajep, cjci0, vdci, zci, vptci, cjcx0, vdcx, zcx, vptcx, fbcpar, fbepar, cjs0, vds, zs, vpts, cscp0, vdsp, zsp, vptsp, t0, dt0h, tbvl, tef0, gtfe, thcs, ahc, fthc, rci0, vlim, vces, vpt, aick, delck, tr, vcbar, icbar, acbar, cbepar, cbcpar, latb, latl, vgb, alt0, kt0, zetaci, alvs, alces, zetarbi, zetarbx, zetarcx, zetare, zetacx, vge, vgc, vgs, f1vg, f2vg, zetact, zetabet, alb, dvgbe, zetahjei, zetavgbe, rth, zetarth, alrth, cth, flcomp };
+    let unclipped = device_kelvin(temp, 0.0) + dtemp;
+    let device = temperature_update(card, unclipped);
+    let vt = device.vt;
+    let critical = device.critical_voltage;
+    let seed_base_emitter = if off {
+        0.0
+    } else {
+        critical
+    };
+    let avalanche_voltage = 3.0 * device.vdci_t;
+    let avalanche_given = favl.is_some();
+
+    // the series resistances (hicumL2.cpp 2243-2273): each that is not zero has its node, the others are short
+    if rcx != 0.0 {
+        i(ci, c) +> v(ci, c) / device.rcx_t;
+    } else {
+        v(ci, c) +> 0.0;
+    }
+    if rbx != 0.0 {
+        i(b, bp) +> v(b, bp) / device.rbx_t;
+    } else {
+        v(b, bp) +> 0.0;
+    }
+    if re != 0.0 {
+        i(ei, e) +> v(ei, e) / device.re_t;
+    } else {
+        v(ei, e) +> 0.0;
+    }
+    if rsu != 0.0 {
+        i(si, s) +> v(si, s) * multiplier / rsu;
+    } else {
+        v(si, s) +> 0.0;
+    }
+
+    // the limiting of hicumL2.cpp 1756-1785, the polarity applied once (see the notes of the interface page)
+    let vbiei = limit(polarity_sign * v(bi, ei), |new, old| pnjlim(new, old, vt, critical), seed_base_emitter);
+    let vbici = limit(
+        polarity_sign * v(bi, ci),
+        |new, old| base_collector_limit(new, old, vt, critical, avalanche_voltage, avalanche_given),
+        0.0,
+    );
+    let vbpei = limit(polarity_sign * v(bp, ei), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbpci = limit(polarity_sign * v(bp, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vsici = limit(polarity_sign * v(si, ci), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let vbpbi = limit(polarity_sign * v(bp, bi), |new, old| pnjlim(new, old, vt, critical), 0.0);
+    let voltages = JunctionVoltages { vbiei, vbici, vbpei, vbpci, vsici, vbpbi };
+    let currents = branch_currents(card, device, voltages);
+
+    // the branch currents of hicumL2.cpp 2275-2342 with the gmin shunts of 2405-2415
+    let tunnelling_internal = if tunode == 1 {
+        0.0
+    } else {
+        currents.tunnelling
+    };
+    let tunnelling_peripheral = if tunode == 1 {
+        currents.tunnelling
+    } else {
+        0.0
+    };
+    let internal_base_emitter = currents.base_emitter_current
+        + currents.base_emitter_recombination
+        + currents.barrier_recombination
+        - tunnelling_internal
+        + gmin() * vbiei;
+    let peripheral_base_emitter = currents.peripheral_current + currents.peripheral_recombination - tunnelling_peripheral + gmin() * vbpei;
+    let internal_base_collector = currents.base_collector_current - currents.avalanche + gmin() * vbici;
+    let internal_collector_emitter = currents.transfer.forward - currents.transfer.reverse;
+    let external_base_collector = currents.external_collector_current + gmin() * vbpci;
+    let substrate_collector = currents.substrate_collector_current + gmin() * vsici;
+    let internal_base_conductance = if currents.base_resistance > 0.0 {
+        vbpbi / currents.base_resistance
+    } else {
+        0.0
+    };
+
+    let held = analysis(Analysis::Transient) && is_static();
+    if icvbe.is_some() && held {
+        v(bi, ei) +> polarity_sign * icvbe.unwrap();
+    } else {
+        i(bi, ei) +> polarity_sign * internal_base_emitter;
+    }
+    i(bp, ei) +> polarity_sign * peripheral_base_emitter;
+    i(bi, ci) +> polarity_sign * internal_base_collector;
+    if icvce.is_some() && held {
+        v(ci, ei) +> polarity_sign * icvce.unwrap();
+    } else {
+        i(ci, ei) +> polarity_sign * internal_collector_emitter;
+    }
+    i(bp, ci) +> polarity_sign * external_base_collector;
+    i(bp, si) +> polarity_sign * currents.substrate.current;
+    if icvcs.is_some() && held {
+        v(si, ci) +> polarity_sign * icvcs.unwrap();
+    } else {
+        i(si, ci) +> polarity_sign * substrate_collector;
+    }
+    if rbi0 != 0.0 {
+        i(bp, bi) +> polarity_sign * internal_base_conductance;
+    } else {
+        v(bp, bi) +> 0.0;
+    }
+}

@@ -1,8 +1,10 @@
 //! The SPICE bipolar transistor (Q). The currents and the temperature update of the junction transistor are delivered;
-//! VBIC (`vbic`) is complete: `Vbic` and its self-heating variant `VbicSelfHeating`.
+//! VBIC (`vbic`) is complete: `Vbic` and its self-heating variant `VbicSelfHeating`; HICUM level 2 (`hicum2`) is written.
 
 pub mod bjt;
+pub mod hicum2;
 pub mod vbic;
 
 pub use bjt::{Bjt, BjtPolarity};
+pub use hicum2::Hicum2;
 pub use vbic::{Vbic, VbicSelfHeating};

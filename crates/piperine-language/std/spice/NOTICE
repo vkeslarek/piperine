@@ -63,6 +63,9 @@ Files this library derives from:
 - src/spicelib/devices/dio/dioload.c
 - src/spicelib/devices/dio/diosetup.c
 - src/spicelib/devices/dio/diotemp.c
+- src/spicelib/devices/hicum2/hicum2setup.c
+- src/spicelib/devices/hicum2/hicumL2.cpp
+- src/spicelib/devices/hicum2/hicumL2temp.cpp
 - src/spicelib/devices/ind/indload.c
 - src/spicelib/devices/ind/indparam.c
 - src/spicelib/devices/ind/indsetup.c
