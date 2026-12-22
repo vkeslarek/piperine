@@ -1223,7 +1223,7 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 | `HisimHv1SelfHeating` | `d, g, s, b, t` | five nodes with `cosubnode` 0: the fifth is the temperature node `t` (the module binds `cosubnode` 0) |
 | `HisimHv1SubstrateSelfHeating` | `d, g, s, b, sub, t` | six nodes (`cosubnode` 1, else ngspice stops): the substrate and the temperature node (the module binds `cosubnode` 1) |
 
-An ngspice instance whose fifth node is ground (`0`) is not `HisimHv1SelfHeating` with `t` on `gnd`, which holds the temperature rise at 0: `hsmhvset.c` 939-942 switches the fifth node to the temperature node only when its number is above 0, so ground stays the substrate node, and with `coselfheat` above 0 lines 947-951 make an internal temperature node. Its twin is `HisimHv1Substrate` with `sub` on `gnd` (measured in ngspice-47: the same drain current; with self-heating it differs from the rise held at 0).
+An ngspice instance whose fifth node is ground (`0`) is not `HisimHv1SelfHeating` with `t` on `gnd`, which holds the temperature rise at 0: `hsmhvset.c` 939-942 switches the fifth node to the temperature node only when its number is above 0, so ground stays the substrate node, and with `coselfheat` above 0 lines 947-951 make an internal temperature node. ngspice then takes the substrate bias as 0, not as the voltage of ground against the source (`hsmhvld.c` 402, 1654-1657 read the node only when its number is above 0), so its twin is `HisimHv1Substrate` with `sub` on the source's node; `sub` on `gnd` is that twin only when the source is on ground (measured in ngspice-47: the first gives the same drain current with every terminal lifted 3 V, the second differs there by 1.7 times the contract; HSM-7 of deviations.md).
 
 ## `HisimHv2(d, g, s, b)`
 
@@ -1992,7 +1992,7 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 | `HisimHv2SelfHeating` | `d, g, s, b, t` | five nodes with `cosubnode` 0: the fifth is the temperature node `t` (the module binds `cosubnode` 0) |
 | `HisimHv2SubstrateSelfHeating` | `d, g, s, b, sub, t` | six nodes (`cosubnode` 1, else ngspice stops): the substrate and the temperature node (the module binds `cosubnode` 1) |
 
-An ngspice instance whose fifth node is ground (`0`) is not `HisimHv2SelfHeating` with `t` on `gnd`, which holds the temperature rise at 0: `hsmhv2set.c` 1167-1168 switch the fifth node to the temperature node, and with `coselfheat` above 0 lines 1171-1175 make an internal one when its number is not above 0. Its twin is `HisimHv2` with four nodes (measured in ngspice-47: the same drain current; with self-heating it differs from the rise held at 0).
+An ngspice instance whose fifth node is ground (`0`) is not `HisimHv2SelfHeating` with `t` on `gnd`, which holds the temperature rise at 0: `hsmhv2set.c` 1167-1168 switch the fifth node to the temperature node, and with `coselfheat` above 0 lines 1171-1175 make an internal one when its number is not above 0. Its twin is `HisimHv2` with four nodes (measured in ngspice-47: the same drain current; with self-heating it differs from the rise held at 0). With `cosubnode` 1 it is the substrate node, and as for HiSIM_HV 1 ngspice takes its bias as 0 (`hsmhv2ld.c` 426-430, 448): its twin is `HisimHv2Substrate` with `sub` on the source's node (HSM-7 of deviations.md).
 
 ## Ngspice parameters with no param
 
