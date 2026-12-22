@@ -1,11 +1,16 @@
 //! Scope: the parity of the bipolar transistors of `std::spice::bipolar` with ngspice-47 (design §6.2): the matrix of each
 //! device walked against the real oracle, every cell compared under its contract.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
+use piperine_api::{ApiProject, ApiRecordField, Record, RequestOverrides, Session};
 use piperine_parity::bench::Bench;
+use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::Ngspice;
+use piperine_parity::sinks::Kept;
 use piperine_parity::spice::walker::MatrixWalker;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext};
 
@@ -35,7 +40,7 @@ fn the_transistor_currents_match_ngspice_in_every_cell_of_their_matrix() {
 #[test]
 fn the_vbic_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = BipolarMatrix::walk("vbic");
-    assert!(cells >= 51 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 52 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 /// A twin of the matrix `vbic` solved by the library alone, for the closed forms that hold a value where ngspice's is
@@ -106,6 +111,143 @@ fn the_small_signal_rise_below_the_thermal_corner_is_the_slope_of_the_operating_
     assert!(slope > 0.0, "the rise grows with the base voltage: {slope} K/V");
     ToleranceContract::AC_MAGNITUDE.assert(&Point::new("self_heating_ac_thermal", "v(dt)", Coordinate::Frequency(1.0)), slope, real);
     assert!(imaginary.abs() <= 1e-3 * real.abs(), "at 1 Hz the thermal node lags by under a thousandth: {imaginary} against {real}");
+}
+
+/// A record of a bound of `Vbic`'s safe-operating-area check: the instance below the top, the stream, the voltage and the
+/// bound it exceeded.
+#[derive(Debug)]
+struct BoundRecord {
+    /// The instance below the top, as `qa`.
+    instance: String,
+    /// The stream, as `vbic_base_emitter_over_voltage`.
+    stream: String,
+    /// The field `voltage`.
+    voltage: f64,
+    /// The field `limit`.
+    limit: f64,
+}
+
+/// The operating point of a twin of the matrix `vbic` run as the host runs it: the records its reactions wrote.
+struct VbicRecords {
+    /// The top module, whose name prefixes every instance path.
+    top: String,
+    /// Every record the run delivered, in order.
+    records: Vec<Record>,
+}
+
+impl VbicRecords {
+    /// The stream of the operating-region record, which has a message and no bound.
+    const REGION: &'static str = "vbic_operating_region";
+
+    /// The records of the operating point of the top `top` of the twin `case`.
+    fn of_operating_point(case: &str, top: &str) -> VbicRecords {
+        let path = BipolarMatrix::directory("vbic").join(format!("{case}.msl"));
+        let project = ApiProject::file(&path).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        let overrides = RequestOverrides { analysis: Some("op".to_string()), top: Some(top.to_string()), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        let kept = Rc::new(RefCell::new(Kept::default()));
+        session.run(kept.clone()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        let records = kept.borrow().0.clone();
+        VbicRecords { top: top.to_string(), records }
+    }
+
+    /// The instance of `record` below the top.
+    fn instance(&self, record: &Record) -> String {
+        record.instance.strip_prefix(&format!("{}.", self.top)).unwrap_or(&record.instance).to_string()
+    }
+
+    /// The field `field` of `record`.
+    fn field<'a>(record: &'a Record, field: &str) -> &'a ApiRecordField {
+        record.fields.iter().find(|(name, _)| name == field).map(|(_, value)| value).unwrap_or_else(|| panic!("no `{field}` in {record:?}"))
+    }
+
+    /// The real field `field` of `record`.
+    fn real(record: &Record, field: &str) -> f64 {
+        match VbicRecords::field(record, field) {
+            ApiRecordField::Real(value) => *value,
+            other => panic!("`{field}` of {record:?} is no real: {other:?}"),
+        }
+    }
+
+    /// The text field `field` of `record`.
+    fn text(record: &Record, field: &str) -> String {
+        match VbicRecords::field(record, field) {
+            ApiRecordField::Text(value) => value.clone(),
+            other => panic!("`{field}` of {record:?} is no text: {other:?}"),
+        }
+    }
+
+    /// The distinct records of the bounds, sorted by instance and stream; a record written again at the same bias is
+    /// counted once.
+    fn bounds(&self) -> Vec<BoundRecord> {
+        let mut found: Vec<BoundRecord> = Vec::new();
+        for record in self.records.iter().filter(|record| record.stream != VbicRecords::REGION) {
+            let entry = BoundRecord { instance: self.instance(record), stream: record.stream.clone(), voltage: VbicRecords::real(record, "voltage"), limit: VbicRecords::real(record, "limit") };
+            if !found.iter().any(|seen| seen.instance == entry.instance && seen.stream == entry.stream) {
+                found.push(entry);
+            }
+        }
+        found.sort_by(|first, second| (first.instance.as_str(), first.stream.as_str()).cmp(&(second.instance.as_str(), second.stream.as_str())));
+        found
+    }
+
+    /// The distinct operating-region records, the instance and the message, sorted by instance.
+    fn regions(&self) -> Vec<(String, String)> {
+        let mut found: Vec<(String, String)> = Vec::new();
+        for record in self.records.iter().filter(|record| record.stream == VbicRecords::REGION) {
+            let entry = (self.instance(record), VbicRecords::text(record, "msg"));
+            if !found.contains(&entry) {
+                found.push(entry);
+            }
+        }
+        found.sort();
+        found
+    }
+}
+
+/// The safe-operating-area check of `Vbic` (`vbicsoachk.c` 35-127) on the twin `safe_operating_area`: what ngspice-47
+/// prints for `safe_operating_area.cir` under `.options warn=2`, as the records of the module.
+struct VbicSafeOperatingArea;
+
+impl VbicSafeOperatingArea {
+    /// The warnings of the bounds, `Instance: <q> Model: <card> |V..|=<voltage> has exceeded V.._max=<limit>`, sorted by
+    /// instance and stream; ngspice's message of the substrate prints no voltage, so its voltage is the deck's: the
+    /// substrate 0.4 V beyond the collector, in the frame of the polarity (`VBICtype` times `v(s, c)`).
+    const BOUNDS: [(&'static str, &'static str, f64, f64); 6] = [
+        ("qa", "vbic_base_collector_over_voltage", 2.3, 1.0),
+        ("qa", "vbic_base_emitter_over_voltage", 0.7, 0.5),
+        ("qa", "vbic_collector_emitter_over_voltage", 3.0, 2.0),
+        ("qa", "vbic_collector_substrate_over_voltage", 3.0, 2.5),
+        ("qb", "vbic_substrate_forward_bias", 0.4, 0.3),
+        ("qc", "vbic_substrate_forward_bias", 0.4, 0.3),
+    ];
+
+    /// The operating regions ngspice prints under `warn=2`; qb's B-C voltage of 0.3 V is above its `vbcfwd` of 0.1 V
+    /// but under its `vbefwd` of 0.5 V, which ngspice reads for both junctions, so qb is forward biased.
+    const REGIONS: [(&'static str, &'static str); 4] = [
+        ("qa", "device is in saturation"),
+        ("qb", "device is forward biased"),
+        ("qc", "device is in saturation"),
+        ("qd", "device is off"),
+    ];
+}
+
+#[test]
+fn the_vbic_writes_a_record_for_each_bound_ngspice_warns_of() {
+    let written = VbicRecords::of_operating_point("safe_operating_area", "SafeOperatingArea");
+    let bounds = written.bounds();
+    let found: Vec<(&str, &str)> = bounds.iter().map(|record| (record.instance.as_str(), record.stream.as_str())).collect();
+    let wanted: Vec<(&str, &str)> = VbicSafeOperatingArea::BOUNDS.iter().map(|(instance, stream, _, _)| (*instance, *stream)).collect();
+    assert_eq!(found, wanted, "the records of the bounds are those of ngspice's warnings, none for qd: {bounds:?}");
+    for ((instance, stream, voltage, limit), record) in VbicSafeOperatingArea::BOUNDS.iter().zip(&bounds) {
+        let quantity = format!("{instance} {stream}");
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("safe_operating_area", &quantity, Coordinate::OperatingPoint), *voltage, record.voltage);
+        assert_eq!(record.limit, *limit, "{quantity}: the limit is the card's bound");
+    }
+    let regions = written.regions();
+    let wanted: Vec<(String, String)> = VbicSafeOperatingArea::REGIONS.iter().map(|(instance, message)| (instance.to_string(), message.to_string())).collect();
+    assert_eq!(regions, wanted, "the operating regions are those ngspice prints under warn=2");
 }
 
 #[test]

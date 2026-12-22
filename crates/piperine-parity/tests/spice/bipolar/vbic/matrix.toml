@@ -279,6 +279,13 @@ quantities = ["v(c)", "v(b)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "the safe-operating-area records: four instances held by sources at their terminals, qa over vbe_max, vbc_max, vce_max and vsub_max, qb an npn and qc a pnp with the substrate forward biased beyond vsubfwd, qb with vbc between vbcfwd and vbefwd (ngspice reads the B-C voltage against vbefwd, so qb is forward biased, not saturated), qd under every bound; the bounds move no current (vbicsoachk.c only prints), and the test the_vbic_writes_a_record_for_each_bound_ngspice_warns_of holds the records to the warnings ngspice-47 prints for this deck under .options warn=2"
+analysis = "op"
+case = "safe_operating_area"
+quantities = ["i(vca)", "i(vba)", "i(vcb)", "i(vbb)", "i(vcc)", "i(vbc)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "self-heating in DC: the output characteristic with rth = 300 K/W, the rise of the thermal node"
 analysis = "dc"
 case = "self_heating_dc"

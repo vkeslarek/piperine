@@ -1,0 +1,21 @@
+* the safe-operating-area records: four instances held by sources at their terminals, qa over vbe_max, vbc_max, vce_max and vsub_max, qb an npn and qc a pnp with the substrate forward biased beyond vsubfwd, qb with vbc between vbcfwd and vbefwd (ngspice reads the B-C voltage against vbefwd, so qb is forward biased, not saturated), qd under every bound; the bounds move no current (vbicsoachk.c only prints), and the test the_vbic_writes_a_record_for_each_bound_ngspice_warns_of holds the records to the warnings ngspice-47 prints for this deck under .options warn=2
+VCA ca 0 DC 3
+VBA ba 0 DC 0.7
+QA ca ba 0 0 na
+VCB cb 0 DC 0.4
+VBB bb 0 DC 0.7
+VSB sb 0 DC 0.8
+QB cb bb 0 sb nb
+VCC cc 0 DC -0.4
+VBC bc 0 DC -0.7
+VSC sc 0 DC -0.8
+QC cc bc 0 sc pc
+VCD cd 0 DC 0.15
+VBD bd 0 DC 0.1
+QD cd bd 0 0 na
+.model na npn (level=4 is=1e-16 ibei=1e-18 vbe_max=0.5 vbc_max=1 vce_max=2 vsub_max=2.5 vbefwd=0.3 vbcfwd=0.25)
+.model nb npn (level=4 is=1e-16 ibei=1e-18 vbefwd=0.5 vbcfwd=0.1 vsubfwd=0.3)
+.model pc pnp (level=4 is=1e-16 ibei=1e-18 vsubfwd=0.3)
+.options warn=2 maxwarns=100
+.op
+.end
