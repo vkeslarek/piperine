@@ -1,8 +1,8 @@
-* pmos, the operating point in reverse mode (vgs = 5 V, vds = -5 V, vbs = -6 V, the drain the source of the mode): the quantities ngspice reports (ids, gm, gds, gmbs; isub is 0 in reverse mode), by value, against the operating-point lets of the device the module places
-VD d 0 DC 5.0
-VG g 0 DC -5.0
+* pmos, the operating point in reverse mode with coisub 1 (vgs = -5 V, vds = -10 V, vbs = -11 V, written for the nmos, the drain the source of the mode, vgd = 5 V): the quantities ngspice reports (ids, gm, gds, gmbs, isub), by value, against the operating-point lets of the device the module places
+VD d 0 DC 10.0
+VG g 0 DC 5.0
 VS s 0 DC 0.0
-VB b 0 DC 6.0
+VB b 0 DC 11.0
 M1 d g s b hm l=5e-06 w=5e-05
 .model hm pmos level=73 version=2.20
 + corsrd=3
@@ -10,7 +10,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + coiprv=1
 + copprv=1
 + coadov=1
-+ coisub=0
++ coisub=1
 + coiigs=0
 + cogidl=0
 + coovlp=1

@@ -1861,10 +1861,10 @@ quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]",
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the operating point in reverse mode (vgs = 5 V, vds = -5 V, vbs = -6 V, the drain the source of the mode): the quantities ngspice reports (ids, gm, gds, gmbs; isub is 0 in reverse mode), by value, against the operating-point lets of the device the module places"
+condition = "pmos, the operating point in reverse mode with coisub 1 (vgs = -5 V, vds = -10 V, vbs = -11 V, written for the nmos, the drain the source of the mode, vgd = 5 V): the quantities ngspice reports (ids, gm, gds, gmbs, isub), by value, against the operating-point lets of the device the module places"
 analysis = "op"
 case = "pmos_reported_op_reverse"
-quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]"]
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[isub=device.isub]"]
 contract = "DC_CURRENT"
 
 [[cell]]
