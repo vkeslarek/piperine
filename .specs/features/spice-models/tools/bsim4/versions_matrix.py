@@ -125,6 +125,15 @@ class VersionMatrix(Matrix):
         # an instance rgeomod outside 0 and 1 takes the model's value, 0 (b4v7set.c 2285-2291), where rgeomod 1 would differ
         cells.append(Cell("rgeomod_outside", "an instance rgeomod 3, which takes the model's 0, with rsh 50 and dmcg 1e-7", "op",
                           {"rgeomod": "3", "rsh": "50.0", "dmcg": "1e-7"}))
+        # before 4.8 the base nsd and ngate are read in 1/m^3 only above 1.000001e24 (b4v7mpar.c 286, 292): 5e23 is 1/cm^3 here,
+        # 5e17 under 4.8's 1e23
+        cells.append(Cell("doping_nsd_below_old_limit", "nsd = 5e23 on a short channel: 1/cm^3 before 4.8 (limit 1.000001e24)", "op",
+                          {"nsd": "5e23", "l": "1e-7", "w": "1e-6"}))
+        ngate = Cell("doping_ngate_below_old_limit", "ngate = 1.1e23 on toxe 1 nm at a 3 V gate: 1/cm^3 before 4.8 (limit 1.000001e24), "
+                     "the poly depletion on", "op", {"ngate": "1.1e23", "toxe": "1e-9"})
+        ngate.gate = 3.0
+        ngate.quantities, ngate.contract = ["i(v1)"], "DC_CURRENT"
+        cells.append(ngate)
         return cells
 
     def cells(self):

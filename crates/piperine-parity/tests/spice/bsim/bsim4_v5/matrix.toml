@@ -563,6 +563,20 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "nsd = 5e23 on a short channel: 1/cm^3 before 4.8 (limit 1.000001e24)"
+analysis = "op"
+case = "doping_nsd_below_old_limit"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "ngate = 1.1e23 on toxe 1 nm at a 3 V gate: 1/cm^3 before 4.8 (limit 1.000001e24), the poly depletion on"
+analysis = "op"
+case = "doping_ngate_below_old_limit"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "a nmos with the defaults of the card, the drain swept from 0 V to 1.2 V"
 analysis = "dc"
 case = "dc_sweep_nmos"

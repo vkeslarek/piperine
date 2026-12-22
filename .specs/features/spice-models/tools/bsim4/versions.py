@@ -119,6 +119,14 @@ def before_eight(version, mobility_models):
     # the reported qinv is scaled by m before 4.8 (b4v7ask.c 225-227, b4v6ask.c 222-224, b4v5ask.c 220-222)
     version.edit("let qinv = if thermal_model == 0 { inversion_charge } else { 0.0 };",
                  "let qinv = if thermal_model == 0 { multiplier * inversion_charge } else { 0.0 };")
+    # the base nsd and ngate are read in 1/m^3 only above 1.000001e24 before 4.8; their bins keep 1e23 (b4v7mpar.c 286, 292,
+    # b4v6mpar.c 277, 283, b4v5mpar.c 205, 211)
+    version.edit("doping_per_cubic_centimetre(nsd, 1.0e23)", "doping_per_cubic_centimetre(nsd, 1.000001e24)")
+    version.edit("doping_per_cubic_centimetre(ngate, 1.0e23)", "doping_per_cubic_centimetre(ngate, 1.000001e24)", 2)
+    version.edit("    /// S/D doping concentration [1/cm^3]; a value above 1e23 is in 1/m^3 and read times 1e-6.",
+                 "    /// S/D doping concentration [1/cm^3]; a value above 1.000001e24 is in 1/m^3 and read times 1e-6.")
+    version.edit("    /// Poly-gate doping concentration [1/cm^3]; a value above 1e23 is in 1/m^3 and read times 1e-6.",
+                 "    /// Poly-gate doping concentration [1/cm^3]; a value above 1.000001e24 is in 1/m^3 and read times 1e-6.")
     prefix = version.prefix
     # no mult_i, mult_q, mult_fn, no ketac and its binning, no gidlclamp, no idovvds (the param table of the version)
     version.remove_params(["mult_i", "mult_q", "mult_fn", "ketac", "lketac", "wketac", "pketac", "gidlclamp", "idovvds"])
