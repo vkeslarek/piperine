@@ -343,6 +343,20 @@ quantities = ["v(c)"]
 contract = "AC_PHASE"
 
 [[cell]]
+condition = "the stage with the substrate transistor on (V(base) = 0.9 V, the collector on 100 ohm from 0.3 V, itss 1e-16) and its forward transit time tsf 10 ps, the charge qdsu of hicumL2.cpp 1097-1098, in AC: magnitude (tsf 10 % higher moves it 66x its contract, tsf removed 829x, measured with ngspice-47)"
+analysis = "ac"
+case = "ac_substrate_transistor"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage with the substrate transistor on (V(base) = 0.9 V, the collector on 100 ohm from 0.3 V, itss 1e-16) and its forward transit time tsf 10 ps, the charge qdsu of hicumL2.cpp 1097-1098, in AC: phase (tsf 10 % higher moves it 620x its contract, tsf removed 19,783x, measured with ngspice-47)"
+analysis = "ac"
+case = "ac_substrate_transistor"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
 condition = "the stage with self-heating in AC: the thermal network's pole (QA card `npn_full_sh`): magnitude"
 analysis = "ac"
 case = "ac_self_heating"

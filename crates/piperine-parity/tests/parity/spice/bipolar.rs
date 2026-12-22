@@ -255,7 +255,7 @@ fn the_vbic_writes_a_record_for_each_bound_ngspice_warns_of() {
 #[test]
 fn the_hicum2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = BipolarMatrix::walk("hicum2");
-    assert!(cells >= 61 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 63 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 /// A HICUM pnp against the npn of the same card at the mirrored bias, the closed form of a type applied once: ngspice-47 has

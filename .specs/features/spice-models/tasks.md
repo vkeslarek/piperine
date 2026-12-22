@@ -3112,6 +3112,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 
 **Counts after fix round 2 (2026-12-22)**: `hicum2/` has 49 decks and 51 twin sources besides `devices.msl` (`gummel_pnp.msl` and `soa_records.msl` have no `.cir`), 64 cells: 61 twin cells and 3 reason cells; walker floor `cells >= 61`; the ceiling of `bipolar/hicum2` is 0 (by-name count); the params with no effect on any answer are listed in `interface/bipolar.md`.
 
+**Counts after fix round 4 (2026-12-22, review R4-H1)**: `hicum2/` has 50 decks and 52 twin sources besides `devices.msl` (new: `ac_substrate_transistor`, the one deck that sizes `tsf`), 66 cells: 63 twin cells and 3 reason cells; the walker floor in `tests/parity/spice/bipolar.rs` is `cells >= 63`; the ceiling of `bipolar/hicum2` stays 0.
+
 #### T117: Book and close: phase 13
 
 **What**: Write the Book sections of this phase: "Bipolar transistors": VBIC and what it adds, HICUM, self-heating. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `ROADMAP.md` for the phase; `GAPS.md` changes only by a row the phase closes and gains none. Replace the twin-local stand-ins of the phase by the library's devices. The phase merges after its verification by Opus; the Book, Specification and ABI artifacts are republished at the merge.
