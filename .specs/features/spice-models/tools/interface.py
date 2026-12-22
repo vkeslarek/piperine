@@ -922,15 +922,55 @@ def bsim3_difference(devices, key, module, note):
     lacking = sorted(set(re.findall(r"`(\w+)`", "".join(re.findall(r"Parameters of `bsim3` that `" + key + r"` does not have \(\d+\): (.*)", section)))))
     added = sorted(own - base)
     differing = [line for line in section.split("\n") if line.startswith("| `") and line.split("`")[3] not in added]
+    status = BSIM3_VARIANT_STATUS.get(key, "Not delivered by this phase's model tasks before `Bsim3`: its own task writes it as `Bsim3` with these changes (design 3.1 rule 1: a `version` selects another table, so another module). Every row of `Bsim3` above holds unless named here.")
+    givenness = BSIM3_VARIANT_GIVENNESS.get(key, {})
+    differing = [variant_row(line, givenness) for line in differing]
     out = [f"## `{module}(d, g, s, b)`", "", note, "",
-           f"Not delivered by this phase's model tasks before `Bsim3`: its own task writes it as `Bsim3` with these changes (design 3.1 rule 1: a `version` selects another table, so another module). Every row of `Bsim3` above holds unless named here.", "",
+           status, "",
            f"- **Params of `Bsim3` it does not have** ({len(lacking)}): {', '.join(f'`{name}`' for name in lacking) or 'none'}.",
            f"- **Params it has and `Bsim3` does not** ({len(added)}): {', '.join(f'`{name}`' for name in added) or 'none'} (its row in `models/bsim.md`).",
            f"- **Shared params whose default differs** ({len(differing)}): the rows below, from `models/bsim.md`.", "",
            "| Param | ngspice | ngspice type | Default in ngspice | Given-ness | Meaning |", "| --- | --- | --- | --- | --- | --- |"]
     out.extend(differing)
     out.append("")
+    details = BSIM3_VARIANT_DETAILS.get(key, [])
+    if details:
+        out.extend(f"- {line}" for line in details)
+        out.append("")
     return out
+
+
+def variant_row(line, givenness):
+    """A row of a variant's table with its given-ness cell replaced where the variant's setup is read (`givenness`)."""
+    cells = line.split(" | ")
+    name = line.split("`")[3]
+    if name in givenness:
+        cells[4] = givenness[name]
+    return " | ".join(cells)
+
+
+# The status line of a variant's section once its module is written.
+BSIM3_VARIANT_STATUS = {
+    "bsim3v1": "Delivered as `Bsim3V1` (`std/spice/bsim/bsim3_v1.msl`, T106): `Bsim3`'s rows with these changes (design 3.1 rule 1: a `version` selects another table, so another module). Every row of `Bsim3` above holds unless named here or in the notes below the table.",
+}
+
+# The given-ness a variant's setup gives a row the map leaves unresolved.
+BSIM3_VARIANT_GIVENNESS = {
+    "bsim3v1": {name: "left out: `2 w hdif` when `hdif` is given, else 0 (`b3v1set.c` 788-830)" for name in ("ad", "as")}
+    | {name: "left out: `2 w + 4 hdif` when `hdif` is given, else 0 (`b3v1set.c` 788-830)" for name in ("pd", "ps")},
+}
+
+# What a variant's module does beyond its rows: the reading of its selectors and checks, and its params with no effect.
+BSIM3_VARIANT_DETAILS = {
+    "bsim3v1": [
+        "**`ic`** is `ic: [Option<f64>; 3] = [None, None, None]` (ruling 9 of fix round 1), ngspice's vector in its order (drain-source, gate-source, bulk-source): a card with one, two or three values gives the first one, two or three elements (`b3v1par.c` 88-106); `Bsim3`'s scalars `icvds`, `icvgs`, `icvbs` are not params of `Bsim3V1`, whose table has none.",
+        "**`m`** of 0 is read as 1 (`b3v1set.c` 783-784).",
+        "**Selectors** (ruling 8): `nqsmod` is on for any value but 0 (`b3v1set.c` 893, `b3v1ld.c` 1811), `mobmod` takes any value but 1 and 2 as the third field with the `uc`, `uc1` defaults of 3 only for 3 (`b3v1ld.c` 694-718, `b3v1set.c` 145-148), `paramchk` applies only at 1 (`b3v1check.c` 176), `binunit` is metres for any value but 1 (`b3v1temp.c` 181): no `where`. `capmod` keeps `where` 0, 1, 2 and `noimod` `where` 1 to 4, whose other values ngspice reads uninitialised (`b3v1ld.c` 1490, 1649; `b3v1noi.c` 165-186).",
+        "**Fatal checks**: those of `b3v1check.c` that read no temperature are `where`s on the last param they read, `u0temp <= 0` among them as the `where` of `pu0` (the binned `u0` must be positive; the factor `(T / tnom)^ute` is); `vsattemp <= 0`, which reads the run's temperature, is a `fatal` in the module's `on settle()` reaction, as in `Bsim3V32`.",
+        "**ngspice's own values kept**: the substrate current is the one ngspice converges to, `Isub + Gbb (Vbs - Vbseff)` (`b3v1ld.c` 1131 and the stamps); `gmin` is added twice across each junction (`cbs` and the stamp); the substrate current leaves the source side in the normal mode and the drain side in the reverse mode; the junction capacitance at zero bias is the sum of the three zero-bias capacitances (`b3v1ld.c` 1913-1916). The deviations of ngspice's AC (`b3v1acld.c`) are ledger rows BSIM3V1-1 and BSIM3V1-2 of `deviations.md`.",
+        "**Params with no effect on any output** (5): `lmin`, `lmax`, `wmin`, `wmax`, which ngspice-47's `bsim3v1` stores and never reads, and `ldvt0w`, which `b3v1mpar.c` 525-528 records as given under `ldvt0`, so `b3v1set.c` 270-271 puts it back to 0. They are params (ngspice accepts them); no twin sets them, and they are the coverage ceiling of `bsim/bsim3_v1` in `coverage.tsv`. Every other param, and `off`, moves the answer of some cell of `tests/spice/bsim/bsim3_v1/` above its contract (fix round 1, measured with ngspice-47).",
+    ],
+}
 
 
 BSIM3_VARIANT_NOTES = {

@@ -486,7 +486,7 @@ Not delivered by this phase's model tasks before `Bsim3`: its own task writes it
 
 ngspice: level 8 and 49 with `version` 3.1 (`bsim3v1/`). The 3.1 equations, without the 62 params listed: no ACM, no `ijth` diode limiting, no `toxm`, no temperature coefficients of the junction capacitances and potentials (`tcj`, `tpb` and the like), no `voffcv`, `noff`, `acde`, `moin`, no safe-operating-area check (`bsim3v1init.c` 60); `capmod` defaults to 2; 18 states.
 
-Not delivered by this phase's model tasks before `Bsim3`: its own task writes it as `Bsim3` with these changes (design 3.1 rule 1: a `version` selects another table, so another module). Every row of `Bsim3` above holds unless named here.
+Delivered as `Bsim3V1` (`std/spice/bsim/bsim3_v1.msl`, T106): `Bsim3`'s rows with these changes (design 3.1 rule 1: a `version` selects another table, so another module). Every row of `Bsim3` above holds unless named here or in the notes below the table.
 
 - **Params of `Bsim3` it does not have** (68): `acde`, `acm`, `acnqsmod`, `alpha1`, `calcacm`, `delvto`, `geo`, `icvbs`, `icvds`, `icvgs`, `ijth`, `lacde`, `lalpha1`, `ld`, `ldif`, `lintnoi`, `llc`, `lmoin`, `lnoff`, `lvfb`, `lvoffcv`, `lwc`, `lwlc`, `moin`, `mulu0`, `noff`, `pacde`, `palpha1`, `pmoin`, `pnoff`, `pvfb`, `pvoffcv`, `rd`, `rdc`, `rs`, `rsc`, `tcj`, `tcjsw`, `tcjswg`, `toxm`, `tpb`, `tpbsw`, `tpbswg`, `vbd_max`, `vbdr_max`, `vbs_max`, `vbsr_max`, `vds_max`, `vfb`, `vgb_max`, `vgbr_max`, `vgd_max`, `vgdr_max`, `vgs_max`, `vgsr_max`, `voffcv`, `wacde`, `walpha1`, `wlc`, `wmlt`, `wmoin`, `wnoff`, `wvfb`, `wvoffcv`, `wwc`, `wwlc`, `xl`, `xw`.
 - **Params it has and `Bsim3` does not** (0): none (its row in `models/bsim.md`).
@@ -496,10 +496,10 @@ Not delivered by this phase's model tasks before `Bsim3`: its own task writes it
 | --- | --- | --- | --- | --- | --- |
 | `l` | `l` | real | `5e-6` | default | Length |
 | `w` | `w` | real | `5e-6` | given-ness read | Width |
-| `ad` | `ad` | real | — | unresolved | Drain area |
-| `as_` | `as` | real | — | unresolved | Source area |
-| `pd` | `pd` | real | — | unresolved | Drain perimeter |
-| `ps` | `ps` | real | — | unresolved | Source perimeter |
+| `ad` | `ad` | real | — | left out: `2 w hdif` when `hdif` is given, else 0 (`b3v1set.c` 788-830) | Drain area |
+| `as_` | `as` | real | — | left out: `2 w hdif` when `hdif` is given, else 0 (`b3v1set.c` 788-830) | Source area |
+| `pd` | `pd` | real | — | left out: `2 w + 4 hdif` when `hdif` is given, else 0 (`b3v1set.c` 788-830) | Drain perimeter |
+| `ps` | `ps` | real | — | left out: `2 w + 4 hdif` when `hdif` is given, else 0 (`b3v1set.c` 788-830) | Source perimeter |
 | `nrd` | `nrd` | real | `1.0` | default | Number of squares in drain |
 | `nrs` | `nrs` | real | `1` | default | Number of squares in source |
 | `nqsmod` | `nqsmod` | integer | `BSIM3v1nqsMod` | given-ness read | Non-quasi-static model selector |
@@ -518,6 +518,13 @@ Not delivered by this phase's model tasks before `Bsim3`: its own task writes it
 | `dwc` | `dwc` | real | `BSIM3v1Wint` | computed default | Delta W for C-V model |
 | `dlc` | `dlc` | real | `BSIM3v1Lint` | given-ness read | Delta L for C-V model |
 | `hdif` | `hdif` | real | — | given-ness read | S/D junction extension |
+
+- **`ic`** is `ic: [Option<f64>; 3] = [None, None, None]` (ruling 9 of fix round 1), ngspice's vector in its order (drain-source, gate-source, bulk-source): a card with one, two or three values gives the first one, two or three elements (`b3v1par.c` 88-106); `Bsim3`'s scalars `icvds`, `icvgs`, `icvbs` are not params of `Bsim3V1`, whose table has none.
+- **`m`** of 0 is read as 1 (`b3v1set.c` 783-784).
+- **Selectors** (ruling 8): `nqsmod` is on for any value but 0 (`b3v1set.c` 893, `b3v1ld.c` 1811), `mobmod` takes any value but 1 and 2 as the third field with the `uc`, `uc1` defaults of 3 only for 3 (`b3v1ld.c` 694-718, `b3v1set.c` 145-148), `paramchk` applies only at 1 (`b3v1check.c` 176), `binunit` is metres for any value but 1 (`b3v1temp.c` 181): no `where`. `capmod` keeps `where` 0, 1, 2 and `noimod` `where` 1 to 4, whose other values ngspice reads uninitialised (`b3v1ld.c` 1490, 1649; `b3v1noi.c` 165-186).
+- **Fatal checks**: those of `b3v1check.c` that read no temperature are `where`s on the last param they read, `u0temp <= 0` among them as the `where` of `pu0` (the binned `u0` must be positive; the factor `(T / tnom)^ute` is); `vsattemp <= 0`, which reads the run's temperature, is a `fatal` in the module's `on settle()` reaction, as in `Bsim3V32`.
+- **ngspice's own values kept**: the substrate current is the one ngspice converges to, `Isub + Gbb (Vbs - Vbseff)` (`b3v1ld.c` 1131 and the stamps); `gmin` is added twice across each junction (`cbs` and the stamp); the substrate current leaves the source side in the normal mode and the drain side in the reverse mode; the junction capacitance at zero bias is the sum of the three zero-bias capacitances (`b3v1ld.c` 1913-1916). The deviations of ngspice's AC (`b3v1acld.c`) are ledger rows BSIM3V1-1 and BSIM3V1-2 of `deviations.md`.
+- **Params with no effect on any output** (5): `lmin`, `lmax`, `wmin`, `wmax`, which ngspice-47's `bsim3v1` stores and never reads, and `ldvt0w`, which `b3v1mpar.c` 525-528 records as given under `ldvt0`, so `b3v1set.c` 270-271 puts it back to 0. They are params (ngspice accepts them); no twin sets them, and they are the coverage ceiling of `bsim/bsim3_v1` in `coverage.tsv`. Every other param, and `off`, moves the answer of some cell of `tests/spice/bsim/bsim3_v1/` above its contract (fix round 1, measured with ngspice-47).
 
 ## `Bsim3V0(d, g, s, b)`
 
