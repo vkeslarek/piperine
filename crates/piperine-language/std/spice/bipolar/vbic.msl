@@ -1439,6 +1439,8 @@ analog for Vbic {
     let re_conductance = polarity_sign * ddx(branch.ire, v(e, emitter));
     let rbp_conductance = polarity_sign * ddx(branch.irbp, v(base_parasitic, collector));
     let rs_conductance = polarity_sign * ddx(branch.irs, v(s, substrate));
+    // `vbicnoise.c` 97-101 pass `VBICtemp - CKTtemp` when `temp` is given, else `dtemp`; `vbictemp.c` 39-41 have stored
+    // `temp + dtemp` in `VBICtemp`, so both read the instance temperature
     let thermal_density = 4.0 * BOLTZMANN * instance_kelvin;
     // the flicker noise of `vbicnoise.c`: `m kfn |I / m|^afn / f^bfn` of the B-E and parasitic B-E currents
     let base_emitter_flicker = multiplier * kfn * (afn * (ibe / multiplier).abs().max(MINIMUM_NOISE_LOG).ln()).exp();
@@ -2115,6 +2117,8 @@ analog for VbicSelfHeating {
     let re_conductance = polarity_sign * ddx(branch.ire, v(e, emitter));
     let rbp_conductance = polarity_sign * ddx(branch.irbp, v(base_parasitic, collector));
     let rs_conductance = polarity_sign * ddx(branch.irs, v(s, substrate));
+    // `vbicnoise.c` 97-101 pass `VBICtemp - CKTtemp` when `temp` is given, else `dtemp`; `vbictemp.c` 39-41 have stored
+    // `temp + dtemp` in `VBICtemp`, so both read the instance temperature
     let thermal_density = 4.0 * BOLTZMANN * instance_kelvin;
     // the flicker noise of `vbicnoise.c`: `m kfn |I / m|^afn / f^bfn` of the B-E and parasitic B-E currents
     let base_emitter_flicker = multiplier * kfn * (afn * (ibe / multiplier).abs().max(MINIMUM_NOISE_LOG).ln()).exp();

@@ -1,0 +1,16 @@
+//! Twin of `noise_instance_temperature.cir`: the thermal noise of rc, rb, re, rbp, rci and rbi of an instance at temp = 85 degrees Celsius with dtemp = 5: the device and its thermal noise at 90 degrees (vbictemp.c 39-41 store temp + dtemp in VBICtemp, which vbicnoise.c 97-101 read), the base resistance large enough that the noise temperature moves the density beyond the contract.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Vbic;
+
+module NoiseInstanceTemperature() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal vcc: Electrical;
+    signal vin: Electrical;
+    let v1 = Source { dc: 0.75, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, b);
+    let v2 = Source { dc: 3.0 }(vcc, gnd);
+    let r2 = Resistor { r: 1000.0 }(vcc, c);
+    let q1 = Vbic { temp: Some(85.0), dtemp: 5.0, is: 1e-16, ibei: 1e-18, rcx: Some(20.0), rbx: Some(2000.0), re: Some(20.0), rbp: 40.0, cje: 1e-13 }(c, b, gnd, gnd);
+}
