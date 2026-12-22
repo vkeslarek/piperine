@@ -747,8 +747,9 @@ fn cross_tolerances_lower_to_the_event() {
 #[test]
 fn a_cross_tolerance_that_is_not_constant_is_p0001() {
     // FIX-12 AC 4, re-pinned by T228 (D-3, row 17 of T1; the name is kept, older ledgers cite it): a tolerance that reads a carrier or a probe is later than `param` and
-    // is `E0444` at the checker, no longer the `P0001` of the form refusal; a block with a local of a constant is stage `const`
-    // and no refusal of the tolerance (`LetInArgumentOfEvent` still refuses the `let` in an event's argument)
+    // is `E0444` at the checker, no longer the `P0001` of the form refusal; a block with a local of a constant is stage `const`,
+    // which row 17 admits: it was `P0001` and is accepted now, the design elaborating with the block's value as the event's
+    // `ttol` (asserted below; nothing refuses the `let` inside the tolerance)
     for tolerance in ["v(a)", "c"] {
         let src = format!(
             "module M(a: Electrical, in c: Bit<f64>, out q: Bit = false) {{ }}\n\
@@ -758,6 +759,20 @@ fn a_cross_tolerance_that_is_not_constant_is_p0001() {
         let err = SourceElaboration::run(&src, "Top").expect_err(tolerance);
         assert_eq!(SourceElaboration::codes(&err), ["E0444"], "{tolerance}");
         assert!(err[0].diagnostic.message.contains("the `ttol` or `etol` of a `cross` admits at most `param`"), "{tolerance}: {}", err[0].diagnostic.message);
+    }
+    let block = "module M(a: Electrical, out q: Bit = false) { }\n\
+                 digital for M { on cross(v(a) - 0.5, { let t = 1p; t }) { q <- true; } }\n\
+                 module Top() { signal n: Electrical; signal q: Bit; let m = M(n, q); }";
+    let ir = SourceElaboration::ir(block, "Top");
+    use piperine_ir::{EventSource, Expression, IrReal};
+    let events = Read { ir: &ir }.body("M").events();
+    assert_eq!(events.len(), 1, "one event: {events:?}");
+    match events[0].source {
+        EventSource::Cross { ttol, etol, .. } => {
+            assert_eq!(ttol.map(|t| ir.expression(t)), Some(&Expression::Real(IrReal::new(1e-12))), "the block's value is the ttol");
+            assert_eq!(etol, None, "no etol");
+        }
+        ref other => panic!("a cross: {other:?}"),
     }
 }
 
