@@ -614,8 +614,11 @@ FAMILY_NOTES["bipolar"] = FAMILY_NOTES["bipolar"] + [
     "`ie`, `p`, `beta`, `gm`, `go`, `gpi`, `gmu`, `gx`, `cbe`, `cbex`, `cbc`, `cbcx`, `cbep`, `cbcp`, `qbe`, `qbc`; the substrate "
     "current `is` collides with the param `is` (spec 21 rule 5: a `let` of a param's name is not listed), so it is `is_`, "
     "the trailing `_` of a keyword (spec 22.13 rule 6). `power` and `betad` are ngspice aliases of `p` and `beta`.",
-    "**The safe-operating-area check** (`vbicsoachk.c`) is an `on settle()` reaction: a record per exceeded limit (`vbe_max`, "
-    "`vbc_max`, `vce_max`, `vsub_max`), one when the substrate junction is forward biased beyond `vsubfwd`, and the "
+    "**The safe-operating-area check** (`vbicsoachk.c`) is an `on settle()` reaction in the form of `Capacitor`'s: a record "
+    "with the fields `voltage` and `limit` on a stream of its own per exceeded limit (`vbic_base_emitter_over_voltage` for "
+    "`vbe_max`, `vbic_base_collector_over_voltage` for `vbc_max`, `vbic_collector_emitter_over_voltage` for `vce_max`, "
+    "`vbic_collector_substrate_over_voltage` for `vsub_max`), one on `vbic_substrate_forward_bias` when the substrate "
+    "junction is forward biased beyond `vsubfwd`, and the "
     "operating-region record (off, saturation, forward, reverse) that ngspice prints only under `.option soacheck=2`: here it "
     "is a stream of its own, which a host reads by subscribing to it.",
 ]

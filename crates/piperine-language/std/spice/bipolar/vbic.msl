@@ -1514,8 +1514,8 @@ analog for Vbic {
 }
 
 digital for Vbic {
-    // the safe-operating-area checks of `vbicsoachk.c`, once per accepted time point: a warning record of the
-    // instance's `log` stream per limit exceeded, with the external terminal voltages; the operating region, which
+    // the safe-operating-area checks of `vbicsoachk.c`, once per accepted time point: a record per limit exceeded, on a
+    // stream of its own with the voltage and the limit, as `Capacitor` writes its own; the operating region, which
     // ngspice prints under `.option soacheck=2` only, is a record of the stream `vbic_operating_region`
     on settle() {
         let polarity_sign = match polarity {
@@ -1528,49 +1528,19 @@ digital for Vbic {
         let vcs_magnitude = v(c, s).abs();
         let substrate_forward = polarity_sign * v(s, c);
         if vbe_magnitude > vbe_max {
-            emit(
-                "log",
-                severity: Severity::Warning,
-                msg: "|Vbe| has exceeded Vbe_max",
-                value: vbe_magnitude,
-                maximum: vbe_max,
-            );
+            emit("vbic_base_emitter_over_voltage", voltage: vbe_magnitude, limit: vbe_max);
         }
         if vbc_magnitude > vbc_max {
-            emit(
-                "log",
-                severity: Severity::Warning,
-                msg: "|Vbc| has exceeded Vbc_max",
-                value: vbc_magnitude,
-                maximum: vbc_max,
-            );
+            emit("vbic_base_collector_over_voltage", voltage: vbc_magnitude, limit: vbc_max);
         }
         if vce_magnitude > vce_max {
-            emit(
-                "log",
-                severity: Severity::Warning,
-                msg: "|Vce| has exceeded Vce_max",
-                value: vce_magnitude,
-                maximum: vce_max,
-            );
+            emit("vbic_collector_emitter_over_voltage", voltage: vce_magnitude, limit: vce_max);
         }
         if vcs_magnitude > vsub_max {
-            emit(
-                "log",
-                severity: Severity::Warning,
-                msg: "|Vcs| has exceeded Vcs_max",
-                value: vcs_magnitude,
-                maximum: vsub_max,
-            );
+            emit("vbic_collector_substrate_over_voltage", voltage: vcs_magnitude, limit: vsub_max);
         }
         if substrate_forward > vsubfwd {
-            emit(
-                "log",
-                severity: Severity::Warning,
-                msg: "substrate juntion is forward biased",
-                value: substrate_forward,
-                maximum: vsubfwd,
-            );
+            emit("vbic_substrate_forward_bias", voltage: substrate_forward, limit: vsubfwd);
         }
         // ngspice compares the B-C voltage with `vbefwd` too; `vbcfwd` is read by nothing
         if vbe_magnitude <= vbefwd && vbc_magnitude <= vbefwd {
@@ -2227,8 +2197,8 @@ analog for VbicSelfHeating {
 }
 
 digital for VbicSelfHeating {
-    // the safe-operating-area checks of `vbicsoachk.c`, once per accepted time point: a warning record of the
-    // instance's `log` stream per limit exceeded, with the external terminal voltages; the operating region, which
+    // the safe-operating-area checks of `vbicsoachk.c`, once per accepted time point: a record per limit exceeded, on a
+    // stream of its own with the voltage and the limit, as `Capacitor` writes its own; the operating region, which
     // ngspice prints under `.option soacheck=2` only, is a record of the stream `vbic_operating_region`
     on settle() {
         let polarity_sign = match polarity {
@@ -2241,49 +2211,19 @@ digital for VbicSelfHeating {
         let vcs_magnitude = v(c, s).abs();
         let substrate_forward = polarity_sign * v(s, c);
         if vbe_magnitude > vbe_max {
-            emit(
-                "log",
-                severity: Severity::Warning,
-                msg: "|Vbe| has exceeded Vbe_max",
-                value: vbe_magnitude,
-                maximum: vbe_max,
-            );
+            emit("vbic_base_emitter_over_voltage", voltage: vbe_magnitude, limit: vbe_max);
         }
         if vbc_magnitude > vbc_max {
-            emit(
-                "log",
-                severity: Severity::Warning,
-                msg: "|Vbc| has exceeded Vbc_max",
-                value: vbc_magnitude,
-                maximum: vbc_max,
-            );
+            emit("vbic_base_collector_over_voltage", voltage: vbc_magnitude, limit: vbc_max);
         }
         if vce_magnitude > vce_max {
-            emit(
-                "log",
-                severity: Severity::Warning,
-                msg: "|Vce| has exceeded Vce_max",
-                value: vce_magnitude,
-                maximum: vce_max,
-            );
+            emit("vbic_collector_emitter_over_voltage", voltage: vce_magnitude, limit: vce_max);
         }
         if vcs_magnitude > vsub_max {
-            emit(
-                "log",
-                severity: Severity::Warning,
-                msg: "|Vcs| has exceeded Vcs_max",
-                value: vcs_magnitude,
-                maximum: vsub_max,
-            );
+            emit("vbic_collector_substrate_over_voltage", voltage: vcs_magnitude, limit: vsub_max);
         }
         if substrate_forward > vsubfwd {
-            emit(
-                "log",
-                severity: Severity::Warning,
-                msg: "substrate juntion is forward biased",
-                value: substrate_forward,
-                maximum: vsubfwd,
-            );
+            emit("vbic_substrate_forward_bias", voltage: substrate_forward, limit: vsubfwd);
         }
         // ngspice compares the B-C voltage with `vbefwd` too; `vbcfwd` is read by nothing
         if vbe_magnitude <= vbefwd && vbc_magnitude <= vbefwd {
