@@ -812,6 +812,125 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
+condition = "the junction currents at 100 C: xti, nj, js, jsw and ijth, the bulk from -2 V to 0.7 V"
+analysis = "dc"
+case = "junctions_temperature"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the junction capacitances, bulk at -1 V and the drain at 0.5 V: bottom, sidewall and gate edge of both junctions in AC"
+analysis = "ac"
+case = "junction_capacitance"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances forward biased, the bulk at 0.3 V and the drain at 0"
+analysis = "ac"
+case = "junction_capacitance_forward"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances at 100 C: tcj, tcjsw, tcjswg, tpb, tpbsw, tpbswg"
+analysis = "ac"
+case = "junction_capacitance_temperature"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances of the area calculation method acm = 1 in AC, bulk at -1 V"
+analysis = "ac"
+case = "junction_capacitance_acm1"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances of the area calculation method acm = 2 in AC, bulk at -1 V"
+analysis = "ac"
+case = "junction_capacitance_acm2"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances of the area calculation method acm = 3 in AC, bulk at -1 V"
+analysis = "ac"
+case = "junction_capacitance_acm3"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances of the area calculation method acm = 11 in AC, bulk at -1 V"
+analysis = "ac"
+case = "junction_capacitance_acm11"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances of the area calculation method acm = 12 in AC, bulk at -1 V"
+analysis = "ac"
+case = "junction_capacitance_acm12"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the junction capacitances of the area calculation method acm = 13 in AC, bulk at -1 V"
+analysis = "ac"
+case = "junction_capacitance_acm13"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "every charge param off its default, capmod 3, accumulation (vgs = -0.5 V)"
+analysis = "ac"
+case = "charge_card_accumulation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "every charge param off its default, capmod 3, depletion (vgs = 0.4 V)"
+analysis = "ac"
+case = "charge_card_depletion"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "every charge param off its default, capmod 3, strong (vgs = 1.8 V)"
+analysis = "ac"
+case = "charge_card_strong"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "every charge param off its default, capmod 3, saturation (vgs = 1.2 V)"
+analysis = "ac"
+case = "charge_card_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "every charge param off its default, capmod 1 (vgs = 0.6 V, vds about 0.5 V)"
+analysis = "ac"
+case = "charge_card_capmod1"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "every charge param off its default, capmod 2 (vgs = 0.6 V, vds about 0.5 V)"
+analysis = "ac"
+case = "charge_card_capmod2"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capmod 0 with vfbcv = -0.8 V, in depletion (vgs = 0)"
+analysis = "ac"
+case = "charge_card_capmod0"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "a pmos with noimod = 2 and noia, noib, noic left out: the defaults of a pmos"
 analysis = "noise"
 case = "noise_pmos_defaults"

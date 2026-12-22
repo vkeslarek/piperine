@@ -1,0 +1,9 @@
+* the junction capacitances of the area calculation method acm = 13 in AC, bulk at -1 V
+V1 vin 0 DC -1.0 AC 1.0
+R1 vin b 10000.0
+V2 d 0 DC 0.5
+V3 g 0 DC 0.0
+M1 d g 0 b ncard w=1e-05 l=1e-06 ad=2e-11 as=3e-11 pd=2.4e-05 ps=2.6e-05
+.model ncard nmos (level=8 version=3.3.0 paramchk=1 nch=1.7e17 toxm=1.5e-08 xl=-3e-08 vth0=0.7 k1=0.5 k2=0.0 dsub=0.56 vfb=-0.55 u0=670.0 uc=-4.65e-11 rsh=10.0 rdsw=100.0 cgbo=0.0 cgdl=2e-10 cgsl=2e-10 noff=0.9 voffcv=0.02 kt2=-0.022 ute=-1.48 uc1=-5.6e-11 pb=0.9 cj=0.0006 mj=0.45 pbsw=0.85 cjsw=6e-10 mjsw=0.3 pbswg=0.95 cjswg=4e-10 mjswg=0.35 tpb=0.005 tcj=0.001 tpbsw=0.005 tcjsw=0.001 tpbswg=0.005 tcjswg=0.001 acm=13 hdif=1e-06)
+.ac dec 10 1e6 1e10
+.end

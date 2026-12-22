@@ -243,16 +243,23 @@ def drain_sweep(case, condition, card, vg, vb, start, stop, step, instance=WIDE,
          [V('v1', 'd', '0', 0.0), V('v2', 'g', '0', sign * vg), V('v3', 'b', '0', sign * vb)],
          [Device('m1', ['d', 'g', '0', 'b'], card, instance)], f'.dc V1 {sign * start} {sign * stop} {sign * step}', options)
 
-def bulk_sweep(case, condition, card, instance=WIDE, stop=0.8, quantities=('i(v1)',)):
+def bulk_sweep(case, condition, card, instance=WIDE, stop=0.8, quantities=('i(v1)',), options=()):
     cell(case, condition, 'dc', list(quantities), 'DC_CURRENT',
          [V('v1', 'b', '0', 0.0), V('v2', 'g', '0', 0.0), V('v3', 'd', '0', 0.0)],
-         [Device('m1', ['d', 'g', '0', 'b'], card, instance)], f'.dc V1 -2.0 {stop} 0.05')
+         [Device('m1', ['d', 'g', '0', 'b'], card, instance)], f'.dc V1 -2.0 {stop} 0.05', options)
 
-def ac_cell(case, condition, card, vg, vd, vb=0.0, instance=WIDE, contract='AC_MAGNITUDE'):
+def ac_cell(case, condition, card, vg, vd, vb=0.0, instance=WIDE, contract='AC_MAGNITUDE', options=()):
     sign = -1.0 if card['polarity'] == 'pmos' else 1.0
     cell(case, condition, 'ac', ['v(g)', 'v(d)'], contract,
          [V('v1', 'vg', '0', sign * vg, 1.0), R('rg', 'vg', 'g', 100000.0), V('v2', 'vdd', '0', sign * vd), R('rd', 'vdd', 'd', 1000.0), V('v3', 'b', '0', sign * vb)],
-         [Device('m1', ['d', 'g', '0', 'b'], card, instance)], '.ac dec 10 1e6 1e10')
+         [Device('m1', ['d', 'g', '0', 'b'], card, instance)], '.ac dec 10 1e6 1e10', options)
+
+def bulk_ac_cell(case, condition, card, vb, vd, instance, options=()):
+    """The bulk driven in AC through 10 kOhm at `vb`, the drain held at `vd`, gate and source at 0: both junctions and the
+    gate-bulk capacitance load the bulk node."""
+    cell(case, condition, 'ac', ['v(b)'], 'AC_MAGNITUDE',
+         [V('v1', 'vin', '0', vb, 1.0), R('r1', 'vin', 'b', 10000.0), V('v2', 'd', '0', vd), V('v3', 'g', '0', 0.0)],
+         [Device('m1', ['d', 'g', '0', 'b'], card, instance)], '.ac dec 10 1e6 1e10', options)
 
 def drain_ac_cell(case, condition, card, vg, vb=0.0, instance=WIDE, resistance=3000.0, contract='AC_MAGNITUDE'):
     """The drain at 0 V driven in AC through `resistance`, the gate and bulk held: what the drain node sees at vds = 0."""
@@ -271,6 +278,40 @@ def tran_cell(case, condition, card, instance=WIDE):
     cell(case, condition, 'tran', ['v(g)', 'v(d)'], 'TRAN_VOLTAGE',
          [V('v1', 'vg', '0', pulse=(0.0, 1.8, '0.2n', '0.1n', '0.1n', '1n', '2n')), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 1000.0)],
          [Device('m1', ['d', 'g', '0', '0'], card, instance)], '.tran 5p 3n')
+
+def charge_card(N):
+    """The card of the charge coverage cells (B13): overlaps, the CV offsets of length and width and every charge param off its
+    default."""
+    return with_card(N, cgso=3e-10, cgdo=3e-10, cgbo=2e-9, cf=5e-11, dlc=3e-8, dwc=2e-8, llc=1e-14, lwc=1e-14, lwlc=1e-20,
+                     wlc=1e-14, wwc=5e-14, wwlc=5e-20, cgsl=3e-10, cgdl=3e-10, ckappa=0.8, clc=1e-6, cle=0.8, acde=0.4, moin=8.0,
+                     noff=1.2, voffcv=0.05, vfb=-0.6)
+
+def junction_card(N):
+    """The card of the junction-capacitance cells (B13): the bottom, sidewall and gate-edge capacitances, potentials and
+    gradings off their defaults."""
+    return with_card(N, cj=6e-4, mj=0.45, pb=0.9, cjsw=6e-10, mjsw=0.3, pbsw=0.85, cjswg=4e-10, mjswg=0.35, pbswg=0.95)
+
+def charge_coverage_cells(N):
+    """The cells that see the junction and charge params (B13): the junction currents at a temperature, the junction
+    capacitances by bias, temperature and `acm`, and every charge param off its default by charge model and region."""
+    bulk_sweep('junctions_temperature', 'the junction currents at 100 C: xti, nj, js, jsw and ijth, the bulk from -2 V to 0.7 V', with_card(N, js=2e-4, jsw=1e-10, nj=1.1, xti=2.0, ijth=1e-4), dict(w=10e-6, l=1e-6, ad=2e-11, as_=2e-11, pd=24e-6, ps=24e-6), stop=0.7, options=('.options temp=100.0',))
+    areas = dict(w=10e-6, l=1e-6, ad=2e-11, as_=3e-11, pd=24e-6, ps=26e-6)
+    junction = junction_card(N)
+    bulk_ac_cell('junction_capacitance', 'the junction capacitances, bulk at -1 V and the drain at 0.5 V: bottom, sidewall and gate edge of both junctions in AC', junction, -1.0, 0.5, areas)
+    bulk_ac_cell('junction_capacitance_forward', 'the junction capacitances forward biased, the bulk at 0.3 V and the drain at 0', junction, 0.3, 0.0, areas)
+    bulk_ac_cell('junction_capacitance_temperature', 'the junction capacitances at 100 C: tcj, tcjsw, tcjswg, tpb, tpbsw, tpbswg', junction, -1.0, 0.5, areas, options=('.options temp=100.0',))
+    for value in (1, 2, 3, 11, 12, 13):
+        instance = dict(w=10e-6, l=1e-6)
+        if value in (12, 13):
+            instance.update(ad=2e-11, as_=3e-11, pd=24e-6, ps=26e-6)
+        bulk_ac_cell(f'junction_capacitance_acm{value}', f'the junction capacitances of the area calculation method acm = {value} in AC, bulk at -1 V', with_card(junction, acm=value, hdif=1e-6), -1.0, 0.5, instance)
+    charge = charge_card(N)
+    cv = dict(w=2e-6, l=0.5e-6)
+    for label, (vg, vd) in dict(accumulation=(-0.5, 0.05), depletion=(0.4, 0.05), strong=(1.8, 0.05), saturation=(1.2, 1.8)).items():
+        ac_cell(f'charge_card_{label}', f'every charge param off its default, capmod 3, {label} (vgs = {vg} V)', charge, vg, vd, instance=cv)
+    for capmod in (1, 2):
+        ac_cell(f'charge_card_capmod{capmod}', f'every charge param off its default, capmod {capmod} (vgs = 0.6 V, vds about 0.5 V)', with_card(charge, capmod=capmod), 0.6, 0.5, instance=cv)
+    ac_cell('charge_card_capmod0', 'capmod 0 with vfbcv = -0.8 V, in depletion (vgs = 0)', with_card(charge, capmod=0, vfbcv=-0.8), 0.0, 0.5, instance=cv)
 
 def default_noise_cells(N, P):
     """The noise of each polarity with `noia`, `noib`, `noic` left out (B15): the defaults that depend on the polarity."""
@@ -329,7 +370,7 @@ def main():
     ac_cell('charge_reverse_mode', 'the reverse mode in AC: the drain held below the source (vds about -0.5 V), vgs = 1.2 V', N, 1.2, -0.5)
     ac_cell('xpart_none', 'xpart below 0: no intrinsic charge, the overlaps and junctions alone', with_card(N, xpart=-1.0), 1.0, 1.8)
     for value in range(1, 7):
-        extra = dict(noimod=value, kf=1e-30, af=1.2, ef=1.1) if value in (1, 4, 5) else dict(noimod=value, noia=1e20, noib=5e4, noic=-1.4e-12, em=3e7, ef=1.1)
+        extra = dict(noimod=value, kf=1e-30, af=1.2, ef=1.1) if value in (1, 4, 5) else dict(noimod=value, noia=3e20, noib=1e5, noic=-1e-12, em=3e7, ef=1.1, lintnoi=2e-8)
         noise_cell(f'noimod{value}', f'the noise model noimod = {value}: the channel thermal noise and the flicker noise', with_card(N, **extra))
     for value in (1, 2, 3, 11, 12, 13):
         instance = dict(w=10e-6, l=1e-6)
@@ -402,6 +443,7 @@ def main():
     ac_cell('regression_ac_mobmod', 'ngspice tests/bsim3 acFreq_mobmod: mobmod = 2 at vgs = vds = 1.8 V', with_card(N, mobmod=2), 1.8, 1.8)
     noise_cell('regression_noise1', 'ngspice tests/bsim3 noise1 at vgs = 1.4 V', with_card(N, noimod=1, kf=1e-30, af=1.2, ef=1.1), vg=1.4)
     noise_cell('regression_noise2', 'ngspice tests/bsim3 noise2 at vgs = 1.4 V', with_card(N, noimod=2, noia=1e20, noib=5e4, noic=-1.4e-12, em=4.1e7, ef=1.1), vg=1.4)
+    charge_coverage_cells(N)
     default_noise_cells(N, P)
     refused('the safe-operating-area records of b3soachk.c', 'tran',
             'ngspice writes a warning to its output and no vector a twin can compare; the records of the on settle() reaction are held by the language tests of the library, not by parity')
