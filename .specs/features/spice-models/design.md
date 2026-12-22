@@ -174,7 +174,7 @@ The closed list. A guard fails when a settable ngspice parameter is neither a pa
 | `level-version` | `level`, `version` | diode, BJT, JFET, MESFET, MOSFET | the module (§3.1) |
 | `type-keyword` | type keywords (`npn`, `pnp`, `nmos`, `pmos`, `njf`, `pjf`, `nmf`, `pmf`, `nhfet`, `phfet`, `vdmosn`, `vdmosp`, `nsoi`, `psoi`) | transistors | `polarity` |
 | `model-keyword` | model keywords that only name the device (`d`, `r`, `c`, `l`, `sw`, `csw`, `ltra`, `txl`, `cpl`, `urc`) | their devices | the module |
-| `ic-vector` | `ic` vectors | transistors, lines | the scalar `ic…` params |
+| `ic-vector` | `ic` vectors of a device whose table also has scalar `ic…` params | transistors, lines | the scalar `ic…` params; where ngspice's table has only the vector (`bsim3v32`, `bsim3v1`, `bsim3v0`, `hicum2`), the vector is the param `ic: Option<[f64; N]>` under its own name and no row of this list (ruling 2026-12-22) |
 | `waveform` | `pulse`, `sin`, `exp`, `pwl`, `sffm`, `am`, `trnoise`, `trrandom`, and `r`, `td` of a PWL | `vsrc`, `isrc` | the waveform modules |
 | `ac-vector` | `ac` vector | `vsrc`, `isrc` | `acmag`, `acphase` |
 | `distortion` | `distof1`, `distof2` | `vsrc`, `isrc` | refused: no `.disto` (§16.3); owner: none, by the language's design |
