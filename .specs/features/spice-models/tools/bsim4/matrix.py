@@ -35,6 +35,42 @@ SELECTORS = {
 # the analysis each selector's cells run under: the one where the selector acts
 SELECTOR_ANALYSIS = {"capmod": "ac", "cvchargemod": "ac", "acnqsmod": "ac", "trnqsmod": "tran", "fnoimod": "noise", "tnoimod": "noise"}
 
+# the deck each selector's cells run on: one where ngspice's answer moves with the selector (review sm-e finding 7). Each
+# entry is a list of variants: a suffix of the case, the card added to the selector, and the cell's other settings
+LAYOUT = {"l": "1e-7", "w": "4e-6", "nf": "4.0", "rsh": "50.0", "dmcg": "1e-7", "dmci": "2e-7", "dmdg": "5e-8", "rgeomod": "1",
+          "jss": "1e-2", "jsws": "1e-8", "jswgs": "1e-8"}
+FORWARD = {"body": 0.6, "quantities": (["i(v1)", "i(v3)"], "DC_CURRENT")}
+SELECTOR_DECKS = {
+    "min": [("", dict(LAYOUT), FORWARD)],
+    "geomod": [("", {**LAYOUT, "nf": "3.0"}, {**FORWARD, "choices": list(range(9))}),
+               ("wide", dict(LAYOUT), {**FORWARD, "choices": [9, 10]})],
+    "rgeomod": [("", {**LAYOUT, "nf": "3.0"}, FORWARD)],
+    "permod": [("", {**LAYOUT, "nf": "3.0", "ps": "1e-5", "pd": "1.2e-5"}, FORWARD)],
+    "diomod": [("forward", {"jss": "1e-2", "ijthsfwd": "1e-6", "ijthdfwd": "1e-6", "as_": "1e-11", "ad": "1e-11"}, {"body": 0.8, "quantities": (["i(v3)"], "DC_CURRENT"), "choices": [0, 1]}),
+               ("breakdown", {"bvs": "2.0", "bvd": "2.0", "xjbvs": "1.0", "xjbvd": "1.0", "ijthsrev": "1e-6", "ijthdrev": "1e-6", "as_": "1e-11", "ad": "1e-11"},
+                {"body": -3.0, "quantities": (["i(v3)"], "DC_CURRENT")})],
+    "rgatemod": [("", {"rshg": "50.0", "xgw": "1e-7", "ngcon": "1.0"}, {"analysis": "ac", "frequency": "dec 2 1Meg 100G"})],
+    "rbodymod": [("", {"rbdb": "500.0", "rbsb": "500.0", "rbpb": "500.0", "rbps": "500.0", "rbpd": "500.0", "as_": "1e-11", "ad": "1e-11"},
+                  {"analysis": "ac", "frequency": "dec 2 1Meg 100G"})],
+    "tempmod": [("", {"ua1": "0.01", "at": "1e-3", "prt": "50.0", "dvtp0": "1e-7", "igcmod": "1", "toxe": "1.5e-9", "l": "1e-7", "w": "1e-6"},
+                 {"temperature": "85", "quantities": (["i(v1)", "i(v2)"], "DC_CURRENT")})],
+    "paramchk": [("", {"a2": "0.005", "a1": "0.1"}, {})],
+    "binunit": [("", {"lmin": "5e-7", "lmax": "2e-5", "wmin": "5e-7", "wmax": "2e-5", "lvth0": "0.01", "wvth0": "0.02", "pvth0": "0.001",
+                      "lu0": "0.001", "wu0": "0.002"}, {})],
+    "mobmod": [("", {"ud": "1e14", "eu": "1.0"}, {"body": -0.5})],
+    "gidlmod": [("", {"agidl": "1e-6", "bgidl": "1e9", "egidl": "0.2", "toxe": "1.2e-9", "rgidl": "1.0", "kgidl": "0.1", "fgidl": "0.5"},
+                 {"drain": 1.5, "gate": -0.5, "quantities": (["i(v3)"], "DC_CURRENT")})],
+    "cvchargemod": [("", {"minvcv": "2.0", "voffcvl": "1e-8"}, {"analysis": "ac", "gate": 0.3, "frequency": "dec 2 1Meg 100G"})],
+    "wnflag": [("", {"nf": "2.0"}, {})],
+}
+
+# the deck of the coverage cells: gate tunnelling, GIDL, the gate, body and bias-dependent resistances, the holistic thermal
+# noise and a reverse body bias (for the trap-assisted tunnelling), under a noise analysis, so most params move the answer
+COVERAGE_DECK = {"igcmod": "1", "igbmod": "1", "toxe": "1.5e-9", "agidl": "1e-6", "rbodymod": "2", "rgatemod": "1", "rdsmod": "1",
+                 "tnoimod": "2", "jtss": "100.0", "jtsd": "100.0", "jtssws": "1e-4", "jtsswd": "1e-4", "jtsswgs": "1e-4", "jtsswgd": "1e-4",
+                 "l": "1e-6", "w": "2e-6", "as_": "1e-11", "ad": "1e-11", "ps": "1e-5", "pd": "1e-5"}
+COVERAGE_FREQUENCY = "dec 5 1k 100G"
+
 # values for params whose default is zero or computed, where a generic nudge would mean nothing
 CHOSEN = {
     "sa": "1e-6", "sb": "1.2e-6", "sd": "2.2e-7", "sca": "5.0", "scb": "0.01", "scc": "0.0001", "sc": "1e-6",
@@ -50,7 +86,7 @@ CHOSEN = {
     "vbsr_max": "10.0", "vbdr_max": "10.0",
     # the length and width dependences are lengths to a power: a value of their order keeps leff and weff positive
     "ll": "1e-14", "lw": "1e-14", "wl": "1e-14", "ww": "1e-14", "llc": "1e-14", "lwc": "1e-14", "wlc": "1e-14",
-    "wwc": "1e-14", "lwl": "1e-20", "wwl": "1e-20", "lwlc": "1e-20", "wwlc": "1e-20",
+    "wwc": "1e-14", "a2": "0.9", "lwl": "1e-20", "wwl": "1e-20", "lwlc": "1e-20", "wwlc": "1e-20",
 }
 
 # the internal ngspice fields the page names as computed defaults, by the param that sets them
@@ -453,17 +489,26 @@ class Matrix:
     def selectors(self):
         cells = []
         for name, choices in SELECTORS.items():
-            for choice in choices:
-                card = {name: str(choice)}
-                if name == "mtrlcompatmod":
-                    card["mtrlmod"] = "1"
-                if name in ("igcmod", "igbmod", "gidlmod"):
-                    card["toxe"] = "1.2e-9"
-                analysis = SELECTOR_ANALYSIS.get(name, "op")
-                cell = Cell(f"{name}_{choice}", f"{name} = {choice}", analysis, card)
-                if name in ("igcmod", "igbmod"):
-                    cell.quantities, cell.contract = ["i(v2)", "i(v3)"], "DC_CURRENT"
-                cells.append(cell)
+            for suffix, deck, settings in SELECTOR_DECKS.get(name, [("", {}, {})]):
+                for choice in settings.get("choices", choices):
+                    card = {**deck, name: str(choice)}
+                    if name == "mtrlcompatmod":
+                        card["mtrlmod"] = "1"
+                    if name in ("igcmod", "igbmod"):
+                        card["toxe"] = "1.2e-9"
+                    analysis = settings.get("analysis", SELECTOR_ANALYSIS.get(name, "op"))
+                    case = f"{name}_{suffix}_{choice}" if suffix else f"{name}_{choice}"
+                    condition = f"{name} = {choice}" + (f", {suffix}" if suffix else "") + (" on a deck where it acts" if deck else "")
+                    cell = Cell(case, condition, analysis, card, temperature=settings.get("temperature"))
+                    cell.selector, cell.choice = name, choice
+                    for attribute in ("body", "gate", "drain", "frequency"):
+                        if attribute in settings:
+                            setattr(cell, attribute, settings[attribute])
+                    if "quantities" in settings:
+                        cell.quantities, cell.contract = settings["quantities"]
+                    if name in ("igcmod", "igbmod"):
+                        cell.quantities, cell.contract = ["i(v2)", "i(v3)"], "DC_CURRENT"
+                    cells.append(cell)
         return cells
 
     def geometry(self):
@@ -528,12 +573,23 @@ class Matrix:
             value = "true" if param.type_name() == "bool" else self.values.value(param)
             if value is not None:
                 remaining.append((param.name, value))
-        cells = []
+        deck = self.coverage_deck()
+        reference = Cell("coverage_reference", "the deck of the coverage cells with its own values: the gate and body currents, the "
+                         "resistance networks and the noise on", "noise", deck)
+        reference.body, reference.frequency = -0.5, COVERAGE_FREQUENCY
+        cells = [reference]
         for index in range(0, len(remaining), 40):
             chunk = dict(remaining[index:index + 40])
             names = list(chunk)
-            cells.append(Cell(f"coverage_{index // 40 + 1:02}", f"the params {names[0]} to {names[-1]} moved off their defaults", "op", chunk))
+            cell = Cell(f"coverage_{index // 40 + 1:02}", f"the params {names[0]} to {names[-1]} moved off their defaults, on the deck of "
+                        "coverage_reference", "noise", {**deck, **chunk})
+            cell.body, cell.frequency = -0.5, COVERAGE_FREQUENCY
+            cells.append(cell)
         return cells
+
+    def coverage_deck(self):
+        """The card every coverage cell adds its params to: one where most mechanisms act, so a moved param moves the answer."""
+        return dict(COVERAGE_DECK)
 
     @staticmethod
     def moves(param, value):

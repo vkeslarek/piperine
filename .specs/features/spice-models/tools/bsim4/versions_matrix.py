@@ -107,10 +107,10 @@ class VersionMatrix(Matrix):
     def selectors(self):
         cells = []
         for cell in super().selectors():
-            name, choice = cell.case.rsplit("_", 1)
-            if any(key not in self.page.by_name for key in cell.card):
+            if cell.selector not in self.page.by_name:
                 continue
-            if int(choice) not in self.version_selectors.get(name, SELECTORS[name]):
+            cell.card = {name: value for name, value in cell.card.items() if name in self.page.by_name}
+            if cell.choice not in self.version_selectors.get(cell.selector, SELECTORS[cell.selector]):
                 continue
             cells.append(cell)
         return cells
@@ -133,6 +133,12 @@ class VersionMatrix(Matrix):
                 for name in names:
                     cell.card.setdefault(name, self.values.value(self.page.by_name[name]))
         return cells
+
+    def coverage_deck(self):
+        """The deck of `matrix.py` with the params the version has, `tnoimod` its last value."""
+        deck = {name: value for name, value in super().coverage_deck().items() if name in self.page.by_name}
+        deck["tnoimod"] = str(self.version_selectors["tnoimod"][-1])
+        return deck
 
     def qa(self):
         cells = []
