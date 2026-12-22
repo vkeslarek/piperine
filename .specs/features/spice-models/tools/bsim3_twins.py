@@ -471,12 +471,13 @@ def safe_operating_area(N, P):
     bounds, at drain 3 V, gate 2 V, bulk 0.5 V (m4 with its source on the gate node), every voltage negated for the p-channel.
     A bound moves no voltage or current, so the cell compares the source currents; m2 starts `off`, which on a circuit of one
     operating point changes the path and not the answer (spec 22.13 rule 12); the bin limits sit on card a, where they move
-    nothing either."""
+    nothing either. The decks set `.options warn=1`, under which ngspice prints the warnings the test holds the records to."""
     for case, base, sign, label in (('safe_operating_area', N, 1.0, 'n'), ('safe_operating_area_pmos', P, -1.0, 'p')):
         devices = [Device(f'm{index + 1}', ['d', '0', 'g', 'b'] if index == 3 else ['d', 'g', '0', 'b'], with_card(base, **bounds), dict(w=10e-6, l=10e-6, off=True) if index == 1 else dict(w=10e-6, l=10e-6))
                    for index, bounds in enumerate(SAFE_OPERATING_AREA_CARDS)]
         cell(case, f'the safe-operating-area bounds of b3soachk.c on four {label}-channel cards at one bias (vd {sign * 3.0}, vg {sign * 2.0}, vb {sign * 0.5} V; m4 has its source on g): each bound moves no voltage or current, it writes a record; m2 starts off', 'op',
-             ['i(vd)', 'i(vb)'], 'DC_CURRENT', [V('vd', 'd', '0', sign * 3.0), V('vg', 'g', '0', sign * 2.0), V('vb', 'b', '0', sign * 0.5)], devices, '.op')
+             ['i(vd)', 'i(vb)'], 'DC_CURRENT', [V('vd', 'd', '0', sign * 3.0), V('vg', 'g', '0', sign * 2.0), V('vb', 'b', '0', sign * 0.5)], devices, '.op',
+             options=('.options warn=1',))
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
