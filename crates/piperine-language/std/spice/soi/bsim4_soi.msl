@@ -645,7 +645,7 @@ module Bsim4SoiDevice(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     rbsb: Option<f64>;
     /// Zero bias threshold voltage variation [V].
     delvto: f64 = 0.0;
-    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 155-160 and 2243-2249 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 155-160), and keeps the model's value for an instance value out of range (2243-2249), which a translation writes as the one param.
     soimod: i32 = 0;
     /// Number of body contact isolation edge.
     nbc: f64 = 0.0;
@@ -665,9 +665,9 @@ module Bsim4SoiDevice(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     aebcp: f64 = 0.0;
     /// Vbs specified by user [V].
     vbsusr: Option<f64>;
-    /// Gate resistance model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 164-170 and 2369-2375 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
-    /// Body R model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 208-213 and 2411-2416 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Body R model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 208-213), and keeps the model's value for an instance value out of range (2411-2416), which a translation writes as the one param.
     rbodymod: i32 = 0;
     /// Parameter for non-silicon substrate or metal gate selector.
     mtrlmod: i32 = 0;
@@ -6084,7 +6084,7 @@ pub module Bsim4Soi(d: Electrical, g: Electrical, s: Electrical, e: Electrical) 
     rbsb: Option<f64>;
     /// Zero bias threshold voltage variation [V].
     delvto: f64 = 0.0;
-    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 155-160 and 2243-2249 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 155-160), and keeps the model's value for an instance value out of range (2243-2249), which a translation writes as the one param.
     soimod: i32 = 0;
     /// Number of body contact isolation edge.
     nbc: f64 = 0.0;
@@ -6104,9 +6104,9 @@ pub module Bsim4Soi(d: Electrical, g: Electrical, s: Electrical, e: Electrical) 
     aebcp: f64 = 0.0;
     /// Vbs specified by user [V].
     vbsusr: Option<f64>;
-    /// Gate resistance model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 164-170 and 2369-2375 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
-    /// Body R model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 208-213 and 2411-2416 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Body R model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 208-213), and keeps the model's value for an instance value out of range (2411-2416), which a translation writes as the one param.
     rbodymod: i32 = 0;
     /// Parameter for non-silicon substrate or metal gate selector.
     mtrlmod: i32 = 0;
@@ -7959,7 +7959,7 @@ pub module Bsim4SoiBodyContact(d: Electrical, g: Electrical, s: Electrical, e: E
     rbsb: Option<f64>;
     /// Zero bias threshold voltage variation [V].
     delvto: f64 = 0.0;
-    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 155-160 and 2243-2249 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 155-160), and keeps the model's value for an instance value out of range (2243-2249), which a translation writes as the one param.
     soimod: i32 = 0;
     /// Number of body contact isolation edge.
     nbc: f64 = 0.0;
@@ -7979,9 +7979,9 @@ pub module Bsim4SoiBodyContact(d: Electrical, g: Electrical, s: Electrical, e: E
     aebcp: f64 = 0.0;
     /// Vbs specified by user [V].
     vbsusr: Option<f64>;
-    /// Gate resistance model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 164-170 and 2369-2375 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
-    /// Body R model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 208-213 and 2411-2416 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Body R model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 208-213), and keeps the model's value for an instance value out of range (2411-2416), which a translation writes as the one param.
     rbodymod: i32 = 0;
     /// Parameter for non-silicon substrate or metal gate selector.
     mtrlmod: i32 = 0;
@@ -9834,7 +9834,7 @@ pub module Bsim4SoiBodyNode(d: Electrical, g: Electrical, s: Electrical, e: Elec
     rbsb: Option<f64>;
     /// Zero bias threshold voltage variation [V].
     delvto: f64 = 0.0;
-    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 155-160 and 2243-2249 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 155-160), and keeps the model's value for an instance value out of range (2243-2249), which a translation writes as the one param.
     soimod: i32 = 0;
     /// Number of body contact isolation edge.
     nbc: f64 = 0.0;
@@ -9854,9 +9854,9 @@ pub module Bsim4SoiBodyNode(d: Electrical, g: Electrical, s: Electrical, e: Elec
     aebcp: f64 = 0.0;
     /// Vbs specified by user [V].
     vbsusr: Option<f64>;
-    /// Gate resistance model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 164-170 and 2369-2375 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
-    /// Body R model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 208-213 and 2411-2416 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Body R model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 208-213), and keeps the model's value for an instance value out of range (2411-2416), which a translation writes as the one param.
     rbodymod: i32 = 0;
     /// Parameter for non-silicon substrate or metal gate selector.
     mtrlmod: i32 = 0;
@@ -11707,7 +11707,7 @@ pub module Bsim4SoiSelfHeating(d: Electrical, g: Electrical, s: Electrical, e: E
     rbsb: Option<f64>;
     /// Zero bias threshold voltage variation [V].
     delvto: f64 = 0.0;
-    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 155-160 and 2243-2249 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 155-160), and keeps the model's value for an instance value out of range (2243-2249), which a translation writes as the one param.
     soimod: i32 = 0;
     /// Number of body contact isolation edge.
     nbc: f64 = 0.0;
@@ -11727,9 +11727,9 @@ pub module Bsim4SoiSelfHeating(d: Electrical, g: Electrical, s: Electrical, e: E
     aebcp: f64 = 0.0;
     /// Vbs specified by user [V].
     vbsusr: Option<f64>;
-    /// Gate resistance model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 164-170 and 2369-2375 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
-    /// Body R model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 208-213 and 2411-2416 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Body R model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 208-213), and keeps the model's value for an instance value out of range (2411-2416), which a translation writes as the one param.
     rbodymod: i32 = 0;
     /// Parameter for non-silicon substrate or metal gate selector.
     mtrlmod: i32 = 0;
@@ -13580,7 +13580,7 @@ pub module Bsim4SoiBodyContactSelfHeating(d: Electrical, g: Electrical, s: Elect
     rbsb: Option<f64>;
     /// Zero bias threshold voltage variation [V].
     delvto: f64 = 0.0;
-    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 155-160 and 2243-2249 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 155-160), and keeps the model's value for an instance value out of range (2243-2249), which a translation writes as the one param.
     soimod: i32 = 0;
     /// Number of body contact isolation edge.
     nbc: f64 = 0.0;
@@ -13600,9 +13600,9 @@ pub module Bsim4SoiBodyContactSelfHeating(d: Electrical, g: Electrical, s: Elect
     aebcp: f64 = 0.0;
     /// Vbs specified by user [V].
     vbsusr: Option<f64>;
-    /// Gate resistance model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 164-170 and 2369-2375 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
-    /// Body R model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 208-213 and 2411-2416 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Body R model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 208-213), and keeps the model's value for an instance value out of range (2411-2416), which a translation writes as the one param.
     rbodymod: i32 = 0;
     /// Parameter for non-silicon substrate or metal gate selector.
     mtrlmod: i32 = 0;
@@ -15453,7 +15453,7 @@ pub module Bsim4SoiBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electric
     rbsb: Option<f64>;
     /// Zero bias threshold voltage variation [V].
     delvto: f64 = 0.0;
-    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 155-160 and 2243-2249 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Instance model selector for PD/FD operation; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 155-160), and keeps the model's value for an instance value out of range (2243-2249), which a translation writes as the one param.
     soimod: i32 = 0;
     /// Number of body contact isolation edge.
     nbc: f64 = 0.0;
@@ -15473,9 +15473,9 @@ pub module Bsim4SoiBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electric
     aebcp: f64 = 0.0;
     /// Vbs specified by user [V].
     vbsusr: Option<f64>;
-    /// Gate resistance model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 164-170 and 2369-2375 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
-    /// Body R model selector; one param for the instance and the model value of ngspice (the instance value, when given, replaces the model's). Out of range it is replaced as `b4soiset.c` 208-213 and 2411-2416 replace it: a model value by 0, an instance value by the model's, which with one param is the default 0 (the case of an instance and a model value both given, the instance's out of range, has no form with one param: design 3.2 rule 3).
+    /// Body R model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 208-213), and keeps the model's value for an instance value out of range (2411-2416), which a translation writes as the one param.
     rbodymod: i32 = 0;
     /// Parameter for non-silicon substrate or metal gate selector.
     mtrlmod: i32 = 0;
