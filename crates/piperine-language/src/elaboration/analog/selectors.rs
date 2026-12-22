@@ -217,10 +217,24 @@ impl AnalogLowering<'_, '_, '_> {
     /// in reach, §14 rule 9); `Some(None)` when nothing encloses the code, `None` after a diagnostic
     /// (`P0001` for an `if let` arm).
     pub(in crate::elaboration) fn standalone_guard(&mut self, scope: &ElaboratorScope, span: Span, what: &str) -> Option<Option<LoweredExpr>> {
+        self.guard_read(scope, span, what, false)
+    }
+
+    /// The guard of an assignment, or of the replay of a loop: the value it selects is held by a `let` of the body, so a
+    /// condition that reads a local a loop assigns reads the replay of that loop, where the body holds locals (§11 rule 12,
+    /// §14.2.3).
+    pub(in crate::elaboration) fn assignment_guard(&mut self, scope: &ElaboratorScope, span: Span) -> Option<Option<LoweredExpr>> {
+        self.guard_read(scope, span, "an assignment", !scope.digital.no_locals)
+    }
+
+    /// The conditions of the enclosing arms as one test, read where no local is bound; a replay a `let` holds is read only
+    /// where `reads_replays`.
+    fn guard_read(&mut self, scope: &ElaboratorScope, span: Span, what: &str, reads_replays: bool) -> Option<Option<LoweredExpr>> {
         if scope.analog.guards.is_empty() {
             return Some(None);
         }
         let mut standalone = Self::standalone_scope(scope);
+        standalone.values.may_bind_locals = reads_replays;
         let mut tests: Vec<LoweredExpr> = Vec::new();
         for guard in &scope.analog.guards.clone() {
             match guard {

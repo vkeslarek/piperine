@@ -120,7 +120,7 @@ impl ValueLowering<'_, '_, '_> {
         statements.push(self.statement(Statement::Expression(ran)));
         // the loop runs only where the arms it sits in hold, as an assignment there does (`assignments.rs`, `under_arms`)
         let span = self.state.design.expression_node(looped).span;
-        let guard = self.analog().standalone_guard(scope, span, "an assignment")?;
+        let guard = self.analog().assignment_guard(scope, span)?;
         scope.adopt_standalone(&mut initial);
         scope.adopt_standalone(&mut replay);
         for ((binding, local), before) in bound.into_iter().zip(befores) {

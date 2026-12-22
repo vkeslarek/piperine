@@ -335,6 +335,15 @@ fn a_ddx_of_the_break_value_of_a_loop_reads_the_replay() {
 }
 
 #[test]
+fn a_ddx_under_a_condition_that_reads_a_loop_carried_local_reads_the_replay() {
+    // §11 rule 12, §14.2.3 (T507): a condition of an `if`, the scrutinee of a `match` and a guard that read a local a loop
+    // that stays a loop assigns read its replay. At x = 0.7 the loop leaves s = 1.4 > 0.5, so y = x^2 and ddx is 2 x = 1.4
+    for top in ["LoopConditionBench", "LoopScrutineeBench", "LoopGuardBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::Time(0.0)), 1.4, DerivativeOperatingPoint::output(top));
+    }
+}
+
+#[test]
 fn a_fn_with_no_finite_symbolic_reading_runs_and_its_ddx_is_the_closed_form() {
     // EVAL-08 AC 7, SM-05: each `fn` is left to the differentiator and its derivative is a call of its tangent function. At x = 0.7: a
     // `while` squaring, 2 x = 1.4; a `break` after one pass of `s += x`, 2; a `for` whose bound `(3 x) as u8` = 2 does not fold, 3;

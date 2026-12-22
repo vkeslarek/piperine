@@ -275,7 +275,7 @@ impl ValueLowering<'_, '_, '_> {
     /// itself for an assignment under no arm.
     fn under_arms(&mut self, scope: &ElaboratorScope, standalone: &mut ElaboratorScope, binding: DeclarationId, target: BodyExpressionId, assigned: LoweredExpr) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(target).span;
-        let Some(condition) = self.analog().standalone_guard(scope, span, "an assignment")? else { return Some(assigned) };
+        let Some(condition) = self.analog().assignment_guard(scope, span)? else { return Some(assigned) };
         let before = self.value_before(standalone, binding)?;
         let value_type = self.type_of(assigned);
         let origin = self.expression_origin(target);
