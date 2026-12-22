@@ -6100,12 +6100,13 @@ analog for Hisim2 {
     let cbb = if normal_mode { polarity_sign * ddx(evaluated_bulk, v(body, source)) } else { polarity_sign * ddx(evaluated_bulk, v(body, drain)) };
     let cbs = -(cbg + cbd + cbb);
     // the overlap capacitances of hsm2eval.c lines 7796-7804, of the gate overlap charge with the fringing charges;
-    // `cgdo`, `cgso` and `cgbo` are also parameters, so the reported values carry `_op`
+    // `cgdo`, `cgso` and `cgbo` are also parameters; these top-level lets shadow them from here on and the host reads them
+    // at `<instance>.analog.<name>` (§8.2.11), no read of the params follows
     let gate_overlap = charge_outputs.gate_overlap;
     let cggo = if normal_mode { polarity_sign * ddx(gate_overlap, v(gate, source)) } else { polarity_sign * ddx(gate_overlap, v(gate, drain)) };
-    let cgdo_op = if normal_mode { polarity_sign * ddx(gate_overlap, v(drain, source)) } else { -polarity_sign * ddx(gate_overlap, v(drain, source)) };
-    let cgbo_op = if normal_mode { polarity_sign * ddx(gate_overlap, v(body, source)) } else { polarity_sign * ddx(gate_overlap, v(body, drain)) };
-    let cgso_op = -(cggo + cgdo_op + cgbo_op);
+    let cgdo = if normal_mode { polarity_sign * ddx(gate_overlap, v(drain, source)) } else { -polarity_sign * ddx(gate_overlap, v(drain, source)) };
+    let cgbo = if normal_mode { polarity_sign * ddx(gate_overlap, v(body, source)) } else { polarity_sign * ddx(gate_overlap, v(body, drain)) };
+    let cgso = -(cggo + cgdo + cgbo);
     // the charge states of hsm2ld.c lines 966-972 that hsm2ask.c reports; hsm2ld.c stores them only where it computes
     // charges (ChargeComputationNeeded, lines 292-295: a transient step, an ac or noise analysis), 0 before that
     let charges_stored = analysis(Analysis::Ac) || analysis(Analysis::Noise) || (analysis(Analysis::Transient) && !is_static());

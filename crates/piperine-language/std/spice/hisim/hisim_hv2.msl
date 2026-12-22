@@ -6044,16 +6044,17 @@ analog for HisimHv2Device {
     let cbg = type_sign * ddx(qb_intrinsic_device, v(gate));
     let cbd = type_sign * ddx(qb_intrinsic_device, v(drain));
     let cbs = type_sign * ddx(qb_intrinsic_device, v(source));
-    // `cgdo`, `cgso` and `cgbo` are reported by these names in ngspice and are also model parameters; the module's one
-    // namespace (§8.2.11) keeps the parameters, so the reported values carry `_op`
+    // `cgdo`, `cgso` and `cgbo` are reported by these names in ngspice and are also model parameters; the top-level lets
+    // below shadow the params from there on and the host reads them at `<instance>.analog.<name>` (§8.2.11); no read of
+    // the params follows them
     let qg_overlap = if overlap_added { multiplier * (qgod + qgos + qgbo + qy - qovd - qovs) } else { 0.0 };
     let cgdo_mode = type_sign * ddx(qg_overlap, mode_drain_potential);
     let cggo_mode = type_sign * ddx(qg_overlap, v(gate));
     let cgbo_mode = type_sign * ddx(qg_overlap, v(body));
     let cgso_mode = -(cgdo_mode + cggo_mode + cgbo_mode);
-    let cgdo_op = if normal_mode { cgdo_mode } else { cgso_mode };
-    let cgso_op = if normal_mode { cgso_mode } else { cgdo_mode };
-    let cgbo_op = cgbo_mode;
+    let cgdo = if normal_mode { cgdo_mode } else { cgso_mode };
+    let cgso = if normal_mode { cgso_mode } else { cgdo_mode };
+    let cgbo = cgbo_mode;
     let ibd = ibd_out;
     let ibs = ibs_out;
     let gbd = type_sign * ddx(ibd_out, v(dbody));
