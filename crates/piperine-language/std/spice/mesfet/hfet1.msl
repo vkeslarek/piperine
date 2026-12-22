@@ -445,7 +445,7 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
         HfetPolarity::Phfet => -1.0,
     };
     let is_n_type = polarity_sign > 0.0;
-    let multiplier = m.or(multiplicity()).unwrap_or(1.0);
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let kelvin = device_kelvin(temp, dtemp);
     let vt = thermal_voltage(kelvin);
 

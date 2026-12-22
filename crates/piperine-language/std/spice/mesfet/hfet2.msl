@@ -51,10 +51,10 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
     polarity: HfetPolarity = HfetPolarity::Nhfet;
     /// Device initially off: the gate voltages start at 0 instead of -1 V.
     off: bool = false;
-    /// Length of device [m]; left out, 1 µm.
-    l: Option<f64>;
-    /// Width of device [m]; left out, 20 µm.
-    w: Option<f64>;
+    /// Length of device [m] (`hfet2setup.c` 132-133).
+    l: f64 = 1e-06;
+    /// Width of device [m] (`hfet2setup.c` 134-135).
+    w: f64 = 2e-05;
     /// Parallel Multiplier.
     m: Option<f64>;
     /// Initial D-S voltage [V].
@@ -147,13 +147,11 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
         HfetPolarity::Phfet => -1.0,
     };
     let is_n_type = polarity_sign > 0.0;
-    let multiplier = m.or(multiplicity()).unwrap_or(1.0);
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let kelvin = device_kelvin(temp, dtemp);
     let vt = thermal_voltage(kelvin);
 
     // hfet2setup.c: the defaults that depend on the polarity
-    let length = l.unwrap_or(1e-6);
-    let width = w.unwrap_or(20e-6);
     let threshold = vt0.unwrap_or(
         if is_n_type {
             0.15
@@ -206,16 +204,16 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
     let mobility_at_temperature = mobility - kmu * temperature_rise;
     let nmax_at_temperature = nmax - knmax * temperature_rise;
     let threshold_at_temperature = polarity_sign * threshold - kvto * temperature_rise;
-    let junction_saturation = js * length * width / 2.0;
-    let recombination_conductance = ggr * length * width / 2.0;
+    let junction_saturation = js * l * w / 2.0;
+    let recombination_conductance = ggr * l * w / 2.0;
     let density_scale = epsi * ideality * vt / 2.0 / CHARGE / (di + deltad);
     let second_density_scale = if eta2.is_some() {
         epsi * second_ideality * vt / 2.0 / CHARGE / second_depth
     } else {
         0.0
     };
-    let conductance_scale = CHARGE * width * mobility_at_temperature / length;
-    let maximum_current = CHARGE * nmax_at_temperature * saturation_velocity * width;
+    let conductance_scale = CHARGE * w * mobility_at_temperature / l;
+    let maximum_current = CHARGE * nmax_at_temperature * saturation_velocity * w;
     let critical = vt * (vt / (SQUARE_ROOT_OF_TWO * CRITICAL_SATURATION_CURRENT)).ln();
 
     // the gate voltages, limited by `pnjlim` at ngspice's fixed thermal voltage and then by `fetlim`, from the seeds of
@@ -257,7 +255,7 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
         vgd
     };
     let thermal_eta = ideality * vt;
-    let velocity_voltage = saturation_velocity / mobility_at_temperature * length;
+    let velocity_voltage = saturation_velocity / mobility_at_temperature * l;
     let internal_resistance = rsi + rdi;
     let bare_overdrive = channel_vgs - threshold_at_temperature;
     let shift_exponential = ((bare_overdrive - vsigmat) / vsigma).exp();
@@ -310,7 +308,7 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
             two_layers,
         )
         * overdrive_rate(forward_vds, sigma0, vsigma, shift_exponential);
-    let channel_capacitance = width * length * (CHARGE * density_rate + barrier_capacitance(d1, epsi, eta1 * vt, channel_vgs, barrier_threshold));
+    let channel_capacitance = w * l * (CHARGE * density_rate + barrier_capacitance(d1, epsi, eta1 * vt, channel_vgs, barrier_threshold));
     let forward_gate_source_capacitance = if channel_open {
         gate_source_capacitance(cf, channel_capacitance, forward_vds, saturation_voltage, mc, p)
     } else {

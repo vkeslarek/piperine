@@ -8,5 +8,5 @@ module TransferPhfet() {
     signal g: Electrical;
     let v1 = Source { dc: 0.0 }(g, gnd);
     let v2 = Source { dc: -1.0 }(d, gnd);
-    let z1 = Hfet2 { polarity: HfetPolarity::Phfet, l: Some(1e-6), w: Some(10e-6), js: 10.0, n: 1.5, ggr: 25.0, del: 0.05 }(d, g, gnd);
+    let z1 = Hfet2 { polarity: HfetPolarity::Phfet, l: 1e-6, w: 10e-6, js: 10.0, n: 1.5, ggr: 25.0, del: 0.05 }(d, g, gnd);
 }

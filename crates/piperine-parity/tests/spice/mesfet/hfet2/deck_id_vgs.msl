@@ -8,5 +8,5 @@ module DeckIdVgs() {
     signal g: Electrical;
     let vgs = Source { dc: 0.3 }(g, gnd);
     let vds = Source { dc: 1.0 }(d, gnd);
-    let z1 = Hfet2 { l: Some(1e-6), w: Some(10e-6), rdi: 0.0, rsi: 0.0, m_knee: 2.57, lambda: 0.17, vs: Some(150000.0), mu: Some(0.385), vt0: Some(0.13), eta: Some(1.32), sigma0: 0.04, vsigma: 0.1, vsigmat: 0.3, nmax: 6000000000000000.0 }(d, g, gnd);
+    let z1 = Hfet2 { l: 1e-6, w: 10e-6, rdi: 0.0, rsi: 0.0, m_knee: 2.57, lambda: 0.17, vs: Some(150000.0), mu: Some(0.385), vt0: Some(0.13), eta: Some(1.32), sigma0: 0.04, vsigma: 0.1, vsigmat: 0.3, nmax: 6000000000000000.0 }(d, g, gnd);
 }

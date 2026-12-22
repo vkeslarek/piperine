@@ -12,5 +12,5 @@ module AcNhfet() {
     let rg = Resistor { r: 10000.0 }(a, g);
     let vd = Source { dc: 1.5 }(b, gnd);
     let rl = Resistor { r: 1000.0 }(b, d);
-    let z1 = Hfet2 { l: Some(1e-6), w: Some(10e-6), vt0: Some(0.13), lambda: 0.17, m_knee: 2.57, vs: Some(150000.0), mu: Some(0.385), eta: Some(1.32), sigma0: 0.04, nmax: 6000000000000000.0, mc: 2.5, p: 0.8, eta1: 1.8, d1: 2.5e-08, vt1: Some(0.5), epsi: 1.1e-10, cf: 1e-15, rd: 10.0, rs: 10.0 }(d, g, gnd);
+    let z1 = Hfet2 { l: 1e-6, w: 10e-6, vt0: Some(0.13), lambda: 0.17, m_knee: 2.57, vs: Some(150000.0), mu: Some(0.385), eta: Some(1.32), sigma0: 0.04, nmax: 6000000000000000.0, mc: 2.5, p: 0.8, eta1: 1.8, d1: 2.5e-08, vt1: Some(0.5), epsi: 1.1e-10, cf: 1e-15, rd: 10.0, rs: 10.0 }(d, g, gnd);
 }

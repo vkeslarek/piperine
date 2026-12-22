@@ -12,5 +12,5 @@ module SwitchingPhfet() {
     let r1 = Resistor { r: 2000.0 }(vin, g);
     let v2 = Source { dc: -1.5 }(vdd, gnd);
     let r2 = Resistor { r: 2000.0 }(vdd, d);
-    let z1 = Hfet2 { polarity: HfetPolarity::Phfet, l: Some(1e-6), w: Some(10e-6), mc: 2.5, p: 0.8, eta1: 1.8, d1: 2.5e-08, vt1: Some(0.5), epsi: 1.1e-10, cf: 1e-15 }(d, g, gnd);
+    let z1 = Hfet2 { polarity: HfetPolarity::Phfet, l: 1e-6, w: 10e-6, mc: 2.5, p: 0.8, eta1: 1.8, d1: 2.5e-08, vt1: Some(0.5), epsi: 1.1e-10, cf: 1e-15 }(d, g, gnd);
 }
