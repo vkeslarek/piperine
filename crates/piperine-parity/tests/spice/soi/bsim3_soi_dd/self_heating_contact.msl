@@ -1,4 +1,4 @@
-//! Twin of `self_heating_contact.cir`: an n-channel tied-body device with its temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1).
+//! Twin of `self_heating_contact.cir`: an n-channel tied-body device with its temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1), vgs 1.6 V.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -128,7 +128,7 @@ module SelfHeatingContact() {
     signal s: Electrical;
     signal t: Thermal;
     let vd = Source { dc: 0.0 }(d, gnd);
-    let vg = Source { dc: 2.0 }(g, gnd);
+    let vg = Source { dc: 1.6 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);
     let vp = Source { dc: 0.0 }(p, gnd);

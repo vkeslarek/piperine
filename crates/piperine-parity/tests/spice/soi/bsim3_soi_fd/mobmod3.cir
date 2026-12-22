@@ -1,9 +1,9 @@
-* an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod, mobmod 3), vds 0.05 V
+* an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod, mobmod 3), vds 0.05 V, the body contact at -0.3 V
 VD d 0 DC 0.05
 VG g 0 DC 0.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-VP p 0 DC 0.0
+VP p 0 DC -0.3
 M1 d g s e p N1 w=1e-05 l=2.5e-07
 .model N1 nmos level=55
 + tnom=27

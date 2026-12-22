@@ -1,6 +1,6 @@
 * bsim3soifd pmos, six terminals, the contact and the body grounded (ngspice reads the sixth node as its unused external temperature node)
 V1 vdd 0 DC -1.5
-V2 g 0 DC -1.0
+V2 g 0 DC -1.4
 R1 vdd d 1000.0
 M1 d g 0 0 0 0 P1 w=10e-6 l=0.25e-6
 .model P1 pmos level=55

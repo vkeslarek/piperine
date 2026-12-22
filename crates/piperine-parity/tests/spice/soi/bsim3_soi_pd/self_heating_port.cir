@@ -1,6 +1,6 @@
-* an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soipd/nmospd.mod, shmod 1), the deck the six-node list d g s e b t with b on a net of its own (b3soipddef.h 40-42: the sixth node is the temperature node, and with no seventh the body floats)
+* an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soipd/nmospd.mod, shmod 1), vgs 1.8 V, the deck the six-node list d g s e b t with b on a net of its own (b3soipddef.h 40-42: the sixth node is the temperature node, and with no seventh the body floats)
 VD d 0 DC 0.0
-VG g 0 DC 2.0
+VG g 0 DC 1.8
 VS s 0 DC 0.0
 VE e 0 DC 0.0
 M1 d g s e m1_b t N1 w=1e-05 l=2.5e-07

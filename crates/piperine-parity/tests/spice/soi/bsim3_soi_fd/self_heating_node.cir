@@ -1,6 +1,6 @@
-* an n-channel device of six terminals and the temperature terminal (the card of tests/bsim3soifd/nmosfd.mod, shmod 1)
+* an n-channel device of six terminals and the temperature terminal (the card of tests/bsim3soifd/nmosfd.mod, shmod 1), vgs 1.4 V
 VD d 0 DC 0.0
-VG g 0 DC 2.0
+VG g 0 DC 1.4
 VS s 0 DC 0.0
 VE e 0 DC 0.0
 VP p 0 DC 0.0

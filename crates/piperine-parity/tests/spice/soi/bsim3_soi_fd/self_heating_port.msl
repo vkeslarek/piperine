@@ -1,4 +1,4 @@
-//! Twin of `self_heating_port.cir`: an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soifd/nmosfd.mod, shmod 1): ngspice keeps it inside, the twin leaves the terminal to the device.
+//! Twin of `self_heating_port.cir`: an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soifd/nmosfd.mod, shmod 1), vgs 1.8 V: ngspice keeps it inside, the twin leaves the terminal to the device.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -127,7 +127,7 @@ module SelfHeatingPort() {
     signal s: Electrical;
     signal t: Thermal;
     let vd = Source { dc: 0.0 }(d, gnd);
-    let vg = Source { dc: 2.0 }(g, gnd);
+    let vg = Source { dc: 1.8 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);
     let m1 = N1SelfHeating { w: 1e-05, l: 2.5e-07 }(d, g, s, e, t);

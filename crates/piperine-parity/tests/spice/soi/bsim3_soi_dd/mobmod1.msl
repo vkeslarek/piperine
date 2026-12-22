@@ -1,4 +1,4 @@
-//! Twin of `mobmod1.cir`: an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, mobmod 1), vds 0.05 V.
+//! Twin of `mobmod1.cir`: an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, mobmod 1), vds 0.05 V, the body contact at -0.3 V.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -130,6 +130,6 @@ module Mobmod1() {
     let vg = Source { dc: 0.0 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);
-    let vp = Source { dc: 0.0 }(p, gnd);
+    let vp = Source { dc: -0.3 }(p, gnd);
     let m1 = N1BodyContact { w: 1e-05, l: 2.5e-07 }(d, g, s, e, p);
 }

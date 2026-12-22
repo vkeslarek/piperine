@@ -11,7 +11,7 @@ module SelfHeatingNmos() {
     signal vg: Electrical;
     signal t: Thermal;
     let v1 = Source { dc: 1.5 }(vdd, gnd);
-    let v2 = Source { dc: 1.2 }(vg, gnd);
+    let v2 = Source { dc: 1.4 }(vg, gnd);
     let v3 = Source { dc: 0.0 }(ve, gnd);
     let r1 = Resistor { r: 1000.0 }(vdd, d);
     let r2 = Resistor { r: 1000.0 }(vg, g);

@@ -1,6 +1,6 @@
 * bsim3soifd nmos, five terminals, the contact grounded, shmod 1: the temperature node is t
 V1 vdd 0 DC 1.5
-V2 g 0 DC 1.0
+V2 g 0 DC 1.2
 R1 vdd d 1000.0
 M1 d g 0 0 0 N1 w=10e-6 l=0.25e-6
 .model N1 nmos level=55
@@ -94,7 +94,7 @@ M1 d g 0 0 0 N1 w=10e-6 l=0.25e-6
 + eta0=.01
 + etab=0
 + dsub=.3
-+ rth0=.006
++ rth0=.06
 + clc=.0000001
 + cle=.6
 + cf=1E-20

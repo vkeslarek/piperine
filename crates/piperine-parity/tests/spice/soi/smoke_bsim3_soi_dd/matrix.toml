@@ -1,5 +1,8 @@
 # The smoke matrix of the dynamically depleted BSIM3SOI transistor (task T131): each polarity in each terminal variant,
 # the operating point against ngspice-47 with the model cards of `tests/bsim3soidd`.
+# The gate is at 1.2 V with the body floating or behind rbody, 1.0 V on the tied body (its contact at 0.2 V, so the
+# compared body voltage is above the floor) and 1.4 V with self-heating (negated for pmos): at one gate bias the floating,
+# tied and self-heating nmos gave ngspice-47's same supply current within the contract, so each list has a bias of its own.
 
 [[cell]]
 condition = "a floating-body nmos (four nodes, bodymod 0) in saturation: the node voltages"

@@ -1,4 +1,4 @@
-//! Twin of `ac_saturation_xpart10.cir`: the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with xpart 1.0.
+//! Twin of `ac_saturation_xpart10.cir`: the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with xpart 1.0, the gate at 0.7 V.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -128,7 +128,7 @@ module AcSaturationXpart10() {
     signal g: Electrical;
     signal s: Electrical;
     signal vgate: Electrical;
-    let vin = Source { dc: 1.5, ac: 1.0 }(vgate, gnd);
+    let vin = Source { dc: 0.7, ac: 1.0 }(vgate, gnd);
     let rg = Resistor { r: 100000.0 }(vgate, g);
     let vdd = Source { dc: 2.0 }(dd, gnd);
     let rd = Resistor { r: 10000.0 }(dd, d);

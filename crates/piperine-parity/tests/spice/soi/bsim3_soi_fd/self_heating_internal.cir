@@ -1,4 +1,4 @@
-* an n-channel floating-body device of four terminals (the card of tests/bsim3soifd/nmosfd.mod, shmod 1): the temperature node inside the device
+* an n-channel floating-body device of four terminals (the card of tests/bsim3soifd/nmosfd.mod, shmod 1), vgs 2 V: the temperature node inside the device
 VD d 0 DC 0.0
 VG g 0 DC 2.0
 VS s 0 DC 0.0

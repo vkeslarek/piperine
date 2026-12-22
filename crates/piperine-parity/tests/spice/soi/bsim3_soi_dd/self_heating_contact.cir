@@ -1,6 +1,6 @@
-* an n-channel tied-body device with its temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1)
+* an n-channel tied-body device with its temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1), vgs 1.6 V
 VD d 0 DC 0.0
-VG g 0 DC 2.0
+VG g 0 DC 1.6
 VS s 0 DC 0.0
 VE e 0 DC 0.0
 VP p 0 DC 0.0

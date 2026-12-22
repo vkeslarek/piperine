@@ -1,6 +1,6 @@
-* an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1): ngspice keeps it inside, the twin leaves the terminal to the device
+* an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soidd/nmosdd.mod, shmod 1), vgs 1.8 V: ngspice keeps it inside, the twin leaves the terminal to the device
 VD d 0 DC 0.0
-VG g 0 DC 2.0
+VG g 0 DC 1.8
 VS s 0 DC 0.0
 VE e 0 DC 0.0
 M1 d g s e N1 w=1e-05 l=2.5e-07

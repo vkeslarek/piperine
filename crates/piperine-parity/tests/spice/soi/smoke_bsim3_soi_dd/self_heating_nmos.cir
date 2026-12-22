@@ -1,6 +1,6 @@
 * a floating-body nmos with self-heating (shmod 1, rth0 0.006)
 V1 vdd 0 DC 1.5
-V2 vg 0 DC 1.2
+V2 vg 0 DC 1.4
 V3 ve 0 DC 0.0
 R1 vdd d 1000.0
 R2 vg g 1000.0

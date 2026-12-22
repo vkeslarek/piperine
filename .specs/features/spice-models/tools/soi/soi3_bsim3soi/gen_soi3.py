@@ -121,9 +121,12 @@ class Soi3Bench:
         for vg, tag in ((1.0, '10'), (1.5, '15'), (2.0, '20'), (3.0, '30')):
             self.output('output_vg%s' % tag, 'an nsoi with its body floating and its default self-heating (%s), vgf %s V' % (base, vg), vg=vg)
         for vb, tag in ((-0.5, 'm05'), (0.0, '00'), (0.3, '03')):
-            self.transfer('transfer_low_vb%s' % tag, 'an nsoi with its body held at %s V (%s), vds 0.05 V' % (vb, base), vd=0.05, vb=vb, currents=['i(vd)', 'i(vb)'])
+            # the body at the source's potential carries 1e-13 A at vds 0.05 V, below the floor
+            self.transfer('transfer_low_vb%s' % tag, 'an nsoi with its body held at %s V (%s), vds 0.05 V' % (vb, base), vd=0.05, vb=vb, currents=['i(vd)'] if vb == 0.0 else ['i(vd)', 'i(vb)'])
             self.transfer('transfer_high_vb%s' % tag, 'an nsoi with its body held at %s V (%s), vds 2 V' % (vb, base), vd=2.0, vb=vb, currents=['i(vd)', 'i(vb)'])
-        for vgb, tag in ((-5.0, 'm5'), (5.0, '5')):
+        # one back gate bias: with this card the back gate moves no current (ngspice-47 gives -5, 0, 2, 10 and 20 V the same
+        # i(vd) to the last digit), so a second bias would ask the same question
+        for vgb, tag in ((-5.0, 'm5'),):
             self.transfer('transfer_back_gate_%s' % tag, 'an nsoi with its body floating (%s), the back gate at %s V, vds 0.05 V' % (base, vgb), variant='floating', vd=0.05, vgb=vgb)
         kink = {'alpha0': '1000000.0', 'lm': '1e-07'}
         self.output('kink_floating', 'an nsoi with its body floating and impact ionisation (%s, alpha0 1e6, lm 100 nm), vgf 1.5 V: the kink' % base, changes=kink)
@@ -173,7 +176,8 @@ class Soi3Bench:
         self.ac('ac_junction_given', 'the charges of an nsoi with its body held at -1 V (%s with cbd and cbs given) in saturation' % base, 1.5, 2.0, variant='body', vb=-1.0, changes={'cbd': '2e-15', 'cbs': '2e-15'})
         self.ac('psoi_ac_saturation', 'the charges of a psoi with its body floating (%s) in saturation' % pbase, -1.5, -2.0, polarity='psoi')
         # noise
-        for nlev in ('0', '1', '2', '3'):
+        # nlev 3 is the default branch of soi3nois.c 139-170, the flicker law of nlev 0: no case of its own
+        for nlev in ('0', '1', '2'):
             c = self.new('noise_nlev%s' % nlev, 'the noise of an nsoi with its body floating (%s, kf 1e-25, af 1.2, nlev %s) in saturation, the drain fed through 2 kOhm' % (base, nlev))
             c.source('vdd', 'dd', '0', 3.0); c.resistor('rd', 'dd', 'd', 2000.0, noisy=True)
             c.source('vg', 'g', '0', 1.5, ac=1.0); c.source('vs', 's', '0', 0.0); c.source('vgb', 'gb', '0', 0.0)
@@ -254,7 +258,9 @@ def main():
     header = ['The parity matrix of the SOI3 transistor (ngspice level 60, STAG) (design §6.2): the library\'s Soi3, Soi3Body and',
               'Soi3BodySelfHeating against ngspice-47. ngspice reads all six nodes of SOI3, so a case of a shorter terminal list leaves',
               'its missing nodes unconnected in the deck. ngspice has no regression deck of SOI3; the cards are the smoke matrix\'s.',
-              'Written by T132\'s generator; every twin is compiled.']
+              'Written by T132\'s generator; every twin is compiled.',
+              'No case of its own, measured with ngspice-47: the back gate at a second bias (the card\'s back gate moves no current: -5,',
+              '0, 2, 10 and 20 V give the same i(vd) to the last digit) and nlev 3 (soi3nois.c 139-170 runs nlev 0\'s flicker law for it).']
     write_matrix(directory, header, bench.cases, bench.refusals)
     write_devices(directory)
 

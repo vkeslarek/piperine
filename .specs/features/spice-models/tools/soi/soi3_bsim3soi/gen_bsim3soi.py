@@ -159,8 +159,12 @@ class Bench:
         else:
             values = [(m.msl_name(k), v) for k, v in m.cards[polarity]]
         present = {n for n, _ in values}
+        # a change to None leaves the param out of the card
         values = [(n, changes.pop(n, v)) for n, v in values]
+        values = [(n, v) for n, v in values if v is not None]
         for n, v in changes.items():
+            if v is None:
+                continue
             if n in m.instance and n not in CARD_SIDE:
                 raise SystemExit('instance param on a card: ' + n)
             values.append((n, v))
@@ -235,6 +239,28 @@ class Bench:
         self.cases.append(case)
         return case
 
+    def body_bias_moves(self, vb):
+        """Whether a tied body at `vb` asks ngspice a question of its own: B3SOIFD's body bias moves no current (ngspice-47
+        gives -0.3, 0, 0.3 and 0.5 V the same answer to the last digit), B3SOIDD's -0.3 V gives the answer of 0 V."""
+        if self.m.key == 'fd':
+            return vb == 0.0
+        if self.m.key == 'dd':
+            return vb >= 0.0
+        return True
+
+    def quiet(self):
+        """The quantities ngspice holds at 0 for this model: B3SOIFD loads no current into the body contact or the body
+        (`b3soifdld.c` 3131-3139), so its `i(vp)`, `i(vb)` and `v(p)` are 0 in every deck."""
+        return {'i(vp)', 'i(vb)', 'v(p)'} if self.m.key == 'fd' else set()
+
+    def drop_quiet(self):
+        """Takes the quantities of `quiet` out of every cell; a cell left empty goes."""
+        quiet = self.quiet()
+        for case in self.cases:
+            for cell in case.cells:
+                cell['quantities'] = [q for q in cell['quantities'] if q not in quiet]
+            case.cells = [cell for cell in case.cells if cell['quantities']]
+
     # --- the cases ----------------------------------------------------------------------------------------------------
     def deck_t3(self):
         for vg, tag in (('0.5', '05'), ('1.0', '10'), ('2.0', '20'), ('3.0', '30')):
@@ -246,14 +272,23 @@ class Bench:
 
     def deck_t4(self):
         for vb, tag in (('-0.3', 'm03'), ('0.0', '00'), ('0.5', '05')):
+            # B3SOIDD's t4 at 0 V gives t5_ve0's answer
+            if not self.body_bias_moves(float(vb)) or self.m.key == 'fd' or (self.m.key == 'dd' and float(vb) == 0.0):
+                continue  # B3SOIFD: the tied body at 0 V is t5_ve0's floating body (see the header)
             c = self.new('t4_vb%s' % tag, "ngspice's tests/%s/t4.cir, its second sweep taken at a body contact bias of %s V: an n-channel tied-body transfer characteristic at vds 0.05 V%s" % (self.m.spec['sub'], vb, self.PD_LIST if self.m.key == 'pd' else ''))
             c.source('vd', 'd', '0', 0.05); c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0); c.source('vg', 'g', '0', 3.0); c.source('vb', 'b', '0', vb)
             self.place(c, 'm1', self.card(c, 'nmos', 'contact'), 'contact', 'd', 'g', 's', 'e', p='b', instance={'w': '1e-05', 'l': '2.5e-07'})
             c.analysis = '.dc vg 0 1.5 0.01'
-            c.cell('dc', ['i(vs)', 'i(vb)'], 'DC_CURRENT', 'the source and body contact currents')
+            if float(vb) <= 0.0:
+                # the contact at or below the source's potential carries less than the floor (B3SOIPD 9.4e-13 A at -0.3 V)
+                c.cell('dc', ['i(vs)'], 'DC_CURRENT', 'the source current')
+            else:
+                c.cell('dc', ['i(vs)', 'i(vb)'], 'DC_CURRENT', 'the source and body contact currents')
 
     def deck_t5(self):
         for ve, tag in (('-4.0', 'm4'), ('0.0', '0'), ('4.0', '4')):
+            if self.m.key == 'pd' and ve != '0.0':
+                continue  # B3SOIPD: ngspice-47 gives the three back gate biases the same i(vs) (see the header)
             c = self.new('t5_ve%s' % tag, "ngspice's tests/%s/t5.cir, its second sweep taken at a back gate bias of %s V: an n-channel floating-body transfer characteristic at vds 0.05 V" % (self.m.spec['sub'], ve))
             c.source('vd', 'd', '0', 0.05); c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', ve); c.source('vg', 'g', '0', 3.0)
             self.place(c, 'm1', self.card(c, 'nmos', 'floating'), 'floating', 'd', 'g', 's', 'e', instance={'w': '1e-05', 'l': '2.5e-07'})
@@ -412,24 +447,25 @@ class Bench:
         c.cell('ac', ['v(g)', 'v(d)'], 'AC_MAGNITUDE', 'the gate and drain voltages, magnitude and phase')
         return c
 
-    def back_gate_transient(self, full):
+    def back_gate_transient(self, full, name='full_card_back_gate_transient', what='ad, as 2e-11 and pd, ps 1.4e-5', instance=None, binned=None):
         """The full card's diffusion-to-back-gate charge in transient: the back gate driven through 100 kOhm across every branch
         of qse and qde (b3soifdld.c 2615-2723), the areas and perimeters given."""
-        c = self.new('full_card_back_gate_transient', 'an n-channel floating-body device of %s, ad, as 2e-11 and pd, ps 1.4e-5, vds 1 V and vgs 1 V, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall' % full)
+        c = self.new(name, 'an n-channel floating-body device of %s, %s, vds 1 V and vgs 1 V, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall' % (full, what))
         c.source('vd', 'd', '0', 1.0); c.source('vg', 'g', '0', 1.0); c.source('vs', 's', '0', 0.0)
         c.pulse('vback', 'drive', '0', 0.0, 0.0, 3.0, 1e-10, 5e-10, 5e-10, 2e-09, 5e-09)
         c.resistor('re', 'drive', 'e', 100000.0)
         inst = {'w': '1e-05', 'l': '2.5e-07'}
         inst.update(self.full_instance())
-        self.place(c, 'm1', self.card(c, 'nmos', 'floating', full=True), 'floating', 'd', 'g', 's', 'e', instance=inst)
+        inst.update(instance or {})
+        self.place(c, 'm1', self.card(c, 'nmos', 'floating', full=True, binned=binned), 'floating', 'd', 'g', 's', 'e', instance=inst)
         c.analysis = '.tran 10p 5n'
         c.cell('tran', ['v(e)'], 'TRAN_VOLTAGE', 'the back gate voltage')
         return c
 
-    def noise(self, name, title, changes=None, full=False, instance=None):
+    def noise(self, name, title, changes=None, full=False, instance=None, vg=1.0, vdd=2.0):
         c = self.new(name, title)
-        c.source('vdd', 'dd', '0', 2.0); c.resistor('rd', 'dd', 'd', 2000.0, noisy=True)
-        c.source('vg', 'g', '0', 1.0, ac=1.0); c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0)
+        c.source('vdd', 'dd', '0', vdd); c.resistor('rd', 'dd', 'd', 2000.0, noisy=True)
+        c.source('vg', 'g', '0', vg, ac=1.0); c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0)
         ch = {'kf': '1e-26', 'af': '1.2', 'ef': '1.1'}
         ch.update(changes or {})
         inst = {'w': '1e-05', 'l': '2.5e-07'}
@@ -448,12 +484,16 @@ class Bench:
         pm = "the card of tests/%s/%s" % (sub, m.spec['pmod'])
         # id-vgs at high vds at three body biases (t4 holds the low vds)
         for vb, tag in ((-0.3, 'm03'), (0.0, '00'), (0.3, '03')):
+            if not self.body_bias_moves(vb):
+                continue
             self.transfer('transfer_high_vb%s' % tag, 'an n-channel tied-body device (%s), vds 1.5 V, the body contact at %s V' % (nm, vb), vb=vb, currents=['i(vd)', 'i(vp)'])
         # id-vds at four vgs, tied body (t3 holds the floating body)
         for vg, tag in ((0.5, '05'), (1.0, '10'), (2.0, '20'), (3.0, '30')):
             self.output('output_contact_vg%s' % tag, 'an n-channel tied-body device (%s), vgs %s V, the contact at the source' % (nm, vg), variant='contact', vg=vg, currents=['i(vd)', 'i(vp)'])
         self.output('reverse_floating', 'an n-channel floating-body device (%s) in reverse mode, vgs 1.5 V' % nm, reverse=True)
-        self.output('reverse_contact', 'an n-channel tied-body device (%s) in reverse mode, vgs 1.5 V' % nm, variant='contact', reverse=True)
+        # each terminal list at a gate bias of its own: at one bias ngspice gives the lists of a body that no current reaches the
+        # same answer (B3SOIFD: the floating and tied bodies alike), and two cells would ask one question
+        self.output('reverse_contact', 'an n-channel tied-body device (%s) in reverse mode, vgs 1.2 V' % nm, variant='contact', vg=1.2, reverse=True)
         # the other polarity
         self.output('pmos_output_floating', 'a p-channel floating-body device (%s), vgs -1.5 V, its kink' % pm, polarity='pmos')
         self.transfer('pmos_transfer_low', 'a p-channel tied-body device (%s), vds -0.05 V' % pm, polarity='pmos', vd=-0.05)
@@ -462,17 +502,17 @@ class Bench:
         # the six-terminal list
         c = self.output('body_node_output', 'an n-channel device of six terminals (%s): %s' % (nm, 'the body a node of its own, joined to the grounded contact by rbody' if m.key == 'pd' else 'the contact grounded and the sixth node, which the model never reads, grounded'), variant='node', vg=1.5)
         if m.key == 'pd':
-            c = self.new('body_node_op', 'an n-channel device of six terminals (%s) at vds 1.5 V and vgs 1.5 V, the body a node of its own joined to the grounded contact by rbody' % nm)
-            self.bias(c, 'nmos', 'node', 1.5, 1.5)
+            c = self.new('body_node_op', 'an n-channel device of six terminals (%s) at vds 1.5 V and vgs 1.5 V, the body a node of its own joined by rbody to the contact at -0.2 V' % nm)
+            self.bias(c, 'nmos', 'node', 1.5, 1.5, vb=-0.2)
             c.analysis = '.op'
             c.cell('op', ['v(b)'], 'DC_VOLTAGE', 'the body voltage')
             c.cell('op', ['i(vd)', 'i(vp)'], 'DC_CURRENT', 'the drain and contact currents')
         # self-heating
         heat = {'shmod': '1'}
-        self.output('self_heating_internal', 'an n-channel floating-body device of four terminals (%s, shmod 1): the temperature node inside the device' % nm, vg=2.0, changes=heat)
-        self.output('self_heating_port', 'an n-channel floating-body device with its temperature terminal (%s, shmod 1)%s' % (nm, ', the deck the six-node list d g s e b t with b on a net of its own (b3soipddef.h 40-42: the sixth node is the temperature node, and with no seventh the body floats)' if m.key == 'pd' else ': ngspice keeps it inside, the twin leaves the terminal to the device'), variant='heating', vg=2.0, changes=heat)
-        self.output('self_heating_contact', 'an n-channel tied-body device with its temperature terminal (%s, shmod 1)' % nm, variant='contact_heating', vg=2.0, changes=heat)
-        self.output('self_heating_node', 'an n-channel device of six terminals and the temperature terminal (%s, shmod 1)' % nm, variant='node_heating', vg=2.0, changes=heat)
+        self.output('self_heating_internal', 'an n-channel floating-body device of four terminals (%s, shmod 1), vgs 2 V: the temperature node inside the device' % nm, vg=2.0, changes=heat)
+        self.output('self_heating_port', 'an n-channel floating-body device with its temperature terminal (%s, shmod 1), vgs 1.8 V%s' % (nm, ', the deck the six-node list d g s e b t with b on a net of its own (b3soipddef.h 40-42: the sixth node is the temperature node, and with no seventh the body floats)' if m.key == 'pd' else ': ngspice keeps it inside, the twin leaves the terminal to the device'), variant='heating', vg=1.8, changes=heat)
+        self.output('self_heating_contact', 'an n-channel tied-body device with its temperature terminal (%s, shmod 1), vgs 1.6 V' % nm, variant='contact_heating', vg=1.6, changes=heat)
+        self.output('self_heating_node', 'an n-channel device of six terminals and the temperature terminal (%s, shmod 1), vgs 1.4 V' % nm, variant='node_heating', vg=1.4, changes=heat)
         self.output('pmos_self_heating', 'a p-channel floating-body device (%s, shmod 1)' % pm, polarity='pmos', vg=2.0, changes=heat)
         # B3SOIDD: from a gate at 0 V ngspice-47 aborts at the first steps ('Timestep too small ... trouble with node ve#branch');
         # from 0.5 V it steps
@@ -486,6 +526,8 @@ class Bench:
         c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
         # the junctions of the body
         for name, sweep, what in (('junction_forward', '.dc vp 0 0.9 0.02', 'forward'), ('junction_reverse', '.dc vp -2 0 0.05', 'reverse')):
+            if m.key == 'fd' or (m.key == 'dd' and what == 'reverse'):
+                continue  # no current above the floor (see the header)
             c = self.new(name, 'the body junctions of an n-channel tied-body device (%s) %s biased from the contact, drain, source and gate at 0 V' % (nm, what))
             self.bias(c, 'nmos', 'contact', 0.0, 0.0)
             c.analysis = sweep
@@ -495,21 +537,23 @@ class Bench:
         for name, vg, vdd, what in (('ac_accumulation', -1.0, 0.0, 'accumulation'), ('ac_depletion', 0.3, 0.05, 'depletion'), ('ac_linear', 1.5, 0.1, 'the linear region'),
                                     ('ac_saturation', 1.5, 2.0, 'saturation'), ('ac_reverse', 1.5, -0.5, 'reverse mode')):
             self.ac(name, 'the capacitances of an n-channel floating-body device (%s, capmod %s) in %s, the gate driven through 100 kOhm and the drain through 10 kOhm' % (nm, cap, what), vg, vdd)
-        self.ac('ac_contact_saturation', 'the capacitances of an n-channel tied-body device (%s) in saturation, the contact grounded' % nm, 1.5, 2.0, variant='contact')
+        self.ac('ac_contact_saturation', 'the capacitances of an n-channel tied-body device (%s) in saturation, the contact grounded, the gate at 1.3 V' % nm, 1.3, 2.0, variant='contact')
         self.ac('pmos_ac_saturation', 'the capacitances of a p-channel floating-body device (%s) in saturation' % pm, -1.5, -2.0, polarity='pmos')
         for value in ('0', '2', '3'):
-            if value == cap:
-                continue
+            if value == cap or (m.key == 'fd' and value == '2'):
+                continue  # B3SOIFD: capmod 2 gives capmod 3's answer to the last digit (see the header)
             self.ac('ac_saturation_capmod%s' % value, 'the capacitances of an n-channel floating-body device (%s) in saturation with capmod %s%s' % (nm, value, ': no intrinsic charge' if value == '0' else ''), 1.5, 2.0, changes={'capmod': value})
         for value, tag in (('0.5', '05'), ('1.0', '10')):
-            self.ac('ac_saturation_xpart%s' % tag, 'the capacitances of an n-channel floating-body device (%s) in saturation with xpart %s' % (nm, value), 1.5, 2.0, changes={'xpart': value})
+            # the gate at 0.7 V: in strong inversion xpart 0.5 moves no answer beyond the contract (B3SOIFD, B3SOIDD, measured)
+            self.ac('ac_saturation_xpart%s' % tag, 'the capacitances of an n-channel floating-body device (%s) in saturation with xpart %s, the gate at 0.7 V' % (nm, value), 0.7, 2.0, changes={'xpart': value})
         self.inverter_transient()
         # noise per noimod
         for value in ('1', '2', '3', '4'):
             self.noise('noise_noimod%s' % value, 'the noise of an n-channel floating-body device (%s, kf 1e-26, af 1.2, ef 1.1, noimod %s) in saturation, the drain fed through 2 kOhm' % (nm, value), {'noimod': value})
         # mobmod
         for value in ('1', '2', '3'):
-            self.transfer('mobmod%s' % value, 'an n-channel tied-body device (%s, mobmod %s), vds 0.05 V' % (nm, value), vd=0.05, changes={'mobmod': value})
+            # the body contact at -0.3 V: at a body bias of 0 mobmod 1 and 3 are one law (B3SOIPD: the same i(vd), measured)
+            self.transfer('mobmod%s' % value, 'an n-channel tied-body device (%s, mobmod %s), vds 0.05 V, the body contact at -0.3 V' % (nm, value), vd=0.05, vb=-0.3, changes={'mobmod': value})
         # temperatures and tnom
         for temp, tag in (('-40', 'm40'), ('125', '125')):
             self.output('temperature_%s_output' % tag, 'an n-channel floating-body device (%s) at %s °C, vgs 1.5 V' % (nm, temp), options=['.options temp=%s' % temp])
@@ -521,6 +565,33 @@ class Bench:
         # negative rdsw by 0
         self.output('paramchk_clamps', 'an n-channel floating-body device (%s with paramchk 1, a2 1.5, a1 0.5 and rdsw -100, which the check replaces by a2 1, a1 0 and rdsw 0), vgs 1.5 V' % nm,
                     changes={'paramchk': '1', 'a2': '1.5', 'a1': '0.5', 'rdsw': '-100.0'})
+        # the body coefficients the size block reads when k1 and k2 are left out (b3soi*temp.c: k1, k2 from gamma1, gamma2,
+        # vbx, vbm and xt); the card gives k1 and k2, which no other case leaves out
+        self.transfer('body_coefficients', 'an n-channel tied-body device (%s without k1 and k2, which gamma1 0.5, gamma2 0.4, vbx -1 and vbm -2 give), vds 1.5 V' % nm,
+                      changes={'k1': None, 'k2': None, 'gamma1': '0.5', 'gamma2': '0.4', 'vbx': '-1.0', 'vbm': '-2.0'})
+        self.transfer('body_coefficients_xt', 'an n-channel tied-body device (%s without k1, k2 and vbx, which gamma1 0.5, gamma2 0.4, vbm -2 and xt 1.2e-7 give), vds 1.5 V' % nm,
+                      changes={'k1': None, 'k2': None, 'vbx': None, 'gamma1': '0.5', 'gamma2': '0.4', 'vbm': '-2.0', 'xt': '1.2e-07'})
+        # uc1 moves uc away from tnom; the card's uc (in m/V^2) acts in mobmod 1, where it multiplies the body bias
+        self.transfer('mobmod1_temperature', 'an n-channel tied-body device (%s, mobmod 1, uc1 -1e-9) at 125 °C, vds 0.05 V, the body contact at -0.3 V' % nm, vd=0.05, vb=-0.3,
+                      changes={'mobmod': '1', 'uc1': '-1e-09'}, options=['.options temp=125'])
+        # ckappa shapes the lightly doped overlap charge of cgdl and cgsl, which the card holds at 1e-20
+        self.ac('ac_overlap_lightly_doped', 'the capacitances of an n-channel floating-body device (%s with cgdl, cgsl 1e-9 and ckappa 0.1) in saturation, the gate at 0.7 V' % nm, 0.7, 2.0,
+                changes={'cgdl': '1e-09', 'cgsl': '1e-09', 'ckappa': '0.1'})
+        # em is read by the flicker noise of noimod 2 and 3 beyond saturation (b3soi*noi.c: the length of the pinched-off
+        # region), which the noise cases at vgs 1 V and a 2 V supply through 2 kOhm do not reach
+        # noif scales the shot noise of the body-source current (b3soiddnoi.c 252, b3soipdnoi.c), which B3SOIFD has not
+        saturation = {'noimod': '2', 'em': '20000000.0', 'noia': '1e+21', 'noib': '1000000.0', 'noic': '1e-12'}
+        if m.key != 'fd':
+            saturation['noif'] = '3.0'
+        self.noise('noise_saturation', 'the noise of an n-channel floating-body device (%s, noimod 2, em 2e7, noia 1e21, noib 1e6, noic 1e-12%s) deep in saturation: vgs 0.7 V and a 3 V supply through 2 kOhm' % (nm, ', noif 3' if m.key != 'fd' else ''),
+                   saturation, vg=0.7, vdd=3.0)
+        if m.key != 'fd':
+            # the gate-induced drain leakage into the body (b3soi*ld.c: weff agidl T1 exp(-bgidl / T1)), read at the contact;
+            # the card's agidl 1e-15 gives currents below the floor
+            c = self.new('gate_induced_drain_leakage', 'an n-channel tied-body device (%s with agidl 1e-10, bgidl 1e9 and ngidl 1.2), vds 3 V, the gate swept from -2 to 0 V: the drain leakage into the body' % nm)
+            self.bias(c, 'nmos', 'contact', 3.0, 0.0, changes={'agidl': '1e-10', 'bgidl': '1000000000.0', 'ngidl': '1.2'})
+            c.analysis = '.dc vg -2 0 0.05'
+            c.cell('dc', ['i(vd)', 'i(vp)'], 'DC_CURRENT', 'the drain and contact currents')
         # the setter's rescale of a doping given in 1/m^3 (b3soi*mpar.c: nch above 1e20 and ngate above 1e23 times 1e-6)
         self.transfer('doping_per_cubic_metre', 'an n-channel tied-body device (%s with nch 4e23 and ngate 5e25, which the setter takes in 1/m^3: 4e17 and 5e19 per cm^3), vds 1.5 V' % nm,
                       changes={'nch': '4e+23', 'ngate': '5e+25'})
@@ -540,6 +611,10 @@ class Bench:
             self.ac('full_card_ac', 'the capacitances of an n-channel floating-body device of %s in saturation, ad, as, pd and ps 0 so the diffusion-to-back-gate charge is 0 (ngspice-47 leaves it out of its AC load, deviations.md %s-2)' % (full, m.spec['sub'].upper().replace('BSIM3SOI', 'B3SOI')),
                     1.5, 2.0, full=True, instance={'ad': '0.0', 'as_': '0.0', 'pd': '0.0', 'ps': '0.0'})
             self.back_gate_transient(full)
+            # the sidewall beyond weff and the binned vsdfb, vsdth: pd, ps 2e-4 and the binning terms of the two thresholds
+            self.back_gate_transient(full, 'back_gate_transient_sidewall', 'ad, as 2e-11, pd, ps 2e-4 and the binning terms lvsdfb, lvsdth 0.02, wvsdfb, wvsdth 0.5 and pvsdfb, pvsdth 0.2',
+                                     instance={'pd': '0.0002', 'ps': '0.0002'},
+                                     binned=[('lvsdfb', '0.02'), ('wvsdfb', '0.5'), ('pvsdfb', '0.2'), ('lvsdth', '0.02'), ('wvsdth', '0.5'), ('pvsdth', '0.2')])
         else:
             self.ac('full_card_ac', 'the capacitances of an n-channel floating-body device of %s in saturation' % full, 1.5, 2.0, full=True)
         self.noise('full_card_noise', 'the noise of an n-channel floating-body device of %s in saturation' % full, full=True)
@@ -550,12 +625,19 @@ class Bench:
         c = self.new('instance_parameters', 'an n-channel tied-body device (%s with rsh 10 and shmod 1) at vds 1.5 V and vgs 1.5 V with every instance param given: m 2, the areas, perimeters and squares, rth0 and cth0 of the instance%s' % (nm, ', the body contact parasitics and vbsusr, which no operating point reads' if m.key == 'pd' else ''))
         self.bias(c, 'nmos', 'contact', 1.5, 1.5, changes={'rsh': '10.0', 'shmod': '1'}, instance=inst)
         c.analysis = '.op'
-        c.cell('op', ['i(vd)', 'i(vp)'], 'DC_CURRENT', 'the drain and contact currents')
-        c = self.new('device_off', 'an n-channel tied-body device (%s) at vds 1.5 V and vgs 1.5 V given off, which only seeds the first iteration' % nm)
-        self.bias(c, 'nmos', 'contact', 1.5, 1.5, instance={'off': 'true'})
-        c.analysis = '.op'
-        c.cell('op', ['i(vd)', 'i(vp)'], 'DC_CURRENT', 'the drain and contact currents')
-        self.output('bjtoff', 'an n-channel floating-body device (%s) with bjtoff 1%s, vgs 1.0 V' % (nm, ', which B3SOIFD stores and never reads' if m.key == 'fd' else ': the parasitic bipolar current off'), vg=1.0, instance={'bjtoff': '1'})
+        if m.key == 'dd':
+            # B3SOIDD's contact at the source's potential carries 4e-13 A here, below the floor
+            c.cell('op', ['i(vd)'], 'DC_CURRENT', 'the drain current')
+        else:
+            c.cell('op', ['i(vd)', 'i(vp)'], 'DC_CURRENT', 'the drain and contact currents')
+        if m.key != 'fd':
+            # B3SOIFD: off seeds only the first iteration and bjtoff is stored and never read, so the two cases would give
+            # debug_op's and output_contact_vg10's answers (see the header)
+            c = self.new('device_off', 'an n-channel tied-body device (%s) at vds 1.5 V and vgs 1.5 V given off, which only seeds the first iteration' % nm)
+            self.bias(c, 'nmos', 'contact', 1.5, 1.5, instance={'off': 'true'})
+            c.analysis = '.op'
+            c.cell('op', ['i(vd)', 'i(vp)'], 'DC_CURRENT', 'the drain and contact currents')
+            self.output('bjtoff', 'an n-channel floating-body device (%s) with bjtoff 1: the parasitic bipolar current off, vgs 1.0 V' % nm, vg=1.0, instance={'bjtoff': '1'})
         c = self.new('debug_op', 'an n-channel floating-body device (%s) with debug 2: the observation nodes the model adds hold internal values and change no current' % nm)
         self.bias(c, 'nmos', 'floating', 1.5, 1.5, instance={'debug': '2'})
         c.analysis = '.op'
@@ -583,7 +665,9 @@ class Bench:
     def binned(self):
         m = self.m
         nm = "the card of tests/%s/%s" % (m.spec['sub'], m.spec['nmod'])
-        for unit, tag, scale_l, scale_p in (('1', 'micron', 1.0, 1.0), ('0', 'metre', 1e-6, 1e-12)):
+        # the metre terms are half the micron ones converted, so the two cases ask different binned values (converted
+        # exactly, ngspice gives the two the same answer to the last digit)
+        for unit, tag, scale_l, scale_p in (('1', 'micron', 1.0, 1.0), ('0', 'metre', 0.5e-6, 0.5e-12)):
             binned = []
             for name in m.order:
                 if not m.is_binned(name):
@@ -597,7 +681,7 @@ class Bench:
                 factor = {'l': 0.01 * scale_l, 'w': 0.1 * scale_l, 'p': 0.001 * scale_p}[kind]
                 binned.append((name, repr(value * factor)))
             changes = {'binunit': unit}
-            what = 'every length, width and cross-term binning param given, binunit %s (lengths in %s)' % (unit, 'µm' if unit == '1' else 'm')
+            what = 'every length, width and cross-term binning param given, binunit %s (lengths in %s%s)' % (unit, 'µm' if unit == '1' else 'm', '' if unit == '1' else ', each term half the micron case\'s')
             self.transfer('binned_%s_transfer' % tag, 'an n-channel floating-body device (%s), %s, vds 1.5 V' % (nm, what), variant='floating', changes=changes, binned=binned)
             if unit == '1':
                 self.output('binned_%s_output' % tag, 'an n-channel floating-body device (%s), %s, vgs 1.5 V' % (nm, what), changes=changes, binned=binned)
@@ -633,6 +717,40 @@ def coverage(model, directory):
     return uncovered, defaulted
 
 
+# The cases each model leaves out and the params no case of its matrix can move (each measured on ngspice-47: the param
+# scaled by 1.5 on every deck it reaches moves no compared quantity above the contract's absolute floor), with the cause
+NO_CELL_MOVES = {
+    'pd': [
+        'Every cell moves a compared quantity above the floor and no two cells give one answer. Left out: t5 at ve other than',
+        '0 (B3SOIPD gives the back gate of a seven-node device no charge a DC sweep reads).',
+        'Params no case moves: off, which seeds only the first iteration (b3soipdld.c 350); the binning terms',
+        'ldvt0w wdvt0w pdvt0w ldvt2w wdvt2w pdvt2w of the narrow-width term (measured at most 1.5e-6 of the bound at the',
+        'cards\' widths).',
+    ],
+    'fd': [
+        'B3SOIFD loads no body current into the body node (b3soifdld.c 3131-3139; with rbody and rbsh 0 the five-node device',
+        'runs bodyMod 2): i(vb), i(vp) and v(p) are 0 to the last digit, so no cell compares them, and the body bias moves',
+        'no answer. Left out for that reason: t4 (each sweep gives t5_ve0\'s answer), device_off (debug_op\'s), bjtoff',
+        '(output_contact_vg10\'s), the junction cases and ac_saturation_capmod2 (capmod 2 and 3 agree to the last digit).',
+        'Params no case moves, each a term of the body current or charge b3soifdld.c computes and never loads: the impact',
+        'ionization aii bii cii dii alpha0 alpha1 beta0, the gate-induced leakage agidl bgidl ngidl, the parasitic bipolar,',
+        'diode, recombination and tunnel currents abp edl isbjt istun kbjt1 ndiode ntun xbjt xrec xtun, their binning terms',
+        '(l, w and p of each, lisdif pisdif wisdif pisrec wisrec), the body resistance rbody rbsh nrb, the transit time tt',
+        'and the gate-body sidewall cjswg mjswg pbswg; bjtoff (stored, never read); off (seeds only the first iteration,',
+        'b3soifdld.c 349); noif (b3soifdnoi.c has no body shot noise); ladice0 wadice0 padice0 (the size block stores the',
+        'binned adice0, which only b3soifdcheck.c 298 reads, as the model value); pdvt2w wdvt2w (the narrow-width term at',
+        'the cards\' widths, below the floor).',
+    ],
+    'dd': [
+        'Left out: t4 at a body bias of -0.3 V and 0 V (the answer of t5_ve0), junction_reverse (the',
+        'reverse diode current is 1.3e-17 A, below the floor).',
+        'Params no case moves: off (seeds only the first iteration, b3soiddld.c 378); nrb (declared, b3soidd.c 47, and never',
+        'read); ladice0 wadice0 padice0 (the size block stores the binned adice0, which only b3soiddcheck.c 298 reads, as the',
+        'model value); pdvt0w pdvt2w (the narrow-width term at the cards\' widths, below the floor).',
+    ],
+}
+
+
 def main(key):
     model = Model(key)
     directory = ROOT + 'bsim3_soi_' + key
@@ -642,6 +760,7 @@ def main(key):
     bench = Bench(model)
     bench.deck_t3(); bench.deck_t4(); bench.deck_t5(); bench.deck_inv2(); bench.deck_ramp(); bench.deck_ring()
     bench.generated()
+    bench.drop_quiet()
     for case in bench.cases:
         case.write(directory)
     header = ['The parity matrix of the %s (design §6.2): the library\'s %s and its terminal lists against ngspice-47.' % (model.spec['long'], model.spec['base']),
@@ -652,6 +771,7 @@ def main(key):
     if rings:
         header.append('For the build lane: `MatrixWalker::walk_case` splits the cases %s out of this matrix\'s test, each a test of its own, because' % ', '.join(rings))
         header.append('they are heavy (104 instances) and may need their own memory scope.')
+    header += NO_CELL_MOVES[key]
     write_matrix(directory, header, bench.cases, bench.refusals)
     write_devices(directory)
     uncovered, defaulted = coverage(model, directory)

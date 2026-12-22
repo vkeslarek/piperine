@@ -2,6 +2,8 @@
 # Soi3BodySelfHeating against ngspice-47. ngspice reads all six nodes of SOI3, so a case of a shorter terminal list leaves
 # its missing nodes unconnected in the deck. ngspice has no regression deck of SOI3; the cards are the smoke matrix's.
 # Written by T132's generator; every twin is compiled.
+# No case of its own, measured with ngspice-47: the back gate at a second bias (the card's back gate moves no current: -5,
+# 0, 2, 10 and 20 V give the same i(vd) to the last digit) and nlev 3 (soi3nois.c 139-170 runs nlev 0's flicker law for it).
 
 [[cell]]
 condition = "an nsoi with its body floating and its default self-heating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vgf 1.0 V: the drain current through the linear region into saturation"
@@ -49,7 +51,7 @@ contract = "DC_CURRENT"
 condition = "an nsoi with its body held at 0.0 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vds 0.05 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "transfer_low_vb00"
-quantities = ["i(vd)", "i(vb)"]
+quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -77,13 +79,6 @@ contract = "DC_CURRENT"
 condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), the back gate at -5.0 V, vds 0.05 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "transfer_back_gate_m5"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), the back gate at 5.0 V, vds 0.05 V: the drain current from subthreshold to strong inversion"
-analysis = "dc"
-case = "transfer_back_gate_5"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
@@ -287,13 +282,6 @@ contract = "NOISE"
 condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 2) in saturation, the drain fed through 2 kOhm: the output noise density and its total"
 analysis = "noise"
 case = "noise_nlev2"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "the noise of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kf 1e-25, af 1.2, nlev 3) in saturation, the drain fed through 2 kOhm: the output noise density and its total"
-analysis = "noise"
-case = "noise_nlev3"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 

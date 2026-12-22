@@ -1,6 +1,6 @@
 * bsim3soifd pmos, five terminals, rbody and rbsh zero: the body is the contact (bodyMod 2), grounded
 V1 vdd 0 DC -1.5
-V2 g 0 DC -1.0
+V2 g 0 DC -1.2
 R1 vdd d 1000.0
 M1 d g 0 0 0 P1 w=10e-6 l=0.25e-6
 .model P1 pmos level=55

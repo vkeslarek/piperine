@@ -93,7 +93,7 @@ M1 d g 0 0 P1 w=10e-6 l=0.25e-6
 + eta0=.01
 + etab=0
 + dsub=.3
-+ rth0=.006
++ rth0=.06
 + clc=.0000001
 + cle=.6
 + cf=1E-20

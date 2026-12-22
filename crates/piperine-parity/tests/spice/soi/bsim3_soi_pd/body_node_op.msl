@@ -1,4 +1,4 @@
-//! Twin of `body_node_op.cir`: an n-channel device of six terminals (the card of tests/bsim3soipd/nmospd.mod) at vds 1.5 V and vgs 1.5 V, the body a node of its own joined to the grounded contact by rbody.
+//! Twin of `body_node_op.cir`: an n-channel device of six terminals (the card of tests/bsim3soipd/nmospd.mod) at vds 1.5 V and vgs 1.5 V, the body a node of its own joined by rbody to the contact at -0.2 V.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -139,6 +139,6 @@ module BodyNodeOp() {
     let vg = Source { dc: 1.5 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);
-    let vp = Source { dc: 0.0 }(p, gnd);
+    let vp = Source { dc: -0.2 }(p, gnd);
     let m1 = N1BodyNode { w: 1e-05, l: 2.5e-07 }(d, g, s, e, p, b);
 }

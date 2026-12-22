@@ -4,6 +4,18 @@
 # other than temp are left out because the twin has no such knob). Written by T132's generator; every twin is compiled.
 # For the build lane: `MatrixWalker::walk_case` splits the cases ring51_transient out of this matrix's test, each a test of its own, because
 # they are heavy (104 instances) and may need their own memory scope.
+# B3SOIFD loads no body current into the body node (b3soifdld.c 3131-3139; with rbody and rbsh 0 the five-node device
+# runs bodyMod 2): i(vb), i(vp) and v(p) are 0 to the last digit, so no cell compares them, and the body bias moves
+# no answer. Left out for that reason: t4 (each sweep gives t5_ve0's answer), device_off (debug_op's), bjtoff
+# (output_contact_vg10's), the junction cases and ac_saturation_capmod2 (capmod 2 and 3 agree to the last digit).
+# Params no case moves, each a term of the body current or charge b3soifdld.c computes and never loads: the impact
+# ionization aii bii cii dii alpha0 alpha1 beta0, the gate-induced leakage agidl bgidl ngidl, the parasitic bipolar,
+# diode, recombination and tunnel currents abp edl isbjt istun kbjt1 ndiode ntun xbjt xrec xtun, their binning terms
+# (l, w and p of each, lisdif pisdif wisdif pisrec wisrec), the body resistance rbody rbsh nrb, the transit time tt
+# and the gate-body sidewall cjswg mjswg pbswg; bjtoff (stored, never read); off (seeds only the first iteration,
+# b3soifdld.c 349); noif (b3soifdnoi.c has no body shot noise); ladice0 wadice0 padice0 (the size block stores the
+# binned adice0, which only b3soifdcheck.c 298 reads, as the model value); pdvt2w wdvt2w (the narrow-width term at
+# the cards' widths, below the floor).
 
 [[cell]]
 condition = "ngspice's tests/bsim3soifd/t3.cir, its second sweep taken at vgs 0.5 V (one case per gate voltage), its options left out: an n-channel floating-body output characteristic and its kink: the source and drain currents"
@@ -31,27 +43,6 @@ condition = "ngspice's tests/bsim3soifd/t3.cir, its second sweep taken at vgs 3.
 analysis = "dc"
 case = "t3_vg30"
 quantities = ["i(vs)", "i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "ngspice's tests/bsim3soifd/t4.cir, its second sweep taken at a body contact bias of -0.3 V: an n-channel tied-body transfer characteristic at vds 0.05 V: the source and body contact currents"
-analysis = "dc"
-case = "t4_vbm03"
-quantities = ["i(vs)", "i(vb)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "ngspice's tests/bsim3soifd/t4.cir, its second sweep taken at a body contact bias of 0.0 V: an n-channel tied-body transfer characteristic at vds 0.05 V: the source and body contact currents"
-analysis = "dc"
-case = "t4_vb00"
-quantities = ["i(vs)", "i(vb)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "ngspice's tests/bsim3soifd/t4.cir, its second sweep taken at a body contact bias of 0.5 V: an n-channel tied-body transfer characteristic at vds 0.05 V: the source and body contact currents"
-analysis = "dc"
-case = "t4_vb05"
-quantities = ["i(vs)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -97,52 +88,38 @@ quantities = ["v(nout)", "v(buf)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod), vds 1.5 V, the body contact at -0.3 V: the drain current from subthreshold to strong inversion"
-analysis = "dc"
-case = "transfer_high_vbm03"
-quantities = ["i(vd)", "i(vp)"]
-contract = "DC_CURRENT"
-
-[[cell]]
 condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod), vds 1.5 V, the body contact at 0.0 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "transfer_high_vb00"
-quantities = ["i(vd)", "i(vp)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod), vds 1.5 V, the body contact at 0.3 V: the drain current from subthreshold to strong inversion"
-analysis = "dc"
-case = "transfer_high_vb03"
-quantities = ["i(vd)", "i(vp)"]
+quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
 condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod), vgs 0.5 V, the contact at the source: the drain current through the linear region into saturation"
 analysis = "dc"
 case = "output_contact_vg05"
-quantities = ["i(vd)", "i(vp)"]
+quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
 condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod), vgs 1.0 V, the contact at the source: the drain current through the linear region into saturation"
 analysis = "dc"
 case = "output_contact_vg10"
-quantities = ["i(vd)", "i(vp)"]
+quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
 condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod), vgs 2.0 V, the contact at the source: the drain current through the linear region into saturation"
 analysis = "dc"
 case = "output_contact_vg20"
-quantities = ["i(vd)", "i(vp)"]
+quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
 condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod), vgs 3.0 V, the contact at the source: the drain current through the linear region into saturation"
 analysis = "dc"
 case = "output_contact_vg30"
-quantities = ["i(vd)", "i(vp)"]
+quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -153,7 +130,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod) in reverse mode, vgs 1.5 V: the drain current with the drain below the source"
+condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod) in reverse mode, vgs 1.2 V: the drain current with the drain below the source"
 analysis = "dc"
 case = "reverse_contact"
 quantities = ["i(vd)"]
@@ -195,28 +172,28 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel floating-body device of four terminals (the card of tests/bsim3soifd/nmosfd.mod, shmod 1): the temperature node inside the device: the drain current through the linear region into saturation"
+condition = "an n-channel floating-body device of four terminals (the card of tests/bsim3soifd/nmosfd.mod, shmod 1), vgs 2 V: the temperature node inside the device: the drain current through the linear region into saturation"
 analysis = "dc"
 case = "self_heating_internal"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soifd/nmosfd.mod, shmod 1): ngspice keeps it inside, the twin leaves the terminal to the device: the drain current through the linear region into saturation"
+condition = "an n-channel floating-body device with its temperature terminal (the card of tests/bsim3soifd/nmosfd.mod, shmod 1), vgs 1.8 V: ngspice keeps it inside, the twin leaves the terminal to the device: the drain current through the linear region into saturation"
 analysis = "dc"
 case = "self_heating_port"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel tied-body device with its temperature terminal (the card of tests/bsim3soifd/nmosfd.mod, shmod 1): the drain current through the linear region into saturation"
+condition = "an n-channel tied-body device with its temperature terminal (the card of tests/bsim3soifd/nmosfd.mod, shmod 1), vgs 1.6 V: the drain current through the linear region into saturation"
 analysis = "dc"
 case = "self_heating_contact"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel device of six terminals and the temperature terminal (the card of tests/bsim3soifd/nmosfd.mod, shmod 1): the drain current through the linear region into saturation"
+condition = "an n-channel device of six terminals and the temperature terminal (the card of tests/bsim3soifd/nmosfd.mod, shmod 1), vgs 1.4 V: the drain current through the linear region into saturation"
 analysis = "dc"
 case = "self_heating_node"
 quantities = ["i(vd)"]
@@ -235,20 +212,6 @@ analysis = "tran"
 case = "self_heating_transient"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
-
-[[cell]]
-condition = "the body junctions of an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod) forward biased from the contact, drain, source and gate at 0 V: the contact, drain and source currents"
-analysis = "dc"
-case = "junction_forward"
-quantities = ["i(vp)", "i(vd)", "i(vs)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "the body junctions of an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod) reverse biased from the contact, drain, source and gate at 0 V: the contact, drain and source currents"
-analysis = "dc"
-case = "junction_reverse"
-quantities = ["i(vp)", "i(vd)", "i(vs)"]
-contract = "DC_CURRENT"
 
 [[cell]]
 condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod, capmod 3) in accumulation, the gate driven through 100 kOhm and the drain through 10 kOhm: the gate and drain voltages, magnitude and phase"
@@ -286,7 +249,7 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the capacitances of an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation, the contact grounded: the gate and drain voltages, magnitude and phase"
+condition = "the capacitances of an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation, the contact grounded, the gate at 1.3 V: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
 case = "ac_contact_saturation"
 quantities = ["v(g)", "v(d)"]
@@ -307,21 +270,14 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with capmod 2: the gate and drain voltages, magnitude and phase"
-analysis = "ac"
-case = "ac_saturation_capmod2"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with xpart 0.5: the gate and drain voltages, magnitude and phase"
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with xpart 0.5, the gate at 0.7 V: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
 case = "ac_saturation_xpart05"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with xpart 1.0: the gate and drain voltages, magnitude and phase"
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with xpart 1.0, the gate at 0.7 V: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
 case = "ac_saturation_xpart10"
 quantities = ["v(g)", "v(d)"]
@@ -363,21 +319,21 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod, mobmod 1), vds 0.05 V: the drain current from subthreshold to strong inversion"
+condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod, mobmod 1), vds 0.05 V, the body contact at -0.3 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "mobmod1"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod, mobmod 2), vds 0.05 V: the drain current from subthreshold to strong inversion"
+condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod, mobmod 2), vds 0.05 V, the body contact at -0.3 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "mobmod2"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod, mobmod 3), vds 0.05 V: the drain current from subthreshold to strong inversion"
+condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod, mobmod 3), vds 0.05 V, the body contact at -0.3 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "mobmod3"
 quantities = ["i(vd)"]
@@ -433,6 +389,41 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod without k1 and k2, which gamma1 0.5, gamma2 0.4, vbx -1 and vbm -2 give), vds 1.5 V: the drain current from subthreshold to strong inversion"
+analysis = "dc"
+case = "body_coefficients"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod without k1, k2 and vbx, which gamma1 0.5, gamma2 0.4, vbm -2 and xt 1.2e-7 give), vds 1.5 V: the drain current from subthreshold to strong inversion"
+analysis = "dc"
+case = "body_coefficients_xt"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod, mobmod 1, uc1 -1e-9) at 125 °C, vds 0.05 V, the body contact at -0.3 V: the drain current from subthreshold to strong inversion"
+analysis = "dc"
+case = "mobmod1_temperature"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod with cgdl, cgsl 1e-9 and ckappa 0.1) in saturation, the gate at 0.7 V: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+case = "ac_overlap_lightly_doped"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the noise of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod, noimod 2, em 2e7, noia 1e21, noib 1e6, noic 1e-12) deep in saturation: vgs 0.7 V and a 3 V supply through 2 kOhm: the output noise density and its total"
+analysis = "noise"
+case = "noise_saturation"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
 condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod with nch 4e23 and ngate 5e25, which the setter takes in 1/m^3: 4e17 and 5e19 per cm^3), vds 1.5 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "doping_per_cubic_metre"
@@ -482,7 +473,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod), every length, width and cross-term binning param given, binunit 0 (lengths in m), vds 1.5 V: the drain current from subthreshold to strong inversion"
+condition = "an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod), every length, width and cross-term binning param given, binunit 0 (lengths in m, each term half the micron case's), vds 1.5 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "binned_metre_transfer"
 quantities = ["i(vd)"]
@@ -517,6 +508,13 @@ quantities = ["v(e)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
+condition = "an n-channel floating-body device of every param of the module the cards of tests/bsim3soifd leave at their defaults given another value (the full card), ad, as 2e-11, pd, ps 2e-4 and the binning terms lvsdfb, lvsdth 0.02, wvsdfb, wvsdth 0.5 and pvsdfb, pvsdth 0.2, vds 1 V and vgs 1 V, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall: the back gate voltage"
+analysis = "tran"
+case = "back_gate_transient_sidewall"
+quantities = ["v(e)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
 condition = "the noise of an n-channel floating-body device of every param of the module the cards of tests/bsim3soifd leave at their defaults given another value (the full card) in saturation: the output noise density and its total"
 analysis = "noise"
 case = "full_card_noise"
@@ -527,20 +525,6 @@ contract = "NOISE"
 condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod with rsh 10 and shmod 1) at vds 1.5 V and vgs 1.5 V with every instance param given: m 2, the areas, perimeters and squares, rth0 and cth0 of the instance: the drain and contact currents"
 analysis = "op"
 case = "instance_parameters"
-quantities = ["i(vd)", "i(vp)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod) at vds 1.5 V and vgs 1.5 V given off, which only seeds the first iteration: the drain and contact currents"
-analysis = "op"
-case = "device_off"
-quantities = ["i(vd)", "i(vp)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) with bjtoff 1, which B3SOIFD stores and never reads, vgs 1.0 V: the drain current through the linear region into saturation"
-analysis = "dc"
-case = "bjtoff"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
@@ -555,7 +539,7 @@ contract = "DC_CURRENT"
 condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod with rsh 10, so the drain and source resistances keep the holds of the initial conditions from closing a loop of potentials with the sources and the capacitor) started with uic from ic=vds,vgs,vbs,ves,vps: the drain on 1 pF charged to 1 V and fed through 10 kOhm, the gate held at 1 V, the contact on 10 kOhm: the drain and contact voltages"
 analysis = "tran"
 case = "initial_conditions"
-quantities = ["v(d)", "v(p)"]
+quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]

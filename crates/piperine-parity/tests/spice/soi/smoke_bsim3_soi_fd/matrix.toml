@@ -4,6 +4,11 @@
 # The drain is fed through 1 kOhm; source and back gate are grounded, and so are the body contact and the body where the
 # list has them. ngspice's level 55 never reads an external temperature node: a self-heating case is the deck of the same
 # body list with shmod 1, whose temperature node is internal.
+# The gate is at 1 V with the body floating, 1.2 V on the body contact list and 1.4 V on the body node list (negated for
+# pmos): at one gate bias the three lists of a polarity give ngspice-47's same answer to the last digit (level 55 loads
+# no current into the body node, `b3soifdld.c` 3131-3139, and its tied body bias moves no terminal current), so each list
+# has a gate voltage of its own and each case an answer of its own.
+# The self-heating decks give rth0 .06, ten times the card's: at .006 the heating moves no answer beyond the contract.
 
 [[cell]]
 condition = "nmos, four terminals, the body floating (ngspice bodyMod 0: the body is the ground node): the drain voltage"
