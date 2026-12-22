@@ -557,8 +557,9 @@ vfbover:V vgb_max:V vgbr_max:V vgd_max:V vgdr_max:V vgs_max:V vgsr_max:V vthsti:
 loverld:m cvbk:- depmue0:cm^2/(V~s) depmue1:- depmueback0:cm^2/(V~s) depmueback1:- depvmax:cm/s depvdsef1:- depvdsef2:- depmueph0:- depmueph1:- depbb:- depmuetmp:-
 """
 
-# the SOI3 names whose unit is not the BSIM one: STAG's mobility is in cm^2/(V s) (`soi3temp.c` reads `u0 * 1e-4`)
-DEVICE_UNITS.update({"soi3.u0": "cm^2/(V s)", "soi3.rt": "K/W", "soi3.ct": "J/K", "soi3.vfbf": "V", "soi3.vfbb": "V", "soi3.nsub": "1/cm^3", "soi3.tb": "m", "soi3.tof": "m", "soi3.tob": "m"})
+# the SOI3 names whose unit is not the BSIM one: STAG's mobility is in cm^2/(V s) (`soi3temp.c` reads `u0 * 1e-4`), its
+# `lambda` a length per volt (`soi3load.c` 1524-1536: `ld = lambda Vmx`, `Y = 1 + ld / EffectiveLength`)
+DEVICE_UNITS.update({"soi3.u0": "cm^2/(V s)", "soi3.lambda": "m/V", "soi3.rt": "K/W", "soi3.ct": "J/K", "soi3.vfbf": "V", "soi3.vfbb": "V", "soi3.nsub": "1/cm^3", "soi3.tb": "m", "soi3.tof": "m", "soi3.tob": "m"})
 
 
 def unit_table(text):

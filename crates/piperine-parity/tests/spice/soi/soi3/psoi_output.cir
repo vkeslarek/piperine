@@ -12,7 +12,7 @@ M1 d g s gb m1_b m1_t PS l=1e-06 w=1e-05
 + u0=200.0
 + vto=-0.6
 + theta=0.05
-+ lambda=0.02
++ lambda=2e-08
 + rd=10.0
 + rs=10.0
 + js=1e-10

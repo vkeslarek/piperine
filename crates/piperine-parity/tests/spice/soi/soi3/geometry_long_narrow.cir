@@ -1,4 +1,4 @@
-* an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 0.02, rd = rs = 10 Ohm, js 1e-10, deltal 2e-8, deltaw 5e-8, sigma 1e-9), l 5e-06 m and w 1e-06 m, vds 2 V
+* an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, deltal 2e-8, deltaw 5e-8, sigma 1e-9), l 5e-06 m and w 1e-06 m, vds 2 V
 VD d 0 DC 2.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -13,7 +13,7 @@ M1 d g s gb b m1_t NS l=5e-06 w=1e-06
 + u0=500.0
 + vto=0.6
 + theta=0.05
-+ lambda=0.02
++ lambda=2e-08
 + rd=10.0
 + rs=10.0
 + js=1e-10

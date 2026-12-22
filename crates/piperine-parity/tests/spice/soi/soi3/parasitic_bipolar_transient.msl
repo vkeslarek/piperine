@@ -1,4 +1,4 @@
-//! Twin of `parasitic_bipolar_transient.cir`: an nsoi with its body floating and its parasitic bipolar transistor (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 0.02, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, lm 1e-7, betabjt 10, tauf 1e-11, taur 1e-10, tauexp 0.5) fed through 1 kOhm, its gate pulsed to 2 V.
+//! Twin of `parasitic_bipolar_transient.cir`: an nsoi with its body floating and its parasitic bipolar transistor (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with alpha0 1e6, lm 1e-7, betabjt 10, tauf 1e-11, taur 1e-10, tauexp 0.5) fed through 1 kOhm, its gate pulsed to 2 V.
 mod devices;
 use devices::*;
 use std::spice::soi::{Soi3, Soi3Polarity};
@@ -14,7 +14,7 @@ alias Ns = Soi3 {
     u0: Some(500.0),
     vto: Some(0.6),
     theta: 0.05,
-    lambda: Some(0.02),
+    lambda: Some(2e-08),
     rd: Some(10.0),
     rs: Some(10.0),
     js: 1e-10,

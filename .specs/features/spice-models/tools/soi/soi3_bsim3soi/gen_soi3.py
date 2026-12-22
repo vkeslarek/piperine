@@ -11,8 +11,8 @@ ROOT = REPO + '/crates/piperine-parity/tests/spice/soi/'
 INSTANCE = ['l', 'w', 'm', 'as_', 'ad', 'ab', 'nrd', 'nrs', 'off', 'icvds', 'icvgfs', 'icvgbs', 'icvbs', 'temp', 'rt', 'ct', 'rt1', 'ct1', 'rt2', 'ct2', 'rt3', 'ct3', 'rt4', 'ct4']
 MSL_ONLY = {'polarity', 'dtemp'}
 BASE = {
-    'nsoi': [('tof', '1e-08'), ('tob', '4e-07'), ('tb', '2e-07'), ('nsub', '1e+17'), ('u0', '500.0'), ('vto', '0.6'), ('theta', '0.05'), ('lambda', '0.02'), ('rd', '10.0'), ('rs', '10.0'), ('js', '1e-10')],
-    'psoi': [('tof', '1e-08'), ('tob', '4e-07'), ('tb', '2e-07'), ('nsub', '1e+17'), ('u0', '200.0'), ('vto', '-0.6'), ('theta', '0.05'), ('lambda', '0.02'), ('rd', '10.0'), ('rs', '10.0'), ('js', '1e-10')],
+    'nsoi': [('tof', '1e-08'), ('tob', '4e-07'), ('tb', '2e-07'), ('nsub', '1e+17'), ('u0', '500.0'), ('vto', '0.6'), ('theta', '0.05'), ('lambda', '2e-08'), ('rd', '10.0'), ('rs', '10.0'), ('js', '1e-10')],
+    'psoi': [('tof', '1e-08'), ('tob', '4e-07'), ('tb', '2e-07'), ('nsub', '1e+17'), ('u0', '200.0'), ('vto', '-0.6'), ('theta', '0.05'), ('lambda', '2e-08'), ('rd', '10.0'), ('rs', '10.0'), ('js', '1e-10')],
 }
 VARIANTS = {'floating': 'Soi3', 'body': 'Soi3Body', 'heating': 'Soi3BodySelfHeating'}
 
@@ -116,7 +116,7 @@ class Soi3Bench:
         self.place(c, 'mn' + suffix, self.card(c, 'nsoi', 'floating'), 'floating', output, inputs, '0', '0', instance={'l': '1e-06', 'w': '1e-05'})
 
     def build(self):
-        base = 'the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 0.02, rd = rs = 10 Ohm, js 1e-10'
+        base = 'the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10'
         pbase = 'the psoi card of the same oxides and doping, u0 200, vto -0.6'
         for vg, tag in ((1.0, '10'), (1.5, '15'), (2.0, '20'), (3.0, '30')):
             self.output('output_vg%s' % tag, 'an nsoi with its body floating and its default self-heating (%s), vgf %s V' % (base, vg), vg=vg)

@@ -1,4 +1,4 @@
-//! Twin of `transfer_low_vb00.cir`: an nsoi with its body held at 0.0 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 0.02, rd = rs = 10 Ohm, js 1e-10), vds 0.05 V.
+//! Twin of `transfer_low_vb00.cir`: an nsoi with its body held at 0.0 V (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10), vds 0.05 V.
 mod devices;
 use devices::*;
 use std::spice::soi::{Soi3Body, Soi3Polarity};
@@ -13,7 +13,7 @@ alias NsBody = Soi3Body {
     u0: Some(500.0),
     vto: Some(0.6),
     theta: 0.05,
-    lambda: Some(0.02),
+    lambda: Some(2e-08),
     rd: Some(10.0),
     rs: Some(10.0),
     js: 1e-10,

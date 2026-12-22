@@ -576,7 +576,7 @@ module Soi3Device(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical, 
     gamma: Option<f64>;
     /// Surface potential [V]; left out, from `nsub` (at least 0.1 V), else 0.
     phi: Option<f64>;
-    /// Channel length modulation [1/V]; given, the `lambda` model is used even with `lx`.
+    /// Channel length modulation [m/V]: the length `lambda Vmx` cut from the channel beyond saturation (`soi3load.c` 1524-1536); given, the `lambda` model is used even with `lx`.
     lambda: Option<f64>;
     /// Vertical field mobility degradation [1/V].
     theta: f64 = 0.0;
@@ -1605,7 +1605,7 @@ pub module Soi3(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical) {
     gamma: Option<f64>;
     /// Surface potential [V]; left out, from `nsub` (at least 0.1 V), else 0.
     phi: Option<f64>;
-    /// Channel length modulation [1/V]; given, the `lambda` model is used even with `lx`.
+    /// Channel length modulation [m/V]: the length `lambda Vmx` cut from the channel beyond saturation (`soi3load.c` 1524-1536); given, the `lambda` model is used even with `lx`.
     lambda: Option<f64>;
     /// Vertical field mobility degradation [1/V].
     theta: f64 = 0.0;
@@ -1835,7 +1835,7 @@ pub module Soi3Body(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical
     gamma: Option<f64>;
     /// Surface potential [V]; left out, from `nsub` (at least 0.1 V), else 0.
     phi: Option<f64>;
-    /// Channel length modulation [1/V]; given, the `lambda` model is used even with `lx`.
+    /// Channel length modulation [m/V]: the length `lambda Vmx` cut from the channel beyond saturation (`soi3load.c` 1524-1536); given, the `lambda` model is used even with `lx`.
     lambda: Option<f64>;
     /// Vertical field mobility degradation [1/V].
     theta: f64 = 0.0;
@@ -2063,7 +2063,7 @@ pub module Soi3BodySelfHeating(d: Electrical, gf: Electrical, s: Electrical, gb:
     gamma: Option<f64>;
     /// Surface potential [V]; left out, from `nsub` (at least 0.1 V), else 0.
     phi: Option<f64>;
-    /// Channel length modulation [1/V]; given, the `lambda` model is used even with `lx`.
+    /// Channel length modulation [m/V]: the length `lambda Vmx` cut from the channel beyond saturation (`soi3load.c` 1524-1536); given, the `lambda` model is used even with `lx`.
     lambda: Option<f64>;
     /// Vertical field mobility degradation [1/V].
     theta: f64 = 0.0;

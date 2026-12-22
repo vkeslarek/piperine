@@ -12,5 +12,5 @@ module NsoiFloatingBody() {
     let v2 = Source { dc: 1.5 }(g, gnd);
     let v3 = Source { dc: 0.0 }(bg, gnd);
     let r1 = Resistor { r: 1000.0 }(vdd, d);
-    let m1 = Soi3 { l: Some(1e-6), w: Some(1e-5), tof: 1e-8, tob: 4e-7, tb: 2e-7, nsub: Some(1e17), u0: Some(500.0), vto: Some(0.6), theta: 0.05, lambda: Some(0.02), rd: Some(10.0), rs: Some(10.0), js: 1e-10 }(d, g, gnd, bg);
+    let m1 = Soi3 { l: Some(1e-6), w: Some(1e-5), tof: 1e-8, tob: 4e-7, tb: 2e-7, nsub: Some(1e17), u0: Some(500.0), vto: Some(0.6), theta: 0.05, lambda: Some(2e-8), rd: Some(10.0), rs: Some(10.0), js: 1e-10 }(d, g, gnd, bg);
 }

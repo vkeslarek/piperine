@@ -1,4 +1,4 @@
-//! Twin of `initial_conditions.cir`: an nsoi with its body held through 10 kOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 0.02, rd = rs = 10 Ohm, js 1e-10) started with uic from icvds 1 V, icvgfs 1 V, icvgbs 0 V and icvbs 0 V: the drain on 1 pF charged to 1 V and fed through 10 kOhm, rd and rs keeping the holds from closing a loop of potentials.
+//! Twin of `initial_conditions.cir`: an nsoi with its body held through 10 kOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) started with uic from icvds 1 V, icvgfs 1 V, icvgbs 0 V and icvbs 0 V: the drain on 1 pF charged to 1 V and fed through 10 kOhm, rd and rs keeping the holds from closing a loop of potentials.
 mod devices;
 use devices::*;
 use std::spice::passive::Capacitor;
@@ -14,7 +14,7 @@ alias NsBody = Soi3Body {
     u0: Some(500.0),
     vto: Some(0.6),
     theta: 0.05,
-    lambda: Some(0.02),
+    lambda: Some(2e-08),
     rd: Some(10.0),
     rs: Some(10.0),
     js: 1e-10,

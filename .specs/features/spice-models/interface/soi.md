@@ -38,7 +38,7 @@ ngspice: element `M`, `.model ... nsoi|psoi level=60` (`soi3/`). STAG, the thick
 | `kp` | `kp` | `Option<f64>` | A/V^2 | Transconductance parameter. | option | none |
 | `gamma` | `gamma` | `Option<f64>` | V^0.5 | Body Factor. | option | none |
 | `phi` | `phi` | `Option<f64>` | V | Surface potential. | computed | none |
-| `lambda` | `lambda` | `Option<f64>` | 1/V | Channel length modulation. | option | none |
+| `lambda` | `lambda` | `Option<f64>` | m/V | Channel length modulation. | option | none |
 | `theta` | `theta` | `f64 = 0.0` | 1/V | Vertical field mobility degradation. | default | none |
 | `rd` | `rd` | `Option<f64>` | Ω | Drain ohmic resistance. | option | none |
 | `rs` | `rs` | `Option<f64>` | Ω | Source ohmic resistance. | option | none |

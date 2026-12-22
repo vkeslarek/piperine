@@ -1,4 +1,4 @@
-//! Twin of `length_modulation_lx.cir`: an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 0.02, rd = rs = 10 Ohm, js 1e-10 without lambda: lx 1e-7, vp 0.5, mexp 2), vgf 1.5 V.
+//! Twin of `length_modulation_lx.cir`: an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 without lambda: lx 1e-7, vp 0.5, mexp 2), vgf 1.5 V.
 mod devices;
 use devices::*;
 use std::spice::soi::{Soi3, Soi3Polarity};
