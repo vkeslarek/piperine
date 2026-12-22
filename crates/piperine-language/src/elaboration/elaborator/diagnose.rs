@@ -77,9 +77,10 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// Records `diagnostic`, once: a construct lowered in two halves (the `is` and the `val` of an `Option`)
     /// reports the same refusal at the same place twice, which is one finding.
     pub(in crate::elaboration) fn report(&mut self, file: FileId, diagnostic: Diagnostic) {
-        let found = DesignDiagnostic { file, diagnostic };
-        if !self.state.diagnostics.contains(&found) {
-            self.state.diagnostics.push(found);
+        // said once, whether or not an earlier saying of it was labelled with the call that reached it
+        let said = self.state.diagnostics.iter().any(|seen| seen.file == file && Diagnostic { foreign: Vec::new(), ..seen.diagnostic.clone() } == diagnostic);
+        if !said {
+            self.state.diagnostics.push(DesignDiagnostic { file, diagnostic });
         }
     }
 

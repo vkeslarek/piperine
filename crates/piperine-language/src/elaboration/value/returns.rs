@@ -256,6 +256,10 @@ impl ValueLowering<'_, '_, '_> {
             scope.values.inline_exits.push(frame.clone());
             scope.values.loops.push(ValueLoopFrame);
         }
+        // the body is read in the file the function is written in; a fault in another than the call's is labelled with it
+        let file = self.state.design.declaration_data(function).file;
+        let caller = scope.values.enter_callee(file, span);
+        let (before, site) = (self.state.diagnostics.len(), scope.values.called_from);
         let lowered = self.lower_statements(scope, &body.statements[..body.statements.len() - 1]).and_then(|(mut inner, last)| {
             // a block-like statement just before the tail (`if c { .. }`) comes back as the value of the slice
             if let Some(last) = last {
@@ -267,6 +271,8 @@ impl ValueLowering<'_, '_, '_> {
             }
             Some((inner, self.lower_option(scope, tail)?))
         });
+        scope.values.leave_callee(caller);
+        self.label_call(before, file, site);
         let frame = slots.as_ref().and_then(|_| {
             scope.values.loops.pop();
             scope.values.inline_exits.pop()

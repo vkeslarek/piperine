@@ -1523,3 +1523,41 @@ fn diag04_ac1_primary_span_diagnostic_std_file_print_text() {
     assert!(report.contains("potential(y) +> ic.unwrap_or(0.0);"), "{report}");
     assert!(report.contains("v(o) +> idt(v(a), 0.0, reset: v(a) > 1.0);"), "{report}");
 }
+
+/// Two files of a model, the second holding the function a call of the first reaches, and the `E0704` elaboration says
+/// in it.
+struct FaultInAnotherFile;
+
+impl FaultInAnotherFile {
+    /// A table whose abscissas fall, read by `table_model` (`E0704`, §22.2.15 rule 3).
+    const BAD_TABLE: &'static str = "table_model(x, [(1.0, 0.0), (0.0, 1.0)], \"1\")";
+
+    /// Asserts that elaborating `top` over `helpers` gives one `E0704`, in `helpers.msl`, whose report prints the line of
+    /// the table and the line `call` of the user's file.
+    fn assert_labelled(helpers: &str, top: &str, call: &str) {
+        let design = piperine_language::pom::Design::builder().source("top.msl", top).source("helpers.msl", helpers).build();
+        let found = piperine_language::elaboration::Elaborator::new(&design).run("Top").expect_err("E0704");
+        assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0704"], "{found:?}");
+        let file = &design.files()[found[0].file.index()];
+        assert!(file.name().ends_with("helpers.msl"), "{}", file.name());
+        let report = found[0].diagnostic.render(file.name(), file.text());
+        assert!(report.contains(FaultInAnotherFile::BAD_TABLE) && report.contains(call), "{report}");
+    }
+}
+
+#[test]
+fn diag04_ac1_an_option_function_of_another_file_labels_the_call() {
+    // DIAG-04 AC 1: a function that takes a `str` is inlined where it is called; one that returns an `Option` too, so a
+    // fault of its body prints its own file and the call
+    let helpers = format!("pub fn bad(x: f64, tag: str) -> Option<f64> {{ Some({}) }}\n", FaultInAnotherFile::BAD_TABLE);
+    let top = "mod helpers;\nuse helpers::bad;\nmodule Top(a: Electrical) {}\nanalog for Top { i(a) +> bad(v(a), \"t\").unwrap_or(0.0); }";
+    FaultInAnotherFile::assert_labelled(&helpers, top, "i(a) +> bad(v(a), \"t\").unwrap_or(0.0);");
+}
+
+#[test]
+fn diag04_ac1_a_function_expanded_for_ddx_labels_the_call() {
+    // DIAG-04 AC 1: `ddx` expands the function it differentiates, and a fault of its body prints its own file and the call
+    let helpers = format!("pub fn bad(x: f64) -> f64 {{ {} }}\n", FaultInAnotherFile::BAD_TABLE);
+    let top = "mod helpers;\nuse helpers::bad;\nmodule Top(a: Electrical) {}\nanalog for Top { i(a) +> ddx(bad(v(a)), v(a)); }";
+    FaultInAnotherFile::assert_labelled(&helpers, top, "i(a) +> ddx(bad(v(a)), v(a));");
+}
