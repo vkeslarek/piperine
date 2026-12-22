@@ -1420,12 +1420,12 @@ analog for Bsim3V1 {
     let noic_model = noic.unwrap_or(if is_nmos { -1.4e-12 } else { 1.4e-12 });
     let hdif_given = hdif.is_some();
     let diffusion_area = if hdif_given {
-        w * 2.0 * hdif.unwrap()
+        w * 2.0 * hdif.unwrap_or(0.0)
     } else {
         0.0
     };
     let diffusion_perimeter = if hdif_given {
-        2.0 * w + 4.0 * hdif.unwrap()
+        2.0 * w + 4.0 * hdif.unwrap_or(0.0)
     } else {
         0.0
     };
