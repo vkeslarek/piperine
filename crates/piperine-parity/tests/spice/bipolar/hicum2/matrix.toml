@@ -147,7 +147,7 @@ quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the high-current fall-off with self-heating whose power is flsh 2: the junction currents and the series resistances heat too (hicumL2.cpp 2114-2134), and zetarth moves rth with the rise; re left out, with which ngspice-47 solves no operating point above V(base) = 0.75 V under flsh 2: the Veie squared over re term of that power has no oracle and is run by no cell, a known gap (deviations.md HICUM-2); ngspice-47 prints one 'temperature limiting function received NaN' at the first load of the first operating point, which dynamic gmin stepping recovers, and every point of the sweep is finite"
+condition = "the high-current fall-off with self-heating whose power is flsh 2: the junction currents and the series resistances heat too (hicumL2.cpp 2114-2134), and zetarth moves rth with the rise; re left out, with which ngspice-47 solves no operating point above V(base) = 0.75 V under flsh 2: the Veie squared over re term of that power has no oracle and is run by no cell, a known gap (deviations.md HICUM-2); ngspice-47 prints one 'temperature limiting function received NaN' (devsup.c 165-167) during the sweep, when it falls back to gmin stepping, which recovers, and every point of the sweep is finite"
 analysis = "dc"
 case = "high_current_self_heating_flsh2"
 quantities = ["i(v1)", "i(v2)"]

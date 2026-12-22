@@ -1,4 +1,4 @@
-//! The library-only bench of `a_self_heating_pnp_is_the_mirror_of_the_npn` (`tests/parity/spice/bipolar.rs`), with no `.cir`: ngspice finds no operating point on this card (deviations.md VBIC-3), so the reason cell `smoke_self_heating_pnp` of the matrix holds it. The smoke twin of VbicSelfHeating as a pnp: the mirror of smoke_self_heating_npn, the same card as a pnp and the supply negated, so each node voltage is the negative of the npn's and the rise the same.
+//! The library-only bench of `a_self_heating_pnp_is_the_mirror_of_the_npn` (`tests/parity/spice/bipolar.rs`), with no `.cir`: ngspice finds no operating point on this card (deviations.md VBIC-3), so the reason cell of VBIC-3 in the matrix holds it. The smoke twin of VbicSelfHeating as a pnp: the mirror of smoke_self_heating_npn, the same card as a pnp and the supply negated, so each node voltage is the negative of the npn's and the rise the same.
 mod devices;
 use devices::*;
 use std::spice::bipolar::{VbicSelfHeating, BjtPolarity};
