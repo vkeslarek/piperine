@@ -140,6 +140,72 @@ fn the_bsim3_writes_a_record_for_each_bound_ngspice_warns_of() {
     Bsim3SafeOperatingArea::hold("safe_operating_area_pmos", "SafeOperatingAreaPmos", &Bsim3SafeOperatingArea::PMOS);
 }
 
+/// The Elmore constant `tconst` of the non-quasi-static charge node of `Bsim3`, the reported `elmore_constant` of the
+/// module, against the formula `b3temp.c` 620-621 writes: `u0temp elm / (cox weffCV leffCV^3)` (deviation BSIM3-3; ngspice's
+/// instance copy, 802-803, divides by a stale root where `leffCV^2` is meant, so no ngspice run can hold this value).
+struct ElmoreConstant;
+
+impl ElmoreConstant {
+    /// `EPSOX` of `b3set.c` [F/m].
+    const OXIDE_PERMITTIVITY: f64 = 3.453133e-11;
+    /// The cards of the matrix's NQS twins at 27 °C, their `tnom`: `u0` 670 cm^2/(V s), read as 0.067 m^2/(V s) (`b3temp.c`
+    /// 596, the temperature factor 1), `tox` 15 nm, `xl` -30 nm, no `lint`, `dlc`, `wint`, `dwc` or length and width terms,
+    /// `w` 10 µm, `l` 5 µm, `binunit` 1.
+    const MOBILITY: f64 = 670.0 / 1.0e4;
+    /// The oxide thickness of the cards [m].
+    const OXIDE_THICKNESS: f64 = 1.5e-8;
+    /// The drawn width of the twins' device [m].
+    const WIDTH: f64 = 10e-6;
+    /// The drawn length of the twins' device plus the cards' `xl` [m]: `leff`, and `leffCV` (no `dlc`).
+    const LENGTH: f64 = 5e-6 + -3e-8;
+
+    /// The intended `tconst` of an `elm` sized to `elm` (`b3temp.c` 620-621).
+    fn intended(elm: f64) -> f64 {
+        let oxide_capacitance = Self::OXIDE_PERMITTIVITY / Self::OXIDE_THICKNESS;
+        Self::MOBILITY * elm / (oxide_capacitance * Self::WIDTH * Self::LENGTH * Self::LENGTH * Self::LENGTH)
+    }
+
+    /// The sized `elm` of a card that gives `elm`, `lelm`, `welm`, `pelm` (`b3temp.c` 252-588, binunit 1: over µm).
+    fn sized(elm: f64, lelm: f64, welm: f64, pelm: f64) -> f64 {
+        elm + lelm * (1.0e-6 / Self::LENGTH) + welm * (1.0e-6 / Self::WIDTH) + pelm * (1.0e-12 / (Self::LENGTH * Self::WIDTH))
+    }
+
+    /// The `elmore_constant` of `m1` of the twin `case` (top `top`) of the `bsim3` matrix, read by the host at the
+    /// operating point (an operating-point variable, spec §11 rule 6).
+    fn read(case: &str, top: &str) -> f64 {
+        let path = BsimMatrix::directory("bsim3").join(format!("{case}.msl"));
+        let project = ApiProject::file(&path).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        let overrides = RequestOverrides {
+            analysis: Some("op".to_string()),
+            top: Some(top.to_string()),
+            print: vec!["m1.elmore_constant".to_string()],
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        let table: Table = session.run(Rc::new(RefCell::new(Kept::default()))).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        table
+            .rows
+            .iter()
+            .rev()
+            .find_map(|row| row.iter().rev().find_map(|cell| if let TableCell::Real(value) = cell { Some(*value) } else { None }))
+            .unwrap_or_else(|| panic!("{case}: no value of m1.elmore_constant"))
+    }
+
+    /// Holds the `elmore_constant` of the twin `case` to the intended `tconst` of the sized `elm`.
+    fn hold(case: &str, top: &str, sized_elm: f64) {
+        let point = Point::new(case, "m1.elmore_constant", Coordinate::OperatingPoint);
+        ToleranceContract::FUNCTION_GRID.assert(&point, Self::intended(sized_elm), Self::read(case, top));
+    }
+}
+
+#[test]
+fn the_bsim3_elmore_constant_is_the_intended_tconst_of_its_sized_elm() {
+    // nqs_tran: elm 2; binned_nqs: elm 2 with lelm, welm, pelm of tools/bsim3_twins.py (a tenth of elm each, by size)
+    ElmoreConstant::hold("nqs_tran", "NqsTran", 2.0);
+    ElmoreConstant::hold("binned_nqs", "BinnedNqs", ElmoreConstant::sized(2.0, 0.9940000000000002, -2.0, 9.940000000000001));
+}
+
 #[test]
 fn the_bsim3_v32_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = BsimMatrix::walk("bsim3_v32");
