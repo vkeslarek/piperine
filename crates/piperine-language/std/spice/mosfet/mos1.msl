@@ -255,8 +255,8 @@ pub module Mos1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     fc: f64 = 0.5;
     /// Substrate doping [1/cm^3]; with `tox`, it must exceed the intrinsic concentration of `mos1temp.c` (1.45e10 per cubic centimeter).
     nsub: Option<f64> where nsub.is_none() || tox.unwrap_or(0.0) == 0.0 || nsub.unwrap_or(0.0) * 1e6 > INTRINSIC_CONCENTRATION;
-    /// Type of the gate material: 1 opposite to the substrate, -1 the same as the substrate, 0 aluminium.
-    tpg: i32 = 1 where tpg == -1 || tpg == 0 || tpg == 1;
+    /// Type of the gate material; ngspice documents 1 (opposite to the substrate), -1 (the same as the substrate) and 0 (aluminium), and computes with any integer: a value other than 0 scales the gate's Fermi level.
+    tpg: i32 = 1;
     /// Surface state density [1/cm^2].
     nss: f64 = 0.0;
     /// Parameter measurement temperature [°C].
@@ -265,8 +265,8 @@ pub module Mos1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     kf: f64 = 0.0;
     /// Flicker noise exponent: of the drain current with `nlev` 0 and 1, of the frequency with `nlev` 2 and 3.
     af: f64 = 1.0;
-    /// Noise model selection: 0 the flicker noise of the drain current over the square of the effective length, 1 over the area, 2 of the transconductance; the channel noise is `2/3 gm` with 0 to 2, and with 3 that of the channel charge, scaled by `gdsnoi`, with the flicker noise of 2.
-    nlev: i32 = 2 where nlev == 0 || nlev == 1 || nlev == 2 || nlev == 3;
+    /// Noise model selection; ngspice documents 0 to 3: 0 the flicker noise of the drain current over the square of the effective length, 1 over the area, 2 of the transconductance; the channel noise is `2/3 gm` below 3, and from 3 on that of the channel charge, scaled by `gdsnoi`, with the flicker noise of 2. ngspice accepts any integer: another value leaves the flicker density at its unit gain (`mos1noi.c`, no case of the `switch`).
+    nlev: i32 = 2;
     /// Channel shot noise coefficient of `nlev` 3.
     gdsnoi: f64 = 1.0;
     /// The drain behind its resistance (ngspice's internal node `drain`).
@@ -592,13 +592,17 @@ analog for Mos1 {
         multiplier * kf * (drain_terminal_current / multiplier).abs().max(NOISE_MINIMUM).powf(af) / (effective_length * effective_length * noise_oxide)
     } else if nlev == 1 {
         multiplier * kf * (drain_terminal_current / multiplier).abs().max(NOISE_MINIMUM).powf(af) / (width * effective_length * noise_oxide)
-    } else {
+    } else if nlev == 2 || nlev == 3 {
         kf * gm * gm / multiplier / (width * effective_length * noise_oxide)
-    };
-    let flicker_exponent = if nlev < 2 {
-        1.0
     } else {
+        1.0
+    };
+    let flicker_exponent = if nlev == 0 || nlev == 1 {
+        1.0
+    } else if nlev == 2 || nlev == 3 {
         af
+    } else {
+        0.0
     };
 
     // the load: the channel, the Meyer charges and the bulk junctions, each `ic…` holding its branch in the operating

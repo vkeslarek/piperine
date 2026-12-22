@@ -9,7 +9,7 @@
 //! process-derived `vto`, `kp`, `gamma` and `phi`, the temperature update of `mos2temp.c`, the bulk junctions with their
 //! charges, the overlap and Meyer gate capacitances, the series resistances with their internal nodes, the limiting and
 //! `off`, the `ic` holds, the noise of `mos2noi.c` per `nlev` and the quantities of `mos2ask.c`. Each function restates
-//! lines of `mos2temp.c` or `mos2load.c` in their order; the `analog` block follows `MOS2load` statement by statement.
+//! lines of `mos2temp.c` or `mos2load.c` in their order; the module's body `let`s follow `MOS2load` statement by statement (the Meyer charges read themselves through `last_accepted`, §14.15.3), and the `analog` block holds the contributions, the noise and the reported quantities.
 
 use std::spice::constants::{BOLTZMANN, CHARGE};
 
@@ -537,8 +537,8 @@ pub module Mos2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     fc: f64 = 0.5;
     /// Substrate doping [1/cm^3]; given, it must exceed the intrinsic density of silicon, 1.45e10 cm^-3.
     nsub: Option<f64> where nsub.is_none() || nsub.unwrap_or(0.0) * 1e6 > INTRINSIC_DENSITY;
-    /// Gate type: 1 opposite to the substrate, -1 the same as the substrate, 0 aluminium.
-    tpg: i32 = 1 where tpg == -1 || tpg == 0 || tpg == 1;
+    /// Type of the gate material; ngspice documents 1 (opposite to the substrate), -1 (the same as the substrate) and 0 (aluminium), and computes with any integer: a value other than 0 scales the gate's Fermi level.
+    tpg: i32 = 1;
     /// Surface state density [1/cm^2].
     nss: f64 = 0.0;
     /// Width effect on threshold.
@@ -561,18 +561,15 @@ pub module Mos2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     kf: f64 = 0.0;
     /// Flicker noise exponent.
     af: f64 = 1.0;
-    /// Noise model selection: 0 and 1 the flicker noise of the drain current over the area, 2 and 3 over the
-    /// transconductance; 3 the channel noise of the drain current with `gdsnoi`.
-    nlev: i32 = 2 where nlev == 0 || nlev == 1 || nlev == 2 || nlev == 3;
+    /// Noise model selection; ngspice documents 0 to 3: 0 the flicker noise of the drain current over the square of the effective length, 1 over the area, 2 and 3 of the transconductance; the channel noise is `2/3 gm` below 3, and from 3 on that of the channel charge, scaled by `gdsnoi`. ngspice accepts any integer: another value leaves the flicker density at its unit gain (`mos2noi.c`, no case of the `switch`).
+    nlev: i32 = 2;
     /// Channel shot noise coefficient.
     gdsnoi: f64 = 1.0;
     /// The drain behind its resistance (ngspice's `internal#drain`).
     signal drain: Electrical;
     /// The source behind its resistance (ngspice's `internal#source`).
     signal source: Electrical;
-}
 
-analog for Mos2 {
     // mos2set.c and mos2temp.c: the model's values
     let polarity_sign = match polarity {
         MosfetPolarity::Nmos => 1.0,
@@ -690,20 +687,6 @@ analog for Mos2 {
         },
     };
 
-    // mos2set.c: the internal nodes
-    let drain_node = rd.unwrap_or(0.0) != 0.0 || (nrd != 0.0 && rsh.unwrap_or(0.0) != 0.0);
-    let source_node = rs.unwrap_or(0.0) != 0.0 || (nrs != 0.0 && rsh.unwrap_or(0.0) != 0.0);
-    if drain_node {
-        i(d, drain) +> drain_conductance * v(d, drain) + white_noise(4.0 * BOLTZMANN * kelvin * drain_conductance, "rd");
-    } else {
-        v(d, drain) +> 0.0;
-    }
-    if source_node {
-        i(s, source) +> source_conductance * v(s, source) + white_noise(4.0 * BOLTZMANN * kelvin * source_conductance, "rs");
-    } else {
-        v(s, source) +> 0.0;
-    }
-
     // mos2load.c: the values of the instance
     let effective_length = length - 2.0 * ld;
     let drain_saturation = if saturation_by_current {
@@ -757,46 +740,42 @@ analog for Mos2 {
     let raw_vgd = raw_vgs - raw_vds;
     let limited_vgs = limit(raw_vgs, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_vgs);
     let limited_vgd = limit(raw_vgd, |new, old| limit_gate_source_voltage(new, old, limiting_threshold), seed_vgs - seed_vds);
-    let vds = if raw_vds >= 0.0 {
+    let drain_source = if raw_vds >= 0.0 {
         limit(limited_vgs - raw_vgd, |new, old| limit_drain_source_voltage(new, old), seed_vds)
     } else {
         -limit(limited_vgd - raw_vgs, |new, old| limit_drain_source_voltage(new, old), -seed_vds)
     };
-    let vgs = if raw_vds >= 0.0 {
+    let gate_source = if raw_vds >= 0.0 {
         limited_vgs
     } else {
-        limited_vgd + vds
+        limited_vgd + drain_source
     };
-    let vbs = if vds >= 0.0 {
+    let bulk_source = if drain_source >= 0.0 {
         limit(raw_vbs, |new, old| pnjlim(new, old, vt, source_critical), seed_vbs)
     } else {
-        limit(raw_vbs - raw_vds, |new, old| pnjlim(new, old, vt, drain_critical), seed_vbs - seed_vds) + vds
+        limit(raw_vbs - raw_vds, |new, old| pnjlim(new, old, vt, drain_critical), seed_vbs - seed_vds) + drain_source
     };
-    let vbd = vbs - vds;
-    let vgd = vgs - vds;
-    let vgb = vgs - vbs;
-
-    // the bulk-source and bulk-drain diodes
-    let bulk_source_current = bulk_junction_current(vbs, source_saturation, vt, gmin());
-    let bulk_drain_current = bulk_junction_current(vbd, drain_saturation, vt, gmin());
+    let bulk_drain = bulk_source - drain_source;
+    let gate_drain = gate_source - drain_source;
+    let gate_bulk = gate_source - bulk_source;
 
     // the source/drain interchange: the channel is evaluated with the terminals swapped when vds < 0
-    let forward = vds >= 0.0;
+    let forward = drain_source >= 0.0;
     let mode = if forward {
         1.0
     } else {
         -1.0
     };
     let channel_vbs = if forward {
-        vbs
+        bulk_source
     } else {
-        vbd
+        bulk_drain
     };
-    let channel_vds = mode * vds;
+    let channel_vds = mode * drain_source;
     let channel_vgs = if forward {
-        vgs
+        gate_source
     } else {
-        vgd
+        gate_drain
     };
     let depletion_potential = temperature_phi - channel_vbs;
     let source_root = depletion_root(temperature_phi, channel_vbs);
@@ -939,40 +918,76 @@ analog for Mos2 {
     };
 
     // the bulk junction charges
-    let qbs = bulk_junction_charge(vbs, source_bottom, source_side, temperature_bulk_potential, mj, mjsw, fc);
-    let qbd = bulk_junction_charge(vbd, drain_bottom, drain_side, temperature_bulk_potential, mj, mjsw, fc);
-    let cqbs = ddt(qbs);
-    let cqbd = ddt(qbd);
+    let bulk_source_charge = bulk_junction_charge(bulk_source, source_bottom, source_side, temperature_bulk_potential, mj, mjsw, fc);
+    let bulk_drain_charge = bulk_junction_charge(bulk_drain, drain_bottom, drain_side, temperature_bulk_potential, mj, mjsw, fc);
 
     // Meyer's capacitances (DEVqmeyer), with the source and the drain interchanged in reverse mode
     let gate_source_half = if forward {
-        meyer_gate_source_capacitance(vgs, vgd, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
+        meyer_gate_source_capacitance(gate_source, gate_drain, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
     } else {
-        meyer_gate_drain_capacitance(vgd, vgs, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
+        meyer_gate_drain_capacitance(gate_drain, gate_source, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
     };
     let gate_drain_half = if forward {
-        meyer_gate_drain_capacitance(vgs, vgd, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
+        meyer_gate_drain_capacitance(gate_source, gate_drain, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
     } else {
-        meyer_gate_source_capacitance(vgd, vgs, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
+        meyer_gate_source_capacitance(gate_drain, gate_source, turn_on_voltage, saturation_voltage, temperature_phi, oxide_capacitance)
     };
     let gate_bulk_half = meyer_gate_bulk_capacitance(channel_vgs, turn_on_voltage, temperature_phi, oxide_capacitance);
 
     // the gate charges: the step of the voltage times the capacitance averaged over the two accepted points (§14.15)
-    let qgs = match (last_accepted(qgs), last_accepted(vgs), last_accepted(gate_source_half)) {
-        (Some(charge), Some(voltage), Some(half)) => (vgs - voltage) * (gate_source_half + half + gate_source_overlap) + charge,
-        _ => (2.0 * gate_source_half + gate_source_overlap) * vgs,
+    let gate_source_charge = match (last_accepted(gate_source_charge), last_accepted(gate_source), last_accepted(gate_source_half)) {
+        (Some(charge), Some(voltage), Some(half)) => (gate_source - voltage) * (gate_source_half + half + gate_source_overlap) + charge,
+        _ => (2.0 * gate_source_half + gate_source_overlap) * gate_source,
     };
-    let qgd = match (last_accepted(qgd), last_accepted(vgd), last_accepted(gate_drain_half)) {
-        (Some(charge), Some(voltage), Some(half)) => (vgd - voltage) * (gate_drain_half + half + gate_drain_overlap) + charge,
-        _ => (2.0 * gate_drain_half + gate_drain_overlap) * vgd,
+    let gate_drain_charge = match (last_accepted(gate_drain_charge), last_accepted(gate_drain), last_accepted(gate_drain_half)) {
+        (Some(charge), Some(voltage), Some(half)) => (gate_drain - voltage) * (gate_drain_half + half + gate_drain_overlap) + charge,
+        _ => (2.0 * gate_drain_half + gate_drain_overlap) * gate_drain,
     };
-    let qgb = match (last_accepted(qgb), last_accepted(vgb), last_accepted(gate_bulk_half)) {
-        (Some(charge), Some(voltage), Some(half)) => (vgb - voltage) * (gate_bulk_half + half + gate_bulk_overlap) + charge,
-        _ => (2.0 * gate_bulk_half + gate_bulk_overlap) * vgb,
+    let gate_bulk_charge = match (last_accepted(gate_bulk_charge), last_accepted(gate_bulk), last_accepted(gate_bulk_half)) {
+        (Some(charge), Some(voltage), Some(half)) => (gate_bulk - voltage) * (gate_bulk_half + half + gate_bulk_overlap) + charge,
+        _ => (2.0 * gate_bulk_half + gate_bulk_overlap) * gate_bulk,
     };
-    let cqgs = ddt(qgs);
-    let cqgd = ddt(qgd);
-    let cqgb = ddt(qgb);
+}
+
+analog for Mos2 {
+    // mos2set.c: the internal nodes
+    let drain_node = rd.unwrap_or(0.0) != 0.0 || (nrd != 0.0 && rsh.unwrap_or(0.0) != 0.0);
+    let source_node = rs.unwrap_or(0.0) != 0.0 || (nrs != 0.0 && rsh.unwrap_or(0.0) != 0.0);
+    if drain_node {
+        i(d, drain) +> drain_conductance * v(d, drain) + white_noise(4.0 * BOLTZMANN * kelvin * drain_conductance, "rd");
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if source_node {
+        i(s, source) +> source_conductance * v(s, source) + white_noise(4.0 * BOLTZMANN * kelvin * source_conductance, "rs");
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // the bulk-source and bulk-drain diodes
+    let bulk_source_current = bulk_junction_current(bulk_source, source_saturation, vt, gmin());
+    let bulk_drain_current = bulk_junction_current(bulk_drain, drain_saturation, vt, gmin());
+
+    let cqbs = ddt(bulk_source_charge);
+    let cqbd = ddt(bulk_drain_charge);
+
+    // the currents of the Meyer charges; a small-signal sweep reads the capacitance of the operating point (mos2acld.c)
+    let small_signal = analysis(Analysis::Ac) || analysis(Analysis::Noise);
+    let cqgs = if small_signal {
+        (2.0 * gate_source_half + gate_source_overlap) * ddt(gate_source)
+    } else {
+        ddt(gate_source_charge)
+    };
+    let cqgd = if small_signal {
+        (2.0 * gate_drain_half + gate_drain_overlap) * ddt(gate_drain)
+    } else {
+        ddt(gate_drain_charge)
+    };
+    let cqgb = if small_signal {
+        (2.0 * gate_bulk_half + gate_bulk_overlap) * ddt(gate_bulk)
+    } else {
+        ddt(gate_bulk_charge)
+    };
 
     // mos2ask.c: the small-signal quantities, against the voltages of the channel as ngspice orients them
     let gm = polarity_sign * ddx(channel_current, v(g, source));
@@ -994,13 +1009,17 @@ analog for Mos2 {
         multiplier * kf * (af * (drain_current_static / multiplier).abs().max(SMALLEST_LOGARITHM_ARGUMENT).ln()).exp() / (effective_length * effective_length * oxide_capacitance_factor)
     } else if nlev == 1 {
         multiplier * kf * (af * (drain_current_static / multiplier).abs().max(SMALLEST_LOGARITHM_ARGUMENT).ln()).exp() / (width * effective_length * oxide_capacitance_factor)
-    } else {
+    } else if nlev == 2 || nlev == 3 {
         kf * gm * gm / multiplier / (width * effective_length * oxide_capacitance_factor)
-    };
-    let flicker_exponent = if nlev < 2 {
-        1.0
     } else {
+        1.0
+    };
+    let flicker_exponent = if nlev == 0 || nlev == 1 {
+        1.0
+    } else if nlev == 2 || nlev == 3 {
         af
+    } else {
+        0.0
     };
 
     // mos2load.c: the currents and the charges of the branches, with the ic holds of a transient's operating point
@@ -1025,6 +1044,15 @@ analog for Mos2 {
     i(g, b) +> polarity_sign * cqgb;
 
     // mos2ask.c: the reported quantities
+    let vgs = gate_source;
+    let vds = drain_source;
+    let vbs = bulk_source;
+    let vbd = bulk_drain;
+    let qgs = gate_source_charge;
+    let qgd = gate_drain_charge;
+    let qgb = gate_bulk_charge;
+    let qbd = bulk_drain_charge;
+    let qbs = bulk_source_charge;
     let von = polarity_sign * turn_on_voltage;
     let vdsat = polarity_sign * saturation_voltage;
     let sourcevcrit = source_critical;
@@ -1047,8 +1075,8 @@ analog for Mos2 {
     let ib = ibd + ibs - cqgb;
     let p = id * v(d) + ib * v(b) + ig * v(g) + (-id - ibd - ibs - ig) * v(s);
     // the names below are also params: each `let` hides its param for the rest of the block (§1.7.2), so they come last
-    let cbd = polarity_sign * ddx(qbd, v(b, source));
-    let cbs = polarity_sign * ddx(qbs, v(b, source));
+    let cbd = polarity_sign * ddx(bulk_drain_charge, v(b, source));
+    let cbs = polarity_sign * ddx(bulk_source_charge, v(b, source));
     let rd = if drain_node {
         1.0 / drain_conductance
     } else {
