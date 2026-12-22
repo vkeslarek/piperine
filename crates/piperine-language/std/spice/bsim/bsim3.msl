@@ -3,9 +3,10 @@
 
 //! The BSIM3v3.3.0 transistor of ngspice (`M`, level 8 and 49, `bsim3/`): the params of the model card and the instance,
 //! the size- and temperature-dependent parameters (ngspice's `pParam`, the 83 binned sets and what `b3temp.c` derives
-//! from them) as body `let`s, the fatal checks of `b3temp.c` and `b3check.c` as `where`s, and the drain current of
-//! `b3ld.c` (threshold, mobility per `mobmod`, saturation, output resistance, substrate current, the junction diodes,
-//! the series resistances and the limiting), its charges (`capmod` 0 to 3, each `xpart`, the overlaps and the junctions)
+//! from them) as body `let`s, the fatal checks of `b3temp.c` and `b3check.c` as `where`s (the two that read the run's
+//! temperature as a `fatal` of `on settle()`), and the drain current of `b3ld.c` (threshold, mobility per `mobmod`,
+//! saturation, output resistance, substrate current, the junction diodes, the series resistances and the limiting), its
+//! charges (`capmod` 0 to 3, each `xpart`, the overlaps and the junctions)
 //! and the charge-deficit node of `nqsmod` 1, the noise of `b3noi.c`, the reported quantities of `b3ask.c` as named
 //! `let`s, and the safe-operating-area records of `b3soachk.c`. The small-signal relaxation of `acnqsmod` 1
 //! (`b3acld.c`) is written under `analysis(Analysis::Ac)` and `analysis(Analysis::Noise)`.
@@ -1136,7 +1137,7 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// Cross-term dependence of vsat: adds this over `leff weff` to `vsat` [(m/s) µm^2].
     pvsat: f64 = 0.0;
     /// Cross-term dependence of at: adds this over `leff weff` to `at` [(m/s) µm^2].
-    pat: f64 = 0.0 where binned(vsat, lvsat, wvsat, pvsat, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) - binned(at, lat, wat, pat, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) * (device_kelvin(None, 0.0) / (tnom + CELSIUS_TO_KELVIN) - 1.0) > 0.0;
+    pat: f64 = 0.0;
     /// Cross-term dependence of a0: adds this over `leff weff` to `a0` [µm^2].
     pa0: f64 = 0.0;
     /// Cross-term dependence of ags: adds this over `leff weff` to `ags` [(1/V) µm^2].
@@ -1214,7 +1215,7 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// Cross-term dependence of u0: adds this over `leff weff` to `u0` [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm^2].
     pu0: f64 = 0.0;
     /// Cross-term dependence of ute: adds this over `leff weff` to `ute` [µm^2].
-    pute: f64 = 0.0 where mobility_at_temperature(binned(u0.unwrap_or(default_mobility(polarity)), lu0, wu0, pu0, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit), binned(ute, lute, wute, pute, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit), device_kelvin(None, 0.0) / (tnom + CELSIUS_TO_KELVIN)) > 0.0;
+    pute: f64 = 0.0;
     /// Cross-term dependence of voff: adds this over `leff weff` to `voff` [(V) µm^2].
     pvoff: f64 = 0.0;
     /// Cross-term dependence of elm: adds this over `leff weff` to `elm` [µm^2].
@@ -2743,6 +2744,25 @@ digital for Bsim3 {
     // b3soachk.c 30-341: the safe operating area, checked on the internal nodes after each accepted solution. A bound
     // `*r_max` given makes the check one-sided by the polarity: the forward bound `*_max`, the reverse bound `*r_max`
     on settle() {
+        // b3check.c 130-133 and 142-145: a mobility (`u0temp`) or a saturation velocity (`vsattemp`) at the device
+        // temperature that is not positive is fatal. Both read the run's temperature, so they are checked here and not
+        // in a `where` (a param's `where` is stage `param`).
+        let checked_length = effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn);
+        let checked_width = effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn);
+        let checked_ratio = device_kelvin(None, 0.0) / (tnom + CELSIUS_TO_KELVIN);
+        let checked_mobility = mobility_at_temperature(
+            binned(u0.unwrap_or(default_mobility(polarity)), lu0, wu0, pu0, checked_length, checked_width, binunit),
+            binned(ute, lute, wute, pute, checked_length, checked_width, binunit),
+            checked_ratio,
+        );
+        if checked_mobility <= 0.0 {
+            fatal("Bsim3: the mobility at the device temperature (u0temp) is not positive");
+        }
+        let checked_velocity = binned(vsat, lvsat, wvsat, pvsat, checked_length, checked_width, binunit)
+            - binned(at, lat, wat, pat, checked_length, checked_width, binunit) * (checked_ratio - 1.0);
+        if checked_velocity <= 0.0 {
+            fatal("Bsim3: the saturation velocity at the device temperature (vsattemp) is not positive");
+        }
         let gate_source = v(g, source);
         let gate_drain = v(g, drain);
         let gate_bulk = v(g, b);
