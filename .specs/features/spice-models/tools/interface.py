@@ -779,6 +779,13 @@ for key in ("hisimhv1", "hisimhv2"):
     ]
 
 
+# a paragraph under a device's table of terminal lists: what ngspice does with a node list the table does not name
+VARIANT_NOTES = {
+    "hisimhv1": "An ngspice instance whose fifth node is ground (`0`) is not `HisimHv1SelfHeating` with `t` on `gnd`, which holds the temperature rise at 0: `hsmhvset.c` 939-942 switches the fifth node to the temperature node only when its number is above 0, so ground stays the substrate node, and with `coselfheat` above 0 lines 947-951 make an internal temperature node. Its twin is `HisimHv1Substrate` with `sub` on `gnd` (measured in ngspice-47: the same drain current; with self-heating it differs from the rise held at 0).",
+    "hisimhv2": "An ngspice instance whose fifth node is ground (`0`) is not `HisimHv2SelfHeating` with `t` on `gnd`, which holds the temperature rise at 0: `hsmhv2set.c` 1167-1168 switch the fifth node to the temperature node, and with `coselfheat` above 0 lines 1171-1175 make an internal one when its number is not above 0. Its twin is `HisimHv2` with four nodes (measured in ngspice-47: the same drain current; with self-heating it differs from the rise held at 0).",
+}
+
+
 # the structural rows a device's variant modules bind, as the sentence above their table names them
 STRUCTURAL_NAMES = {key: "`cosubnode`, `substrate_port`, `thermal_port`" for key in ("hisimhv1", "hisimhv2")}
 
@@ -793,6 +800,8 @@ def variant_sections(key):
     for module, ports, meaning in VARIANTS[key]:
         out.append(f"| `{module}` | `{ports}` | {meaning} |")
     out.append("")
+    if key in VARIANT_NOTES:
+        out += [VARIANT_NOTES[key], ""]
     return out
 
 
