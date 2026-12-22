@@ -2204,7 +2204,9 @@ analog for Bsim3V1 {
 digital for Bsim3V1 {
     on settle() {
         // b3v1check.c 134-139 (with b3v1temp.c 519-520): a saturation velocity at the device temperature that is not
-        // positive is fatal; it reads the run's temperature, so it is a reaction and not a `where`.
+        // positive is fatal; it reads the run's temperature, so it is a reaction and not a `where`. The reaction runs after
+        // the solve of the point (spec §13 rule 17): when that solve itself fails, the run ends with the solver's error and
+        // not this message, since no form of the language checks a value of the run's temperature earlier.
         let leff = effective_length(l, w, lint, ll, lln, lw, lwn, lwl);
         let weff = effective_width(l, w, wint, wl, wln, ww, wwn, wwl);
         let temperature_offset = device_kelvin(None, 0.0) / (tnom + CELSIUS_TO_KELVIN) - 1.0;
