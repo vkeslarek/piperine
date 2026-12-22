@@ -71,6 +71,25 @@ impl ConstEval<'_, '_> {
         Some(integer.to_i128().unwrap_or(if negative { i128::MIN } else { i128::MAX }))
     }
 
+    /// The wide integer `constant` of the expression `at` when it fits 128 bits: `Ok` of a non-negative value, `Err` of a negative
+    /// one; `None` for a constant that is no integer or is out of both ranges.
+    pub(crate) fn wide_value(&self, at: BodyExpressionId, constant: TypeConstant) -> Option<Result<u128, i128>> {
+        let ty = self.typed(at)?;
+        let integer = self.integer_of(&ty, constant)?;
+        let (width, signed) = ty.integer_shape()?;
+        let negative = integer.compare(&DynamicInteger::from_i128(width, signed, 0)) == Ordering::Less;
+        let limbs = integer.canonical_limbs();
+        let fill = if negative { u64::MAX } else { 0 };
+        let limb = |at: usize| limbs.get(at).copied().unwrap_or(fill);
+        let low = u128::from(limb(0)) | (u128::from(limb(1)) << 64);
+        let beyond = limbs.iter().skip(2).all(|upper| *upper == fill);
+        match (beyond, negative) {
+            (false, _) => None,
+            (true, false) => Some(Ok(low)),
+            (true, true) => ((low as i128) < 0).then_some(Err(low as i128)),
+        }
+    }
+
     /// The integer `constant` is, read at the type `ty`.
     pub(super) fn integer_of(&self, ty: &CheckedType, constant: TypeConstant) -> Option<DynamicInteger> {
         let (width, signed) = ty.integer_shape()?;

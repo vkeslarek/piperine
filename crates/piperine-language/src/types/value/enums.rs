@@ -14,22 +14,58 @@ use super::lengths::EvaluatedInteger;
 use crate::evaluation::ConstPosition;
 use crate::types::CheckedType;
 
+/// A discriminant as written: a value from `-2^127` to `2^128 - 1`, the range every `#[repr(uN)]` up to `u128` can hold (§2 rule 5).
+/// It is its 128-bit two's complement pattern and its sign, so that `2^128 - 1` and `-1` are told apart.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct TagValue {
+    /// The value modulo `2^128`.
+    pattern: u128,
+    /// Whether the value is below zero.
+    negative: bool,
+}
+
+impl TagValue {
+    /// The non-negative value `value`.
+    fn unsigned(value: u128) -> TagValue {
+        TagValue { pattern: value, negative: false }
+    }
+
+    /// The value `value`, of either sign.
+    fn signed(value: i128) -> TagValue {
+        TagValue { pattern: value as u128, negative: value < 0 }
+    }
+
+    /// The value one above this one; `None` for `2^128 - 1`, whose successor no tag holds.
+    fn successor(self) -> Option<TagValue> {
+        if self.negative {
+            let pattern = self.pattern.wrapping_add(1);
+            return Some(TagValue { pattern, negative: pattern != 0 });
+        }
+        self.pattern.checked_add(1).map(TagValue::unsigned)
+    }
+
+    /// The value as the decimal text a message reads.
+    fn text(self) -> String {
+        if self.negative { (self.pattern as i128).to_string() } else { self.pattern.to_string() }
+    }
+}
+
 /// The width of a tag in levels, and what a discriminant is in it: a value of `N` levels is read modulo `2^N`, so a negative
 /// discriminant is the two's complement pattern of its `N` levels (§1.3.7, §2 rule 5).
 struct TagLevels(u32);
 
 impl TagLevels {
     /// The pattern of `value` in the levels of the tag: its low `N` bits.
-    fn pattern(&self, value: i128) -> u128 {
-        if self.0 >= u128::BITS { value as u128 } else { (value as u128) & ((1u128 << self.0) - 1) }
+    fn pattern(&self, value: TagValue) -> u128 {
+        if self.0 >= u128::BITS { value.pattern } else { value.pattern & ((1u128 << self.0) - 1) }
     }
 
     /// Whether `value` fits the levels: a non-negative one below `2^N`, a negative one from `-2^(N-1)`.
-    fn holds(&self, value: i128) -> bool {
-        match (self.0, value >= 0) {
-            (levels, _) if levels >= 127 => true,
-            (levels, true) => value >> levels == 0,
-            (levels, false) => value >= -(1i128 << (levels - 1)),
+    fn holds(&self, value: TagValue) -> bool {
+        match (self.0, value.negative) {
+            (levels, false) => levels >= u128::BITS || value.pattern >> levels == 0,
+            (0, true) => false,
+            (levels, true) => (value.pattern as i128) >= i128::MIN >> (u128::BITS - levels),
         }
     }
 }
@@ -40,7 +76,8 @@ impl TagLevels {
 pub struct EnumTag {
     /// The number of levels of the tag: `N` of `#[repr(uN)]`, else `ceil(log2 V)`, zero for one variant.
     pub tag_levels: u32,
-    /// The discriminant of every variant, in declaration order.
+    /// The discriminant of every variant, in declaration order, each as its 128-bit two's complement pattern read as an `i128`:
+    /// the value itself up to 64 levels, and the pattern the tag keeps (its low `N` bits) above.
     pub discriminants: Vec<i128>,
 }
 
@@ -122,7 +159,7 @@ impl ExpressionTyping<'_, '_> {
     /// the levels of `#[repr(uN)]`, repeats, or is sparse or negative with no `#[repr(uN)]` is `E0111`.
     fn judge_tag(&mut self, decl: DeclarationId, variants: &[DeclarationId], file: FileId, span: Span) -> bool {
         let Some(taken) = self.discriminants(decl, variants) else { return false };
-        let largest = taken.iter().map(|(value, _)| *value).max().unwrap_or(0).max(0) as u128;
+        let largest = taken.iter().filter(|(value, _)| !value.negative).map(|(value, _)| value.pattern).max().unwrap_or(0);
         let written = self.repr_width(decl).is_some();
         let Some(levels) = self.tag_levels(decl, largest, file, span) else { return false };
         let tag = TagLevels(levels);
@@ -130,21 +167,22 @@ impl ExpressionTyping<'_, '_> {
         for (index, (value, variant)) in taken.iter().enumerate() {
             let data = self.state.design.declaration_data(*variant).clone();
             let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            if !written && (*value < 0 || *value >= taken.len() as i128) {
-                let kind = if *value < 0 { "negative" } else { "sparse" };
-                self.coded(data.file, "E0111", data.span, format!("the discriminant {value} of `{name}` is {kind}, and without `#[repr(uN)]` the discriminants are 0 to {} (§1.3.7)", taken.len() - 1), "needs #[repr(uN)]");
+            let text = value.text();
+            if !written && (value.negative || value.pattern >= taken.len() as u128) {
+                let kind = if value.negative { "negative" } else { "sparse" };
+                self.coded(data.file, "E0111", data.span, format!("the discriminant {text} of `{name}` is {kind}, and without `#[repr(uN)]` the discriminants are 0 to {} (§1.3.7)", taken.len() - 1), "needs #[repr(uN)]");
                 ok = false;
             } else if !tag.holds(*value) {
-                self.coded(data.file, "E0111", data.span, format!("the discriminant {value} of `{name}` does not fit the {levels} levels of the tag (§2 rule 5)"), "does not fit the tag");
+                self.coded(data.file, "E0111", data.span, format!("the discriminant {text} of `{name}` does not fit the {levels} levels of the tag (§2 rule 5)"), "does not fit the tag");
                 ok = false;
-            } else if let Some((_, first)) = taken[..index].iter().find(|(earlier, _)| if written { tag.pattern(*earlier) == tag.pattern(*value) } else { earlier == value }) {
+            } else if let Some((_, first)) = taken[..index].iter().find(|(earlier, _)| if written { tag.pattern(*earlier) == tag.pattern(*value) } else { earlier.pattern == value.pattern }) {
                 let first = self.state.design.declaration_data(*first).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-                self.coded(data.file, "E0111", data.span, format!("`{name}` has the discriminant {value}, which `{first}` has too (§1.3.7)"), "repeated discriminant");
+                self.coded(data.file, "E0111", data.span, format!("`{name}` has the discriminant {text}, which `{first}` has too (§1.3.7)"), "repeated discriminant");
                 ok = false;
             }
         }
         if ok {
-            let discriminants = taken.iter().map(|(value, _)| *value).collect();
+            let discriminants = taken.iter().map(|(value, _)| value.pattern as i128).collect();
             self.state.result.enum_tags.insert(decl, EnumTag { tag_levels: levels, discriminants });
         }
         ok
@@ -152,11 +190,11 @@ impl ExpressionTyping<'_, '_> {
 
     /// The discriminant of each variant of `decl` in declaration order (§1.3.7): the one written, else the one before plus one,
     /// the first 0. A discriminant on an enum with a field is `E0186`, one the fold does not reach `E0180`; `None` then.
-    fn discriminants(&mut self, decl: DeclarationId, variants: &[DeclarationId]) -> Option<Vec<(i128, DeclarationId)>> {
+    fn discriminants(&mut self, decl: DeclarationId, variants: &[DeclarationId]) -> Option<Vec<(TagValue, DeclarationId)>> {
         let payload = self.has_payload(decl);
         let mut ok = true;
-        let mut taken: Vec<(i128, DeclarationId)> = Vec::new();
-        let mut next: i128 = 0;
+        let mut taken: Vec<(TagValue, DeclarationId)> = Vec::new();
+        let mut next = Some(TagValue::unsigned(0));
         for variant in variants {
             let data = self.state.design.declaration_data(*variant).clone();
             let DeclarationKind::Variant(vd) = &data.kind else { continue };
@@ -174,9 +212,17 @@ impl ExpressionTyping<'_, '_> {
                         continue;
                     }
                 },
-                None => next,
+                None => match next {
+                    Some(value) => value,
+                    None => {
+                        let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
+                        self.coded(data.file, "E0111", data.span, format!("the discriminant of `{name}` would be `2^128`, one above the one before it, which no tag holds (§1.3.7)"), "does not fit the tag");
+                        ok = false;
+                        continue;
+                    }
+                },
             };
-            next = value.saturating_add(1);
+            next = value.successor();
             taken.push((value, *variant));
         }
         ok.then_some(taken)
@@ -184,13 +230,13 @@ impl ExpressionTyping<'_, '_> {
 
     /// The value of the discriminant `expr`: folded off the expression, else evaluated in demand order (P3.2); `None` once a
     /// diagnostic said why it has none.
-    fn discriminant_value(&mut self, file: FileId, expr: BodyExpressionId) -> Option<i128> {
+    fn discriminant_value(&mut self, file: FileId, expr: BodyExpressionId) -> Option<TagValue> {
         if let Some(value) = self.fold_integer(expr, 16) {
-            return i128::try_from(value).ok();
+            return Some(TagValue::unsigned(value));
         }
         match self.evaluated_integer(file, expr, ConstPosition::Discriminant) {
-            EvaluatedInteger::Value(value) => i128::try_from(value).ok(),
-            EvaluatedInteger::Negative(value) => Some(value),
+            EvaluatedInteger::Value(value) => Some(TagValue::unsigned(value)),
+            EvaluatedInteger::Negative(value) => Some(TagValue::signed(value)),
             EvaluatedInteger::Reported => None,
             EvaluatedInteger::NotOne => {
                 self.discriminant_not_folded(file, expr);

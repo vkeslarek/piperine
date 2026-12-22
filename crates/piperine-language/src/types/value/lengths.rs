@@ -95,6 +95,12 @@ impl ExpressionTyping<'_, '_> {
         match position.evaluate(&mut Evaluator::over(&mut engine), expr, &environment) {
             Ok(known) => match known.scalar() {
                 Some(piperine_ir::TypeConstant::Integer(value)) => u128::try_from(value).map_or(EvaluatedInteger::Negative(value), EvaluatedInteger::Value),
+                // an integer of a type wider than 64 bits is a wide constant: read at its type, of up to 128 bits it is one of these
+                Some(wide @ piperine_ir::TypeConstant::Wide(_)) => match engine.wide_value(expr, wide) {
+                    Some(Ok(value)) => EvaluatedInteger::Value(value),
+                    Some(Err(value)) => EvaluatedInteger::Negative(value),
+                    None => EvaluatedInteger::NotOne,
+                },
                 _ => EvaluatedInteger::NotOne,
             },
             Err(ConstFault::Cyclic { chain, .. }) => {
