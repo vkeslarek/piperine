@@ -1604,7 +1604,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **What**: Depletion charge (bottom and sidewall), diffusion charge `tt`, soft recovery `vp` with its node; shot, thermal and flicker noise for the bottom and the sidewall junction; the operating-point variables of `dioask.c`; `ic`; the safe-operating-area records. Written from `dio/{dioload,dionoise,dioask,diosoachk}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/diode/diode.msl`
 **Depends on**: T48
-**Needs**: F1 (V28) if the module's first open is stopped by the memory scope; SC1 (its noise sources); SC2 (the reported conductances and capacitances); SC3 (their values compared with ngspice's). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: F1 (V28) if the module's first open is stopped by the memory scope; SC1 (its noise sources); SC2 (the reported conductances and capacitances); SC3 (their values compared with ngspice's); SC5 (`gd` and `cd` pass through `matched_breakdown_voltage`, whose `while` is on the continuous path once the temperature reads `v(tj)`, and in the plain modules too if the refusal is by call). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-08 to SPM-12, SPM-15 to SPM-26
 **Executor**: Opus
 
@@ -1626,7 +1626,7 @@ The first nonlinear device, and the functions every junction of every later mode
 **What**: Level 3: scaling by `l`, `w` with `xw`, the metal and polysilicon capacitances. `DiodeSelfHeating` and `GeometricDiodeSelfHeating`: the junction temperature from the `Thermal` port, `rth0`, `cth0`, the dissipated power as its flow. The four modules share their equations through functions. Written from `dio/{diosetup,diotemp,dioload}.c` (level 3, the thermal branches); the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/diode/diode.msl`
 **Depends on**: T49
-**Needs**: F1 (V28) if the module's first open is stopped by the memory scope; SC1 (its noise sources); SC2 (the reported conductances and capacitances); SC3 (their values compared with ngspice's). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: F1 (V28) if the module's first open is stopped by the memory scope; SC1 (its noise sources); SC2 (the reported conductances and capacitances); SC3 (their values compared with ngspice's); SC5 (`gd` and `cd` pass through `matched_breakdown_voltage`, whose `while` is on the continuous path once the temperature reads `v(tj)`, and in the plain modules too if the refusal is by call). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-08 to SPM-12, SPM-15 to SPM-26
 **Executor**: Opus
 
