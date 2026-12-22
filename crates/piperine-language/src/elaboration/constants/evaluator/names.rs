@@ -47,8 +47,8 @@ impl ConstEval<'_, '_> {
 
     /// A `const` item read at `expr`: its folded value, cyclic when it is being folded, `E0188` when a non-trait one has no value.
     fn constant_name(&mut self, expr: BodyExpressionId, decl: DeclarationId) -> Result<TypeConstant, ConstFault> {
-        if self.open_constants.contains(&decl) {
-            return Err(ConstFault::Cyclic { expression: expr, constant: decl });
+        if let Some(chain) = crate::evaluation::DemandChain::closed_by(&self.open_constants, decl) {
+            return Err(ConstFault::Cyclic { expression: expr, constant: decl, chain });
         }
         self.fold_constant(decl).map_err(|fault| match fault {
             // A trait's `const` without a value is outside the subset; anywhere else it is `E0188`.

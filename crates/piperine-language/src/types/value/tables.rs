@@ -7,6 +7,7 @@ use crate::pom::{DeclarationId, BodyExpressionId};
 use crate::types::check::TypeCheckContext;
 use crate::types::CheckedType;
 use super::waiting::WaitingForm;
+use super::lengths::EvaluatedInteger;
 use super::assign::{Places, WrittenValue};
 use super::flow::{Assigned, ExitFrame, ValueFlow};
 use super::closures::ClosureInfo;
@@ -16,6 +17,9 @@ use super::captures::CaptureVariables;
 pub(in crate::types) struct ValueTables {
     /// The declaration being checked: a module, a function or a constant.
     pub(super) owner: Option<DeclarationId>,
+    /// What the evaluation of each const expression the checker demanded gave (P3.2): a position read twice is evaluated
+    /// once, and one whose typing failed is not judged again.
+    pub(super) evaluated_integers: BTreeMap<BodyExpressionId, EvaluatedInteger>,
     /// Where the expression being checked is written.
     pub(super) context: TypeCheckContext,
     /// Set while the `where` of a `fn` is checked: its parameters are not in scope (§3 rule 8).
@@ -160,6 +164,7 @@ impl Default for ValueTables {
     fn default() -> Self {
         ValueTables {
             owner: None,
+            evaluated_integers: BTreeMap::new(),
             context: TypeCheckContext::Module,
             fn_where: false,
             event_slot: None,

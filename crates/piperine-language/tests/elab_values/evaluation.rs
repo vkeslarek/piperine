@@ -106,3 +106,38 @@ fn eval03_ac4_expression_no_required_position_lower_written_not() {
     let text = ir.print_structural();
     assert!(text.contains("q <- 12u8"), "{text}");
 }
+
+/// The diagnostics a source gives, by code and message, from the check or from elaboration.
+struct Findings;
+
+impl Findings {
+    /// The `(code, message)` of each diagnostic `source` gives with `Top` as its top.
+    fn of(source: &str) -> Vec<(String, String)> {
+        match SourceElaboration::run(source, "Top") {
+            Ok(_) => Vec::new(),
+            Err(found) => found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect(),
+        }
+    }
+}
+
+#[test]
+fn eval02_ac3_required_evaluation_reaches_itself_const_usize_b() {
+    // EVAL-02 AC 3, §1.2.3, §3.9.5: a required evaluation that reaches itself is `E0188`, once, its message naming the chain.
+    let constants = "const A: usize = B + 1;\nconst B: usize = A + 1;";
+
+    // read by a param default, which the elaborator evaluates
+    let found = Findings::of(&ElaborationForms::with_params(constants, "p: usize = A;"));
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].0, "E0188");
+    assert!(found[0].1.contains("`A` -> `B` -> `A`"), "{found:?}");
+
+    // as an array length, which the checker evaluates on demand
+    let found = Findings::of(&ElaborationForms::reaching(&format!("{constants}\nfn f() -> f64 {{ let a: [f64; A] = [0.0; A]; a[0] }}"), &["f()"]));
+    assert!(!found.is_empty() && found.iter().all(|(code, _)| code == "E0188"), "{found:?}");
+    assert!(found.iter().any(|(_, message)| message.contains("`A` -> `B` -> `A`")), "{found:?}");
+
+    // a length that depends on the function it is written in: evaluating `f()` needs the type the length is part of
+    let found = Findings::of(&ElaborationForms::reaching("fn f() -> usize { let a: [f64; f()] = [0.0; 1]; 1 }", &["f()"]));
+    assert!(!found.is_empty() && found.iter().all(|(code, _)| code == "E0188"), "{found:?}");
+    assert!(found.iter().any(|(_, message)| message.contains("`f` -> `f`")), "{found:?}");
+}

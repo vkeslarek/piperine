@@ -887,7 +887,7 @@ Appendix B.2.1 (pending user review: the limit on `x` is written since the 5a fi
 | `E0457` | an item or a binding of a value named `gnd` (§14 rule 1) | elaboration |
 | `E0458` | a `second_integral`, `steady`, `response`, `reltol` or `abstol` of `convolve` whose content stage is later than `analysis` (§14.14.1, §14.14.2; Appendix B.2.1, row 19; P2.6) | elaboration |
 | `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |
-| §8.1 | an environment function in a const context (`E0323`) | elaboration |
+| §8.1 | an environment function in a const context (`E0323`, `E0188`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
 | §8.3 | a core module placed in a `fn`, a closure or a reaction body, an event source included (`E0350`) | elaboration |
 

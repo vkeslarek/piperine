@@ -1,7 +1,9 @@
 //! The declaration worklist: from the top module, every module it places, every function it
 //! calls and every constant it reads is checked once, in first-reach order.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+
+use crate::evaluation::DemandChain;
 
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::{Diagnostic, Span};
@@ -91,6 +93,14 @@ struct DeclarationWorklist {
     checked: BTreeSet<DeclarationId>,
     /// The declarations reached and waiting to be checked.
     queue: VecDeque<DeclarationId>,
+    /// The declarations whose check is open, outermost first: a demand that reaches one of them depends on itself.
+    open: Vec<DeclarationId>,
+    /// The declarations each check reached, by the declaration checked: what a demand of it demands in turn.
+    reached_from: BTreeMap<DeclarationId, Vec<DeclarationId>>,
+    /// The declarations demanded already, with everything they reach: a demand of one again is done.
+    answered: BTreeSet<DeclarationId>,
+    /// The demands under way, outermost first, after the open checks: the rest of the chain a demand that reaches itself names.
+    demand_path: Vec<DeclarationId>,
 }
 
 /// The diagnostics a check reports, one per construct.
@@ -280,6 +290,9 @@ impl<'d> Checker<'d> {
 
     /// Put a declaration on the worklist the first time it is reached.
     pub(super) fn reach(&mut self, decl: DeclarationId) {
+        if let Some(reaching) = self.worklist.open.last() {
+            self.worklist.reached_from.entry(*reaching).or_default().push(decl);
+        }
         if self.worklist.queued.insert(decl) {
             self.state.result.reached.push(decl);
             self.worklist.queue.push_back(decl);
@@ -312,6 +325,7 @@ impl<'d> Checker<'d> {
         if !self.worklist.checked.insert(decl) {
             return;
         }
+        self.worklist.open.push(decl);
         self.state.values.begin_declaration(decl);
         let literals = self.state.literals.mark();
         let outer_parameters = self.state.literals.enter_declaration(self.generic_parameters_of(decl));
@@ -329,6 +343,43 @@ impl<'d> Checker<'d> {
         self.expressions().report_uncalled_closures();
         self.expressions().close_literals(literals);
         self.state.literals.leave_declaration(outer_parameters);
+        self.worklist.open.pop();
+    }
+
+    /// Demand the check of `decl` now, and of every function and constant its check reaches, before an evaluation reads
+    /// them (P3.2): a length or a const argument the checker evaluates calls what it calls fully typed. `Err` with the chain
+    /// when the demand reaches a declaration whose own check is still open: the value depends on itself (§1.2.3, `E0188`).
+    pub(super) fn demand(&mut self, decl: DeclarationId) -> Result<(), DemandChain> {
+        if self.worklist.open.contains(&decl) {
+            let path: Vec<DeclarationId> = self.worklist.open.iter().chain(&self.worklist.demand_path).copied().collect();
+            return DemandChain::closed_by(&path, decl).map_or(Ok(()), Err);
+        }
+        if !self.worklist.answered.insert(decl) {
+            return Ok(());
+        }
+        self.check_ahead(decl);
+        let reached = self.worklist.reached_from.get(&decl).cloned().unwrap_or_default();
+        self.worklist.demand_path.push(decl);
+        let reads: Vec<DeclarationId> = reached.into_iter().filter(|next| self.evaluation_reads(*next)).collect();
+        let answer = reads.into_iter().try_for_each(|next| self.demand(next));
+        self.worklist.demand_path.pop();
+        answer
+    }
+
+    /// What `body` gives, with the declarations it reached while the check of the innermost open declaration ran it: what
+    /// an expression typed by `body` names.
+    pub(super) fn reaching<R>(&mut self, body: impl FnOnce(&mut Self) -> R) -> (R, Vec<DeclarationId>) {
+        let reaching = self.worklist.open.last().copied();
+        let before = reaching.and_then(|decl| self.worklist.reached_from.get(&decl)).map_or(0, Vec::len);
+        let result = body(self);
+        let reached = reaching.and_then(|decl| self.worklist.reached_from.get(&decl)).map_or_else(Vec::new, |all| all[before.min(all.len())..].to_vec());
+        (result, reached)
+    }
+
+    /// Whether an evaluation reads the declaration `decl` when it reaches it: a function, a constant, or the `impl` a method
+    /// of which it calls.
+    fn evaluation_reads(&self, decl: DeclarationId) -> bool {
+        matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Fn(_) | DeclarationKind::Const(_) | DeclarationKind::Impl(_))
     }
 
     /// The generic parameters a body of `decl` may name: its own, and those of the `impl` it is written in.

@@ -9032,8 +9032,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C150 (EVAL-02 AC 2): `generics::eval02_ac2_checker_needs_array_length_const_argument_call` passes (`lang-types-generics`)
-- [ ] C151 (EVAL-02 AC 3): `evaluation::eval02_ac3_required_evaluation_reaches_itself_const_usize_b` passes (`lang-elab-values`)
+- [x] C150 (EVAL-02 AC 2): `generics::eval02_ac2_checker_needs_array_length_const_argument_call` passes (`lang-types-generics`)
+- [x] C151 (EVAL-02 AC 3): `evaluation::eval02_ac3_required_evaluation_reaches_itself_const_usize_b` passes (`lang-elab-values`)
 
 **Tests**: unit: `types_generics/generics.rs`, `elab_values/evaluation.rs`
 **Gate**: Build; Run lang-types-generics; Run lang-elab-values

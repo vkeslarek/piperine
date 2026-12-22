@@ -230,7 +230,8 @@ type           ::= path
   `2 * N` are not, and neither are `N` and `N + 0`). The rule compares two lengths of the
   definition being checked. A length of a callee that has not been given its arguments names the
   callee's own params, so it has no tokens to compare with the caller's: it is compared by value
-  at the instantiation (`std::zi_nd` places such a pair).
+  at the instantiation (`std::zi_nd` places such a pair). A length that depends on itself, or on
+  the type it is part of, is `E0188` and the message names the chain.
 - **§1.2.4** An array expression is a list `[a, b, c]`, whose elements have one type, or a
   repetition `[x; N]`, which evaluates `x` once and holds `N` copies of it. In `[x; N]`,
   `N` is a const expression ([§1.2.3](#12-composite-types)).
@@ -1973,7 +1974,8 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
 - **§3.9.4** `const fn` leaves the language: any function may be called in a const expression, and every function is callable
   outside a const context with the same result. The modifier `const` before `fn` leaves the grammar of `fn_decl`.
 - **§3.9.5** A constant may refer to constants declared after it. A constant **MUST NOT**
-  depend on itself.
+  depend on itself, directly or through a function it calls (`const A: usize = B + 1; const B: usize = A + 1;`
+  is `E0188`, the message naming the chain).
 - **§3.9.6** A use of a constant is a copy of its value. A constant has no storage and is not
   a place ([§1.5.12](#15-expressions)).
 
@@ -1988,7 +1990,7 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0188` | the initializer of a `const`, an array length, a bound of a range index ([§1.5.9](#15-expressions)) or a const argument that is not a const expression (§3.9.2, §3.9.3); an element index of an array of carriers or nodes that must fold at elaboration and does not (a definition, an event head, a connection, a node in `analog`); a `const fn` whose body holds a form rule 3 forbids; a `const` without a value outside a trait; a constant that depends on itself | elaboration |
+| `E0188` | the initializer of a `const`, an array length, a bound of a range index ([§1.5.9](#15-expressions)), a const argument, a discriminant, the `where` of a `fn` or an argument of a parameter declared `const` that is not a const expression (§3.9.2, §3.9.3); an element index of an array of carriers or nodes that must fold at elaboration and does not (a definition, an event head, a connection, a node in `analog`); a `const` without a value outside a trait; a constant or a length that depends on itself, the message naming the chain (§1.2.3, §3.9.5) | elaboration |
 | [§1](#1-value-types) | a panic while a const expression is evaluated (`E0104`) | elaboration |
 | `E0189` | a trait named where a type stands (§3.7.10) | elaboration |
 

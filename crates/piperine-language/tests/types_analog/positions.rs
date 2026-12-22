@@ -285,11 +285,15 @@ mod const_rows {
         PositionSource::assert_refused(&format!("{items}const K: f64 = clock();\nmodule Top() {{ k: f64 = K; }}"), "E0188", "clock()", &["clock", "now"]);
         PositionSource::assert_refused(&format!("{items}const K: f64 = 1.0 + 2.0 * clock();\nmodule Top() {{ k: f64 = K; }}"), "E0188", "1.0 + 2.0 * clock()", &["clock", "now"]);
         // the length of an array type, the bound of a range index and a const generic argument
-        PositionSource::assert_refused(&format!("{items}module Top() {{ a: [f64; count()] = [0.0; 3]; }}"), "E0188", "[f64; count()]", &[]);
-        PositionSource::assert_refused(&format!("{items}module Top() {{ let a = [1, 2, 3]; let b = a[..count()]; }}"), "E0188", "count()", &[]);
-        ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: UInt<{{ count() }}> = 1; }}"), "count()");
-        // a discriminant that is an integer and no const expression the checker folds is `E0188` (and `E0180` when no integer)
-        PositionSource::assert_refused(&format!("{items}enum E {{ A = count(), B }}\nmodule Top() {{ e: E = E::A; }}"), "E0188", "count()", &[]);
+        // re-pinned (T244, EVAL-02 AC 2, P3.2): a call the checker did not fold was `E0188`; it is now typed, what it calls
+        // checked, then evaluated, so `count()` is a length, a bound, a width and a discriminant as `3` is. A read of the run
+        // through a function stays `E0188` (`E0103` for the width)
+        CheckedSource::assert_standard_top_clean(&format!("{items}enum E {{ A = count(), B }}\nmodule Top() {{ a: [f64; count()] = [0.0; 3]; b: UInt<{{ count() }}> = 1; e: E = E::A; let c = [1, 2, 3]; let d = c[..count()]; }}"), "Top");
+        PositionSource::assert_refused(&format!("{items}module Top() {{ a: [f64; clock() as usize] = [0.0; 3]; }}"), "E0188", "[f64; clock() as usize]", &[]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ let a = [1, 2, 3]; let b = a[..clock() as usize]; }}"), "E0188", "clock() as usize", &[]);
+        ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: UInt<{{ clock() as usize }}> = 1; }}"), "clock() as usize");
+        // a discriminant that is an integer and no const expression is `E0188` (and `E0180` when no integer)
+        PositionSource::assert_refused(&format!("{items}enum E {{ A = clock() as usize, B }}\nmodule Top() {{ e: E = E::A; }}"), "E0188", "clock() as usize", &[]);
         PositionSource::assert_refused("enum E { A = 1.5, B }\nmodule Top() { e: E = E::A; }", "E0180", "1.5", &[]);
         // the argument of a parameter written `#[stage(const)]`: the name of `simparam`
         PositionSource::assert_refused(&format!("{items}fn name() -> str {{ if now() > 0.0 {{ \"a\" }} else {{ \"b\" }} }}\nmodule Top() {{ let s = simparam(name()); }}"), "E0188", "name()", &["name", "now"]);
@@ -303,9 +307,13 @@ mod const_rows {
     fn pos01_ac2_integer_float_width_later_than_const_report() {
         // POS-01 AC 2, row 2: the width of `Int<W>`, `UInt<W>` and `Float<W>` admits `const`: a read of the run is `E0103`
         // as is one out of range, the code of the width and no stage (B.2.1 row 2)
-        let items = "fn wide() -> usize { 8 }\n";
-        ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: Int<{{ wide() }}> = 1; }}"), "wide()");
-        ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: Float<{{ wide() }}> = 1.0; }}"), "wide()");
+        // re-pinned (T244, EVAL-02 AC 2, P3.2): `wide()` was a width the checker did not fold (`E0103`); it is now evaluated,
+        // so `Int<{ wide() }>` is `Int<8>` and `Float<{ wide() }>` is `Float<8>`, out of range (`E0103`); a read of the run
+        // through a function stays `E0103`
+        let items = "fn wide() -> usize { 8 }\nfn clock() -> f64 { now() }\n";
+        CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ a: Int<{{ wide() }}> = 1; }}"), "Top");
+        PositionSource::assert_refused(&format!("{items}module Top() {{ a: Float<{{ wide() }}> = 1.0; }}"), "E0103", "Float<{ wide() }>", &[]);
+        ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: Int<{{ clock() as usize }}> = 1; }}"), "clock() as usize");
         PositionSource::assert_refused("module Top() { a: UInt<0> = 0; }", "E0103", "UInt<0>", &[]);
         PositionSource::assert_refused("module Top() { a: Float<48> = 0.0; }", "E0103", "Float<48>", &[]);
         CheckedSource::assert_standard_top_clean("module Top() { a: UInt<8> = 1; b: Float<32> = 0.0; }", "Top");
@@ -757,8 +765,13 @@ mod one_fault_once {
         // width that do not fold are one fault each (`E0188`, and `E0103` for the width, B.2.1 row 2), not that and the judge's,
         // and not a `P0001` besides
         assert_eq!(FaultSource::codes_of("module Top() { let y = ac_stim(1.0); let z = y; let w = { y }; }"), ["E0450"]);
-        assert_eq!(FaultSource::codes_of("module Taps<const N: usize>(a: Electrical) { }\nmodule Top() { signal x: Electrical; let t = Taps::<{ temperature() as usize }>(x); }"), ["E0188"]);
-        assert_eq!(FaultSource::codes_of("module Top() { a: Int<{ temperature() as usize }> = 1; }"), ["E0103"]);
+        // re-pinned (T244, P3.2): the argument is typed before it is evaluated, so `temperature() as usize`, which has no `As`
+        // impl from `Option<f64>` (§1.4.5), is its own fault `E0182` the checker never typed before; the stage is still one `E0188`
+        assert_eq!(FaultSource::codes_of("module Taps<const N: usize>(a: Electrical) { }\nmodule Top() { signal x: Electrical; let t = Taps::<{ temperature() as usize }>(x); }"), ["E0188", "E0182"]);
+        assert_eq!(FaultSource::codes_of("module Taps<const N: usize>(a: Electrical) { }\nmodule Top() { signal x: Electrical; let t = Taps::<{ now() as usize }>(x); }"), ["E0188"]);
+        // the same for the width (re-pinned, T244): `E0103` for the width and `E0182` for the cast
+        assert_eq!(FaultSource::codes_of("module Top() { a: Int<{ temperature() as usize }> = 1; }"), ["E0103", "E0182"]);
+        assert_eq!(FaultSource::codes_of("module Top() { a: Int<{ now() as usize }> = 1; }"), ["E0103"]);
         assert_eq!(FaultSource::codes_of("fn wide() -> usize { 8 }\nmodule Top() { a: Float<{ wide() }> = 1.0; }"), ["E0103"]);
     }
 }
