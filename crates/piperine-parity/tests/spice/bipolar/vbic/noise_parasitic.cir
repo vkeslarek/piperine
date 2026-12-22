@@ -1,4 +1,4 @@
-* the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate; ngspice adds neither rs nor iccp to its output density
+* the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate; ngspice adds neither rs nor iccp to its output density; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c
 * (deviations.md VBIC-1), so the twin is held to the sum of the per-source densities, which the points per summary (1) print
 V1 vin 0 DC 0.9 AC 1
 R1 vin b 1000 noisy=0

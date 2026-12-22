@@ -30,6 +30,10 @@ const MODEL_CHARGE: f64 = 1.602189e-19;
 /// The least magnitude a flicker-noise current is raised to before its logarithm is taken (`N_MINLOG` of ngspice).
 const MINIMUM_NOISE_LOG: f64 = 1e-38;
 
+/// The least resistance a given `rcx`, `rci`, `rbx`, `rbi`, `re`, `rs` or `rbp` is stored as, Ω: `vbicmpar.c` 20 (`R_MIN`)
+/// and 43-103 raise a given value below it, zero and negative values included, to it.
+const MINIMUM_RESISTANCE: f64 = 0.01;
+
 /// The tolerance of the logarithmic damping of the temperature rise, K: the `100` that `vbicload.c` passes to
 /// `DEVlimitlog`.
 const RISE_TOLERANCE: f64 = 100.0;
@@ -910,9 +914,9 @@ pub module Vbic(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     selft: Option<i32>;
     /// Parameter measurement temperature [°C].
     tnom: f64 = 27.0;
-    /// Extrinsic coll resistance [Ω].
-    rcx: f64 = 0.0;
-    /// Intrinsic coll resistance [Ω].
+    /// Extrinsic coll resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 43-49) and the node `collector` exists; left out, 0 and the branch is a short (`vbicsetup.c`) [Ω].
+    rcx: Option<f64>;
+    /// Intrinsic coll resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 50-56) [Ω].
     rci: f64 = 0.1;
     /// Epi drift saturation voltage [V].
     vo: f64 = 0.0;
@@ -920,15 +924,15 @@ pub module Vbic(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     gamm: f64 = 0.0;
     /// High current RC factor.
     hrcf: f64 = 1.0;
-    /// Extrinsic base resistance [Ω].
-    rbx: f64 = 0.0;
-    /// Intrinsic base resistance [Ω].
+    /// Extrinsic base resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 69-75) and the node `base` exists; left out, 0 and the branch is a short (`vbicsetup.c`) [Ω].
+    rbx: Option<f64>;
+    /// Intrinsic base resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 76-82) [Ω].
     rbi: f64 = 0.1;
-    /// Intrinsic emitter resistance [Ω].
-    re: f64 = 0.0;
-    /// Intrinsic substrate resistance [Ω].
-    rs: f64 = 0.0;
-    /// Parasitic base resistance [Ω].
+    /// Intrinsic emitter resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 83-89) and the node `emitter` exists; left out, 0 and the branch is a short (`vbicsetup.c`) [Ω].
+    re: Option<f64>;
+    /// Intrinsic substrate resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 90-96) and the node `substrate` exists; left out, 0 and the branch is a short (`vbicsetup.c`) [Ω].
+    rs: Option<f64>;
+    /// Parasitic base resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 97-103) [Ω].
     rbp: f64 = 0.1;
     /// Transport saturation current [A].
     is: f64 = 1e-16;
@@ -1144,13 +1148,13 @@ pub module Vbic(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     vbcfwd: f64 = 0.2;
     /// Maximum forward voltage C-substrate junction [V].
     vsubfwd: f64 = 0.2;
-    /// The collector behind the extrinsic resistance `rcx` (ngspice's `collCX`); the collector `c` when `rcx` is zero.
+    /// The collector behind the extrinsic resistance `rcx` (ngspice's `collCX`); the collector `c` when `rcx` is left out.
     signal collector: Electrical;
-    /// The base behind the extrinsic resistance `rbx` (ngspice's `baseBX`); the base `b` when `rbx` is zero.
+    /// The base behind the extrinsic resistance `rbx` (ngspice's `baseBX`); the base `b` when `rbx` is left out.
     signal base: Electrical;
-    /// The emitter behind the resistance `re` (ngspice's `emitEI`); the emitter `e` when `re` is zero.
+    /// The emitter behind the resistance `re` (ngspice's `emitEI`); the emitter `e` when `re` is left out.
     signal emitter: Electrical;
-    /// The substrate behind the resistance `rs` (ngspice's `subsSI`); the substrate `s` when `rs` is zero.
+    /// The substrate behind the resistance `rs` (ngspice's `subsSI`); the substrate `s` when `rs` is left out.
     signal substrate: Electrical;
     /// The intrinsic collector, behind the epitaxial resistance `rci` (ngspice's `collCI`).
     signal collector_intrinsic: Electrical;
@@ -1254,16 +1258,18 @@ analog for Vbic {
         tvbbe2,
         tnbbe,
     };
+    // `vbicmpar.c` 20, 43-103: a given resistance is stored as at least `R_MIN`; `vbicsetup.c` sets 0 for a left-out
+    // `rcx`, `rbx`, `re`, `rs` and 0.1 for a left-out `rci`, `rbi`, `rbp`, which is above it
     let nominal_values = VbicTemperatureValues {
-        rcx,
-        rci,
+        rcx: rcx.map(|value| value.max(MINIMUM_RESISTANCE)).unwrap_or(0.0),
+        rci: rci.max(MINIMUM_RESISTANCE),
         vo,
         gamm,
-        rbx,
-        rbi,
-        re,
-        rs,
-        rbp,
+        rbx: rbx.map(|value| value.max(MINIMUM_RESISTANCE)).unwrap_or(0.0),
+        rbi: rbi.max(MINIMUM_RESISTANCE),
+        re: re.map(|value| value.max(MINIMUM_RESISTANCE)).unwrap_or(0.0),
+        rs: rs.map(|value| value.max(MINIMUM_RESISTANCE)).unwrap_or(0.0),
+        rbp: rbp.max(MINIMUM_RESISTANCE),
         is,
         nf,
         nr,
@@ -1465,9 +1471,10 @@ analog for Vbic {
     i(base, base_parasitic) +> white_noise(2.0 * CHARGE * ibep.abs(), "ibep");
     i(base, base_parasitic) +> flicker_noise(parasitic_flicker, bfn, "1overfbep");
 
-    // the resistances: a node of `rcx`, `rbx`, `re`, `rs` exists when the model's value is not zero (`vbicsetup.c`),
-    // else the branch is a short; the nodes of `rci`, `rbi`, `rbp` always exist
-    if rcx != 0.0 {
+    // the resistances: a node of `rcx`, `rbx`, `re`, `rs` exists when the model gives the param, whose stored value is then
+    // at least 0.01 (`vbicmpar.c` 43-103, `vbicsetup.c`), else the branch is a short; the nodes of `rci`, `rbi`, `rbp`
+    // always exist
+    if rcx.is_some() {
         i(c, collector) +> polarity_sign * branch.ircx;
         i(c, collector) +> white_noise(thermal_density * rc_conductance, "rc");
     } else {
@@ -1475,7 +1482,7 @@ analog for Vbic {
     }
     i(collector, collector_intrinsic) +> polarity_sign * irci;
     i(collector, collector_intrinsic) +> white_noise(thermal_density * rci_conductance, "rci");
-    if rbx != 0.0 {
+    if rbx.is_some() {
         i(b, base) +> polarity_sign * branch.irbx;
         i(b, base) +> white_noise(thermal_density * rb_conductance, "rb");
     } else {
@@ -1483,10 +1490,10 @@ analog for Vbic {
     }
     i(base, base_intrinsic) +> polarity_sign * branch.irbi;
     i(base, base_intrinsic) +> white_noise(thermal_density * rbi_conductance, "rbi");
-    if re != 0.0 {
+    if re.is_some() {
         i(e, emitter) +> polarity_sign * branch.ire;
         i(e, emitter) +> white_noise(thermal_density * re_conductance, "re");
-        // `vbicnoise.c` places the noise of `rbp` between the emitter nodes, not across `rbp`; with `re` zero the two
+        // `vbicnoise.c` places the noise of `rbp` between the emitter nodes, not across `rbp`; with `re` left out the two
         // nodes are one and the source adds nothing
         i(e, emitter) +> white_noise(thermal_density * rbp_conductance, "rbp");
     } else {
@@ -1498,7 +1505,7 @@ analog for Vbic {
     // every source adds to the output density, `iccp` and `rs` too: `vbicnoise.c` 168-178 leave these two out of
     // ngspice's density sum though it computes and names them, a defect of ngspice (deviations.md VBIC-1)
     i(base, substrate) +> white_noise(2.0 * CHARGE * branch.iccp.abs(), "iccp");
-    if rs != 0.0 {
+    if rs.is_some() {
         i(s, substrate) +> polarity_sign * branch.irs;
         i(s, substrate) +> white_noise(thermal_density * rs_conductance, "rs");
     } else {
@@ -1606,9 +1613,9 @@ pub module VbicSelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Elect
     selft: Option<i32>;
     /// Parameter measurement temperature [°C].
     tnom: f64 = 27.0;
-    /// Extrinsic coll resistance [Ω].
-    rcx: f64 = 0.0;
-    /// Intrinsic coll resistance [Ω].
+    /// Extrinsic coll resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 43-49) and the node `collector` exists; left out, 0 and the branch is a short (`vbicsetup.c`) [Ω].
+    rcx: Option<f64>;
+    /// Intrinsic coll resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 50-56) [Ω].
     rci: f64 = 0.1;
     /// Epi drift saturation voltage [V].
     vo: f64 = 0.0;
@@ -1616,15 +1623,15 @@ pub module VbicSelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Elect
     gamm: f64 = 0.0;
     /// High current RC factor.
     hrcf: f64 = 1.0;
-    /// Extrinsic base resistance [Ω].
-    rbx: f64 = 0.0;
-    /// Intrinsic base resistance [Ω].
+    /// Extrinsic base resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 69-75) and the node `base` exists; left out, 0 and the branch is a short (`vbicsetup.c`) [Ω].
+    rbx: Option<f64>;
+    /// Intrinsic base resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 76-82) [Ω].
     rbi: f64 = 0.1;
-    /// Intrinsic emitter resistance [Ω].
-    re: f64 = 0.0;
-    /// Intrinsic substrate resistance [Ω].
-    rs: f64 = 0.0;
-    /// Parasitic base resistance [Ω].
+    /// Intrinsic emitter resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 83-89) and the node `emitter` exists; left out, 0 and the branch is a short (`vbicsetup.c`) [Ω].
+    re: Option<f64>;
+    /// Intrinsic substrate resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 90-96) and the node `substrate` exists; left out, 0 and the branch is a short (`vbicsetup.c`) [Ω].
+    rs: Option<f64>;
+    /// Parasitic base resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 97-103) [Ω].
     rbp: f64 = 0.1;
     /// Transport saturation current [A].
     is: f64 = 1e-16;
@@ -1840,13 +1847,13 @@ pub module VbicSelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Elect
     vbcfwd: f64 = 0.2;
     /// Maximum forward voltage C-substrate junction [V].
     vsubfwd: f64 = 0.2;
-    /// The collector behind the extrinsic resistance `rcx` (ngspice's `collCX`); the collector `c` when `rcx` is zero.
+    /// The collector behind the extrinsic resistance `rcx` (ngspice's `collCX`); the collector `c` when `rcx` is left out.
     signal collector: Electrical;
-    /// The base behind the extrinsic resistance `rbx` (ngspice's `baseBX`); the base `b` when `rbx` is zero.
+    /// The base behind the extrinsic resistance `rbx` (ngspice's `baseBX`); the base `b` when `rbx` is left out.
     signal base: Electrical;
-    /// The emitter behind the resistance `re` (ngspice's `emitEI`); the emitter `e` when `re` is zero.
+    /// The emitter behind the resistance `re` (ngspice's `emitEI`); the emitter `e` when `re` is left out.
     signal emitter: Electrical;
-    /// The substrate behind the resistance `rs` (ngspice's `subsSI`); the substrate `s` when `rs` is zero.
+    /// The substrate behind the resistance `rs` (ngspice's `subsSI`); the substrate `s` when `rs` is left out.
     signal substrate: Electrical;
     /// The intrinsic collector, behind the epitaxial resistance `rci` (ngspice's `collCI`).
     signal collector_intrinsic: Electrical;
@@ -1950,16 +1957,18 @@ analog for VbicSelfHeating {
         tvbbe2,
         tnbbe,
     };
+    // `vbicmpar.c` 20, 43-103: a given resistance is stored as at least `R_MIN`; `vbicsetup.c` sets 0 for a left-out
+    // `rcx`, `rbx`, `re`, `rs` and 0.1 for a left-out `rci`, `rbi`, `rbp`, which is above it
     let nominal_values = VbicTemperatureValues {
-        rcx,
-        rci,
+        rcx: rcx.map(|value| value.max(MINIMUM_RESISTANCE)).unwrap_or(0.0),
+        rci: rci.max(MINIMUM_RESISTANCE),
         vo,
         gamm,
-        rbx,
-        rbi,
-        re,
-        rs,
-        rbp,
+        rbx: rbx.map(|value| value.max(MINIMUM_RESISTANCE)).unwrap_or(0.0),
+        rbi: rbi.max(MINIMUM_RESISTANCE),
+        re: re.map(|value| value.max(MINIMUM_RESISTANCE)).unwrap_or(0.0),
+        rs: rs.map(|value| value.max(MINIMUM_RESISTANCE)).unwrap_or(0.0),
+        rbp: rbp.max(MINIMUM_RESISTANCE),
         is,
         nf,
         nr,
@@ -2167,9 +2176,10 @@ analog for VbicSelfHeating {
     i(base, base_parasitic) +> white_noise(2.0 * CHARGE * ibep.abs(), "ibep");
     i(base, base_parasitic) +> flicker_noise(parasitic_flicker, bfn, "1overfbep");
 
-    // the resistances: a node of `rcx`, `rbx`, `re`, `rs` exists when the model's value is not zero (`vbicsetup.c`),
-    // else the branch is a short; the nodes of `rci`, `rbi`, `rbp` always exist
-    if rcx != 0.0 {
+    // the resistances: a node of `rcx`, `rbx`, `re`, `rs` exists when the model gives the param, whose stored value is then
+    // at least 0.01 (`vbicmpar.c` 43-103, `vbicsetup.c`), else the branch is a short; the nodes of `rci`, `rbi`, `rbp`
+    // always exist
+    if rcx.is_some() {
         i(c, collector) +> polarity_sign * branch.ircx;
         i(c, collector) +> white_noise(thermal_density * rc_conductance, "rc");
     } else {
@@ -2177,7 +2187,7 @@ analog for VbicSelfHeating {
     }
     i(collector, collector_intrinsic) +> polarity_sign * irci;
     i(collector, collector_intrinsic) +> white_noise(thermal_density * rci_conductance, "rci");
-    if rbx != 0.0 {
+    if rbx.is_some() {
         i(b, base) +> polarity_sign * branch.irbx;
         i(b, base) +> white_noise(thermal_density * rb_conductance, "rb");
     } else {
@@ -2185,10 +2195,10 @@ analog for VbicSelfHeating {
     }
     i(base, base_intrinsic) +> polarity_sign * branch.irbi;
     i(base, base_intrinsic) +> white_noise(thermal_density * rbi_conductance, "rbi");
-    if re != 0.0 {
+    if re.is_some() {
         i(e, emitter) +> polarity_sign * branch.ire;
         i(e, emitter) +> white_noise(thermal_density * re_conductance, "re");
-        // `vbicnoise.c` places the noise of `rbp` between the emitter nodes, not across `rbp`; with `re` zero the two
+        // `vbicnoise.c` places the noise of `rbp` between the emitter nodes, not across `rbp`; with `re` left out the two
         // nodes are one and the source adds nothing
         i(e, emitter) +> white_noise(thermal_density * rbp_conductance, "rbp");
     } else {
@@ -2200,7 +2210,7 @@ analog for VbicSelfHeating {
     // every source adds to the output density, `iccp` and `rs` too: `vbicnoise.c` 168-178 leave these two out of
     // ngspice's density sum though it computes and names them, a defect of ngspice (deviations.md VBIC-1)
     i(base, substrate) +> white_noise(2.0 * CHARGE * branch.iccp.abs(), "iccp");
-    if rs != 0.0 {
+    if rs.is_some() {
         i(s, substrate) +> polarity_sign * branch.irs;
         i(s, substrate) +> white_noise(thermal_density * rs_conductance, "rs");
     } else {

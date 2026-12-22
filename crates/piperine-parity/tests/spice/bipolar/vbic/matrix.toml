@@ -166,35 +166,35 @@ quantities = ["v(c)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the shot noise ic and ib: no resistance, no parasitic transistor, at 1 kHz to 1 MHz"
+condition = "the shot noise ic and ib: no other resistance, no parasitic transistor, at 1 kHz to 1 MHz; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c"
 analysis = "noise"
 case = "noise_shot"
 quantities = ["onoise"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the flicker noise 1overfbe of the B-E current, with kfn, afn and bfn"
+condition = "the flicker noise 1overfbe of the B-E current, with kfn, afn and bfn; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c"
 analysis = "noise"
 case = "noise_flicker"
 quantities = ["onoise"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the thermal noise of rc, rb and re, and the noise rbp that ngspice places across re"
+condition = "the thermal noise of rc, rb and re, and the noise rbp that ngspice places across re; rci and rbi given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c"
 analysis = "noise"
 case = "noise_extrinsic_resistances"
 quantities = ["onoise"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the thermal noise of rci and rbi, the base resistance modulated by qb"
+condition = "the thermal noise of rci and rbi, the base resistance modulated by qb; rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c"
 analysis = "noise"
 case = "noise_intrinsic_resistances"
 quantities = ["onoise"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate: the output density against the sum of the 13 per-source densities ngspice prints, and the band total, which ngspice integrates over all 13"
+condition = "the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate: the output density against the sum of the 13 per-source densities ngspice prints, and the band total, which ngspice integrates over all 13; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c"
 analysis = "noise"
 case = "noise_parasitic"
 quantities = ["onoise_sum(onoise_q1_rc onoise_q1_rci onoise_q1_rb onoise_q1_rbi onoise_q1_re onoise_q1_rbp onoise_q1_rs onoise_q1_ic onoise_q1_ib onoise_q1_ibep onoise_q1_iccp onoise_q1_1overfbe onoise_q1_1overfbep)", "onoise_total"]

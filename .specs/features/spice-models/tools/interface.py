@@ -528,6 +528,10 @@ DECLARATIONS.update({
     ("vbic", "model", "rth"): ("`f64 = 0.0`", "default: ngspice reads its given flag only as `given && rth > 0` (`vbicsetup.c` 471-481), which is `rth > 0`; the flag also raises `cth` to 1e-12 (`vbicsetup.c` 482-483), which only a self-heating device reads", "none"),
     ("vbic", "instance", "dtemp"): ("`f64 = 0.0`", "default (ngspice adds it to the instance temperature even when `temp` is given, `vbictemp.c` 39-41: the module adds it on top of `device_kelvin(temp, dtemp)` when `temp` is given)", "none"),
     ("vbic", "model", "tnom"): ("`f64 = 27.0`", "default: `vbicsetup.c` 41-43 sets 27 degrees Celsius when it is left out, not the run's nominal temperature", "none"),
+    ("vbic", "model", "rcx"): ("`Option<f64>`", "option: given, `vbicmpar.c` 43-49 stores at least 0.01 and `vbicsetup.c` makes the node `collector`; left out, `vbicsetup.c` sets 0 and the branch is a short", "none"),
+    ("vbic", "model", "rbx"): ("`Option<f64>`", "option: given, `vbicmpar.c` 69-75 stores at least 0.01 and `vbicsetup.c` makes the node `base`; left out, `vbicsetup.c` sets 0 and the branch is a short", "none"),
+    ("vbic", "model", "re"): ("`Option<f64>`", "option: given, `vbicmpar.c` 83-89 stores at least 0.01 and `vbicsetup.c` makes the node `emitter`; left out, `vbicsetup.c` sets 0 and the branch is a short", "none"),
+    ("vbic", "model", "rs"): ("`Option<f64>`", "option: given, `vbicmpar.c` 90-96 stores at least 0.01 and `vbicsetup.c` makes the node `substrate`; left out, `vbicsetup.c` sets 0 and the branch is a short", "none"),
     ("vbic", "model", "dtemp"): ("`f64 = 0.0`", "default (renamed: the instance has its own `dtemp`, design 3.2 rule 3 does not merge two meanings)", "none"),
 })
 
@@ -536,6 +540,13 @@ ROW_OVERRIDES.update({
     ("vbic", "ebbe"): {"meaning": "`exp(-vbbe / (nbbe vt))`: accepted, and replaced by the value ngspice computes at the device temperature (`vbictemp.c` 338-339, `vbicload.c` `EBBEatT`); the value given is read by nothing."},
     ("vbic", "vbcfwd"): {"meaning": "Maximum forward voltage of the B-C junction: accepted and read by nothing; the operating-region check of `vbicsoachk.c` (96-121) compares the B-C voltage with `vbefwd`."},
     ("vbic", "vbefwd"): {"meaning": "Maximum forward voltage of the B-E junction: the bound of the operating-region record, for the B-E and, as ngspice does (`vbicsoachk.c` 91-123), the B-C voltage."},
+    ("vbic", "rcx"): {"meaning": "Extrinsic coll resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 43-49) and the node `collector` exists; left out, 0 and the branch is a short (`vbicsetup.c`)."},
+    ("vbic", "rci"): {"meaning": "Intrinsic coll resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 50-56)."},
+    ("vbic", "rbx"): {"meaning": "Extrinsic base resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 69-75) and the node `base` exists; left out, 0 and the branch is a short (`vbicsetup.c`)."},
+    ("vbic", "rbi"): {"meaning": "Intrinsic base resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 76-82)."},
+    ("vbic", "re"): {"meaning": "Intrinsic emitter resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 83-89) and the node `emitter` exists; left out, 0 and the branch is a short (`vbicsetup.c`)."},
+    ("vbic", "rs"): {"meaning": "Intrinsic substrate resistance: given, stored as at least 0.01 (`vbicmpar.c` 20, 90-96) and the node `substrate` exists; left out, 0 and the branch is a short (`vbicsetup.c`)."},
+    ("vbic", "rbp"): {"meaning": "Parasitic base resistance: a value below 0.01 is read as 0.01 (`vbicmpar.c` 20, 97-103)."},
     ("vbic", "qbm"): {"meaning": "Selects the normalized base charge: below 0.5 VBIC's `qb = (q1 + (q1^(1/nkf) + 4 q2)^nkf) / 2`, else the SGP form `qb = q1 (1 + (1 + 4 q2)^nkf) / 2` (`vbicload.c`)."},
     ("vbic", "wbe"): {"meaning": "Portion of `ibei` from `Vbei`, `1 - wbe` from `Vbex`: 1 puts the whole B-E current on the intrinsic base, 0 on the extrinsic base."},
     ("vbic", "selft"): {"meaning": "Self-heating switch: 0 off, 1 on (with `rth` above zero); read by `VbicSelfHeating` only, `Vbic` has no thermal node."},
@@ -550,7 +561,7 @@ INTROS["vbic"] = ("ngspice: element `Q`, `.model ... npn|pnp level=4` (or `level
                   "avalanche, the Kull quasi-saturation of the epitaxial collector, the B-E breakdown, the depletion charges with "
                   "the smoothing `aje`, `ajc`, `ajs` and the reach-through `vrt`, `art`. Ports `c, b, e, s` (the substrate is a "
                   "port, design 3.1 rule 5); `VbicSelfHeating` below adds the thermal port `tj`. Internal nodes: `collector` "
-                  "(`rcx` not zero), `base` (`rbx` not zero), `emitter` (`re` not zero), `substrate` (`rs` not zero), and always "
+                  "(`rcx` given), `base` (`rbx` given), `emitter` (`re` given), `substrate` (`rs` given), and always "
                   "`collector_intrinsic`, `base_parasitic`, `base_intrinsic` (ngspice's `collCI`, `baseBP`, `baseBI`), and the "
                   "excess-phase nodes `xf1`, `xf2` when `td` is above zero.")
 MODULES["vbic"] = "Vbic"
@@ -578,7 +589,11 @@ FAMILY_NOTES["bipolar"] = FAMILY_NOTES["bipolar"] + [
     "**`selft` is `Option<i32>`, `td` and `rth` are `f64 = 0.0`**: the setup reads the given flags of `td` and `rth` only "
     "together with `> 0` (`vbicsetup.c` 471-489), so a default of 0 gives the same results; `selft` changes the result when "
     "given (any value but 1 turns self-heating off) and when left out (on), so it stays an `Option`. ngspice refuses no value "
-    "of any VBIC param: there is no `where`.",
+    "of any VBIC param: there is no `where`. Its setter replaces seven: a given `rcx`, `rci`, `rbx`, `rbi`, `re`, `rs` or `rbp` "
+    "below 0.01, zero and negative values included, is stored as 0.01 (`R_MIN`, `vbicmpar.c` 20, 43-103), and the module "
+    "reads each as `value.max(0.01)`. So a given `rcx`, `rbx`, `re`, `rs` always has its node (`vbicsetup.c` tests the stored "
+    "value against 0): these four are `Option<f64>`, given the node and the clamped value, left out a short; `rci`, `rbi`, "
+    "`rbp` default to 0.1, above the bound, and their nodes always exist.",
     "**The model's `dtemp` is the param `dtemp_model`**: the model and the instance both have a `dtemp`, with two meanings "
     "(the instance's is added to the run's temperature, the model's only to the device temperature of the temperature mapping, "
     "`vbictemp.c` 176 and `vbicload.c` 132), so design 3.2 rule 3 does not merge them and the module needs two names. This "

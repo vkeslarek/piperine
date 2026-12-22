@@ -1,4 +1,4 @@
-//! Twin of `noise_intrinsic_resistances.cir`: the thermal noise of rci and rbi, the base resistance modulated by qb.
+//! Twin of `noise_intrinsic_resistances.cir`: the thermal noise of rci and rbi, the base resistance modulated by qb; rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c.
 mod devices;
 use devices::*;
 use std::spice::bipolar::Vbic;

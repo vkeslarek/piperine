@@ -1,4 +1,4 @@
-//! Twin of `noise_flicker.cir`: the flicker noise 1overfbe of the B-E current, with kfn, afn and bfn.
+//! Twin of `noise_flicker.cir`: the flicker noise 1overfbe of the B-E current, with kfn, afn and bfn; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c.
 mod devices;
 use devices::*;
 use std::spice::bipolar::Vbic;

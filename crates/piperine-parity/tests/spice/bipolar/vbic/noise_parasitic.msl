@@ -1,4 +1,4 @@
-//! Twin of `noise_parasitic.cir`: the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate; ngspice adds neither rs nor iccp to its output density (`deviations.md` VBIC-1), so the twin is held to the sum of the per-source densities ngspice prints.
+//! Twin of `noise_parasitic.cir`: the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate; ngspice adds neither rs nor iccp to its output density (`deviations.md` VBIC-1), so the twin is held to the sum of the per-source densities ngspice prints; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c.
 mod devices;
 use devices::*;
 use std::spice::bipolar::Vbic;
@@ -12,5 +12,5 @@ module NoiseParasitic() {
     let r1 = Resistor { r: 1000.0 }(vin, b);
     let v2 = Source { dc: 0.3 }(vcc, gnd);
     let r2 = Resistor { r: 1000.0 }(vcc, c);
-    let q1 = Vbic { is: 1e-16, ibei: 1e-18, rci: 0.0, rbi: 0.0, rbp: 0.0, rs: 20.0, cje: 1e-13, isp: 1e-15, wsp: 0.7, nfp: 1.05, ibeip: 1e-18, ibenp: 2e-15, ibcip: 1e-17, ncip: 1.1, ibcnp: 3e-15, ncnp: 1.8, ikp: 0.0002, kfn: 1e-15, afn: 1.2, bfn: 1.1 }(c, b, gnd, gnd);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, rci: 0.0, rbi: 0.0, rbp: 0.0, rs: Some(20.0), cje: 1e-13, isp: 1e-15, wsp: 0.7, nfp: 1.05, ibeip: 1e-18, ibenp: 2e-15, ibcip: 1e-17, ncip: 1.1, ibcnp: 3e-15, ncnp: 1.8, ikp: 0.0002, kfn: 1e-15, afn: 1.2, bfn: 1.1 }(c, b, gnd, gnd);
 }

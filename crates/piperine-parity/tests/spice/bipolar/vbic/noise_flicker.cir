@@ -1,4 +1,4 @@
-* the flicker noise 1overfbe of the B-E current, with kfn, afn and bfn
+* the flicker noise 1overfbe of the B-E current, with kfn, afn and bfn; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c
 V1 vin 0 DC 0.75 AC 1
 R1 vin b 1000 noisy=0
 V2 vcc 0 DC 3

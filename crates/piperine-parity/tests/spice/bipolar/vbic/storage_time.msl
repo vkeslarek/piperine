@@ -13,5 +13,5 @@ module StorageTime() {
     let r1 = Resistor { r: 5000.0 }(vin, b);
     let v2 = Source { dc: 5.0 }(vcc, gnd);
     let r2 = Resistor { r: 1000.0 }(vcc, r#out);
-    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 5e-15, isp: 1e-15, rcx: 10.0, rci: 60.0, rbx: 10.0, rbi: 40.0, re: 2.0, rs: 20.0, rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, itf: 0.08, xtf: 20.0, ikr: 0.0002, ikp: 0.0002, cje: 1e-13, cjc: 2e-14, cjep: 1e-13, cjcp: 4e-13, vo: 2.0, gamm: 2e-11, hrcf: 2.0, qco: 1e-12, avc1: 2.0, avc2: 15.0, tf: 1e-11, tr: 2e-08, td: 2e-11, rth: 0.0 }(r#out, b, gnd, gnd);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 5e-15, isp: 1e-15, rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rs: Some(20.0), rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, itf: 0.08, xtf: 20.0, ikr: 0.0002, ikp: 0.0002, cje: 1e-13, cjc: 2e-14, cjep: 1e-13, cjcp: 4e-13, vo: 2.0, gamm: 2e-11, hrcf: 2.0, qco: 1e-12, avc1: 2.0, avc2: 15.0, tf: 1e-11, tr: 2e-08, td: 2e-11, rth: 0.0 }(r#out, b, gnd, gnd);
 }

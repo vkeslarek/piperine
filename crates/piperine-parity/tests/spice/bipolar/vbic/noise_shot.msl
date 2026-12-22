@@ -1,4 +1,4 @@
-//! Twin of `noise_shot.cir`: the shot noise ic and ib: no resistance, no parasitic transistor, at 1 kHz to 1 MHz.
+//! Twin of `noise_shot.cir`: the shot noise ic and ib: no other resistance, no parasitic transistor, at 1 kHz to 1 MHz; rci, rbi and rbp given as 0, which ngspice and the library store as 0.01 Ohm, the least resistance of vbicmpar.c.
 mod devices;
 use devices::*;
 use std::spice::bipolar::Vbic;
