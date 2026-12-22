@@ -350,6 +350,9 @@ for rgatemod in (0, 1, 2, 3):
 # source stepping, and at a fixed body ngspice's i(vp) carries a current the network does not have (ledger B4SOI-2).
 RB = {'rbodymod': 1, 'rbdb': 1e7, 'rbsb': 2e7, 'gbmin': 2e-8}
 add('ac_rbodymod1', 'rbodymod 1 (rbdb = 1e7, rbsb = 2e7, gbmin = 2e-8), the body tied to the contact at the source: the admittances from the body contact at vgs = 1.0 V, vds = 0.6 V', variant='contact', bias=dict(vg=1.0, vd=0.6), analysis=AC_GRID, ac='vp', overrides=RB, cells=AC_I('i(vp)', 'i(vd)', 'i(vs)'))
+# reversed (vds < 0) the mode's drain junction is the source's own: its current stays on the source-side node (b4soild.c 1493-1494,
+# 10112-10113). At vds = -0.6 V ngspice finds the operating point by its transient fallback alone, so the cell runs at -0.3 V
+add('ac_rbodymod1_reverse', 'rbodymod 1 (rbdb = 1e7, rbsb = 2e7, gbmin = 2e-8) in reverse mode, the body tied to the contact at the source: the admittances from the body contact at vgs = 1.0 V, vds = -0.3 V', variant='contact', bias=dict(vg=1.0, vd=-0.3), analysis=AC_GRID, ac='vp', overrides=RB, cells=AC_I('i(vp)', 'i(vd)', 'i(vs)'))
 add('ac_body_contact', 'the ideal body contact: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', cells=AC_I('i(vg)', 'i(vd)', 'i(vp)'))
 add('ac_body_contact_resistive', 'the body behind rbsh = 1e5: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'rbsh': 1e5}, cells=AC_I('i(vg)', 'i(vd)', 'i(vp)'))
 add('ac_body_node', 'the body node behind rbody = 1e5 (rhalo = 1e13) and rbsh = 2e5: the admittances from the body contact at vgs = vds = 1.0 V', variant='node', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vp', overrides={'rbody': 1e5, 'rhalo': 1e13, 'rbsh': 2e5}, cells=AC_I('i(vp)', 'i(vd)'))

@@ -5323,8 +5323,9 @@ analog for Bsim4SoiDevice {
                     i(b, source) +> multiplier * sign * ibs_mode * nf;
                 }
             } else if reverse {
-                i(dbody, source) +> multiplier * sign * ibd_mode * nf;
-                i(sbody, drain) +> multiplier * sign * ibs_mode * nf;
+                // b4soild.c 1493-1494, 10112-10113 and 10335-10337: the mode's drain junction is the source's own
+                i(sbody, source) +> multiplier * sign * ibd_mode * nf;
+                i(dbody, drain) +> multiplier * sign * ibs_mode * nf;
             } else {
                 i(dbody, drain) +> multiplier * sign * ibd_mode * nf;
                 i(sbody, source) +> multiplier * sign * ibs_mode * nf;
