@@ -9074,7 +9074,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `evaluation::the_family_table_names_every_position_family` passes (`lang-elab-values`)
+- [x] `evaluation::the_family_table_names_every_position_family` passes (`lang-elab-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/elab_values/evaluation.rs`
 **Gate**: Build; Run lang-elab-values

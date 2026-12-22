@@ -3,7 +3,7 @@
 //! one another. Each test evaluates expressions of a checked source and reads the values or the IR they give.
 
 use piperine_ir::TypeConstant;
-use piperine_language::elaboration::{Bindings, CompositeKind, ConstFault, ConstTree};
+use piperine_language::elaboration::{Bindings, CompositeKind, ConstFault, ConstTree, FamilyLowering, FamilyTable, PositionFamily};
 use piperine_language::evaluation::{EvaluationEnvironment, EvaluationLimits, Evaluator, PositionClass, PositionContent};
 use piperine_language::pom::{BodyExpressionId, Design, Reflect};
 use piperine_language::types::{Stage, Types, POSITIONS};
@@ -213,4 +213,41 @@ fn edge7_recursion_s_type_const_arguments_grow_level() {
     let items = "fn grow<const N: usize>() -> usize { grow::<{ N + 1 }>() }";
     let found = Findings::of(&ElaborationForms::reaching(items, &["grow::<1>()"]));
     assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`grow`")), "{found:?}");
+}
+
+#[test]
+fn the_family_table_names_every_position_family() {
+    // T246 (EVAL-01): one row per family, in the order phase 6 lands them, and the families partition the 24 rows of T1: every row
+    // stands in exactly one family.
+    let families: Vec<PositionFamily> = FamilyTable::ROWS.iter().map(|row| row.family).collect();
+    assert_eq!(families, PositionFamily::ALL, "one row per family, in landing order");
+    for number in 1..=POSITIONS.len() as u8 {
+        let holders = FamilyTable::ROWS.iter().filter(|row| row.position_rows.contains(&number)).count();
+        assert_eq!(holders, 1, "row {number} of T1 stands in exactly one family");
+    }
+    assert!(FamilyTable::ROWS.iter().flat_map(|row| row.position_rows).all(|number| usize::from(*number) <= POSITIONS.len()), "no row outside T1");
+
+    // a family on the old path names the file the step that flips it rewrites, and that file is there; one on the evaluator
+    // names none. Each step flips one row, and no two share the task that does.
+    let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    for row in &FamilyTable::ROWS {
+        match row.lowering {
+            FamilyLowering::OldPath => assert!(source.join(row.old_path).is_file(), "{:?}: {} is the path the evaluator replaces", row.family, row.old_path),
+            FamilyLowering::Evaluator => assert!(row.old_path.is_empty(), "{:?} calls the evaluator, it has no old path", row.family),
+        }
+    }
+    let mut tasks: Vec<&str> = FamilyTable::ROWS.iter().map(|row| row.flipped_by).collect();
+    tasks.sort_unstable();
+    tasks.dedup();
+    assert_eq!(tasks.len(), FamilyTable::ROWS.len(), "each task flips one row");
+
+    // today the value code of a reaction, `analog` and a function body is lowered through `Evaluator::residual` (T242); the
+    // other eight families wait for their steps
+    let on_old_path: Vec<PositionFamily> = FamilyTable::ROWS.iter().filter(|row| row.lowering == FamilyLowering::OldPath).map(|row| row.family).collect();
+    assert_eq!(on_old_path.len(), 8);
+    assert!(!on_old_path.contains(&PositionFamily::ValueBodies));
+    // the residual lowering reads the same rows: a body family's rows are the ones that do not ask a known value
+    for number in FamilyTable::ROWS[8].position_rows {
+        assert_eq!(PositionClass::of_row(&POSITIONS[usize::from(*number) - 1]), PositionClass::Residual, "row {number}");
+    }
 }
