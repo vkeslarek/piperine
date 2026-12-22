@@ -299,6 +299,18 @@ impl ToleranceContract {
                     (deviations CPL-1, CPL-6); decided by the orchestrator, PARA REVISÃO by the user",
     };
 
+    /// Agreement bound of the end voltages of `analytic/cpl_distortionless_mode` (one distortionless mode inside a coupled
+    /// loss) with the exact line: its own measured error, rounded up.
+    pub const COUPLED_LINE_DISTORTIONLESS_MODE: Self = Self {
+        reltol: 0.0,
+        abstol: 5e-7,
+        class: ContractClass::Point,
+        rationale: "the measured end-voltage error of the fitted terms on a pair with one distortionless mode (substitute \
+                    poles, 0.3 m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 4.25e-7 V (measure.py \
+                    distortionless_mode), rounded up; zeroed residues give 1.45e-3 V (deviations CPL-1, CPL-6); decided by \
+                    the orchestrator, PARA REVISÃO by the user",
+    };
+
     /// Agreement bound of the end voltages of `analytic/cpl_open_ends` (the `asymmetric` line, its far ends open) with the
     /// exact line: its own measured error, rounded up.
     pub const COUPLED_LINE_OPEN_ENDS: Self = Self {

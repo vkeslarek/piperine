@@ -516,6 +516,14 @@ fn the_leaky_coupled_loss_over_a_shared_return_equals_the_exact_line() {
 }
 
 #[test]
+fn a_distortionless_mode_inside_a_coupled_loss_equals_the_exact_line() {
+    // finding 64: mode 1 has no Padé form, so the fit takes its substitute poles (0.6, 1 and 1.6 times its loss rate, CPL-6)
+    let golden = CoupledLossGolden::load("cpl_distortionless_mode");
+    golden.hold_sweep(ToleranceContract::COUPLED_LINE_DISTORTIONLESS_MODE);
+    golden.hold_operating_point();
+}
+
+#[test]
 fn the_coupled_loss_with_open_far_ends_equals_the_exact_line() {
     // finding 59: the termination a self-check in the 50 ohm circuit alone did not see (CPL-5)
     let golden = CoupledLossGolden::load("cpl_open_ends");
