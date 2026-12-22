@@ -141,14 +141,14 @@ quantities = ["v(mid)", "v(output)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the small-signal output conductance raised with the frequency around fgds (kappa, delf, fgds, tf; hfetacl.c 43-46, need SC23)"
+condition = "the small-signal output conductance raised with the frequency around fgds (kappa, delf, fgds, tf; hfetacl.c 44-47)"
 analysis = "ac"
 case = "ac_output_conductance"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the small-signal phase with the output conductance raised around fgds (need SC23)"
+condition = "the small-signal phase with the output conductance raised around fgds"
 analysis = "ac"
 case = "ac_output_conductance"
 quantities = ["v(g)", "v(d)"]
