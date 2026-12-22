@@ -3,12 +3,10 @@
 [[cell]]
 condition = "ngspice's cpl3_4_line deck: four coupled lines, a pulse into line 1 through 1 kohm, the other ends to ground through 1 kohm and 1 Mohm"
 analysis = "tran"
-case = "four_lines"
-quantities = ["v(n2)", "v(n7)", "v(n9)"]
-contract = "TRAN_VOLTAGE"
+reason = "ngspice-47's cpl reads its fitted polynomials in y = Scaling_F / s as if in 1/s (deviation CPL-1: cplsetup.c 1044, 1092, 1625-1626, 509-511; cplload.c 445): the loss of these lines (R length / 2 Z0 near 6e-3) is dropped by ngspice and kept by the library; the twin is kept for an ngspice that reads them in 1/s"
 
 [[cell]]
-condition = "a coupled pair, a pulse into line 1, 50 ohm terminations: the near- and far-end crosstalk on line 2"
+condition = "a nearly lossless coupled pair (R at the 1e-4 ohm/m floor of cpl, G = 0, where deviation CPL-1 moves nothing), a pulse into line 1, 50 ohm terminations: the near- and far-end crosstalk on line 2"
 analysis = "tran"
 case = "pair_crosstalk"
 quantities = ["v(a1)", "v(b1)", "v(a2)", "v(b2)"]
@@ -17,16 +15,12 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "one line of the cpl model, the line of the single_lossy step"
 analysis = "tran"
-case = "one_line"
-quantities = ["v(a)", "v(b)"]
-contract = "TRAN_VOLTAGE"
+reason = "ngspice-47's cpl reads its fitted polynomials in y = Scaling_F / s as if in 1/s (cplsetup.c 1044, 1092, 1625-1626, 509-511; cplload.c 445), so this line runs nearly lossless in ngspice: v(b) 0.49996 at 15 ns against 0.16246 for the same line as txl, the DC value 0.167; the library reads them in 1/s (deviation CPL-1), and the test one_coupled_line_equals_the_single_lossy_line holds it to SingleLossyTransmissionLine; the twin is that test's"
 
 [[cell]]
 condition = "ngspice's cpl_ibm2 deck: a coupled pair, a pulse into line 1 through 50 ohms, line 2 held by 10 ohms, 100 ohm loads"
 analysis = "tran"
-case = "ibm_pair"
-quantities = ["v(v1)", "v(v3)"]
-contract = "TRAN_VOLTAGE"
+reason = "ngspice-47's cpl reads its fitted polynomials in y = Scaling_F / s as if in 1/s (deviation CPL-1: cplsetup.c 1044, 1092, 1625-1626, 509-511; cplload.c 445): the loss of this pair (R length / 2 Z0 near 1e-3) is dropped by ngspice and kept by the library; the twin is kept for an ngspice that reads them in 1/s"
 
 [[cell]]
 condition = "the coupled pair of pair_crosstalk with both far ends open"
