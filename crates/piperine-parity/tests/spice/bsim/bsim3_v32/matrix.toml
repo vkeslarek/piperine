@@ -136,13 +136,6 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an instance at 50 C raised by dtemp 10 C, run at 60 C (ngspice has no instance temperature: its circuit runs at 60 C)"
-analysis = "dc"
-case = "instance_temperature"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
 condition = "every length, width and cross-term binning parameter, short and narrow"
 analysis = "dc"
 case = "binned_output"

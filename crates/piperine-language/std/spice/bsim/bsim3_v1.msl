@@ -632,11 +632,6 @@ pub module Bsim3V1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     icvbs: Option<f64>;
     /// Non-quasi-static model selector: 0 off, 1 the charge node (an instance and a model parameter of ngspice).
     nqsmod: i32 = 0 where nqsmod == 0 || nqsmod == 1;
-    /// Instance temperature [°C] (not a parameter of ngspice's `bsim3v1`, which runs at the circuit temperature; §22.13
-    /// rule 10).
-    temp: Option<f64>;
-    /// Instance temperature delta from circuit [K] (not a parameter of ngspice's `bsim3v1`; §22.13 rule 10).
-    dtemp: f64 = 0.0;
     /// Capacitance model selector: 0 the piecewise charges, 1 the charges of `Vgsteff`, 2 the smoothed charges.
     capmod: i32 = 2 where capmod == 0 || capmod == 1 || capmod == 2;
     /// Mobility model selector: 1, 2 or 3, the three fields of the mobility degradation.
@@ -1382,7 +1377,7 @@ analog for Bsim3V1 {
     } else {
         given_multiplier
     };
-    let kelvin = device_kelvin(temp, dtemp);
+    let kelvin = device_kelvin(None, 0.0);
     let nominal = tnom + CELSIUS_TO_KELVIN;
 
     // The defaults of `b3v1set.c` that are computed.

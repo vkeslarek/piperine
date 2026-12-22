@@ -884,18 +884,12 @@ def bsim3_meaning(row):
     return f"{text[:-1]}: adds this over {divisor} (in µm when `binunit` is 1, in m when 0) to `{base}` (`b3temp.c` 252-588)."
 
 
-BSIM3_EXTRA_INSTANCE = [
-    "| `temp` | — | `Option<f64>` | °C | Instance temperature; ngspice's `bsim3` has none, the run's temperature is the device's (spec 22.13 rule 10). | option | none |",
-    "| `dtemp` | — | `f64 = 0.0` | K | Instance temperature offset from the run; ngspice's `bsim3` has none (spec 22.13 rule 10). | default | none |",
-]
-
-
 def bsim3_rows(device):
-    """The table of `Bsim3`: polarity, the instance rows, the added temperature rows, the model rows."""
+    """The table of `Bsim3`: polarity, the instance rows, the model rows."""
     lines = ["| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |", "| --- | --- | --- | --- | --- | --- | --- |",
              "| `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos` (ngspice's `type`, +1 or -1). | default (ngspice has no default: the card names one) | none |"]
     seen = set()
-    for table, rows in (("instance", device.instance), ("model", device.model)):
+    for rows in (device.instance, device.model):
         for row in rows:
             if row.typ in ("real vector", "string") or row.ngspice in seen:
                 continue
@@ -903,8 +897,6 @@ def bsim3_rows(device):
             declaration, given = bsim3_declaration(row)
             where = BSIM3_WHERES.get(row.ngspice, "none")
             lines.append(f"| `{row.msl}` | `{row.ngspice}` | {declaration} | {bsim3_unit(row)} | {bsim3_meaning(row)} | {given} | {where} |")
-        if table == "instance":
-            lines.extend(BSIM3_EXTRA_INSTANCE)
     return lines
 
 
@@ -949,9 +941,9 @@ BSIM3_VARIANT_NOTES = {
 BSIM3_DECISIONS = [
     "**Selectors are `i32` with a `where` of the values the load function gives a meaning to** (design 3.3): `capmod` 0-3, `mobmod` 1-3, `noimod` 1-6, `acm` 0, 1, 2, 3, 11, 12, 13, `calcacm`, `paramchk`, `binunit` 0 or 1, `geo` 0-3. ngspice reads no range for most of them and runs the `else` branch on another value (`mobmod` 4 runs as 3, `binunit` 2 as 0); the module refuses those values by name rather than run a branch the manual does not define, as `Bjt` does for `tlevc` (decided here; `noimod` and `acm` outside the set leave values unset in C, so for them the `where` is also ngspice's behaviour made loud).",
     "**`nqsmod` and `acnqsmod` are one param each** for the instance and model rows (design 3.2 rule 1), default 0; a value other than 0 or 1 is replaced by 0, as `b3set.c` does with a warning (design 3.5 rule 2: a body `let`, no `where`). `calcacm` above 0 with `acm` other than 12 is replaced by 0 (`b3check.c` 178), likewise.",
-    "**The fatal checks are `where`s on the last param they read** (design 3.5 rules 1, 3, 4): `b3temp.c`'s four effective-size errors and the 21 `Fatal_Flag` checks of `b3check.c` (the `where` column lists each). A check on a binned value reads the binned value at the instance's `l` and `w` through the module's own functions, so it is written on the `p` row of its set, the last row the value reads. Two read the device temperature (`u0temp`, `vsattemp`): their `where` calls `device_kelvin(temp, dtemp)` (spec 14.4.1: `temperature()` is constant during an analysis). The warnings of `b3check.c` are not `where`s; the replacements it makes when `paramchk` is 1 (`a2` to 0.01 or 1 with `a1` 0, `rdsw` and `rds0` to 0, `cgdo`, `cgso`, `cgbo` to 0) are body `let`s gated on `paramchk == 1`, as are `b3temp.c`'s clamps of `pb`, `pbsw`, `pbswg` to 0.1.",
+    "**The fatal checks are `where`s on the last param they read** (design 3.5 rules 1, 3, 4): `b3temp.c`'s four effective-size errors and the 21 `Fatal_Flag` checks of `b3check.c` (the `where` column lists each). A check on a binned value reads the binned value at the instance's `l` and `w` through the module's own functions, so it is written on the `p` row of its set, the last row the value reads. Two read the device temperature (`u0temp`, `vsattemp`): their `where` calls `device_kelvin(None, 0.0)` (spec 14.4.1: `temperature()` is constant during an analysis). The warnings of `b3check.c` are not `where`s; the replacements it makes when `paramchk` is 1 (`a2` to 0.01 or 1 with `a1` 0, `rdsw` and `rds0` to 0, `cgdo`, `cgso`, `cgbo` to 0) are body `let`s gated on `paramchk == 1`, as are `b3temp.c`'s clamps of `pb`, `pbsw`, `pbswg` to 0.1.",
     "**The binned sets are plain `f64 = 0.0` params** (`l*`, `w*`, `p*`, 249 rows): ngspice zero-allocates the model and the setup sets each to 0, so 0 is the default and no given-ness is read; their unit is the base's times µm (µm^2 for `p*`) when `binunit` is 1, the manual's convention, and times m (m^2) when 0. `pub` is `pub_` (a keyword, design 3.2 rule 3).",
-    "**`temp` and `dtemp` are added** (spec 22.13 rule 10: every device has them); ngspice's `bsim3` has no instance temperature, so a card that leaves them out runs at the run's temperature, as ngspice does. They have no ngspice name; the name-fidelity rows of the parity matrix list them as additions.",
+    "**No `temp` and no `dtemp`** (ruling 2026-12-22, spec 22.13 rule 10 as amended: a device has the temperature params its ngspice model has): the tables of `bsim3`, `bsim3v32`, `bsim3v1` and `bsim3v0` (`b3.c`, `b3v32.c`, `b3v1.c`, `b3v0.c`) have neither, so the four modules have neither and read the device temperature as `device_kelvin(None, 0.0)`, the run's temperature, as ngspice does; `tnom`, which each table has, stays.",
     "**`u0` above 1 is read in cm^2/(V s)** and divided by 1e4 (`b3temp.c` 596), on the binned value; the row's unit says so.",
     "**Defaults that depend on the polarity or on `mobmod`** (`vth0`, `u0`, `uc`, `uc1`, `noia`, `noib`, `noic`) are `Option<f64>` and the body computes them in `b3set.c`'s order (design 3.4 rule 2).",
     "**`nch`, `gamma1`, `gamma2`, `vbx`, `k1`, `k2`, `vfb`, `vth0` keep their given-ness**: `b3temp.c` 617-705 chooses its equations by which of them the card gives, so each is `Option<f64>`; `nsub` and `xt` are `f64` because only warnings read their given-ness.",

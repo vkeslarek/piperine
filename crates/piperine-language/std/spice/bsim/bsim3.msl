@@ -483,10 +483,6 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     icvds: Option<f64>;
     /// BS initial voltage [V].
     icvbs: Option<f64>;
-    /// Instance temperature; ngspice's `bsim3` has none, the run's temperature is the device's (spec 22.13 rule 10) [°C].
-    temp: Option<f64>;
-    /// Instance temperature offset from the run; ngspice's `bsim3` has none (spec 22.13 rule 10) [K].
-    dtemp: f64 = 0.0;
     /// Capacitance model selector.
     capmod: i32 = 3 where capmod >= 0 && capmod <= 3;
     /// Mobility model selector.
@@ -1140,7 +1136,7 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// Cross-term dependence of vsat: adds this over `leff weff` to `vsat` [(m/s) µm^2].
     pvsat: f64 = 0.0;
     /// Cross-term dependence of at: adds this over `leff weff` to `at` [(m/s) µm^2].
-    pat: f64 = 0.0 where binned(vsat, lvsat, wvsat, pvsat, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) - binned(at, lat, wat, pat, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) * (device_kelvin(temp, dtemp) / (tnom + CELSIUS_TO_KELVIN) - 1.0) > 0.0;
+    pat: f64 = 0.0 where binned(vsat, lvsat, wvsat, pvsat, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) - binned(at, lat, wat, pat, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) * (device_kelvin(None, 0.0) / (tnom + CELSIUS_TO_KELVIN) - 1.0) > 0.0;
     /// Cross-term dependence of a0: adds this over `leff weff` to `a0` [µm^2].
     pa0: f64 = 0.0;
     /// Cross-term dependence of ags: adds this over `leff weff` to `ags` [(1/V) µm^2].
@@ -1218,7 +1214,7 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// Cross-term dependence of u0: adds this over `leff weff` to `u0` [(m^2/(V s) (a value above 1 is read in cm^2/(V s))) µm^2].
     pu0: f64 = 0.0;
     /// Cross-term dependence of ute: adds this over `leff weff` to `ute` [µm^2].
-    pute: f64 = 0.0 where mobility_at_temperature(binned(u0.unwrap_or(default_mobility(polarity)), lu0, wu0, pu0, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit), binned(ute, lute, wute, pute, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit), device_kelvin(temp, dtemp) / (tnom + CELSIUS_TO_KELVIN)) > 0.0;
+    pute: f64 = 0.0 where mobility_at_temperature(binned(u0.unwrap_or(default_mobility(polarity)), lu0, wu0, pu0, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit), binned(ute, lute, wute, pute, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit), device_kelvin(None, 0.0) / (tnom + CELSIUS_TO_KELVIN)) > 0.0;
     /// Cross-term dependence of voff: adds this over `leff weff` to `voff` [(V) µm^2].
     pvoff: f64 = 0.0;
     /// Cross-term dependence of elm: adds this over `leff weff` to `elm` [µm^2].
@@ -1438,7 +1434,7 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     });
 
     // ---- b3temp.c 39-141: the model's temperature update
-    let kelvin = device_kelvin(temp, dtemp);
+    let kelvin = device_kelvin(None, 0.0);
     let nominal_kelvin = tnom + CELSIUS_TO_KELVIN;
     let temperature_ratio = kelvin / nominal_kelvin;
     let critical_voltage = VT0 * (VT0 / (ROOT_TWO * 1.0e-14)).ln();
@@ -2629,7 +2625,7 @@ analog for Bsim3 {
     // ---- b3noi.c 165-262: the noise of the channel. Thermal (`id`) per `noimod`: from `gm + gds + gmbs` (1, 3), the same
     // weighted by the drain voltage below saturation (5, 6), or the inversion charge (2, 4). Flicker (`1overf`): `kf`, `af`,
     // `ef` (1, 4, 5) or the unified model `StrongInversionNoiseEval` (`b3noi.c` 58-101) in parallel with its weak-inversion
-    // part (2, 3, 6). ngspice reads the circuit temperature; `kelvin` is it when `temp` and `dtemp` are left out
+    // part (2, 3, 6). ngspice reads the circuit temperature, which `kelvin` is
     let noise_drain_voltage = if vds < vdsat {
         vds
     } else {

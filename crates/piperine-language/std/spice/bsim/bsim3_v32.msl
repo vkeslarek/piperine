@@ -558,10 +558,6 @@ pub module Bsim3V32(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     icvbs: Option<f64>;
     /// The channel type (ngspice: the keywords `nmos`, `pmos`).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
-    /// Device temperature [°C]; left out, the run's temperature plus `dtemp` (ngspice's `bsim3v32` has no instance temperature: its default is the run's).
-    temp: Option<f64>;
-    /// Device temperature offset from the run's temperature [K].
-    dtemp: f64 = 0.0;
     /// Bin unit selector: 1 the length and width of the binning terms are in µm, 0 in m.
     binunit: i32 = 1 where binunit == 0 || binunit == 1;
     /// Channel length shrink factor: the drawn length is `l lmlt`.
@@ -1650,7 +1646,7 @@ analog for Bsim3V32 {
     };
 
     // b3v32temp.c: the model at the device temperature
-    let kelvin = device_kelvin(temp, dtemp); // Temp
+    let kelvin = device_kelvin(None, 0.0); // Temp
     let nominal = tnom + CELSIUS_TO_KELVIN; // Tnom
     let temperature_ratio = kelvin / nominal; // TRatio
     let critical_voltage = VT0 * (VT0 / (f64::SQRT_2 * 1.0e-14)).ln(); // vcrit
@@ -2945,7 +2941,7 @@ digital for Bsim3V32 {
         // b3v32check.c: a saturation velocity at the device temperature that is not positive is fatal
         let channel_length = effective_length(l, w, lmlt, xl, lint, ll, lln, lw, lwn, lwl);
         let channel_width = effective_width(l, w, lmlt, xw, wint, wl, wln, ww, wwn, wwl);
-        let temperature_offset = device_kelvin(temp, dtemp) / (tnom + CELSIUS_TO_KELVIN) - 1.0;
+        let temperature_offset = device_kelvin(None, 0.0) / (tnom + CELSIUS_TO_KELVIN) - 1.0;
         let saturation_velocity = binned(vsat, lvsat, wvsat, pvsat, channel_length, channel_width, binunit)
             - binned(at, lat, wat, pat, channel_length, channel_width, binunit) * temperature_offset;
         if saturation_velocity <= 0.0 {
