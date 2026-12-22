@@ -289,7 +289,7 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "the overlap and Meyer capacitances in AC at five biases"
 analysis = "ac"
-reason = "ngspice-47 has no AC load for level 6 (DEVacLoad is NULL in mos6init.c), so its AC response holds no contribution of the device and the library's, which has AC by construction (design §5.2), has nothing to be compared with"
+reason = "ngspice-47 has no AC load for level 6 (DEVacLoad is NULL in mos6init.c), so its AC response holds no contribution of the device and the library's, the AC of the other Meyer levels (mos1acld.c: the channel conductances and the Meyer capacitances of the operating point), has nothing to be compared with"
 
 [[cell]]
 condition = "the poles and zeros of a stage"

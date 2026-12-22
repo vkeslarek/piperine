@@ -215,8 +215,9 @@ fn drain_current(overdrive: f64, drain: f64, bulk: f64, beta: f64, kv: f64, nv: 
 /// the internal drain and source nodes that `mos6set.c` makes; and the quantities of `mos6ask.c`, as named `let`s of the
 /// `analog` block. No noise source: ngspice-47 has none for level 6. ngspice-47 has no AC load for level 6 either
 /// (`DEVacLoad` is `NULL` in `mos6init.c`), so its small-signal sweep holds no contribution of the device; this module's
-/// small-signal behaviour is what its `analog` block gives by construction (design §5.2): the linearization of its
-/// currents and of the Meyer and junction charges at the operating point.
+/// small-signal behaviour is the one of the other Meyer levels (`mos1acld.c`): the linearization of its currents and of the
+/// junction charges at the operating point, and the Meyer capacitances of the operating point (each twice its half plus
+/// the overlap) as linear capacitors.
 /// From ngspice-47 `src/spicelib/devices/mos6/mos6set.c, src/spicelib/devices/mos6/mos6temp.c, src/spicelib/devices/mos6/mos6load.c, src/spicelib/devices/mos6/mos6ask.c, src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
 pub module Mos6(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// The type keyword of the model card: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
@@ -586,9 +587,25 @@ analog for Mos6 {
     } else {
         0.0
     };
-    let gate_source_charge_current = ddt(gate_source_charge);
-    let gate_drain_charge_current = ddt(gate_drain_charge);
-    let gate_bulk_charge_current = ddt(gate_bulk_charge);
+    // the currents of the Meyer charges; outside a transient they are the capacitance of the operating point times the
+    // rate of its voltage, so that the small-signal sweep sees the Meyer capacitances as linear capacitors, as mos1acld.c
+    // stamps them (ngspice-47 has no AC load of its own for level 6; in a `Dc` solve `ddt` is 0 either way)
+    let small_signal = !analysis(Analysis::Transient);
+    let gate_source_charge_current = if small_signal {
+        (2.0 * gate_source_half + gate_source_overlap) * ddt(gate_source)
+    } else {
+        ddt(gate_source_charge)
+    };
+    let gate_drain_charge_current = if small_signal {
+        (2.0 * gate_drain_half + gate_drain_overlap) * ddt(gate_drain)
+    } else {
+        ddt(gate_drain_charge)
+    };
+    let gate_bulk_charge_current = if small_signal {
+        (2.0 * gate_bulk_half + gate_bulk_overlap) * ddt(gate_bulk)
+    } else {
+        ddt(gate_bulk_charge)
+    };
     let bulk_source_charge_current = ddt(bulk_source_charge);
     let bulk_drain_charge_current = ddt(bulk_drain_charge);
 
