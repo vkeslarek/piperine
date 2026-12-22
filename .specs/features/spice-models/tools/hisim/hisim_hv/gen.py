@@ -328,6 +328,10 @@ add('instance_flags_op', 'the operating point at 150 C with off, the initial con
 REPORTED = ['ids', 'gm', 'gds', 'gmbs', 'isub']
 add('reported_op', 'the operating point at vgs = 5 V, vds = 10 V, vbs = -1 V with coisub 1: the quantities ngspice reports (ids, gm, gds, gmbs, isub), by value, against the operating-point lets of the device the module places', kind='op', bias=dict(vg=5.0, vd=10.0, vb=-1.0),
     overrides={'coisub': 1}, polarities=('nmos',), cells=[([f'@m1[{name}=device.{name}]' for name in REPORTED], 'DC_CURRENT')])
+add('reported_op_reverse', 'the operating point in reverse mode (vgs = 5 V, vds = -5 V, vbs = -6 V, the drain the source of the mode): the quantities ngspice reports (ids, gm, gds, gmbs; isub is 0 in reverse mode), by value, against the operating-point lets of the device the module places', kind='op', bias=dict(vg=5.0, vd=-5.0, vb=-6.0),
+    polarities=('pmos',), cells=[([f'@m1[{name}=device.{name}]' for name in REPORTED[:4]], 'DC_CURRENT')])
+add('reported_op_corsrd2', 'the operating point of reported_op with the old drift model and corsrd 2 (cordrift 0: the source and drain resistances enter the drain current analytically, hsmhv2eval.c 3938-4049, so the reported derivatives carry them): the quantities ngspice reports (ids, gm, gds, gmbs, isub), by value', kind='op', bias=dict(vg=5.0, vd=10.0, vb=-1.0),
+    overrides={'coisub': 1, 'corsrd': 2, 'cordrift': 0}, polarities=('nmos',), gens=(2,), cells=[([f'@m1[{name}=device.{name}]' for name in REPORTED], 'DC_CURRENT')])
 add('ac_heating_substrate', 'the six terminals (cosubnode 1, coselfheat 1): the admittances from the gate at vgs = 5 V, vds = 10 V', variant='substrate_heating', bias=dict(vg=5.0, vd=10.0), analysis=AC_GRID, ac='vg', cells=AC_I('i(vg)', 'i(vd)', 'i(vsub)'))
 
 
