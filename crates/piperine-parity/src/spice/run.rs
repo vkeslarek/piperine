@@ -28,12 +28,16 @@ pub enum Quantity {
     /// independent samples.
     Spectrum(Box<Quantity>),
     /// `@<instance>[<name>]`: the operating-point variable `name` of an instance of the twin's top module (a named `let` of
-    /// its `analog` block, §11 rule 6), against what ngspice prints for the same instance parameter.
+    /// its `analog` block, §11 rule 6), against what ngspice prints for the same instance parameter. `@<instance>[<name>=<twin>]`
+    /// reads the twin's variable `twin` for ngspice's `name`, where the module could not take ngspice's name (a `let p` beside
+    /// the port `p`).
     Variable {
         /// The instance, as the `.cir` names it.
         instance: String,
-        /// The operating-point variable.
+        /// The operating-point variable as ngspice names it.
         name: String,
+        /// The operating-point variable as the module names it.
+        twin: String,
     },
 }
 
@@ -48,7 +52,8 @@ impl Quantity {
             return Quantity::parse(&wrapped).map(|quantity| Quantity::Spectrum(Box::new(quantity)));
         }
         if let Some((instance, name)) = text.strip_prefix('@').and_then(|rest| rest.strip_suffix(']')).and_then(|rest| rest.split_once('[')).filter(|(instance, name)| !instance.is_empty() && !name.is_empty()) {
-            return Ok(Quantity::Variable { instance: instance.to_string(), name: name.to_string() });
+            let (oracle, twin) = name.split_once('=').unwrap_or((name, name));
+            return Ok(Quantity::Variable { instance: instance.to_string(), name: oracle.to_string(), twin: twin.to_string() });
         }
         inner("v(").map(Quantity::Voltage).or_else(|| inner("i(").map(Quantity::Current)).ok_or_else(|| format!("`{text}` is no quantity of this analysis: write `v(<node>)`, `i(<source>)` or `@<instance>[<name>]`"))
     }
@@ -59,7 +64,7 @@ impl Quantity {
             Quantity::Voltage(node) => format!("v({})", node.to_ascii_lowercase()),
             Quantity::Current(source) => format!("i({})", source.to_ascii_lowercase()),
             Quantity::Statistics(inner) | Quantity::Spectrum(inner) => inner.vector(),
-            Quantity::Variable { instance, name } => format!("@{}[{}]", instance.to_ascii_lowercase(), name.to_ascii_lowercase()),
+            Quantity::Variable { instance, name, .. } => format!("@{}[{}]", instance.to_ascii_lowercase(), name.to_ascii_lowercase()),
         }
     }
 
@@ -173,7 +178,7 @@ impl ControlBlock<'_> {
         let card = self.deck.card();
         let mut lines = Vec::new();
         match self.kind {
-            AnalysisKind::OperatingPoint => lines.extend(self.printed(card.command_line(), self.quantities.iter().map(|text| format!("print {text}")))),
+            AnalysisKind::OperatingPoint => lines.extend(self.printed(card.command_line(), self.quantities.iter().map(|text| format!("print {}", Quantity::parse(text).map(|quantity| quantity.vector()).unwrap_or_else(|_| text.clone()))))),
             AnalysisKind::DirectCurrentSweep | AnalysisKind::SmallSignal => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.to_string()))),
             AnalysisKind::Transient => lines.extend(self.run_then(card.command_line(), self.exports(|text| text.strip_prefix("statistics(").and_then(|rest| rest.strip_suffix(')')).or_else(|| text.strip_prefix("spectrum(").and_then(|rest| rest.strip_suffix(')'))).unwrap_or(text).to_string()))),
             AnalysisKind::Noise => lines.extend(self.run_then(card.command_line(), self.noise_exports()?)),
@@ -268,7 +273,7 @@ impl OperatingPointComparison<'_> {
         let mut comparisons = 0;
         for quantity in &quantities {
             let actual = match quantity {
-                Quantity::Variable { instance, name } => self.variable(instance, name),
+                Quantity::Variable { instance, twin, .. } => self.variable(instance, twin),
                 _ => quantity.read(|node| solved.get_node(&self.run.bench.node(node)), |source| solved.get_branch(self.run.bench.source(source))),
             }
             .ok_or_else(|| format!("{}: the solve holds no `{}`", self.run.label, quantity.vector()))?;
@@ -692,7 +697,9 @@ mod tests {
         assert_eq!(Quantity::parse("v(MID)").map(|quantity| quantity.vector()), Ok("v(mid)".to_string()));
         assert!(Quantity::parse("mid").expect_err("no brackets").contains("no quantity"));
         assert!(Quantity::parse("v()").is_err());
-        assert_eq!(Quantity::parse("@D1[gd]"), Ok(Quantity::Variable { instance: "D1".into(), name: "gd".into() }));
+        assert_eq!(Quantity::parse("@D1[gd]"), Ok(Quantity::Variable { instance: "D1".into(), name: "gd".into(), twin: "gd".into() }));
+        assert_eq!(Quantity::parse("@R2[p=power]"), Ok(Quantity::Variable { instance: "R2".into(), name: "p".into(), twin: "power".into() }));
+        assert_eq!(Quantity::parse("@R2[p=power]").map(|quantity| quantity.vector()), Ok("@r2[p]".to_string()));
         assert_eq!(Quantity::parse("@D1[gd]").map(|quantity| quantity.vector()), Ok("@d1[gd]".to_string()));
         assert!(Quantity::parse("@d1[]").is_err());
     }

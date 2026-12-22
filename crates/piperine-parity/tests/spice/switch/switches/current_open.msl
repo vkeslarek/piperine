@@ -10,5 +10,5 @@ module CurrentOpen() {
     let i1 = CurrentSource(gnd, a) { dc: Some(0.2m) };
     let v2 = VoltageSource(vin, gnd) { dc: Some(5.0) };
     let r1 = Resistor(vin, r#out) { r: 1k };
-    let w1 = CurrentControlledSwitch(r#out, gnd, a, gnd) { it: 1m, ih: 0.2m, ron: 10.0, roff: Some(1meg) };
+    let w1 = CurrentControlledSwitch(r#out, gnd, a, gnd) { it: 1m, ih: 0.2m, ron: 10.0, roff: Some(1M) };
 }

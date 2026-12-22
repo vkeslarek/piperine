@@ -10,5 +10,5 @@ module VoltageClosed() {
     let v1 = VoltageSource(c, gnd) { dc: Some(2.0) };
     let v2 = VoltageSource(vin, gnd) { dc: Some(5.0) };
     let r1 = Resistor(vin, r#out) { r: 1k };
-    let s1 = VoltageControlledSwitch(r#out, gnd, c, gnd) { vt: 1.0, vh: 0.2, ron: 10.0, roff: Some(1meg) };
+    let s1 = VoltageControlledSwitch(r#out, gnd, c, gnd) { vt: 1.0, vh: 0.2, ron: 10.0, roff: Some(1M) };
 }

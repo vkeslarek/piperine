@@ -137,7 +137,7 @@ contract = "NOISE"
 condition = "the current and the power read back against @r2[i] and @r2[p]"
 analysis = "op"
 case = "reported"
-quantities = ["@r2[i]", "@r2[p]"]
+quantities = ["@r2[i]", "@r2[p=power]"]
 contract = "DC_CURRENT"
 
 [[cell]]
