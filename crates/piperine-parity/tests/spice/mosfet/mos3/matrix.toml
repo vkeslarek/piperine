@@ -474,3 +474,10 @@ analysis = "ac"
 case = "channel_ac_zero_drain"
 quantities = ["v(d)"]
 contract = "AC_PHASE"
+
+[[cell]]
+condition = "a p-channel transistor with icvds = -3 V, icvgs = -1 V and icvbs = 1 V held unsigned in the operating point of a transient and released: the gate charges through 100 kOhm, the drain through 10 kOhm and the bulk through 100 kOhm into the junction capacitances (ngspice: ic with uic and the nodes set by .ic; the device frame is type times ic)"
+analysis = "tran"
+case = "initial_conditions_pmos"
+quantities = ["v(g)", "v(d)", "v(b)"]
+contract = "TRAN_VOLTAGE"
