@@ -571,4 +571,4 @@ reason = "the floating body is a signal inside the device module, and the walker
 [[cell]]
 condition = "an n-channel device with m 2 in AC"
 analysis = "ac"
-reason = "b3soipdld.c 4056 stamps `BdpPtr += (-gigd + gcbdb + gbbdp)` without the multiplier, so ngspice-47's Jacobian is not the derivative of its current when m is not 1; the library writes the consistent derivative, and m 2 is compared in the operating point of the case instance_parameters"
+reason = "deviations.md B3SOIPD-1: b3soipdld.c 4056 stamps `BdpPtr += (-gigd + gcbdb + gbbdp)` without the multiplier, so ngspice-47's Jacobian is not the derivative of its current when m is not 1; the library writes the consistent derivative, and m 2 is compared in the operating point of the case instance_parameters"

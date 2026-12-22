@@ -249,55 +249,6 @@ quantities = ["i(vp)", "i(vd)", "i(vs)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod, capmod 3) in accumulation, the gate driven through 100 kOhm and the drain through 10 kOhm: the gate and drain voltages, magnitude and phase"
-analysis = "ac"
-case = "ac_accumulation"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod, capmod 3) in depletion, the gate driven through 100 kOhm and the drain through 10 kOhm: the gate and drain voltages, magnitude and phase"
-analysis = "ac"
-case = "ac_depletion"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod, capmod 3) in the linear region, the gate driven through 100 kOhm and the drain through 10 kOhm: the gate and drain voltages, magnitude and phase"
-analysis = "ac"
-case = "ac_linear"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod, capmod 3) in saturation, the gate driven through 100 kOhm and the drain through 10 kOhm: the gate and drain voltages, magnitude and phase"
-analysis = "ac"
-case = "ac_saturation"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod, capmod 3) in reverse mode, the gate driven through 100 kOhm and the drain through 10 kOhm: the gate and drain voltages, magnitude and phase"
-analysis = "ac"
-case = "ac_reverse"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "the capacitances of an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation, the contact grounded: the gate and drain voltages, magnitude and phase"
-analysis = "ac"
-case = "ac_contact_saturation"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "the capacitances of a p-channel floating-body device (the card of tests/bsim3soifd/pmosfd.mod) in saturation: the gate and drain voltages, magnitude and phase"
-analysis = "ac"
-case = "pmos_ac_saturation"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with capmod 0: no intrinsic charge: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
 case = "ac_saturation_capmod0"
@@ -308,20 +259,6 @@ contract = "AC_MAGNITUDE"
 condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with capmod 2: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
 case = "ac_saturation_capmod2"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with xpart 0.5: the gate and drain voltages, magnitude and phase"
-analysis = "ac"
-case = "ac_saturation_xpart05"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with xpart 1.0: the gate and drain voltages, magnitude and phase"
-analysis = "ac"
-case = "ac_saturation_xpart10"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
@@ -487,13 +424,6 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the capacitances of an n-channel floating-body device of every param of the module the cards of tests/bsim3soifd leave at their defaults given another value (the full card) in saturation: the gate and drain voltages, magnitude and phase"
-analysis = "ac"
-case = "full_card_ac"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "the noise of an n-channel floating-body device of every param of the module the cards of tests/bsim3soifd leave at their defaults given another value (the full card) in saturation: the output noise density and its total"
 analysis = "noise"
 case = "full_card_noise"
@@ -544,6 +474,56 @@ reason = "the floating body is a signal inside the device module, and the walker
 condition = "ngspice's tests/bsim3soifd/ring51.cir: the supply sweep"
 analysis = "dc"
 reason = "the deck comments its `.dc vdd 0 2 0.01` out (`*.dc`), so ngspice's own regression has no DC run of this model's ring; the transient is the case ring51_transient"
+
+[[cell]]
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod, capmod 3) in accumulation, the gate driven through 100 kOhm and the drain through 10 kOhm: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+reason = "deviations.md B3SOIFD-1: b3soifdld.c 2229-2235 and 2345-2449: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice's own comment: 'induces error in the charges derivatives'), and dVdsCV_dVc is set to 0 though Vdsat depends on Vcs, so ngspice-47's capacitances are not the derivative of its charges; the library's are"
+
+[[cell]]
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod, capmod 3) in depletion, the gate driven through 100 kOhm and the drain through 10 kOhm: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+reason = "deviations.md B3SOIFD-1: b3soifdld.c 2229-2235 and 2345-2449: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice's own comment: 'induces error in the charges derivatives'), and dVdsCV_dVc is set to 0 though Vdsat depends on Vcs, so ngspice-47's capacitances are not the derivative of its charges; the library's are"
+
+[[cell]]
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod, capmod 3) in the linear region, the gate driven through 100 kOhm and the drain through 10 kOhm: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+reason = "deviations.md B3SOIFD-1: b3soifdld.c 2229-2235 and 2345-2449: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice's own comment: 'induces error in the charges derivatives'), and dVdsCV_dVc is set to 0 though Vdsat depends on Vcs, so ngspice-47's capacitances are not the derivative of its charges; the library's are"
+
+[[cell]]
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod, capmod 3) in saturation, the gate driven through 100 kOhm and the drain through 10 kOhm: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+reason = "deviations.md B3SOIFD-1: b3soifdld.c 2229-2235 and 2345-2449: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice's own comment: 'induces error in the charges derivatives'), and dVdsCV_dVc is set to 0 though Vdsat depends on Vcs, so ngspice-47's capacitances are not the derivative of its charges; the library's are"
+
+[[cell]]
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod, capmod 3) in reverse mode, the gate driven through 100 kOhm and the drain through 10 kOhm: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+reason = "deviations.md B3SOIFD-1: b3soifdld.c 2229-2235 and 2345-2449: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice's own comment: 'induces error in the charges derivatives'), and dVdsCV_dVc is set to 0 though Vdsat depends on Vcs, so ngspice-47's capacitances are not the derivative of its charges; the library's are"
+
+[[cell]]
+condition = "the capacitances of an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation, the contact grounded: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+reason = "deviations.md B3SOIFD-1: b3soifdld.c 2229-2235 and 2345-2449: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice's own comment: 'induces error in the charges derivatives'), and dVdsCV_dVc is set to 0 though Vdsat depends on Vcs, so ngspice-47's capacitances are not the derivative of its charges; the library's are"
+
+[[cell]]
+condition = "the capacitances of a p-channel floating-body device (the card of tests/bsim3soifd/pmosfd.mod) in saturation: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+reason = "deviations.md B3SOIFD-1: b3soifdld.c 2229-2235 and 2345-2449: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice's own comment: 'induces error in the charges derivatives'), and dVdsCV_dVc is set to 0 though Vdsat depends on Vcs, so ngspice-47's capacitances are not the derivative of its charges; the library's are"
+
+[[cell]]
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with xpart 0.5: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+reason = "deviations.md B3SOIFD-1: b3soifdld.c 2229-2235 and 2345-2449: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice's own comment: 'induces error in the charges derivatives'), and dVdsCV_dVc is set to 0 though Vdsat depends on Vcs, so ngspice-47's capacitances are not the derivative of its charges; the library's are"
+
+[[cell]]
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod) in saturation with xpart 1.0: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+reason = "deviations.md B3SOIFD-1: b3soifdld.c 2229-2235 and 2345-2449: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice's own comment: 'induces error in the charges derivatives'), and dVdsCV_dVc is set to 0 though Vdsat depends on Vcs, so ngspice-47's capacitances are not the derivative of its charges; the library's are"
+
+[[cell]]
+condition = "the capacitances of an n-channel floating-body device of every param of the module the cards of tests/bsim3soifd leave at their defaults given another value (the full card) in saturation: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+reason = "deviations.md B3SOIFD-1: b3soifdld.c 2229-2235 and 2345-2449: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice's own comment: 'induces error in the charges derivatives'), and dVdsCV_dVc is set to 0 though Vdsat depends on Vcs, so ngspice-47's capacitances are not the derivative of its charges; the library's are"
 
 [[cell]]
 condition = "a temperature terminal tied to an outside thermal network"

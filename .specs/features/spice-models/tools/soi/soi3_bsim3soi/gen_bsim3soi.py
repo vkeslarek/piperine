@@ -386,7 +386,28 @@ class Bench:
         self.place(c, 'm1', self.card(c, polarity, variant, changes, full=full), variant, 'd', 'g', 's', 'e', p=p, instance=inst)
         c.analysis = '.ac dec 10 1k 10G'
         c.cell('ac', ['v(g)', 'v(d)'], 'AC_MAGNITUDE', 'the gate and drain voltages, magnitude and phase')
+        self.small_signal_deviation(c)
         return c
+
+    # the AC cells a hand-written small-signal stamp of ngspice-47 touches (deviations.md, ruling R6 of 2026-12-22): ngspice's
+    # capacitances are not the derivative of its own charges there, the library's are, so the cell is a reason citing the entry
+    CAPMOD3_DEVIATION = {
+        'fd': ('B3SOIFD-1', 'b3soifdld.c 2229-2235 and 2345-2449: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice\'s own comment: \'induces error in the charges derivatives\'), and dVdsCV_dVc is set to 0 though Vdsat depends on Vcs, so ngspice-47\'s capacitances are not the derivative of its charges; the library\'s are'),
+        'dd': ('B3SOIDD-1', 'b3soiddld.c 2650-2657 and 2888-3224: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice\'s own comment: \'induces error in the charges derivatives\'), so ngspice-47\'s capacitances are not the derivative of its charges; the library\'s are'),
+    }
+
+    def small_signal_deviation(self, case):
+        """Turns the AC cells of `case` into reasons when a deviation of the ledger touches them, and drops the case."""
+        entry = self.CAPMOD3_DEVIATION.get(self.m.key)
+        if entry is None:
+            return
+        capmods = {float(value) for card in case.cards for _, value, name, _ in card.model_params if name == 'capmod'}
+        if capmods != {3.0}:
+            return
+        ledger, reason = entry
+        self.cases.remove(case)
+        for cell in case.cells:
+            self.refusals.append((cell['condition'], cell['analysis'], 'deviations.md %s: %s' % (ledger, reason)))
 
     def noise(self, name, title, changes=None, full=False):
         c = self.new(name, title)
@@ -505,7 +526,7 @@ class Bench:
         c.cell('op', ['i(vd)'], 'DC_CURRENT', 'the drain current')
         if m.key == 'pd':
             self.transfer('gate_current_igmod1', 'an n-channel tied-body device (%s with igmod 1), vds 1.5 V: the gate-to-body tunnelling current' % nm, changes={'igmod': '1'}, currents=['i(vd)', 'i(vg)', 'i(vp)'])
-            self.refusals.append(('an n-channel device with m 2 in AC', 'ac', 'b3soipdld.c 4056 stamps `BdpPtr += (-gigd + gcbdb + gbbdp)` without the multiplier, so ngspice-47\'s Jacobian is not the derivative of its current when m is not 1; the library writes the consistent derivative, and m 2 is compared in the operating point of the case instance_parameters'))
+            self.refusals.append(('an n-channel device with m 2 in AC', 'ac', 'deviations.md B3SOIPD-1: b3soipdld.c 4056 stamps `BdpPtr += (-gigd + gcbdb + gbbdp)` without the multiplier, so ngspice-47\'s Jacobian is not the derivative of its current when m is not 1; the library writes the consistent derivative, and m 2 is compared in the operating point of the case instance_parameters'))
         # initial conditions
         c = self.new('initial_conditions', 'an n-channel tied-body device (%s with rsh 10, so the drain and source resistances keep the holds of the initial conditions from closing a loop of potentials with the sources and the capacitor) started with uic from ic=vds,vgs,vbs,ves,vps: the drain on 1 pF charged to 1 V and fed through 10 kOhm, the gate held at 1 V, the contact on 10 kOhm' % nm)
         c.source('vdd', 'dd', '0', 1.5); c.resistor('rd', 'dd', 'd', 10000.0); c.capacitor('cd', 'd', '0', 1e-12, ic=1.0)
