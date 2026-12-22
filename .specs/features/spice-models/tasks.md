@@ -3595,6 +3595,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice HisimHv1`
 
+**Written, untested (2026-12-22)**: `std/spice/hisim/hisim_hv1.msl` (`HisimHv1Device` and the four terminal-list modules by `tools/variants.py`), smoke twins `crates/piperine-parity/tests/spice/hisim/smoke_hisim_hv1/`; needs F2, SC1, SC2, SC3, SC5.
+
 #### T142: `HisimHv2`
 
 **What**: Version 2, as `HisimHv1` with its differences. Written from `hisimhv2/*`; the file's header names those files and carries the notice reference.

@@ -2,4 +2,8 @@
 
 pub mod hisim2;
 
+pub mod hisim_hv1;
+
 pub use hisim2::Hisim2;
+
+pub use hisim_hv1::{HisimHv1, HisimHv1SelfHeating, HisimHv1Substrate, HisimHv1SubstrateSelfHeating};
