@@ -125,6 +125,11 @@ class DeviceFile:
                 break
         return found
 
+    def derived_from(self):
+        """The ngspice files the file's header names (its first line), for the sentence of each module's `///`."""
+        first = self.head.split("\n", 1)[0]
+        return first.removeprefix("// Derived from ngspice-47: ").removesuffix(".")
+
     def variants(self, structural, variants):
         """The text below the marker."""
         params = self.params(structural)
@@ -134,7 +139,8 @@ class DeviceFile:
             name = self.module + suffix
             typed = ", ".join(f"{port}: {PORT_TYPES.get(port, 'Electrical')}" for port in ports.split(", "))
             out.append("")
-            out.append(f"/// `{self.module}` with {sentence} The equations are `{self.module}Device`'s; see `std/spice/NOTICE`.")
+            out.append(f"/// `{self.module}` with {sentence} The equations are `{self.module}Device`'s.")
+            out.append(f"/// From ngspice-47 `{self.derived_from()}`; see `std/spice/NOTICE`.")
             out.append(f"pub module {name}({typed}) {{")
             for param in params:
                 out.append(param.text(wheres.get(param.name)))

@@ -1538,7 +1538,8 @@ analog for Soi3Device {
 
 // The terminal lists of the device, each a module (written by `.specs/features/spice-models/tools/variants.py`; do not edit).
 
-/// `Soi3` with four terminals: the body floats as an internal node and the thermal network ends in an internal temperature node. The equations are `Soi3Device`'s; see `std/spice/NOTICE`.
+/// `Soi3` with four terminals: the body floats as an internal node and the thermal network ends in an internal temperature node. The equations are `Soi3Device`'s.
+/// From ngspice-47 `src/spicelib/devices/soi3/soi3.c, src/spicelib/devices/soi3/soi3ask.c, src/spicelib/devices/soi3/soi3cap.c, src/spicelib/devices/soi3/soi3defs.h, src/spicelib/devices/soi3/soi3load.c, src/spicelib/devices/soi3/soi3mpar.c, src/spicelib/devices/soi3/soi3nois.c, src/spicelib/devices/soi3/soi3par.c, src/spicelib/devices/soi3/soi3set.c, src/spicelib/devices/soi3/soi3temp.c`; see `std/spice/NOTICE`.
 pub module Soi3(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical) {
     /// The type of the transistor: `Nsoi` or `Psoi` (ngspice: the `nsoi` or `psoi` of the model card).
     polarity: Soi3Polarity = Soi3Polarity::Nsoi;
@@ -1767,7 +1768,8 @@ pub module Soi3(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical) {
     let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, dtemp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: false, thermal_port: false }(d, gf, s, gb, body, temperature);
 }
 
-/// `Soi3` with five terminals: the body `b`; the thermal network ends in an internal temperature node. The equations are `Soi3Device`'s; see `std/spice/NOTICE`.
+/// `Soi3` with five terminals: the body `b`; the thermal network ends in an internal temperature node. The equations are `Soi3Device`'s.
+/// From ngspice-47 `src/spicelib/devices/soi3/soi3.c, src/spicelib/devices/soi3/soi3ask.c, src/spicelib/devices/soi3/soi3cap.c, src/spicelib/devices/soi3/soi3defs.h, src/spicelib/devices/soi3/soi3load.c, src/spicelib/devices/soi3/soi3mpar.c, src/spicelib/devices/soi3/soi3nois.c, src/spicelib/devices/soi3/soi3par.c, src/spicelib/devices/soi3/soi3set.c, src/spicelib/devices/soi3/soi3temp.c`; see `std/spice/NOTICE`.
 pub module Soi3Body(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical, b: Electrical) {
     /// The type of the transistor: `Nsoi` or `Psoi` (ngspice: the `nsoi` or `psoi` of the model card).
     polarity: Soi3Polarity = Soi3Polarity::Nsoi;
@@ -1994,7 +1996,8 @@ pub module Soi3Body(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical
     let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, dtemp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: true, thermal_port: false }(d, gf, s, gb, b, temperature);
 }
 
-/// `Soi3` with six terminals (the one list ngspice-47 runs: with four or five nodes its matrix setup asserts on the node -1): the body `b` and the temperature node `t`. The equations are `Soi3Device`'s; see `std/spice/NOTICE`.
+/// `Soi3` with six terminals (the one list ngspice-47 runs: with four or five nodes its matrix setup asserts on the node -1): the body `b` and the temperature node `t`. The equations are `Soi3Device`'s.
+/// From ngspice-47 `src/spicelib/devices/soi3/soi3.c, src/spicelib/devices/soi3/soi3ask.c, src/spicelib/devices/soi3/soi3cap.c, src/spicelib/devices/soi3/soi3defs.h, src/spicelib/devices/soi3/soi3load.c, src/spicelib/devices/soi3/soi3mpar.c, src/spicelib/devices/soi3/soi3nois.c, src/spicelib/devices/soi3/soi3par.c, src/spicelib/devices/soi3/soi3set.c, src/spicelib/devices/soi3/soi3temp.c`; see `std/spice/NOTICE`.
 pub module Soi3BodySelfHeating(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical, b: Electrical, t: Thermal) {
     /// The type of the transistor: `Nsoi` or `Psoi` (ngspice: the `nsoi` or `psoi` of the model card).
     polarity: Soi3Polarity = Soi3Polarity::Nsoi;
