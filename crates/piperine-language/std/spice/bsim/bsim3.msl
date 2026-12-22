@@ -1,11 +1,13 @@
-// Derived from ngspice-47: src/spicelib/devices/bsim3/b3set.c, src/spicelib/devices/bsim3/b3temp.c, src/spicelib/devices/bsim3/b3check.c, src/spicelib/devices/devsup.c.
+// Derived from ngspice-47: src/spicelib/devices/bsim3/b3set.c, src/spicelib/devices/bsim3/b3temp.c, src/spicelib/devices/bsim3/b3check.c, src/spicelib/devices/bsim3/b3ld.c, src/spicelib/devices/devsup.c.
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
 //! The BSIM3v3.3.0 transistor of ngspice (`M`, level 8 and 49, `bsim3/`): the params of the model card and the instance,
 //! the size- and temperature-dependent parameters (ngspice's `pParam`, the 83 binned sets and what `b3temp.c` derives
-//! from them) as body `let`s, and the fatal checks of `b3temp.c` and `b3check.c` as `where`s. The drain current, the
-//! charges, the noise and the reported quantities are not in this file yet.
+//! from them) as body `let`s, the fatal checks of `b3temp.c` and `b3check.c` as `where`s, and the drain current of
+//! `b3ld.c` (threshold, mobility per `mobmod`, saturation, output resistance, substrate current, the junction diodes,
+//! the series resistances and the limiting). The charges, the noise and the reported quantities are not in this file yet.
 
+use std::spice::constants::VT0;
 use std::spice::mosfet::MosfetPolarity;
 
 use std::spice::temperature::device_kelvin;
@@ -170,9 +172,106 @@ fn series_conductance(resistance: f64) -> f64 {
     }
 }
 
+/// The drawn width of a diffusion of the area calculation method, `w * WMLT + XW` of `devsup.c`.
+fn diffusion_width(w: f64, wmlt: f64, xw: f64) -> f64 {
+    w * wmlt + xw
+}
+
+/// The area of a source or drain diffusion as `ACM_saturationCurrents` of `devsup.c` 233-330 reads it: `acm` 1 and 11 from
+/// the width; `acm` 2 (and 12 with `calcacm` 1) from `hdif` when the area is not given, else the given area times
+/// `wmlt^2`; `acm` 3 and 13 the same, halved for a diffusion the `geo` of the instance shares; `acm` 12 without `calcacm`
+/// the given area as it stands.
+fn saturation_diffusion_area(acm: i32, calcacm: i32, unshared: bool, given: bool, area: f64, hdif: f64, wmlt: f64, w: f64, xw: f64) -> f64 {
+    let width = diffusion_width(w, wmlt, xw);
+    if acm == 1 || acm == 11 {
+        width * wmlt
+    } else if (acm == 2 || acm == 12) && !(acm == 2 || calcacm == 1) {
+        area
+    } else if given {
+        area * wmlt * wmlt
+    } else if acm == 2 || acm == 12 || unshared {
+        2.0 * (hdif * wmlt) * width
+    } else {
+        (hdif * wmlt) * width
+    }
+}
+
+/// The perimeter of a source or drain diffusion as `ACM_saturationCurrents` of `devsup.c` 233-330 reads it, in the same
+/// cases as `saturation_diffusion_area`.
+fn saturation_diffusion_perimeter(acm: i32, calcacm: i32, unshared: bool, given: bool, perimeter: f64, hdif: f64, wmlt: f64, w: f64, xw: f64) -> f64 {
+    let width = diffusion_width(w, wmlt, xw);
+    if acm == 1 || acm == 11 {
+        width
+    } else if (acm == 2 || acm == 12) && !(acm == 2 || calcacm == 1) {
+        perimeter
+    } else if given {
+        perimeter * wmlt
+    } else if acm == 2 || acm == 12 {
+        4.0 * (hdif * wmlt) + 2.0 * width
+    } else if unshared {
+        4.0 * (hdif * wmlt) + width
+    } else {
+        2.0 * (hdif * wmlt)
+    }
+}
+
+/// The saturation current of a source or drain junction of the area calculation method, `ACM_saturationCurrents` of
+/// `devsup.c` 233-330: area times `js` plus perimeter times `jsw` (both at the device temperature), 1e-14 when not positive.
+fn area_calculation_saturation(area: f64, perimeter: f64, density: f64, sidewall_density: f64) -> f64 {
+    let current = area * density + perimeter * sidewall_density;
+    if current <= 0.0 {
+        1.0e-14
+    } else {
+        current
+    }
+}
+
+/// `(1 + 3 x) / (3 + 8 x)`, written as ngspice writes it (`(1 + 3 x) * (1 / (3 + 8 x))`), for `x` below -0.5, else `1 + x`:
+/// the smoothing of `b3ld.c` 520-545 (`dvt2`, `dvt2w`) and 615-630 (`n`).
+fn smoothed_one_plus(value: f64) -> f64 {
+    if value >= -0.5 {
+        1.0 + value
+    } else {
+        (1.0 + 3.0 * value) * (1.0 / (3.0 + 8.0 * value))
+    }
+}
+
+/// The current of a source or drain junction from the bulk, `b3ld.c` 418-480: the exponential below the limiting voltage
+/// (`vjsm`, or always when `ijth` is 0), its tangent from there on, and the shunt `gmin` in every case; `gmin voltage` alone
+/// when the saturation current is not positive.
+fn junction_diode_current(voltage: f64, saturation: f64, thermal: f64, limit_voltage: f64, limit_current: f64, ijth: f64, shunt: f64) -> f64 {
+    if saturation <= 0.0 {
+        shunt * voltage
+    } else if ijth == 0.0 || voltage < limit_voltage {
+        saturation * ((voltage / thermal).exp() - 1.0) + shunt * voltage
+    } else {
+        limit_current - saturation + limit_current / thermal * (voltage - limit_voltage) + shunt * voltage
+    }
+}
+
+/// A factor `1 / (1 + x)` smoothed below `x = -0.9` as `(17 + 20 x) / (0.8 + x)` (written `(17 + 20 x) * (1 / (0.8 + x))`):
+/// `keta` (`b3ld.c` 791-800) and `pdiblcb` (`b3ld.c` 1033-1045).
+fn smoothed_inverse(value: f64) -> f64 {
+    if value >= -0.9 {
+        1.0 / (1.0 + value)
+    } else {
+        (17.0 + 20.0 * value) * (1.0 / (0.8 + value))
+    }
+}
+
+/// A value smoothed below 0.1 as `(0.2 - x) / (3 - 20 x)` (written `(0.2 - x) * (1 / (3 - 20 x))`): `Abulk0` and `Abulk`
+/// of `b3ld.c` 767-781.
+fn smoothed_abulk(value: f64) -> f64 {
+    if value < 0.1 {
+        (0.2 - value) * (1.0 / (3.0 - 20.0 * value))
+    } else {
+        value
+    }
+}
+
 /// The BSIM3v3.3.0 MOSFET. The size- and temperature-dependent parameters are body `let`s, evaluated when a param or the
 /// run's temperature changes (design 3.7 rule 2), named `sized_<param>` for the binned value of a param.
-/// From ngspice-47 `src/spicelib/devices/bsim3/b3set.c, src/spicelib/devices/bsim3/b3temp.c, src/spicelib/devices/bsim3/b3check.c, src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
+/// From ngspice-47 `src/spicelib/devices/bsim3/b3set.c, src/spicelib/devices/bsim3/b3temp.c, src/spicelib/devices/bsim3/b3check.c, src/spicelib/devices/bsim3/b3ld.c, src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
 pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card, `type` +1 or -1).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
@@ -1483,4 +1582,378 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     } else {
         0.0
     };
+
+    // ---- b3ld.c 380-416: the saturation currents of the junctions, from the drawn areas (`acm` 0) or the area
+    // calculation method (`ACM_saturationCurrents`, with `calcacm` as `b3check.c` leaves it)
+    let drain_unshared = geo == 0 || geo == 2;
+    let source_unshared = geo == 0 || geo == 1;
+    let drain_saturation = if acm == 0 {
+        drain_saturation_drawn
+    } else {
+        area_calculation_saturation(
+            saturation_diffusion_area(acm, area_calculation, drain_unshared, ad.is_some(), drain_area, hdif, wmlt, w, xw),
+            saturation_diffusion_perimeter(acm, area_calculation, drain_unshared, pd.is_some(), drain_perimeter, hdif, wmlt, w, xw),
+            saturation_density,
+            sidewall_saturation_density,
+        )
+    };
+    let source_saturation = if acm == 0 {
+        source_saturation_drawn
+    } else {
+        area_calculation_saturation(
+            saturation_diffusion_area(acm, area_calculation, source_unshared, as_.is_some(), source_area, hdif, wmlt, w, xw),
+            saturation_diffusion_perimeter(acm, area_calculation, source_unshared, ps.is_some(), source_perimeter, hdif, wmlt, w, xw),
+            saturation_density,
+            sidewall_saturation_density,
+        )
+    };
+
+    /// The drain behind the drain series resistance (`rsh nrd`, or the area calculation's), the terminal `d` when it is 0.
+    signal drain: Electrical;
+    /// The source behind the source series resistance, the terminal `s` when it is 0.
+    signal source: Electrical;
+}
+
+analog for Bsim3 {
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let held = analysis(Analysis::Transient) && is_static();
+
+    // ---- b3set.c 990-1060: a series resistance that is not 0 has its internal node, else the node is the terminal
+    if drain_resistance != 0.0 {
+        i(d, drain) +> multiplier * drain_conductance * v(d, drain);
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if source_resistance != 0.0 {
+        i(s, source) +> multiplier * source_conductance * v(s, source);
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // ---- b3ld.c 197-215: the first iterate of an equilibrium solve (`MODEINITJCT`): the `ic` values, or `vgs = vth0 + 0.1`,
+    // `vds = 0.1`, `vbs = 0` when the three are zero; 0 when `off` (design 3.7 rule 5)
+    let initial_given = icvds.unwrap_or(0.0) != 0.0 || icvgs.unwrap_or(0.0) != 0.0 || icvbs.unwrap_or(0.0) != 0.0;
+    let seed_drain_source = if off {
+        0.0
+    } else if initial_given {
+        polarity_sign * icvds.unwrap_or(0.0)
+    } else {
+        0.1
+    };
+    let seed_gate_source = if off {
+        0.0
+    } else if initial_given {
+        polarity_sign * icvgs.unwrap_or(0.0)
+    } else {
+        polarity_sign * threshold_instance + 0.1
+    };
+    let seed_bulk_source = if off {
+        0.0
+    } else if initial_given {
+        polarity_sign * icvbs.unwrap_or(0.0)
+    } else {
+        0.0
+    };
+
+    // ---- b3ld.c 362-385: the limiting. ngspice limits `vgs` (or `vgd`) with `fetlim` around the last `von` and `vds`
+    // with `limvds`, choosing by the sign of the last `vds`, then `vbs` (or `vbd`) with `pnjlim` by the sign of the new
+    // `vds`. Here each is its own `limit` instance chosen by the sign of the limited `vds`, around the zero-bias threshold
+    // (the path only; the converged answer is the unlimited model, spec 18 rule 5)
+    let fet_threshold = polarity_sign * threshold_instance;
+    let vds = limit(
+        polarity_sign * v(drain, source),
+        |new, old| if old >= 0.0 {
+            limvds(new, old)
+        } else {
+            -limvds(-new, -old)
+        },
+        seed_drain_source,
+    );
+    let forward = vds >= 0.0;
+    let gate_frame = if forward {
+        limit(polarity_sign * v(g, source), |new, old| fetlim(new, old, fet_threshold), seed_gate_source)
+    } else {
+        limit(polarity_sign * v(g, drain), |new, old| fetlim(new, old, fet_threshold), seed_gate_source - seed_drain_source)
+    };
+    let bulk_frame = if forward {
+        limit(polarity_sign * v(b, source), |new, old| pnjlim(new, old, VT0, critical_voltage), seed_bulk_source)
+    } else {
+        limit(polarity_sign * v(b, drain), |new, old| pnjlim(new, old, VT0, critical_voltage), seed_bulk_source - seed_drain_source)
+    };
+    let vgs = if forward {
+        gate_frame
+    } else {
+        gate_frame + vds
+    };
+    let vbs = if forward {
+        bulk_frame
+    } else {
+        bulk_frame + vds
+    };
+    let vbd = vbs - vds;
+    let vgd = vgs - vds;
+    let vgb = vgs - vbs;
+
+    // ---- b3ld.c 418-480: the junction diodes, with the linear extension above `ijth`
+    let ibs = junction_diode_current(vbs, source_saturation, junction_thermal_voltage, source_limit_voltage, source_limit_current, ijth, gmin());
+    let ibd = junction_diode_current(vbd, drain_saturation, junction_thermal_voltage, drain_limit_voltage, drain_limit_current, ijth, gmin());
+
+    // ---- b3ld.c 483-497: the mode; the channel is computed in the frame whose drain is the higher terminal
+    let drain_source_frame = if forward {
+        vds
+    } else {
+        -vds
+    };
+
+    // ---- b3ld.c 498-514: the effective body bias and the surface potential
+    let body_offset = bulk_frame - body_voltage_clamp - 0.001;
+    let body_root = (body_offset * body_offset - 0.004 * body_voltage_clamp).sqrt();
+    let body_smooth = body_voltage_clamp + 0.5 * (body_offset + body_root);
+    let vbseff = if body_smooth < bulk_frame {
+        bulk_frame
+    } else {
+        body_smooth
+    };
+    let phis = if vbseff > 0.0 {
+        surface_potential * (surface_potential / (surface_potential + vbseff))
+    } else {
+        surface_potential - vbseff
+    };
+    let sqrt_phis = if vbseff > 0.0 {
+        surface_potential_three_halves / (surface_potential + 0.5 * vbseff)
+    } else {
+        phis.sqrt()
+    };
+    let xdep = depletion_width * sqrt_phis / sqrt_surface_potential;
+
+    // ---- b3ld.c 516-612: the threshold voltage
+    let sqrt_xdep = xdep.sqrt();
+    let built_in_margin = built_in_potential - surface_potential;
+    let short_channel_length = oxide_factor * sqrt_xdep * smoothed_one_plus(sized_dvt2 * vbseff);
+    let narrow_width_length = oxide_factor * sqrt_xdep * smoothed_one_plus(sized_dvt2w * vbseff);
+    let theta = short_channel_factor(-0.5 * sized_dvt1 * channel_length / short_channel_length);
+    let threshold_theta = sized_dvt0 * theta;
+    let short_channel_threshold = threshold_theta * built_in_margin;
+    let narrow_width_threshold = sized_dvt0w * short_channel_factor(-0.5 * sized_dvt1w * channel_width * channel_length / narrow_width_length) * built_in_margin;
+    let temperature_threshold = oxide_bulk_coefficient_one * (lateral_doping_factor - 1.0) * sqrt_surface_potential + (sized_kt1 + sized_kt1l / channel_length + sized_kt2 * vbseff) * temperature_offset;
+    let dibl_raw = sized_eta0 + sized_etab * vbseff;
+    let dibl_coefficient = if dibl_raw < 1.0e-4 {
+        (2.0e-4 - dibl_raw) * (1.0 / (3.0 - 2.0e4 * dibl_raw))
+    } else {
+        dibl_raw
+    };
+    let dibl_shift = dibl_coefficient * subthreshold_dibl_factor * drain_source_frame;
+    let vth = polarity_sign * threshold_instance - bulk_coefficient_one * sqrt_surface_potential + oxide_bulk_coefficient_one * sqrt_phis - oxide_bulk_coefficient_two * vbseff - short_channel_threshold - narrow_width_threshold + (sized_k3 + sized_k3b * vbseff) * narrow_width_term + temperature_threshold - dibl_shift;
+
+    // ---- b3ld.c 614-635: the subthreshold swing `n`
+    let swing_depletion = sized_nfactor * SILICON_PERMITTIVITY / xdep;
+    let swing_coupling = sized_cdsc + sized_cdscb * vbseff + sized_cdscd * drain_source_frame;
+    let swing = smoothed_one_plus((swing_depletion + swing_coupling * theta + sized_cit) / oxide_capacitance);
+
+    // ---- b3ld.c 637-660: the depletion of the poly gate
+    let poly_onset = flat_band_instance + surface_potential;
+    let vgs_effective = if sized_ngate > 1.e18 && sized_ngate < 1.e25 && gate_frame > poly_onset {
+        let poly_scale = 1.0e6 * BSIM_CHARGE * SILICON_PERMITTIVITY * sized_ngate / (oxide_capacitance * oxide_capacitance);
+        let poly_root = (1.0 + 2.0 * (gate_frame - poly_onset) / poly_scale).sqrt();
+        let poly_drop = poly_scale * (poly_root - 1.0);
+        let poly_voltage = 0.5 * poly_drop * poly_drop / poly_scale;
+        let poly_margin = 1.12 - poly_voltage - 0.05;
+        let poly_smooth = (poly_margin * poly_margin + 0.224).sqrt();
+        gate_frame - (1.12 - 0.5 * (poly_margin + poly_smooth))
+    } else {
+        gate_frame
+    };
+
+    // ---- b3ld.c 662-715: the effective gate overdrive `Vgsteff`
+    let vgst = vgs_effective - vth;
+    let swing_voltage = 2.0 * swing * device_thermal_voltage;
+    let overdrive_ratio = vgst / swing_voltage;
+    let offset_argument = (2.0 * sized_voff - vgst) / swing_voltage;
+    let vgsteff = if overdrive_ratio > EXPONENT_THRESHOLD {
+        vgst
+    } else if offset_argument > EXPONENT_THRESHOLD {
+        device_thermal_voltage * depletion_capacitance / oxide_capacitance * ((vgst - sized_voff) / (swing * device_thermal_voltage)).exp()
+    } else {
+        let numerator = swing_voltage * (1.0 + overdrive_ratio.exp()).ln();
+        let slope = -oxide_capacitance / (device_thermal_voltage * depletion_capacitance) * offset_argument.exp();
+        numerator / (1.0 - swing_voltage * slope)
+    };
+
+    // ---- b3ld.c 717-745: the bias-dependent width and the source/drain resistance `Rds`
+    let surface_shift = sqrt_phis - sqrt_surface_potential;
+    let width_raw = channel_width - 2.0 * (sized_dwg * vgsteff + sized_dwb * surface_shift);
+    let width_bias = if width_raw < 2.0e-8 {
+        2.0e-8 * (4.0e-8 - width_raw) * (1.0 / (6.0e-8 - 2.0 * width_raw))
+    } else {
+        width_raw
+    };
+    let resistance_bias = sized_prwg * vgsteff + sized_prwb * surface_shift;
+    let rds = if resistance_bias >= -0.9 {
+        drain_source_resistance * (1.0 + resistance_bias)
+    } else {
+        drain_source_resistance * (0.8 + resistance_bias) * (1.0 / (17.0 + 20.0 * resistance_bias))
+    };
+
+    // ---- b3ld.c 747-802: the bulk charge factor `Abulk`; ngspice adds `dAbulk_dVg Vgsteff`, a value here
+    let abulk_body = 0.5 * oxide_bulk_coefficient_one / sqrt_phis;
+    let junction_depth_term = (sized_xj * xdep).sqrt();
+    let length_ratio = channel_length / (channel_length + 2.0 * junction_depth_term);
+    let abulk_term = sized_a0 * length_ratio + sized_b0 / (channel_width + sized_b1);
+    let abulk_zero_raw = 1.0 + abulk_body * abulk_term;
+    let abulk_gate = sized_ags * sized_a0 * (length_ratio * (length_ratio * length_ratio));
+    let abulk_raw = abulk_zero_raw + -abulk_body * abulk_gate * vgsteff;
+    let abulk_unscaled = smoothed_abulk(abulk_raw);
+    let keta_factor = smoothed_inverse(sized_keta * vbseff);
+    let abulk = abulk_unscaled * keta_factor;
+    let abulk_zero = smoothed_abulk(abulk_zero_raw) * keta_factor;
+
+    // ---- b3ld.c 804-842: the mobility, per `mobmod`
+    let degradation = if mobmod == 1 {
+        let field = (vgsteff + vth + vth) / tox;
+        field * (mobility_linear + mobility_body * vbseff + mobility_quadratic * field)
+    } else if mobmod == 2 {
+        vgsteff / tox * (mobility_linear + mobility_body * vbseff + mobility_quadratic * vgsteff / tox)
+    } else {
+        let field = (vgsteff + vth + vth) / tox;
+        field * (mobility_linear + mobility_quadratic * field) * (1.0 + mobility_body * vbseff)
+    };
+    let mobility_denominator = if degradation >= -0.8 {
+        1.0 + degradation
+    } else {
+        (0.6 + degradation) * (1.0 / (7.0 + 10.0 * degradation))
+    };
+    let ueff = mobility / mobility_denominator;
+
+    // ---- b3ld.c 844-935: the saturation voltage `Vdsat`
+    let width_velocity_capacitance = width_bias * saturation_velocity * oxide_capacitance;
+    let width_velocity_resistance = width_velocity_capacitance * rds;
+    let esat = 2.0 * saturation_velocity / ueff;
+    let esat_length = esat * channel_length;
+    let lambda = if nonsaturation_first == 0.0 {
+        nonsaturation_second
+    } else if nonsaturation_first > 0.0 {
+        let complement = 1.0 - nonsaturation_second;
+        let excess = complement - nonsaturation_first * vgsteff - 0.0001;
+        let root = (excess * excess + 0.0004 * complement).sqrt();
+        nonsaturation_second + complement - 0.5 * (excess + root)
+    } else {
+        let excess = nonsaturation_second + nonsaturation_first * vgsteff - 0.0001;
+        let root = (excess * excess + 0.0004 * nonsaturation_second).sqrt();
+        0.5 * (excess + root)
+    };
+    let vgst2vtm = vgsteff + 2.0 * device_thermal_voltage;
+    let abulk_over_overdrive = abulk / vgst2vtm;
+    let vdsat = if rds == 0.0 && lambda == 1.0 {
+        esat_length * vgst2vtm * (1.0 / (abulk * esat_length + vgst2vtm))
+    } else {
+        let abulk_resistance = abulk * width_velocity_resistance;
+        let overdrive_resistance = vgst2vtm * abulk_resistance;
+        let width_overdrive = vgst2vtm * width_velocity_resistance;
+        let quadratic = 2.0 * abulk * (abulk_resistance - 1.0 + 1.0 / lambda);
+        let linear = vgst2vtm * (2.0 / lambda - 1.0) + abulk * esat_length + 3.0 * overdrive_resistance;
+        let constant = vgst2vtm * (esat_length + 2.0 * width_overdrive);
+        let root = (linear * linear - 2.0 * quadratic * constant).sqrt();
+        (linear - root) / quadratic
+    };
+
+    // ---- b3ld.c 937-1007: the effective drain voltage `Vdseff` and `Vasat`
+    let vdseff_offset = vdsat - drain_source_frame - sized_delta;
+    let vdseff_root = (vdseff_offset * vdseff_offset + 4.0 * sized_delta * vdsat).sqrt();
+    let vdseff_smooth = if drain_source_frame == 0.0 {
+        0.0
+    } else {
+        vdsat - 0.5 * (vdseff_offset + vdseff_root)
+    };
+    let saturation_share = 1.0 - 0.5 * abulk * vdsat / vgst2vtm;
+    let overdrive_resistance_product = width_velocity_resistance * vgsteff;
+    let vasat = (esat_length + vdsat + 2.0 * overdrive_resistance_product * saturation_share) / (2.0 / lambda - 1.0 + width_velocity_resistance * abulk);
+    let vdseff = if vdseff_smooth > drain_source_frame {
+        drain_source_frame
+    } else {
+        vdseff_smooth
+    };
+    let excess_drain_voltage = drain_source_frame - vdseff;
+
+    // ---- b3ld.c 1010-1095: the Early voltages: channel-length modulation, DIBL, the gate dependence and the
+    // substrate-current body effect
+    let vaclm = if sized_pclm > 0.0 && excess_drain_voltage > 1.0e-10 {
+        1.0 / (sized_pclm * abulk * characteristic_length) * (channel_length * (abulk + vgsteff / esat_length)) * excess_drain_voltage
+    } else {
+        MAXIMUM_EXPONENTIAL
+    };
+    let vadibl = if output_dibl_factor > 0.0 {
+        let saturation_product = abulk * vdsat;
+        let dibl_unscaled = (vgst2vtm - vgst2vtm * saturation_product / (vgst2vtm + saturation_product)) / output_dibl_factor;
+        dibl_unscaled * smoothed_inverse(sized_pdiblcb * vbseff)
+    } else {
+        MAXIMUM_EXPONENTIAL
+    };
+    let gate_early = sized_pvag / esat_length * vgsteff;
+    let gate_early_factor = if gate_early > -0.9 {
+        1.0 + gate_early
+    } else {
+        (0.8 + gate_early) * (1.0 / (17.0 + 20.0 * gate_early))
+    };
+    let early_voltage = vasat + gate_early_factor * (vaclm * vadibl / (vaclm + vadibl));
+    let vascbe = if sized_pscbe2 > 0.0 {
+        if excess_drain_voltage > sized_pscbe1 * characteristic_length / EXPONENT_THRESHOLD {
+            channel_length * (sized_pscbe1 * characteristic_length / excess_drain_voltage).exp() / sized_pscbe2
+        } else {
+            MAXIMUM_EXPONENTIAL * channel_length / sized_pscbe2
+        }
+    } else {
+        MAXIMUM_EXPONENTIAL
+    };
+
+    // ---- b3ld.c 1097-1130: the drain current
+    let beta = ueff * (oxide_capacitance * width_bias / channel_length);
+    let gate_factor = vgsteff * (1.0 - 0.5 * abulk * vdseff / vgst2vtm);
+    let velocity_factor = 1.0 + vdseff / esat_length;
+    let channel_conductance = beta * gate_factor / velocity_factor;
+    let linear_current = channel_conductance * (vdseff / (1.0 + channel_conductance * rds));
+    let saturation_current = linear_current * (1.0 + excess_drain_voltage / early_voltage);
+    let ids = saturation_current * (1.0 + excess_drain_voltage / vascbe);
+
+    // ---- b3ld.c 1150-1180: the substrate current
+    let impact_coefficient = sized_alpha0 + sized_alpha1 * channel_length;
+    let isub = if impact_coefficient <= 0.0 || sized_beta0 <= 0.0 {
+        0.0
+    } else {
+        let per_length = impact_coefficient / channel_length;
+        let multiplication = if excess_drain_voltage > sized_beta0 / EXPONENT_THRESHOLD {
+            per_length * excess_drain_voltage * (-sized_beta0 / excess_drain_voltage).exp()
+        } else {
+            per_length * MINIMUM_EXPONENTIAL * excess_drain_voltage
+        };
+        multiplication * saturation_current
+    };
+
+    // ---- b3ld.c 2900-3010: the currents into the nodes, scaled by `m` and the polarity: the channel from the higher of
+    // drain and source to the other, the substrate current from that terminal to the bulk, the junctions from the bulk
+    let channel_current = if forward {
+        ids
+    } else {
+        -ids
+    };
+    if icvds.is_some() && held {
+        v(drain, source) +> polarity_sign * icvds.unwrap();
+    } else {
+        i(drain, source) +> multiplier * polarity_sign * channel_current;
+    }
+    if forward {
+        i(drain, b) +> multiplier * polarity_sign * isub;
+    } else {
+        i(source, b) +> multiplier * polarity_sign * isub;
+    }
+    if icvbs.is_some() && held {
+        v(b, source) +> polarity_sign * icvbs.unwrap();
+    } else {
+        i(b, source) +> multiplier * polarity_sign * ibs;
+    }
+    i(b, drain) +> multiplier * polarity_sign * ibd;
+    if icvgs.is_some() && held {
+        v(g, source) +> polarity_sign * icvgs.unwrap();
+    } else {
+        i(g, source) +> 0.0;
+    }
 }

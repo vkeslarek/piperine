@@ -47,6 +47,7 @@ Files this library derives from:
 - src/spicelib/devices/bjt/bjtsetup.c
 - src/spicelib/devices/bjt/bjttemp.c
 - src/spicelib/devices/bsim3/b3check.c
+- src/spicelib/devices/bsim3/b3ld.c
 - src/spicelib/devices/bsim3/b3set.c
 - src/spicelib/devices/bsim3/b3temp.c
 - src/spicelib/devices/cap/capload.c

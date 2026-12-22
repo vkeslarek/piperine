@@ -2796,6 +2796,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3: drain current`
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim3.msl` (`analog for Bsim3`: limiting, junction diodes, threshold, mobility per `mobmod`, `Vdsat`, `Vdseff`, Early voltages, `Ids`, `Isub`, series resistances; ACM saturation currents as body `let`s; signals `drain`, `source`), `std/spice/NOTICE` (`b3ld.c`); needs F2
 
 #### T103: `Bsim3`: charge, NQS, noise, reported quantities
 
