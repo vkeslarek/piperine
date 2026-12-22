@@ -66,7 +66,8 @@ pub module Bsim4V6(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     rbpd: f64 = 50.0;
     /// Zero bias threshold voltage variation [V].
     delvto: f64 = 0.0;
-    /// Low field mobility multiplier.
+    /// Low field mobility multiplier; it multiplies the mobility after the stress and well-proximity factors (ngspice-47
+    /// drops those two factors when it applies `mulu0`, `b4temp.c` 1763; deviations.md, BSIM4-1).
     mulu0: f64 = 1.0;
     /// Distance from gate contact center to device edge [m].
     xgw: f64 = 0.0;
@@ -2293,9 +2294,12 @@ analog for Bsim4V6 {
     let instance_vth0 = stress_vth0 + size_kvth0we * sceff + delvto;
     let instance_k2 = stress_k2 + size_k2we * sceff;
     let instance_vfb = vfb_t + polarity_sign * delvto;
-    // b4temp.c 1763 sets u0temp from the size-dependent value times mulu0, after the stress (1681) and the well proximity
-    // (1755) have scaled it: ngspice-47 drops those two factors, and so does this model
-    let u0temp = size_u0temp * mulu0;
+    // the mobility at the instance: the stress factor (b4temp.c 1679-1681), the well-proximity factor (1750-1755) and
+    // mulu0. ngspice-47 sets u0temp from the size value times mulu0 at 1763, dropping the two factors it has just applied;
+    // the library keeps them (deviations.md, BSIM4-1)
+    let stress_mobility = if stress_applies { (1.0 + rho) / (1.0 + rho_reference) } else { 1.0 };
+    let proximity_mobility = if well_proximity_model != 0.0 { (1.0 + size_ku0we * sceff).max(0.0) } else { 1.0 };
+    let u0temp = size_u0temp * stress_mobility * proximity_mobility * mulu0;
     let vsattemp = stress_vsattemp;
     let eta0 = stress_eta0;
 

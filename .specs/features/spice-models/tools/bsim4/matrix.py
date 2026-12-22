@@ -86,7 +86,7 @@ CHOSEN = {
     "vbsr_max": "10.0", "vbdr_max": "10.0",
     # the length and width dependences are lengths to a power: a value of their order keeps leff and weff positive
     "ll": "1e-14", "lw": "1e-14", "wl": "1e-14", "ww": "1e-14", "llc": "1e-14", "lwc": "1e-14", "wlc": "1e-14",
-    "wwc": "1e-14", "a2": "0.9", "lwl": "1e-20", "wwl": "1e-20", "lwlc": "1e-20", "wwlc": "1e-20",
+    "wwc": "1e-14", "a2": "0.9", "ku0": "1e-7", "lwl": "1e-20", "wwl": "1e-20", "lwlc": "1e-20", "wwlc": "1e-20",
 }
 
 # the internal ngspice fields the page names as computed defaults, by the param that sets them
@@ -247,6 +247,70 @@ class Cell:
         return 1.0 if self.polarity == "nmos" else -1.0
 
 
+class MobilityMultiplier:
+    """The `mulu0` an ngspice deck is given so that it computes what the library asserts (deviation BSIM4-1): ngspice-47's
+    `b4temp.c` 1763 sets `u0temp` from the size value times `mulu0`, dropping the stress factor (1681) and the well-proximity
+    factor (1755); the library keeps both, so the deck carries their product with `mulu0`."""
+
+    def __init__(self, page):
+        self.page = page
+
+    def number(self, card, name):
+        if name in card:
+            return float(card[name])
+        default = self.page.by_name[name].default() if name in self.page.by_name else None
+        return float(default) if default not in (None, "") else 0.0
+
+    def stress(self, card, kelvin, nominal):
+        """`(1 + rho) / (1 + rho_ref)` of `b4temp.c` 1575-1601, 1656-1681, or 1 where the stress does not apply."""
+        sa, sb, nf = self.number(card, "sa"), self.number(card, "sb"), self.number(card, "nf")
+        sd = float(card["sd"]) if "sd" in card else 2.0 * self.number(card, "dmcg")
+        if not (sa > 0.0 and sb > 0.0 and (nf == 1.0 or (nf > 1.0 and sd > 0.0))):
+            return 1.0
+        length, width = self.number(card, "l"), self.number(card, "w")
+        drawn_length = length
+        new_length = length + self.number(card, "xl")
+        new_width = width / nf + self.number(card, "xw") + max(self.number(card, "wlod"), 0.0)
+        t0 = new_length ** self.number(card, "llodku0")
+        t1 = new_width ** self.number(card, "wlodku0")
+        size_ku0 = 1.0 + self.number(card, "lku0") / t0 + self.number(card, "wku0") / t1 + self.number(card, "pku0") / (t0 * t1)
+        ku0temp = size_ku0 * (1.0 + self.number(card, "tku0") * (kelvin / nominal - 1.0)) + 1.0e-9
+        ku0 = self.number(card, "ku0")
+        inverse_reference = 1.0 / (self.number(card, "saref") + 0.5 * drawn_length) + 1.0 / (self.number(card, "sbref") + 0.5 * drawn_length)
+        inverse = 0.0
+        for finger in range(int(nf)):
+            inverse += 1.0 / nf / (sa + 0.5 * drawn_length + finger * (sd + drawn_length))
+            inverse += 1.0 / nf / (sb + 0.5 * drawn_length + finger * (sd + drawn_length))
+        rho = ku0 / ku0temp * inverse
+        rho_reference = ku0 / ku0temp * inverse_reference
+        return (1.0 + rho) / (1.0 + rho_reference)
+
+    def proximity(self, card):
+        """`1 + ku0we sceff` of `b4temp.c` 1704-1755 (`ku0we` unbinned), or 1 without `wpemod`."""
+        if self.number(card, "wpemod") == 0.0:
+            return 1.0
+        if any(name in card for name in ("lku0we", "wku0we", "pku0we")):
+            raise ValueError("a binned ku0we under wpemod: the multiplier is not written for it")
+        width = self.number(card, "w") / self.number(card, "nf")
+        if "sca" in card or "scb" in card or "scc" in card:
+            sca, scb, scc = self.number(card, "sca"), self.number(card, "scb"), self.number(card, "scc")
+        elif "sc" in card and float(card["sc"]) > 0.0:
+            raise ValueError("sc without sca, scb, scc under wpemod: the multiplier is not written for it")
+        else:
+            sca = scb = scc = 0.0
+        sceff = max(sca, 0.0) + self.number(card, "web") * max(scb, 0.0) + self.number(card, "wec") * max(scc, 0.0)
+        return max(1.0 + self.number(card, "ku0we") * sceff, 0.0)
+
+    def of(self, cell):
+        """The `mulu0` of the cell's deck, or `None` when it is the card's own."""
+        celsius = float(cell.temperature) if cell.temperature is not None else 27.0
+        kelvin, nominal = celsius + 273.15, self.number(cell.card, "tnom") + 273.15
+        factor = self.stress(cell.card, kelvin, nominal) * self.proximity(cell.card)
+        if factor == 1.0:
+            return None
+        return "{:.12g}".format(factor * self.number(cell.card, "mulu0"))
+
+
 class Writer:
     """Writes the `.cir` and `.msl` of each cell and the `matrix.toml`."""
 
@@ -277,11 +341,16 @@ class Writer:
             else:
                 (instance if param.instance else model).append(f"{param.ngspice}={value}")
             msl.append(f"{name}: {self.values.msl(param, value)}")
+        multiplier = MobilityMultiplier(self.page).of(cell) if "mulu0" in self.page.by_name else None
+        if multiplier is not None:
+            instance = [entry for entry in instance if not entry.startswith("mulu0=")] + [f"mulu0={multiplier}"]
         return instance, model, msl
 
     def netlist(self, cell, instance, model):
         sign = cell.sign()
         lines = [f"* {cell.case}: {cell.condition} ({self.MARK})"]
+        if any(entry.startswith("mulu0=") for entry in instance) and MobilityMultiplier(self.page).of(cell) is not None:
+            lines.append("* mulu0 carries the stress and well-proximity mobility factors the library keeps (deviations.md, BSIM4-1)")
         if cell.temperature is not None:
             lines.append(f".options temp={cell.temperature}")
         drain_node = "d"
