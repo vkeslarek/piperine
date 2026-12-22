@@ -2161,6 +2161,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run gates
 **Commit**: `test(parity): spice Mos1, Mos2, Mos3 matrix`
 
+**Written, untested (2026-12-22)**: `tests/spice/mosfet/mos1/` (63 cells), `mos2/` (89), `mos3/` (67): transfer and output families at three body biases, subthreshold (level 2, 3), reverse mode, both polarities, derived vs given (`tpg` 1/-1/0, `nss`, `nsub`, `tox`, `u0`; `delvto`, `xl`, `xw`, `wd` at level 3), junctions forward, reverse and AC with every junction param, `rsh`/`nrd`/`nrs`, AC at five biases, inverter and ring oscillator, noise per `nlev` (and outside 0..3 at level 3), three temperatures and `tnom`, `temp`/`dtemp`, `m`, `off`, ic holds, the e2e `nmos*` and `noise_mos*` decks; SC3 reason cells. Ceilings 0 except `Mos3` 3 (`xd`, `alpha`, `input_delta`: ngspice refuses a card that sets them). Needs SC1, SC2, SC3, SC21. The `tpg`/`nlev` `where`s were dropped (ngspice raises no error).
+
 #### T75: Parity matrix: `Mos6`, `Mos9`
 
 **What**: Fill the parity matrix of `Mos6`, `Mos9` (design §6.2): the same rows, and ngspice's `tests/mos6` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.

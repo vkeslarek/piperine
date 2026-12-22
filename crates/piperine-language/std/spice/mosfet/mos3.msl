@@ -408,7 +408,8 @@ pub fn channel_noise_conductance(vgs: f64, vds: f64, von: f64, vdsat: f64, beta:
 
 /// The coefficient `k` of the flicker noise `k / f^e` of `mos3noi.c` per `nlev` (ngspice's `ngbehavior` other than
 /// `spice3`): for 0, `m kf |id / m|^af / (leff^2 cox)`; for 1, `m kf |id / m|^af / (weff leff cox)`; for 2 and 3,
-/// `kf gm^2 / (m weff leff cox)`. `length` and `width` are the drawn sizes less twice `ld` and `wd`, `drain_current` is
+/// `kf gm^2 / (m weff leff cox)`; for any other value `mos3noi.c`'s `switch` has no case and the density stays at its
+/// unit gain, so the coefficient is 1 (with the exponent 0 of `mos3_flicker_exponent`). `length` and `width` are the drawn sizes less twice `ld` and `wd`, `drain_current` is
 /// the drain current `id` and `gm` the transconductance, both with the multiplier in them.
 /// From ngspice-47 `src/spicelib/devices/mos3/mos3noi.c`; see `std/spice/NOTICE`.
 pub fn mos3_flicker_coefficient(nlev: i32, kf: f64, af: f64, drain_current: f64, gm: f64, multiplier: f64, size: (f64, f64, f64)) -> f64 {
@@ -418,18 +419,23 @@ pub fn mos3_flicker_coefficient(nlev: i32, kf: f64, af: f64, drain_current: f64,
         multiplier * kf * current_power / (length * length * oxide_capacitance_per_area)
     } else if nlev == 1 {
         multiplier * kf * current_power / (width * length * oxide_capacitance_per_area)
-    } else {
+    } else if nlev == 2 || nlev == 3 {
         kf * gm * gm / multiplier / (width * length * oxide_capacitance_per_area)
+    } else {
+        1.0
     }
 }
 
-/// The exponent of the frequency in the flicker noise of `mos3noi.c`: `af` for `nlev` 2 and 3, 1 for 0 and 1.
+/// The exponent of the frequency in the flicker noise of `mos3noi.c`: `af` for `nlev` 2 and 3, 1 for 0 and 1, and 0 for
+/// any other value, whose density is the unit gain (no case of the `switch`).
 /// From ngspice-47 `src/spicelib/devices/mos3/mos3noi.c`; see `std/spice/NOTICE`.
 pub fn mos3_flicker_exponent(nlev: i32, af: f64) -> f64 {
-    if nlev >= 2 {
+    if nlev == 0 || nlev == 1 {
+        1.0
+    } else if nlev == 2 || nlev == 3 {
         af
     } else {
-        1.0
+        0.0
     }
 }
 
@@ -560,8 +566,10 @@ pub module Mos3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     kf: f64 = 0.0;
     /// Flicker noise exponent.
     af: f64 = 1.0;
-    /// Noise model selection: 0, 1, 2 or 3; below 3 the channel noise is two thirds of `gm`, at 3 the saturation form
-    /// with `gdsnoi`; the flicker noise reads the drain current at 0 and 1 and `gm` at 2 and 3.
+    /// Noise model selection; ngspice documents 0 to 3: the flicker noise reads the drain current at 0 (over the square of
+    /// the length) and 1 (over the area) and `gm` at 2 and 3; the channel noise is two thirds of `gm` below 3 and the
+    /// saturation form with `gdsnoi` from 3 on. ngspice accepts any integer: another value leaves the flicker density at
+    /// its unit gain (`mos3noi.c`, no case of the `switch`).
     nlev: i32 = 2;
     /// Channel shot noise coefficient.
     gdsnoi: f64 = 1.0;

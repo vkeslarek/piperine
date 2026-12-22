@@ -1,0 +1,7 @@
+* the e2e fixture nmos_load: a diode-connected n-channel transistor under a 10 kOhm load
+VSUPPLY vdd 0 DC 5.0
+R1 vdd d 10000.0
+M1 d d 0 0 nm1 w=1e-05 l=2e-06
+.model nm1 nmos (level=1 vto=1.0 kp=2e-05 lambda=0.0)
+.op
+.end

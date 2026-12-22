@@ -1,0 +1,19 @@
+* a three-stage CMOS ring oscillator started by a 5 ns pulse through 100 kOhm into its first node: the first oscillations
+VSUPPLY vdd 0 DC 3.0
+VK kick 0 PULSE(0.0 3.0 1e-09 1e-09 1e-09 5e-09 0.001)
+RK kick n1 100000.0
+MN1 n2 n1 0 0 nmn1 w=1e-05 l=2e-06 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05
+.model nmn1 nmos (level=1 vto=0.7 kp=4e-05 gamma=0.45 phi=0.6 lambda=0.03 tox=2e-08 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+MP1 n2 n1 vdd vdd pmp1 w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=2.4e-05 ps=2.4e-05
+.model pmp1 pmos (level=1 vto=-0.7 kp=2e-05 gamma=0.45 phi=0.6 lambda=0.03 tox=2e-08 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+MN2 n3 n2 0 0 nmn2 w=1e-05 l=2e-06 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05
+.model nmn2 nmos (level=1 vto=0.7 kp=4e-05 gamma=0.45 phi=0.6 lambda=0.03 tox=2e-08 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+MP2 n3 n2 vdd vdd pmp2 w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=2.4e-05 ps=2.4e-05
+.model pmp2 pmos (level=1 vto=-0.7 kp=2e-05 gamma=0.45 phi=0.6 lambda=0.03 tox=2e-08 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+MN3 n1 n3 0 0 nmn3 w=1e-05 l=2e-06 ad=2e-11 as=2e-11 pd=1.4e-05 ps=1.4e-05
+.model nmn3 nmos (level=1 vto=0.7 kp=4e-05 gamma=0.45 phi=0.6 lambda=0.03 tox=2e-08 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+MP3 n1 n3 vdd vdd pmp3 w=2e-05 l=2e-06 ad=4e-11 as=4e-11 pd=2.4e-05 ps=2.4e-05
+.model pmp3 pmos (level=1 vto=-0.7 kp=2e-05 gamma=0.45 phi=0.6 lambda=0.03 tox=2e-08 cgso=4e-10 cgdo=3e-10 cgbo=2e-10 cj=0.0002 cjsw=3e-10)
+.options interp
+.tran 0.2n 100n
+.end

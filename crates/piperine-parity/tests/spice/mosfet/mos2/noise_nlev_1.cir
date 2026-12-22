@@ -1,0 +1,8 @@
+* the drain noise of a saturated common-source stage at nlev 1: the thermal noise of rd, rs and the channel, the flicker noise of kf and af
+V1 vdd 0 DC 5.0
+V2 g 0 DC 2.0 AC 1.0
+R1 vdd d 10000.0
+M1 d g 0 0 mn w=2e-05 l=4e-06
+.model mn NMOS (level=2 vto=0.8 kp=4e-05 gamma=0.5 phi=0.65 tox=5e-08 nsub=1e16 ucrit=20000.0 uexp=0.1 delta=0.3 xj=3e-07 ld=2e-07 rd=50.0 rs=50.0 kf=1e-26 af=1.2 nlev=1)
+.noise v(d) v2 dec 10 10 1e6
+.end
