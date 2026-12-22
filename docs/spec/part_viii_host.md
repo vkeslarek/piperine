@@ -69,7 +69,7 @@ param by path. A **host drive** writes one of the drives the host holds (rule 1)
    (§21). Reading never changes the result, except that a probe at a scheduled time makes it
    a time point (§17.2.6).
 3. A **`force`** overrides a carrier until its **`release`**. It is outside model semantics
-   and recorded on `log` (§19 rule 2).
+   and recorded on `sim` (§19 rule 2).
 4. Made before the run, a host drive is an initial value like the model's own, and a `set`
    binds the param without a change (§16 step 2). Made during the run, either happens at a
    scheduled time: a drive is a commit that enters that instant at step 2 of §15; a `set`
