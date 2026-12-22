@@ -680,6 +680,15 @@ class Bench:
         # B3SOIFD reports gmbs 0 here (its body is not loaded, see the header)
         reported = ('ids', 'gm', 'gds', 'vth', 'vdsat') if m.key == 'fd' else ('ids', 'gm', 'gds', 'gmbs', 'vth', 'vdsat')
         c.cell('op', ['@m1[%s=device.%s]' % (q, q) for q in reported], 'DC_CURRENT', 'the reported %s and %s' % (', '.join(reported[:-1]), reported[-1]))
+        # the other polarity, in reverse mode and with m 3: b3soi*ask.c reports the mode's values and scales the currents and
+        # conductances by m
+        # B3SOIPD with m 1: with m 2 or 3 ngspice-47's Newton ends this operating point at a point that is no solution (ids
+        # -7.4e18 A, the body at -2.39 V; the stamp without m of deviations.md B3SOIPD-1), with m 1 at the true one (measured)
+        multiplier = '1.0' if m.key == 'pd' else '3.0'
+        c = self.new('reported_quantities_pmos_reverse', '%s p-channel tied-body device%s (%s, m %s) in reverse mode, the drain at 1 V above the source, the gate at -1.2 V and the contact at the source: the values ngspice reports of the instance (b3soi%sask.c)' % ('one' if m.key == 'pd' else 'three parallel', '' if m.key == 'pd' else 's', pm, multiplier[0], m.key))
+        self.bias(c, 'pmos', 'contact', 1.0, -1.2, instance={'m': multiplier})
+        c.analysis = '.op'
+        c.cell('op', ['@m1[%s=device.%s]' % (q, q) for q in reported], 'DC_CURRENT', 'the reported %s and %s' % (', '.join(reported[:-1]), reported[-1]))
         c = self.new('debug_op', 'an n-channel floating-body device (%s) with debug 2: the observation nodes the model adds hold internal values and change no current' % nm)
         self.bias(c, 'nmos', 'floating', 1.5, 1.5, instance={'debug': '2'})
         c.analysis = '.op'

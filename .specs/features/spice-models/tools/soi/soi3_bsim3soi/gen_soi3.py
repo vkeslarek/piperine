@@ -221,6 +221,13 @@ class Soi3Bench:
         c.analysis = '.op'
         # gmb, of the back gate, is 0 on this card (the back gate moves no current, see transfer_back_gate_m5)
         c.cell('op', ['@m1[%s=device.%s]' % (q, q) for q in ('id', 'gmf', 'gmbs', 'gds', 'von', 'vdsat')], 'DC_CURRENT', 'the reported id, gmf, gmbs, gds, von and vdsat')
+        # the other polarity, in reverse mode, with m 3 and at 75 °C, where von is no longer vto (soi3ask.c reports the mode's
+        # values, the currents and conductances times m)
+        c = self.new('reported_quantities_psoi_reverse', 'three parallel psoi with their bodies floating (%s, m 3) in reverse mode at 75 °C, the drain 1 V above the source and the gate at -1.5 V: the values ngspice reports of the instance (soi3ask.c)' % pbase)
+        self.bias(c, 'psoi', 'floating', 1.0, -1.5, instance={'m': '3.0'})
+        c.options = ['.options temp=75']
+        c.analysis = '.op'
+        c.cell('op', ['@m1[%s=device.%s]' % (q, q) for q in ('id', 'gmf', 'gmbs', 'gds', 'von', 'vdsat')], 'DC_CURRENT', 'the reported id, gmf, gmbs, gds, von and vdsat')
         c = self.new('instance_parameters', 'an nsoi with its body held at the source (%s) at vds 2 V and vgf 1.5 V given m 2 and off, which only seeds the first iteration' % base)
         self.bias(c, 'nsoi', 'body', 2.0, 1.5, instance={'m': '2.0', 'off': 'true'})
         c.analysis = '.op'

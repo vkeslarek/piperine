@@ -586,6 +586,13 @@ quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]",
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "three parallel p-channel tied-body devices (the card of tests/bsim3soidd/pmosdd.mod, m 3) in reverse mode, the drain at 1 V above the source, the gate at -1.2 V and the contact at the source: the values ngspice reports of the instance (b3soiddask.c): the reported ids, gm, gds, gmbs, vth and vdsat"
+analysis = "op"
+case = "reported_quantities_pmos_reverse"
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod) with debug 2: the observation nodes the model adds hold internal values and change no current: the drain current"
 analysis = "op"
 case = "debug_op"

@@ -454,6 +454,13 @@ quantities = ["@m1[id=device.id]", "@m1[gmf=device.gmf]", "@m1[gmbs=device.gmbs]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "three parallel psoi with their bodies floating (the psoi card of the same oxides and doping, u0 200, vto -0.6, m 3) in reverse mode at 75 °C, the drain 1 V above the source and the gate at -1.5 V: the values ngspice reports of the instance (soi3ask.c): the reported id, gmf, gmbs, gds, von and vdsat"
+analysis = "op"
+case = "reported_quantities_psoi_reverse"
+quantities = ["@m1[id=device.id]", "@m1[gmf=device.gmf]", "@m1[gmbs=device.gmbs]", "@m1[gds=device.gds]", "@m1[von=device.von]", "@m1[vdsat=device.vdsat]"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) at vds 2 V and vgf 1.5 V given m 2 and off, which only seeds the first iteration: the drain and body currents"
 analysis = "op"
 case = "instance_parameters"
