@@ -95,7 +95,12 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "the forward Gummel plot of the full card as a pnp"
 analysis = "dc"
-case = "gummel_pnp"
+reason = "ngspice-47 multiplies the junction voltages by the type twice (hicumL2.cpp 1462-1500 and again 1790-1797) and stores type times the currents (2275-2330), so its pnp is I = -f(+V) and the operating point fails (gmin and source stepping fail at V(base) = -0.3 V); the library applies the type once (deviations.md HICUM-1). The test a_hicum2_pnp_is_the_npn_mirrored holds the pnp twin of tests/spice/bipolar/analytic to the npn of the same card at the mirrored bias, the cell gummel_npn_mirror"
+
+[[cell]]
+condition = "the forward Gummel plot of the full card as an npn at the bias the pnp mirrors: the reference of the pnp's closed form"
+analysis = "dc"
+case = "gummel_npn_mirror"
 quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
 

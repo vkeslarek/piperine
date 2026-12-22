@@ -1,9 +1,12 @@
-//! Twin of `gummel_pnp.cir`: the forward Gummel plot of the full card as a pnp.
+//! The forward Gummel plot of HICUM's full card as a pnp, the collector at -1 V: held by
+//! `a_hicum2_pnp_is_the_npn_mirrored` to `tests/spice/bipolar/hicum2/gummel_npn_mirror.msl`, the npn of the same card at
+//! the mirrored bias. ngspice-47 has no reference: it applies the type twice and its pnp solves no circuit
+//! (`hicumL2.cpp` 1790-1797, deviation HICUM-1).
 mod devices;
 use devices::*;
 use std::spice::bipolar::{BjtPolarity, Hicum2};
 
-module GummelPnp() {
+module Hicum2GummelPnp() {
     signal b: Electrical;
     signal c: Electrical;
     let v1 = Source { dc: 0.0 }(b, gnd);
