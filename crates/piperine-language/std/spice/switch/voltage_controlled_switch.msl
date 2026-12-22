@@ -17,24 +17,17 @@ pub enum SwitchInitial {
     Off,
 }
 
-/// The thermal noise density of a switch (`swnoise.c`, `THERMNOISE` of `nevalsrc.c`): `4 k T g` at the run's temperature,
-/// with the closed conductance unless the switch is open outside its hysteresis band. ngspice tests the stored state as an
-/// integer, and only `REALLY_OFF` is 0: a switch held open inside the band (`HYST_OFF`, 2) has the noise of the closed one.
-pub fn switch_noise_density(closed: bool, held: bool, on_conductance: f64, off_conductance: f64) -> f64 {
-    let conductance = if closed || held {
-        on_conductance
-    } else {
-        off_conductance
-    };
+/// The thermal noise density of a switch (`swnoise.c`, `THERMNOISE` of `nevalsrc.c`): `4 k T g` of the present conductance
+/// `conductance` at the run's temperature.
+pub fn switch_noise_density(conductance: f64) -> f64 {
     4.0 * BOLTZMANN * device_kelvin(None, 0.0) * conductance
 }
 
 /// A switch controlled by the voltage `v(cp, cn)`: a conductance `1 / ron` from `p` to `n` while it is closed and `1 / roff`
 /// while it is open. It closes when the control rises through `vt + |vh|` and opens when it falls through `vt - |vh|`, and
 /// keeps its state between them; with a negative `vh` the band is inverted as `swload.c` does: falling into the band from
-/// above opens it, rising into it from below closes it. `closed` and `held` are ngspice's four states (`REALLY_ON`,
-/// `REALLY_OFF`, `HYST_ON`, `HYST_OFF`): `held` is set while the state was taken inside the band. The noise source is
-/// the thermal noise of the present conductance.
+/// above opens it, rising into it from below closes it.
+/// The noise source is the thermal noise of the present conductance.
 /// From ngspice-47 `src/spicelib/devices/sw/swload.c, src/spicelib/devices/sw/swmparam.c, src/spicelib/devices/sw/swnoise.c, src/spicelib/devices/sw/swsetup.c, src/spicelib/devices/sw/swtrunc.c`; see `std/spice/NOTICE`.
 pub module VoltageControlledSwitch(p: Electrical, n: Electrical, cp: Electrical, cn: Electrical) {
     /// Threshold voltage [V].
@@ -49,8 +42,6 @@ pub module VoltageControlledSwitch(p: Electrical, n: Electrical, cp: Electrical,
     initial: SwitchInitial = SwitchInitial::Off;
     /// The switch is closed.
     signal closed: Bit = initial == SwitchInitial::On;
-    /// The state was taken inside the hysteresis band (ngspice's `HYST_ON` and `HYST_OFF`).
-    signal held: Bit = true;
 }
 
 analog for VoltageControlledSwitch {
@@ -61,28 +52,23 @@ analog for VoltageControlledSwitch {
     } else {
         off_conductance
     };
-    i(p, n) +> conductance * v(p, n) + white_noise(switch_noise_density(closed, held, on_conductance, off_conductance), None);
+    i(p, n) +> conductance * v(p, n) + white_noise(switch_noise_density(conductance), None);
 }
 
 digital for VoltageControlledSwitch {
     on init() && vh < 0.0 && v(cp, cn) > vt - vh.abs() && v(cp, cn) < vt + vh.abs() {
         closed <- true;
-        held <- true;
     }
     on above(v(cp, cn) - (vt + vh.abs())) {
         closed <- true;
-        held <- false;
     }
     on above((vt - vh.abs()) - v(cp, cn)) {
         closed <- false;
-        held <- false;
     }
     on above((vt + vh.abs()) - v(cp, cn)) && !init() && vh < 0.0 {
         closed <- false;
-        held <- true;
     }
     on above(v(cp, cn) - (vt - vh.abs())) && !init() && vh < 0.0 {
         closed <- true;
-        held <- true;
     }
 }

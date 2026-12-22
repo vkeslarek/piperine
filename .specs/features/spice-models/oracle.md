@@ -55,3 +55,20 @@ The library follows the closed form (`flicker_deviation` in `std/spice/source/wa
 ## The oracle's Meyer gate charge (T68, recorded 2026-12-11)
 
 `mos1load.c` 778-822 (`DEVqmeyer` and `CKTstate1`) integrates the gate charge as `q_n = q_{n-1} + (v_n - v_{n-1})(c_n + c_{n-1})/2`, the average of the Meyer capacitance at two accepted time points. The gate-charging cell therefore waits for need SC21 (tasks.md) or a recorded deviation, and is held as a recorded reason in `tests/spice/mosfet/gate_charging/matrix.toml`. When the cell returns, its comparison starts at about 4 ns: ngspice's first steps differ from the analytic charge by 4 to 8 percent, an RC effect of the roughly 4 ns time constant (100 Ohm against the gate capacitance), gone by about 4 ns. That start is derived from the time constant, not fitted: the earlier 20 ns start hid the disagreement of 19 to 20 ns (`v(g)` 0.41 to 0.44 V, 1.2 to 1.8 times `TRAN_VOLTAGE`). The twin, with `.tran 1n 400n 4n 1n`, is in `tests/spice/pending/mosfet_gate_charging`, which no test runs.
+
+## A defect of ngspice-47: the switches in AC and noise (`sw`, `csw`, recorded 2026-12-22)
+
+`sw/swload.c` lines 62-64 (and `csw/cswload.c` the same) set the state of a small-signal load (`MODEINITSMSIG`, which
+`noisean.c` line 217 and `acan.c` line 148 run through `CKTload`) to `CKTstate1`. A plain operating point never writes
+`CKTstate1` (`cktsetup.c` line 193 allocates it zeroed; only `dctran.c` line 318 and `dctrcurv.c` line 432 copy into it),
+so the state is 0, `REALLY_OFF`, and every switch is open in AC and noise whatever its operating point.
+
+Measured (installed ngspice-47, the twins of `tests/spice/switch/switches`, noise of `v(a)` from 1 kHz): `noise_closed`,
+`noise_current`, `noise_open` and `noise_open_in_band` all print `onoise_spectrum[0] = 1.170437e-09`, the open
+switch's value; an AC run of a closed switch gives `vm(out) = 0.999` where its operating point gives `v(out) = 0.0495`.
+The e2e twin `noise_switch` records the same defect (`tests/parity/noise.rs` lines 155-165).
+
+The library follows the state: the density is `4 k T` times the present conductance. The two closed-switch cells are
+recorded deviations, held to the closed form `4 k T / ron` into `1k || ron` by
+`the_closed_switch_has_the_thermal_noise_of_its_on_resistance` and
+`the_closed_current_switch_has_the_thermal_noise_of_its_on_resistance` (`tests/parity/spice/switch.rs`).

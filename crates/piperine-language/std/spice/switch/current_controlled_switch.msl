@@ -24,8 +24,6 @@ pub module CurrentControlledSwitch(p: Electrical, n: Electrical, sp: Electrical,
     initial: SwitchInitial = SwitchInitial::Off;
     /// The switch is closed.
     signal closed: Bit = initial == SwitchInitial::On;
-    /// The state was taken inside the hysteresis band (ngspice's `HYST_ON` and `HYST_OFF`).
-    signal held: Bit = true;
 }
 
 analog for CurrentControlledSwitch {
@@ -37,28 +35,23 @@ analog for CurrentControlledSwitch {
     } else {
         off_conductance
     };
-    i(p, n) +> conductance * v(p, n) + white_noise(switch_noise_density(closed, held, on_conductance, off_conductance), None);
+    i(p, n) +> conductance * v(p, n) + white_noise(switch_noise_density(conductance), None);
 }
 
 digital for CurrentControlledSwitch {
     on init() && ih < 0.0 && i(sp, sn) > it - ih.abs() && i(sp, sn) < it + ih.abs() {
         closed <- true;
-        held <- true;
     }
     on above(i(sp, sn) - (it + ih.abs())) {
         closed <- true;
-        held <- false;
     }
     on above((it - ih.abs()) - i(sp, sn)) {
         closed <- false;
-        held <- false;
     }
     on above((it + ih.abs()) - i(sp, sn)) && !init() && ih < 0.0 {
         closed <- false;
-        held <- true;
     }
     on above(i(sp, sn) - (it - ih.abs())) && !init() && ih < 0.0 {
         closed <- true;
-        held <- true;
     }
 }

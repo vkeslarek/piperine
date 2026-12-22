@@ -1,4 +1,4 @@
-* an open switch held inside its band has the noise of the closed one (swnoise.c tests the state as an integer)
+* an open switch held inside its hysteresis band has the noise of its open conductance
 Vin in 0 DC 1 AC 1
 Vc c 0 DC 1
 R1 in a 1k noisy=0
