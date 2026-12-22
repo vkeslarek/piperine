@@ -1,4 +1,4 @@
-* the forward Gummel plot of the full card as an npn: the mirror of the pnp twin of tests/spice/bipolar/analytic
+* the forward Gummel plot of the full card as an npn: the mirror of the pnp twin gummel_pnp.msl of this directory
 V1 b 0 DC 0.0
 V2 c 0 DC 1.0
 Q1 c b 0 0 qm
