@@ -941,7 +941,7 @@ fn signal_outside_a_module_body_is_e0404() {
 #[test]
 fn behavior_statements_in_a_module_body_are_e0404() {
     // POL-14 AC 4: one diagnostic each, over the statement, with a help.
-    for stmt in ["q <- 1;", "i(a) +> 1.0;", "on e { }", "bound_step(1.0);", "q.0 <- 1;"] {
+    for stmt in ["q <- 1;", "i(a) +> 1.0;", "on e { }", "bound_step(1.0);"] {
         let src = format!("module M() {{ {stmt} }}");
         assert_eq!(ParsedFaults::only(&src), ("E0404".into(), stmt.into(), true), "{src}");
     }
@@ -1447,4 +1447,46 @@ fn diag03_ac1_give_diagnostic_severity_warning_have_code_wppnn() {
     let error = Diagnostic::new("E0180", "mismatched types", Span::new(0, 1), "here");
     assert_eq!(error.severity, Severity::Error);
     assert_eq!(miette::Diagnostic::severity(&error), None);
+}
+
+#[test]
+fn diag01_ac1_source_holds_uppercase_radix_prefix_0x_prefixed() {
+    // DIAG-01 AC 1: each form no production derives is one `E0900`
+    for src in [
+        "module M() { p: u8 = 0X1F; }",
+        "module M() { p: u8 = 0x_; }",
+        "module M() { p: str = \"\\u{_41}\"; }",
+        "module M() { let y = (,); }",
+        "module M() { let y = 1..=; }",
+        "module M() { let y = ..=; }",
+        "fn f(x: u8) -> u8 { match x { 1..= => 1, _ => 0 } }",
+        "fn f(s: S) -> u8 { let S { a, .., } = s; a }",
+        "module M(p: flip flip Stream) { }",
+        "analog for M { bound_step(1.0) }",
+        "analog<T, U,> for M<T, U> { }",
+        "module M() { let y = t.01; }",
+        "module M() { let y = t.0x1; }",
+        "module M() { let y = t.1u8; }",
+        "module M() { let y = t.1_0; }",
+        "module M() { let y = t.0.01; }",
+    ] {
+        let found = ParsedFaults::faults(src);
+        assert_eq!(found.len(), 1, "{src}: {found:?}");
+        assert_eq!(found[0].0, "E0900", "{src}: {found:?}");
+    }
+    for src in ["module M() { let y = (); }", "module M() { let y = t.0.1; }", "fn f(s: S) -> u8 { let S { a, .. } = s; a }", "analog for M { if x { bound_step(1.0); } }", "module M(p: flip Stream) { }"] {
+        assert!(ParsedFaults::faults(src).is_empty(), "{src}: {:?}", ParsedFaults::faults(src));
+    }
+}
+
+#[test]
+fn diag01_ac4_q_0_1_written_among_items_module() {
+    // DIAG-01 AC 4 (B.3.3 item 4): a tuple index is no place, so a definition or a commit of one is `E0900`
+    // "expected a place" among the items of a module body too
+    for src in ["module M() { q.0 = 1; }", "module M() { q.0 <- 1; }"] {
+        let found = ParsedFaults::faults(src);
+        assert_eq!(found.len(), 1, "{src}: {found:?}");
+        assert_eq!((found[0].0.as_str(), found[0].1.as_str()), ("E0900", "q.0"), "{src}");
+        assert!(found[0].2.starts_with("expected a place"), "{}", found[0].2);
+    }
 }
