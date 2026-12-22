@@ -451,6 +451,12 @@ pub enum LanguageItem {
     RangeIsEmpty,
     /// `std::sequences::Range::rev`, the elements of an integer range from the last to the first (H.6 rule 3, H.7 rule 3).
     RangeRev,
+    /// `std::sequences::Range::map`, `f(x)` for each element of an integer range, which stays reversible (H.6 rule 3, H.7 rule 3).
+    RangeMap,
+    /// `std::sequences::Range::enumerate`, `(k, x)` over an integer range, which stays reversible (H.7 rule 3).
+    RangeEnumerate,
+    /// `std::sequences::Range::zip`, the pairs of an integer range with another source, reversible when both are (H.7 rule 3).
+    RangeZip,
     /// `std::sequences::Iterator::map`, `f(x)` for each element `x` (H.7).
     IteratorMap,
     /// `std::sequences::Iterator::filter`, the elements for which `f` is true (H.7).
@@ -502,7 +508,7 @@ pub enum LanguageItem {
 impl LanguageItem {
     /// Every language item with the path of its declaration from the root of `std` and the shape that declaration has,
     /// one row per item.
-    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 240] = [
+    pub const PATHS: [(LanguageItem, &'static str, ItemShape); 243] = [
         (LanguageItem::ParseTable, "io::parse_table", ItemShape::Function),
         (LanguageItem::ParseHex, "io::parse_hex", ItemShape::Function),
         (LanguageItem::TableModel, "analog::table_model", ItemShape::Function),
@@ -720,6 +726,9 @@ impl LanguageItem {
         (LanguageItem::RangeContains, "sequences::Range::contains", ItemShape::Method),
         (LanguageItem::RangeIsEmpty, "sequences::Range::is_empty", ItemShape::Method),
         (LanguageItem::RangeRev, "sequences::Range::rev", ItemShape::Method),
+        (LanguageItem::RangeMap, "sequences::Range::map", ItemShape::Method),
+        (LanguageItem::RangeEnumerate, "sequences::Range::enumerate", ItemShape::Method),
+        (LanguageItem::RangeZip, "sequences::Range::zip", ItemShape::Method),
         (LanguageItem::IteratorMap, "sequences::Iterator::map", ItemShape::Method),
         (LanguageItem::IteratorFilter, "sequences::Iterator::filter", ItemShape::Method),
         (LanguageItem::IteratorFold, "sequences::Iterator::fold", ItemShape::Method),

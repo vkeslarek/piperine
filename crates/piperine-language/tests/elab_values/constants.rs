@@ -156,3 +156,20 @@ fn an_ordinary_fn_is_called_in_a_const() {
                  fn w<const N: usize>() -> usize { N }\nmodule Top() { p: usize = square(3) + width([0; 4]) + w::<{ square(2) }>() + K; }";
     assert_eq!(WrittenPosition::value_of(items), Ok("26".to_string()));
 }
+
+#[test]
+fn a_discriminant_under_repr_is_the_value_a_cast_reads() {
+    // EVAL-04 AC 4 (§1.3.7): a sparse or a negative discriminant under `#[repr(uN)]` is the value `as` reads. A tag of more than 64
+    // levels checks (`N` up to 128), but no device lays it out, so a design that holds one is refused by name.
+    for (repr, variants, read, wanted) in [
+        ("u8", "A = -1, B = 0, C = 200", "Op::A as i32", "-1"),
+        ("u8", "A = -1, B = 0, C = 200", "Op::C as i32", "200"),
+        ("u64", "A = -5, B = 5", "Op::A as i32", "-5"),
+    ] {
+        let source = format!("#[derive(Repr)]\n#[repr({repr})]\nenum Op {{ {variants} }}\nconst V: i32 = {read};\nmodule Top() {{ p: i32 = V; }}");
+        assert_eq!(WrittenPosition::value_of(&source), Ok(wanted.to_string()), "{source}");
+    }
+    let wide = "#[derive(Repr)]\n#[repr(u100)]\nenum Op { A = 1 << 90, B = 3 }\nconst V: i32 = Op::B as i32;\nmodule Top() { p: i32 = V; }";
+    let Err(found) = WrittenPosition::value_of(wide) else { panic!("a tag of 100 levels is laid out by no device") };
+    assert_eq!(found, [("P0001".to_string(), "an enum whose tag has more than 64 levels, which no device lays out is not supported yet".to_string())]);
+}

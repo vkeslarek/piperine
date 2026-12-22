@@ -717,7 +717,7 @@ impl ExpressionTyping<'_, '_> {
     /// Whether the iterator `a.zip(b)` yields can run backwards (H.7 rule 3: `Reversible` is implemented for a `zip` of reversible
     /// sources): the receiver `recv_ty` and the argument `b`, an iterator, an integer range or an array, both can.
     fn zip_can_run_backward(&mut self, recv_ty: &CheckedType, args: &[BodyArgument]) -> Option<bool> {
-        let receiver = matches!(recv_ty, CheckedType::Iterator { reversible: true, .. });
+        let receiver = recv_ty.is_reversible_source();
         let other = match args.first().and_then(|argument| self.infer(argument.value))? {
             CheckedType::Array(..) | CheckedType::Range { iterable: true, .. } => true,
             CheckedType::Iterator { reversible, .. } => reversible,

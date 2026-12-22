@@ -165,10 +165,10 @@ fn a_discriminant_that_does_not_fit_or_repeats_is_e0111() {
     // an implicit discriminant is the one before plus one: `B = 0` then `C` is 1 again
     let implicit = "#[derive(Repr)]\n#[repr(u8)]\nenum Op { A = 1, B = 0, C }\nfn f(o: Op) {}";
     CheckedSource::assert_refused(&CheckedSource::source(implicit, "let h = f;"), "E0111", "`C` has the discriminant 1");
-    // re-pinned with the reading of §2 rules 2 and 5 (explicit discriminants choose the tag): without `#[repr]` the tag has the
-    // levels its largest discriminant needs, so `B = 2` widens it to two levels and fits; only `#[repr(uN)]` can be too narrow
+    // re-pinned by T257 (EVAL-04 AC 4, CD-48): a discriminant is sparse or negative only under `#[repr(uN)]`, so without it `B = 2`
+    // after `A` (the discriminants are 0 and 2, not 0 and 1) is `E0111`, where it widened the tag to two levels and fitted before
     let tag = "#[derive(Repr)]\nenum Op { A, B = 2 }\nfn f(o: Op) {}";
-    CheckedSource::assert_clean(&CheckedSource::source(tag, "let h = f;"));
+    CheckedSource::assert_refused(&CheckedSource::source(tag, "let h = f;"), "E0111", "`B` is sparse");
     // §1.3.7: a discriminant only where no variant has a field
     let fields = "#[derive(Repr)]\nenum Op { A = 0, B(u8) }\nfn f(o: Op) {}";
     CheckedSource::assert_refused(&CheckedSource::source(fields, "let h = f;"), "E0186", "has a discriminant");
@@ -320,7 +320,9 @@ fn the_array_iterator_and_range_rows_type_check() {
     CheckedSource::assert_refused(&CheckedSource::source("", "let r = [1u8, 2].iter().filter(|x| x > 1).rev();"), "E0161", "rev");
     CheckedSource::assert_refused(&CheckedSource::source("", "let s = [true, false].iter().sum();"), "E0187", "`Add`");
     // H.6 rule 3: a float range or a range without a bound is no iterator
-    CheckedSource::assert_refused(&CheckedSource::source("", "let m = (0.0..1.0).count();"), "E0161", "count");
+    // re-pinned by T680: the iterator methods of a range are declared in `impl<T: Ord> Range<T>`, so a float range, which has no total
+    // order, is refused by the bound as `sum` is (`E0187`, like every bound), where the fallback of the method call said no method
+    CheckedSource::assert_refused(&CheckedSource::source("", "let m = (0.0..1.0).count();"), "E0187", "`Ord`");
     // a closure takes the element by value: a wrong parameter use is the plain mismatch
     CheckedSource::assert_refused(&CheckedSource::source("", "let m = [1u8, 2].iter().map(|x| x && true);"), "E0180", "bool");
     // `contains` is a method of `impl<T: PartialEq, const N: usize> [T; N]` (H.5): an element without `PartialEq` breaks that

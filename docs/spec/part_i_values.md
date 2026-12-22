@@ -340,7 +340,7 @@ struct_expr    ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
 - **§1.3.7** A variant may carry a discriminant, `Add = 0b00`, when no variant of the enum has a field. The discriminant is
   a const expression of an integer type, a position of T1 row 1: a value later than `const` there is `E0188`. A variant without one
   has the discriminant of the variant before it plus one, and the first has 0. Two variants **MUST NOT** have the same discriminant
-  (`E0111`, [§2](#2-repr)). An enum without fields implements `As<uN>` and `As<iN>` by its declaration, and `Op::Sub as u8` is that
+  (`E0111`, [§2](#2-repr)). Without `#[repr(uN)]` the discriminants are 0 to `V - 1` for `V` variants, in any order: a sparse or a negative one is `E0111`. Under `#[repr(uN)]`, `N` from 1 to 128 (above 128 is `E0904`), a discriminant may be sparse or negative: a negative one is the pattern of its low `N` levels, and must be at least `-2^(N-1)`. An enum without fields implements `As<uN>` and `As<iN>` by its declaration, and `Op::Sub as u8` is that
   discriminant ([§1.4.5](#14-typing-inference-and-conversion)).
 - **§1.3.8** A type **MUST NOT** contain itself, directly or through other structs, enums,
   tuples and arrays: a value has a fixed size and there is no indirection.
@@ -972,7 +972,7 @@ pub trait Repr {
 - **§2 rule 5.** The tag of a derived enum without `#[repr(uN)]` has the levels its largest
   discriminant needs, `ceil(log2(D + 1))` for the largest `D`: `ceil(log2(V))` levels for `V`
   variants when no discriminant is written, and zero levels for one variant. Discriminants count
-  from 0 in declaration order unless written. With `#[repr(uN)]` the tag has `N` levels.
+  from 0 in declaration order unless written. With `#[repr(uN)]` the tag has `N` levels, `N` from 1 to 128, and the discriminants may be sparse or negative (§1.3.7). A tag of more than 64 levels is declared and read in a const, and no device lays it out: a design that holds one is refused by name.
 - **§2 rule 6.** A variant's payload is its fields concatenated, first field lowest. A payload
   narrower than the widest is padded with false levels by `encode`; `decode` ignores the
   padding. The payload of `None` is all false.
@@ -997,7 +997,7 @@ pub trait Repr {
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0110` | `#[derive(Repr)]` on a type with a field that does not implement `Repr` | elaboration |
-| `E0111` | `#[repr(uN)]` with a discriminant that does not fit `N` levels, or two equal discriminants | elaboration |
+| `E0111` | `#[repr(uN)]` with a discriminant that does not fit `N` levels; two equal discriminants (modulo `2^N` under `#[repr(uN)]`); a sparse or a negative discriminant without `#[repr(uN)]` | elaboration |
 | `E0112` | a type without `Repr` where a carried type is required | elaboration |
 
 **Examples**

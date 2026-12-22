@@ -54,7 +54,7 @@ impl ExpressionTyping<'_, '_> {
         match self.evaluated_integer(file, bound, ConstPosition::RangeIndexBound) {
             EvaluatedInteger::Value(value) => Some(value),
             EvaluatedInteger::Reported => None,
-            EvaluatedInteger::NotOne => {
+            EvaluatedInteger::NotOne | EvaluatedInteger::Negative(_) => {
                 let span = self.state.design.expression_node(bound).span;
                 let name = self.expression_name(bound);
                 self.coded(file, "E0188", span, format!("the bound {name} of a range index is not a const expression (§1.5.9)"), "not a const expression");
@@ -94,7 +94,7 @@ impl ExpressionTyping<'_, '_> {
         let environment = EvaluationEnvironment::new().substituted(self.state.literals.settled());
         match position.evaluate(&mut Evaluator::over(&mut engine), expr, &environment) {
             Ok(known) => match known.scalar() {
-                Some(piperine_ir::TypeConstant::Integer(value)) => u128::try_from(value).map_or(EvaluatedInteger::NotOne, EvaluatedInteger::Value),
+                Some(piperine_ir::TypeConstant::Integer(value)) => u128::try_from(value).map_or(EvaluatedInteger::Negative(value), EvaluatedInteger::Value),
                 _ => EvaluatedInteger::NotOne,
             },
             Err(ConstFault::Cyclic { chain, .. }) => {
@@ -147,6 +147,8 @@ impl ExpressionTyping<'_, '_> {
 pub(in crate::types) enum EvaluatedInteger {
     /// The non-negative integer it evaluates to.
     Value(u128),
+    /// The negative integer it evaluates to: no length or argument is one, a discriminant under `#[repr(uN)]` may be.
+    Negative(i128),
     /// It has no such value: the caller's own code says so.
     NotOne,
     /// A diagnostic already said why it has none.

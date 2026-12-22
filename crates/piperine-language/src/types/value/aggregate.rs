@@ -192,7 +192,7 @@ impl ExpressionTyping<'_, '_> {
         }
         match self.evaluated_integer(file, len, ConstPosition::ArrayLength) {
             EvaluatedInteger::Value(value) => Some(u64::try_from(value).ok().map(Length::Fixed)),
-            EvaluatedInteger::NotOne => Some(None),
+            EvaluatedInteger::NotOne | EvaluatedInteger::Negative(_) => Some(None),
             EvaluatedInteger::Reported => None,
         }
     }

@@ -288,7 +288,8 @@ mod const_rows {
         // re-pinned (T244, EVAL-02 AC 2, P3.2): a call the checker did not fold was `E0188`; it is now typed, what it calls
         // checked, then evaluated, so `count()` is a length, a bound, a width and a discriminant as `3` is. A read of the run
         // through a function stays `E0188` (`E0103` for the width)
-        CheckedSource::assert_standard_top_clean(&format!("{items}enum E {{ A = count(), B }}\nmodule Top() {{ a: [f64; count()] = [0.0; 3]; b: UInt<{{ count() }}> = 1; e: E = E::A; let c = [1, 2, 3]; let d = c[..count()]; }}"), "Top");
+        // re-pinned by T257: the discriminants 3 and 4 are sparse, so the enum is written `#[repr(u3)]` (§1.3.7); the position is the one under test
+        CheckedSource::assert_standard_top_clean(&format!("{items}#[repr(u3)] enum E {{ A = count(), B }}\nmodule Top() {{ a: [f64; count()] = [0.0; 3]; b: UInt<{{ count() }}> = 1; e: E = E::A; let c = [1, 2, 3]; let d = c[..count()]; }}"), "Top");
         PositionSource::assert_refused(&format!("{items}module Top() {{ a: [f64; clock() as usize] = [0.0; 3]; }}"), "E0188", "[f64; clock() as usize]", &[]);
         PositionSource::assert_refused(&format!("{items}module Top() {{ let a = [1, 2, 3]; let b = a[..clock() as usize]; }}"), "E0188", "clock() as usize", &[]);
         ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: UInt<{{ clock() as usize }}> = 1; }}"), "clock() as usize");
