@@ -323,3 +323,22 @@ fn a_body_written_in_reverse_order_elaborates_as_written_forward() {
         assert_eq!(describe(&reverse), describe(&forward), "{path}");
     }
 }
+
+#[test]
+fn a_probe_of_a_node_a_signal_chooses_is_refused_by_name() {
+    // ELAB-02 AC 6 is about a param ("WHEN a param only chooses which node a probe reads"); a probe of a node a signal chooses
+    // at run time is the dispatch of AC 1, which `T690` owns, and until it lands it is `E0133` at the `if`, never a value
+    let src = "module Top() { signal x: Electrical; signal p: Electrical; signal sig: Bit = false; }\nanalog for Top { i(p, gnd) +> v(if sig { x } else { p }); }";
+    let diagnostics = SourceElaboration::run(src, "Top").expect_err("a node chosen at run time");
+    assert_eq!(SourceElaboration::codes(&diagnostics), ["E0133"], "{:?}", diagnostics.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>());
+    assert_eq!(&src[diagnostics[0].diagnostic.span().range()], "if sig { x } else { p }");
+}
+
+#[test]
+fn a_param_read_through_a_body_let_by_a_probed_choice_stays_settable() {
+    // ELAB-02 AC 6: the param still only chooses which node the probe reads when a `let` of the module body holds the condition
+    let src = "module Top() { signal x: Electrical; signal p: Electrical; q: f64 = 1.0; let high = q > 0.0; }\nanalog for Top { i(p, gnd) +> v(if high { x } else { p }); }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let top = ir.bodies().find(|body| body.name() == "Top").expect("the body Top");
+    assert!(top.params().iter().any(|param| param.name == "q" && !param.structural), "{}", ir.print_structural());
+}

@@ -108,13 +108,34 @@ impl<'d> ProbeChoices<'d> {
         }
     }
 
-    /// Whether `expression` is made of literals, params and constants by operators and casts.
+    /// Whether `expression` is made of literals, params and constants by operators and casts, through the `let`s of a module
+    /// body it reads.
     fn reads_only_values(&self, expression: BodyExpressionId) -> bool {
+        self.reads_values_through(expression, 0)
+    }
+
+    /// [`Self::reads_only_values`], `lets` module-body `let`s deep; a chain of more than 64, a cycle among them, is not
+    /// followed.
+    fn reads_values_through(&self, expression: BodyExpressionId, lets: usize) -> bool {
+        if lets > 64 {
+            return false;
+        }
         match &self.design.expression_node(expression).kind {
             BodyExpressionKind::Literal(_) => true,
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { expression: inner, .. } => self.reads_only_values(*inner),
-            BodyExpressionKind::Binary { left, right, .. } => self.reads_only_values(*left) && self.reads_only_values(*right),
-            BodyExpressionKind::Path(path) => matches!(self.design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(read)) if matches!(self.design.declaration_data(read).kind, DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Variant(_))),
+            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Cast { expression: inner, .. } | BodyExpressionKind::Unary { expression: inner, .. } => self.reads_values_through(*inner, lets),
+            BodyExpressionKind::Binary { left, right, .. } => self.reads_values_through(*left, lets) && self.reads_values_through(*right, lets),
+            BodyExpressionKind::Path(path) => {
+                let Some(PomResolution::Declaration(read)) = self.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return false };
+                let data = self.design.declaration_data(read);
+                match &data.kind {
+                    DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Variant(_) => true,
+                    DeclarationKind::Binding(_) => match data.parent.map(|parent| &self.design.declaration_data(parent).kind) {
+                        Some(DeclarationKind::Let(bound)) => self.reads_values_through(bound.value, lets + 1),
+                        _ => false,
+                    },
+                    _ => false,
+                }
+            }
             _ => false,
         }
     }
