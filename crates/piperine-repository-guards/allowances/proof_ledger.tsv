@@ -16,9 +16,6 @@ spec-closure	C113	run api-session names no test metadata::elab02_ac6_param_only_
 spec-closure	C114	run lang-elab-structure names no test structure_choice::elab03_ac1_template_head_placement_connection_target_contribution_definition
 spec-closure	C115	run lang-elab-structure names no test structure_choice::elab03_ac2_let_s_sink_p_0_0_else
 spec-closure	C116	run lang-elab-structure names no test structure_choice::elab03_ac3_sink_sig_else_written_sig_signal_report
-spec-closure	C117	run lang-elab-structure names no test structure::elab04_ac1_trip_count_loop_whose_body_places_contributes
-spec-closure	C118	run lang-elab-structure names no test structure::elab04_ac2_trip_count_such_loop_reads_param_elaborate
-spec-closure	C119	run lang-elab-structure names no test structure::elab04_ac3_loop_s_body_places_nothing_contributes_nothing
 spec-closure	C123	run lang-elab-values names no test elaboration_values::elab06_ac1_bundle_array_carriers_template_str_range_iterator
 spec-closure	C124	run lang-types-values names no test values::elab06_ac2_range_t_iterator_t_written_type_model
 spec-closure	C125	run lang-elab-digital names no test event_values::elab06_ac3_let_c_cross_x_written_body_c
