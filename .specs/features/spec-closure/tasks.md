@@ -8768,7 +8768,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] compat/phase-6.md lists each changing test with its row, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
+- [x] compat/phase-6.md lists each changing test with its row, and `compatibility::every_filled_row_names_a_test_that_exists` passes (`lang-spec`)
 
 **Tests**: the compatibility ledger's guard: `crates/piperine-language/tests/spec_structure/compatibility.rs`
 **Gate**: Build; Run lang-spec
