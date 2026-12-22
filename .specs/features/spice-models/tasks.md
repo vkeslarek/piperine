@@ -3229,6 +3229,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice Bsim4 matrix`
 
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bsim/bsim4/` (178 cells generated from one table by `.specs/features/spice-models/tools/bsim4/matrix.py`: each selector at each value, the geometry grid, the gate current, the transient and AC NQS, stress and well proximity, a binned card, three temperatures and `tnom` 50 C, the 33 CMC QA tests of ngspice's `tests/bsim4` for each polarity and `dcSweep_lw1` at -50 C and 150 C, and coverage cells that move every other param off its default), `crates/piperine-parity/tests/parity/spice/bsim.rs`, `crates/piperine-parity/tests/spice/coverage.tsv` (rows `bsim/smoke` and `bsim/bsim4`, ceiling 0); needs SC1
+
 #### T124: `Bsim4V7`
 
 **What**: Version 4.7, as `Bsim4` with its differences. Written from `bsim4v7/*`; the file's header names those files and carries the notice reference.
