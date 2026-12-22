@@ -308,7 +308,7 @@ quantities = ["v(c)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the switching stage started from ic = 0.7, 1.5, -0.5 with uic"
+condition = "the switching stage started from ic = 0.7, 1.5, -1.5 with uic, away from its operating point, the series resistances and rbi0 left out so that every held branch is between ports and the deck's .ic gives ngspice the same start"
 analysis = "tran"
 case = "tran_initial_conditions"
 quantities = ["v(c)", "v(b)"]
