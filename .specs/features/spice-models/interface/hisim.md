@@ -855,7 +855,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`).
 | `dly2` | `dly2` | `f64 = 0.7` | - | Parameter for transit time [-]. | default | none |
 | `dly3` | `dly3` | `f64 = 8e-07` | s/F | Parameter for transforming bulk charge [s/F]. | default | none |
 | `dlyov` | `dlyov` | `Option<f64>` | s/F | Parameter for transforming overlap charge [s/F]. | option | none |
-| `tnom` | `tnom` | `f64 = 27.0` | K | Nominal temperature [K]. | computed (ngspice: the run's nominal temperature, design 3.4 rule 6) | none |
+| `tnom` | `tnom` | `f64 = 27.0` | °C | Nominal temperature, in degrees Celsius (spec 22.13 rule 10): ngspice's table says [K], but `hsmhvset.c` 1445 adds 273.15 to it. | default (`hsmhvset.c` 360 sets 27 when not given, not the run's nominal temperature) | none |
 | `ovslp` | `ovslp` | `f64 = 2.1e-07` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `ovmag` | `ovmag` | `f64 = 0.6` | V | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `gbmin` | `gbmin` | `f64 = 1e-12` | S | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
@@ -1509,7 +1509,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=2.x` (`hisimhv2/`).
 | `dly2` | `dly2` | `f64 = 0.7` | - | Parameter for transit time [-]. | default | none |
 | `dly3` | `dly3` | `f64 = 8e-07` | s/F | Parameter for transforming bulk charge [s/F]. | default | none |
 | `dlyov` | `dlyov` | `Option<f64>` | s/F | Parameter for transforming overlap charge [s/F]. | option | none |
-| `tnom` | `tnom` | `f64 = 27.0` | K | Nominal temperature [K]. | computed (ngspice: the run's nominal temperature, design 3.4 rule 6) | none |
+| `tnom` | `tnom` | `f64 = 27.0` | °C | Nominal temperature, in degrees Celsius (spec 22.13 rule 10): ngspice's table says [K], but `hsmhv2set.c` 1723 adds 273.15 to it. | default (`hsmhv2set.c` 450 sets 27 when not given, not the run's nominal temperature) | none |
 | `ovslp` | `ovslp` | `f64 = 2.1e-07` | — | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `ovmag` | `ovmag` | `f64 = 0.6` | V | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |
 | `gbmin` | `gbmin` | `f64 = 1e-12` | S | No description in ngspice's parameter table; the quantity the load function reads under this name. | default | none |

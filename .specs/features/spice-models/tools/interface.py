@@ -655,6 +655,8 @@ DECLARATION_OVERRIDES.update({
 ROW_OVERRIDES.update({
     ("hisim2", "temp"): {"unit": "°C", "meaning": "Instance temperature, in degrees Celsius (spec 22.13 rule 10): ngspice's table says [K], but `hsm2set.c` 1010 adds 273.15 to it; read only when given (`hsm2temp.c` 539-544), else the circuit temperature plus `dtemp`."},
     ("hisim2", "tnom"): {"unit": "°C", "meaning": "Nominal temperature, in degrees Celsius (spec 22.13 rule 10): ngspice's table says [K], but `hsm2set.c` 1246 adds 273.15 to it.", "given": "default (`hsm2set.c` 439 sets 27 when not given, not the run's nominal temperature)"},
+    ("hisimhv1", "tnom"): {"unit": "°C", "meaning": "Nominal temperature, in degrees Celsius (spec 22.13 rule 10): ngspice's table says [K], but `hsmhvset.c` 1445 adds 273.15 to it.", "given": "default (`hsmhvset.c` 360 sets 27 when not given, not the run's nominal temperature)"},
+    ("hisimhv2", "tnom"): {"unit": "°C", "meaning": "Nominal temperature, in degrees Celsius (spec 22.13 rule 10): ngspice's table says [K], but `hsmhv2set.c` 1723 adds 273.15 to it.", "given": "default (`hsmhv2set.c` 450 sets 27 when not given, not the run's nominal temperature)"},
 })
 
 INTROS.update({

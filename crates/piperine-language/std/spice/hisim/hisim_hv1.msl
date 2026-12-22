@@ -1248,7 +1248,7 @@ module HisimHv1Device(d: Electrical, g: Electrical, s: Electrical, b: Electrical
     dly3: f64 = 0.8e-6;
     /// Parameter for transforming the overlap charge [s/F]; ngspice sets it to 0 and reads it nowhere (`hsmhvset.c` 391): changes no equation.
     dlyov: f64 = 0.0;
-    /// Nominal temperature [K].
+    /// Nominal temperature [°C]: ngspice's table says [K], but `hsmhvset.c` 1445 adds 273.15 to it.
     tnom: f64 = 27.0;
     /// Slope of the simplified overlap capacitance [m].
     ovslp: f64 = 2.1e-7;
@@ -5044,7 +5044,7 @@ pub module HisimHv1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     dly3: f64 = 0.8e-6;
     /// Parameter for transforming the overlap charge [s/F]; ngspice sets it to 0 and reads it nowhere (`hsmhvset.c` 391): changes no equation.
     dlyov: f64 = 0.0;
-    /// Nominal temperature [K].
+    /// Nominal temperature [°C]: ngspice's table says [K], but `hsmhvset.c` 1445 adds 273.15 to it.
     tnom: f64 = 27.0;
     /// Slope of the simplified overlap capacitance [m].
     ovslp: f64 = 2.1e-7;
@@ -6313,7 +6313,7 @@ pub module HisimHv1Substrate(d: Electrical, g: Electrical, s: Electrical, b: Ele
     dly3: f64 = 0.8e-6;
     /// Parameter for transforming the overlap charge [s/F]; ngspice sets it to 0 and reads it nowhere (`hsmhvset.c` 391): changes no equation.
     dlyov: f64 = 0.0;
-    /// Nominal temperature [K].
+    /// Nominal temperature [°C]: ngspice's table says [K], but `hsmhvset.c` 1445 adds 273.15 to it.
     tnom: f64 = 27.0;
     /// Slope of the simplified overlap capacitance [m].
     ovslp: f64 = 2.1e-7;
@@ -7580,7 +7580,7 @@ pub module HisimHv1SelfHeating(d: Electrical, g: Electrical, s: Electrical, b: E
     dly3: f64 = 0.8e-6;
     /// Parameter for transforming the overlap charge [s/F]; ngspice sets it to 0 and reads it nowhere (`hsmhvset.c` 391): changes no equation.
     dlyov: f64 = 0.0;
-    /// Nominal temperature [K].
+    /// Nominal temperature [°C]: ngspice's table says [K], but `hsmhvset.c` 1445 adds 273.15 to it.
     tnom: f64 = 27.0;
     /// Slope of the simplified overlap capacitance [m].
     ovslp: f64 = 2.1e-7;
@@ -8847,7 +8847,7 @@ pub module HisimHv1SubstrateSelfHeating(d: Electrical, g: Electrical, s: Electri
     dly3: f64 = 0.8e-6;
     /// Parameter for transforming the overlap charge [s/F]; ngspice sets it to 0 and reads it nowhere (`hsmhvset.c` 391): changes no equation.
     dlyov: f64 = 0.0;
-    /// Nominal temperature [K].
+    /// Nominal temperature [°C]: ngspice's table says [K], but `hsmhvset.c` 1445 adds 273.15 to it.
     tnom: f64 = 27.0;
     /// Slope of the simplified overlap capacitance [m].
     ovslp: f64 = 2.1e-7;
