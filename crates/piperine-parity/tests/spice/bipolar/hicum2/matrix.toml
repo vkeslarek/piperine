@@ -399,21 +399,21 @@ quantities = ["onoise_source(onoise_q1_rsu rsu)"]
 contract = "NOISE"
 
 [[cell]]
-condition = "a switching stage of the full card: turn-on, saturation and storage time"
+condition = "a switching stage of the full card behind 100 ohm of emitter degeneration, driven from 0 V to 2 V by a 200 MHz sine: turn-on, saturation and storage time, with smooth edges so that ngspice's answer is step-converged at the cap of a tenth of the print step"
 analysis = "tran"
 case = "tran_switching"
 quantities = ["v(c)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the switching stage with the vertical NQS network (QA card `npn_vert_nqs`)"
+condition = "the emitter-degenerated switching stage driven by the 200 MHz sine, with the vertical NQS network (QA card `npn_vert_nqs`)"
 analysis = "tran"
 case = "tran_vertical_nqs"
 quantities = ["v(c)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the switching stage with self-heating and cth (QA card `npn_full_sh`)"
+condition = "a stage behind 20 ohm of emitter degeneration swept through its active region by a 100 MHz sine, heated by its collector power through rth and cth (QA card `npn_full_sh`)"
 analysis = "tran"
 case = "tran_self_heating"
 quantities = ["v(c)", "v(b)"]
