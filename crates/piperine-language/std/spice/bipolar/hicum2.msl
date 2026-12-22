@@ -1324,7 +1324,8 @@ fn critical_current(card: Hicum2Card, device: Hicum2Device, kelvin: f64, vciei: 
 }
 
 /// The tunnelling current of the B-E junction (`calc_ibet`): on the peripheral junction for `tunode` 1, on the internal one
-/// for 0, from the depletion capacitance there; zero for any other `tunode`. From ngspice-47 `hicumL2.cpp`.
+/// for 0, from the depletion capacitance there; zero for any other `tunode`, and zero unless the scaled `ibets` is above
+/// zero and one of the two B-E junctions is reverse biased (`hicumL2.cpp` 804). From ngspice-47 `hicumL2.cpp`.
 fn tunnelling_current(
     card: Hicum2Card,
     device: Hicum2Device,
@@ -1333,7 +1334,10 @@ fn tunnelling_current(
     internal_capacitance: f64,
     peripheral_capacitance: f64,
 ) -> f64 {
-    if card.tunode == 1 && device.cjep0_t > 0.0 && device.vdep_t > 0.0 {
+    let reverse_biased = vbpei < 0.0 || vbiei < 0.0;
+    if !(card.ibets * card.multiplier * card.area > 0.0 && reverse_biased) {
+        0.0
+    } else if card.tunode == 1 && device.cjep0_t > 0.0 && device.vdep_t > 0.0 {
         let power = ((1.0 - 1.0 / card.zep) * (peripheral_capacitance / device.cjep0_t).ln()).exp();
         let prefactor = -(vbpei / device.vdep_t) * device.ibets_t * power;
         prefactor * (-device.abet_t / power).exp()
