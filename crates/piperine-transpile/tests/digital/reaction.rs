@@ -12,8 +12,8 @@ use piperine_abi::raw::{List, RawCommitSite, RawDeviceType, RawRead, RawShape, a
 use piperine_abi::shape::index::FunctionIndex;
 use piperine_abi::shape::frame_lengths::FrameLengths;
 use piperine_abi::shape::view::ShapeView;
-use piperine_ir::{BinaryOp, BodyId, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, Ir, IrBuilder, MathFn, IrOrigin, ValueType};
-use piperine_plan::{PlanMode, Modules, PlanSource};
+use piperine_ir::{BinaryOp, BodyId, BuildNetSpec, Carrier, CarrierRole, Drive, ValueEnvironment, Event, EventSource, Expression, InstanceSpec, Ir, IrBuilder, MathFn, IrOrigin, TypeConstant, ValueType};
+use piperine_plan::{PlanMode, Modules, PlanNetlist, PlanSource};
 use piperine_transpile::{Compiled, Transpiler};
 
 use crate::pin_bytes::PinBytes;
@@ -501,4 +501,71 @@ fn a_settle_event_function_fires_on_the_settle_pin_and_its_guard() {
     assert_eq!(fire(1, false), 0, "the settle phase, the guard is false");
     assert_eq!(fire(0, true), 0, "an ordinary microstep: SETTLE did not fire");
     assert_eq!(fire(0, false), 0);
+}
+
+/// The design of `core01_ac1`: one top body whose two reactions on `clk.changed()` both commit `q`, the
+/// first through its second statement and the second through its first.
+struct SourceOrderDesign;
+
+impl SourceOrderDesign {
+    /// ```text
+    /// module Top() {
+    ///     signal clk: Bit = false;  signal other: Bit<u8>;  signal q: Bit<u8>;
+    /// }
+    /// digital for Top {
+    ///     on clk.changed() { other <- 1; q <- 1; }
+    ///     on clk.changed() { q <- 2; }
+    /// }
+    /// ```
+    fn ir() -> Ir {
+        let origin = IrOrigin { file: F.to_string(), line: 1, column: 1 };
+        let mut b = IrBuilder::new();
+        let top_body = b.body(Buck::spec("Top", F, 1));
+        for (name, ty, init) in [
+            ("clk", ValueType::Bool, Some(TypeConstant::Bool(false))),
+            ("other", ValueAliases::unsigned(8), None),
+            ("q", ValueAliases::unsigned(8), None),
+        ] {
+            b.carrier(top_body, Carrier { name: name.into(), value_type: ty, role: CarrierRole::Signal, initial_value: init, origin: origin.clone(), count: None })
+                .expect("a body this builder handed out");
+        }
+        let changed = b.event(top_body, Event { source: EventSource::Changed(0), guard: None, origin: origin.clone() }).expect("a body this builder handed out");
+        let mut x = DigitalExpressionBuilder::new(&mut b, F, 3, 9);
+        let one = x.integer(1, ValueAliases::unsigned(8));
+        let other = x.commit(1, one, None);
+        let first = x.commit(2, one, None);
+        x.at(4, 9);
+        let two = x.integer(2, ValueAliases::unsigned(8));
+        let second = x.commit(2, two, None);
+        Buck::reaction(&mut b, top_body, vec![changed], vec![other, first], vec![], F, 3);
+        Buck::reaction(&mut b, top_body, vec![changed], vec![second], vec![], F, 4);
+        let top = b.instance(InstanceSpec { path: "Top".into(), name: "Top".into(), body: top_body, parent: None, nodes: vec![], params: vec![], origin: origin.clone() });
+        let nets = ["clk", "other", "q"]
+            .into_iter()
+            .map(|name| {
+                let value_type = if name == "clk" { ValueType::Bool } else { ValueAliases::unsigned(8) };
+                let initial_value = (name == "clk").then_some(TypeConstant::Bool(false));
+                b.net(BuildNetSpec { path: format!("Top.{name}"), value_type, declared_by: top, initial_value, origin: origin.clone() })
+            })
+            .collect();
+        b.bind_nets(top, nets).expect("a body this builder handed out");
+        let ir = b.finish(top);
+        assert_eq!(ir.check(), vec![], "the fixture passes check()");
+        ir
+    }
+}
+
+#[test]
+fn core01_ac1_two_reactions_commit_one_signal_one_instant() {
+    use piperine_digital_solver::engine::{EngineHorizon, EngineMode};
+    use piperine_digital_solver::tick::DigitalTick;
+    let ir = Arc::new(SourceOrderDesign::ir());
+    let compiled = Transpiler::new(ir.clone()).unwrap_or_else(|e| panic!("{e}")).compile(&CompileCache::shared().settings()).unwrap_or_else(|e| panic!("{e}"));
+    let mut circuit = PlanNetlist::new(&ir).circuit(&compiled).unwrap_or_else(|e| panic!("{e}"));
+    let bound = circuit.bound_mut();
+    let net = *bound.names.nets.get("net:Top.q").unwrap_or_else(|| panic!("no net `Top.q`"));
+    bound.digital.start().unwrap_or_else(|e| panic!("{e:?}"));
+    bound.digital.run_instant(DigitalTick(0), &[], EngineHorizon::uniform(DigitalTick(0)), EngineMode::default()).unwrap_or_else(|e| panic!("{e:?}"));
+    // both reactions run at (0, 0) and commit at (0, 1); the last one in source order wins, whatever its site index
+    assert_eq!(bound.digital.read(net), [2], "q holds the value of the second reaction");
 }
