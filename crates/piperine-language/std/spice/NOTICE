@@ -55,6 +55,14 @@ Files this library derives from:
 - src/spicelib/devices/bsim3/b3set.c
 - src/spicelib/devices/bsim3/b3soachk.c
 - src/spicelib/devices/bsim3/b3temp.c
+- src/spicelib/devices/bsim3v32/b3v32.c
+- src/spicelib/devices/bsim3v32/b3v32ask.c
+- src/spicelib/devices/bsim3v32/b3v32check.c
+- src/spicelib/devices/bsim3v32/b3v32ld.c
+- src/spicelib/devices/bsim3v32/b3v32noi.c
+- src/spicelib/devices/bsim3v32/b3v32set.c
+- src/spicelib/devices/bsim3v32/b3v32soachk.c
+- src/spicelib/devices/bsim3v32/b3v32temp.c
 - src/spicelib/devices/cap/capload.c
 - src/spicelib/devices/cap/capparam.c
 - src/spicelib/devices/cap/capsetup.c

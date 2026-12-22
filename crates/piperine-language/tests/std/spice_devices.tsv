@@ -35,7 +35,7 @@ hfet2	mesfet	8
 bsim1	bsim	11	
 bsim2	bsim	11	
 bsim3	bsim	12	Bsim3
-bsim3v32	bsim	12	
+bsim3v32	bsim	12	Bsim3V32
 bsim3v1	bsim	12	
 bsim3v0	bsim	12	
 bsim4	bsim	14	
