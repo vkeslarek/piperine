@@ -1447,7 +1447,7 @@ pub module DiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) {
     /// `fv_max`. With `rth0` and `tnom` given it is derated above `tnom` by `(T - tnom) / rth0`, `T` the instance's
     /// temperature, or with the thermal terminal and `te_max` given the rise `v(tj)` (`diosoachk.c`).
     pd_max: Option<f64>;
-    /// Thermal resistance [K/W]; left out, the diode has no self-heating.
+    /// Thermal resistance [K/W]; left out, the diode has no self-heating and its terminal `tj` is held at zero rise.
     rth0: Option<f64> where rth0.is_none() || rth0.unwrap_or(1.0) > 0.0;
     /// Thermal capacitance [J/K].
     cth0: f64 = 1e-5 where cth0 >= 0.0;
@@ -1590,6 +1590,8 @@ analog for DiodeSelfHeating {
             0.0
         };
         flow(tj, gnd) +> potential(tj, gnd) / rth0.unwrap_or(1.0) + ddt(cth0 * potential(tj, gnd)) - dissipated;
+    } else {
+        potential(tj, gnd) +> 0.0;
     }
     let id = current + capcur + recovery_current;
     let gd = ddx(current, v(ai, k));
@@ -1811,7 +1813,7 @@ pub module GeometricDiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) 
     /// `fv_max`. With `rth0` and `tnom` given it is derated above `tnom` by `(T - tnom) / rth0`, `T` the instance's
     /// temperature, or with the thermal terminal and `te_max` given the rise `v(tj)` (`diosoachk.c`).
     pd_max: Option<f64>;
-    /// Thermal resistance [K/W]; left out, the diode has no self-heating.
+    /// Thermal resistance [K/W]; left out, the diode has no self-heating and its terminal `tj` is held at zero rise.
     rth0: Option<f64> where rth0.is_none() || rth0.unwrap_or(1.0) > 0.0;
     /// Thermal capacitance [J/K].
     cth0: f64 = 1e-5 where cth0 >= 0.0;
@@ -1965,6 +1967,8 @@ analog for GeometricDiodeSelfHeating {
             0.0
         };
         flow(tj, gnd) +> potential(tj, gnd) / rth0.unwrap_or(1.0) + ddt(cth0 * potential(tj, gnd)) - dissipated;
+    } else {
+        potential(tj, gnd) +> 0.0;
     }
     let id = current + capcur + recovery_current;
     let gd = ddx(current, v(ai, k));
