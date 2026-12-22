@@ -63,7 +63,7 @@ alias Card = Bsim3V1 {
     kt2: 0.021,
     ute: -1.4,
     ua1: 4.2e-9,
-    ub1: -7.5e-18,
+    ub1: -4e-18,
     uc1: Some(-2e-9),
     at: 3.2e4,
     prt: 300.0,

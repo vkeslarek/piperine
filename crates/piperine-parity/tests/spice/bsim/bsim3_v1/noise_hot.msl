@@ -101,7 +101,7 @@ alias Card = Bsim3V1 {
     noia: Some(1.1e20),
     noib: Some(5.1e4),
     noic: Some(-1.3e-12),
-    em: 4e7,
+    em: 2e7,
     ef: 1.02,
     af: 1.1,
     kf: 1e-27,
