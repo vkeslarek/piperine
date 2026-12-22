@@ -128,7 +128,7 @@ alias QaNmosAcm3Geo1 = Bsim3V32 {
     ld: 5.0e-08,
     rd: 0.0001,
     rs: 0.00012,
-    rdc: 2.0,
+    rdc: 20.0,
     rsc: 3.0,
     wmlt: 0.9,
     acm: 3,
