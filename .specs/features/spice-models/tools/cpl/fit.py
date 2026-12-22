@@ -27,7 +27,9 @@ SAMPLE_COUNT = 81
 BAND_BELOW = 1.0e3      # the band starts this factor below the slowest pole
 BAND_ABOVE = 1.0e3      # and ends this factor above the fastest
 CLUSTER_TOLERANCE = 1.0e-9
-WEIGHT_FLOOR = 1.0e-12
+EXTRA_POLE_FACTORS = (0.5, 1.5, 4.0)   # coupled.msl: the extra real poles of a mode, times its fastest pole's modulus
+REFERENCE_RESISTANCE = 50.0            # coupled.msl: the terminations of the reference circuit of the self-check
+FIT_BOUND = 1.0e-2                     # coupled.msl: the largest end-voltage error of the reference circuit accepted [V]
 SINGULAR_PIVOT = 1.0e-300   # coupled.msl: below it a complex matrix is singular
 ROOT_STEPS = 100            # coupled.msl: the most Denman-Beavers steps
 ROOT_TOLERANCE = 1.0e-14    # coupled.msl: the relative change that ends them
@@ -328,13 +330,19 @@ class Term:
 class CoupledFit:
     """The general setup: the fitted Yc, P_m, H_m."""
 
-    def __init__(self, r, l, g, c, length):
+    def __init__(self, r, l, g, c, length, extra=False):
         self.modal = m = Modal(r, l, g, c, length)
         n = m.n
+        self.extra = extra
         self.scalars = [ScalarLine(m.r[k, k], m.inductance[k, k], m.g[k, k], m.capacitance[k, k], length) for k in range(n)]
-        admittance_poles = np.concatenate([sc.admittance_poles for sc in self.scalars])
-        self.admittance_basis = Basis(admittance_poles)
-        self.propagation_bases = [Basis(sc.propagation_poles) for sc in self.scalars]
+        admittance_poles = [sc.admittance_poles for sc in self.scalars]
+        propagation_poles = [sc.propagation_poles for sc in self.scalars]
+        if extra:
+            # three more real poles per mode in both families, at EXTRA_POLE_FACTORS times the mode's fastest pole
+            admittance_poles += [self.extra_poles(sc.admittance_poles) for sc in self.scalars]
+            propagation_poles = [np.concatenate([poles, self.extra_poles(poles)]) for poles in propagation_poles]
+        self.admittance_basis = Basis(np.concatenate(admittance_poles))
+        self.propagation_bases = [Basis(poles) for poles in propagation_poles]
         self.frequencies = self.band()
         self.samples = [m.exact(1j * w) for w in self.frequencies]
         self.limits()
@@ -342,6 +350,11 @@ class CoupledFit:
         self.fit_admittance()
         self.fit_propagation()
         self.fit_current_propagation()
+
+    @staticmethod
+    def extra_poles(poles):
+        fastest = max(abs(p) for p in poles)
+        return np.array([-factor * fastest + 0j for factor in EXTRA_POLE_FACTORS])
 
     def band(self):
         poles = np.concatenate([sc.admittance_poles for sc in self.scalars] + [sc.propagation_poles for sc in self.scalars])
@@ -406,13 +419,9 @@ class CoupledFit:
             self.propagation_infinity.append(row)
             self.current_infinity.append(li @ row @ m.inductance)
 
-    def weights(self, index):
-        return [1.0 / max(max(abs(sample[index][i, i]) for i in range(self.modal.n)), WEIGHT_FLOOR)
-                for sample in self.samples]
-
     def fit_admittance(self):
         n = self.modal.n; basis = self.admittance_basis
-        weights = self.weights(0)
+        weights = [1.0] * len(self.samples)   # every sample weighs the same (unit weights)
         self.admittance = [[None] * n for _ in range(n)]
         rows = []
         for w, weight in zip(self.frequencies, weights):
@@ -431,7 +440,7 @@ class CoupledFit:
 
     def delayed_family(self, index, infinity, zero, slope=None):
         m = self.modal; n = m.n
-        weights = self.weights(index)
+        weights = [1.0] * len(self.samples)
         family = [[[None] * n for _ in range(n)] for _ in range(n)]
         sizes = [b.size() for b in self.propagation_bases]
         offsets = np.concatenate([[0], np.cumsum(sizes)])
@@ -490,3 +499,53 @@ class CoupledFit:
             p += delay * np.array([[self.propagation[mode][j][k].value(s) for k in range(n)] for j in range(n)])
             h += delay * np.array([[self.current_propagation[mode][j][k].value(s) for k in range(n)] for j in range(n)])
         return yc, p, h
+
+
+class ReferenceCircuit:
+    """The self-check of the setup, as `reference_error` of coupled.msl: the line between REFERENCE_RESISTANCE at every end,
+    each line driven in turn by 1 V behind its near end's resistance; the largest difference of any end voltage between the
+    fitted and the exact modal two-port, at the samples of the fit and the geometric midpoints between them. In modal
+    coordinates, with K = Tv^T Tv and b1 = Tv^T e / R0: (Yc + K/R0) vm1 + (H K/R0 - Yc P) vm2 = b1 and the same with the
+    ends swapped and H b1 on the right, solved as the sum and the difference of the two ends."""
+
+    def __init__(self, fit):
+        self.fit = fit
+        frequencies = fit.frequencies
+        self.frequencies = list(frequencies) + [math.sqrt(a * b) for a, b in zip(frequencies, frequencies[1:])]
+
+    def voltages(self, yc, p, h):
+        m = self.fit.modal; n = m.n; tv = m.modes; k = tv.T @ tv
+        a = yc + k / REFERENCE_RESISTANCE
+        b = h @ k / REFERENCE_RESISTANCE - yc @ p
+        sum_inverse = Complex.inverse(a + b); difference_inverse = Complex.inverse(a - b)
+        out = []
+        for line in range(n):
+            drive = np.zeros(n); drive[line] = 1.0
+            near = tv.T @ drive / REFERENCE_RESISTANCE
+            far = h @ near
+            total = sum_inverse @ (near + far); difference = difference_inverse @ (near - far)
+            out.append(np.concatenate([tv @ ((total + difference) / 2), tv @ ((total - difference) / 2)]))
+        return np.array(out)
+
+    def error(self):
+        worst = 0.0
+        for w in self.frequencies:
+            s = 1j * w
+            fitted = self.voltages(*self.fit.parts(s))
+            exact = self.voltages(*self.fit.modal.exact(s))
+            worst = max(worst, np.abs(fitted - exact).max())
+        return worst
+
+
+class FittedLine:
+    """What coupled.msl keeps: the fit with and the fit without the extra poles, the one of the smaller reference error,
+    refused by name when even that error is above FIT_BOUND."""
+
+    def __init__(self, r, l, g, c, length):
+        plain = CoupledFit(r, l, g, c, length, extra=False)
+        extended = CoupledFit(r, l, g, c, length, extra=True)
+        errors = [ReferenceCircuit(plain).error(), ReferenceCircuit(extended).error()]
+        self.fit, self.reference_error = (plain, errors[0]) if errors[0] <= errors[1] else (extended, errors[1])
+        if self.reference_error > FIT_BOUND:
+            raise ValueError(f"cpl: the fitted line misses the exact line by {self.reference_error:.3e} V in the reference "
+                             f"circuit, above the stated accuracy {FIT_BOUND:.0e} V, during setup of CPL")
