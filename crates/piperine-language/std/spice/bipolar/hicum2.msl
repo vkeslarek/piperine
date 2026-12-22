@@ -1813,9 +1813,10 @@ pub module Hicum2(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     area: f64 = 1.0;
     /// Device initially off.
     off: bool = false;
-    /// Initial condition vector, in ngspice's order: the B-E, the C-E and the C-S voltage (ngspice puts the third on the
-    /// S-C junction voltage, `hicumL2.cpp` 1255) [V].
-    ic: Option<[f64; 3]>;
+    /// Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage; a card giving k values gives the first k
+    /// (`hicum2param.c` 48-63). ngspice names the third the C-S voltage (`hicum2getic.c` 43-47) but its load uses it as the
+    /// S-C junction voltage (`hicumL2.cpp` 1255), and the module holds it there, as `v(si, ci)` [V].
+    ic: [Option<f64>; 3] = [None, None, None];
     /// Multiplier.
     m: Option<f64>;
     /// Instance temperature [°C].
@@ -2265,12 +2266,15 @@ analog for Hicum2 {
     } else {
         v(ei, e) +> 0.0;
     }
-    // a given `ic` holds its three branches in the operating point of a transient (H7). The held node differences carry
+    // each given value of `ic` holds its branch in the operating point of a transient (H7). The held node differences carry
     // no sign: `hicumL2.cpp` 1252-1255 set the model's frame to type · ic, and the node difference of that frame is ic
     // itself (`hicum2param.c` 48-63 store it as given)
     let held = analysis(Analysis::Transient) && is_static();
-    if ic.is_some() && held {
-        v(bi, ei) +> ic.unwrap()[0];
+    let base_emitter_held = held && ic[0].is_some();
+    let collector_emitter_held = held && ic[1].is_some();
+    let substrate_collector_held = held && ic[2].is_some();
+    if base_emitter_held {
+        v(bi, ei) +> ic[0].unwrap();
     } else {
         i(bi, ei) +> polarity_sign * (internal_base_emitter + gmin() * vbiei)
             + polarity_sign * ddt(currents.internal_emitter.charge + emitter_diffusion_charge)
@@ -2281,7 +2285,7 @@ analog for Hicum2 {
         + white_noise(shot_density(peripheral_state), "ibep");
     // the B-E flicker noise lies across the internal junction with cfbe -1, else across the peripheral one
     if cfbe == -1 {
-        if !(ic.is_some() && held) {
+        if !base_emitter_held {
             i(bi, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
         }
     } else {
@@ -2291,8 +2295,8 @@ analog for Hicum2 {
         + polarity_sign * ddt(currents.transfer.reverse_charge + currents.internal_collector.charge)
         + white_noise(shot_density(ibci + iavl), "ibci");
     i(ci, bi) +> white_noise(shot_density(iavl), "iavl");
-    if ic.is_some() && held {
-        v(ci, ei) +> ic.unwrap()[1];
+    if collector_emitter_held {
+        v(ci, ei) +> ic[1].unwrap();
     } else {
         i(ci, ei) +> polarity_sign * internal_collector_emitter + white_noise(shot_density(it), "it");
     }
@@ -2302,8 +2306,8 @@ analog for Hicum2 {
         + white_noise(shot_density(external_collector_state), "ijbcx");
     i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + ddt(device.parasitic_base_collector_outer * v(b, ci));
     i(bp, si) +> polarity_sign * currents.substrate.current;
-    if ic.is_some() && held {
-        v(si, ci) +> ic.unwrap()[2];
+    if substrate_collector_held {
+        v(si, ci) +> ic[2].unwrap();
     } else {
         i(si, ci) +> polarity_sign * (currents.substrate_collector_current + gmin() * vsici)
             + polarity_sign * ddt(charges.substrate_junction.charge)
@@ -2417,9 +2421,10 @@ pub module Hicum2SelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Ele
     area: f64 = 1.0;
     /// Device initially off.
     off: bool = false;
-    /// Initial condition vector, in ngspice's order: the B-E, the C-E and the C-S voltage (ngspice puts the third on the
-    /// S-C junction voltage, `hicumL2.cpp` 1255) [V].
-    ic: Option<[f64; 3]>;
+    /// Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage; a card giving k values gives the first k
+    /// (`hicum2param.c` 48-63). ngspice names the third the C-S voltage (`hicum2getic.c` 43-47) but its load uses it as the
+    /// S-C junction voltage (`hicumL2.cpp` 1255), and the module holds it there, as `v(si, ci)` [V].
+    ic: [Option<f64>; 3] = [None, None, None];
     /// Multiplier.
     m: Option<f64>;
     /// Instance temperature [°C].
@@ -2866,12 +2871,15 @@ analog for Hicum2SelfHeating {
     } else {
         v(ei, e) +> 0.0;
     }
-    // a given `ic` holds its three branches in the operating point of a transient (H7). The held node differences carry
+    // each given value of `ic` holds its branch in the operating point of a transient (H7). The held node differences carry
     // no sign: `hicumL2.cpp` 1252-1255 set the model's frame to type · ic, and the node difference of that frame is ic
     // itself (`hicum2param.c` 48-63 store it as given)
     let held = analysis(Analysis::Transient) && is_static();
-    if ic.is_some() && held {
-        v(bi, ei) +> ic.unwrap()[0];
+    let base_emitter_held = held && ic[0].is_some();
+    let collector_emitter_held = held && ic[1].is_some();
+    let substrate_collector_held = held && ic[2].is_some();
+    if base_emitter_held {
+        v(bi, ei) +> ic[0].unwrap();
     } else {
         i(bi, ei) +> polarity_sign * (internal_base_emitter + gmin() * vbiei)
             + polarity_sign * ddt(currents.internal_emitter.charge + emitter_diffusion_charge)
@@ -2882,7 +2890,7 @@ analog for Hicum2SelfHeating {
         + white_noise(shot_density(peripheral_state), "ibep");
     // the B-E flicker noise lies across the internal junction with cfbe -1, else across the peripheral one
     if cfbe == -1 {
-        if !(ic.is_some() && held) {
+        if !base_emitter_held {
             i(bi, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
         }
     } else {
@@ -2892,8 +2900,8 @@ analog for Hicum2SelfHeating {
         + polarity_sign * ddt(currents.transfer.reverse_charge + currents.internal_collector.charge)
         + white_noise(shot_density(ibci + iavl), "ibci");
     i(ci, bi) +> white_noise(shot_density(iavl), "iavl");
-    if ic.is_some() && held {
-        v(ci, ei) +> ic.unwrap()[1];
+    if collector_emitter_held {
+        v(ci, ei) +> ic[1].unwrap();
     } else {
         i(ci, ei) +> polarity_sign * internal_collector_emitter + white_noise(shot_density(it), "it");
     }
@@ -2903,8 +2911,8 @@ analog for Hicum2SelfHeating {
         + white_noise(shot_density(external_collector_state), "ijbcx");
     i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + ddt(device.parasitic_base_collector_outer * v(b, ci));
     i(bp, si) +> polarity_sign * currents.substrate.current;
-    if ic.is_some() && held {
-        v(si, ci) +> ic.unwrap()[2];
+    if substrate_collector_held {
+        v(si, ci) +> ic[2].unwrap();
     } else {
         i(si, ci) +> polarity_sign * (currents.substrate_collector_current + gmin() * vsici)
             + polarity_sign * ddt(charges.substrate_junction.charge)
