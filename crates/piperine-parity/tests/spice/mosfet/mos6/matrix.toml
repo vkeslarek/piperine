@@ -305,3 +305,10 @@ reason = "ngspice-47 has no sensitivity functions for level 6 (DEVsenSetup, DEVs
 condition = "the reported quantities: gm, gds, gmbs, gbd, gbs, cgs, cgd, cgb, cbd, cbs, von, vdsat, id, vgs, vds, vbs"
 analysis = "op"
 reason = "blocked on need SC3 of tasks.md: the walker and the host read no operating-point variable (`@m1[gm]` has no MSL reading: `--print B.m1.gm` is E0801); `is`, `rs`, `rd`, `cbd`, `cbs` are also params, whose path the param keeps (§21 rule 5)"
+
+[[cell]]
+condition = "a p-channel transistor with the gate, drain and bulk held at icvgs -1 V, icvds -1.5 V and icvbs 0.5 V in the operating point of a transient, then released: each hold is the node difference the param names, unsigned by the polarity (mos6load.c 389-391 sets the device frame to type * icV)"
+analysis = "tran"
+case = "initial_conditions_pmos"
+quantities = ["v(g)", "v(d)", "v(b)"]
+contract = "TRAN_VOLTAGE"

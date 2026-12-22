@@ -605,3 +605,10 @@ reason = "needs SC3 of tasks.md: the walker and the host read no operating-point
 condition = "the reported von at the operating point of the smoke run, against ngspice's @m1[von]"
 analysis = "op"
 reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so the named let von of Mos2 cannot be compared with ngspice's @m1[von]"
+
+[[cell]]
+condition = "a p-channel transistor with icvds = -2 V, icvgs = -5 V and icvbs = 0.5 V held in the operating point of a transient and released: each hold is the node difference the param names, unsigned by the polarity (mos2load.c sets the device frame to type * icV); the drain capacitor discharges through the channel (ngspice: ic with uic and the nodes set by .ic)"
+analysis = "tran"
+case = "initial_conditions_pmos"
+quantities = ["v(vout)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"

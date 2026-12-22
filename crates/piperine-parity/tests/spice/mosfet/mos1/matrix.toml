@@ -437,3 +437,17 @@ reason = "the level-1 model has no subthreshold current: mos1load.c sets cdrain 
 condition = "the reported small-signal quantities gm, gds, gmb, gbd, gbs, cgs, cgd, cgb, cbd, cbs, von and vdsat against ngspice's @m1[...]"
 analysis = "op"
 reason = "blocked on need SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801); the AC cells of this matrix hold the capacitances and the conductances through the response meanwhile"
+
+[[cell]]
+condition = "a p-channel transistor with icvds = -3 V, icvgs = -1 V and icvbs = 1 V held in the operating point of a transient and released: each hold is the node difference the param names, unsigned by the polarity (mos1load.c sets the device frame to type * icV); the gate charges through 100 kOhm, the bulk through 100 kOhm into the junction capacitance (ngspice: ic with uic and the nodes set by .ic)"
+analysis = "tran"
+case = "initial_conditions_pmos"
+quantities = ["v(g)", "v(d)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the e2e fixture uic_mos without rd and rs: the gate on the ideal 5 V source, the drain on a 100 nF capacitor at 2 V, icvds = 2 V and icvgs = 5 V held in the operating point and released (ngspice: ic with uic, no operating point solved); in the library the holds of icvgs and icvds close loops of potential branches with the gate source and with the capacitor's ic hold, each consistent in value"
+analysis = "tran"
+case = "uic_ideal_gate"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"

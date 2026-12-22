@@ -1,0 +1,17 @@
+//! Twin of `initial_conditions_pmos.cir`: a p-channel transistor with icvds = -2 V, icvgs = -5 V and icvbs = 0.5 V held in the operating point of a transient and released: each hold is the node difference the param names, unsigned by the polarity (mos2load.c sets the device frame to type * icV); the drain capacitor discharges through the channel (ngspice: ic with uic and the nodes set by .ic).
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos2, MosfetPolarity};
+
+module InitialConditionsPmos() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal vout: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: -5.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, g);
+    let c2 = Capacitor { c: 1e-11 }(g, gnd);
+    let c1 = Capacitor { c: 1e-07 }(vout, gnd);
+    let r2 = Resistor { r: 1000.0 }(b, gnd);
+    let m1 = Mos2 { polarity: MosfetPolarity::Pmos, l: Some(2e-06), w: Some(1e-05), icvds: Some(-2.0), icvgs: Some(-5.0), icvbs: Some(0.5), vto: Some(-1.0), kp: Some(2e-05), lambda: 0.02, gamma: Some(0.5), phi: Some(0.65) }(vout, g, gnd, b);
+}
