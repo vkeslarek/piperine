@@ -1,0 +1,7 @@
+* the transfer curve of an nhfet with the thermionic gate currents of gatemod 1 and the correction of the drain current (a1, a2)
+V1 g 0 DC 0.0
+V2 d 0 DC 1.0
+Z1 d g 0 hm l=1e-6 w=10e-6
+.model hm nhfet level=5 vt0=0.13 lambda=0.17 m=2.57 vs=150000.0 mu=0.385 eta=1.32 sigma0=0.04 nmax=6000000000000000.0 gatemod=1 astar=50000.0 phib=9.613059724800001e-20 talpha=1000.0 mt1=3.0 mt2=8.0 ck1=1.2 ck2=0.05 cm1=2.5 cm2=0.1 a1=0.05 a2=0.1 cm3=0.2 mv1=2.5
+.dc v1 -0.1 0.8 0.05
+.end

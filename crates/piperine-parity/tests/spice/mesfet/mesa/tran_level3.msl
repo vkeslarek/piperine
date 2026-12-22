@@ -1,0 +1,17 @@
+//! Twin of `tran_level3.cir`: level 3 switched by a gate pulse through 10 kOhm: its gate charges stepped from the last accepted point.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module TranLevel3() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(-2.0), waveform: pulse { v1: -2.0, v2: 0.0, td: 1e-09, tr: 5e-10, tf: 5e-10, pw: Some(3e-09), per: Some(1e-08) } };
+    let r1 = Resistor { r: 10000.0 }(vin, g);
+    let v2 = Source { dc: 3.0 }(vdd, gnd);
+    let r2 = Resistor { r: 1000.0 }(vdd, d);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level3, du: 4e-08, ndu: 1.2e22, th: 1.2e-08, ndelta: 5e24, beta: 0.01, delta: 4.0, tc: 0.01, rdi: 2.0, rsi: 2.0, vto: -1.5, mc: 2.5, m_knee: 2.0, eta: 1.6, mu: 0.25, mu1: 0.6, mu2: 0.9, ri: 3.0, rf: 3.0, l: 1e-06, w: 2e-05 }(d, g, gnd);
+}

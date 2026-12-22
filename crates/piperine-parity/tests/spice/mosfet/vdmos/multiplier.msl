@@ -1,0 +1,14 @@
+//! Twin of `multiplier.cir`: three devices in parallel (m = 3): the operating point of a loaded device with its four resistances and the shunt; phi set, read by no equation of the operating point.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Vdmos;
+
+module Multiplier() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 10.0 }(vdd, gnd);
+    let r1 = Resistor { r: 10.0 }(vdd, d);
+    let v2 = Source { dc: 4.5 }(g, gnd);
+    let m1 = Vdmos { m: Some(3.0), vto: Some(4.0), kp: Some(2.0), lambda: 0.01, rd: 0.5, rs: 0.2, rg: 2.0, rb: 0.1, rds: Some(1e5), phi: 0.7 }(d, g, gnd);
+}

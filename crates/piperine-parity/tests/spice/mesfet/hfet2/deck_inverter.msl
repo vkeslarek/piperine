@@ -1,0 +1,23 @@
+//! Twin of `deck_inverter.cir`: ngspice's tests/hfet/inverter.cir at level 6, without the gate junction params of level 5: two DCFL inverters in a chain driven by a 1 V step at 1 ns (nodes 1, 2, 3, 4 named supply, input, mid, output; the PWL's DC is its first value).
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Hfet2, HfetPolarity};
+use std::spice::source::{VoltageSource, piecewise_linear};
+
+/// The subcircuit `inv` of the deck: a depletion load from the supply `p` to the output `o`, its gate on its source, and an
+/// enhancement driver from `o` to ground with its gate on the input `i`.
+module Inv(p: Electrical, i: Electrical, o: Electrical) {
+    let z1 = Hfet2 { l: Some(1e-6), w: Some(10e-6), rd: 60.0, rs: 60.0, m_knee: 2.57, lambda: 0.17, vs: Some(150000.0), mu: Some(0.385), vt0: Some(-0.3), eta: Some(1.32), sigma0: 0.04, vsigma: 0.1, vsigmat: 0.3, nmax: 6000000000000000.0 }(p, o, o);
+    let z2 = Hfet2 { l: Some(1e-6), w: Some(10e-6), rd: 60.0, rs: 60.0, m_knee: 2.57, lambda: 0.17, vs: Some(150000.0), mu: Some(0.385), vt0: Some(0.3), eta: Some(1.32), sigma0: 0.04, vsigma: 0.1, vsigmat: 0.3, nmax: 6000000000000000.0 }(o, i, gnd);
+}
+
+module DeckInverter() {
+    signal supply: Electrical;
+    signal input: Electrical;
+    signal mid: Electrical;
+    signal output: Electrical;
+    let vdd = Source { dc: 2.0 }(supply, gnd);
+    let vin = VoltageSource(input, gnd) { dc: Some(0.0), waveform: piecewise_linear::<4> { points: [(0.0, 0.0), (1n, 0.0), (1.005n, 1.0), (2n, 1.0)] } };
+    let x1 = Inv(supply, input, mid);
+    let x2 = Inv(supply, mid, output);
+}

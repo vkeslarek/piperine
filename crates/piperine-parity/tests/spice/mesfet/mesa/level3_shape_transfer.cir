@@ -1,0 +1,7 @@
+* level 3 transfer curve at vds = 2 V with the layers set: du, ndu, th, ndelta, beta, delta, tc, rdi, rsi, mu1, mu2
+V1 d 0 DC 2.0
+V2 g 0 DC 0.0
+Z1 d g 0 mm l=1u w=20u
+.model mm nmf level=3 du=4e-8 ndu=1.2e22 th=1.2e-8 ndelta=5e24 beta=0.01 delta=4 tc=0.01 rdi=2 rsi=2 vto=-1.5 mc=2.5 m=2.0 eta=1.6 mu=0.25 mu1=0.6 mu2=0.9
+.dc v2 -2.5 0.3 0.05
+.end

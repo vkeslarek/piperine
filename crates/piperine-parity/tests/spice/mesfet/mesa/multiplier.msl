@@ -1,0 +1,12 @@
+//! Twin of `multiplier.cir`: level 2 transfer curve at vds = 2 V of three devices in parallel (m = 3) with rd, rs and rg.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+
+module Multiplier() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 2.0 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, rd: 31.0, rs: 31.0, rg: 10.0, l: 1e-06, w: 2e-05, m: Some(3.0) }(d, g, gnd);
+}

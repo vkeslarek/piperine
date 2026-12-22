@@ -32,17 +32,17 @@ fn the_statz_mesfet_matches_ngspice_in_every_cell_of_its_matrix() {
 #[test]
 fn the_mesa_model_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = MesfetMatrix::walk("mesa");
-    assert!(cells >= 8 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 43 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_first_hfet_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = MesfetMatrix::walk("hfet1");
-    assert!(cells >= 5 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 20 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_second_hfet_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = MesfetMatrix::walk("hfet2");
-    assert!(cells >= 5 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 19 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }

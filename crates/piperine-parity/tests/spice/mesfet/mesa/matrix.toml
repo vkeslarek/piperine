@@ -61,3 +61,253 @@ contract = "DC_VOLTAGE"
 condition = "the reported quantities gm, gds, ggs, ggd, cg, cd, cgd, qgs, qgd, cqgs, cqgd, cs and p against ngspice's @z1[...]"
 analysis = "op"
 reason = "need SC3: the walker and the host read no operating-point variable; gm, gds, ggs and ggd also need SC2 (ddx through a limit)"
+
+[[cell]]
+condition = "level 2 transfer curve at vds = 1.5 V with every param of its channel set: vs, d, nd, zeta, alpha, theta, mc, delta, tc, rdi, rsi, mu1, mu2 and the knee"
+analysis = "dc"
+case = "level2_shape_transfer"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "level 2 output curve at vgs = -0.3 V with every param of its channel set"
+analysis = "dc"
+case = "level2_shape_output"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "level 3 transfer curve at vds = 2 V with the layers set: du, ndu, th, ndelta, beta, delta, tc, rdi, rsi, mu1, mu2"
+analysis = "dc"
+case = "level3_shape_transfer"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "level 3 output curve at vgs = -0.5 V with the layers set"
+analysis = "dc"
+case = "level3_shape_output"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "level 4 transfer curve at vds = 2 V with nmax, gamma, epsi, rdi, rsi, vs, mu and d set"
+analysis = "dc"
+case = "level4_shape_transfer"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "level 4 output curve at vgs = -0.3 V with nmax, gamma, epsi, rdi, rsi, vs, mu and d set"
+analysis = "dc"
+case = "level4_shape_output"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "level 2 transfer curve at vds = 2 V of three devices in parallel (m = 3) with rd, rs and rg"
+analysis = "dc"
+case = "multiplier"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate junctions from reverse to forward at vds = 0.5 V: ggr, del, phib, astar, n and the correction current ag"
+analysis = "dc"
+case = "gate_leakage"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate junctions at 100 C with the temperature laws of the barrier phib1 and of the leakage xchi"
+analysis = "dc"
+case = "gate_leakage_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "at -20 C: the transfer curve at vds = 2 V with tvto, tlambda, teta0, teta1, tmu, xtm0, xtm1, xtm2, ks, vsg and rtc1, rtc2 on rd, rs, rg, rdi, rsi"
+analysis = "dc"
+case = "temperature_cold"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "at 27 C: the transfer curve at vds = 2 V with tvto, tlambda, teta0, teta1, tmu, xtm0, xtm1, xtm2, ks, vsg and rtc1, rtc2 on rd, rs, rg, rdi, rsi"
+analysis = "dc"
+case = "temperature_nominal"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "at 100 C: the transfer curve at vds = 2 V with tvto, tlambda, teta0, teta1, tmu, xtm0, xtm1, xtm2, ks, vsg and rtc1, rtc2 on rd, rs, rg, rdi, rsi"
+analysis = "dc"
+case = "temperature_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "40 K above the run (dtemp): the transfer curve at vds = 2 V with tvto, tlambda, teta0, teta1, tmu, xtm0, xtm1, xtm2, ks, vsg and rtc1, rtc2 on rd, rs, rg, rdi, rsi"
+analysis = "dc"
+case = "temperature_dtemp"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the source side at 60 C and the drain side at 80 C (ts, td): the transfer curve at vds = 2 V with tvto, tlambda, teta0, teta1, tmu, xtm0, xtm1, xtm2, ks, vsg and rtc1, rtc2 on rd, rs, rg, rdi, rsi"
+analysis = "dc"
+case = "instance_temperature"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a nominal temperature other than 27 C"
+analysis = "dc"
+reason = "Mesa has no tnom param: mesatemp.c reads the circuit's nominal temperature ckt->CKTnomTemp (.options tnom), and the module uses REFERENCE_TEMPERATURE; a .options tnom twin would compare a setting the MSL run does not have"
+
+[[cell]]
+condition = "level 2 amplifier through rd, rs, rg, ri and rf: the gate charges and the output conductance moving to lambdahf around flo (delfo, tf): the magnitude"
+analysis = "ac"
+case = "ac_level2"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "level 2 amplifier through rd, rs, rg, ri and rf: the gate charges and the output conductance moving to lambdahf around flo (delfo, tf): the phase"
+analysis = "ac"
+case = "ac_level2"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "level 3 amplifier with ri and rf: its gate charges and lambdahf around flo: the magnitude"
+analysis = "ac"
+case = "ac_level3"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "level 3 amplifier with ri and rf: its gate charges and lambdahf around flo: the phase"
+analysis = "ac"
+case = "ac_level3"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "level 4 amplifier with ri and rf: its gate charges with cas, cbs and epsi, and lambdahf around flo at the trap temperature tf: the magnitude"
+analysis = "ac"
+case = "ac_level4"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "level 4 amplifier with ri and rf: its gate charges with cas, cbs and epsi, and lambdahf around flo at the trap temperature tf: the phase"
+analysis = "ac"
+case = "ac_level4"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "level 2 switched by a gate pulse through 10 kOhm: the gate charges stepped from the last accepted point, behind ri and rf"
+analysis = "tran"
+case = "tran_level2"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "level 3 switched by a gate pulse through 10 kOhm: its gate charges stepped from the last accepted point"
+analysis = "tran"
+case = "tran_level3"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "level 4 switched by a gate pulse through 10 kOhm: its gate charges with cas and cbs stepped from the last accepted point"
+analysis = "tran"
+case = "tran_level4"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the gate and drain held at icvgs -1 V and icvds 1 V in the operating point of a transient, then released"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesa12.cir: a level 2 inverter with a 10 kOhm load switched by a gate pulse"
+analysis = "tran"
+case = "deck_mesa12"
+quantities = ["v(d)", "v(g)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesa12.cir, its dc sweep of the gate"
+analysis = "dc"
+case = "deck_mesa12_dc"
+quantities = ["i(vdd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesa13.cir: the gate leakage of a level 2 device with its drain grounded"
+analysis = "dc"
+case = "deck_mesa13"
+quantities = ["i(vig)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesa14.cir: a DCFL gate of an enhancement driver and a depletion load: the output"
+analysis = "dc"
+case = "deck_mesa14"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesa.cir (astar = 0: no gate junction current): a DCFL gate of an enhancement driver and a depletion load: the output"
+analysis = "dc"
+case = "deck_mesa"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesa.cir (astar = 0: no gate junction current): a DCFL gate of an enhancement driver and a depletion load: the input current"
+analysis = "dc"
+case = "deck_mesa"
+quantities = ["i(vin)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesa15.cir: the subthreshold current of a level 2 device at ts = td = 400 C"
+analysis = "dc"
+case = "deck_mesa15"
+quantities = ["i(vids)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesgout.cir: the output conductance of a level 2 device moving from lambda to lambdahf around flo: the magnitude"
+analysis = "ac"
+case = "deck_mesgout"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesgout.cir: the output conductance of a level 2 device moving from lambda to lambdahf around flo: the phase"
+analysis = "ac"
+case = "deck_mesgout"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesinv.cir: two level 2 inverters with ungated loads, the transfer curve of the first"
+analysis = "dc"
+case = "deck_mesinv"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's deck tests/mesa/mesosc.cir: a ring of eleven level 2 inverters started by a pulse, the output of the seventh stage"
+analysis = "tran"
+case = "deck_mesosc"
+quantities = ["v(n8)"]
+contract = "TRAN_VOLTAGE"

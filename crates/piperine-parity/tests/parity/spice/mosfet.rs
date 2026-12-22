@@ -73,7 +73,7 @@ fn the_level_two_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
 #[test]
 fn the_power_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = MosfetMatrix::walk("vdmos");
-    assert!(cells >= 8 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 31 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]

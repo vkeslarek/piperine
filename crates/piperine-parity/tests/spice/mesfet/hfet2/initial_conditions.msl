@@ -1,0 +1,16 @@
+//! Twin of `initial_conditions.cir`: an nhfet started from icvds = 1 V and icvgs = 0.2 V (the nodes set to the same values) with uic and released: the gate charges through 10 kOhm.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Hfet2, HfetPolarity};
+
+module InitialConditions() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.0 }(vin, gnd);
+    let r1 = Resistor { r: 10000.0 }(vin, g);
+    let v2 = Source { dc: 1.5 }(vdd, gnd);
+    let r2 = Resistor { r: 2000.0 }(vdd, d);
+    let z1 = Hfet2 { l: Some(1e-6), w: Some(10e-6), vt0: Some(0.13), lambda: 0.17, m_knee: 2.57, vs: Some(150000.0), mu: Some(0.385), eta: Some(1.32), sigma0: 0.04, nmax: 6000000000000000.0, icvds: Some(1.0), icvgs: Some(0.2) }(d, g, gnd);
+}

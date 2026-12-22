@@ -34,3 +34,123 @@ analysis = "op"
 case = "smoke_phfet"
 quantities = ["v(d)", "v(g)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the output curves of a phfet from the inverse mode to saturation, with rdi, rsi and the shape params"
+analysis = "dc"
+case = "output_phfet"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a phfet from below pinch-off to gate conduction, with the gate junctions and their recombination current"
+analysis = "dc"
+case = "transfer_phfet"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the small-signal response of an nhfet in saturation: the gate capacitances and the conductances"
+analysis = "ac"
+case = "ac_nhfet"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal phase of an nhfet in saturation"
+analysis = "ac"
+case = "ac_nhfet"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "a phfet gate switched through a resistor with a resistive load: the charges with the capacitance params"
+analysis = "tran"
+case = "switching_phfet"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the transfer curve of an nhfet at a run temperature of -20 C, with the temperature coefficients"
+analysis = "dc"
+case = "temperature_cold"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an nhfet at a run temperature of 85 C, with the temperature coefficients"
+analysis = "dc"
+case = "temperature_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an nhfet at an instance temperature of 60 C"
+analysis = "dc"
+case = "instance_temperature"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an nhfet 20 K above the run (dtemp)"
+analysis = "dc"
+case = "temperature_rise"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve with the thermionic gate currents of gatemod 1, the electron temperature and the correction of the drain current"
+analysis = "dc"
+case = "thermionic_gate"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve with the second layer of the channel (eta2, d2, vt2)"
+analysis = "dc"
+case = "two_layers"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an nhfet of multiplier 2, started off, biased through resistors"
+analysis = "op"
+case = "multiplier_off"
+quantities = ["v(d)", "v(g)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an nhfet started from icvds and icvgs with uic and released"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's tests/hfet/id_vgs.cir"
+analysis = "dc"
+case = "deck_id_vgs"
+quantities = ["i(vds)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "ngspice's tests/hfet/inverter.cir: two DCFL inverters in a chain driven by a step"
+analysis = "tran"
+case = "deck_inverter"
+quantities = ["v(mid)", "v(output)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the small-signal output conductance raised with the frequency (kappa, delf, fgds, tf)"
+analysis = "ac"
+reason = "a form missing from the language: hfetacl.c 45-48 multiplies gds in the small-signal sweep alone by 1 + kappa/2 (1 + tanh((f - fgds e^(T/tf)) / (delf e^(T/tf)))); no form writes a conductance of the sweep alone, nor a value frozen at the operating point (tangent 0), so kappa, delf, fgds and tf are read nowhere in Hfet1"
+
+[[cell]]
+condition = "a nominal temperature other than 27 C"
+analysis = "dc"
+reason = "hfettemp.c reads the circuit's nominal temperature (CKTnomTemp, .options tnom) and the device has no tnom param; the model takes ngspice's built-in 27 C, so no cell can vary it"
+
+[[cell]]
+condition = "the reported quantities (vgs, vgd, cg, cd, cgd, gm, gds, ggs, ggd, qgs, cqgs, qgd, cqgd, cs, p) against ngspice's @z1[...]"
+analysis = "op"
+reason = "the walker and the host read no operating-point variable yet: need SC3 of .specs/features/spice-models/tasks.md"

@@ -1,0 +1,12 @@
+//! Twin of `level2_shape_transfer.cir`: level 2 transfer curve at vds = 1.5 V with every param of its channel set: vs, d, nd, zeta, alpha, theta, mc, delta, tc, rdi, rsi, mu1, mu2 and the knee.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+
+module Level2ShapeTransfer() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 1.5 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, vs: 160000.0, d: 1.1e-07, nd: 1.5e23, zeta: 1.2, alpha: 0.05, theta: 0.01, mc: 2.8, delta: 4.0, tc: 0.02, rdi: 3.0, rsi: 3.0, mu1: 0.5, mu2: 0.8, m_knee: 2.2, sigma0: 0.06, vsigmat: 0.8, vsigma: 0.12, l: 1e-06, w: 2e-05 }(d, g, gnd);
+}

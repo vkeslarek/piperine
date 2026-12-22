@@ -1,0 +1,15 @@
+//! Twin of `deck_mesa12.cir`: ngspice's deck tests/mesa/mesa12.cir: a level 2 inverter with a 10 kOhm load switched by a gate pulse.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module DeckMesa12() {
+    signal supply: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let rd = Resistor { r: 10000.0 }(supply, d);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, rd: 31.0, rs: 31.0, l: 1e-06, w: 2e-05 }(d, g, gnd);
+    let vgs = VoltageSource(g, gnd) { dc: Some(0.0), waveform: pulse { v1: -3.0, v2: 0.0, td: 0.0, tr: 5e-10, tf: 5e-10, pw: Some(2e-09), per: Some(4e-09) } };
+    let vdd = Source { dc: 5.0 }(supply, gnd);
+}

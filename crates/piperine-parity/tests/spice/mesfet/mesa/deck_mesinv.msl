@@ -1,0 +1,35 @@
+//! Twin of `deck_mesinv.cir`: ngspice's deck tests/mesa/mesinv.cir: two level 2 inverters with ungated loads, the transfer curve of the first.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+use std::spice::source::{BehavioralCurrentSource, BehavioralEnvironment};
+
+/// The ungated load of ngspice's decks `mesinv.cir`: `0.0005 tanh(v / 0.0005 / 1120) (1 + 0.027 v)` over the controls `[top, bottom]`.
+pub module ungated_load(c: [Electrical; 2], _environment: BehavioralEnvironment) -> f64 {
+    0.0005 * (v(c[0], c[1]) / 0.0005 / 1120.0).tanh() * (1.0 + v(c[0], c[1]) * 0.027)
+}
+
+module DeckMesinv() {
+    signal load_top_1: Electrical;
+    signal load_bottom_1: Electrical;
+    signal load_top_2: Electrical;
+    signal load_bottom_2: Electrical;
+    signal r#out: Electrical;
+    signal g: Electrical;
+    signal stage: Electrical;
+    signal rail: Electrical;
+    signal input: Electrical;
+    signal supply: Electrical;
+    let bl1 = BehavioralCurrentSource(load_top_1, load_bottom_1, [load_top_1, load_bottom_1]) { value: ungated_load };
+    let bl2 = BehavioralCurrentSource(load_top_2, load_bottom_2, [load_top_2, load_bottom_2]) { value: ungated_load };
+    let zd1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, n: 1.44, rd: 20.0, rs: 20.0, ri: 10.0, rf: 10.0, vs: 190000.0, mu: 0.25, d: 1e-07, vto: 0.15, m_knee: 2.0, lambda: 0.15, sigma0: 0.02, vsigmat: 0.5, l: 7e-07, w: 2e-05 }(r#out, g, gnd);
+    let zd2 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, n: 1.44, rd: 20.0, rs: 20.0, ri: 10.0, rf: 10.0, vs: 190000.0, mu: 0.25, d: 1e-07, vto: 0.15, m_knee: 2.0, lambda: 0.15, sigma0: 0.02, vsigmat: 0.5, l: 7e-07, w: 2e-05 }(stage, r#out, gnd);
+    let rdl1 = Resistor { r: 20.0 }(rail, load_top_1);
+    let rdl2 = Resistor { r: 20.0 }(rail, load_top_2);
+    let rsl1 = Resistor { r: 20.0 }(load_bottom_1, r#out);
+    let rsl2 = Resistor { r: 20.0 }(load_bottom_2, stage);
+    let vin = Source { dc: 0.0 }(input, gnd);
+    let vdd = Source { dc: 1.6 }(supply, gnd);
+    let visrc = Source { dc: 0.0 }(supply, rail);
+    let vig = Source { dc: 0.0 }(input, g);
+}

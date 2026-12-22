@@ -1,0 +1,17 @@
+//! Twin of `self_heating_transient.cir`: the self-heating network in a transient: a 5 ms gate pulse heats the junction through cthj, rthjc and rthca, the drain loaded by 1 Ohm from 5 V.
+mod devices;
+use devices::*;
+use std::spice::mosfet::VdmosSelfHeating;
+use std::spice::source::{VoltageSource, pulse};
+
+module SelfHeatingTransient() {
+    signal vdd: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal tj: Thermal;
+    signal tc: Thermal;
+    let v1 = Source { dc: 5.0 }(vdd, gnd);
+    let r1 = Resistor { r: 1.0 }(vdd, d);
+    let v2 = VoltageSource(g, gnd) { waveform: pulse { v1: 0.0, v2: 6.0, td: 1m, tr: 10u, tf: 10u, pw: Some(5m), per: Some(20m) } };
+    let m1 = VdmosSelfHeating { vto: Some(4.0), kp: Some(5.9), lambda: 0.001, theta: 0.015, ksubthres: 0.27, rd: 0.061, rs: 0.018, tcvth: -0.0065, mu: -1.27, rthjc: Some(0.5), cthj: 5e-3, rthca: 10.0, mtriode: 0.8 }(d, g, gnd, tj, tc);
+}

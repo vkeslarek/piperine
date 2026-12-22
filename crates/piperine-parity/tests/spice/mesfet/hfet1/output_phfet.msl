@@ -1,0 +1,12 @@
+//! Twin of `output_phfet.cir`: the output curves of a phfet from the inverse mode to saturation, with the intrinsic resistances rdi and rsi and the shape params gamma, delta, di, deltad, vsigma, vsigmat.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Hfet1, HfetPolarity};
+
+module OutputPhfet() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: -0.5 }(g, gnd);
+    let v2 = Source { dc: -1.0 }(d, gnd);
+    let z1 = Hfet1 { polarity: HfetPolarity::Phfet, l: 1e-6, w: 10e-6, rdi: 3.0, rsi: 4.0, gamma: 2.5, delta: 2.5, di: 5e-08, deltad: 4e-09, vsigma: 0.12, vsigmat: 0.25 }(d, g, gnd);
+}

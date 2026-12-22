@@ -1,0 +1,10 @@
+* a device started from ic = 4 V, 2 V (its drain-source and gate-source voltages, the nodes set to the same values) and released: the gate discharges through 100 kOhm into cgs and cgd, the drain recovers through 1 kOhm
+V1 vin 0 DC 0
+V2 supply 0 DC 10
+R1 vin g 100000
+R2 supply d 1000
+M1 d g 0 mn ic=4,2
+.model mn vdmos (vto=4 kp=25 cgs=1n cgdmax=1n cgdmin=50p cjo=0.5n)
+.ic v(g)=2 v(d)=4
+.tran 1u 1m uic
+.end

@@ -1,0 +1,16 @@
+//! Twin of `switching_phfet.cir`: a phfet gate switched through 2 kOhm with a resistive load: the charges with the capacitance params.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Hfet1, HfetPolarity};
+
+module SwitchingPhfet() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: -0.6, td: 50p, tr: 50p, tf: 50p, pw: Some(400p), per: Some(1n) } };
+    let r1 = Resistor { r: 2000.0 }(vin, g);
+    let v2 = Source { dc: -1.5 }(vdd, gnd);
+    let r2 = Resistor { r: 2000.0 }(vdd, d);
+    let z1 = Hfet1 { polarity: HfetPolarity::Phfet, l: 1e-6, w: 10e-6, mc: 2.5, p: 0.8, eta1: 1.8, d1: 2.5e-08, vt1: Some(0.5), epsi: 1.1e-10, cds: 5e-15 }(d, g, gnd);
+}

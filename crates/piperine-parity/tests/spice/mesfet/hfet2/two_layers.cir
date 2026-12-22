@@ -1,0 +1,7 @@
+* the transfer curve of an nhfet with the second layer of the channel (eta2, d2 and vt2 given)
+V1 g 0 DC 0.0
+V2 d 0 DC 1.0
+Z1 d g 0 hm l=1e-6 w=10e-6
+.model hm nhfet level=6 vt0=0.13 lambda=0.17 m=2.57 vs=150000.0 mu=0.385 eta=1.32 sigma0=0.04 nmax=6000000000000000.0 eta2=2.2 d2=1.5e-07 vt2=0.2
+.dc v1 -0.3 0.8 0.05
+.end

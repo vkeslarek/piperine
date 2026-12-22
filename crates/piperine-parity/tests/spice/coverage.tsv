@@ -12,15 +12,15 @@ bipolar/currents	Bjt	44
 mosfet/gate_charging		0
 jfet/jfet	Jfet	0
 mesfet/mesfet	Mesfet	0
-mesfet/mesa	Mesa	53
+mesfet/mesa	Mesa	0
 mosfet/mos1	Mos1	25
 mosfet/mos6	Mos6	29
 jfet/jfet2	Jfet2	0
 mosfet/mos2	Mos2	34
 bipolar/charges	Bjt	105
-mesfet/hfet1	Hfet1	54
-mesfet/hfet2	Hfet2	28
-mosfet/vdmos	Vdmos,VdmosSelfHeating	37
+mesfet/hfet1	Hfet1	3
+mesfet/hfet2	Hfet2	0
+mosfet/vdmos	Vdmos,VdmosSelfHeating	0
 mosfet/mos3	Mos3	41
 mosfet/mos9	Mos9	39
 bipolar/characteristics	Bjt	53

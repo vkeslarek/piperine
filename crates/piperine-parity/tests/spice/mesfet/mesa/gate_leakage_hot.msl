@@ -1,0 +1,12 @@
+//! Twin of `gate_leakage_hot.cir`: the gate junctions at 100 C with the temperature laws of the barrier phib1 and of the leakage xchi.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+
+module GateLeakageHot() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.5 }(d, gnd);
+    let v2 = Source { dc: 0.0 }(g, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, ggr: 200.0, del: 0.1, phib: Some(1e-19), astar: 30000.0, n: 1.2, ag: 0.5, rg: 10.0, xchi: 0.01, phib1: 1e-23, l: 1e-06, w: 2e-05 }(d, g, gnd);
+}

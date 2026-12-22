@@ -1,0 +1,10 @@
+* a switching transient of a p-channel device: the gate driven from 0 V to -10 V through 10 Ohm, the drain loaded by 10 Ohm from -20 V
+V1 vdd 0 DC -20
+R1 vdd d 10
+V2 vin 0 PULSE(0 -10 100n 20n 20n 500n 1u)
+R2 vin g 10
+M1 d g 0 mp
+.model mp vdmos pchan vto=-4 kp=10 rg=2 rd=20m rs=10m cgdmax=1.5n cgdmin=0.1n a=0.3 cgs=1.2n cjo=0.8n is=5p
+.options interp
+.tran 1n 1u 0 1n
+.end

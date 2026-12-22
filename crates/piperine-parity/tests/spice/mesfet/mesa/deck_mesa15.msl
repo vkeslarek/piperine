@@ -1,0 +1,14 @@
+//! Twin of `deck_mesa15.cir`: ngspice's deck tests/mesa/mesa15.cir: the subthreshold current of a level 2 device at ts = td = 400 C.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+
+module DeckMesa15() {
+    signal supply: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    let vds = Source { dc: 0.1 }(supply, gnd);
+    let vids = Source { dc: 0.0 }(supply, d);
+    let vgs = Source { dc: 0.0 }(g, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, rd: 31.0, rs: 31.0, l: 1e-06, w: 2e-05, ts: Some(400.0), td: Some(400.0) }(d, g, gnd);
+}

@@ -1,0 +1,16 @@
+//! Twin of `ac_level2.cir`: level 2 amplifier through rd, rs, rg, ri and rf: the gate charges and the output conductance moving to lambdahf around flo (delfo, tf).
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesa, MesaLevel, MesfetPolarity};
+
+module AcLevel2() {
+    signal vin: Electrical;
+    signal g: Electrical;
+    signal vdd: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: -0.3, ac: 1.0 }(vin, gnd);
+    let r1 = Resistor { r: 1000.0 }(vin, g);
+    let v2 = Source { dc: 3.0 }(vdd, gnd);
+    let r2 = Resistor { r: 1000.0 }(vdd, d);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, rd: 10.0, rs: 10.0, rg: 5.0, ri: 5.0, rf: 5.0, lambdahf: Some(0.2), flo: 100000.0, delfo: 50000.0, tf: Some(100.0), l: 1e-06, w: 2e-05 }(d, g, gnd);
+}

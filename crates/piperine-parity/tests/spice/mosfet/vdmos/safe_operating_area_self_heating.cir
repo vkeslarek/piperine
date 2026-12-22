@@ -1,0 +1,8 @@
+* the safe-operating-area limits of a self-heating device, derated at the case temperature with te_max, and rth_ext given: the operating point is the unlimited one
+V1 vdd 0 DC 10
+R1 vdd d 10
+V2 g 0 DC 6
+M1 d g 0 tj tc mn thermal
+.model mn vdmos (vto=4 kp=2 rthjc=1 rthca=5 cthj=2e-3 pd_max=1 id_max=0.5 te_max=30 derating=0.01 rth_ext=10 tnom=27)
+.op
+.end

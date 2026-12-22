@@ -1,0 +1,11 @@
+* the gate and drain held at icvgs -1 V and icvds 1 V in the operating point of a transient, then released
+V1 vin 0 DC -0.5
+R1 vin g 10000
+V2 vdd 0 DC 2.0
+R2 vdd d 1000
+Z1 d g 0 mm l=1u w=20u icvds=1 icvgs=-1
+.model mm nmf level=2
+.ic v(g)=-1 v(d)=1
+.options interp
+.tran 0.01n 5n uic
+.end

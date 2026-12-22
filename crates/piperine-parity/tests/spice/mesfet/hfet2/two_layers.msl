@@ -1,0 +1,12 @@
+//! Twin of `two_layers.cir`: the transfer curve of an nhfet with the second layer of the channel (eta2, d2 and vt2 given).
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Hfet2, HfetPolarity};
+
+module TwoLayers() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: 1.0 }(d, gnd);
+    let z1 = Hfet2 { l: Some(1e-6), w: Some(10e-6), vt0: Some(0.13), lambda: 0.17, m_knee: 2.57, vs: Some(150000.0), mu: Some(0.385), eta: Some(1.32), sigma0: 0.04, nmax: 6000000000000000.0, eta2: Some(2.2), d2: Some(1.5e-07), vt2: Some(0.2) }(d, g, gnd);
+}

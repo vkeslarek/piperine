@@ -1,0 +1,7 @@
+* the output curves of a phfet from the inverse mode to saturation, with the intrinsic resistances rdi and rsi and the shape params gamma, delta, di, deltad, vsigma, vsigmat
+V1 g 0 DC -0.5
+V2 d 0 DC -1.0
+Z1 d g 0 hm l=1e-6 w=10e-6
+.model hm phfet level=6 rdi=3.0 rsi=4.0 gamma=2.5 delta=2.5 di=5e-08 deltad=4e-09 vsigma=0.12 vsigmat=0.25
+.dc v2 0.2 -1.0 -0.05
+.end
