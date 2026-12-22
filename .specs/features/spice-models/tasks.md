@@ -3472,7 +3472,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run gates
 **Commit**: `test(parity): spice Bsim4Soi matrix`
 
-**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/soi/bsim4_soi/` (452 twins, 4 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
+**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/soi/bsim4_soi/` (438 twins, 5 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
 
 #### T136: Book and close: phase 15
 
@@ -3586,7 +3586,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run gates
 **Commit**: `test(parity): spice Hisim2 matrix`
 
-**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/hisim/hisim2/` (1010 twins, 2 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/hisim.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
+**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/hisim/hisim2/` (824 twins, 5 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/hisim.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
 
 #### T141: `HisimHv1`
 
@@ -3650,7 +3650,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run gates
 **Commit**: `test(parity): spice HisimHv1, HisimHv2 matrix`
 
-**Written, untested (2026-12-22)**: matrices `crates/piperine-parity/tests/spice/hisim/{hisim_hv1,hisim_hv2}/` (682 and 734 twins, 3 refused cells each with their reasons), the walker `crates/piperine-parity/tests/parity/spice/hisim.rs` (with the smoke matrices of the family), `coverage.tsv` rows (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
+**Written, untested (2026-12-22)**: matrices `crates/piperine-parity/tests/spice/hisim/{hisim_hv1,hisim_hv2}/` (632 and 668 twins, 3 refused cells each with their reasons), the walker `crates/piperine-parity/tests/parity/spice/hisim.rs` (with the smoke matrices of the family), `coverage.tsv` rows (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
 
 #### T144: Book and close: phase 16
 
