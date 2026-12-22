@@ -20,7 +20,7 @@ dio	diode	4
 jfet	jfet	5	Jfet
 jfet2	jfet	5	Jfet2
 mes	mesfet	5	Mesfet
-bjt	bipolar	6	
+bjt	bipolar	6	Bjt
 vbic	bipolar	13	
 hicum2	bipolar	13	
 mos1	mosfet	7	Mos1
