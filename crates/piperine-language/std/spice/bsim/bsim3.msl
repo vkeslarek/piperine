@@ -2713,11 +2713,11 @@ analog for Bsim3 {
                 "1overf",
             );
     }
-    if forward {
-        i(drain, b) +> multiplier * polarity_sign * isub;
-    } else {
-        i(source, b) +> multiplier * polarity_sign * isub;
-    }
+    // b3ld.c 2930-2933, 2956-2959: the substrate current leaves the mode's drain (`ceqbd` forward, `ceqbs` reverse). The
+    // branch (b, source) can carry the `icvbs` hold, so its selector must be constant during a solve (§11 rule 3): both
+    // contributions are always written and the mode chooses their values
+    i(drain, b) +> multiplier * polarity_sign * if forward { isub } else { 0.0 };
+    i(source, b) +> multiplier * polarity_sign * if forward { 0.0 } else { isub };
     if icvbs.is_some() && held {
         v(b, source) +> icvbs.unwrap();
     } else {
