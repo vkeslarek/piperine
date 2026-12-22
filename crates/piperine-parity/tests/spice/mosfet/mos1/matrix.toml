@@ -451,3 +451,24 @@ analysis = "tran"
 case = "uic_ideal_gate"
 quantities = ["v(out)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "nlev=4, outside the values ngspice documents: the channel noise of the channel-charge form (mos1noi.c tests nlev < 3) and the flicker density left at its unit gain (mos1noi.c, no case of the switch), kf and af unread"
+analysis = "noise"
+case = "noise_nlev4"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "nlev=-1, outside the values ngspice documents: the channel noise of the transconductance form (mos1noi.c tests nlev < 3) and the flicker density left at its unit gain (mos1noi.c, no case of the switch), kf and af unread"
+analysis = "noise"
+case = "noise_nlev_minus1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the threshold of an n-channel transistor derived from tox, nsub, nss, u0 and a gate type tpg=2, outside the values ngspice documents: mos1temp.c computes fermig = type * tpg * egfet1 / 2 for any non-zero tpg; the transfer curve in saturation"
+analysis = "dc"
+case = "derived_gate_type_two"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
