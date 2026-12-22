@@ -1,0 +1,379 @@
+"""Writes the Bsim3 parity twins (T104): one .cir, one .msl and one matrix.toml row per cell, from one table of cards.
+
+The two files of a twin carry the same card: the ngspice regression card of tests/bsim3 (defaults dropped on both sides,
+so that no twin sets a param to its default) with the changes of the cell. Run with python3; it rewrites the matrix
+directory crates/piperine-parity/tests/spice/bsim/bsim3 (devices.msl aside) and prints the params no twin sets.
+"""
+import re, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+MSL = ROOT / 'crates/piperine-language/std/spice/bsim/bsim3.msl'
+OUT = ROOT / 'crates/piperine-parity/tests/spice/bsim/bsim3'
+
+def params():
+    text = MSL.read_text()
+    body = text[text.index('pub module Bsim3'):]
+    body = body[:body.index('\n}\n')]
+    found = {}
+    for line in body.split('\n'):
+        m = re.match(r'^    ([a-z_0-9]+): (.*);$', line)
+        if not m or line.strip().startswith('let ') or line.strip().startswith('signal '):
+            continue
+        name, rest = m.group(1), m.group(2)
+        rest = rest.split(' where ')[0]
+        if ' = ' in rest:
+            kind, default = rest.split(' = ', 1)
+        else:
+            kind, default = rest, None
+        found[name] = (kind.strip(), default.strip() if default else None)
+    return found
+
+PARAMS = params()
+
+def number(text):
+    try:
+        return float(text)
+    except (TypeError, ValueError):
+        return None
+
+def msl_value(name, value):
+    kind, _ = PARAMS[name]
+    if kind == 'f64':
+        return float_text(value)
+    if kind == 'Option<f64>':
+        return f'Some({float_text(value)})'
+    if kind == 'i32':
+        return str(int(float(value)))
+    if kind == 'bool':
+        return 'true' if value else 'false'
+    raise ValueError(name)
+
+def float_text(value):
+    text = repr(float(value)).replace('e+', 'e')
+    return text
+
+def is_default(name, value):
+    kind, default = PARAMS[name]
+    if default is None:
+        return False
+    if kind == 'bool':
+        return (default == 'true') == bool(value)
+    d = number(default)
+    return d is not None and d == float(value)
+
+def card_text(card):
+    """The ngspice card text and the MSL alias body, defaults dropped on both sides."""
+    kept = {k: v for k, v in card.items() if k != 'polarity' and not is_default(k, v)}
+    return kept
+
+BASE = dict(
+    binunit=1, paramchk=1, mobmod=1, capmod=3, acnqsmod=0, noimod=1, tnom=27, nch=1.7e17, tox=1.5e-08, toxm=1.5e-08,
+    wint=0.0, lint=0.0, ll=0.0, wl=0.0, lln=1.0, wln=1.0, lw=0.0, ww=0.0, lwn=1.0, wwn=1.0, lwl=0.0, wwl=0.0, xpart=0.0,
+    xl=-30e-09, vth0=0.7, k1=0.5, k2=0.0, k3=80.0, k3b=0.0, w0=2.5e-06, dvt0=2.2, dvt1=0.53, dvt2=-0.032, nlx=1.74e-07,
+    dvt0w=0.0, dvt1w=5.3e6, dvt2w=-0.032, dsub=0.56, xj=1.5e-07, ngate=0.0, cdsc=2.4e-04, cdscb=0.0, cdscd=0.0, cit=0.0,
+    voff=-0.08, nfactor=1.0, eta0=0.08, etab=-0.07, vfb=-0.55, u0=670.0, ua=2.25e-09, ub=5.87e-19, uc=-4.65e-11, vsat=8e04,
+    a0=1.0, ags=0.0, a1=0.0, a2=1.0, b0=0.0, b1=0.0, keta=-0.047, dwg=0.0, dwb=0.0, pclm=1.3, pdiblc1=0.39, pdiblc2=0.0086,
+    pdiblcb=0.0, drout=0.56, pvag=0.0, delta=0.01, pscbe1=4.24e8, pscbe2=1e-05, rsh=10.0, rdsw=100.0, prwg=0.0, prwb=0.0,
+    wr=1.0, alpha0=0.0, alpha1=0.0, beta0=30.0, cgbo=0.0, cgdl=2e-10, cgsl=2e-10, ckappa=0.6, acde=1.0, moin=15.0, noff=0.9,
+    voffcv=0.02, kt1=-0.11, kt1l=0.0, kt2=-0.022, ute=-1.48, ua1=4.31e-09, ub1=-7.61e-18, uc1=-5.6e-11, prt=0.0, at=3.3e04,
+    ijth=0.1, js=0.0001, jsw=0.0, pb=1.0, cj=0.0005, mj=0.5, pbsw=1.0, cjsw=5e-10, mjsw=0.33, pbswg=1.0, cjswg=5e-10,
+    mjswg=0.33, tpb=0.005, tcj=0.001, tpbsw=0.005, tcjsw=0.001, tpbswg=0.005, tcjswg=0.001, xti=3.0,
+)
+NMOS = dict(BASE, polarity='nmos')
+PMOS = dict(BASE, polarity='pmos', vth0=-0.7, u0=250.0)
+
+def with_card(card, **changes):
+    merged = dict(card)
+    merged.update(changes)
+    return merged
+
+class Device:
+    """One transistor of a twin: its name, nodes, card and instance params."""
+    def __init__(self, name, nodes, card, instance):
+        self.name, self.nodes, self.card, self.instance = name, nodes, card, instance
+
+def write_twin(case, condition, elements, devices, analysis_card, options, held=()):
+    nodes = set()
+    cir = [f'* {condition}']
+    msl_lines = []
+    cards_seen = {}
+    for kind, name, a, b, value in elements:
+        nodes.update([a, b])
+    for device in devices:
+        nodes.update(device.nodes)
+    for kind, name, a, b, value in elements:
+        if kind == 'V':
+            dc, ac, pulse = value
+            text = f'{name.upper()} {a} {b} DC {dc}'
+            if ac:
+                text += f' AC {ac}'
+            if pulse:
+                text = f'{name.upper()} {a} {b} PULSE({" ".join(str(x) for x in pulse)})'
+            cir.append(text)
+            if pulse:
+                v1, v2, td, tr, tf, pw, per = pulse
+                msl_lines.append(f'    let {name} = VoltageSource({node(a)}, {node(b)}) {{ waveform: pulse {{ v1: {float_text(v1)}, v2: {float_text(v2)}, td: {td}, tr: {tr}, tf: {tf}, pw: Some({pw}), per: Some({per}) }} }};')
+            else:
+                fields = f'dc: {float_text(dc)}' + (f', ac: {float_text(ac)}' if ac else '')
+                msl_lines.append(f'    let {name} = Source {{ {fields} }}({node(a)}, {node(b)});')
+        elif kind == 'R':
+            cir.append(f'{name.upper()} {a} {b} {value}')
+            module = 'NoisyResistor' if analysis_card.startswith('.noise') else 'Resistor'
+            msl_lines.append(f'    let {name} = {module} {{ r: {float_text(value)} }}({node(a)}, {node(b)});')
+        elif kind == 'C':
+            cir.append(f'{name.upper()} {a} {b} {value}')
+            msl_lines.append(f'    let {name} = Capacitor {{ c: {float_text(value)} }}({node(a)}, {node(b)});')
+    models = []
+    aliases = []
+    for device in devices:
+        kept = card_text(device.card)
+        key = (device.card['polarity'], tuple(sorted(kept.items())))
+        if key not in cards_seen:
+            label = device.card['polarity'][0] + 'card' + (str(len(cards_seen)) if cards_seen else '')
+            alias = 'Card' if not cards_seen else f'Card{len(cards_seen)}'
+            cards_seen[key] = (label, alias)
+            ng = ' '.join(f'{k}={ng_value(v)}' for k, v in kept.items())
+            models.append(f'.model {label} {device.card["polarity"]} (level=8 version=3.3.0 {ng})')
+            fields = []
+            if device.card['polarity'] == 'pmos':
+                fields.append('polarity: MosfetPolarity::Pmos')
+            fields += [f'{k}: {msl_value(k, v)}' for k, v in kept.items()]
+            aliases.append(f'/// The card `{label}` of `{case}.cir`.\nalias {alias} = Bsim3 {{ {", ".join(fields)} }};')
+        label, alias = cards_seen[key]
+        instance = {k: v for k, v in device.instance.items()}
+        ng_instance = ' '.join(f'{ngspice_instance_name(k)}={ng_value(v)}' if not isinstance(v, bool) else k for k, v in instance.items())
+        cir.append(f'{device.name.upper()} {" ".join(device.nodes)} {label} {ng_instance}'.rstrip())
+        fields = ', '.join(f'{k}: {msl_value(k, v)}' for k, v in instance.items())
+        msl_lines.append(f'    let {device.name} = {alias} {{ {fields} }}({", ".join(node(n) for n in device.nodes)});')
+    cir += models
+    for option in options:
+        cir.append(option)
+    cir.append(analysis_card)
+    cir.append('.end')
+    signals = sorted(n for n in nodes if n != '0')
+    module_name = ''.join(part.capitalize() for part in case.split('_'))
+    uses = ['mod devices;', 'use devices::*;', 'use std::spice::bsim::Bsim3;']
+    if any(d.card['polarity'] == 'pmos' for d in devices):
+        uses.append('use std::spice::mosfet::MosfetPolarity;')
+    if any(e[0] == 'V' and e[4][2] for e in elements):
+        uses.append('use std::spice::source::{VoltageSource, pulse};')
+    msl = [f'//! Twin of `{case}.cir`: {condition}.'] + uses + [''] + aliases + ['', f'module {module_name}() {{']
+    for s in signals:
+        initial = ' = 0.0' if s in held else ''
+        msl.append(f'    signal {node(s)}: Electrical{initial};')
+    msl += msl_lines + ['}']
+    (OUT / f'{case}.cir').write_text('\n'.join(cir) + '\n')
+    (OUT / f'{case}.msl').write_text('\n'.join(msl) + '\n')
+
+RESERVED = {'out', 'in', 'mod', 'use', 'let', 'fn', 'as', 'gnd'}
+
+def node(name):
+    if name == '0':
+        return 'gnd'
+    return f'r#{name}' if name in RESERVED else name
+
+def ngspice_instance_name(name):
+    return 'as' if name == 'as_' else name
+
+def ng_value(value):
+    return float_text(value) if isinstance(value, float) else str(value)
+
+SKIPPED_BASES = {'l', 'w', 'wl', 'wlc'}
+
+def binned_terms(card):
+    """Every length, width and cross term of a binned parameter whose value on `card` (or default) is not zero: 1 %, 1 % and
+    0.1 % of it, so that each term moves the sized value a little and every one is set by a twin."""
+    terms = {}
+    for name in PARAMS:
+        base = 'ub' if name == 'pub_' else name[1:]
+        if name[0] not in 'lwp' or base in SKIPPED_BASES or base not in PARAMS or name in ('lwlc', 'wwlc'):
+            continue
+        if name != 'pub_' and name[1:] != base:
+            continue
+        value = card.get(base)
+        if value is None:
+            value = number(PARAMS[base][1])
+        if not value:
+            continue
+        share = 0.001 if name[0] == 'p' else 0.01
+        terms[name] = share * value
+    return terms
+
+CELLS = []
+ROWS = []
+
+def cell(case, condition, analysis, quantities, contract, elements, devices, analysis_card, options=(), held=()):
+    write_twin(case, condition, elements, devices, analysis_card, options, held)
+    quoted = ', '.join(f'"{q}"' for q in quantities)
+    ROWS.append(f'[[cell]]\ncondition = "{condition}"\nanalysis = "{analysis}"\ncase = "{case}"\nquantities = [{quoted}]\ncontract = "{contract}"\n')
+
+def refused(condition, analysis, reason):
+    ROWS.append(f'[[cell]]\ncondition = "{condition}"\nanalysis = "{analysis}"\nreason = "{reason}"\n')
+
+def V(name, a, b, dc=0.0, ac=0.0, pulse=None):
+    return ('V', name, a, b, (dc, ac, pulse))
+
+def R(name, a, b, r):
+    return ('R', name, a, b, r)
+
+def C(name, a, b, c):
+    return ('C', name, a, b, c)
+
+WIDE = dict(w=10e-6, l=1e-6)
+
+def gate_sweep(case, condition, card, vd, vb, start, stop, step, instance=WIDE, options=()):
+    sign = -1.0 if card['polarity'] == 'pmos' else 1.0
+    cell(case, condition, 'dc', ['i(v2)'], 'DC_CURRENT',
+         [V('v1', 'g', '0', 0.0), V('v2', 'd', '0', sign * vd), V('v3', 'b', '0', sign * vb)],
+         [Device('m1', ['d', 'g', '0', 'b'], card, instance)], f'.dc V1 {sign * start} {sign * stop} {sign * step}', options)
+
+def drain_sweep(case, condition, card, vg, vb, start, stop, step, instance=WIDE, options=()):
+    sign = -1.0 if card['polarity'] == 'pmos' else 1.0
+    cell(case, condition, 'dc', ['i(v1)'], 'DC_CURRENT',
+         [V('v1', 'd', '0', 0.0), V('v2', 'g', '0', sign * vg), V('v3', 'b', '0', sign * vb)],
+         [Device('m1', ['d', 'g', '0', 'b'], card, instance)], f'.dc V1 {sign * start} {sign * stop} {sign * step}', options)
+
+def bulk_sweep(case, condition, card, instance=WIDE):
+    cell(case, condition, 'dc', ['i(v1)'], 'DC_CURRENT',
+         [V('v1', 'b', '0', 0.0), V('v2', 'g', '0', 0.0), V('v3', 'd', '0', 0.0)],
+         [Device('m1', ['d', 'g', '0', 'b'], card, instance)], '.dc V1 -2.0 0.8 0.05')
+
+def ac_cell(case, condition, card, vg, vd, vb=0.0, instance=WIDE, contract='AC_MAGNITUDE'):
+    cell(case, condition, 'ac', ['v(g)', 'v(d)'], contract,
+         [V('v1', 'vg', '0', vg, 1.0), R('rg', 'vg', 'g', 100000.0), V('v2', 'vdd', '0', vd), R('rd', 'vdd', 'd', 1000.0), V('v3', 'b', '0', vb)],
+         [Device('m1', ['d', 'g', '0', 'b'], card, instance)], '.ac dec 10 1e6 1e10')
+
+def noise_cell(case, condition, card, vg=1.2, instance=dict(w=10e-6, l=0.2e-6)):
+    cell(case, condition, 'noise', ['onoise', 'onoise_total'], 'NOISE',
+         [V('v1', 'g', '0', vg, 1.0), V('v2', 'vdd', '0', 1.6), R('rd', 'vdd', 'd', 1000.0)],
+         [Device('m1', ['d', 'g', '0', '0'], card, instance)], '.noise v(d) V1 dec 10 1e3 1e8')
+
+def tran_cell(case, condition, card, instance=WIDE):
+    cell(case, condition, 'tran', ['v(g)', 'v(d)'], 'TRAN_VOLTAGE',
+         [V('v1', 'vg', '0', pulse=(0.0, 1.8, '0.2n', '0.1n', '0.1n', '1n', '2n')), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 1000.0)],
+         [Device('m1', ['d', 'g', '0', '0'], card, instance)], '.tran 5p 3n')
+
+def main():
+    OUT.mkdir(parents=True, exist_ok=True)
+    for old in OUT.glob('*.cir'):
+        old.unlink()
+    for old in OUT.glob('*.msl'):
+        if old.name != 'devices.msl':
+            old.unlink()
+    N, P = NMOS, PMOS
+    # smoke twins, one per polarity
+    safe = dict(vgs_max=5.0, vgd_max=5.0, vgb_max=5.0, vds_max=5.0, vbs_max=5.0, vbd_max=5.0, vgsr_max=5.0, vgdr_max=5.0, vgbr_max=5.0, vbsr_max=5.0, vbdr_max=5.0)
+    cell('smoke_nmos', 'smoke: an nmos of the ngspice regression card at one bias, a resistive load, the safe-operating-area bounds set and not reached', 'op', ['v(d)'], 'DC_VOLTAGE',
+         [V('v1', 'g', '0', 1.2), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 1000.0)], [Device('m1', ['d', 'g', '0', '0'], with_card(N, **safe), WIDE)], '.op')
+    cell('smoke_pmos', 'smoke: a pmos of the ngspice regression card at one bias, a resistive load', 'op', ['v(d)'], 'DC_VOLTAGE',
+         [V('v1', 'g', '0', -1.2), V('v2', 'vdd', '0', -1.8), R('rd', 'vdd', 'd', 1000.0)], [Device('m1', ['d', 'g', '0', '0'], P, WIDE)], '.op')
+    # id-vgs at low and high vds, each at three body biases
+    for index, vb in enumerate([0.0, -0.5, -1.0]):
+        gate_sweep(f'transfer_low_vds_body{index}', f'id against vgs at vds = 0.05 V, vbs = {vb} V (subthreshold to strong inversion)', N, 0.05, vb, 0.0, 1.8, 0.05)
+        gate_sweep(f'transfer_high_vds_body{index}', f'id against vgs at vds = 1.8 V, vbs = {vb} V', N, 1.8, vb, 0.0, 1.8, 0.05)
+    gate_sweep('subthreshold', 'the subthreshold slope: id against vgs from 0 to 0.6 V at vds = 0.1 V', N, 0.1, 0.0, 0.0, 0.6, 0.01)
+    # id-vds at four vgs, and at three body biases
+    for vg in [0.6, 1.0, 1.4, 1.8]:
+        drain_sweep(f'output_vgs{int(vg * 10)}', f'id against vds at vgs = {vg} V: linear to saturation, the output resistance', N, vg, 0.0, 0.0, 1.8, 0.05)
+    for index, vb in enumerate([-0.5, -1.0], start=1):
+        drain_sweep(f'output_body{index}', f'id against vds at vgs = 1.2 V, vbs = {vb} V', N, 1.2, vb, 0.0, 1.8, 0.05)
+    drain_sweep('reverse_mode', 'the reverse mode: vds from -1.8 V to 0 at vgs = 1.2 V, the source and drain swap', N, 1.2, 0.0, -1.8, 0.0, 0.05)
+    gate_sweep('pmos_transfer', 'a pmos: id against vgs at vds = -1.8 V', P, 1.8, 0.0, 0.0, 1.8, 0.05)
+    drain_sweep('pmos_output', 'a pmos: id against vds at vgs = -1.2 V', P, 1.2, 0.0, 0.0, 1.8, 0.05)
+    # junction diodes forward and reverse
+    bulk_sweep('junctions', 'the source and drain junctions from -2 V to 0.8 V on the bulk, past ijth', with_card(N, js=2e-4, jsw=1e-10, nj=1.1, xti=2.0, mj=0.45, mjsw=0.3, ijth=0.2), dict(w=10e-6, l=1e-6, ad=2e-11, as_=2e-11, pd=24e-6, ps=24e-6))
+    # substrate current and output-resistance terms
+    drain_sweep('substrate_current', 'the impact-ionization current alpha0, alpha1, beta0 and the DIBL output terms', with_card(N, alpha0=1e-6, alpha1=0.5, beta0=20.0, pdiblcb=-0.05, pvag=0.5), 1.4, 0.0, 0.0, 1.8, 0.05)
+    # geometry grid
+    geometry = dict(short=(0.18e-6, 10e-6), long=(10e-6, 10e-6), narrow=(1e-6, 0.5e-6), wide=(1e-6, 50e-6),
+                    short_narrow=(0.18e-6, 0.5e-6), short_wide=(0.18e-6, 50e-6), long_narrow=(10e-6, 0.5e-6), long_wide=(10e-6, 50e-6))
+    for name, (l, w) in geometry.items():
+        gate_sweep(f'geometry_{name}', f'the geometry grid, {name.replace("_", " and ")}: l = {l} m, w = {w} m, id against vgs at vds = 1.8 V', N, 1.8, 0.0, 0.0, 1.8, 0.1, instance=dict(w=w, l=l))
+    # selectors
+    for value in (2, 3):
+        gate_sweep(f'mobmod{value}', f'the mobility model mobmod = {value}', with_card(N, mobmod=value), 0.1, -0.5, 0.0, 1.8, 0.05)
+    for value in (0, 1, 2):
+        ac_cell(f'capmod{value}', f'the charge model capmod = {value} in AC at vgs = 1.0 V', with_card(N, capmod=value), 1.0, 1.8)
+    for value in (0.5, 1.0):
+        ac_cell(f'xpart{int(value * 10)}', f'the charge partition xpart = {value} in AC', with_card(N, xpart=value), 1.0, 1.8)
+    ac_cell('xpart_none', 'xpart below 0: no intrinsic charge, the overlaps and junctions alone', with_card(N, xpart=-1.0), 1.0, 1.8)
+    for value in range(1, 7):
+        extra = dict(noimod=value, kf=1e-30, af=1.2, ef=1.1) if value in (1, 4, 5) else dict(noimod=value, noia=1e20, noib=5e4, noic=-1.4e-12, em=3e7, ef=1.1)
+        noise_cell(f'noimod{value}', f'the noise model noimod = {value}: the channel thermal noise and the flicker noise', with_card(N, **extra))
+    for value in (1, 2, 3, 11, 12, 13):
+        instance = dict(w=10e-6, l=1e-6)
+        card = with_card(N, acm=value, hdif=1e-6, js=1e-4, jsw=1e-10, rsh=20.0)
+        if value in (12, 13):
+            instance.update(ad=2e-11, as_=2e-11, pd=24e-6, ps=24e-6)
+        bulk_sweep(f'acm{value}', f'the area calculation method acm = {value}: the junctions and series resistance', card, instance)
+    bulk_sweep('calcacm', 'acm = 12 with calcacm = 1: areas from hdif', with_card(N, acm=12, calcacm=1, hdif=1e-6, js=1e-4, jsw=1e-10), dict(w=10e-6, l=1e-6))
+    for value in (1, 2, 3):
+        bulk_sweep(f'geo{value}', f'acm = 3 with the shared diffusion geo = {value}', with_card(N, acm=3, hdif=1e-6, js=1e-4, jsw=1e-10), dict(w=10e-6, l=1e-6, geo=value))
+    gate_sweep('paramchk_off', 'paramchk = 0: the card as given, a1 and a2 not replaced', with_card(N, paramchk=0, a1=0.1, a2=0.8), 1.8, 0.0, 0.0, 1.8, 0.1)
+    # NQS in AC and transient
+    ac_cell('nqs_ac', 'the non-quasi-static charge nqsmod = 1 in AC', N, 1.0, 1.8, instance=dict(w=10e-6, l=5e-6, nqsmod=1))
+    tran_cell('nqs_tran', 'the non-quasi-static charge nqsmod = 1 under a gate step', N, instance=dict(w=10e-6, l=5e-6, nqsmod=1))
+    ac_cell('acnqs_ac', 'the AC non-quasi-static model acnqsmod = 1 (ngspice regression acFreq_acnqsmod) at vgs = vds = 1.8 V', with_card(N, acnqsmod=1), 1.8, 1.8, instance=dict(w=10e-6, l=5e-6))
+    ac_cell('acnqs_with_nqs', 'acnqsmod = 1 with nqsmod = 1: the small-signal relaxation replaces the deficit node in AC', with_card(N, acnqsmod=1), 1.0, 1.8, instance=dict(w=10e-6, l=5e-6, nqsmod=1))
+    # capacitances in AC at five biases
+    for index, (vg, vd) in enumerate([(0.0, 0.0), (0.5, 0.0), (1.0, 0.05), (1.8, 0.05), (1.8, 1.8)]):
+        ac_cell(f'capacitance_bias{index}', f'the overlap and intrinsic capacitances in AC at vgs = {vg} V, vds = {vd} V', N, vg, vd)
+    ac_cell('capacitance_phase', 'the phase of the gate and drain in AC at vgs = 1.8 V, vds = 1.8 V', N, 1.8, 1.8, contract='AC_PHASE')
+    # an inverter and a ring oscillator in transient
+    cell('inverter', 'an inverter of the two polarities driving a 10 fF load under a pulse', 'tran', ['v(out)'], 'TRAN_VOLTAGE',
+         [V('v1', 'vin', '0', pulse=(0.0, 1.8, '0.5n', '0.1n', '0.1n', '1n', '2n')), V('v2', 'vdd', '0', 1.8), C('cl', 'out', '0', 1e-14)],
+         [Device('mn', ['out', 'vin', '0', '0'], N, dict(w=2e-6, l=0.18e-6)), Device('mp', ['out', 'vin', 'vdd', 'vdd'], P, dict(w=4e-6, l=0.18e-6))], '.tran 5p 4n')
+    stages = ['n1', 'n2', 'n3']
+    devices = []
+    for index, node_in in enumerate(stages):
+        node_out = stages[(index + 1) % 3]
+        devices.append(Device(f'mn{index + 1}', [node_out, node_in, '0', '0'], N, dict(w=2e-6, l=0.18e-6)))
+        devices.append(Device(f'mp{index + 1}', [node_out, node_in, 'vdd', 'vdd'], P, dict(w=4e-6, l=0.18e-6)))
+    cell('ring_oscillator', 'a three-stage ring oscillator started from n1 at 0 V', 'tran', ['v(n1)', 'v(n2)'], 'TRAN_VOLTAGE',
+         [V('v1', 'vdd', '0', 1.8), C('c1', 'n1', '0', 1e-14), C('c2', 'n2', '0', 1e-14), C('c3', 'n3', '0', 1e-14)], devices, '.tran 5p 5n', options=('.ic v(n1)=0',), held=('n1',))
+    # temperatures and tnom
+    for temperature in (-50.0, 150.0):
+        gate_sweep(f'temperature{int(temperature)}'.replace('-', 'minus'), f'the temperature {temperature} C: kt1, kt2, ute, ua1, ub1, uc1, at and the junctions', N, 1.8, 0.0, 0.0, 1.8, 0.1, options=(f'.options temp={temperature}',))
+    gate_sweep('tnom50', 'a card measured at tnom = 50 C, run at 27 C', with_card(N, tnom=50.0), 1.8, 0.0, 0.0, 1.8, 0.1)
+    # a binned card
+    gate_sweep('binned', 'a binned card: length, width and cross terms of vth0, k1, u0, vsat, rdsw', with_card(N, lvth0=0.01, wvth0=-0.005, pvth0=0.001, lk1=0.02, wk1=0.01, lu0=5.0, wu0=-2.0, pu0=0.5, lvsat=1000.0, wrdsw=-5.0), 1.8, 0.0, 0.0, 1.8, 0.1, instance=dict(w=2e-6, l=0.5e-6))
+    gate_sweep('binunit_meters', 'binunit = 0: the binned terms read in meters', with_card(N, binunit=0, lvth0=1e-8, wvth0=-5e-9), 1.8, 0.0, 0.0, 1.8, 0.1, instance=dict(w=2e-6, l=0.5e-6))
+    gate_sweep('binned_every_term', 'every length, width and cross term of the binned parameters set to a small share of its base', with_card(N, **binned_terms(N)), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6))
+    gate_sweep('process_terms', 'the remaining process terms: cdscb, cdscd, cit, ags, poly depletion (ngate), k3b, dvt0w, prwg, prwb, prt, kt1l, b0, b1, dwg, dwb, the offsets of length and width and their exponents, the CV offsets, tox and the bin limits', with_card(N, cdscb=1e-5, cdscd=1e-5, cit=1e-5, ags=0.02, ngate=5e20, k3b=1.0, dvt0w=0.1, prwg=0.05, prwb=-0.05, prt=10.0, kt1l=1e-9, b0=1e-8, b1=1e-7, dwg=-1e-9, dwb=1e-9, cf=1e-10, cgso=1e-10, cgdo=1e-10, tox=1.4e-8, lint=1e-8, wint=5e-8, ll=1e-15, lw=1e-15, lwl=1e-22, wl=1e-15, ww=1e-15, wwl=1e-22, lln=1.1, wln=1.1, lwn=1.1, wwn=1.1, llc=1e-15, lwc=1e-15, lwlc=1e-22, wlc=1e-15, wwc=1e-15, wwlc=1e-22, dlc=2e-8, dwc=3e-8, lintnoi=1e-9, xw=1e-8, lmin=1e-8, lmax=1e-3, wmin=1e-8, wmax=1e-3), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6))
+    process = with_card(N, cdscb=1e-5, cdscd=1e-5, cit=1e-5, ags=0.02, ngate=5e20, k3b=1.0, dvt0w=0.1, prwg=0.05, prwb=-0.05, prt=10.0, kt1l=1e-9, b0=1e-8, b1=1e-7, dwg=-1e-9, dwb=1e-9, cf=1e-10, cgso=1e-10, cgdo=1e-10, tox=1.4e-8, lint=1e-8, wint=5e-8, ll=1e-15, lw=1e-15, lwl=1e-22, wl=1e-15, ww=1e-15, wwl=1e-22, lln=1.1, wln=1.1, lwn=1.1, wwn=1.1, llc=1e-15, lwc=1e-15, lwlc=1e-22, wlc=1e-15, wwc=1e-15, wwlc=1e-22, dlc=2e-8, dwc=3e-8, lintnoi=1e-9, xw=1e-8, lmin=1e-8, lmax=1e-3, wmin=1e-8, wmax=1e-3)
+    process_binned = with_card(process, k2=0.01, a1=0.1, pdiblcb=-0.05, pvag=0.5, alpha0=1e-6, alpha1=0.5)
+    gate_sweep('binned_process_terms', 'the length, width and cross terms of the process terms above, of k2, a1, pdiblcb, pvag, alpha0 and alpha1', with_card(process_binned, **binned_terms(process_binned)), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6))
+    body = with_card(N, gamma1=0.6, gamma2=0.5, vbx=-1.0, xt=1.6e-7, vbm=-2.5)
+    del body['k1']
+    del body['k2']
+    body.update({name: value for name, value in binned_terms(body).items() if name[1:] in ('gamma1', 'gamma2', 'vbx')})
+    gate_sweep('body_effect_gamma', 'k1 and k2 left out: the body effect from gamma1, gamma2, vbx, xt and vbm', body, 0.1, -1.0, 0.0, 1.8, 0.05)
+    drain_sweep('area_calculation_resistance', 'acm = 2: the series resistances of ld, ldif, rdc, rsc, the width multiplier wmlt and xw', with_card(N, acm=2, hdif=1e-6, ld=5e-8, ldif=1e-7, rdc=5.0, rsc=5.0, wmlt=0.95, xw=1e-8, rsh=20.0), 1.2, 0.0, 0.0, 1.8, 0.05)
+    cell('initial_conditions', 'the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point', 'tran', ['v(d)', 'v(g)'], 'TRAN_VOLTAGE',
+         [V('v1', 'vg', '0', 1.2), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 1000.0), V('v3', 'b', '0', -0.2)],
+         [Device('m1', ['d', 'g', '0', 'b'], N, dict(w=10e-6, l=1e-6, icvds=1.0, icvgs=1.2, icvbs=-0.2))], '.tran 5p 2n uic')
+    # instance params
+    drain_sweep('instance_params', 'nrd, nrs, delvto, mulu0 and the multiplier m', N, 1.2, 0.0, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6, nrd=2.0, nrs=2.0, delvto=0.05, mulu0=0.9, m=2.0))
+    # ngspice's own regression decks (tests/bsim3/nmos/qaSpec), at one gate bias of each bias list
+    for name, (w, l, vb) in dict(lw1=(10e-6, 1e-6, 0.0), lw1_vb1=(10e-6, 1e-6, -0.2), lw2=(10e-6, 0.2e-6, 0.0), lw3=(1e-6, 0.2e-6, 0.0), lw4=(1e-6, 1e-6, 0.0)).items():
+        drain_sweep(f'regression_dc_{name}', f'ngspice tests/bsim3 dcSweep_{name}: vds from 0.1 to 1.8 V at vgs = 1.2 V', N, 1.2, vb, 0.1, 1.8, 0.1, instance=dict(w=w, l=l))
+    drain_sweep('regression_dc_nrd_nrs', 'ngspice tests/bsim3 dcSweep_nrd_nrs at vgs = 1.2 V', N, 1.2, 0.0, 0.1, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6, nrd=2.0, nrs=2.0))
+    drain_sweep('regression_dc_pmos', 'ngspice tests/bsim3 pmos dcSweep_lw1 at vgs = -1.2 V', P, 1.2, 0.0, 0.1, 1.8, 0.1)
+    ac_cell('regression_ac_mobmod', 'ngspice tests/bsim3 acFreq_mobmod: mobmod = 2 at vgs = vds = 1.8 V', with_card(N, mobmod=2), 1.8, 1.8)
+    noise_cell('regression_noise1', 'ngspice tests/bsim3 noise1 at vgs = 1.4 V', with_card(N, noimod=1, kf=1e-30, af=1.2, ef=1.1), vg=1.4)
+    noise_cell('regression_noise2', 'ngspice tests/bsim3 noise2 at vgs = 1.4 V', with_card(N, noimod=2, noia=1e20, noib=5e4, noic=-1.4e-12, em=4.1e7, ef=1.1), vg=1.4)
+    refused('the safe-operating-area records of b3soachk.c', 'tran',
+            'ngspice writes a warning to its output and no vector a twin can compare; the records of the on settle() reaction are held by the language tests of the library, not by parity')
+    header = '# The parity matrix of the BSIM3v3.3.0 transistor (design §6.2): the library\'s Bsim3 against ngspice-47.\n# Written by .specs/features/spice-models/tools/bsim3_twins.py (T104); untested (2026-12-22).\n'
+    (OUT / 'matrix.toml').write_text(header + '\n' + '\n'.join(ROWS))
+    coverage()
+
+def coverage():
+    texts = [p.read_text() for p in OUT.glob('*.msl') if p.name != 'devices.msl']
+    texts = ['\n'.join(line.split('//')[0] for line in t.split('\n')) for t in texts]
+    uncovered = [name for name in PARAMS if not any(f'{name}:' in t or f'{name} :' in t for t in texts)]
+    print(len(PARAMS), 'params;', len(uncovered), 'uncovered')
+    print('uncovered:', ' '.join(uncovered))
+
+main()

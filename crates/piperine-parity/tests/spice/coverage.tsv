@@ -12,3 +12,4 @@ bipolar/currents	Bjt	44
 bipolar/vbic	Vbic,VbicSelfHeating	0
 bipolar/hicum2	Hicum2,Hicum2SelfHeating	0
 mosfet/gate_charging		0
+bsim/bsim3	Bsim3	2

@@ -2838,6 +2838,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice Bsim3 matrix`
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bsim/bsim3/` (87 twins, `.cir` + `.msl`, and 1 recorded reason in `matrix.toml`: the MOS rows of §6.2, the geometry grid, each selector value, NQS in AC and transient, `acnqsmod` 1 in AC, binned cards, three temperatures and `tnom` 50, the `tests/bsim3` regression decks, smoke twins `smoke_nmos`, `smoke_pmos`; `devices.msl`), `tests/parity/spice/bsim.rs` (`BsimMatrix`, one test) declared in `tests/parity/spice.rs`, the `bsim/bsim3` row of `coverage.tsv` (ceiling 2: `temp`, `dtemp`), the generator `tools/bsim3_twins.py`; needs SC1, SC2, SC3, SC13, SC14, F2, and the Mos1 lane's `MosfetPolarity` (T69)
 
 #### T105: `Bsim3V32`
 
