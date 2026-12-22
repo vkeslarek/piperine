@@ -5775,7 +5775,12 @@ reason = "the walker runs the twin transient from the operating point and reads 
 [[cell]]
 condition = "binned cards selected by geometry (lmin, lmax, wmin, wmax)"
 analysis = "dc"
-reason = "hsm2set.c only checks the instance against lmin-lmax, wmin-wmax and selects no bin by them (HiSIM 2 has one card with the l, w, p parameters); the binned rows are the l, w, p parameters of one card at two geometries and two binning exponents, and the range parameters are set in `instance_flags_op`"
+reason = "the choice among the cards hm.1, hm.2, ... of the one whose lmin-lmax, wmin-wmax holds the instance is made by the netlist reader of ngspice-47, outside the device (src/spicelib/parser/inpgmod.c lines 309-320 list HiSIM2 as binnable, inp2m.c line 84 calls INPgetModBin with the instance line), and a twin is one module with one set of params, so the selection has no twin. Measured in ngspice-47 with hm.1 (lmin = 0, lmax = 0.2 um, vfbc = -0.9) and hm.2 (lmin = 0.2 um, lmax = 1 um, vfbc = -1.1) at vgs = vds = 1 V, W = 10 um: L = 100 nm gives i(vd) = -3.726717586e-03 A, that of hm.1 alone, and L = 500 nm -2.850456450e-03 A, that of hm.2 alone. The device itself only checks the instance against lmin-lmax, wmin-wmax (hsm2set.c line 1002); the binned rows are the l, w, p parameters of one card, and the range parameters are set in `instance_flags_op`"
+
+[[cell]]
+condition = "the reported gm and gds below Vbs = -10.5 V (nmos, vgs = 1.2 V, vds = 1 V, vbs = -11 V)"
+analysis = "op"
+reason = "recorded deviation of ngspice-47 (HSM-6 of .specs/features/spice-models/deviations.md): below -10.5 V hsm2eval.c lines 1227-1231 hold the body bias at Vbsc = -10.5 V and lines 7468-7480 extrapolate the current, Ids(Vbsc) + (Vbse - Vbsc) Ids_dVbse, but keep Ids_dVgse and Ids_dVdse of the held point, which lines 7789-7791 report as gm, gds and hsm2ld.c, hsm2acld.c stamp; the library reports and stamps the derivatives of the current it computes. Measured in ngspice-47 (the QA card, W = 10 um, L = 100 nm) against centred differences of its own i(vd) over 2 mV: at vbs = -11 V ngspice reports gm = 1.291991e-04 S against the derivative 6.496546e-05 S of its current (1.989 times) and gds = 6.652657e-06 S against 2.958010e-06 S (2.249 times), while gmbs agrees within 1.5e-7; at vbs = -10 V all three agree within 4e-5"
 
 [[cell]]
 condition = "the induced gate noise with corsrd 1, rd = 1e-3 and rs = 0 (nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1)"
