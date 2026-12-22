@@ -156,7 +156,7 @@ M1 d g s b hm l=1e-06 w=5e-05
 + scp21=0
 + scp22=0
 + bs1=0.05
-+ bs2=1.2
++ bs2=0.7
 + tpoly=2e-07
 + cgbo=0
 + js0=5e-07

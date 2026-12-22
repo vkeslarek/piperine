@@ -1,4 +1,4 @@
-* nmos, the short-channel terms sc1, sc2, sc3 with their l, w, p coefficients, sc4, parl2 = 2e-7, no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7): id-vgs from -1 V to 3 V at vds = 0.1 V, vbs = -1.5 V
+* nmos, the short-channel terms sc1, sc2, sc3 with their l, w, p coefficients, sc4, parl2 = 5e-8, no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7): id-vgs from -1 V to 3 V at vds = 0.1 V, vbs = -1.5 V
 VD d 0 DC 0.1
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -82,7 +82,7 @@ M1 d g s b hm l=1e-06 w=5e-05
 + vfbc=-1
 + vbi=1.1
 + nsubc=3e+17
-+ parl2=2e-07
++ parl2=5e-08
 + lp=1.5e-08
 + nsubp=1e+18
 + nsubp0=0
@@ -91,8 +91,8 @@ M1 d g s b hm l=1e-06 w=5e-05
 + scp2=0
 + scp3=0
 + sc1=5.0
-+ sc2=0.5
-+ sc3=1e-05
++ sc2=0.4
++ sc3=6e-08
 + sc4=0.5
 + pgd1=0
 + pgd2=1
@@ -330,11 +330,11 @@ M1 d g s b hm l=1e-06 w=5e-05
 + lsc1=1.0
 + wsc1=50.0
 + psc1=50.0
-+ lsc2=0.2
-+ wsc2=10.0
-+ psc2=10.0
-+ lsc3=2e-06
-+ wsc3=0.0001
-+ psc3=0.0001
++ lsc2=0.15
++ wsc2=7.5
++ psc2=7.5
++ lsc3=4.5e-08
++ wsc3=2.25e-06
++ psc3=2.25e-06
 .dc vg -1.0 3.0 0.05
 .end

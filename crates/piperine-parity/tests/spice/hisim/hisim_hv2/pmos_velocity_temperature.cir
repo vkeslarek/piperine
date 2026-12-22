@@ -327,9 +327,9 @@ M1 d g s b hm l=2e-06 w=5e-05
 + rdrmuelp=1
 + rdrqover=0
 + shemax=500
-+ lvtmp=0.4
-+ wvtmp=10.0
-+ pvtmp=20.0
++ lvtmp=0.3
++ wvtmp=7.5
++ pvtmp=15.0
 .options temp=150.0
 .dc vd 0.0 -20.0 -0.5
 .end

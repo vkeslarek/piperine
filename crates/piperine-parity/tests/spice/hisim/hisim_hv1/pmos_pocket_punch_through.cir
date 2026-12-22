@@ -293,9 +293,9 @@ M1 d g s b hm l=1e-06 w=5e-05
 + vbisub=0.7
 + nsubsub=1e+15
 + shemax=500
-+ pthrou=0.05
-+ lpthrou=0.02
-+ wpthrou=1.0
-+ ppthrou=1.0
++ pthrou=0.02
++ lpthrou=0.008
++ wpthrou=0.4
++ ppthrou=0.4
 .dc vg 1.0 -3.0 -0.05
 .end
