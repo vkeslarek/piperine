@@ -6,7 +6,8 @@
 # they are heavy (104 instances) and may need their own memory scope.
 # Left out: t4 at a body bias of -0.3 V and 0 V (the answer of t5_ve0), junction_reverse (the
 # reverse diode current is 1.3e-17 A, below the floor), ac_saturation_capmod2 (capmod 2 gives ac_saturation's
-# answer of the card's capmod 3 within 0.63 of the bound, measured).
+# answer of the card's capmod 3 within 0.63 of the bound, measured); mobmod 3 (the card's mobmod 0 runs its law,
+# b3soiddld.c 1581: at the contact's -0.3 V t5_ve0's answer, measured within 0.26 of the bound).
 # Params no case moves: off (seeds only the first iteration, b3soiddld.c 378); nrb (declared, b3soidd.c 47, and never
 # read); ladice0 wadice0 padice0 (the size block stores the binned adice0, which only b3soiddcheck.c 298 reads, as the
 # model value); pdvt0w pdvt2w (the narrow-width term at the cards' widths, below the floor).
@@ -344,13 +345,6 @@ contract = "DC_CURRENT"
 condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, mobmod 2), vds 0.05 V, the body contact at -0.3 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "mobmod2"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, mobmod 3), vds 0.05 V, the body contact at -0.3 V: the drain current from subthreshold to strong inversion"
-analysis = "dc"
-case = "mobmod3"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 

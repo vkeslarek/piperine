@@ -576,7 +576,9 @@ class Bench:
         for value in ('1', '2', '3', '4'):
             self.noise('noise_noimod%s' % value, 'the noise of an n-channel floating-body device (%s, kf 1e-26, af 1.2, ef 1.1, noimod %s) in saturation, the drain fed through 2 kOhm' % (nm, value), {'noimod': value})
         # mobmod
-        for value in ('1', '2', '3'):
+        # mobmod 3 has no case: the cards' mobmod 0 runs its law (the else branch of b3soi*ld.c), so it would ask t4_vbm03's
+        # question (B3SOIPD) or t5_ve0's (B3SOIFD, B3SOIDD, whose body bias moves nothing here) (see the header)
+        for value in ('1', '2'):
             # the body contact at -0.3 V: at a body bias of 0 mobmod 1 and 3 are one law (B3SOIPD: the same i(vd), measured)
             self.transfer('mobmod%s' % value, 'an n-channel tied-body device (%s, mobmod %s), vds 0.05 V, the body contact at -0.3 V' % (nm, value), vd=0.05, vb=-0.3, changes={'mobmod': value})
         # temperatures and tnom
@@ -798,7 +800,9 @@ def coverage(model, directory):
 NO_CELL_MOVES = {
     'pd': [
         'Every cell moves a compared quantity above the floor and no two cells give one answer. Left out: t5 at ve other than',
-        '0 (B3SOIPD gives the back gate of a seven-node device no charge a DC sweep reads).',
+        '0 (B3SOIPD gives the back gate of a seven-node device no charge a DC sweep reads); mobmod 3 (the cards\' mobmod 0',
+        'runs its law, b3soipdld.c 1287, so at vds 0.05 V and the contact at -0.3 V it is t4_vbm03, measured within 0.92 of',
+        'the bound).',
         'Params no case moves: off, which seeds only the first iteration (b3soipdld.c 350); the binning terms',
         'ldvt0w wdvt0w pdvt0w ldvt2w wdvt2w pdvt2w of the narrow-width term (measured at most 1.5e-6 of the bound at the',
         'cards\' widths).',
@@ -807,7 +811,8 @@ NO_CELL_MOVES = {
         'B3SOIFD loads no body current into the body node (b3soifdld.c 3131-3139; with rbody and rbsh 0 the five-node device',
         'runs bodyMod 2): i(vb), i(vp) and v(p) are 0 to the last digit, so no cell compares them, and the body bias moves',
         'no answer. Left out for that reason: t4 (each sweep gives t5_ve0\'s answer), device_off (debug_op\'s), bjtoff',
-        '(output_contact_vg10\'s), the junction cases and ac_saturation_capmod2 (capmod 2 and 3 agree to the last digit).',
+        '(output_contact_vg10\'s), the junction cases and ac_saturation_capmod2 (capmod 2 and 3 agree to the last digit);',
+        'mobmod 3 (the card\'s mobmod 0 runs its law, b3soifdld.c 1547: t5_ve0\'s answer, measured within 0.06 of the bound).',
         'Params no case moves, each a term of the body current or charge b3soifdld.c computes and never loads: the impact',
         'ionization aii bii cii dii alpha0 alpha1 beta0, the gate-induced leakage agidl bgidl ngidl, the parasitic bipolar,',
         'diode, recombination and tunnel currents abp edl isbjt istun kbjt1 ndiode ntun xbjt xrec xtun, their binning terms',
@@ -820,7 +825,8 @@ NO_CELL_MOVES = {
     'dd': [
         'Left out: t4 at a body bias of -0.3 V and 0 V (the answer of t5_ve0), junction_reverse (the',
         'reverse diode current is 1.3e-17 A, below the floor), ac_saturation_capmod2 (capmod 2 gives ac_saturation\'s',
-        'answer of the card\'s capmod 3 within 0.63 of the bound, measured).',
+        'answer of the card\'s capmod 3 within 0.63 of the bound, measured); mobmod 3 (the card\'s mobmod 0 runs its law,',
+        'b3soiddld.c 1581: at the contact\'s -0.3 V t5_ve0\'s answer, measured within 0.26 of the bound).',
         'Params no case moves: off (seeds only the first iteration, b3soiddld.c 378); nrb (declared, b3soidd.c 47, and never',
         'read); ladice0 wadice0 padice0 (the size block stores the binned adice0, which only b3soiddcheck.c 298 reads, as the',
         'model value); pdvt0w pdvt2w (the narrow-width term at the cards\' widths, below the floor).',

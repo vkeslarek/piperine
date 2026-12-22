@@ -7,7 +7,8 @@
 # B3SOIFD loads no body current into the body node (b3soifdld.c 3131-3139; with rbody and rbsh 0 the five-node device
 # runs bodyMod 2): i(vb), i(vp) and v(p) are 0 to the last digit, so no cell compares them, and the body bias moves
 # no answer. Left out for that reason: t4 (each sweep gives t5_ve0's answer), device_off (debug_op's), bjtoff
-# (output_contact_vg10's), the junction cases and ac_saturation_capmod2 (capmod 2 and 3 agree to the last digit).
+# (output_contact_vg10's), the junction cases and ac_saturation_capmod2 (capmod 2 and 3 agree to the last digit);
+# mobmod 3 (the card's mobmod 0 runs its law, b3soifdld.c 1547: t5_ve0's answer, measured within 0.06 of the bound).
 # Params no case moves, each a term of the body current or charge b3soifdld.c computes and never loads: the impact
 # ionization aii bii cii dii alpha0 alpha1 beta0, the gate-induced leakage agidl bgidl ngidl, the parasitic bipolar,
 # diode, recombination and tunnel currents abp edl isbjt istun kbjt1 ndiode ntun xbjt xrec xtun, their binning terms
@@ -329,13 +330,6 @@ contract = "DC_CURRENT"
 condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod, mobmod 2), vds 0.05 V, the body contact at -0.3 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "mobmod2"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod, mobmod 3), vds 0.05 V, the body contact at -0.3 V: the drain current from subthreshold to strong inversion"
-analysis = "dc"
-case = "mobmod3"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 

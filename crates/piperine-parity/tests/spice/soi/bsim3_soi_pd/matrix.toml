@@ -5,7 +5,9 @@
 # For the build lane: `MatrixWalker::walk_case` splits the cases ring51_dc, ring51_transient out of this matrix's test, each a test of its own, because
 # they are heavy (104 instances) and may need their own memory scope.
 # Every cell moves a compared quantity above the floor and no two cells give one answer. Left out: t5 at ve other than
-# 0 (B3SOIPD gives the back gate of a seven-node device no charge a DC sweep reads).
+# 0 (B3SOIPD gives the back gate of a seven-node device no charge a DC sweep reads); mobmod 3 (the cards' mobmod 0
+# runs its law, b3soipdld.c 1287, so at vds 0.05 V and the contact at -0.3 V it is t4_vbm03, measured within 0.92 of
+# the bound).
 # Params no case moves: off, which seeds only the first iteration (b3soipdld.c 350); the binning terms
 # ldvt0w wdvt0w pdvt0w ldvt2w wdvt2w pdvt2w of the narrow-width term (measured at most 1.5e-6 of the bound at the
 # cards' widths).
@@ -385,13 +387,6 @@ contract = "DC_CURRENT"
 condition = "an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod, mobmod 2), vds 0.05 V, the body contact at -0.3 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "mobmod2"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod, mobmod 3), vds 0.05 V, the body contact at -0.3 V: the drain current from subthreshold to strong inversion"
-analysis = "dc"
-case = "mobmod3"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
