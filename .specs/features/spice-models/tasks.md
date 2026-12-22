@@ -2663,6 +2663,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, bsim1, bsim2`
 
+**Written (2026-12-22, lane c)**: the sections `Bsim1` and `Bsim2` of `interface/bsim.md`, between the markers `bsim1 and bsim2 sections` after the BSIM4 sections of lane e (the file is lane e's as of `origin/sm-e` 6f8c09f46 plus these sections: the merge keeps both); decisions 1 to 9 under "Decisions taken (BSIM1 and BSIM2)"
+
 #### T96: `Bsim1`
 
 **What**: First, on the tree that holds F2: the scale test at 30 chains (`PIPERINE_SCALE_SPIKE_CHAINS=30 cargo test --release -p piperine-parity --test source_execution scale -- --nocapture`, inside the memory scope), its figures written to `baseline.md`; a stage outside the gates of `front-end-scaling` stops the phase and is reported. Then: The size-dependent parameters as body `let`s; `b1eval.c`'s current; `b1moscap.c`'s charges for each `xpart`; junctions; noise. Written from `bsim1/{b1set,b1temp,b1eval,b1ld,b1moscap,b1noi}.c`; the file's header names those files and carries the notice reference.
