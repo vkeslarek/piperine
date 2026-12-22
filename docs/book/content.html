@@ -12898,7 +12898,7 @@ module CommonEmitter() {
 }</pre>
 
 <pre data-lang="sh">piperine run vbic_card.msl --top CommonEmitter --analysis op --print c --print q1.ic --print q1.gm
-piperine run vbic_card.msl --top CommonEmitter --analysis ac --from 1k --to 10G --per-decade 10 --print c</pre>
+piperine run vbic_card.msl --top CommonEmitter --analysis ac --from 1e3 --to 1e10 --per-decade 10 --print c</pre>
 
 <p>Look at two things. At the operating point, the collector sits at TODO(run: <code>c</code> of the operating point of <code>CommonEmitter</code>, in V), between the supply and the base, so the transistor is in its forward region, and <code>q1.gm</code> is its transconductance, the change of collector current per volt of base voltage. In the AC sweep, the magnitude of <code>c</code> at low frequency is the voltage gain, and it comes out at TODO(run: <code>mag(c)</code> at 1&nbsp;kHz of the AC sweep divided by <code>q1.gm</code> times 1&nbsp;k&Omega;) of <code>gm</code> times the 1&nbsp;k&Omega; load: the emitter resistance, the base resistance and the Early effect each take a part of it. At high frequency the gain rolls off, set by the junction capacitances and the transit time.</p>
 

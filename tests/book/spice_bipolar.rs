@@ -27,7 +27,7 @@ impl Runs {
         RequestOverrides { analysis: Some("op".to_string()), top: Some(top.to_string()), print: prints.iter().map(|print| print.to_string()).collect(), ..RequestOverrides::default() }
     }
 
-    /// `--analysis ac --from 1k --to 10G --per-decade 10 --print c` of the top `CommonEmitter`.
+    /// `--analysis ac --from 1e3 --to 1e10 --per-decade 10 --print c` of the top `CommonEmitter`.
     fn common_emitter_sweep() -> RequestOverrides {
         RequestOverrides {
             analysis: Some("ac".to_string()),
