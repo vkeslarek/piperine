@@ -1792,6 +1792,20 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V with the instance temperature temp = 75 C and dtemp = 5 K (the noise taken at temp + 2 dtemp, hsm2noi.c 141-145), cothrml 1, coign 1, corsrd -1 with rs, rd, rsh moved, nrd = 2, nrs = 1.5, vgs = 1 V"
+analysis = "noise"
+case = "nmos_noise_instance_temperature"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the output noise at the drain behind 100 Ohm from 1 V with the instance temperature temp = 75 C and dtemp = 5 K (the noise taken at temp + 2 dtemp, hsm2noi.c 141-145), cothrml 1, coign 1, corsrd -1 with rs, rd, rsh moved, nrd = 2, nrs = 1.5, vgs = 1 V"
+analysis = "noise"
+case = "pmos_noise_instance_temperature"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
 condition = "nmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, qme1-3, scp21-22, vzadd0, pzadd0, tox, vfbc, wl2): id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V"
 analysis = "dc"
 case = "nmos_threshold_params_low_vd"
@@ -5835,8 +5849,3 @@ reason = "recorded deviation of ngspice-47 (HSM-6 of .specs/features/spice-model
 condition = "the induced gate noise with corsrd 1, rd = 1e-3 and rs = 0 (nmos, the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1)"
 analysis = "noise"
 reason = "recorded deviation of ngspice-47 (HSM-1 of .specs/features/spice-models/deviations.md): with rs = 0 the internal Gs is 0, so hsm2noi.c lines 185-196 set the channel noise conductance G to 0 though Gd > 0, and ngspice books no channel noise under id while lines 237-249 keep in ign the cross part 2 w ci sigma sid Im(conj(Xds) Xgs) of the unreduced sid = 4 k T noithrml; the C density is that of the spectral matrix 4 k T [[0, ci noithrml], [ci noithrml, noithrml]], which is indefinite, so no set of sources gives it and the library drops the cross part. Measured in ngspice-47 on this circuit: onoise.m1.id is 0 and onoise.m1.ign prints nan (its density is negative, -7.1e-20 V^2/Hz at 100 GHz against a total output density of 9.15e-19 V^2/Hz); the cross part, fitted to ngspice's ign over gate resistors of 300 Ohm to 10 kOhm and both outputs, is -1.0e-19 V^2/Hz at 100 GHz, so the library's output density lies above ngspice's by 0.05 % at 1 GHz, 3.5 % at 10 GHz and 10.9 % at 100 GHz (5.3 % on onoise)"
-
-[[cell]]
-condition = "the output noise with the instance temperature temp = 75 C and dtemp = 5 K (nmos, the drain behind 100 Ohm from 1 V, vgs = 1 V, cothrml 1)"
-analysis = "noise"
-reason = "recorded deviation of ngspice-47 (HSM-5 of .specs/features/spice-models/deviations.md): with temp and dtemp both given, hsm2temp.c lines 541-543 store ktemp = temp + dtemp and hsm2noi.c lines 141-145 add dtemp to it again, so every thermal noise of the device (id, ign, rd, rs) is taken at 358.15 K while its currents are evaluated at 353.15 K; the library takes the device temperature once. Measured in ngspice-47 against the closed form of the library's value (the same device at temp = 80 C, whose currents and noise temperature are both 353.15 K): the DC current is the same, onoise.m1.id is larger by 358.15 / 353.15 = 1.014158 at every frequency, the output density by 1.0079 and onoise_total by 0.40 %; the DC twin instance_temperature holds the currents"

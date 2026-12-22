@@ -5673,6 +5673,9 @@ analog for Hisim2 {
 
     // hsm2temp.c lines 539-704: the temperature dependence
     let kelvin = device_kelvin(temp, 0.0) + dtemp;
+    // the noise temperature of hsm2noi.c lines 141-145: the instance's ktemp when temp is given, which hsm2temp.c lines
+    // 540-544 store with dtemp, and dtemp added to it once more; the circuit temperature plus dtemp otherwise
+    let noise_kelvin = if temp.is_some() { kelvin + dtemp } else { kelvin };
     let eg = egtnom - b_bgtmp1 * (kelvin - nominal) - b_bgtmp2 * (kelvin * kelvin - nominal * nominal);
     let egp = egtnom + egig + igtemp2 * (1.0 / kelvin - 1.0 / nominal) + igtemp3 * (1.0 / (kelvin * kelvin) - 1.0 / (nominal * nominal));
     let egp12 = egp.sqrt();
@@ -5913,12 +5916,12 @@ analog for Hisim2 {
     // the internal nodes (hsm2set.c lines 876-923): a node ngspice does not make is shorted to its terminal
     // the thermal noise of the series resistances (hsm2noi.c lines 151-162), at the noise temperature of hsm2noi.c
     if has_drain_node {
-        i(d, drain) +> drain_conductance * v(d, drain) + white_noise(4.0 * NGSPICE_BOLTZMANN * kelvin * drain_conductance, "rd");
+        i(d, drain) +> drain_conductance * v(d, drain) + white_noise(4.0 * NGSPICE_BOLTZMANN * noise_kelvin * drain_conductance, "rd");
     } else {
         v(d, drain) +> 0.0;
     }
     if has_source_node {
-        i(s, source) +> source_conductance * v(s, source) + white_noise(4.0 * NGSPICE_BOLTZMANN * kelvin * source_conductance, "rs");
+        i(s, source) +> source_conductance * v(s, source) + white_noise(4.0 * NGSPICE_BOLTZMANN * noise_kelvin * source_conductance, "rs");
     } else {
         v(s, source) +> 0.0;
     }
@@ -6123,10 +6126,9 @@ analog for Hisim2 {
     let qd = if charges_stored { drain_state - qbd } else { 0.0 };
     let qb = if charges_stored { bulk_state } else { 0.0 };
 
-    // the noise of hsm2noi.c (lines 136-251) at the device temperature (`kelvin`, with dtemp once); the shot noise is 2 q |I|.
-    // With temp and dtemp both given, ngspice adds dtemp twice to the noise temperature (hsm2temp.c lines 541-543 store
-    // ktemp with dtemp, hsm2noi.c lines 141-145 add it again): ngspice's defect, not restated (deviation HSM-5 of the
-    // spice-models ledger)
+    // the noise of hsm2noi.c (lines 136-251) at its noise temperature (`noise_kelvin`: with temp and dtemp both given,
+    // dtemp counted twice, as hsm2noi.c lines 141-145 count it); the shot noise is 2 q |I|. The induced gate intensity
+    // `noiigate` is of the evaluation (`kelvin`), so only the thermal densities and the cross part read the noise temperature
     let intensities = evaluation.noise;
     let induced = intensities.gate;
     // the induced gate noise (hsm2eval.c lines 8146-8170) reads the mode's cgsb
@@ -6161,8 +6163,8 @@ analog for Hisim2 {
     // Qdrat of itself through the drain. This is the C's total exactly while rho^2 <= 1. Where rho^2 > 1 (or G = 0) the
     // C's matrix is indefinite and no set of sources gives it (deviation HSM-1 of the spice-models ledger): rho is held to
     // [-1, 1] (alpha = rho sqrt(noithrml / G), the "ign" psd 0), and with G = 0 the cross part is dropped.
-    let thermal_density = 4.0 * NGSPICE_BOLTZMANN * kelvin * thermal;
-    let channel_density = 4.0 * NGSPICE_BOLTZMANN * kelvin * channel_noise_conductance;
+    let thermal_density = 4.0 * NGSPICE_BOLTZMANN * noise_kelvin * thermal;
+    let channel_density = 4.0 * NGSPICE_BOLTZMANN * noise_kelvin * channel_noise_conductance;
     let induced_sigma = if thermal_density > 0.0 && induced_intensity > 0.0 { (induced_intensity / thermal_density).sqrt() } else { 0.0 };
     let conductance_ratio = if channel_noise_conductance > 0.0 { (thermal / channel_noise_conductance).sqrt() } else { 0.0 };
     let induced_rho = if induced_sigma > 0.0 { (induced_correlation * conductance_ratio).max(-1.0).min(1.0) } else { 0.0 };
