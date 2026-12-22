@@ -288,10 +288,17 @@ quantities = ["v(d)", "v(s)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the substrate current at a reverse body bias of 3 V: ngspice converges to Isub + Gbb (Vbs - Vbseff) (b3v0ld.c 1008), the module contributes Isub; the residue is below the contract"
+condition = "the substrate current at a reverse body bias of 3 V: ngspice converges to Isub + Gbb (Vbs - Vbseff) (b3v0ld.c 1008) and the module contributes that converged term; here Vbs - Vbseff is 4.3e-4 V, so the term is about half the contract and substrate_body_clamp is the cell that sees it"
 analysis = "dc"
 case = "substrate_reverse_body"
 quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the substrate current with the body near the clamp vbsc of the effective body voltage: k2 = 0.2 puts vbsc at -3 V (b3v0temp.c 566-576), the body swept from -3.4 V to 0; ngspice converges to Isub + Gbb (Vbs - Vbseff) (b3v0ld.c 1008), whose second term is 96 times the contract at -3 V and 2554 times at -3.4 V in i(vb)"
+analysis = "dc"
+case = "substrate_body_clamp"
+quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]

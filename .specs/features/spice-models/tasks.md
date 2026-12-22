@@ -2908,7 +2908,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 
 **Counts after fix round 1 (2026-12-22, review X22)**: `bsim3_v32/` 113 decks, 116 cells (113 twin, 3 reason), ceiling 15; `bsim3_v1/` 72 decks, 99 cells (97 twin, 2 reason), ceiling 5; `bsim3_v0/` 58 decks, 59 cells (58 twin, 1 reason), ceiling 7. Each walker floor in `tests/parity/spice/bsim.rs` is its twin cells (113, 97, 58); a deck may serve several cells, so decks and cells differ.
 
-**Counts after fix round 2 (2026-12-22)**: `bsim3_v32/` 113 decks, 119 cells (113 twin, 6 reason); `bsim3_v1/` 72 decks, 100 cells (97 twin, 3 reason); `bsim3_v0/` 59 decks, 61 cells (59 twin, 2 reason). Walker floors 113, 97, 59; every ceiling is 0 (by-name count); the params with no effect on any answer are listed in `interface/bsim.md`.
+**Counts after fix round 2 (2026-12-22)**: `bsim3_v32/` 113 decks, 119 cells (113 twin, 6 reason); `bsim3_v1/` 72 decks, 100 cells (97 twin, 3 reason); `bsim3_v0/` 60 decks, 62 cells (60 twin, 2 reason; fix round 3 adds `substrate_body_clamp`). Walker floors 113, 97, 60; every ceiling is 0 (by-name count); the params with no effect on any answer are listed in `interface/bsim.md`.
 
 **Counts of `bsim3_v32/` after fix round 2 (2026-12-22, review R2-C1, R2-C2)**: 113 decks, 119 cells (113 twin, 6 reason: the three latch cells are reasons, `latch_off` and `latch_initial_voltages` left; `safe_operating_area` and `safe_operating_area_pmos` added), ceiling 0 (by name, round-2 ruling 2); walker floor 113.
 

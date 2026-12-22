@@ -380,5 +380,5 @@ fn the_bsim3_version_3_1_transistor_matches_ngspice_in_every_cell_of_its_matrix(
 #[test]
 fn the_bsim3_version_3_0_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = BsimMatrix::walk("bsim3_v0");
-    assert!(cells >= 59 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 60 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
