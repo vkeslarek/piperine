@@ -642,14 +642,14 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "an inverter of the two polarities driving a 10 fF load under a pulse"
+condition = "an inverter of the two polarities between 0.3 V and 2.1 V driving a 30 fF load under a pulse with 0.2 ns edges"
 analysis = "tran"
 case = "inverter"
 quantities = ["v(out)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "a three-stage ring oscillator started from n1 at 0 V"
+condition = "a three-stage ring oscillator with 100 fF a stage started from n1 at 0 V: the first two periods"
 analysis = "tran"
 case = "ring_oscillator"
 quantities = ["v(n1)", "v(n2)"]
@@ -719,7 +719,7 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point"
+condition = "the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point, the drain through 100 kOhm"
 analysis = "tran"
 case = "initial_conditions"
 quantities = ["v(d)", "v(g)"]

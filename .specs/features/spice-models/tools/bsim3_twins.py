@@ -329,10 +329,16 @@ def binned_shares(card, bases, share, leff, weff):
         terms['pub_' if base == 'ub' else 'p' + base] = size * value * length * width
     return terms
 
+# The step cap of every transient deck: ngspice's answer at this cap moves less than a tenth of TRAN_VOLTAGE against a cap
+# twenty times finer (R2-B1), and the twin runs at a tenth of the print step, 0.5 ps, the same cap
+TRANSIENT_STEP_CAP = '0.5p'
+
 def tran_cell(case, condition, card, instance=WIDE):
+    """A gate step from 0.3 V (below the threshold, so no compared value sits at the absolute floor of the contract, where
+    ngspice's step error after the corner is of its size) to 1.8 V through 10 kOhm, the drain through 1 kOhm."""
     cell(case, condition, 'tran', ['v(g)', 'v(d)'], 'TRAN_VOLTAGE',
-         [V('v1', 'vg', '0', pulse=(0.0, 1.8, '0.2n', '0.1n', '0.1n', '1n', '2n')), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 1000.0)],
-         [Device('m1', ['d', 'g', '0', '0'], card, instance)], '.tran 5p 3n')
+         [V('v1', 'vg', '0', pulse=(0.3, 1.8, '0.2n', '0.1n', '0.1n', '1n', '2n')), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 1000.0)],
+         [Device('m1', ['d', 'g', '0', '0'], card, instance)], f'.tran 5p 3n 0 {TRANSIENT_STEP_CAP}')
 
 SMALL = dict(w=0.6e-6, l=0.25e-6)
 SMALL_LENGTH, SMALL_WIDTH = 0.25e-6 - 30e-9, 0.6e-6
@@ -530,17 +536,21 @@ def main():
         ac_cell(f'capacitance_bias{index}', f'the overlap and intrinsic capacitances in AC at vgs = {vg} V, vds = {vd} V', N, vg, vd)
     ac_cell('capacitance_phase', 'the phase of the gate and drain in AC at vgs = 1.8 V, vds = 1.8 V', N, 1.8, 1.8, contract='AC_PHASE')
     # an inverter and a ring oscillator in transient
-    cell('inverter', 'an inverter of the two polarities driving a 10 fF load under a pulse', 'tran', ['v(out)'], 'TRAN_VOLTAGE',
-         [V('v1', 'vin', '0', pulse=(0.0, 1.8, '0.5n', '0.1n', '0.1n', '1n', '2n')), V('v2', 'vdd', '0', 1.8), C('cl', 'out', '0', 1e-14)],
-         [Device('mn', ['out', 'vin', '0', '0'], N, dict(w=2e-6, l=0.18e-6)), Device('mp', ['out', 'vin', 'vdd', 'vdd'], P, dict(w=4e-6, l=0.18e-6))], '.tran 5p 4n')
+    # the low rail at 0.3 V, so the low output is not at the absolute floor of the contract; 0.2 ns edges and a 30 fF load,
+    # so ngspice's answer does not depend on its step (R2-B1)
+    cell('inverter', 'an inverter of the two polarities between 0.3 V and 2.1 V driving a 30 fF load under a pulse with 0.2 ns edges', 'tran', ['v(out)'], 'TRAN_VOLTAGE',
+         [V('v1', 'vin', '0', pulse=(0.3, 2.1, '0.5n', '0.2n', '0.2n', '1n', '2.4n')), V('v2', 'vdd', '0', 2.1), V('v3', 'vss', '0', 0.3), C('cl', 'out', '0', 3e-14)],
+         [Device('mn', ['out', 'vin', 'vss', 'vss'], N, dict(w=2e-6, l=0.18e-6)), Device('mp', ['out', 'vin', 'vdd', 'vdd'], P, dict(w=4e-6, l=0.18e-6))], f'.tran 5p 4n 0 {TRANSIENT_STEP_CAP}')
     stages = ['n1', 'n2', 'n3']
     devices = []
     for index, node_in in enumerate(stages):
         node_out = stages[(index + 1) % 3]
         devices.append(Device(f'mn{index + 1}', [node_out, node_in, '0', '0'], N, dict(w=2e-6, l=0.18e-6)))
         devices.append(Device(f'mp{index + 1}', [node_out, node_in, 'vdd', 'vdd'], P, dict(w=4e-6, l=0.18e-6)))
-    cell('ring_oscillator', 'a three-stage ring oscillator started from n1 at 0 V', 'tran', ['v(n1)', 'v(n2)'], 'TRAN_VOLTAGE',
-         [V('v1', 'vdd', '0', 1.8), C('c1', 'n1', '0', 1e-14), C('c2', 'n2', '0', 1e-14), C('c3', 'n3', '0', 1e-14)], devices, '.tran 5p 5n', options=('.ic v(n1)=0',), held=('n1',))
+    # 100 fF a stage: a period of about 2 ns, two of them compared, each sampled finely enough that ngspice's phase does not
+    # depend on its step (R2-B1)
+    cell('ring_oscillator', 'a three-stage ring oscillator with 100 fF a stage started from n1 at 0 V: the first two periods', 'tran', ['v(n1)', 'v(n2)'], 'TRAN_VOLTAGE',
+         [V('v1', 'vdd', '0', 1.8), C('c1', 'n1', '0', 1e-13), C('c2', 'n2', '0', 1e-13), C('c3', 'n3', '0', 1e-13)], devices, f'.tran 5p 4n 0 {TRANSIENT_STEP_CAP}', options=('.ic v(n1)=0',), held=('n1',))
     # temperatures and tnom
     for temperature in (-50.0, 150.0):
         gate_sweep(f'temperature{int(temperature)}'.replace('-', 'minus'), f'the temperature {temperature} C: kt1, kt2, ute, ua1, ub1, uc1, at and the junctions', N, 1.8, 0.0, 0.0, 1.8, 0.1, options=(f'.options temp={temperature}',))
@@ -557,9 +567,10 @@ def main():
     body.update({name: value for name, value in binned_terms(body).items() if name[1:] in ('gamma1', 'gamma2', 'vbx')})
     gate_sweep('body_effect_gamma', 'k1 and k2 left out: the body effect from gamma1, gamma2, vbx, xt and vbm', body, 0.1, -1.0, 0.0, 1.8, 0.05)
     drain_sweep('area_calculation_resistance', 'acm = 2: the series resistances of ld, ldif, rdc, rsc, the width multiplier wmlt and xw', with_card(N, acm=2, hdif=1e-6, ld=5e-8, ldif=1e-7, rd=2000.0, rs=2000.0, rdc=5.0, rsc=5.0, wmlt=0.95, xw=1e-8, rsh=20.0), 1.2, 0.0, 0.0, 1.8, 0.05)
-    cell('initial_conditions', 'the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point', 'tran', ['v(d)', 'v(g)'], 'TRAN_VOLTAGE',
-         [V('v1', 'vg', '0', 1.2), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 1000.0), V('v3', 'b', '0', -0.2)],
-         [Device('m1', ['d', 'g', '0', 'b'], N, dict(w=10e-6, l=1e-6, icvds=1.0, icvgs=1.2, icvbs=-0.2))], '.tran 5p 2n uic')
+    # the drain through 100 kOhm, so it leaves its initial 1 V in a few hundred picoseconds and not in one (R2-B1)
+    cell('initial_conditions', 'the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point, the drain through 100 kOhm', 'tran', ['v(d)', 'v(g)'], 'TRAN_VOLTAGE',
+         [V('v1', 'vg', '0', 1.2), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 100000.0), V('v3', 'b', '0', -0.2)],
+         [Device('m1', ['d', 'g', '0', 'b'], N, dict(w=10e-6, l=1e-6, icvds=1.0, icvgs=1.2, icvbs=-0.2))], f'.tran 5p 2n 0 {TRANSIENT_STEP_CAP} uic')
     # instance params
     drain_sweep('instance_params', 'nrd, nrs, delvto, mulu0 and the multiplier m', N, 1.2, 0.0, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6, nrd=2.0, nrs=2.0, delvto=0.05, mulu0=0.9, m=2.0))
     # ngspice's own regression decks (tests/bsim3/nmos/qaSpec), at one gate bias of each bias list

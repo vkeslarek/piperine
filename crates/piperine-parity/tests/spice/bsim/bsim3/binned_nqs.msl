@@ -12,7 +12,7 @@ module BinnedNqs() {
     signal g: Electrical;
     signal vdd: Electrical;
     signal vg: Electrical;
-    let v1 = VoltageSource(vg, gnd) { waveform: pulse { v1: 0.0, v2: 1.8, td: 0.2n, tr: 0.1n, tf: 0.1n, pw: Some(1n), per: Some(2n) } };
+    let v1 = VoltageSource(vg, gnd) { waveform: pulse { v1: 0.3, v2: 1.8, td: 0.2n, tr: 0.1n, tf: 0.1n, pw: Some(1n), per: Some(2n) } };
     let rg = Resistor { r: 10000.0 }(vg, g);
     let v2 = Source { dc: 1.8 }(vdd, gnd);
     let rd = Resistor { r: 1000.0 }(vdd, d);

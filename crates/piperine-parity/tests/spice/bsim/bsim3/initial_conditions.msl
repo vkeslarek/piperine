@@ -1,4 +1,4 @@
-//! Twin of `initial_conditions.cir`: the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point.
+//! Twin of `initial_conditions.cir`: the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point, the drain through 100 kOhm.
 mod devices;
 use devices::*;
 use std::spice::bsim::Bsim3;
@@ -15,7 +15,7 @@ module InitialConditions() {
     let v1 = Source { dc: 1.2 }(vg, gnd);
     let rg = Resistor { r: 10000.0 }(vg, g);
     let v2 = Source { dc: 1.8 }(vdd, gnd);
-    let rd = Resistor { r: 1000.0 }(vdd, d);
+    let rd = Resistor { r: 100000.0 }(vdd, d);
     let v3 = Source { dc: -0.2 }(b, gnd);
     let m1 = Card { w: 1e-05, l: 1e-06, icvds: Some(1.0), icvgs: Some(1.2), icvbs: Some(-0.2) }(d, g, gnd, b);
 }

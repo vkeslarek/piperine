@@ -1,4 +1,4 @@
-//! Twin of `ring_oscillator.cir`: a three-stage ring oscillator started from n1 at 0 V.
+//! Twin of `ring_oscillator.cir`: a three-stage ring oscillator with 100 fF a stage started from n1 at 0 V: the first two periods.
 mod devices;
 use devices::*;
 use std::spice::bsim::Bsim3;
@@ -15,9 +15,9 @@ module RingOscillator() {
     signal n3: Electrical;
     signal vdd: Electrical;
     let v1 = Source { dc: 1.8 }(vdd, gnd);
-    let c1 = Capacitor { c: 1e-14 }(n1, gnd);
-    let c2 = Capacitor { c: 1e-14 }(n2, gnd);
-    let c3 = Capacitor { c: 1e-14 }(n3, gnd);
+    let c1 = Capacitor { c: 1e-13 }(n1, gnd);
+    let c2 = Capacitor { c: 1e-13 }(n2, gnd);
+    let c3 = Capacitor { c: 1e-13 }(n3, gnd);
     let mn1 = Card { w: 2e-06, l: 1.8e-07 }(n2, n1, gnd, gnd);
     let mp1 = Card1 { w: 4e-06, l: 1.8e-07 }(n2, n1, vdd, vdd);
     let mn2 = Card { w: 2e-06, l: 1.8e-07 }(n3, n2, gnd, gnd);

@@ -1,4 +1,4 @@
-//! Twin of `inverter.cir`: an inverter of the two polarities driving a 10 fF load under a pulse.
+//! Twin of `inverter.cir`: an inverter of the two polarities between 0.3 V and 2.1 V driving a 30 fF load under a pulse with 0.2 ns edges.
 mod devices;
 use devices::*;
 use std::spice::bsim::Bsim3;
@@ -14,9 +14,11 @@ module Inverter() {
     signal r#out: Electrical;
     signal vdd: Electrical;
     signal vin: Electrical;
-    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: 1.8, td: 0.5n, tr: 0.1n, tf: 0.1n, pw: Some(1n), per: Some(2n) } };
-    let v2 = Source { dc: 1.8 }(vdd, gnd);
-    let cl = Capacitor { c: 1e-14 }(r#out, gnd);
-    let mn = Card { w: 2e-06, l: 1.8e-07 }(r#out, vin, gnd, gnd);
+    signal vss: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.3, v2: 2.1, td: 0.5n, tr: 0.2n, tf: 0.2n, pw: Some(1n), per: Some(2.4n) } };
+    let v2 = Source { dc: 2.1 }(vdd, gnd);
+    let v3 = Source { dc: 0.3 }(vss, gnd);
+    let cl = Capacitor { c: 3e-14 }(r#out, gnd);
+    let mn = Card { w: 2e-06, l: 1.8e-07 }(r#out, vin, vss, vss);
     let mp = Card1 { w: 4e-06, l: 1.8e-07 }(r#out, vin, vdd, vdd);
 }
