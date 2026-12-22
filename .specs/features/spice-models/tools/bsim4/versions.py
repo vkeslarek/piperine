@@ -412,8 +412,10 @@ def before_seven(version):
     version.edit("let material_compatibility = if mtrlcompatmod == 0 || mtrlcompatmod == 1 { mtrlcompatmod } else { 0 };",
                  "// no mtrlcompatmod before 4.7: the material model is never in its compatibility mode\n"
                  "    let material_compatibility = 0;")
-    version.edit("oxide_thicknesses(toxe, toxp, dtox, toxm, eot, epsrox, mtrlmod, mtrlcompatmod)",
+    # the size check reads mtrlmod as the body does: as given before 4.7 (b4v6set.c 175-176), with no mtrlcompatmod
+    version.edit("oxide_thicknesses(toxe, toxp, dtox, toxm, eot, epsrox, if mtrlmod == 1 { 1 } else { 0 }, if mtrlcompatmod == 1 { 1 } else { 0 })",
                  "oxide_thicknesses(toxe, toxp, dtox, toxm, eot, epsrox, mtrlmod, 0)")
+    version.edit("igcmod, igbmod, mtrlmod: if mtrlmod == 1 { 1 } else { 0 }, tnom", "igcmod, igbmod, mtrlmod, tnom")
     # toxm left out is toxe of the card as the setup found it, not the toxe derived from toxp (temp.c)
     version.edit("let card_toxm = oxide.toxm;",
                  f"// toxm left out is the toxe of the card as the setup found it, never one derived from toxp ({prefix}set.c, {prefix}temp.c)\n"
