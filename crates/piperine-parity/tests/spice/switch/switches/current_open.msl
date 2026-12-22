@@ -1,0 +1,14 @@
+//! Twin of `current_open.cir`: a current-controlled switch open below its lower threshold.
+use std::spice::passive::Resistor;
+use std::spice::source::{CurrentSource, VoltageSource};
+use std::spice::switch::CurrentControlledSwitch;
+
+module CurrentOpen() {
+    signal a: Electrical;
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let i1 = CurrentSource(gnd, a) { dc: Some(0.2m) };
+    let v2 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let w1 = CurrentControlledSwitch(r#out, gnd, a, gnd) { it: 1m, ih: 0.2m, ron: 10.0, roff: Some(1meg) };
+}

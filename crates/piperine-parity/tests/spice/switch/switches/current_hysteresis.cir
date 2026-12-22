@@ -1,0 +1,11 @@
+* a control current swept up and down through the band, switching an RC load
+I1 0 a PWL(0 0 5u 2m 10u 0)
+VS a 0 DC 0
+V2 vin 0 DC 5
+R1 vin out 1k
+C1 out 0 1n
+W1 out 0 VS cm
+.model cm csw it=1m ih=0.3m ron=10 roff=100k
+.options interp
+.tran 0.05u 10u 0 10n
+.end

@@ -1,0 +1,14 @@
+//! Twin of `noise_hot.cir`: the thermal noise of an open switch at a run temperature of 100 C.
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+use std::spice::switch::{SwitchInitial, VoltageControlledSwitch};
+
+module NoiseHot() {
+    signal r#in: Electrical;
+    signal c: Electrical;
+    signal a: Electrical;
+    let vin = VoltageSource(r#in, gnd) { dc: Some(1.0), acmag: Some(1.0) };
+    let vc = VoltageSource(c, gnd) { dc: Some(0) };
+    let r1 = Resistor(r#in, a) { r: 1k, noisy: false };
+    let s1 = VoltageControlledSwitch(a, gnd, c, gnd) { vt: 1.0, ron: 1.0, roff: Some(10k) };
+}

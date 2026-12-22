@@ -8,8 +8,130 @@ quantities = ["v(out)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "a voltage-controlled switch open below its lower threshold"
+analysis = "op"
+case = "voltage_open"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an open switch whose roff is left out, 1 / gmin"
+analysis = "op"
+case = "voltage_open_default"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a control inside the band with the switch left off"
+analysis = "op"
+case = "voltage_band_off"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a control inside the band with the switch given on"
+analysis = "op"
+case = "voltage_band_on"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a switch given on whose control is below the band opens in the operating point"
+analysis = "op"
+case = "voltage_on_overruled"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a negative hysteresis with the control inside the band closes the switch"
+analysis = "op"
+case = "voltage_negative_band"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a control swept up and down through the hysteresis band, switching an RC load"
+analysis = "tran"
+case = "voltage_hysteresis"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a control swept up and down through an inverted band"
+analysis = "tran"
+case = "voltage_negative_hysteresis"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
 condition = "a current-controlled switch closed above its upper threshold"
 analysis = "op"
 case = "current_closed"
 quantities = ["v(out)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a current-controlled switch open below its lower threshold"
+analysis = "op"
+case = "current_open"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a control current inside the band with the switch given on"
+analysis = "op"
+case = "current_band_on"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a control current swept up and down through the band, switching an RC load"
+analysis = "tran"
+case = "current_hysteresis"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the thermal noise of a closed switch (noise_switch)"
+analysis = "noise"
+case = "noise_closed"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the thermal noise of an open switch (noise_switch_off)"
+analysis = "noise"
+case = "noise_open"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "an open switch held inside its band has the noise of the closed one (swnoise.c tests the state as an integer)"
+analysis = "noise"
+case = "noise_held_open"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the thermal noise of an open switch at a run temperature of 100 C"
+analysis = "noise"
+case = "noise_hot"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the thermal noise of a closed current-controlled switch (noise_csw)"
+analysis = "noise"
+case = "noise_current"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "a DC sweep of the control up and down through the band"
+analysis = "dc"
+reason = "the walker solves each point of a DC sweep as an operating point of its own (SweepComparison sets the source and solves from scratch), so the state of the switch is not carried from point to point and a hysteresis loop cannot be traced there; the transient cells voltage_hysteresis, voltage_negative_hysteresis and current_hysteresis sweep the control up and down"
+
+[[cell]]
+condition = "a nominal temperature other than 27 C"
+analysis = "op"
+reason = "a switch has no temperature param: ngspice reads only the run temperature, in its noise (noise_hot)"

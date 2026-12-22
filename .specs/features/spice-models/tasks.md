@@ -1457,6 +1457,8 @@ The first delivery: eight modules, the twins every later phase builds on, and th
 **Gate**: Build; Run parity-switch; Run gates
 **Commit**: `test(parity): spice the switches matrix`
 
+**Written, untested (2026-12-22)**: `tests/spice/switch/switches/` (18 twin cells: closed, open, `roff` left out, inside the band off and on, `on` overruled, the inverted band in the operating point; the control swept up and down through the band and through an inverted band, and a control current swept, each switching an RC load in a transient; the current switch closed, open and on inside the band; noise closed, open, held open inside the band, at 100 C and of the current switch) and 2 recorded reasons (a DC sweep does not carry the state from point to point in the walker; no `tnom`), the `coverage.tsv` row at ceiling 0; needs SC1 (SM-01), SM-20 (the library sources, a waveform template on `VoltageSource` and `CurrentSource`)
+
 #### T43: `LosslessTransmissionLine`
 
 **What**: The method of characteristics with `delay`; `td` or `f` with `nl` under one `where`; the four initial conditions. Written from `tra/{trasetup,traload,traacld,tratemp,traaccept,tratrunc}.c`; the file's header names those files and carries the notice reference.
