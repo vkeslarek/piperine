@@ -1,0 +1,82 @@
+{
+ "m": {
+  "msl": "m.unwrap_or(1.0) > 0.0",
+  "page": "`m > 0` when given (`b4check.c` 255: fatal)"
+ },
+ "nf": {
+  "msl": "nf >= 1.0",
+  "page": "`nf >= 1` (`b4check.c` 261: fatal)"
+ },
+ "eot": {
+  "msl": "eot.unwrap_or(15.0e-10) > 0.0",
+  "page": "`eot > 0` (`b4check.c` 95: fatal)"
+ },
+ "tempeot": {
+  "msl": "tempeot > 0.0",
+  "page": "`tempeot > 0` (`b4check.c` 100: fatal)"
+ },
+ "toxref": {
+  "msl": "toxref > 0.0",
+  "page": "`toxref > 0` (`b4check.c` 132: fatal)"
+ },
+ "dtox": {
+  "msl": "electrical_oxide_thickness(toxe, toxp, dtox, mtrlmod) > 0.0 && physical_oxide_thickness(toxe, toxp, dtox, mtrlmod) > 0.0 && toxm.unwrap_or(electrical_oxide_thickness(toxe, toxp, dtox, mtrlmod)) > 0.0",
+  "page": "the effective `toxe`, `toxp` and `toxm` (after the defaulting of `b4set.c` and `b4temp.c` 113-140) are positive (`b4check.c` 85, 90, 126: fatal); written on `dtox`, the last of the four"
+ },
+ "epsrgate": {
+  "msl": "epsrgate >= 0.0",
+  "page": "`epsrgate >= 0` (`b4check.c` 105: fatal)"
+ },
+ "epsrsub": {
+  "msl": "epsrsub >= 0.0",
+  "page": "`epsrsub >= 0` (`b4check.c` 110: fatal)"
+ },
+ "easub": {
+  "msl": "easub >= 0.0",
+  "page": "`easub >= 0` (`b4check.c` 115: fatal)"
+ },
+ "ni0sub": {
+  "msl": "ni0sub > 0.0",
+  "page": "`ni0sub > 0` (`b4check.c` 120: fatal)"
+ },
+ "pditsl": {
+  "msl": "pditsl >= 0.0",
+  "page": "`pditsl >= 0` (`b4check.c` 313: fatal)"
+ },
+ "ngcon": {
+  "msl": "ngcon >= 1.0",
+  "page": "`ngcon >= 1` (`b4check.c` 286: fatal)"
+ },
+ "vtss": {
+  "msl": "vtss >= 0.0",
+  "page": "`vtss >= 0` (`b4check.c` 369: fatal)"
+ },
+ "vtssws": {
+  "msl": "vtssws >= 0.0",
+  "page": "`vtssws >= 0` (`b4check.c` 381: fatal)"
+ },
+ "vtsswgs": {
+  "msl": "vtsswgs >= 0.0",
+  "page": "`vtsswgs >= 0` (`b4check.c` 393: fatal)"
+ },
+ "vtsd": {
+  "msl": "vtsd.unwrap_or(vtss) >= 0.0",
+  "page": "`vtsd >= 0`, left out `vtss` (`b4check.c` 375: fatal)"
+ },
+ "vtsswd": {
+  "msl": "vtsswd.unwrap_or(vtssws) >= 0.0",
+  "page": "`vtsswd >= 0`, left out `vtssws` (`b4check.c` 387: fatal)"
+ },
+ "vtsswgd": {
+  "msl": "vtsswgd.unwrap_or(vtsswgs) >= 0.0",
+  "page": "`vtsswgd >= 0`, left out `vtsswgs` (`b4check.c` 399: fatal)"
+ },
+ "rbsby0": {
+  "msl": "paramchk != 1 || (rbps0.unwrap_or(50.0) > 0.0 && rbpd0.unwrap_or(50.0) > 0.0 && rbpbx0 > 0.0 && rbpby0 > 0.0 && rbdbx0.unwrap_or(100.0) > 0.0 && rbdby0.unwrap_or(100.0) > 0.0 && rbsbx0.unwrap_or(100.0) > 0.0 && rbsby0.unwrap_or(100.0) > 0.0)",
+  "page": "with `paramchk` 1, `rbps0`, `rbpd0`, `rbpbx0`, `rbpby0`, `rbdbx0`, `rbdby0`, `rbsbx0`, `rbsby0` are positive (`b4check.c` 640-679: fatal); written on `rbsby0`, the last of them"
+ },
+ "vbdr_max": {
+  "msl": "bsim4_size_checks_pass(Bsim4SizeCheck { l, w, nf, sa, sb, sd, xl, xw, xgl, lint, ll, lw, lwl, lln, lwn, wint, wl, ww, wwl, wln, wwn, dlc, llc, lwc, lwlc, dwc, wlc, wwc, wwlc, dwj, binunit, saref, sbref, lintnoi, igcmod, igbmod, lpe0: [lpe0, llpe0, wlpe0, plpe0], lpeb: [lpeb, llpeb, wlpeb, plpeb], ndep: ndep, ndep_binning: [lndep, wndep, pndep], gamma1: gamma1, gamma1_binning: [lgamma1, wgamma1, pgamma1], phin: [phin, lphin, wphin, pphin], nsub: [nsub, lnsub, wnsub, pnsub], ngate: [ngate, lngate, wngate, pngate], xj: [xj, lxj, wxj, pxj], dvt1: [dvt1, ldvt1, wdvt1, pdvt1], dvt1w: [dvt1w, ldvt1w, wdvt1w, pdvt1w], w0: [w0, lw0, ww0, pw0], dsub: dsub, dsub_binning: [ldsub, wdsub, pdsub], drout: [drout, ldrout, wdrout, pdrout], b1: [b1, lb1, wb1, pb1], delta: [delta, ldelta, wdelta, pdelta], pclm: [pclm, lpclm, wpclm, ppclm], fprout: [fprout, lfprout, wfprout, pfprout], pdits: [pdits, lpdits, wpdits, ppdits], nigbinv: [nigbinv, lnigbinv, wnigbinv, pnigbinv], nigbacc: [nigbacc, lnigbacc, wnigbacc, pnigbacc], nigc: [nigc, lnigc, wnigc, pnigc], poxedge: [poxedge, lpoxedge, wpoxedge, ppoxedge], pigcd: [pigcd, lpigcd, wpigcd, ppigcd], clc: [clc, lclc, wclc, pclc], toxe, toxp, dtox, mtrlmod, tnom, ni0sub, bg0sub, tbgasub, tbgbsub, epsrox, epsrsub })",
+  "page": "the size-dependent checks of `b4temp.c` (the effective length and widths positive, 436-480) and of `b4check.c` (`l + xl > xgl`; `saref`, `sbref` positive when `sa`, `sb` are; the binned `lpe0 >= -leff`, `lpeb >= -leff`, `lintnoi <= leff / 2`, `ndep`, `phi`, `nsub`, `xj`, `pclm` positive, `0 <= ngate <= 1e25`, `dvt1`, `dvt1w`, `dsub`, `drout`, `delta`, `fprout`, `pdits`, `clc` not negative, `w0` and `b1` not `-weff`, and, under `igbmod`, `igcmod`, `nigbinv`, `nigbacc`, `nigc`, `poxedge`, `pigcd` positive: fatal), one `where` on the last param of the module (design 3.5 rule 3) through `bsim4_size_checks_pass`"
+ }
+}

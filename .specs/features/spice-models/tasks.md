@@ -3120,6 +3120,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, bsim4`
 
+**Written, untested (2026-12-22)**: `interface/bsim.md` (the BSIM4 sections between the `bsim4 sections` markers), `tools/bsim4/`; needs none
+
 #### T119: `Bsim4`: setup and temperature
 
 **What**: The params; `pParam` as body `let`s; the layout-dependent parasitics of `b4geo.c`; stress and well-proximity terms; the `where`s. Written from `bsim4/{b4set,b4temp,b4check,b4geo}.c`; the file's header names those files and carries the notice reference.
