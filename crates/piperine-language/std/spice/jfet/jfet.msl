@@ -228,9 +228,10 @@ pub module Jfet(d: Electrical, g: Electrical, s: Electrical) {
     kf: f64 = 0.0;
     /// Flicker Noise Exponent.
     af: f64 = 1.0;
-    /// Noise equation selector: 0 to 2 the channel noise of the transconductance `2/3 gm`, 3 the noise of the channel
-    /// charge with `gdsnoi`.
-    nlev: i32 = 2 where nlev >= 0 && nlev <= 3;
+    /// Noise equation selector: below 3 the channel noise of the transconductance `2/3 gm`, 3 and above the noise of the
+    /// channel charge with `gdsnoi`. ngspice documents 0 to 3 and accepts any integer: `jfetnoi.c` tests only `nlev < 3`,
+    /// and its flicker noise does not read `nlev`.
+    nlev: i32 = 2;
     /// Channel noise coefficient of `nlev` 3.
     gdsnoi: f64 = 1.0;
     /// The drain behind its resistance `rd`.
@@ -336,7 +337,7 @@ analog for Jfet {
     let gd = drain_conductance;
     let gs = source_conductance;
 
-    // the noise of the channel: `nlev` below 3 reads the transconductance, `nlev` 3 the charge of the channel
+    // the noise of the channel: `nlev` below 3 reads the transconductance, `nlev` 3 and above the charge of the channel
     let channel_conductance = if nlev < 3 {
         2.0 / 3.0 * gm.abs()
     } else {
