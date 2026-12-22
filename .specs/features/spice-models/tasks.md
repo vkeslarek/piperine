@@ -2878,6 +2878,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3V1 and Bsim3V0`
+**Written, untested (2026-12-22)**: crates/piperine-language/std/spice/bsim/bsim3_v1.msl; needs F2, SC1, SC2, SC3
+**Written, untested (2026-12-22)**: `crates/piperine-language/std/spice/bsim/bsim3_v0.msl`; needs F2, SC1, SC2, SC3
 
 #### T107: Parity matrix: the earlier BSIM3 versions
 

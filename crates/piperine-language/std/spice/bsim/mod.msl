@@ -1,8 +1,12 @@
-//! The SPICE bsim: the BSIM1 to BSIM4 transistors (M). `Bsim3`, the BSIM3v3.3.0 transistor, and the BSIM3 of the releases
-//! 3.2 to 3.2.4 (`Bsim3V32`) are written.
+//! The SPICE bsim: the BSIM1 to BSIM4 transistors (M). `Bsim3`, the BSIM3v3.3.0 transistor, the BSIM3 of the releases
+//! 3.2 to 3.2.4 (`Bsim3V32`), and the releases 3.1 (`Bsim3V1`) and 3.0 (`Bsim3V0`) are written.
 
 pub mod bsim3;
+pub mod bsim3_v0;
+pub mod bsim3_v1;
 pub mod bsim3_v32;
 
 pub use bsim3::Bsim3;
+pub use bsim3_v0::Bsim3V0;
+pub use bsim3_v1::Bsim3V1;
 pub use bsim3_v32::{Bsim3V32, Bsim3V32Version};
