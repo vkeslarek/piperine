@@ -286,12 +286,15 @@ SOURCES = {"vsrc", "isrc"}
 # The devices whose `ic` vector is the param `ic` (ruling 2026-12-22): ngspice's table has no scalar `icv…` for them, so
 # the vector's own name is the param, `ic: Option<[f64; 3]>`, and the row is no exclusion.
 IC_VECTOR_PARAMS = {"bsim3v32", "bsim3v1", "bsim3v0"}
+# The `version` that is a param (ruling 2026-12-22): its releases share one table, so it is an enum param (design 3.1 rule
+# 2) and not the row `level-version`; the type column gives the enum the module declares.
+VERSION_PARAMS = {("bsim3v32", "version"): "Bsim3V32Version"}
 MOSFET_SELECTORS = {"bsim1", "bsim2", "bsim3", "bsim3v0", "bsim3v1", "bsim3v32", "bsim4", "bsim4v5", "bsim4v6", "bsim4v7", "bsim3soi_fd", "bsim3soi_dd", "bsim3soi_pd", "bsimsoi", "hisim2", "hisimhv1", "hisimhv2", "dio", "hicum2"}
 
 def exclusion(dev, key, row):
     """The Id of the row of design section 3.9 that keeps the ngspice parameter out of the MSL module, or ''."""
     n, t = row["name"], row["type"]
-    if n in ("level", "version") and dev in MOSFET_SELECTORS:
+    if n in ("level", "version") and dev in MOSFET_SELECTORS and (dev, n) not in VERSION_PARAMS:
         return "level-version"
     if (dev == "hicum2" and n == "type") or (dev == "vdmos" and n == "vdmos"):
         return "type-keyword"
@@ -332,7 +335,7 @@ for slug, title, devs in FAMILIES:
         for table, rows in tables:
             for r in split_rows(rows)[0]:
                 why = exclusion(dev, table, r)
-                TSV.append("\t".join([dev, table, r["name"], "" if why else msl_name(r["name"], dev, table), r["type"], why]))
+                TSV.append("\t".join([dev, table, r["name"], "" if why else msl_name(r["name"], dev, table), VERSION_PARAMS.get((dev, r["name"]), r["type"]), why]))
 open(os.path.join(out, "parameters.tsv"), "w").write("\n".join(TSV) + "\n")
 
 # summary table for spec.md

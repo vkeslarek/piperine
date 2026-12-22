@@ -2756,7 +2756,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: none (document)
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, bsim3`
-**Written, untested (2026-12-22)**: `interface/bsim.md` (sections `Bsim3`, `Bsim3V32`, `Bsim3V1`, `Bsim3V0`; the merge joins T95's `Bsim1`, `Bsim2`), `tools/interface.py` (bsim3 block); needs none (document) (ruling 2026-12-22: no `temp`/`dtemp` rows, decision 12 rewritten: ngspice's BSIM3 tables have neither) (ruling 2026-12-22: decision 13, the variants' `ic` vector is the param `ic`)
+**Written, untested (2026-12-22)**: `interface/bsim.md` (sections `Bsim3`, `Bsim3V32`, `Bsim3V1`, `Bsim3V0`; the merge joins T95's `Bsim1`, `Bsim2`), `tools/interface.py` (bsim3 block); needs none (document) (ruling 2026-12-22: no `temp`/`dtemp` rows, decision 12 rewritten: ngspice's BSIM3 tables have neither) (ruling 2026-12-22: decision 13, the variants' `ic` vector is the param `ic`) (ruling 2026-12-22: decision 14, `Bsim3V32`'s `version` is an enum param, design 3.1 rule 2; its `parameters.tsv` row is no exclusion)
 
 #### T101: `Bsim3`: setup and temperature
 
@@ -2858,7 +2858,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3V32`
-**Written, untested (2026-12-22)**: crates/piperine-language/std/spice/bsim/bsim3_v32.msl, crates/piperine-language/std/spice/bsim/mod.msl, crates/piperine-language/src/pom/standard_library.rs, crates/piperine-language/std/spice/NOTICE, crates/piperine-language/tests/std/spice_devices.tsv; needs F2, SC1, SC2, SC3 (ruling 2026-12-22: `temp`, `dtemp` removed, `device_kelvin(None, 0.0)`) (ruling 2026-12-22: `icvds`, `icvgs`, `icvbs` replaced by ngspice's `ic: Option<[f64; 3]>`) (ruling 2026-12-22: the held `ic` branches carry no polarity sign, `b3v32getic.c` 28-37, `b3v32ld.c` 195-197)
+**Written, untested (2026-12-22)**: crates/piperine-language/std/spice/bsim/bsim3_v32.msl, crates/piperine-language/std/spice/bsim/mod.msl, crates/piperine-language/src/pom/standard_library.rs, crates/piperine-language/std/spice/NOTICE, crates/piperine-language/tests/std/spice_devices.tsv; needs F2, SC1, SC2, SC3 (ruling 2026-12-22: `temp`, `dtemp` removed, `device_kelvin(None, 0.0)`) (ruling 2026-12-22: `icvds`, `icvgs`, `icvbs` replaced by ngspice's `ic: Option<[f64; 3]>`) (ruling 2026-12-22: the held `ic` branches carry no polarity sign, `b3v32getic.c` 28-37, `b3v32ld.c` 195-197) (ruling 2026-12-22: `version` allowed, the `bsim3v32 model version` row of `parameters.tsv` maps to it)
 
 #### T106: `Bsim3V1` and `Bsim3V0`
 

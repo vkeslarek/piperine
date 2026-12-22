@@ -2022,7 +2022,7 @@ bsim3v32	model	acm	acm	integer
 bsim3v32	model	calcacm	calcacm	integer	
 bsim3v32	model	paramchk	paramchk	integer	
 bsim3v32	model	binunit	binunit	integer	
-bsim3v32	model	version		string	level-version
+bsim3v32	model	version	version	Bsim3V32Version	
 bsim3v32	model	tox	tox	real	
 bsim3v32	model	toxm	toxm	real	
 bsim3v32	model	cdsc	cdsc	real	
