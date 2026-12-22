@@ -9,6 +9,7 @@ source/behavioral	BehavioralVoltageSource,BehavioralCurrentSource	0
 controlled/linear	VoltageControlledVoltageSource,VoltageControlledCurrentSource,CurrentControlledCurrentSource,CurrentControlledVoltageSource	0
 switch/switches	VoltageControlledSwitch,CurrentControlledSwitch	0
 line/lossless	LosslessTransmissionLine	0
-diode/currents	Diode	0
+diode/currents	Diode	20
+diode/charge	Diode	49
 bipolar/currents	Bjt	44
 mosfet/gate_charging		0

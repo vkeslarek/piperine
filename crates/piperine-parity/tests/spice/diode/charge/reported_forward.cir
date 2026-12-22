@@ -1,0 +1,7 @@
+* the reported quantities of a forward diode with charge
+V1 vin 0 DC 2
+R1 vin out 1k
+D1 out 0 dm
+.model dm D is=1e-14 rs=5 cjo=2p vj=0.7 m=0.4 tt=5n
+.op
+.end

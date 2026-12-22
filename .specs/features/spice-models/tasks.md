@@ -1617,6 +1617,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-diode; Run stdlib
 **Commit**: `feat(std): spice Diode: charge, noise, reported quantities`
 
+**Written, untested (2026-12-22)**: `std/spice/diode/diode.msl` rewritten around `DiodeCard` and `DiodeTemperature` (the temperature update of `diotemp.c` as one function, the DC current, the depletion charges of the bottom and the sidewall, the diffusion charge, the soft recovery through `qp`, the noise sources `rs`, `id`, `1overf`, `rsw`, `idsw`, `1overfsw`, the operating-point variables `vd`, `id`, `gd`, `cd`, `charge`, `capcur`, `p`, `cond`, the records of `diosoachk.c` in `on settle()`), NOTICE; smoke twins `tests/spice/diode/charge/` (6 cells), its test in `parity/spice/diode.rs`, `coverage.tsv` (`diode/charge` at 49, `diode/currents` raised to 20 until T51 fills it); needs SC1 (SM-01), SC2, SC3 (SM-03), F1 if the first open is stopped by the memory scope
+
 #### T50: `GeometricDiode` and the self-heating modules
 
 **What**: Level 3: scaling by `l`, `w` with `xw`, the metal and polysilicon capacitances. `DiodeSelfHeating` and `GeometricDiodeSelfHeating`: the junction temperature from the `Thermal` port, `rth0`, `cth0`, the dissipated power as its flow. The four modules share their equations through functions. Written from `dio/{diosetup,diotemp,dioload}.c` (level 3, the thermal branches); the file's header names those files and carries the notice reference.

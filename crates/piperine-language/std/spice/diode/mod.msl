@@ -1,4 +1,4 @@
-//! The SPICE diode: the diodes (D). The DC current of the junction diode with its temperature update is delivered.
+//! The SPICE diode: the junction diode (D) by its area and perimeter.
 
 pub mod diode;
 

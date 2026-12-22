@@ -1,0 +1,8 @@
+* a diode switched from forward to reverse: depletion and diffusion charge
+V1 vin 0 PULSE(1 -1 10n 1n 1n 50n 100n)
+R1 vin out 100
+D1 out 0 dm
+.model dm D is=1e-14 rs=5 cjo=2p vj=0.7 m=0.4 tt=5n
+.options interp
+.tran 0.1n 100n 0 0.1n
+.end

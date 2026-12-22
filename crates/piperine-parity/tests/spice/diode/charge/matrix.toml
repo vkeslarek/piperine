@@ -1,0 +1,43 @@
+# The smoke matrix of the diode's charge, noise and reported quantities (T49): the library's Diode against ngspice-47.
+
+[[cell]]
+condition = "the reported quantities of a forward diode with charge"
+analysis = "op"
+case = "reported_forward"
+quantities = ["@d1[vd]", "@d1[id]", "@d1[gd]", "@d1[cd]", "@d1[charge]", "@d1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the reported quantities of a reverse diode: depletion charge only"
+analysis = "op"
+case = "reported_reverse"
+quantities = ["@d1[vd]", "@d1[id]", "@d1[gd]", "@d1[cd]", "@d1[charge]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a diode switched from forward to reverse: depletion and diffusion charge"
+analysis = "tran"
+case = "switching"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the soft reverse recovery through the node qp"
+analysis = "tran"
+case = "soft_recovery"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the shot, thermal and flicker noise of a forward diode"
+analysis = "noise"
+case = "noise"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise of a separate sidewall diode"
+analysis = "noise"
+case = "noise_sidewall"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"

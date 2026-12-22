@@ -65,8 +65,11 @@ Files this library derives from:
 - src/spicelib/devices/csw/cswsetup.c
 - src/spicelib/devices/csw/cswtrunc.c
 - src/spicelib/devices/devsup.c
+- src/spicelib/devices/dio/dioask.c
 - src/spicelib/devices/dio/dioload.c
+- src/spicelib/devices/dio/dionoise.c
 - src/spicelib/devices/dio/diosetup.c
+- src/spicelib/devices/dio/diosoachk.c
 - src/spicelib/devices/dio/diotemp.c
 - src/spicelib/devices/ind/indload.c
 - src/spicelib/devices/ind/indparam.c
