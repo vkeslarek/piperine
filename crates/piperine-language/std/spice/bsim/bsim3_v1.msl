@@ -67,6 +67,14 @@ fn gate_doping_allowed(value: f64) -> bool {
     value >= 0.0 && value <= 1.0e25
 }
 
+/// The low-field mobility left out of the card, `b3v1set.c` 149-150: 0.067 for `Nmos`, 0.025 for `Pmos` [m^2/(V s)].
+fn default_mobility(polarity: MosfetPolarity) -> f64 {
+    match polarity {
+        MosfetPolarity::Nmos => 0.067,
+        MosfetPolarity::Pmos => 0.025,
+    }
+}
+
 /// The part of the length reduction that depends on the drawn size: `ll / l^lln + lw / w^lwn + lwl / (l^lln w^lwn)`
 /// (`tmp1` of `b3v1temp.c`).
 fn length_offset(l: f64, w: f64, ll: f64, lln: f64, lw: f64, lwn: f64, lwl: f64) -> f64 {
@@ -1289,8 +1297,10 @@ pub module Bsim3V1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     puc: f64 = 0.0;
     /// Cross-term dependence of uc1 [m/V^2, 1/V when mobmod is 3 µm^2, or m/V^2, 1/V when mobmod is 3 m^2 when `binunit` is not 1].
     puc1: f64 = 0.0;
-    /// Cross-term dependence of u0 [m^2/(V s); a value above 1 is read in cm^2/(V s) µm^2, or m^2/(V s); a value above 1 is read in cm^2/(V s) m^2 when `binunit` is not 1].
-    pu0: f64 = 0.0;
+    /// Cross-term dependence of u0 [m^2/(V s) µm^2, or m^2/(V s) m^2 when `binunit` is not 1; a binned u0 above 1 is read in
+    /// cm^2/(V s)]. The binned u0 must be positive: ngspice stops on a `u0temp` that is not positive (`b3v1check.c`
+    /// 119-123), and `u0temp` is the binned u0 times `(T / tnom)^ute`, which is positive at every temperature.
+    pu0: f64 = 0.0 where binned(u0.unwrap_or(default_mobility(polarity)), lu0, wu0, pu0, effective_length(l, w, lint, ll, lln, lw, lwn, lwl), effective_width(l, w, wint, wl, wln, ww, wwn, wwl), binunit) > 0.0;
     /// Cross-term dependence of ute [1 µm^2, or 1 m^2 when `binunit` is not 1].
     pute: f64 = 0.0;
     /// Cross-term dependence of voff [V µm^2, or V m^2 when `binunit` is not 1].
@@ -1491,7 +1501,7 @@ analog for Bsim3V1 {
     let ub1_sized = binned(ub1, lub1, wub1, pub1, leff, weff, binunit);
     let uc_sized = binned(uc.unwrap_or(if mobmod == 3 { -0.0465 } else { -0.0465e-9 }), luc, wuc, puc, leff, weff, binunit);
     let uc1_sized = binned(uc1.unwrap_or(if mobmod == 3 { -0.056 } else { -0.056e-9 }), luc1, wuc1, puc1, leff, weff, binunit);
-    let u0_sized = binned(u0.unwrap_or(if is_nmos { 0.067 } else { 0.025 }), lu0, wu0, pu0, leff, weff, binunit);
+    let u0_sized = binned(u0.unwrap_or(default_mobility(polarity)), lu0, wu0, pu0, leff, weff, binunit);
     let ute_sized = binned(ute, lute, wute, pute, leff, weff, binunit);
     let voff_sized = binned(voff, lvoff, wvoff, pvoff, leff, weff, binunit);
     let elm_sized = binned(elm, lelm, welm, pelm, leff, weff, binunit);
@@ -1539,8 +1549,8 @@ analog for Bsim3V1 {
     let vsattemp = vsat_sized - at_sized * temperature_offset;
     let rds0_drawn = (rdsw_sized + prt_sized * temperature_offset) / (weff * 1e6).powf(wr_sized);
 
-    // The checks of `b3v1check.c`. The fatal ones are `where`s of the params, but two read the temperature, which a
-    // `where` cannot: ngspice stops on `u0temp <= 0` and on `vsattemp <= 0`, and this module does not.
+    // The checks of `b3v1check.c`. The fatal ones are `where`s of the params (`u0temp <= 0` is the `where` of `pu0`), but
+    // `vsattemp <= 0` reads the run's temperature, which a `where` cannot: it is the `fatal` of the `digital` block below.
     // The replacements: the perimeters below the effective width when a sidewall capacitance is positive, and with
     // `paramchk` 1 the bounds of `a2`, `rdsw` and `rds0` and the negative overlap capacitances.
     let sidewall_capacitance = cjsw > 0.0 || cjswg_model > 0.0;
@@ -2170,5 +2180,19 @@ analog for Bsim3V1 {
         v(b, source) +> initial_voltages[2];
     } else {
         i(b, source) +> bulk_flow;
+    }
+}
+
+digital for Bsim3V1 {
+    on settle() {
+        // b3v1check.c 134-139 (with b3v1temp.c 519-520): a saturation velocity at the device temperature that is not
+        // positive is fatal; it reads the run's temperature, so it is a reaction and not a `where`.
+        let leff = effective_length(l, w, lint, ll, lln, lw, lwn, lwl);
+        let weff = effective_width(l, w, wint, wl, wln, ww, wwn, wwl);
+        let temperature_offset = device_kelvin(None, 0.0) / (tnom + CELSIUS_TO_KELVIN) - 1.0;
+        let vsattemp = binned(vsat, lvsat, wvsat, pvsat, leff, weff, binunit) - binned(at, lat, wat, pat, leff, weff, binunit) * temperature_offset;
+        if vsattemp <= 0.0 {
+            fatal("Bsim3V1: the saturation velocity at the device temperature (vsattemp) is not positive");
+        }
     }
 }
