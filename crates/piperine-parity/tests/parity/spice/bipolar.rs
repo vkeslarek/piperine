@@ -260,6 +260,7 @@ fn the_hicum2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
 /// A HICUM pnp against the npn of the same card at the mirrored bias, the closed form of a type applied once: ngspice-47 has
 /// no pnp to compare with (it applies the type twice, `hicumL2.cpp` 1790-1797, deviation HICUM-1).
 struct MirroredGummel {
+    /// The compiled twin.
     bench: Bench,
 }
 
