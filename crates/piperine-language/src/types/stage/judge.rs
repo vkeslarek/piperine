@@ -20,7 +20,7 @@ use crate::types::Callee;
 use super::effect::EmissionJudge;
 use super::content::ContentStage;
 use super::inference::{StageCause, StageInference, StageTable};
-use super::purity::{ConstRead, PureFunction};
+use super::purity::PureFunction;
 use super::input_positions::InputPositions;
 use super::rows::RowRules;
 use super::{Admits, Emits, InstancePlacement, PositionRow, Stage, StageLink, POSITIONS};
@@ -65,8 +65,6 @@ pub(in crate::types) struct PositionSites {
     conditional_sites: Vec<PositionSite>,
     /// The `resolve` functions that MUST be pure (§4 rule 8), judged once every declaration is typed (`purity.rs`).
     pure_functions: Vec<PureFunction>,
-    /// The reads of a `let` in a const context (§8.3.10), judged once every declaration is typed (`purity.rs`).
-    const_reads: Vec<ConstRead>,
     /// The param whose default each row 7 expression is: a param read there is structural only when it is declared before that
     /// param (§8.1.2, "the default of a later param"), so the default of a param does not make the param itself structural.
     default_owners: BTreeMap<BodyExpressionId, DeclarationId>,
@@ -112,14 +110,6 @@ impl PositionSites {
     /// it reads the solve or emits.
     pub(in crate::types) fn note_pure_function(&mut self, function: DeclarationId, head: &str) {
         self.pure_functions.push(PureFunction { function, head: head.to_string() });
-    }
-
-    /// Record that the read of a `let` of the value `read.value` is written in a const context (§8.3.10): the judge reports `E0354`
-    /// when that value reads the solve. A read typed twice is recorded once.
-    pub(in crate::types) fn note_const_read(&mut self, read: ConstRead) {
-        if !self.const_reads.contains(&read) {
-            self.const_reads.push(read);
-        }
     }
 
     /// Record that `default` is the default of the param `owner`.
@@ -248,7 +238,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let state = &mut self.checker.state;
         InputPositions::new(state.design, state.analog.bindings(), &state.result.expressions).note_arguments(&mut state.positions, &given);
         let mut taken = std::mem::take(&mut self.checker.state.positions);
-        let (pure_functions, const_reads) = (std::mem::take(&mut taken.pure_functions), std::mem::take(&mut taken.const_reads));
+        let pure_functions = std::mem::take(&mut taken.pure_functions);
         let mut roots = std::mem::take(&mut taken.structural_roots);
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
         self.checker.state.positions.structural_roots = roots;
@@ -258,11 +248,11 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             let span = self.checker.state.design.expression_node(site.expression).span;
             (span.start, std::cmp::Reverse(span.end))
         });
-        if sites.is_empty() && pure_functions.is_empty() && const_reads.is_empty() {
+        if sites.is_empty() && pure_functions.is_empty() {
             return;
         }
         let state = &self.checker.state;
-        let judged: Vec<BodyExpressionId> = sites.iter().map(|site| site.expression).chain(pure_functions.iter().flat_map(|pure| pure.roots(state.design))).chain(const_reads.iter().map(|read| read.value)).collect();
+        let judged: Vec<BodyExpressionId> = sites.iter().map(|site| site.expression).chain(pure_functions.iter().flat_map(|pure| pure.roots(state.design))).collect();
         let table = StageInference::new(state.design, &state.result, state.analog.bindings()).of_every(judged);
         self.judge_purity(&table, &pure_functions);
         // the outer position first: an excess inside a position of the same row that already reported it is the same fault, said once
@@ -282,7 +272,6 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
                 EmissionJudge::new(self.checker, &table).judge_site(site.expression);
             }
         }
-        self.judge_const_reads(&table, &const_reads, &reported);
     }
 
     /// Whether `inner` is written in `outer` without a closure literal between them: a closure's body is a position of its own
@@ -315,20 +304,6 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             let data = design.declaration_data(pure.function);
             let message = format!("{}: `resolve` {reason}, and it MUST be pure (§4 rule 8)", pure.head);
             self.checker.coded(data.file, "E0203", data.span, message, "not an `impl Resolve<X, V>`");
-        }
-    }
-
-    /// `E0354` for each read in a const context of a `let` whose value reads the solve (§8.3.10): no probe may be written there.
-    /// A read inside a position that reported (`reported`, the positions the judge said) is that position's fault, said there
-    /// once with the chain through the `let`, and not again here.
-    fn judge_const_reads(&mut self, table: &StageTable, reads: &[ConstRead], reported: &[(FileId, u8, Span, BodyExpressionId)]) {
-        for read in reads.iter().filter(|read| table.stage(read.value).is_some_and(Stage::reads_the_solve)) {
-            if reported.iter().any(|(file, _, span, _)| *file == read.file && span.start <= read.span.start && read.span.end <= span.end) {
-                continue;
-            }
-            let name = self.checker.state.design.declaration_data(read.binding).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
-            let message = format!("the continuous result `{name}` is read in a const context, where no probe may be written (§8.3.10)");
-            self.checker.coded(read.file, "E0354", read.span, message, "a continuous result where probes are not allowed");
         }
     }
 

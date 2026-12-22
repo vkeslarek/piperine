@@ -7,8 +7,6 @@ use crate::refusal::forms::StructureForm;
 use crate::msl::Span;
 use crate::pom::{CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, ModuleData, PomResolution};
 
-use crate::types::check::TypeCheckContext;
-use crate::types::stage::ConstRead;
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
 use crate::types::{Callee, CheckedType};
@@ -73,18 +71,6 @@ impl ModuleTyping<'_, '_> {
             value = *inner;
         }
         matches!(self.state.result.callees.get(&value), Some(Callee::Module(_)))
-    }
-
-    /// The name `binding` of a `let` (or a placement's result) read in a const context (a param default, a `where`, a `const`
-    /// initializer), where no probe may be written (§8.3.10): recorded for the judge, which reports `E0354` when the value
-    /// the binding stands for reads the solve (`types/stage/purity.rs`).
-    pub(in crate::types) fn note_const_read(&mut self, file: FileId, span: Span, binding: DeclarationId) {
-        if self.state.values.context() != TypeCheckContext::Const {
-            return;
-        }
-        if let Some(value) = self.analog().binding_initial_value(binding) {
-            self.state.positions.note_const_read(ConstRead { file, span, binding, value });
-        }
     }
 
     /// `E0354` (§8.3.10): the placement `expr` has an `Event` result and stands outside an event

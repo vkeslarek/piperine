@@ -213,11 +213,11 @@ fn a_let_that_reads_itself_is_e0332_or_e0353() {
 }
 
 #[test]
-fn a_continuous_result_read_where_probes_are_not_allowed_is_e0354() {
+fn a_continuous_result_read_in_a_param_default_is_the_one_e0321() {
     // §8.3.10 (`E0354`): a continuous result read in a param default, where no probe may be written, is the one fault of that
     // position (row 7, `E0321`), naming the result in its chain; T655 re-pinned it from `E0354`, which said the same fault a
-    // second time (`one_fault_once`). The `E0354` stays for a result read where no position of T1 judges it. A discrete result is
-    // read there without a code.
+    // second time (`one_fault_once`). Rows 1, 7 and 9 win over §8.3.10: the only `E0354` left is the `Event` result outside an event
+    // position (below). A discrete result is read there without a code.
     let src = "module Top() { signal a: Electrical; let g = ddt(v(a)); q: f64 = g; }";
     let d = CheckedSource::standard_expected_diagnostics(src);
     assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(src, &d[0])), (vec!["E0321".to_string()], "g"));
