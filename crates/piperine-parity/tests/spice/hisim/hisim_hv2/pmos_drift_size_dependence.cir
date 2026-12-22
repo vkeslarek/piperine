@@ -27,7 +27,7 @@ M1 d g s b hm l=5e-06 w=5e-05 nf=4.0
 + cosubnode=0
 + cosym=0
 + cotemp=0
-+ cordrift=1
++ cordrift=0
 + coerrrep=1
 + vmax=1e+07
 + vmaxt1=0

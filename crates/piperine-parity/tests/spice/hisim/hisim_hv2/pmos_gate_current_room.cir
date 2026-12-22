@@ -1,4 +1,4 @@
-* pmos, the gate currents (coiigs 1) with gleak1-7, glpart1, glksd1-3, glkb1-3, egig, igtemp2-3, fn1-3, fvbs moved: vgs to 10 V at vds = 0.1 V, W = 100 um, L = 8 um
+* pmos, the gate currents (coiigs 1) with gleak1-7, glpart1, glksd1-3, glkb1-3, egig, igtemp2-3, fn1-3, fvbs moved: vgs to 10 V at vds = 0.1 V, W = 100 um, L = 8 um; the binned coefficients of fn2 set as on the binned card
 VD d 0 DC -0.1
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -327,5 +327,8 @@ M1 d g s b hm l=8e-06 w=0.0001
 + rdrmuelp=1
 + rdrqover=0
 + shemax=500
++ lfn2=8.5e-05
++ wfn2=0.00085
++ pfn2=0.00425
 .dc vg 0.0 -10.0 -0.25
 .end

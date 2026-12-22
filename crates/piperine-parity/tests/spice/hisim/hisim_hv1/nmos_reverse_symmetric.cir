@@ -38,7 +38,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rdov11=0
 + rdov12=1
 + rdov13=1
-+ rdslp1=0
++ rdslp1=0.5
 + rdict1=1
 + rdslp2=1
 + rdict2=0

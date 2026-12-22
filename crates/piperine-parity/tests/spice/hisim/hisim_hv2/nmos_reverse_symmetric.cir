@@ -1,4 +1,4 @@
-* nmos, reverse mode of the symmetric device (cosym 1 with the source-side drift ldrift1s, ldrift2s, novers, lovers, rs): vds from 0 to -10 V at vgs = 5 V
+* nmos, reverse mode of the symmetric device (cosym 1 with the source-side drift ldrift1s, ldrift2s, novers, lovers, rs, cordrift 0): vds from 0 to -10 V at vgs = 5 V
 VD d 0 DC 0.0
 VG g 0 DC 5.0
 VS s 0 DC 0.0
@@ -27,7 +27,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + cosubnode=0
 + cosym=1
 + cotemp=0
-+ cordrift=1
++ cordrift=0
 + coerrrep=1
 + vmax=1e+07
 + vmaxt1=0
@@ -40,7 +40,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rdov11=0
 + rdov12=1
 + rdov13=1
-+ rdslp1=0
++ rdslp1=0.5
 + rdict1=1
 + rdslp2=1
 + rdict2=0

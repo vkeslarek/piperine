@@ -1,4 +1,4 @@
-//! Twin of `pmos_ac_overlap_params_vg10.cir`: pmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 10.0 V, vds = 10 V.
+//! Twin of `pmos_ac_overlap_params_vg10.cir`: pmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 10.0 V, vds = 10 V, vbs = -1.5 V (xqy1 acts with vbs, hsmhveval.c 5307).
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv2;
@@ -12,6 +12,6 @@ module PmosAcOverlapParamsVg10() {
     let vd = Source { dc: -10.0 }(d, gnd);
     let vg = Source { dc: -10.0, ac: 1.0 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
-    let vb = Source { dc: 0.0 }(b, gnd);
-    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coovlps: Some(0), vfbover: -0.55, nover: 1.1e+17, novers: Some(0.0), xqy: 2e-08, xqy1: 1e-15, xqy2: 2.2, rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, pgd1: 0.01, pgd2: 1.1, pgd4: 0.5, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, tpoly: 2.2e-07, cgbo: 1e-11, qme2: 1.0, ovslp: 2.31e-07, ovmag: 0.66, dlyov: Some(0.0), cvdsover: 0.2, rdrvmax: 10000000.0, rdrqover: 0.0, cgso: Some(1e-10), cgdo: Some(1e-10), qovadd: 0.0001, xwdc: Some(1e-08), loverld: 1.1e-06 }(d, g, s, b);
+    let vb = Source { dc: 1.5 }(b, gnd);
+    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coovlps: Some(0), vfbover: -0.55, nover: 1.1e+17, novers: Some(0.0), xqy: 2e-08, xqy1: 1e-09, xqy2: 2.2, rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, pgd1: 0.01, pgd2: 1.1, pgd4: 0.5, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, tpoly: 2.2e-07, cgbo: 1e-11, qme2: 1.0, ovslp: 2.31e-07, ovmag: 0.66, dlyov: Some(0.0), cvdsover: 0.2, rdrvmax: 10000000.0, rdrqover: 0.0, cgso: Some(1e-10), cgdo: Some(1e-10), qovadd: 0.0001, xwdc: Some(1e-08), loverld: 1.1e-06 }(d, g, s, b);
 }

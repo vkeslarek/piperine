@@ -1,4 +1,4 @@
-* pmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved: id-vds at vgs = 5 V, drain and bulk currents
+* pmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved: id-vds at vgs = 5 V, drain and bulk currents; the binned coefficients of svbs set as on the binned card
 VD d 0 DC 0.0
 VG g 0 DC -5.0
 VS s 0 DC 0.0
@@ -139,7 +139,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + svgswp=1.1
 + svgsw=5.0
 + svbslp=1.1
-+ slgl=1.5e-12
++ slgl=1e-06
 + slglp=1.1
 + sub1lp=1.1
 + nsti=1e+17
@@ -327,5 +327,8 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rdrmuelp=1
 + rdrqover=0
 + shemax=500
++ lsvbs=0.25
++ wsvbs=2.5
++ psvbs=12.5
 .dc vd 0.0 -20.0 -0.5
 .end

@@ -1,4 +1,4 @@
-//! Twin of `nmos_drift_series_resistance_corsrd1.cir`: nmos, corsrd 1 with rd = 0.1, rs = 0.05 and the sheet resistance rsh = 10 with nrd, nrs: id-vds at vgs = 10 V.
+//! Twin of `nmos_drift_series_resistance_corsrd1.cir`: nmos, corsrd 1 with rd = 0.1, rs = 0.05, xwdld = 5 um (the drift width of rd, hsmhvtemp.c 202, hsmhveval.c 1358) and the sheet resistance rsh = 10 with nrd, nrs, cordrift 0: id-vds at vgs = 10 V; the binned coefficients of rs, rd set as on the binned card.
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv2;
@@ -12,5 +12,5 @@ module NmosDriftSeriesResistanceCorsrd1() {
     let vg = Source { dc: 10.0 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let vb = Source { dc: 0.0 }(b, gnd);
-    let m1 = HisimHv2 { l: 5e-06, w: 5e-05, nrd: 2.0, nrs: 1.5, corsrd: 1, coovlps: Some(0), nover: 1e+17, novers: Some(0.0), rsh: 10.0, rs: Some(0.05), rd: 0.1, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0 }(d, g, s, b);
+    let m1 = HisimHv2 { l: 5e-06, w: 5e-05, nrd: 2.0, nrs: 1.5, corsrd: 1, coovlps: Some(0), cordrift: 0, nover: 1e+17, novers: Some(0.0), rsh: 10.0, rs: Some(0.05), rd: 0.1, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0, xwdld: Some(5e-06), lrd: 0.005, lrs: 0.001, wrd: 0.05, wrs: 0.01, prd: 0.25, prs: 0.05 }(d, g, s, b);
 }

@@ -1,4 +1,4 @@
-* pmos, the operating point with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print or check only (info, show, coiprv, copprv, the safe-operating-area limits, lmin-wmax)
+* pmos, the operating point at 150 C with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print or check only (info, show, coiprv, copprv, the safe-operating-area limits, lmin-wmax)
 VD d 0 DC -10.0
 VG g 0 DC -5.0
 VS s 0 DC 0.0
@@ -312,5 +312,6 @@ M1 d g s b hm l=5e-06 w=5e-05 off ic=-10.0,-5.0,0.0
 + vbdr_max=100.0
 + cvbk=0.1
 + rth0r=0.1
+.options temp=150.0
 .op
 .end

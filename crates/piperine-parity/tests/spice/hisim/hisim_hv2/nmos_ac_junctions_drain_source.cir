@@ -1,9 +1,9 @@
-* nmos, the drain and source junction capacitances of their own sets: the admittances from the bulk at vgs = 0 V, vds = 5 V
+* nmos, the drain and source junction capacitances of their own sets: the admittances from the bulk at vgs = 0 V, vds = 5 V, vbs = -1 V (mj*, pb* act away from zero bias)
 VD d 0 DC 5.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
-VB b 0 DC 0.0 AC 1
-M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2e-11 pd=1e-05 ps=8e-06
+VB b 0 DC -1.0 AC 1
+M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2e-11 pd=0.00012 ps=0.00011
 .model hm nmos level=73 version=2.20
 + corsrd=3
 + corg=0

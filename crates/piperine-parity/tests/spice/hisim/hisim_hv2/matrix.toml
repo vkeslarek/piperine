@@ -3,6 +3,152 @@
 # The MOS rows at high voltage, the drift region, self-heating, the substrate node, every model selector, the geometry grid,
 # binned cards, three temperatures and tnom = 50 C, and the decks of ngspice's tests/hisimhv2 translated. Written by a
 # generator from one table of cases; the pmos twins negate every bias.
+# QA points left out (nmos_qa_dcsw_id1_vb0_jd_vg2_t27, nmos_qa_dcsw_id1_vb0_jd_vg5_t27,
+# nmos_qa_dcsw_id1_vb0_jd_vg10_t27, nmos_qa_dcsw_id1_vb0_jd_vg5_tm50, nmos_qa_dcsw_id1_vb0_jd_vg5_t150,
+# nmos_qa_dcsw_ld2_vg2_t27, nmos_qa_dcsw_ld2_vg5_t27, nmos_qa_dcsw_ld2_vg10_t27, nmos_qa_dcsw_ld2_vg5_tm50,
+# nmos_qa_dcsw_ld2_vg5_t150, pmos_qa_dcsw_id1_vb0_jd_vgm2_t27, pmos_qa_dcsw_id1_vb0_jd_vgm5_t27,
+# pmos_qa_dcsw_id1_vb0_jd_vgm10_t27, pmos_qa_dcsw_id1_vb0_jd_vgm5_tm50, pmos_qa_dcsw_id1_vb0_jd_vgm5_t150,
+# pmos_qa_dcsw_ld2_vgm2_t27, pmos_qa_dcsw_ld2_vgm5_t27, pmos_qa_dcsw_ld2_vgm10_t27, pmos_qa_dcsw_ld2_vgm5_tm50,
+# pmos_qa_dcsw_ld2_vgm5_t150): dcSw_Id1_vb0_jd and dcSw_ld2 are dcSw_Id1_vb0 with the junction areas: at vbs = 0 the
+# reverse junction current they add to I(d) is at most 1.25e-17 A, under the floor of DC_CURRENT, so their points
+# answer what the points of dcSw_Id1_vb0 answer.
+# QA points left out (nmos_qa_dcsw_corg_vg2_t27, nmos_qa_dcsw_corg_vg5_t27, nmos_qa_dcsw_corg_vg10_t27,
+# nmos_qa_dcsw_corg_vg5_tm50, nmos_qa_dcsw_corg_vg5_t150, nmos_qa_dcsw_corbnet_vg2_t27, nmos_qa_dcsw_corbnet_vg5_t27,
+# nmos_qa_dcsw_corbnet_vg10_t27, nmos_qa_dcsw_corbnet_vg5_tm50, nmos_qa_dcsw_corbnet_vg5_t150,
+# pmos_qa_dcsw_corg_vgm2_t27, pmos_qa_dcsw_corg_vgm5_t27, pmos_qa_dcsw_corg_vgm10_t27, pmos_qa_dcsw_corg_vgm5_tm50,
+# pmos_qa_dcsw_corg_vgm5_t150, pmos_qa_dcsw_corbnet_vgm2_t27, pmos_qa_dcsw_corbnet_vgm5_t27,
+# pmos_qa_dcsw_corbnet_vgm10_t27, pmos_qa_dcsw_corbnet_vgm5_tm50, pmos_qa_dcsw_corbnet_vgm5_t150): dcSw_corg and
+# dcSw_corbnet (no card) answer one I(d), the defaults' answer: a gate resistance and a body network carry no DC
+# current at vbs = 0 without impact ionization (rel 0); the selectors are compared by acVd_corg, acVd_corbnet and the
+# rows ac_gate_resistance, ac_body_network.
+# QA points left out (nmos_qa_dcsw_cotemp1_t27, nmos_qa_dcsw_cotemp2_t27, nmos_qa_dcsw_cotemp3_t27,
+# pmos_qa_dcsw_cotemp1_t27, pmos_qa_dcsw_cotemp2_t27, pmos_qa_dcsw_cotemp3_t27): dcSw_COTEMP1-3 set cotemp without
+# self-heating: cotemp chooses only how the self-heating rise enters the temperature dependences (hsmhvtemp_eval.h
+# 93-281), which is 0 with coselfheat 0, so the three answer one I(d) (rel 0); the rows self_heating_cotemp1-3 compare
+# cotemp under self-heating.
+# QA points left out (nmos_qa_dcsw_rdrift_revs_t27, pmos_qa_dcsw_rdrift_revs_t27): dcSw_RDRIFT_REVS sets rdrcx = 0.5,
+# which moves no I(d) in reverse mode at V(d) = -10 V (rel 0); the drift model in reverse mode is compared by the rows
+# reverse_vg5, reverse_vg10.
+# QA points left out (nmos_qa_acvd_vd1_t27_g, nmos_qa_acvd_vd10_t27_g, nmos_qa_acvd_vd20_t27_g,
+# nmos_qa_acvd_coisti_vd20_t27_g, nmos_qa_acvd_corbnet_vd1_t27_g, nmos_qa_acvd_corbnet_vd10_t27_d,
+# nmos_qa_acvd_corbnet_vd20_t27_d, nmos_qa_acvg_qovadd_vg5_t27_g, nmos_qa_acvg_qovadd_vg5_t27_d,
+# nmos_qa_acvg_qovadd_vg10_t27_g, nmos_qa_acvg_qovadd_vg10_t27_d, pmos_qa_acvd_vdm1_t27_g, pmos_qa_acvd_vdm10_t27_g,
+# pmos_qa_acvd_vdm20_t27_g, pmos_qa_acvd_cvdsover_vdm20_t27_g, pmos_qa_acvd_coisti_vdm10_t27_g,
+# pmos_qa_acvd_coisti_vdm20_t27_g, pmos_qa_acvd_corbnet_vdm1_t27_g, pmos_qa_acvd_corbnet_vdm10_t27_d,
+# pmos_qa_acvd_corbnet_vdm20_t27_d, pmos_qa_acvd_rdrbb_vdm20_t27_g, pmos_qa_acvg_qovadd_vgm5_t27_g,
+# pmos_qa_acvg_qovadd_vgm5_t27_d, pmos_qa_acvg_qovadd_vgm10_t27_g, pmos_qa_acvg_qovadd_vgm10_t27_d): the parameters of
+# its test move none of the three admittances at that drive and bias (rel under 1e-3); the other points of the test
+# compare them.
+# QA points left out (pmos_qa_dcsw_corsrd2_vgm2_t27, pmos_qa_dcsw_corsrd2_vgm5_t27, pmos_qa_dcsw_corsrd2_vgm10_t27,
+# pmos_qa_dcsw_corsrd2_vgm5_tm50, pmos_qa_dcsw_corsrd2_vgm5_t150): the pmos card has rd = rs = 0, so dcSw_corsrd2
+# answers what dcSw_corsrd0 answers for the pmos (rel under 1e-3).
+# `info` moves no compared quantity in any cell: it selects what hsmhv2ld.c prints.
+# `show` moves no compared quantity in any cell: it selects what hsmhv2ld.c prints.
+# `coiprv` moves no compared quantity in any cell: read only by hsmhv2set.c.
+# `copprv` moves no compared quantity in any cell: it lets hsmhv2eval.c start the surface-potential iteration from the
+# previous solution, which moves the start of the iteration, not its solution.
+# `coerrrep` moves no compared quantity in any cell: it selects whether hsmhv2set.c reports a parameter out of range.
+# `isbreak` moves no compared quantity in any cell: read only by hsmhv2set.c.
+# `rwell` moves no compared quantity in any cell: read only by hsmhv2set.c.
+# `lmin` moves no compared quantity in any cell: hsmhv2set.c only warns when the instance lies outside lmin-lmax and
+# selects no bin by it.
+# `lmax` moves no compared quantity in any cell: hsmhv2set.c only warns when the instance lies outside lmin-lmax and
+# selects no bin by it.
+# `wmin` moves no compared quantity in any cell: hsmhv2set.c only warns when the instance lies outside wmin-wmax and
+# selects no bin by it.
+# `wmax` moves no compared quantity in any cell: hsmhv2set.c only warns when the instance lies outside wmin-wmax and
+# selects no bin by it.
+# `vgs_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
+# voltages with it and prints a warning, the solution does not read it.
+# `vgd_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
+# voltages with it and prints a warning, the solution does not read it.
+# `vgb_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
+# voltages with it and prints a warning, the solution does not read it.
+# `vds_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
+# voltages with it and prints a warning, the solution does not read it.
+# `vbs_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
+# voltages with it and prints a warning, the solution does not read it.
+# `vbd_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
+# voltages with it and prints a warning, the solution does not read it.
+# `vgsr_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
+# voltages with it and prints a warning, the solution does not read it.
+# `vgdr_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
+# voltages with it and prints a warning, the solution does not read it.
+# `vgbr_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
+# voltages with it and prints a warning, the solution does not read it.
+# `vbsr_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
+# voltages with it and prints a warning, the solution does not read it.
+# `vbdr_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
+# voltages with it and prints a warning, the solution does not read it.
+# `dlyov` moves no compared quantity in any cell: hsmhvset.c 391 (hsmhv2set.c 493) sets it to 0 whatever the card
+# gives.
+# `rth0r` moves no compared quantity in any cell: hsmhvset.c 418 (hsmhv2set.c 519) sets it to 0 whatever the card
+# gives (not used in this version).
+# `noise` moves no compared quantity in any cell: hsmhvset.c 74 (hsmhv2set.c 134) sets the noise selector to 1
+# whatever the card gives.
+# `qdftvd` moves no compared quantity in any cell: read only by hsmhv2set.c.
+# `rbdb` moves no compared quantity in any cell: read only by hsmhv2set.c.
+# `rbsb` moves no compared quantity in any cell: read only by hsmhv2set.c.
+# `vbsmin` moves no compared quantity in any cell: its one read, hsmhveval.c 433 (hsmhv2eval.c 515), is commented out.
+# `pzadd0` moves no compared quantity in any cell: hsmhveval.c 4299 (hsmhv2eval.c 4377) computes Pzadd from it, and
+# nothing reads Pzadd.
+# `lfalph` moves no compared quantity in any cell: binned by the set code, but the noise reads the model falph
+# (hsmhvnoi.c 144, hsmhv2noi.c 186).
+# `wfalph` moves no compared quantity in any cell: binned by the set code, but the noise reads the model falph
+# (hsmhvnoi.c 144, hsmhv2noi.c 186).
+# `pfalph` moves no compared quantity in any cell: binned by the set code, but the noise reads the model falph
+# (hsmhvnoi.c 144, hsmhv2noi.c 186).
+# `coldrift` moves no compared quantity in any cell: hsmhv2set.c 183-186 sets it to 1 whatever the card gives
+# (inactivated, Ldrift = ldrift1 + ldrift2).
+# `cvbk` moves no compared quantity in any cell: read only by hsmhv2set.c.
+# `vdiffj` moves no compared quantity in any cell: it fills vdiffjd and vdiffjs when the card leaves them out
+# (hsmhv2set.c 614), and the card gives them.
+# `njsw` moves no compared quantity in any cell: it fills njswd and njsws when the card leaves them out (hsmhv2set.c),
+# and the card gives them.
+# `pfn2` moves no compared quantity in any cell (measured): the binned fn2 (hsmhv2eval.c).
+# `wfn2` moves no compared quantity in any cell (measured): the binned fn2 (hsmhv2eval.c).
+# `vdiffjd` moves no compared quantity in any cell (measured): the drain junction breakdown knee of
+# hsmhv2temp_eval_dio.h 137: no change in the junction rows.
+# `lvdiffj` moves no compared quantity in any cell (measured): the binned vdiffj, which only fills the binned vdiffjd,
+# vdiffjs (hsmhv2set.c 745, 847, 949).
+# `wvdiffj` moves no compared quantity in any cell (measured): the binned vdiffj, which only fills the binned vdiffjd,
+# vdiffjs (hsmhv2set.c 745, 847, 949).
+# `pvdiffj` moves no compared quantity in any cell (measured): the binned vdiffj, which only fills the binned vdiffjd,
+# vdiffjs (hsmhv2set.c 745, 847, 949).
+# `lvdiffjd` moves no compared quantity in any cell (measured): the binned vdiffjd (hsmhv2temp_eval_dio.h 137).
+# `pvdiffjd` moves no compared quantity in any cell (measured): the binned vdiffjd (hsmhv2temp_eval_dio.h 137).
+# `wvdiffjd` moves no compared quantity in any cell (measured): the binned vdiffjd (hsmhv2temp_eval_dio.h 137).
+# `lvdiffjs` moves no compared quantity in any cell (measured): the binned vdiffjs (hsmhv2temp_eval_dio.h).
+# `pvdiffjs` moves no compared quantity in any cell (measured): the binned vdiffjs (hsmhv2temp_eval_dio.h).
+# `wvdiffjs` moves no compared quantity in any cell (measured): the binned vdiffjs (hsmhv2temp_eval_dio.h).
+# `lcisbks` moves no compared quantity in any cell (measured): the binned cisbks (hsmhv2eval_dio.c 269).
+# `pcisbks` moves no compared quantity in any cell (measured): the binned cisbks (hsmhv2eval_dio.c 269).
+# `wcisbks` moves no compared quantity in any cell (measured): the binned cisbks (hsmhv2eval_dio.c 269).
+# `ljs0s` moves no compared quantity in any cell (measured): the binned js0s (hsmhv2temp_eval_dio.h).
+# `pjs0s` moves no compared quantity in any cell (measured): the binned js0s (hsmhv2temp_eval_dio.h).
+# `wjs0s` moves no compared quantity in any cell (measured): the binned js0s (hsmhv2temp_eval_dio.h).
+# `ljs0sws` moves no compared quantity in any cell (measured): the binned js0sws (hsmhv2temp_eval_dio.h).
+# `pjs0sws` moves no compared quantity in any cell (measured): the binned js0sws (hsmhv2temp_eval_dio.h).
+# `wjs0sws` moves no compared quantity in any cell (measured): the binned js0sws (hsmhv2temp_eval_dio.h).
+# `lnjs` moves no compared quantity in any cell (measured): the binned njs (hsmhv2eval_dio.c 240).
+# `pnjs` moves no compared quantity in any cell (measured): the binned njs (hsmhv2eval_dio.c 240).
+# `wnjs` moves no compared quantity in any cell (measured): the binned njs (hsmhv2eval_dio.c 240).
+# `lrd22` moves no compared quantity in any cell (measured): the binned rd22 (hsmhv2eval.c 3994, the bulk dependence
+# of the old drift resistance).
+# `prd22` moves no compared quantity in any cell (measured): the binned rd22 (hsmhv2eval.c 3994).
+# `wrd22` moves no compared quantity in any cell (measured): the binned rd22 (hsmhv2eval.c 3994).
+# `scp21` moves no compared quantity in any cell (measured): the short-channel term of hsmhv2eval.c 1856: no change in
+# the threshold rows.
+# `scp22` moves no compared quantity in any cell (measured): the short-channel term of hsmhv2eval.c 1856: no change in
+# the threshold rows.
+# `lnsubpsti2` moves no compared quantity in any cell (measured): the binned nsubpsti2 (hsmhv2temp.c), a coefficient
+# sized from the card value, under 1e-9 against nsubpsti2 = 1 of the sti row.
+# `wnsubpsti2` moves no compared quantity in any cell (measured): the binned nsubpsti2 (hsmhv2temp.c), a coefficient
+# sized from the card value, under 1e-9 against nsubpsti2 = 1 of the sti row.
+# `pnsubpsti2` moves no compared quantity in any cell (measured): the binned nsubpsti2 (hsmhv2temp.c), a coefficient
+# sized from the card value, under 1e-9 against nsubpsti2 = 1 of the sti row.
+# The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them, and the transient
+# that reads them (with uic) is refused below.
 
 [[cell]]
 condition = "nmos, id-vds to 20 V at vgs = 7.5 V, vbs = 0.0 V (the fourth gate bias beside the QA decks 2.5, 5, 10 V): drain and bulk currents"
@@ -145,14 +291,14 @@ quantities = ["i(vd)", "i(vs)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, reverse mode of the symmetric device (cosym 1 with the source-side drift ldrift1s, ldrift2s, novers, lovers, rs): vds from 0 to -10 V at vgs = 5 V"
+condition = "nmos, reverse mode of the symmetric device (cosym 1 with the source-side drift ldrift1s, ldrift2s, novers, lovers, rs, cordrift 0): vds from 0 to -10 V at vgs = 5 V"
 analysis = "dc"
 case = "nmos_reverse_symmetric"
 quantities = ["i(vd)", "i(vs)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, reverse mode of the symmetric device (cosym 1 with the source-side drift ldrift1s, ldrift2s, novers, lovers, rs): vds from 0 to -10 V at vgs = 5 V"
+condition = "pmos, reverse mode of the symmetric device (cosym 1 with the source-side drift ldrift1s, ldrift2s, novers, lovers, rs, cordrift 0): vds from 0 to -10 V at vgs = 5 V"
 analysis = "dc"
 case = "pmos_reverse_symmetric"
 quantities = ["i(vd)", "i(vs)"]
@@ -173,128 +319,128 @@ quantities = ["i(vb)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj)"
+condition = "nmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj); the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card"
 analysis = "dc"
 case = "nmos_body_diode_reverse_room"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj)"
+condition = "pmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj); the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card"
 analysis = "dc"
 case = "pmos_body_diode_reverse_room"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj) at 150 C"
+condition = "nmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj) at 150 C; the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card"
 analysis = "dc"
 case = "nmos_body_diode_reverse_hot"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj) at 150 C"
+condition = "pmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj) at 150 C; the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card"
 analysis = "dc"
 case = "pmos_body_diode_reverse_hot"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the forward junctions with js0, nj, njsw, xti moved: vbs from 0 to 0.8 V"
+condition = "nmos, the forward junctions with js0, nj, njsw, xti moved at 150 C (xti acts away from tnom): vbs from 0 to 0.8 V; the binned coefficients of js0, nj set as on the binned card"
 analysis = "dc"
 case = "nmos_body_diode_junction_params"
 quantities = ["i(vb)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the forward junctions with js0, nj, njsw, xti moved: vbs from 0 to 0.8 V"
+condition = "pmos, the forward junctions with js0, nj, njsw, xti moved at 150 C (xti acts away from tnom): vbs from 0 to 0.8 V; the binned coefficients of js0, nj set as on the binned card"
 analysis = "dc"
 case = "pmos_body_diode_junction_params"
 quantities = ["i(vb)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the drain and source junctions with their own parameters (the *d and *s sets of HiSIM_HV 2): vbs from -1 to 0.8 V at vds = 0.5 V"
+condition = "nmos, the drain and source junctions with their own parameters (the *d and *s sets of HiSIM_HV 2): vbs from -1 to 0.8 V at vds = 0.5 V; the binned coefficients of js0d, js0s, js0swd, js0sws, njd, njs, cisbkd, cisbks, vdiffjd, vdiffjs set as on the binned card"
 analysis = "dc"
 case = "nmos_junctions_drain_source"
 quantities = ["i(vb)", "i(vd)", "i(vs)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the drain and source junctions with their own parameters (the *d and *s sets of HiSIM_HV 2): vbs from -1 to 0.8 V at vds = 0.5 V"
+condition = "pmos, the drain and source junctions with their own parameters (the *d and *s sets of HiSIM_HV 2): vbs from -1 to 0.8 V at vds = 0.5 V; the binned coefficients of js0d, js0s, js0swd, js0sws, njd, njs, cisbkd, cisbks, vdiffjd, vdiffjs set as on the binned card"
 analysis = "dc"
 case = "pmos_junctions_drain_source"
 quantities = ["i(vb)", "i(vd)", "i(vs)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the drain and source junction capacitances of their own sets: the admittances from the bulk at vgs = 0 V, vds = 5 V"
+condition = "nmos, the drain and source junctions with their own parameters (the *d and *s sets of HiSIM_HV 2): vbs from -1 to 0.8 V at vds = 0.5 V at 150 C (the temperature parameters xti*, xti2*, ctemp* act away from tnom); the binned coefficients of js0d, js0s, js0swd, js0sws, njd, njs, cisbkd, cisbks, vdiffjd, vdiffjs set as on the binned card"
+analysis = "dc"
+case = "nmos_junctions_drain_source_hot"
+quantities = ["i(vb)", "i(vd)", "i(vs)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the drain and source junctions with their own parameters (the *d and *s sets of HiSIM_HV 2): vbs from -1 to 0.8 V at vds = 0.5 V at 150 C (the temperature parameters xti*, xti2*, ctemp* act away from tnom); the binned coefficients of js0d, js0s, js0swd, js0sws, njd, njs, cisbkd, cisbks, vdiffjd, vdiffjs set as on the binned card"
+analysis = "dc"
+case = "pmos_junctions_drain_source_hot"
+quantities = ["i(vb)", "i(vd)", "i(vs)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the drain and source junction capacitances of their own sets: the admittances from the bulk at vgs = 0 V, vds = 5 V, vbs = -1 V (mj*, pb* act away from zero bias)"
 analysis = "ac"
 case = "nmos_ac_junctions_drain_source"
 quantities = ["i(vb)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the drain and source junction capacitances of their own sets: the admittances from the bulk at vgs = 0 V, vds = 5 V"
+condition = "pmos, the drain and source junction capacitances of their own sets: the admittances from the bulk at vgs = 0 V, vds = 5 V, vbs = -1 V (mj*, pb* act away from zero bias)"
 analysis = "ac"
 case = "pmos_ac_junctions_drain_source"
 quantities = ["i(vb)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the drift resistance (corsrd 3) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = 0.0 V"
+condition = "nmos, the drift resistance (corsrd 3, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = 0.0 V; the binned coefficients of rd24, rd22, rd23, rdict1, rdov13, rdslp1, rdvd, rdvg11 set as on the binned card"
 analysis = "dc"
 case = "nmos_drift_bias_dependence_vbs_zero"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the drift resistance (corsrd 3) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = 0.0 V"
+condition = "pmos, the drift resistance (corsrd 3, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = 0.0 V; the binned coefficients of rd24, rd22, rd23, rdict1, rdov13, rdslp1, rdvd, rdvg11 set as on the binned card"
 analysis = "dc"
 case = "pmos_drift_bias_dependence_vbs_zero"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the drift resistance (corsrd 3) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = -1.5 V"
+condition = "nmos, the drift resistance (corsrd 3, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = -1.5 V; the binned coefficients of rdvb set as on the binned card"
 analysis = "dc"
 case = "nmos_drift_bias_dependence_vbs_deep"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the drift resistance (corsrd 3) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = -1.5 V"
+condition = "pmos, the drift resistance (corsrd 3, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = -1.5 V; the binned coefficients of rdvb set as on the binned card"
 analysis = "dc"
 case = "pmos_drift_bias_dependence_vbs_deep"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the drift lengths: ldrift1 = 1.1 um, ldrift2 = 2 um, loverld and xldld moved: id-vds at vgs = 10 V"
+condition = "nmos, the drift lengths: ldrift1 = 1.1 um, ldrift2 = 2 um, loverld and xldld moved, rdslp1 moved (ldrift1 enters with rdslp1, hsmhvtemp_eval.h 200) with coldrift 0 (inactivated in HiSIM_HV 2: ngspice warns and keeps Ldrift = ldrift1 + ldrift2, hsmhv2set.c 183-186): id-vds at vgs = 10 V"
 analysis = "dc"
 case = "nmos_drift_lengths"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the drift lengths: ldrift1 = 1.1 um, ldrift2 = 2 um, loverld and xldld moved: id-vds at vgs = 10 V"
+condition = "pmos, the drift lengths: ldrift1 = 1.1 um, ldrift2 = 2 um, loverld and xldld moved, rdslp1 moved (ldrift1 enters with rdslp1, hsmhvtemp_eval.h 200) with coldrift 0 (inactivated in HiSIM_HV 2: ngspice warns and keeps Ldrift = ldrift1 + ldrift2, hsmhv2set.c 183-186): id-vds at vgs = 10 V"
 analysis = "dc"
 case = "pmos_drift_lengths"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, coldrift 0 (inactivated in HiSIM_HV 2: ngspice warns and keeps Ldrift = ldrift1 + ldrift2, hsmhv2set.c 183-186) with ldrift = 1.2 um (the alias of ldrift2): id-vds at vgs = 10 V"
-analysis = "dc"
-case = "nmos_drift_length_alias"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, coldrift 0 (inactivated in HiSIM_HV 2: ngspice warns and keeps Ldrift = ldrift1 + ldrift2, hsmhv2set.c 183-186) with ldrift = 1.2 um (the alias of ldrift2): id-vds at vgs = 10 V"
-analysis = "dc"
-case = "pmos_drift_length_alias"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
@@ -341,14 +487,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, corsrd 1 with rd = 0.1, rs = 0.05 and the sheet resistance rsh = 10 with nrd, nrs: id-vds at vgs = 10 V"
+condition = "nmos, corsrd 1 with rd = 0.1, rs = 0.05, xwdld = 5 um (the drift width of rd, hsmhvtemp.c 202, hsmhveval.c 1358) and the sheet resistance rsh = 10 with nrd, nrs, cordrift 0: id-vds at vgs = 10 V; the binned coefficients of rs, rd set as on the binned card"
 analysis = "dc"
 case = "nmos_drift_series_resistance_corsrd1"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, corsrd 1 with rd = 0.1, rs = 0.05 and the sheet resistance rsh = 10 with nrd, nrs: id-vds at vgs = 10 V"
+condition = "pmos, corsrd 1 with rd = 0.1, rs = 0.05, xwdld = 5 um (the drift width of rd, hsmhvtemp.c 202, hsmhveval.c 1358) and the sheet resistance rsh = 10 with nrd, nrs, cordrift 0: id-vds at vgs = 10 V; the binned coefficients of rs, rd set as on the binned card"
 analysis = "dc"
 case = "pmos_drift_series_resistance_corsrd1"
 quantities = ["i(vd)"]
@@ -383,28 +529,28 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the drift model of HiSIM_HV 2 with rdrbb at vbs = -5 V: id-vds at vgs = 10 V"
+condition = "nmos, the drift model of HiSIM_HV 2 with rdrbb = 1.5 (the value of the QA deck dcSw_rdrbb) at vbs = -5 V: id-vds at vgs = 10 V"
 analysis = "dc"
 case = "nmos_drift_model_body_bias"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the drift model of HiSIM_HV 2 with rdrbb at vbs = -5 V: id-vds at vgs = 10 V"
+condition = "pmos, the drift model of HiSIM_HV 2 with rdrbb = 1.5 (the value of the QA deck dcSw_rdrbb) at vbs = -5 V: id-vds at vgs = 10 V"
 analysis = "dc"
 case = "pmos_drift_model_body_bias"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, coddlt 0 (the HiSIM_HV 1 form of the smoothing of Vdseff) with ddltmax, ddltslp, ddltict moved (the smoothing of Vdseff): id-vds at vgs = 5 V"
+condition = "nmos, coddlt 0 (the HiSIM_HV 1 form of the smoothing of Vdseff) with ddltmax = 5, ddltslp = 1, ddltict = 2 (the smoothing of Vdseff; a 10 % move stays under the contract): id-vds at vgs = 5 V"
 analysis = "dc"
 case = "nmos_drift_ddlt_off"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, coddlt 0 (the HiSIM_HV 1 form of the smoothing of Vdseff) with ddltmax, ddltslp, ddltict moved (the smoothing of Vdseff): id-vds at vgs = 5 V"
+condition = "pmos, coddlt 0 (the HiSIM_HV 1 form of the smoothing of Vdseff) with ddltmax = 5, ddltslp = 1, ddltict = 2 (the smoothing of Vdseff; a 10 % move stays under the contract): id-vds at vgs = 5 V"
 analysis = "dc"
 case = "pmos_drift_ddlt_off"
 quantities = ["i(vd)"]
@@ -495,18 +641,18 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, vgsmin = -50 V (the floor of the accumulation potential; ngspice reads type * vgsmin, hsmhv2eval.c 1106, so the pmos card writes +50 V): id-vgs from -10 V to 2 V at vds = 1 V"
-analysis = "dc"
+condition = "nmos, vgsmin = -10 V (the floor of the accumulation potential, read only in accumulation, hsmhv2eval.c 2060-2077; ngspice reads type * vgsmin, hsmhv2eval.c 1106, so the pmos card writes +10 V): the admittances from the gate at vgs = -2 V, vds = 0 V"
+analysis = "ac"
 case = "nmos_accumulation_floor"
-quantities = ["i(vd)", "i(vg)"]
-contract = "DC_CURRENT"
+quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
+contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, vgsmin = -50 V (the floor of the accumulation potential; ngspice reads type * vgsmin, hsmhv2eval.c 1106, so the pmos card writes +50 V): id-vgs from -10 V to 2 V at vds = 1 V"
-analysis = "dc"
+condition = "pmos, vgsmin = -10 V (the floor of the accumulation potential, read only in accumulation, hsmhv2eval.c 2060-2077; ngspice reads type * vgsmin, hsmhv2eval.c 1106, so the pmos card writes +10 V): the admittances from the gate at vgs = -2 V, vds = 0 V"
+analysis = "ac"
 case = "pmos_accumulation_floor"
-quantities = ["i(vd)", "i(vg)"]
-contract = "DC_CURRENT"
+quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
+contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "nmos, self-heating with the temperature node internal (four terminals, coselfheat 1): id-vds at vgs = 10 V"
@@ -537,16 +683,16 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, self-heating with the temperature node a terminal (coselfheat 1, cosubnode 0): id-vds at vgs = 10.0 V"
+condition = "nmos, self-heating with the temperature node a terminal (coselfheat 1, cosubnode 0): id-vds at vgs = 7.5 V"
 analysis = "dc"
-case = "nmos_self_heating_port_vg10"
+case = "nmos_self_heating_port_vg7p5"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, self-heating with the temperature node a terminal (coselfheat 1, cosubnode 0): id-vds at vgs = 10.0 V"
+condition = "pmos, self-heating with the temperature node a terminal (coselfheat 1, cosubnode 0): id-vds at vgs = 7.5 V"
 analysis = "dc"
-case = "pmos_self_heating_port_vg10"
+case = "pmos_self_heating_port_vg7p5"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
@@ -593,14 +739,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, self-heating: the admittances from the drain at vgs = vds = 10 V (the thermal pole)"
+condition = "nmos, self-heating with cth0 moved: the admittances from the drain at vgs = vds = 10 V (the thermal pole)"
 analysis = "ac"
 case = "nmos_ac_self_heating"
 quantities = ["i(vd)", "i(vg)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, self-heating: the admittances from the drain at vgs = vds = 10 V (the thermal pole)"
+condition = "pmos, self-heating with cth0 moved: the admittances from the drain at vgs = vds = 10 V (the thermal pole)"
 analysis = "ac"
 case = "pmos_ac_self_heating"
 quantities = ["i(vd)", "i(vg)"]
@@ -656,13 +802,6 @@ quantities = ["i(vd)", "i(vsub)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the substrate as a terminal (cosubnode 1) at -20.0 V: id-vds at vgs = 5 V, drain and substrate currents"
-analysis = "dc"
-case = "pmos_substrate_bias_minus20"
-quantities = ["i(vd)", "i(vsub)"]
-contract = "DC_CURRENT"
-
-[[cell]]
 condition = "nmos, the substrate swept from 0 to -20 V at vgs = 5 V, vds = 10 V: drain and substrate currents"
 analysis = "dc"
 case = "nmos_substrate_sweep"
@@ -705,14 +844,14 @@ quantities = ["i(vsub)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved: id-vds at vgs = 5 V, drain and bulk currents"
+condition = "nmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved: id-vds at vgs = 5 V, drain and bulk currents; the binned coefficients of svbs set as on the binned card"
 analysis = "dc"
 case = "nmos_substrate_current"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved: id-vds at vgs = 5 V, drain and bulk currents"
+condition = "pmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved: id-vds at vgs = 5 V, drain and bulk currents; the binned coefficients of svbs set as on the binned card"
 analysis = "dc"
 case = "pmos_substrate_current"
 quantities = ["i(vd)", "i(vb)"]
@@ -733,14 +872,14 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, GIDL (cogidl 1) with gidl1-5 moved: vds to 20 V at vgs = 0 V, drain and bulk currents"
+condition = "nmos, GIDL (cogidl 1) with gidl1-5 moved: vds to 20 V at vgs = 0 V, drain and bulk currents; the binned coefficients of gidl1, gidl2 set as on the binned card"
 analysis = "dc"
 case = "nmos_gidl_idvd"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, GIDL (cogidl 1) with gidl1-5 moved: vds to 20 V at vgs = 0 V, drain and bulk currents"
+condition = "pmos, GIDL (cogidl 1) with gidl1-5 moved: vds to 20 V at vgs = 0 V, drain and bulk currents; the binned coefficients of gidl1, gidl2 set as on the binned card"
 analysis = "dc"
 case = "pmos_gidl_idvd"
 quantities = ["i(vd)", "i(vb)"]
@@ -761,14 +900,14 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the gate currents (coiigs 1) with gleak1-7, glpart1, glksd1-3, glkb1-3, egig, igtemp2-3, fn1-3, fvbs moved: vgs to 10 V at vds = 0.1 V, W = 100 um, L = 8 um"
+condition = "nmos, the gate currents (coiigs 1) with gleak1-7, glpart1, glksd1-3, glkb1-3, egig, igtemp2-3, fn1-3, fvbs moved: vgs to 10 V at vds = 0.1 V, W = 100 um, L = 8 um; the binned coefficients of fn2 set as on the binned card"
 analysis = "dc"
 case = "nmos_gate_current_room"
 quantities = ["i(vg)", "i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the gate currents (coiigs 1) with gleak1-7, glpart1, glksd1-3, glkb1-3, egig, igtemp2-3, fn1-3, fvbs moved: vgs to 10 V at vds = 0.1 V, W = 100 um, L = 8 um"
+condition = "pmos, the gate currents (coiigs 1) with gleak1-7, glpart1, glksd1-3, glkb1-3, egig, igtemp2-3, fn1-3, fvbs moved: vgs to 10 V at vds = 0.1 V, W = 100 um, L = 8 um; the binned coefficients of fn2 set as on the binned card"
 analysis = "dc"
 case = "pmos_gate_current_room"
 quantities = ["i(vg)", "i(vd)", "i(vb)"]
@@ -789,14 +928,28 @@ quantities = ["i(vg)", "i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the STI and its stress (coisti 1, every STI parameter moved, sa, sb, sd, nf = 2): subthreshold id-vgs at vds = 10 V"
+condition = "nmos, the gate currents in accumulation (coiigs 1, the parameters of gate_current_room): the gate-to-bulk tunnelling of glkb1-3 flows only with the gate below the flat band (hsmhveval.c 4715): vgs from 0 V to -10 V at vds = 0.1 V, W = 100 um, L = 8 um; the binned coefficients of glkb1, glkb2 set as on the binned card"
+analysis = "dc"
+case = "nmos_gate_current_accumulation"
+quantities = ["i(vg)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the gate currents in accumulation (coiigs 1, the parameters of gate_current_room): the gate-to-bulk tunnelling of glkb1-3 flows only with the gate below the flat band (hsmhveval.c 4715): vgs from 0 V to -10 V at vds = 0.1 V, W = 100 um, L = 8 um; the binned coefficients of glkb1, glkb2 set as on the binned card"
+analysis = "dc"
+case = "pmos_gate_current_accumulation"
+quantities = ["i(vg)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the STI and its stress (coisti 1, every STI parameter moved, nsubpsti2 = 1 (it enters as 1 / (1 + nsubpsti2), hsmhvtemp.c 248), wl1 and wl1p moved (the smoothed gate length of wstil, hsmhvtemp.c 219-223), sa, sb, sd, nf = 2): subthreshold id-vgs at vds = 10 V; the binned coefficients of nsubpsti2, scsti1 set as on the binned card"
 analysis = "dc"
 case = "nmos_sti"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the STI and its stress (coisti 1, every STI parameter moved, sa, sb, sd, nf = 2): subthreshold id-vgs at vds = 10 V"
+condition = "pmos, the STI and its stress (coisti 1, every STI parameter moved, nsubpsti2 = 1 (it enters as 1 / (1 + nsubpsti2), hsmhvtemp.c 248), wl1 and wl1p moved (the smoothed gate length of wstil, hsmhvtemp.c 219-223), sa, sb, sd, nf = 2): subthreshold id-vgs at vds = 10 V; the binned coefficients of nsubpsti2, scsti1 set as on the binned card"
 analysis = "dc"
 case = "pmos_sti"
 quantities = ["i(vd)"]
@@ -831,14 +984,14 @@ quantities = ["i(vg)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the body resistance network (corbnet 1, rbpb, rbpd, rbps, rbdb, rbsb, gbmin moved): the admittances from the drain at vgs = 5 V, vds = 10 V"
+condition = "nmos, the body resistance network (corbnet 1, rbpb, rbpd, rbps, rbdb, rbsb moved, gbmin = 1e-2 S beside the 1 / rbp* conductances, hsmhvtemp.c 357-363): the admittances from the drain at vgs = 5 V, vds = 10 V"
 analysis = "ac"
 case = "nmos_ac_body_network"
 quantities = ["i(vd)", "i(vb)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the body resistance network (corbnet 1, rbpb, rbpd, rbps, rbdb, rbsb, gbmin moved): the admittances from the drain at vgs = 5 V, vds = 10 V"
+condition = "pmos, the body resistance network (corbnet 1, rbpb, rbpd, rbps, rbdb, rbsb moved, gbmin = 1e-2 S beside the 1 / rbp* conductances, hsmhvtemp.c 357-363): the admittances from the drain at vgs = 5 V, vds = 10 V"
 analysis = "ac"
 case = "pmos_ac_body_network"
 quantities = ["i(vd)", "i(vb)"]
@@ -901,42 +1054,70 @@ quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "nmos, coqovsm 0 (the smoothing of the overlap charge): the admittances from the gate at vgs = 2 V, vds = 10 V"
+condition = "nmos, coqovsm 0 (the smoothing of the overlap charge, which acts with the overlap in accumulation): the admittances from the gate at vgs = -2 V, vds = 10 V"
 analysis = "ac"
 case = "nmos_ac_overlap_smoothing_0"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, coqovsm 0 (the smoothing of the overlap charge): the admittances from the gate at vgs = 2 V, vds = 10 V"
+condition = "pmos, coqovsm 0 (the smoothing of the overlap charge, which acts with the overlap in accumulation): the admittances from the gate at vgs = -2 V, vds = 10 V"
 analysis = "ac"
 case = "pmos_ac_overlap_smoothing_0"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, coqovsm 2 (the smoothing of the overlap charge): the admittances from the gate at vgs = 2 V, vds = 10 V"
+condition = "nmos, coqovsm 2 (the smoothing of the overlap charge, which acts with the overlap in accumulation): the admittances from the gate at vgs = -2 V, vds = 10 V"
 analysis = "ac"
 case = "nmos_ac_overlap_smoothing_2"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, coqovsm 2 (the smoothing of the overlap charge): the admittances from the gate at vgs = 2 V, vds = 10 V"
+condition = "pmos, coqovsm 2 (the smoothing of the overlap charge, which acts with the overlap in accumulation): the admittances from the gate at vgs = -2 V, vds = 10 V"
 analysis = "ac"
 case = "pmos_ac_overlap_smoothing_2"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the source-side overlap charge (coovlps 1, lovers, novers): the admittances from the gate at vgs = 2 V, vds = 10 V"
+condition = "nmos, lover given and lovers left out of the card: HiSIM_HV 2 takes the source overlap length from lover (hsmhv2set.c 991): the admittances from the gate at vgs = 2 V, vds = 10 V"
+analysis = "ac"
+case = "nmos_ac_overlap_lover"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, lover given and lovers left out of the card: HiSIM_HV 2 takes the source overlap length from lover (hsmhv2set.c 991): the admittances from the gate at vgs = 2 V, vds = 10 V"
+analysis = "ac"
+case = "pmos_ac_overlap_lover"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the simplified drain overlap model (coovlp 1, nover = 0, so ovslp and ovmag act, hsmhveval.c 5160-5163): the admittances from the gate at vgs = 2 V, vds = 10 V"
+analysis = "ac"
+case = "nmos_ac_overlap_simplified"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the simplified drain overlap model (coovlp 1, nover = 0, so ovslp and ovmag act, hsmhveval.c 5160-5163): the admittances from the gate at vgs = 2 V, vds = 10 V"
+analysis = "ac"
+case = "pmos_ac_overlap_simplified"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the source-side overlap charge (coovlps 1, lovers, novers): the admittances from the gate at vgs = 2 V, vds = 10 V; the binned coefficients of novers set as on the binned card"
 analysis = "ac"
 case = "nmos_ac_overlap_source"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the source-side overlap charge (coovlps 1, lovers, novers): the admittances from the gate at vgs = 2 V, vds = 10 V"
+condition = "pmos, the source-side overlap charge (coovlps 1, lovers, novers): the admittances from the gate at vgs = 2 V, vds = 10 V; the binned coefficients of novers set as on the binned card"
 analysis = "ac"
 case = "pmos_ac_overlap_source"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
@@ -1041,31 +1222,45 @@ quantities = ["i(vb)", "i(vd)", "i(vg)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 2.0 V, vds = 10 V"
+condition = "nmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 2.0 V, vds = 10 V, vbs = 0.0 V (xqy1 acts with vbs, hsmhveval.c 5307)"
 analysis = "ac"
 case = "nmos_ac_overlap_params_vg2"
 quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 2.0 V, vds = 10 V"
+condition = "pmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 2.0 V, vds = 10 V, vbs = 0.0 V (xqy1 acts with vbs, hsmhveval.c 5307)"
 analysis = "ac"
 case = "pmos_ac_overlap_params_vg2"
 quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 10.0 V, vds = 10 V"
+condition = "nmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 10.0 V, vds = 10 V, vbs = -1.5 V (xqy1 acts with vbs, hsmhveval.c 5307)"
 analysis = "ac"
 case = "nmos_ac_overlap_params_vg10"
 quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 10.0 V, vds = 10 V"
+condition = "pmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 10.0 V, vds = 10 V, vbs = -1.5 V (xqy1 acts with vbs, hsmhveval.c 5307)"
 analysis = "ac"
 case = "pmos_ac_overlap_params_vg10"
 quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the lateral-field-induced charge of the bulk bias (xqy1, xqy2 moved: Qy gains cqyb0 vbs, hsmhvtemp.c 397-398, hsmhveval.c 5307-5310): the admittances from the bulk at vgs = 5 V, vds = 10 V, vbs = -1.5 V"
+analysis = "ac"
+case = "nmos_ac_lateral_field_bulk"
+quantities = ["i(vb)", "i(vg)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the lateral-field-induced charge of the bulk bias (xqy1, xqy2 moved: Qy gains cqyb0 vbs, hsmhvtemp.c 397-398, hsmhveval.c 5307-5310): the admittances from the bulk at vgs = 5 V, vds = 10 V, vbs = -1.5 V"
+analysis = "ac"
+case = "pmos_ac_lateral_field_bulk"
+quantities = ["i(vb)", "i(vg)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
@@ -1083,84 +1278,70 @@ quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the drain at vgs = 0 V, vds = 5 V"
+condition = "nmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the bulk at vgs = 0 V, vds = 5 V, vbs = -1 V (both junctions reverse biased)"
 analysis = "ac"
 case = "nmos_ac_junction_capacitance_room"
-quantities = ["i(vd)", "i(vb)"]
+quantities = ["i(vb)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the drain at vgs = 0 V, vds = 5 V"
+condition = "pmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the bulk at vgs = 0 V, vds = 5 V, vbs = -1 V (both junctions reverse biased)"
 analysis = "ac"
 case = "pmos_ac_junction_capacitance_room"
-quantities = ["i(vd)", "i(vb)"]
+quantities = ["i(vb)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the drain at vgs = 0 V, vds = 5 V at 150 C"
+condition = "nmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the bulk at vgs = 0 V, vds = 5 V, vbs = -1 V (both junctions reverse biased) at 150 C"
 analysis = "ac"
 case = "nmos_ac_junction_capacitance_hot"
-quantities = ["i(vd)", "i(vb)"]
+quantities = ["i(vb)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the drain at vgs = 0 V, vds = 5 V at 150 C"
+condition = "pmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the bulk at vgs = 0 V, vds = 5 V, vbs = -1 V (both junctions reverse biased) at 150 C"
 analysis = "ac"
 case = "pmos_ac_junction_capacitance_hot"
-quantities = ["i(vd)", "i(vb)"]
+quantities = ["i(vb)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, vgs = 5.0 V, W = 100 um, L = 8 um"
+condition = "nmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, vgs = 2.5 V, W = 100 um, L = 8 um"
 analysis = "noise"
 case = "nmos_noise_thermal"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, vgs = 5.0 V, W = 100 um, L = 8 um"
+condition = "pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, vgs = 2.5 V, W = 100 um, L = 8 um"
 analysis = "noise"
 case = "pmos_noise_thermal"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, coign 1, vgs = 10.0 V, W = 100 um, L = 8 um"
-analysis = "noise"
-case = "nmos_noise_thermal_induced_gate"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, coign 1, vgs = 10.0 V, W = 100 um, L = 8 um"
-analysis = "noise"
-case = "pmos_noise_thermal_induced_gate"
-quantities = ["onoise", "onoise_total"]
-contract = "NOISE"
-
-[[cell]]
-condition = "nmos, the output noise at the drain behind 100 Ohm from 20 V, coflick 1 with nftrp, nfalp, cit, falph moved, vgs = 5.0 V, W = 100 um, L = 8 um"
+condition = "nmos, the output noise at the drain behind 100 Ohm from 20 V, coflick 1 with nftrp, nfalp, cit, falph moved, vgs = 5.0 V, W = 100 um, L = 8 um; the binned coefficients of falph set as on the binned card"
 analysis = "noise"
 case = "nmos_noise_flicker"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the output noise at the drain behind 100 Ohm from 20 V, coflick 1 with nftrp, nfalp, cit, falph moved, vgs = 5.0 V, W = 100 um, L = 8 um"
+condition = "pmos, the output noise at the drain behind 100 Ohm from 20 V, coflick 1 with nftrp, nfalp, cit, falph moved, vgs = 5.0 V, W = 100 um, L = 8 um; the binned coefficients of falph set as on the binned card"
 analysis = "noise"
 case = "pmos_noise_flicker"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, corsrd 1 with rd = 0.1, rs = 0.05 (the rd and rs thermal noise), vgs = 5.0 V, W = 100 um, L = 8 um"
+condition = "nmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, corsrd 1 with rd = 10, rs = 5 (the rd and rs thermal noise), cordrift 0, vgs = 5.0 V, W = 100 um, L = 8 um"
 analysis = "noise"
 case = "nmos_noise_series_resistances"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, corsrd 1 with rd = 0.1, rs = 0.05 (the rd and rs thermal noise), vgs = 5.0 V, W = 100 um, L = 8 um"
+condition = "pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, corsrd 1 with rd = 10, rs = 5 (the rd and rs thermal noise), cordrift 0, vgs = 5.0 V, W = 100 um, L = 8 um"
 analysis = "noise"
 case = "pmos_noise_series_resistances"
 quantities = ["onoise", "onoise_total"]
@@ -1349,28 +1530,28 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp*, scp1-3, sc1-4, ndep*, ninv*, wvth0, wfc, nsubcw*, qme1-3, scp21-22, bs1-2, pthrou, lpext, npext, vzadd0, pzadd0, kappa, tox, wl2): id-vgs from -1 V at vds = 0.1 V, vbs = -1.5 V"
+condition = "nmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp*, scp1-3, sc1-4, ndep*, ninv*, wvth0, wfc, nsubcw*, qme1-3, scp21-22, bs1-2, pthrou, lpext = 1 um (its default 1e-50 m leaves npext no effect, hsmhvtemp.c 267), npext, vzadd0, pzadd0, kappa, tox, wl2): id-vgs from -1 V at vds = 0.1 V, vbs = -1.5 V; the binned coefficients of npext set as on the binned card"
 analysis = "dc"
 case = "nmos_threshold_params_low_vd"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp*, scp1-3, sc1-4, ndep*, ninv*, wvth0, wfc, nsubcw*, qme1-3, scp21-22, bs1-2, pthrou, lpext, npext, vzadd0, pzadd0, kappa, tox, wl2): id-vgs from -1 V at vds = 0.1 V, vbs = -1.5 V"
+condition = "pmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp*, scp1-3, sc1-4, ndep*, ninv*, wvth0, wfc, nsubcw*, qme1-3, scp21-22, bs1-2, pthrou, lpext = 1 um (its default 1e-50 m leaves npext no effect, hsmhvtemp.c 267), npext, vzadd0, pzadd0, kappa, tox, wl2): id-vgs from -1 V at vds = 0.1 V, vbs = -1.5 V; the binned coefficients of npext set as on the binned card"
 analysis = "dc"
 case = "pmos_threshold_params_low_vd"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp*, scp1-3, sc1-4, ndep*, ninv*, wvth0, wfc, nsubcw*, qme1-3, scp21-22, bs1-2, pthrou, lpext, npext, vzadd0, pzadd0, kappa, tox, wl2): id-vgs from -1 V at vds = 10.0 V, vbs = -1.5 V"
+condition = "nmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp*, scp1-3, sc1-4, ndep*, ninv*, wvth0, wfc, nsubcw*, qme1-3, scp21-22, bs1-2, pthrou, lpext = 1 um (its default 1e-50 m leaves npext no effect, hsmhvtemp.c 267), npext, vzadd0, pzadd0, kappa, tox, wl2): id-vgs from -1 V at vds = 10.0 V, vbs = -1.5 V"
 analysis = "dc"
 case = "nmos_threshold_params_high_vd"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp*, scp1-3, sc1-4, ndep*, ninv*, wvth0, wfc, nsubcw*, qme1-3, scp21-22, bs1-2, pthrou, lpext, npext, vzadd0, pzadd0, kappa, tox, wl2): id-vgs from -1 V at vds = 10.0 V, vbs = -1.5 V"
+condition = "pmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp*, scp1-3, sc1-4, ndep*, ninv*, wvth0, wfc, nsubcw*, qme1-3, scp21-22, bs1-2, pthrou, lpext = 1 um (its default 1e-50 m leaves npext no effect, hsmhvtemp.c 267), npext, vzadd0, pzadd0, kappa, tox, wl2): id-vgs from -1 V at vds = 10.0 V, vbs = -1.5 V"
 analysis = "dc"
 case = "pmos_threshold_params_high_vd"
 quantities = ["i(vd)"]
@@ -1405,14 +1586,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the channel-length modulation and output parameters moved (clm1-3, clm5, clm6, vbsmin): id-vds at vgs = 10 V"
+condition = "nmos, the channel-length modulation and output parameters moved (clm1 = 0.1, clm2 = 3, clm3 = 2, clm5 = 5, clm6 = 0.1, vbsmin, vfbover; a 10 % move stays under the contract): id-vds at vgs = 2.5 V, L = 2 um"
 analysis = "dc"
 case = "nmos_output_conductance_params"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the channel-length modulation and output parameters moved (clm1-3, clm5, clm6, vbsmin): id-vds at vgs = 10 V"
+condition = "pmos, the channel-length modulation and output parameters moved (clm1 = 0.1, clm2 = 3, clm3 = 2, clm5 = 5, clm6 = 0.1, vbsmin, vfbover; a 10 % move stays under the contract): id-vds at vgs = 2.5 V, L = 2 um"
 analysis = "dc"
 case = "pmos_output_conductance_params"
 quantities = ["i(vd)"]
@@ -1559,14 +1740,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the operating point with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print or check only (info, show, coiprv, copprv, the safe-operating-area limits, lmin-wmax)"
+condition = "nmos, the operating point at 150 C with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print or check only (info, show, coiprv, copprv, the safe-operating-area limits, lmin-wmax)"
 analysis = "op"
 case = "nmos_instance_flags_op"
 quantities = ["i(vd)", "i(vg)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the operating point with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print or check only (info, show, coiprv, copprv, the safe-operating-area limits, lmin-wmax)"
+condition = "pmos, the operating point at 150 C with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print or check only (info, show, coiprv, copprv, the safe-operating-area limits, lmin-wmax)"
 analysis = "op"
 case = "pmos_instance_flags_op"
 quantities = ["i(vd)", "i(vg)", "i(vb)"]
@@ -1587,14 +1768,14 @@ quantities = ["i(vg)", "i(vd)", "i(vsub)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, a binned card (every l, w, p parameter about 1 % of its base at L = 5 um, W = 50 um): id-vds at vgs = 5 V"
+condition = "nmos, a binned card (every l, w, p parameter about 10 % of its base at L = 5 um, W = 50 um): id-vds at vgs = 5 V"
 analysis = "dc"
 case = "nmos_binned_idvd"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, a binned card (every l, w, p parameter about 1 % of its base at L = 5 um, W = 50 um): id-vds at vgs = 5 V"
+condition = "pmos, a binned card (every l, w, p parameter about 10 % of its base at L = 5 um, W = 50 um): id-vds at vgs = 5 V"
 analysis = "dc"
 case = "pmos_binned_idvd"
 quantities = ["i(vd)"]
@@ -1629,14 +1810,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the binned card with lbinn = 1.1, wbinn = 0.9: id-vds at vgs = 5 V"
+condition = "nmos, the binned card with lbinn = 1.1, wbinn = 0.9 (the coefficients of binned_idvd, so the exponents move the answer): id-vds at vgs = 5 V"
 analysis = "dc"
 case = "nmos_binned_exponents"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the binned card with lbinn = 1.1, wbinn = 0.9: id-vds at vgs = 5 V"
+condition = "pmos, the binned card with lbinn = 1.1, wbinn = 0.9 (the coefficients of binned_idvd, so the exponents move the answer): id-vds at vgs = 5 V"
 analysis = "dc"
 case = "pmos_binned_exponents"
 quantities = ["i(vd)"]
@@ -1723,6 +1904,48 @@ contract = "DC_CURRENT"
 condition = "pmos, the binned card at 150 C: id-vds at vgs = 5 V"
 analysis = "dc"
 case = "pmos_binned_hot"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, cotemp 1 under self-heating (coselfheat 1, the temperature node internal) with the temperature coefficients rdtemp1 = rdvdtemp1 = 3e-3, rdtemp2 = rdvdtemp2 = 1e-6, vmaxt1 = 0.5, ninvd = 0.1 with ninvdt1 = 1e-2, rd = 0.05, cordrift 0: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "nmos_self_heating_cotemp1"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, cotemp 1 under self-heating (coselfheat 1, the temperature node internal) with the temperature coefficients rdtemp1 = rdvdtemp1 = 3e-3, rdtemp2 = rdvdtemp2 = 1e-6, vmaxt1 = 0.5, ninvd = 0.1 with ninvdt1 = 1e-2, rd = 0.05, cordrift 0: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "pmos_self_heating_cotemp1"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, cotemp 2 under self-heating (coselfheat 1, the temperature node internal) with the temperature coefficients rdtemp1 = rdvdtemp1 = 3e-3, rdtemp2 = rdvdtemp2 = 1e-6, vmaxt1 = 0.5, ninvd = 0.1 with ninvdt1 = 1e-2, rd = 0.05, cordrift 0: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "nmos_self_heating_cotemp2"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, cotemp 2 under self-heating (coselfheat 1, the temperature node internal) with the temperature coefficients rdtemp1 = rdvdtemp1 = 3e-3, rdtemp2 = rdvdtemp2 = 1e-6, vmaxt1 = 0.5, ninvd = 0.1 with ninvdt1 = 1e-2, rd = 0.05, cordrift 0: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "pmos_self_heating_cotemp2"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, cotemp 3 under self-heating (coselfheat 1, the temperature node internal) with the temperature coefficients rdtemp1 = rdvdtemp1 = 3e-3, rdtemp2 = rdvdtemp2 = 1e-6, vmaxt1 = 0.5, ninvd = 0.1 with ninvdt1 = 1e-2, rd = 0.05, cordrift 0: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "nmos_self_heating_cotemp3"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, cotemp 3 under self-heating (coselfheat 1, the temperature node internal) with the temperature coefficients rdtemp1 = rdvdtemp1 = 3e-3, rdtemp2 = rdvdtemp2 = 1e-6, vmaxt1 = 0.5, ninvd = 0.1 with ninvdt1 = 1e-2, rd = 0.05, cordrift 0: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "pmos_self_heating_cotemp3"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
@@ -1828,41 +2051,6 @@ contract = "DC_CURRENT"
 condition = "nmos, tests/hisimhv2 dcSw_Id1_vb2: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = -1.5, V(g) = 5.0, V(s) = 0.0, 150 C; W = 50 um, L = 5 um; the card as given"
 analysis = "dc"
 case = "nmos_qa_dcsw_id1_vb2_vg5_t150"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_Id1_vb0_jd: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 2.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um, ad = 2e-11, as = 2e-11, pd = 1.2e-05, ps = 1.2e-05; the card as given"
-analysis = "dc"
-case = "nmos_qa_dcsw_id1_vb0_jd_vg2_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_Id1_vb0_jd: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um, ad = 2e-11, as = 2e-11, pd = 1.2e-05, ps = 1.2e-05; the card as given"
-analysis = "dc"
-case = "nmos_qa_dcsw_id1_vb0_jd_vg5_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_Id1_vb0_jd: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um, ad = 2e-11, as = 2e-11, pd = 1.2e-05, ps = 1.2e-05; the card as given"
-analysis = "dc"
-case = "nmos_qa_dcsw_id1_vb0_jd_vg10_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_Id1_vb0_jd: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, -50 C; W = 50 um, L = 5 um, ad = 2e-11, as = 2e-11, pd = 1.2e-05, ps = 1.2e-05; the card as given"
-analysis = "dc"
-case = "nmos_qa_dcsw_id1_vb0_jd_vg5_tm50"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_Id1_vb0_jd: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, 150 C; W = 50 um, L = 5 um, ad = 2e-11, as = 2e-11, pd = 1.2e-05, ps = 1.2e-05; the card as given"
-analysis = "dc"
-case = "nmos_qa_dcsw_id1_vb0_jd_vg5_t150"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
@@ -2004,41 +2192,6 @@ condition = "nmos, tests/hisimhv2 dcSw_Ig1_vb0_jd: I(d), I(g), I(s), I(b) over V
 analysis = "dc"
 case = "nmos_qa_dcsw_ig1_vb0_jd_vd5_t150"
 quantities = ["i(vd)", "i(vg)", "i(vs)", "i(vb)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_ld2: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 2.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "dc"
-case = "nmos_qa_dcsw_ld2_vg2_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_ld2: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "dc"
-case = "nmos_qa_dcsw_ld2_vg5_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_ld2: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "dc"
-case = "nmos_qa_dcsw_ld2_vg10_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_ld2: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, -50 C; W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "dc"
-case = "nmos_qa_dcsw_ld2_vg5_tm50"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_ld2: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, 150 C; W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "dc"
-case = "nmos_qa_dcsw_ld2_vg5_t150"
-quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -2434,76 +2587,6 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_corg: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 2.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
-analysis = "dc"
-case = "nmos_qa_dcsw_corg_vg2_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_corg: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
-analysis = "dc"
-case = "nmos_qa_dcsw_corg_vg5_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_corg: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 10.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
-analysis = "dc"
-case = "nmos_qa_dcsw_corg_vg10_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_corg: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, -50 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
-analysis = "dc"
-case = "nmos_qa_dcsw_corg_vg5_tm50"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_corg: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, 150 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
-analysis = "dc"
-case = "nmos_qa_dcsw_corg_vg5_t150"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_corbnet: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 2.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corbnet = 1, no card (every other parameter at its default)"
-analysis = "dc"
-case = "nmos_qa_dcsw_corbnet_vg2_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_corbnet: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corbnet = 1, no card (every other parameter at its default)"
-analysis = "dc"
-case = "nmos_qa_dcsw_corbnet_vg5_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_corbnet: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 10.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corbnet = 1, no card (every other parameter at its default)"
-analysis = "dc"
-case = "nmos_qa_dcsw_corbnet_vg10_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_corbnet: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, -50 C; W = 20 um, L = 2 um; corbnet = 1, no card (every other parameter at its default)"
-analysis = "dc"
-case = "nmos_qa_dcsw_corbnet_vg5_tm50"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_corbnet: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, 150 C; W = 20 um, L = 2 um; corbnet = 1, no card (every other parameter at its default)"
-analysis = "dc"
-case = "nmos_qa_dcsw_corbnet_vg5_t150"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
 condition = "nmos, tests/hisimhv2 dcSw_codfm: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 2.0, V(s) = 0.0, 27 C; W = 50 um, L = 2 um, nsubcdfm = 1e+17; codfm = 1, no card (every other parameter at its default)"
 analysis = "dc"
 case = "nmos_qa_dcsw_codfm_vg2_t27"
@@ -2595,41 +2678,6 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_COTEMP1: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; cotemp = 1"
-analysis = "dc"
-case = "nmos_qa_dcsw_cotemp1_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_COTEMP2: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; cotemp = 2"
-analysis = "dc"
-case = "nmos_qa_dcsw_cotemp2_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_COTEMP3: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; cotemp = 3"
-analysis = "dc"
-case = "nmos_qa_dcsw_cotemp3_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 dcSw_RDRIFT_REVS: I(d) over V(g) from 1.0 to 20.000000001 V at V(b) = 0.0, V(d) = -10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; cordrift = 1, rdrcx = 0.5"
-analysis = "dc"
-case = "nmos_qa_dcsw_rdrift_revs_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = 1.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "ac"
-case = "nmos_qa_acvd_vd1_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "nmos, tests/hisimhv2 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = 1.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
 analysis = "ac"
 case = "nmos_qa_acvd_vd1_t27_d"
@@ -2637,23 +2685,9 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisimhv2 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = 10.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "ac"
-case = "nmos_qa_acvd_vd10_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "nmos, tests/hisimhv2 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = 10.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
 analysis = "ac"
 case = "nmos_qa_acvd_vd10_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = 20.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "ac"
-case = "nmos_qa_acvd_vd20_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
@@ -2931,13 +2965,6 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisimhv2 acVd_coisti: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = 20.0, V(g) = 10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
-analysis = "ac"
-case = "nmos_qa_acvd_coisti_vd20_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "nmos, tests/hisimhv2 acVd_coisti: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = 20.0, V(g) = 10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
 analysis = "ac"
 case = "nmos_qa_acvd_coisti_vd20_t27_d"
@@ -3071,13 +3098,6 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisimhv2 acVd_corbnet: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = 1.0, V(g) = 10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um; corbnet = 1"
-analysis = "ac"
-case = "nmos_qa_acvd_corbnet_vd1_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "nmos, tests/hisimhv2 acVd_corbnet: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = 1.0, V(g) = 10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um; corbnet = 1"
 analysis = "ac"
 case = "nmos_qa_acvd_corbnet_vd1_t27_d"
@@ -3092,23 +3112,9 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, tests/hisimhv2 acVd_corbnet: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = 10.0, V(g) = 10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um; corbnet = 1"
-analysis = "ac"
-case = "nmos_qa_acvd_corbnet_vd10_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "nmos, tests/hisimhv2 acVd_corbnet: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = 20.0, V(g) = 10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um; corbnet = 1"
 analysis = "ac"
 case = "nmos_qa_acvd_corbnet_vd20_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 acVd_corbnet: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = 20.0, V(g) = 10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um; corbnet = 1"
-analysis = "ac"
-case = "nmos_qa_acvd_corbnet_vd20_t27_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
@@ -3249,34 +3255,6 @@ contract = "AC_MAGNITUDE"
 condition = "nmos, tests/hisimhv2 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = 1.0, V(g) = 1.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; qovadd = 0.0001"
 analysis = "ac"
 case = "nmos_qa_acvg_qovadd_vg1_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = 1.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; qovadd = 0.0001"
-analysis = "ac"
-case = "nmos_qa_acvg_qovadd_vg5_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = 1.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; qovadd = 0.0001"
-analysis = "ac"
-case = "nmos_qa_acvg_qovadd_vg5_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = 1.0, V(g) = 10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; qovadd = 0.0001"
-analysis = "ac"
-case = "nmos_qa_acvg_qovadd_vg10_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "nmos, tests/hisimhv2 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = 1.0, V(g) = 10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; qovadd = 0.0001"
-analysis = "ac"
-case = "nmos_qa_acvg_qovadd_vg10_t27_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
@@ -3533,41 +3511,6 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_Id1_vb0_jd: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -2.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um, ad = 2e-11, as = 2e-11, pd = 1.2e-05, ps = 1.2e-05; the card as given"
-analysis = "dc"
-case = "pmos_qa_dcsw_id1_vb0_jd_vgm2_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_Id1_vb0_jd: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um, ad = 2e-11, as = 2e-11, pd = 1.2e-05, ps = 1.2e-05; the card as given"
-analysis = "dc"
-case = "pmos_qa_dcsw_id1_vb0_jd_vgm5_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_Id1_vb0_jd: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um, ad = 2e-11, as = 2e-11, pd = 1.2e-05, ps = 1.2e-05; the card as given"
-analysis = "dc"
-case = "pmos_qa_dcsw_id1_vb0_jd_vgm10_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_Id1_vb0_jd: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, -50 C; W = 50 um, L = 5 um, ad = 2e-11, as = 2e-11, pd = 1.2e-05, ps = 1.2e-05; the card as given"
-analysis = "dc"
-case = "pmos_qa_dcsw_id1_vb0_jd_vgm5_tm50"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_Id1_vb0_jd: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 150 C; W = 50 um, L = 5 um, ad = 2e-11, as = 2e-11, pd = 1.2e-05, ps = 1.2e-05; the card as given"
-analysis = "dc"
-case = "pmos_qa_dcsw_id1_vb0_jd_vgm5_t150"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
 condition = "pmos, tests/hisimhv2 dcSw_Ig1_vb0: I(d) over V(g) from -1.0 to -20.000000001 V at V(b) = 0.0, V(d) = -2.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; the card as given"
 analysis = "dc"
 case = "pmos_qa_dcsw_ig1_vb0_vdm2_t27"
@@ -3705,41 +3648,6 @@ condition = "pmos, tests/hisimhv2 dcSw_Ig1_vb0_jd: I(d), I(g), I(s), I(b) over V
 analysis = "dc"
 case = "pmos_qa_dcsw_ig1_vb0_jd_vdm5_t150"
 quantities = ["i(vd)", "i(vg)", "i(vs)", "i(vb)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_ld2: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -2.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "dc"
-case = "pmos_qa_dcsw_ld2_vgm2_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_ld2: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "dc"
-case = "pmos_qa_dcsw_ld2_vgm5_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_ld2: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "dc"
-case = "pmos_qa_dcsw_ld2_vgm10_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_ld2: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, -50 C; W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "dc"
-case = "pmos_qa_dcsw_ld2_vgm5_tm50"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_ld2: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 150 C; W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "dc"
-case = "pmos_qa_dcsw_ld2_vgm5_t150"
-quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -3925,41 +3833,6 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corsrd2: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -2.0, V(s) = 0.0, 27 C; W = 50 um, L = 2 um; corsrd = 2, cordrift = 0"
-analysis = "dc"
-case = "pmos_qa_dcsw_corsrd2_vgm2_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corsrd2: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 27 C; W = 50 um, L = 2 um; corsrd = 2, cordrift = 0"
-analysis = "dc"
-case = "pmos_qa_dcsw_corsrd2_vgm5_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corsrd2: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -10.0, V(s) = 0.0, 27 C; W = 50 um, L = 2 um; corsrd = 2, cordrift = 0"
-analysis = "dc"
-case = "pmos_qa_dcsw_corsrd2_vgm10_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corsrd2: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, -50 C; W = 50 um, L = 2 um; corsrd = 2, cordrift = 0"
-analysis = "dc"
-case = "pmos_qa_dcsw_corsrd2_vgm5_tm50"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corsrd2: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 150 C; W = 50 um, L = 2 um; corsrd = 2, cordrift = 0"
-analysis = "dc"
-case = "pmos_qa_dcsw_corsrd2_vgm5_t150"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
 condition = "pmos, tests/hisimhv2 dcSw_isub: I(d), I(b) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -2.0, V(s) = 0.0, 27 C; W = 50 um, L = 50 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
 analysis = "dc"
 case = "pmos_qa_dcsw_isub_vgm2_t27"
@@ -4135,76 +4008,6 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corg: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -2.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
-analysis = "dc"
-case = "pmos_qa_dcsw_corg_vgm2_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corg: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
-analysis = "dc"
-case = "pmos_qa_dcsw_corg_vgm5_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corg: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -10.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
-analysis = "dc"
-case = "pmos_qa_dcsw_corg_vgm10_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corg: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, -50 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
-analysis = "dc"
-case = "pmos_qa_dcsw_corg_vgm5_tm50"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corg: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 150 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
-analysis = "dc"
-case = "pmos_qa_dcsw_corg_vgm5_t150"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corbnet: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -2.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corbnet = 1, no card (every other parameter at its default)"
-analysis = "dc"
-case = "pmos_qa_dcsw_corbnet_vgm2_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corbnet: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corbnet = 1, no card (every other parameter at its default)"
-analysis = "dc"
-case = "pmos_qa_dcsw_corbnet_vgm5_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corbnet: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -10.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corbnet = 1, no card (every other parameter at its default)"
-analysis = "dc"
-case = "pmos_qa_dcsw_corbnet_vgm10_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corbnet: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, -50 C; W = 20 um, L = 2 um; corbnet = 1, no card (every other parameter at its default)"
-analysis = "dc"
-case = "pmos_qa_dcsw_corbnet_vgm5_tm50"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_corbnet: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 150 C; W = 20 um, L = 2 um; corbnet = 1, no card (every other parameter at its default)"
-analysis = "dc"
-case = "pmos_qa_dcsw_corbnet_vgm5_t150"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
 condition = "pmos, tests/hisimhv2 dcSw_codfm: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -2.0, V(s) = 0.0, 27 C; W = 50 um, L = 2 um, nsubcdfm = 1e+17; codfm = 1, no card (every other parameter at its default)"
 analysis = "dc"
 case = "pmos_qa_dcsw_codfm_vgm2_t27"
@@ -4296,41 +4099,6 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_COTEMP1: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; cotemp = 1"
-analysis = "dc"
-case = "pmos_qa_dcsw_cotemp1_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_COTEMP2: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; cotemp = 2"
-analysis = "dc"
-case = "pmos_qa_dcsw_cotemp2_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_COTEMP3: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; cotemp = 3"
-analysis = "dc"
-case = "pmos_qa_dcsw_cotemp3_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 dcSw_RDRIFT_REVS: I(d) over V(g) from -1.0 to -20.000000001 V at V(b) = 0.0, V(d) = 10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; cordrift = 1, rdrcx = 0.5"
-analysis = "dc"
-case = "pmos_qa_dcsw_rdrift_revs_t27"
-quantities = ["i(vd)"]
-contract = "DC_CURRENT"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -1.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "ac"
-case = "pmos_qa_acvd_vdm1_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "pmos, tests/hisimhv2 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -1.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
 analysis = "ac"
 case = "pmos_qa_acvd_vdm1_t27_d"
@@ -4338,23 +4106,9 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisimhv2 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -10.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "ac"
-case = "pmos_qa_acvd_vdm10_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "pmos, tests/hisimhv2 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -10.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
 analysis = "ac"
 case = "pmos_qa_acvd_vdm10_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -20.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
-analysis = "ac"
-case = "pmos_qa_acvd_vdm20_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
@@ -4576,13 +4330,6 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisimhv2 acVd_cvdsover: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -20.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; cvdsover = 0.2"
-analysis = "ac"
-case = "pmos_qa_acvd_cvdsover_vdm20_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "pmos, tests/hisimhv2 acVd_cvdsover: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -20.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; cvdsover = 0.2"
 analysis = "ac"
 case = "pmos_qa_acvd_cvdsover_vdm20_t27_d"
@@ -4618,23 +4365,9 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisimhv2 acVd_coisti: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -10.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
-analysis = "ac"
-case = "pmos_qa_acvd_coisti_vdm10_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "pmos, tests/hisimhv2 acVd_coisti: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -10.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
 analysis = "ac"
 case = "pmos_qa_acvd_coisti_vdm10_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 acVd_coisti: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -20.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, sa = 1e-06, sb = 2e-06, sd = 1e-06, nf = 2.0; coisti = 1, wsti = 1e-05, nsubpsti1 = 2e-06, nsubpsti2 = 1e-06, nsubpsti3 = 1.5"
-analysis = "ac"
-case = "pmos_qa_acvd_coisti_vdm20_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
@@ -4772,13 +4505,6 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisimhv2 acVd_corbnet: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -1.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um; corbnet = 1"
-analysis = "ac"
-case = "pmos_qa_acvd_corbnet_vdm1_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "pmos, tests/hisimhv2 acVd_corbnet: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -1.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um; corbnet = 1"
 analysis = "ac"
 case = "pmos_qa_acvd_corbnet_vdm1_t27_d"
@@ -4793,23 +4519,9 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisimhv2 acVd_corbnet: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -10.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um; corbnet = 1"
-analysis = "ac"
-case = "pmos_qa_acvd_corbnet_vdm10_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "pmos, tests/hisimhv2 acVd_corbnet: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -20.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um; corbnet = 1"
 analysis = "ac"
 case = "pmos_qa_acvd_corbnet_vdm20_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 acVd_corbnet: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -20.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um; corbnet = 1"
-analysis = "ac"
-case = "pmos_qa_acvd_corbnet_vdm20_t27_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
@@ -4912,13 +4624,6 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, tests/hisimhv2 acVd_rdrbb: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -20.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; rdrbb = 1.5"
-analysis = "ac"
-case = "pmos_qa_acvd_rdrbb_vdm20_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
 condition = "pmos, tests/hisimhv2 acVd_rdrbb: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -20.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; rdrbb = 1.5"
 analysis = "ac"
 case = "pmos_qa_acvd_rdrbb_vdm20_t27_d"
@@ -4950,34 +4655,6 @@ contract = "AC_MAGNITUDE"
 condition = "pmos, tests/hisimhv2 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -1.0, V(g) = -1.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; qovadd = 0.0001"
 analysis = "ac"
 case = "pmos_qa_acvg_qovadd_vgm1_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -1.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; qovadd = 0.0001"
-analysis = "ac"
-case = "pmos_qa_acvg_qovadd_vgm5_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -1.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; qovadd = 0.0001"
-analysis = "ac"
-case = "pmos_qa_acvg_qovadd_vgm5_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -1.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; qovadd = 0.0001"
-analysis = "ac"
-case = "pmos_qa_acvg_qovadd_vgm10_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "pmos, tests/hisimhv2 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -1.0, V(g) = -10.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; qovadd = 0.0001"
-analysis = "ac"
-case = "pmos_qa_acvg_qovadd_vgm10_t27_d"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 

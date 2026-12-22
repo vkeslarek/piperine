@@ -1,4 +1,4 @@
-//! Twin of `pmos_output_conductance_params.cir`: pmos, the channel-length modulation and output parameters moved (clm1-3, clm5, clm6, vbsmin): id-vds at vgs = 10 V.
+//! Twin of `pmos_output_conductance_params.cir`: pmos, the channel-length modulation and output parameters moved (clm1 = 0.1, clm2 = 3, clm3 = 2, clm5 = 5, clm6 = 0.1, vbsmin, vfbover; a 10 % move stays under the contract): id-vds at vgs = 2.5 V, L = 2 um.
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv2;
@@ -10,8 +10,8 @@ module PmosOutputConductanceParams() {
     signal g: Electrical;
     signal s: Electrical;
     let vd = Source { dc: 0.0 }(d, gnd);
-    let vg = Source { dc: -10.0 }(g, gnd);
+    let vg = Source { dc: -2.5 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let vb = Source { dc: 0.0 }(b, gnd);
-    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coovlps: Some(0), vfbover: -0.55, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, clm1: 0.055, clm2: 2.2, clm3: 1.1, clm5: 1.1, clm6: 0.02, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0, vbsmin: -11.55 }(d, g, s, b);
+    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, w: 5e-05, coovlps: Some(0), vfbover: -0.55, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, clm1: 0.1, clm2: 3.0, clm3: 2.0, clm5: 5.0, clm6: 0.1, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0, vbsmin: -11.55 }(d, g, s, b);
 }

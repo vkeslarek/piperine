@@ -1,8 +1,8 @@
-* nmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 10.0 V, vds = 10 V
+* nmos, the overlap and outer charges moved (cgso, cgdo, cgbo, ovslp, ovmag, vfbover, nover, xqy, xqy1, xqy2, cvdsover, xwdc, tpoly, pgd1-4): the admittances from the gate at vgs = 10.0 V, vds = 10 V, vbs = -1.5 V (xqy1 acts with vbs, hsmhveval.c 5307)
 VD d 0 DC 10.0
 VG g 0 DC 10.0 AC 1
 VS s 0 DC 0.0
-VB b 0 DC 0.0
+VB b 0 DC -1.5
 M1 d g s b hm l=5e-06 w=5e-05
 .model hm nmos level=73 version=1.24
 + corsrd=3
@@ -68,7 +68,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rsh=0
 + rshg=0
 + xqy=2e-08
-+ xqy1=1e-15
++ xqy1=1e-09
 + xqy2=2.2
 + rs=0
 + rd=0.01

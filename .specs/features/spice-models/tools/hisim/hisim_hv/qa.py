@@ -4,12 +4,60 @@ Each DC test: every value of its biasList at 27 C, and the middle value at each 
 Each AC test with a bias sweep: three points of the sweep (first, middle, last) at 27 C and the middle one at each other
 temperature, driven at the gate and at the drain. Each acFreq test: its frequency sweep, driven at the gate.
 Each noise test: every value of its biasList, the drain fed through 100 Ohm from the QA's drain bias.
+A QA point in LEFT_OUT is not written: its test's parameters move none of its quantities above the contract's floor, so it
+answers what another point answers; the matrix header names each with its reason (ngspice-47 runs, sm-f fix round 1).
 """
 import os, re
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), *['..'] * 6))  # the repository root
 NGSPICE = os.environ.get('NGSPICE_SOURCE', os.path.expanduser('~/Git/ngspice-47'))  # ngspice-47's source tree, read only
 
 QUANTITY = {'d': 'i(vd)', 'g': 'i(vg)', 's': 'i(vs)', 'b': 'i(vb)'}
+
+# (the pattern of the twin names left out, the gens it holds for, the reason), measured by putting each parameter of the test
+# back to the card's value in ngspice-47 and comparing the point's quantities under its contract
+JUNCTION_AREAS = ('dcSw_Id1_vb0_jd and dcSw_ld2 are dcSw_Id1_vb0 with the junction areas: at vbs = 0 the reverse junction '
+                  'current they add to I(d) is at most 1.25e-17 A, under the floor of DC_CURRENT, so their points answer what '
+                  'the points of dcSw_Id1_vb0 answer')
+LEFT_OUT = [
+    (r'qa_dcsw_(id1_vb0_jd|ld2)_', (1, 2), JUNCTION_AREAS),
+    (r'qa_dcsw_(corg|corbnet)_', (1, 2), 'dcSw_corg and dcSw_corbnet (no card) answer one I(d), the defaults\' answer: a gate '
+     'resistance and a body network carry no DC current at vbs = 0 without impact ionization (rel 0); the selectors are '
+     'compared by acVd_corg, acVd_corbnet and the rows ac_gate_resistance, ac_body_network'),
+    (r'qa_dcsw_cotemp[123]_', (1, 2), 'dcSw_COTEMP1-3 set cotemp without self-heating: cotemp chooses only how the self-heating '
+     'rise enters the temperature dependences (hsmhvtemp_eval.h 93-281), which is 0 with coselfheat 0, so the three answer '
+     'one I(d) (rel 0); the rows self_heating_cotemp1-3 compare cotemp under self-heating'),
+    (r'pmos_qa_dcsw_corsrd2_', (1, 2), 'the pmos card has rd = rs = 0, so dcSw_corsrd2 answers what dcSw_corsrd0 answers for '
+     'the pmos (rel under 1e-3)'),
+    (r'qa_dcsw_rdrift_revs_', (2,), 'dcSw_RDRIFT_REVS sets rdrcx = 0.5, which moves no I(d) in reverse mode at V(d) = -10 V '
+     '(rel 0); the drift model in reverse mode is compared by the rows reverse_vg5, reverse_vg10'),
+    (r'qa_dcsw_gidl_vg10_', (1,), 'at V(g) = 10 V no GIDL current flows: cogidl moves neither I(d) nor I(b) (rel under 1e-3); '
+     'the V(g) = 2.5 V and 5 V points of dcSw_gidl compare it'),
+]
+# the points of the AC tests whose parameters move none of the admittances at that drive (the admittances from the gate
+# do not see the drain junction areas, the drain held at AC ground)
+LEFT_OUT_POINTS = {
+    1: ['nmos_qa_acvd_vd1_t27_g', 'nmos_qa_acvd_vd10_t27_g', 'nmos_qa_acvd_vd20_t27_g', 'nmos_qa_acvd_corbnet_vd20_t27_d',
+        'pmos_qa_acvd_vdm1_t27_g', 'pmos_qa_acvd_vdm10_t27_g', 'pmos_qa_acvd_vdm20_t27_g', 'pmos_qa_acvd_coisti_vdm20_t27_g',
+        'pmos_qa_acvd_corbnet_vdm1_t27_g', 'pmos_qa_acvd_corbnet_vdm20_t27_d'],
+    2: ['nmos_qa_acvd_vd1_t27_g', 'nmos_qa_acvd_vd10_t27_g', 'nmos_qa_acvd_vd20_t27_g', 'nmos_qa_acvd_coisti_vd20_t27_g',
+        'nmos_qa_acvd_corbnet_vd1_t27_g', 'nmos_qa_acvd_corbnet_vd10_t27_d', 'nmos_qa_acvd_corbnet_vd20_t27_d',
+        'nmos_qa_acvg_qovadd_vg5_t27_g', 'nmos_qa_acvg_qovadd_vg5_t27_d', 'nmos_qa_acvg_qovadd_vg10_t27_g',
+        'nmos_qa_acvg_qovadd_vg10_t27_d',
+        'pmos_qa_acvd_vdm1_t27_g', 'pmos_qa_acvd_vdm10_t27_g', 'pmos_qa_acvd_vdm20_t27_g', 'pmos_qa_acvd_cvdsover_vdm20_t27_g',
+        'pmos_qa_acvd_coisti_vdm10_t27_g', 'pmos_qa_acvd_coisti_vdm20_t27_g', 'pmos_qa_acvd_corbnet_vdm1_t27_g',
+        'pmos_qa_acvd_corbnet_vdm10_t27_d', 'pmos_qa_acvd_corbnet_vdm20_t27_d', 'pmos_qa_acvd_rdrbb_vdm20_t27_g',
+        'pmos_qa_acvg_qovadd_vgm5_t27_g', 'pmos_qa_acvg_qovadd_vgm5_t27_d', 'pmos_qa_acvg_qovadd_vgm10_t27_g',
+        'pmos_qa_acvg_qovadd_vgm10_t27_d'],
+}
+POINTS_REASON = ('the parameters of its test move none of the three admittances at that drive and bias (rel under 1e-3); '
+                 'the other points of the test compare them')
+
+
+def left_out(gen, twin):
+    """The reason `twin` is not written, or None."""
+    if twin in LEFT_OUT_POINTS[gen]:
+        return POINTS_REASON
+    return next((reason for pattern, gens, reason in LEFT_OUT if gen in gens and re.search(pattern, twin)), None)
 
 
 def parse(gen, pol):
@@ -67,15 +115,15 @@ def ttag(temp):
 
 
 def write(gen, G):
-    """Writes every QA twin of both polarities; the cells, and the refused tests with their reasons."""
-    rows, notes = [], []
+    """Writes every QA twin of both polarities; the cells, the refused tests with their reasons, and the points left out."""
+    rows, notes, skipped = [], [], []
     for pol in ('nmos', 'pmos'):
         for test in parse(gen, pol):
-            rows += write_test(gen, G, pol, test, notes if pol == 'nmos' else [])
-    return rows, notes
+            rows += write_test(gen, G, pol, test, notes if pol == 'nmos' else [], skipped)
+    return rows, notes, skipped
 
 
-def write_test(gen, G, pol, test, notes):
+def write_test(gen, G, pol, test, notes, skipped):
     name = test['name']
     known = [(k, v) for k, v in test['model'] if k in G.KNOWN]
     unknown = [k for k, v in test['model'] if k not in G.KNOWN]
@@ -97,6 +145,10 @@ def write_test(gen, G, pol, test, notes):
     def emit(case_name, condition, bias, analysis, cells, temp, ac=None, kind='direct'):
         case = G.Case(case_name, condition, kind=kind, bias=bias, analysis=analysis, overrides=overrides, instance=instance, cells=cells,
                       temp=None if temp == 27.0 else temp, l=l, w=w, ac=ac, base_card=test['card'], signed=False)
+        reason = left_out(gen, f'{pol}_{case_name}')
+        if reason:
+            skipped.append((f'{pol}_{case_name}', reason))
+            return
         rows.extend(G.write_case(case, pol))
 
     base = {f'v{node}': value for node, value in test['biases'].items()}

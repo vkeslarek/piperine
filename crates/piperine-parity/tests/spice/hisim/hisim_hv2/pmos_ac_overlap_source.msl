@@ -1,4 +1,4 @@
-//! Twin of `pmos_ac_overlap_source.cir`: pmos, the source-side overlap charge (coovlps 1, lovers, novers): the admittances from the gate at vgs = 2 V, vds = 10 V.
+//! Twin of `pmos_ac_overlap_source.cir`: pmos, the source-side overlap charge (coovlps 1, lovers, novers): the admittances from the gate at vgs = 2 V, vds = 10 V; the binned coefficients of novers set as on the binned card.
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv2;
@@ -13,5 +13,5 @@ module PmosAcOverlapSource() {
     let vg = Source { dc: -2.0, ac: 1.0 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let vb = Source { dc: 0.0 }(b, gnd);
-    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coovlps: Some(1), nover: 1e+17, novers: Some(1e+17), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0, lovers: Some(5e-07) }(d, g, s, b);
+    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coovlps: Some(1), nover: 1e+17, novers: Some(1e+17), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0, lovers: Some(5e-07), lnovers: 5e+16, wnovers: 5e+17, pnovers: 2.5e+18 }(d, g, s, b);
 }

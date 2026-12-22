@@ -1,4 +1,4 @@
-* nmos, coldrift 1 with ldrift = 1.2 um (the alias of ldrift2): id-vds at vgs = 10 V
+* nmos, coldrift 1 with ldrift = 1.2 um (the alias of ldrift2) and loverld moved (coldrift 1 leaves loverld out of Ldrift, hsmhveval.c 1011, which only the drift impact ionization reads, 4453): coisub 1 with subld1, subld2 moved, id-vds at vgs = 10 V, drain and bulk currents
 VD d 0 DC 0.0
 VG g 0 DC 10.0
 VS s 0 DC 0.0
@@ -10,7 +10,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + coiprv=1
 + copprv=1
 + coadov=1
-+ coisub=0
++ coisub=1
 + coiigs=0
 + cogidl=0
 + coovlp=1
@@ -42,8 +42,8 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rdict1=1
 + rdslp2=1
 + rdict2=0
-+ subld1=0
-+ subld2=0
++ subld1=0.05
++ subld2=100000.0
 + ddltmax=10
 + ddltslp=0
 + ddltict=10
@@ -294,6 +294,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + nsubsub=1e+15
 + shemax=500
 + ldrift=1.2e-06
++ loverld=1.1e-06
 + coldrift=1
 .dc vd 0.0 20.0 0.5
 .end

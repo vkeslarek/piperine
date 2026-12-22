@@ -1,6 +1,6 @@
-* nmos, coqovsm 2 (the smoothing of the overlap charge): the admittances from the gate at vgs = 2 V, vds = 10 V
+* nmos, coqovsm 2 (the smoothing of the overlap charge, which acts with the overlap in accumulation): the admittances from the gate at vgs = -2 V, vds = 10 V
 VD d 0 DC 10.0
-VG g 0 DC 2.0 AC 1
+VG g 0 DC -2.0 AC 1
 VS s 0 DC 0.0
 VB b 0 DC 0.0
 M1 d g s b hm l=5e-06 w=5e-05

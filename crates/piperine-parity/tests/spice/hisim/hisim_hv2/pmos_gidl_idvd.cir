@@ -1,4 +1,4 @@
-* pmos, GIDL (cogidl 1) with gidl1-5 moved: vds to 20 V at vgs = 0 V, drain and bulk currents
+* pmos, GIDL (cogidl 1) with gidl1-5 moved: vds to 20 V at vgs = 0 V, drain and bulk currents; the binned coefficients of gidl1, gidl2 set as on the binned card
 VD d 0 DC 0.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -327,5 +327,11 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rdrmuelp=1
 + rdrqover=0
 + shemax=500
++ lgidl1=1.0
++ lgidl2=15000000.0
++ wgidl1=10.0
++ wgidl2=150000000.0
++ pgidl1=50.0
++ pgidl2=750000000.0
 .dc vd 0.0 -20.0 -0.5
 .end

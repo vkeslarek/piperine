@@ -1,4 +1,4 @@
-* nmos, the drift model of HiSIM_HV 2 with rdrbb at vbs = -5 V: id-vds at vgs = 10 V
+* nmos, the drift model of HiSIM_HV 2 with rdrbb = 1.5 (the value of the QA deck dcSw_rdrbb) at vbs = -5 V: id-vds at vgs = 10 V
 VD d 0 DC 0.0
 VG g 0 DC 10.0
 VS s 0 DC 0.0
@@ -327,7 +327,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rdrmuelp=1
 + rdrqover=3e5
 + shemax=500
-+ rdrbb=1.1
 + rdrbbtmp=0.01
++ rdrbb=1.5
 .dc vd 0.0 20.0 0.5
 .end

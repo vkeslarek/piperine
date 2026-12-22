@@ -1,4 +1,4 @@
-* pmos, the output noise at the drain behind 100 Ohm from 20 V, coflick 1 with nftrp, nfalp, cit, falph moved, vgs = 5.0 V, W = 100 um, L = 8 um
+* pmos, the output noise at the drain behind 100 Ohm from 20 V, coflick 1 with nftrp, nfalp, cit, falph moved, vgs = 5.0 V, W = 100 um, L = 8 um; the binned coefficients of falph set as on the binned card
 VDD supply 0 DC -20.0
 VG g 0 DC -5.0 AC 1
 VS s 0 DC 0.0
@@ -328,5 +328,8 @@ M1 d g s b hm l=8e-06 w=0.0001
 + rdrmuelp=1
 + rdrqover=0
 + shemax=500
++ lfalph=0.5
++ wfalph=5.0
++ pfalph=25.0
 .noise v(d) vg dec 10 1e3 1e8
 .end

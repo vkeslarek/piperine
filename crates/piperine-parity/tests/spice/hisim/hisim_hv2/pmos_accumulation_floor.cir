@@ -1,6 +1,6 @@
-* pmos, vgsmin = -50 V (the floor of the accumulation potential; ngspice reads type * vgsmin, hsmhv2eval.c 1106, so the pmos card writes +50 V): id-vgs from -10 V to 2 V at vds = 1 V
-VD d 0 DC -1.0
-VG g 0 DC 0.0
+* pmos, vgsmin = -10 V (the floor of the accumulation potential, read only in accumulation, hsmhv2eval.c 2060-2077; ngspice reads type * vgsmin, hsmhv2eval.c 1106, so the pmos card writes +10 V): the admittances from the gate at vgs = -2 V, vds = 0 V
+VD d 0 DC 0.0
+VG g 0 DC 2.0 AC 1
 VS s 0 DC 0.0
 VB b 0 DC 0.0
 M1 d g s b hm l=5e-06 w=5e-05
@@ -327,6 +327,6 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rdrmuelp=1
 + rdrqover=0
 + shemax=500
-+ vgsmin=50.0
-.dc vg 10.0 -2.0 -0.25
++ vgsmin=10.0
+.ac dec 5 1e3 1e9
 .end

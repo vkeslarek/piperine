@@ -1,6 +1,6 @@
-* pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, vgs = 5.0 V, W = 100 um, L = 8 um
+* pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, vgs = 2.5 V, W = 100 um, L = 8 um
 VDD supply 0 DC -20.0
-VG g 0 DC -5.0 AC 1
+VG g 0 DC -2.5 AC 1
 VS s 0 DC 0.0
 VB b 0 DC 0.0
 R1 supply d 100.0

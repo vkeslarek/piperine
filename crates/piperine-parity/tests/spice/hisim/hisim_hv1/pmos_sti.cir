@@ -1,4 +1,4 @@
-* pmos, the STI and its stress (coisti 1, every STI parameter moved, sa, sb, sd, nf = 2): subthreshold id-vgs at vds = 10 V
+* pmos, the STI and its stress (coisti 1, every STI parameter moved, nsubpsti2 = 1 (it enters as 1 / (1 + nsubpsti2), hsmhvtemp.c 248), wl1 and wl1p moved (the smoothed gate length of wstil, hsmhvtemp.c 219-223), sa, sb, sd, nf = 2): subthreshold id-vgs at vds = 10 V; the binned coefficients of nsubpsti2, scsti1 set as on the binned card
 VD d 0 DC -10.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -59,8 +59,8 @@ M1 d g s b hm l=5e-06 w=5e-05 sa=1e-06 sb=2e-06 sd=1e-06 nf=2.0
 + lld=0
 + lln=0
 + wl=0
-+ wl1=0
-+ wl1p=1
++ wl1=2.5e-06
++ wl1p=1.1
 + wl2=0
 + wl2p=1
 + wld=0
@@ -149,7 +149,7 @@ M1 d g s b hm l=5e-06 w=5e-05 sa=1e-06 sb=2e-06 sd=1e-06 nf=2.0
 + muesti2=0.1
 + muesti3=1.1
 + nsubpsti1=2e-06
-+ nsubpsti2=1e-06
++ nsubpsti2=1.0
 + nsubpsti3=1.1
 + lpext=1e-50
 + npext=5e+17
@@ -293,5 +293,11 @@ M1 d g s b hm l=5e-06 w=5e-05 sa=1e-06 sb=2e-06 sd=1e-06 nf=2.0
 + vbisub=0.7
 + nsubsub=1e+15
 + shemax=500
++ lscsti1=0.05
++ lnsubpsti2=5e-07
++ wscsti1=0.5
++ wnsubpsti2=5e-06
++ pscsti1=2.5
++ pnsubpsti2=2.5e-05
 .dc vg 1.0 -3.0 -0.05
 .end

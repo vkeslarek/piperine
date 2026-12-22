@@ -1,9 +1,9 @@
-* nmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the drain at vgs = 0 V, vds = 5 V at 150 C
-VD d 0 DC 5.0 AC 1
+* nmos, the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the bulk at vgs = 0 V, vds = 5 V, vbs = -1 V (both junctions reverse biased) at 150 C
+VD d 0 DC 5.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
-VB b 0 DC 0.0
-M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2.5e-11 pd=1e-05 ps=1e-05
+VB b 0 DC -1.0 AC 1
+M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2.5e-11 pd=0.00012 ps=0.00012
 .model hm nmos level=73 version=1.24
 + corsrd=3
 + corg=0

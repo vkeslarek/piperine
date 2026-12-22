@@ -1,4 +1,4 @@
-* nmos, self-heating: the admittances from the drain at vgs = vds = 10 V (the thermal pole)
+* nmos, self-heating with cth0 moved: the admittances from the drain at vgs = vds = 10 V (the thermal pole)
 VD d 0 DC 10.0 AC 1
 VG g 0 DC 10.0
 VS s 0 DC 0.0
@@ -240,7 +240,7 @@ M1 d g s b t hm l=5e-06 w=5e-05
 + rdvg11=0
 + rdvg12=100
 + rth0=0.1
-+ cth0=1e-07
++ cth0=1.1e-07
 + powrat=1
 + tcjbd=0
 + tcjbs=0

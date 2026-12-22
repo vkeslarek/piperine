@@ -1,4 +1,4 @@
-* pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, corsrd 1 with rd = 0.1, rs = 0.05 (the rd and rs thermal noise), vgs = 5.0 V, W = 100 um, L = 8 um
+* pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, corsrd 1 with rd = 10, rs = 5 (the rd and rs thermal noise), cordrift 0, vgs = 5.0 V, W = 100 um, L = 8 um
 VDD supply 0 DC -20.0
 VG g 0 DC -5.0 AC 1
 VS s 0 DC 0.0
@@ -28,7 +28,7 @@ M1 d g s b hm l=8e-06 w=0.0001
 + cosubnode=0
 + cosym=0
 + cotemp=0
-+ cordrift=1
++ cordrift=0
 + coerrrep=1
 + vmax=1e+07
 + vmaxt1=0
@@ -78,8 +78,8 @@ M1 d g s b hm l=8e-06 w=0.0001
 + xqy=0
 + xqy1=0
 + xqy2=2
-+ rs=0.05
-+ rd=0.1
++ rs=5.0
++ rd=10.0
 + vfbc=-1
 + vbi=1.1
 + nsubc=3e+17

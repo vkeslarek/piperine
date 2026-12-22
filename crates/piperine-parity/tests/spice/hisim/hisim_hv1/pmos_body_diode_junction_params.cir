@@ -1,9 +1,9 @@
-* pmos, the forward junctions with js0, nj, njsw, xti moved: vbs from 0 to 0.8 V
+* pmos, the forward junctions with js0, nj, njsw, xti moved at 150 C (xti acts away from tnom): vbs from 0 to 0.8 V; the binned coefficients of js0, nj set as on the binned card
 VD d 0 DC 0.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
 VB b 0 DC 0.0
-M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2.5e-11 pd=1e-05 ps=1e-05
+M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2.5e-11 pd=0.00012 ps=0.00012
 .model hm pmos level=73 version=1.24
 + corsrd=3
 + corg=0
@@ -293,5 +293,12 @@ M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2.5e-11 pd=1e-05 ps=1e-05
 + vbisub=0.7
 + nsubsub=1e+15
 + shemax=500
++ ljs0=2.5e-07
++ lnj=0.5
++ wjs0=2.5e-06
++ wnj=5.0
++ pjs0=1.25e-05
++ pnj=25.0
+.options temp=150.0
 .dc vb 0.0 -0.8 -0.02
 .end

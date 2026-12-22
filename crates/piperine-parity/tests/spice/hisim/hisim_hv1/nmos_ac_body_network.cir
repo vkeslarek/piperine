@@ -1,9 +1,9 @@
-* nmos, the body resistance network (corbnet 1, rbpb, rbpd, rbps, rbdb, rbsb, gbmin moved): the admittances from the drain at vgs = 5 V, vds = 10 V
+* nmos, the body resistance network (corbnet 1, rbpb, rbpd, rbps, rbdb, rbsb moved, gbmin = 1e-2 S beside the 1 / rbp* conductances, hsmhvtemp.c 357-363): the admittances from the drain at vgs = 5 V, vds = 10 V
 VD d 0 DC 10.0 AC 1
 VG g 0 DC 5.0
 VS s 0 DC 0.0
 VB b 0 DC 0.0
-M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2.5e-11 pd=1e-05 ps=1e-05
+M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2.5e-11 pd=0.00012 ps=0.00012
 .model hm nmos level=73 version=1.24
 + corsrd=3
 + corg=0
@@ -230,7 +230,7 @@ M1 d g s b hm l=5e-06 w=5e-05 ad=2.5e-11 as=2.5e-11 pd=1e-05 ps=1e-05
 + tnom=27
 + ovslp=2.1e-07
 + ovmag=0.6
-+ gbmin=1.1e-12
++ gbmin=0.01
 + rbpb=55.0
 + rbdb=55.0
 + rbsb=55.0

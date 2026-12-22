@@ -1,4 +1,4 @@
-//! Twin of `pmos_noise_thermal.cir`: pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, vgs = 5.0 V, W = 100 um, L = 8 um. The resistor carries its thermal noise, as ngspice's does.
+//! Twin of `pmos_noise_thermal.cir`: pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, vgs = 2.5 V, W = 100 um, L = 8 um. The resistor carries its thermal noise, as ngspice's does.
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv2;
@@ -11,7 +11,7 @@ module PmosNoiseThermal() {
     signal s: Electrical;
     signal supply: Electrical;
     let vdd = Source { dc: -20.0 }(supply, gnd);
-    let vg = Source { dc: -5.0, ac: 1.0 }(g, gnd);
+    let vg = Source { dc: -2.5, ac: 1.0 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let vb = Source { dc: 0.0 }(b, gnd);
     let r1 = NoisyResistor { r: 100.0 }(supply, d);

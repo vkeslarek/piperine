@@ -1,4 +1,4 @@
-//! Twin of `nmos_noise_series_resistances.cir`: nmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, corsrd 1 with rd = 0.1, rs = 0.05 (the rd and rs thermal noise), vgs = 5.0 V, W = 100 um, L = 8 um. The resistor carries its thermal noise, as ngspice's does.
+//! Twin of `nmos_noise_series_resistances.cir`: nmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1, corsrd 1 with rd = 10, rs = 5 (the rd and rs thermal noise), vgs = 5.0 V, W = 100 um, L = 8 um. The resistor carries its thermal noise, as ngspice's does.
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv1;
@@ -14,5 +14,5 @@ module NmosNoiseSeriesResistances() {
     let vs = Source { dc: 0.0 }(s, gnd);
     let vb = Source { dc: 0.0 }(b, gnd);
     let r1 = NoisyResistor { r: 100.0 }(supply, d);
-    let m1 = HisimHv1 { l: 8e-06, w: 0.0001, corsrd: 1, coovlps: Some(0), cothrml: 1, tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.05), rd: 0.1, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(d, g, s, b);
+    let m1 = HisimHv1 { l: 8e-06, w: 0.0001, corsrd: 1, coovlps: Some(0), cothrml: 1, tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(5.0), rd: 10.0, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(d, g, s, b);
 }

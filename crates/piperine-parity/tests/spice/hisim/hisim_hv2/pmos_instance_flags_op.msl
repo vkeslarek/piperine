@@ -1,4 +1,4 @@
-//! Twin of `pmos_instance_flags_op.cir`: pmos, the operating point with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print or check only (info, show, coiprv, copprv, the safe-operating-area limits, lmin-wmax).
+//! Twin of `pmos_instance_flags_op.cir`: pmos, the operating point at 150 C with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print or check only (info, show, coiprv, copprv, the safe-operating-area limits, lmin-wmax).
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv2;

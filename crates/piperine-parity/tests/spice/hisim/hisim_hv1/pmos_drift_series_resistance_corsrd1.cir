@@ -1,4 +1,4 @@
-* pmos, corsrd 1 with rd = 0.1, rs = 0.05 and the sheet resistance rsh = 10 with nrd, nrs: id-vds at vgs = 10 V
+* pmos, corsrd 1 with rd = 0.1, rs = 0.05, xwdld = 5 um (the drift width of rd, hsmhvtemp.c 202, hsmhveval.c 1358) and the sheet resistance rsh = 10 with nrd, nrs: id-vds at vgs = 10 V; the binned coefficients of rs, rd set as on the binned card
 VD d 0 DC 0.0
 VG g 0 DC -10.0
 VS s 0 DC 0.0
@@ -293,5 +293,12 @@ M1 d g s b hm l=5e-06 w=5e-05 nrd=2.0 nrs=1.5
 + vbisub=0.7
 + nsubsub=1e+15
 + shemax=500
++ xwdld=5e-06
++ lrd=0.005
++ lrs=0.001
++ wrd=0.05
++ wrs=0.01
++ prd=0.25
++ prs=0.05
 .dc vd 0.0 -20.0 -0.5
 .end

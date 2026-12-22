@@ -1,9 +1,9 @@
-* pmos, the channel-length modulation and output parameters moved (clm1-3, clm5, clm6, vbsmin): id-vds at vgs = 10 V
+* pmos, the channel-length modulation and output parameters moved (clm1 = 0.1, clm2 = 3, clm3 = 2, clm5 = 5, clm6 = 0.1, vbsmin, vfbover; a 10 % move stays under the contract): id-vds at vgs = 2.5 V, L = 2 um
 VD d 0 DC 0.0
-VG g 0 DC -10.0
+VG g 0 DC -2.5
 VS s 0 DC 0.0
 VB b 0 DC 0.0
-M1 d g s b hm l=5e-06 w=5e-05
+M1 d g s b hm l=2e-06 w=5e-05
 .model hm pmos level=73 version=2.20
 + corsrd=3
 + corg=0
@@ -186,11 +186,11 @@ M1 d g s b hm l=5e-06 w=5e-05
 + ctemp=0
 + cisbk=0
 + divx=0
-+ clm1=0.055
-+ clm2=2.2
-+ clm3=1.1
-+ clm5=1.1
-+ clm6=0.02
++ clm1=0.1
++ clm2=3.0
++ clm3=2.0
++ clm5=5.0
++ clm6=0.1
 + vover=0.3
 + voverp=0.3
 + wfc=0

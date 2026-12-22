@@ -1,4 +1,4 @@
-* nmos, ddltmax, ddltslp, ddltict moved (the smoothing of Vdseff): id-vds at vgs = 5 V
+* nmos, ddltmax = 5, ddltslp = 1, ddltict = 2 (the smoothing of Vdseff; a 10 % move stays under the contract): id-vds at vgs = 5 V
 VD d 0 DC 0.0
 VG g 0 DC 5.0
 VS s 0 DC 0.0
@@ -44,9 +44,9 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rdict2=0
 + subld1=0
 + subld2=0
-+ ddltmax=11.0
-+ ddltslp=0.1
-+ ddltict=11.0
++ ddltmax=5.0
++ ddltslp=1.0
++ ddltict=2.0
 + vfbover=-0.5
 + nover=1e+17
 + novers=0

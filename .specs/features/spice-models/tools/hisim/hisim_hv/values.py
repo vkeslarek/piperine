@@ -15,7 +15,7 @@ VALUES = {
     'xwd': 5e-9, 'xwdc': 1e-8, 'xl': 1e-8, 'xw': 1e-8, 'll': 5e-12, 'lld': 1e-7, 'lln': 1.0, 'wl': 5e-11, 'wld': 1e-7,
     'wln': 1.0, 'wl1': 2.5e-6, 'wl2': 2.5,
     # Qy, resistances
-    'xqy': 2e-8, 'xqy1': 1e-15, 'rs': 2e-3, 'rsh': 10.0, 'rshg': 10.0, 'rd': 0.01,
+    'xqy': 2e-8, 'xqy1': 1e-9, 'rs': 2e-3, 'rsh': 10.0, 'rshg': 10.0, 'rd': 0.01,
     # threshold, short channel, pocket, poly depletion
     'lp': 1.5e-8, 'nsubp0': 5.0, 'scp1': 1.0, 'scp2': 0.1, 'scp3': 1e-9, 'sc1': 1.0, 'sc2': 0.1, 'sc3': 1e-7, 'sc4': 0.1,
     # ninvdt1, ninvdt2: 1 + ninvdt1 (T - Tnom) + ninvdt2 (T^2 - Tnom^2) (hsmhvtemp_eval.h 116) stays positive at -50 C (about
@@ -27,7 +27,7 @@ VALUES = {
     'mueph1': 20000.0, 'muephw': 5.0, 'muephl': 0.5, 'muephs': 25.0, 'vtmp': 0.5, 'muesrl': 0.5, 'muesrw': 5.0,
     'muesr1': 6e14, 'bb': 2.0,
     # impact ionization and the substrate current
-    'svgsl': 5e-5, 'svgsw': 5.0, 'slgl': 1.5e-12, 'ibpc1': 1e4, 'ibpc2': 0.1, 'ibpc1l': 0.1,
+    'svgsl': 5e-5, 'svgsw': 5.0, 'slgl': 1e-6, 'ibpc1': 1e4, 'ibpc2': 0.1, 'ibpc1l': 0.1,
     # STI
     'wsti': 1e-5, 'wstil': 0.1, 'wstiw': 0.5, 'scsti1': 0.1, 'scsti2': 0.1, 'vthsti': 0.1, 'vdsti': 0.01,
     'muesti1': 1e-6, 'muesti2': 0.1, 'nsubpsti1': 2e-6, 'nsubpsti2': 1e-6,

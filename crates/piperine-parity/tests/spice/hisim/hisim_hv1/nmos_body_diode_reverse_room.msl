@@ -1,4 +1,4 @@
-//! Twin of `nmos_body_diode_reverse_room.cir`: nmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj).
+//! Twin of `nmos_body_diode_reverse_room.cir`: nmos, the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj); the binned coefficients of cisbk, vdiffj, js0sw set as on the binned card.
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv1;
@@ -12,5 +12,5 @@ module NmosBodyDiodeReverseRoom() {
     let vg = Source { dc: 0.0 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let vb = Source { dc: 0.0 }(b, gnd);
-    let m1 = HisimHv1 { l: 5e-06, w: 5e-05, ad: 2.5e-11, as_: 2.5e-11, pd: 1e-05, ps: 1e-05, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, js0sw: 1e-10, xti2: 0.5, cisb: 0.01, cvb: 0.1, ctemp: 0.5, cisbk: 1e-12, divx: 0.1, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, vdiffj: 0.00066, cvbk: 0.1 }(d, g, s, b);
+    let m1 = HisimHv1 { l: 5e-06, w: 5e-05, ad: 2.5e-11, as_: 2.5e-11, pd: 0.00012, ps: 0.00012, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, js0sw: 1e-10, xti2: 0.5, cisb: 0.01, cvb: 0.1, ctemp: 0.5, cisbk: 1e-12, divx: 0.1, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, vdiffj: 0.00066, cvbk: 0.1, ljs0sw: 5e-11, lcisbk: 5e-13, lvdiffj: 0.0003, wjs0sw: 5e-10, wcisbk: 5e-12, wvdiffj: 0.003, pjs0sw: 2.5e-09, pcisbk: 2.5e-11, pvdiffj: 0.015 }(d, g, s, b);
 }

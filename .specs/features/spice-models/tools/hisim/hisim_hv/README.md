@@ -12,3 +12,8 @@ python3 -I gen.py 1 && python3 -I gen.py 2 && python3 -I coverage.py 1 && python
 
 ngspice-47's source tree is read from `~/Git/ngspice-47` (override with `NGSPICE_SOURCE`); nothing is written there. A run on an
 unchanged tree gives no diff.
+
+Every twin cell moves a compared quantity above the contract's floor when its own parameters are put back, and no two cells
+give one answer (measured with ngspice-47 in sm-f fix round 1). The QA points whose test parameters move nothing are left
+out by `qa.py` (`LEFT_OUT`, `LEFT_OUT_POINTS`); the params no row can move are named with their reason in the header of
+each `matrix.toml` (`UNMOVABLE`, read by nothing that changes the solution; `NOT_MOVED`, read, but no row moves them).
