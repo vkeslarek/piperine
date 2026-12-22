@@ -571,11 +571,14 @@ fn the_contract_of_a_coupled_loss_is_the_bound_the_setup_refuses_above() {
 
 #[test]
 fn a_coupled_loss_beyond_the_stated_accuracy_is_refused() {
-    // `cpl_lossy_ac` at 3 m misses by 2.0e-2 V in the reference circuit (measure.py lossy_3m): refused by name, the band named
+    // `cpl_lossy_ac` at 3 m misses by 2.003e-2 V in the reference circuit (measure.py lossy_3m), at the edge of two bands:
+    // refused by name, the band either of the two it borders, which one a rounding may move (finding 66)
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_refused.msl");
     let refused = ParityProject::new(&path).elaborate("CplRefused").expect_err("a coupled loss beyond the stated accuracy is refused");
     let text = refused.to_string();
-    assert!(text.contains("cpl: the fitted line misses the exact line by 2e-2 to 5e-2 V in the reference circuit"), "{text}");
+    let bands = ["1e-2 to 2e-2 V", "2e-2 to 5e-2 V"];
+    assert!(text.contains("cpl: the fitted line misses the exact line by "), "{text}");
+    assert!(bands.iter().any(|band| text.contains(&format!("by {band} in the reference circuit"))), "{text}");
 }
 
 /// The exact end voltages of the twin `coupled/pair_coupled_loss` in time, at the instants off the arrivals of the edges:
