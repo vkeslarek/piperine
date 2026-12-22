@@ -161,9 +161,7 @@ impl ValueLowering<'_, '_, '_> {
         // `!` is no value: a diverging expression is `()` until its position gives it a type (`exits.rs`).
         let ty = match self.typed(expr) {
             Some(CheckedType::Never) => Some(ValueType::Unit),
-            // a `str` value is the index of its text in the design's table
-            Some(CheckedType::Str) => Some(ValueType::Text),
-            other => other.and_then(|t| self.value_type(&t)),
+            other => other.and_then(|t| self.computed_value_type(&t)),
         };
         let Some(ty) = ty else {
             self.refuse(file, node.span, ValueForm::ExpressionTypeCheckerGaveNoValueType);
@@ -816,7 +814,7 @@ impl ValueLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(binding);
         let name = data.name.as_ref().map_or_else(String::new, |n| n.text.clone());
         let (file, span) = (data.file, data.span);
-        let Some(ty) = self.typed_local(binding).and_then(|t| self.value_type(&t)) else {
+        let Some(ty) = self.typed_local(binding).and_then(|t| self.computed_value_type(&t)) else {
             self.refuse(file, span, ValueForm::NameWhoseTypeIsNotValueType);
             return None;
         };

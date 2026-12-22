@@ -96,7 +96,7 @@ impl FunctionLowering<'_, '_, '_> {
     /// The IR type a type written in a signature names: the checker's type of it, as an IR type.
     pub(super) fn lower_type(&mut self, file: FileId, ty: BodyTypeId) -> Option<ValueType> {
         // a function that returns a `str` returns the index of the text it chose
-        let lowered = self.typed_written(ty).and_then(|t| if matches!(t, crate::types::CheckedType::Str) { Some(ValueType::Text) } else { self.value_type(&t) });
+        let lowered = self.typed_written(ty).and_then(|t| self.computed_value_type(&t));
         if lowered.is_none() {
             let span = self.state.design.type_node(ty).span;
             match self.typed_written(ty) {
