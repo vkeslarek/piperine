@@ -110,7 +110,8 @@ fn the_small_signal_rise_below_the_thermal_corner_is_the_slope_of_the_operating_
     let (real, imaginary) = twin.small_signal_at_one_hertz("dt");
     assert!(slope > 0.0, "the rise grows with the base voltage: {slope} K/V");
     ToleranceContract::AC_MAGNITUDE.assert(&Point::new("self_heating_ac_thermal", "v(dt)", Coordinate::Frequency(1.0)), slope, real);
-    assert!(imaginary.abs() <= 1e-3 * real.abs(), "at 1 Hz the thermal node lags by under a thousandth: {imaginary} against {real}");
+    // a thermal corner near 530 kHz puts the lag at 1 Hz near 2e-6 rad: the phase is zero under the contract of a phase
+    ToleranceContract::AC_PHASE.assert(&Point::new("self_heating_ac_thermal", "arg v(dt)", Coordinate::Frequency(1.0)), 0.0, imaginary.atan2(real));
 }
 
 /// A record of a bound of `Vbic`'s safe-operating-area check: the instance below the top, the stream, the voltage and the
