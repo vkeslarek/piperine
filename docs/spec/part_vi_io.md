@@ -19,8 +19,9 @@ and follows every rule of a call. Every other output is a stdlib function over i
 two reserved streams are written by `finish` and `check` alone (rule 4).
 
 A **record** is a set of named, typed fields written by one execution of one `emit`. A
-**stream** is the ordered sequence of records written under one name. A **site** is one
-`emit` in the elaborated design: one statement in one instance.
+**stream** is the ordered sequence of records written under one name, **by the whole design**:
+two sites with the same stream name, in any two instances, write one stream, in time order. A
+**site** is one `emit` in the elaborated design: one statement in one instance.
 
 **Syntax**
 
@@ -28,8 +29,8 @@ A **record** is a set of named, typed fields written by one execution of one `em
 pub extern "intrinsic" fn emit<F: RecordFields>(#[stage(const)] stream: str, ..fields: F);   // §22.9
 ```
 
-`emit` is a call (§3.2): its first argument is the stream name, relative to the instance (rule
-2), a `str` known at elaboration (Appendix B.2.1, row 5); each field `name: value` is one named field. There is no macro
+`emit` is a call (§3.2): its first argument is the stream name, a `str` known at elaboration
+(Appendix B.2.1, row 5); each field `name: value` is one named field. There is no macro
 definition and no `!` form (Appendix A.1 rule 4).
 
 > **Resolution.** The stream name is a text known at elaboration, because metadata lists every
@@ -45,7 +46,12 @@ definition and no `!` form (Appendix A.1 rule 4).
     `RecordValue` holds for every type with `Repr`, for `str`, and structurally for a tuple, an array, a struct and an enum
     whose every part has it, `()` and a unit struct included (P1.4, P1.12): a field of type `()` is printed `()`. A type that
     is none of these (an elaboration value without a text leaf, a reference) is `E0606`.
-12. Within one stream, fields of the same name have the same type at every site.
+12. In one stream, fields of the same name have the same type at every site **anywhere in the
+    design**, in any module or instance. Two sites with disjoint field names are legal: the
+    stream is the union of their fields. A conflict is `E0605`, which names both sites. `std`'s
+    `log(severity, msg: str)` shares the stream `log` with a model's `emit("log", msg: 3u8)`
+    only when their field names do not conflict; `log` is an ordinary stream and is not
+    reserved.
 13. The types and field names of every site are metadata (§21).
 14. A site reached from `analog` that writes `sim` or `checks` is `E0603` (rule 4). The check
     follows calls: `require(…)` in `analog`, or in a `fn` called from `analog`, is that error.
@@ -56,15 +62,21 @@ definition and no `!` form (Appendix A.1 rule 4).
     `kind: str`, `name: str` and the `pass: bool` and `margin: f64` it is given. A parameter
     left out writes no field, and an argument of another type is an error of the call (§3).
     The fields of every other stream are free.
+16. A stream name is identifiers joined by `.` (`mylib.trace`) and is one flat name: the dot is
+    part of the name, it addresses no instance and no path. Any other spelling is `E0607`. A
+    stream and a signal of one name are two things; the host decodes the stream when
+    `--stream <name>` names it.
 
 > **Resolution.** Rules 12 and 15 are stated here.
 
 **Dynamic semantics.**
 
-1. **What a record carries.** Besides its fields, every record carries the instance path of
-   its site, the analysis, the instant `(t, n)` and, inside `analog`, the Newton iteration. A
-   record is its declared fields and that context, and nothing else (§3.3.1): control takes a
-   `bool` (§3.3.5), so a site is reached or it is not.
+1. **What a record carries.** Besides its fields, every record carries the **instance path of
+   its site**, the analysis, the **instant `(t, n)`** and, inside `analog`, the Newton
+   iteration. `t` is the time `t` of the time point (not the tick it was rounded to), `n` the
+   microstep; a record of the settle phase carries the time point's `t` and the index of its
+   last microstep. A record is its declared fields and that context, and nothing else
+   (§3.3.1): control takes a `bool` (§3.3.5), so a site is reached or it is not.
 2. **Names.** Stream names are relative to the instance: `emit("conv", …)` in `top.adc`
    writes `top.adc.conv`. Two names are a **reserved stream** each, and global: `sim` and
    `checks`. The simulator's own records go to the `log` stream of the instance concerned,
@@ -83,9 +95,10 @@ definition and no `!` form (Appendix A.1 rule 4).
    wherever the reaction does (§16.2, second table).
 7. **Rejection.** A record written by a reaction in a step that is later rejected does not
    exist (§17.2.3). A record written by `analog` in such a step stays (rule 3).
-8. **Order.** Records of one stream are ordered by instant. Within one microstep they are
-   ordered by the instance path of the site, then by source order (§12.1.2). Records of
-   the settle phase follow those of every microstep of their time point.
+8. **Order.** Records of one stream are ordered by instant `(t, n)`. Within one microstep they
+   are ordered by the instance path of the site, then by source order (§12.1.2). Records of
+   the settle phase follow those of every microstep of their time point. Two sites in different
+   instances of one stream interleave in this order.
 9. **No feedback.** No expression reads a stream. A record has no effect on any carrier,
    solve or event, except rule 5.
 
@@ -109,6 +122,21 @@ an explicit signal written by a reaction. There is no end-of-analysis event: the
 each target's last record (§22.6). A settle commit made at the stop time is dropped (§15 S6),
 so a reduction reports the value it computed, not the one it stored.
 
+### Warnings
+
+A **warning** is a diagnostic of severity `warning`: it has a code `Wppnn`, is listed in the
+table below, changes no result and no exit status, and is reported with the errors (at `check`,
+with its span) or, in a run, as a record on `sim` (rule 15). With `--deny-warnings` every
+warning is an error. A code names its part (`pp`) and the form (`nn`), and its row is in the
+table of that part (§0.2); the table below lists the three warnings of the language by the
+section that owns each.
+
+| Code | Condition | Phase |
+| --- | --- | --- |
+| §1.4.5 | `x as T` with `x` of type `T` (`W0101`) | elaboration |
+| §8.1.7 | an `in` port with `= value` that an instance connects (`W0301`) | elaboration |
+| §17.3 | the expression of a `cross` is not finite at a solution (`W0501`) | run |
+
 **Errors**
 
 | Code | Condition | Phase |
@@ -117,8 +145,9 @@ so a reduction reports the value it computed, not the one it stored.
 | `E0602` | The stream of an `emit` is not a `str` known at elaboration (Appendix B.2.1, row 5), reported when the call is elaborated. | elaboration |
 | `E0603` | A site reached from `analog` writes `sim` or `checks`, or an `emit` names either. | elaboration |
 | `E0604` | A field name is repeated in one `emit`, or in one call of a function that declares a named variadic (§3.2.12), forwarded fields included. | elaboration |
-| `E0605` | A field's type conflicts with another site of the same stream (rule 12). | elaboration |
+| `E0605` | A field's type conflicts with another site of the same stream **anywhere in the design** (rule 12). | elaboration |
 | `E0606` | A field's type does not implement `RecordValue` (§3.2.13). `()` no longer is such a type. | elaboration |
+| `E0607` | A stream name that is not identifiers joined by `.` (rule 16). | elaboration |
 
 **Example**
 
@@ -140,6 +169,14 @@ digital for Dut {
         target("ipk_lim", 10m - pk);                         // the host keeps a target's last record (§22.6)
     }
 }
+```
+
+A stream is one for the design, so the two instances of one module below write the single
+stream `mylib.trace`, each record with its path:
+
+```rust
+module Probe(p: Electrical) { }
+digital for Probe { on settle() { emit("mylib.trace", v: v(p)); } }   // one stream `mylib.trace` for the design (rule 16)
 ```
 
 A message with values in it is a record: `emit("log", msg: "overrange", vin: v(inp));`.
@@ -252,7 +289,7 @@ A **path** is the hierarchical name of an item of the elaborated design:
 | public items | `pub` | `list`, probe |
 | every node, branch, carrier, drive and instance | the elaborated netlist | probe and record by path, read-only |
 | operating-point variables | every named `let` at the top level of the body or of the `analog` block (§11 rule 6), of a type with `Repr`; an OSDI model's opvars (§8.5) | `get` after an analysis |
-| streams and checks | every `emit` site, with field names and types (§19) | `list`, subscribe before the run |
+| streams and checks | every `emit` site, with field names and types (§19); a stream is one for the design | `list`, subscribe before the run |
 | gradients | every gradient param | `∂(record)/∂p` after an analysis (§23.3) |
 
 6. The host reads an operating-point variable (§11 rule 6) by path after an analysis. Its
