@@ -7,16 +7,10 @@
 # because it is heavy (a transient of six Bsim4Soi instances) and may need its own memory scope.
 # Every parameter the cells set, the l, w and p terms included, moves a compared quantity of at least one cell above its
 # contract in ngspice-47 on both polarities: measured by putting each value back to the card's, one at a time. A cell names in
-# its condition what it is there for; what else it sets is held by another cell. Four parameters move no cell, because no
-# current, charge or noise of BSIMSOI 4.4 depends on them (all in src/spicelib/devices/bsimsoi):
-# - nrb is stored (b4soipar.c 117) and reported (b4soiask.c 78) and read by no other line;
-# - paramchk turns the printing of the parameter check on (b4soicheck.c 401);
-# - debug adds rows that copy internal values out to nodes of their own (b4soild.c 10408, 10915);
-# - toxp is overwritten before it is read, by tox - dtoxcv (b4soitemp.c 1687) or by the eot iteration (b4soitemp.c 1912).
-# off and ic act on the search for the operating point alone: they and debug change the iterate the solve stops at, by 0.31 of
-# the bound at most in instance_flags_op.
-# The rbodymod 1 network is held by the AC cells alone: ngspice's DC body current through it is wrong (ledger B4SOI-2), and its
-# thermal noise is under 0.02 of the bound at every rbdb = rbsb from 50 ohm to 1e7 ohm.
+# its condition what it is there for; what else it sets is held by another cell. One parameter moves no cell: toxp is
+# overwritten before it is read, by tox - dtoxcv (b4soitemp.c 1687) or by the eot iteration (b4soitemp.c 1912). off and ic act
+# on the search for the operating point alone: they change the iterate the solve stops at, by 0.31 of the bound at most.
+# The case ring_oscillator is a transient of six instances, the heaviest of this matrix.
 
 [[cell]]
 condition = "nmos, id-vgs at vds = 0.05 V, the body floating, the back gate at 0 V"
@@ -1377,14 +1371,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the operating point with off, debug = 1, nrb = 2, paramchk = 1 (accepted; none moves this current: the matrix header) and the initial conditions ic (which a .op ignores on both sides)"
+condition = "nmos, the operating point with off, debug = 1, nrb = 2, paramchk = 1 (none moves this current: the floating body reads no nrb, debug = 1 adds nodes, no value here is one paramchk changes) and the initial conditions ic (which a .op ignores on both sides)"
 analysis = "op"
 case = "nmos_instance_flags_op"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the operating point with off, debug = 1, nrb = 2, paramchk = 1 (accepted; none moves this current: the matrix header) and the initial conditions ic (which a .op ignores on both sides)"
+condition = "pmos, the operating point with off, debug = 1, nrb = 2, paramchk = 1 (none moves this current: the floating body reads no nrb, debug = 1 adds nodes, no value here is one paramchk changes) and the initial conditions ic (which a .op ignores on both sides)"
 analysis = "op"
 case = "pmos_instance_flags_op"
 quantities = ["i(vd)"]
@@ -2161,6 +2155,48 @@ quantities = ["i(vp)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "nmos, nrb = 3 squares of rbsh = 2e5 between the body node and the contact (rbody = 1e5, rhalo = 1e13): the admittances from the body contact at vgs = vds = 1.0 V"
+analysis = "ac"
+case = "nmos_ac_body_node_squares"
+quantities = ["i(vp)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, nrb = 3 squares of rbsh = 2e5 between the body node and the contact (rbody = 1e5, rhalo = 1e13): the admittances from the body contact at vgs = vds = 1.0 V"
+analysis = "ac"
+case = "pmos_ac_body_node_squares"
+quantities = ["i(vp)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, paramchk 1 zeroing the negative overlaps cgdo = -2e-10, cgso = -1e-10, cgeo = -1e-10: the admittances from the gate at vgs = vds = 1.0 V"
+analysis = "ac"
+case = "nmos_ac_paramchk_overlaps"
+quantities = ["i(vg)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, paramchk 1 zeroing the negative overlaps cgdo = -2e-10, cgso = -1e-10, cgeo = -1e-10: the admittances from the gate at vgs = vds = 1.0 V"
+analysis = "ac"
+case = "pmos_ac_paramchk_overlaps"
+quantities = ["i(vg)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, paramchk 1 clamping a2 = 1.2 to 1: id-vds at vgs = 1.0 V"
+analysis = "dc"
+case = "nmos_paramchk_saturation"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, paramchk 1 clamping a2 = 1.2 to 1: id-vds at vgs = 1.0 V"
+analysis = "dc"
+case = "pmos_paramchk_saturation"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, self-heating: the admittances from the drain at vgs = 1.2 V, vds = 1.0 V (the thermal pole)"
 analysis = "ac"
 case = "nmos_ac_self_heating"
@@ -2437,6 +2473,20 @@ contract = "TRAN_VOLTAGE"
 condition = "pmos, the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm"
 analysis = "tran"
 case = "pmos_transient_floating_body"
+quantities = ["v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "nmos, debug = -1, which leaves every charge out of the load (b4soild.c 1593, 9451), the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm"
+analysis = "tran"
+case = "nmos_transient_no_charges"
+quantities = ["v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "pmos, debug = -1, which leaves every charge out of the load (b4soild.c 1593, 9451), the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm"
+analysis = "tran"
+case = "pmos_transient_no_charges"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 

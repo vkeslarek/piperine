@@ -1,4 +1,4 @@
-//! Twin of `nmos_instance_flags_op.cir`: nmos, the operating point with off, debug = 1, nrb = 2, paramchk = 1 (accepted; none moves this current: the matrix header) and the initial conditions ic (which a .op ignores on both sides).
+//! Twin of `nmos_instance_flags_op.cir`: nmos, the operating point with off, debug = 1, nrb = 2, paramchk = 1 (none moves this current: the floating body reads no nrb, debug = 1 adds nodes, no value here is one paramchk changes) and the initial conditions ic (which a .op ignores on both sides).
 mod devices;
 use devices::*;
 use std::spice::soi::Bsim4Soi;

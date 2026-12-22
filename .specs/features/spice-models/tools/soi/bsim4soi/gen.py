@@ -264,7 +264,7 @@ add('mtrlmod1_metal_gate', 'mtrlmod 1 with a metal gate (epsrgate = 0): id-vgs a
 # ad, as, pd, ps size the junction capacitances only: the AC cells hold them (ac_capacitance_extras, ac_junction_params_moved)
 add('instance_parasitics', 'the instance: m = 2, nf = 2, nrd, nrs with rsh = 20, delvto = 0.02: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides={'rsh': 20.0},
     instance={'m': 2.0, 'nf': 2.0, 'nrd': 2.0, 'nrs': 1.5, 'delvto': 0.02}, w=4e-7, cells=DC_I('i(vd)'))
-add('instance_flags_op', 'the operating point with off, debug = 1, nrb = 2, paramchk = 1 (accepted; none moves this current: the matrix header) and the initial conditions ic (which a .op ignores on both sides)', kind='op', bias=dict(vd=1.0, vg=1.0),
+add('instance_flags_op', 'the operating point with off, debug = 1, nrb = 2, paramchk = 1 (none moves this current: the floating body reads no nrb, debug = 1 adds nodes, no value here is one paramchk changes) and the initial conditions ic (which a .op ignores on both sides)', kind='op', bias=dict(vd=1.0, vg=1.0),
     overrides={'paramchk': 1}, instance={'debug': 1.0, 'nrb': 2.0}, ic=(1.0, 1.0, 0.1, 0.0, 0.0), off=True, cells=[(['i(vd)'], 'DC_CURRENT')])
 # l = 0.04 um, w = 0.2 um is the geometry of every other cell (idvg_high_vd is its id-vgs at vds = 1.2 V)
 # SPM-17: the quantities ngspice reports (b4soiask.c 264-364), by value. The reported lets sit on the placed private module, so
@@ -356,6 +356,11 @@ add('ac_rbodymod1_reverse', 'rbodymod 1 (rbdb = 1e7, rbsb = 2e7, gbmin = 2e-8) i
 add('ac_body_contact', 'the ideal body contact: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', cells=AC_I('i(vg)', 'i(vd)', 'i(vp)'))
 add('ac_body_contact_resistive', 'the body behind rbsh = 1e5: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'rbsh': 1e5}, cells=AC_I('i(vg)', 'i(vd)', 'i(vp)'))
 add('ac_body_node', 'the body node behind rbody = 1e5 (rhalo = 1e13) and rbsh = 2e5: the admittances from the body contact at vgs = vds = 1.0 V', variant='node', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vp', overrides={'rbody': 1e5, 'rhalo': 1e13, 'rbsh': 2e5}, cells=AC_I('i(vp)', 'i(vd)'))
+# nrb rbsh is the outer body resistance (b4soitemp.c 173-174), read by the body-contact current (b4soild.c 6020-6029)
+add('ac_body_node_squares', 'nrb = 3 squares of rbsh = 2e5 between the body node and the contact (rbody = 1e5, rhalo = 1e13): the admittances from the body contact at vgs = vds = 1.0 V', variant='node', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vp', overrides={'rbody': 1e5, 'rhalo': 1e13, 'rbsh': 2e5}, instance={'nrb': 3.0}, cells=AC_I('i(vp)', 'i(vd)'))
+# paramchk 1 lets b4soicheck.c change values: 534-541 set a2 above 1 to 1 (and a1 to 0, which a2 = 1 hides), 575-589 zero a negative cgdo, cgso or cgeo
+add('ac_paramchk_overlaps', 'paramchk 1 zeroing the negative overlaps cgdo = -2e-10, cgso = -1e-10, cgeo = -1e-10: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'paramchk': 1, 'cgdo': -2e-10, 'cgso': -1e-10, 'cgeo': -1e-10}, cells=AC_I('i(vg)', 'i(vd)'))
+add('paramchk_saturation', 'paramchk 1 clamping a2 = 1.2 to 1: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides={'paramchk': 1, 'a2': 1.2}, cells=DC_I('i(vd)'))
 add('ac_self_heating', 'self-heating: the admittances from the drain at vgs = 1.2 V, vds = 1.0 V (the thermal pole)', variant='heating', bias=dict(vg=1.2, vd=1.0), analysis=('ac', 'dec 5 1e3 1e10'), ac='vd', overrides={'shmod': 1}, cells=AC_I('i(vd)'))
 for soimod in (1, 2):
     # soimod 2 removes the body, and with it the back-gate coupling: i(ve) is 0
@@ -395,6 +400,7 @@ add('noise_gate_current', 'the shot noise of the gate currents (igs, igd, igb) a
 # ---------------------------------------------------------------- transient: self-heating step
 add('transient_self_heating', 'self-heating in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm heats over rth0 cth0 (cth0 = 2e-6)', kind='tran_step', variant='heating', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), overrides={'shmod': 1, 'cth0': 2e-6}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 add('transient_floating_body', 'the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), cells=[(['v(d)'], 'TRAN_VOLTAGE')])
+add('transient_no_charges', 'debug = -1, which leaves every charge out of the load (b4soild.c 1593, 9451), the floating body in a transient: the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), instance={'debug': -1.0}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 # b4soild.c 545-575 and 9797-9815: with vbsusr given, the first step integrates from the charges of a load at vbs = vbsusr
 # (ledger B4SOI-3: the module's evaluation vbsusr_load, its charges the ddt arguments at the operating point)
 add('transient_floating_body_vbsusr', 'the floating body in a transient with vbsusr = 0.1 V: the first step starts from the charges at vbs = vbsusr; the gate steps to 1.2 V, the drain behind 10 kOhm', kind='tran_step', bias=dict(vd=1.2), analysis=('tran', '5n 1u 0 1n'), instance={'vbsusr': 0.1}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
@@ -790,16 +796,10 @@ def main():
             '# because it is heavy (a transient of six Bsim4Soi instances) and may need its own memory scope.',
             '# Every parameter the cells set, the l, w and p terms included, moves a compared quantity of at least one cell above its',
             '# contract in ngspice-47 on both polarities: measured by putting each value back to the card\'s, one at a time. A cell names in',
-            '# its condition what it is there for; what else it sets is held by another cell. Four parameters move no cell, because no',
-            '# current, charge or noise of BSIMSOI 4.4 depends on them (all in src/spicelib/devices/bsimsoi):',
-            '# - nrb is stored (b4soipar.c 117) and reported (b4soiask.c 78) and read by no other line;',
-            '# - paramchk turns the printing of the parameter check on (b4soicheck.c 401);',
-            '# - debug adds rows that copy internal values out to nodes of their own (b4soild.c 10408, 10915);',
-            '# - toxp is overwritten before it is read, by tox - dtoxcv (b4soitemp.c 1687) or by the eot iteration (b4soitemp.c 1912).',
-            '# off and ic act on the search for the operating point alone: they and debug change the iterate the solve stops at, by 0.31 of',
-            '# the bound at most in instance_flags_op.',
-            '# The rbodymod 1 network is held by the AC cells alone: ngspice\'s DC body current through it is wrong (ledger B4SOI-2), and its',
-            '# thermal noise is under 0.02 of the bound at every rbdb = rbsb from 50 ohm to 1e7 ohm.', '']
+            '# its condition what it is there for; what else it sets is held by another cell. One parameter moves no cell: toxp is',
+            '# overwritten before it is read, by tox - dtoxcv (b4soitemp.c 1687) or by the eot iteration (b4soitemp.c 1912). off and ic act',
+            '# on the search for the operating point alone: they change the iterate the solve stops at, by 0.31 of the bound at most.',
+            '# The case ring_oscillator is a transient of six instances, the heaviest of this matrix.', '']
     for name, cond, analysis, q, c in rows:
         qs = ', '.join(f'"{x}"' for x in q)
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
