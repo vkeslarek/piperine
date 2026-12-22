@@ -1,0 +1,131 @@
+// Derived from ngspice-47: src/spicelib/devices/urc/urcsetup.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The uniform distributed RC line of ngspice (`U`, `.model … urc`): a ladder of lumps whose values grow in a geometric
+//! progression from both ends towards the middle, built at elaboration as `urcsetup.c` builds it.
+
+use std::spice::diode::Diode;
+use std::spice::passive::{Capacitor, Resistor};
+
+/// The quotient below which `urcsetup.c` takes three lumps whatever `fmax` asks: `wnorm = fmax · r0 · c0 · 2π` under 35.
+const FEW_LUMPS_BOUND: f64 = 35.0;
+
+/// The least number of lumps of a line whose count comes from `fmax`.
+const LEAST_LUMPS: u32 = 3;
+
+/// A uniform distributed RC line between the ends `p1` and `p2`, over the reference `reference`, as ngspice expands it: `n`
+/// lumps, each a resistance on the rail from `p1` and one on the rail from `p2`, and a capacitance (or, with `isperl`, a
+/// reverse diode) from each new node to `reference`; the two rails meet at the node of the last lump. Lump `i` (from 1) has
+/// the values `k^(i - 1)` times those of the first, `r1 = r0 (k - 1) / (2 k^n - 2)` and `c1 = c0 (k - 1) / (k^(n - 1) (k + 1)
+/// - 2)` with `r0 = l · rperl` and `c0 = l · cperl`. Left out, `n` is `max(3, ln(wnorm ((k - 1) / k)²) / ln k)` truncated,
+/// and 3 when `wnorm = fmax · r0 · c0 · 2π` is below 35. `l` and `n` are structural: they set the number of lumps.
+/// From ngspice-47 `src/spicelib/devices/urc/urcsetup.c`; see `std/spice/NOTICE`.
+pub module UniformRcLine(p1: Electrical, p2: Electrical, reference: Electrical) {
+    /// Length of the line [m].
+    l: f64 where l > 0.0;
+    /// Number of lumps; left out, from `fmax`.
+    n: Option<u32> where n.is_none() || n.unwrap_or(1) >= 1;
+    /// Propagation constant: the ratio of the geometric progression of the lumps.
+    k: f64 = 1.5 where k > 1.0;
+    /// Maximum frequency of interest [Hz], which sets the number of lumps when `n` is left out.
+    fmax: f64 = 1e9 where fmax > 0.0;
+    /// Resistance per unit length [Ω/m].
+    rperl: f64 = 1000.0 where rperl > 0.0;
+    /// Capacitance per unit length [F/m].
+    cperl: f64 = 1e-12 where cperl > 0.0;
+    /// Saturation current per unit length [A/m]; given, each capacitance of the ladder is a reverse diode whose `cjo` is the
+    /// first lump's capacitance, `rs` the diode resistance `rd` and `is` the first lump's share of `l · isperl`, of area
+    /// `k^(i - 1)`.
+    isperl: Option<f64>;
+    /// Diode resistance per unit length [Ω/m]: the diodes' `rs` is `l · n · rsperl`; read only with `isperl`.
+    rsperl: f64 = 0.0 where rsperl >= 0.0;
+    let total_resistance = l * rperl;
+    let total_capacitance = l * cperl;
+    let total_current = l * isperl.unwrap_or(0.0);
+    let wnorm = fmax * total_resistance * total_capacitance * 2.0 * PI;
+    let lumps = n.unwrap_or(
+        if wnorm < FEW_LUMPS_BOUND {
+            LEAST_LUMPS
+        } else {
+            ((wnorm * (((k - 1.0) / k) * ((k - 1.0) / k))).ln() / k.ln()).max(LEAST_LUMPS as f64) as u32
+        },
+    );
+    let first_resistance = (total_resistance * (k - 1.0)) / ((2.0 * k.powf(lumps as f64)) - 2.0);
+    let first_capacitance = (total_capacitance * (k - 1.0)) / (k.powf((lumps - 1) as f64) * (k + 1.0) - 2.0);
+    let first_current = (total_current * (k - 1.0)) / (k.powf((lumps - 1) as f64) * (k + 1.0) - 2.0);
+    let diode_resistance = l * (lumps as f64) * rsperl;
+    let first = UniformRcLump(p1, p2, reference) {
+        index: 1,
+        count: lumps,
+        proportion: 1.0,
+        ratio: k,
+        resistance: first_resistance,
+        capacitance: first_capacitance,
+        saturation: if isperl.is_some() {
+            Some(first_current)
+        } else {
+            None
+        },
+        diode_resistance: diode_resistance,
+    };
+}
+
+/// Lump `index` of a `UniformRcLine` of `count` lumps (`urcsetup.c`, one turn of its loop): the resistance `proportion ·
+/// resistance` from `low` to the next node of the low rail and from the next node of the high rail to `high`, a capacitance
+/// `proportion · capacitance` (or a diode of area `proportion`) from the new low node to `reference` and, but in the last
+/// lump, from the new high node; then the next lump, with `proportion · ratio`. In the last lump the two new nodes are one,
+/// where the rails meet.
+/// From ngspice-47 `src/spicelib/devices/urc/urcsetup.c`; see `std/spice/NOTICE`.
+module UniformRcLump(low: Electrical, high: Electrical, reference: Electrical) {
+    /// The lump's number, from 1.
+    index: u32;
+    /// The number of lumps of the line.
+    count: u32;
+    /// The factor of this lump's values over the first's, `ratio^(index - 1)` as the product ngspice accumulates.
+    proportion: f64;
+    /// The ratio of the progression, the line's `k`.
+    ratio: f64;
+    /// The resistance of the first lump [Ω].
+    resistance: f64;
+    /// The capacitance of the first lump [F], or the `cjo` of its diodes.
+    capacitance: f64;
+    /// The saturation current of the first lump's diodes [A]; left out, the lumps are capacitors.
+    saturation: Option<f64>;
+    /// The series resistance of every diode [Ω].
+    diode_resistance: f64;
+    /// The next node of the rail from `p1`: `lo<index>` of ngspice, or the meeting node in the last lump.
+    signal next_low: Electrical;
+    /// The next node of the rail from `p2`: `hi<index>` of ngspice.
+    signal next_high: Electrical;
+    let rlo = Resistor(low, next_low) { r: proportion * resistance };
+    let rhi = Resistor(next_high, high) { r: proportion * resistance };
+    if saturation.is_some() {
+        let dlo = Diode(next_low, reference) { cjo: capacitance, rs: diode_resistance, is: saturation.unwrap(), area: proportion };
+        if index < count {
+            let dhi = Diode(next_high, reference) { cjo: capacitance, rs: diode_resistance, is: saturation.unwrap(), area: proportion };
+        }
+    } else {
+        let clo = Capacitor(next_low, reference) { c: proportion * capacitance };
+        if index < count {
+            let chi = Capacitor(next_high, reference) { c: proportion * capacitance };
+        }
+    }
+    if index < count {
+        let rest = UniformRcLump(next_low, next_high, reference) {
+            index: index + 1,
+            count: count,
+            proportion: proportion * ratio,
+            ratio: ratio,
+            resistance: resistance,
+            capacitance: capacitance,
+            saturation: saturation,
+            diode_resistance: diode_resistance,
+        };
+    }
+}
+
+analog for UniformRcLump {
+    if index == count {
+        v(next_low, next_high) +> 0.0;
+    }
+}

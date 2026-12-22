@@ -1,0 +1,12 @@
+//! Twin of `diode_lumps.cir`: the diode variant: reverse diodes of isperl and rsperl, operating point.
+use std::spice::line::UniformRcLine;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module DiodeLumps() {
+    signal r#in: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(r#in, gnd) { dc: Some(5.0) };
+    let u1 = UniformRcLine(r#in, r#out, gnd) { l: 1m, n: Some(4), rperl: 1e5, cperl: 1e-9, isperl: Some(1e-9), rsperl: 10.0 };
+    let rload = Resistor(r#out, gnd) { r: 1k };
+}

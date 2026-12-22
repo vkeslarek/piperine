@@ -1,5 +1,7 @@
-//! The SPICE line: the transmission lines (T, O, Y, P, U). The lossless line is delivered.
+//! The SPICE line: the transmission lines (T, O, Y, P, U). The lossless line and the uniform RC line are delivered.
 
 pub mod lossless;
+pub mod uniform_rc;
 
 pub use lossless::LosslessTransmissionLine;
+pub use uniform_rc::UniformRcLine;

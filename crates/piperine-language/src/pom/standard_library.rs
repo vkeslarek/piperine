@@ -54,6 +54,7 @@ pub(crate) const EMBEDDED: [(&str, &str); 48] = [
     ("std/spice/switch/current_controlled_switch.msl", include_str!("../../std/spice/switch/current_controlled_switch.msl")),
     ("std/spice/line/mod.msl", include_str!("../../std/spice/line/mod.msl")),
     ("std/spice/line/lossless.msl", include_str!("../../std/spice/line/lossless.msl")),
+    ("std/spice/line/uniform_rc.msl", include_str!("../../std/spice/line/uniform_rc.msl")),
     ("std/spice/diode/mod.msl", include_str!("../../std/spice/diode/mod.msl")),
     ("std/spice/diode/diode.msl", include_str!("../../std/spice/diode/diode.msl")),
     ("std/spice/bipolar/mod.msl", include_str!("../../std/spice/bipolar/mod.msl")),

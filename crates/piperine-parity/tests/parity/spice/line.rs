@@ -76,3 +76,9 @@ fn the_line_step_and_short_equal_their_exact_answers() {
         ExactLine::hold("short_cosine", "v(a)", time, cosine(time) / 2.0 + returned, short.at(time).expect("inside"));
     }
 }
+
+#[test]
+fn the_uniform_rc_line_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = LineMatrix::walk("uniform_rc");
+    assert!(cells >= 2 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}

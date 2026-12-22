@@ -12,7 +12,7 @@ ccvs	controlled	1	CurrentControlledVoltageSource
 sw	switch	3	VoltageControlledSwitch
 csw	switch	3	CurrentControlledSwitch
 tra	line	3	LosslessTransmissionLine
-urc	line	4	
+urc	line	4	UniformRcLine
 txl	line	10	
 cpl	line	10	
 ltra	line	10	

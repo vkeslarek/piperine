@@ -1,0 +1,15 @@
+# The parity matrix of the uniform RC line (design §6.2): the library's UniformRcLine against ngspice-47.
+
+[[cell]]
+condition = "five lumps given, in AC"
+analysis = "ac"
+case = "lumps_given"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the diode variant: reverse diodes of isperl and rsperl, operating point"
+analysis = "op"
+case = "diode_lumps"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"

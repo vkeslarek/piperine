@@ -8,6 +8,7 @@ source/statistics	transient_noise,transient_random	0
 source/behavioral	BehavioralVoltageSource,BehavioralCurrentSource	0
 controlled/linear	VoltageControlledVoltageSource,VoltageControlledCurrentSource,CurrentControlledCurrentSource,CurrentControlledVoltageSource	0
 switch/switches	VoltageControlledSwitch,CurrentControlledSwitch	0
+line/uniform_rc	UniformRcLine	2
 line/lossless	LosslessTransmissionLine	0
 diode/currents	Diode	19
 diode/charge	Diode	47
