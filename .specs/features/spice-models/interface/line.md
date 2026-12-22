@@ -55,18 +55,18 @@ ngspice: element `O`, `.model ... ltra` (`ltra/`). The lossy line of Lee and Roh
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `r` | `r` | `f64 = 0.0` | Ω/m | Resistance per metre. | default (ngspice warns and assumes zero) | `r >= 0.0` |
-| `l` | `l` | `f64 = 0.0` | H/m | Inductance per metre. | default (ngspice warns and assumes zero) | `l >= 0.0` |
+| `r` | `r` | `f64 = 0.0` | Ω/m | Resistance per metre. | default (ngspice warns and assumes zero) | none |
+| `l` | `l` | `f64 = 0.0` | H/m | Inductance per metre. | default (ngspice warns and assumes zero) | none |
 | `g` | `g` | `f64 = 0.0` | S/m | Conductance per metre. | default | `g == 0.0 \|\| (r != 0.0 && c == 0.0 && l == 0.0)` |
-| `c` | `c` | `f64 = 0.0` | F/m | Capacitance per metre. | default | `c >= 0.0` |
+| `c` | `c` | `f64 = 0.0` | F/m | Capacitance per metre. | default | none |
 | `len` | `len` | `f64`, required | m | Length of the line. | required | `len > 0.0` |
 | `interpolation` | `lininterp`, `quadinterp`, `mixedinterp` | `LineInterpolation = LineInterpolation::Quadratic` | — | How the history is interpolated between accepted points: `Linear`, `Quadratic`, `Mixed` (linear where the quadratic result looks unacceptable). | default (ngspice: quadratic) | none |
 | `step_control` | `steplimit`, `nosteplimit` | `LineStepControl = LineStepControl::StepLimit` | — | `StepLimit` limits the step to 0.8 of the delay of the line; `NoStepLimit` does not. | default (ngspice: step limit) | none |
 | `nocontrol` | `nocontrol` | `bool = false` | — | No truncation-error step control. | flag | none |
 | `truncnr` | `truncnr` | `bool = false` | — | Use Newton-Raphson iterations for the step calculation of the truncation error. | flag | none |
 | `truncdontcut` | `truncdontcut` | `bool = false` | — | Do not limit the step to keep the errors of the impulse-response calculation low. | flag | none |
-| `compactrel` | `compactrel` | `Option<f64>` | — | Relative tolerance of the straight-line check that drops history; left out, the run's relative tolerance (ngspice: zero means `reltol`). | computed default | `compactrel > 0.0` |
-| `compactabs` | `compactabs` | `Option<f64>` | V or A | Absolute tolerance of the same check; left out, the run's absolute tolerance. | computed default | `compactabs > 0.0` |
+| `compactrel` | `compactrel` | `Option<f64>` | — | Relative tolerance of the straight-line check that drops history; left out, the run's relative tolerance (ngspice: zero means `reltol`). | computed default | none: zero is the run's tolerance (`ltraset.c` 49-52) |
+| `compactabs` | `compactabs` | `Option<f64>` | V or A | Absolute tolerance of the same check; left out, the run's absolute tolerance. | computed default | none: zero is the run's tolerance |
 | `rel` | `rel` | `f64 = 1.0` | — | Relative tolerance of the test of a changing wave slope that places a step one delay later with `nosteplimit` (`ltratrun.c` 75-78). | default (decision 7) | none |
 | `abs` | `abs` | `f64 = 1.0` | V/s or A/s | Absolute tolerance of the same test. | default (decision 7) | none |
 | `v1` | `v1` | `Option<f64>` | V | Initial voltage at end 1. | option | none |
@@ -93,11 +93,11 @@ ngspice: element `Y`, `.model ... txl` (`txl/`). A lossy line with each end refe
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `r` | `r` | `f64`, required | Ω/m | Resistance per length. | required (ngspice: fatal if not given) | `r > 0.0` |
-| `l` | `l` | `f64`, required | H/m | Inductance per length. | required | `l > 0.0` |
-| `c` | `c` | `f64`, required | F/m | Capacitance per length. | required | `c > 0.0` |
-| `g` | `g` | `f64`, required | S/m | Conductance per length. | required (ngspice: fatal if not given; zero is allowed) | `g >= 0.0` |
-| `length` | `length` | `f64`, required | m | Length of the line. | required: the model's `length`; ngspice lets the instance's override it, one param here | `length > 0.0` |
+| `r` | `r` | `f64`, required | Ω/m | Resistance per length. | required (ngspice: fatal if not given) | none: zero and negative values run in ngspice-47 (measured) |
+| `l` | `l` | `f64`, required | H/m | Inductance per length. | required | none: raised to 1e-12 (`txlsetup.c` 262) |
+| `c` | `c` | `f64`, required | F/m | Capacitance per length. | required | `c > 0.0`: ngspice-47 aborts the run at zero (measured) |
+| `g` | `g` | `f64`, required | S/m | Conductance per length. | required (ngspice: fatal if not given; zero is allowed) | none |
+| `length` | `length` | `f64`, required | m | Length of the line. | required: the model's `length`; ngspice lets the instance's override it, one param here | `length != 0.0`: zero is fatal (`txlsetup.c`) |
 
 ## `CoupledTransmissionLines<const N: usize>(near, far)`
 

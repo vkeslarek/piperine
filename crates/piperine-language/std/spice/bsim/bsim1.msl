@@ -274,7 +274,7 @@ pub module Bsim1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// Drawn channel width [m].
     w: f64 = 5e-6 where w - dw * 1e-6 > 0.0;
     /// Multiplier: the number of transistors in parallel; left out, the run's multiplicity, else 1.
-    m: Option<f64> where m.unwrap_or(1.0) > 0.0;
+    m: Option<f64>;
     /// Drain diffusion area [m^2].
     ad: f64 = 0.0;
     /// Source diffusion area [m^2] (ngspice: `as`).

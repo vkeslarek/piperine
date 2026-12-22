@@ -1295,7 +1295,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=4` (`bsim1/`). The first Berke
 | `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos`. | default (ngspice: `nmos` when the card names neither, `b1set.c` 30) | none |
 | `l` | `l` | `f64 = 5e-6` | m | Length. | default (`b1set.c`) | `l - dl * 1e-6 > 0.0` |
 | `w` | `w` | `f64 = 5e-6` | m | Width. | default (`b1set.c`) | `w - dw * 1e-6 > 0.0` |
-| `m` | `m` | `Option<f64>` | — | Parallel Multiplier. | option: left out, `multiplicity()`, else 1 (design 3.7 rule 4) | `m > 0` when given |
+| `m` | `m` | `Option<f64>` | — | Parallel Multiplier. | option: left out, `multiplicity()`, else 1 (design 3.7 rule 4) | none (`b1par.c`, `b2par.c` refuse no `m`) |
 | `ad` | `ad` | `f64 = 0.0` | m^2 | Drain area. | default (`b1set.c`) | none |
 | `as_` | `as` | `f64 = 0.0` | m^2 | Source area. | default (`b1set.c`) | none |
 | `pd` | `pd` | `f64 = 0.0` | m | Drain perimeter. | default (`b1set.c`) | none |
@@ -1401,7 +1401,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=5` (`bsim2/`). The second Berk
 | `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos`. | default (ngspice: `nmos` when the card names neither, `b2set.c` 30) | none |
 | `l` | `l` | `f64 = 5e-6` | m | Length. | default (`b2set.c`) | `l - dl * 1e-6 > 0.0` |
 | `w` | `w` | `f64 = 5e-6` | m | Width. | default (`b2set.c`) | `w - dw * 1e-6 > 0.0` |
-| `m` | `m` | `Option<f64>` | — | Parallel Multiplier. | option: left out, `multiplicity()`, else 1 (design 3.7 rule 4) | `m > 0` when given |
+| `m` | `m` | `Option<f64>` | — | Parallel Multiplier. | option: left out, `multiplicity()`, else 1 (design 3.7 rule 4) | none (`b1par.c`, `b2par.c` refuse no `m`) |
 | `ad` | `ad` | `f64 = 0.0` | m^2 | Drain area. | default (`b2set.c`) | none |
 | `as_` | `as` | `f64 = 0.0` | m^2 | Source area. | default (`b2set.c`) | none |
 | `pd` | `pd` | `f64 = 0.0` | m | Drain perimeter. | default (`b2set.c`) | none |

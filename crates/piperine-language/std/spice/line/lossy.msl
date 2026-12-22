@@ -424,13 +424,13 @@ fn slope_changes(now: f64, before: f64, relative: f64, absolute: f64) -> bool {
 /// see `std/spice/NOTICE`.
 pub module LossyTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical, n2: Electrical) {
     /// Resistance per metre [Ω/m] (ngspice warns and assumes zero when it is left out).
-    r: f64 = 0.0 where r >= 0.0;
+    r: f64 = 0.0;
     /// Inductance per metre [H/m] (ngspice warns and assumes zero when it is left out).
-    l: f64 = 0.0 where l >= 0.0;
+    l: f64 = 0.0;
     /// Conductance per metre [S/m]; nonzero only in the RG line (ngspice: "Nonzero G (except RG) line not supported yet").
     g: f64 = 0.0 where g == 0.0 || (r != 0.0 && c == 0.0 && l == 0.0);
     /// Capacitance per metre [F/m].
-    c: f64 = 0.0 where c >= 0.0;
+    c: f64 = 0.0;
     /// Length of the line [m].
     len: f64 where len > 0.0;
     /// How the far end's history is interpolated one delay ago (ngspice: the flags `lininterp`, `quadinterp`,
@@ -449,9 +449,10 @@ pub module LossyTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical,
     truncdontcut: bool = false;
     /// Relative tolerance of the straight-line checks: the safe step of an RLC line and the compaction of the history;
     /// left out, the run's relative tolerance (ngspice: `compactrel`, zero standing for left out).
-    compactrel: Option<f64> where compactrel.is_none() || compactrel.unwrap_or(1.0) > 0.0;
-    /// Absolute tolerance of the same checks [V or A]; left out, the run's absolute tolerance (ngspice: `compactabs`).
-    compactabs: Option<f64> where compactabs.is_none() || compactabs.unwrap_or(1.0) > 0.0;
+    compactrel: Option<f64>;
+    /// Absolute tolerance of the same checks [V or A]; left out, the run's absolute tolerance (ngspice: `compactabs`, zero
+    /// standing for left out, `ltraset.c` 49-52).
+    compactabs: Option<f64>;
     /// Relative tolerance of the test of a changing wave slope that places a step one delay later with `nosteplimit`
     /// (ngspice: `rel`; `ltratrun.c` 75-78, `ltraacct.c` 228-235).
     rel: f64 = 1.0;
@@ -483,6 +484,9 @@ analog for LossyTransmissionLine {
     v(p1, end_one) +> 0.0;
     v(p2, end_two) +> 0.0;
     let seeded = v1.is_some() || i1.is_some() || v2.is_some() || i2.is_some();
+    // ltraset.c 49-52: a zero tolerance of the straight-line checks is the run's
+    let compact_relative = if compactrel.unwrap_or(0.0) == 0.0 { None } else { compactrel };
+    let compact_absolute = if compactabs.unwrap_or(0.0) == 0.0 { None } else { compactabs };
     let limited = match step_control {
         LineStepControl::StepLimit => true,
         LineStepControl::NoStepLimit => false,
@@ -551,12 +555,12 @@ analog for LossyTransmissionLine {
             } else {
                 delay(wave_one, delay_time, None, interpolation.order())
             };
-            let own_one = convolve(voltage_one, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), compactrel, compactabs);
-            let own_two = convolve(voltage_two, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), compactrel, compactabs);
-            let carried_two = convolve(current_two, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), compactrel, compactabs);
-            let carried_one = convolve(current_one, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), compactrel, compactabs);
-            let across_two = convolve(voltage_two, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), compactrel, compactabs);
-            let across_one = convolve(voltage_one, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), compactrel, compactabs);
+            let own_one = convolve(voltage_one, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), compact_relative, compact_absolute);
+            let own_two = convolve(voltage_two, |lag| rlc_h1_dash_twice_integral(lag, alpha), -1.0, |f| rlc_h1_dash_response(f, r, l, c, len), compact_relative, compact_absolute);
+            let carried_two = convolve(current_two, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), compact_relative, compact_absolute);
+            let carried_one = convolve(current_one, |lag| rlc_h2_twice_integral(lag, delay_time, alpha, alpha), 1.0 - attenuation, |f| rlc_h2_response(f, r, l, c, len), compact_relative, compact_absolute);
+            let across_two = convolve(voltage_two, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), compact_relative, compact_absolute);
+            let across_one = convolve(voltage_one, |lag| rlc_h3_dash_twice_integral(lag, delay_time, alpha), -attenuation, |f| rlc_h3_dash_response(f, r, l, c, len), compact_relative, compact_absolute);
             let earlier_time = last_accepted(now());
             let slope_two = match (last_accepted(attenuation * wave_two), earlier_time) {
                 (Some(earlier), Some(time)) => (attenuation * wave_two - earlier) / (now() - time),
@@ -568,7 +572,7 @@ analog for LossyTransmissionLine {
             };
             let changing = slope_changes(slope_two, last_accepted(slope_two).unwrap_or(slope_two), rel, abs)
                 || slope_changes(slope_one, last_accepted(slope_one).unwrap_or(slope_one), rel, abs);
-            let safe_step = rlc_max_safe_step(delay_time, alpha, alpha, compactrel.unwrap_or(RELATIVE_TOLERANCE), compactabs.unwrap_or(ABSOLUTE_TOLERANCE));
+            let safe_step = rlc_max_safe_step(delay_time, alpha, alpha, compact_relative.unwrap_or(RELATIVE_TOLERANCE), compact_absolute.unwrap_or(ABSOLUTE_TOLERANCE));
             if is_static() {
                 i(end_one, n1) +> -current_two;
                 v(end_two, n2) +> v(p1) - r * len * current_one - v(n2);
@@ -586,12 +590,12 @@ analog for LossyTransmissionLine {
         LineCase::Rc => {
             let cbyr = c / r;
             let rclsqr = r * c * len * len;
-            let own_one = convolve(voltage_one, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), compactrel, compactabs);
-            let own_two = convolve(voltage_two, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), compactrel, compactabs);
-            let carried_two = convolve(current_two, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), compactrel, compactabs);
-            let carried_one = convolve(current_one, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), compactrel, compactabs);
-            let across_two = convolve(voltage_two, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), compactrel, compactabs);
-            let across_one = convolve(voltage_one, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), compactrel, compactabs);
+            let own_one = convolve(voltage_one, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), compact_relative, compact_absolute);
+            let own_two = convolve(voltage_two, |lag| rc_h1_dash_twice_integral(lag, cbyr), 0.0, |f| rc_h1_dash_response(f, r, c, len), compact_relative, compact_absolute);
+            let carried_two = convolve(current_two, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), compact_relative, compact_absolute);
+            let carried_one = convolve(current_one, |lag| rc_h2_twice_integral(lag, rclsqr), 1.0, |f| rc_h2_response(f, r, c, len), compact_relative, compact_absolute);
+            let across_two = convolve(voltage_two, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), compact_relative, compact_absolute);
+            let across_one = convolve(voltage_one, |lag| rc_h3_dash_twice_integral(lag, cbyr, rclsqr), 0.0, |f| rc_h3_dash_response(f, r, c, len), compact_relative, compact_absolute);
             if is_static() {
                 i(end_one, n1) +> -current_two;
                 v(end_two, n2) +> v(p1) - r * len * current_one - v(n2);
