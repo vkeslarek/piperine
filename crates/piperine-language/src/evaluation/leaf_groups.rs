@@ -233,7 +233,7 @@ impl LeafQualification<'_, '_> {
 
     /// The values of the `return`s of `function`.
     fn returns(&self, function: DeclarationId) -> impl Iterator<Item = BodyExpressionId> + '_ {
-        (0..self.design.expression_count() as u32).map(BodyExpressionId).filter(move |expression| self.design.expression_node(*expression).owner == function).filter_map(|expression| match self.design.expression_node(expression).kind {
+        (0..self.design.expression_count() as u32).map(BodyExpressionId).filter(move |expression| self.design.expression_node(*expression).owner == function).filter_map(move |expression| match self.design.expression_node(expression).kind {
             BodyExpressionKind::Return(value) => value,
             _ => None,
         })
