@@ -29,6 +29,13 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "the length dependence ldvt0w of the narrow-width coefficient dvt0w on a short and narrow transistor: ngspice-47 drops ldvt0w (deviation BSIM3V1-3), so the card adds the length term at this geometry to its dvt0w and the twin writes ldvt0w"
+analysis = "dc"
+case = "narrow_width_length_dependence"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "the output curves of a short and wide n-channel transistor at a gate of 1.5 V"
 analysis = "dc"
 case = "output_short_wide"

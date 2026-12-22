@@ -974,7 +974,7 @@ pub module Bsim3V1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     ldvt1: f64 = 0.0;
     /// Length dependence of dvt2 [1/V µm, or 1/V m when `binunit` is not 1].
     ldvt2: f64 = 0.0;
-    /// Length dependence of dvt0w [1/m µm, or 1/m m when `binunit` is not 1]. ngspice-47 records it as given under `ldvt0` (`b3v1mpar.c`), so its setup puts it back to 0: it has no effect.
+    /// Length dependence of dvt0w [1/m µm, or 1/m m when `binunit` is not 1]. It bins `dvt0w` as `b3v1temp.c` 329-332 reads it; ngspice-47 drops it (`b3v1mpar.c` 525-528 records it as given under `ldvt0`, so `b3v1set.c` 270-271 puts it back to 0), a setter defect the library does not copy (deviation BSIM3V1-3).
     ldvt0w: f64 = 0.0;
     /// Length dependence of dvt1w [1/m µm, or 1/m m when `binunit` is not 1].
     ldvt1w: f64 = 0.0;
@@ -1463,8 +1463,6 @@ analog for Bsim3V1 {
     let weff = effective_width(l, w, wint, wl, wln, ww, wwn, wwl);
     let leff_cv = l - 2.0 * (dlc_model + length_reduction);
     let weff_cv = w - 2.0 * (dwc_model + width_reduction);
-    // ngspice-47 records `ldvt0w` as given under `ldvt0` (`b3v1mpar.c`), so `b3v1set.c` puts `ldvt0w` back to 0: its
-    // length term is 0 here.
     let cdsc_sized = binned(cdsc, lcdsc, wcdsc, pcdsc, leff, weff, binunit);
     let cdscb_sized = binned(cdscb, lcdscb, wcdscb, pcdscb, leff, weff, binunit);
     let cdscd_sized = binned(cdscd, lcdscd, wcdscd, pcdscd, leff, weff, binunit);
@@ -1498,7 +1496,8 @@ analog for Bsim3V1 {
     let dvt0_sized = binned(dvt0, ldvt0, wdvt0, pdvt0, leff, weff, binunit);
     let dvt1_sized = binned(dvt1, ldvt1, wdvt1, pdvt1, leff, weff, binunit);
     let dvt2_sized = binned(dvt2, ldvt2, wdvt2, pdvt2, leff, weff, binunit);
-    let dvt0w_sized = binned(dvt0w, 0.0, wdvt0w, pdvt0w, leff, weff, binunit);
+    // `ldvt0w` bins `dvt0w` with its own value (`b3v1temp.c` 329-332), where ngspice-47's setter drops it (BSIM3V1-3).
+    let dvt0w_sized = binned(dvt0w, ldvt0w, wdvt0w, pdvt0w, leff, weff, binunit);
     let dvt1w_sized = binned(dvt1w, ldvt1w, wdvt1w, pdvt1w, leff, weff, binunit);
     let dvt2w_sized = binned(dvt2w, ldvt2w, wdvt2w, pdvt2w, leff, weff, binunit);
     let drout_sized = binned(drout, ldrout, wdrout, pdrout, leff, weff, binunit);
