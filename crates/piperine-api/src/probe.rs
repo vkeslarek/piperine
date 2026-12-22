@@ -209,6 +209,9 @@ impl Probe {
         if let Some(found) = crate::session::observables::ObservablePath::resolve(ir, top, entry) {
             return found;
         }
+        if let Some(found) = full(entry).into_iter().find_map(|path| Probe::composite_param(ir, &path)) {
+            return found.map_err(|why| Probe::nothing(entry, &why));
+        }
         if let Some((instance, param)) = entry.rsplit_once('.') {
             for path in full(instance) {
                 let Some(found) = ir.instance_at(&path) else { continue };
@@ -218,6 +221,38 @@ impl Probe {
             }
         }
         Err(Probe::nothing(entry, "no node, net, param, operating-point variable or `i(<instance>)` of that path"))
+    }
+
+    /// The probe of the composite param, or of a leaf of it, that `path` names (`Top.p`, `Top.p.x`, `Top.num[2]`): a
+    /// shaped probe, printed leaf by leaf. `None` when no instance of the path has such a param; the reason when the
+    /// param's value has no such leaf. The longest instance path wins.
+    fn composite_param(ir: &Ir, path: &str) -> Option<Result<Probe, String>> {
+        let (base, tail) = match path.find('[') {
+            Some(at) => path.split_at(at),
+            None => (path, ""),
+        };
+        let segments: Vec<&str> = base.split('.').collect();
+        for split in (1..segments.len()).rev() {
+            let Some(instance) = ir.instance_at(&segments[..split].join(".")) else { continue };
+            let Some(declared) = instance.body().params().iter().find(|p| p.name == segments[split]) else { continue };
+            if !ir.is_composite_value(&declared.value_type) {
+                continue;
+            }
+            let dotted = segments[split + 1..].join(".");
+            let leaf = match (dotted.is_empty(), tail.is_empty()) {
+                (true, true) => None,
+                (true, false) => Some(tail.to_string()),
+                (false, _) => Some(format!("{dotted}{tail}")),
+            };
+            let held = format!("{}.{}", instance.path(), declared.name);
+            if let Some(leaf) = &leaf
+                && CellShape::of(ir, &declared.value_type).is_some_and(|shape| !shape.can_hold_leaf(leaf))
+            {
+                return Some(Err(format!("the value of `{held}` has no leaf `{leaf}`")));
+            }
+            return Some(Ok(Probe::of_net(ir, &declared.value_type, held, leaf)));
+        }
+        None
     }
 
     /// The struct-of-arrays name of `entry` when it names a field of an element of an array of bundles: the subscripts of the
@@ -393,6 +428,10 @@ impl Probe {
     pub fn column_with(&self, circuit: &CircuitInstance, held: &[ApiHeld]) -> Result<Column, Failure> {
         match self {
             Probe::Param { path, .. } => match held.iter().find(|h| h.path == *path) {
+                Some(found) => Ok(Column::Held { held: found.clone() }),
+                None => self.column(circuit),
+            },
+            Probe::Shaped { path, leaf, .. } => match held.iter().find(|h| h.shows(path, leaf.as_deref())) {
                 Some(found) => Ok(Column::Held { held: found.clone() }),
                 None => self.column(circuit),
             },

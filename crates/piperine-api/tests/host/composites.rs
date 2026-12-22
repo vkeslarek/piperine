@@ -219,3 +219,60 @@ fn only_the_librarys_logic_prints_as_a_pattern() {
     let cell = Declared::shape_of_inductance(own).decode(&[15, 10]).expect("decodes");
     assert!(matches!(cell, TableCell::Composite(_)), "a project's own Logic is a struct: {cell:?}");
 }
+
+/// A session of `text`, top `Top`, over an operating point that prints `print`.
+struct Printed;
+
+impl Printed {
+    fn open(text: &str, print: &[&str]) -> Session {
+        let dir = tempfile::tempdir().expect("tmp");
+        let file = dir.path().join("bench.msl");
+        std::fs::write(&file, text).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides {
+            top: Some("Top".into()),
+            analysis: Some("op".into()),
+            print: print.iter().map(|entry| entry.to_string()).collect(),
+            ..RequestOverrides::default()
+        };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"))
+    }
+
+    /// The `signal` and `value` rows of the operating point, a composite value as its leaves.
+    fn rows(mut session: Session) -> Vec<(String, TableCell)> {
+        let kept = Rc::new(RefCell::new(Kept::default()));
+        let table = session.run(kept).unwrap_or_else(|f| panic!("{f}"));
+        table.rows.into_iter().map(|row| (match &row[0] {
+            TableCell::Text(name) => name.clone(),
+            other => panic!("a signal name: {other:?}"),
+        }, row[1].clone())).collect()
+    }
+}
+
+#[test]
+fn core03_ac1_host_prints_param_not_scalar_print_leaf() {
+    // CORE-03 AC 1: `Top.g` prints as its leaves, `Top.g.a` as the one leaf; the values are the source's own
+    // defaults, `g.a = 3`, `g.b = 0.5`, and a leaf the host sets before the run prints the set value
+    let mut session = Printed::open(DESIGN, &["Top.g", "Top.g.a", "Top.num[2]"]);
+    session.drive("clk", ParamValue::Bool(false), 0.0).expect("drive clk low");
+    session.set_at("Top.g.b", 0.25, 0.0).expect("a leaf set before the run");
+    let rows = Printed::rows(session);
+    let names: Vec<&str> = rows.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(names, ["Top.g", "Top.g.a", "Top.num[2]"]);
+    let TableCell::Composite(whole) = &rows[0].1 else { panic!("`Top.g` is composite: {rows:?}") };
+    assert_eq!(whole.leaves().into_iter().map(|(leaf, _)| leaf).collect::<Vec<_>>(), ["a", "b", "armed"]);
+    assert_eq!(whole.leaf("a"), Some(TableCell::Integer(3)));
+    assert_eq!(whole.leaf("b"), Some(TableCell::Real(0.25)));
+    assert_eq!(rows[1].1, TableCell::Integer(3));
+    assert_eq!(rows[2].1, TableCell::Real(3.0));
+}
+
+#[test]
+fn core03_ac2_host_sets_param_no_device_pin_nothing() {
+    // CORE-03 AC 2: `spare` is read by nothing and nothing derives from it: the `set` is accepted, and prints
+    let text = "module Top() {\n    spare: f64 = 1.0;\n    signal a: Electrical;\n}\nanalog for Top { v(a, gnd) +> 1.0; }\n";
+    let mut session = Printed::open(text, &["Top.spare"]);
+    session.set_at("Top.spare", 2.0, 0.0).expect("a param no pin holds and nothing derives from");
+    assert_eq!(Printed::rows(session), [("Top.spare".to_string(), TableCell::Real(2.0))]);
+}

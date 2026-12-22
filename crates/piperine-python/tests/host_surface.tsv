@@ -144,6 +144,7 @@ ParamText::leaves	-	exception	param text is read by the request and set_text
 ParamText::read	-	exception	param text is read by the request and set_text
 ParamValue	-	exception	drive accepts a Python bool, integer or real
 Params	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
+Params::absorbs	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::apply	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::apply_leaf	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions
 Params::changes	-	exception	the param table is owned by the Rust session; Python reads metadata and writes through actions

@@ -179,6 +179,8 @@ struct Slot {
     widths: Vec<usize>,
     /// The composite params of the instance, each as the bytes its pin holds.
     composites: Vec<CompositeParam>,
+    /// The names of the params that declare a `where`.
+    guarded: Vec<String>,
     /// The params of a number width (`f32`, `f16`, `f128`, an integer wider than 64 bits), each as the bytes its pin holds: they
     /// have no `f64` view, so the exact cell reads these.
     exacts: Vec<ExactParam>,
@@ -263,6 +265,7 @@ impl Params {
                         Some(CompositeParam { name: param.name.clone(), layout, shape: CellShape::of(ir, &param.value_type), bytes })
                     })
                     .collect(),
+                guarded: instance.body().params().iter().filter(|param| param.check.is_some()).map(|param| param.name.clone()).collect(),
                 exacts: instance
                     .body()
                     .params()
@@ -353,6 +356,12 @@ impl Params {
             composite.bytes = change.bytes.clone();
         }
         self.host_set.insert((change.instance.clone(), change.param.clone()));
+    }
+
+    /// Whether the table alone takes a `set` of a param no device pin holds: others derive from it (they are
+    /// written), or nothing does and it has no `where` for a pin to check.
+    pub fn absorbs(&self, instance: &str, param: &str) -> bool {
+        !self.plan.readers(instance, param).is_empty() || !self.slot(instance).is_some_and(|slot| slot.guarded.iter().any(|name| name == param))
     }
 
     /// The derive plan of the design.

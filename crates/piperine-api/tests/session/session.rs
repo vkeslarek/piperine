@@ -752,17 +752,15 @@ fn a_structural_enum_passed_through_a_wrapper_selects_the_variant() {
 
 #[test]
 fn a_refused_text_is_named_as_the_user_wrote_it() {
-    // a write the circuit refuses (the instance runs nothing, so it has no pin for the param) names the param and the text the user
-    // gave, `Open` or `Some(0.5)`, never the enum's tag or the `value` leaf of an `Option`.
+    // CORE-03 AC 2: the instance runs nothing, so no pin holds the param and nothing derives from it; the `set` is the
+    // host's table's alone and is accepted, an enum's variant and an `Option` alike.
     let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     let settings = CompileCache::shared().settings();
     let source = "enum Mode { Short, Open }\nmodule Top() { md: Mode = Mode::Short; vs: Option<f64>; signal a: Electrical; }\n";
     for (entry, text) in [("Top.md", "Open"), ("Top.vs", "Some(0.5)")] {
         let overrides = RequestOverrides { param_texts: vec![(entry.to_string(), text.to_string())], ..SessionOpening::flags("op", Some("Top")) };
-        match SessionOpening::open(source, &overrides, &settings) {
-            Err(Failure::Host { code: "E0802", message }) => assert!(message.contains(entry) && message.contains(&format!("`{text}`")) && !message.contains("value`"), "{message}"),
-            Err(other) => panic!("{entry}={text}: E0802 naming the text, found {other}"),
-            Ok(_) => panic!("{entry}={text}: accepted"),
+        if let Err(refused) = SessionOpening::open(source, &overrides, &settings) {
+            panic!("{entry}={text}: accepted, found {refused}");
         }
     }
 }
