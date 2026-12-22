@@ -283,7 +283,7 @@ ngspice: element `Q`, `.model ... npn|pnp`, level 8 (`hicum2/`). HICUM level 2 (
 | --- | --- | --- | --- | --- | --- | --- |
 | `polarity` | `npn`, `pnp` | `BjtPolarity = BjtPolarity::Npn` | — | The type keyword of the model card: `npn`, `pnp` (ngspice's `type`). | default (ngspice: an unknown type is `npn`, `hicum2setup.c` 38) | none |
 | `area` | `area` | `f64 = 1.0` | — | Area factor. | default | none |
-| `off` | `off` | `bool = false` | — | Device initially off. | flag | none |
+| `off` | `off` | `bool = false` | — | Device initially off: a path-only param. It seeds the first Newton iterate with the junctions at 0 V, as ngspice's MODEINITJCT seed and INITFIX test do (`hicumL2.cpp` 1267, 1285, 2749), and changes the path to the operating point, never the answer (spec 22.13 rule 12). | flag | none |
 | `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage, the third held as the S-C junction voltage (`hicum2param.c` 48-63, `hicumL2.cpp` 1255). | each element an option: a given one holds its branch at its value in the operating point of a transient | none |
 | `m` | `m` | `Option<f64>` | — | Multiplier. | option | none |
 | `temp` | `temp` | `Option<f64>` | °C | Instance temperature. | option | none |

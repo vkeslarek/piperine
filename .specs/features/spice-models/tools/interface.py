@@ -687,6 +687,11 @@ HICUM2_ROWS = {
     "flcomp": ("flcomp", "`f64 = 0.0`", "default (a real in ngspice's table: the version number of the model the card was written for, compared with 2.3 and 2.4)", "none"),
 }
 
+# the rows whose meaning ngspice's table does not state as the module reads it: `off` is path-only (spec 22.13 rule 12)
+HICUM2_MEANINGS = {
+    "off": "Device initially off: a path-only param. It seeds the first Newton iterate with the junctions at 0 V, as ngspice's MODEINITJCT seed and INITFIX test do (`hicumL2.cpp` 1267, 1285, 2749), and changes the path to the operating point, never the answer (spec 22.13 rule 12).",
+}
+
 HICUM2_INTRO = "ngspice: element `Q`, `.model ... npn|pnp`, level 8 (`hicum2/`). HICUM level 2 (version 2.4.0 of the model): the transfer current of the generalized integral charge-control relation, whose hole charge the model iterates in a loop of its own (`calc_it`, `hicumL2.cpp` 997-1080), the base, avalanche, tunnelling and substrate currents, the depletion and minority charges, the vertical non-quasi-static nodes and the lateral NQS shunt of the base resistance. The substrate is a port (`s`, design 3.1 rule 5). `rcx`, `rbx`, `re`, `rsu` given and non-zero, and `rbi0` non-zero, give the internal nodes `ci`, `bp`, `ei`, `si`, `bi`; `flsh` 1 or 2 with `rth` above 0 gives the internal thermal node `tj` of the temperature rise, which this module keeps inside (ngspice creates it when the instance has no fifth terminal, `hicum2setup.c` 633; the node is not named `dt`, HICUM's name, because the instance param `dt` has that name)."
 
 HICUM2_SELF_HEATING_INTRO = "The same params as `Hicum2` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4): it is ngspice's instance with its fifth terminal `temp`. The thermal port `tj` (`Thermal`) carries the temperature rise over the device temperature: the module computes its temperature from `device_kelvin(...) + dt + potential(tj)`, gives the dissipated power to `tj` and puts the thermal resistance `rth` and capacitance `cth` between `tj` and the reference. With `flsh` 0, or `rth` left out or 0, ngspice disconnects the terminal (`hicum2setup.c` 641) and the module leaves `tj` without a branch."
@@ -728,7 +733,7 @@ def hicum2_table():
                 name, declaration, given, where = declare(device, row, table)
             unit = units_of.get(row.ngspice, "-").replace("~", " ")
             unit = "—" if unit == "-" else unit
-            lines.append(f"| `{name}` | `{row.ngspice}` | {declaration} | {unit} | {meaning_of(row)} | {given} | {where} |")
+            lines.append(f"| `{name}` | `{row.ngspice}` | {declaration} | {unit} | {HICUM2_MEANINGS.get(row.ngspice, meaning_of(row))} | {given} | {where} |")
             if row.ngspice == "off":
                 lines.append("| `ic` | `ic` | `[Option<f64>; 3] = [None, None, None]` | V | Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage, the third held as the S-C junction voltage (`hicum2param.c` 48-63, `hicumL2.cpp` 1255). | each element an option: a given one holds its branch at its value in the operating point of a transient | none |")
     return lines
