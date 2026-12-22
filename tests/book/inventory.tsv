@@ -1041,7 +1041,7 @@ block	host#2	62cc3b853741a48b	held	piperine/book::host::the_rust_listings_build_
 block	host#3	a7f815bf84d80891	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	bipolar#1	3b4ff09e4bf07a9f	run	piperine/book::spice_bipolar::vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100	-	-
 block	bipolar#2	a417ad4aad894d21	shown	-	-	-
-block	bipolar#3	6a8b5df16ac98de1	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
+block	bipolar#3	52a39e2c851f50c1	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
 block	bipolar#4	2e54c12ea69960af	shown	-	-	-
 block	bipolar#5	cd2575788ca93620	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
 block	bipolar#6	68c3295b108af28e	shown	-	-	-
@@ -1224,3 +1224,6 @@ claim	spice-bsim~f606a4a8	f606a4a8b65dd55e	prose	-	-	Capacitance model selector:
 claim	spice-bsim~6e11648d	6e11648d5181354a	prose	-	-	Noise model selector: 1 to 6. ngspice has no branch for another value and adds an unset channel noise density (b3noi.c 181-218, a local of BSIM3noise), so the where refuses it.
 claim	spice-bsim~5ddb62ca	5ddb62ca29c7d4b6	prose	-	-	Area calculation method selector. ngspice's devsup.c (227, 345) leaves the resistances and saturation currents unset for a value not listed, so the where refuses it.
 claim	spice-bsim~f48b1464	f48b1464bb469ae9	prose	-	-	Non-quasi-static Elmore Constant Parameter: scales the drift part of the relaxation rate of the charge node, u0 elm / (cox weffCV leffCV^3) times the channel charge (b3temp.c 620-621; ngspice's instance copy differs, deviation BSIM3-3).
+claim	bipolar~4a9537ca	4a9537ca5b37765b	prose	-	-	Every resistance, given or by default, is stored as at least 0.01 &Omega;, as ngspice's setter stores it, so a card that gives one as zero still has its node and a resistance of 0.01 &Omega;.
+claim	bipolar~64acdbc1	64acdbc1f123f728	prose	-	-	Four answers are the library's own, where ngspice's stamp of the C code is not the derivative of its own currents: a pnp with excess phase (td above zero), whose operating point ngspice does not find; the rise of a pnp with self-heating, which ngspice does not hold at the power times rth; the transient of a card with qco above zero, whose ngspice answer moves with the step; and the small-signal rise of VbicSelfHeating below the thermal corner, whose sign ngspice turns over.
+claim	bipolar~637e5da7	637e5da7f95fc827	prose	-	-	In each the library gives the response of the currents and charges it computes, and a pnp is the npn mirrored.

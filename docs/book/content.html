@@ -12704,7 +12704,7 @@ alias Npn = Vbic {
     // Early effect and high injection
     vef: 10.0, ver: 4.0, ikf: 2m, ikr: 0.2m,
     // series resistances
-    rcx: 10.0, rci: 60.0, rbx: 10.0, rbi: 40.0, re: 2.0, rs: 20.0, rbp: 40.0,
+    rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rs: Some(20.0), rbp: 40.0,
     // quasi-saturation of the epitaxial collector
     vo: 2.0, gamm: 2e-11, hrcf: 2.0, qco: 1e-12,
     // the substrate transistor
@@ -12733,7 +12733,7 @@ icc = (itf − itr) / qb</pre>
 
 <p><strong>The base currents</strong>: <code>ibei</code>, <code>nei</code>, <code>iben</code>, <code>nen</code> for the emitter junction, <code>ibci</code>, <code>nci</code>, <code>ibcn</code>, <code>ncn</code> for the collector junction, and <code>wbe</code>. Each junction has an ideal current, with a saturation current and an emission coefficient near 1, and a non-ideal one, near 2, that dominates at low current where recombination in the depletion layer takes over. <code>wbe</code> splits the emitter junction's current between the intrinsic base and the extrinsic base, the part of the base outside the emitter's footprint.</p>
 
-<p><strong>The series resistances</strong>: <code>rbx</code>, <code>rbi</code>, <code>rcx</code>, <code>rci</code>, <code>re</code>, <code>rs</code>, <code>rbp</code>. The base and the collector each have an extrinsic and an intrinsic part; the intrinsic base resistance <code>rbi</code> is divided by <code>qb</code>, because the charge stored at high current makes the base more conductive. <code>rs</code> is the substrate's and <code>rbp</code> the base resistance of the substrate transistor. Each nonzero resistance adds an internal node; a zero one joins its two nodes.</p>
+<p><strong>The series resistances</strong>: <code>rbx</code>, <code>rbi</code>, <code>rcx</code>, <code>rci</code>, <code>re</code>, <code>rs</code>, <code>rbp</code>. The base and the collector each have an extrinsic and an intrinsic part; the intrinsic base resistance <code>rbi</code> is divided by <code>qb</code>, because the charge stored at high current makes the base more conductive. <code>rs</code> is the substrate's and <code>rbp</code> the base resistance of the substrate transistor. <code>rcx</code>, <code>rbx</code>, <code>re</code> and <code>rs</code> are optional: given, each adds an internal node; left out, its two nodes are one. Every resistance, given or by default, is stored as at least 0.01&nbsp;&Omega;, as ngspice's setter stores it, so a card that gives one as zero still has its node and a resistance of 0.01&nbsp;&Omega;.</p>
 
 <p><strong>Quasi-saturation</strong>: <code>rci</code>, <code>vo</code>, <code>gamm</code>, <code>hrcf</code>, <code>qco</code>. The epitaxial collector is modelled as a resistance whose value changes with the carriers injected into it when the internal collector junction is forward biased (<code>gamm</code> sets how many), and whose current saturates at the drift velocity of the carriers (<code>vo</code> and <code>hrcf</code> set where). <code>qco</code> is the charge stored in the epitaxial layer. With <code>vo</code> at zero, <code>rci</code> is an ordinary resistor.</p>
 
@@ -12749,7 +12749,7 @@ icc = (itf − itr) / qb</pre>
 
 <p><strong>Self-heating</strong>: <code>rth</code>, <code>cth</code>, <code>selft</code>. They describe the thermal path from the junction to its surroundings and are read only by <code>VbicSelfHeating</code> (the section on self-heating).</p>
 
-<p><strong>The safe operating area</strong>: <code>vbe_max</code>, <code>vbc_max</code>, <code>vce_max</code>, <code>vsub_max</code>, <code>vbefwd</code>, <code>vbcfwd</code>, <code>vsubfwd</code>. At each accepted time point the model compares its terminal voltages with these limits and writes a warning record to its <code>log</code> stream for each one exceeded, and a record of the operating region, off, forward, reverse or saturated, to the stream <code>vbic_operating_region</code>.</p>
+<p><strong>The safe operating area</strong>: <code>vbe_max</code>, <code>vbc_max</code>, <code>vce_max</code>, <code>vsub_max</code>, <code>vbefwd</code>, <code>vbcfwd</code>, <code>vsubfwd</code>. At each accepted time point the model compares its terminal voltages with these limits and, as a <code>Capacitor</code> does for its own limit, writes a record for each one exceeded, with the fields <code>voltage</code> and <code>limit</code>, to a stream of its own: <code>vbic_base_emitter_over_voltage</code>, <code>vbic_base_collector_over_voltage</code>, <code>vbic_collector_emitter_over_voltage</code>, <code>vbic_collector_substrate_over_voltage</code> and <code>vbic_substrate_forward_bias</code>. A record of the operating region, off, forward, reverse or saturated, goes to the stream <code>vbic_operating_region</code>. The limits change no current: they only write records.</p>
 
 <p>The table is every parameter of <code>Vbic</code>, generated from the library's own documentation; <code>VbicSelfHeating</code> has the same parameters, row for row.</p>
 
@@ -12949,8 +12949,9 @@ module Saturation() {
 <li><code>Vbic</code> has no thermal node: <code>rth</code>, <code>cth</code> and <code>selft</code> are accepted and read by nothing, as in a four-terminal VBIC of ngspice. Self-heating is <code>VbicSelfHeating</code>.</li>
 <li>With <code>td</code> above zero, <code>q1.gm</code> reads close to zero. The transport current then passes the excess-phase network, and <code>gm</code> is its derivative by the base-emitter voltage with the network's nodes held, which is what ngspice's VBIC reports too. Read the transconductance of such a card from an AC sweep, or as <code>ic / vt</code> at low current.</li>
 <li><code>ebbe</code> and <code>vbcfwd</code> are accepted for compatibility with existing cards and read by nothing: <code>ebbe</code> is recomputed from <code>vbbe</code> and <code>nbbe</code>, and the operating-region record compares both junction voltages with <code>vbefwd</code>.</li>
-<li>The thermal noise of <code>rbp</code> is placed between the external and the internal emitter nodes, where ngspice places it; with <code>re</code> at zero those two nodes are one, and the source adds nothing.</li>
+<li>The thermal noise of <code>rbp</code> is placed between the external and the internal emitter nodes, where ngspice places it; with <code>re</code> left out those two nodes are one, and the source adds nothing.</li>
 <li>ngspice reaches VBIC through <code>level=4</code> or <code>level=9</code> on an npn or pnp card. Here the module is the model, and the type is the parameter <code>polarity</code>: <code>BjtPolarity::Pnp</code> for a pnp.</li>
+<li>Four answers are the library's own, where ngspice's stamp of the C code is not the derivative of its own currents: a pnp with excess phase (<code>td</code> above zero), whose operating point ngspice does not find; the rise of a pnp with self-heating, which ngspice does not hold at the power times <code>rth</code>; the transient of a card with <code>qco</code> above zero, whose ngspice answer moves with the step; and the small-signal rise of <code>VbicSelfHeating</code> below the thermal corner, whose sign ngspice turns over. In each the library gives the response of the currents and charges it computes, and a pnp is the npn mirrored.</li>
 </ul>
 
 <h3>HICUM level 2</h3>
