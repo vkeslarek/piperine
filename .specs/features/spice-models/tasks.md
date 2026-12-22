@@ -2842,6 +2842,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 
 **Counts after fix round 1 (2026-12-22, review X22)**: `bsim3/` has 149 decks (`.cir` + `.msl`), 151 cells in `matrix.toml`: 148 twin cells and 3 reason cells; the walker floor in `tests/parity/spice/bsim.rs` is the twin cells (`cells >= 148`); the ceiling of `bsim/bsim3` in `coverage.tsv` is 15 (inert by effect: `lmin`, `lmax`, `wmin`, `wmax` and the 11 safe-operating-area bounds).
 
+**Counts after fix round 2 (2026-12-22)**: `bsim3/` has 152 decks (`.cir` + `.msl`), 155 cells in `matrix.toml`: 151 twin cells and 4 reason cells (`acnqs_common_mode`, ngspice's own `tconst`, the `off` latch, the reported quantities at `.op`); the walker floor is `cells >= 151`; the ceiling of `bsim/bsim3` in `coverage.tsv` is 0, the by-name count (the inert-by-effect params are listed in `interface/bsim.md`); the safe-operating-area records and the intended `tconst` are held by the closed-form tests of `tests/parity/spice/bsim.rs`.
+
 #### T105: `Bsim3V32`
 
 **What**: Version 3.2 to 3.2.4, written as `Bsim3` with the differences `models/bsim.md` lists and a line-by-line comparison of the two load functions. Written from `bsim3v32/*`; the file's header names those files and carries the notice reference.
