@@ -1093,3 +1093,12 @@ fn comparing_two_function_values_is_e0180() {
         BoundDispatchDesign::assert_refused_in_every_position(items, &expression, "E0180");
     }
 }
+
+/// A value of a type parameter bounded by `Fn` is called as the bound says, whether it is a field (§3.8.1, §1.5.14): `(w.g)(x)`
+/// with `w: W<F>` and `F: Fn(f64) -> f64` is 6 for `W { g: |a| a * 3.0 }` and 2, in a param value, an analog body and a digital
+/// body, in both orders of the items.
+#[test]
+fn a_field_bounded_by_fn_is_called() {
+    let items = "struct W<F> { g: F }\nfn ap<F: Fn(f64) -> f64>(w: W<F>, x: f64) -> f64 { (w.g)(x) }";
+    BoundDispatchDesign::assert_in_every_position(items, "ap(W { g: |a: f64| a * 3.0 }, 2.0)", 6.0);
+}

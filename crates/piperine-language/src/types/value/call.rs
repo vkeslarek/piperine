@@ -143,7 +143,12 @@ impl ExpressionTyping<'_, '_> {
         if let Some(closure) = self.closure_expression(callee).filter(|closure| self.has_open_parameter(*closure)) {
             return self.closure_called_where_written(callee, closure, args);
         }
-        match self.infer(callee) {
+        let callee_type = match self.infer(callee) {
+            // a value of a type parameter bound by `Fn(A) -> R` is called through the bound, a field or a local alike (§3.8.6)
+            Some(CheckedType::Param(param)) => self.generics().callable_of(param).inspect(|callable| self.record_callable(callee, callable)).or(Some(CheckedType::Param(param))),
+            other => other,
+        };
+        match callee_type {
             Some(CheckedType::Fn(params, result, _)) => {
                 self.apply_function_value(expr, "the function value".to_string(), &params, args)?;
                 Some(*result)
@@ -159,6 +164,15 @@ impl ExpressionTyping<'_, '_> {
                 }
                 None
             }
+        }
+    }
+
+    /// The callee `callee`, a value of a type parameter bounded by `Fn`, has the function type `callable` its bound gives where it
+    /// is called, through parentheses: the elaborator reads the value that holds the function by that type.
+    fn record_callable(&mut self, callee: BodyExpressionId, callable: &CheckedType) {
+        self.state.result.expressions[callee.index()] = Some(callable.clone());
+        if let BodyExpressionKind::Parenthesized(inner) = self.state.design.expression_node(callee).kind {
+            self.record_callable(inner, callable);
         }
     }
 
