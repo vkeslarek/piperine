@@ -2635,6 +2635,8 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 **Gate**: Build; Run book; Run parity-line; Run gates; Run spec
 **Commit**: `docs(book): spice phase 10`
 
+**Not written (2026-12-22, lane c)**: the sections state values a run gives (the ringing of a mismatched line, the crosstalk of a pair), and this round runs no simulation; the Book is rewritten by Fable and reviewed by the user before merge (the Book review gate); and the frame of Part 3 these sections hang from is another lane's task. Written when SC4 and SC20 are met and the matrices of T93 run.
+
 ---
 
 ### Phase 11: BSIM1 and BSIM2
