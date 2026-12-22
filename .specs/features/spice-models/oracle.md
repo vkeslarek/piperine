@@ -95,3 +95,11 @@ vj=1 m=0.33` beside the bottom one, gives `-0.832335`. The cell `sidewall_charge
 that explicit equivalent, so ngspice is the oracle of the right physics; the bottom grading `mj` is set to the sidewall's
 0.33 so that the linearized charge above `fcs`, which ngspice builds with the bottom's `F1` (`dioload.c` line 559), is the
 same in both.
+
+## ngspice-47's `@d1[capcur]` at an operating point is a capacitance (`dio`, recorded 2026-12-22)
+
+`dio/dioload.c` lines 610-611 write `capd`, the capacitance, into the state `DIOcapCurrent` under `MODEINITSMSIG`, and
+`dioask.c` lines 91-93 return that state as `capcur`. Measured: `reported.cir` of `tests/spice/diode/diodes` prints
+`@d1[capcur] = 2.6055467444e-10`, equal to `@d1[cd]`. The library's `capcur` is the capacitive current
+`ddt(charge)`, 0 at an operating point; it has a meaning only in a transient, which the walker does not read variables
+in. No cell compares `capcur`.

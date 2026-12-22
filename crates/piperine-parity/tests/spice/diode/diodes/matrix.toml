@@ -158,7 +158,7 @@ contract = "DC_CURRENT"
 condition = "the reported quantities in forward bias"
 analysis = "op"
 case = "reported"
-quantities = ["@d1[vd]", "@d1[id]", "@d1[gd]", "@d1[cd]", "@d1[charge]", "@d1[capcur]", "@d1[p]"]
+quantities = ["@d1[vd]", "@d1[id]", "@d1[gd]", "@d1[cd]", "@d1[charge]", "@d1[p]"]
 contract = "DC_CURRENT"
 
 [[cell]]
