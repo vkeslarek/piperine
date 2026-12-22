@@ -8,13 +8,14 @@
 //!
 //! A `let` of a reference type whose initializer names one carrier is bound the same way. One whose carrier the run chooses (an
 //! `if`, an element at an index the run computes, a function returning its argument under such a choice) is bound in
-//! `DigitalScope::references`: the condition and the index are evaluated once, where the `let` stands, and a read through the
-//! name dispatches on them.
+//! `DigitalScope::references`: the condition and the index are evaluated once, where the `let` stands, and a read or a commit
+//! through the name dispatches on them.
 
 use super::DigitalLowering;
+use super::drive_overlaps::DriveWay;
 use super::element_commits::PlaceTarget;
 use super::elements::{ElementLookup, ElementRef};
-use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, StatementId as LoweredStmt, ValueType};
+use piperine_ir::{CarrierRole, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::functions::FunctionLowering;
@@ -39,6 +40,16 @@ pub(in crate::elaboration) enum BoundReference {
         /// What it stands for where it does not.
         otherwise: Box<BoundReference>,
     },
+}
+
+impl BoundReference {
+    /// The first place of the reference: all have the type a write through it has.
+    fn first(&self) -> &PlaceTarget {
+        match self {
+            BoundReference::Place(place) => place,
+            BoundReference::Choice { then, .. } => then.first(),
+        }
+    }
 }
 
 impl FunctionLowering<'_, '_, '_> {
@@ -264,6 +275,70 @@ impl DigitalLowering<'_, '_, '_> {
                 let otherwise = self.read_reference(scope, otherwise, origin.clone());
                 let ty = self.type_of(then);
                 self.emit(Expression::If { condition: *condition, then, otherwise }, ty, origin)
+            }
+        }
+    }
+
+    /// The reference a commit at `place` writes through: the name of a `let` of a reference type, followed to what it stands
+    /// for. A name bound to one carrier gives that expression, one bound to a choice gives it.
+    pub(super) fn committed_reference(&self, scope: &ElaboratorScope, place: BodyExpressionId) -> Option<(Option<BodyExpressionId>, Option<BoundReference>)> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(self.peel_parentheses(place)).kind else { return None };
+        let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return None };
+        if !self.state.types.handle(decl) || !matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Binding(_)) {
+            return None;
+        }
+        Some((scope.digital.handles.get(&decl).copied(), scope.digital.references.get(&decl).cloned()))
+    }
+
+    /// The commit of `value` after `after` through the reference `reference`, the value and the delay evaluated once, as one
+    /// commit of each place under the condition that chose it. `false` after a diagnostic.
+    pub(super) fn lower_commit_through(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, reference: &BoundReference, place: BodyExpressionId, value: BodyExpressionId, after: Option<BodyExpressionId>) -> bool {
+        let span = self.state.design.expression_node(place).span;
+        // a resolved carrier is written with the type of its drive, which only the place of the carrier itself gives
+        if self.writes_resolved(reference) {
+            self.elaboration.refuse(scope.values.file, span, ValueForm::ReferenceOfUnknownCarriers);
+            return false;
+        }
+        let wanted = reference.first().value_type.clone();
+        let origin = self.expression_origin(place);
+        let Some(value) = self.values().lower_stored(scope, value, &wanted) else { return false };
+        let value = self.held(scope, out, "reference.value", value, &origin);
+        let after = match after {
+            Some(after) => {
+                let Some(after) = self.values().lower_expression(scope, after) else { return false };
+                Some(self.held(scope, out, "reference.delay", after, &origin))
+            }
+            None => None,
+        };
+        let statement = self.commit_statement(scope, reference, (span, &origin), value, after);
+        out.push(statement);
+        true
+    }
+
+    /// Whether a place of `reference` is a resolved carrier.
+    fn writes_resolved(&self, reference: &BoundReference) -> bool {
+        match reference {
+            BoundReference::Place(place) => matches!(self.state.digital.structure.carriers[place.carrier as usize].role, CarrierRole::Resolved { .. }),
+            BoundReference::Choice { then, otherwise, .. } => self.writes_resolved(then) || self.writes_resolved(otherwise),
+        }
+    }
+
+    /// The statement that commits `value` to the place of `reference` the conditions choose.
+    fn commit_statement(&mut self, scope: &ElaboratorScope, reference: &BoundReference, at: (crate::msl::Span, &IrOrigin), value: LoweredExpr, after: Option<LoweredExpr>) -> LoweredStmt {
+        let (span, origin) = at;
+        match reference {
+            BoundReference::Place(place) => {
+                self.record_drive_site(place, DriveWay::Commit, scope.values.file, span);
+                self.state.digital.structure.committed.insert(place.carrier);
+                self.statement(Statement::Commit { carrier: place.carrier, value, after, target: place.commit_target() })
+            }
+            BoundReference::Choice { condition, then, otherwise } => {
+                let then = self.commit_statement(scope, then, at, value, after);
+                let otherwise = self.commit_statement(scope, otherwise, at, value, after);
+                let then = self.emit(Expression::Block { statements: vec![then], value: None }, ValueType::Unit, origin.clone());
+                let otherwise = self.emit(Expression::Block { statements: vec![otherwise], value: None }, ValueType::Unit, origin.clone());
+                let chosen = self.emit(Expression::If { condition: *condition, then, otherwise }, ValueType::Unit, origin.clone());
+                self.statement(Statement::Expression(chosen))
             }
         }
     }
