@@ -831,11 +831,9 @@ quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "a latch of two cross-coupled inverters: off on one nmos picks the state of the operating point"
+condition = "off on one nmos of a latch of two cross-coupled inverters (w 2u / 4u, l 0.18u, 1.8 V): which of its operating points the run lands on"
 analysis = "op"
-case = "latch_off"
-quantities = ["v(q)", "v(qb)"]
-contract = "DC_VOLTAGE"
+reason = "off is path-only (spec 22.13 rule 12, 18 rule 5): it seeds the first Newton iterate (b3ld.c 203-215) and never selects an answer. The latch has three operating points and ngspice-47 lands by its MODEINITJCT path and gmin ladder: off on MN1 gives v(q) 1.8000 V, v(qb) 1.67e-8 V; off on MP1 the same; off on MN2 (the mirror image) and no off the metastable 0.9130 V on both. A correct module may land on another of the three, so no cell compares it; off is set by the twins safe_operating_area and safe_operating_area_pmos, where the circuit has one operating point and off moves i(vb) 7e-6 of itself"
 
 [[cell]]
 condition = "the junction currents at 100 C: xti, nj, js, jsw and ijth, the bulk from -2 V to 0.7 V"

@@ -477,7 +477,9 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     nrd: Option<f64>;
     /// Number of squares in source.
     nrs: Option<f64>;
-    /// Device is initially off.
+    /// The device starts off: the first Newton iterate of an equilibrium solve has every limited voltage at zero (ngspice's
+    /// `MODEINITJCT` with `off`, `b3ld.c` 203-215). A path-only param: it changes the path to the operating point, never
+    /// the answer (spec §22.13 rule 12); in a circuit with several operating points no run is held to the one it reaches.
     off: bool = false;
     /// Non-quasi-static model selector.
     nqsmod: i32 = 0;

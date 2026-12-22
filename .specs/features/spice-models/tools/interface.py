@@ -942,6 +942,12 @@ def bsim3_meaning(row):
     return text + BSIM3_DEVIATION_NOTES.get(row.ngspice, "")
 
 
+# What the table of `Bsim3` adds to ngspice's text of a row: `off` is path-only (spec 22.13 rule 12)
+BSIM3_ROW_NOTES = {
+    "off": " It seeds the first Newton iterate of an equilibrium solve with every limited voltage at zero (`b3ld.c` 203-215): a path-only param, it changes the path to the operating point and never the answer (spec §22.13 rule 12).",
+}
+
+
 def bsim3_rows(device):
     """The table of `Bsim3`: polarity, the instance rows, the model rows."""
     lines = ["| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |", "| --- | --- | --- | --- | --- | --- | --- |",
@@ -954,7 +960,8 @@ def bsim3_rows(device):
             seen.add(row.ngspice)
             declaration, given = bsim3_declaration(row)
             where = BSIM3_WHERES.get(row.ngspice, "none")
-            lines.append(f"| `{row.msl}` | `{row.ngspice}` | {declaration} | {bsim3_unit(row)} | {bsim3_meaning(row)} | {given} | {where} |")
+            meaning = bsim3_meaning(row) + BSIM3_ROW_NOTES.get(row.ngspice, "")
+            lines.append(f"| `{row.msl}` | `{row.ngspice}` | {declaration} | {bsim3_unit(row)} | {meaning} | {given} | {where} |")
     return lines
 
 
@@ -1078,7 +1085,7 @@ BSIM3_DECISIONS = [
     "**`nch`, `gamma1`, `gamma2`, `vbx`, `k1`, `k2`, `vfb`, `vth0` keep their given-ness**: `b3temp.c` 617-705 chooses its equations by which of them the card gives, so each is `Option<f64>`; `nsub` and `xt` are `f64` because only warnings read their given-ness.",
     "**The safe-operating-area bounds** are the 11 `*_max` params: the four that `b3soachk.c` reads only as values (`vgs_max`, `vgd_max`, `vds_max`, `vbd_max`) are `f64 = 1e99`; the seven whose given-ness selects which bound applies (`vgb_max`, `vbs_max` and the five `*r_max`) are `Option<f64>`. The module writes one record per exceeded bound in `on settle()`, named as ngspice's message names it.",
     "**`acnqsmod` 1 is written for the small-signal sweeps** (`Ac`, and `Noise`, whose transfer ngspice loads from `b3acld.c`): `b3acld.c` 40-125 multiply `gm`, `gds`, `gmbs` and the intrinsic drain and source capacitances by `T2 = 1 / (1 + (omega taunet)^2)` and add their quadrature parts `-x T3`, `T3 = omega taunet T2`, which is the quasi-static flow through `1 / (1 + j omega taunet)`. `Bsim3` relaxes each of the drain and source flows of the channel through a node of its own (`taunet ddt(y) + y = x`, under `analysis(Analysis::Ac) || analysis(Analysis::Noise)`, constant during the analysis, §11.1.1), adds the difference to the quasi-static flows so the operating point is unchanged, and gives the gate what the drain and source do not; the bulk charge, the junctions, the overlaps and the substrate current are not relaxed (`Cggr = -(Cdgr + Csgr + cbgb)`). ngspice's body column of the drain and source rows carries the imaginary `gmbs` part with the opposite sign (`b3acld.c` 383, 386): the module relaxes `gmbs` as `gm` and `gds` are, deviation BSIM3-2 of `deviations.md`, held by a closed-form test.",
-    "**The matrix of `Bsim3` covers its params by effect** (ruling 10 of the lane-d fix round): every param, and `off`, is set by a twin in a cell where taking it away moves the compared answer above the cell's contract (measured with ngspice-47 on the cells of `tests/spice/bsim/bsim3/`, `tools/bsim3_twins.py`). 15 move no output and are inert, the coverage ceiling of `bsim/bsim3`: `lmin`, `lmax`, `wmin`, `wmax` (ngspice reads them only to pick one card among binned `.model name.N` cards, `inpgmod.c` 257-340; one module has no such choice); the 11 safe-operating-area bounds `vgs_max` to `vbdr_max` (they write records of `on settle()`, no compared quantity: the refused cell of the matrix). `elm` and its terms `lelm`, `welm`, `pelm` move the answer only through the intended `tconst` (deviation BSIM3-3: `b3temp.c` 802-803 divide by the stale `sqrt(1 + nlx/leff)` where `leffCV^2` is meant, so the nqsmod and acnqsmod cards write every elm term times that ratio). `polarity` is held by the `Pmos` cells.",
+    "**The matrix of `Bsim3` covers its params by effect** (ruling 10 of the lane-d fix round): every param is set by a twin in a cell where taking it away moves the compared answer above the cell's contract (measured with ngspice-47 on the cells of `tests/spice/bsim/bsim3/`, `tools/bsim3_twins.py`). 15 move no output and are inert, the coverage ceiling of `bsim/bsim3`: `lmin`, `lmax`, `wmin`, `wmax` (ngspice reads them only to pick one card among binned `.model name.N` cards, `inpgmod.c` 257-340; one module has no such choice); the 11 safe-operating-area bounds `vgs_max` to `vbdr_max` (they write records of `on settle()`, no compared quantity: the refused cell of the matrix). `off` is path-only: it seeds the first Newton iterate (`b3ld.c` 203-215) and changes the path to the operating point, never the answer (spec 22.13 rule 12); on the latch of two cross-coupled inverters ngspice-47 lands on q = 1.8 V with `off` on MN1 and on the metastable 0.913 V with `off` on the mirror device, so the latch is a reason row of the matrix, and `off` is set on m2 of the twins `safe_operating_area`, `safe_operating_area_pmos`, where the circuit has one operating point. `elm` and its terms `lelm`, `welm`, `pelm` move the answer only through the intended `tconst` (deviation BSIM3-3: `b3temp.c` 802-803 divide by the stale `sqrt(1 + nlx/leff)` where `leffCV^2` is meant, so the nqsmod and acnqsmod cards write every elm term times that ratio). `polarity` is held by the `Pmos` cells.",
 ]
 
 

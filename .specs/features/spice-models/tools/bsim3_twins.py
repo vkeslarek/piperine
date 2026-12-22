@@ -381,7 +381,7 @@ def junction_card(N):
 
 def full_card_cells(N, P):
     """The cells of the drain-current card (B12): every threshold, mobility, saturation, output-resistance, substrate and
-    temperature param off its default, and the latch whose operating point `off` decides."""
+    temperature param off its default, and the reason row of the latch `off` does not decide."""
     full = full_card(N)
     gate_sweep('full_card_saturation', 'every drain-current param off its default, a short narrow device: id against vgs at vds = 1.8 V, vbs = -0.5 V', full, 1.8, -0.5, 0.0, 1.8, 0.1, instance=SMALL)
     gate_sweep('full_card_linear', 'every drain-current param off its default, a short narrow device: id against vgs at vds = 0.05 V, vbs = -0.5 V', full, 0.05, -0.5, 0.0, 1.8, 0.1, instance=SMALL)
@@ -443,11 +443,14 @@ def binned_cells(N):
     tran_cell('binned_nqs', 'the length, width and cross terms of elm under nqsmod = 1, a gate step', with_card(N, elm=2.0, **binned_shares(with_card(N, elm=2.0), ['elm'], 0.1, 5e-6 - 30e-9, 10e-6)), instance=dict(w=10e-6, l=5e-6, nqsmod=1))
 
 def latch(N, P):
-    """Two cross-coupled inverters: the operating point has two stable states, and `off` on one transistor picks one."""
-    devices = [Device('mn1', ['q', 'qb', '0', '0'], N, dict(w=2e-6, l=0.18e-6, off=True)), Device('mp1', ['q', 'qb', 'vdd', 'vdd'], P, dict(w=4e-6, l=0.18e-6)),
-               Device('mn2', ['qb', 'q', '0', '0'], N, dict(w=2e-6, l=0.18e-6)), Device('mp2', ['qb', 'q', 'vdd', 'vdd'], P, dict(w=4e-6, l=0.18e-6))]
-    cell('latch_off', 'a latch of two cross-coupled inverters: off on one nmos picks the state of the operating point', 'op', ['v(q)', 'v(qb)'], 'DC_VOLTAGE',
-         [V('v1', 'vdd', '0', 1.8)], devices, '.op')
+    """Two cross-coupled inverters: three operating points (two stable, one metastable). `off` is path-only (spec 22.13 rule
+    12), so which one a run lands on is no model value: a reason row, no twin (R2-B2)."""
+    refused('off on one nmos of a latch of two cross-coupled inverters (w 2u / 4u, l 0.18u, 1.8 V): which of its operating points the run lands on', 'op',
+            'off is path-only (spec 22.13 rule 12, 18 rule 5): it seeds the first Newton iterate (b3ld.c 203-215) and never selects an answer. '
+            'The latch has three operating points and ngspice-47 lands by its MODEINITJCT path and gmin ladder: off on MN1 gives v(q) 1.8000 V, '
+            'v(qb) 1.67e-8 V; off on MP1 the same; off on MN2 (the mirror image) and no off the metastable 0.9130 V on both. A correct module '
+            'may land on another of the three, so no cell compares it; off is set by the twins safe_operating_area and safe_operating_area_pmos, '
+            'where the circuit has one operating point and off moves i(vb) 7e-6 of itself')
 
 # The four ways of giving the safe-operating-area bounds that b3soachk.c 36-341 reads (as the Bsim3V32 twins give them):
 # no reverse bound (vgs_max also limits the gate-bulk voltage, vbd_max the bulk-source voltage); vgb_max and vbs_max alone;
