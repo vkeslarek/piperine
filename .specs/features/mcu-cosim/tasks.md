@@ -1319,7 +1319,7 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `proofs.md` is green at `HEAD`; `validate_verification.py` exits 0
+- [x] `proofs.md` is green at `HEAD`; `validate_verification.py` exits 0
 
 **Tests**: review
 **Gate**: full - every `Run` line of this file, through `check_proofs.py`
