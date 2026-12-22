@@ -2499,7 +2499,9 @@ analog for Bsim3 {
     // `T3 = omega taunet T2`, which is that product. Here each flow is relaxed by a node of its own,
     // `taunet ddt(y) + y = x`, which at the operating point is `y = x` and in the sweep is `x / (1 + j omega taunet)`. The
     // gate takes what the drain and source do not, the bulk charge is not relaxed (`Cggr = -(Cdgr + Csgr + cbgb)`,
-    // `Cggi = -(Cdgi + Csgi)`). The junctions, the overlaps and the substrate current are not relaxed either
+    // `Cggi = -(Cdgi + Csgi)`). The junctions, the overlaps and the substrate current are not relaxed either. ngspice's
+    // body column of the drain and source rows carries the imaginary `gmbs` part with the opposite sign (383, 386);
+    // here `gmbs` is relaxed as `gm` and `gds` are (ledger row BSIM3-2)
     let relaxation_time = if relaxation_conductance != 0.0 {
         NQS_SCALING / relaxation_conductance
     } else {
