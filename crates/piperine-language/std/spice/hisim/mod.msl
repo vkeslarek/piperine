@@ -1,9 +1,14 @@
-//! The SPICE hisim: the HiSIM transistors (M). `Hisim2` is written; the HiSIM_HV models follow.
+//! The SPICE hisim: the HiSIM transistors (M): `Hisim2`, and the high-voltage `HisimHv1` and `HisimHv2`, each with a module
+//! per terminal list.
 
 pub mod hisim2;
 
 pub mod hisim_hv1;
 
+pub mod hisim_hv2;
+
 pub use hisim2::Hisim2;
 
 pub use hisim_hv1::{HisimHv1, HisimHv1SelfHeating, HisimHv1Substrate, HisimHv1SubstrateSelfHeating};
+
+pub use hisim_hv2::{HisimHv2, HisimHv2SelfHeating, HisimHv2Substrate, HisimHv2SubstrateSelfHeating};

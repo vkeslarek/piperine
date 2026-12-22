@@ -3620,6 +3620,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice HisimHv2`
 
+**Written, untested (2026-12-22)**: `std/spice/hisim/hisim_hv2.msl` (`HisimHv2Device`, the depletion mode, and the four terminal-list modules by `tools/variants.py`), smoke twins `crates/piperine-parity/tests/spice/hisim/smoke_hisim_hv2/`; needs F2, SC1, SC2, SC3, SC5.
+
 #### T143: Parity matrix: `HisimHv1`, `HisimHv2`
 
 **What**: Fill the parity matrix of `HisimHv1`, `HisimHv2` (design §6.2): the MOS rows at high voltage; the drift region; self-heating; ngspice's `tests/hisimhv1` and `tests/hisimhv2` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
