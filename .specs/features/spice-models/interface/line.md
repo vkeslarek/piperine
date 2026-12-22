@@ -115,6 +115,8 @@ ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end ref
 
 **Decision (fix round 3, CPL-7): `N = 1` is `SingleLossyTransmissionLine`** in its transient equations, its step control (the step capped only when a mode is lossy) and its operating point (the series resistance of `r` as written). Three differences remain, exactly: a negative `length` runs as `txl` and is refused here (`length > 0.0` against `!= 0.0`); `c <= 0` is refused by both, by `txl`'s `where` and by ngspice's `cpl` message at setup; and where `r < 1e-4` the floor of `cpl` raises `r`, which changes the transient only where the line is lossy with the floored value (`l <= 2e-10`, or `g >= 1e-2`).
 
+**The modal tolerance (fix round 3, finding 55).** A modal off-diagonal entry of `R` or `G` below `1e-6` of the largest entry (`MODAL_COUPLING_TOLERANCE`, the residue of the Jacobi rotations times 100) is read as zero, and where the loss is not diagonal but no mode is lossy by `txlsetup.c`'s rule, the modes run as lossless lines and the off-diagonal loss is not read in a transient (CPL-1).
+
 ## Ngspice parameters with no param (lossy lines)
 
 | ngspice | Device | Row of design 3.9 |

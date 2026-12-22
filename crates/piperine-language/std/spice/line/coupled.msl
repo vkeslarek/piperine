@@ -5,7 +5,9 @@
 //! lines are taken to the voltage modes `Tv` of `L` and `C` (`Tv^T C Tv` and `Tv^-1 L Tv^-T` diagonal, from ngspice's
 //! Jacobi rotations of `cplsetup.c`). Where the modal `R` and `G` are diagonal too, each mode is a single lossy line
 //! with the setup of `txlsetup.c` (`std::spice::line::single_lossy`), and one line (`N = 1`) is
-//! `SingleLossyTransmissionLine` itself. Where the loss couples the modes, the line is run as the same delays and Padé
+//! `SingleLossyTransmissionLine` itself. A modal off-diagonal entry below 1e-6 of the largest entry is read as zero
+//! (`MODAL_COUPLING_TOLERANCE`); where the loss is not diagonal but no mode is lossy by `txlsetup.c`'s rule, the modes run
+//! as lossless lines and the off-diagonal loss is not read in a transient (deviation CPL-1). Where the loss couples the modes, the line is run as the same delays and Padé
 //! poles of the modes, with every entry of its characteristic admittance and its two propagations a constant plus
 //! residues at those poles, fitted by least squares to the exact matrix functions `Z^-1 sqrt(ZY)`, `exp(-sqrt(ZY) l)`
 //! and `Z^-1 exp(-sqrt(ZY) l) Z` over the band of the poles, exactly at infinite frequency and at equilibrium (deviation
