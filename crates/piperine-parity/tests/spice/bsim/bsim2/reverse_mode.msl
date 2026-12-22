@@ -1,4 +1,4 @@
-//! Twin of `reverse_mode.cir`: the drain and the source exchanged: the output curve of an n-channel BSIM2 transistor at vgs = 3 V and vbs = -4 V from vds = -3 V to 3 V, both junctions in reverse.
+//! Twin of `reverse_mode.cir`: the drain and the source exchanged: the output curve of an n-channel BSIM2 transistor at vgs = 3 V and vbs = -4 V from vds = -2.975 V to 3 V, both junctions in reverse (the sweep steps over vds = 0, where the BSIM1 of ngspice-47 aborts with a timestep too small).
 mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim2, MosfetPolarity};
