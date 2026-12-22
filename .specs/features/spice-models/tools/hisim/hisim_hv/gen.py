@@ -291,6 +291,10 @@ NOISE_CASES = [
 ]
 for tag, desc, ov, vg in NOISE_CASES:
     add(f'noise_{tag}', f'the output noise at the drain behind 100 Ohm from 20 V, {desc}, vgs = {vg} V, W = 100 um, L = 8 um', kind='noise', bias=dict(vg=vg, vd=20.0), analysis=NOISE_GRID, overrides=ov, l=8e-6, w=100e-6, cells=NOISE)
+# the induced gate noise grows with the square of the frequency (hsmhvnoi.c): its share of the output noise is under the
+# contract below about 1e8 Hz, so the row runs to 1e11 Hz
+add('noise_induced_gate', 'the output noise at the drain behind 100 Ohm from 20 V, cothrml 1 and the induced gate noise (coign 1), vgs = 5 V, W = 100 um, L = 8 um, to 1e11 Hz', kind='noise', bias=dict(vg=5.0, vd=20.0), analysis=('noise', 'dec 10 1e3 1e11'),
+    overrides={'cothrml': 1, 'coign': 1}, l=8e-6, w=100e-6, cells=NOISE)
 add('noise_hot', 'the output noise at 150 C, cothrml 1, coflick 1, coign 1, vgs = 5 V, W = 100 um, L = 8 um', kind='noise', bias=dict(vg=5.0, vd=20.0), analysis=NOISE_GRID, overrides={'cothrml': 1, 'coflick': 1, 'coign': 1}, l=8e-6, w=100e-6, temp=150.0, cells=NOISE)
 
 # ---------------------------------------------------------------- temperature
@@ -317,6 +321,10 @@ for vd, tag in ((0.1, 'low_vd'), (10.0, 'high_vd')):
 MOBILITY = perturb('muecb0', 'muecb1', 'mueph0', 'mueph1', 'muephw', 'muepwp', 'muephl', 'mueplp', 'muephs', 'muepsp', 'muesr0', 'muesr1', 'muesrl', 'muesrw', 'mueswp', 'mueslp', 'bb', 'vmax', 'vover', 'voverp', 'vovers', 'voversp')
 add('mobility_params_idvd', 'the mobility and velocity parameters moved (muecb0-1, mueph0-1, muephw/l/s with their exponents, muesr0-1, muesrl, muesrw, bb, vmax, vover, voverp, vovers, voversp): id-vds at vgs = 5 V', bias=dict(vg=5.0), analysis=VD_SWEEP, overrides=MOBILITY, cells=DC_I('i(vd)'))
 add('mobility_params_idvg', 'the mobility and velocity parameters moved: id-vgs at vds = 0.1 V', bias=dict(vd=0.1), analysis=VG_SWEEP, overrides=MOBILITY, cells=DC_I('i(vd)'))
+# the saturation velocity and its overshoot (vmax0 = (1 + vover / LG^voverp)(1 + vovers / WL^voversp), hsmhvtemp.c 291-292)
+# limit the current only where no drain resistance does: corsrd 0 and a short channel
+VELOCITY = perturb('vovers', 'voversp', vmax=1.1e7, vover=0.6, voverp=0.6, corsrd=0) | OLD_DRIFT
+add('velocity_saturation', 'the saturation velocity and its overshoot moved (vmax = 1.1e7, vover = 0.6, voverp = 0.6, vovers, voversp) with no drain resistance (corsrd 0' + (', cordrift 0' if GEN == 2 else '') + ') at L = 2 um, where the channel limits the current: id-vds at vgs = 10 V', bias=dict(vg=10.0), analysis=VD_SWEEP, overrides=VELOCITY, l=2e-6, cells=DC_I('i(vd)'))
 OUTPUT = perturb('vbsmin', 'vfbover', clm1=0.1, clm2=3.0, clm3=2.0, clm5=5.0, clm6=0.1)
 add('output_conductance_params', 'the channel-length modulation and output parameters moved (clm1 = 0.1, clm2 = 3, clm3 = 2, clm5 = 5, clm6 = 0.1, vbsmin, vfbover; a 10 % move stays under the contract): id-vds at vgs = 2.5 V, L = 2 um', bias=dict(vg=2.5), analysis=VD_SWEEP, overrides=OUTPUT, l=2e-6, cells=DC_I('i(vd)'))
 
@@ -451,14 +459,39 @@ NOT_MOVED = {1: {
     'pfn2': 'the binned fn2 (hsmhv2eval.c)', 'wfn2': 'the binned fn2 (hsmhv2eval.c)',
     'lcisbks': 'the binned cisbks (hsmhv2eval_dio.c 269)', 'pcisbks': 'the binned cisbks (hsmhv2eval_dio.c 269)', 'wcisbks': 'the binned cisbks (hsmhv2eval_dio.c 269)',
     'ljs0s': 'the binned js0s (hsmhv2temp_eval_dio.h)', 'pjs0s': 'the binned js0s (hsmhv2temp_eval_dio.h)', 'wjs0s': 'the binned js0s (hsmhv2temp_eval_dio.h)',
-    'ljs0sws': 'the binned js0sws (hsmhv2temp_eval_dio.h)', 'pjs0sws': 'the binned js0sws (hsmhv2temp_eval_dio.h)', 'wjs0sws': 'the binned js0sws (hsmhv2temp_eval_dio.h)',
-    'lnjs': 'the binned njs (hsmhv2eval_dio.c 240)', 'pnjs': 'the binned njs (hsmhv2eval_dio.c 240)', 'wnjs': 'the binned njs (hsmhv2eval_dio.c 240)',
-    'lrd22': 'the binned rd22 (hsmhv2eval.c 3994, the bulk dependence of the old drift resistance)', 'prd22': 'the binned rd22 (hsmhv2eval.c 3994)', 'wrd22': 'the binned rd22 (hsmhv2eval.c 3994)',
+            'lrd22': 'the binned rd22 (hsmhv2eval.c 3994, the bulk dependence of the old drift resistance)', 'prd22': 'the binned rd22 (hsmhv2eval.c 3994)', 'wrd22': 'the binned rd22 (hsmhv2eval.c 3994)',
     'scp21': 'the short-channel term of hsmhv2eval.c 1856: no change in the threshold rows', 'scp22': 'the short-channel term of hsmhv2eval.c 1856: no change in the threshold rows',
     'lnsubpsti2': 'the binned nsubpsti2 (hsmhv2temp.c), a coefficient sized from the card value, under 1e-9 against nsubpsti2 = 1 of the sti row',
     'wnsubpsti2': 'the binned nsubpsti2 (hsmhv2temp.c), a coefficient sized from the card value, under 1e-9 against nsubpsti2 = 1 of the sti row',
     'pnsubpsti2': 'the binned nsubpsti2 (hsmhv2temp.c), a coefficient sized from the card value, under 1e-9 against nsubpsti2 = 1 of the sti row',
 }}[GEN]
+
+# the params set in some cell that no cell moves above its contract when put back to the QA card's value (or left out where the
+# card leaves them out), measured with ngspice-47 in sm-f fix round 3 over every cell; each is read by the evaluation, and its
+# term stays under the contract at the biases of the cells that set it (the params above with a reason are not repeated)
+UNDER_CONTRACT = {
+    1: '''bgtmp1 bgtmp2 cit dly3 fvbs gidl5 gleak4 glkb2 glksd2 glksd3 ibpc2 igtemp2 igtemp3 js0 lbgtmp1 lbgtmp2 lcgbo
+        lfn3 lfvbs lglkb2 lglksd1 lglksd2 ljs0 lld lmuesti1 lmuesti2 lmuesti3 lnovers lnsubpsti1 lnsubpsti3 lpowrat
+        lpthrou lrd22 lrd24 lrth0 lsc1 lsc2 lsc3 lscsti1 lscsti2 lsvbs lvtmp muecb0 muecb1 muephs mueplp muepsp muepwp
+        muesti1 muesti2 muesti3 nsubpsti1 nsubpsti2 nsubpsti3 ovmag parl2 pbgtmp1 pbgtmp2 pcgbo pfn3 pfvbs pglkb2
+        pglksd2 pjs0 pmuesti1 pmuesti2 pnovers pnsubpsti1 pnsubpsti3 ppowrat ppthrou prattemp1 prd22 prd24 prth0 psc1
+        psc2 psc3 pscsti1 pscsti2 psvbs pvtmp qme2 rbpd rbps rd25 sa saref sb sbref sc1 sc3 sc4 scsti1 scsti2 sd slgl
+        slglp svbs svbsl svbslp tpoly vtmp wbgtmp1 wbgtmp2 wcgbo wfn3 wfvbs wglkb2 wglksd2 wjs0 wl wl1 wl1p wld wln
+        wmuesti1 wmuesti2 wnovers wnsubpsti1 wnsubpsti3 wpowrat wpthrou wrd22 wrd24 wrth0 wsc1 wsc2 wsc3 wscsti1
+        wscsti2 wsvbs wvtmp xw xwd xwdc'''.split(),
+    2: '''bgtmp1 bgtmp2 cit cjd ctemps fn2 fvbs gdl gdld gdlp gidl5 gleak4 glkb2 glksd2 glksd3 ibpc2 igtemp2 igtemp3 js0
+        js0d js0s lbgtmp1 lbgtmp2 lcgbo lclm1 lclm2 lclm3 lcvdsover lfn2 lfn3 lfvbs lglkb2 lglksd2 ljs0 ljs0d lld
+        lmuesti1 lmuesti2 lmuesti3 lnovers lnsti lnsubpsti1 lnsubpsti3 lpowrat lrd24 lrth0 lsc1 lsc2 lsc3 lscsti1
+        lscsti2 lsvbs lvfbover lvthsti lvtmp mjd muecb0 muecb1 muephs mueplp muepsp muepwp muesti1 muesti2 muesti3
+        nsubpsti1 nsubpsti2 nsubpsti3 ovmag parl2 pbd pbgtmp1 pbgtmp2 pbswgd pcgbo pclm3 pcvdsover pfn3 pfvbs pglkb2
+        pglksd2 pjs0 pjs0d pmuesti1 pmuesti2 pmuesti3 pnovers pnsti pnsubpsti1 pnsubpsti3 ppowrat prattemp1 prattemp2
+        prd24 prth0 psc1 psc2 psc3 pscsti1 pscsti2 psvbs pt2 pt4 pt4p ptl ptlp ptp pvfbover pvthsti pvtmp qme2 rbpd
+        rbps rd25 rdrcar rdrdl2 rdrmuelp rdrvmaxlp rdrvmaxwp rdrvtmp sa saref sb sbref sc3 sc4 scsti1 scsti2 sd slgl
+        slglp subld1lp svbs svbsl svbslp svgs svgsl svgslp tpoly vtmp vzadd0 wbgtmp1 wbgtmp2 wcgbo wclm1 wclm2 wclm3
+        wcvdsover wfn3 wfvbs wglkb2 wglksd2 wjs0 wjs0d wl wl1 wl1p wld wln wmuesti1 wmuesti2 wmuesti3 wnovers wnsti
+        wnsubpsti1 wnsubpsti3 wpowrat wrd24 wrth0 wsc1 wsc2 wsc3 wscsti1 wscsti2 wsvbs wvfbover wvthsti wvtmp xpvdthg
+        xti2s xw xwd xwdc'''.split(),
+}
 
 
 # ================================================================ writing
@@ -736,6 +769,9 @@ def main():
                     'check that the twin draws none, and each moves i(vd) with the substrate.')
     for twins, reason in qa.kept(GEN, names):
         head += wrapped(f'QA points kept whose test parameters move none of their quantities ({", ".join(twins)}): {reason}.')
+    head += wrapped('Set in some cell, but moved by no cell above its contract when put back to the QA card\'s value (measured '
+                    'with ngspice-47, sm-f fix round 3; each is read by the evaluation, and its term stays under the contract at '
+                    f'the biases of the cells that set it): {", ".join(UNDER_CONTRACT[GEN])}.')
     head += wrapped('The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them, and the '
                     'transient that reads them (with uic) is refused below.')
     head.append('')

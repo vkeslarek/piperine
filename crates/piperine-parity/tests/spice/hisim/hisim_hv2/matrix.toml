@@ -117,12 +117,6 @@
 # `ljs0s` moves no compared quantity in any cell (measured): the binned js0s (hsmhv2temp_eval_dio.h).
 # `pjs0s` moves no compared quantity in any cell (measured): the binned js0s (hsmhv2temp_eval_dio.h).
 # `wjs0s` moves no compared quantity in any cell (measured): the binned js0s (hsmhv2temp_eval_dio.h).
-# `ljs0sws` moves no compared quantity in any cell (measured): the binned js0sws (hsmhv2temp_eval_dio.h).
-# `pjs0sws` moves no compared quantity in any cell (measured): the binned js0sws (hsmhv2temp_eval_dio.h).
-# `wjs0sws` moves no compared quantity in any cell (measured): the binned js0sws (hsmhv2temp_eval_dio.h).
-# `lnjs` moves no compared quantity in any cell (measured): the binned njs (hsmhv2eval_dio.c 240).
-# `pnjs` moves no compared quantity in any cell (measured): the binned njs (hsmhv2eval_dio.c 240).
-# `wnjs` moves no compared quantity in any cell (measured): the binned njs (hsmhv2eval_dio.c 240).
 # `lrd22` moves no compared quantity in any cell (measured): the binned rd22 (hsmhv2eval.c 3994, the bulk dependence
 # of the old drift resistance).
 # `prd22` moves no compared quantity in any cell (measured): the binned rd22 (hsmhv2eval.c 3994).
@@ -164,12 +158,39 @@
 # pmos_qa_dcsw_rdrift_revs_t27): dcSw_RDRIFT_REVS is the one reverse-mode point of the QA drift tests (V(d) = -10 V,
 # the gate swept); rdrcx = 0.5 moves no I(d) there (rel 0).
 # QA points kept whose test parameters move none of their quantities (nmos_qa_acvd_vd1_t27_g, nmos_qa_acvd_vd10_t27_g,
-# nmos_qa_acvd_vd20_t27_g, pmos_qa_acvd_vdm1_t27_g, pmos_qa_acvd_vdm10_t27_g, pmos_qa_acvd_vdm20_t27_g): the points of
-# acVd at 27 C driven at the gate: the junction areas of the test act only through the drain junction, which a drive
-# at the gate with the drain at AC ground does not see; the points driven at the drain compare the areas.
+# nmos_qa_acvd_vd20_t27_g, nmos_qa_acvd_vd10_t150_g, pmos_qa_acvd_vdm1_t27_g, pmos_qa_acvd_vdm10_t27_g,
+# pmos_qa_acvd_vdm20_t27_g, pmos_qa_acvd_vdm10_t150_g): the points of acVd driven at the gate: the junction areas of
+# the test act only through the drain junction, which a drive at the gate with the drain at AC ground does not see;
+# the points driven at the drain compare the areas.
 # QA points kept whose test parameters move none of their quantities (nmos_qa_acvg_qovadd_vg5_t27_d,
-# pmos_qa_acvg_qovadd_vgm5_t27_d): the point of acVg_QOVADD at V(g) = 5 V, 27 C, driven at the drain: qovadd moves
-# none of its admittances (rel under 1e-3), and no other written point has that bias without the junction areas.
+# nmos_qa_acvg_qovadd_vg5_t150_g, nmos_qa_acvg_qovadd_vg5_t150_d, pmos_qa_acvg_qovadd_vgm5_t27_d,
+# pmos_qa_acvg_qovadd_vgm5_t150_g, pmos_qa_acvg_qovadd_vgm5_t150_d): the points of acVg_QOVADD at V(g) = 5 V, V(d) = 1
+# V: qovadd moves none of their admittances (rel under 1e-3), and no other written point has that bias without the
+# junction areas.
+# QA points kept whose test parameters move none of their quantities (nmos_qa_dcsw_lg2_vd2_t27,
+# nmos_qa_dcsw_lg2_vd5_t27, nmos_qa_dcsw_lg2_vd10_t27, nmos_qa_dcsw_lg2_vd5_tm50, nmos_qa_dcsw_lg2_vd5_t150,
+# pmos_qa_dcsw_lg2_vdm2_t27, pmos_qa_dcsw_lg2_vdm5_t27, pmos_qa_dcsw_lg2_vdm10_t27, pmos_qa_dcsw_lg2_vdm5_tm50,
+# pmos_qa_dcsw_lg2_vdm5_t150): dcSw_lg2 is the one QA geometry W = 5 um, L = 5 um; its junction areas carry a reverse
+# current under the floor of DC_CURRENT at vbs = 0.
+# QA points kept whose test parameters move none of their quantities (nmos_qa_dcsw_rs2m_vg0p1_t27,
+# pmos_qa_dcsw_rs2m_vgm0p1_t27, pmos_qa_dcsw_rs2m_vgm0p6_t27): the points of dcSw_rs2m with the channel nearly off
+# (V(g) = 0.1 V, and 0.6 V for the pmos): cosym, rd and rs act on a current that the drift resistance does not limit
+# there.
+# Set in some cell, but moved by no cell above its contract when put back to the QA card's value (measured with
+# ngspice-47, sm-f fix round 3; each is read by the evaluation, and its term stays under the contract at the biases of
+# the cells that set it): bgtmp1, bgtmp2, cit, cjd, ctemps, fn2, fvbs, gdl, gdld, gdlp, gidl5, gleak4, glkb2, glksd2,
+# glksd3, ibpc2, igtemp2, igtemp3, js0, js0d, js0s, lbgtmp1, lbgtmp2, lcgbo, lclm1, lclm2, lclm3, lcvdsover, lfn2,
+# lfn3, lfvbs, lglkb2, lglksd2, ljs0, ljs0d, lld, lmuesti1, lmuesti2, lmuesti3, lnovers, lnsti, lnsubpsti1,
+# lnsubpsti3, lpowrat, lrd24, lrth0, lsc1, lsc2, lsc3, lscsti1, lscsti2, lsvbs, lvfbover, lvthsti, lvtmp, mjd, muecb0,
+# muecb1, muephs, mueplp, muepsp, muepwp, muesti1, muesti2, muesti3, nsubpsti1, nsubpsti2, nsubpsti3, ovmag, parl2,
+# pbd, pbgtmp1, pbgtmp2, pbswgd, pcgbo, pclm3, pcvdsover, pfn3, pfvbs, pglkb2, pglksd2, pjs0, pjs0d, pmuesti1,
+# pmuesti2, pmuesti3, pnovers, pnsti, pnsubpsti1, pnsubpsti3, ppowrat, prattemp1, prattemp2, prd24, prth0, psc1, psc2,
+# psc3, pscsti1, pscsti2, psvbs, pt2, pt4, pt4p, ptl, ptlp, ptp, pvfbover, pvthsti, pvtmp, qme2, rbpd, rbps, rd25,
+# rdrcar, rdrdl2, rdrmuelp, rdrvmaxlp, rdrvmaxwp, rdrvtmp, sa, saref, sb, sbref, sc3, sc4, scsti1, scsti2, sd, slgl,
+# slglp, subld1lp, svbs, svbsl, svbslp, svgs, svgsl, svgslp, tpoly, vtmp, vzadd0, wbgtmp1, wbgtmp2, wcgbo, wclm1,
+# wclm2, wclm3, wcvdsover, wfn3, wfvbs, wglkb2, wglksd2, wjs0, wjs0d, wl, wl1, wl1p, wld, wln, wmuesti1, wmuesti2,
+# wmuesti3, wnovers, wnsti, wnsubpsti1, wnsubpsti3, wpowrat, wrd24, wrth0, wsc1, wsc2, wsc3, wscsti1, wscsti2, wsvbs,
+# wvfbover, wvthsti, wvtmp, xpvdthg, xti2s, xw, xwd, xwdc.
 # The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them, and the transient
 # that reads them (with uic) is refused below.
 
@@ -1413,6 +1434,20 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
+condition = "nmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1 and the induced gate noise (coign 1), vgs = 5 V, W = 100 um, L = 8 um, to 1e11 Hz"
+analysis = "noise"
+case = "nmos_noise_induced_gate"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the output noise at the drain behind 100 Ohm from 20 V, cothrml 1 and the induced gate noise (coign 1), vgs = 5 V, W = 100 um, L = 8 um, to 1e11 Hz"
+analysis = "noise"
+case = "pmos_noise_induced_gate"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
 condition = "nmos, the output noise at 150 C, cothrml 1, coflick 1, coign 1, vgs = 5 V, W = 100 um, L = 8 um"
 analysis = "noise"
 case = "nmos_noise_hot"
@@ -1633,6 +1668,20 @@ contract = "DC_CURRENT"
 condition = "pmos, the mobility and velocity parameters moved: id-vgs at vds = 0.1 V"
 analysis = "dc"
 case = "pmos_mobility_params_idvg"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the saturation velocity and its overshoot moved (vmax = 1.1e7, vover = 0.6, voverp = 0.6, vovers, voversp) with no drain resistance (corsrd 0, cordrift 0) at L = 2 um, where the channel limits the current: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "nmos_velocity_saturation"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the saturation velocity and its overshoot moved (vmax = 1.1e7, vover = 0.6, voverp = 0.6, vovers, voversp) with no drain resistance (corsrd 0, cordrift 0) at L = 2 um, where the channel limits the current: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "pmos_velocity_saturation"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 

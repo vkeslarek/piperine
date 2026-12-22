@@ -78,11 +78,17 @@ KEPT = [
      'acts only under self-heating, which the card leaves off'),
     (r'qa_dcsw_rdrift_revs_', (2,), 'dcSw_RDRIFT_REVS is the one reverse-mode point of the QA drift tests (V(d) = -10 V, the '
      'gate swept); rdrcx = 0.5 moves no I(d) there (rel 0)'),
-    (r'qa_acvd_vdm?(1|10|20)_t27_g', (1, 2), 'the points of acVd at 27 C driven at the gate: the junction areas of the test '
+    (r'qa_acvd_vdm?(1|10|20)_t(27|150)_g', (1, 2), 'the points of acVd driven at the gate: the junction areas of the test '
      'act only through the drain junction, which a drive at the gate with the drain at AC ground does not see; the points '
      'driven at the drain compare the areas'),
-    (r'qa_acvg_qovadd_vgm?5_t27_d', (2,), 'the point of acVg_QOVADD at V(g) = 5 V, 27 C, driven at the drain: qovadd moves '
-     'none of its admittances (rel under 1e-3), and no other written point has that bias without the junction areas'),
+    (r'qa_acvg_qovadd_vgm?5_t(27_d|150_[gd])', (2,), 'the points of acVg_QOVADD at V(g) = 5 V, V(d) = 1 V: qovadd moves none '
+     'of their admittances (rel under 1e-3), and no other written point has that bias without the junction areas'),
+    (r'qa_dcsw_lg2_', (1, 2), 'dcSw_lg2 is the one QA geometry W = 5 um, L = 5 um; its junction areas carry a reverse current '
+     'under the floor of DC_CURRENT at vbs = 0'),
+    (r'(nmos_qa_dcsw_rs2m_vg0p1|pmos_qa_dcsw_rs2m_vgm0p[16])_', (1, 2), 'the points of dcSw_rs2m with the channel nearly off (V(g) = 0.1 V, and 0.6 V for the '
+     'pmos): cosym, rd and rs act on a current that the drift resistance does not limit there'),
+    (r'qa_acvd_cosym_', (1,), 'the points of acVd_cosym driven at the drain: cosym (with rd = 0.01, the card\'s value) moves none '
+     'of the admittances from the drain at W = 50 um, L = 20 um; the points driven at the gate compare it'),
 ]
 
 
