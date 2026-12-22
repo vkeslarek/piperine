@@ -469,6 +469,20 @@ fn a_guarded_record_prints_when_its_guard_holds_and_no_record_carries_a_maybe() 
 }
 
 #[test]
+fn strm01_ac4_stream_name_names_stream_also_name_signal() {
+    // STRM-01 AC 4 (§19 rule 16): `q` is a signal of `Top` and a stream its reaction writes. `--stream q` decodes and
+    // prints the stream, and `--print q` still reads the signal
+    let design = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\nmodule Top() {\n    signal a: Electrical; signal q: Bit<u8> = 0;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let r1 = Resistor(a, gnd) { r: 1k };\n}\ndigital for Top { on at(1u) { q <- 3; emit(\"q\", seen: q); emit(\"other\", x: 1); } }\n";
+    let dir = tempfile::tempdir().expect("tmp");
+    std::fs::write(dir.path().join("same.msl"), design).expect("same.msl");
+    let args = ["run", "same.msl", "--analysis", "transient", "--stop", "2e-6", "--top", "Top", "--stream", "q", "--print", "q"];
+    let out = PiperineProcess::piperine_cached(dir.path(), CompileCache::shared().path(), &args);
+    let stdout = PiperineProcess::stdout_of(&out);
+    assert!(stdout.lines().any(|l| l.ends_with(" Top q seen=0")), "the record of the stream `q`, read before the commit:\n{stdout}");
+    assert!(!stdout.contains(" other "), "only the stream named is printed:\n{stdout}");
+}
+
+#[test]
 fn run_of_a_top_with_a_node_port_is_e0810() {
     // PI-07 AC 5, X8, §23.1 rule 1: no manifest key drives a port, so `piperine run` of a top
     // with a node port has no host source for it: E0810 naming the port, exit 1, and no table on
