@@ -3274,4 +3274,391 @@ analog for Bsim4 {
         oxide.toxp
     };
     let coxp = if iterated_oxide { oxide_permittivity * EPS0 / toxp_instance } else { card_coxp };
+
+    // ---- the terminal voltages of b4ld.c (365-700), in the polarity of an n-channel device, with ngspice's limiting
+    let von = polarity_sign * instance_vth0;
+    let initial_ic_zero = icvds.unwrap_or(0.0) == 0.0 && icvgs.unwrap_or(0.0) == 0.0 && icvbs.unwrap_or(0.0) == 0.0;
+    let seed_vds = if off { 0.0 } else if initial_ic_zero { 0.1 } else { polarity_sign * icvds.unwrap_or(0.0) };
+    let seed_vgs = if off { 0.0 } else if initial_ic_zero { polarity_sign * instance_vth0 + 0.1 } else { polarity_sign * icvgs.unwrap_or(0.0) };
+    let seed_vbs = if off || initial_ic_zero { 0.0 } else { polarity_sign * icvbs.unwrap_or(0.0) };
+    let seed_vdes = if off { 0.0 } else if seed_vds > 0.0 { seed_vds + 0.01 } else if seed_vds < 0.0 { seed_vds - 0.01 } else { 0.0 };
+    let seed_vses = if off { 0.0 } else if seed_vds > 0.0 { -0.01 } else if seed_vds < 0.0 { 0.01 } else { 0.0 };
+    let vds = limit(
+        polarity_sign * v(drain, source),
+        |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) },
+        seed_vds,
+    );
+    let vgs = limit(polarity_sign * v(gate, source), |new, old| fetlim(new, old, von), seed_vgs);
+    let vbs = limit(polarity_sign * v(body, source), |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs);
+    let vges = if gate_model != 0 { limit(polarity_sign * v(g, source), |new, old| fetlim(new, old, von), seed_vgs) } else { vgs };
+    let vgms = if gate_model == 3 { limit(polarity_sign * v(midgate, source), |new, old| fetlim(new, old, von), seed_vgs) } else { vgs };
+    let vdes = if resistance_model != 0 {
+        limit(polarity_sign * v(d, source), |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) }, seed_vdes)
+    } else {
+        polarity_sign * v(d, source)
+    };
+    let vses = if resistance_model != 0 {
+        limit(polarity_sign * v(s, source), |new, old| if old <= 0.0 { -limvds(-new, -old) } else { limvds(new, old) }, seed_vses)
+    } else {
+        polarity_sign * v(s, source)
+    };
+    let vdbs = if body_model != 0 { limit(polarity_sign * v(dbody, source), |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs) } else { vbs };
+    let vsbs = if body_model != 0 { limit(polarity_sign * v(sbody, source), |new, old| pnjlim(new, old, VT0, vcrit), seed_vbs) } else { vbs };
+    let vbd = vbs - vds;
+    let vgd = vgs - vds;
+    let vgb = vgs - vbs;
+    let vged = vges - vds;
+    let vgmd = vgms - vds;
+    let vgmb = vgms - vbs;
+    let vdbd = vdbs - vds;
+    let vbs_jct = if body_model == 0 { vbs } else { vsbs };
+    let vbd_jct = if body_model == 0 { vbd } else { vdbd };
+
+    // ---- the source-body and drain-body junctions of each diomod (b4ld.c 700-900)
+    let gmin_value = gmin();
+    let cbs = if source_saturation <= 0.0 {
+        gmin_value * vbs_jct
+    } else if diode_model == 0 {
+        let exponential = (vbs_jct / source_nvtm).exp();
+        let breakdown = card_xjbvs * (-(card_bvs + vbs_jct) / source_nvtm).exp();
+        source_saturation * (exponential + source_breakdown_exponential - breakdown - 1.0) + gmin_value * vbs_jct
+    } else if diode_model == 1 {
+        if vbs_jct / source_nvtm < -EXP_THRESHOLD {
+            source_saturation * (MIN_EXP - 1.0) + gmin_value * vbs_jct
+        } else if vbs_jct <= vjsm_forward {
+            source_saturation * ((vbs_jct / source_nvtm).exp() - 1.0) + gmin_value * vbs_jct
+        } else {
+            source_forward_current - source_saturation + source_forward_current / source_nvtm * (vbs_jct - vjsm_forward) + gmin_value * vbs_jct
+        }
+    } else if vbs_jct < vjsm_reverse {
+        let exponential = if vbs_jct / source_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbs_jct / source_nvtm).exp() };
+        (exponential - 1.0) * (source_reverse_current + source_reverse_slope * (vbs_jct - vjsm_reverse)) + gmin_value * vbs_jct
+    } else if vbs_jct <= vjsm_forward {
+        let exponential = if vbs_jct / source_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbs_jct / source_nvtm).exp() };
+        let breakdown_argument = (card_bvs + vbs_jct) / source_nvtm;
+        let breakdown = if breakdown_argument > EXP_THRESHOLD { MIN_EXP } else { (-breakdown_argument).exp() };
+        source_saturation * (exponential + source_breakdown_exponential - 1.0 - card_xjbvs * breakdown) + gmin_value * vbs_jct
+    } else {
+        source_forward_current + source_forward_slope * (vbs_jct - vjsm_forward) + gmin_value * vbs_jct
+    };
+    let cbd = if drain_saturation <= 0.0 {
+        gmin_value * vbd_jct
+    } else if diode_model == 0 {
+        let exponential = (vbd_jct / drain_nvtm).exp();
+        let breakdown = card_xjbvd * (-(card_bvd + vbd_jct) / drain_nvtm).exp();
+        drain_saturation * (exponential + drain_breakdown_exponential - breakdown - 1.0) + gmin_value * vbd_jct
+    } else if diode_model == 1 {
+        if vbd_jct / drain_nvtm < -EXP_THRESHOLD {
+            drain_saturation * (MIN_EXP - 1.0) + gmin_value * vbd_jct
+        } else if vbd_jct <= vjdm_forward {
+            drain_saturation * ((vbd_jct / drain_nvtm).exp() - 1.0) + gmin_value * vbd_jct
+        } else {
+            drain_forward_current - drain_saturation + drain_forward_current / drain_nvtm * (vbd_jct - vjdm_forward) + gmin_value * vbd_jct
+        }
+    } else if vbd_jct < vjdm_reverse {
+        let exponential = if vbd_jct / drain_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbd_jct / drain_nvtm).exp() };
+        (exponential - 1.0) * (drain_reverse_current + drain_reverse_slope * (vbd_jct - vjdm_reverse)) + gmin_value * vbd_jct
+    } else if vbd_jct <= vjdm_forward {
+        let exponential = if vbd_jct / drain_nvtm < -EXP_THRESHOLD { MIN_EXP } else { (vbd_jct / drain_nvtm).exp() };
+        let breakdown_argument = (card_bvd + vbd_jct) / drain_nvtm;
+        let breakdown = if breakdown_argument > EXP_THRESHOLD { MIN_EXP } else { (-breakdown_argument).exp() };
+        drain_saturation * (exponential + drain_breakdown_exponential - 1.0 - card_xjbvd * breakdown) + gmin_value * vbd_jct
+    } else {
+        drain_forward_current + drain_forward_slope * (vbd_jct - vjdm_forward) + gmin_value * vbd_jct
+    };
+    // the trap-assisted tunnelling (b4ld.c 902-1000): subtracted from the junction currents
+    let cbs_tunnel = source_tunnel_current * (tunnel_exponential(vbs_jct, vtss, vtm0 * njts_source) - 1.0)
+        + source_sidewall_tunnel_current * (tunnel_exponential(vbs_jct, vtssws, vtm0 * njts_sidewall_source) - 1.0)
+        + source_gate_tunnel_current * (tunnel_exponential(vbs_jct, vtsswgs, vtm0 * njts_gate_sidewall_source) - 1.0);
+    let cbd_tunnel = drain_tunnel_current * (tunnel_exponential(vbd_jct, vtsd.unwrap_or(vtss), vtm0 * njts_drain) - 1.0)
+        + drain_sidewall_tunnel_current * (tunnel_exponential(vbd_jct, vtsswd.unwrap_or(vtssws), vtm0 * njts_sidewall_drain) - 1.0)
+        + drain_gate_tunnel_current * (tunnel_exponential(vbd_jct, vtsswgd.unwrap_or(vtsswgs), vtm0 * njts_gate_sidewall_drain) - 1.0);
+    let ibs = cbs - cbs_tunnel;
+    let ibd = cbd - cbd_tunnel;
+
+    // ---- the operating mode (b4ld.c 1004-1020): the source is the lower of the two diffusions
+    let forward = vds >= 0.0;
+    let mode_sign = if forward { 1.0 } else { -1.0 };
+    let vds_mode = if forward { vds } else { -vds };
+    let vgs_mode = if forward { vgs } else { vgd };
+    let vbs_mode = if forward { vbs } else { vbd };
+
+    // the effective body bias and the depletion (b4ld.c 1036-1062)
+    let vbsc_offset = vbs_mode - vbsc - 0.001;
+    let vbsc_root = (vbsc_offset * vbsc_offset - 0.004 * vbsc).sqrt();
+    let vbseff_lower = if vbsc_offset >= 0.0 { vbsc + 0.5 * (vbsc_offset + vbsc_root) } else { vbsc * (1.0 - 0.002 / (vbsc_root - vbsc_offset)) };
+    let phi_bound = 0.95 * phi;
+    let phi_offset = phi_bound - vbseff_lower - 0.001;
+    let vbseff = phi_bound - 0.5 * (phi_offset + (phi_offset * phi_offset + 0.004 * phi_bound).sqrt());
+    let phis = phi - vbseff;
+    let sqrt_phis = phis.sqrt();
+    let xdep = xdep0 * sqrt_phis / sqrt_phi;
+
+    // the threshold voltage (b4ld.c 1063-1245)
+    let sqrt_xdep = xdep.sqrt();
+    let v0 = vbi - phi;
+    let lt1 = factor1 * sqrt_xdep * bounded_one_plus(size_dvt2 * vbseff);
+    let ltw = factor1 * sqrt_xdep * bounded_one_plus(size_dvt2w * vbseff);
+    let theta0 = short_channel_factor(size_dvt1 * leff / lt1);
+    let thetavth = size_dvt0 * theta0;
+    let delt_vth = thetavth * v0;
+    let narrow_roll = size_dvt0w * short_channel_factor(size_dvt1w * weff * leff / ltw) * v0;
+    let temperature_ratio = kelvin / nominal - 1.0;
+    let lateral_term = k1ox * ((1.0 + size_lpe0 / leff).sqrt() - 1.0) * sqrt_phi + (size_kt1 + size_kt1l / leff + size_kt2 * vbseff) * temperature_ratio;
+    let vth_narrow_w = toxe_used * phi / (weff + size_w0);
+    let dibl_raw = eta0 + size_etab * vbseff;
+    let dibl_coefficient = if dibl_raw < 1.0e-4 { (2.0e-4 - dibl_raw) / (3.0 - 2.0e4 * dibl_raw) } else { dibl_raw };
+    let dibl_sft = dibl_coefficient * theta0vb0 * vds_mode;
+    let lpe_vb = (1.0 + size_lpeb / leff).sqrt();
+    let vth_base = polarity_sign * instance_vth0 + (k1ox * sqrt_phis - k1_t * sqrt_phi) * lpe_vb - k2ox * vbseff - delt_vth - narrow_roll
+        + (size_k3 + size_k3b * vbseff) * vth_narrow_w
+        + lateral_term
+        - dibl_sft;
+    let depletion_capacitance = epssub / xdep;
+    let swing_raw = (nfactor_t * depletion_capacitance + (size_cdsc + size_cdscb * vbseff + size_cdscd * vds_mode) * theta0 + size_cit) / coxe;
+    let n = bounded_one_plus(swing_raw);
+    let nstar = vtm / CHARGE_Q * (coxe + depletion_capacitance + size_cit);
+    let dits_sft = if size_dvtp0 > 0.0 {
+        let drain_term = -size_dvtp1 * vds_mode;
+        let exponential = if drain_term < -EXP_THRESHOLD { MIN_EXP } else { drain_term.exp() };
+        let thermal = if temperature_model < 2 { vtm } else { vtm0 };
+        n * thermal * (leff / (leff + size_dvtp0 * (1.0 + exponential))).ln()
+    } else {
+        0.0
+    };
+    let dits_sft2 = if size_dvtp4 == 0.0 || dvtp2factor == 0.0 {
+        0.0
+    } else {
+        let exponential = guarded_exp(2.0 * size_dvtp4 * vds_mode);
+        dvtp2factor * (exponential - 1.0) / (exponential + 1.0)
+    };
+    let vth = vth_base - dits_sft - dits_sft2;
+
+    // the poly-gate depletion and the effective gate overdrive (b4ld.c 1246-1330)
+    let gate_permittivity = if material_model == 0 { EPSSI } else { epsrgate * EPS0 };
+    let vgs_eff_source = poly_depletion(instance_vfb + phi, size_ngate, gate_permittivity, coxe, vgs);
+    let vgd_eff_drain = poly_depletion(instance_vfb + phi, size_ngate, gate_permittivity, coxe, vgd);
+    let vgs_eff = if forward { vgs_eff_source } else { vgd_eff_drain };
+    let vgst = vgs_eff - vth;
+    let swing = n * vtm;
+    let overdrive_ratio = mstar * vgst / swing;
+    let overdrive_numerator = if overdrive_ratio > EXP_THRESHOLD {
+        mstar * vgst
+    } else if overdrive_ratio < -EXP_THRESHOLD {
+        vtm * (1.0 + MIN_EXP).ln() * n
+    } else {
+        n * vtm * (1.0 + overdrive_ratio.exp()).ln()
+    };
+    let offset_argument = (voffcbn - (1.0 - mstar) * vgst) / swing;
+    let overdrive_denominator = if offset_argument < -EXP_THRESHOLD {
+        mstar + coxe * MIN_EXP / cdep0 * n
+    } else if offset_argument > EXP_THRESHOLD {
+        mstar + coxe * MAX_EXP / cdep0 * n
+    } else {
+        mstar + n * coxe / cdep0 * offset_argument.exp()
+    };
+    let vgsteff = overdrive_numerator / overdrive_denominator;
+
+    // the effective width and the source-drain resistance of rdsmod 0 (b4ld.c 1333-1371)
+    let body_root_change = sqrt_phis - sqrt_phi;
+    let weff_bias_raw = weff - 2.0 * (size_dwg * vgsteff + size_dwb * body_root_change);
+    let weff_bias = if weff_bias_raw < 2.0e-8 { 2.0e-8 * (4.0e-8 - weff_bias_raw) / (6.0e-8 - 2.0 * weff_bias_raw) } else { weff_bias_raw };
+    let rds = if resistance_model == 1 {
+        0.0
+    } else {
+        let gate_factor = 1.0 / (1.0 + size_prwg * vgsteff) + size_prwb * body_root_change;
+        size_rdswmin + (gate_factor + (gate_factor * gate_factor + 0.01).sqrt()) * rds0 * 0.5
+    };
+    let grdsw = if resistance_model == 1 || rds <= 0.0 { 0.0 } else { 1.0 / rds * nf };
+
+    // the bulk charge factor (b4ld.c 1373-1450)
+    let abulk_body = 0.5 * k1ox * lpe_vb / sqrt_phis + k2ox - size_k3b * vth_narrow_w;
+    let junction_depth = (size_xj * xdep).sqrt();
+    let length_fraction = leff / (leff + 2.0 * junction_depth);
+    let abulk_geometry = size_a0 * length_fraction + size_b0 / (weff + size_b1);
+    let abulk0_raw = 1.0 + abulk_body * abulk_geometry;
+    let abulk_raw = abulk0_raw - abulk_body * size_ags * size_a0 * length_fraction * length_fraction * length_fraction * vgsteff;
+    let abulk0_bounded = if abulk0_raw < 0.1 { (0.2 - abulk0_raw) / (3.0 - 20.0 * abulk0_raw) } else { abulk0_raw };
+    let abulk_bounded = if abulk_raw < 0.1 { (0.2 - abulk_raw) / (3.0 - 20.0 * abulk_raw) } else { abulk_raw };
+    let keta_factor = bounded_inverse_one_plus(size_keta * vbseff);
+    let abulk = abulk_bounded * keta_factor;
+    let abulk0 = abulk0_bounded * keta_factor;
+    let abulk0_charge = if size_ketac != size_keta { abulk0_bounded * bounded_inverse_one_plus(size_ketac * vbseff) } else { abulk0 };
+
+    // the mobility of each mobmod (b4ld.c 1451-1612)
+    let metal_gate_shift = if material_model != 0 && material_compatibility == 0 { 2.0 * polarity_sign * (phig.unwrap_or(4.05) - easub - 0.5 * eg0 + 0.45) } else { 0.0 };
+    let vth_smooth = (vth * vth + 0.0001).sqrt();
+    let vtfbphi1_smooth = (vtfbphi1 * vtfbphi1 + 0.0001).sqrt();
+    let coulomb_vth = ud_t * (toxe_used / (vgsteff + 2.0 * vth_smooth)) * (toxe_used / (vgsteff + 2.0 * vth_smooth)) * vth * vth;
+    let coulomb_vtfbphi1 = ud_t * (toxe_used / (vgsteff + 2.0 * vtfbphi1_smooth)) * (toxe_used / (vgsteff + 2.0 * vtfbphi1_smooth)) * vtfbphi1 * vtfbphi1;
+    let degradation = match mobility_model {
+        0 => {
+            let field = (vgsteff + vth + vth - metal_gate_shift) / toxe_used;
+            field * (ua_t + uc_t * vbseff + ub_t * field) + coulomb_vth
+        },
+        1 => {
+            let field = (vgsteff + vth + vth - metal_gate_shift) / toxe_used;
+            field * (ua_t + ub_t * field) * (1.0 + uc_t * vbseff) + coulomb_vth
+        },
+        2 => ((size_eu_t * ((vgsteff + vtfbphi1) / toxe_used).ln()).exp()) * (ua_t + uc_t * vbseff) + coulomb_vth,
+        4 => {
+            let field = (vgsteff + vtfbphi1 - metal_gate_shift) / toxe_used;
+            field * (ua_t + uc_t * vbseff + ub_t * field) + coulomb_vtfbphi1
+        },
+        5 => {
+            let field = (vgsteff + vtfbphi1 - metal_gate_shift) / toxe_used;
+            field * (ua_t + ub_t * field) * (1.0 + uc_t * vbseff) + coulomb_vtfbphi1
+        },
+        6 => ((size_eu_t * ((vgsteff + vtfbphi1) / toxe_used).ln()).exp()) * (ua_t + uc_t * vbseff) + coulomb_vtfbphi1,
+        _ => {
+            let field = (vgsteff + vtfbphi1) * 1.0e-8 / toxe_used / 6.0;
+            ((size_eu_t * field.ln()).exp()) * (ua_t + uc_t * vbseff) + ud_t / ((size_ucs_t * (0.5 + 0.5 * vgsteff / vgsteff_vth).ln()).exp())
+        },
+    };
+    let denominator = if degradation >= -0.8 { 1.0 + degradation } else { (0.6 + degradation) / (7.0 + 10.0 * degradation) };
+    let ueff = u0temp / denominator;
+
+    // the saturation (b4ld.c 1613-1825)
+    let wvcox = weff_bias * vsattemp * coxe;
+    let wvcox_rds = wvcox * rds;
+    let esat = 2.0 * vsattemp / ueff;
+    let esat_l = esat * leff;
+    let lambda_value = if size_a1 == 0.0 {
+        size_a2
+    } else if size_a1 > 0.0 {
+        let headroom = 1.0 - size_a2;
+        let t1 = headroom - size_a1 * vgsteff - 0.0001;
+        size_a2 + headroom - 0.5 * (t1 + (t1 * t1 + 0.0004 * headroom).sqrt())
+    } else {
+        let t1 = size_a2 + size_a1 * vgsteff - 0.0001;
+        0.5 * (t1 + (t1 * t1 + 0.0004 * size_a2).sqrt())
+    };
+    let vgst2vtm = vgsteff + 2.0 * vtm;
+    let vdsat = if rds == 0.0 && lambda_value == 1.0 {
+        esat_l * vgst2vtm / (abulk * esat_l + vgst2vtm)
+    } else {
+        let t9 = abulk * wvcox_rds;
+        let t0 = 2.0 * abulk * (t9 - 1.0 + 1.0 / lambda_value);
+        let t1 = vgst2vtm * (2.0 / lambda_value - 1.0) + abulk * esat_l + 3.0 * vgst2vtm * t9;
+        let t2 = vgst2vtm * (esat_l + 2.0 * vgst2vtm * wvcox_rds);
+        (t1 - (t1 * t1 - 2.0 * t0 * t2).sqrt()) / t0
+    };
+    let vdseff_t1 = vdsat - vds_mode - size_delta;
+    let vdseff_t2 = (vdseff_t1 * vdseff_t1 + 4.0 * size_delta * vdsat).sqrt();
+    let vdseff_smooth = if vdseff_t1 >= 0.0 {
+        vdsat - 0.5 * (vdseff_t1 + vdseff_t2)
+    } else {
+        vdsat * (1.0 - 2.0 * size_delta / (vdseff_t2 - vdseff_t1))
+    };
+    let vdseff = if vds_mode == 0.0 { 0.0 } else { vdseff_smooth.min(vds_mode) };
+    let diff_vds = vds_mode - vdseff;
+    let esat_l_effective = if lambda.is_some() && lambda.unwrap_or(0.0) > 0.0 {
+        let t2 = size_lambda / (leff * ueff);
+        let t6 = 1.0 + diff_vds / (esat * litl);
+        let t7 = 2.0 / (t6 * t6 + 1.0);
+        esat_l * (1.0 + t2 * (1.0 - t7))
+    } else {
+        esat_l
+    };
+    let esat_effective = esat_l_effective / leff;
+    let vasat_reduction = 1.0 - 0.5 * abulk * vdsat / vgst2vtm;
+    let vasat = (esat_l_effective + vdsat + 2.0 * wvcox_rds * vgsteff * vasat_reduction) / (2.0 / lambda_value - 1.0 + wvcox_rds * abulk);
+
+    // the drain current (b4ld.c 1826-2190)
+    let centroid_ratio = (vgsteff + vtfbphi2) / (2.0e8 * toxp_instance);
+    let tcen = ados * 1.9e-9 / (1.0 + (bdos * 0.7 * centroid_ratio.ln()).exp());
+    let coxeff = epssub * coxp / (epssub + coxp * tcen);
+    let coxeff_wov_l = coxeff * weff_bias / leff;
+    let beta = ueff * coxeff_wov_l;
+    let abov_vgst2vtm = abulk / vgst2vtm;
+    let fgche1 = vgsteff * (1.0 - 0.5 * vdseff * abov_vgst2vtm);
+    let fgche2 = 1.0 + vdseff / esat_l_effective;
+    let gche = beta * fgche1 / fgche2;
+    let idl = gche / (1.0 + gche * rds);
+    let fp = if size_fprout <= 0.0 { 1.0 } else { 1.0 / (1.0 + size_fprout * leff.sqrt() / vgst2vtm) };
+    let pvag_ratio = size_pvag / esat_l_effective * vgsteff;
+    let pvag_term = if pvag_ratio > -0.9 { 1.0 + pvag_ratio } else { (0.8 + pvag_ratio) / (17.0 + 20.0 * pvag_ratio) };
+    let clm_active = size_pclm > MIN_EXP && diff_vds > 1.0e-10;
+    let cclm = if clm_active {
+        fp * pvag_term * (1.0 + rds * idl) * (leff + vdsat / esat_effective) / (size_pclm * litl)
+    } else {
+        MAX_EXP
+    };
+    let vaclm = if clm_active { cclm * diff_vds } else { MAX_EXP };
+    let vadibl = if theta_rout > MIN_EXP {
+        let t8 = abulk * vdsat;
+        (vgst2vtm - vgst2vtm * t8 / (vgst2vtm + t8)) / theta_rout * bounded_inverse_one_plus(size_pdiblcb * vbseff) * pvag_term
+    } else {
+        MAX_EXP
+    };
+    let va = vasat + vaclm;
+    let dits_exponential = if size_pditsd * vds_mode > EXP_THRESHOLD { MAX_EXP } else { (size_pditsd * vds_mode).exp() };
+    let vadits = if size_pdits > MIN_EXP { (1.0 + (1.0 + pditsl * leff) * dits_exponential) / size_pdits * fp } else { MAX_EXP };
+    let vascbe = if size_pscbe2 > 0.0 && size_pscbe1 >= 0.0 {
+        if diff_vds > size_pscbe1 * litl / EXP_THRESHOLD {
+            leff * (size_pscbe1 * litl / diff_vds).exp() / size_pscbe2
+        } else {
+            MAX_EXP * leff / size_pscbe2
+        }
+    } else {
+        MAX_EXP
+    };
+    let idsa = idl * (1.0 + diff_vds / vadibl) * (1.0 + diff_vds / vadits) * (1.0 + (va / vasat).ln() / cclm);
+    let impact_coefficient = size_alpha0 + size_alpha1 * leff;
+    let isub = if impact_coefficient <= 0.0 || size_beta0 <= 0.0 {
+        0.0
+    } else if diff_vds > size_beta0 / EXP_THRESHOLD {
+        impact_coefficient / leff * diff_vds * (-size_beta0 / diff_vds).exp() * idsa * vdseff
+    } else {
+        impact_coefficient / leff * MIN_EXP * diff_vds * idsa * vdseff
+    };
+    let ids_per_vdseff = idsa * (1.0 + diff_vds / vascbe);
+    let cdrain_raw = ids_per_vdseff * vdseff;
+    let source_end_velocity = cdrain_raw / leff / coxeff_wov_l / vgsteff;
+    let velocity_ratio = source_end_velocity / (size_vtl * tfactor);
+    let fsevl = if velocity_limit && velocity_ratio > 0.0 {
+        1.0 / ((1.0 + (2.0 * VELOCITY_LIMIT_EXPONENT * velocity_ratio.ln()).exp()).ln() / (2.0 * VELOCITY_LIMIT_EXPONENT)).exp()
+    } else {
+        1.0
+    };
+    let cdrain = cdrain_raw * fsevl;
+    let ids_over_vds = (if ids_per_vdseff <= idovvds { idovvds } else { ids_per_vdseff }) * nf;
+
+    // the bias-dependent source and drain resistances of rdsmod 1 (b4ld.c 2229-2300)
+    let source_bias_gate = 0.5 * ((vgs - vfbsd) + ((vgs - vfbsd) * (vgs - vfbsd) + 1.0e-4).sqrt());
+    let source_bias_factor = 1.0 / (1.0 + size_prwg * source_bias_gate) - size_prwb * vbs;
+    let rs_bias = size_rswmin + (source_bias_factor + (source_bias_factor * source_bias_factor + 0.01).sqrt()) * rs0 * 0.5;
+    let drain_bias_gate = 0.5 * ((vgd - vfbsd) + ((vgd - vfbsd) * (vgd - vfbsd) + 1.0e-4).sqrt());
+    let drain_bias_factor = 1.0 / (1.0 + size_prwg * drain_bias_gate) - size_prwb * vbd;
+    let rd_bias = size_rdwmin + (drain_bias_factor + (drain_bias_factor * drain_bias_factor + 0.01).sqrt()) * rd0 * 0.5;
+    let gstot = if resistance_model != 0 { source_conductance / (1.0 + source_conductance * rs_bias) } else { source_conductance };
+    let gdtot = if resistance_model != 0 { drain_conductance / (1.0 + drain_conductance * rd_bias) } else { drain_conductance };
+
+    // ---- the contributions of the channel, the substrate current, the junctions and the series resistances
+    i(drain, source) +> multiplier * polarity_sign * mode_sign * cdrain;
+    if forward {
+        i(drain, body) +> multiplier * polarity_sign * isub;
+    } else {
+        i(source, body) +> multiplier * polarity_sign * isub;
+    }
+    i(sbody, source) +> multiplier * polarity_sign * ibs;
+    i(dbody, drain) +> multiplier * polarity_sign * ibd;
+    if drain_node {
+        i(d, drain) +> multiplier * polarity_sign * gdtot * (vdes - vds);
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if source_node {
+        i(s, source) +> multiplier * polarity_sign * gstot * vses;
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // ---- the gate, body and charge nodes: shorts (no gate or body network, no NQS)
+    v(g, gate) +> 0.0;
+    v(gate, midgate) +> 0.0;
+    v(b, body) +> 0.0;
+    v(body, dbody) +> 0.0;
+    v(body, sbody) +> 0.0;
+    v(charge, gnd) +> 0.0;
 }

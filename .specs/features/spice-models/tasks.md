@@ -3163,6 +3163,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4: drain current`
 
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim4.msl` (limiting, the junctions of each `diomod` with trap-assisted tunnelling, threshold, mobility of `mobmod` 0 to 6, saturation, output resistance, `vtl`, substrate current, `rdsmod` 0 and 1; the gate, body and charge nodes short until T121 and T122); the smoke twins of T119 hold the drain current; needs F2
+
 #### T121: `Bsim4`: gate current, GIDL, the gate and body networks
 
 **What**: Gate tunnelling for each `igcmod`/`igbmod`, GIDL and GISL, the gate resistance network for each `rgatemod` and the body network for each `rbodymod`: structural params that add nodes. Written from `bsim4/b4ld.c`; the file's header names those files and carries the notice reference.
