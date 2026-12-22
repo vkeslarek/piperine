@@ -939,7 +939,9 @@ def bsim3_difference(devices, key, module, note):
            f"- **Params it has and `Bsim3` does not** ({len(added)}): {', '.join(f'`{name}`' for name in added) or 'none'} (its row in `models/bsim.md`).",
            f"- **Shared params whose default differs** ({len(differing)}): the rows below, from `models/bsim.md`.", "",
            "| Param | ngspice | ngspice type | Default in ngspice | Given-ness | Meaning |", "| --- | --- | --- | --- | --- | --- |"]
-    out.extend(differing)
+    if key in BSIM3_VARIANT_MSL_LISTS:
+        out[6:8] = BSIM3_VARIANT_MSL_LISTS[key]
+    out.extend(BSIM3_VARIANT_ROW_OVERRIDES.get(key, {}).get(line.split("`")[1], line) for line in differing)
     out.append("")
     details = BSIM3_VARIANT_DETAILS.get(key, [])
     if details:
@@ -978,6 +980,22 @@ BSIM3_VARIANT_DETAILS = {
         "**ngspice's own values kept**: the substrate current is the one ngspice converges to, `Isub + Gbb (Vbs - Vbseff)` (`b3v1ld.c` 1131 and the stamps); `gmin` is added twice across each junction (`cbs` and the stamp); the substrate current leaves the source side in the normal mode and the drain side in the reverse mode; the junction capacitance at zero bias is the sum of the three zero-bias capacitances (`b3v1ld.c` 1913-1916). The deviations of ngspice's AC (`b3v1acld.c`) are ledger rows BSIM3V1-1 and BSIM3V1-2 of `deviations.md`.",
         "**Params with no effect on any output** (5): `lmin`, `lmax`, `wmin`, `wmax`, which ngspice-47's `bsim3v1` stores and never reads, and `ldvt0w`, which `b3v1mpar.c` 525-528 records as given under `ldvt0`, so `b3v1set.c` 270-271 puts it back to 0. They are params (ngspice accepts them); no twin sets them, and they are the coverage ceiling of `bsim/bsim3_v1` in `coverage.tsv`. Every other param, and `off`, moves the answer of some cell of `tests/spice/bsim/bsim3_v1/` above its contract (fix round 1, measured with ngspice-47).",
     ],
+}
+
+# The lists of a variant by MSL name where they differ from the ngspice names (review C13): the vector `ic` and the enum
+# `version` of `Bsim3V32` are params of the module, and `Bsim3`'s `ic` and `version` are none (`ic-vector`, `level-version`).
+BSIM3_VARIANT_MSL_LISTS = {
+    "bsim3v32": [
+        "- **Params of `Bsim3` it does not have** (5, MSL names): `acnqsmod`, `icvbs`, `icvds`, `icvgs`, `lintnoi`.",
+        "- **Params it has and `Bsim3` does not** (3, MSL names): `ic` (`[Option<f64>; 3]`, Decisions taken), `lmlt` (its row in `models/bsim.md`), `version` (`Bsim3V32Version`, Decisions taken).",
+    ],
+}
+
+# Rows of a variant whose module form differs from ngspice's column (review C13).
+BSIM3_VARIANT_ROW_OVERRIDES = {
+    "bsim3v32": {
+        "version": "| `version` | `version` | string; the module: the enum `Bsim3V32Version` (`V32`, `V322`, `V323`, `V324`) | `copy(\"3.2.4\")`; the module: `Bsim3V32Version::V324` | computed default | parameter for model version |",
+    },
 }
 
 

@@ -454,14 +454,14 @@ ngspice: level 8 and 49 with `version` 3.2 to 3.2.4 (`bsim3v32/`). The 3.2.x equ
 
 Not delivered by this phase's model tasks before `Bsim3`: its own task writes it as `Bsim3` with these changes (design 3.1 rule 1: a `version` selects another table, so another module). Every row of `Bsim3` above holds unless named here.
 
-- **Params of `Bsim3` it does not have** (5): `acnqsmod`, `icvbs`, `icvds`, `icvgs`, `lintnoi`.
-- **Params it has and `Bsim3` does not** (1): `lmlt` (its row in `models/bsim.md`).
+- **Params of `Bsim3` it does not have** (5, MSL names): `acnqsmod`, `icvbs`, `icvds`, `icvgs`, `lintnoi`.
+- **Params it has and `Bsim3` does not** (3, MSL names): `ic` (`[Option<f64>; 3]`, Decisions taken), `lmlt` (its row in `models/bsim.md`), `version` (`Bsim3V32Version`, Decisions taken).
 - **Shared params whose default differs** (21): the rows below, from `models/bsim.md`.
 
 | Param | ngspice | ngspice type | Default in ngspice | Given-ness | Meaning |
 | --- | --- | --- | --- | --- | --- |
 | `nqsmod` | `nqsmod` | integer | `BSIM3v32nqsMod` | given-ness read | Non-quasi-static model selector |
-| `version` | `version` | string | `copy("3.2.4")` | computed default | parameter for model version |
+| `version` | `version` | string; the module: the enum `Bsim3V32Version` (`V32`, `V322`, `V323`, `V324`) | `copy("3.2.4")`; the module: `Bsim3V32Version::V324` | computed default | parameter for model version |
 | `toxm` | `toxm` | real | `BSIM3v32tox` | computed default | Gate oxide thickness used in extraction |
 | `dsub` | `dsub` | real | `BSIM3v32drout` | computed default | DIBL coefficient in the subthreshold region |
 | `vth0` | `vth0` | real | `(BSIM3v32type == NMOS) ? 0.7 : -0.7` | given-ness read | Threshold voltage |
