@@ -90,7 +90,7 @@ CHOSEN = {
     "vbsr_max": "10.0", "vbdr_max": "10.0",
     # the length and width dependences are lengths to a power: a value of their order keeps leff and weff positive
     "ll": "1e-14", "lw": "1e-14", "wl": "1e-14", "ww": "1e-14", "llc": "1e-14", "lwc": "1e-14", "wlc": "1e-14",
-    "wwc": "1e-14", "a2": "0.9", "ku0": "1e-7", "lwl": "1e-20", "wwl": "1e-20", "lwlc": "1e-20", "wwlc": "1e-20",
+    "wwc": "1e-14", "a2": "0.9", "ku0": "1e-5", "lwl": "1e-20", "wwl": "1e-20", "lwlc": "1e-20", "wwlc": "1e-20",
     # values the check or the setup would replace otherwise (review sm-e finding 20): a2 above 1 is made 1 (b4check.c), an
     # ngate below 1e18 1/cm^3 warns, ngcon is 1 or 2, and toxe = toxp + dtox on the coverage deck (toxe 1.5e-9), else dtox is
     # ignored (b4temp.c 129-131; ngspice's parser reads 1.4e-9 + 1e-10 as unequal, 1.25e-9 + 2.5e-10 as equal); cgsl and cgdl

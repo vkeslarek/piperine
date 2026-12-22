@@ -20,7 +20,7 @@ module Stress() {
         saref: 1.05e-6,
         sbref: 1.05e-6,
         wlod: 1e-8,
-        ku0: 1e-7,
+        ku0: 1e-5,
         kvsat: 1e-8,
         kvth0: 0.01,
         tku0: 0.01,
