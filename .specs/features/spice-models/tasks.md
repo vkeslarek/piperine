@@ -3026,6 +3026,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 
 **Counts after fix round 2 (2026-12-22, review R2-V)**: `vbic/` has 55 decks, 60 cells in `matrix.toml`: 53 twin cells (new: `safe_operating_area`, `noise_substrate_resistance`) and 7 reason cells; the walker floor in `tests/parity/spice/bipolar.rs` is `cells >= 53`; the ceiling of `bipolar/vbic` is 0, the gate's by-name count (the nine params inert by effect, the 7 safe-operating-area bounds, `ebbe` and `off`, are listed in interface decision 16).
 
+**Counts after fix round 3 (2026-12-22, review R3-V2)**: `vbic/` has 53 decks, one per twin cell: the two `.cir` no cell named, `smoke_self_heating_pnp` and `self_heating_ac_thermal`, are gone (their `.msl` stay, the library-only benches of the two tests of `bipolar.rs` the reason cells of VBIC-3 and VBIC-5 name); 60 cells in `matrix.toml`, 53 twin and 7 reason; the walker floor stays `cells >= 53`.
+
 #### T113: Interface page: `Hicum2`, `Hicum2SelfHeating`
 
 **What**: Extend `interface/bipolar.md` with the sections of `Hicum2`, `Hicum2SelfHeating`: per module the ports and one row per param (MSL name, ngspice name, type, default, unit, meaning, given-ness rule, `where`), from `models/*.md`, the ngspice-47 setup, check and parameter files and the model's reference manual; the usage rules; the list of ngspice parameters with no param and the row of design §3.9 each falls under. Apply design §3 as written. The planner of the phase decides what the rules leave open and records it in the page; the user does not review the page.

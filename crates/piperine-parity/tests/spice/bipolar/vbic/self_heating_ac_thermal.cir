@@ -1,7 +1,0 @@
-* self-heating in AC below the thermal corner: an npn at a base of 0.8 V and a collector of 3 V, rth = 300 K/W, cth = 1e-9 J/K (corner near 530 kHz), at 1 Hz to 10 Hz, where the rise follows the bias
-V1 b 0 DC 0.8 AC 1
-V2 c 0 DC 3
-Q1 c b 0 0 dt n1
-.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 rcx=10 rci=60 rbx=10 rbi=40 re=2 rbp=40 vef=10 ver=4 ikf=0.002 cje=1e-13 cjc=2e-14 tf=1e-11 rth=300 cth=1e-9)
-.ac dec 1 1 10
-.end
