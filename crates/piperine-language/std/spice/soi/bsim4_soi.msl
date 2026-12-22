@@ -3758,7 +3758,7 @@ analog for Bsim4SoiDevice {
     }
     // the temperature node: without self-heating it is not a node of the device (b4soiset.c 2356-2366)
     if !selfheat && !thermal_port {
-        temp(t) +> 0.0;
+        potential(t) +> 0.0;
     }
 
     // b4soild.c 739-783, 1017-1052: the node voltages, each limited to steps of 3 V (B4SOIlimit), the body-source
@@ -3781,7 +3781,7 @@ analog for Bsim4SoiDevice {
     let vgge = limit(v(g), |new, old| step_limit(new, old, 3.0), 0.0);
     let vggm = limit(v(midgate), |new, old| step_limit(new, old, 3.0), 0.0);
     let del_temp = if selfheat {
-        limit(temp(t), |new, old| step_limit(new, old, 5.0), 0.0)
+        limit(potential(t), |new, old| step_limit(new, old, 5.0), 0.0)
     } else {
         0.0
     };
@@ -5787,9 +5787,9 @@ analog for Bsim4SoiDevice {
     // conductance 1/rth to the ambient and the capacitance cth (its charge cth delTemp), and the power Ids Vds of the
     // channel (of every finger) flows into it; ngspice leaves the bipolar current out of the power.
     if selfheat {
-        pwr(t) +> multiplier * (temp(t) / thermal_resistance - ids_segment * mode_vds * nf);
+        flow(t) +> multiplier * (potential(t) / thermal_resistance - ids_segment * mode_vds * nf);
         if charges_loaded {
-            pwr(t) +> multiplier * ddt(thermal_capacitance * del_temp);
+            flow(t) +> multiplier * ddt(thermal_capacitance * del_temp);
         }
     }
 
