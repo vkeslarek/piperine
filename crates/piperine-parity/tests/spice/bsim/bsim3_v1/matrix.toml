@@ -470,6 +470,20 @@ quantities = ["v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
+condition = "the bulk junctions at exactly zero bias: the drain at 0 V driven in AC through 3 kOhm, the gate and the bulk at 0 V, so vbd = vbs = 0 and the drain sees the zero-bias junction capacitance: the magnitude"
+analysis = "ac"
+case = "junction_zero_bias"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the bulk junctions at exactly zero bias: the drain at 0 V driven in AC through 3 kOhm, the gate and the bulk at 0 V, so vbd = vbs = 0 and the drain sees the zero-bias junction capacitance: the phase"
+analysis = "ac"
+case = "junction_zero_bias"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
 condition = "the channel, flicker and resistance noise of noimod 1 in saturation"
 analysis = "noise"
 case = "noise_model_one"

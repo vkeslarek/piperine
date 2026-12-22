@@ -211,8 +211,10 @@ fn reverse_depletion_charge(voltage: f64, capacitance: f64, potential: f64, grad
 }
 
 /// The charge of a bulk junction at `voltage`, with its bottom, field-oxide sidewall and gate-side sidewall capacitances,
-/// their potentials and gradings: zero at zero bias, the three depletion charges under reverse bias and the quadratic of
-/// the zero-bias capacitances and their slopes under forward bias. From ngspice-47 `b3v1ld.c` (`qbs`, `qbd`).
+/// their potentials and gradings: the three depletion charges under reverse bias and the quadratic of the zero-bias
+/// capacitances and their slopes at and above zero bias. At zero bias the quadratic is 0 and its tangent is the sum of the
+/// three zero-bias capacitances: ngspice's special case at `vbs == 0` (`qbs = 0`, `capbs = czbs + czbssw + czbsswg`),
+/// without a branch that would lose the tangent. From ngspice-47 `b3v1ld.c` 1913-2011 (`qbs`, `qbd`).
 fn junction_charge(
     voltage: f64,
     bottom: f64,
@@ -225,9 +227,7 @@ fn junction_charge(
     sidewall_grading: f64,
     gate_sidewall_grading: f64,
 ) -> f64 {
-    if voltage == 0.0 {
-        0.0
-    } else if voltage < 0.0 {
+    if voltage < 0.0 {
         reverse_depletion_charge(voltage, bottom, bottom_potential, bottom_grading)
             + reverse_depletion_charge(voltage, sidewall, sidewall_potential, sidewall_grading)
             + reverse_depletion_charge(voltage, gate_sidewall, gate_sidewall_potential, gate_sidewall_grading)
