@@ -386,28 +386,21 @@ class Bench:
         self.place(c, 'm1', self.card(c, polarity, variant, changes, full=full), variant, 'd', 'g', 's', 'e', p=p, instance=inst)
         c.analysis = '.ac dec 10 1k 10G'
         c.cell('ac', ['v(g)', 'v(d)'], 'AC_MAGNITUDE', 'the gate and drain voltages, magnitude and phase')
-        self.small_signal_deviation(c)
         return c
 
-    # the AC cells a hand-written small-signal stamp of ngspice-47 touches (deviations.md, ruling R6 of 2026-12-22): ngspice's
-    # capacitances are not the derivative of its own charges there, the library's are, so the cell is a reason citing the entry
-    CAPMOD3_DEVIATION = {
-        'fd': ('B3SOIFD-1', 'b3soifdld.c 2229-2235 and 2345-2449: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice\'s own comment: \'induces error in the charges derivatives\'), and dVdsCV_dVc is set to 0 though Vdsat depends on Vcs, so ngspice-47\'s capacitances are not the derivative of its charges; the library\'s are'),
-        'dd': ('B3SOIDD-1', 'b3soiddld.c 2650-2657 and 2888-3224: with capmod 3 the drain voltage of the charges is built from the IV Vdsat and Vdseff, whose derivatives are taken against the IV Vgsteff and mixed with those of the CV Vgsteff (ngspice\'s own comment: \'induces error in the charges derivatives\'), so ngspice-47\'s capacitances are not the derivative of its charges; the library\'s are'),
-    }
-
-    def small_signal_deviation(self, case):
-        """Turns the AC cells of `case` into reasons when a deviation of the ledger touches them, and drops the case."""
-        entry = self.CAPMOD3_DEVIATION.get(self.m.key)
-        if entry is None:
-            return
-        capmods = {float(value) for card in case.cards for _, value, name, _ in card.model_params if name == 'capmod'}
-        if capmods != {3.0}:
-            return
-        ledger, reason = entry
-        self.cases.remove(case)
-        for cell in case.cells:
-            self.refusals.append((cell['condition'], cell['analysis'], 'deviations.md %s: %s' % (ledger, reason)))
+    def back_gate_transient(self, full):
+        """The full card's diffusion-to-back-gate charge in transient: the back gate driven through 100 kOhm across every branch
+        of qse and qde (b3soifdld.c 2615-2723), the areas and perimeters given."""
+        c = self.new('full_card_back_gate_transient', 'an n-channel floating-body device of %s, ad, as 2e-11 and pd, ps 1.4e-5, vds 1 V and vgs 1 V, its back gate pulsed from 0 to 3 V through 100 kOhm: the diffusion-to-back-gate charges qde, qse through vsdfb, vsdth and the sidewall' % full)
+        c.source('vd', 'd', '0', 1.0); c.source('vg', 'g', '0', 1.0); c.source('vs', 's', '0', 0.0)
+        c.pulse('vback', 'drive', '0', 0.0, 0.0, 3.0, 1e-10, 5e-10, 5e-10, 2e-09, 5e-09)
+        c.resistor('re', 'drive', 'e', 100000.0)
+        inst = {'w': '1e-05', 'l': '2.5e-07'}
+        inst.update(self.full_instance())
+        self.place(c, 'm1', self.card(c, 'nmos', 'floating', full=True), 'floating', 'd', 'g', 's', 'e', instance=inst)
+        c.analysis = '.tran 10p 5n'
+        c.cell('tran', ['v(e)'], 'TRAN_VOLTAGE', 'the back gate voltage')
+        return c
 
     def noise(self, name, title, changes=None, full=False):
         c = self.new(name, title)
@@ -505,7 +498,15 @@ class Bench:
         full = 'every param of the module the cards of tests/%s leave at their defaults given another value (the full card)' % sub
         self.output('full_card_output', 'an n-channel floating-body device of %s, vgs 1.5 V' % full, full=True)
         self.transfer('full_card_transfer', 'an n-channel floating-body device of %s, vds 1.5 V' % full, variant='floating', full=True)
-        self.ac('full_card_ac', 'the capacitances of an n-channel floating-body device of %s in saturation' % full, 1.5, 2.0, full=True)
+        if m.key in ('fd', 'dd'):
+            # b3soifdacld.c 234-258 and b3soiddacld.c 235-255 leave the diffusion-to-back-gate capacitances gcde, gcse out of the
+            # AC load that the transient load stamps (deviations.md B3SOIFD-2, B3SOIDD-2): the AC case holds the areas and
+            # perimeters at 0, where both are 0, and the case full_card_back_gate_transient compares that charge in transient
+            self.ac('full_card_ac', 'the capacitances of an n-channel floating-body device of %s in saturation, ad, as, pd and ps 0 so the diffusion-to-back-gate charge is 0 (ngspice-47 leaves it out of its AC load, deviations.md %s-2)' % (full, m.spec['sub'].upper().replace('BSIM3SOI', 'B3SOI')),
+                    1.5, 2.0, full=True, instance={'ad': '0.0', 'as_': '0.0', 'pd': '0.0', 'ps': '0.0'})
+            self.back_gate_transient(full)
+        else:
+            self.ac('full_card_ac', 'the capacitances of an n-channel floating-body device of %s in saturation' % full, 1.5, 2.0, full=True)
         self.noise('full_card_noise', 'the noise of an n-channel floating-body device of %s in saturation' % full, full=True)
         # the instance params and the flags
         inst = {'m': '2.0', 'ad': '2e-11', 'as_': '2e-11', 'pd': '1.4e-05', 'ps': '1.4e-05', 'nrd': '2.0', 'nrs': '3.0', 'nrb': '2.0', 'rth0': '0.004', 'cth0': '2e-05'}
@@ -526,7 +527,9 @@ class Bench:
         c.cell('op', ['i(vd)'], 'DC_CURRENT', 'the drain current')
         if m.key == 'pd':
             self.transfer('gate_current_igmod1', 'an n-channel tied-body device (%s with igmod 1), vds 1.5 V: the gate-to-body tunnelling current' % nm, changes={'igmod': '1'}, currents=['i(vd)', 'i(vg)', 'i(vp)'])
-            self.refusals.append(('an n-channel device with m 2 in AC', 'ac', 'deviations.md B3SOIPD-1: b3soipdld.c 4056 stamps `BdpPtr += (-gigd + gcbdb + gbbdp)` without the multiplier, so ngspice-47\'s Jacobian is not the derivative of its current when m is not 1; the library writes the consistent derivative, and m 2 is compared in the operating point of the case instance_parameters'))
+            # b3soipdacld.c 262 and 298 stamp the body row with m: the missing m of b3soipdld.c 4056 (deviations.md B3SOIPD-1) is of
+            # the DC and transient Jacobian only, so AC with m 2 is a twin
+            self.ac('ac_multiplier', 'the capacitances of two parallel n-channel floating-body devices (%s, m 2) in saturation' % nm, 1.5, 2.0, instance={'m': '2.0'})
         # initial conditions
         c = self.new('initial_conditions', 'an n-channel tied-body device (%s with rsh 10, so the drain and source resistances keep the holds of the initial conditions from closing a loop of potentials with the sources and the capacitor) started with uic from ic=vds,vgs,vbs,ves,vps: the drain on 1 pF charged to 1 V and fed through 10 kOhm, the gate held at 1 V, the contact on 10 kOhm' % nm)
         c.source('vdd', 'dd', '0', 1.5); c.resistor('rd', 'dd', 'd', 10000.0); c.capacitor('cd', 'd', '0', 1e-12, ic=1.0)
