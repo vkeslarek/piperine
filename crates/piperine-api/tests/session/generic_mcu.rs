@@ -293,5 +293,7 @@ fn dac_is_a_source_behind_rdac() {
         assert!(Formula::close(seen, wanted), "code {code}: {seen} V, the formula {wanted} V");
         let at_write = table.at("Top.dac[0]", *at as f64 * 1e-15);
         assert!(at_write < wanted, "the source moves in `tr` from the write: {at_write} V at the write");
+        let moved = table.at("Top.dac[0]", *at as f64 * 1e-15 + 20e-9);
+        assert!(Formula::close(moved, wanted), "code {code}: {moved} V two rise times (`tr`, 10 ns) after the write, the formula {wanted} V");
     }
 }
