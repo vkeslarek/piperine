@@ -1,10 +1,10 @@
-* nmos, the output noise at the drain behind 100 Ohm from 1 V with the instance temperature temp = 75 C and dtemp = 5 K (the noise taken at temp + 2 dtemp, hsm2noi.c 141-145), cothrml 1, coign 1, corsrd -1 with rs, rd, rsh moved, nrd = 2, nrs = 1.5, vgs = 1 V
+* nmos, the output noise at the drain behind 100 Ohm from 1 V with the instance temperature temp = 75 C and dtemp = 15 K (the noise taken at temp + 2 dtemp, hsm2noi.c 141-145), cothrml 1, coign 1, corsrd -1 with rs, rd, rsh moved, nrd = 2, nrs = 1.5, vgs = 1 V
 VDD supply 0 DC 1.0
 VG g 0 DC 1.0 AC 1
 VS s 0 DC 0.0
 VB b 0 DC 0.0
 R1 supply d 100.0
-M1 d g s b hm l=1e-07 w=1e-05 temp=75.0 dtemp=5.0 nrd=2.0 nrs=1.5
+M1 d g s b hm l=1e-07 w=1e-05 temp=75.0 dtemp=15.0 nrd=2.0 nrs=1.5
 .model hm nmos level=68
 + corsrd=-1
 + corg=0

@@ -1841,14 +1841,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V with the instance temperature temp = 75 C and dtemp = 5 K (the noise taken at temp + 2 dtemp, hsm2noi.c 141-145), cothrml 1, coign 1, corsrd -1 with rs, rd, rsh moved, nrd = 2, nrs = 1.5, vgs = 1 V"
+condition = "nmos, the output noise at the drain behind 100 Ohm from 1 V with the instance temperature temp = 75 C and dtemp = 15 K (the noise taken at temp + 2 dtemp, hsm2noi.c 141-145), cothrml 1, coign 1, corsrd -1 with rs, rd, rsh moved, nrd = 2, nrs = 1.5, vgs = 1 V"
 analysis = "noise"
 case = "nmos_noise_instance_temperature"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the output noise at the drain behind 100 Ohm from 1 V with the instance temperature temp = 75 C and dtemp = 5 K (the noise taken at temp + 2 dtemp, hsm2noi.c 141-145), cothrml 1, coign 1, corsrd -1 with rs, rd, rsh moved, nrd = 2, nrs = 1.5, vgs = 1 V"
+condition = "pmos, the output noise at the drain behind 100 Ohm from 1 V with the instance temperature temp = 75 C and dtemp = 15 K (the noise taken at temp + 2 dtemp, hsm2noi.c 141-145), cothrml 1, coign 1, corsrd -1 with rs, rd, rsh moved, nrd = 2, nrs = 1.5, vgs = 1 V"
 analysis = "noise"
 case = "pmos_noise_instance_temperature"
 quantities = ["onoise", "onoise_total"]
@@ -2310,7 +2310,7 @@ quantities = ["@m1[ids=ids]", "@m1[gm=gm]", "@m1[gds=gds]", "@m1[gmbs=gmbs]"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the reported drain current and its conductances (ids, gm, gds, gmbs) below the body-bias bound, where gm and gds are the held point's slopes (hsm2eval.c 1227-1231, 7468-7480), at m = 1e6, vgs = 1.2 V, vds = 1 V, vbs = -11 V"
+condition = "pmos, the reported drain current and its conductances (ids, gm, gds, gmbs) below the body-bias bound, where gm and gds are the held point's slopes (hsm2eval.c 1227-1231, 7468-7480), at m = 1e6, vgs = 1.2 V, vds = 1 V, vbs = -13 V"
 analysis = "op"
 case = "pmos_reported_held_body_bias"
 quantities = ["@m1[ids=ids]", "@m1[gm=gm]", "@m1[gds=gds]", "@m1[gmbs=gmbs]"]

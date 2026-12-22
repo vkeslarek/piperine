@@ -330,8 +330,8 @@ add('instance_temperature', 'the instance temperature temp = 75 C with dtemp = 5
 # the noise temperature with temp and dtemp both given: hsm2noi.c lines 141-145 take the instance's ktemp, which hsm2temp.c lines
 # 540-544 store with dtemp, and add dtemp again, so the thermal noise of the channel, rd and rs is at temp + 2 dtemp while the
 # currents are at temp + dtemp (the induced gate part reads noiigate of the evaluation, its cross part the noise temperature)
-add('noise_instance_temperature', 'the output noise at the drain behind 100 Ohm from 1 V with the instance temperature temp = 75 C and dtemp = 5 K (the noise taken at temp + 2 dtemp, hsm2noi.c 141-145), cothrml 1, coign 1, corsrd -1 with rs, rd, rsh moved, nrd = 2, nrs = 1.5, vgs = 1 V', kind='noise', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID,
-    overrides=perturb('rs', 'rd', 'rsh', cothrml=1, coign=1, corsrd=-1), instance={'temp': 75.0, 'dtemp': 5.0, 'nrd': 2.0, 'nrs': 1.5}, cells=NOISE)
+add('noise_instance_temperature', 'the output noise at the drain behind 100 Ohm from 1 V with the instance temperature temp = 75 C and dtemp = 15 K (the noise taken at temp + 2 dtemp, hsm2noi.c 141-145), cothrml 1, coign 1, corsrd -1 with rs, rd, rsh moved, nrd = 2, nrs = 1.5, vgs = 1 V', kind='noise', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID,
+    overrides=perturb('rs', 'rd', 'rsh', cothrml=1, coign=1, corsrd=-1), instance={'temp': 75.0, 'dtemp': 15.0, 'nrd': 2.0, 'nrs': 1.5}, cells=NOISE)
 
 # ---------------------------------------------------------------- the channel: threshold, mobility, output conductance
 THRESHOLD = perturb('vbi', 'nsubc', 'parl2', 'lp', 'nsubp', 'scp3', 'sc1', 'ndep', 'ndepl', 'ndeplp', 'ninv', 'ninvd', 'ninvdl', 'ninvdlp', 'wvth0', 'wfc',
@@ -402,8 +402,11 @@ add('reported_reverse', 'the reported quantities of reported_operating_point in 
     bias=dict(vd=-1.0, vg=1.2, vb=-1.5), instance=REPORTED_INSTANCE, cells=reported(*REPORTED))
 # below Vbs = -10.5 V hsm2eval.c lines 1227-1231 hold the body bias at Vbsc = -10.5 V and 7468-7480 extrapolate the current
 # but keep the held point's Ids_dVgse and Ids_dVdse, which 7788-7791 report as gm and gds (gmbs is the extrapolation's slope)
-add('reported_held_body_bias', 'the reported drain current and its conductances (ids, gm, gds, gmbs) below the body-bias bound, where gm and gds are the held point\'s slopes (hsm2eval.c 1227-1231, 7468-7480), at m = 1e6, vgs = 1.2 V, vds = 1 V, vbs = -11 V', kind='op',
-    bias=dict(vd=1.0, vg=1.2, vb=-11.0), instance=REPORTED_INSTANCE, cells=reported('ids', 'gm', 'gds', 'gmbs'))
+# nmos at -11 V (at -12 V the extrapolated current is 0), pmos at -13 V, where the held slopes and the slopes of the extrapolated
+# current differ by 12 to 17 times the contract (at -11 V by 2.4 to 3.4)
+for pol, vb in (('nmos', -11.0), ('pmos', -13.0)):
+    add('reported_held_body_bias', f'the reported drain current and its conductances (ids, gm, gds, gmbs) below the body-bias bound, where gm and gds are the held point\'s slopes (hsm2eval.c 1227-1231, 7468-7480), at m = 1e6, vgs = 1.2 V, vds = 1 V, vbs = {vb:g} V', kind='op',
+        bias=dict(vd=1.0, vg=1.2, vb=vb), instance=REPORTED_INSTANCE, polarities=(pol,), cells=reported('ids', 'gm', 'gds', 'gmbs'))
 # a point of a DC sweep loads without MODEINITSMSIG (dctrcurv.c), so ngspice reports the charges as 0 there (hsm2ld.c 292-295):
 # the charges are a zero check at every point, the drain current at m = 1e6 the compared quantity above the floor
 add('reported_charges_sweep', 'the reported charges (qb, qg, qd), which ngspice reports as 0 at a point of a DC sweep, with the drain current at m = 1e6, vgs = 1.2 V, vbs = -0.5 V: vds from 0.5 V to 1 V', kind='direct',
