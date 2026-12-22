@@ -146,3 +146,10 @@ rule on.
 The four **accepted** cases (a tolerance or a `max` constant during the analysis, `include_str` outside a `const`, and `None`
 in parentheses or a block as a probe's second node) are the "refused today, legal after" direction; Part IV §14.14.2,
 §14.6.2, §14.1 and Part VI §20 rule 1 as amended say so.
+
+## Rulings
+
+- **Intended** (the merge-5 verification, probes cn1 and m2, recorded by the orchestrator 2026-12-22): `const F: fn() -> fn() -> f64 = || later;`
+  is now `E0188` at `F`; it was clean on the three lane heads. The value of `F` holds `later`, which a call of it yields
+  (lane 5a's yields rule), so the initializer of a `const` (row 1) holds a value that reads the solve. It agrees with
+  `const F: fn() -> f64 = later`, `E0188` already.
