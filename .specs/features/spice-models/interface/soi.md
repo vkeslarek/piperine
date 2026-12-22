@@ -622,11 +622,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=57` (`bsim3soi_pd/`). BSIM3SOI
 | `pdelvt` | `pdelvt` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of delvt. | default | none |
 | `pacde` | `pacde` | `f64 = 0.0` | (m/V) m^2 (µm with `binunit` 1) | Cross-term dependence of acde. | default | none |
 | `pmoin` | `pmoin` | `f64 = 0.0` | m^2 (µm with `binunit` 1) | Cross-term dependence of amoin. | default | none |
-| `icvds` | `ic` (element 1) | `Option<f64>` | V | Initial D-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvgs` | `ic` (element 2) | `Option<f64>` | V | Initial G-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvbs` | `ic` (element 3) | `Option<f64>` | V | Initial B-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icves` | `ic` (element 4) | `Option<f64>` | V | Initial E-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvps` | `ic` (element 5) | `Option<f64>` | V | Initial P-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
+| `ic` | `ic` | `Option<[f64; 5]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S, E-S, P-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 5. | option | none |
 | `body` | — | `SoiBody = SoiBody::Floating` | — | How the body is reached, bound by the variant module: `Floating` (four terminals, `bodyMod` 0), `Contact` (the contact `p`; `bodyMod` 2 with `rbody` and `rbsh` zero, else 1), `Node` (`p` and `b` both terminals, `bodyMod` 1). A param of the private `...Device` module only. | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module. A param of the private `...Device` module only. | structural | none |
 
@@ -1051,11 +1047,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=55` (`bsim3soi_fd/`). BSIM3SOI
 | `pkbjt1` | `pkbjt1` | `f64 = 0.0` | (m/V) m^2 (µm with `binunit` 1) | Cross-term dependence of kbjt1. | default | none |
 | `pvsdfb` | `pvsdfb` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of vsdfb. | default | none |
 | `pvsdth` | `pvsdth` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of vsdth. | default | none |
-| `icvds` | `ic` (element 1) | `Option<f64>` | V | Initial D-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvgs` | `ic` (element 2) | `Option<f64>` | V | Initial G-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvbs` | `ic` (element 3) | `Option<f64>` | V | Initial B-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icves` | `ic` (element 4) | `Option<f64>` | V | Initial E-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvps` | `ic` (element 5) | `Option<f64>` | V | Initial P-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
+| `ic` | `ic` | `Option<[f64; 5]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S, E-S, P-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 5. | option | none |
 | `body` | — | `SoiBody = SoiBody::Floating` | — | How the body is reached, bound by the variant module: `Floating` (four terminals, `bodyMod` 0), `Contact` (the contact `p`; `bodyMod` 2 with `rbody` and `rbsh` zero, else 1), `Node` (`p` and `b` both terminals, `bodyMod` 1). A param of the private `...Device` module only. | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module. A param of the private `...Device` module only. | structural | none |
 
@@ -1480,11 +1472,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=56` (`bsim3soi_dd/`). BSIM3SOI
 | `pkbjt1` | `pkbjt1` | `f64 = 0.0` | (m/V) m^2 (µm with `binunit` 1) | Cross-term dependence of kbjt1. | default | none |
 | `pvsdfb` | `pvsdfb` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of vsdfb. | default | none |
 | `pvsdth` | `pvsdth` | `f64 = 0.0` | V m^2 (µm with `binunit` 1) | Cross-term dependence of vsdth. | default | none |
-| `icvds` | `ic` (element 1) | `Option<f64>` | V | Initial D-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvgs` | `ic` (element 2) | `Option<f64>` | V | Initial G-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvbs` | `ic` (element 3) | `Option<f64>` | V | Initial B-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icves` | `ic` (element 4) | `Option<f64>` | V | Initial E-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvps` | `ic` (element 5) | `Option<f64>` | V | Initial P-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
+| `ic` | `ic` | `Option<[f64; 5]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S, E-S, P-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 5. | option | none |
 | `body` | — | `SoiBody = SoiBody::Floating` | — | How the body is reached, bound by the variant module: `Floating` (four terminals, `bodyMod` 0), `Contact` (the contact `p`; `bodyMod` 2 with `rbody` and `rbsh` zero, else 1), `Node` (`p` and `b` both terminals, `bodyMod` 1). A param of the private `...Device` module only. | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module. A param of the private `...Device` module only. | structural | none |
 
@@ -2445,11 +2433,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=10` or `58` (`bsimsoi/`). BSIM
 | `vgbr_max` | `vgbr_max` | `Option<f64>` | V | Maximum voltage G-B branch. | option | none |
 | `vbsr_max` | `vbsr_max` | `Option<f64>` | V | Maximum voltage B-S branch. | option | none |
 | `vbdr_max` | `vbdr_max` | `Option<f64>` | V | Maximum voltage B-D branch. | option | none |
-| `icvds` | `ic` (element 1) | `Option<f64>` | V | Initial D-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvgs` | `ic` (element 2) | `Option<f64>` | V | Initial G-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvbs` | `ic` (element 3) | `Option<f64>` | V | Initial B-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icves` | `ic` (element 4) | `Option<f64>` | V | Initial E-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvps` | `ic` (element 5) | `Option<f64>` | V | Initial P-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
+| `ic` | `ic` | `Option<[f64; 5]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S, E-S, P-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 5. | option | none |
 | `body` | — | `SoiBody = SoiBody::Floating` | — | How the body is reached, bound by the variant module: `Floating` (four terminals, `bodyMod` 0), `Contact` (the contact `p`; `bodyMod` 2 with `rbody` and `rbsh` zero, else 1), `Node` (`p` and `b` both terminals, `bodyMod` 1). A param of the private `...Device` module only. | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module. A param of the private `...Device` module only. | structural | none |
 
@@ -2473,19 +2457,15 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 | `ic` (the vector of initial conditions) | soi3 | `ic-vector`: the scalar params `icvds`, `icvgfs`, `icvgbs`, `icvbs` |
 | `nsoi`, `psoi` | soi3 | `type-keyword`: the param `polarity` |
 | `sens_*` | soi3 | `sens` |
-| `ic` (the vector of initial conditions) | bsim3soi_pd | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs`, `icves`, `icvps` |
 | `version` | bsim3soi_pd | `level-version`: the module |
 | `nmos`, `pmos` | bsim3soi_pd | `type-keyword`: the param `polarity` |
 | `sens_*` | bsim3soi_pd | `sens` |
-| `ic` (the vector of initial conditions) | bsim3soi_fd | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs`, `icves`, `icvps` |
 | `version` | bsim3soi_fd | `level-version`: the module |
 | `nmos`, `pmos` | bsim3soi_fd | `type-keyword`: the param `polarity` |
 | `sens_*` | bsim3soi_fd | `sens` |
-| `ic` (the vector of initial conditions) | bsim3soi_dd | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs`, `icves`, `icvps` |
 | `version` | bsim3soi_dd | `level-version`: the module |
 | `nmos`, `pmos` | bsim3soi_dd | `type-keyword`: the param `polarity` |
 | `sens_*` | bsim3soi_dd | `sens` |
-| `ic` (the vector of initial conditions) | bsimsoi | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs`, `icves`, `icvps` |
 | `version` | bsimsoi | `level-version`: the module |
 | `nmos`, `pmos` | bsimsoi | `type-keyword`: the param `polarity` |
 | `sens_*` | bsimsoi | `sens` |
@@ -2502,10 +2482,11 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 5. **`ic` and its vectors** are the scalar params `icvds`, `icvgfs`, `icvgbs`, `icvbs` of the table: given, the branch is held at the value in the operating point of a transient (section 16 H7).
 6. **The `where` column is `none` where ngspice's setup and temperature functions return no error for the parameter**; the model task adds the `where`s of the errors it finds when it reads the setup (design 3.5 rule 1) and lists them in its notes.
 7. **Units** come from ngspice's manual and the load function: where ngspice's parameter table gives no description, the row says so and the unit is the one the quantity has in the equation that reads it.
-8. **The terminal lists are modules, and the equations are written once** (T128, 2026-12-22). ngspice accepts four to seven nodes on a BSIMSOI instance (`inp2m.c` `model_numnodes`) and reads their number to set `bodyMod` (`b4soiset.c` 2262-2366, `b3soipdset.c` 1171-1262): four nodes float the body, five tie it through the contact `p` (ideally when `rbody` and `rbsh` are zero), six make the body `b` a terminal too, and `tnodeout` makes the last node the temperature node. A carrier port is never optional (spec 8.1.8), so each list is a public module (six per BSIMSOI device, the table under each section). The equations are written once, in a private module per device with every terminal (`...Device(d, g, s, e, p, b, t)`), which takes the structural params `body: SoiBody` and `thermal_port: bool`; each public module declares the device's params (the rows of the table, generated from the private module's block by `tools/variants.py`, so the two cannot drift) and places the private module with the terminals it lacks as internal nodes. Sharing by functions alone (design 3.1 rule 4) cannot share an `analog` block with `ddt`, `limit` and noise; placing the one module is the form that does.
-9. **`SoiBody`** is the enum of `std::spice::soi::terminals` (`Floating`, `Contact`, `Node`): ngspice's `bodyMod` as the node count sets it. With BSIMSOI's `soimod` 2 (ideal full depletion) ngspice removes the body (`bNode = pNode = 0`): the module grounds its internal body and leaves the terminals `p` and `b` without contribution.
-10. **The temperature node** exists when ngspice creates it: BSIMSOI with `shmod` 1 and `rth0` not zero, BSIM3SOI likewise with its `shmod`; `Soi3` always has its thermal network. A module without the terminal `t` keeps the node as its own; with the terminal and no self-heating, the terminal gets no contribution.
-11. **`polarity`** of the BSIM SOI models is `MosfetPolarity` of `std::spice::mosfet` (the keywords `nmos`, `pmos`); `Soi3`'s is `Soi3Polarity` (`nsoi`, `psoi`).
-12. **Units of the binned params** (`l<name>`, `w<name>`, `p<name>`): the unit of `<name>` times m (m^2 for `p`), and times µm (µm^2) when `binunit` is 1, ngspice's default for the BSIMSOI models (`b4soitemp.c` 328-336). The units of the other rows come from the BSIM3SOI 2.x and BSIMSOI 4.4 manuals and, where a manual gives none, from the equation that reads the name; `u0` above 1 is read in cm^2/(V s), as `b4soitemp.c` converts it.
-13. **`ddmod` of `Bsim3SoiPd` is not a param**: the parameter table of `b3soipd.c` names it but `b3soipdmpar.c` has no case for it, so a card that sets it is refused by ngspice itself.
-14. **Selectors** (`capmod`, `mobmod`, `soimod`, `rgatemod`, `rbodymod`, `igbmod`, `igcmod`, `shmod`, `fnoimod`, `tnoimod`, `binunit`, `paramchk`, ...) are `i32` with ngspice's default; the BSIMSOI setups replace a value out of range by the default and warn (`b4soiset.c` 155-212), so they take no `where` and the module makes the same replacement (design 3.5 rule 2). `paramchk`, `debug` and the like change no equation and are params all the same (every settable parameter is one).
+8. **`ic`** of `bsim3soi_pd`, `bsim3soi_fd`, `bsim3soi_dd`, `bsimsoi` is the param `ic: Option<[f64; N]>` under ngspice's own name, its elements in ngspice's order (ngspice's table has no scalar initial condition for them; design 3.9 `ic-vector`, ruling 2026-12-22): given, each branch is held at its element in the operating point of a transient (section 16 H7).
+9. **The terminal lists are modules, and the equations are written once** (T128, 2026-12-22). ngspice accepts four to seven nodes on a BSIMSOI instance (`inp2m.c` `model_numnodes`) and reads their number to set `bodyMod` (`b4soiset.c` 2262-2366, `b3soipdset.c` 1171-1262): four nodes float the body, five tie it through the contact `p` (ideally when `rbody` and `rbsh` are zero), six make the body `b` a terminal too, and `tnodeout` makes the last node the temperature node. A carrier port is never optional (spec 8.1.8), so each list is a public module (six per BSIMSOI device, the table under each section). The equations are written once, in a private module per device with every terminal (`...Device(d, g, s, e, p, b, t)`), which takes the structural params `body: SoiBody` and `thermal_port: bool`; each public module declares the device's params (the rows of the table, generated from the private module's block by `tools/variants.py`, so the two cannot drift) and places the private module with the terminals it lacks as internal nodes. Sharing by functions alone (design 3.1 rule 4) cannot share an `analog` block with `ddt`, `limit` and noise; placing the one module is the form that does.
+10. **`SoiBody`** is the enum of `std::spice::soi::terminals` (`Floating`, `Contact`, `Node`): ngspice's `bodyMod` as the node count sets it. With BSIMSOI's `soimod` 2 (ideal full depletion) ngspice removes the body (`bNode = pNode = 0`): the module grounds its internal body and leaves the terminals `p` and `b` without contribution.
+11. **The temperature node** exists when ngspice creates it: BSIMSOI with `shmod` 1 and `rth0` not zero, BSIM3SOI likewise with its `shmod`; `Soi3` always has its thermal network. A module without the terminal `t` keeps the node as its own; with the terminal and no self-heating, the terminal gets no contribution.
+12. **`polarity`** of the BSIM SOI models is `MosfetPolarity` of `std::spice::mosfet` (the keywords `nmos`, `pmos`); `Soi3`'s is `Soi3Polarity` (`nsoi`, `psoi`).
+13. **Units of the binned params** (`l<name>`, `w<name>`, `p<name>`): the unit of `<name>` times m (m^2 for `p`), and times µm (µm^2) when `binunit` is 1, ngspice's default for the BSIMSOI models (`b4soitemp.c` 328-336). The units of the other rows come from the BSIM3SOI 2.x and BSIMSOI 4.4 manuals and, where a manual gives none, from the equation that reads the name; `u0` above 1 is read in cm^2/(V s), as `b4soitemp.c` converts it.
+14. **`ddmod` of `Bsim3SoiPd` is not a param**: the parameter table of `b3soipd.c` names it but `b3soipdmpar.c` has no case for it, so a card that sets it is refused by ngspice itself.
+15. **Selectors** (`capmod`, `mobmod`, `soimod`, `rgatemod`, `rbodymod`, `igbmod`, `igcmod`, `shmod`, `fnoimod`, `tnoimod`, `binunit`, `paramchk`, ...) are `i32` with ngspice's default; the BSIMSOI setups replace a value out of range by the default and warn (`b4soiset.c` 155-212), so they take no `where` and the module makes the same replacement (design 3.5 rule 2). `paramchk`, `debug` and the like change no equation and are params all the same (every settable parameter is one).

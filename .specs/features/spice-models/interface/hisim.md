@@ -574,9 +574,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=68` (`hisim2/`). HiSIM 2.8.0: 
 | `vgbr_max` | `vgbr_max` | `Option<f64>` | V | Maximum voltage G-B branch. | option | none |
 | `vbsr_max` | `vbsr_max` | `Option<f64>` | V | Maximum voltage B-S branch. | option | none |
 | `vbdr_max` | `vbdr_max` | `Option<f64>` | V | Maximum voltage B-D branch. | option | none |
-| `icvds` | `ic` (element 1) | `Option<f64>` | V | Initial D-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvgs` | `ic` (element 2) | `Option<f64>` | V | Initial G-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvbs` | `ic` (element 3) | `Option<f64>` | V | Initial B-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
+| `ic` | `ic` | `Option<[f64; 3]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 3. | option | none |
 
 ## `HisimHv1(d, g, s, b)`
 
@@ -1210,9 +1208,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`).
 | `vgbr_max` | `vgbr_max` | `Option<f64>` | V | Maximum voltage G-B branch. | option | none |
 | `vbsr_max` | `vbsr_max` | `Option<f64>` | V | Maximum voltage B-S branch. | option | none |
 | `vbdr_max` | `vbdr_max` | `Option<f64>` | V | Maximum voltage B-D branch. | option | none |
-| `icvds` | `ic` (element 1) | `Option<f64>` | V | Initial D-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvgs` | `ic` (element 2) | `Option<f64>` | V | Initial G-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvbs` | `ic` (element 3) | `Option<f64>` | V | Initial B-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
+| `ic` | `ic` | `Option<[f64; 3]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 3. | option | none |
 | `substrate_port` | — | `bool = false` | — | Whether `sub` is a terminal (the `...Substrate...` variants) or held by the module, bound by the variant module (a param of the private `...Device` only). | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module (a param of the private `...Device` only). | structural | none |
 
@@ -1979,9 +1975,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=2.x` (`hisimhv2/`).
 | `vgbr_max` | `vgbr_max` | `Option<f64>` | V | Maximum voltage G-B branch. | option | none |
 | `vbsr_max` | `vbsr_max` | `Option<f64>` | V | Maximum voltage B-S branch. | option | none |
 | `vbdr_max` | `vbdr_max` | `Option<f64>` | V | Maximum voltage B-D branch. | option | none |
-| `icvds` | `ic` (element 1) | `Option<f64>` | V | Initial D-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvgs` | `ic` (element 2) | `Option<f64>` | V | Initial G-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
-| `icvbs` | `ic` (element 3) | `Option<f64>` | V | Initial B-S voltage: given, the branch is held at it in the operating point of a transient. | option | none |
+| `ic` | `ic` | `Option<[f64; 3]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 3. | option | none |
 | `substrate_port` | — | `bool = false` | — | Whether `sub` is a terminal (the `...Substrate...` variants) or held by the module, bound by the variant module (a param of the private `...Device` only). | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module (a param of the private `...Device` only). | structural | none |
 
@@ -2000,15 +1994,12 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 
 | ngspice | Device | Row of design section 3.9 |
 | --- | --- | --- |
-| `ic` (the vector of initial conditions) | hisim2 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `level`, `version` | hisim2 | `level-version`: the module |
 | `nmos`, `pmos` | hisim2 | `type-keyword`: the param `polarity` |
 | `sens_*` | hisim2 | `sens` |
-| `ic` (the vector of initial conditions) | hisimhv1 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `level`, `version` | hisimhv1 | `level-version`: the module |
 | `nmos`, `pmos` | hisimhv1 | `type-keyword`: the param `polarity` |
 | `sens_*` | hisimhv1 | `sens` |
-| `ic` (the vector of initial conditions) | hisimhv2 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `level`, `version` | hisimhv2 | `level-version`: the module |
 | `nmos`, `pmos` | hisimhv2 | `type-keyword`: the param `polarity` |
 | `sens_*` | hisimhv2 | `sens` |
@@ -2021,7 +2012,7 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 2. **Selectors and counts are `i32`**, with the range the model accepts written by the model task as a `where` (design 3.3); flags are `bool`.
 3. **`polarity`** is the enum of ngspice's type keywords, default the first (the n-type); ngspice has no default, the model card always names one (spec 22.13 rule 9).
 4. **`tnom`** is `f64 = 27.0` degrees Celsius, ngspice's built-in nominal temperature (design 3.4 rule 6); `temp` and `dtemp` are as in the passive page (design 3.7 rule 1); `m` is `Option<f64>`, left out `multiplicity()`, else 1 (rule 4).
-5. **`ic` and its vectors** are the scalar params `icvds`, `icvgs`, `icvbs` of the table: given, the branch is held at the value in the operating point of a transient (section 16 H7).
+5. **`ic`** of `hisim2`, `hisimhv1`, `hisimhv2` is the param `ic: Option<[f64; N]>` under ngspice's own name, its elements in ngspice's order (ngspice's table has no scalar initial condition for them; design 3.9 `ic-vector`, ruling 2026-12-22): given, each branch is held at its element in the operating point of a transient (section 16 H7).
 6. **The `where` column is `none` where ngspice's setup and temperature functions return no error for the parameter**; the model task adds the `where`s of the errors it finds when it reads the setup (design 3.5 rule 1) and lists them in its notes.
 7. **Units** come from ngspice's manual and the load function: where ngspice's parameter table gives no description, the row says so and the unit is the one the quantity has in the equation that reads it.
 8. **The terminal lists of HiSIM_HV are modules, and the equations are written once** (T137, 2026-12-22). ngspice accepts four to six nodes (`inp2m.c`): with five, the fifth is the substrate when `cosubnode` is 1 and the temperature node when it is 0; six need `cosubnode` 1 (`hsmhvset.c` 920-955, `hsmhv2set.c` 1145-1176). Each list is a public module (`HisimHv1`, `HisimHv1Substrate`, `HisimHv1SelfHeating`, `HisimHv1SubstrateSelfHeating`, and the same for `HisimHv2`); the equations are in a private module per device (`...Device(d, g, s, b, sub, t)`) with the structural params `substrate_port` and `thermal_port`, placed by each public module, whose params are generated from the private block by `tools/variants.py`. `cosubnode` stays a param: it is read by the equations of the substrate network as in ngspice; a `...Substrate` module with `cosubnode` 0 is what ngspice would read as a temperature node, so its `where` asks for `cosubnode == 1`.

@@ -359,7 +359,7 @@ def exclusions(devices):
     out = ["## Ngspice parameters with no param", "", "| ngspice | Device | Row of design section 3.9 |", "| --- | --- | --- |"]
     for device in devices:
         rows = device.instance + device.model
-        if any(r.typ == "real vector" for r in rows):
+        if any(r.typ == "real vector" for r in rows) and device.key not in IC_VECTORS:
             icnames = ", ".join(f"`{row.msl}`" for row in device.instance if row.msl.startswith("icv")) or ", ".join(f"`{name}`" for name, _ in IC_SCALARS.get(device.key, ()))
             out.append(f"| `ic` (the vector of initial conditions) | {device.key} | `ic-vector`: the scalar params {icnames} |")
         names = {r.ngspice for r in rows}
@@ -434,6 +434,12 @@ def render(name, notes):
     out.append("")
     icnames = ", ".join(f"`{row.msl}`" for row in chosen[0].instance if row.msl.startswith("icv")) or ", ".join(f"`{name}`" for name, _ in IC_SCALARS.get(chosen[-1].key, ()))
     common = [note.replace("{example}", EXAMPLE[name]).replace("{icnames}", icnames) for note in COMMON]
+    if any(device.key in IC_VECTORS for device in chosen):
+        vectors = ", ".join(f"`{device.key}`" for device in chosen if device.key in IC_VECTORS)
+        note = f"**`ic`** of {vectors} is the param `ic: Option<[f64; N]>` under ngspice's own name, its elements in ngspice's order (ngspice's table has no scalar initial condition for them; design 3.9 `ic-vector`, ruling 2026-12-22): given, each branch is held at its element in the operating point of a transient (section 16 H7)."
+        common = [note if c.startswith("**`ic` and its vectors**") and not icnames else c for c in common]
+        if icnames:
+            common.append(note)
     for index, note in enumerate(common + notes, 1):
         out.append(f"{index}. {note}")
     out.append("")
@@ -673,18 +679,24 @@ HV_STRUCTURAL = (
 STRUCTURAL_ROWS["hisimhv1"] = HV_STRUCTURAL
 STRUCTURAL_ROWS["hisimhv2"] = HV_STRUCTURAL
 
-# the scalar params of an `ic` vector that ngspice names no scalar of (design 3.9 `ic-vector`): the element of the vector each is
-SOI_IC = (("icvds", "D-S"), ("icvgs", "G-S"), ("icvbs", "B-S"), ("icves", "E-S"), ("icvps", "P-S"))
-HISIM_IC = (("icvds", "D-S"), ("icvgs", "G-S"), ("icvbs", "B-S"))
-IC_SCALARS = {**{key: SOI_IC for key in ("bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi")}, **{key: HISIM_IC for key in ("hisim2", "hisimhv1", "hisimhv2")}}
+# the devices whose ngspice table has only the vector `ic` (design 3.9 `ic-vector`, ruling 2026-12-22): the vector is the param
+# `ic: Option<[f64; N]>` under its own name, its elements in ngspice's order (the node differences the device's param function
+# stores, element by element)
+SOI_IC = ("D-S", "G-S", "B-S", "E-S", "P-S")
+HISIM_IC = ("D-S", "G-S", "B-S")
+IC_VECTORS = {**{key: SOI_IC for key in ("bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi")}, **{key: HISIM_IC for key in ("hisim2", "hisimhv1", "hisimhv2")}}
+# the scalar names a device's `ic` vector has none of: kept for the pages of other families, which name scalars
+IC_SCALARS = {}
 
 
 def ic_rows(key):
-    """The rows of the scalar params that stand for the device's `ic` vector."""
-    return tuple(f"| `{name}` | `ic` (element {index}) | `Option<f64>` | V | Initial {pair} voltage: given, the branch is held at it in the operating point of a transient. | option | none |" for index, (name, pair) in enumerate(IC_SCALARS.get(key, ()), 1))
+    """The row of the param `ic`, the vector of the device's initial voltages."""
+    pairs = IC_VECTORS[key]
+    order = ", ".join(pairs)
+    return (f"| `ic` | `ic` | `Option<[f64; {len(pairs)}]>` | V | Initial voltages, in ngspice's order: the {order} node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all {len(pairs)}. | option | none |",)
 
 
-for key in IC_SCALARS:
+for key in IC_VECTORS:
     STRUCTURAL_ROWS[key] = ic_rows(key) + STRUCTURAL_ROWS.get(key, ())
 
 
