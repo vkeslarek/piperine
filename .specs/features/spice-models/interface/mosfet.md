@@ -174,14 +174,11 @@ ngspice: element `M`, `level=3` (`mos3/`). The semi-empirical short-channel mode
 | `vmax` | `vmax` | `f64 = 0.0` | m/s | Maximum carrier drift velocity. | default | none |
 | `xj` | `xj` | `f64 = 0.0` | m | Junction depth. | default | none |
 | `nfs` | `nfs` | `f64 = 0.0` | 1/(cm^2 V) | Fast surface state density. | default | none |
-| `xd` | `xd` | `Option<f64>` | m/V^0.5 | Depletion layer width coefficient: **not settable**; ngspice computes it from `nsub` (`sqrt(alpha)`) and `mos3mpar.c` has no case for it, so a card that sets it fails with `E_BADPARM` (`inpgmod.c` 148-150). | not settable | `xd.is_none()` |
-| `alpha` | `alpha` | `Option<f64>` | m^2/V | Alpha, the depletion factor `2 eps_si / (q nsub)`: **not settable**; ngspice computes it from `nsub` and `mos3mpar.c` has no case for it, so a card that sets it fails with `E_BADPARM` (`inpgmod.c` 148-150). | not settable | `alpha.is_none()` |
 | `eta` | `eta` | `f64 = 0.0` | — | Vds dependence of threshold voltage. | default | none |
 | `delta` | `delta` | `f64 = 0.0` | — | Width effect on threshold. | default | none |
-| `input_delta` | `input_delta` | `Option<f64>` | — | No description in ngspice's parameter table; the quantity the load function reads under this name (`delta`). **Not settable**: `mos3mpar.c` has no case for it, so a card that sets it fails with `E_BADPARM` (`inpgmod.c` 148-150). | not settable | `input_delta.is_none()` |
 | `theta` | `theta` | `f64 = 0.0` | 1/V | Vgs dependence on mobility. | default | none |
 | `kappa` | `kappa` | `f64 = 0.2` | 1/V | Kappa. | default | none |
-| `tnom` | `tnom` | `f64 = 27.0` | °C | Parameter measurement temperature. | computed (ngspice: the run's nominal temperature, design 3.4 rule 6) | `nsub.is_none() \|\| nsub.unwrap_or(0.0) * 1e6 > intrinsic_carrier_density(tnom + CELSIUS_TO_KELVIN)`: a given `nsub` must exceed the intrinsic density at `tnom` ("Nsub < Ni", `mos3temp.c` 51-54, 70, 105-109) |
+| `tnom` | `tnom` | `f64 = 27.0` | °C | Parameter measurement temperature. | computed (ngspice: the run's nominal temperature, design 3.4 rule 6) | `nsub.is_none() \|\| nsub.unwrap_or(0.0) * 1e6 > mos3_intrinsic_carrier_density(tnom + CELSIUS_TO_KELVIN)`: a given `nsub` must exceed the intrinsic density at `tnom` ("Nsub < Ni", `mos3temp.c` 51-54, 70, 105-109) |
 | `kf` | `kf` | `f64 = 0.0` | — | Flicker noise coefficient. | default | none |
 | `af` | `af` | `f64 = 1.0` | — | Flicker noise exponent. | default | none |
 | `nlev` | `nlev` | `i32 = 2` | — | Noise model selection. | default | none (ngspice raises no error for any value; ruling 2026-12-22) |
@@ -189,7 +186,7 @@ ngspice: element `M`, `level=3` (`mos3/`). The semi-empirical short-channel mode
 
 ## `Mos6(d, g, s, b)`
 
-ngspice: element `M`, `level=6` (`mos6/`). The N-th power law model; ngspice has no noise and no AC entry for it (design 5.2: the library has AC by construction and no noise).
+ngspice: element `M`, `level=6` (`mos6/`). The N-th power law model; ngspice has no noise and no AC entry for it (`DEVacLoad`, `DEVnoise` are `NULL` in `mos6init.c`). The library has no noise and the AC of the other Meyer levels (`mos1acld.c`): outside a transient the gate charge currents are the Meyer capacitances of the operating point times the rate of their voltage, so the small-signal sweep sees them as linear capacitors.
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -302,14 +299,11 @@ ngspice: element `M`, `level=9` (`mos9/`). The modified level-3 model with the M
 | `vmax` | `vmax` | `f64 = 0.0` | m/s | Maximum carrier drift velocity. | default | none |
 | `xj` | `xj` | `f64 = 0.0` | m | Junction depth. | default | none |
 | `nfs` | `nfs` | `f64 = 0.0` | 1/(cm^2 V) | Fast surface state density. | default | none |
-| `xd` | `xd` | `Option<f64>` | m/V^0.5 | Depletion layer width coefficient: **not settable**; ngspice computes it from `nsub` (`sqrt(alpha)`) and `mos9mpar.c` has no case for it, so a card that sets it fails with `E_BADPARM` (`inpgmod.c` 148-150). | not settable | `xd.is_none()` |
-| `alpha` | `alpha` | `Option<f64>` | m^2/V | Alpha, the depletion factor `2 eps_si / (q nsub)`: **not settable**; ngspice computes it from `nsub` and `mos9mpar.c` has no case for it, so a card that sets it fails with `E_BADPARM` (`inpgmod.c` 148-150). | not settable | `alpha.is_none()` |
 | `eta` | `eta` | `f64 = 0.0` | — | Vds dependence of threshold voltage. | default | none |
 | `delta` | `delta` | `f64 = 0.0` | — | Width effect on threshold. | default | none |
-| `input_delta` | `input_delta` | `Option<f64>` | — | No description in ngspice's parameter table; the quantity the load function reads under this name (`delta`). **Not settable**: `mos9mpar.c` has no case for it, so a card that sets it fails with `E_BADPARM` (`inpgmod.c` 148-150). | not settable | `input_delta.is_none()` |
 | `theta` | `theta` | `f64 = 0.0` | 1/V | Vgs dependence on mobility. | default | none |
 | `kappa` | `kappa` | `f64 = 0.2` | 1/V | Kappa. | default | none |
-| `tnom` | `tnom` | `f64 = 27.0` | °C | Parameter measurement temperature. | computed (ngspice: the run's nominal temperature, design 3.4 rule 6) | `nsub.is_none() \|\| nsub.unwrap_or(0.0) * 1e6 > intrinsic_carrier_density(tnom + CELSIUS_TO_KELVIN)`: a given `nsub` must exceed the intrinsic density at `tnom` ("Nsub < Ni", `mos9temp.c` 52-55, 71, 109-113) |
+| `tnom` | `tnom` | `f64 = 27.0` | °C | Parameter measurement temperature. | computed (ngspice: the run's nominal temperature, design 3.4 rule 6) | `nsub.is_none() \|\| nsub.unwrap_or(0.0) * 1e6 > mos3_intrinsic_carrier_density(tnom + CELSIUS_TO_KELVIN)`: a given `nsub` must exceed the intrinsic density at `tnom` ("Nsub < Ni", `mos9temp.c` 52-55, 71, 109-113) |
 | `kf` | `kf` | `f64 = 0.0` | — | Flicker noise coefficient. | default | none |
 | `af` | `af` | `f64 = 1.0` | — | Flicker noise exponent. | default | none |
 
@@ -324,8 +318,8 @@ ngspice: element `M`, `.model ... vdmos|vdmosn|vdmosp` (`vdmos/`). The power MOS
 | `off` | `off` | `bool = false` | — | Device initially off. | flag | none |
 | `icvds` | `icvds` | `Option<f64>` | V | Initial D-S voltage. | option | none |
 | `icvgs` | `icvgs` | `Option<f64>` | V | Initial G-S voltage. | option | none |
-| `temp` | `temp` | `Option<f64>` | °C | Instance temperature. | option | none |
-| `dtemp` | `dtemp` | `f64 = 0.0` | K | Instance temperature difference. | default | none |
+| `temp` | `temp` | `Option<f64>` | °C | Instance temperature; not read when `dtemp` is not zero (`vdmosset.c` 266-271 drops `temp` when `dtemp` is given). | option | none |
+| `dtemp` | `dtemp` | `f64 = 0.0` | K | Instance temperature difference; not zero, the temperature is the run's plus it, `temp` given or not. | default | none |
 | `vto` | `vto` | `Option<f64>` | V | Threshold voltage. | computed | none |
 | `kp` | `kp` | `Option<f64>` | A/V^2 | Transconductance parameter. | computed | none |
 | `phi` | `phi` | `f64 = 0.6` | V | Surface potential. | default | `phi > 0.0` ("Phi is not positive", `vdmosset.c` 227-230) |
@@ -394,6 +388,8 @@ ngspice: element `M`, `.model ... vdmos|vdmosn|vdmosp` (`vdmos/`). The power MOS
 
 The same params as `Vdmos` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4). It computes the temperature from `device_kelvin(...) + potential(tj)` and gives the dissipated power to `tj`; `rthjc`, `rthca`, `cthj`, `rth_ext`, `derating` are the thermal network of the model and are read by this module only.
 
+**The thermal nodes carry the rise over the ambient, ngspice's the absolute temperature.** The potentials of `tj` and `tcase` are the rises of the junction and the case over the ambient, in kelvin, with the thermal reference at the ambient (design 3.7 rule 3). ngspice's thermal nodes carry the absolute temperature in degrees Celsius: its source `VdevTemp` holds the far end of `rthca` at the ambient (`vdmosload.c` 638-643, the instance's `temp`, else the circuit's). A thermal element a netlist places on ngspice's `tj` or `tc` therefore reads and drives the rise here; an element from `tc` to node 0 (as in `examples/vdmos/self-heating.sp`) pins ngspice's case near 0 °C and has no twin in the library's frame (the reason cell of that example in the Vdmos matrix).
+
 ## Ngspice parameters with no param
 
 | ngspice | Device | Row of design section 3.9 |
@@ -407,12 +403,14 @@ The same params as `Vdmos` (the table above, row for row); the module exists bec
 | `ic` (the vector of initial conditions) | mos3 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `nmos`, `pmos` | mos3 | `type-keyword`: the param `polarity` |
 | `sens_*` | mos3 | `sens` |
+| `xd`, `alpha`, `input_delta` | mos3 | `refused-by-ngspice`: `mos3.c` lists them, `mos3mpar.c` has no case, so a card that sets one fails |
 | `ic` (the vector of initial conditions) | mos6 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `nmos`, `pmos` | mos6 | `type-keyword`: the param `polarity` |
 | `sens_*` | mos6 | `sens` |
 | `ic` (the vector of initial conditions) | mos9 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `nmos`, `pmos` | mos9 | `type-keyword`: the param `polarity` |
 | `sens_*` | mos9 | `sens` |
+| `xd`, `alpha`, `input_delta` | mos9 | `refused-by-ngspice`: `mos9.c` lists them, `mos9mpar.c` has no case, so a card that sets one fails |
 | `ic` (the vector of initial conditions) | vdmos | `ic-vector`: the scalar params `icvds`, `icvgs` |
 | `vdmosn`, `vdmosp`, `vdmos` (and `nchan`, `pchan`, rewritten by `inpcom.c` 8661-8682) | vdmos | `type-keyword`: the param `polarity` |
 | `thermal` | vdmos | `thermal-flag`: the `...SelfHeating` module |
@@ -432,4 +430,4 @@ The same params as `Vdmos` (the table above, row for row); the module exists bec
 10. **The model's `ps` of level 6 is `ps_sat`** and the instance `ps` is the source perimeter (design 3.2 rule 2): both are params, two rows of the table; `as` is `as_`.
 11. **`l` and `w` are `Option<f64>`**: left out they are ngspice's built-in `defl` and `defw` (100 µm), written in the body (design 3.4 rule 6); `ad` and `as_` are `Option<f64>`, left out 0.
 12. **The Meyer capacitances and the bulk junctions** are shared functions of the family (T68); `mjsw` and `cjsw` follow the table.
-13. **`xd`, `alpha` and `input_delta` of `Mos3` and `Mos9` are not settable**: `mos3.c` 150-154 and `mos9.c` 151-155 list them, but `mos3mpar.c` and `mos9mpar.c` have no case for them (`default: return(E_BADPARM)`, `mos3mpar.c` 202-203, `mos9mpar.c` 194-195), so a card that sets one fails (`inpgmod.c` 148-150). Each is an `Option<f64>` with the `where` `x.is_none()`, so the module refuses it as ngspice does.
+13. **`xd`, `alpha` and `input_delta` of `Mos3` and `Mos9` have no param** (design 3.9, row `refused-by-ngspice`): `mos3.c` 150-154 and `mos9.c` 151-155 list them, but `mos3mpar.c` and `mos9mpar.c` have no case for them (`default: return(E_BADPARM)`, `mos3mpar.c` 202-203, `mos9mpar.c` 194-195), so a card that sets one fails (`inpgmod.c` 148-150). The depletion factor `alpha` and the width coefficient `xd` are computed from `nsub` in the body, as `mos3temp.c` computes them.
