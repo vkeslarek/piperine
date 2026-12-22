@@ -139,3 +139,31 @@ analysis = "op"
 case = "collector_leakage"
 quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the small-signal base resistance with its crowding by irb and rbm, gx of the operating point a constant in the sweep: the magnitude of the base and the collector current"
+analysis = "ac"
+case = "base_crowding_ac"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal base resistance with its crowding by irb and rbm, gx of the operating point a constant in the sweep: the phase of the base and the collector current"
+analysis = "ac"
+case = "base_crowding_ac"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal base resistance falling to rbm with qb, irb left out, gx of the operating point a constant in the sweep: the magnitude of the base and the collector current"
+analysis = "ac"
+case = "base_minimum_ac"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal base resistance falling to rbm with qb, irb left out, gx of the operating point a constant in the sweep: the phase of the base and the collector current"
+analysis = "ac"
+case = "base_minimum_ac"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_PHASE"
