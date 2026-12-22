@@ -3956,7 +3956,12 @@ reason = "b4soi.c names no `lmin`/`lmax`/`wmin`/`wmax`, so ngspice selects no bi
 [[cell]]
 condition = "rbodymod 1 with the body floating (four terminals)"
 analysis = "dc"
-reason = "ngspice-47 finds no DC solution: every such deck logs `Warning: singular matrix:  check node m1#Body`, then `Warning: source stepping failed` (b4soild.c 6287-6289, 6310-6311; ledger B4SOI-2), so the rbodymod 1 cells tie the body to the contact at the source"
+reason = "ngspice-47 finds no DC solution: gmin and source stepping fail and only the `Transient op` fallback ends (at rbdb = 50 ohm the log also has `Warning: singular matrix:  check node m1#Body`) (b4soild.c 6287-6289, 6310-6311; ledger B4SOI-2), so the rbodymod 1 cells tie the body to the contact at the source"
+
+[[cell]]
+condition = "rbodymod 1 with the body tied, DC: the body current i(vp)"
+analysis = "dc"
+reason = "ngspice-47 stamps a current that leaves the device through no terminal (b4soild.c 6289, 9582, 9867, 10550-10558; ledger B4SOI-2): at vgs = 1.0 V the five terminal currents of the nmos card add up to -2.0765e-12 A at vds = 0.6 V and -5.8258e-11 A at 1.2 V in .op, to half of each in a transient at the same bias, and to under 1e-19 A with rbodymod 0; i(vp) is off by the same amount. The library stamps the junction currents alone; the AC twins ac_rbodymod1 and ac_rbodymod1_reverse hold the network"
 
 [[cell]]
 condition = "the initial conditions `ic` in a transient with uic"
