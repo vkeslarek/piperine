@@ -13,6 +13,15 @@ const LEAST_INDUCTANCE: f64 = 1e-12;
 /// Below this `R / L` [1/s], with `G` below `LOSSLESS_CONDUCTANCE`, ngspice takes the line as lossless (`ReadTxL`).
 const LOSSLESS_RATE: f64 = 5.0e5;
 
+/// Within this fraction of the larger of `R/L` and `G/C` a lossy mode of `cpl` is distortionless and runs by its closed form:
+/// the closed form is then exact to about the square of the band, where the Padé form of `txlsetup.c` divides by the
+/// difference of the two rates (deviation CPL-6, finding 64).
+const DISTORTIONLESS_BAND: f64 = 1.0e-6;
+
+/// The real poles, in multiples of its loss rate, a distortionless mode lends the fit of a coupled loss in place of the
+/// Padé poles it has none of; with the extra poles of the fit (0.5, 1.5 and 4 times the fastest) none coincide.
+const DISTORTIONLESS_POLE_FACTORS: [f64; 3] = [0.6, 1.0, 1.6];
+
 /// Below this `G` [S/m], with `R / L` below `LOSSLESS_RATE`, ngspice takes the line as lossless (`ReadTxL`).
 const LOSSLESS_CONDUCTANCE: f64 = 1.0e-2;
 
@@ -55,6 +64,15 @@ impl LineSetup {
         match self {
             LineSetup::Single => "txl: a lossy line with a negative R or G has no Pade form of its admittance during setup of TXL",
             LineSetup::Coupled => "cpl: a lossy mode with a negative R or G has no Pade form of its admittance during setup of CPL",
+        }
+    }
+
+    /// Whether a distortionless lossy line of this device runs by its closed form: a mode of `cpl` does (deviation CPL-6,
+    /// finding 64), and `txl` refuses the line as ngspice does (deviation TXL-2).
+    pub fn solves_distortionless(self) -> bool {
+        match self {
+            LineSetup::Single => false,
+            LineSetup::Coupled => true,
         }
     }
 
@@ -326,17 +344,53 @@ fn scaled_term(term: PoleTerm, constant: f64, scale: f64) -> PoleTerm {
     }
 }
 
+/// Whether a lossy line of loss rates `R/L` = `rate` and `G/C` = `leak` is distortionless, within `DISTORTIONLESS_BAND`
+/// of the larger rate, which is positive.
+fn distortionless(rate: f64, leak: f64) -> bool {
+    leak.max(rate) > 0.0 && (leak - rate).abs() <= DISTORTIONLESS_BAND * leak.max(rate)
+}
+
+/// The closed form of a distortionless lossy line (`G/C = R/L`, within `DISTORTIONLESS_BAND`): `Z = (s + rho) L`,
+/// `Y = (s + rho) C`, so the admittance is the constant `sqrt(C/L)` and the propagation `e^(-s T) e^(-rho T)`, with
+/// `rho` the mean of the two rates, exact to the square of the band. No poles: the lossless line with its attenuation.
+fn distortionless_approximation(r: f64, l: f64, g: f64, c: f64, length: f64) -> LossyLineApproximation {
+    let root = (c / l).sqrt();
+    let delay = (l * c).sqrt() * length;
+    let attenuation = (-0.5 * (r / l + g / c) * delay).exp();
+    LossyLineApproximation {
+        lossless: false,
+        delay: delay,
+        admittance: no_poles(root),
+        propagation: no_poles(attenuation),
+        coupled_admittance: no_poles(root * attenuation),
+        coupled_propagation: no_poles(0.0),
+    }
+}
+
 /// The admittance's and the propagation's Padé terms of a line as `txlsetup.c` finds them, for any loss (the lossless rule
 /// not applied), `L` raised to 1e-12 H/m, the residues not yet scaled: `CoupledTransmissionLines` takes their poles as the
-/// fixed poles of the terms it fits where the loss couples its modes (std::spice::line::coupled).
+/// fixed poles of the terms it fits where the loss couples its modes (std::spice::line::coupled). A distortionless line
+/// has no Padé form; it gives real poles at `DISTORTIONLESS_POLE_FACTORS` times its loss rate.
 pub fn lossy_line_poles(r: f64, l: f64, g: f64, c: f64, length: f64) -> (PoleTerm, PoleTerm) {
     let inductance = l.max(LEAST_INDUCTANCE);
+    if distortionless(r / inductance, g / c) {
+        // no Padé form: the line's functions are constants, and the fit takes real poles about its loss rate
+        let rate = 0.5 * (r / inductance + g / c);
+        let poles = PoleTerm {
+            constant: 1.0,
+            residues: [0.0, 0.0, 0.0],
+            poles: [-DISTORTIONLESS_POLE_FACTORS[0] * rate, -DISTORTIONLESS_POLE_FACTORS[1] * rate, -DISTORTIONLESS_POLE_FACTORS[2] * rate],
+            complex: false,
+        };
+        return (poles, poles);
+    }
     (admittance_term(r, inductance, g, c, LineSetup::Coupled), propagation_term(r, inductance, g, c, length, LineSetup::Coupled))
 }
 
 /// The approximation of a line as `ReadTxL` and `main_pade` of `txlsetup.c` set it up: `L` raised to 1e-12 H/m; a line
-/// with `R/L` below 5e5 and `G` below 1e-2 is lossless; else the Padé forms of `Y` and `H2` and their product `H3`. A
-/// refusal names `setup`'s device.
+/// with `R/L` below 5e5 and `G` below 1e-2 is lossless; a distortionless mode of `cpl` is its closed form
+/// (`distortionless_approximation`); else the Padé forms of `Y` and `H2` and their product `H3`. A refusal names
+/// `setup`'s device.
 /// From ngspice-47 `src/spicelib/devices/txl/txlsetup.c`; see `std/spice/NOTICE`.
 pub fn lossy_line_approximation(r: f64, l: f64, g: f64, c: f64, length: f64, setup: LineSetup) -> LossyLineApproximation {
     let inductance = l.max(LEAST_INDUCTANCE);
@@ -350,6 +404,8 @@ pub fn lossy_line_approximation(r: f64, l: f64, g: f64, c: f64, length: f64, set
             coupled_admittance: no_poles(root),
             coupled_propagation: no_poles(0.0),
         }
+    } else if setup.solves_distortionless() && distortionless(r / inductance, g / c) {
+        distortionless_approximation(r, inductance, g, c, length)
     } else {
         let admittance = admittance_term(r, inductance, g, c, setup);
         let propagation = propagation_term(r, inductance, g, c, length, setup);

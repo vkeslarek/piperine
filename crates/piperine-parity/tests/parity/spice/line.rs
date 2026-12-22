@@ -504,6 +504,13 @@ fn the_shared_return_coupled_loss_equals_the_exact_line() {
 }
 
 #[test]
+fn the_distortionless_coupled_line_equals_the_exact_line() {
+    // every mode distortionless: its closed form is the exact line, so the voltage contract holds it over the sweep; the
+    // operating point is the per-mode path's series resistance with G dropped (CPL-4), not the exact line's
+    CoupledLossGolden::load("cpl_distortionless").hold_sweep(ToleranceContract::DC_VOLTAGE);
+}
+
+#[test]
 fn the_floor_of_a_coupled_loss_keeps_a_negative_mutual_resistance() {
     // CPL-3: the diagonal alone is raised to 1e-4 ohm/m; the mutual -1 ohm/m kept gives a2 = -1.443 mV at the operating
     // point, raised to 1e-4 as ReadCpL raises it +0.14 uV, so DC_VOLTAGE tells the two apart ten thousand times over
@@ -539,10 +546,6 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
         (LineRefusal::pair("[[5.0, 5.0], [5.0, 5.0]]", "[[2e-3, -5e-4], [-5e-4, 1e-3]]", "0.3"), "cpl: a leaky line needs a positive definite resistance matrix"),
         (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 5e-3], [5e-3, 1e-3]]", "0.3"), "cpl: the conductance matrix of the multiconductor system is not positive semidefinite"),
         (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 2e-4], [2e-4, 1e-3]]", "300.0"), "cpl: the equilibrium of the leaky lines attenuates beyond the accuracy of its chain matrix"),
-        (
-            "let p1 = CoupledTransmissionLines::<1> { r: [[4.0]], l: [[2.0]], g: [[2.0]], c: [[1.0]], length: 1.0 }([a1], [b1]);".to_string(),
-            "cpl: a distortionless lossy mode (G/C = R/L)",
-        ),
         ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2.0, g: 2.0, c: 1.0, length: 1.0 }(a1, b1);".to_string(), "txl: a distortionless lossy line (G/C = R/L)"),
         // ngspice's own two refusals of the modes (finding 68), the same messages measured on ngspice-47's cpl
         (

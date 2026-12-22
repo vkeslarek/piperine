@@ -6,6 +6,7 @@ the 31 frequencies of the twin's sweep (100 Hz to 3 GHz, logarithmic) as real an
     python3 golden.py asymmetric > cpl_mixed_ac.tsv
     python3 golden.py asymmetric_leaky > cpl_leaky_ac.tsv
     python3 golden.py asymmetric_lossy > cpl_lossy_ac.tsv
+    python3 golden.py distortionless > cpl_distortionless.tsv
 With `transient`, the golden of `the_coupled_loss_transient_equals_the_exact_line` (analytic/cpl_mixed_tran.tsv): the end
 voltages of the twin `coupled/pair_coupled_loss` (the `light_loss` line, the pulse of transient.py) by Fourier synthesis,
 at the instants of 0.1 ns to 20 ns every 0.1 ns that lie more than 0.3 ns from every arrival of an edge of the source (an
@@ -16,7 +17,10 @@ import math
 import sys
 import numpy as np
 from exact import ExactLine, Circuit
-from measure import CASES
+from measure import CASES, PAIR_C, PAIR_L
+
+# lines with a golden and no fit (the module runs them mode by mode): R = 2e7 L and G = 2e7 C, every mode distortionless
+CASES = dict(CASES, distortionless=([[6.0, 1.2], [1.2, 5.0]], PAIR_L, [[2e-3, -2e-4], [-2e-4, 2.4e-3]], PAIR_C, 0.3))
 
 START, STOP, POINTS = 100.0, 3e9, 31
 NODES = ["a1", "a2", "b1", "b2"]
