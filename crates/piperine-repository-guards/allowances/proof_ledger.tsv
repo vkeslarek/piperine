@@ -12,9 +12,6 @@ spec-closure	C109	run lang-elab-digital names no test commits::elab02_ac2_mem_ad
 spec-closure	C110	run lang-elab-digital names no test commits::elab02_ac3_index_dispatched_commit_read_out_range_run
 spec-closure	C111	run lang-elab-digital names no test commits::elab02_ac4_guarded_commit_d_0_ys_0_acc
 spec-closure	C112	run lang-elab-digital names no test commits::elab02_ac5_commit_s_selector_not_const_drive_checks
-spec-closure	C114	run lang-elab-structure names no test structure_choice::elab03_ac1_template_head_placement_connection_target_contribution_definition
-spec-closure	C115	run lang-elab-structure names no test structure_choice::elab03_ac2_let_s_sink_p_0_0_else
-spec-closure	C116	run lang-elab-structure names no test structure_choice::elab03_ac3_sink_sig_else_written_sig_signal_report
 spec-closure	C123	run lang-elab-values names no test elaboration_values::elab06_ac1_bundle_array_carriers_template_str_range_iterator
 spec-closure	C124	run lang-types-values names no test values::elab06_ac2_range_t_iterator_t_written_type_model
 spec-closure	C125	run lang-elab-digital names no test event_values::elab06_ac3_let_c_cross_x_written_body_c

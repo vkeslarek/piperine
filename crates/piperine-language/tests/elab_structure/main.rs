@@ -12,5 +12,6 @@ mod handles;
 mod instances;
 mod nested_reach;
 mod structure;
+mod structure_choice;
 mod templates;
 mod refused_placements;

@@ -6,6 +6,7 @@
 //! The type of a handle is the type of the carrier: `CheckedType::Node` for a continuous nature, `CheckedType::Carrier` for a
 //! discrete one. [`Types::handle`](crate::types::Types::handle) says which parameters are handles.
 
+use crate::evaluation::StructureUse;
 use crate::msl::Span;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementKind};
 
@@ -218,8 +219,9 @@ impl ModuleTyping<'_, '_> {
             };
             let Some(read) = read else { continue };
             let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            let used = StructureUse::of(self.state.design, expr).described();
             let message = format!(
-                "{form} whose result is a node chooses it by {read}: a node is hardware, chosen at elaboration or named (§1.4.7)"
+                "{form} whose result is a node chooses it by {read}{used}: a node is hardware, chosen at elaboration or named (§1.4.7)"
             );
             self.coded(file, "E0133", span, message, "a node chosen at run time");
             self.state.modules.chosen_nodes.insert(expr);

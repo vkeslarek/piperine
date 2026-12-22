@@ -31,9 +31,11 @@ mod leaves;
 mod limits;
 mod presence;
 mod residual;
+mod structure_choice;
 
 pub use classes::{PositionClass, PositionContent};
 pub(crate) use conditional::ConditionalPosition;
+pub(crate) use structure_choice::StructureUse;
 pub use const_positions::ConstPosition;
 pub use demand::DemandChain;
 pub use limits::{EvaluationLimits, StepCounter};
