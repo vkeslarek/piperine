@@ -396,6 +396,14 @@ impl DigitalLowering<'_, '_, '_> {
         let mut out = Vec::new();
         let mut ok = true;
         for (index, (param, slot)) in params.iter().zip(slots.iter().copied()).enumerate() {
+            // an optional reference has no run-time form to hold in a local, so an inlined call refuses it by name, as a lowered
+            // function does (`declarations.rs`)
+            if self.typed_local(*param).is_some_and(|ty| matches!(ty.optional_payload(self.state.design), Some(CheckedType::Carrier { .. } | CheckedType::Node(_) | CheckedType::AnyNode))) {
+                let declared = self.state.design.declaration_data(*param);
+                let (file, span) = (declared.file, declared.span);
+                self.refuse(file, span, ValueForm::OptionParameterWhosePayloadHasNoValue);
+                return None;
+            }
             ok &= match slot {
                 Some(arg) => self.bind_inlined_argument(scope, &mut out, &name, *param, arg),
                 None => self.bind_inlined_omitted(scope, &mut out, &name, *param, (call, index)),

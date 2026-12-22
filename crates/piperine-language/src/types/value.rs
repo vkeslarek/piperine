@@ -25,6 +25,7 @@ mod loops;
 mod methods;
 mod omission;
 mod operators;
+mod optional_references;
 mod placeholders;
 mod plain;
 mod references;

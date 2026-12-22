@@ -507,3 +507,22 @@ fn elab07_ac3_event_read_bool_outside_guard_reaction_body() {
     let found = CheckedSource::standard_findings(outside);
     assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0441"], "{found:?}");
 }
+
+#[test]
+fn elab11_ac1_none_some_n_written_parameter_type_option() {
+    // ELAB-11 AC 1 (§3.2.8, exception 1): `None` and `Some(n)` written for an optional reference parameter are `E0180`
+    for argument in ["None", "Some(a)", "Some(1)", "(None)"] {
+        let src = format!("fn held(c: Bit<u8>?) -> u8 {{ 0 }}\nmodule Top(in clk: Bit, in a: Bit<u8>, out d: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ d <- held({argument}); }} }}\n");
+        let found = CheckedSource::standard_findings(&src);
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0180"], "{argument}: {found:?}");
+    }
+}
+
+#[test]
+fn elab11_ac2_such_parameter_bound_reference_lifted_lift_call() {
+    // ELAB-11 AC 2: the parameter takes a reference, lifted, or is left out
+    for call in ["held(a)", "held()"] {
+        let src = format!("fn held(c: Bit<u8>?) -> u8 {{ 0 }}\nmodule Top(in clk: Bit, in a: Bit<u8>, out d: Bit<u8> = 0) {{ }}\ndigital for Top {{ on clk.rise() {{ d <- {call}; }} }}\n");
+        assert_eq!(CheckedSource::standard_findings(&src), [], "{call}");
+    }
+}

@@ -32,6 +32,9 @@ impl ExpressionTyping<'_, '_> {
             self.modules().handle_argument(expr, expected);
             return;
         }
+        if self.optional_reference_argument(expr, expected) {
+            return;
+        }
         self.lifted_argument(expr, expected);
     }
 
