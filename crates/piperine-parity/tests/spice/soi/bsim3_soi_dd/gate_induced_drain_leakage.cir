@@ -1,4 +1,4 @@
-* an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with agidl 1e-10, bgidl 1e9 and ngidl 1.2), vds 3 V, the gate swept from -2 to 0 V: the drain leakage into the body
+* an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with agidl 1e-10, bgidl 1e9 and ngidl 1.0), vds 3 V, the gate swept from -2 to 0 V: the drain leakage into the body
 VD d 0 DC 3.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -119,6 +119,6 @@ M1 d g s e p N1 w=1e-05 l=2.5e-07
 + csdesw=1e-12
 + agidl=1e-10
 + bgidl=1000000000.0
-+ ngidl=1.2
++ ngidl=1.0
 .dc vg -2 0 0.05
 .end

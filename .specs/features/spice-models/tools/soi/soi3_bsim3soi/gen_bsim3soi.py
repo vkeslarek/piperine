@@ -616,13 +616,28 @@ class Bench:
         if m.key != 'fd':
             # the gate-induced drain leakage into the body (b3soi*ld.c: weff agidl T1 exp(-bgidl / T1)), read at the contact;
             # the card's agidl 1e-15 gives currents below the floor
-            c = self.new('gate_induced_drain_leakage', 'an n-channel tied-body device (%s with agidl 1e-10, bgidl 1e9 and ngidl 1.2), vds 3 V, the gate swept from -2 to 0 V: the drain leakage into the body' % nm)
-            self.bias(c, 'nmos', 'contact', 3.0, 0.0, changes={'agidl': '1e-10', 'bgidl': '1000000000.0', 'ngidl': '1.2'})
+            # ngidl 1.0: the default of B3SOIPD and B3SOIDD is 1.2, so a 1.2 would ask nothing of it
+            c = self.new('gate_induced_drain_leakage', 'an n-channel tied-body device (%s with agidl 1e-10, bgidl 1e9 and ngidl 1.0), vds 3 V, the gate swept from -2 to 0 V: the drain leakage into the body' % nm)
+            self.bias(c, 'nmos', 'contact', 3.0, 0.0, changes={'agidl': '1e-10', 'bgidl': '1000000000.0', 'ngidl': '1.0'})
             c.analysis = '.dc vg -2 0 0.05'
             c.cell('dc', ['i(vd)', 'i(vp)'], 'DC_CURRENT', 'the drain and contact currents')
         # the setter's rescale of a doping given in 1/m^3 (b3soi*mpar.c: nch above 1e20 and ngate above 1e23 times 1e-6)
         self.transfer('doping_per_cubic_metre', 'an n-channel tied-body device (%s with nch 4e23 and ngate 5e25, which the setter takes in 1/m^3: 4e17 and 5e19 per cm^3), vds 1.5 V' % nm,
                       changes={'nch': '4e+23', 'ngate': '5e+25'})
+        # the offsets of the effective length and width (b3soi*temp.c: dl = lint + ll / L^lln + lw / W^lwn + lwl / (L^lln W^lwn),
+        # dw likewise of wint, wl, wln, ww, wwn, wwl): the full card's 1e-16 move them by less than the floor, so each is
+        # given here a value that moves its offset by a few percent of l or w, the exponents 1.1
+        offsets = {'ll': '5.5e-16', 'lw': '3.2e-14', 'lwl': '1.8e-21', 'lln': '1.1', 'lwn': '1.1',
+                   'wl': '1.65e-14', 'ww': '9.6e-13', 'wwl': '5.3e-20', 'wln': '1.1', 'wwn': '1.1'}
+        # B3SOIDD has no wwl (b3soidd.c)
+        offsets = {k: v for k, v in offsets.items() if k in m.params}
+        self.transfer('geometry_offsets', 'an n-channel tied-body device (%s with ll 5.5e-16, lw 3.2e-14, lwl 1.8e-21, wl 1.65e-14, ww 9.6e-13%s and the exponents lln, lwn, wln, wwn 1.1: each offset about 1e-8 m of l or 3e-7 m of w), vds 1.5 V' % (nm, ', wwl 5.3e-20' if 'wwl' in offsets else ''),
+                      changes=offsets)
+        # kt2 (of the body bias) and ub1 act away from tnom, where the cards give their defaults: here at 125 °C, given, in the
+        # linear region (B3SOIFD: its body bias moves nothing, so the body is held at the source)
+        heated = {'kt2': '0.05', 'ub1': '-1.5e-17'}
+        self.transfer('temperature_coefficients', 'an n-channel tied-body device (%s with kt2 0.05 and ub1 -1.5e-17) at 125 °C, vds 0.05 V, the contact at %s V' % (nm, '0' if m.key == 'fd' else '-0.3'),
+                      vd=0.05, vb=0.0 if m.key == 'fd' else -0.3, changes=heated, options=['.options temp=125'])
         # the geometry grid
         for l, w, tag in (('2.5e-07', '1e-06', 'short_narrow'), ('2.5e-07', '2e-05', 'short_wide'), ('2e-06', '1e-06', 'long_narrow'), ('2e-06', '2e-05', 'long_wide')):
             self.transfer('geometry_%s' % tag, 'an n-channel tied-body device (%s), l %s m and w %s m, vds 1.5 V' % (nm, l, w), instance={'l': l, 'w': w})
@@ -667,6 +682,21 @@ class Bench:
             c.cell('op', ['i(vd)'], 'DC_CURRENT', 'the drain current')
         else:
             c.cell('op', ['i(vd)', 'i(vp)'], 'DC_CURRENT', 'the drain and contact currents')
+        if m.key == 'dd':
+            # b3soiddset.c 1014-1027 and b3soiddld.c 2484-2540: a tied body with rbody or rbsh given is bodyMod 1, the body behind
+            # rbody / sqrt(Vcs) in series with rbsh times the squares nrb (b3soiddtemp.c 85-86); the card has neither, so its
+            # contact cases tie the body ideally. With the contact at the source's potential ngspice-47 reaches no operating
+            # point of bodyMod 1 (a DC sweep runs past 300 s, measured), so the contact is fed from 0.9 V through 1 kOhm: its
+            # forward body current (about 0.3 uA) drops 0.1 V across the body resistance
+            c = self.new('body_resistance_op', 'an n-channel tied-body device (%s with rbody 1e4 and rbsh 1e4, nrb 2 on the instance: bodyMod 1) at vgs 1.2 V, its drain fed from 1.5 V and its contact from 0.9 V, each through 1 kOhm: the body behind its resistance' % nm)
+            c.source('vdd', 'dd', '0', 1.5); c.resistor('rd', 'dd', 'd', 1000.0)
+            c.source('vg', 'g', '0', 1.2); c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0)
+            c.source('vp', 'contact', '0', 0.9); c.resistor('rp', 'contact', 'p', 1000.0)
+            card = self.card(c, 'nmos', 'contact', {'rbody': '10000.0', 'rbsh': '10000.0'})
+            self.place(c, 'm1', card, 'contact', 'd', 'g', 's', 'e', p='p', instance={'w': '1e-05', 'l': '2.5e-07', 'nrb': '2.0'})
+            c.analysis = '.op'
+            c.cell('op', ['v(d)'], 'DC_VOLTAGE', 'the drain voltage')
+            c.cell('op', ['i(vdd)', 'i(vp)'], 'DC_CURRENT', 'the supply and contact currents')
         if m.key != 'fd':
             # B3SOIFD: off seeds only the first iteration and bjtoff is stored and never read, so the two cases would give
             # debug_op's and output_contact_vg10's answers (see the header)
@@ -740,29 +770,75 @@ class Bench:
         if m.key in ('fd', 'dd'):
             self.refusals.append(('a temperature terminal tied to an outside thermal network', 'dc', 'ngspice-47 keeps the temperature node of %s inside the device and never connects an outside node to it (%sset.c), so a network on the terminal t has no ngspice deck; the cases self_heating_* leave the terminal to the device' % (m.spec['sub'].upper().replace('BSIM3SOI', 'B3SOI'), 'b3soi' + m.key)))
 
+    # The bases whose binning terms the binned cases give ten times larger (each about 50 percent of its base): at 5 percent
+    # their terms move no compared current above the floor (measured on ngspice-47), the base's own share of the current
+    # being small on the card (cdsc 2e-5 against Cox, ua times the vertical field, a card's a1 0 or k3b 0, ...)
+    BOOST = {
+        'pd': {
+            'a1', 'a2', 'acde', 'aely', 'agidl', 'ahli', 'b0', 'b1', 'bgidl', 'cdsc', 'cdscb', 'cdscd', 'cit', 'delvt',
+            'dvt0w', 'dvt2w', 'dwb', 'dwg', 'fbjtii', 'isbjt', 'istun', 'k1w2', 'kb1', 'keta', 'lbjt0', 'moin', 'nbjt',
+            'ngidl', 'nsub', 'ntun', 'pdiblc2', 'pdiblcb', 'prwb', 'prwg', 'sii1', 'sii2', 'siid', 'ua', 'uc', 'vabjt',
+            'vtun0', 'wr',
+        },
+        'fd': {
+            'a0', 'a1', 'a2', 'ags', 'b0', 'b1', 'cdsc', 'cdscb', 'cdscd', 'cit', 'delp', 'dvt2w', 'dwb', 'dwg', 'k3b', 'keta',
+            'pdiblc2', 'pdiblcb', 'prwb', 'prwg', 'ua', 'uc', 'w0', 'wr',
+        },
+        'dd': {
+            'a1', 'a2', 'agidl', 'alpha0', 'b0', 'b1', 'bii', 'cdsc', 'cdscb', 'cdscd', 'cit', 'delp', 'dii', 'dvt2w', 'dwb',
+            'dwg', 'istun', 'kbjt1', 'ngidl', 'ntun', 'pdiblc2', 'prwg', 'ua', 'uc', 'wr',
+        },
+    }
+
+    # The narrow-width and bias-dependent width terms the binned cases give beside the binning terms: at w 1 um each moves the
+    # drain current (b3soi*ld.c: Weff of dwg, dwb; Abulk of b0, b1; the subthreshold swing of cdscb, cdscd)
+    NARROW = {'dwg': '1e-08', 'dwb': '1e-08', 'b0': '1e-06', 'b1': '1e-07', 'cdscb': '0.01', 'cdscd': '0.01'}
+
+    def binned_terms(self, factors, boost=False):
+        """Every binning term of the model, each `factors[kind]` times the full card's value of its base (its default where the
+        full card zeroes it); with `boost`, the terms of the bases of `BOOST` ten times larger."""
+        m = self.m
+        binned = []
+        for name in m.order:
+            if not m.is_binned(name):
+                continue
+            base = m.binned_base(name)
+            value = float(m.full(base)) if base not in FULL_EXCLUDED else 1.0
+            if value == 0.0:
+                # the card zeroes the base (rdsw, etab, dvt1w, ...): the binning terms are scaled from its default instead
+                value = m.default(base) or 1.0
+            scale = 10.0 if boost and base in self.BOOST[m.key] else 1.0
+            binned.append((name, repr(value * factors[name[0]] * scale)))
+        return binned
+
     def binned(self):
         m = self.m
         nm = "the card of tests/%s/%s" % (m.spec['sub'], m.spec['nmod'])
         # the metre terms are half the micron ones converted, so the two cases ask different binned values (converted
         # exactly, ngspice gives the two the same answer to the last digit)
         for unit, tag, scale_l, scale_p in (('1', 'micron', 1.0, 1.0), ('0', 'metre', 0.5e-6, 0.5e-12)):
-            binned = []
-            for name in m.order:
-                if not m.is_binned(name):
-                    continue
-                base = m.binned_base(name)
-                value = float(m.full(base)) if base not in FULL_EXCLUDED else 1.0
-                if value == 0.0:
-                    # the card zeroes the base (rdsw, etab, dvt1w, ...): the binning terms are scaled from its default instead
-                    value = m.default(base) or 1.0
-                kind = name[0]
-                factor = {'l': 0.01 * scale_l, 'w': 0.1 * scale_l, 'p': 0.001 * scale_p}[kind]
-                binned.append((name, repr(value * factor)))
+            binned = self.binned_terms({'l': 0.01 * scale_l, 'w': 0.1 * scale_l, 'p': 0.001 * scale_p})
             changes = {'binunit': unit}
             what = 'every length, width and cross-term binning param given, binunit %s (lengths in %s%s)' % (unit, 'µm' if unit == '1' else 'm', '' if unit == '1' else ', each term half the micron case\'s')
             self.transfer('binned_%s_transfer' % tag, 'an n-channel floating-body device (%s), %s, vds 1.5 V' % (nm, what), variant='floating', changes=changes, binned=binned)
             if unit == '1':
                 self.output('binned_%s_output' % tag, 'an n-channel floating-body device (%s), %s, vgs 1.5 V' % (nm, what), changes=changes, binned=binned)
+        # a narrow device (w 1 um: weff about 0.9 um, leff about 0.23 um) where every term moves its base by about 5 percent,
+        # the terms of the bases of BOOST by about 50, with the narrow-width terms of NARROW: the terms the wide cases above
+        # leave below the floor
+        binned = self.binned_terms({'l': 0.012, 'w': 0.05, 'p': 0.01}, boost=True)
+        changes = {'binunit': '1'}
+        changes.update(self.NARROW)
+        what = 'every binning param given, binunit 1, each term about 5 percent of its base (50 for a few bases), dwg, dwb 1e-8, b0 1e-6, b1 1e-7, cdscb, cdscd 1e-2, w 1 um'
+        narrow = {'w': '1e-06'}
+        self.transfer('binned_narrow_transfer', 'an n-channel floating-body device (%s), %s, vds 1.5 V' % (nm, what), variant='floating', changes=changes, binned=binned, instance=narrow)
+        self.output('binned_narrow_output', 'an n-channel floating-body device (%s), %s, vgs 1.5 V' % (nm, what), changes=changes, binned=binned, instance=narrow)
+        # the linear region with the body held below the source (B3SOIFD: floating, its body bias moves nothing): the mobility,
+        # the series resistance and the body-bias terms
+        if m.key == 'fd':
+            self.transfer('binned_narrow_linear', 'an n-channel floating-body device (%s), %s, vds 0.05 V' % (nm, what), variant='floating', vd=0.05, changes=changes, binned=binned, instance=narrow)
+        else:
+            self.transfer('binned_narrow_linear', 'an n-channel tied-body device (%s), %s, vds 0.05 V, the contact at -0.3 V' % (nm, what), vd=0.05, vb=-0.3, changes=changes, binned=binned, instance=narrow)
 
 
 def coverage(model, directory):
@@ -803,9 +879,11 @@ NO_CELL_MOVES = {
         '0 (B3SOIPD gives the back gate of a seven-node device no charge a DC sweep reads); mobmod 3 (the cards\' mobmod 0',
         'runs its law, b3soipdld.c 1287, so at vds 0.05 V and the contact at -0.3 V it is t4_vbm03, measured within 0.92 of',
         'the bound).',
-        'Params no case moves: off, which seeds only the first iteration (b3soipdld.c 350); the binning terms',
-        'ldvt0w wdvt0w pdvt0w ldvt2w wdvt2w pdvt2w of the narrow-width term (measured at most 1.5e-6 of the bound at the',
-        'cards\' widths).',
+        'Params no case moves (each taken back to its default on every deck that sets it moves no compared quantity above the',
+        'floor; measured on ngspice-47): off, which seeds only the first iteration (b3soipdld.c 350); the binning terms',
+        'ldvt2w wdvt2w pdvt2w of the narrow-width body-bias term dvt2w vbseff (b3soipdld.c 885: at most 0.23 of the bound on',
+        'the narrow binned cases, w 1 um, the contact at -0.3 V). igmod and its 14 params move gate_current_igmod1, cth0',
+        'moves self_heating_transient.',
     ],
     'fd': [
         'B3SOIFD loads no body current into the body node (b3soifdld.c 3131-3139; with rbody and rbsh 0 the five-node device',
@@ -813,23 +891,42 @@ NO_CELL_MOVES = {
         'no answer. Left out for that reason: t4 (each sweep gives t5_ve0\'s answer), device_off (debug_op\'s), bjtoff',
         '(output_contact_vg10\'s), the junction cases and ac_saturation_capmod2 (capmod 2 and 3 agree to the last digit);',
         'mobmod 3 (the card\'s mobmod 0 runs its law, b3soifdld.c 1547: t5_ve0\'s answer, measured within 0.06 of the bound).',
-        'Params no case moves, each a term of the body current or charge b3soifdld.c computes and never loads: the impact',
-        'ionization aii bii cii dii alpha0 alpha1 beta0, the gate-induced leakage agidl bgidl ngidl, the parasitic bipolar,',
-        'diode, recombination and tunnel currents abp edl isbjt istun kbjt1 ndiode ntun xbjt xrec xtun, their binning terms',
-        '(l, w and p of each, lisdif pisdif wisdif pisrec wisrec), the body resistance rbody rbsh nrb, the transit time tt',
-        'and the gate-body sidewall cjswg mjswg pbswg; bjtoff (stored, never read); off (seeds only the first iteration,',
-        'b3soifdld.c 349); noif (b3soifdnoi.c has no body shot noise); ladice0 wadice0 padice0 (the size block stores the',
-        'binned adice0, which only b3soifdcheck.c 298 reads, as the model value); pdvt2w wdvt2w (the narrow-width term at',
-        'the cards\' widths, below the floor).',
+        'Params no case moves (each taken back to its default on every deck that sets it moves no compared quantity above the',
+        'floor; measured on ngspice-47, fix round 3). Each a term of the body current or charge b3soifdld.c computes and never',
+        'loads: the impact ionization aii bii cii dii alpha0 alpha1 beta0, the gate-induced leakage agidl bgidl ngidl, the',
+        'parasitic bipolar, diode, recombination and tunnel currents abp edl isbjt istun kbjt1 ndiode ntun xbjt xrec xtun,',
+        'their binning terms (l, w and p of each, lisdif pisdif wisdif lisrec pisrec wisrec), the body resistance rbody rbsh',
+        'nrb, the transit time tt and the gate-body sidewall cjswg mjswg pbswg; bjtoff (stored, never read); off (seeds only',
+        'the first iteration, b3soifdld.c 349); noif (b3soifdnoi.c has no body shot noise); ladice0 wadice0 padice0 (the',
+        'size block stores the binned adice0, which only b3soifdcheck.c 298 reads, as the model value). Terms of the current',
+        'that move it by less than the floor on every deck that gives them (the wide and narrow binned cases, the full card):',
+        'the binning terms (l, w, p) of the subthreshold-swing coefficients cdsc, cdscb, cdscd (b3soifdld.c 1286: (cdsc +',
+        'cdscb vbseff + cdscd vds) Theta0 / Cox, about 0.3 percent of the swing on the card), of the narrow-width terms',
+        'dvt0w, dvt2w (1007, 1188; dvt2w itself too, its product with vbseff), of the bias terms of the width dwg, dwb (1395),',
+        'of b0, b1 (the Abulk term b0 / (weff + b1), 1441; b0 itself too), of a1, a2 (Lambda, 1609; the cards\' a1 0) and of',
+        'uc (the body-bias mobility term, 788); delp and pdelp (the limit of vbs below phi, 1149); pwr; cgeo (the gate to',
+        'back-gate overlap of the transient load, cgeo leff: 2.3e-19 F on the full card).',
     ],
     'dd': [
         'Left out: t4 at a body bias of -0.3 V and 0 V (the answer of t5_ve0), junction_reverse (the',
         'reverse diode current is 1.3e-17 A, below the floor), ac_saturation_capmod2 (capmod 2 gives ac_saturation\'s',
         'answer of the card\'s capmod 3 within 0.63 of the bound, measured); mobmod 3 (the card\'s mobmod 0 runs its law,',
         'b3soiddld.c 1581: at the contact\'s -0.3 V t5_ve0\'s answer, measured within 0.26 of the bound).',
-        'Params no case moves: off (seeds only the first iteration, b3soiddld.c 378); nrb (declared, b3soidd.c 47, and never',
-        'read); ladice0 wadice0 padice0 (the size block stores the binned adice0, which only b3soiddcheck.c 298 reads, as the',
-        'model value); pdvt0w pdvt2w (the narrow-width term at the cards\' widths, below the floor).',
+        'rbody, rbsh and nrb (read by b3soiddtemp.c 85-86 and b3soiddld.c 2489-2530 when a tied body has rbody or rbsh: bodyMod',
+        '1) move body_resistance_op; the card has neither, so its contact cases tie the body ideally.',
+        'Params no case moves (each taken back to its default on every deck that sets it moves no compared quantity above the',
+        'floor; measured on ngspice-47, fix round 3): off (seeds only the first iteration, b3soiddld.c 378); ladice0 wadice0',
+        'padice0 (the size block stores the binned adice0, which only b3soiddcheck.c 298 reads, as the model value). Terms of',
+        'the current that move it by less than the floor on every deck that gives them (the wide and narrow binned cases, the',
+        'full card): the binning terms (l, w, p) of the subthreshold-swing coefficients cdsc, cdscb, cdscd (b3soiddld.c 1320:',
+        '(cdsc + cdscb vbseff + cdscd vds) Theta0 / Cox, about 0.3 percent of the swing on the card), of the narrow-width',
+        'terms dvt0w, dvt2w (1036, 1222; dvt2w itself too), of the bias terms of the width dwg, dwb (1429), of b0, b1 (the',
+        'Abulk term b0 / (weff + b1), 1475; b0 itself too), of a1, a2 (Lambda, 1643; the cards\' a1 0), of uc (the body-bias',
+        'mobility term, 817), of the tunnel current\'s ntun, istun and of the recombination current\'s isrec (lntun pntun',
+        'wntun pistun wistun pisrec wisrec; the card\'s istun 0), of the gate-induced leakage (pagidl pbgidl pngidl) and the',
+        'impact ionization (pcii), and pprwb; xtun (the tunnel current\'s temperature exponent, read away from tnom only);',
+        'delp (the limit of vbs below phi, 1183); pwr; cgeo (the gate to back-gate overlap of the transient load, cgeo leff:',
+        '2.3e-19 F on the full card).',
     ],
 }
 

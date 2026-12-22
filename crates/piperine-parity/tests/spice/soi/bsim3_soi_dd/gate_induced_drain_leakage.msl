@@ -1,4 +1,4 @@
-//! Twin of `gate_induced_drain_leakage.cir`: an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with agidl 1e-10, bgidl 1e9 and ngidl 1.2), vds 3 V, the gate swept from -2 to 0 V: the drain leakage into the body.
+//! Twin of `gate_induced_drain_leakage.cir`: an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with agidl 1e-10, bgidl 1e9 and ngidl 1.0), vds 3 V, the gate swept from -2 to 0 V: the drain leakage into the body.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -120,7 +120,7 @@ alias N1BodyContact = Bsim3SoiDdBodyContact {
     csdesw: 1e-12,
     agidl: 1e-10,
     bgidl: 1000000000.0,
-    ngidl: 1.2,
+    ngidl: 1.0,
 };
 
 module GateInducedDrainLeakage() {

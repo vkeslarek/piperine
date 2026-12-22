@@ -8,9 +8,21 @@
 # reverse diode current is 1.3e-17 A, below the floor), ac_saturation_capmod2 (capmod 2 gives ac_saturation's
 # answer of the card's capmod 3 within 0.63 of the bound, measured); mobmod 3 (the card's mobmod 0 runs its law,
 # b3soiddld.c 1581: at the contact's -0.3 V t5_ve0's answer, measured within 0.26 of the bound).
-# Params no case moves: off (seeds only the first iteration, b3soiddld.c 378); nrb (declared, b3soidd.c 47, and never
-# read); ladice0 wadice0 padice0 (the size block stores the binned adice0, which only b3soiddcheck.c 298 reads, as the
-# model value); pdvt0w pdvt2w (the narrow-width term at the cards' widths, below the floor).
+# rbody, rbsh and nrb (read by b3soiddtemp.c 85-86 and b3soiddld.c 2489-2530 when a tied body has rbody or rbsh: bodyMod
+# 1) move body_resistance_op; the card has neither, so its contact cases tie the body ideally.
+# Params no case moves (each taken back to its default on every deck that sets it moves no compared quantity above the
+# floor; measured on ngspice-47, fix round 3): off (seeds only the first iteration, b3soiddld.c 378); ladice0 wadice0
+# padice0 (the size block stores the binned adice0, which only b3soiddcheck.c 298 reads, as the model value). Terms of
+# the current that move it by less than the floor on every deck that gives them (the wide and narrow binned cases, the
+# full card): the binning terms (l, w, p) of the subthreshold-swing coefficients cdsc, cdscb, cdscd (b3soiddld.c 1320:
+# (cdsc + cdscb vbseff + cdscd vds) Theta0 / Cox, about 0.3 percent of the swing on the card), of the narrow-width
+# terms dvt0w, dvt2w (1036, 1222; dvt2w itself too), of the bias terms of the width dwg, dwb (1429), of b0, b1 (the
+# Abulk term b0 / (weff + b1), 1475; b0 itself too), of a1, a2 (Lambda, 1643; the cards' a1 0), of uc (the body-bias
+# mobility term, 817), of the tunnel current's ntun, istun and of the recombination current's isrec (lntun pntun
+# wntun pistun wistun pisrec wisrec; the card's istun 0), of the gate-induced leakage (pagidl pbgidl pngidl) and the
+# impact ionization (pcii), and pprwb; xtun (the tunnel current's temperature exponent, read away from tnom only);
+# delp (the limit of vbs below phi, 1183); pwr; cgeo (the gate to back-gate overlap of the transient load, cgeo leff:
+# 2.3e-19 F on the full card).
 
 [[cell]]
 condition = "ngspice's tests/bsim3soidd/t3.cir, its second sweep taken at vgs 0.5 V (one case per gate voltage), its options left out: an n-channel floating-body output characteristic and its kink: the source and drain currents"
@@ -433,7 +445,7 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with agidl 1e-10, bgidl 1e9 and ngidl 1.2), vds 3 V, the gate swept from -2 to 0 V: the drain leakage into the body: the drain and contact currents"
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with agidl 1e-10, bgidl 1e9 and ngidl 1.0), vds 3 V, the gate swept from -2 to 0 V: the drain leakage into the body: the drain and contact currents"
 analysis = "dc"
 case = "gate_induced_drain_leakage"
 quantities = ["i(vd)", "i(vp)"]
@@ -443,6 +455,20 @@ contract = "DC_CURRENT"
 condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with nch 4e23 and ngate 5e25, which the setter takes in 1/m^3: 4e17 and 5e19 per cm^3), vds 1.5 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "doping_per_cubic_metre"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with ll 5.5e-16, lw 3.2e-14, lwl 1.8e-21, wl 1.65e-14, ww 9.6e-13 and the exponents lln, lwn, wln, wwn 1.1: each offset about 1e-8 m of l or 3e-7 m of w), vds 1.5 V: the drain current from subthreshold to strong inversion"
+analysis = "dc"
+case = "geometry_offsets"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with kt2 0.05 and ub1 -1.5e-17) at 125 °C, vds 0.05 V, the contact at -0.3 V: the drain current from subthreshold to strong inversion"
+analysis = "dc"
+case = "temperature_coefficients"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
@@ -492,6 +518,27 @@ contract = "DC_CURRENT"
 condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod), every length, width and cross-term binning param given, binunit 0 (lengths in m, each term half the micron case's), vds 1.5 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "binned_metre_transfer"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod), every binning param given, binunit 1, each term about 5 percent of its base (50 for a few bases), dwg, dwb 1e-8, b0 1e-6, b1 1e-7, cdscb, cdscd 1e-2, w 1 um, vds 1.5 V: the drain current from subthreshold to strong inversion"
+analysis = "dc"
+case = "binned_narrow_transfer"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod), every binning param given, binunit 1, each term about 5 percent of its base (50 for a few bases), dwg, dwb 1e-8, b0 1e-6, b1 1e-7, cdscb, cdscd 1e-2, w 1 um, vgs 1.5 V: the drain current through the linear region into saturation"
+analysis = "dc"
+case = "binned_narrow_output"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod), every binning param given, binunit 1, each term about 5 percent of its base (50 for a few bases), dwg, dwb 1e-8, b0 1e-6, b1 1e-7, cdscb, cdscd 1e-2, w 1 um, vds 0.05 V, the contact at -0.3 V: the drain current from subthreshold to strong inversion"
+analysis = "dc"
+case = "binned_narrow_linear"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
@@ -556,6 +603,20 @@ condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.
 analysis = "op"
 case = "instance_parameters"
 quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with rbody 1e4 and rbsh 1e4, nrb 2 on the instance: bodyMod 1) at vgs 1.2 V, its drain fed from 1.5 V and its contact from 0.9 V, each through 1 kOhm: the body behind its resistance: the drain voltage"
+analysis = "op"
+case = "body_resistance_op"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod with rbody 1e4 and rbsh 1e4, nrb 2 on the instance: bodyMod 1) at vgs 1.2 V, its drain fed from 1.5 V and its contact from 0.9 V, each through 1 kOhm: the body behind its resistance: the supply and contact currents"
+analysis = "op"
+case = "body_resistance_op"
+quantities = ["i(vdd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
