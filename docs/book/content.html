@@ -12766,16 +12766,16 @@ icc = (itf − itr) / qb</pre>
 <tr><td><code>m</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Multiplier.</td></tr>
 <tr><td><code>selft</code></td><td><code>Option&lt;i32&gt;</code></td><td>—</td><td>Self-heating switch: 0 off, 1 on (with <code>rth</code> above zero); read by <code>VbicSelfHeating</code> only, <code>Vbic</code> has no thermal node.</td></tr>
 <tr><td><code>tnom</code></td><td><code>f64</code></td><td><code>27.0</code></td><td>Parameter measurement temperature [°C].</td></tr>
-<tr><td><code>rcx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Extrinsic coll resistance [Ω].</td></tr>
-<tr><td><code>rci</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Intrinsic coll resistance [Ω].</td></tr>
+<tr><td><code>rcx</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Extrinsic coll resistance: given, stored as at least 0.01 (<code>vbicmpar.c</code> 20, 43-49) and the node <code>collector</code> exists; left out, 0 and the branch is a short (<code>vbicsetup.c</code>) [Ω].</td></tr>
+<tr><td><code>rci</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Intrinsic coll resistance: a value below 0.01 is read as 0.01 (<code>vbicmpar.c</code> 20, 50-56) [Ω].</td></tr>
 <tr><td><code>vo</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Epi drift saturation voltage [V].</td></tr>
 <tr><td><code>gamm</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Epi doping parameter.</td></tr>
 <tr><td><code>hrcf</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>High current RC factor.</td></tr>
-<tr><td><code>rbx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Extrinsic base resistance [Ω].</td></tr>
-<tr><td><code>rbi</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Intrinsic base resistance [Ω].</td></tr>
-<tr><td><code>re</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Intrinsic emitter resistance [Ω].</td></tr>
-<tr><td><code>rs</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Intrinsic substrate resistance [Ω].</td></tr>
-<tr><td><code>rbp</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Parasitic base resistance [Ω].</td></tr>
+<tr><td><code>rbx</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Extrinsic base resistance: given, stored as at least 0.01 (<code>vbicmpar.c</code> 20, 69-75) and the node <code>base</code> exists; left out, 0 and the branch is a short (<code>vbicsetup.c</code>) [Ω].</td></tr>
+<tr><td><code>rbi</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Intrinsic base resistance: a value below 0.01 is read as 0.01 (<code>vbicmpar.c</code> 20, 76-82) [Ω].</td></tr>
+<tr><td><code>re</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Intrinsic emitter resistance: given, stored as at least 0.01 (<code>vbicmpar.c</code> 20, 83-89) and the node <code>emitter</code> exists; left out, 0 and the branch is a short (<code>vbicsetup.c</code>) [Ω].</td></tr>
+<tr><td><code>rs</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Intrinsic substrate resistance: given, stored as at least 0.01 (<code>vbicmpar.c</code> 20, 90-96) and the node <code>substrate</code> exists; left out, 0 and the branch is a short (<code>vbicsetup.c</code>) [Ω].</td></tr>
+<tr><td><code>rbp</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Parasitic base resistance: a value below 0.01 is read as 0.01 (<code>vbicmpar.c</code> 20, 97-103) [Ω].</td></tr>
 <tr><td><code>is</code></td><td><code>f64</code></td><td><code>1e-16</code></td><td>Transport saturation current [A].</td></tr>
 <tr><td><code>nf</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Forward emission coefficient.</td></tr>
 <tr><td><code>nr</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Reverse emission coefficient.</td></tr>
@@ -13075,10 +13075,10 @@ module TransitFrequency() {
 <div class="table-wrap"><table data-generated="std::spice::bipolar::Hicum2">
 <thead><tr><th>Param</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead>
 <tbody>
-<tr><td><code>polarity</code></td><td><code>BjtPolarity</code></td><td><code>BjtPolarity::Npn</code></td><td>The type of the transistor: <code>Npn</code> or <code>Pnp</code> (ngspice: the <code>type</code> of the model card, or its <code>npn</code> or <code>pnp</code> flag).</td></tr>
+<tr><td><code>polarity</code></td><td><code>BjtPolarity</code></td><td><code>BjtPolarity::Npn</code></td><td>The type of the transistor: <code>Npn</code> or <code>Pnp</code> (ngspice: the <code>type</code> of the model card, or its <code>npn</code> or <code>pnp</code> flag). A pnp is the npn mirrored, the type applied once; ngspice-47 applies it twice and solves no pnp (<code>deviations.md</code> HICUM-1).</td></tr>
 <tr><td><code>area</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Area factor.</td></tr>
 <tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>Device initially off.</td></tr>
-<tr><td><code>ic</code></td><td><code>Option&lt;[f64; 3]&gt;</code></td><td>—</td><td>Initial condition vector, in ngspice's order: the B-E, the C-E and the C-S voltage (ngspice puts the third on the S-C junction voltage, <code>hicumL2.cpp</code> 1255) [V].</td></tr>
+<tr><td><code>ic</code></td><td><code>[Option&lt;f64&gt;; 3]</code></td><td><code>[None, None, None]</code></td><td>Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage; a card giving k values gives the first k (<code>hicum2param.c</code> 48-63). ngspice names the third the C-S voltage (<code>hicum2getic.c</code> 43-47) but its load uses it as the S-C junction voltage (<code>hicumL2.cpp</code> 1255), and the module holds it there, as <code>v(si, ci)</code> [V].</td></tr>
 <tr><td><code>m</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Multiplier.</td></tr>
 <tr><td><code>temp</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Instance temperature [°C].</td></tr>
 <tr><td><code>dt</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Instance delta temperature [K].</td></tr>
@@ -13589,19 +13589,19 @@ module Top() {
 <tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>Device is initially off.</td></tr>
 <tr><td><code>nqsmod</code></td><td><code>i32</code></td><td><code>0</code></td><td>Non-quasi-static model selector.</td></tr>
 <tr><td><code>acnqsmod</code></td><td><code>i32</code></td><td><code>0</code></td><td>AC NQS model selector.</td></tr>
-<tr><td><code>geo</code></td><td><code>i32</code></td><td><code>0</code></td><td>ACM model drain/source connection.</td></tr>
+<tr><td><code>geo</code></td><td><code>i32</code></td><td><code>0</code></td><td>ACM model drain/source connection: 0 and 2 leave the drain unshared, 0 and 1 the source; any other value shares both, as <code>devsup.c</code> 309-333 reads it (no <code>where</code>: ngspice maps every value).</td></tr>
 <tr><td><code>delvto</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Zero bias threshold voltage variation [V].</td></tr>
 <tr><td><code>mulu0</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Low field mobility multiplier.</td></tr>
 <tr><td><code>icvgs</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>GS initial voltage [V].</td></tr>
 <tr><td><code>icvds</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>DS initial voltage [V].</td></tr>
 <tr><td><code>icvbs</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>BS initial voltage [V].</td></tr>
-<tr><td><code>capmod</code></td><td><code>i32</code></td><td><code>3</code></td><td>Capacitance model selector.</td></tr>
-<tr><td><code>mobmod</code></td><td><code>i32</code></td><td><code>1</code></td><td>Mobility model selector.</td></tr>
-<tr><td><code>noimod</code></td><td><code>i32</code></td><td><code>1</code></td><td>Noise model selector.</td></tr>
-<tr><td><code>acm</code></td><td><code>i32</code></td><td><code>0</code></td><td>Area calculation method selector.</td></tr>
-<tr><td><code>calcacm</code></td><td><code>i32</code></td><td><code>0</code></td><td>Area calculation method ACM=12.</td></tr>
-<tr><td><code>paramchk</code></td><td><code>i32</code></td><td><code>0</code></td><td>Model parameter checking selector.</td></tr>
-<tr><td><code>binunit</code></td><td><code>i32</code></td><td><code>1</code></td><td>Bin unit selector.</td></tr>
+<tr><td><code>capmod</code></td><td><code>i32</code></td><td><code>3</code></td><td>Capacitance model selector: 0 to 3. ngspice has no branch for another value and reads unset charges (<code>b3ld.c</code> 1265-1955), so the <code>where</code> refuses it.</td></tr>
+<tr><td><code>mobmod</code></td><td><code>i32</code></td><td><code>1</code></td><td>Mobility model selector: 1, 2, and any other value runs the third form (<code>b3ld.c</code> 804-822), with the <code>uc</code> and <code>uc1</code> defaults of the third only at 3 (<code>b3set.c</code> 165-172); no <code>where</code>: ngspice maps every value.</td></tr>
+<tr><td><code>noimod</code></td><td><code>i32</code></td><td><code>1</code></td><td>Noise model selector: 1 to 6. ngspice has no branch for another value and adds an unset channel noise density (<code>b3noi.c</code> 181-218, a local of <code>BSIM3noise</code>), so the <code>where</code> refuses it.</td></tr>
+<tr><td><code>acm</code></td><td><code>i32</code></td><td><code>0</code></td><td>Area calculation method selector. ngspice's <code>devsup.c</code> (227, 345) leaves the resistances and saturation currents unset for a value not listed, so the <code>where</code> refuses it.</td></tr>
+<tr><td><code>calcacm</code></td><td><code>i32</code></td><td><code>0</code></td><td>Area calculation method ACM=12: 1 computes the areas from <code>hdif</code>; any other value does not (<code>devsup.c</code> 281, 294 test <code>== 1</code>), and a positive value with <code>acm</code> other than 12 is replaced by 0 (<code>b3check.c</code> 178-182). No <code>where</code>.</td></tr>
+<tr><td><code>paramchk</code></td><td><code>i32</code></td><td><code>0</code></td><td>Model parameter checking selector: 1 makes the replacements of <code>b3check.c</code> 234-340; any other value does not (it tests <code>== 1</code>). No <code>where</code>.</td></tr>
+<tr><td><code>binunit</code></td><td><code>i32</code></td><td><code>1</code></td><td>Bin unit selector: 1 reads the binned terms in µm; any other value in m (<code>b3temp.c</code> 240 tests <code>== 1</code>). No <code>where</code>.</td></tr>
 <tr><td><code>tox</code></td><td><code>f64</code></td><td><code>1.5e-8</code></td><td>Gate oxide thickness in meters [m].</td></tr>
 <tr><td><code>toxm</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Gate oxide thickness used in extraction [m].</td></tr>
 <tr><td><code>cdsc</code></td><td><code>f64</code></td><td><code>0.00024</code></td><td>Drain/Source and channel coupling capacitance [F/m^2].</td></tr>
@@ -13618,8 +13618,8 @@ module Top() {
 <tr><td><code>a2</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Non-saturation effect coefficient.</td></tr>
 <tr><td><code>keta</code></td><td><code>f64</code></td><td><code>-0.047</code></td><td>Body-bias coefficient of non-uniform depletion width effect [1/V].</td></tr>
 <tr><td><code>nsub</code></td><td><code>f64</code></td><td><code>6e16</code></td><td>Substrate doping concentration [cm^-3].</td></tr>
-<tr><td><code>nch</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Channel doping concentration [cm^-3].</td></tr>
-<tr><td><code>ngate</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Poly-gate doping concentration [cm^-3].</td></tr>
+<tr><td><code>nch</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Channel doping concentration [cm^-3]; a value above 1e20 is read in m^-3 (<code>b3mpar.c</code> 138).</td></tr>
+<tr><td><code>ngate</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Poly-gate doping concentration [cm^-3]; a value above 1.000001e24 is read in m^-3 (<code>b3mpar.c</code> 144).</td></tr>
 <tr><td><code>gamma1</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Vth body coefficient [V^0.5].</td></tr>
 <tr><td><code>gamma2</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Vth body coefficient [V^0.5].</td></tr>
 <tr><td><code>vbx</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Vth transition body Voltage [V].</td></tr>
@@ -13657,7 +13657,7 @@ module Top() {
 <tr><td><code>cgdo</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Gate-drain overlap capacitance per width [F/m].</td></tr>
 <tr><td><code>cgbo</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Gate-bulk overlap capacitance per length [F/m].</td></tr>
 <tr><td><code>xpart</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Channel charge partitioning.</td></tr>
-<tr><td><code>elm</code></td><td><code>f64</code></td><td><code>5.0</code></td><td>Non-quasi-static Elmore Constant Parameter.</td></tr>
+<tr><td><code>elm</code></td><td><code>f64</code></td><td><code>5.0</code></td><td>Non-quasi-static Elmore Constant Parameter: scales the drift part of the relaxation rate of the charge node, <code>u0 elm / (cox weffCV leffCV^3)</code> times the channel charge (<code>b3temp.c</code> 620-621; ngspice's instance copy differs, deviation BSIM3-3).</td></tr>
 <tr><td><code>delta</code></td><td><code>f64</code></td><td><code>0.01</code></td><td>Effective Vds parameter [V].</td></tr>
 <tr><td><code>rsh</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Source-drain sheet resistance [Ω/□].</td></tr>
 <tr><td><code>rdsw</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Source-drain resistance per width [Ω µm^wr].</td></tr>
@@ -13762,8 +13762,8 @@ module Top() {
 <tr><td><code>la2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of a2: adds this over <code>leff</code> to <code>a2</code> [µm].</td></tr>
 <tr><td><code>lketa</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of keta: adds this over <code>leff</code> to <code>keta</code> [(1/V) µm].</td></tr>
 <tr><td><code>lnsub</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of nsub: adds this over <code>leff</code> to <code>nsub</code> [(cm^-3) µm].</td></tr>
-<tr><td><code>lnch</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of nch: adds this over <code>leff</code> to <code>nch</code> [(cm^-3) µm].</td></tr>
-<tr><td><code>lngate</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of ngate: adds this over <code>leff</code> to <code>ngate</code> [(cm^-3) µm].</td></tr>
+<tr><td><code>lnch</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of nch: adds this over <code>leff</code> to <code>nch</code> [(cm^-3) µm]; a value above 1e20 is read in m^-3.</td></tr>
+<tr><td><code>lngate</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of ngate: adds this over <code>leff</code> to <code>ngate</code> [(cm^-3) µm]; a value above 1e23 is read in m^-3.</td></tr>
 <tr><td><code>lgamma1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of gamma1: adds this over <code>leff</code> to <code>gamma1</code> [(V^0.5) µm].</td></tr>
 <tr><td><code>lgamma2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of gamma2: adds this over <code>leff</code> to <code>gamma2</code> [(V^0.5) µm].</td></tr>
 <tr><td><code>lvbx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Length dependence of vbx: adds this over <code>leff</code> to <code>vbx</code> [(V) µm].</td></tr>
@@ -13845,8 +13845,8 @@ module Top() {
 <tr><td><code>wa2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of a2: adds this over <code>weff</code> to <code>a2</code> [µm].</td></tr>
 <tr><td><code>wketa</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of keta: adds this over <code>weff</code> to <code>keta</code> [(1/V) µm].</td></tr>
 <tr><td><code>wnsub</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of nsub: adds this over <code>weff</code> to <code>nsub</code> [(cm^-3) µm].</td></tr>
-<tr><td><code>wnch</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of nch: adds this over <code>weff</code> to <code>nch</code> [(cm^-3) µm].</td></tr>
-<tr><td><code>wngate</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of ngate: adds this over <code>weff</code> to <code>ngate</code> [(cm^-3) µm].</td></tr>
+<tr><td><code>wnch</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of nch: adds this over <code>weff</code> to <code>nch</code> [(cm^-3) µm]; a value above 1e20 is read in m^-3.</td></tr>
+<tr><td><code>wngate</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of ngate: adds this over <code>weff</code> to <code>ngate</code> [(cm^-3) µm]; a value above 1e23 is read in m^-3.</td></tr>
 <tr><td><code>wgamma1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of gamma1: adds this over <code>weff</code> to <code>gamma1</code> [(V^0.5) µm].</td></tr>
 <tr><td><code>wgamma2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of gamma2: adds this over <code>weff</code> to <code>gamma2</code> [(V^0.5) µm].</td></tr>
 <tr><td><code>wvbx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Width dependence of vbx: adds this over <code>weff</code> to <code>vbx</code> [(V) µm].</td></tr>
@@ -13928,8 +13928,8 @@ module Top() {
 <tr><td><code>pa2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of a2: adds this over <code>leff weff</code> to <code>a2</code> [µm^2].</td></tr>
 <tr><td><code>pketa</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of keta: adds this over <code>leff weff</code> to <code>keta</code> [(1/V) µm^2].</td></tr>
 <tr><td><code>pnsub</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of nsub: adds this over <code>leff weff</code> to <code>nsub</code> [(cm^-3) µm^2].</td></tr>
-<tr><td><code>pnch</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of nch: adds this over <code>leff weff</code> to <code>nch</code> [(cm^-3) µm^2].</td></tr>
-<tr><td><code>pngate</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of ngate: adds this over <code>leff weff</code> to <code>ngate</code> [(cm^-3) µm^2].</td></tr>
+<tr><td><code>pnch</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of nch: adds this over <code>leff weff</code> to <code>nch</code> [(cm^-3) µm^2]; a value above 1e20 is read in m^-3.</td></tr>
+<tr><td><code>pngate</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of ngate: adds this over <code>leff weff</code> to <code>ngate</code> [(cm^-3) µm^2]; a value above 1e23 is read in m^-3.</td></tr>
 <tr><td><code>pgamma1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of gamma1: adds this over <code>leff weff</code> to <code>gamma1</code> [(V^0.5) µm^2].</td></tr>
 <tr><td><code>pgamma2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of gamma2: adds this over <code>leff weff</code> to <code>gamma2</code> [(V^0.5) µm^2].</td></tr>
 <tr><td><code>pvbx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Cross-term dependence of vbx: adds this over <code>leff weff</code> to <code>vbx</code> [(V) µm^2].</td></tr>
