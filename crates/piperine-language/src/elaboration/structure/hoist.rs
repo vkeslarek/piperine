@@ -363,7 +363,7 @@ impl StructureLowering<'_, '_, '_> {
         if !self.hoistable(module, file, node.span) {
             return None;
         }
-        let written: Vec<BodyFieldInitializer> = match &self.state.design.expression_node(*callee).kind {
+        let written: Vec<BodyFieldInitializer> = match &self.state.design.expression_node(self.state.design.same_value(*callee)).kind {
             BodyExpressionKind::Struct { fields, class: StructClass::Template(m), .. } if *m == module => fields.clone(),
             _ => params.clone().unwrap_or_default(),
         };

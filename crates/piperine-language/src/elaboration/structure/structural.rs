@@ -509,10 +509,35 @@ impl StructureLowering<'_, '_, '_> {
             let node = self.state.design.expression_node(expr);
             let (true, BodyExpressionKind::Call { arguments, .. }) = (owners.contains(&node.owner) && matches!(self.state.types.callee(expr), Some(crate::types::Callee::Core(_))), &node.kind) else { continue };
             for argument in arguments.iter().filter(|argument| self.typed(argument.value).is_some_and(|ty| ty.is_optional(self.state.design))) {
-                found.extend(StructuralParamReads::new(self.state.design, self.state.types).of(argument.value).into_iter().flatten());
+                self.collect_value_params(argument.value, &mut found, &mut Vec::new());
             }
         }
         found
+    }
+
+    /// Adds to `found` every param `expr` reads anywhere (a condition, a scrutinee, an argument of a call), following a `let` it
+    /// names to its value: the value of an optional is what these params fix, per instance. `seen` are the `let`s followed.
+    fn collect_value_params(&self, expr: BodyExpressionId, found: &mut Vec<DeclarationId>, seen: &mut Vec<DeclarationId>) {
+        let node = self.state.design.expression_node(expr);
+        if let BodyExpressionKind::Path(path) = &node.kind
+            && let Some(PomResolution::Declaration(decl)) = self.state.design.path_node(*path).segments.last().map(|s| s.resolution)
+        {
+            match &self.state.design.declaration_data(decl).kind {
+                DeclarationKind::Param(_) => found.push(decl),
+                // a value input is a param of its instance (`hoist.rs`), which the caller's argument fixes
+                DeclarationKind::Port(_) if StructuralParamReads::new(self.state.design, self.state.types).is_value_input(decl) => found.push(decl),
+                DeclarationKind::Let(_) | DeclarationKind::Binding(_) if !seen.contains(&decl) => {
+                    seen.push(decl);
+                    if let Some(value) = self.body_let_value(decl) {
+                        self.collect_value_params(value, found, seen);
+                    }
+                }
+                _ => {}
+            }
+        }
+        for child in crate::pom::BodyWalk::new(self.state.design).expression_children(&node.kind) {
+            self.collect_value_params(child, found, seen);
+        }
     }
 
     /// The params of `module` that the condition or the scrutinee of a node chosen at elaboration reads (`v(if k > 0.5 { x } else

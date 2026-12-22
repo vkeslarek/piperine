@@ -4,9 +4,9 @@
 //! binding has the stage of that value (Part I §3: "the stage of a function's result is the latest stage of what the call
 //! reads", and a `let` is read through). Continuity is the stage of a read: it reads the solve (`Stage::reads_the_solve`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, GenerationData, PatternId, PomResolution};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, GenerationData, PatternId, PomResolution, StructClass};
 
 use super::held::PartStep;
 
@@ -21,13 +21,20 @@ pub(in crate::types) struct BindingValues {
     /// The values assigned to each binding after it is bound (`g = later;`), in source order, each with whether the assignment is
     /// plain: a compound one (`g += x`) reads the value but yields none.
     assigned: BTreeMap<DeclarationId, Vec<(BodyExpressionId, bool)>>,
+    /// The values every placement and template of the design binds to each param of a module (an alias's bindings among them):
+    /// what a param holds is one of these, or its default where a placement leaves it out.
+    given: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
+    /// The params some placement or template leaves out, which then hold their default.
+    left_out: BTreeSet<DeclarationId>,
+    /// The modules some placement or template places: one placed nowhere is a top, whose params hold their defaults.
+    placed: BTreeSet<DeclarationId>,
 }
 
 impl BindingValues {
     /// The bindings of every binding form of `design`: each `let` item and `let` statement, `if let`, `while let`, `match`
     /// arm, and `for` pattern, a block's or a generation's, which binds an element of what it iterates.
     pub(in crate::types) fn new(design: &Design) -> Self {
-        let mut bindings = BindingValues { values: BTreeMap::new(), parts: BTreeMap::new(), assigned: BTreeMap::new() };
+        let mut bindings = BindingValues { values: BTreeMap::new(), parts: BTreeMap::new(), assigned: BTreeMap::new(), given: BTreeMap::new(), left_out: BTreeSet::new(), placed: BTreeSet::new() };
         for index in 0..design.declaration_count() {
             match &design.declaration_data(DeclarationId(index as u32)).kind {
                 DeclarationKind::Let(item) => bindings.bind(design, item.pattern, item.value, Some(Vec::new())),
@@ -46,10 +53,56 @@ impl BindingValues {
                 BodyExpressionKind::Match { scrutinee, arms } => arms.iter().for_each(|arm| bindings.bind(design, arm.pattern, *scrutinee, Some(Vec::new()))),
                 BodyExpressionKind::For { pattern, iter, .. } => bindings.bind(design, *pattern, *iter, Some(vec![PartStep::Element])),
                 BodyExpressionKind::Assign { op, left, right } => bindings.assign(design, *left, *right, op.is_none()),
+                BodyExpressionKind::Call { .. } | BodyExpressionKind::Struct { .. } => bindings.place(design, BodyExpressionId(index as u32)),
                 _ => {}
             }
         }
         bindings
+    }
+
+    /// Record what the placement or template literal `expr` gives the params of the module it places, an alias's bindings among
+    /// them, and the params it leaves out. A call through a template value is no placement of its own: the literal is.
+    fn place(&mut self, design: &Design, expr: BodyExpressionId) {
+        let (module, head, written) = match &design.expression_node(expr).kind {
+            BodyExpressionKind::Struct { fields, class: StructClass::Template(module), .. } => (*module, expr, fields.clone()),
+            BodyExpressionKind::Call { callee, params, .. } => {
+                let head = design.same_value(*callee);
+                let BodyExpressionKind::Path(path) = &design.expression_node(head).kind else { return };
+                let module = match design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+                    Some(PomResolution::Declaration(declaration)) => match &design.declaration_data(declaration).kind {
+                        DeclarationKind::Module(_) => declaration,
+                        DeclarationKind::Alias(_) => match design.alias_module(declaration) {
+                            Some(module) => module,
+                            None => return,
+                        },
+                        _ => return,
+                    },
+                    _ => return,
+                };
+                (module, head, params.clone().unwrap_or_default())
+            }
+            _ => return,
+        };
+        self.placed.insert(module);
+        let fields = design.fields_through_alias(design.alias_named_by(head), &written);
+        for param in design.declaration_data(module).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::Param(_))) {
+            match fields.iter().find(|field| field.resolution == PomResolution::Declaration(param)) {
+                Some(field) => self.given.entry(param).or_default().push(field.value),
+                None => {
+                    self.left_out.insert(param);
+                }
+            }
+        }
+    }
+
+    /// Whether the param `param` may hold its default: some placement leaves it out, or its module is placed nowhere (a top).
+    pub(in crate::types) fn holds_default(&self, param: DeclarationId, module: Option<DeclarationId>) -> bool {
+        self.left_out.contains(&param) || module.is_none_or(|module| !self.placed.contains(&module))
+    }
+
+    /// The values the placements, templates and aliases of the design give the param `param`.
+    pub(in crate::types) fn given_to(&self, param: DeclarationId) -> &[BodyExpressionId] {
+        self.given.get(&param).map_or(&[], Vec::as_slice)
     }
 
     /// The values assigned to `binding` after it is bound, with whether each assignment is plain, in source order: a value of a

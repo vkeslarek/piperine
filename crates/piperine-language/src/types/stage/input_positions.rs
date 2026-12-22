@@ -24,12 +24,14 @@ pub(super) struct InputPositions<'s> {
     bindings: &'s BindingValues,
     /// The type the check gave each expression.
     types: &'s [Option<crate::types::CheckedType>],
+    /// What each call resolved to.
+    calls: super::ResolvedCalls<'s>,
 }
 
 impl<'s> InputPositions<'s> {
     /// The reads over `design`, a `let` read through by `bindings`.
-    pub(super) fn new(design: &'s Design, bindings: &'s BindingValues, types: &'s [Option<crate::types::CheckedType>]) -> Self {
-        InputPositions { design, bindings, types }
+    pub(super) fn new(design: &'s Design, bindings: &'s BindingValues, types: &'s [Option<crate::types::CheckedType>], calls: super::ResolvedCalls<'s>) -> Self {
+        InputPositions { design, bindings, types, calls }
     }
 
     /// Make each argument given to a value input that a limited position reads a position of that position's row, the
@@ -64,7 +66,7 @@ impl<'s> InputPositions<'s> {
             return false;
         }
         let Some(value) = given_condition.argument else { return positions.note_input_argument(argument, entry.input, position) };
-        match OptionalValues::new(self.design, self.bindings, self.types).of(value) {
+        match OptionalValues::new(self.design, self.bindings, self.types, self.calls).of(value) {
             OptionalValue::Present => false,
             OptionalValue::Input(forwarded) => positions.note_conditional_argument(argument, entry.input, position, forwarded),
             OptionalValue::Absent | OptionalValue::Either => positions.note_input_argument(argument, entry.input, position),

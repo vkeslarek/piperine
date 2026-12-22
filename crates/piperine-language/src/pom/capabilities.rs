@@ -5,9 +5,9 @@
 //! nature are the types `Q` of its impls of `Potential<Q>` and `Flow<Q>`.
 
 use super::Design;
-use super::body::{BodyExpressionKind, BodyStatementKind, BodyTypeKind, ProbeRole};
+use super::body::{BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind, ProbeRole};
 use super::declaration::{DeclarationKind, FnParamData, GenericParamData};
-use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId};
+use super::ids::{BodyExpressionId, BodyTypeId, DeclarationId, PathId, PatternId};
 use super::language_items::LanguageItem;
 use super::resolution::PomResolution;
 use super::{GenericArgumentNode, GenericArgumentsNode};
@@ -149,6 +149,19 @@ impl Design {
     /// Whether `resolution` names the constructor of the present value of the optional enum (`Some`).
     pub fn names_some_constructor(&self, resolution: PomResolution) -> bool {
         self.language_items().names(resolution, LanguageItem::OptionSome)
+    }
+
+    /// Whether the pattern `pattern` matches a value that is given (`present`) or left out, of the optional enum: `Some(..)` the
+    /// first only, `None` the second only, `_` and a binder both. `None` for a pattern this does not read the value of.
+    pub fn pattern_admits(&self, pattern: PatternId, present: bool) -> Option<bool> {
+        match &self.pattern_node(pattern).kind {
+            BodyPatternKind::Wild => Some(true),
+            BodyPatternKind::Identifier { sub: None, resolution: PomResolution::Unresolved, .. } => Some(true),
+            BodyPatternKind::Identifier { sub: None, resolution, .. } => self.language_items().names(*resolution, LanguageItem::OptionNone).then_some(!present),
+            BodyPatternKind::Path(path) => self.language_items().names(self.last_resolution(*path), LanguageItem::OptionNone).then_some(!present),
+            BodyPatternKind::TupleStruct { path, .. } => self.names_some_constructor(self.last_resolution(*path)).then_some(present),
+            _ => None,
+        }
     }
 
     /// Whether `earlier` is declared before `later` among the children of the same parent.

@@ -8,7 +8,7 @@ use crate::types::CheckedType;
 use crate::pom::{BodyExpressionId, Design};
 
 use super::super::judge::PositionSites;
-use super::super::{BindingValues, OptionalValue, OptionalValues};
+use super::super::{BindingValues, OptionalValue, OptionalValues, ResolvedCalls};
 use super::RowRule;
 
 /// The rule of the row that admits `analysis` for the `td` of a `delay`.
@@ -34,10 +34,10 @@ impl DelayArguments {
     /// value however it is passed on), and `max` when it may be given: the delay line is sized once by whichever bounds it
     /// (§14.6.2). A `max` that is a value input of the enclosing module leaves `td` a position only where the caller gives that
     /// input `None`, so `td` is recorded as conditional on it.
-    pub(in crate::types) fn note(positions: &mut PositionSites, design: &Design, bindings: &BindingValues, types: &[Option<CheckedType>], slots: &[Option<BodyExpressionId>]) {
+    pub(in crate::types) fn note(positions: &mut PositionSites, design: &Design, bindings: &BindingValues, (types, calls): (&[Option<CheckedType>], ResolvedCalls), slots: &[Option<BodyExpressionId>]) {
         let time = slots.get(1).copied().flatten();
         let maximum = slots.get(2).copied().flatten();
-        let value = maximum.map_or(OptionalValue::Absent, |maximum| OptionalValues::new(design, bindings, types).of(maximum));
+        let value = maximum.map_or(OptionalValue::Absent, |maximum| OptionalValues::new(design, bindings, types, calls).of(maximum));
         if let Some(maximum) = maximum.filter(|_| value != OptionalValue::Absent) {
             positions.note(maximum, 15, "the `max` of a `delay`");
         }

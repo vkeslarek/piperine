@@ -26,7 +26,7 @@ pub(in crate::types) use content::ContentStage;
 pub use contract::{PlacementClass, StageContract};
 pub(in crate::types) use inference::{StageInference, StageTable};
 pub(in crate::types) use judge::{PositionJudge, PositionSites};
-pub(in crate::types) use optional_values::{OptionalValue, OptionalValues};
+pub(in crate::types) use optional_values::{OptionalValue, OptionalValues, ResolvedCalls};
 pub(in crate::types) use structural::StructuralParams;
 pub(in crate::types) use structural_sites::StructuralSites;
 pub(in crate::types) use rows::{AnalysisArguments, ConstArguments, ContinuousInputs, CrossToleranceArguments, DelayArguments, FunctionBodyPositions, MisplacedPlacement, ReactionBody};
