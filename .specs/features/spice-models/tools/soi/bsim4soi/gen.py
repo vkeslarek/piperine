@@ -205,14 +205,16 @@ add('instance_flags_op', 'the operating point with off, bjtoff = 1, debug = 1, n
 # l = 0.04 um, w = 0.2 um is the geometry of every other cell (idvg_high_vd is its id-vgs at vds = 1.2 V)
 # SPM-17: the quantities ngspice reports (b4soiask.c 264-364), by value. The reported lets sit on the placed private module, so
 # the twin reads them under `device`.
-REPORTED_CURRENTS = ['@m1[ids=device.ids]', '@m1[gm=device.gm]', '@m1[gds=device.gds]', '@m1[gmbs=device.gmbs]', '@m1[isub=device.isub]', '@m1[ibs=device.ibs]']  # ibd (-2.6e-13 A here) is below the floor of DC_CURRENT
+# The cells run m = 1e6 (b4soiask.c 264-364 multiplies every reported current, conductance, vth and vdsat by m, and the solve is
+# m's alone): at m = 1 isub, ibs and ibd are 7e-12, 8e-12 and 3e-13 A, held by the floor of DC_CURRENT rather than its 1e-3.
+REPORTED_CURRENTS = ['@m1[ids=device.ids]', '@m1[gm=device.gm]', '@m1[gds=device.gds]', '@m1[gmbs=device.gmbs]', '@m1[isub=device.isub]', '@m1[ibs=device.ibs]', '@m1[ibd=device.ibd]']
 REPORTED_VOLTAGES = ['@m1[vth=device.vth]', '@m1[vdsat=device.vdsat]', '@m1[vbs=device.vbs]', '@m1[vgs=device.vgs]', '@m1[vds=device.vds]']
-add('reported_op', 'the operating point at vgs = vds = 1.0 V, the body floating: the quantities ngspice reports, by value', kind='op', bias=dict(vd=1.0, vg=1.0),
-    cells=[(REPORTED_CURRENTS, 'DC_CURRENT'), (REPORTED_VOLTAGES, 'DC_VOLTAGE')])
+add('reported_op', 'the operating point at vgs = vds = 1.0 V, the body floating, m = 1e6: the quantities ngspice reports, by value', kind='op', bias=dict(vd=1.0, vg=1.0),
+    instance={'m': 1e6}, cells=[(REPORTED_CURRENTS, 'DC_CURRENT'), (REPORTED_VOLTAGES, 'DC_VOLTAGE')])
 # b4soild.c 506-530 with dcop.c 87 and 113: with vbsusr given, the values an operating point reports are those of the load
 # ngspice makes after it at vbs = vbsusr (ledger B4SOI-4: the module's evaluation vbsusr_load, read under is_operating_point())
-add('reported_op_vbsusr', 'the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve', kind='op', bias=dict(vd=1.0, vg=1.0),
-    instance={'vbsusr': 0.1}, cells=[([q for q in REPORTED_CURRENTS if q != '@m1[ibs=device.ibs]'], 'DC_CURRENT'), (REPORTED_VOLTAGES, 'DC_VOLTAGE')])  # ibs (2.3e-15 A at vbs = 0.1 V) is below the floor of DC_CURRENT
+add('reported_op_vbsusr', 'the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V, m = 1e6: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve', kind='op', bias=dict(vd=1.0, vg=1.0),
+    instance={'vbsusr': 0.1, 'm': 1e6}, cells=[(REPORTED_CURRENTS, 'DC_CURRENT'), (REPORTED_VOLTAGES, 'DC_VOLTAGE')])
 for l, w, tag in ((0.04e-6, 5e-6, 'short_wide'), (1e-6, 0.2e-6, 'long_narrow'), (1e-6, 5e-6, 'long_wide'), (0.1e-6, 1e-6, 'middle')):
     add(f'geometry_{tag}', f'geometry {tag.replace("_", " ")} (l = {l*1e6:g} um, w = {w*1e6:g} um): id-vgs at vds = 1.2 V', bias=dict(vd=1.2), analysis=VG_SWEEP, l=l, w=w, cells=DC_I('i(vd)'))
 # The length and width reductions: each term ~1 nm at l = 0.1 um, w = 1 um.

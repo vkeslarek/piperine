@@ -1,9 +1,9 @@
-* pmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve
+* pmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V, m = 1e6: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve
 VD d 0 DC -1.0
 VG g 0 DC -1.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e mch l=4e-08 w=2e-07 vbsusr=0.1
+M1 d g s e mch l=4e-08 w=2e-07 vbsusr=0.1 m=1000000.0
 .model mch pmos level=10
 + binunit=1
 + mobmod=1
