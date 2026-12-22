@@ -20,10 +20,7 @@ use std::spice::mesfet::hfet1::{
     first_layer_density,
     gate_drain_capacitance,
     gate_source_capacitance,
-    limited_density_rate,
-    overdrive_rate,
     second_layer_density,
-    unlimited_density_rate,
     unlimited_sheet_density,
 };
 
@@ -299,18 +296,12 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
         0.0
     };
 
-    // the capacitances of the channel, from the rates the load function writes for them
-    let density_rate = limited_density_rate(sheet_density, unlimited_density, density_ratio)
-        * unlimited_density_rate(
-            density_scale,
-            thermal_eta,
-            overdrive_exponential,
-            first_density,
-            second_density,
-            second_ideality * vt,
-            two_layers,
-        )
-        * overdrive_rate(forward_vds, sigma0, vsigma, shift_exponential);
+    // the capacitances of the channel: the first term of `cgc` (`hfet2load.c` 460) is the rate of the sheet density with the
+    // gate voltage at a fixed drain voltage, `delnsnsm delnsmvgt delvgtvgs`, which is the `ddx` of the sheet density
+    // against the gate-source probe (`vgs` and `vgd` both move with it, `vds` does not), times the polarity for the
+    // device's own signs. The charges that read it read themselves through `last_accepted`, so they are body `let`s and
+    // this `ddx` stands in one: need SC24 (spec §14.2.1 admits `ddx` in `analog` alone, E0450)
+    let density_rate = polarity_sign * ddx(sheet_density, v(g, source));
     let channel_capacitance = w * l * (CHARGE * density_rate + barrier_capacitance(d1, epsi, eta1 * vt, channel_vgs, barrier_threshold));
     let forward_gate_source_capacitance = if channel_open {
         gate_source_capacitance(cf, channel_capacitance, forward_vds, saturation_voltage, mc, p)

@@ -160,41 +160,6 @@ pub fn channel_drain_current(conductance: f64, vds: f64, saturation: f64, knee: 
     conductance * (vds * (1.0 + lambda * vds) / knee_factor)
 }
 
-/// The rate at which the limited sheet density follows the unlimited one, `delnsnsm`: `ns / nsm (1 - c / (1 + c))` with
-/// `c = (nsm / nmax)^gamma`. A factor of the channel capacitance, as the load function writes it.
-/// From ngspice-47 `src/spicelib/devices/hfet1/hfetload.c`, `src/spicelib/devices/hfet2/hfet2load.c`; see `std/spice/NOTICE`.
-pub fn limited_density_rate(limited: f64, unlimited: f64, ratio: f64) -> f64 {
-    limited / unlimited * (1.0 - ratio / (1.0 + ratio))
-}
-
-/// The rate at which the unlimited sheet density follows the overdrive, `delnsmvgt`: the first layer's
-/// `n0 / (eta vt) / (1 / exponential + 1 / 2)`, or, with the second layer, the rate of the two in series. A factor of the
-/// channel capacitance, as the load function writes it.
-/// From ngspice-47 `src/spicelib/devices/hfet1/hfetload.c`, `src/spicelib/devices/hfet2/hfet2load.c`; see `std/spice/NOTICE`.
-pub fn unlimited_density_rate(
-    density_scale: f64,
-    thermal_eta: f64,
-    exponential: f64,
-    first: f64,
-    second: f64,
-    second_emission: f64,
-    two_layers: bool,
-) -> f64 {
-    let first_rate = density_scale / thermal_eta / (1.0 / exponential + 0.5);
-    if two_layers {
-        second * (second * first_rate + first * first / second_emission) / ((second + first) * (second + first))
-    } else {
-        first_rate
-    }
-}
-
-/// The rate at which the overdrive follows the gate voltage, `delvgtvgs`: `1 - vds sigma0 / vsigma s / (1 + s)^2`, with
-/// `s` the exponential of the threshold shift. A factor of the channel capacitance, as the load function writes it.
-/// From ngspice-47 `src/spicelib/devices/hfet1/hfetload.c`, `src/spicelib/devices/hfet2/hfet2load.c`; see `std/spice/NOTICE`.
-pub fn overdrive_rate(vds: f64, sigma0: f64, vsigma: f64, shift_exponential: f64) -> f64 {
-    1.0 - vds * sigma0 / vsigma * shift_exponential / ((1.0 + shift_exponential) * (1.0 + shift_exponential))
-}
-
 /// The capacitance per unit area of the barrier layer, `cg1`: `1 / (d1 / epsi + eta1 vt exp(-(vgs - vt1) / (eta1 vt)))`.
 /// From ngspice-47 `src/spicelib/devices/hfet1/hfetload.c`, `src/spicelib/devices/hfet2/hfet2load.c`; see `std/spice/NOTICE`.
 pub fn barrier_capacitance(d1: f64, epsi: f64, barrier_emission: f64, vgs: f64, barrier_threshold: f64) -> f64 {
@@ -626,18 +591,12 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
         0.0
     };
 
-    // the capacitances of the channel, from the rates the load function writes for them
-    let density_rate = limited_density_rate(sheet_density, unlimited_density, density_ratio)
-        * unlimited_density_rate(
-            density_scale,
-            thermal_eta,
-            overdrive_exponential,
-            first_density,
-            second_density,
-            second_ideality * vt,
-            two_layers,
-        )
-        * overdrive_rate(forward_vds, sigma0, vsigma, shift_exponential);
+    // the capacitances of the channel: the first term of `cgc` (`hfetload.c` 659) is the rate of the sheet density with the
+    // gate voltage at a fixed drain voltage, `delnsnsm delnsmvgt delvgtvgs`, which is the `ddx` of the sheet density
+    // against the gate-source probe (`vgs` and `vgd` both move with it, `vds` does not), times the polarity for the
+    // device's own signs. The charges that read it read themselves through `last_accepted`, so they are body `let`s and
+    // this `ddx` stands in one: need SC24 (spec §14.2.1 admits `ddx` in `analog` alone, E0450)
+    let density_rate = polarity_sign * ddx(sheet_density, v(gate, source));
     let channel_capacitance = w * l * (CHARGE * density_rate + barrier_capacitance(d1, epsi, eta1 * vt, channel_vgs, barrier_threshold));
     let forward_gate_source_capacitance = if channel_open {
         gate_source_capacitance(fringe_capacitance, channel_capacitance, forward_vds, saturation_voltage, mc, p)
