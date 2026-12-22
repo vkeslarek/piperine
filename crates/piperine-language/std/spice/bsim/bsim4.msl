@@ -524,14 +524,17 @@ pub fn diffusion_side(end_count: f64, interior_count: f64, end: i32, spacing: Di
     (end_count * end_perimeter + interior_count * shared_perimeter, end_count * end_area + interior_count * shared_area)
 }
 
-/// The perimeters and areas of `geomod` 0 to 10 (`where` keeps it there). From ngspice-47 `b4geo.c` (`BSIM4PAeffGeo`).
+/// The perimeters and areas of `geomod` 0 to 10; any other `geomod` leaves them zero, as ngspice does after its warning
+/// (`b4geo.c` 150-151: `geomod` has no `where`). From ngspice-47 `b4geo.c` (`BSIM4PAeffGeo`).
 pub fn diffusion_geometry(nf: f64, geomod: i32, min: i32, weff_cj: f64, spacing: DiffusionSpacing) -> DiffusionGeometry {
     let isolated = spacing.contact_gate + spacing.contact_isolation;
     let isolated_perimeter = 2.0 * isolated + weff_cj;
     let isolated_area = isolated * weff_cj;
     let shared_perimeter = 2.0 * spacing.contact_gate;
     let shared_area = spacing.contact_gate * weff_cj;
-    if geomod == 9 {
+    if geomod < 0 || geomod > 10 {
+        DiffusionGeometry { source_perimeter: 0.0, drain_perimeter: 0.0, source_area: 0.0, drain_area: 0.0 }
+    } else if geomod == 9 {
         DiffusionGeometry {
             source_perimeter: isolated_perimeter + (nf - 1.0) * shared_perimeter,
             drain_perimeter: nf * shared_perimeter,
@@ -605,11 +608,13 @@ pub fn diffusion_resistance(nf: f64, geomod: i32, rgeomod: i32, min: i32, weff_c
         } else {
             (rsh * spacing.contact_gate / (weff_cj * nf), 0.0)
         },
-        _ => if source {
+        10 => if source {
             (rsh * spacing.contact_gate / (weff_cj * nf), 0.0)
         } else {
             (if nf == 2.0 { 0.0 } else { rsh * spacing.contact_gate / (weff_cj * (nf - 2.0)) }, 0.5 * rsh * spacing.contact_gate / weff_cj)
         },
+        // any other geomod: ngspice warns and leaves both zero (b4geo.c 259-260)
+        _ => (0.0, 0.0),
     };
     if interior <= 0.0 {
         end

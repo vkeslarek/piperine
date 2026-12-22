@@ -611,6 +611,13 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "geomod 11 on the forward-biased layout of the geomod cells: no junction areas"
+analysis = "op"
+case = "geomod_outside"
+quantities = ["i(v1)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "ndep = 2e23, given in 1/m^3: read as 2e17 1/cm^3"
 analysis = "op"
 case = "doping_ndep_per_cubic_metre"
