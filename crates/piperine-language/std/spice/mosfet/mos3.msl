@@ -129,7 +129,7 @@ pub struct Mos3Channel {
 
 /// The intrinsic carrier density of silicon at `kelvin` [1/m^3]: `ni_temp` of `mos3temp.c`, from its value at 300 K
 /// through the band gap at `kelvin`. From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
-pub fn intrinsic_carrier_density(kelvin: f64) -> f64 {
+pub fn mos3_intrinsic_carrier_density(kelvin: f64) -> f64 {
     let gap = band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin);
     let factor = (kelvin / INTRINSIC_DENSITY_TEMPERATURE) * (kelvin / INTRINSIC_DENSITY_TEMPERATURE).sqrt();
     let activation = (0.5 * gap * ((1.0 / INTRINSIC_DENSITY_TEMPERATURE) - (1.0 / kelvin)) / BOLTZMANN_OVER_CHARGE).exp();
@@ -139,26 +139,26 @@ pub fn intrinsic_carrier_density(kelvin: f64) -> f64 {
 /// The surface potential derived from the substrate doping `doping` [1/m^3] at the nominal thermal voltage
 /// `nominal_thermal` and the intrinsic density `intrinsic`: `2 vt ln(nsub / ni)`, at least 0.1 V.
 /// From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
-pub fn surface_potential_from_doping(doping: f64, nominal_thermal: f64, intrinsic: f64) -> f64 {
+pub fn mos3_surface_potential_from_doping(doping: f64, nominal_thermal: f64, intrinsic: f64) -> f64 {
     (2.0 * nominal_thermal * (doping / intrinsic).ln()).max(MINIMUM_SURFACE_POTENTIAL)
 }
 
 /// The bulk threshold parameter derived from the substrate doping `doping` [1/m^3] and the oxide capacitance per area:
 /// `sqrt(2 εsi q nsub) / cox`. From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
-pub fn body_factor_from_doping(doping: f64, oxide_capacitance_per_area: f64) -> f64 {
+pub fn mos3_body_factor_from_doping(doping: f64, oxide_capacitance_per_area: f64) -> f64 {
     (2.0 * SILICON_PERMITTIVITY * CHARGE * doping).sqrt() / oxide_capacitance_per_area
 }
 
 /// The depletion factor `2 εsi / (q nsub)` of the substrate doping `doping` [1/m^3] (`MOS3alpha` of `mos3temp.c`).
 /// From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
-pub fn depletion_factor_from_doping(doping: f64) -> f64 {
+pub fn mos3_depletion_factor_from_doping(doping: f64) -> f64 {
     (SILICON_PERMITTIVITY + SILICON_PERMITTIVITY) / (CHARGE * doping)
 }
 
 /// The flat-band voltage of the process: the difference of the work functions of the gate of type `tpg` and of the
 /// substrate at the surface potential `phi` and the band gap `gap`, less the charge of the surface states `nss` [1/cm^2]
 /// over the oxide capacitance per area. From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
-pub fn flat_band_voltage(polarity_sign: f64, tpg: i32, phi: f64, gap: f64, nss: f64, oxide_capacitance_per_area: f64) -> f64 {
+pub fn mos3_flat_band_voltage(polarity_sign: f64, tpg: i32, phi: f64, gap: f64, nss: f64, oxide_capacitance_per_area: f64) -> f64 {
     let fermis = polarity_sign * 0.5 * phi;
     let gate_work_function = if tpg != 0 {
         let fermig = polarity_sign * tpg as f64 * 0.5 * gap;
@@ -172,14 +172,14 @@ pub fn flat_band_voltage(polarity_sign: f64, tpg: i32, phi: f64, gap: f64, nss: 
 
 /// The narrow-width factor of the threshold, `delta π εsi / (2 cox)` [m] (`MOS3narrowFactor` of `mos3temp.c`).
 /// From ngspice-47 `src/spicelib/devices/mos3/mos3temp.c`; see `std/spice/NOTICE`.
-pub fn narrow_width_factor(delta: f64, oxide_capacitance_per_area: f64) -> f64 {
+pub fn mos3_narrow_width_factor(delta: f64, oxide_capacitance_per_area: f64) -> f64 {
     delta * 0.5 * PI * SILICON_PERMITTIVITY / oxide_capacitance_per_area
 }
 
 /// The current of a bulk junction at `voltage` with the saturation current `saturation` at the thermal voltage
 /// `thermal`, without the shunt `gmin`: the cubic reverse form at and below `-3 vt`, and above it the exponential cut at
 /// `MAX_EXP_ARG`. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
-pub fn bulk_diode_current(voltage: f64, saturation: f64, thermal: f64) -> f64 {
+pub fn mos3_bulk_diode_current(voltage: f64, saturation: f64, thermal: f64) -> f64 {
     if voltage <= -3.0 * thermal {
         let arg = 3.0 * thermal / (voltage * EULER_NUMBER);
         let cube = arg * arg * arg;
@@ -192,7 +192,7 @@ pub fn bulk_diode_current(voltage: f64, saturation: f64, thermal: f64) -> f64 {
 /// The per-iteration limiting of the drain-source voltage of `mos3load.c`: `DEVlimvds` when the previous value is at or
 /// above zero, and the same limiting of the reversed voltage below it.
 /// From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`, `src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
-pub fn limit_drain_source_step(new: f64, old: f64) -> f64 {
+pub fn mos3_limit_drain_source_step(new: f64, old: f64) -> f64 {
     if old >= 0.0 {
         limvds(new, old)
     } else {
@@ -202,7 +202,7 @@ pub fn limit_drain_source_step(new: f64, old: f64) -> f64 {
 
 /// The thermal noise density `4 k T g` of the conductance `conductance` at `kelvin` [A^2/Hz].
 /// From ngspice-47 `src/spicelib/analysis/nevalsrc.c`; see `std/spice/NOTICE`.
-pub fn thermal_noise_density(kelvin: f64, conductance: f64) -> f64 {
+pub fn mos3_thermal_noise_density(kelvin: f64, conductance: f64) -> f64 {
     4.0 * BOLTZMANN * kelvin * conductance
 }
 
@@ -398,7 +398,7 @@ pub fn mos3_channel(vgs: f64, vds: f64, vbs: f64, thermal: f64, parameters: Mos3
 /// `1 - vds / vdsat` below it, and zero below `von`. `vgs`, `vds`, `von` and `vdsat` are the mode's, with the sign of the
 /// polarity taken out; `beta` is the transconductance over the drawn width and the length less the lateral diffusion.
 /// From ngspice-47 `src/spicelib/devices/mos3/mos3noi.c`; see `std/spice/NOTICE`.
-pub fn channel_noise_conductance(vgs: f64, vds: f64, von: f64, vdsat: f64, beta: f64, gdsnoi: f64) -> f64 {
+pub fn mos3_channel_noise_conductance(vgs: f64, vds: f64, von: f64, vdsat: f64, beta: f64, gdsnoi: f64) -> f64 {
     let vgst = vgs - von;
     if vgst > 0.0 {
         let alpha = if vgst <= vds {
@@ -560,7 +560,7 @@ pub module Mos3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// Kappa [1/V].
     kappa: f64 = 0.2;
     /// Parameter measurement temperature [°C]; with `nsub` given, the doping must be above the intrinsic density at it.
-    tnom: f64 = 27.0 where nsub.is_none() || nsub.unwrap_or(0.0) * 1e6 > intrinsic_carrier_density(tnom + CELSIUS_TO_KELVIN);
+    tnom: f64 = 27.0 where nsub.is_none() || nsub.unwrap_or(0.0) * 1e6 > mos3_intrinsic_carrier_density(tnom + CELSIUS_TO_KELVIN);
     /// Flicker noise coefficient.
     kf: f64 = 0.0;
     /// Flicker noise exponent.
@@ -596,27 +596,27 @@ pub module Mos3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     let doped = nsub.is_some();
     let doping = nsub.unwrap_or(0.0) * 1e6;
     let model_phi = if doped && phi.is_none() {
-        surface_potential_from_doping(doping, nominal_thermal, intrinsic_carrier_density(nominal))
+        mos3_surface_potential_from_doping(doping, nominal_thermal, mos3_intrinsic_carrier_density(nominal))
     } else {
         phi.unwrap_or(DEFAULT_SURFACE_POTENTIAL)
     };
     let model_gamma = if doped && gamma.is_none() {
-        body_factor_from_doping(doping, oxide_capacitance_per_area)
+        mos3_body_factor_from_doping(doping, oxide_capacitance_per_area)
     } else {
         gamma.unwrap_or(0.0)
     };
     let model_vto = if doped && vto.is_none() {
-        flat_band_voltage(polarity_sign, tpg, model_phi, nominal_gap, nss, oxide_capacitance_per_area) + polarity_sign * (model_gamma * model_phi.sqrt() + model_phi)
+        mos3_flat_band_voltage(polarity_sign, tpg, model_phi, nominal_gap, nss, oxide_capacitance_per_area) + polarity_sign * (model_gamma * model_phi.sqrt() + model_phi)
     } else {
         vto.unwrap_or(0.0)
     };
     let depletion_factor = if doped {
-        depletion_factor_from_doping(doping)
+        mos3_depletion_factor_from_doping(doping)
     } else {
         0.0
     };
     let depletion_width_coefficient = depletion_factor.sqrt();
-    let narrow_factor = narrow_width_factor(delta, oxide_capacitance_per_area);
+    let narrow_factor = mos3_narrow_width_factor(delta, oxide_capacitance_per_area);
 
     // the instance at its temperature (mos3temp.c)
     let thermal = thermal_voltage(kelvin);
@@ -771,7 +771,7 @@ pub module Mos3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     // direction of its previous value, the gate voltage against the source or the drain by DEVfetlim and the bulk voltage
     // against the source or the drain by DEVpnjlim, each side chosen by the sign of the drain-source voltage
     let limiting_threshold = polarity_sign * threshold_voltage;
-    let drain_source_limited = limit(polarity_sign * v(drain, source), |new, old| limit_drain_source_step(new, old), seed_vds);
+    let drain_source_limited = limit(polarity_sign * v(drain, source), |new, old| mos3_limit_drain_source_step(new, old), seed_vds);
     let gate_source_limited = limit(polarity_sign * v(g, source), |new, old| fetlim(new, old, limiting_threshold), seed_vgs);
     let gate_drain_limited = limit(polarity_sign * (v(g, source) - v(drain, source)), |new, old| fetlim(new, old, limiting_threshold), seed_vgs - seed_vds);
     let bulk_source_limited = limit(polarity_sign * v(b, source), |new, old| pnjlim(new, old, thermal, sourcevcrit), seed_vbs);
@@ -862,19 +862,19 @@ pub module Mos3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
 analog for Mos3 {
     // the drain and source resistances, with their thermal noise at the device's temperature (mos3noi.c)
     if drain_node {
-        i(d, drain) +> drainconductance * v(d, drain) + white_noise(thermal_noise_density(kelvin, drainconductance), "rd");
+        i(d, drain) +> drainconductance * v(d, drain) + white_noise(mos3_thermal_noise_density(kelvin, drainconductance), "rd");
     } else {
         v(d, drain) +> 0.0;
     }
     if source_node {
-        i(s, source) +> sourceconductance * v(s, source) + white_noise(thermal_noise_density(kelvin, sourceconductance), "rs");
+        i(s, source) +> sourceconductance * v(s, source) + white_noise(mos3_thermal_noise_density(kelvin, sourceconductance), "rs");
     } else {
         v(s, source) +> 0.0;
     }
 
     // the bulk junctions, their depletion charges and the drain current (mos3load.c)
-    let bulk_source_current = bulk_diode_current(vbs, source_saturation, thermal) + gmin() * vbs;
-    let bulk_drain_current = bulk_diode_current(vbd, drain_saturation, thermal) + gmin() * vbd;
+    let bulk_source_current = mos3_bulk_diode_current(vbs, source_saturation, thermal) + gmin() * vbs;
+    let bulk_drain_current = mos3_bulk_diode_current(vbd, drain_saturation, thermal) + gmin() * vbd;
     /// The bulk-source depletion charge [C].
     let qbs = bulk_junction_charge(vbs, cbs0, cbssw0, junction_potential, mj, mjsw, fc);
     /// The bulk-drain depletion charge [C].
@@ -934,7 +934,7 @@ analog for Mos3 {
     let channel_noise = if nlev < 3 {
         2.0 / 3.0 * gm.abs()
     } else {
-        channel_noise_conductance(
+        mos3_channel_noise_conductance(
             if forward {
                 vgs
             } else {
@@ -957,7 +957,7 @@ analog for Mos3 {
     if icvds.is_some() && held {
         v(drain, source) +> icvds.unwrap();
     } else {
-        i(drain, source) +> polarity_sign * channel_current + white_noise(thermal_noise_density(kelvin, channel_noise), "id") + flicker_noise(flicker, mos3_flicker_exponent(nlev, af), "1overf");
+        i(drain, source) +> polarity_sign * channel_current + white_noise(mos3_thermal_noise_density(kelvin, channel_noise), "id") + flicker_noise(flicker, mos3_flicker_exponent(nlev, af), "1overf");
     }
     if icvbs.is_some() && held {
         v(b, source) +> icvbs.unwrap();

@@ -16,7 +16,7 @@ use std::spice::mosfet::meyer::{bulk_junction_charge, meyer_gate_bulk_capacitanc
 
 use std::spice::mosfet::mos1::MosfetPolarity;
 
-use std::spice::mosfet::mos3::{body_factor_from_doping, bulk_diode_current, depletion_factor_from_doping, flat_band_voltage, intrinsic_carrier_density, limit_drain_source_step, mos3_channel, narrow_width_factor, surface_potential_from_doping, thermal_noise_density, Mos3ChannelParameters};
+use std::spice::mosfet::mos3::{mos3_body_factor_from_doping, mos3_bulk_diode_current, mos3_channel, mos3_depletion_factor_from_doping, mos3_flat_band_voltage, mos3_intrinsic_carrier_density, mos3_limit_drain_source_step, mos3_narrow_width_factor, mos3_surface_potential_from_doping, mos3_thermal_noise_density, Mos3ChannelParameters};
 
 use std::spice::temperature::device_kelvin;
 
@@ -163,7 +163,7 @@ pub module Mos9(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// Kappa [1/V].
     kappa: f64 = 0.2;
     /// Parameter measurement temperature [°C]; with `nsub` given, the doping must be above the intrinsic density at it.
-    tnom: f64 = 27.0 where nsub.is_none() || nsub.unwrap_or(0.0) * 1e6 > intrinsic_carrier_density(tnom + CELSIUS_TO_KELVIN);
+    tnom: f64 = 27.0 where nsub.is_none() || nsub.unwrap_or(0.0) * 1e6 > mos3_intrinsic_carrier_density(tnom + CELSIUS_TO_KELVIN);
     /// Flicker noise coefficient.
     kf: f64 = 0.0;
     /// Flicker noise exponent.
@@ -192,27 +192,27 @@ pub module Mos9(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     let doped = nsub.is_some();
     let doping = nsub.unwrap_or(0.0) * 1e6;
     let model_phi = if doped && phi.is_none() {
-        surface_potential_from_doping(doping, nominal_thermal, intrinsic_carrier_density(nominal))
+        mos3_surface_potential_from_doping(doping, nominal_thermal, mos3_intrinsic_carrier_density(nominal))
     } else {
         phi.unwrap_or(DEFAULT_SURFACE_POTENTIAL)
     };
     let model_gamma = if doped && gamma.is_none() {
-        body_factor_from_doping(doping, oxide_capacitance_per_area)
+        mos3_body_factor_from_doping(doping, oxide_capacitance_per_area)
     } else {
         gamma.unwrap_or(0.0)
     };
     let model_vto = if doped && vto.is_none() {
-        flat_band_voltage(polarity_sign, tpg, model_phi, nominal_gap, nss, oxide_capacitance_per_area) + polarity_sign * (model_gamma * model_phi.sqrt() + model_phi)
+        mos3_flat_band_voltage(polarity_sign, tpg, model_phi, nominal_gap, nss, oxide_capacitance_per_area) + polarity_sign * (model_gamma * model_phi.sqrt() + model_phi)
     } else {
         vto.unwrap_or(0.0)
     };
     let depletion_factor = if doped {
-        depletion_factor_from_doping(doping)
+        mos3_depletion_factor_from_doping(doping)
     } else {
         0.0
     };
     let depletion_width_coefficient = depletion_factor.sqrt();
-    let narrow_factor = narrow_width_factor(delta, oxide_capacitance_per_area);
+    let narrow_factor = mos3_narrow_width_factor(delta, oxide_capacitance_per_area);
 
     // the instance at its temperature (mos9temp.c)
     let thermal = thermal_voltage(kelvin);
@@ -367,7 +367,7 @@ pub module Mos9(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     // direction of its previous value, the gate voltage against the source or the drain by DEVfetlim and the bulk voltage
     // against the source or the drain by DEVpnjlim, each side chosen by the sign of the drain-source voltage
     let limiting_threshold = polarity_sign * threshold_voltage;
-    let drain_source_limited = limit(polarity_sign * v(drain, source), |new, old| limit_drain_source_step(new, old), seed_vds);
+    let drain_source_limited = limit(polarity_sign * v(drain, source), |new, old| mos3_limit_drain_source_step(new, old), seed_vds);
     let gate_source_limited = limit(polarity_sign * v(g, source), |new, old| fetlim(new, old, limiting_threshold), seed_vgs);
     let gate_drain_limited = limit(polarity_sign * (v(g, source) - v(drain, source)), |new, old| fetlim(new, old, limiting_threshold), seed_vgs - seed_vds);
     let bulk_source_limited = limit(polarity_sign * v(b, source), |new, old| pnjlim(new, old, thermal, sourcevcrit), seed_vbs);
@@ -461,19 +461,19 @@ analog for Mos9 {
 
     // the drain and source resistances, with their thermal noise (mos9noi.c)
     if drain_node {
-        i(d, drain) +> drainconductance * v(d, drain) + white_noise(thermal_noise_density(noise_kelvin, drainconductance), "rd");
+        i(d, drain) +> drainconductance * v(d, drain) + white_noise(mos3_thermal_noise_density(noise_kelvin, drainconductance), "rd");
     } else {
         v(d, drain) +> 0.0;
     }
     if source_node {
-        i(s, source) +> sourceconductance * v(s, source) + white_noise(thermal_noise_density(noise_kelvin, sourceconductance), "rs");
+        i(s, source) +> sourceconductance * v(s, source) + white_noise(mos3_thermal_noise_density(noise_kelvin, sourceconductance), "rs");
     } else {
         v(s, source) +> 0.0;
     }
 
     // the bulk junctions, their depletion charges and the drain current (mos9load.c)
-    let bulk_source_current = bulk_diode_current(vbs, source_saturation, thermal) + gmin() * vbs;
-    let bulk_drain_current = bulk_diode_current(vbd, drain_saturation, thermal) + gmin() * vbd;
+    let bulk_source_current = mos3_bulk_diode_current(vbs, source_saturation, thermal) + gmin() * vbs;
+    let bulk_drain_current = mos3_bulk_diode_current(vbd, drain_saturation, thermal) + gmin() * vbd;
     /// The bulk-source depletion charge [C].
     let qbs = bulk_junction_charge(vbs, cbs0, cbssw0, junction_potential, mj, mjsw, fc);
     /// The bulk-drain depletion charge [C].
@@ -541,7 +541,7 @@ analog for Mos9 {
     if icvds.is_some() && held {
         v(drain, source) +> icvds.unwrap();
     } else {
-        i(drain, source) +> polarity_sign * channel_current + white_noise(thermal_noise_density(noise_kelvin, channel_noise), "id") + flicker_noise(flicker, 1.0, "1overf");
+        i(drain, source) +> polarity_sign * channel_current + white_noise(mos3_thermal_noise_density(noise_kelvin, channel_noise), "id") + flicker_noise(flicker, 1.0, "1overf");
     }
     if icvbs.is_some() && held {
         v(b, source) +> icvbs.unwrap();
