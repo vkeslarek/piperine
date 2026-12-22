@@ -409,6 +409,11 @@ impl StructureLowering<'_, '_, '_> {
             let argument = bound.get(k).copied().flatten();
             if self.is_value_input(*port) {
                 frame.inputs.insert(*port, argument);
+                // an argument that folds over the caller's params is the value the input holds in the frame too, so what the frame
+                // folds that reads the input (the initial value of a signal or a carrier) reads that value, never "a node"
+                if let Some(constant) = argument.and_then(|argument| self.state.constants.value(argument, &caller_values).ok()) {
+                    frame.params.insert(*port, constant);
+                }
             } else if self.state.types.carrier(*port).is_none() || self.state.types.node_array(*port).is_some() {
                 node_ports.push((*port, argument));
             } else if self.is_out_port(*port) {

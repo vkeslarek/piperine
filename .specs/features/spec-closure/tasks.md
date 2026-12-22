@@ -9173,7 +9173,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_signal_initial_value_through_a_value_input_is_judged_by_its_row` passes: a param given to a value input that a signal's initial value reads is clean, a probe is `E0210` at the argument (`lang-types-analog`)
+- [x] `positions::a_signal_initial_value_through_a_value_input_is_judged_by_its_row` passes: a param given to a value input that a signal's initial value reads is clean, a probe is `E0210` at the argument (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog

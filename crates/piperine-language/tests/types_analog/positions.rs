@@ -981,6 +981,40 @@ mod input_positions {
     }
 
     #[test]
+    fn a_signal_initial_value_through_a_value_input_is_judged_by_its_row() {
+        // row 10 (T649): the initial value of a signal admits `param`; a value input it reads is judged at each caller's
+        // argument by that row: a param or a constant is clean, a probe is `E0210` at the argument, never the `E0321` that
+        // over-refused the clean ones
+        let init = "module Init(a: Electrical, x: f64) -> f64 { signal s: Bit<f64> = x; x }";
+        let top = |given: &str| format!("{init}\nmodule Top(a: Electrical) {{ k: f64 = 1.0; let m = Init(a, {given}); }}");
+        for given in ["k", "1.0", "k * 2.0"] {
+            CheckedSource::assert_standard_top_clean(&top(given), "Top");
+        }
+        {
+            use piperine_language_fixtures::elaboration::SourceElaboration;
+            for given in ["1.0", "k"] {
+                let found = SourceElaboration::run(&top(given), "Top").err().map(|found| found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>());
+                assert_eq!(found, None, "{given}");
+            }
+        }
+        CallerSource::assert_refused(&top("v(a)"), "E0210", "v(a)", "x", 10, &["v"]);
+        // the input read inside an expression or through a `let` of the callee, and placed in each order
+        for callee in ["module Init(a: Electrical, x: f64) -> f64 { signal s: Bit<f64> = x * 2.0 + 1.0; x }", "module Init(a: Electrical, x: f64) -> f64 { let y = x + 1.0; signal s: Bit<f64> = y; x }"] {
+            CheckedSource::assert_standard_top_clean(&format!("{callee}\nmodule Top(a: Electrical) {{ k: f64 = 1.0; let m = Init(a, 1.0); let n = Init(a, k); }}"), "Top");
+            CheckedSource::assert_standard_top_clean(&format!("module Top(a: Electrical) {{ k: f64 = 1.0; let m = Init(a, 1.0); let n = Init(a, k); }}\n{callee}"), "Top");
+            CallerSource::assert_refused(&format!("{callee}\nmodule Top(a: Electrical) {{ let m = Init(a, v(a)); }}"), "E0210", "v(a)", "x", 10, &["v"]);
+        }
+        let forwarded = format!("{init}\nmodule Outer(a: Electrical, t: f64) -> f64 {{ Init(a, t) }}\nmodule Top(a: Electrical) {{ k: f64 = 1.0; let o = Outer(a, v(a)); }}");
+        CallerSource::assert_refused(&forwarded, "E0210", "v(a)", "t", 10, &["v"]);
+        // a param forwarded through a module between folds the same, and elaborates
+        {
+            use piperine_language_fixtures::elaboration::SourceElaboration;
+            let through = format!("{init}\nmodule Outer(a: Electrical, t: f64) -> f64 {{ Init(a, t) }}\nmodule Top(a: Electrical) {{ k: f64 = 1.0; let o = Outer(a, k * 2.0); }}");
+            assert!(SourceElaboration::run(&through, "Top").is_ok(), "{through}");
+        }
+    }
+
+    #[test]
     fn a_convolve_input_through_a_value_input_is_e0458_at_the_argument() {
         // row 19 (§14.14): a tolerance of `convolve` and a kernel closure that read a value input: a probe given there is `E0458`
         // at the argument; the temperature and a param stand there
