@@ -2586,8 +2586,6 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 - [ ] the module elaborates, compiles and solves an operating point (from phase 4 on, its first open runs inside the memory scope)
 - [ ] one smoke twin per polarity or variant passes
 
-**Blocked (T92), the RLC case only**: not started. The RLC case's `h2` and `h3'` need a decision of the user (SC20, `## Needs from spec-closure`: quadrature cost against a recorded deviation from ngspice's grid-dependent integral). The RC case is not blocked: `if is_static() { the DC equations } else { the convolution equations }` with a `convolve` of the `analog` block gives the equilibrium solve ngspice's `v1 - v2 = r len i1`, `i1 + i2 = 0` and the transient the degenerate steady gains `h1' = 0`, `h2 = 1`, `h3' = 0` (probed on 2026-12-11: op reads the DC branch, the transient the `convolve` branch; the earlier row SC19 claimed no form reads the kind of solve and was withdrawn). Nothing is written around the RLC case: no quadrature in the closure that stands for ngspice's per-step integration. The page (T89) is done and decides the cases and kernels; the draft equations are in the page.
-
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/line/`
 **Gate**: Build; Run parity-line; Run stdlib
 **Commit**: `feat(std): spice LossyTransmissionLine`

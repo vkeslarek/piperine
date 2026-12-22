@@ -1,4 +1,4 @@
-* the RLC line, 50 m long, matched at both ends
+* the RLC line, 50 m long, between 50 ohm ends (its Z0 is 138.5 ohm, so both ends reflect)
 V1 s 0 PULSE(0 1 1n 0.2n 0.2n 10n 40n)
 Rs s a 50
 O1 a 0 b 0 lline
