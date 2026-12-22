@@ -2801,14 +2801,17 @@ analog for Bsim3V32 {
 
     // the quantities ngspice reports (b3v32ask.c), each scaled by the multiplier where ngspice scales it; the conductances and
     // the intrinsic capacitances are in the mode frame, as ngspice keeps them
-    let gm = polarity_sign * ddx(drain_current, v(g, source)); // per device
-    let gmbs = polarity_sign * ddx(drain_current, v(b, source)); // per device
+    let channel_transconductance = polarity_sign * ddx(drain_current, v(g, source)); // here->BSIM3v32gm, per device
+    let channel_body_transconductance = polarity_sign * ddx(drain_current, v(b, source)); // here->BSIM3v32gmbs, per device
     let drain_partial = polarity_sign * ddx(drain_current, v(drain, source));
-    let gds = if forward {
+    let channel_output_conductance = if forward {
         drain_partial
     } else {
-        -drain_partial - gm - gmbs
-    }; // per device
+        -drain_partial - channel_transconductance - channel_body_transconductance
+    }; // here->BSIM3v32gds, per device
+    let gm = multiplier * channel_transconductance; // b3v32ask.c 132-135: times m
+    let gmbs = multiplier * channel_body_transconductance; // b3v32ask.c 140-143: times m
+    let gds = multiplier * channel_output_conductance; // b3v32ask.c 136-139: times m
     let vdsat = vdsat_value;
     let vth = vth_value;
     let id = multiplier * drain_current;
@@ -2868,7 +2871,7 @@ analog for Bsim3V32 {
         0.0
     }; // here->Vdseff, written by the release 3.2.4 only
     let thermal_conductance = if noimod == 1 || noimod == 3 {
-        2.0 / 3.0 * (gm + gds + gmbs).abs() * multiplier
+        2.0 / 3.0 * (channel_transconductance + channel_output_conductance + channel_body_transconductance).abs() * multiplier
     } else if release == 324 {
         multiplier * effective_mobility * inversion_charge.abs()
             / (channel_length * channel_length + effective_mobility * inversion_charge.abs() * source_drain_resistance)

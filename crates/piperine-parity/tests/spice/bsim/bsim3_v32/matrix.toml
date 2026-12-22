@@ -519,3 +519,15 @@ analysis = "dc"
 case = "doping_per_cubic_metre"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage with the multiplier, delvto and mulu0 of an instance: the conductances and capacitances the multiplier scales in the AC matrix"
+analysis = "ac"
+case = "amplifier_instance_parameters"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the reported gm, gds and gmbs of an instance with a multiplier, scaled by m as b3v32ask.c 132-143 scales them"
+analysis = "op"
+reason = "the walker compares node voltages and source currents (`v(..)`, `i(..)`), not the operating-point variables of an instance (`@m1[gm]`); the multiplier's effect on the stamped conductances is compared in AC by the cell amplifier_instance_parameters"
