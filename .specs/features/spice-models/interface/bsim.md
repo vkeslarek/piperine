@@ -1534,7 +1534,7 @@ ngspice: element `M`, `.model ... nmos|pmos level=5` (`bsim2/`). The second Berk
 | `cgso` | `cgso` | `f64 = 0.0` | F/m | Gate source overlap capacitance per unit channel width(m). | default | none |
 | `cgdo` | `cgdo` | `f64 = 0.0` | F/m | Gate drain overlap capacitance per unit channel width(m). | default | none |
 | `cgbo` | `cgbo` | `f64 = 0.0` | F/m | Gate bulk overlap capacitance per unit channel length(m). | default | none |
-| `xpart` | `xpart` | `f64 = 0.0` | — | Flag for channel charge partitioning: nonzero is the 0/100 partition of the drain and source charges in saturation, zero the 40/60. | default | none |
+| `xpart` | `xpart` | `f64 = 0.0` | — | Flag for channel charge partitioning: above 1, no charge is computed; the drain charge is the 40/60 partition for every other value (`b2eval.c` has no 0/100). | default | `xpart > -2.0` (decision 11) |
 | `rsh` | `rsh` | `f64 = 0.0` | Ω/sq | Source drain diffusion sheet resistance in ohm per square. | default | none |
 | `js` | `js` | `f64 = 0.0` | A/m^2 | Source drain junction saturation current per unit area. | default | none |
 | `pb` | `pb` | `f64 = 0.0` | V | Source drain junction built in potential. | default | none (`b2temp.c` raises it to 0.1) |
@@ -1545,12 +1545,12 @@ ngspice: element `M`, `.model ... nmos|pmos level=5` (`bsim2/`). The second Berk
 | `cjsw` | `cjsw` | `f64 = 0.0` | F/m | Source drain side junction capacitance per unit area. | default | none |
 | `wdf` | `wdf` | `f64 = 10.0` | µm | Default width of source drain diffusion in um. | default; read by no equation of ngspice-47 (set in `b2set.c`, read nowhere else): the param is kept for the cards that carry it and changes nothing | none |
 | `dell` | `dell` | `f64 = 0.0` | m | Length reduction of source drain diffusion. | default; read by no equation of ngspice-47 (set in `b2set.c`, read nowhere else): the param is kept for the cards that carry it and changes nothing | none |
-| `kf` | `kf` | `f64 = —` | — | Flicker noise coefficient. | default (ngspice-47 assigns none; the model is zeroed when it is made, so 0) | none |
-| `af` | `af` | `f64 = —` | — | Flicker noise exponent. | default (ngspice-47 assigns none; the model is zeroed when it is made, so 0) | none |
+| `kf` | `kf` | `f64 = 0.0` | — | Flicker noise coefficient. | default (ngspice-47 assigns none; the model is zeroed when it is made, so 0) | none |
+| `af` | `af` | `f64 = 0.0` | — | Flicker noise exponent. | default (ngspice-47 assigns none; the model is zeroed when it is made, so 0) | none |
 
 ### Usage rules of `Bsim2`
 
-- The same as `Bsim1`, with `b2temp.c`: the size-dependent values are clamped where it clamps them (for example `betas0` at least `1.01 beta0`, `betasB` bounded through `vbb`, `n0` at least 0), with `leff`, `weff` in the factors `1e-6 / leff`, `1e-6 / weff`.
+- `pb` and `pbsw` are raised to 0.1 and the saturation currents are `js ad`, `js as`, at least 1e-15 A, as in `Bsim1`. After the size dependence `b2temp.c` raises `mus0` to `1.01 mu0`, bounds `musb` so that `mus0 - mu0 - mu0b vbb` stays above `-musb vbb`, and raises `n0` to 0; it does not clamp `phi`, `k1` or `k2` (BSIM1 does), with `leff`, `weff` in the factors `1e-6 / leff`, `1e-6 / weff`.
 - `vdd`, `vgg`, `vbb` bound the bias of the mobility and hot-electron terms (`b2temp.c`, `b2eval.c`).
 
 ## Ngspice parameters of BSIM1 and BSIM2 with no param
@@ -1570,9 +1570,12 @@ ngspice: element `M`, `.model ... nmos|pmos level=5` (`bsim2/`). The second Berk
 2. **`l` and `w` are `f64 = 5e-6`**, not `Option`: `b1set.c` and `b2set.c` assign 5 µm themselves, not the run's `defl`, `defw`.
 3. **`m` is `Option<f64>`**: left out `multiplicity()`, else 1 (design 3.7 rule 4); it scales every stamp of the load and the noise, as `B1m` and `B2m` do, and not the saturation currents.
 4. **Params read by no equation stay params**: `wdf`, `dell` of both levels and `temp` of BSIM1 are set by the setup and read by nothing in ngspice-47. They are kept, each with its `///` saying so, because model cards carry them (ngspice's own `tests/bsim1/test.cir` sets `TEMP`), and refusing them would refuse those cards; they change nothing, as in ngspice-47.
-5. **BSIM1's `xpart` is a `bool`**, ngspice's `IF_FLAG`; BSIM2's is an `f64` (`IF_REAL`), nonzero for the 0/100 partition, as `b2eval.c` reads it.
-6. **`tox` has a `where tox > 0.0`**: both levels default it to 0 and divide by it; ngspice gives an infinite oxide capacitance and runs on, which is no value (design 3.5 rule 1).
+5. **BSIM1's `xpart` is a `bool`**, ngspice's `IF_FLAG`; BSIM2's is an `f64` (`IF_REAL`), as `b2eval.c` reads it: above 1 the charges are zero, otherwise the 40/60 partition.
+6. **`tox` has a `where tox > 0.0`**: both levels divide by it (BSIM1 defaults it to 0, BSIM2 to 0.03 µm); with 0 ngspice gives an infinite oxide capacitance and runs on, which is no value (design 3.5 rule 1).
 7. **No temperature params**: neither level has an instance `temp` or `dtemp` in ngspice, and neither reads the run's temperature in its equations (BSIM1's thermal voltage is `CONSTvt0`, BSIM2's is the model's `temp`); the noise reads the run's temperature, as `NevalSrc` does (`CKTtemp`). Reason: name fidelity (design 6.4).
 8. **The noise of the channel** is `8/3 k T |gm|` and the flicker `kf m |id|^af / (f weff leff cox^2)`, what `b1noi.c` and `b2noi.c` write. ngspice-47 reads `inst->B1gm` and `inst->B1cd`, which `bsim1def.h` defines as indices of the state vector (`#define B1gm B1states+ 7`, `B1cd B1states+ 4`), not the values: its channel and flicker noise are those of an integer index (the same in `b2noi.c` with `B2gm`, `B2cd`). The library writes the quantities the code names; the parity cells of the noise are recorded deviations citing `b1noi.c` 82-95 and `b2noi.c` 82-95.
 9. **The Newton limiting of the gate voltage** is ngspice's `DEVfetlim` against the threshold of the operating point (`vt0` of `b1temp.c`, the instance's `von` before the first evaluation), as the MOS levels of `std::spice::mosfet` do; ngspice's `von` is updated each iteration. Limiting changes the path, never the answer (section 14.7).
+10. **BSIM2's `kf` and `af` default to 0**: `b2set.c` assigns them no default and the model is zeroed when it is made, so with `kf` given alone the flicker density is `kf m / (f weff leff cox^2)` (`|id|^0`); BSIM1's `af` is 1 (`b1set.c`).
+11. **BSIM2's `xpart` of -2 or less is refused** (`where xpart > -2.0`): `b2eval.c` 562-620 then returns, in place of the drain current, one of its derivatives or charges divided by 1e-12 (`(int) xpart` from -2 to -24), a debugging output of the model's authors, not a device; -1 and 0 are the normal current (code rule 2: refused by name, not dropped).
+12. **BSIM2's bias bounds are kept as written**: `b2eval.c` 57-59 takes `vbs` at least `2 vbb`, `vgs` at most `2 vgg` and `vds` at most `2 vdd`. With the default `vbb = 5` every bulk-source voltage is evaluated as 10 V; ngspice does the same, and the cards of the model (its own `tests/bsim2/test.cir`) set `vbb` negative.
 <!-- bsim1 and bsim2 sections: end (T95) -->
