@@ -1,0 +1,536 @@
+# The parity matrix of the BSIM3 version 3.1 transistor (design §6.2): the library's Bsim3V1 against ngspice-47.
+
+[[cell]]
+condition = "the output curves of a long and wide n-channel transistor at a gate of 1.5 V"
+analysis = "dc"
+case = "output_long_wide"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a long and wide n-channel transistor from subthreshold to strong inversion at a drain of 0.1 V"
+analysis = "dc"
+case = "transfer_long_wide"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a short and narrow n-channel transistor at a gate of 1.5 V"
+analysis = "dc"
+case = "output_short_narrow"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a short and narrow n-channel transistor from subthreshold to strong inversion at a drain of 0.1 V"
+analysis = "dc"
+case = "transfer_short_narrow"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a short and wide n-channel transistor at a gate of 1.5 V"
+analysis = "dc"
+case = "output_short_wide"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a short and wide n-channel transistor from subthreshold to strong inversion at a drain of 0.1 V"
+analysis = "dc"
+case = "transfer_short_wide"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a long and narrow n-channel transistor at a gate of 1.5 V"
+analysis = "dc"
+case = "output_long_narrow"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a long and narrow n-channel transistor from subthreshold to strong inversion at a drain of 0.1 V"
+analysis = "dc"
+case = "transfer_long_narrow"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve in saturation with the body reverse biased by 1.5 V"
+analysis = "dc"
+case = "transfer_saturation_body"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the bulk swept from reverse to the forward junction, with the substrate current"
+analysis = "dc"
+case = "body_sweep"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain swept through zero: the channel and the substrate current in both orientations"
+analysis = "dc"
+case = "reverse_mode"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a p-channel transistor at a gate of -1.5 V"
+analysis = "dc"
+case = "output_pmos"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a p-channel transistor with its body reverse biased"
+analysis = "dc"
+case = "transfer_pmos"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve with the mobility degradation of mobmod 2"
+analysis = "dc"
+case = "mobility_model_two"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve with the mobility degradation of mobmod 3"
+analysis = "dc"
+case = "mobility_model_three"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "k1 and k2 computed from the doping profile: gamma1, gamma2, vbx, vbm, xt and nsub given"
+analysis = "dc"
+case = "doping_profile"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nch left out and read from gamma1, the other profile parameters left out"
+analysis = "dc"
+case = "doping_from_gamma"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "k1 given without k2: k2 takes -0.0186"
+analysis = "dc"
+case = "k1_alone"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "k2 given without k1 (k1 takes 0.53) and nch in m^-3"
+analysis = "dc"
+case = "k2_alone_doping_per_cubic_metre"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "every size-dependent parameter with a length, a width and a cross term in micrometres"
+analysis = "dc"
+case = "binning_micrometres"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the size-dependent terms in metres (binunit 0)"
+analysis = "dc"
+case = "binning_metres"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the depletion of the poly gate, ngate given in m^-3"
+analysis = "dc"
+case = "poly_depletion"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the series resistances of rsh with two parallel devices, the first iteration off"
+analysis = "dc"
+case = "series_resistance_multiplier"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "paramchk 1: a2 above 1 and a negative rdsw and overlap capacitance replaced"
+analysis = "dc"
+case = "parameter_checking"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the smoothed branches of dvt2, eta, keta, pdiblcb and pvag under a large body bias"
+analysis = "dc"
+case = "smoothing_branches"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the computed defaults: vth0, u0, cf and the overlaps left out, the bulk charge of a lean card"
+analysis = "dc"
+case = "defaults"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the junction areas and perimeters of hdif, the perimeter held at the effective width"
+analysis = "dc"
+case = "diffusion_extension"
+quantities = ["i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve at -40 C"
+analysis = "dc"
+case = "transfer_cold"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve at 125 C"
+analysis = "dc"
+case = "transfer_hot"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the parameters measured at a tnom of 50 C, run at 27 C"
+analysis = "dc"
+case = "nominal_temperature"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 0 partitioned by xpart 1.0: the magnitude"
+analysis = "ac"
+case = "charges_capmod_zero_zero_hundred"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 0 partitioned by xpart 1.0: the phase"
+analysis = "ac"
+case = "charges_capmod_zero_zero_hundred"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 0 partitioned by xpart 0.0: the magnitude"
+analysis = "ac"
+case = "charges_capmod_zero_forty_sixty"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 0 partitioned by xpart 0.0: the phase"
+analysis = "ac"
+case = "charges_capmod_zero_forty_sixty"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 0 partitioned by xpart 0.5: the magnitude"
+analysis = "ac"
+case = "charges_capmod_zero_fifty_fifty"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 0 partitioned by xpart 0.5: the phase"
+analysis = "ac"
+case = "charges_capmod_zero_fifty_fifty"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response in the linear region with the charges of capmod 0: the magnitude"
+analysis = "ac"
+case = "charges_capmod_zero_linear"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response in the linear region with the charges of capmod 0: the phase"
+analysis = "ac"
+case = "charges_capmod_zero_linear"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response below threshold and in accumulation with the charges of capmod 0: the magnitude"
+analysis = "ac"
+case = "charges_capmod_zero_off"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response below threshold and in accumulation with the charges of capmod 0: the phase"
+analysis = "ac"
+case = "charges_capmod_zero_off"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 1 partitioned by xpart 1.0: the magnitude"
+analysis = "ac"
+case = "charges_capmod_one_zero_hundred"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 1 partitioned by xpart 1.0: the phase"
+analysis = "ac"
+case = "charges_capmod_one_zero_hundred"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 1 partitioned by xpart 0.0: the magnitude"
+analysis = "ac"
+case = "charges_capmod_one_forty_sixty"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 1 partitioned by xpart 0.0: the phase"
+analysis = "ac"
+case = "charges_capmod_one_forty_sixty"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 1 partitioned by xpart 0.5: the magnitude"
+analysis = "ac"
+case = "charges_capmod_one_fifty_fifty"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 1 partitioned by xpart 0.5: the phase"
+analysis = "ac"
+case = "charges_capmod_one_fifty_fifty"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response in the linear region with the charges of capmod 1: the magnitude"
+analysis = "ac"
+case = "charges_capmod_one_linear"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response in the linear region with the charges of capmod 1: the phase"
+analysis = "ac"
+case = "charges_capmod_one_linear"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response below threshold and in accumulation with the charges of capmod 1: the magnitude"
+analysis = "ac"
+case = "charges_capmod_one_off"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response below threshold and in accumulation with the charges of capmod 1: the phase"
+analysis = "ac"
+case = "charges_capmod_one_off"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 2 partitioned by xpart 1.0: the magnitude"
+analysis = "ac"
+case = "charges_capmod_two_zero_hundred"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 2 partitioned by xpart 1.0: the phase"
+analysis = "ac"
+case = "charges_capmod_two_zero_hundred"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 2 partitioned by xpart 0.0: the magnitude"
+analysis = "ac"
+case = "charges_capmod_two_forty_sixty"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 2 partitioned by xpart 0.0: the phase"
+analysis = "ac"
+case = "charges_capmod_two_forty_sixty"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 2 partitioned by xpart 0.5: the magnitude"
+analysis = "ac"
+case = "charges_capmod_two_fifty_fifty"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response in saturation with the charges of capmod 2 partitioned by xpart 0.5: the phase"
+analysis = "ac"
+case = "charges_capmod_two_fifty_fifty"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response in the linear region with the charges of capmod 2: the magnitude"
+analysis = "ac"
+case = "charges_capmod_two_linear"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response in the linear region with the charges of capmod 2: the phase"
+analysis = "ac"
+case = "charges_capmod_two_linear"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response below threshold and in accumulation with the charges of capmod 2: the magnitude"
+analysis = "ac"
+case = "charges_capmod_two_off"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response below threshold and in accumulation with the charges of capmod 2: the phase"
+analysis = "ac"
+case = "charges_capmod_two_off"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "a negative xpart: the overlap and junction charges alone: the magnitude"
+analysis = "ac"
+case = "charges_without_intrinsic"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a negative xpart: the overlap and junction charges alone: the phase"
+analysis = "ac"
+case = "charges_without_intrinsic"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the small-signal response of a p-channel transistor: the magnitude"
+analysis = "ac"
+case = "charges_pmos"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal response of a p-channel transistor: the phase"
+analysis = "ac"
+case = "charges_pmos"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the overlap charges with their lightly doped part and the delta of capmod 2, no dlc: the magnitude"
+analysis = "ac"
+case = "charges_overlap_smoothing"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the overlap charges with their lightly doped part and the delta of capmod 2, no dlc: the phase"
+analysis = "ac"
+case = "charges_overlap_smoothing"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the channel, flicker and resistance noise of noimod 1 in saturation"
+analysis = "noise"
+case = "noise_model_one"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the channel, flicker and resistance noise of noimod 2 in saturation"
+analysis = "noise"
+case = "noise_model_two"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the channel, flicker and resistance noise of noimod 3 in saturation"
+analysis = "noise"
+case = "noise_model_three"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the channel, flicker and resistance noise of noimod 4 in saturation"
+analysis = "noise"
+case = "noise_model_four"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the flicker noise of noimod 2 below von + 0.1: the weak-inversion limit"
+analysis = "noise"
+case = "noise_weak_inversion"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise of noimod 3 in the linear region"
+analysis = "noise"
+case = "noise_linear"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise of noimod 2 at 125 C"
+analysis = "noise"
+case = "noise_hot"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the non-quasi-static charge node at the operating points of the output curve"
+analysis = "dc"
+case = "nqs_operating_point"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a transient from initial voltages that are not the operating point: the instance ic holds the drain, gate and bulk in the operating point of the transient (uic), released through the load, gate and bulk resistances"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the small-signal response of the non-quasi-static charge node (nqsmod 1)"
+analysis = "ac"
+reason = "ngspice-47's b3v1acld.c line 165 stamps gtg where b3v1ld.c stamps gtb (SPb), so ngspice's AC matrix is not the linearization of its own large-signal charge node; the node is compared in DC by the cell nqs_operating_point"
+
+[[cell]]
+condition = "the small-signal response with the substrate current (alpha0 above zero)"
+analysis = "ac"
+reason = "ngspice-47's b3v1acld.c leaves out the substrate-current conductances gbbs, gbgs and gbds that b3v1ld.c stamps, so its AC answer is not the linearization of its DC currents; the substrate current is compared in DC"

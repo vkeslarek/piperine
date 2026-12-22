@@ -1,0 +1,521 @@
+# The parity matrix of the BSIM3 transistor of the releases 3.2 to 3.2.4 (design §6.2): the library's Bsim3V32 against
+# ngspice-47 `bsim3v32` (level 8 with `version` 3.2 to 3.2.4) on the geometry grid, per release, three temperatures and a
+# `tnom` other than 27 °C, every capmod, xpart, mobmod, noimod and acm.
+
+[[cell]]
+condition = "the output characteristic of a long and wide n-channel device at vgs 1.2 V, release 3.2.4"
+analysis = "dc"
+case = "output_long_wide"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic of a short and wide n-channel device at vgs 1.2 V, release 3.2.4"
+analysis = "dc"
+case = "output_short_wide"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic of a long and narrow n-channel device at vgs 1.2 V, release 3.2.4"
+analysis = "dc"
+case = "output_long_narrow"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic of a short and narrow n-channel device at vgs 1.2 V, release 3.2.4"
+analysis = "dc"
+case = "output_short_narrow"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer characteristic of a short and wide n-channel device from subthreshold, vds 0.1 V, vbs -0.5 V"
+analysis = "dc"
+case = "transfer_short_wide"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer characteristic of a long and narrow n-channel device from subthreshold, vds 1.8 V, vbs 0.0 V"
+analysis = "dc"
+case = "transfer_long_narrow"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer characteristic of a short and narrow n-channel device from subthreshold, vds 1.8 V, vbs -1.0 V"
+analysis = "dc"
+case = "transfer_short_narrow"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer characteristic of a long and wide n-channel device from subthreshold, vds 0.1 V, vbs 0.0 V"
+analysis = "dc"
+case = "transfer_long_wide"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a negative drain-source voltage: the inverse mode with source and drain exchanged"
+analysis = "dc"
+case = "reverse_mode"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic of a short and wide p-channel device at vgs -1.2 V"
+analysis = "dc"
+case = "pmos_output"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer characteristic of a long and narrow p-channel device, vds -1.8 V, vbs 0.5 V"
+analysis = "dc"
+case = "pmos_transfer"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic of the short and wide device, release 3.2"
+analysis = "dc"
+case = "output_v32"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic of the short and wide device, release 3.2.2"
+analysis = "dc"
+case = "output_v322"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic of the short and wide device, release 3.2.3"
+analysis = "dc"
+case = "output_v323"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the bulk junctions forward biased past the ijth limit, release 3.2"
+analysis = "dc"
+case = "junction_forward_v32"
+quantities = ["i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the bulk junctions forward biased past the ijth limit, release 3.2.4"
+analysis = "dc"
+case = "junction_forward_v324"
+quantities = ["i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer characteristic of the short and wide device at -40.0 C"
+analysis = "dc"
+case = "transfer_cold"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer characteristic of the short and wide device at 125.0 C"
+analysis = "dc"
+case = "transfer_hot"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a card measured at tnom 50 C, run at 27 C"
+analysis = "dc"
+case = "transfer_tnom"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an instance at 50 C raised by dtemp 10 C, run at 60 C (ngspice has no instance temperature: its circuit runs at 60 C)"
+analysis = "dc"
+case = "instance_temperature"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "every length, width and cross-term binning parameter, short and narrow"
+analysis = "dc"
+case = "binned_output"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "every binning parameter, the transfer characteristic of the long and wide device"
+analysis = "dc"
+case = "binned_transfer"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "binunit 0: the binning terms in metres"
+analysis = "dc"
+case = "binned_micron_off"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a card that sets every model parameter: poly depletion, substrate current, the C-V lengths, the overlap capacitances"
+analysis = "dc"
+case = "full_card_output"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the card that sets every model parameter, the transfer characteristic"
+analysis = "dc"
+case = "full_card_transfer"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "mobmod 2"
+analysis = "dc"
+case = "mobility_model_two"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "mobmod 3 with its own uc and uc1"
+analysis = "dc"
+case = "mobility_model_three"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "paramchk 0 with a2 above 1 and a negative rdsw kept as given"
+analysis = "dc"
+case = "parameter_check_off"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "paramchk 1 replacing a2 above 1 and a1"
+analysis = "dc"
+case = "parameter_check_replaces"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the sheet resistance with drain and source squares: the inner drain and source nodes"
+analysis = "dc"
+case = "series_resistance"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the multiplier, delvto and mulu0 of an instance"
+analysis = "dc"
+case = "instance_parameters"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "off and the initial voltages only seed the operating point of an amplifier"
+analysis = "op"
+case = "initial_conditions"
+quantities = ["v(vout)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage, capmod 0, the 40/60 partition"
+analysis = "ac"
+case = "amplifier_capmod0_xpart0"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage, capmod 0, the 50/50 partition"
+analysis = "ac"
+case = "amplifier_capmod0_xpart5"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage, capmod 0, the 0/100 partition"
+analysis = "ac"
+case = "amplifier_capmod0_xpart10"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage, capmod 1, the 40/60 partition"
+analysis = "ac"
+case = "amplifier_capmod1_xpart0"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage, capmod 1, the 50/50 partition"
+analysis = "ac"
+case = "amplifier_capmod1_xpart5"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage, capmod 1, the 0/100 partition"
+analysis = "ac"
+case = "amplifier_capmod1_xpart10"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage, capmod 2, the 40/60 partition"
+analysis = "ac"
+case = "amplifier_capmod2_xpart0"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage, capmod 2, the 50/50 partition"
+analysis = "ac"
+case = "amplifier_capmod2_xpart5"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage, capmod 2, the 0/100 partition"
+analysis = "ac"
+case = "amplifier_capmod2_xpart10"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage, capmod 3, the 40/60 partition"
+analysis = "ac"
+case = "amplifier_capmod3_xpart0"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage, capmod 3, the 50/50 partition"
+analysis = "ac"
+case = "amplifier_capmod3_xpart5"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain of a common-source stage, capmod 3, the 0/100 partition"
+analysis = "ac"
+case = "amplifier_capmod3_xpart10"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "xpart below zero: no intrinsic charge, the overlaps and junctions alone"
+analysis = "ac"
+case = "amplifier_negative_xpart"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nqsmod 1: the charge node, capmod 0"
+analysis = "ac"
+case = "amplifier_non_quasi_static_capmod0"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nqsmod 1: the charge node, capmod 3"
+analysis = "ac"
+case = "amplifier_non_quasi_static_capmod3"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain, capmod 2, release 3.2"
+analysis = "ac"
+case = "amplifier_v32"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain, capmod 2, release 3.2.2"
+analysis = "ac"
+case = "amplifier_v322"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain, capmod 2, release 3.2.3"
+analysis = "ac"
+case = "amplifier_v323"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain of a p-channel common-source stage"
+analysis = "ac"
+case = "amplifier_pmos"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain with the card that sets every model parameter"
+analysis = "ac"
+case = "amplifier_full_card"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "acm 1: the series resistances, saturation currents and junction capacitances of the area method"
+analysis = "ac"
+case = "amplifier_acm1"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "acm 2: the series resistances, saturation currents and junction capacitances of the area method"
+analysis = "ac"
+case = "amplifier_acm2"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "acm 3, geo 1: the series resistances, saturation currents and junction capacitances of the area method"
+analysis = "ac"
+case = "amplifier_acm3_geo1"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "acm 11: the series resistances, saturation currents and junction capacitances of the area method"
+analysis = "ac"
+case = "amplifier_acm11"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "acm 12 with calcacm 1: the series resistances, saturation currents and junction capacitances of the area method"
+analysis = "ac"
+case = "amplifier_acm12_calcacm"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "acm 13: the series resistances, saturation currents and junction capacitances of the area method"
+analysis = "ac"
+case = "amplifier_acm13"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "acm 3, geo 3: the series resistances, saturation currents and junction capacitances of the area method"
+analysis = "ac"
+case = "amplifier_acm3_geo3"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the output noise of a common-source stage, noimod 1, release 3.2.4"
+analysis = "noise"
+case = "noise_noimod1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output noise of a common-source stage, noimod 2, release 3.2.4"
+analysis = "noise"
+case = "noise_noimod2"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output noise of a common-source stage, noimod 3, release 3.2.4"
+analysis = "noise"
+case = "noise_noimod3"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output noise of a common-source stage, noimod 4, release 3.2.4"
+analysis = "noise"
+case = "noise_noimod4"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output noise, noimod 2, release 3.2"
+analysis = "noise"
+case = "noise_noimod2_v32"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output noise, noimod 4, release 3.2"
+analysis = "noise"
+case = "noise_noimod4_v32"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output noise, noimod 2, release 3.2.2"
+analysis = "noise"
+case = "noise_noimod2_v322"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output noise, noimod 4, release 3.2.2"
+analysis = "noise"
+case = "noise_noimod4_v322"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output noise, noimod 2, release 3.2.3"
+analysis = "noise"
+case = "noise_noimod2_v323"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output noise, noimod 4, release 3.2.3"
+analysis = "noise"
+case = "noise_noimod4_v323"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noimod 3 below the strong-inversion limit, release 3.2.3"
+analysis = "noise"
+case = "noise_noimod3_weak"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noimod 2 with em 0: no channel-length modulation in the flicker noise"
+analysis = "noise"
+case = "noise_noimod2_no_modulation"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the thermal noise of the drain and source series resistances"
+analysis = "noise"
+case = "noise_series_resistance"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output noise of a p-channel stage, noimod 2"
+analysis = "noise"
+case = "noise_pmos"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the output noise with the card that sets every model parameter"
+analysis = "noise"
+case = "noise_full_card"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"

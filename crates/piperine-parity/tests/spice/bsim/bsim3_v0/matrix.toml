@@ -1,0 +1,267 @@
+# The parity matrix of BSIM3 version 3.0 (design §6.2): the library's Bsim3V0 against ngspice-47 (level 8, version 3.0).
+
+[[cell]]
+condition = "the transfer curve of a long wide device from subthreshold to strong inversion, at a body bias"
+analysis = "dc"
+case = "transfer_long_wide"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a long wide device through the linear region, saturation and the output resistance"
+analysis = "dc"
+case = "output_long_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a long narrow device from subthreshold to strong inversion, at a body bias"
+analysis = "dc"
+case = "transfer_long_narrow"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a long narrow device through the linear region, saturation and the output resistance"
+analysis = "dc"
+case = "output_long_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a short wide device from subthreshold to strong inversion, at a body bias"
+analysis = "dc"
+case = "transfer_short_wide"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a short wide device through the linear region, saturation and the output resistance"
+analysis = "dc"
+case = "output_short_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a short narrow device from subthreshold to strong inversion, at a body bias"
+analysis = "dc"
+case = "transfer_short_narrow"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curves of a short narrow device through the linear region, saturation and the output resistance"
+analysis = "dc"
+case = "output_short_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve at -40 degrees, the parameters measured at a tnom of 25 degrees"
+analysis = "dc"
+case = "transfer_cold"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve at 125 degrees, the parameters measured at a tnom of 25 degrees"
+analysis = "dc"
+case = "transfer_hot"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve at 125 degrees: the saturation velocity, the mobility and the resistance at temperature"
+analysis = "dc"
+case = "output_hot"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve through zero into the reverse mode, the drain below the source, with the series resistances"
+analysis = "dc"
+case = "output_reverse"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the body bias from reverse to forward: the effective body voltage, the junctions and their shunt"
+analysis = "dc"
+case = "body_sweep"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the substrate current of impact ionization at a high drain voltage"
+analysis = "dc"
+case = "substrate_current"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pmos: the transfer curve with the defaults of its polarity"
+analysis = "dc"
+case = "pmos_transfer"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pmos: the output curves"
+analysis = "dc"
+case = "pmos_output"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "mobmod 2: the mobility degraded by the effective gate voltage alone"
+analysis = "dc"
+case = "mobility_model_2"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "mobmod 3: the body term multiplies the field term, uc in 1/V"
+analysis = "dc"
+case = "mobility_model_3"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "binunit 2: the length and width dependences per metre"
+analysis = "dc"
+case = "metre_bins"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the body coefficients from gamma1, gamma2 and vbx, the doping from gamma1, the gate doping and the threshold from phi"
+analysis = "dc"
+case = "body_from_gamma"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the body coefficients from the doping profile nch, nsub, xt and vbm, vbx computed and vbm positive"
+analysis = "dc"
+case = "body_from_profile"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "k2 given without k1: k1 takes 0.53"
+analysis = "dc"
+case = "k2_alone"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "two devices in parallel by m, started off, at an operating point through a load"
+analysis = "op"
+case = "multiplier_off"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "rsh at zero: the drain and source nodes are the terminals; the areas at zero take the least saturation current"
+analysis = "dc"
+case = "no_series_resistance"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "capmod 1, the 40/60 partition (xpart 0), a common-source stage in saturation"
+analysis = "ac"
+case = "ac_capmod1_xpart_040"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capmod 1 in the linear region, the 0/100 partition"
+analysis = "ac"
+case = "ac_capmod1_linear"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capmod 0, the smooth charge model with the 50/50 partition"
+analysis = "ac"
+case = "ac_capmod0_xpart_half"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capmod 2, the smooth charge model with the 0/100 partition, depletion below the flat band"
+analysis = "ac"
+case = "ac_capmod2_xpart_one"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "capmod 2, the 40/60 partition"
+analysis = "ac"
+case = "ac_capmod2_xpart_040"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a negative xpart: no intrinsic charge, the overlap and junction charges alone"
+analysis = "ac"
+case = "ac_no_channel_charge"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the reverse mode: the stage's drain below its source, the charges swapped"
+analysis = "ac"
+case = "ac_reverse"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the non-quasi-static charge node, nqsmod 1 on the instance"
+analysis = "ac"
+case = "ac_nqs"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the overlap capacitances and the fringe left out: computed from dlc, cgdl, cgsl and tox; dwc left out"
+analysis = "ac"
+case = "ac_overlap_defaults"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges at 125 degrees"
+analysis = "ac"
+case = "ac_hot"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "noimod 1: the flicker noise of kf, af and ef and the thermal noise of gm + gds, with the resistances' noise"
+analysis = "noise"
+case = "noise_spice"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noimod 2 in strong inversion: the oxide trap densities and the channel thermal noise of the inversion charge"
+analysis = "noise"
+case = "noise_bsim_strong"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noimod 2 near threshold: the weak-inversion density combined with the strong one"
+analysis = "noise"
+case = "noise_bsim_weak"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noimod 2 for a pmos: the oxide trap densities of its polarity"
+analysis = "noise"
+case = "noise_pmos"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"

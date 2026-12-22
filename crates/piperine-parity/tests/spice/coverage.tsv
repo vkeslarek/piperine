@@ -13,3 +13,6 @@ bipolar/vbic	Vbic,VbicSelfHeating	0
 bipolar/hicum2	Hicum2,Hicum2SelfHeating	0
 mosfet/gate_charging		0
 bsim/bsim3	Bsim3	2
+bsim/bsim3_v1	Bsim3V1	2
+bsim/bsim3_v0	Bsim3V0	3
+bsim/bsim3_v32	Bsim3V32	0
