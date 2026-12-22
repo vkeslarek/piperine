@@ -482,7 +482,7 @@ fn the_coupled_loss_equals_the_exact_line() {
 
 #[test]
 fn the_lossy_coupled_loss_equals_the_exact_line() {
-    // the worst line of the stated accuracy, held to its own measured error (CPL-1)
+    // ten times the resistance of the asymmetric pair, held to its own measured error (CPL-1)
     CoupledLossGolden::load("cpl_lossy_ac").hold_sweep(ToleranceContract::COUPLED_LINE_LOSSY);
 }
 
@@ -500,6 +500,14 @@ fn the_shared_return_coupled_loss_equals_the_exact_line() {
     // a singular R runs where the line has no shunt conductance: the equilibrium takes no root of R (CPL-6)
     let golden = CoupledLossGolden::load("cpl_shared_return");
     golden.hold_sweep(ToleranceContract::COUPLED_LINE_SHARED_RETURN);
+    golden.hold_operating_point();
+}
+
+#[test]
+fn the_coupled_loss_with_open_far_ends_equals_the_exact_line() {
+    // finding 59: the termination a self-check in the 50 ohm circuit alone did not see (CPL-5)
+    let golden = CoupledLossGolden::load("cpl_open_ends");
+    golden.hold_sweep(ToleranceContract::COUPLED_LINE_OPEN_ENDS);
     golden.hold_operating_point();
 }
 
@@ -523,13 +531,18 @@ struct LineRefusal;
 impl LineRefusal {
     /// The text of the refusal of `Top` placing `placement` (a `let` of a line between `a1`, `a2`, `b1`, `b2`).
     fn of(placement: &str) -> String {
+        Self::outcome(placement).expect_err("the line is refused")
+    }
+
+    /// The elaboration of `Top` placing `placement`: nothing, or the text of its refusal.
+    fn outcome(placement: &str) -> Result<(), String> {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let path = scratch.path().join("refusal.msl");
         let text = format!(
             "use std::spice::line::{{CoupledTransmissionLines, SingleLossyTransmissionLine}};\nmodule Top() {{ signal a1: Electrical; signal a2: Electrical; signal b1: Electrical; signal b2: Electrical; {placement} }}\n"
         );
         std::fs::write(&path, text).expect("the design is written");
-        ParityProject::new(&path).elaborate("Top").expect_err("the line is refused").to_string()
+        ParityProject::new(&path).elaborate("Top").map(|_| ()).map_err(|refusal| refusal.to_string())
     }
 
     /// A coupled pair of the asymmetric `L` and `C` of the twins with `r`, `g` and `length`.
@@ -543,7 +556,7 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
     // deviations CPL-6 and TXL-2, each refusal reached and named: the cpl ones and the negative loss of a txl ngspice does not
     // make (it runs, or stops in the transient), the distortionless txl ngspice also refuses, by the step that fails
     let cases = [
-        (LineRefusal::pair("[[5.0, 5.0], [5.0, 5.0]]", "[[2e-3, -5e-4], [-5e-4, 1e-3]]", "0.3"), "cpl: a leaky line needs a positive definite resistance matrix"),
+        (LineRefusal::pair("[[5.0, 5.0], [5.0, 5.0]]", "[[1e-3, -1e-3], [-1e-3, 1e-3]]", "0.3"), "cpl: a leaky line needs a positive definite resistance or conductance matrix"),
         (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 5e-3], [5e-3, 1e-3]]", "0.3"), "cpl: the conductance matrix of the multiconductor system is not positive semidefinite"),
         (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 2e-4], [2e-4, 1e-3]]", "300.0"), "cpl: the equilibrium of the leaky lines attenuates beyond the accuracy of its chain matrix"),
         ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2.0, g: 2.0, c: 1.0, length: 1.0 }(a1, b1);".to_string(), "txl: a distortionless lossy line (G/C = R/L)"),
@@ -585,7 +598,7 @@ fn the_contract_of_a_coupled_loss_is_the_bound_the_setup_refuses_above() {
 
 #[test]
 fn a_coupled_loss_beyond_the_stated_accuracy_is_refused() {
-    // `cpl_lossy_ac` at 3 m misses by 2.003e-2 V in the reference circuit (measure.py lossy_3m), at the edge of two bands:
+    // `cpl_lossy_ac` at 3 m misses by 2.020e-2 V in the reference circuits (measure.py lossy_3m), at the edge of two bands:
     // refused by name, the band either of the two it borders, which one a rounding may move (finding 66)
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_refused.msl");
     let refused = ParityProject::new(&path).elaborate("CplRefused").expect_err("a coupled loss beyond the stated accuracy is refused");

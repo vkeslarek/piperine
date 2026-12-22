@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The accuracy of the fitted setup of a coupled loss (coupled.msl, ruling (d)) on lines whose modal loss is not diagonal.
-For each line: the variant the setup keeps (with or without the extra poles), its reference error (the self-check of
-`FittedLine`, refused above FIT_BOUND), and in the 50 ohm circuit of the tests (1 V behind 50 ohms into line 1's near end,
-50 ohms at every other end, 100 Hz to 3 GHz in quarter decades) the largest end-voltage error of the fit and of the same
-setup with every fitted residue set to zero (what a test bound must reject). Run: python3 measure.py [line ...]"""
+For each line: the fit the setup keeps (its extra poles in the wave band or toward the equilibrium), its reference error
+(the self-check of `FittedLine` over four far ends, refused above FIT_BOUND), and in the 50 ohm circuit of the tests (1 V
+behind 50 ohms into line 1's near end, 50 ohms at every other end, 100 Hz to 3 GHz in quarter decades) the largest
+end-voltage error of the fit and of the same setup with every fitted residue set to zero (what a test bound must reject). Run: python3 measure.py [line ...]"""
 import copy
 import math
 import sys
@@ -29,6 +29,10 @@ CASES = {
     "negative_mutual": ([[5.0, -1.0], [-1.0, 8.0]], PAIR_L, NO_G, PAIR_C, 0.3),
     "unequal_series": ([[5.0, 0.0], [0.0, 80.0]], PAIR_L, NO_G, PAIR_C, 0.3),
     "heavy": ([[100.0, 20.0], [20.0, 160.0]], PAIR_L, NO_G, PAIR_C, 0.3),
+    "leaky_shared_return": ([[5.0, 5.0], [5.0, 5.0]], PAIR_L, [[1e-3, 0.0], [0.0, 1e-3]], PAIR_C, 0.3),
+    # mode 0 distortionless (R = 2e7 L + Tv [[0, 1], [1, 2]] Tv^T, G = 2e7 C): its substitute poles inside a coupled loss
+    "distortionless_mode": ([[6.0, 2.195859195463938], [2.195859195463938, 6.8181818181818175]], PAIR_L,
+                            [[2e-3, -2e-4], [-2e-4, 2.4e-3]], PAIR_C, 0.3),
     "lossy_1m": ([[50.0, 10.0], [10.0, 80.0]], PAIR_L, NO_G, PAIR_C, 1.0),
     "lossy_3m": ([[50.0, 10.0], [10.0, 80.0]], PAIR_L, NO_G, PAIR_C, 3.0),
     "unequal_heavy": ([[50.0, 0.0], [0.0, 800.0]], PAIR_L, NO_G, PAIR_C, 0.3),
@@ -75,7 +79,7 @@ class Measurement:
             return None
         fit = line.fit
         error, bare = self.circuit_error(fit), self.circuit_error(self.zeroed(fit))
-        print(f"{self.name:18s} {'extra poles' if fit.extra else 'txl poles  '}  reference {line.reference_error:.2e} V  "
+        print(f"{self.name:18s} {'equilibrium' if fit.low else 'wave       '} fit  reference {line.reference_error:.2e} V  "
               f"circuit {error:.2e} V  residues zeroed {bare:.2e} V")
         return line, error, bare
 

@@ -1,6 +1,6 @@
-//! The coupled pair of `cpl_lossy_ac` at 3 m: its fitted terms miss the exact line by 2.0e-2 V in the reference circuit
+//! The coupled pair of `cpl_lossy_ac` at 3 m: its fitted terms miss the exact line by 2.0e-2 V in the reference circuits
 //! (measured, `.specs/features/spice-models/tools/cpl/measure.py lossy_3m`), above the stated accuracy 1e-2 V, so the
-//! setup refuses it by name (deviation CPL-1); `a_coupled_loss_beyond_the_stated_accuracy_is_refused` holds the refusal.
+//! setup refuses it by name (deviation CPL-5); `a_coupled_loss_beyond_the_stated_accuracy_is_refused` holds the refusal.
 mod devices;
 use devices::*;
 use std::spice::line::CoupledTransmissionLines;

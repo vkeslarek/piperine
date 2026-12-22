@@ -1,5 +1,5 @@
-//! The coupled pair of `cpl_mixed_ac` with ten times its resistance (`R` = [[50, 10], [10, 80]] ohm/m): the worst line
-//! of the stated accuracy of a coupled loss (deviation CPL-1). `the_lossy_coupled_loss_equals_the_exact_line` holds the
+//! The coupled pair of `cpl_mixed_ac` with ten times its resistance (`R` = [[50, 10], [10, 80]] ohm/m): a heavy
+//! coupled loss inside the stated accuracy (deviation CPL-1). `the_lossy_coupled_loss_equals_the_exact_line` holds the
 //! four end voltages to the exact line from 100 Hz to 3 GHz (`cpl_lossy_ac.tsv`, from `golden.py asymmetric_lossy` of
 //! `.specs/features/spice-models/tools/cpl/`).
 mod devices;
