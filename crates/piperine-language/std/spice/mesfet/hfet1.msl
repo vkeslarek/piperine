@@ -746,9 +746,9 @@ analog for Hfet1 {
         v(source, gate_source) +> 0.0;
     }
 
-    // the charge currents; a small-signal sweep reads the capacitance of the operating point, as ngspice stores it at
-    // `MODEINITSMSIG`
-    let small_signal = analysis(Analysis::Ac) || analysis(Analysis::Noise);
+    // the charge currents; outside a transient they are the capacitance of the operating point times the voltage, which a
+    // small-signal sweep reads as ngspice stores it at `MODEINITSMSIG`, and in a `Dc` solve `ddt` is 0 either way
+    let small_signal = !analysis(Analysis::Transient);
     let cqgs = multiplier
         * if small_signal {
             gate_source_capacitance_value * ddt(gate_source_charge_voltage)

@@ -827,8 +827,9 @@ analog for Mesa {
         i(drain_prime, source_prime) +> multiplier * polarity_sign * (drain_current - gate_correction_current);
     }
 
-    // the gate charges; a small-signal sweep reads the capacitance of the operating point (mesaacl.c: `xgs = capgs omega`)
-    let small_signal = analysis(Analysis::Ac) || analysis(Analysis::Noise);
+    // the gate charges; outside a transient they are the capacitance of the operating point times the voltage, which a
+    // small-signal sweep reads (mesaacl.c: `xgs = capgs omega`), and in a `Dc` solve `ddt` is 0 either way
+    let small_signal = !analysis(Analysis::Transient);
     let gate_source_charge_current = if small_signal {
         gate_source_capacitance * ddt(gate_source_charge_voltage)
     } else {

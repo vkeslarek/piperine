@@ -256,10 +256,6 @@ pub module Mesfet(d: Electrical, g: Electrical, s: Electrical) {
         (Some(previous), Some(vgs_previous), Some(vgd_previous)) => previous + 0.5 * (total_charge - gate_charge(vgs, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) + gate_charge(vgs_previous, vgd, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) - gate_charge(vgs_previous, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero)),
         _ => total_charge,
     };
-    // the charge both start from: its change, not its value, is integrated, so that at the operating point the
-    // integrated charge does not move with the gate voltages and the small-signal capacitances are those of mesacl.c
-    let charge_origin = last_accepted(charge_origin).unwrap_or(total_charge);
-    let at_operating_point = last_accepted(vgs).is_none();
 }
 
 analog for Mesfet {
@@ -275,23 +271,24 @@ analog for Mesfet {
         v(s, source) +> 0.0;
     }
 
-    let cqgs = multiplier * ddt(qgs - charge_origin);
-    let cqgd = multiplier * ddt(qgd - charge_origin);
-
-    // the small-signal capacitances of mesacl.c: at the operating point, the partial derivatives of the gate charge
-    // (capgs = cgsna, capgd = cgdna of mesload.c), each across its own branch
-    let gate_source_capacitance = if at_operating_point {
-        polarity_sign * ddx(total_charge, v(g, source))
-    } else {
-        0.0
-    };
-    let gate_drain_capacitance = if at_operating_point {
-        polarity_sign * ddx(total_charge, v(g, drain))
-    } else {
-        0.0
-    };
-    let gate_source_small_signal = multiplier * gate_source_capacitance * ddt(v(g, source));
-    let gate_drain_small_signal = multiplier * gate_drain_capacitance * ddt(v(g, drain));
+    // the small-signal capacitances of mesacl.c: the partial derivatives of the gate charge (capgs = cgsna, capgd = cgdna
+    // of mesload.c), each across its own branch; outside a transient the charge currents are these capacitances times the
+    // voltages, which a small-signal sweep reads, and in a `Dc` solve `ddt` is 0 either way
+    let gate_source_capacitance = polarity_sign * ddx(total_charge, v(g, source));
+    let gate_drain_capacitance = polarity_sign * ddx(total_charge, v(g, drain));
+    let small_signal = !analysis(Analysis::Transient);
+    let cqgs = multiplier
+        * if small_signal {
+            gate_source_capacitance * ddt(vgs)
+        } else {
+            ddt(qgs)
+        };
+    let cqgd = multiplier
+        * if small_signal {
+            gate_drain_capacitance * ddt(vgd)
+        } else {
+            ddt(qgd)
+        };
 
     // the conductances mesload.c stores: the transconductance and the output conductance at a fixed drain-source
     // voltage, and the conductances of the two junctions
@@ -304,9 +301,9 @@ analog for Mesfet {
     if icvgs.is_some() && held {
         v(g, source) +> icvgs.unwrap();
     } else {
-        i(g, source) +> polarity_sign * (multiplier * gate_source_current + cqgs) + gate_source_small_signal;
+        i(g, source) +> polarity_sign * (multiplier * gate_source_current + cqgs);
     }
-    i(g, drain) +> polarity_sign * (multiplier * gate_drain_current + cqgd) + gate_drain_small_signal;
+    i(g, drain) +> polarity_sign * (multiplier * gate_drain_current + cqgd);
     if icvds.is_some() && held {
         v(drain, source) +> icvds.unwrap();
     } else {
