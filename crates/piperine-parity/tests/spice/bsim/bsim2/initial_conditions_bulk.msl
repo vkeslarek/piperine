@@ -1,4 +1,4 @@
-//! Twin of `initial_conditions_bulk.cir`: icvds, icvgs and icvbs of an n-channel BSIM2 transistor held in the operating point of a transient and released: the gate charges through 100 kOhm from 5 V, the bulk through 100 kOhm from -1 V into its junction capacitance (ngspice: ic with uic).
+//! Twin of `initial_conditions_bulk.cir`: vds, vgs and vbs of an n-channel BSIM2 transistor held in the operating point of a transient and released: the gate charges through 100 kOhm from 5 V, the bulk through 100 kOhm from -1 V into its junction capacitance (ngspice: the instance parameters vds, vgs, vbs with uic).
 mod devices;
 use devices::*;
 use std::spice::passive::Capacitor;
@@ -19,5 +19,5 @@ module InitialConditionsBulk() {
     let vbulk = Source { dc: -1.0 }(vbn, gnd);
     let rb = Resistor { r: 100000.0 }(vbn, b);
     let c1 = Capacitor { c: 1e-09, ic: Some(2.0) }(output, gnd);
-    let m1 = NmosResistive { l: 1e-05, w: 5e-05, ad: 1e-10, as_: 1e-10, pd: 4e-05, ps: 4e-05, icvds: Some(2.0), icvgs: Some(3.0), icvbs: Some(-0.5) }(output, g, gnd, b);
+    let m1 = NmosResistive { l: 1e-05, w: 5e-05, ad: 1e-10, as_: 1e-10, pd: 4e-05, ps: 4e-05, vds: Some(2.0), vgs: Some(3.0), vbs: Some(-0.5) }(output, g, gnd, b);
 }

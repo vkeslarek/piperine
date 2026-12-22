@@ -290,11 +290,11 @@ pub module Bsim1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// Device initially off: the first iterate of every terminal voltage is 0 V.
     off: bool = false;
     /// Initial drain-source voltage [V] (ngspice: `vds`, the first of `ic`).
-    icvds: Option<f64>;
+    vds: Option<f64>;
     /// Initial gate-source voltage [V] (ngspice: `vgs`, the second of `ic`).
-    icvgs: Option<f64>;
+    vgs: Option<f64>;
     /// Initial bulk-source voltage [V] (ngspice: `vbs`, the third of `ic`).
-    icvbs: Option<f64>;
+    vbs: Option<f64>;
     /// Flat-band voltage [V].
     vfb: f64 = 0.0;
     /// Length dependence of `vfb` [V µm].
@@ -528,23 +528,23 @@ pub module Bsim1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
 analog for Bsim1 {
     // b1ld.c, MODEINITJCT: the first iterates; without initial conditions vbs = -1, vgs = vt0, vds = 0, and `off` makes
     // them zero
-    let initial_given = icvds.unwrap_or(0.0) != 0.0 || icvgs.unwrap_or(0.0) != 0.0 || icvbs.unwrap_or(0.0) != 0.0;
+    let initial_given = vds.unwrap_or(0.0) != 0.0 || vgs.unwrap_or(0.0) != 0.0 || vbs.unwrap_or(0.0) != 0.0;
     let seed_drain_source = if off || !initial_given {
         0.0
     } else {
-        polarity_sign * icvds.unwrap_or(0.0)
+        polarity_sign * vds.unwrap_or(0.0)
     };
     let seed_gate_source = if off {
         0.0
     } else if initial_given {
-        polarity_sign * icvgs.unwrap_or(0.0)
+        polarity_sign * vgs.unwrap_or(0.0)
     } else {
         polarity_sign * zero_bias_threshold
     };
     let seed_bulk_source = if off {
         0.0
     } else if initial_given {
-        polarity_sign * icvbs.unwrap_or(0.0)
+        polarity_sign * vbs.unwrap_or(0.0)
     } else {
         INITIAL_BULK_SOURCE_VOLTAGE
     };
@@ -631,21 +631,21 @@ analog for Bsim1 {
     // the load of b1ld.c, every stamp times the multiplier; each `ic…` holds its branch in the operating point of a
     // transient
     let held = analysis(Analysis::Transient) && is_static();
-    if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap_or(0.0);
+    if vds.is_some() && held {
+        v(drain, source) +> vds.unwrap_or(0.0);
     } else {
         i(drain, source) +> polarity_sign * multiplier * mode * cdrain;
         i(drain, source) +> polarity_sign * multiplier * ddt(qd);
         i(drain, source) +> white_noise(4.0 * BOLTZMANN * kelvin * 2.0 / 3.0 * gm * multiplier, "id");
         i(drain, source) +> flicker_noise(flicker_coefficient, 1.0, "1overf");
     }
-    if icvgs.is_some() && held {
-        v(g, source) +> icvgs.unwrap_or(0.0);
+    if vgs.is_some() && held {
+        v(g, source) +> vgs.unwrap_or(0.0);
     } else {
         i(g, source) +> polarity_sign * multiplier * ddt(qg);
     }
-    if icvbs.is_some() && held {
-        v(b, source) +> icvbs.unwrap_or(0.0);
+    if vbs.is_some() && held {
+        v(b, source) +> vbs.unwrap_or(0.0);
     } else {
         i(b, source) +> polarity_sign * multiplier * (bulk_source_current + ddt(qb));
     }

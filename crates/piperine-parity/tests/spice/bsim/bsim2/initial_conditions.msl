@@ -1,4 +1,4 @@
-//! Twin of `initial_conditions.cir`: icvds = 2 V and icvgs = 5 V of an n-channel BSIM2 transistor with its drain and source resistances held in the operating point of a transient and released: a 100 nF drain capacitor at 2 V discharged through the channel (ngspice: ic with uic).
+//! Twin of `initial_conditions.cir`: vds = 2 V and vgs = 5 V of an n-channel BSIM2 transistor with its drain and source resistances held in the operating point of a transient and released: a 100 nF drain capacitor at 2 V discharged through the channel (ngspice: the instance parameters vds, vgs, vbs with uic).
 mod devices;
 use devices::*;
 use std::spice::passive::Capacitor;
@@ -13,5 +13,5 @@ module InitialConditions() {
     signal output: Electrical;
     let vgate = Source { dc: 5.0 }(vin, gnd);
     let c1 = Capacitor { c: 1e-07, ic: Some(2.0) }(output, gnd);
-    let m1 = NmosResistive { l: 1e-05, w: 5e-05, ad: 1e-10, as_: 1e-10, pd: 4e-05, ps: 4e-05, icvds: Some(2.0), icvgs: Some(5.0) }(output, vin, gnd, gnd);
+    let m1 = NmosResistive { l: 1e-05, w: 5e-05, ad: 1e-10, as_: 1e-10, pd: 4e-05, ps: 4e-05, vds: Some(2.0), vgs: Some(5.0) }(output, vin, gnd, gnd);
 }

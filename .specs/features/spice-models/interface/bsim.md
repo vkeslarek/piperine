@@ -1303,9 +1303,9 @@ ngspice: element `M`, `.model ... nmos|pmos level=4` (`bsim1/`). The first Berke
 | `nrd` | `nrd` | `f64 = 1.0` | — | Number of squares in drain. | default (`b1set.c`) | none |
 | `nrs` | `nrs` | `f64 = 1.0` | — | Number of squares in source. | default (`b1set.c`) | none |
 | `off` | `off` | `bool = false` | — | Device is initially off. | flag | none |
-| `icvds` | `vds` | `Option<f64>` | V | Initial D-S voltage. | option: given, the branch is held at it in the operating point of a transient (section 16 H7) and it is the first iterate of the junction voltages (`b1ld.c`, `MODEINITJCT`) | none |
-| `icvgs` | `vgs` | `Option<f64>` | V | Initial G-S voltage. | option: given, the branch is held at it in the operating point of a transient (section 16 H7) and it is the first iterate of the junction voltages (`b1ld.c`, `MODEINITJCT`) | none |
-| `icvbs` | `vbs` | `Option<f64>` | V | Initial B-S voltage. | option: given, the branch is held at it in the operating point of a transient (section 16 H7) and it is the first iterate of the junction voltages (`b1ld.c`, `MODEINITJCT`) | none |
+| `vds` | `vds` | `Option<f64>` | V | Initial D-S voltage. | option: given, the branch is held at it in the operating point of a transient (section 16 H7) and it is the first iterate of the junction voltages (`b1ld.c`, `MODEINITJCT`) | none |
+| `vgs` | `vgs` | `Option<f64>` | V | Initial G-S voltage. | option: given, the branch is held at it in the operating point of a transient (section 16 H7) and it is the first iterate of the junction voltages (`b1ld.c`, `MODEINITJCT`) | none |
+| `vbs` | `vbs` | `Option<f64>` | V | Initial B-S voltage. | option: given, the branch is held at it in the operating point of a transient (section 16 H7) and it is the first iterate of the junction voltages (`b1ld.c`, `MODEINITJCT`) | none |
 | `vfb` | `vfb` | `f64 = 0.0` | V | Flat band voltage. | default | none |
 | `lvfb` | `lvfb` | `f64 = 0.0` | V µm | Length dependence of vfb. | default | none |
 | `wvfb` | `wvfb` | `f64 = 0.0` | V µm | Width dependence of vfb. | default | none |
@@ -1409,9 +1409,9 @@ ngspice: element `M`, `.model ... nmos|pmos level=5` (`bsim2/`). The second Berk
 | `nrd` | `nrd` | `f64 = 1.0` | — | Number of squares in drain. | default (`b2set.c`) | none |
 | `nrs` | `nrs` | `f64 = 1.0` | — | Number of squares in source. | default (`b2set.c`) | none |
 | `off` | `off` | `bool = false` | — | Device is initially off. | flag | none |
-| `icvds` | `vds` | `Option<f64>` | V | Initial D-S voltage. | option: given, the branch is held at it in the operating point of a transient (section 16 H7) and it is the first iterate of the junction voltages (`b2ld.c`, `MODEINITJCT`) | none |
-| `icvgs` | `vgs` | `Option<f64>` | V | Initial G-S voltage. | option: given, the branch is held at it in the operating point of a transient (section 16 H7) and it is the first iterate of the junction voltages (`b2ld.c`, `MODEINITJCT`) | none |
-| `icvbs` | `vbs` | `Option<f64>` | V | Initial B-S voltage. | option: given, the branch is held at it in the operating point of a transient (section 16 H7) and it is the first iterate of the junction voltages (`b2ld.c`, `MODEINITJCT`) | none |
+| `vds` | `vds` | `Option<f64>` | V | Initial D-S voltage. | option: given, the branch is held at it in the operating point of a transient (section 16 H7) and it is the first iterate of the junction voltages (`b2ld.c`, `MODEINITJCT`) | none |
+| `vgs` | `vgs` | `Option<f64>` | V | Initial G-S voltage. | option: given, the branch is held at it in the operating point of a transient (section 16 H7) and it is the first iterate of the junction voltages (`b2ld.c`, `MODEINITJCT`) | none |
+| `vbs` | `vbs` | `Option<f64>` | V | Initial B-S voltage. | option: given, the branch is held at it in the operating point of a transient (section 16 H7) and it is the first iterate of the junction voltages (`b2ld.c`, `MODEINITJCT`) | none |
 | `vfb` | `vfb` | `f64 = -1.0` | V | Flat band voltage. | default | none |
 | `lvfb` | `lvfb` | `f64 = 0.0` | V µm | Length dependence of vfb. | default | none |
 | `wvfb` | `wvfb` | `f64 = 0.0` | V µm | Width dependence of vfb. | default | none |
@@ -1558,15 +1558,15 @@ ngspice: element `M`, `.model ... nmos|pmos level=5` (`bsim2/`). The second Berk
 | ngspice | Device | Row of design section 3.9 |
 | --- | --- | --- |
 | `nmos`, `pmos` | bsim1 | `type-keyword`: the param `polarity` |
-| `ic` (the vector of initial conditions) | bsim1 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
+| `ic` (the vector of initial conditions) | bsim1 | `ic-vector`: the scalar params `vds`, `vgs`, `vbs` |
 | `sens_*` | bsim1 | `sens` |
 | `nmos`, `pmos` | bsim2 | `type-keyword`: the param `polarity` |
-| `ic` (the vector of initial conditions) | bsim2 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
+| `ic` (the vector of initial conditions) | bsim2 | `ic-vector`: the scalar params `vds`, `vgs`, `vbs` |
 | `sens_*` | bsim2 | `sens` |
 
 ## Decisions taken (BSIM1 and BSIM2)
 
-1. **The initial conditions are `icvds`, `icvgs`, `icvbs`**, ngspice's instance `vds`, `vgs`, `vbs`: the names `vds`, `vgs`, `vbs` are the operating-point quantities the module reports, and a param of the same name would be shadowed by them (as `Bsim4` and the MOS levels name them).
+1. **The initial conditions are `vds`, `vgs`, `vbs`**, ngspice's instance names (`b1.c`, `b2.c`); the vector `ic` is these three scalars. The modules report no operating-point variable of these names (ruling R2), so nothing is shadowed (fix round 1, finding 15).
 2. **`l` and `w` are `f64 = 5e-6`**, not `Option`: `b1set.c` and `b2set.c` assign 5 µm themselves, not the run's `defl`, `defw`.
 3. **`m` is `Option<f64>`**: left out `multiplicity()`, else 1 (design 3.7 rule 4); it scales every stamp of the load and the noise, as `B1m` and `B2m` do, and not the saturation currents.
 4. **Params read by no equation stay params**: `wdf`, `dell` of both levels and `temp` of BSIM1 are set by the setup and read by nothing in ngspice-47. They are kept, each with its `///` saying so, because model cards carry them (ngspice's own `tests/bsim1/test.cir` sets `TEMP`), and refusing them would refuse those cards; they change nothing, as in ngspice-47.
