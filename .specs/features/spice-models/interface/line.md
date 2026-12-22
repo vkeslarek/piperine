@@ -101,7 +101,7 @@ ngspice: element `Y`, `.model ... txl` (`txl/`). A lossy line with each end refe
 
 ## `CoupledTransmissionLines<const N: usize>(near, far)`
 
-ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end referred to ground; `near: [Electrical; N]`, `far: [Electrical; N]`. Each mode of `L` and `C` (the voltage modes `Tv`, by ngspice's Jacobi rotations) is a single lossy line with `txlsetup.c`'s approximation, so `N = 1` is `SingleLossyTransmissionLine`; a loss that couples the modes is refused by name (deviation CPL-1, fix round 2, finding 29: ngspice's own `cplsetup.c` is neither the line nor its series at ordinary loss). Only the diagonal of `r` is raised to 1e-4 ohm/m.
+ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end referred to ground; `near: [Electrical; N]`, `far: [Electrical; N]`. Each mode of `L` and `C` (the voltage modes `Tv`, by ngspice's Jacobi rotations) is a single lossy line with `txlsetup.c`'s approximation, so `N = 1` is `SingleLossyTransmissionLine`; where the loss couples the modes, the line runs the modes' delays and poles with every entry of its characteristic admittance and propagations fitted by least squares to the exact line, exact at infinite frequency and at equilibrium, to a stated accuracy of 2e-2 V for a 1 V drive (`ToleranceContract::COUPLED_LINE_FIT`; deviation CPL-1, ruling (d): ngspice's own `cplsetup.c` is neither the line nor its series at ordinary loss). Only the diagonal of `r` is raised to 1e-4 ohm/m (CPL-3); the equilibrium is `v_far = v_near - r length i_near` with the whole matrix (CPL-4).
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -1,12 +1,14 @@
 //! The SPICE line: the transmission lines (T, O, Y, P, U). The lossless line, the lossy line of ngspice's LTRA model, the
 //! single lossy line and the coupled lossy lines are delivered; `pade` holds the rational approximation the lossy lines of
-//! `txl` and `cpl` share.
+//! `txl` and `cpl` share, and `complex` the complex numbers and matrix functions the setup of `cpl` evaluates.
 
 pub mod lossless;
 
 pub mod lossy;
 
 pub mod pade;
+
+pub mod complex;
 
 pub mod single_lossy;
 

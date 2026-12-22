@@ -384,3 +384,110 @@ fn the_small_signal_lossy_lines_equal_the_exact_line() {
         }
     }
 }
+
+/// The exact end voltages of the twin `analytic/cpl_mixed_ac`, a pair whose loss couples its modes:
+/// `analytic/cpl_mixed_ac.tsv`, from `.specs/features/spice-models/tools/cpl/golden.py`.
+struct CoupledLossGolden {
+    /// The rows: frequency (0 for the operating point), node, real part, imaginary part.
+    rows: Vec<(f64, String, f64, f64)>,
+}
+
+impl CoupledLossGolden {
+    /// The first frequency of the sweep, hertz.
+    const START: f64 = 100.0;
+    /// The last frequency of the sweep, hertz.
+    const STOP: f64 = 3e9;
+    /// The number of frequencies of the sweep, logarithmic, both ends included.
+    const POINTS: usize = 31;
+
+    /// The golden, read.
+    fn load() -> CoupledLossGolden {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_mixed_ac.tsv");
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        let rows = text.lines().filter(|line| !line.starts_with('#')).map(Self::row).collect();
+        CoupledLossGolden { rows }
+    }
+
+    /// One row of the table.
+    fn row(line: &str) -> (f64, String, f64, f64) {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let number = |index: usize| fields[index].parse::<f64>().unwrap_or_else(|error| panic!("{line}: {error}"));
+        (number(0), fields[1].to_string(), number(2), number(3))
+    }
+
+    /// The operating point of `node`.
+    fn operating_point(&self, node: &str) -> f64 {
+        self.rows.iter().find(|row| row.0 == 0.0 && row.1 == node).map(|row| row.2).expect("the golden has the node")
+    }
+
+    /// The phasors of `node` over the sweep, in the order of the sweep.
+    fn sweep(&self, node: &str) -> Vec<(f64, f64)> {
+        self.rows.iter().filter(|row| row.0 > 0.0 && row.1 == node).map(|row| (row.2, row.3)).collect()
+    }
+}
+
+#[test]
+fn the_coupled_loss_equals_the_exact_line() {
+    // ngspice-47 gives no reference: its AC of `cpl` stamps nothing (CPL-2) and its equilibrium drops the mutual
+    // resistance (CPL-4). The fitted terms of a coupled loss are held to the exact line over the whole band, low, mid
+    // and high, by the library's stated accuracy (CPL-1); the operating point to the series resistance with its mutual entry.
+    let golden = CoupledLossGolden::load();
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_mixed_ac.msl");
+    let mut twin = TwinTrace::load("cpl_mixed_ac", &path);
+    for node in ["a1", "a2", "b1", "b2"] {
+        let (real_quantity, imaginary_quantity) = (format!("re v({node})"), format!("im v({node})"));
+        let point = Point::new("cpl_mixed_ac", node, Coordinate::OperatingPoint);
+        ToleranceContract::DC_VOLTAGE.assert(&point, golden.operating_point(node), twin.node_voltage(node));
+        let response = twin.response(node, CoupledLossGolden::START, CoupledLossGolden::STOP, CoupledLossGolden::POINTS);
+        let exact = golden.sweep(node);
+        assert_eq!(response.len(), exact.len(), "{node}: the sweep has the golden's frequencies");
+        for ((frequency, magnitude, phase), (real, imaginary)) in response.into_iter().zip(exact) {
+            let real_point = Point::new("cpl_mixed_ac", &real_quantity, Coordinate::Frequency(frequency));
+            ToleranceContract::COUPLED_LINE_FIT.assert(&real_point, real, magnitude * phase.cos());
+            let imaginary_point = Point::new("cpl_mixed_ac", &imaginary_quantity, Coordinate::Frequency(frequency));
+            ToleranceContract::COUPLED_LINE_FIT.assert(&imaginary_point, imaginary, magnitude * phase.sin());
+        }
+    }
+}
+
+/// The exact end voltages of the twin `coupled/pair_coupled_loss` in time: `analytic/cpl_mixed_tran.tsv`, by Fourier
+/// synthesis of the exact line (`.specs/features/spice-models/tools/cpl/golden.py transient`).
+struct CoupledLossTransient;
+
+impl CoupledLossTransient {
+    /// The step cap of the run, seconds: the step of ngspice's deck.
+    const STEP: f64 = 0.02e-9;
+    /// The end of the run, seconds: past the last row of the golden.
+    const STOP: f64 = 20.5e-9;
+
+    /// The rows of the golden: time, node, voltage.
+    fn golden() -> Vec<(f64, String, f64)> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_mixed_tran.tsv");
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        text.lines().filter(|line| !line.starts_with('#')).map(Self::row).collect()
+    }
+
+    /// One row of the table.
+    fn row(line: &str) -> (f64, String, f64) {
+        let fields: Vec<&str> = line.split('\t').collect();
+        let number = |index: usize| fields[index].parse::<f64>().unwrap_or_else(|error| panic!("{line}: {error}"));
+        (number(0), fields[1].to_string(), number(2))
+    }
+}
+
+#[test]
+fn the_coupled_loss_transient_equals_the_exact_line() {
+    // ngspice-47 is off at this loss (CPL-1, the reason cell of pair_coupled_loss); the fitted terms, their delays and the
+    // currents held at zero before each mode's delay are held to the exact line by the library's stated accuracy
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/coupled/pair_coupled_loss.msl");
+    let nodes: Vec<String> = ["a1", "a2", "b1", "b2"].iter().map(|node| node.to_string()).collect();
+    let waveforms = TwinTrace::load("pair_coupled_loss", &path).waveforms(&nodes, CoupledLossTransient::STOP, CoupledLossTransient::STEP);
+    let golden = CoupledLossTransient::golden();
+    assert_eq!(golden.len(), 800, "the golden has 200 instants of four nodes");
+    for (time, node, voltage) in golden {
+        let index = nodes.iter().position(|name| *name == node).expect("a node of the twin");
+        let quantity = format!("v({node})");
+        let point = Point::new("pair_coupled_loss", &quantity, Coordinate::Time(time));
+        ToleranceContract::COUPLED_LINE_FIT.assert(&point, voltage, waveforms[index].at(time).expect("inside the run"));
+    }
+}

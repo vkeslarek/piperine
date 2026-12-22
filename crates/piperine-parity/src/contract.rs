@@ -210,6 +210,19 @@ impl ToleranceContract {
                     order of floating-point operations differs; decided by the orchestrator, approved 2026-12-11 - user: \"Caraca, tu pode aprovar sim, ta de boa\" (delegated to the orchestrator)",
     };
 
+    /// Agreement bound of an end voltage of `CoupledTransmissionLines` whose loss couples its modes with the exact line, for a
+    /// drive of 1 V: the library's stated accuracy of its fitted terms (deviation CPL-1), measured, not derived.
+    pub const COUPLED_LINE_FIT: Self = Self {
+        reltol: 0.0,
+        abstol: 2e-2,
+        class: ContractClass::Point,
+        rationale: "the stated accuracy of the fitted terms of a coupled loss (std::spice::line::coupled, deviation CPL-1): the \
+                    worst end-voltage error against the exact line over 100 Hz to 3 GHz for a 1 V drive behind 50 ohms, over the \
+                    six lines of .specs/features/spice-models/tools/cpl/measure.py, is 1.89e-2 V (asymmetric_lossy, R = 50 to \
+                    80 ohm/m, at 100 MHz), rounded up to 2e-2 V; the bound is measured on the prototype the MSL restates, not \
+                    derived; decided by the orchestrator, PARA REVISÃO by the user",
+    };
+
     /// The number of standard errors two runs of one distribution may differ by under `STATISTICAL`.
     pub const STATISTICAL_STANDARD_ERRORS: f64 = 6.0;
 
@@ -345,7 +358,7 @@ mod tests {
     fn the_class_is_a_field_and_statistical_alone_is_of_the_statistical_class() {
         assert_eq!(ToleranceContract::STATISTICAL.class(), ContractClass::Statistical);
         assert!(ToleranceContract::STATISTICAL.is_statistical());
-        let points = [ToleranceContract::DC_VOLTAGE, ToleranceContract::DC_CURRENT, ToleranceContract::AC_MAGNITUDE, ToleranceContract::AC_PHASE, ToleranceContract::TRAN_VOLTAGE, ToleranceContract::TF_RATIO, ToleranceContract::PZ_ROOT, ToleranceContract::SENSITIVITY, ToleranceContract::NOISE, ToleranceContract::FLICKER_BANK, ToleranceContract::FUNCTION_GRID];
+        let points = [ToleranceContract::DC_VOLTAGE, ToleranceContract::DC_CURRENT, ToleranceContract::AC_MAGNITUDE, ToleranceContract::AC_PHASE, ToleranceContract::TRAN_VOLTAGE, ToleranceContract::TF_RATIO, ToleranceContract::PZ_ROOT, ToleranceContract::SENSITIVITY, ToleranceContract::NOISE, ToleranceContract::FLICKER_BANK, ToleranceContract::FUNCTION_GRID, ToleranceContract::COUPLED_LINE_FIT];
         assert!(points.iter().all(|contract| contract.class() == ContractClass::Point && !contract.is_statistical()));
         let same_prose = ToleranceContract { class: ContractClass::Point, ..ToleranceContract::STATISTICAL };
         assert!(!same_prose.is_statistical(), "the class, not the rationale, says what a contract compares");

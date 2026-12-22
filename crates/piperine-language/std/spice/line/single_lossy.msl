@@ -272,6 +272,14 @@ fn scaled_term(term: PoleTerm, constant: f64, scale: f64) -> PoleTerm {
     }
 }
 
+/// The admittance's and the propagation's Padé terms of a line as `txlsetup.c` finds them, for any loss (the lossless rule
+/// not applied), `L` raised to 1e-12 H/m, the residues not yet scaled: `CoupledTransmissionLines` takes their poles as the
+/// fixed poles of the terms it fits where the loss couples its modes (std::spice::line::coupled).
+pub fn lossy_line_poles(r: f64, l: f64, g: f64, c: f64, length: f64) -> (PoleTerm, PoleTerm) {
+    let inductance = l.max(LEAST_INDUCTANCE);
+    (admittance_term(r, inductance, g, c), propagation_term(r, inductance, g, c, length))
+}
+
 /// The approximation of a line as `ReadTxL` and `main_pade` of `txlsetup.c` set it up: `L` raised to 1e-12 H/m; a line
 /// with `R/L` below 5e5 and `G` below 1e-2 is lossless; else the Padé forms of `Y` and `H2` and their product `H3`.
 /// From ngspice-47 `src/spicelib/devices/txl/txlsetup.c`; see `std/spice/NOTICE`.

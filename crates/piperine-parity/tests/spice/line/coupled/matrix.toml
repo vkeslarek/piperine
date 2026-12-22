@@ -57,3 +57,13 @@ analysis = "tran"
 case = "pair_sine"
 quantities = ["v(a1)", "v(b1)", "v(a2)", "v(b2)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a coupled pair whose loss couples its modes (R = 0.5 0.1 0.8 ohm/m on unequal lines: the modal R is not diagonal), a pulse into line 1, 50 ohm terminations: both ends of both lines"
+analysis = "tran"
+reason = "ngspice-47's cpl setup is neither the line nor its series at its loss (deviation CPL-1: cplsetup.c 1211, the polynomials in y = Scaling_F / s read as if in 1/s): measured against the exact line by Fourier synthesis (.specs/features/spice-models/tools/cpl/transient.py), ngspice is off by a median 4e-4 V at v(a1) and 7e-4 V at v(b1), 80 to 87 % of its samples outside TRAN_VOLTAGE, where on pair_crosstalk (R at the floor) 3 to 7 % are, all at the edges; the library runs the fitted terms of a coupled loss, which the_coupled_loss_transient_equals_the_exact_line holds to that exact line on this twin; the twin is kept for an ngspice that computes the series"
+
+[[cell]]
+condition = "the operating point of a pair whose R has a mutual entry"
+analysis = "op"
+reason = "ngspice-47's cpl solves the equilibrium with each line's own series resistance alone (cplload.c 155-170, MODEDC: g = Rm[resindex] length, resindex walking the diagonal of the upper triangle), dropping the mutual resistance: deviation CPL-4 (ngspice's bugs); the library's v_far = v_near - R length i with the whole R is held by the_coupled_loss_equals_the_exact_line on analytic/cpl_mixed_ac, against the closed form of the series resistance"
