@@ -13,37 +13,37 @@ use std::spice::mosfet::MosfetPolarity;
 use std::spice::temperature::device_kelvin;
 
 /// The exponent above which BSIM4 continues `exp` linearly (`EXP_THRESHOLD` of ngspice's BSIM4).
-const EXP_THRESHOLD: f64 = 34.0;
+pub const EXP_THRESHOLD: f64 = 34.0;
 /// `exp(EXP_THRESHOLD)` (`MAX_EXP`).
-const MAX_EXP: f64 = 5.834617425e14;
+pub const MAX_EXP: f64 = 5.834617425e14;
 /// `exp(-EXP_THRESHOLD)` (`MIN_EXP`).
-const MIN_EXP: f64 = 1.713908431e-15;
+pub const MIN_EXP: f64 = 1.713908431e-15;
 /// The exponent above which the gate-current exponentials are continued linearly (`EXPL_THRESHOLD`).
-const EXPL_THRESHOLD: f64 = 100.0;
+pub const EXPL_THRESHOLD: f64 = 100.0;
 /// `exp(EXPL_THRESHOLD)` (`MAX_EXPL`).
-const MAX_EXPL: f64 = 2.688117142e43;
+pub const MAX_EXPL: f64 = 2.688117142e43;
 /// `exp(-EXPL_THRESHOLD)` (`MIN_EXPL`).
-const MIN_EXPL: f64 = 3.720075976e-44;
+pub const MIN_EXPL: f64 = 3.720075976e-44;
 /// The permittivity of vacuum with BSIM4's digits, F/m (`EPS0`).
-const EPS0: f64 = 8.85418e-12;
+pub const EPS0: f64 = 8.85418e-12;
 /// The permittivity of silicon with BSIM4's digits, F/m (`EPSSI`).
-const EPSSI: f64 = 1.03594e-10;
+pub const EPSSI: f64 = 1.03594e-10;
 /// The electron charge with BSIM4's digits, C (`Charge_q`).
-const CHARGE_Q: f64 = 1.60219e-19;
+pub const CHARGE_Q: f64 = 1.60219e-19;
 /// Boltzmann's constant over the electron charge with BSIM4's digits, V/K (`KboQ`).
-const KBOQ: f64 = 8.617087e-5;
+pub const KBOQ: f64 = 8.617087e-5;
 /// Pi with the digits of `b4temp.c` (`PI`).
-const BSIM4_PI: f64 = 3.141592654;
+pub const BSIM4_PI: f64 = 3.141592654;
 /// The smoothing parameter of the stress terms (`DELTA` of `b4temp.c`).
-const STRESS_DELTA: f64 = 1.0e-9;
+pub const STRESS_DELTA: f64 = 1.0e-9;
 /// The smoothing parameter of the effective drain-source voltage of the charge model (`DELTA_3`... of `b4ld.c`).
-const DELTA_SMOOTHING: f64 = 0.02;
+pub const DELTA_SMOOTHING: f64 = 0.02;
 /// The exponent of the source-end velocity limit (`MM`).
-const VELOCITY_LIMIT_EXPONENT: f64 = 3.0;
+pub const VELOCITY_LIMIT_EXPONENT: f64 = 3.0;
 
 /// The guarded exponential of BSIM4 (`DEXP`): `exp` between `-EXP_THRESHOLD` and `EXP_THRESHOLD`, continued linearly above
 /// and held at `MIN_EXP` below. From ngspice-47 `b4ld.c`, `b4temp.c`.
-fn guarded_exp(argument: f64) -> f64 {
+pub fn guarded_exp(argument: f64) -> f64 {
     if argument > EXP_THRESHOLD {
         MAX_EXP * (1.0 + argument - EXP_THRESHOLD)
     } else if argument < -EXP_THRESHOLD {
@@ -55,7 +55,7 @@ fn guarded_exp(argument: f64) -> f64 {
 
 /// The short-channel factor `exp(x) / ((exp(x) - 1)^2 + 2 exp(x) MIN_EXP)` of the threshold roll-off, DIBL and output
 /// resistance, with its limit above `EXP_THRESHOLD`. From ngspice-47 `b4ld.c`, `b4temp.c`.
-fn short_channel_factor(argument: f64) -> f64 {
+pub fn short_channel_factor(argument: f64) -> f64 {
     if argument < EXP_THRESHOLD {
         let exponential = argument.exp();
         let less_one = exponential - 1.0;
@@ -67,7 +67,7 @@ fn short_channel_factor(argument: f64) -> f64 {
 
 /// `1 + x`, held above 0 for `x` below `-0.5` by `(1 + 3x) / (3 + 8x)`: the body-effect factors of `lt1`, `ltw` and the
 /// subthreshold swing. From ngspice-47 `b4ld.c`, `b4temp.c`.
-fn bounded_one_plus(x: f64) -> f64 {
+pub fn bounded_one_plus(x: f64) -> f64 {
     if x >= -0.5 {
         1.0 + x
     } else {
@@ -77,7 +77,7 @@ fn bounded_one_plus(x: f64) -> f64 {
 
 /// `1 / (1 + x)`, held finite for `x` below `-0.9` by `(17 + 20x) / (0.8 + x)`: the body factors of `keta`, `pdiblb`.
 /// From ngspice-47 `b4ld.c`.
-fn bounded_inverse_one_plus(x: f64) -> f64 {
+pub fn bounded_inverse_one_plus(x: f64) -> f64 {
     if x >= -0.9 {
         1.0 / (1.0 + x)
     } else {
@@ -87,7 +87,7 @@ fn bounded_inverse_one_plus(x: f64) -> f64 {
 
 /// The gate voltage after the poly-silicon depletion (`BSIM4polyDepletion`): `vgs` lowered by the voltage across the
 /// depleted gate when the gate doping `ngate` is between 1e18 and 1e25 cm^-3. From ngspice-47 `b4ld.c`.
-fn poly_depletion(phi: f64, ngate: f64, gate_permittivity: f64, coxe: f64, vgs: f64) -> f64 {
+pub fn poly_depletion(phi: f64, ngate: f64, gate_permittivity: f64, coxe: f64, vgs: f64) -> f64 {
     if ngate > 1.0e18 && ngate < 1.0e25 && vgs > phi && gate_permittivity != 0.0 {
         let t1 = 1.0e6 * CHARGE * gate_permittivity * ngate / (coxe * coxe);
         let t8 = vgs - phi;
@@ -105,89 +105,89 @@ fn poly_depletion(phi: f64, ngate: f64, gate_permittivity: f64, coxe: f64, vgs: 
 
 /// The geometry of one instance that the size-dependent parameters of `b4temp.c` read: the drawn sizes, the fingers, the
 /// offsets and the length and width corrections of the card.
-struct Bsim4Geometry {
+pub struct Bsim4Geometry {
     /// The drawn length, m.
-    l: f64,
+    pub l: f64,
     /// The drawn width, m.
-    w: f64,
+    pub w: f64,
     /// The number of fingers.
-    nf: f64,
+    pub nf: f64,
     /// The length offset of the mask and etch, m.
-    xl: f64,
+    pub xl: f64,
     /// The width offset of the mask and etch, m.
-    xw: f64,
+    pub xw: f64,
     /// The length reduction `lint`, m.
-    lint: f64,
+    pub lint: f64,
     /// The length reduction terms `ll`, `lw`, `lwl` and their exponents `lln`, `lwn`.
-    ll: f64,
+    pub ll: f64,
     /// See `ll`.
-    lw: f64,
+    pub lw: f64,
     /// See `ll`.
-    lwl: f64,
+    pub lwl: f64,
     /// See `ll`.
-    lln: f64,
+    pub lln: f64,
     /// See `ll`.
-    lwn: f64,
+    pub lwn: f64,
     /// The width reduction `wint`, m.
-    wint: f64,
+    pub wint: f64,
     /// The width reduction terms `wl`, `ww`, `wwl` and their exponents `wln`, `wwn`.
-    wl: f64,
+    pub wl: f64,
     /// See `wl`.
-    ww: f64,
+    pub ww: f64,
     /// See `wl`.
-    wwl: f64,
+    pub wwl: f64,
     /// See `wl`.
-    wln: f64,
+    pub wln: f64,
     /// See `wl`.
-    wwn: f64,
+    pub wwn: f64,
     /// The length reduction of the capacitances `dlc`, m, and its terms `llc`, `lwc`, `lwlc`.
-    dlc: f64,
+    pub dlc: f64,
     /// See `dlc`.
-    llc: f64,
+    pub llc: f64,
     /// See `dlc`.
-    lwc: f64,
+    pub lwc: f64,
     /// See `dlc`.
-    lwlc: f64,
+    pub lwlc: f64,
     /// The width reduction of the capacitances `dwc`, m, and its terms `wlc`, `wwc`, `wwlc`.
-    dwc: f64,
+    pub dwc: f64,
     /// See `dwc`.
-    wlc: f64,
+    pub wlc: f64,
     /// See `dwc`.
-    wwc: f64,
+    pub wwc: f64,
     /// See `dwc`.
-    wwlc: f64,
+    pub wwlc: f64,
     /// The width reduction of the junctions `dwj`, m.
-    dwj: f64,
+    pub dwj: f64,
     /// The unit of the binning: 1 for µm, any other value for m.
-    binunit: i32,
+    pub binunit: i32,
 }
 
 /// The effective sizes of an instance and the factors of its binning, from `Bsim4Geometry` (`b4temp.c` 454-533).
-struct Bsim4Dimensions {
+pub struct Bsim4Dimensions {
     /// The drawn length plus `xl`, m (`Lnew`).
-    length: f64,
+    pub length: f64,
     /// The drawn width of one finger plus `xw`, m (`Wnew`).
-    width: f64,
+    pub width: f64,
     /// The effective channel length, m (`leff`).
-    leff: f64,
+    pub leff: f64,
     /// The effective channel width, m (`weff`).
-    weff: f64,
+    pub weff: f64,
     /// The effective length of the capacitances, m (`leffCV`).
-    leff_cv: f64,
+    pub leff_cv: f64,
     /// The effective width of the capacitances, m (`weffCV`).
-    weff_cv: f64,
+    pub weff_cv: f64,
     /// The effective width of the junctions, m (`weffCJ`).
-    weff_cj: f64,
+    pub weff_cj: f64,
     /// The binning factor of the `l` parameters (`Inv_L`).
-    inverse_length: f64,
+    pub inverse_length: f64,
     /// The binning factor of the `w` parameters (`Inv_W`).
-    inverse_width: f64,
+    pub inverse_width: f64,
     /// The binning factor of the `p` parameters (`Inv_LW`).
-    inverse_area: f64,
+    pub inverse_area: f64,
 }
 
 /// The effective sizes and the binning factors of an instance. From ngspice-47 `b4temp.c` 454-533.
-fn bsim4_dimensions(geometry: Bsim4Geometry) -> Bsim4Dimensions {
+pub fn bsim4_dimensions(geometry: Bsim4Geometry) -> Bsim4Dimensions {
     let length = geometry.l + geometry.xl;
     let width = geometry.w / geometry.nf + geometry.xw;
     let length_power_l = length.powf(geometry.lln);
@@ -218,13 +218,13 @@ fn bsim4_dimensions(geometry: Bsim4Geometry) -> Bsim4Dimensions {
 }
 
 /// A size-dependent parameter: its value `base` plus its length, width and area terms (`b4temp.c` 534-1180).
-fn binned(base: f64, length_term: f64, width_term: f64, area_term: f64, dimensions: Bsim4Dimensions) -> f64 {
+pub fn binned(base: f64, length_term: f64, width_term: f64, area_term: f64, dimensions: Bsim4Dimensions) -> f64 {
     base + length_term * dimensions.inverse_length + width_term * dimensions.inverse_width + area_term * dimensions.inverse_area
 }
 
 /// The intrinsic carrier density of the substrate at the nominal temperature `nominal` (kelvin), cm^-3: silicon's with
 /// `mtrlmod` 0, else from `ni0sub`, `bg0sub`, `tbgasub`, `tbgbsub`. From ngspice-47 `b4temp.c` 208-222.
-fn intrinsic_density(nominal: f64, mtrlmod: i32, ni0sub: f64, bg0sub: f64, tbgasub: f64, tbgbsub: f64) -> f64 {
+pub fn intrinsic_density(nominal: f64, mtrlmod: i32, ni0sub: f64, bg0sub: f64, tbgasub: f64, tbgbsub: f64) -> f64 {
     let vtm0 = KBOQ * nominal;
     let ratio = nominal / 300.15;
     if mtrlmod == 0 {
@@ -239,7 +239,7 @@ fn intrinsic_density(nominal: f64, mtrlmod: i32, ni0sub: f64, bg0sub: f64, tbgas
 
 /// The band gap at `kelvin`, eV: silicon's with `mtrlmod` 0, else from `bg0sub`, `tbgasub`, `tbgbsub`. From ngspice-47
 /// `b4temp.c` 210, 216, 227.
-fn band_gap(kelvin: f64, mtrlmod: i32, bg0sub: f64, tbgasub: f64, tbgbsub: f64) -> f64 {
+pub fn band_gap(kelvin: f64, mtrlmod: i32, bg0sub: f64, tbgasub: f64, tbgbsub: f64) -> f64 {
     if mtrlmod == 0 {
         1.16 - 7.02e-4 * kelvin * kelvin / (kelvin + 1108.0)
     } else {
@@ -248,21 +248,21 @@ fn band_gap(kelvin: f64, mtrlmod: i32, bg0sub: f64, tbgasub: f64, tbgbsub: f64) 
 }
 
 /// The oxide thicknesses after the defaulting of `b4temp.c` 123-160.
-struct Bsim4Oxide {
+pub struct Bsim4Oxide {
     /// The electrical oxide thickness of the card, m (`toxe`).
-    toxe: f64,
+    pub toxe: f64,
     /// The physical oxide thickness, m (`toxp`).
-    toxp: f64,
+    pub toxp: f64,
     /// The thickness at which the parameters were extracted, m (`toxm`).
-    toxm: f64,
+    pub toxm: f64,
     /// The equivalent oxide thickness, m (`eot`).
-    eot: f64,
+    pub eot: f64,
 }
 
 /// The card's oxide thicknesses: with `mtrlmod` 0, two of `toxe`, `toxp`, `dtox` give the third; with `mtrlmod` 1 and
 /// `mtrlcompatmod` 1 `eot` plays the part of `toxe`; `toxm` left out follows `toxe` (or `eot`). From ngspice-47 `b4set.c`
 /// (the defaults) and `b4temp.c` 123-160.
-fn oxide_thicknesses(
+pub fn oxide_thicknesses(
     toxe: Option<f64>,
     toxp: Option<f64>,
     dtox: Option<f64>,
@@ -291,112 +291,112 @@ fn oxide_thicknesses(
 }
 
 /// A size-dependent parameter as the card writes it: its value and its length, width and area terms.
-struct Bin {
+pub struct Bin {
     /// The value at the reference size.
-    base: f64,
+    pub base: f64,
     /// The length term (`l...`).
-    length: f64,
+    pub length: f64,
     /// The width term (`w...`).
-    width: f64,
+    pub width: f64,
     /// The area term (`p...`).
-    area: f64,
+    pub area: f64,
 }
 
 /// What the fatal checks of `b4check.c` and `b4temp.c` that depend on the size of the instance read: the geometry, the
 /// oxide, the layout and the binned parameters they check.
-struct Bsim4SizeCheck {
+pub struct Bsim4SizeCheck {
     /// The geometry of the instance.
-    geometry: Bsim4Geometry,
+    pub geometry: Bsim4Geometry,
     /// The oxide thicknesses after their defaulting.
-    oxide: Bsim4Oxide,
+    pub oxide: Bsim4Oxide,
     /// `sa`, `sb`, `sd` of the instance and `saref`, `sbref` of the card, m.
-    sa: f64,
+    pub sa: f64,
     /// See `sa`.
-    sb: f64,
+    pub sb: f64,
     /// See `sa`.
-    sd: f64,
+    pub sd: f64,
     /// See `sa`.
-    saref: f64,
+    pub saref: f64,
     /// See `sa`.
-    sbref: f64,
+    pub sbref: f64,
     /// The gate length offset `xgl`, m.
-    xgl: f64,
+    pub xgl: f64,
     /// The noise length reduction `lintnoi`, m.
-    lintnoi: f64,
+    pub lintnoi: f64,
     /// The gate-current selectors.
-    igcmod: i32,
+    pub igcmod: i32,
     /// See `igcmod`.
-    igbmod: i32,
+    pub igbmod: i32,
     /// The material selector.
-    mtrlmod: i32,
+    pub mtrlmod: i32,
     /// The nominal temperature, °C.
-    tnom: f64,
+    pub tnom: f64,
     /// The substrate material parameters `ni0sub`, `bg0sub`, `tbgasub`, `tbgbsub`.
-    ni0sub: f64,
+    pub ni0sub: f64,
     /// See `ni0sub`.
-    bg0sub: f64,
+    pub bg0sub: f64,
     /// See `ni0sub`.
-    tbgasub: f64,
+    pub tbgasub: f64,
     /// See `ni0sub`.
-    tbgbsub: f64,
+    pub tbgbsub: f64,
     /// The relative permittivity of the gate insulator (`epsrox`).
-    epsrox: f64,
+    pub epsrox: f64,
     /// The channel doping `ndep`, left out derived from `gamma1` when that is given, and its binning.
-    ndep: Option<f64>,
+    pub ndep: Option<f64>,
     /// See `ndep`.
-    ndep_bin: Bin,
+    pub ndep_bin: Bin,
     /// `gamma1` of the card and its binning.
-    gamma1: Option<f64>,
+    pub gamma1: Option<f64>,
     /// See `gamma1`.
-    gamma1_bin: Bin,
+    pub gamma1_bin: Bin,
     /// The binned parameters the checks read.
-    phin: Bin,
+    pub phin: Bin,
     /// See `phin`.
-    nsub: Bin,
+    pub nsub: Bin,
     /// See `phin`.
-    ngate: Bin,
+    pub ngate: Bin,
     /// See `phin`.
-    xj: Bin,
+    pub xj: Bin,
     /// See `phin`.
-    dvt1: Bin,
+    pub dvt1: Bin,
     /// See `phin`.
-    dvt1w: Bin,
+    pub dvt1w: Bin,
     /// See `phin`.
-    w0: Bin,
+    pub w0: Bin,
     /// See `phin`.
-    dsub: Bin,
+    pub dsub: Bin,
     /// See `phin`.
-    drout: Bin,
+    pub drout: Bin,
     /// See `phin`.
-    b1: Bin,
+    pub b1: Bin,
     /// See `phin`.
-    delta: Bin,
+    pub delta: Bin,
     /// See `phin`.
-    pclm: Bin,
+    pub pclm: Bin,
     /// See `phin`.
-    fprout: Bin,
+    pub fprout: Bin,
     /// See `phin`.
-    pdits: Bin,
+    pub pdits: Bin,
     /// See `phin`.
-    nigbinv: Bin,
+    pub nigbinv: Bin,
     /// See `phin`.
-    nigbacc: Bin,
+    pub nigbacc: Bin,
     /// See `phin`.
-    nigc: Bin,
+    pub nigc: Bin,
     /// See `phin`.
-    poxedge: Bin,
+    pub poxedge: Bin,
     /// See `phin`.
-    pigcd: Bin,
+    pub pigcd: Bin,
     /// See `phin`.
-    clc: Bin,
+    pub clc: Bin,
     /// See `phin`.
-    lpe0: Bin,
+    pub lpe0: Bin,
     /// See `phin`.
-    lpeb: Bin,
+    pub lpeb: Bin,
 }
 
 /// A binned value of `Bin` at `dimensions`.
-fn bin_value(bin: Bin, dimensions: Bsim4Dimensions) -> f64 {
+pub fn bin_value(bin: Bin, dimensions: Bsim4Dimensions) -> f64 {
     binned(bin.base, bin.length, bin.width, bin.area, dimensions)
 }
 
@@ -405,7 +405,7 @@ fn bin_value(bin: Bin, dimensions: Bsim4Dimensions) -> f64 {
 /// terms apply (266-280), the oxide thicknesses positive (85-130), and the binned `lpe0`, `lpeb`, `lintnoi`, `ndep`, `phi`,
 /// `nsub`, `ngate`, `xj`, `dvt1`, `dvt1w`, `w0`, `dsub`, `b1`, `delta`, `pclm`, `drout`, `fprout`, `pdits`, `nigbinv`,
 /// `nigbacc`, `nigc`, `poxedge`, `pigcd`, `clc` (136-370). From ngspice-47 `b4check.c`, `b4temp.c`.
-fn bsim4_size_checks_pass(check: Bsim4SizeCheck) -> bool {
+pub fn bsim4_size_checks_pass(check: Bsim4SizeCheck) -> bool {
     let dimensions = bsim4_dimensions(check.geometry);
     let sizes = dimensions.leff > 0.0 && dimensions.weff > 0.0 && dimensions.leff_cv > 0.0 && dimensions.weff_cv > 0.0 && dimensions.weff_cj > 0.0;
     let nf = check.geometry.nf;
@@ -457,19 +457,19 @@ fn bsim4_size_checks_pass(check: Bsim4SizeCheck) -> bool {
 /// The numbers of interior and end diffusions of the drain and source of an instance of `nf` fingers
 /// (`BSIM4NumFingerDiff`): an odd count has one end of each, an even count puts both ends on the drain when `min` is 1,
 /// else on the source.
-struct FingerDiffusions {
+pub struct FingerDiffusions {
     /// The interior drain diffusions.
-    interior_drain: f64,
+    pub interior_drain: f64,
     /// The end drain diffusions.
-    end_drain: f64,
+    pub end_drain: f64,
     /// The interior source diffusions.
-    interior_source: f64,
+    pub interior_source: f64,
     /// The end source diffusions.
-    end_source: f64,
+    pub end_source: f64,
 }
 
 /// The diffusions of `nf` fingers. From ngspice-47 `b4geo.c` (`BSIM4NumFingerDiff`).
-fn finger_diffusions(nf: f64, min: i32) -> FingerDiffusions {
+pub fn finger_diffusions(nf: f64, min: i32) -> FingerDiffusions {
     let whole = nf.floor();
     let odd = whole - 2.0 * (whole / 2.0).floor() != 0.0;
     if odd {
@@ -483,30 +483,30 @@ fn finger_diffusions(nf: f64, min: i32) -> FingerDiffusions {
 }
 
 /// The diffusion spacings of an instance: `dmcg - dmcgt`, `dmci`, `dmdg - dmcgt` (`DMCGeff`, `DMCIeff`, `DMDGeff`).
-struct DiffusionSpacing {
+pub struct DiffusionSpacing {
     /// The distance from the contact center to the gate edge, m.
-    contact_gate: f64,
+    pub contact_gate: f64,
     /// The distance from the contact center to the isolation edge, m.
-    contact_isolation: f64,
+    pub contact_isolation: f64,
     /// The distance from the merged diffusion to the gate edge, m.
-    diffusion_gate: f64,
+    pub diffusion_gate: f64,
 }
 
 /// The source and drain perimeters and areas of the layout `geomod` (`BSIM4PAeffGeo`).
-struct DiffusionGeometry {
+pub struct DiffusionGeometry {
     /// The source perimeter, m.
-    source_perimeter: f64,
+    pub source_perimeter: f64,
     /// The drain perimeter, m.
-    drain_perimeter: f64,
+    pub drain_perimeter: f64,
     /// The source area, m^2.
-    source_area: f64,
+    pub source_area: f64,
     /// The drain area, m^2.
-    drain_area: f64,
+    pub drain_area: f64,
 }
 
 /// The perimeter and area of one diffusion: its end diffusions of the kind `end` (0 isolated, 1 shared, 2 merged) and its
 /// interior ones, which are shared.
-fn diffusion_side(end_count: f64, interior_count: f64, end: i32, spacing: DiffusionSpacing, weff_cj: f64) -> (f64, f64) {
+pub fn diffusion_side(end_count: f64, interior_count: f64, end: i32, spacing: DiffusionSpacing, weff_cj: f64) -> (f64, f64) {
     let isolated = spacing.contact_gate + spacing.contact_isolation;
     let shared_perimeter = 2.0 * spacing.contact_gate;
     let shared_area = spacing.contact_gate * weff_cj;
@@ -519,7 +519,7 @@ fn diffusion_side(end_count: f64, interior_count: f64, end: i32, spacing: Diffus
 }
 
 /// The perimeters and areas of `geomod` 0 to 10 (`where` keeps it there). From ngspice-47 `b4geo.c` (`BSIM4PAeffGeo`).
-fn diffusion_geometry(nf: f64, geomod: i32, min: i32, weff_cj: f64, spacing: DiffusionSpacing) -> DiffusionGeometry {
+pub fn diffusion_geometry(nf: f64, geomod: i32, min: i32, weff_cj: f64, spacing: DiffusionSpacing) -> DiffusionGeometry {
     let isolated = spacing.contact_gate + spacing.contact_isolation;
     let isolated_perimeter = 2.0 * isolated + weff_cj;
     let isolated_area = isolated * weff_cj;
@@ -561,7 +561,7 @@ fn diffusion_geometry(nf: f64, geomod: i32, min: i32, weff_cj: f64, spacing: Dif
 
 /// The end resistance of an isolated (`isolated` true) or a shared end diffusion of `end_count` ends under `rgeomod`, for
 /// the source (`source` true) or the drain. From ngspice-47 `b4geo.c` (`BSIM4RdsEndIso`, `BSIM4RdsEndSha`).
-fn end_resistance(weff_cj: f64, rsh: f64, spacing: DiffusionSpacing, end_count: f64, rgeomod: i32, source: bool, isolated: bool) -> f64 {
+pub fn end_resistance(weff_cj: f64, rsh: f64, spacing: DiffusionSpacing, end_count: f64, rgeomod: i32, source: bool, isolated: bool) -> f64 {
     let along = if source { rgeomod == 1 || rgeomod == 2 || rgeomod == 5 } else { rgeomod == 1 || rgeomod == 3 || rgeomod == 7 };
     let across = if source { rgeomod == 3 || rgeomod == 4 || rgeomod == 6 } else { rgeomod == 2 || rgeomod == 4 || rgeomod == 8 };
     if along {
@@ -576,7 +576,7 @@ fn end_resistance(weff_cj: f64, rsh: f64, spacing: DiffusionSpacing, end_count: 
 
 /// The series resistance of the source (`source` true) or the drain diffusion of the layout `geomod` under `rgeomod`: the
 /// interior and the end resistances in parallel. From ngspice-47 `b4geo.c` (`BSIM4RdseffGeo`).
-fn diffusion_resistance(nf: f64, geomod: i32, rgeomod: i32, min: i32, weff_cj: f64, rsh: f64, spacing: DiffusionSpacing, source: bool) -> f64 {
+pub fn diffusion_resistance(nf: f64, geomod: i32, rgeomod: i32, min: i32, weff_cj: f64, rsh: f64, spacing: DiffusionSpacing, source: bool) -> f64 {
     let fingers = finger_diffusions(nf, min);
     let interior_count = if source { fingers.interior_source } else { fingers.interior_drain };
     let end_count = if source { fingers.end_source } else { fingers.end_drain };
@@ -614,14 +614,14 @@ fn diffusion_resistance(nf: f64, geomod: i32, rgeomod: i32, min: i32, weff_cj: f
 
 /// The forward knee of a junction (`BSIM4DioIjthVjmEval`): the voltage at which its current reaches `ijth`. From ngspice-47
 /// `b4temp.c`.
-fn junction_knee_voltage(nvtm: f64, ijth: f64, saturation: f64, breakdown_exponential: f64) -> f64 {
+pub fn junction_knee_voltage(nvtm: f64, ijth: f64, saturation: f64, breakdown_exponential: f64) -> f64 {
     let tb = 1.0 + ijth / saturation - breakdown_exponential;
     nvtm * (0.5 * (tb + (tb * tb + 4.0 * breakdown_exponential).sqrt())).ln()
 }
 
 /// The sums of the inverse distances `1 / (sa + l/2 + i (sd + l))` over the `nf` fingers, divided by `nf`: the stress
 /// distance of `b4temp.c` 1672-1677 for `distance` `sa` or `sb`.
-fn inverse_stress_distance(distance: f64, sd: f64, length: f64, nf: f64) -> f64 {
+pub fn inverse_stress_distance(distance: f64, sd: f64, length: f64, nf: f64) -> f64 {
     let sum = 0.0;
     let finger = 0.0;
     while finger < nf {
@@ -633,7 +633,7 @@ fn inverse_stress_distance(distance: f64, sd: f64, length: f64, nf: f64) -> f64 
 
 /// The physical oxide thickness of `mtrlmod` 1 with `mtrlcompatmod` 0 (`b4temp.c` 2376-2387): `eot` less the centroid
 /// depth of the inversion charge at the gate overdrive `vgsteff`, iterated at most five times.
-fn physical_oxide_thickness(eot: f64, vgsteff: f64, vtfbphi2: f64, ados: f64, bdos: f64, epsrsub: f64) -> f64 {
+pub fn physical_oxide_thickness(eot: f64, vgsteff: f64, vtfbphi2: f64, ados: f64, bdos: f64, epsrsub: f64) -> f64 {
     let iteration = 0;
     let current = eot;
     let previous = eot;
@@ -651,20 +651,20 @@ fn physical_oxide_thickness(eot: f64, vgsteff: f64, vtfbphi2: f64, ados: f64, bd
 }
 
 /// The conductance of a body resistance `r` of `rbodymod`: 1e3 below 1 mΩ, else `gbmin + 1/r`. From ngspice-47 `b4temp.c`.
-fn body_conductance(resistance: f64, gbmin: f64) -> f64 {
+pub fn body_conductance(resistance: f64, gbmin: f64) -> f64 {
     if resistance < 1.0e-3 { 1.0e3 } else { gbmin + 1.0 / resistance }
 }
 
 /// The exponential of the trap-assisted tunnelling current of a junction at `voltage` (`b4ld.c` 911-985): `vts` is its
 /// voltage parameter and `nvtm` its emission voltage, with the argument held finite as the voltage nears `vts`.
-fn tunnel_exponential(voltage: f64, vts: f64, nvtm: f64) -> f64 {
+pub fn tunnel_exponential(voltage: f64, vts: f64, nvtm: f64) -> f64 {
     let argument = if vts - voltage < vts * 1.0e-3 { -voltage / nvtm * 1.0e3 } else { -voltage / nvtm * vts / (vts - voltage) };
     guarded_exp(argument)
 }
 
 /// The smooth positive part `scale ln(1 + exp(x / scale))` of the gate-current models (`Vaux` of `b4ld.c` 2578-2604,
 /// 2803-2875): `x` above `EXP_THRESHOLD` scales, `scale ln(1 + MIN_EXP)` below `-EXP_THRESHOLD` scales.
-fn gate_tunnel_auxiliary(x: f64, scale: f64) -> f64 {
+pub fn gate_tunnel_auxiliary(x: f64, scale: f64) -> f64 {
     let ratio = x / scale;
     if ratio > EXP_THRESHOLD {
         x
@@ -677,7 +677,7 @@ fn gate_tunnel_auxiliary(x: f64, scale: f64) -> f64 {
 
 /// `exp(x)` held at `MAX_EXP` above `EXP_THRESHOLD` and at `MIN_EXP` below `-EXP_THRESHOLD`: the tunnelling exponentials of
 /// `b4ld.c` 2628-2640, 2740-2750, 2836-2846.
-fn clamped_exp(x: f64) -> f64 {
+pub fn clamped_exp(x: f64) -> f64 {
     if x > EXP_THRESHOLD {
         MAX_EXP
     } else if x < -EXP_THRESHOLD {
@@ -689,49 +689,49 @@ fn clamped_exp(x: f64) -> f64 {
 
 /// The tunnelling current density factor `exp(b (a + (a c - b) vox - b c vox^2))` of a gate-current component: `a`, `b`,
 /// `c` the card's `aig..`, `big..`, `cig..`, `vox` the oxide voltage and `slope` the `Bechvb` of the component.
-fn tunnel_factor(slope: f64, a: f64, b: f64, c: f64, vox: f64) -> f64 {
+pub fn tunnel_factor(slope: f64, a: f64, b: f64, c: f64, vox: f64) -> f64 {
     clamped_exp(slope * (a + (a * c - b) * vox - b * c * vox * vox))
 }
 
 /// The intrinsic charges of the gate, the bulk and the drain of the mode, in coulombs (`qgate`, `qbulk`, `qdrn` of
 /// `b4ld.c`); the source holds the rest.
-struct IntrinsicCharge {
+pub struct IntrinsicCharge {
     /// The charge of the gate [C].
-    gate: f64,
+    pub gate: f64,
     /// The charge of the bulk [C].
-    bulk: f64,
+    pub bulk: f64,
     /// The charge of the drain of the mode [C].
-    drain: f64,
+    pub drain: f64,
 }
 
 /// What the charge model of `capmod` 0 reads (`b4ld.c` 3026-3337), in the polarity of an n-channel device and the mode's
 /// terminals.
-struct LongChannelChargeBias {
+pub struct LongChannelChargeBias {
     /// The gate voltage after poly depletion [V].
-    vgs_eff: f64,
+    pub vgs_eff: f64,
     /// The body voltage of the charge model [V].
-    vbseff_cv: f64,
+    pub vbseff_cv: f64,
     /// The drain-source voltage [V].
-    vds: f64,
+    pub vds: f64,
     /// The overdrive over the threshold of the charge model [V].
-    vgst: f64,
+    pub vgst: f64,
     /// The flat-band voltage of the charge model, `vfbcv` [V].
-    vfb: f64,
+    pub vfb: f64,
     /// The surface potential [V].
-    phi: f64,
+    pub phi: f64,
     /// The body coefficient of the oxide [V^0.5].
-    k1ox: f64,
+    pub k1ox: f64,
     /// The bulk charge factor of the charge model.
-    abulk_cv: f64,
+    pub abulk_cv: f64,
     /// The oxide capacitance of the channel area of all fingers [F].
-    cox_wl: f64,
+    pub cox_wl: f64,
     /// The charge partition `xpart`.
-    xpart: f64,
+    pub xpart: f64,
 }
 
 /// The charges of `capmod` 0 (`b4ld.c` 3026-3337): accumulation, depletion, and the inversion charge partitioned 0/100,
 /// 40/60 or 50/50 by `xpart`.
-fn long_channel_charge(bias: LongChannelChargeBias) -> IntrinsicCharge {
+pub fn long_channel_charge(bias: LongChannelChargeBias) -> IntrinsicCharge {
     let arg1 = bias.vgs_eff - bias.vbseff_cv - bias.vfb;
     if arg1 <= 0.0 {
         let gate = bias.cox_wl * arg1;
@@ -774,7 +774,7 @@ fn long_channel_charge(bias: LongChannelChargeBias) -> IntrinsicCharge {
 
 /// The effective drain-source voltage of the charge models of `capmod` 1 and 2 (`b4ld.c` 3500-3530, 3759-3790): `vdsat`
 /// approached smoothly with `DELTA_4`, zero at zero `vds`.
-fn charge_vdseff(vdsat: f64, vds: f64) -> f64 {
+pub fn charge_vdseff(vdsat: f64, vds: f64) -> f64 {
     let t0 = vdsat - vds - DELTA_SMOOTHING;
     let t1 = (t0 * t0 + 4.0 * DELTA_SMOOTHING * vdsat).sqrt();
     if vds == 0.0 {
@@ -788,7 +788,7 @@ fn charge_vdseff(vdsat: f64, vds: f64) -> f64 {
 
 /// The depletion charge of the body over the oxide, `Qsub0` of `b4ld.c` 3476-3491 and 3690-3705, for an oxide capacitance
 /// `cox_wl`.
-fn depletion_sheet_charge(cox_wl: f64, k1ox: f64, depletion_drop: f64) -> f64 {
+pub fn depletion_sheet_charge(cox_wl: f64, k1ox: f64, depletion_drop: f64) -> f64 {
     let half = 0.5 * k1ox;
     let root = if k1ox == 0.0 {
         0.0
@@ -802,7 +802,7 @@ fn depletion_sheet_charge(cox_wl: f64, k1ox: f64, depletion_drop: f64) -> f64 {
 
 /// The effective flat-band voltage of the charge models (`Vfbeff` of `b4ld.c` 3461-3469, 3633-3640): `vfb` met smoothly
 /// with `DELTA_3` as the gate goes into accumulation.
-fn effective_flat_band(vfb: f64, vgs_eff: f64, vbseff_cv: f64) -> f64 {
+pub fn effective_flat_band(vfb: f64, vgs_eff: f64, vbseff_cv: f64) -> f64 {
     let v3 = vfb - vgs_eff + vbseff_cv - DELTA_SMOOTHING;
     let root = if vfb <= 0.0 {
         (v3 * v3 - 4.0 * DELTA_SMOOTHING * vfb).sqrt()
@@ -814,7 +814,7 @@ fn effective_flat_band(vfb: f64, vgs_eff: f64, vbseff_cv: f64) -> f64 {
 
 /// The charge of one depletion component of a junction (`b4ld.c` 3966-4061): the integral of `c (1 - v/pb)^-mj` below zero
 /// (none for a capacitance that is not positive), its linear extension `c v (1 + mj v / (2 pb))` above.
-fn depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64) -> f64 {
+pub fn depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64) -> f64 {
     if voltage < 0.0 {
         if capacitance > 0.0 {
             let arg = 1.0 - voltage / potential;
@@ -830,7 +830,7 @@ fn depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64
 
 /// The bias-dependent overlap charge of one side for `capmod` 1 and 2 (`b4ld.c` 4150-4168): `cgo` the constant part, `cgl`
 /// the weight of the lightly doped overlap (`weffCV cgdl`), `kappa` its `ckappa`, `voltage` the gate voltage over the side.
-fn overlap_charge(voltage: f64, cgo: f64, cgl: f64, kappa: f64) -> f64 {
+pub fn overlap_charge(voltage: f64, cgo: f64, cgl: f64, kappa: f64) -> f64 {
     let t0 = voltage + DELTA_SMOOTHING;
     let t1 = (t0 * t0 + 4.0 * DELTA_SMOOTHING).sqrt();
     let t2 = 0.5 * (t0 - t1);

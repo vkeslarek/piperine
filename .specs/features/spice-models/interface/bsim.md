@@ -952,7 +952,7 @@ ngspice: element `M`, `level=14` or `54` with `version=4.7` (`bsim4v7/`, BSIM4.7
 
 The params of `Bsim4` above, with these differences (from `models/bsim.md`, the section `bsim4v7`, and the setup of `bsim4v7/`):
 
-- **Not params of `Bsim4V7`** (12): `mult_i`, `mult_q`, `mult_fn`, `icvgs`, `icvds`, `icvbs`, `ketac`, `lketac`, `wketac`, `pketac`, `gidlclamp`, `idovvds`.
+- **Not params of `Bsim4V7`** (9): `mult_i`, `mult_q`, `mult_fn`, `ketac`, `lketac`, `wketac`, `pketac`, `gidlclamp`, `idovvds`.
 
 - **Params whose declaration or default differs** (100):
 
@@ -1060,7 +1060,8 @@ The params of `Bsim4` above, with these differences (from `models/bsim.md`, the 
 | `pfgisl` | `pfgisl` | `Option<f64>` | V µm^2 | Cross-term dependence of fgisl. | option (resolved by hand: see Decisions taken) | none |
 
 - **Selectors**: `mobmod` 0 to 3, `diomod`, `capmod` 0 to 2, `rdsmod`, `permod`, `rgeomod` 0 and 1, `fnoimod`, `acnqsmod`, `mtrlmod`, `mtrlcompatmod`, `wpemod` 0 and 1, `rbodymod` 0 to 2, `rgatemod` 0 to 3, `tnoimod` 0 to 2, `igcmod` 0 to 2, `igbmod` 0 and 1, `tempmod` 0 to 3 (`b4v7set.c`).
-- `fgidl` defaults to 0, not 1, and `gidlmod`, `gidlclamp`, `idovvds`, `ketac` with its binning are 4.8 parameters `Bsim4V7` does not have.
+- `fgidl` defaults to 0, not 1, and `gidlclamp`, `idovvds`, `ketac` with its binning are 4.8 parameters `Bsim4V7` does not have (`gidlmod` is a 4.7 parameter).
+- `icvds`, `icvgs`, `icvbs` are params of each version: ngspice gives the versions before 4.8 the vector `ic` alone, and design section 3.9 makes its three values these params (corrected by T124: T118 listed them as not params).
 
 ## `Bsim4V6(d, g, s, b)`
 
@@ -1068,7 +1069,7 @@ ngspice: element `M`, `level=14` or `54` with `version=4.6` (`bsim4v6/`, BSIM4.6
 
 The params of `Bsim4` above, with these differences (from `models/bsim.md`, the section `bsim4v6`, and the setup of `bsim4v6/`):
 
-- **Not params of `Bsim4V6`** (69): `wnflag`, `mult_i`, `mult_q`, `mult_fn`, `icvgs`, `icvds`, `icvbs`, `mtrlcompatmod`, `gidlmod`, `ketac`, `dvtp2`, `dvtp3`, `dvtp4`, `dvtp5`, `tnfactor`, `teta0`, `tvoffcv`, `rgidl`, `kgidl`, `fgidl`, `rgisl`, `kgisl`, `fgisl`, `lketac`, `ldvtp2`, `ldvtp3`, `ldvtp4`, `ldvtp5`, `lrgidl`, `lkgidl`, `lfgidl`, `lrgisl`, `lkgisl`, `lfgisl`, `ltnfactor`, `lteta0`, `ltvoffcv`, `wketac`, `wdvtp2`, `wdvtp3`, `wdvtp4`, `wdvtp5`, `wrgidl`, `wkgidl`, `wfgidl`, `wrgisl`, `wkgisl`, `wfgisl`, `wtnfactor`, `wteta0`, `wtvoffcv`, `pketac`, `pdvtp2`, `pdvtp3`, `pdvtp4`, `pdvtp5`, `prgidl`, `pkgidl`, `pfgidl`, `prgisl`, `pkgisl`, `pfgisl`, `ptnfactor`, `pteta0`, `ptvoffcv`, `tnoic`, `rnoic`, `gidlclamp`, `idovvds`.
+- **Not params of `Bsim4V6`** (66): `wnflag`, `mult_i`, `mult_q`, `mult_fn`, `mtrlcompatmod`, `gidlmod`, `ketac`, `dvtp2`, `dvtp3`, `dvtp4`, `dvtp5`, `tnfactor`, `teta0`, `tvoffcv`, `rgidl`, `kgidl`, `fgidl`, `rgisl`, `kgisl`, `fgisl`, `lketac`, `ldvtp2`, `ldvtp3`, `ldvtp4`, `ldvtp5`, `lrgidl`, `lkgidl`, `lfgidl`, `lrgisl`, `lkgisl`, `lfgisl`, `ltnfactor`, `lteta0`, `ltvoffcv`, `wketac`, `wdvtp2`, `wdvtp3`, `wdvtp4`, `wdvtp5`, `wrgidl`, `wkgidl`, `wfgidl`, `wrgisl`, `wkgisl`, `wfgisl`, `wtnfactor`, `wteta0`, `wtvoffcv`, `pketac`, `pdvtp2`, `pdvtp3`, `pdvtp4`, `pdvtp5`, `prgidl`, `pkgidl`, `pfgidl`, `prgisl`, `pkgisl`, `pfgisl`, `ptnfactor`, `pteta0`, `ptvoffcv`, `tnoic`, `rnoic`, `gidlclamp`, `idovvds`.
 
 - **Params whose declaration or default differs** (87):
 
@@ -1171,7 +1172,7 @@ ngspice: element `M`, `level=14` or `54` with `version=4.5` (`bsim4v5/`, BSIM4.5
 
 The params of `Bsim4` above, with these differences (from `models/bsim.md`, the section `bsim4v5`, and the setup of `bsim4v5/`):
 
-- **Not params of `Bsim4V5`** (147): `wnflag`, `mult_i`, `mult_q`, `mult_fn`, `icvgs`, `icvds`, `icvbs`, `cvchargemod`, `mtrlmod`, `mtrlcompatmod`, `gidlmod`, `eot`, `vddeot`, `tempeot`, `leffeot`, `weffeot`, `ados`, `bdos`, `ketac`, `phig`, `epsrgate`, `easub`, `epsrsub`, `ni0sub`, `bg0sub`, `tbgasub`, `tbgbsub`, `dvtp2`, `dvtp3`, `dvtp4`, `dvtp5`, `ucs`, `ucste`, `minvcv`, `voffcvl`, `tnfactor`, `teta0`, `tvoffcv`, `dlcigd`, `rgidl`, `kgidl`, `fgidl`, `agisl`, `bgisl`, `cgisl`, `rgisl`, `kgisl`, `fgisl`, `egisl`, `aigs`, `bigs`, `cigs`, `aigd`, `bigd`, `cigd`, `jtweff`, `njtsd`, `njtsswd`, `njtsswgd`, `tnjtsd`, `tnjtsswd`, `tnjtsswgd`, `lketac`, `ldvtp2`, `ldvtp3`, `ldvtp4`, `ldvtp5`, `lucste`, `lminvcv`, `lrgidl`, `lkgidl`, `lfgidl`, `lagisl`, `lbgisl`, `lcgisl`, `lrgisl`, `lkgisl`, `lfgisl`, `legisl`, `laigs`, `lbigs`, `lcigs`, `laigd`, `lbigd`, `lcigd`, `lucs`, `ltnfactor`, `lteta0`, `ltvoffcv`, `wketac`, `wdvtp2`, `wdvtp3`, `wdvtp4`, `wdvtp5`, `wucste`, `wminvcv`, `wrgidl`, `wkgidl`, `wfgidl`, `wagisl`, `wbgisl`, `wcgisl`, `wrgisl`, `wkgisl`, `wfgisl`, `wegisl`, `waigs`, `wbigs`, `wcigs`, `waigd`, `wbigd`, `wcigd`, `wucs`, `wtnfactor`, `wteta0`, `wtvoffcv`, `pketac`, `pdvtp2`, `pdvtp3`, `pdvtp4`, `pdvtp5`, `pucste`, `pminvcv`, `prgidl`, `pkgidl`, `pfgidl`, `pagisl`, `pbgisl`, `pcgisl`, `pegisl`, `prgisl`, `pkgisl`, `pfgisl`, `paigs`, `pbigs`, `pcigs`, `paigd`, `pbigd`, `pcigd`, `pucs`, `ptnfactor`, `pteta0`, `ptvoffcv`, `tnoic`, `rnoic`, `gidlclamp`, `idovvds`.
+- **Not params of `Bsim4V5`** (144): `wnflag`, `mult_i`, `mult_q`, `mult_fn`, `cvchargemod`, `mtrlmod`, `mtrlcompatmod`, `gidlmod`, `eot`, `vddeot`, `tempeot`, `leffeot`, `weffeot`, `ados`, `bdos`, `ketac`, `phig`, `epsrgate`, `easub`, `epsrsub`, `ni0sub`, `bg0sub`, `tbgasub`, `tbgbsub`, `dvtp2`, `dvtp3`, `dvtp4`, `dvtp5`, `ucs`, `ucste`, `minvcv`, `voffcvl`, `tnfactor`, `teta0`, `tvoffcv`, `dlcigd`, `rgidl`, `kgidl`, `fgidl`, `agisl`, `bgisl`, `cgisl`, `rgisl`, `kgisl`, `fgisl`, `egisl`, `aigs`, `bigs`, `cigs`, `aigd`, `bigd`, `cigd`, `jtweff`, `njtsd`, `njtsswd`, `njtsswgd`, `tnjtsd`, `tnjtsswd`, `tnjtsswgd`, `lketac`, `ldvtp2`, `ldvtp3`, `ldvtp4`, `ldvtp5`, `lucste`, `lminvcv`, `lrgidl`, `lkgidl`, `lfgidl`, `lagisl`, `lbgisl`, `lcgisl`, `lrgisl`, `lkgisl`, `lfgisl`, `legisl`, `laigs`, `lbigs`, `lcigs`, `laigd`, `lbigd`, `lcigd`, `lucs`, `ltnfactor`, `lteta0`, `ltvoffcv`, `wketac`, `wdvtp2`, `wdvtp3`, `wdvtp4`, `wdvtp5`, `wucste`, `wminvcv`, `wrgidl`, `wkgidl`, `wfgidl`, `wagisl`, `wbgisl`, `wcgisl`, `wrgisl`, `wkgisl`, `wfgisl`, `wegisl`, `waigs`, `wbigs`, `wcigs`, `waigd`, `wbigd`, `wcigd`, `wucs`, `wtnfactor`, `wteta0`, `wtvoffcv`, `pketac`, `pdvtp2`, `pdvtp3`, `pdvtp4`, `pdvtp5`, `pucste`, `pminvcv`, `prgidl`, `pkgidl`, `pfgidl`, `pagisl`, `pbgisl`, `pcgisl`, `pegisl`, `prgisl`, `pkgisl`, `pfgisl`, `paigs`, `pbigs`, `pcigs`, `paigd`, `pbigd`, `pcigd`, `pucs`, `ptnfactor`, `pteta0`, `ptvoffcv`, `tnoic`, `rnoic`, `gidlclamp`, `idovvds`.
 
 - **Params whose declaration or default differs** (68):
 
@@ -1259,12 +1260,15 @@ The params of `Bsim4` above, with these differences (from `models/bsim.md`, the 
 | `sens_*` | bsim4 | `sens` |
 | `version` | bsim4v7 | `level-version`: the module |
 | `nmos`, `pmos` | bsim4v7 | `type-keyword`: the param `polarity` |
+| `ic` (the vector of initial conditions) | bsim4v7 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `sens_*` | bsim4v7 | `sens` |
 | `version` | bsim4v6 | `level-version`: the module |
 | `nmos`, `pmos` | bsim4v6 | `type-keyword`: the param `polarity` |
+| `ic` (the vector of initial conditions) | bsim4v6 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `sens_*` | bsim4v6 | `sens` |
 | `version` | bsim4v5 | `level-version`: the module |
 | `nmos`, `pmos` | bsim4v5 | `type-keyword`: the param `polarity` |
+| `ic` (the vector of initial conditions) | bsim4v5 | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |
 | `sens_*` | bsim4v5 | `sens` |
 
 ## Decisions taken (BSIM4)

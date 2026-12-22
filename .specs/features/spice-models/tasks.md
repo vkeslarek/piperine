@@ -3250,6 +3250,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4V7`
 
+**Written, untested (2026-12-22)**: `crates/piperine-language/std/spice/bsim/bsim4_v7.msl` (written by `.specs/features/spice-models/tools/bsim4/versions.py` from `bsim4.msl` and the differences of `bsim4v7/` and `bsim4/`, each edit citing its lines), `bsim4.msl` (its helpers made `pub`, shared by the versions), `bsim/mod.msl`, `std/spice/NOTICE`, the smoke twins `v7_nmos_operating_point`, `v7_pmos_operating_point` in `crates/piperine-parity/tests/spice/bsim/smoke/`, `interface/bsim.md` (`icvds`, `icvgs`, `icvbs` are params of every version: the `ic` vector); needs F2, SC1, SC2, SC3
+
 #### T125: `Bsim4V6` and `Bsim4V5`
 
 **What**: Versions 4.6 and 4.5. Written from `bsim4v6/*`, `bsim4v5/*`; the file's header names those files and carries the notice reference.

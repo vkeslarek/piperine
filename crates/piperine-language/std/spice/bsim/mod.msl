@@ -1,6 +1,9 @@
-//! The SPICE bsim: the BSIM1 to BSIM4 transistors (M). The BSIM4 transistor of version 4.8 is delivered.
+//! The SPICE bsim: the BSIM1 to BSIM4 transistors (M). The BSIM4 transistor of version 4.8 is delivered, and its
+//! version 4.7 (`Bsim4V7`).
 
 pub mod bsim4;
+pub mod bsim4_v7;
 
 pub use bsim4::Bsim4;
+pub use bsim4_v7::Bsim4V7;
 pub use std::spice::mosfet::MosfetPolarity;
