@@ -7,6 +7,7 @@ its reason, and is printed in the page under "Decisions taken".
     python3 tools/interface.py mesfet          # interface/mesfet.md
     python3 tools/interface.py bipolar         # interface/bipolar.md
     python3 tools/interface.py mosfet          # interface/mosfet.md
+    python3 tools/interface.py bsim3           # interface/bsim.md, the sections of Bsim3 and its variants (T100)
 
 A param's declaration follows design 3.3 and 3.4: a real with a constant default is `f64 = default`; a real whose
 default ngspice computes, or whose "given" flag the setup reads, is `Option<f64>` (the model task narrows it to `f64`
@@ -701,6 +702,291 @@ def hicum2_sections():
 # ---------------------------------------------------------------------------------------------------------------------
 
 
+# ======================================================================================================================
+# The bsim3 block (T100). The family `bsim` has more than one writer: this block writes the sections of `Bsim3` and of
+# what `Bsim3V32`, `Bsim3V1`, `Bsim3V0` change, `python3 tools/interface.py bsim3` (into `interface/bsim.md`). The
+# generic rules above serve the small models; BSIM3's 423 model params need their own unit table (the BSIM3v3.3 manual,
+# appendix A), the binning rows (`l*`, `w*`, `p*`, by the base each scales) and the `where`s of the fatal checks of
+# `b3check.c` and `b3temp.c`. Nothing here changes what the other families print.
+# ======================================================================================================================
+
+# The unit of each BSIM3 base name (manual appendix A; `b3set.c` comments). `—` is a pure number.
+BSIM3_UNITS = {
+    "capmod": "—", "mobmod": "—", "noimod": "—", "nqsmod": "—", "acnqsmod": "—", "acm": "—", "calcacm": "—", "paramchk": "—",
+    "binunit": "—", "tox": "m", "toxm": "m", "cdsc": "F/m^2", "cdscb": "F/(V m^2)", "cdscd": "F/(V m^2)", "cit": "F/m^2",
+    "nfactor": "—", "xj": "m", "vsat": "m/s", "at": "m/s", "a0": "—", "ags": "1/V", "a1": "1/V", "a2": "—", "keta": "1/V",
+    "nsub": "cm^-3", "nch": "cm^-3", "ngate": "cm^-3", "gamma1": "V^0.5", "gamma2": "V^0.5", "vbx": "V", "vbm": "V", "xt": "m",
+    "k1": "V^0.5", "kt1": "V", "kt1l": "V m", "kt2": "—", "k2": "—", "k3": "—", "k3b": "1/V", "w0": "m", "nlx": "m", "dvt0": "—",
+    "dvt1": "—", "dvt2": "1/V", "dvt0w": "1/m", "dvt1w": "1/m", "dvt2w": "1/V", "drout": "—", "dsub": "—", "vth0": "V",
+    "ua": "m/V", "ua1": "m/V", "ub": "(m/V)^2", "ub1": "(m/V)^2", "uc": "m/V^2 (`mobmod` 1, 2), 1/V (`mobmod` 3)",
+    "uc1": "m/V^2 (`mobmod` 1, 2), 1/V (`mobmod` 3)", "u0": "m^2/(V s) (a value above 1 is read in cm^2/(V s))", "ute": "—",
+    "voff": "V", "tnom": "°C", "cgso": "F/m", "cgdo": "F/m", "cgbo": "F/m", "xpart": "—", "elm": "—", "delta": "V",
+    "rsh": "Ω/□", "rdsw": "Ω µm^wr", "prwg": "1/V", "prwb": "V^-0.5", "prt": "Ω µm^wr", "eta0": "—", "etab": "1/V",
+    "pclm": "—", "pdiblc1": "—", "pdiblc2": "—", "pdiblcb": "1/V", "pscbe1": "V/m", "pscbe2": "m/V", "pvag": "—",
+    "js": "A/m^2", "jsw": "A/m", "pb": "V", "nj": "—", "xti": "—", "mj": "—", "pbsw": "V", "mjsw": "—", "pbswg": "V",
+    "mjswg": "—", "cj": "F/m^2", "vfbcv": "V", "vfb": "V", "cjsw": "F/m", "cjswg": "F/m", "tpb": "V/K", "tcj": "1/K",
+    "tpbsw": "V/K", "tcjsw": "1/K", "tpbswg": "V/K", "tcjswg": "1/K", "acde": "m/V", "moin": "V^0.5", "noff": "—",
+    "voffcv": "V", "lintnoi": "m", "lint": "m", "ll": "m^(1+lln)", "llc": "m^(1+lln)", "lln": "—", "lw": "m^(1+lwn)",
+    "lwc": "m^(1+lwn)", "lwn": "—", "lwl": "m^(1+lln+lwn)", "lwlc": "m^(1+lln+lwn)", "lmin": "m", "lmax": "m", "xl": "m",
+    "xw": "m", "wr": "—", "wint": "m", "dwg": "m/V", "dwb": "m/V^0.5", "wl": "m^(1+wln)", "wlc": "m^(1+wln)", "wln": "—",
+    "ww": "m^(1+wwn)", "wwc": "m^(1+wwn)", "wwn": "—", "wwl": "m^(1+wln+wwn)", "wwlc": "m^(1+wln+wwn)", "wmin": "m",
+    "wmax": "m", "b0": "m", "b1": "m", "cgsl": "F/m", "cgdl": "F/m", "ckappa": "V", "cf": "F/m", "clc": "m", "cle": "—",
+    "dwc": "m", "dlc": "m", "hdif": "m", "ldif": "m", "ld": "m", "rd": "Ω m", "rs": "Ω m", "rdc": "Ω", "rsc": "Ω",
+    "wmlt": "—", "alpha0": "m/V", "alpha1": "1/V", "beta0": "V", "ijth": "A",
+    "noia": "1/(eV m^3) s^(1-ef)", "noib": "1/(eV m) s^(1-ef)", "noic": "m/eV s^(1-ef)", "em": "V/m", "ef": "—", "af": "—",
+    "kf": "A^(2-af) s^(1-ef) F", "vgs_max": "V", "vgd_max": "V", "vgb_max": "V", "vds_max": "V", "vbs_max": "V",
+    "vbd_max": "V", "vgsr_max": "V", "vgdr_max": "V", "vgbr_max": "V", "vbsr_max": "V", "vbdr_max": "V",
+    "l": "m", "w": "m", "m": "—", "ad": "m^2", "as": "m^2", "pd": "m", "ps": "m", "nrd": "—", "nrs": "—", "off": "—",
+    "geo": "—", "delvto": "V", "mulu0": "—", "icvgs": "V", "icvds": "V", "icvbs": "V",
+}
+
+# The `where` of each BSIM3 param that carries one: the selectors' accepted values and the fatal checks of `b3check.c`
+# (`Fatal_Flag = 1`) and `b3temp.c` (`ERR_FATAL`), each written on the last param it reads (design 3.5 rule 3). The
+# size-dependent checks read the binned value (`binned(...)` of the model file) at the instance's `l` and `w`.
+BSIM3_WHERES = {
+    "geo": "`geo >= 0 && geo <= 3` (`devsup.c` 309-330: 0, 1, 2, 3 place the shared diffusions)",
+    "capmod": "`capmod >= 0 && capmod <= 3` (`b3ld.c` 1255-2240: one branch each)",
+    "mobmod": "`mobmod >= 1 && mobmod <= 3` (`b3ld.c` 804-835)",
+    "noimod": "`noimod >= 1 && noimod <= 6` (`b3noi.c` 180-260: any other value leaves the channel noise unset)",
+    "acm": "`acm` one of 0, 1, 2, 3, 11, 12, 13 (`devsup.c` 208, 263, 382: any other value leaves the resistances and saturation currents unset)",
+    "calcacm": "`calcacm == 0 || calcacm == 1` (`devsup.c` 280, 490 test `== 1`)",
+    "paramchk": "`paramchk == 0 || paramchk == 1` (`b3check.c` 235 tests `== 1`)",
+    "binunit": "`binunit == 0 || binunit == 1` (`b3temp.c` 233 tests `== 1`)",
+    "tox": "`tox > 0.0` (`b3check.c` 61, fatal)",
+    "toxm": "given, `> 0.0` (`b3check.c` 67, fatal)",
+    "xl": "`leff > 0` (`b3temp.c` 203, fatal) and `lintnoi <= leff / 2` (`b3check.c` 73, fatal)",
+    "wwl": "`weff > 0` (`b3temp.c` 211, fatal)",
+    "dwc": "`weffCV > 0` (`b3temp.c` 227, fatal)",
+    "dlc": "`leffCV > 0` (`b3temp.c` 219, fatal)",
+    "ijth": "`ijth >= 0.0` (`b3check.c` 200, fatal)",
+    "pnlx": "binned `nlx >= -leff` (`b3check.c` 55, fatal)",
+    "pnch": "binned `nch > 0` (`b3check.c` 79, fatal)",
+    "pnsub": "binned `nsub > 0` (`b3check.c` 84, fatal)",
+    "pngate": "binned `ngate` in `[0, 1e25]` (`b3check.c` 89, 94, fatal)",
+    "pxj": "binned `xj > 0` (`b3check.c` 99, fatal)",
+    "pdvt1": "binned `dvt1 >= 0` (`b3check.c` 105, fatal)",
+    "pdvt1w": "binned `dvt1w >= 0` (`b3check.c` 111, fatal)",
+    "pw0": "binned `w0 != -weff` (`b3check.c` 117, fatal)",
+    "pdsub": "binned `dsub >= 0` (`b3check.c` 122, fatal)",
+    "pb1": "binned `b1 != -weff` (`b3check.c` 126, fatal)",
+    "pute": "`u0temp > 0` from the binned `u0` and `ute` at the device temperature (`b3check.c` 130, fatal)",
+    "pdelta": "binned `delta >= 0` (`b3check.c` 137, fatal)",
+    "pat": "`vsattemp > 0` from the binned `vsat` and `at` at the device temperature (`b3check.c` 143, fatal)",
+    "ppclm": "binned `pclm > 0` (`b3check.c` 149, fatal)",
+    "pdrout": "binned `drout >= 0` (`b3check.c` 154, fatal)",
+    "pclc": "binned `clc >= 0` (`b3check.c` 207, fatal)",
+}
+
+# The declaration and given-ness of the BSIM3 params the generic rules do not state.
+BSIM3_DECLARATIONS = {
+    "m": ("`Option<f64>`", "option: left out `multiplicity()`, else 1 (design 3.7 rule 4)"),
+    "ad": ("`Option<f64>`", "option: left out 0; `acm` 2, 3, 12 (with `calcacm` 1) read the given-ness and compute the area from `hdif`, `wmlt`, `w` (`devsup.c` 280-330)"),
+    "as": ("`Option<f64>`", "option: as `ad`, for the source"),
+    "pd": ("`Option<f64>`", "option: as `ad`, the perimeter"),
+    "ps": ("`Option<f64>`", "option: as `ad`, the source perimeter"),
+    "nrd": ("`Option<f64>`", "computed: left out 1 when `acm` is 0, else 0 (`b3set.c` 933); `acm` 2, 3, 12, 13 read the given-ness (`devsup.c` 217)"),
+    "nrs": ("`Option<f64>`", "computed: as `nrd` (`b3set.c` 956)"),
+    "nqsmod": ("`i32 = 0`", "default: one param for the instance and the model rows (design 3.2 rule 1); a value other than 0 or 1 is replaced by 0, as `b3set.c` 73 and 966 do (a body `let`)"),
+    "acnqsmod": ("`i32 = 0`", "default: one param for the instance and the model rows; a value other than 0 or 1 is replaced by 0 (`b3set.c` 79, 973; a body `let`)"),
+    "icvgs": ("`Option<f64>`", "option: given, the branch is held at it in the operating point of a transient; left out, the seed of `MODEINITJCT` is 0 (`b3set.c` 946)"),
+    "icvds": ("`Option<f64>`", "option: as `icvgs`"),
+    "icvbs": ("`Option<f64>`", "option: as `icvgs`"),
+    "toxm": ("`Option<f64>`", "computed: left out `tox` (`b3set.c` 88)"),
+    "nsub": ("`f64 = 6e16`", "default (`b3temp.c` 640 reads its given-ness only for a warning)"),
+    "nch": ("`Option<f64>`", "computed: left out 1.7e17, but when `gamma1` is given the binned value after the check is `3.021e22 (gamma1 cox)^2` (`b3temp.c` 617)"),
+    "gamma1": ("`Option<f64>`", "computed: left out `5.753e-12 sqrt(nch) / cox` binned (`b3temp.c` 667), unless `k1` or `k2` is given"),
+    "gamma2": ("`Option<f64>`", "computed: left out `5.753e-12 sqrt(nsub) / cox` binned (`b3temp.c` 671)"),
+    "vbx": ("`Option<f64>`", "computed: left out `phi - 7.7348e-4 nch xt^2` binned (`b3temp.c` 659), forced negative"),
+    "xt": ("`f64 = 1.55e-7`", "default (the given-ness is read only for a warning, `b3temp.c` 644)"),
+    "k1": ("`Option<f64>`", "computed: when `k1` and `k2` are both left out, both follow from `gamma1`, `gamma2`, `vbx`, `vbm` (`b3temp.c` 676-683); when only one is given, the other is 0.53 or -0.0186 (`b3temp.c` 628-640)"),
+    "k2": ("`Option<f64>`", "computed: as `k1`"),
+    "dsub": ("`Option<f64>`", "computed: left out `drout` (`b3set.c` 157)"),
+    "vth0": ("`Option<f64>`", "computed: left out `type (vfb + phi + k1 sqrt(phi))` binned (`b3temp.c` 701); the setup's ±0.7 is replaced before any read"),
+    "uc": ("`Option<f64>`", "computed: left out -0.0465 when `mobmod` is 3, else -0.0465e-9 (`b3set.c` 170)"),
+    "uc1": ("`Option<f64>`", "computed: left out -0.056 when `mobmod` is 3, else -0.056e-9 (`b3set.c` 172)"),
+    "u0": ("`Option<f64>`", "computed: left out 0.067 for `Nmos`, 0.025 for `Pmos` (`b3set.c` 174)"),
+    "tnom": ("`f64 = 27.0`", "computed (ngspice: the run's nominal temperature, design 3.4 rule 6)"),
+    "cgso": ("`Option<f64>`", "computed: left out `dlc cox - cgsl` when `dlc` is given and positive, else `0.6 xj cox` (`b3set.c` 829)"),
+    "cgdo": ("`Option<f64>`", "computed: left out `dlc cox - cgdl` when `dlc` is given and positive, else `0.6 xj cox` (`b3set.c` 821)"),
+    "cgbo": ("`Option<f64>`", "computed: left out `2 dwc cox` (`b3set.c` 838)"),
+    "pbswg": ("`Option<f64>`", "computed: left out `pbsw` (`b3set.c` 859)"),
+    "mjswg": ("`Option<f64>`", "computed: left out `mjsw` (`b3set.c` 865)"),
+    "cjswg": ("`Option<f64>`", "computed: left out `cjsw` (`b3set.c` 849)"),
+    "vfb": ("`Option<f64>`", "computed: left out `type vth0 - phi - k1 sqrt(phi)` binned when `vth0` is given, else -1 (`b3temp.c` 693)"),
+    "llc": ("`Option<f64>`", "computed: left out `ll` (`b3set.c` 768)"),
+    "lwc": ("`Option<f64>`", "computed: left out `lw` (`b3set.c` 774)"),
+    "lwlc": ("`Option<f64>`", "computed: left out `lwl` (`b3set.c` 780)"),
+    "wlc": ("`Option<f64>`", "computed: left out `wl` (`b3set.c` 790)"),
+    "wwc": ("`Option<f64>`", "computed: left out `ww` (`b3set.c` 796)"),
+    "wwlc": ("`Option<f64>`", "computed: left out `wwl` (`b3set.c` 802)"),
+    "cf": ("`Option<f64>`", "computed: left out `2 EPSOX / PI log(1 + 0.4e-6 / tox)` (`b3set.c` 818)"),
+    "dwc": ("`Option<f64>`", "computed: left out `wint` (`b3set.c` 808)"),
+    "dlc": ("`Option<f64>`", "computed: left out `lint` (`b3set.c` 810); its given-ness also selects the default of `cgso` and `cgdo`"),
+    "noia": ("`Option<f64>`", "computed: left out 1e20 for `Nmos`, 9.9e18 for `Pmos` (`b3set.c` 871)"),
+    "noib": ("`Option<f64>`", "computed: left out 5e4 for `Nmos`, 2.4e3 for `Pmos` (`b3set.c` 877)"),
+    "noic": ("`Option<f64>`", "computed: left out -1.4e-12 for `Nmos`, 1.4e-12 for `Pmos` (`b3set.c` 883)"),
+    "vgb_max": ("`Option<f64>`", "option: left out `vgs_max` is the bound of `vgb`, given its own (`b3soachk.c` 59)"),
+    "vbs_max": ("`Option<f64>`", "option: left out `vbd_max` is the bound of `vbs` (`b3soachk.c` 185)"),
+    "vgsr_max": ("`Option<f64>`", "option: given, `vgs` is bounded in each direction by `vgs_max` and `vgsr_max` (`b3soachk.c` 48)"),
+    "vgdr_max": ("`Option<f64>`", "option: as `vgsr_max`, for `vgd`"),
+    "vgbr_max": ("`Option<f64>`", "option: as `vgsr_max`, for `vgb`"),
+    "vbsr_max": ("`Option<f64>`", "option: as `vgsr_max`, for `vbs`"),
+    "vbdr_max": ("`Option<f64>`", "option: as `vgsr_max`, for `vbd`"),
+}
+
+# The rows of the binned sets: a name `lX`, `wX`, `pX` scales the base `X` by `1/leff`, `1/weff`, `1/(leff weff)`.
+BSIM3_BIN_PREFIX = {"Length": ("l", "µm", "Length dependence"), "Width": ("w", "µm", "Width dependence"), "Cross-term": ("p", "µm^2", "Cross-term dependence")}
+
+
+def bsim3_base_of(row):
+    """The base a binned row scales and the kind of its scale, or None when the row is no binned row."""
+    match = re.fullmatch(r"(Length|Width|Cross-term) dependence of (\w+)", row.meaning.strip())
+    if not match or row.ngspice[1:] != match.group(2) or row.ngspice[0] != BSIM3_BIN_PREFIX[match.group(1)][0]:
+        return None
+    return match.group(2), match.group(1)
+
+
+def bsim3_unit(row):
+    """The unit of a BSIM3 row: the base's unit for a base, the base's unit times a length for a binned row."""
+    binned = bsim3_base_of(row)
+    if binned is None:
+        return BSIM3_UNITS[row.ngspice]
+    base, kind = binned
+    unit = BSIM3_UNITS[base]
+    scale = BSIM3_BIN_PREFIX[kind][1]
+    return f"({unit}) {scale}" if unit != "—" else scale
+
+
+def bsim3_declaration(row):
+    """The `(type and default, given-ness)` of a BSIM3 row."""
+    if row.ngspice in BSIM3_DECLARATIONS:
+        return BSIM3_DECLARATIONS[row.ngspice]
+    if row.typ == "flag":
+        return "`bool = false`", "flag"
+    if row.typ == "integer":
+        return f"`i32 = {int(float(row.default))}`", "default"
+    shown = number(row.default)
+    if row.given == "default" and shown is not None:
+        return f"`f64 = {shown}`", "default"
+    if row.given == "unresolved" and row.default in ("—", ""):
+        return "`f64 = 0.0`", "default (ngspice zero-allocates the model and the setup sets no value; the binning reads 0)"
+    raise ValueError(f"bsim3: no declaration for `{row.ngspice}` ({row.given}, {row.default})")
+
+
+def bsim3_meaning(row):
+    """The sentence of a BSIM3 row: ngspice's text, with the binning law of a binned row."""
+    binned = bsim3_base_of(row)
+    text = meaning_of(row)
+    if binned is None:
+        return text
+    base, kind = binned
+    divisor = {"Length": "`leff`", "Width": "`weff`", "Cross-term": "`leff weff`"}[kind]
+    return f"{text[:-1]}: adds this over {divisor} (in µm when `binunit` is 1, in m when 0) to `{base}` (`b3temp.c` 252-588)."
+
+
+BSIM3_EXTRA_INSTANCE = [
+    "| `temp` | — | `Option<f64>` | °C | Instance temperature; ngspice's `bsim3` has none, the run's temperature is the device's (spec 22.13 rule 10). | option | none |",
+    "| `dtemp` | — | `f64 = 0.0` | K | Instance temperature offset from the run; ngspice's `bsim3` has none (spec 22.13 rule 10). | default | none |",
+]
+
+
+def bsim3_rows(device):
+    """The table of `Bsim3`: polarity, the instance rows, the added temperature rows, the model rows."""
+    lines = ["| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |", "| --- | --- | --- | --- | --- | --- | --- |",
+             "| `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos` (ngspice's `type`, +1 or -1). | default (ngspice has no default: the card names one) | none |"]
+    seen = set()
+    for table, rows in (("instance", device.instance), ("model", device.model)):
+        for row in rows:
+            if row.typ in ("real vector", "string") or row.ngspice in seen:
+                continue
+            seen.add(row.ngspice)
+            declaration, given = bsim3_declaration(row)
+            where = BSIM3_WHERES.get(row.ngspice, "none")
+            lines.append(f"| `{row.msl}` | `{row.ngspice}` | {declaration} | {bsim3_unit(row)} | {bsim3_meaning(row)} | {given} | {where} |")
+        if table == "instance":
+            lines.extend(BSIM3_EXTRA_INSTANCE)
+    return lines
+
+
+BSIM3_INTRO = ("ngspice: element `M`, `.model ... nmos|pmos`, level 8 and 49 with `version` 3.3.0 (`bsim3/`, 11 546 lines of C). "
+               "The BSIM3v3.3.0 transistor of Berkeley: four ports; internal nodes `drain` and `source` behind the drain and source "
+               "resistances (`rsh nrd`, or the ACM resistances when `acm` is not 0) when they are not 0, and `charge` (the NQS charge) "
+               "when `nqsmod` is 1. 17 states. Noise sources `rd`, `rs`, `id`, `1overf`. Newton limiting `fetlim`, `limvds`, `pnjlim`. "
+               "The size- and temperature-dependent parameters (ngspice's `pParam`) are body `let`s: each base `X` of the 83 binned "
+               "sets is `X + lX / leff + wX / weff + pX / (leff weff)` (µm when `binunit` is 1). Reported quantities (`b3ask.c`, 30): "
+               "`gmbs`, `gm`, `gds`, `vdsat`, `vth`, `id`, `vbs`, `vgs`, `vds`, `ibd`, `ibs`, `gbd`, `gbs`, `qb`, `cqb`, `qg`, `cqg`, "
+               "`qd`, `cqd`, `cgg`, `cgd`, `cgs`, `cdg`, `cdd`, `cds`, `cbg`, `cbd`, `cbs`, `capbd`, `capbs`.")
+
+
+def bsim3_difference(devices, key, module, note):
+    """The section of a variant of BSIM3: what it changes against `Bsim3`, from the map."""
+    device = devices[key]
+    base = {row.ngspice for row in devices["bsim3"].instance + devices["bsim3"].model}
+    own = {row.ngspice for row in device.instance + device.model}
+    text = (ROOT / "models" / "bsim.md").read_text()
+    section = text.split(f"## `{key}`:")[1].split("\n## ")[0]
+    lacking = sorted(set(re.findall(r"`(\w+)`", "".join(re.findall(r"Parameters of `bsim3` that `" + key + r"` does not have \(\d+\): (.*)", section)))))
+    added = sorted(own - base)
+    differing = [line for line in section.split("\n") if line.startswith("| `") and line.split("`")[3] not in added]
+    out = [f"## `{module}(d, g, s, b)`", "", note, "",
+           f"Not delivered by this phase's model tasks before `Bsim3`: its own task writes it as `Bsim3` with these changes (design 3.1 rule 1: a `version` selects another table, so another module). Every row of `Bsim3` above holds unless named here.", "",
+           f"- **Params of `Bsim3` it does not have** ({len(lacking)}): {', '.join(f'`{name}`' for name in lacking) or 'none'}.",
+           f"- **Params it has and `Bsim3` does not** ({len(added)}): {', '.join(f'`{name}`' for name in added) or 'none'} (its row in `models/bsim.md`).",
+           f"- **Shared params whose default differs** ({len(differing)}): the rows below, from `models/bsim.md`.", "",
+           "| Param | ngspice | ngspice type | Default in ngspice | Given-ness | Meaning |", "| --- | --- | --- | --- | --- | --- |"]
+    out.extend(differing)
+    out.append("")
+    return out
+
+
+BSIM3_VARIANT_NOTES = {
+    "bsim3v32": "ngspice: level 8 and 49 with `version` 3.2 to 3.2.4 (`bsim3v32/`). The 3.2.x equations: no AC NQS (`acnqsmod`), no `lintnoi` and no `icv*` scalars; `lmlt`, the channel-length shrink factor, multiplies `l` when it is given (`b3v32set.c` 1089-1092); 17 states and the safe-operating-area check as `Bsim3`. ngspice maps the string `version` to four forms, 3.2, 3.2.2, 3.2.3, 3.2.4 (`b3v32set.c` 86-95), that `b3v32ld.c` 442-922 selects between: the string is excluded (design 3.9 `level-version`), so the module carries the form as an `i32` selector of those four values, default 3.2.4 (decided here).",
+    "bsim3v1": "ngspice: level 8 and 49 with `version` 3.1 (`bsim3v1/`). The 3.1 equations, without the 62 params listed: no ACM, no `ijth` diode limiting, no `toxm`, no temperature coefficients of the junction capacitances and potentials (`tcj`, `tpb` and the like), no `voffcv`, `noff`, `acde`, `moin`, no safe-operating-area check (`bsim3v1init.c` 60); `capmod` defaults to 2; 18 states.",
+    "bsim3v0": "ngspice: level 8 and 49 with `version` 3.0 (`bsim3v0/`). The 3.0 equations, without the 75 params listed: as `Bsim3V1`, and also no gate-side junction (`cjswg`, `pbswg`, `mjswg`), no `jsw`, `nj`, `xti`, no `paramchk`; `capmod` defaults to 1, `vbm` to -5; 18 states.",
+}
+
+
+BSIM3_DECISIONS = [
+    "**Selectors are `i32` with a `where` of the values the load function gives a meaning to** (design 3.3): `capmod` 0-3, `mobmod` 1-3, `noimod` 1-6, `acm` 0, 1, 2, 3, 11, 12, 13, `calcacm`, `paramchk`, `binunit` 0 or 1, `geo` 0-3. ngspice reads no range for most of them and runs the `else` branch on another value (`mobmod` 4 runs as 3, `binunit` 2 as 0); the module refuses those values by name rather than run a branch the manual does not define, as `Bjt` does for `tlevc` (decided here; `noimod` and `acm` outside the set leave values unset in C, so for them the `where` is also ngspice's behaviour made loud).",
+    "**`nqsmod` and `acnqsmod` are one param each** for the instance and model rows (design 3.2 rule 1), default 0; a value other than 0 or 1 is replaced by 0, as `b3set.c` does with a warning (design 3.5 rule 2: a body `let`, no `where`). `calcacm` above 0 with `acm` other than 12 is replaced by 0 (`b3check.c` 178), likewise.",
+    "**The fatal checks are `where`s on the last param they read** (design 3.5 rules 1, 3, 4): `b3temp.c`'s four effective-size errors and the 21 `Fatal_Flag` checks of `b3check.c` (the `where` column lists each). A check on a binned value reads the binned value at the instance's `l` and `w` through the module's own functions, so it is written on the `p` row of its set, the last row the value reads. Two read the device temperature (`u0temp`, `vsattemp`): their `where` calls `device_kelvin(temp, dtemp)` (spec 14.4.1: `temperature()` is constant during an analysis). The warnings of `b3check.c` are not `where`s; the replacements it makes when `paramchk` is 1 (`a2` to 0.01 or 1 with `a1` 0, `rdsw` and `rds0` to 0, `cgdo`, `cgso`, `cgbo` to 0) are body `let`s gated on `paramchk == 1`, as are `b3temp.c`'s clamps of `pb`, `pbsw`, `pbswg` to 0.1.",
+    "**The binned sets are plain `f64 = 0.0` params** (`l*`, `w*`, `p*`, 249 rows): ngspice zero-allocates the model and the setup sets each to 0, so 0 is the default and no given-ness is read; their unit is the base's times µm (µm^2 for `p*`) when `binunit` is 1, the manual's convention, and times m (m^2) when 0. `pub` is `pub_` (a keyword, design 3.2 rule 3).",
+    "**`temp` and `dtemp` are added** (spec 22.13 rule 10: every device has them); ngspice's `bsim3` has no instance temperature, so a card that leaves them out runs at the run's temperature, as ngspice does. They have no ngspice name; the name-fidelity rows of the parity matrix list them as additions.",
+    "**`u0` above 1 is read in cm^2/(V s)** and divided by 1e4 (`b3temp.c` 596), on the binned value; the row's unit says so.",
+    "**Defaults that depend on the polarity or on `mobmod`** (`vth0`, `u0`, `uc`, `uc1`, `noia`, `noib`, `noic`) are `Option<f64>` and the body computes them in `b3set.c`'s order (design 3.4 rule 2).",
+    "**`nch`, `gamma1`, `gamma2`, `vbx`, `k1`, `k2`, `vfb`, `vth0` keep their given-ness**: `b3temp.c` 617-705 chooses its equations by which of them the card gives, so each is `Option<f64>`; `nsub` and `xt` are `f64` because only warnings read their given-ness.",
+    "**The safe-operating-area bounds** are the 11 `*_max` params: the four that `b3soachk.c` reads only as values (`vgs_max`, `vgd_max`, `vds_max`, `vbd_max`) are `f64 = 1e99`; the seven whose given-ness selects which bound applies (`vgb_max`, `vbs_max` and the five `*r_max`) are `Option<f64>`. The module writes one record per exceeded bound in `on settle()`, named as ngspice's message names it.",
+    "**`acnqsmod` 1 has no AC form yet** (`b3acld.c` 40-120: in the AC analysis only, it multiplies `gm`, `gds`, `gmbs` and the drain and source charge derivatives by `1 / (1 + (omega taunet)^2)` and adds their quadrature parts `-omega taunet / (1 + (omega taunet)^2)`, with the charge node's row replaced by `1`): the param is carried and replaced as `b3set.c` does, the model task writes the quasi-static AC with a `//` comment naming the missing form, and records it as a doubt in its report for the spec owner (a first-order lag in `Ac` only, §11.1.6).",
+]
+
+
+def render_bsim3():
+    """The text of the bsim3 part of `interface/bsim.md`."""
+    devices = parse("bsim")
+    device = devices["bsim3"]
+    out = ["# Interface page: bsim (`std::spice::bsim`)", "",
+           "The page of the family `bsim`: one section per module, one row per param. The sections of `Bsim3`, `Bsim3V32`, `Bsim3V1`, `Bsim3V0` are written by T100 from design 3, `models/bsim.md`, the ngspice-47 files `bsim3/{b3,b3set,b3temp,b3check,b3ld,b3noi,b3ask,b3soachk}.c` and `devsup.c` (the ACM functions), and the BSIM3v3.3 manual (units, appendix A), by `tools/interface.py bsim3` (its bsim3 block). Columns as in `passive.md`: *Param* is the MSL name, *ngspice* the ngspice name, *Unit* is `—` for a pure number.", "",
+           "## `Bsim3(d, g, s, b)`", "", BSIM3_INTRO, ""]
+    out.extend(bsim3_rows(device))
+    out.append("")
+    for key, module in (("bsim3v32", "Bsim3V32"), ("bsim3v1", "Bsim3V1"), ("bsim3v0", "Bsim3V0")):
+        out.extend(bsim3_difference(devices, key, module, BSIM3_VARIANT_NOTES[key]))
+    out.extend(["## Ngspice parameters with no param", "", "| ngspice | Device | Row of design section 3.9 |", "| --- | --- | --- |"])
+    for key in ("bsim3", "bsim3v32", "bsim3v1", "bsim3v0"):
+        out.append(f"| `ic` (the vector of initial conditions) | {key} | `ic-vector`: the scalar params `icvds`, `icvgs`, `icvbs` |" if key == "bsim3" else f"| `ic` (the vector of initial conditions) | {key} | `ic-vector`: the scalar initial voltages of the module |")
+        out.append(f"| `version`, `level` | {key} | `level-version`: the module |")
+        out.append(f"| `nmos`, `pmos` | {key} | `type-keyword`: the param `polarity` |")
+    out.append("| `vtho`, `lvtho`, `wvtho`, `pvtho` | bsim3 | aliases of `vth0`, `lvth0`, `wvth0`, `pvth0` (design 3.2 rule 1): the Book's translation table |")
+    out.extend(["", "## Decisions taken", ""])
+    common = [note.replace("{example}", "ngspice's `vth0` is computed from `vfb`, `phi`, `k1` when it is not given, so its setup default of ±0.7 is not a default").replace("{icnames}", "`icvds`, `icvgs`, `icvbs`") for note in COMMON]
+    for index, note in enumerate(common + BSIM3_DECISIONS, 1):
+        out.append(f"{index}. {note}")
+    out.append("")
+    return "\n".join(out)
+
 if __name__ == "__main__":
     which = sys.argv[1]
-    (ROOT / "interface" / f"{which}.md").write_text(render(which, FAMILY_NOTES.get(which, [])))
+    if which == "bsim3":
+        (ROOT / "interface" / "bsim.md").write_text(render_bsim3())
+    else:
+        (ROOT / "interface" / f"{which}.md").write_text(render(which, FAMILY_NOTES.get(which, [])))
