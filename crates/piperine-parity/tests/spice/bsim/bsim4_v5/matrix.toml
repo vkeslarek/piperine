@@ -500,6 +500,13 @@ quantities = ["i(v1)", "i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "geomod -1 with nf 4, rsh 200 and dmcg 2e-7: the interior resistance alone"
+analysis = "op"
+case = "geomod_negative"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "ndep = 2e23, given in 1/m^3: read as 2e17 1/cm^3"
 analysis = "op"
 case = "doping_ndep_per_cubic_metre"

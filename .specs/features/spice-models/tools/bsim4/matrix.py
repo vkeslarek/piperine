@@ -638,6 +638,11 @@ class Matrix:
         outside.body = FORWARD["body"]
         outside.quantities, outside.contract = FORWARD["quantities"]
         cells.append(outside)
+        # a negative geomod: the areas and the end resistance are zero, the interior resistance stays (b4geo.c 165-180)
+        negative = Cell("geomod_negative", "geomod -1 with nf 4, rsh 200 and dmcg 2e-7: the interior resistance alone", "op",
+                        {**LAYOUT, "nf": "4.0", "rsh": "200.0", "dmcg": "2e-7", "geomod": "-1"})
+        negative.quantities, negative.contract = ["i(v1)"], "DC_CURRENT"
+        cells.append(negative)
         # the doping given in 1/m^3, which the model setter reads times 1e-6 (b4mpar.c 283-300)
         cells.append(Cell("doping_ndep_per_cubic_metre", "ndep = 2e23, given in 1/m^3: read as 2e17 1/cm^3", "op", {"ndep": "2e23"}))
         cells.append(Cell("doping_nsd_per_cubic_metre", "nsd = 3e26, given in 1/m^3: read as 3e20 1/cm^3, on a short channel", "op", {"nsd": "3e26", "l": "1e-7", "w": "1e-6"}))
