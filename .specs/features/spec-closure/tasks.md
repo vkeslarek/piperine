@@ -9113,7 +9113,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::value_input_positions::a_fault_in_another_file_is_not_hidden_by_the_outer_first_skip` writes the second file's value at offsets inside the first file's, asserts that they nest, and passes with two `E0450` (`lang-types-analog`)
+- [x] `positions::value_input_positions::a_fault_in_another_file_is_not_hidden_by_the_outer_first_skip` writes the second file's value at offsets inside the first file's, asserts that they nest, and passes with two `E0450` (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog

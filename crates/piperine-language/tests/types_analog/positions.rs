@@ -720,12 +720,12 @@ mod value_input_positions {
 
     #[test]
     fn a_fault_in_another_file_is_not_hidden_by_the_outer_first_skip() {
-        // T602 (F1): the faults already reported are keyed by file as well as by row and span; two files with a same-row fault
-        // whose byte offsets overlap say both
+        // T602 (F1), T644: the faults already reported are keyed by file as well as by row and span; two files with a same-row
+        // fault whose byte offsets nest (the second file's value inside the first's) say both
         use piperine_language::pom::{Design, StandardLibrary};
         use piperine_language::types::Types;
         let lib = "mod two;\nmodule One() { let y = ac_stim(1.0) + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0; }\n";
-        let other = "module Two() { let y = ac_stim(2.0); }\n";
+        let other = "// padding\nmodule Two() { let y = ac_stim(2.0); }\n";
         let mut builder = Design::builder();
         for path in StandardLibrary::paths() {
             builder = builder.std_source(path.trim_start_matches("std/"), StandardLibrary::file(path).expect("an embedded file").to_string());
@@ -734,6 +734,10 @@ mod value_input_positions {
         let found = Types::check_model(&design).expect_err("both are refused");
         let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
         assert_eq!(codes, ["E0450", "E0450"], "one per file: {found:?}");
+        let spans: Vec<(usize, usize)> = found.iter().map(|d| (d.diagnostic.primary.0.start, d.diagnostic.primary.0.end)).collect();
+        assert_ne!(found[0].file, found[1].file, "one per file: {found:?}");
+        let (first, second) = if spans[0].1 - spans[0].0 > spans[1].1 - spans[1].0 { (spans[0], spans[1]) } else { (spans[1], spans[0]) };
+        assert!(first.0 <= second.0 && second.1 <= first.1, "the second file's span {second:?} nests inside the first's {first:?}");
     }
 }
 
