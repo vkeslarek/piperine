@@ -180,6 +180,9 @@ fn junction_limit(
 /// The least magnitude ngspice takes the logarithm of in a noise density (`N_MINLOG` of `noisedef.h`).
 const NOISE_FLOOR: f64 = 1e-38;
 
+/// One ångström in metres: the unit of the oxide thicknesses `xom` and `xoi` (`diompar.c`, "Angstrom -> m").
+const ANGSTROM: f64 = 1e-10;
+
 /// The limit of a temperature step of a self-heating diode, kelvin (`DEVlimitlog(delTemp, .., 100, ..)` of `dioload.c`).
 const TEMPERATURE_STEP_LIMIT: f64 = 100.0;
 
@@ -358,8 +361,8 @@ fn knee_current(given: Option<f64>, scale: f64) -> f64 {
 /// The quantities of a diode at `kelvin`, in the order of `DIOtempUpdate` (`diotemp.c`): the grading coefficient, the band
 /// gap, the potentials and capacitances by the law `tlevc` selects, the saturation currents by the law `tlev` selects, the
 /// critical voltages, the breakdown voltage matched to `matched_current` (`ibv` times its scale), the transit time and the
-/// series conductances. `ambient` is the temperature of the instance without a self-heating rise (the temperature of `vtesw` and `vterec` in
-/// `dioload.c`); `scale` is the area times the multiplier and `sidewall_scale` the perimeter times it.
+/// series conductances. `ambient` is the temperature of the instance without a self-heating rise (the temperature of
+/// `vtesw` and `vterec` in `dioload.c`); `scale` is the area times the multiplier and `sidewall_scale` the perimeter times it.
 /// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`, `src/spicelib/devices/dio/dioload.c`.
 fn diode_temperature(card: DiodeCard, kelvin: f64, ambient: f64, scale: f64, sidewall_scale: f64, matched_current: f64) -> DiodeTemperature {
     let nominal = card.tnom + CELSIUS_TO_KELVIN;
@@ -948,10 +951,11 @@ pub module GeometricDiode(a: Electrical, k: Electrical) {
     wm: f64 = 0.0;
     /// Width of the polysilicon capacitor [m].
     wp: f64 = 0.0;
-    /// Thickness of the oxide under the metal [m] (ngspice's default is written "10k Angstrom" and taken as written).
-    xom: f64 = 1e4 where xom > 0.0;
-    /// Thickness of the oxide under the polysilicon [m].
-    xoi: f64 = 1e4 where xoi > 0.0;
+    /// Thickness of the oxide under the metal [Å], as ngspice reads it (`diompar.c` scales a given value by 1e-10). The
+    /// default is ngspice's: its setup stores `1e4` in metres unscaled ("10k Angstrom"), which is 1e14 Å.
+    xom: f64 = 1e14 where xom > 0.0;
+    /// Thickness of the oxide under the polysilicon [Å]; the default as `xom`'s.
+    xoi: f64 = 1e14 where xoi > 0.0;
     /// Mask offset of the metal [m].
     xm: f64 = 0.0;
     /// Mask offset of the polysilicon [m].
@@ -1088,7 +1092,7 @@ pub module GeometricDiode(a: Electrical, k: Electrical) {
     let scale = effective_area * multiplier;
     let sidewall_scale = effective_perimeter * multiplier;
     let breakdown_scale = ibv * effective_area * multiplier;
-    let metal_poly = SILICON_DIOXIDE_PERMITTIVITY / xom * multiplier * (wm + xm) * (lm + xm) + SILICON_DIOXIDE_PERMITTIVITY / xoi * multiplier * (wp + xp) * (lp + xp);
+    let metal_poly = SILICON_DIOXIDE_PERMITTIVITY / (xom * ANGSTROM) * multiplier * (wm + xm) * (lm + xm) + SILICON_DIOXIDE_PERMITTIVITY / (xoi * ANGSTROM) * multiplier * (wp + xp) * (lp + xp);
     let card = DiodeCard {
         is: is,
         jsw: jsw,
@@ -1631,10 +1635,11 @@ pub module GeometricDiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) 
     wm: f64 = 0.0;
     /// Width of the polysilicon capacitor [m].
     wp: f64 = 0.0;
-    /// Thickness of the oxide under the metal [m] (ngspice's default is written "10k Angstrom" and taken as written).
-    xom: f64 = 1e4 where xom > 0.0;
-    /// Thickness of the oxide under the polysilicon [m].
-    xoi: f64 = 1e4 where xoi > 0.0;
+    /// Thickness of the oxide under the metal [Å], as ngspice reads it (`diompar.c` scales a given value by 1e-10). The
+    /// default is ngspice's: its setup stores `1e4` in metres unscaled ("10k Angstrom"), which is 1e14 Å.
+    xom: f64 = 1e14 where xom > 0.0;
+    /// Thickness of the oxide under the polysilicon [Å]; the default as `xom`'s.
+    xoi: f64 = 1e14 where xoi > 0.0;
     /// Mask offset of the metal [m].
     xm: f64 = 0.0;
     /// Mask offset of the polysilicon [m].
@@ -1775,7 +1780,7 @@ pub module GeometricDiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) 
     let scale = effective_area * multiplier;
     let sidewall_scale = effective_perimeter * multiplier;
     let breakdown_scale = ibv * effective_area * multiplier;
-    let metal_poly = SILICON_DIOXIDE_PERMITTIVITY / xom * multiplier * (wm + xm) * (lm + xm) + SILICON_DIOXIDE_PERMITTIVITY / xoi * multiplier * (wp + xp) * (lp + xp);
+    let metal_poly = SILICON_DIOXIDE_PERMITTIVITY / (xom * ANGSTROM) * multiplier * (wm + xm) * (lm + xm) + SILICON_DIOXIDE_PERMITTIVITY / (xoi * ANGSTROM) * multiplier * (wp + xp) * (lp + xp);
     let card = DiodeCard {
         is: is,
         jsw: jsw,

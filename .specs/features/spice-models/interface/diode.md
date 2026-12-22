@@ -93,13 +93,13 @@ A junction diode by its geometry (ngspice level 3, `.model … d level=3`): the 
 | `lp` | `lp` | `f64 = 0.0` | m | Length of the polysilicon capacitor. | default | none |
 | `wm` | `wm` | `f64 = 0.0` | m | Width of the metal capacitor. | default | none |
 | `wp` | `wp` | `f64 = 0.0` | m | Width of the polysilicon capacitor. | default | none |
-| `xom` | `xom` | `f64 = 1e4` | m | Thickness of the oxide under the metal, the divisor of the oxide permittivity (ngspice's default is "10k Angstrom" and is used as it is written). | default | `xom > 0.0` |
-| `xoi` | `xoi` | `f64 = 1e4` | m | Thickness of the oxide under the polysilicon. | default | `xoi > 0.0` |
+| `xom` | `xom` | `f64 = 1e14` | Å | Thickness of the oxide under the metal, in ångström as ngspice reads it (`diompar.c` scales a given value by 1e-10, "Angstrom -> m"); the capacitance divides the oxide permittivity by `xom · 1e-10`. The default is ngspice's: its setup stores `1e4` in metres unscaled ("10k Angstrom"), 1e14 Å. | default | `xom > 0.0` |
+| `xoi` | `xoi` | `f64 = 1e14` | Å | Thickness of the oxide under the polysilicon, in ångström; as `xom`. | default | `xoi > 0.0` |
 | `xm` | `xm` | `f64 = 0.0` | m | Mask offset of the metal. | default | none |
 | `xp` | `xp` | `f64 = 0.0` | m | Mask offset of the polysilicon. | default | none |
 | `xw` | `xw` | `f64 = 0.0` | m | Mask offset of the junction. | default | none |
 
-and, with the same rows as `Diode`: every other param. The capacitance of the metal is `eps_SiO2 / xom · m · (wm·scale + xm)·(lm·scale + xm)` and that of the polysilicon is the same with `xoi`, `wp`, `lp`, `xp`; `scale` is ngspice's circuit option `scale`, which the library does not model and takes as 1. ngspice multiplies the level-3 area by `m` and then the saturation current again by `m` (`diosetup.c`, `diotemp.c`); the module does the same, because the C is the reference.
+and, with the same rows as `Diode`: every other param. The capacitance of the metal is `eps_SiO2 / (xom · 1e-10) · m · (wm·scale + xm)·(lm·scale + xm)` and that of the polysilicon is the same with `xoi`, `wp`, `lp`, `xp`; `scale` is ngspice's circuit option `scale`, which the library does not model and takes as 1. ngspice multiplies the level-3 area by `m` and then the saturation current again by `m` (`diosetup.c`, `diotemp.c`); the module does the same, because the C is the reference.
 
 ## `DiodeSelfHeating(a, k, tj)`
 
