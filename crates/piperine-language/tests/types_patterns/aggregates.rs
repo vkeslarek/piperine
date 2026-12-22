@@ -323,6 +323,16 @@ fn the_array_iterator_and_range_rows_type_check() {
     // a float range has no `Ord`, and with the rule of the ten rows above (a range with no integer bound is no iterator, H.6 rule 3) it
     // is `E0161` again, as it was before T680: re-pinned back from the `E0187` T680 gave it, which the open-range rule replaces
     CheckedSource::assert_refused(&CheckedSource::source("", "let m = (0.0..1.0).count();"), "E0161", "`count`");
+    // H.6 rule 3, the ten iterator rows of a range alike: a range with a bound missing has none of them, `E0161`, in a body, in a
+    // `const` and in a `fn`
+    for range in ["(0u8..)", "(..5u8)", "(..=5u8)"] {
+        for call in ["count()", "sum()", "map(|x| x)", "fold(0u8, |a, x| a + x)", "any(|x| x > 1)", "all(|x| x > 1)", "enumerate()", "zip([1u8, 2])", "filter(|x| x > 1)", "rev()"] {
+            let method = call.split('(').next().unwrap_or(call);
+            CheckedSource::assert_refused(&CheckedSource::source("", &format!("let m = {range}.{call};")), "E0161", method);
+            CheckedSource::assert_refused(&CheckedSource::source(&format!("const K: usize = {range}.{call};"), "let k = K;"), "E0161", method);
+            CheckedSource::assert_refused(&CheckedSource::source(&format!("fn f(n: u8) -> usize {{ {range}.{call} }}"), "let k = f(1);"), "E0161", method);
+        }
+    }
     // a closure takes the element by value: a wrong parameter use is the plain mismatch
     CheckedSource::assert_refused(&CheckedSource::source("", "let m = [1u8, 2].iter().map(|x| x && true);"), "E0180", "bool");
     // `contains` is a method of `impl<T: PartialEq, const N: usize> [T; N]` (H.5): an element without `PartialEq` breaks that

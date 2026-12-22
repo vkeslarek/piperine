@@ -54,7 +54,7 @@ impl ExpressionTyping<'_, '_> {
         match self.evaluated_integer(file, bound, ConstPosition::RangeIndexBound) {
             EvaluatedInteger::Value(value) => Some(value),
             EvaluatedInteger::Reported => None,
-            EvaluatedInteger::NotOne | EvaluatedInteger::Negative(_) => {
+            EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => {
                 let span = self.state.design.expression_node(bound).span;
                 let name = self.expression_name(bound);
                 self.coded(file, "E0188", span, format!("the bound {name} of a range index is not a const expression (§1.5.9)"), "not a const expression");
@@ -99,7 +99,7 @@ impl ExpressionTyping<'_, '_> {
                 Some(wide @ piperine_ir::TypeConstant::Wide(_)) => match engine.wide_value(expr, wide) {
                     Some(Ok(value)) => EvaluatedInteger::Value(value),
                     Some(Err(value)) => EvaluatedInteger::Negative(value),
-                    None => EvaluatedInteger::NotOne,
+                    None => EvaluatedInteger::Beyond,
                 },
                 _ => EvaluatedInteger::NotOne,
             },
@@ -157,6 +157,8 @@ pub(in crate::types) enum EvaluatedInteger {
     Negative(i128),
     /// It has no such value: the caller's own code says so.
     NotOne,
+    /// A wide integer outside `-2^127` to `2^128 - 1`: a value no length, argument or tag holds.
+    Beyond,
     /// A diagnostic already said why it has none.
     Reported,
 }

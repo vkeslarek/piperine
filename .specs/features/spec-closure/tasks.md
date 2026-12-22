@@ -9660,7 +9660,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [x] `integers::an_integer_literal_stays_open_through_two_lets` passes: `const K: usize = { let a = 2; let b = a * 3; b + 1 };` checks clean and `K` is 7; the same block given to `q: Bit<u8>` in a reaction checks clean (`lang-types-values`)
+- [x] `integers::an_integer_literal_stays_open_through_two_lets` and `constants::a_literal_open_through_two_lets_is_the_value_a_const_gives` pass (the second asserts `K` is 7): `const K: usize = { let a = 2; let b = a * 3; b + 1 };` checks clean and `K` is 7; the same block given to `q: Bit<u8>` in a reaction checks clean (`lang-types-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_values/integers.rs`
 **Gate**: Build; Run lang-types-values; Run lang-elab-values
@@ -9680,7 +9680,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `fixes::a_wide_index_saturates_at_run_time` passes: `a[i]` with `i: UInt<100>` is the element for `i = 1` and the `E0105` out-of-range panic for `i = 2^90` (`parity-values`)
+- [ ] `fixes::a_wide_index_saturates_at_run_time` passes and closes L112: `a[i]` with `i: UInt<100>` is the element for `i = 1` and the `E0105` out-of-range panic for `i = 2^90` (`parity-values`)
 
 **Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
 **Gate**: Build; Run parity-values
