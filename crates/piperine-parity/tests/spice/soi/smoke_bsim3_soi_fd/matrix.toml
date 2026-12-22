@@ -1,0 +1,174 @@
+# The smoke matrix of the fully depleted BSIM3SOI transistor (ngspice level 55, B3SOIFD, BSIMFD 2.1): one operating
+# point per polarity and terminal list, the library's Bsim3SoiFd variants against ngspice-47 with the cards of
+# `tests/bsim3soifd/{nmosfd,pmosfd}.mod` (the nmos card's `RTH0 94 = .006` read as `RTH0 = .006`, the pmos card's value).
+# The drain is fed through 1 kOhm; source and back gate are grounded, and so are the body contact and the body where the
+# list has them. ngspice's level 55 never reads an external temperature node: a self-heating case is the deck of the same
+# body list with shmod 1, whose temperature node is internal.
+
+[[cell]]
+condition = "nmos, four terminals, the body floating (ngspice bodyMod 0: the body is the ground node): the drain voltage"
+analysis = "op"
+case = "nmos_floating"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nmos, four terminals, the body floating (ngspice bodyMod 0: the body is the ground node): the supply current"
+analysis = "op"
+case = "nmos_floating"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, five terminals, rbody and rbsh zero: the body is the contact (bodyMod 2), grounded: the drain voltage"
+analysis = "op"
+case = "nmos_body_contact"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nmos, five terminals, rbody and rbsh zero: the body is the contact (bodyMod 2), grounded: the supply current"
+analysis = "op"
+case = "nmos_body_contact"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, six terminals, the contact and the body grounded (ngspice reads the sixth node as its unused external temperature node): the drain voltage"
+analysis = "op"
+case = "nmos_body_node"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nmos, six terminals, the contact and the body grounded (ngspice reads the sixth node as its unused external temperature node): the supply current"
+analysis = "op"
+case = "nmos_body_node"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, four terminals, shmod 1: the temperature node of rth0 is the terminal t, left to the device: the drain voltage"
+analysis = "op"
+case = "nmos_self_heating"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nmos, four terminals, shmod 1: the temperature node of rth0 is the terminal t, left to the device: the supply current"
+analysis = "op"
+case = "nmos_self_heating"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, five terminals, the contact grounded, shmod 1: the temperature node is t: the drain voltage"
+analysis = "op"
+case = "nmos_body_contact_self_heating"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nmos, five terminals, the contact grounded, shmod 1: the temperature node is t: the supply current"
+analysis = "op"
+case = "nmos_body_contact_self_heating"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, six terminals, contact and body grounded, shmod 1: the temperature node is t: the drain voltage"
+analysis = "op"
+case = "nmos_body_node_self_heating"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "nmos, six terminals, contact and body grounded, shmod 1: the temperature node is t: the supply current"
+analysis = "op"
+case = "nmos_body_node_self_heating"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, four terminals, the body floating (ngspice bodyMod 0: the body is the ground node): the drain voltage"
+analysis = "op"
+case = "pmos_floating"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "pmos, four terminals, the body floating (ngspice bodyMod 0: the body is the ground node): the supply current"
+analysis = "op"
+case = "pmos_floating"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, five terminals, rbody and rbsh zero: the body is the contact (bodyMod 2), grounded: the drain voltage"
+analysis = "op"
+case = "pmos_body_contact"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "pmos, five terminals, rbody and rbsh zero: the body is the contact (bodyMod 2), grounded: the supply current"
+analysis = "op"
+case = "pmos_body_contact"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, six terminals, the contact and the body grounded (ngspice reads the sixth node as its unused external temperature node): the drain voltage"
+analysis = "op"
+case = "pmos_body_node"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "pmos, six terminals, the contact and the body grounded (ngspice reads the sixth node as its unused external temperature node): the supply current"
+analysis = "op"
+case = "pmos_body_node"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, four terminals, shmod 1: the temperature node of rth0 is the terminal t, left to the device: the drain voltage"
+analysis = "op"
+case = "pmos_self_heating"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "pmos, four terminals, shmod 1: the temperature node of rth0 is the terminal t, left to the device: the supply current"
+analysis = "op"
+case = "pmos_self_heating"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, five terminals, the contact grounded, shmod 1: the temperature node is t: the drain voltage"
+analysis = "op"
+case = "pmos_body_contact_self_heating"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "pmos, five terminals, the contact grounded, shmod 1: the temperature node is t: the supply current"
+analysis = "op"
+case = "pmos_body_contact_self_heating"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, six terminals, contact and body grounded, shmod 1: the temperature node is t: the drain voltage"
+analysis = "op"
+case = "pmos_body_node_self_heating"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "pmos, six terminals, contact and body grounded, shmod 1: the temperature node is t: the supply current"
+analysis = "op"
+case = "pmos_body_node_self_heating"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"

@@ -1,0 +1,114 @@
+# The smoke matrix of the dynamically depleted BSIM3SOI transistor (task T131): each polarity in each terminal variant,
+# the operating point against ngspice-47 with the model cards of `tests/bsim3soidd`.
+
+[[cell]]
+condition = "a floating-body nmos (four nodes, bodymod 0) in saturation: the node voltages"
+analysis = "op"
+case = "floating_nmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a floating-body nmos (four nodes, bodymod 0) in saturation: the supply current"
+analysis = "op"
+case = "floating_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a nmos with its body tied through the fifth node (rbody and rbsh zero, bodymod 2): the node voltages"
+analysis = "op"
+case = "body_contact_nmos"
+quantities = ["v(d)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a nmos with its body tied through the fifth node (rbody and rbsh zero, bodymod 2): the supply current"
+analysis = "op"
+case = "body_contact_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a nmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model: the node voltages"
+analysis = "op"
+case = "body_node_nmos"
+quantities = ["v(d)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a nmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model: the supply current"
+analysis = "op"
+case = "body_node_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a floating-body nmos with self-heating (shmod 1, rth0 0.006): the node voltages"
+analysis = "op"
+case = "self_heating_nmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a floating-body nmos with self-heating (shmod 1, rth0 0.006): the supply current"
+analysis = "op"
+case = "self_heating_nmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a floating-body pmos (four nodes, bodymod 0) in saturation: the node voltages"
+analysis = "op"
+case = "floating_pmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a floating-body pmos (four nodes, bodymod 0) in saturation: the supply current"
+analysis = "op"
+case = "floating_pmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pmos with its body tied through the fifth node (rbody and rbsh zero, bodymod 2): the node voltages"
+analysis = "op"
+case = "body_contact_pmos"
+quantities = ["v(d)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a pmos with its body tied through the fifth node (rbody and rbsh zero, bodymod 2): the supply current"
+analysis = "op"
+case = "body_contact_pmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a pmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model: the node voltages"
+analysis = "op"
+case = "body_node_pmos"
+quantities = ["v(d)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a pmos with six nodes: the body behind rbody (bodymod 1), the sixth node not connected by the model: the supply current"
+analysis = "op"
+case = "body_node_pmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a floating-body pmos with self-heating (shmod 1, rth0 0.006): the node voltages"
+analysis = "op"
+case = "self_heating_pmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a floating-body pmos with self-heating (shmod 1, rth0 0.006): the supply current"
+analysis = "op"
+case = "self_heating_pmos"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
