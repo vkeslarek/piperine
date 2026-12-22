@@ -139,3 +139,6 @@ the `td` where an instance holds `None`, never `P0004`.
 - T276: a param that only chooses the node a probe reads is not structural. It dispatches only where the condition is made of
   literals, params and constants and each arm holds its node alone; any other choice folds as before.
 - T277: a stream name stays `E0602`, the code of T1 row 5, where ELAB-03 AC 1 lists it under `E0133` (PARA REVISAO).
+- T507: an assignment or a contribution under a `match` arm with a guard runs (it was `P0001`); an arm after a guarded one
+  is selected by that guard too.
+- ELAB-03 AC 1: an `on` head whose carrier the run chooses is `E0133`.
