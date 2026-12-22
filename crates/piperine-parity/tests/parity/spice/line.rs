@@ -162,3 +162,32 @@ fn each_case_of_the_lossy_line_runs_a_step_response() {
         assert!(reached > far_end, "{case}: the far end reaches {reached} V, below {far_end} V");
     }
 }
+
+/// The closed form of a lossless line between matched ends in a small-signal sweep: half the source, delayed by `T`.
+struct MatchedLine;
+
+impl MatchedLine {
+    /// The delay of the twins `analytic/txl_ac_matched` and `analytic/cpl_ac_matched`, seconds.
+    const DELAY: f64 = 4e-9;
+
+    /// The phase of `v(b)` at `frequency`, radians: `-2 pi f T`, inside `(-pi, pi]` over the sweep of the test.
+    fn phase(frequency: f64) -> f64 {
+        -2.0 * std::f64::consts::PI * frequency * Self::DELAY
+    }
+}
+
+#[test]
+fn the_small_signal_lines_equal_the_matched_line_in_closed_form() {
+    // ngspice-47 gives no reference here: the AC of `txl` is its transient load (`txlinit.c` 48) and the AC of `cpl` has no
+    // load at all (`cplinit.c` 43); the library's AC is held to the closed form instead (deviations TXL-1, CPL-2)
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic");
+    for twin in ["txl_ac_matched", "cpl_ac_matched"] {
+        let response = TwinTrace::load(twin, directory.join(format!("{twin}.msl"))).response("b", 1e6, 1e8, 5);
+        for (frequency, magnitude, phase) in response {
+            let magnitude_point = Point::new(twin, "|v(b)|", Coordinate::Frequency(frequency));
+            ToleranceContract::AC_MAGNITUDE.assert(&magnitude_point, 0.5, magnitude);
+            let phase_point = Point::new(twin, "arg v(b)", Coordinate::Frequency(frequency));
+            ToleranceContract::AC_PHASE.assert(&phase_point, MatchedLine::phase(frequency), phase);
+        }
+    }
+}

@@ -39,7 +39,7 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "AC of the coupled lines"
 analysis = "ac"
-reason = "ngspice-47's cpl has no AC routine (cplinit.c, DEVacLoad = NULL): there is no ngspice value to compare; the library's AC is the modal rational approximation"
+reason = "ngspice-47's cpl has no AC routine (cplinit.c 43: DEVacLoad = NULL): measured, an .ac over a cpl aborts with a singular matrix; deviation CPL-2 (ngspice's bugs): the library's AC is held to the closed form of a matched lossless line by the_small_signal_lines_equal_the_matched_line_in_closed_form"
 
 [[cell]]
 condition = "three temperatures and a nominal temperature other than 27 C"

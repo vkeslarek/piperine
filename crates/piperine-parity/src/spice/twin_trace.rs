@@ -1,9 +1,9 @@
-//! A twin run alone, with no oracle: its transient read as a waveform of one node. The tests that hold a value of the
+//! A twin run alone, with no oracle: its transient read as a waveform of one node, or its small-signal response. The tests that hold a value of the
 //! twin against an exact answer, where ngspice-47 is itself inaccurate (design §6.5), and the statistics tests read it.
 
 use std::path::Path;
 
-use piperine_solver::prelude::{AnalysisContext, Reentry, TransientAnalysisOptions};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, Reentry, TransientAnalysisOptions};
 
 use crate::bench::Bench;
 use crate::waveform::Waveform;
@@ -37,6 +37,21 @@ impl TwinTrace {
                 let identifier = self.bench.node(node);
                 let values: Vec<f64> = result.iter().map(|moment| moment.get_node(&identifier).expect("the node has a value in every step")).collect();
                 Waveform::new(times.clone(), values)
+            })
+            .collect()
+    }
+
+    /// The small-signal response of the node `node` over a logarithmic sweep of `steps` points from `start` to `stop` hertz,
+    /// as `(frequency, magnitude, phase)` with the phase in radians.
+    pub fn response(&mut self, node: &str, start: f64, stop: f64, steps: usize) -> Vec<(f64, f64, f64)> {
+        let options = AcSweepAnalysisOptions { start_frequency: start, stop_frequency: stop, steps, logarithmic: true };
+        let sweep = self.bench.circuit().ac(AnalysisContext::default()).expect("ac").solve_sweep(options).expect("the sweep of the twin solves");
+        let identifier = self.bench.node(node);
+        sweep
+            .iter()
+            .map(|step| {
+                let value = step.get_node(&identifier).expect("the node has a value at every frequency");
+                (step.frequency, value.norm(), value.arg())
             })
             .collect()
     }

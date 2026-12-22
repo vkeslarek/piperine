@@ -361,12 +361,12 @@ analog for SingleLossyTransmissionLine {
     i(p2) +> leak;
     let voltage_one = delay(v(p1), delay_time, None);
     let voltage_two = delay(v(p2), delay_time, None);
-    let held_one = if now() < delay_time {
+    let held_one = if analysis(Analysis::Transient) && now() < delay_time {
         0.0
     } else {
         delay(current_one, delay_time, None)
     };
-    let held_two = if now() < delay_time {
+    let held_two = if analysis(Analysis::Transient) && now() < delay_time {
         0.0
     } else {
         delay(current_two, delay_time, None)

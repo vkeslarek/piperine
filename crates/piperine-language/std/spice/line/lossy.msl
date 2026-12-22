@@ -485,12 +485,12 @@ analog for LossyTransmissionLine {
             let delay_time = (l * c).sqrt() * len;
             let wave_two = admittance * voltage_two + current_two;
             let wave_one = admittance * voltage_one + current_one;
-            let from_two = if seeded && now() < delay_time {
+            let from_two = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v2.unwrap_or(0.0) + i2.unwrap_or(0.0)
             } else {
                 delay(wave_two, delay_time, None)
             };
-            let from_one = if seeded && now() < delay_time {
+            let from_one = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v1.unwrap_or(0.0) + i1.unwrap_or(0.0)
             } else {
                 delay(wave_one, delay_time, None)
@@ -524,12 +524,12 @@ analog for LossyTransmissionLine {
             let attenuation = (-alpha * delay_time).exp();
             let wave_two = admittance * voltage_two + current_two;
             let wave_one = admittance * voltage_one + current_one;
-            let from_two = if seeded && now() < delay_time {
+            let from_two = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v2.unwrap_or(0.0) + i2.unwrap_or(0.0)
             } else {
                 delay(wave_two, delay_time, None)
             };
-            let from_one = if seeded && now() < delay_time {
+            let from_one = if seeded && analysis(Analysis::Transient) && now() < delay_time {
                 admittance * v1.unwrap_or(0.0) + i1.unwrap_or(0.0)
             } else {
                 delay(wave_one, delay_time, None)

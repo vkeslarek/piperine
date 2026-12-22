@@ -763,12 +763,12 @@ analog<N> for CoupledTransmissionLines<N> {
         for k in 0..N {
             far_voltages[mode][k] = delay(v(far[k]), delay_time, None);
             near_voltages[mode][k] = delay(v(near[k]), delay_time, None);
-            far_currents[mode][k] = if now() < delay_time {
+            far_currents[mode][k] = if analysis(Analysis::Transient) && now() < delay_time {
                 0.0
             } else {
                 delay(i(far[k], far_end[k]), delay_time, None)
             };
-            near_currents[mode][k] = if now() < delay_time {
+            near_currents[mode][k] = if analysis(Analysis::Transient) && now() < delay_time {
                 0.0
             } else {
                 delay(i(near[k], near_end[k]), delay_time, None)

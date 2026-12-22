@@ -1,0 +1,17 @@
+//! A lossless `SingleLossyTransmissionLine` (`R/L` below 5e5, the lossless case of `txlsetup.c`) between matched ends in a
+//! small-signal sweep, held by `the_small_signal_lines_equal_the_matched_line_in_closed_form` to the closed form
+//! `v(b) = 0.5 e^(-j 2 pi f T)`: `z0 = sqrt(l / c)` = 50 ohms, `T = length sqrt(l c)` = 4 ns. ngspice-47 has no reference:
+//! its AC of `txl` is degenerate (`txlinit.c` 48, deviation TXL-1).
+mod devices;
+use devices::*;
+use std::spice::line::SingleLossyTransmissionLine;
+
+module TxlAcMatched() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 0.0, ac: 1.0 }(s, gnd);
+    let rs = Resistor { r: 50.0 }(s, a);
+    let y1 = SingleLossyTransmissionLine { r: 1e-3, l: 2.5e-7, g: 0.0, c: 1e-10, length: 0.8 }(a, b);
+    let rl = Resistor { r: 50.0 }(b, gnd);
+}
