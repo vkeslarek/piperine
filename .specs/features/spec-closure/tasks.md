@@ -8555,7 +8555,7 @@ A function with no `self` and a constant of a trait reached through a type param
 #### T225: `ddx`, `ac_stim`, `bound_step` only in `analog`
 
 **What**: Written in a body `let`, a value input, a definition, a reaction or a `fn` they are `E0450`; in a statement of `analog` they are legal (exception 12).
-**Where**: `crates/piperine-language/src/types/stage/linearized.rs`
+**Where**: `crates/piperine-language/src/types/stage/rows/continuous_rows.rs`
 **Depends on**: T221
 **Requirement**: STAGE-06
 **Touches**: front end
@@ -9133,7 +9133,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] T225's **Where** names `crates/piperine-language/src/types/stage/rows/continuous_rows.rs` and no file that does not exist, and `python3 ~/.claude/skills/tlc-spec-driven/scripts/validate_tasks.py` reports 0 errors and 0 warnings
+- [x] T225's **Where** names `crates/piperine-language/src/types/stage/rows/continuous_rows.rs` and no file that does not exist, and `python3 ~/.claude/skills/tlc-spec-driven/scripts/validate_tasks.py` reports 0 errors and 0 warnings
 
 **Tests**: review: no code layer (Test Coverage Matrix row "Amendment drafts, reviews, records under `.specs/`"); the Verifier judges the field against the tree
 **Gate**: the task validator
