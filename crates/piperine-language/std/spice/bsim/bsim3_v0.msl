@@ -545,7 +545,10 @@ pub module Bsim3V0(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
     nrd: f64 = 1.0;
     /// Number of squares in source.
     nrs: f64 = 1.0;
-    /// Device is initially off.
+    /// Device is initially off: the first Newton iterate of the operating point starts with the device's branch voltages at
+    /// 0 V, where ngspice's `MODEINITJCT` and `MODEINITFIX` load it so (`b3v0ld.c` 141-160, 1515). It changes the path to the
+    /// operating point, never the answer (spec §22.13 rule 12): in a circuit with several operating points the one reached
+    /// is the solver's path, not a value of the model.
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source and bulk-source node differences (`BSIM3v0icVDS`, `BSIM3v0icVGS`, `BSIM3v0icVBS`). A card giving k values
