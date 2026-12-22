@@ -3448,6 +3448,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Bsim4Soi: charge, networks, noise, self-heating`
 
+**Written, untested (2026-12-22)**: `std/spice/soi/bsim4_soi.msl` (charges, gate and body networks, noise, self-heating; the six terminal-list modules by `tools/variants.py`), AC and noise cells in `crates/piperine-parity/tests/spice/soi/smoke_bsim4_soi/`; needs F2, SC1, SC2, SC3, SC13.
+
 #### T135: Parity matrix: `Bsim4Soi`
 
 **What**: Fill the parity matrix of `Bsim4Soi` (design §6.2): the MOS rows; each `soimod`; body contact; self-heating; ngspice's `tests/bsimsoi` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.

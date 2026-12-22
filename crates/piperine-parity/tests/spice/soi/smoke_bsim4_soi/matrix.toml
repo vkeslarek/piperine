@@ -253,3 +253,258 @@ analysis = "op"
 case = "pmos_body_node_self_heating"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
+
+# The small-signal and noise cells of the charges, the gate and body networks, self-heating and the noise sources
+# (T134): the gate driven with 1 V of AC; .ac reads the drain, .noise the output noise at the drain.
+
+[[cell]]
+condition = "nmos, the body floating, capmod 3 with the 0/100 partition: the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_capmod3"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the body floating, capmod 2 with the 0/100 partition: the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_capmod2"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, capmod 2 with the 40/60 partition: the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_capmod2_xpart_forty_sixty"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, capmod 3 with the 40/60 partition: the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_xpart_forty_sixty"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, capmod 3 with the 50/50 partition: the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_xpart_fifty"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, soimod 2 (no body node): the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_soimod2"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the body behind the body resistance to the contact (bodyMod 1): the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_body_contact"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the gate electrode resistance (rgatemod 1, rshg = 10): the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_rgatemod1"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the bias-dependent gate resistance (rgatemod 2): the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_rgatemod2"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the gate resistance with the middle gate (rgatemod 3): the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_rgatemod3"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the body resistance network (rbodymod 1): the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_rbodymod1"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, self-heating (shmod 1) with the temperature node: the small-signal gain from the gate"
+analysis = "ac"
+case = "nmos_ac_self_heating"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the charge-based channel noise (tnoimod 0) and the simple flicker noise (fnoimod 0): the output noise"
+analysis = "noise"
+case = "nmos_noise_tnoimod0"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "nmos, the holistic channel noise (tnoimod 1): the output noise"
+analysis = "noise"
+case = "nmos_noise_tnoimod1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "nmos, the SPICE2 channel noise (tnoimod 2): the output noise"
+analysis = "noise"
+case = "nmos_noise_tnoimod2"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "nmos, the unified flicker noise (fnoimod 1): the output noise"
+analysis = "noise"
+case = "nmos_noise_fnoimod1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "nmos, the noise of rd, rs, rg, rbsb, rbdb and rbody: the output noise"
+analysis = "noise"
+case = "nmos_noise_networks"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "nmos, the noise at the self-heated temperature: the output noise"
+analysis = "noise"
+case = "nmos_noise_self_heating"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the body floating, capmod 3 with the 0/100 partition: the small-signal gain from the gate"
+analysis = "ac"
+case = "pmos_ac_capmod3"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the body floating, capmod 2 with the 0/100 partition: the small-signal gain from the gate"
+analysis = "ac"
+case = "pmos_ac_capmod2"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, capmod 2 with the 40/60 partition: the small-signal gain from the gate"
+analysis = "ac"
+case = "pmos_ac_capmod2_xpart_forty_sixty"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, capmod 3 with the 40/60 partition: the small-signal gain from the gate"
+analysis = "ac"
+case = "pmos_ac_xpart_forty_sixty"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, capmod 3 with the 50/50 partition: the small-signal gain from the gate"
+analysis = "ac"
+case = "pmos_ac_xpart_fifty"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, soimod 2 (no body node): the small-signal gain from the gate"
+analysis = "ac"
+case = "pmos_ac_soimod2"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the body behind the body resistance to the contact (bodyMod 1): the small-signal gain from the gate"
+analysis = "ac"
+case = "pmos_ac_body_contact"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the gate electrode resistance (rgatemod 1, rshg = 10): the small-signal gain from the gate"
+analysis = "ac"
+case = "pmos_ac_rgatemod1"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the bias-dependent gate resistance (rgatemod 2): the small-signal gain from the gate"
+analysis = "ac"
+case = "pmos_ac_rgatemod2"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the gate resistance with the middle gate (rgatemod 3): the small-signal gain from the gate"
+analysis = "ac"
+case = "pmos_ac_rgatemod3"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the body resistance network (rbodymod 1): the small-signal gain from the gate"
+analysis = "ac"
+case = "pmos_ac_rbodymod1"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, self-heating (shmod 1) with the temperature node: the small-signal gain from the gate"
+analysis = "ac"
+case = "pmos_ac_self_heating"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the charge-based channel noise (tnoimod 0) and the simple flicker noise (fnoimod 0): the output noise"
+analysis = "noise"
+case = "pmos_noise_tnoimod0"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the holistic channel noise (tnoimod 1): the output noise"
+analysis = "noise"
+case = "pmos_noise_tnoimod1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the SPICE2 channel noise (tnoimod 2): the output noise"
+analysis = "noise"
+case = "pmos_noise_tnoimod2"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the unified flicker noise (fnoimod 1): the output noise"
+analysis = "noise"
+case = "pmos_noise_fnoimod1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the noise of rd, rs, rg, rbsb, rbdb and rbody: the output noise"
+analysis = "noise"
+case = "pmos_noise_networks"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the noise at the self-heated temperature: the output noise"
+analysis = "noise"
+case = "pmos_noise_self_heating"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
