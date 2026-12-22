@@ -1,0 +1,14 @@
+//! Twin of `substrate_forward.cir`: the substrate swept forward against the collector at 125 degrees Celsius, base and collector at 0 V: the parasitic B-C currents (ibcip, ncip, ibcnp, ncnp) through rs, with no parasitic transport (isp left out), and their temperature laws eais, eans, xii, xin, xrs.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Vbic;
+
+module SubstrateForward() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal s: Electrical;
+    let vs = Source { dc: 0.3 }(s, gnd);
+    let vc = Source { dc: 0.0 }(c, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 5e-15, rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, ikr: 0.0002, rs: Some(200.0), ibcip: 1e-16, ncip: 1.03, ibcnp: 1e-14, ncnp: 1.9, eais: 1.11, eans: 1.07, xii: 3.2, xin: 2.8, xrs: 0.8 }(c, b, gnd, s);
+}

@@ -1,0 +1,11 @@
+* the parasitic transistor at 125 degrees Celsius: the base swept with the collector and the substrate held at 0 V, so the main B-C junction is forward and the parasitic B-E current (ibeip, ibenp) and transport current (isp, wsp, nfp) flow through rbp and rs, with their temperature laws eanc, xis, xin, xrbp, xrs; the main non-ideal B-C current ibcn is lowered to 1e-16 and rbp raised to 4 kOhm so the parasitic B-E current and its base resistance carry the base current
+V1 b 0 DC 0.3
+VC c 0 DC 0
+VS s 0 DC 0
+Q1 c b 0 s n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=1e-16 rcx=10 rci=60 rbx=10
++ rbi=40 re=2 rbp=4000 vef=10 ver=4 ikf=0.002 ikr=0.0002 rs=200 isp=1e-15 wsp=0.8 nfp=1.02
++ ibeip=1e-18 ibenp=1e-13 ikp=0.0002 eanc=1.06 xis=3.5 xin=2.8 xrbp=0.6 xrs=0.8)
+.options temp=125
+.dc v1 0.3 0.9 0.02
+.end

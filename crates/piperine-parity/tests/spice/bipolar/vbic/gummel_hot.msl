@@ -1,0 +1,12 @@
+//! Twin of `gummel_hot.cir`: the forward Gummel plot at 125 degrees Celsius, the collector at 1 V: the non-ideal B-E current iben raised to 5e-13 so it carries the base current at low bias, with its temperature laws eane and xin.
+mod devices;
+use devices::*;
+use std::spice::bipolar::Vbic;
+
+module GummelHot() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 0.3 }(b, gnd);
+    let v2 = Source { dc: 1.0 }(c, gnd);
+    let q1 = Vbic { is: 1e-16, ibei: 1e-18, iben: 5e-13, ibci: 2e-17, ibcn: 5e-15, rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, ikr: 0.0002, eane: 1.05, xin: 2.8 }(c, b, gnd, gnd);
+}

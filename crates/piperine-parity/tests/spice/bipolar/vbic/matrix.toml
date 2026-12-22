@@ -272,7 +272,7 @@ quantities = ["v(c)", "v(b)", "i(v1)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the safe-operating-area limits and the forward bounds of the operating region set on a biased npn"
+condition = "the safe-operating-area limits and the forward bounds of the operating region set on a biased npn: they only write records (vbicsoachk.c), so the cell holds that they are accepted and change nothing; they are seven of the eleven params of the coverage ceiling (interface decisions)"
 analysis = "op"
 case = "soa_limits"
 quantities = ["v(c)", "v(b)"]
@@ -343,3 +343,51 @@ contract = "DC_VOLTAGE"
 condition = "the smoke twin of VbicSelfHeating as a pnp: the mirror of smoke_self_heating_npn, the same card as a pnp and the supply negated, so each node voltage is the negative of the npn's and the rise the same"
 analysis = "op"
 reason = "deviations.md VBIC-3: the thermal row of vbicload.c 1425-1467 stamps the derivatives of Ith against the frame voltages (type times the node differences) into the node columns with no type, while its right side subtracts them times the frame voltages, so a converged pnp solves rth times (the power plus twice the sum of those derivatives times the frame voltages): ngspice-47 finds no operating point of this deck (nan, with td or without), and on a minimal pnp stage with cth = 1e-9 a rise of 82.3 K where its npn mirror gives 1.833 K. The library computes rth times the power; the test a_self_heating_pnp_is_the_mirror_of_the_npn holds this twin to the negated node voltages and the same rise of smoke_self_heating_npn, which ngspice solves"
+[[cell]]
+condition = "the reverse Gummel plot at 85 degrees Celsius: the collector as emitter, the base swept with the emitter held at 1 V, so the reverse transport current reads nr and isrr and the base current the B-C coefficients nci, ncn with their temperature laws eaic, eanc and xii, xin"
+analysis = "dc"
+case = "reverse_gummel"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the parasitic transistor at 125 degrees Celsius: the base swept with the collector and the substrate held at 0 V, so the main B-C junction is forward and the parasitic B-E current (ibeip, ibenp) and transport current (isp, wsp, nfp) flow through rbp and rs, with their temperature laws eanc, xis, xin, xrbp, xrs; the main non-ideal B-C current ibcn is lowered to 1e-16 and rbp raised to 4 kOhm so the parasitic B-E current and its base resistance carry the base current"
+analysis = "dc"
+case = "parasitic_gummel"
+quantities = ["i(v1)", "i(vs)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the substrate swept forward against the collector at 125 degrees Celsius, base and collector at 0 V: the parasitic B-C currents (ibcip, ncip, ibcnp, ncnp) through rs, with no parasitic transport (isp left out), and their temperature laws eais, eans, xii, xin, xrs"
+analysis = "dc"
+case = "substrate_forward"
+quantities = ["i(vs)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "Kull's quasi-saturation at 125 degrees Celsius: the collector swept at a fixed base current, the drift saturation vo with its temperature exponent xvo and the epitaxial resistance with xrci"
+analysis = "dc"
+case = "quasi_saturation_hot"
+quantities = ["i(v2)", "v(b)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the epitaxial charge qco in AC: an npn in quasi-saturation (base at 0.8 V, collector at 0.5 V), its collector current from 1 MHz to 10 GHz"
+analysis = "ac"
+case = "quasi_saturation_ac"
+quantities = ["i(v2)", "i(v1)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the C-S depletion capacitance near forward bias: the substrate at 0.7 V against the collector, beyond fc ps, with the smoothing ajs, its current from 1 MHz to 1 GHz"
+analysis = "ac"
+case = "substrate_capacitance"
+quantities = ["i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the forward Gummel plot at 125 degrees Celsius, the collector at 1 V: the non-ideal B-E current iben raised to 5e-13 so it carries the base current at low bias, with its temperature laws eane and xin"
+analysis = "dc"
+case = "gummel_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"

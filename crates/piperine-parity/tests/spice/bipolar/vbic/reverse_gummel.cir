@@ -1,0 +1,11 @@
+* the reverse Gummel plot at 85 degrees Celsius: the collector as emitter, the base swept with the emitter held at 1 V, so the reverse transport current reads nr and isrr and the base current the B-C coefficients nci, ncn with their temperature laws eaic, eanc and xii, xin
+V1 b 0 DC 0.3
+VC c 0 DC 0
+V2 e 0 DC 1
+Q1 c b e 0 n1
+.model n1 npn (level=4 is=1e-16 ibei=1e-18 iben=5e-15 ibci=2e-17 ibcn=5e-15 rcx=10 rci=60 rbx=10
++ rbi=40 re=2 rbp=40 vef=10 ver=4 ikf=0.002 ikr=0.0002 nr=1.02 isrr=1.5 nci=1.03 ncn=1.9 eaic=1.09
++ eanc=1.06 xii=3.2 xin=2.8)
+.options temp=85
+.dc v1 0.3 0.9 0.02
+.end
