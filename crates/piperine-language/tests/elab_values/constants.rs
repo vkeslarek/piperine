@@ -147,3 +147,12 @@ fn eval04_ac1_form_appendix_h_method_legal_reaction_written() {
     }
 }
 
+
+#[test]
+fn an_ordinary_fn_is_called_in_a_const() {
+    // EVAL-04 (§3.9.3, §3.9.4): a function written with no modifier is called in a `const`, a length and a const argument; the
+    // same function called outside a const context gives the same value.
+    let items = "fn square(x: usize) -> usize { x * x }\nconst K: usize = square(3);\nfn width(a: [u8; square(2)]) -> usize { a.len() }\n\
+                 fn w<const N: usize>() -> usize { N }\nmodule Top() { p: usize = square(3) + width([0; 4]) + w::<{ square(2) }>() + K; }";
+    assert_eq!(WrittenPosition::value_of(items), Ok("26".to_string()));
+}

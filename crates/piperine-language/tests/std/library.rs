@@ -203,6 +203,17 @@ impl StdSpecIndex {
 }
 
 #[test]
+fn no_std_function_is_written_const() {
+    // EVAL-04 (§3.9.4): `const fn` leaves the language, so no `fn` of the library is written `const`, and the whole library parses clean.
+    for path in StdDesign::msl_files(&StdDesign::std_directory()) {
+        let text = std::fs::read_to_string(&path).expect("a std file is UTF-8");
+        let written: Vec<&str> = text.lines().filter(|line| line.contains("const fn ") || line.contains("const extern ")).collect();
+        assert!(written.is_empty(), "{}: {written:?}", path.display());
+    }
+    assert!(StdDesign::codes(&StdDesign::embedded()).is_empty(), "the library builds clean");
+}
+
+#[test]
 fn every_std_file_is_embedded() {
     let design = StdDesign::embedded();
     let embedded: BTreeSet<String> = design

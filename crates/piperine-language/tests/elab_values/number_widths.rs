@@ -359,7 +359,7 @@ fn const_contexts_compute_every_width_as_the_run_does() {
 fn a_const_fn_and_an_array_length_fold_over_the_new_widths() {
     // CV-36 AC 1: a `const fn` over `f16` and over `UInt<100>` runs at elaboration with the run-time arithmetic, and an array
     // length is a wide const read as a count
-    let items = "const fn twice(x: f16) -> f16 { x * 2.0 }\nconst fn square(x: UInt<100>) -> UInt<100> { x * x }\nconst H: f16 = 1.5;\nconst W: UInt<100> = 0x1_0000_0000;\nconst LEN: UInt<70> = 3;";
+    let items = "fn twice(x: f16) -> f16 { x * 2.0 }\nfn square(x: UInt<100>) -> UInt<100> { x * x }\nconst H: f16 = 1.5;\nconst W: UInt<100> = 0x1_0000_0000;\nconst LEN: UInt<70> = 3;";
     let ir = SourceElaboration::ir(&ElaborationForms::with_params(items, "a: f16 = twice(H); b: UInt<100> = square(W); c: [f32; LEN as u64] = [1.0, 2.0, 3.0];"), "Top");
     assert_eq!(IrReading::default_of(&ir, "a"), TypeConstant::FloatBits(u128::from((<Float16 as Sample>::decimal("1.5") + <Float16 as Sample>::decimal("1.5")).to_bits())));
     let TypeConstant::Wide(id) = IrReading::default_of(&ir, "b") else { panic!("a wide default") };

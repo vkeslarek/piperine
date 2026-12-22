@@ -179,13 +179,13 @@ fn phase_a_forms_fold_in_const_contexts() {
         x
     };
     let items = "\
-        const fn gcd(a: u32, b: u32) -> u32 { let x = a; let y = b; while y != 0 { let t = x % y; x = y; y = t; } x }\n\
-        const fn fact(n: u32) -> u32 { if n == 0 { 1 } else { n * fact(n - 1) } }\n\
-        const fn first_square_over(limit: u32) -> u32 { let k = 0u32; loop { k += 1; if k * k > limit { break k; } } }\n\
-        const fn weigh(x: u32) -> f64 { match x { 0 => 0.0, 1..=3 => 1.5, n if n % 2 == 0 => 2.5, _ => 3.5 } }\n\
-        const fn early(n: u32) -> u32 { for k in 0..n { if k * k >= 30 { return k; } } n }\n\
-        const fn through_closure(n: u32) -> u32 { let double = |x: u32| x * 2; let s = 0u32; for k in 1..=n { if k == 3 { continue; } s += double(k); } s }\n\
-        const fn pick(v: u32) -> u32 { if let 0..=2 = v { return 10; } let 3 = v else { return 99; }; let n = 0u32; while let 0..=4 = n { n += 2; } 30 + n }\n\
+        fn gcd(a: u32, b: u32) -> u32 { let x = a; let y = b; while y != 0 { let t = x % y; x = y; y = t; } x }\n\
+        fn fact(n: u32) -> u32 { if n == 0 { 1 } else { n * fact(n - 1) } }\n\
+        fn first_square_over(limit: u32) -> u32 { let k = 0u32; loop { k += 1; if k * k > limit { break k; } } }\n\
+        fn weigh(x: u32) -> f64 { match x { 0 => 0.0, 1..=3 => 1.5, n if n % 2 == 0 => 2.5, _ => 3.5 } }\n\
+        fn early(n: u32) -> u32 { for k in 0..n { if k * k >= 30 { return k; } } n }\n\
+        fn through_closure(n: u32) -> u32 { let double = |x: u32| x * 2; let s = 0u32; for k in 1..=n { if k == 3 { continue; } s += double(k); } s }\n\
+        fn pick(v: u32) -> u32 { if let 0..=2 = v { return 10; } let 3 = v else { return 99; }; let n = 0u32; while let 0..=4 = n { n += 2; } 30 + n }\n\
         const GCD: u32 = gcd(84, 36);\n\
         const FACT: u32 = fact(5);\n";
     let src = format!(
@@ -231,7 +231,7 @@ fn phase_a_forms_fold_in_const_contexts() {
 fn a_panic_in_a_const_evaluation_names_the_expression() {
     // §1 rule 11 and Q5 (CV-36 AC 2): a division by zero reached through a loop and a call nested past 1 024
     // are elaboration errors, `E0104`, at the expression; a loop that never ends is `E0106` (below).
-    let division = "const fn bad() -> u32 { let s = 0u32; loop { s += 1; if s > 3 { break; } } 10 / (s - 4) }\nconst X: u32 = bad();\nmodule Top() { a: f64 = X as f64; }";
+    let division = "fn bad() -> u32 { let s = 0u32; loop { s += 1; if s > 3 { break; } } 10 / (s - 4) }\nconst X: u32 = bad();\nmodule Top() { a: f64 = X as f64; }";
     let refused = SourceElaboration::run(division, "Top").expect_err("a division by zero");
     assert_eq!(SourceElaboration::codes(&refused), ["E0104"]);
     let message = &refused[0].diagnostic.message;
@@ -239,7 +239,7 @@ fn a_panic_in_a_const_evaluation_names_the_expression() {
     let span = refused[0].diagnostic.span();
     assert_eq!(&division[span.start..span.end], "10 / (s - 4)", "the diagnostic sits on the expression that panics");
 
-    let endless = "const fn spin() -> u32 { let s = 0u32; loop { s += 1; } }\nconst X: u32 = spin();\nmodule Top() { a: f64 = X as f64; }";
+    let endless = "fn spin() -> u32 { let s = 0u32; loop { s += 1; } }\nconst X: u32 = spin();\nmodule Top() { a: f64 = X as f64; }";
     // Re-pinned by EVAL-07 (Appendix C.2): each iteration is a step, so a loop that never ends is cut by the step limit of the
     // evaluation (2^24, `E0106`) before the limit of one loop (2^24 iterations, `E0104`) can be passed; the loop's own limit
     // binds only where a host raises the step limit.
@@ -247,12 +247,12 @@ fn a_panic_in_a_const_evaluation_names_the_expression() {
     assert_eq!(SourceElaboration::codes(&refused), ["E0106"]);
     assert!(refused[0].diagnostic.message.contains("`spin`") && refused[0].diagnostic.message.contains("step limit"), "{:?}", refused[0].diagnostic.message);
 
-    let deep = "const fn down(n: u32) -> u32 { if n == 0 { 0 } else { down(n - 1) } }\nconst X: u32 = down(2000);\nmodule Top() { a: f64 = X as f64; }";
+    let deep = "fn down(n: u32) -> u32 { if n == 0 { 0 } else { down(n - 1) } }\nconst X: u32 = down(2000);\nmodule Top() { a: f64 = X as f64; }";
     let refused = SourceElaboration::run(deep, "Top").expect_err("a call nested too deep");
     assert_eq!(SourceElaboration::codes(&refused), ["E0104"]);
     assert!(refused[0].diagnostic.message.contains("1 024"), "{:?}", refused[0].diagnostic.message);
     // the same recursion within the bound is the value
-    let within = "const fn down(n: u32) -> u32 { if n == 0 { 7 } else { down(n - 1) } }\nconst X: u32 = down(1000);\nmodule Top() { a: f64 = X as f64; }";
+    let within = "fn down(n: u32) -> u32 { if n == 0 { 7 } else { down(n - 1) } }\nconst X: u32 = down(1000);\nmodule Top() { a: f64 = X as f64; }";
     assert_eq!(IrReading::default_of(&SourceElaboration::ir(within, "Top"), "a"), piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(7.0)));
 }
 

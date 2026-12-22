@@ -9616,8 +9616,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `library::no_std_function_is_written_const` passes (`lang-std`)
-- [ ] `constants::an_ordinary_fn_is_called_in_a_const` passes (`lang-elab-values`)
+- [x] `library::no_std_function_is_written_const` passes (`lang-std`)
+- [x] `constants::an_ordinary_fn_is_called_in_a_const` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std; Run lang-elab-values
