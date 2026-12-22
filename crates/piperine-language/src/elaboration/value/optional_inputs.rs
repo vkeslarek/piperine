@@ -4,11 +4,13 @@
 //! frame. Whatever value the checker let stand is lowered as any expression, a function of params included: no form is
 //! refused here, and a value later than the position admits never reaches elaboration.
 
+use std::collections::BTreeMap;
+
 use piperine_ir::ExpressionId as LoweredExpr;
 
 use super::ValueLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{BodyExpressionId, BodyExpressionKind};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId};
 
 /// How the value of an optional input is lowered once it is unwrapped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,12 +61,37 @@ impl ValueLowering<'_, '_, '_> {
                 None => Some(OptionalInput::Unsettled(arg)),
             };
         }
-        let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
-        match crate::evaluation::Presence::over(&mut self.state.constants).settled(arg, &bindings) {
+        match self.presence_tag(scope, arg) {
             Some(false) => Some(OptionalInput::Left),
             Some(true) => Some(OptionalInput::Given(self.given_value(scope, arg, read)?)),
             None => Some(OptionalInput::Unsettled(arg)),
         }
+    }
+
+    /// Whether the `Option` `arg` is given in this instance, settled by the evaluator over the params of the frame, each value
+    /// input it reads standing for its caller's argument; `None` when the tag reads what the run gives.
+    fn presence_tag(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<bool> {
+        if self.state.types.implicit_some(arg) {
+            return Some(true);
+        }
+        let inputs = self.input_tags(scope, arg);
+        let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        crate::evaluation::Presence::over(&mut self.state.constants).settled(arg, &bindings, &inputs)
+    }
+
+    /// The tag of each value input read in `arg` whose caller's argument is settled, read in the caller's frame (the argument
+    /// map); one left out is its omitted value, `None`.
+    fn input_tags(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> BTreeMap<DeclarationId, bool> {
+        let mut tags = BTreeMap::new();
+        for input in self.state.design.inputs_read_in(arg) {
+            let tag = match self.structure().input_of(scope, input) {
+                Some(None) => Some(false),
+                Some(Some(given)) => self.structure().in_caller(scope, |this, scope| this.values().presence_tag(scope, given)),
+                None => None,
+            };
+            tags.extend(tag.map(|tag| (input, tag)));
+        }
+        tags
     }
 
     /// The value of `arg`, an `Option` given in this instance: its payload when the whole value folds, else the payload half of

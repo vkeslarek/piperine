@@ -5,11 +5,12 @@
 //! position of this table, and elaboration marks it (`elaboration/structure/structural.rs`). Whether an optional input of a
 //! core module is given (row 15 †) is read by the evaluator: the params its tag depends on (`evaluation/presence.rs`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyWalk, DeclarationId, DeclarationKind, Design, PomResolution};
 
 use super::inference::StageTable;
+use super::structural_sites::OptionalInputs;
 
 /// The params the † rows of T1 make structural.
 pub(in crate::types) struct StructuralParams<'a, 'd> {
@@ -20,6 +21,9 @@ pub(in crate::types) struct StructuralParams<'a, 'd> {
 }
 
 impl<'a, 'd> StructuralParams<'a, 'd> {
+    /// How many callers up a value input is followed to the argument that settles its tag.
+    const CALLER_CHAIN: usize = 16;
+
     /// A reader over `table`.
     pub(in crate::types) fn new(design: &'d Design, table: &'a StageTable) -> Self {
         StructuralParams { design, table }
@@ -66,20 +70,49 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
 
     /// The params that decide whether each of `inputs`, an optional input of a core module, is given (row 15 †, §8.1.2): the
     /// params its variant tag depends on, evaluated over `types` with every other param unknown, each bound to its default
-    /// when the tag reads it. An input whose tag no such binding settles (it reads the run, a value input, or a form the
-    /// evaluator does not apply) is decided by every param it reads.
-    pub(in crate::types) fn deciding_presence(&self, types: &crate::types::Types<'d>, inputs: &[BodyExpressionId]) -> BTreeSet<DeclarationId> {
+    /// when the tag reads it, and each value input it reads an `Option` of the tag a caller's argument has (every tag some
+    /// caller gives, in turn). An input whose tag no such binding settles (it reads the run, a value input no caller settles,
+    /// or a form the evaluator does not apply) is decided by every param it reads.
+    pub(in crate::types) fn deciding_presence(&self, types: &crate::types::Types<'d>, inputs: &OptionalInputs) -> BTreeSet<DeclarationId> {
         let mut found = BTreeSet::new();
-        if inputs.is_empty() {
+        if inputs.expressions.is_empty() {
             return found;
         }
         let mut engine = crate::elaboration::ConstEval::new(self.design, types);
-        for input in inputs {
-            match crate::evaluation::Presence::over(&mut engine).depends_on(*input, &mut |engine, param, bindings| engine.bind_default(param, bindings)) {
-                Some(params) => found.extend(params),
-                None => found.extend(self.of_every(&[*input])),
+        for input in &inputs.expressions {
+            for tags in self.input_tags(&mut engine, *input, &inputs.arguments, 0) {
+                match crate::evaluation::Presence::over(&mut engine).depends_on(*input, &tags, &mut |engine, param, bindings| engine.bind_default(param, bindings)) {
+                    Some(params) => found.extend(params),
+                    None => found.extend(self.of_every(&[*input])),
+                }
             }
         }
         found
+    }
+
+    /// Each assignment of tags to the value inputs `expression` reads that its callers' arguments give: every tag some caller
+    /// gives an input (one left out gives `None`), an input no caller settles left unknown. `depth` bounds a chain of callers.
+    fn input_tags(&self, engine: &mut crate::elaboration::ConstEval<'d, '_>, expression: BodyExpressionId, arguments: &BTreeMap<DeclarationId, Vec<Option<BodyExpressionId>>>, depth: usize) -> Vec<BTreeMap<DeclarationId, bool>> {
+        let mut assignments = vec![BTreeMap::new()];
+        if depth > Self::CALLER_CHAIN {
+            return assignments;
+        }
+        for input in self.design.inputs_read_in(expression) {
+            let mut tags = BTreeSet::new();
+            for argument in arguments.get(&input).into_iter().flatten() {
+                let Some(argument) = argument else {
+                    tags.insert(false);
+                    continue;
+                };
+                for caller in self.input_tags(engine, *argument, arguments, depth + 1) {
+                    tags.extend(crate::evaluation::Presence::over(engine).tag_by(*argument, &caller, &mut |engine, param, bindings| engine.bind_default(param, bindings)));
+                }
+            }
+            if tags.is_empty() {
+                continue;
+            }
+            assignments = assignments.into_iter().flat_map(|assignment| tags.iter().map(move |tag| { let mut next = assignment.clone(); next.insert(input, *tag); next })).collect();
+        }
+        assignments
     }
 }

@@ -13,7 +13,7 @@ impl ConstEval<'_, '_> {
             BodyExpressionKind::Path(path) if self.names_item(*path, LanguageItem::OptionNone) => Some(Ok(self.make(CompositeKind::Option, Vec::new()))),
             BodyExpressionKind::Call { callee, arguments: args, .. } if self.callee_names_item(*callee, LanguageItem::OptionSome) && args.len() == 1 => {
                 // the payload: a probe does not need it (`presence.rs`)
-                let inner = self.fold(args[0].value, bindings);
+                let inner = self.carried(args[0].value, bindings);
                 let inner = self.payload(inner);
                 Some(inner.map(|inner| self.make(CompositeKind::Option, vec![inner])))
             }

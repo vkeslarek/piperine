@@ -97,7 +97,12 @@ the tag is known, then keeps only the params the tag still needs: these are stru
 followed to each caller's argument (the argument map). Where no binding settles the tag (it reads the run, a value input below
 the top of the `max`, or a form the engine does not apply) the checker marks every param the `max` reads. A `max` whose presence no fold settles before the run (`if temperature().is_some()
 { .. } else { None }`) is `E0452` at the `td`, its message saying that whether the `max` is given is not settled before the run;
-no new code. The `E0452` row of Part IV names it.
+no new code. The `E0452` row of Part IV names it. Round 5 (R5-1, R5-2): one rule reads an unknown, at the point a value is read
+(`ConstEval::fold`, the comparison of parts, a pattern that tests): it is only carried (a payload, an argument, a `let`, a
+binder) and any read of it faults naming its param, so `pm == None`, `pm != None` and `pm > None` need `pm`, which is then
+structural. A value input read below the top of the `max` (`m.or(None)`, `if m.is_some() { m } else { None }`) stands for its
+caller's argument: elaboration settles that argument's tag in the caller's frame and the probe reads the input as an `Option` of
+that tag, and the checker reads every caller's argument the same way and marks the caller's params that decide it.
 
 ## R2-1, R2-2: a `max` the check cannot settle is decided per instance
 

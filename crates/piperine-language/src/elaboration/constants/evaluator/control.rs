@@ -193,7 +193,7 @@ impl ConstEval<'_, '_> {
 
     /// `let pat = init;`, with `else { .. }` when the pattern may not match (§1.7.5, `let .. else`).
     fn exec_let(&mut self, expr: BodyExpressionId, pat: PatternId, init: BodyExpressionId, otherwise: Option<&BlockNode>, bindings: &Bindings) -> Result<(), ConstFault> {
-        let value = self.fold(init, bindings)?;
+        let value = self.carried(init, bindings)?;
         if self.matches(pat, value, init, bindings)? {
             return Ok(());
         }
@@ -350,9 +350,22 @@ impl ConstEval<'_, '_> {
 
     // ---- patterns ----------------------------------------------------------------------------
 
+    /// Whether `pat` takes any value without testing it: `_`, or a name that binds it whole.
+    fn only_binds(&mut self, pat: PatternId) -> bool {
+        match &self.design.pattern_node(pat).kind {
+            BodyPatternKind::Wild => true,
+            BodyPatternKind::Identifier { resolution, sub: None, .. } => self.named_constant(*resolution).is_none(),
+            _ => false,
+        }
+    }
+
     /// Whether `value`, the value of `at`, matches `pat`; a match binds the names of the pattern
     /// into the locals.
     pub(super) fn matches(&mut self, pat: PatternId, value: TypeConstant, at: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
+        // a pattern that tests the value reads it; a binder and `_` carry it (`presence.rs`)
+        if !self.only_binds(pat) {
+            self.read_known(at, value)?;
+        }
         if let Some(result) = self.matches_composite(pat, value, at, bindings) {
             return result;
         }
@@ -608,7 +621,7 @@ impl ConstEval<'_, '_> {
                 // a function value is a value: an argument that holds one (`Y { g: |a| a * 2.0 }`) runs once, as any other
                 Some(arg) => {
                     // an argument the body may not read: a probe does not need it until it is read (`presence.rs`)
-                    let value = self.fold(arg, bindings);
+                    let value = self.carried(arg, bindings);
                     let value = self.payload(value)?;
                     let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
                     ControlArgument { value }

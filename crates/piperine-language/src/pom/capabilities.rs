@@ -184,6 +184,14 @@ impl Design {
         (self.nature_of(port.value_type).is_none() && !self.is_bundle_owner(declaration)).then_some(declaration)
     }
 
+    /// The value inputs of the enclosing module read anywhere in `expr` (itself included), each once: what a caller's
+    /// argument stands for there (the argument map of the placements).
+    pub fn inputs_read_in(&self, expr: BodyExpressionId) -> std::collections::BTreeSet<DeclarationId> {
+        let mut below = Vec::new();
+        crate::pom::BodyWalk::new(self).descendants_depth_first(expr, &mut below);
+        below.into_iter().filter_map(|at| self.input_it_forwards(at)).collect()
+    }
+
     /// What the last segment of `path` resolved to.
     fn last_resolution(&self, path: PathId) -> PomResolution {
         self.path_node(path).segments.last().map_or(PomResolution::Unresolved, |segment| segment.resolution)

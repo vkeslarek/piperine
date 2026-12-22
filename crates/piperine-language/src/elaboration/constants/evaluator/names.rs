@@ -111,7 +111,7 @@ impl ConstEval<'_, '_> {
             Some(TypeConstant::Aggregate(_)) if is_port => Err(ConstFault::refused(expr, ConstantForm::CompositeValueInputInConstExpression)),
             Some(value) if is_port => Ok(value),
             // a value input no caller bound is an unknown of a probe (`presence.rs`)
-            None if is_port && self.probing() && self.types.carrier(decl).is_none() => Ok(self.unknown(None)),
+            None if is_port && self.probing() && self.types.carrier(decl).is_none() => Ok(self.unknown_input(decl)),
             _ if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expression: expr, what: "a carrier".to_string() }),
             _ => Err(ConstFault::Dynamic { expression: expr, what: "a node".to_string() }),
         }

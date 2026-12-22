@@ -9209,8 +9209,11 @@ A function with no `self` and a constant of a trait reached through a type param
 - [x] `positions::input_positions::a_max_whose_presence_the_run_decides_is_e0452_at_the_td` passes (the v6a-check round 3, R3-2): a `max` an `if` over `temperature()` decides, written at the `delay` or given through a value input, is `E0452` at the `td`, its message saying that whether the `max` is given is not settled before the run; a `max` whose value alone reads `temperature()` is clean and lowered (`lang-types-analog`)
 - [x] `positions::input_positions::a_max_held_in_a_let_of_the_analog_block_is_decided_by_its_value` passes (the v6a-check round 4, R4-1): `let lm = if k { Some(1u) } else { None };` in an `analog` block, given as the `max`, with `k = true` is clean and lowered, with `k = false` (written, or bound by the host) is `E0452` (`lang-types-analog`)
 
-**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
-**Gate**: Build; Run lang-types-analog
+- [x] `structural_params::a_max_that_compares_an_option_whole_is_decided_by_the_param_it_compares` passes (the v6a-check round 5, R5-1): `if pm == None { None } else { Some(1u) }` marks `pm` structural and is `E0452` with `pm = None`, clean with `pm = Some(1u)`; `pm == Some(1u)`, `pm > None` and `pm != None` mark `pm` structural and are clean with `pm = Some(1u)` (`lang-types-modules`)
+- [x] `structural_params::a_value_input_read_below_the_top_of_a_max_stands_for_the_callers_argument` passes (the v6a-check round 5, R5-2): `delay(x, t, m.or(None))` and `delay(x, t, if m.is_some() { m } else { None })` in `Lag`, given `Some(1u)`, are clean; given `if k { Some(w) } else { None }` they mark `k` structural and not `w`, and `k = false` is `E0452` (`lang-types-modules`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`, `crates/piperine-language/tests/types_modules/structural_params.rs`
+**Gate**: Build; Run lang-types-analog; Run lang-types-modules
 **Commit**: `fix(types): a none max passed on is typed and judged`
 
 ---

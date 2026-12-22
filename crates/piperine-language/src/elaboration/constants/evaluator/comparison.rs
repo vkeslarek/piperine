@@ -106,6 +106,8 @@ impl ConstEval<'_, '_> {
     /// Whether `a` and `b`, values of `own` when it is known, are equal part by part, each part as its own type compares it (H.8
     /// rule 2): the same variant and equal parts, a scalar as its type compares it.
     fn equal_parts(&mut self, expr: BodyExpressionId, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Result<bool, ConstFault> {
+        self.read_known(expr, a)?;
+        self.read_known(expr, b)?;
         let (first, second) = match (self.composite_of(a).cloned(), self.composite_of(b).cloned()) {
             (Some(first), Some(second)) => (first, second),
             (None, None) => return Ok(self.known_scalar_order(expr, own, a, b)? == Some(Ordering::Equal)),
@@ -127,6 +129,8 @@ impl ConstEval<'_, '_> {
     /// field, each part as its own type orders it, the first difference deciding; a variant by its position then its fields, `None`
     /// below every `Some`. `None` is unordered (a NaN). The one order of the evaluator.
     pub(super) fn ordering_of(&self, expr: BodyExpressionId, own: Option<&CheckedType>, a: TypeConstant, b: TypeConstant) -> Result<Option<Ordering>, ConstFault> {
+        self.read_known(expr, a)?;
+        self.read_known(expr, b)?;
         let (first, second) = match (self.composite_of(a), self.composite_of(b)) {
             (Some(first), Some(second)) => (first, second),
             (None, None) => return self.known_scalar_order(expr, own, a, b),

@@ -362,7 +362,13 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted by a model's
     /// own `Lift` impl is that impl's `lift` of its value (§3.2.3); the `Some` of an `Option` is read where the argument is.
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        self.required(|this| this.fold_lifted(expr, bindings))
+        let carried = self.take_carry();
+        let value = self.required(|this| this.fold_lifted(expr, bindings))?;
+        // the one rule of a presence probe: an unknown leaves a fold only into a form that carries it (`presence.rs`)
+        if !carried {
+            self.read_known(expr, value)?;
+        }
+        Ok(value)
     }
 
     /// [`ConstEval::fold`] without the opening of an evaluation: the function values, the lifts and the expression as written.

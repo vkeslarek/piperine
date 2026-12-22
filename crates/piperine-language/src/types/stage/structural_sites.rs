@@ -5,12 +5,20 @@
 //! structural, so the checker answers `is_structural_param` for them as for every other † row. The kind of a branch a param
 //! alone selects among contributions (§11 rule 3) is held by elaboration, which reads the contributions' kinds.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, Design};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementKind, BodyWalk, DeclarationId, Design};
 use crate::types::{Callee, CheckedType};
 
 use super::judge::GivenInput;
+
+/// The optional inputs of the core modules and the argument map they are read through.
+pub(in crate::types) struct OptionalInputs {
+    /// Each optional input, or each argument a caller gives the value input it forwards.
+    pub(in crate::types) expressions: Vec<BodyExpressionId>,
+    /// The arguments the callers give each value input, `None` for one left out.
+    pub(in crate::types) arguments: BTreeMap<DeclarationId, Vec<Option<BodyExpressionId>>>,
+}
 
 /// The expressions standing at a † row of T1 that the checker finds by their form.
 pub(in crate::types) struct StructuralSites<'a, 'd> {
@@ -19,14 +27,14 @@ pub(in crate::types) struct StructuralSites<'a, 'd> {
     /// The type the check gave each expression.
     types: &'a [Option<CheckedType>],
     /// The callee the check recorded for each call.
-    callees: &'a std::collections::BTreeMap<BodyExpressionId, Callee>,
+    callees: &'a BTreeMap<BodyExpressionId, Callee>,
     /// What each placement or call gave each value input of its module: the argument a value input stands for.
     given: &'a [GivenInput],
 }
 
 impl<'a, 'd> StructuralSites<'a, 'd> {
     /// A reader over the typed expressions of `design`.
-    pub(in crate::types) fn new(design: &'d Design, types: &'a [Option<CheckedType>], callees: &'a std::collections::BTreeMap<BodyExpressionId, Callee>, given: &'a [GivenInput]) -> Self {
+    pub(in crate::types) fn new(design: &'d Design, types: &'a [Option<CheckedType>], callees: &'a BTreeMap<BodyExpressionId, Callee>, given: &'a [GivenInput]) -> Self {
         StructuralSites { design, types, callees, given }
     }
 
@@ -91,7 +99,16 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
     /// The optional inputs of the core modules (the `max` of a `delay`): whether each is given is a choice of structure (row 15 †,
     /// §8.1.2), which the evaluator reads (`evaluation/presence.rs`). One that forwards a value input of its module is the
     /// argument each caller gives that input, the caller's own params deciding it there (the argument map of the placements).
-    pub(in crate::types) fn optional_inputs(&self) -> Vec<BodyExpressionId> {
+    pub(in crate::types) fn optional_inputs(&self) -> OptionalInputs {
+        let mut arguments: BTreeMap<DeclarationId, Vec<Option<BodyExpressionId>>> = BTreeMap::new();
+        for entry in self.given {
+            arguments.entry(entry.input).or_default().push(entry.argument);
+        }
+        OptionalInputs { expressions: self.optional_expressions(), arguments }
+    }
+
+    /// Each optional input of a core module, or each argument a caller gives the value input it forwards.
+    fn optional_expressions(&self) -> Vec<BodyExpressionId> {
         let mut found = Vec::new();
         let mut seen = BTreeSet::new();
         for index in 0..self.design.expression_count() {
@@ -107,18 +124,23 @@ impl<'a, 'd> StructuralSites<'a, 'd> {
         found
     }
 
-    /// Adds `expression` to `found`, or, when it forwards a value input, each argument a caller gives that input.
+    /// Adds `expression` to `found`, or, when it forwards a value input, each argument a caller gives that input; a value input
+    /// read below its top is read through the arguments its callers give, which are added as well.
     fn given_through_inputs(&self, expression: BodyExpressionId, found: &mut Vec<BodyExpressionId>, seen: &mut BTreeSet<BodyExpressionId>) {
         if !seen.insert(expression) {
             return;
         }
-        match self.design.input_it_forwards(expression) {
-            Some(input) => {
-                for argument in self.given.iter().filter(|entry| entry.input == input).filter_map(|entry| entry.argument) {
-                    self.given_through_inputs(argument, found, seen);
-                }
+        let read = match self.design.input_it_forwards(expression) {
+            Some(input) => BTreeSet::from([input]),
+            None => {
+                found.push(expression);
+                self.design.inputs_read_in(expression)
             }
-            None => found.push(expression),
+        };
+        for input in read {
+            for argument in self.given.iter().filter(|entry| entry.input == input).filter_map(|entry| entry.argument) {
+                self.given_through_inputs(argument, found, seen);
+            }
         }
     }
 }
