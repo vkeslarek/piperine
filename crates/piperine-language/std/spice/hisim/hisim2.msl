@@ -4251,12 +4251,12 @@ where
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
     /// Device initially off.
     off: bool = false;
-    /// Initial drain-source voltage [V] (ngspice: `icVDS`, the first entry of `ic`).
-    icvds: Option<f64>;
-    /// Initial gate-source voltage [V] (ngspice: `icVGS`, the second entry of `ic`).
-    icvgs: Option<f64>;
-    /// Initial bulk-source voltage [V] (ngspice: `icVBS`, the third entry of `ic`).
-    icvbs: Option<f64>;
+    /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
+    /// gate-source and bulk-source node differences (`HSM2_icVDS`, `HSM2_icVGS`, `HSM2_icVBS`). Given, they seed the first
+    /// iteration of an equilibrium solve times the polarity (`hsm2ld.c` 356-369), and each branch is held at its element in
+    /// the operating point of a transient (§16 H7); left out, each is 0 (`hsm2set.c` 843-845). ngspice also accepts one or two
+    /// elements (`hsm2par.c` 135-153); the param takes all three.
+    ic: Option<[f64; 3]>;
     /// Length [m].
     l: f64 = 5.0e-6;
     /// Width [m].
@@ -5936,10 +5936,11 @@ analog for Hisim2 {
     }
 
     // the starting biases of hsm2ld.c lines 356-376: the initial conditions, else Vds = Vgs = 0.1 V, all 0 when `off`
-    let initial_given = icvds.unwrap_or(0.0) != 0.0 || icvgs.unwrap_or(0.0) != 0.0 || icvbs.unwrap_or(0.0) != 0.0;
-    let seed_vds = if off { 0.0 } else if initial_given { polarity_sign * icvds.unwrap_or(0.0) } else { 0.1 };
-    let seed_vgs = if off { 0.0 } else if initial_given { polarity_sign * icvgs.unwrap_or(0.0) } else { 0.1 };
-    let seed_vbs = if off { 0.0 } else if initial_given { polarity_sign * icvbs.unwrap_or(0.0) } else { 0.0 };
+    let initial_voltages = ic.unwrap_or([0.0, 0.0, 0.0]); // icVDS, icVGS, icVBS (hsm2set.c 843-845: 0 when not given)
+    let initial_given = initial_voltages[0] != 0.0 || initial_voltages[1] != 0.0 || initial_voltages[2] != 0.0;
+    let seed_vds = if off { 0.0 } else if initial_given { polarity_sign * initial_voltages[0] } else { 0.1 };
+    let seed_vgs = if off { 0.0 } else if initial_given { polarity_sign * initial_voltages[1] } else { 0.1 };
+    let seed_vbs = if off { 0.0 } else if initial_given { polarity_sign * initial_voltages[2] } else { 0.0 };
     // the threshold ngspice's fetlim reads (`von`) is that of the previous iteration; the one at zero bias is taken
     let reference_threshold = evaluate(device, 0.0, 0.0, 0.0, true, 1.0, false, NqsHistory::none()).von;
 
@@ -6155,8 +6156,8 @@ analog for Hisim2 {
     // the currents and charges of hsm2ld.c lines 995-1250 (each branch from its first node to its second)
     let held = analysis(Analysis::Transient) && is_static();
     let channel_current = if normal_mode { polarity_sign * ids } else { -polarity_sign * ids };
-    if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap_or(0.0);
+    if ic.is_some() && held {
+        v(drain, source) +> initial_voltages[0];
     } else {
         i(drain, source) +> channel_current + polarity_sign * ddt(drain_charge) + drain_noise;
     }
@@ -6171,15 +6172,15 @@ analog for Hisim2 {
     }
     i(gate, body) +> white_noise(2.0 * NGSPICE_CHARGE * igb.abs(), "igb");
     i(gate, drain) +> white_noise(2.0 * NGSPICE_CHARGE * igd.abs(), "igd");
-    if icvgs.is_some() && held {
-        v(gate, source) +> icvgs.unwrap_or(0.0);
+    if ic.is_some() && held {
+        v(gate, source) +> initial_voltages[1];
     } else {
         let gate_source_current = if coiigs != 0 { polarity_sign * igs } else { 0.0 };
         i(gate, source) +> gate_source_current + polarity_sign * ddt(gate_charge) + induced_gate_current
             + white_noise(2.0 * NGSPICE_CHARGE * igs.abs(), "igs");
     }
-    if icvbs.is_some() && held {
-        v(sbody, source) +> icvbs.unwrap_or(0.0);
+    if ic.is_some() && held {
+        v(sbody, source) +> initial_voltages[2];
     } else {
         i(sbody, source) +> polarity_sign * (ibs + ddt(qbs));
     }

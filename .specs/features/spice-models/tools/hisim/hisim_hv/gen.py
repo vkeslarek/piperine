@@ -404,8 +404,7 @@ def device(case, pol, name='m1', nodes=None, msl_nodes=None, width=None, length=
     if case.off:
         fields.append('off: true')
     if case.ic:
-        for msl, x in zip(('icvds', 'icvgs', 'icvbs'), case.ic):
-            fields.append(f'{msl}: Some({number(float(x) * sign)})')
+        fields.append('ic: Some([' + ', '.join(number(float(x) * sign) for x in case.ic) + '])')
     for n, v in model_values(case, pol):
         msl = NG_TO_MSL[n]
         if not is_default(msl, v):
@@ -547,7 +546,7 @@ analog for Source { v(p, n) +> dc * source_scale() + ac_stim(ac); }
 REFUSED = [
     ('well-proximity and stress parameters of the BSIM kind', 'dc', 'HiSIM_HV has no well-proximity effect: hsmhv{0}.c names no `sca`/`scb`/`scc`/`web`/`wec`; its stress is the STI/LOD model (`coisti`, sa, sb, sd, the *sti* parameters), which the rows `sti` and `binned_features` cover'),
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'hsmhv{0}set.c only warns when the instance lies outside lmin-lmax, wmin-wmax and selects no bin by them; the binned rows are the l, w, p parameters of one card at two geometries and two binning exponents, and the range parameters are set in `instance_flags_op`'),
-    ('the initial conditions `ic` in a transient with uic', 'tran', 'the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the icv params are set in the operating-point twin `instance_flags_op`, where both sides ignore them'),
+    ('the initial conditions `ic` in a transient with uic', 'tran', 'the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the `ic` param is set in the operating-point twin `instance_flags_op`, where both sides ignore them'),
 ]
 
 

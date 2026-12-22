@@ -3,7 +3,7 @@ import re, os
 REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), *['..'] * 6))  # the repository root
 NGSPICE = os.environ.get('NGSPICE_SOURCE', os.path.expanduser('~/Git/ngspice-47'))  # ngspice-47's source tree, read only
 ROOT = os.path.join(REPO, 'crates/piperine-language/std/spice/hisim')
-PARAM = re.compile(r'^    ([a-z_][a-z0-9_]*): ([^=;]+?)(?: = (.+?))?(?: where .*)?;$')
+PARAM = re.compile(r'^    ([a-z_][a-z0-9_]*): ((?:\[[^\]]*\]|[^=;\[])+?)(?: = (.+?))?(?: where .*)?;$')
 def modules(gen):
     base = f'HisimHv{gen}'
     return [base, base + 'Substrate', base + 'SelfHeating', base + 'SubstrateSelfHeating']
@@ -25,7 +25,7 @@ def read(gen):
                 mm = re.search(r'ngspice: `([a-z0-9_]+)`', doc)
                 if mm: ng = mm.group(1)
                 if name == 'as_': ng = 'as'
-                if name.startswith('icv') or name == 'polarity': ng = None
+                if name in ('ic', 'polarity'): ng = None
                 params.append((name, ty, default.strip() if default else None, ng))
             elif l.strip():
                 raise SystemExit(f'unparsed param line in {mod}: {l}')

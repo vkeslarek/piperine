@@ -5155,4 +5155,4 @@ reason = "hsmhv2set.c only warns when the instance lies outside lmin-lmax, wmin-
 [[cell]]
 condition = "the initial conditions `ic` in a transient with uic"
 analysis = "tran"
-reason = "the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the icv params are set in the operating-point twin `instance_flags_op`, where both sides ignore them"
+reason = "the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the `ic` param is set in the operating-point twin `instance_flags_op`, where both sides ignore them"
