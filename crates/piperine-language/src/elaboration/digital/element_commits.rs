@@ -13,6 +13,7 @@ use crate::refusal::forms::DigitalForm;
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
 
 /// A place a commit or a definition writes, lowered.
+#[derive(Clone)]
 pub(in crate::elaboration) struct PlaceTarget {
     /// The carrier of the body.
     pub(in crate::elaboration) carrier: u32,

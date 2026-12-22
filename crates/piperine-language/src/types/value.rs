@@ -27,6 +27,7 @@ mod omission;
 mod operators;
 mod placeholders;
 mod plain;
+mod references;
 pub(super) mod tables;
 pub(super) mod variadic;
 pub(super) mod visibility;

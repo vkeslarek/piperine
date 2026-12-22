@@ -2,7 +2,6 @@
 
 mod declarations;
 mod events;
-mod handles;
 pub(super) mod instances;
 pub(super) mod state;
 pub(super) mod variants;

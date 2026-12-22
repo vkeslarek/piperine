@@ -160,6 +160,7 @@ Value	RangeOfAnythingButIntegers	control flow and let forms	implemented; break/c
 Value	RangeThatIsNotWrittenWhereIt	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RangeTypeWrittenInModel	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	RangeWithoutBound	control flow and let forms	implemented; break/continue/return outside its target E0185	6
+Value	ReferenceOfUnknownCarriers	elaboration values	implemented (T279)	6
 Value	ResolvedCarrierWhoseDriveTypeHasNo	unnamed by any sub-family (design D-1)	E0187 (T302)	6
 Value	Return	syntax kinds not typed here	unreachable, deleted	6
 Value	ReturnOutsideFunctionThatReturnsEarly	control flow and let forms	implemented; break/continue/return outside its target E0185	6

@@ -52,7 +52,7 @@ impl ValueLowering<'_, '_, '_> {
         if scope.analog.differentiated {
             return self.analog().expand_method_call(scope, expr, function, slots, impl_arguments);
         }
-        // a method with a handle for `self` (an `impl` on a nature) is inlined at the call (`handles.rs`)
+        // a method with a handle for `self` (an `impl` on a nature) is inlined at the call (`references.rs`)
         if self.digital().is_inlined(function) {
             return self.digital().inline_emitting_value(scope, (expr, &slots), function, origin);
         }

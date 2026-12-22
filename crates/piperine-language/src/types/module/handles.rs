@@ -15,7 +15,7 @@ use crate::types::CheckedType;
 
 impl ModuleTyping<'_, '_> {
     /// What a read of a handle of type `ty` is: the value of a discrete carrier, the node itself.
-    pub(super) fn handle_read_type(ty: &CheckedType) -> CheckedType {
+    pub(in crate::types) fn handle_read_type(ty: &CheckedType) -> CheckedType {
         match ty {
             CheckedType::Carrier { value, .. } => (**value).clone(),
             other => other.clone(),
@@ -23,7 +23,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// Whether a parameter of type `ty` is a handle: the type is a node or a carrier of a nature.
-    pub(super) fn is_handle_type(ty: &CheckedType) -> bool {
+    pub(in crate::types) fn is_handle_type(ty: &CheckedType) -> bool {
         matches!(ty, CheckedType::Node(_) | CheckedType::Carrier { .. })
     }
 
@@ -35,7 +35,7 @@ impl ModuleTyping<'_, '_> {
     /// Records the parameter `param` of type `ty` as a handle when `ty` is one: a node or a carrier of a nature, or a
     /// type parameter bound by `Nature`.
     pub(in crate::types) fn note_handle(&mut self, param: DeclarationId, ty: &CheckedType) {
-        if Self::is_handle_type(ty) || self.is_nature_parameter(ty) || self.is_bundle_type(ty) {
+        if Self::is_handle_type(ty) || self.takes_reference(ty) || self.is_bundle_type(ty) {
             self.state.result.handles.insert(param);
         }
     }
@@ -54,7 +54,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The handle parameter `expr` names, through parentheses.
-    pub(super) fn handle_named(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+    pub(in crate::types) fn handle_named(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.handle_named(*inner),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
@@ -69,6 +69,11 @@ impl ModuleTyping<'_, '_> {
     /// A discrete carrier's read is its value (§3.1.6), so using it as a value is no handle kept.
     fn is_node_handle(&self, decl: DeclarationId) -> bool {
         !matches!(self.state.result.locals.get(&decl), Some(CheckedType::Carrier { .. }))
+    }
+
+    /// Whether the handle `expr` names is one of a bundle.
+    fn holds_bundle(&self, expr: BodyExpressionId) -> bool {
+        self.handle_named(expr).and_then(|decl| self.handle_type(decl)).is_some_and(|ty| self.is_bundle_type(&ty))
     }
 
     /// The expression of a handle that `expr` evaluates to: the handle's own path, or the one a block's tail, an
@@ -118,7 +123,7 @@ impl ModuleTyping<'_, '_> {
             _ => None,
         };
         match passed {
-            // the argument is read as the value the carrier holds; the elaborator binds the carrier itself (`elab/handles.rs`)
+            // the argument is read as the value the carrier holds; the elaborator binds the carrier itself (`digital/references.rs`)
             Some(found) if found == *expected => {
                 // an element `x[k]`: its base and its index are typed like any read
                 if matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Index { .. }) {
@@ -130,18 +135,24 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// The type of the port, signal or handle `expr` names; `None` for any other expression.
+    /// The type of the port, signal or handle `expr` names, or of the reference a call returns; `None` for any other
+    /// expression.
     pub(in crate::types) fn carrier_named(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        if let Some(returned) = self.state.values.reference_calls.get(&expr) {
+            return Some(returned.clone());
+        }
         match self.carriers().declared_port(expr) {
             Some((_, ty)) => Some(ty),
             None => self.handle_named(expr).and_then(|decl| self.handle_type(decl)),
         }
     }
 
-    /// `E0133` for every use of a handle in `function` that keeps it past a call (§3.1.5, D12): the result type of
-    /// the function is a handle, a `return` names one, a `let`, a struct field, a tuple or array element or a closure
-    /// holds one, or an assignment or a commit writes through one. Passing it as an argument is the use it is for.
-    pub(in crate::types) fn check_handle_uses(&mut self, function: DeclarationId) {
+    /// `E0133` for every use of a handle in `function` that stores it where a value is needed (§3.1.5, D12): a `return` of a
+    /// function whose result `ret` is no reference, a struct field, a tuple or array element or a closure holding one, or an
+    /// assignment or a commit writing through one. Passing it, returning it as a reference and binding it to a `let` keep it a
+    /// reference.
+    pub(in crate::types) fn check_handle_uses(&mut self, function: DeclarationId, ret: Option<&CheckedType>) {
+        let returns_reference = ret.is_some_and(Self::is_handle_type);
         if self.state.result.handles.is_empty() {
             return;
         }
@@ -159,7 +170,7 @@ impl ModuleTyping<'_, '_> {
                 BodyExpressionKind::Tuple(items) => found.extend(items.iter().filter(|item| self.handle_held(**item).is_some()).map(|item| (self.state.design.expression_node(*item).span, *item, "stored in a tuple element"))),
                 BodyExpressionKind::Array(items) => found.extend(items.iter().filter(|item| self.handle_held(**item).is_some()).map(|item| (self.state.design.expression_node(*item).span, *item, "stored in an array element"))),
                 BodyExpressionKind::ArrayRepeat { element: elem, .. } if self.handle_held(*elem).is_some() => found.push((self.state.design.expression_node(*elem).span, *elem, "stored in an array element")),
-                BodyExpressionKind::Return(Some(value)) if self.handle_held(*value).is_some() => found.push((self.state.design.expression_node(*value).span, *value, "returned")),
+                BodyExpressionKind::Return(Some(value)) if !returns_reference && self.handle_held(*value).is_some() => found.push((self.state.design.expression_node(*value).span, *value, "returned")),
                 BodyExpressionKind::Assign { left: lhs, .. } if self.handle_named(*lhs).is_some() => found.push((self.state.design.expression_node(*lhs).span, *lhs, "written through")),
                 BodyExpressionKind::Assign { left: lhs, .. } if self.bundle_handle_root(*lhs).is_some() => written.push(*lhs),
                 BodyExpressionKind::Closure { body, .. } => {
@@ -176,7 +187,8 @@ impl ModuleTyping<'_, '_> {
                 continue;
             }
             match &node.kind {
-                BodyStatementKind::Let { initial_value: Some(init), .. } if self.handle_held(*init).is_some() => found.push((self.state.design.expression_node(*init).span, *init, "stored in a `let`")),
+                // a bundle is named, never held: its reference is no `let`'s (§7 rule 9)
+                BodyStatementKind::Let { initial_value: Some(init), .. } if self.handle_held(*init).is_some_and(|held| self.holds_bundle(held)) => found.push((self.state.design.expression_node(*init).span, *init, "stored in a `let`")),
                 BodyStatementKind::Commit { place, .. } if self.handle_named(*place).is_some() => found.push((self.state.design.expression_node(*place).span, *place, "written through")),
                 BodyStatementKind::Commit { place, .. } if self.bundle_handle_root(*place).is_some() => written.push(*place),
                 _ => {}
@@ -337,15 +349,5 @@ impl ModuleTyping<'_, '_> {
             })
             .flat_map(|expr| self.conditions_of(&self.state.design.expression_node(expr).kind))
             .collect()
-    }
-
-    /// `E0133` for a function whose result type is a handle (a node or a carrier of a nature).
-    pub(in crate::types) fn check_handle_result(&mut self, function: DeclarationId, ret: Option<&CheckedType>) {
-        let Some(ret) = ret.filter(|ty| Self::is_handle_type(ty)) else { return };
-        let DeclarationKind::Fn(data) = &self.state.design.declaration_data(function).kind else { return };
-        let span = data.return_type.map_or(self.state.design.declaration_data(function).span, |ty| self.state.design.type_node(ty).span);
-        let file = self.state.design.declaration_data(function).file;
-        let message = format!("a function returns `{}`, a handle: a handle is never returned (§3.1.5)", ret.name(self.state.design));
-        self.coded(file, "E0133", span, message, "a handle returned");
     }
 }

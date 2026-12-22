@@ -2,7 +2,6 @@
 
 mod body;
 mod bundle;
-mod bundle_handles;
 mod generation;
 mod handles;
 mod module;

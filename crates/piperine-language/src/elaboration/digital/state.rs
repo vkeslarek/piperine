@@ -2,6 +2,7 @@
 //! nets of a run, and [`DigitalScope`], the carrier context of the code being lowered. Both go to `elab/digital/` with
 //! the methods that read them.
 
+use super::references::BoundReference;
 use std::collections::BTreeMap;
 
 use super::carriers::Structure;
@@ -43,9 +44,11 @@ pub(in crate::elaboration) enum BoundValue {
 pub(in crate::elaboration) struct DigitalScope {
     /// The `&str` params of the functions inlined at a call (`records.rs`), bound to their text.
     pub(in crate::elaboration) texts: BTreeMap<DeclarationId, String>,
-    /// The handle parameters of the functions inlined at a call (`handles.rs`), each bound to the caller's argument: the
-    /// name of a port or a signal of the frame, or `gnd`; and the `let`s bound to a node, each to its initializer.
+    /// The reference parameters of the functions inlined at a call (`references.rs`), each bound to the caller's argument: the
+    /// name of a port or a signal of the frame, or `gnd`; and the `let`s bound to one carrier or node, each to its initializer.
     pub(in crate::elaboration) handles: BTreeMap<DeclarationId, BodyExpressionId>,
+    /// The `let`s of a discrete reference type whose carrier the run chooses (`references.rs`).
+    pub(in crate::elaboration) references: BTreeMap<DeclarationId, BoundReference>,
     /// The named variadics of the functions inlined at a call (§3.2.14), each bound to the fields the call gave it, a
     /// forwarded named variadic's included, in the order written.
     pub(in crate::elaboration) records: BTreeMap<DeclarationId, Vec<BoundField>>,

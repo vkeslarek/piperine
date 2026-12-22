@@ -150,6 +150,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.option_values = scope.analog.option_values.clone();
         standalone.digital.texts = scope.digital.texts.clone();
         standalone.digital.handles = scope.digital.handles.clone();
+        standalone.digital.references = scope.digital.references.clone();
         standalone.values.unrolled = scope.values.unrolled.clone();
         // the stimulus sites and the branches of the enclosing scope stay numbered as they are: one the code adds is the next
         standalone.analog.stimuli = scope.analog.stimuli.clone();

@@ -41,8 +41,15 @@ impl ExpressionTyping<'_, '_> {
         self.state.design.call_is_probe(expr).then(|| self.analog().probe(expr, false))
     }
 
-    /// The call `expr`: a call of a function, or of a name whose type is a function type.
+    /// The call `expr`: a call of a function, or of a name whose type is a function type. A call that returns a reference has
+    /// the type a read of it gives (`references.rs`).
     pub(super) fn call(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        let found = self.call_of(expr)?;
+        Some(self.read_of_returned_reference(expr, found))
+    }
+
+    /// [`ExpressionTyping::call`], before a returned reference is read.
+    fn call_of(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, params, class } = &node.kind else { return None };
@@ -461,12 +468,35 @@ impl ExpressionTyping<'_, '_> {
             return self.bundle_method_call(expr, &node, bundle, file);
         }
         // §3.1.7: a method of a carrier is looked up as the carrier, then as the value it reads (§3.7.8)
-        let recv_ty = self.method_receiver(*recv)?;
+        let recv_ty = match self.full_range_receiver(&node) {
+            Some(found) => found?,
+            None => self.method_receiver(*recv)?,
+        };
         let declared = self.modules().carrier_named(*recv).unwrap_or_else(|| recv_ty.clone());
         self.method_on_value(expr, &node, declared, recv_ty, file)
     }
 
-    /// §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`bundle_handles.rs`): the bundle's
+    /// The type of the receiver of `(..).contains(x)`, the range with neither bound: it holds every value of the type of the
+    /// value sought, which is its element type (§1.5.11). `None` for any other call; `Some(None)` after a diagnostic.
+    fn full_range_receiver(&mut self, node: &ExpressionNode) -> Option<Option<CheckedType>> {
+        let BodyExpressionKind::MethodCall { receiver, method, arguments, .. } = &node.kind else { return None };
+        let [sought] = arguments.as_slice() else { return None };
+        let mut range = *receiver;
+        while let BodyExpressionKind::Parenthesized(inner) = self.state.design.expression_node(range).kind {
+            range = inner;
+        }
+        if method.text != "contains" || !matches!(self.state.design.expression_node(range).kind, BodyExpressionKind::Range { low: None, high: None, .. }) {
+            return None;
+        }
+        Some(self.infer(sought.value).map(|element| {
+            let found = CheckedType::Range { element: Box::new(element), iterable: false };
+            self.state.result.expressions[range.index()] = Some(found.clone());
+            self.state.result.expressions[receiver.index()] = Some(found.clone());
+            found
+        }))
+    }
+
+    /// §7 rule 13: a function of a bundle, called on a bundle carrier or on a bundle handle (`references.rs`): the bundle's
     /// own `impl` functions and no others (`E0161`).
     fn bundle_method_call(&mut self, expr: BodyExpressionId, node: &ExpressionNode, bundle: CheckedType, file: FileId) -> Option<CheckedType> {
         let BodyExpressionKind::MethodCall { receiver: recv, method, arguments: args, .. } = &node.kind else { return None };

@@ -564,9 +564,14 @@ impl ValueLowering<'_, '_, '_> {
         if let Some(value) = scope.analog.values.get(&decl).copied() {
             return Some(value);
         }
-        // a handle read: the carrier the caller passed (`handles.rs`)
-        if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::FnParam(_)) && let Some(bound) = scope.digital.handles.get(&decl).copied() {
-            return self.lower_expression(scope, bound);
+        // a reference read: the carrier a parameter or a `let` of a reference type stands for (`references.rs`)
+        if self.state.types.handle(decl) {
+            if let Some(reference) = scope.digital.references.get(&decl).cloned() {
+                return Some(self.digital().read_reference(scope, &reference, origin));
+            }
+            if let Some(bound) = scope.digital.handles.get(&decl).copied() {
+                return self.lower_expression(scope, bound);
+            }
         }
         if let Some(value) = scope.values.unrolled.get(decl) {
             return Some(self.constant_expression(value, ty, origin));
@@ -964,9 +969,12 @@ impl ValueLowering<'_, '_, '_> {
                 self.bind_source(scope, binding, init);
                 true
             }
+            // A `let` of a discrete reference type holds no value: the name stands for the carrier (§3.1.6)
+            BodyPatternKind::Identifier { binding, sub: None, .. } if self.state.types.handle(binding) && matches!(self.typed_local(binding), Some(CheckedType::Carrier { .. })) => self.digital().lower_reference_let(scope, out, binding, init),
             // A `let` bound to a node holds no value: the name stands for the node, as a handle does (`let y = x; v(y)`, §6 rule 4)
             BodyPatternKind::Identifier { binding, sub: None, .. } if matches!(self.typed_local(binding), Some(CheckedType::Node(_) | CheckedType::AnyNode)) => {
-                scope.digital.handles.insert(binding, init);
+                let node = self.digital().returned_argument(init).unwrap_or(init);
+                scope.digital.handles.insert(binding, node);
                 true
             }
             // In the argument of an event a `let` stands for its source expression: nothing binds a local (SM-15)

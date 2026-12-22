@@ -448,7 +448,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// A new local named `name` holding `value`, its `let` appended to `out`: the index of the local.
-    fn store_local(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: String, value: LoweredExpr) -> u32 {
+    pub(super) fn store_local(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, name: String, value: LoweredExpr) -> u32 {
         let local = scope.values.locals.len() as u32;
         let ty = self.type_of(value);
         scope.values.locals.push(piperine_ir::Local { name, value_type: ty, mutable: false });

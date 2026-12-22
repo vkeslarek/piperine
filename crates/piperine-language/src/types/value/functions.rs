@@ -177,8 +177,7 @@ impl ExpressionTyping<'_, '_> {
             }
         }
         // before the body: a handle kept is `E0133`, not the mismatch the same span would also report
-        self.modules().check_handle_result(decl, parts.return_type.as_ref());
-        self.modules().check_handle_uses(decl);
+        self.modules().check_handle_uses(decl, parts.return_type.as_ref());
         self.state.values.begin_function(ExitFrame::new(parts.return_type.clone(), false));
         if let Some(body) = &f.body {
             let design = self.state.design;

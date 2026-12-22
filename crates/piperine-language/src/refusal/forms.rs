@@ -325,6 +325,8 @@ pub enum ValueForm {
     RangeTypeWrittenInModel,
     /// the range `..` without a bound
     RangeWithoutBound,
+    /// a reference bound to a value whose carriers are not known where it is bound
+    ReferenceOfUnknownCarriers,
     /// a resolved carrier whose drive type has no value in the IR
     ResolvedCarrierWhoseDriveTypeHasNo,
     /// `return`
@@ -581,6 +583,7 @@ impl ValueForm {
         ValueForm::RangeThatIsNotWrittenWhereIt,
         ValueForm::RangeTypeWrittenInModel,
         ValueForm::RangeWithoutBound,
+        ValueForm::ReferenceOfUnknownCarriers,
         ValueForm::ResolvedCarrierWhoseDriveTypeHasNo,
         ValueForm::Return,
         ValueForm::ReturnOutsideFunctionThatReturnsEarly,
@@ -790,6 +793,7 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeThatIsNotWrittenWhereIt), text: "a range that is not written where it is used or bound by a `let`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeTypeWrittenInModel), text: "`Range<T>` written as a type in a model (H.9)", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::RangeWithoutBound), text: "the range `..` without a bound", owner: RefusalOwner::Unswept },
+        RefusalRow { form: RefusedForm::Value(ValueForm::ReferenceOfUnknownCarriers), text: "a reference bound to a value whose carriers are not known where it is bound", owner: RefusalOwner::Task("T279") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ResolvedCarrierWhoseDriveTypeHasNo), text: "a resolved carrier whose drive type has no value in the IR", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Return), text: "`return`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ReturnOutsideFunctionThatReturnsEarly), text: "a `return` outside a function that returns early", owner: RefusalOwner::Unswept },

@@ -232,13 +232,13 @@ impl CarrierTyping<'_, '_> {
                 let ty = match &self.state.design.declaration_data(decl).kind {
                     DeclarationKind::Port(p) => p.value_type,
                     DeclarationKind::Signal(s) => s.value_type,
-                    // a handle is the carrier the caller passes (§3.1.5)
-                    DeclarationKind::FnParam(_) => return self.modules().handle_type(decl).filter(|t| !self.modules().is_bundle_type(t)).map(|t| (decl, t)),
+                    // a handle is the carrier the caller passes, a bound reference the one it stands for (§3.1.5)
+                    DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => return self.modules().handle_type(decl).filter(|t| !self.modules().is_bundle_type(t)).map(|t| (decl, t)),
                     _ => return None,
                 };
                 self.port_type(ty).map(|t| (decl, t))
             }
-            // a field of a bundle handle: the carrier or node the `struct` field declares (`bundle_handles.rs`)
+            // a field of a bundle handle: the carrier or node the `struct` field declares (`references.rs`)
             BodyExpressionKind::Field { .. } if self.modules().bundle_handle_root(expr).is_some() => self.modules().bundle_handle_field(expr).filter(|(_, ty)| !self.modules().is_bundle_type(ty)),
             // a field of a bundle port or signal: the carrier or node its leaf stands for (§7 rule 12), at an element of an array of
             // bundles the element of the leaf (`rx[k].valid`)
