@@ -898,6 +898,28 @@ mod held_function_values {
     const ITEMS: &str = "fn early() -> f64 { 1.0 }\nfn later() -> f64 { now() }\nfn quiet(x: f64) -> f64 { x }\nfn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\n";
 
     #[test]
+    fn a_function_value_assigned_to_a_field_or_an_element_is_held() {
+        // T657 (STAGE-02): a function value assigned to a component, an element or a field of a local joins what that part
+        // holds, so the call of the part reads what `later` reads: one `E0188` in a `const`, naming `s` and `later`
+        let items = format!("{ITEMS}struct H {{ f: fn() -> f64 }}\n");
+        for (bound, assignment, call) in [
+            ("(early, 1.0)", "s.0", "(s.0)()"),
+            ("[early, early]", "s[0]", "(s[0])()"),
+            ("H { f: early }", "s.f", "(s.f)()"),
+        ] {
+            let assigned = format!("{{ let s = {bound}; {assignment} = later; {call} }}");
+            let (codes, snippet, message) = PositionSource::model_refused(&format!("{items}const K: f64 = {assigned};\nmodule Top() {{ }}"));
+            assert_eq!((codes, snippet.as_str()), (vec!["E0188".to_string()], assigned.as_str()), "{message}");
+            for name in ["s", "later"] {
+                assert!(message.contains(&format!("`{name}`")), "the message names `{name}`: {message}");
+            }
+            let clean = format!("{{ let s = {bound}; {assignment} = early; {call} }}");
+            let source = format!("{items}const K: f64 = {clean};\nmodule Top() {{ }}");
+            assert!(piperine_language::types::Types::check_model(&CheckedSource::standard_design_of(&source)).is_ok(), "{source}");
+        }
+    }
+
+    #[test]
     fn a_function_value_assigned_to_a_local_is_held() {
         // T651 (5a verification round 6, as1 and as4; §1.2.11): the value of a local is the join of its initial value and of every
         // value assigned to it, so the call of `g` reads what `later` reads: `E0188` in a `const`, `E0321` in a param default, each
