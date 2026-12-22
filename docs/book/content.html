@@ -14127,7 +14127,8 @@ module Top() {
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
-<pre data-lang="sh">piperine run first.msl --analysis op --print m1.vth --print m1.vdsat --print m1.gds --print m1.cgs --print m1.cgd</pre>
+<pre data-lang="sh">piperine run first.msl --analysis op --print m1.vth --print m1.vdsat --print m1.gds --print m1.cgg --print m1.cgs --print m1.cgd</pre>
+  <p>The capacitances carry the sign of their derivative: <code>cgg</code>, the gate's charge against its own voltage, is positive, and <code>cgs</code>, the gate's charge against the source voltage, is negative, because raising the source takes charge off the gate.</p>
 </div>
 
 <p>What differs from ngspice is small and deliberate. A selector value the model does not define is refused, where ngspice runs another branch. No BSIM3 transistor has <code>temp</code> or <code>dtemp</code>, and ngspice's have none either: each runs at the run's temperature. The card's <code>level</code> and <code>version</code> are the choice of the module, and the <code>nmos</code> or <code>pmos</code> of the card is <code>polarity</code>. <code>Bsim3</code> takes its initial voltages by the names ngspice also accepts, the three params <code>icvds</code>, <code>icvgs</code> and <code>icvbs</code>, and not as the vector <code>ic</code>; <code>Bsim3V32</code>, <code>Bsim3V1</code> and <code>Bsim3V0</code> take the vector, <code>ic: Some([vds, vgs, vbs])</code>, drain-source, gate-source and bulk-source in that order, always all three, where ngspice also accepts one or two. ngspice's spelling <code>vtho</code> of <code>vth0</code> is not a param: write <code>vth0</code>.</p>

@@ -267,13 +267,15 @@ fn a_transistor_with_the_default_process_is_on_and_in_saturation() {
 fn the_operating_point_values_are_read_back_by_the_instance_path() {
     // spice-bsim#1 (run), the values of spice-bsim#16 read back: spice-bsim~a290fea4 "A BSIM3 transistor reports its
     // operating point as values of the instance, read by the instance's path: m1.vth for the threshold of m1" (SC3). In
-    // saturation the output conductance is positive and small against the transconductance, and the gate-source
-    // capacitance is positive
+    // saturation the output conductance is positive and small against the transconductance; spice-bsim~060771fe "cgg, the
+    // gate's charge against its own voltage, is positive, and cgs, the gate's charge against the source voltage, is
+    // negative, ..."
     let chapter = Chapter::read();
-    let ran = chapter.lone("first.msl", &["spice-bsim#1"]).run(Runs::operating_point(&["m1.vth", "m1.vdsat", "m1.gm", "m1.gds", "m1.cgs", "m1.cgd"])).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = chapter.lone("first.msl", &["spice-bsim#1"]).run(Runs::operating_point(&["m1.vth", "m1.vdsat", "m1.gm", "m1.gds", "m1.cgg", "m1.cgs", "m1.cgd"])).unwrap_or_else(|failure| panic!("{failure}"));
     let output = Bench::value(&ran, "m1.gds");
     assert!(output > 0.0 && output < Bench::value(&ran, "m1.gm"), "gds {output:e} is positive and below gm in saturation");
-    assert!(Bench::value(&ran, "m1.cgs") > 0.0, "the gate-source capacitance is positive");
+    assert!(Bench::value(&ran, "m1.cgg") > 0.0, "the gate's own capacitance is positive");
+    assert!(Bench::value(&ran, "m1.cgs") < 0.0, "the gate's charge falls as the source voltage rises: cgs is negative");
     assert!(Bench::value(&ran, "m1.vdsat") > 0.0, "the saturation voltage is read back");
 }
 
