@@ -22,9 +22,12 @@ PARAMS = read(GEN)[BASE]
 BY_MSL = {p[0]: p for p in PARAMS}
 NG_TO_MSL = {p[3]: p[0] for p in PARAMS if p[3]}
 KNOWN = set(NG_TO_MSL)
+# the ngspice params a public module's terminal list fixes (the module binds them in its placement of the private device
+# module and has no param of the name): the deck's card writes the value its node list needs, the twin writes nothing
+TERMINAL_LIST = {'cosubnode'}
 INSTANCE_ONLY = set('ad as dtemp l m nf ngcon nrd nrs nsubcdfm off pd ps sa sb sd w xgl xgw'.split())
-CARDS = {pol: [(n, v) for n, v in card(GEN, pol) if n in KNOWN] for pol in ('nmos', 'pmos')}
-DROPPED = sorted({n for pol in ('nmos', 'pmos') for n, _ in card(GEN, pol) if n not in KNOWN and n != 'version'})
+CARDS = {pol: [(n, v) for n, v in card(GEN, pol) if n in KNOWN | TERMINAL_LIST] for pol in ('nmos', 'pmos')}
+DROPPED = sorted({n for pol in ('nmos', 'pmos') for n, _ in card(GEN, pol) if n not in KNOWN | TERMINAL_LIST and n != 'version'})
 L0, W0 = 5e-6, 50e-6
 
 VARIANTS = {
@@ -371,6 +374,8 @@ def is_default(msl, value):
 
 
 def cir_value(ng, value):
+    if ng in TERMINAL_LIST:
+        return str(int(float(value)))
     msl = NG_TO_MSL[ng]
     ty = BY_MSL[msl][1]
     return str(int(float(value))) if 'i32' in ty else number(value)
@@ -413,10 +418,10 @@ def device(case, pol, name='m1', nodes=None, msl_nodes=None, width=None, length=
     if case.ic:
         fields.append('ic: Some([' + ', '.join(number(float(x) * sign) for x in case.ic) + '])')
     for n, v in model_values(case, pol):
+        if n in TERMINAL_LIST:
+            continue
         msl = NG_TO_MSL[n]
-        # `cosubnode` is written even at its default: the Substrate lists fix it to 1 as their default, so the twins that
-        # write 0 are what set it to a value other than a default of the matrix's modules (the coverage gate)
-        if not is_default(msl, v) or msl == 'cosubnode':
+        if not is_default(msl, v):
             fields.append(f'{msl}: {msl_literal(msl, v)}')
     placement = f'let {name} = {module} {{ ' + ', '.join(fields) + f' }}({msl_nodes});'
     return cir, placement

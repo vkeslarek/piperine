@@ -630,7 +630,7 @@ POLARITY.update({key: ("MosfetPolarity", ["Nmos", "Pmos"]) for key in ("bsim3soi
 POLARITY["soi3"] = ("Soi3Polarity", ["Nsoi", "Psoi"])
 
 # the rows of the SOI and HiSIM devices that are no param, by the device and the ngspice name (the reason is in `exclusions`)
-EXCLUDED_ROWS = {("bsim3soi_pd", "tnodeout"), ("bsimsoi", "tnodeout"), ("bsim3soi_pd", "ddmod")}
+EXCLUDED_ROWS = {("bsim3soi_pd", "tnodeout"), ("bsimsoi", "tnodeout"), ("bsim3soi_pd", "ddmod"), ("hisimhv1", "cosubnode"), ("hisimhv2", "cosubnode")}
 
 # the declarations the generic rules of `declare` cannot state
 DECLARATION_OVERRIDES = {
@@ -697,6 +697,7 @@ STRUCTURAL_ROWS["soi3"] = (
     "| `thermal_port` | — | `bool = false` | — | Whether the temperature node `t` is a terminal or the module's own node, bound by the variant module (a param of the private `Soi3Device` only). | structural | none |",
 )
 HV_STRUCTURAL = (
+    "| `cosubnode` | — | `i32 = 0` | — | ngspice's switch of the fifth node (1 the substrate, 0 the temperature node), bound by the variant module to the value its terminal list needs: 0 for `...` and `...SelfHeating`, 1 for `...Substrate` and `...SubstrateSelfHeating` (a param of the private `...Device` only; ngspice reads it nowhere but in the node assignment, `hsmhvset.c` 923-942, `hsmhv2set.c` 1150-1167, so with four nodes no value changes anything). | structural | none |",
     "| `substrate_port` | — | `bool = false` | — | Whether `sub` is a terminal (the `...Substrate...` variants) or held by the module, bound by the variant module (a param of the private `...Device` only). | structural | none |",
     "| `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module (a param of the private `...Device` only). | structural | none |",
 )
@@ -746,10 +747,14 @@ VARIANTS["soi3"] = [
 for key in ("hisimhv1", "hisimhv2"):
     VARIANTS[key] = [
         (MODULES[key], "d, g, s, b", "four nodes: no substrate node; with `coselfheat` above 0 the temperature node is the module's own"),
-        (f"{MODULES[key]}Substrate", "d, g, s, b, sub", "five nodes with `cosubnode` 1: the substrate `sub`"),
-        (f"{MODULES[key]}SelfHeating", "d, g, s, b, t", "five nodes with `cosubnode` 0: the fifth is the temperature node `t`"),
-        (f"{MODULES[key]}SubstrateSelfHeating", "d, g, s, b, sub, t", "six nodes (`cosubnode` 1, else ngspice stops): the substrate and the temperature node"),
+        (f"{MODULES[key]}Substrate", "d, g, s, b, sub", "five nodes with `cosubnode` 1: the substrate `sub` (the module binds `cosubnode` 1)"),
+        (f"{MODULES[key]}SelfHeating", "d, g, s, b, t", "five nodes with `cosubnode` 0: the fifth is the temperature node `t` (the module binds `cosubnode` 0)"),
+        (f"{MODULES[key]}SubstrateSelfHeating", "d, g, s, b, sub, t", "six nodes (`cosubnode` 1, else ngspice stops): the substrate and the temperature node (the module binds `cosubnode` 1)"),
     ]
+
+
+# the structural rows a device's variant modules bind, as the sentence above their table names them
+STRUCTURAL_NAMES = {key: "`cosubnode`, `substrate_port`, `thermal_port`" for key in ("hisimhv1", "hisimhv2")}
 
 
 def variant_sections(key):
@@ -757,7 +762,7 @@ def variant_sections(key):
     if key not in VARIANTS:
         return []
     out = [f"### The terminal lists of `{MODULES[key]}`", "",
-           "Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every module below has the params of the table above, row for row, except the structural rows (`body`, `body_port`, `substrate_port`, `thermal_port`), which it binds; it places the private device module with the terminals it lacks as its own internal nodes. `t` is of the nature `Thermal`; the others are `Electrical`.", "",
+           f"Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every module below has the params of the table above, row for row, except the structural rows ({STRUCTURAL_NAMES.get(key, '`body`, `body_port`, `substrate_port`, `thermal_port`')}), which it binds; it places the private device module with the terminals it lacks as its own internal nodes. `t` is of the nature `Thermal`; the others are `Electrical`.", "",
            "| Module | Terminals | ngspice's node list |", "| --- | --- | --- |"]
     for module, ports, meaning in VARIANTS[key]:
         out.append(f"| `{module}` | `{ports}` | {meaning} |")
@@ -776,6 +781,8 @@ def compact_exclusions(devices):
             out.append(f"| `ddmod` | {device.key} | not settable: the table of `b3soipd.c` 148 names it but `b3soipdmpar.c` has no case for it, so ngspice refuses it on a card |")
         if device.key in ("hisimhv1", "hisimhv2"):
             out.append(f"| `version` (the string `1.x` or `2.x`) | {device.key} | `level-version`: the module (`HisimHv1` or `HisimHv2`) |")
+        if (device.key, "cosubnode") in EXCLUDED_ROWS:
+            out.append(f"| `cosubnode` | {device.key} | the terminal list: it only says whether a fifth node is the substrate or the temperature node, which the module's ports name, so each public module binds it in its placement of the private module (0 with four nodes or `t` fifth, 1 with `sub`) and has no param of the name |")
     return out
 
 
@@ -801,7 +808,7 @@ FAMILY_NOTES.update({
         "**Selectors** (`capmod`, `mobmod`, `soimod`, `rgatemod`, `rbodymod`, `igbmod`, `igcmod`, `shmod`, `fnoimod`, `tnoimod`, `binunit`, `paramchk`, ...) are `i32` with ngspice's default; the BSIMSOI setups replace a value out of range by the default and warn (`b4soiset.c` 155-212), so they take no `where` and the module makes the same replacement (design 3.5 rule 2). `paramchk`, `debug` and the like change no equation and are params all the same (every settable parameter is one).",
     ],
     "hisim": [
-        "**The terminal lists of HiSIM_HV are modules, and the equations are written once** (T137, 2026-12-22). ngspice accepts four to six nodes (`inp2m.c`): with five, the fifth is the substrate when `cosubnode` is 1 and the temperature node when it is 0; six need `cosubnode` 1 (`hsmhvset.c` 920-955, `hsmhv2set.c` 1145-1176). Each list is a public module (`HisimHv1`, `HisimHv1Substrate`, `HisimHv1SelfHeating`, `HisimHv1SubstrateSelfHeating`, and the same for `HisimHv2`); the equations are in a private module per device (`...Device(d, g, s, b, sub, t)`) with the structural params `substrate_port` and `thermal_port`, placed by each public module, whose params are generated from the private block by `tools/variants.py`. `cosubnode` stays a param: it is read by the equations of the substrate network as in ngspice; a `...Substrate` module with `cosubnode` 0 is what ngspice would read as a temperature node, so its `where` asks for `cosubnode == 1`.",
+        "**The terminal lists of HiSIM_HV are modules, and the equations are written once** (T137, 2026-12-22). ngspice accepts four to six nodes (`inp2m.c`): with five, the fifth is the substrate when `cosubnode` is 1 and the temperature node when it is 0; six need `cosubnode` 1 (`hsmhvset.c` 920-955, `hsmhv2set.c` 1145-1176). Each list is a public module (`HisimHv1`, `HisimHv1Substrate`, `HisimHv1SelfHeating`, `HisimHv1SubstrateSelfHeating`, and the same for `HisimHv2`); the equations are in a private module per device (`...Device(d, g, s, b, sub, t)`) with the structural params `substrate_port` and `thermal_port`, placed by each public module, whose params are generated from the private block by `tools/variants.py`. `cosubnode` is no param of a public module: ngspice reads it only to name the fifth node, which the terminal list already names, so each public module binds the one value its list allows (a structural param of the private module, like `substrate_port`); with four nodes ngspice changes nothing for either value (measured: identical outputs with 0 and 1).",
         "**`Hisim2` has four terminals only** and is one public module.",
         "**`noise` is `i32 = 1` and `show` is `i32 = 0`**: ngspice overwrites `noise` to 1 in the setup whatever the card gives, and `show` only prints; both are params because the card may set them.",
         "**The `co...` selectors** are `i32` with ngspice's default; the HiSIM setups warn on a value out of range and continue, so they take no `where`.",

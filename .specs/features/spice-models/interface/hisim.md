@@ -584,7 +584,6 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`).
 | --- | --- | --- | --- | --- | --- | --- |
 | `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos`. | default (ngspice has no default: the card names one) | none |
 | `coselfheat` | `coselfheat` | `i32 = 0` | — | Calculation of self heating model. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
-| `cosubnode` | `cosubnode` | `i32 = 0` | — | Switch tempNode to subNode. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `l` | `l` | `f64 = 2e-06` | m | Length. | default | none |
 | `w` | `w` | `f64 = 5e-06` | m | Width. | default | none |
 | `ad` | `ad` | `f64 = 0.0` | m^2 | Drain area. | default | none |
@@ -1209,19 +1208,20 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`).
 | `vbsr_max` | `vbsr_max` | `Option<f64>` | V | Maximum voltage B-S branch. | option | none |
 | `vbdr_max` | `vbdr_max` | `Option<f64>` | V | Maximum voltage B-D branch. | option | none |
 | `ic` | `ic` | `Option<[f64; 3]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 3. | option | none |
+| `cosubnode` | — | `i32 = 0` | — | ngspice's switch of the fifth node (1 the substrate, 0 the temperature node), bound by the variant module to the value its terminal list needs: 0 for `...` and `...SelfHeating`, 1 for `...Substrate` and `...SubstrateSelfHeating` (a param of the private `...Device` only; ngspice reads it nowhere but in the node assignment, `hsmhvset.c` 923-942, `hsmhv2set.c` 1150-1167, so with four nodes no value changes anything). | structural | none |
 | `substrate_port` | — | `bool = false` | — | Whether `sub` is a terminal (the `...Substrate...` variants) or held by the module, bound by the variant module (a param of the private `...Device` only). | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module (a param of the private `...Device` only). | structural | none |
 
 ### The terminal lists of `HisimHv1`
 
-Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every module below has the params of the table above, row for row, except the structural rows (`body`, `body_port`, `substrate_port`, `thermal_port`), which it binds; it places the private device module with the terminals it lacks as its own internal nodes. `t` is of the nature `Thermal`; the others are `Electrical`.
+Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every module below has the params of the table above, row for row, except the structural rows (`cosubnode`, `substrate_port`, `thermal_port`), which it binds; it places the private device module with the terminals it lacks as its own internal nodes. `t` is of the nature `Thermal`; the others are `Electrical`.
 
 | Module | Terminals | ngspice's node list |
 | --- | --- | --- |
 | `HisimHv1` | `d, g, s, b` | four nodes: no substrate node; with `coselfheat` above 0 the temperature node is the module's own |
-| `HisimHv1Substrate` | `d, g, s, b, sub` | five nodes with `cosubnode` 1: the substrate `sub` |
-| `HisimHv1SelfHeating` | `d, g, s, b, t` | five nodes with `cosubnode` 0: the fifth is the temperature node `t` |
-| `HisimHv1SubstrateSelfHeating` | `d, g, s, b, sub, t` | six nodes (`cosubnode` 1, else ngspice stops): the substrate and the temperature node |
+| `HisimHv1Substrate` | `d, g, s, b, sub` | five nodes with `cosubnode` 1: the substrate `sub` (the module binds `cosubnode` 1) |
+| `HisimHv1SelfHeating` | `d, g, s, b, t` | five nodes with `cosubnode` 0: the fifth is the temperature node `t` (the module binds `cosubnode` 0) |
+| `HisimHv1SubstrateSelfHeating` | `d, g, s, b, sub, t` | six nodes (`cosubnode` 1, else ngspice stops): the substrate and the temperature node (the module binds `cosubnode` 1) |
 
 ## `HisimHv2(d, g, s, b)`
 
@@ -1231,7 +1231,6 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=2.x` (`hisimhv2/`).
 | --- | --- | --- | --- | --- | --- | --- |
 | `polarity` | `nmos`, `pmos` | `MosfetPolarity = MosfetPolarity::Nmos` | — | The type keyword of the model card: `nmos`, `pmos`. | default (ngspice has no default: the card names one) | none |
 | `coselfheat` | `coselfheat` | `i32 = 0` | — | Calculation of self heating model. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
-| `cosubnode` | `cosubnode` | `i32 = 0` | — | Switch tempNode to subNode. | default (the instance value overrides the model's, one param: design 3.2 rule 3) | none |
 | `l` | `l` | `f64 = 2e-06` | m | Length. | default | none |
 | `w` | `w` | `f64 = 5e-06` | m | Width. | default | none |
 | `ad` | `ad` | `f64 = 0.0` | m^2 | Drain area. | default | none |
@@ -1976,19 +1975,20 @@ ngspice: element `M`, `.model ... nmos|pmos level=73 version=2.x` (`hisimhv2/`).
 | `vbsr_max` | `vbsr_max` | `Option<f64>` | V | Maximum voltage B-S branch. | option | none |
 | `vbdr_max` | `vbdr_max` | `Option<f64>` | V | Maximum voltage B-D branch. | option | none |
 | `ic` | `ic` | `Option<[f64; 3]>` | V | Initial voltages, in ngspice's order: the D-S, G-S, B-S node differences; given, each branch is held at its element in the operating point of a transient (section 16 H7). ngspice also accepts fewer elements; the param takes all 3. | option | none |
+| `cosubnode` | — | `i32 = 0` | — | ngspice's switch of the fifth node (1 the substrate, 0 the temperature node), bound by the variant module to the value its terminal list needs: 0 for `...` and `...SelfHeating`, 1 for `...Substrate` and `...SubstrateSelfHeating` (a param of the private `...Device` only; ngspice reads it nowhere but in the node assignment, `hsmhvset.c` 923-942, `hsmhv2set.c` 1150-1167, so with four nodes no value changes anything). | structural | none |
 | `substrate_port` | — | `bool = false` | — | Whether `sub` is a terminal (the `...Substrate...` variants) or held by the module, bound by the variant module (a param of the private `...Device` only). | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module (a param of the private `...Device` only). | structural | none |
 
 ### The terminal lists of `HisimHv2`
 
-Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every module below has the params of the table above, row for row, except the structural rows (`body`, `body_port`, `substrate_port`, `thermal_port`), which it binds; it places the private device module with the terminals it lacks as its own internal nodes. `t` is of the nature `Thermal`; the others are `Electrical`.
+Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every module below has the params of the table above, row for row, except the structural rows (`cosubnode`, `substrate_port`, `thermal_port`), which it binds; it places the private device module with the terminals it lacks as its own internal nodes. `t` is of the nature `Thermal`; the others are `Electrical`.
 
 | Module | Terminals | ngspice's node list |
 | --- | --- | --- |
 | `HisimHv2` | `d, g, s, b` | four nodes: no substrate node; with `coselfheat` above 0 the temperature node is the module's own |
-| `HisimHv2Substrate` | `d, g, s, b, sub` | five nodes with `cosubnode` 1: the substrate `sub` |
-| `HisimHv2SelfHeating` | `d, g, s, b, t` | five nodes with `cosubnode` 0: the fifth is the temperature node `t` |
-| `HisimHv2SubstrateSelfHeating` | `d, g, s, b, sub, t` | six nodes (`cosubnode` 1, else ngspice stops): the substrate and the temperature node |
+| `HisimHv2Substrate` | `d, g, s, b, sub` | five nodes with `cosubnode` 1: the substrate `sub` (the module binds `cosubnode` 1) |
+| `HisimHv2SelfHeating` | `d, g, s, b, t` | five nodes with `cosubnode` 0: the fifth is the temperature node `t` (the module binds `cosubnode` 0) |
+| `HisimHv2SubstrateSelfHeating` | `d, g, s, b, sub, t` | six nodes (`cosubnode` 1, else ngspice stops): the substrate and the temperature node (the module binds `cosubnode` 1) |
 
 ## Ngspice parameters with no param
 
@@ -2004,7 +2004,9 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 | `nmos`, `pmos` | hisimhv2 | `type-keyword`: the param `polarity` |
 | `sens_*` | hisimhv2 | `sens` |
 | `version` (the string `1.x` or `2.x`) | hisimhv1 | `level-version`: the module (`HisimHv1` or `HisimHv2`) |
+| `cosubnode` | hisimhv1 | the terminal list: it only says whether a fifth node is the substrate or the temperature node, which the module's ports name, so each public module binds it in its placement of the private module (0 with four nodes or `t` fifth, 1 with `sub`) and has no param of the name |
 | `version` (the string `1.x` or `2.x`) | hisimhv2 | `level-version`: the module (`HisimHv1` or `HisimHv2`) |
+| `cosubnode` | hisimhv2 | the terminal list: it only says whether a fifth node is the substrate or the temperature node, which the module's ports name, so each public module binds it in its placement of the private module (0 with four nodes or `t` fifth, 1 with `sub`) and has no param of the name |
 
 ## Decisions taken
 
@@ -2015,7 +2017,7 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 5. **`ic`** of `hisim2`, `hisimhv1`, `hisimhv2` is the param `ic: Option<[f64; N]>` under ngspice's own name, its elements in ngspice's order (ngspice's table has no scalar initial condition for them; design 3.9 `ic-vector`, ruling 2026-12-22): given, each branch is held at its element in the operating point of a transient (section 16 H7).
 6. **The `where` column is `none` where ngspice's setup and temperature functions return no error for the parameter**; the model task adds the `where`s of the errors it finds when it reads the setup (design 3.5 rule 1) and lists them in its notes.
 7. **Units** come from ngspice's manual and the load function: where ngspice's parameter table gives no description, the row says so and the unit is the one the quantity has in the equation that reads it.
-8. **The terminal lists of HiSIM_HV are modules, and the equations are written once** (T137, 2026-12-22). ngspice accepts four to six nodes (`inp2m.c`): with five, the fifth is the substrate when `cosubnode` is 1 and the temperature node when it is 0; six need `cosubnode` 1 (`hsmhvset.c` 920-955, `hsmhv2set.c` 1145-1176). Each list is a public module (`HisimHv1`, `HisimHv1Substrate`, `HisimHv1SelfHeating`, `HisimHv1SubstrateSelfHeating`, and the same for `HisimHv2`); the equations are in a private module per device (`...Device(d, g, s, b, sub, t)`) with the structural params `substrate_port` and `thermal_port`, placed by each public module, whose params are generated from the private block by `tools/variants.py`. `cosubnode` stays a param: it is read by the equations of the substrate network as in ngspice; a `...Substrate` module with `cosubnode` 0 is what ngspice would read as a temperature node, so its `where` asks for `cosubnode == 1`.
+8. **The terminal lists of HiSIM_HV are modules, and the equations are written once** (T137, 2026-12-22). ngspice accepts four to six nodes (`inp2m.c`): with five, the fifth is the substrate when `cosubnode` is 1 and the temperature node when it is 0; six need `cosubnode` 1 (`hsmhvset.c` 920-955, `hsmhv2set.c` 1145-1176). Each list is a public module (`HisimHv1`, `HisimHv1Substrate`, `HisimHv1SelfHeating`, `HisimHv1SubstrateSelfHeating`, and the same for `HisimHv2`); the equations are in a private module per device (`...Device(d, g, s, b, sub, t)`) with the structural params `substrate_port` and `thermal_port`, placed by each public module, whose params are generated from the private block by `tools/variants.py`. `cosubnode` is no param of a public module: ngspice reads it only to name the fifth node, which the terminal list already names, so each public module binds the one value its list allows (a structural param of the private module, like `substrate_port`); with four nodes ngspice changes nothing for either value (measured: identical outputs with 0 and 1).
 9. **`Hisim2` has four terminals only** and is one public module.
 10. **`noise` is `i32 = 1` and `show` is `i32 = 0`**: ngspice overwrites `noise` to 1 in the setup whatever the card gives, and `show` only prints; both are params because the card may set them.
 11. **The `co...` selectors** are `i32` with ngspice's default; the HiSIM setups warn on a value out of range and continue, so they take no `where`.

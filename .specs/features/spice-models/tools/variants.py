@@ -24,7 +24,7 @@ STD = Path(os.environ.get("VARIANTS_STD", ROOT / "crates/piperine-language/std/s
 MARKER = "// The terminal lists of the device, each a module (written by `.specs/features/spice-models/tools/variants.py`; do not edit)."
 
 SOI_STRUCTURAL = {"body", "thermal_port"}
-HV_STRUCTURAL = {"substrate_port", "thermal_port"}
+HV_STRUCTURAL = {"cosubnode", "substrate_port", "thermal_port"}
 SOI3_STRUCTURAL = {"body_port", "thermal_port"}
 
 # per variant: name suffix, the port list, what the private module is connected to, its structural bindings, its signals,
@@ -45,14 +45,17 @@ SOI_VARIANTS = [
 ]
 
 HV_VARIANTS = [
-    ("", "d, g, s, b", "d, g, s, b, substrate, temperature", "substrate_port: false, thermal_port: false", ["substrate: Electrical", "temperature: Thermal"],
+    # `cosubnode` is the module's constant: ngspice reads it only to name the fifth node (`hsmhvset.c` 923-942), which the
+    # terminal list already names, so each variant binds it to the value its list needs (with four nodes no value changes
+    # anything; 0 is ngspice's default)
+    ("", "d, g, s, b", "d, g, s, b, substrate, temperature", "cosubnode: 0, substrate_port: false, thermal_port: false", ["substrate: Electrical", "temperature: Thermal"],
      "four terminals: no substrate node; with `coselfheat` above 0 the temperature node is internal.", {}),
-    ("Substrate", "d, g, s, b, sub", "d, g, s, b, sub, temperature", "substrate_port: true, thermal_port: false", ["temperature: Thermal"],
-     "five terminals with `cosubnode` 1: the substrate `sub`.", {"cosubnode": "cosubnode == 1"}),
-    ("SelfHeating", "d, g, s, b, t", "d, g, s, b, substrate, t", "substrate_port: false, thermal_port: true", ["substrate: Electrical"],
-     "five terminals with `cosubnode` 0: the fifth is the temperature node `t`.", {"cosubnode": "cosubnode == 0"}),
-    ("SubstrateSelfHeating", "d, g, s, b, sub, t", "d, g, s, b, sub, t", "substrate_port: true, thermal_port: true", [],
-     "six terminals: the substrate `sub` and the temperature node `t` (ngspice stops when `cosubnode` is 0).", {"cosubnode": "cosubnode == 1"}),
+    ("Substrate", "d, g, s, b, sub", "d, g, s, b, sub, temperature", "cosubnode: 1, substrate_port: true, thermal_port: false", ["temperature: Thermal"],
+     "five terminals (ngspice's five nodes with `cosubnode` 1): the substrate `sub`.", {}),
+    ("SelfHeating", "d, g, s, b, t", "d, g, s, b, substrate, t", "cosubnode: 0, substrate_port: false, thermal_port: true", ["substrate: Electrical"],
+     "five terminals (ngspice's five nodes with `cosubnode` 0): the fifth is the temperature node `t`.", {}),
+    ("SubstrateSelfHeating", "d, g, s, b, sub, t", "d, g, s, b, sub, t", "cosubnode: 1, substrate_port: true, thermal_port: true", [],
+     "six terminals (ngspice's six nodes, which need `cosubnode` 1): the substrate `sub` and the temperature node `t`.", {}),
 ]
 
 SOI3_VARIANTS = [
