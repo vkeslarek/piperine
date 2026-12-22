@@ -115,6 +115,29 @@ fn one_coupled_line_equals_the_single_lossy_line() {
 }
 
 #[test]
+fn a_symmetric_lossy_pair_equals_its_even_and_odd_lines() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic/cpl_pair_even_odd.msl");
+    let nodes: Vec<String> = ["ae1", "ae2", "be1", "be2", "ao1", "ao2", "bo1", "bo2", "ae", "be", "ao", "bo"].iter().map(|node| node.to_string()).collect();
+    let traces = TwinTrace::load("cpl_pair_even_odd", path).waveforms(&nodes, 20e-9, 0.05e-9);
+    let trace = |node: &str| &traces[nodes.iter().position(|name| name == node).expect("a node of the twin")];
+    // line 1 and line 2 of each pair against the single line of its mode: the even mode drives both lines alike, the odd mode oppositely
+    let pairs = [("ae1", "ae", 1.0), ("ae2", "ae", 1.0), ("be1", "be", 1.0), ("be2", "be", 1.0), ("ao1", "ao", 1.0), ("ao2", "ao", -1.0), ("bo1", "bo", 1.0), ("bo2", "bo", -1.0)];
+    for index in 1..400 {
+        let time = index as f64 * 0.05e-9;
+        for (coupled, single, sign) in pairs {
+            let quantity = format!("v({coupled})");
+            let point = Point::new("cpl_pair_even_odd", &quantity, Coordinate::Time(time));
+            ToleranceContract::TRAN_VOLTAGE.assert(&point, sign * trace(single).at(time).expect("inside"), trace(coupled).at(time).expect("inside"));
+        }
+    }
+    // the loss is held, not only the skeleton: a lossless pair settles at 0.5, these at 0.488 (even) and 0.490 (odd)
+    for single in ["be", "bo"] {
+        let settled = trace(single).at(10e-9).expect("inside");
+        assert!(settled < 0.495, "the far end of the {single} line settles at {settled}, the value of a lossless line");
+    }
+}
+
+#[test]
 fn the_lossy_line_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = LineMatrix::walk("lossy");
     assert!(cells >= 6 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");

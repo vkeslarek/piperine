@@ -1,0 +1,59 @@
+//! A lossy symmetric coupled pair, `g > 0`, driven in its even mode (`ae1`, `ae2` from one pulse) and in its odd mode
+//! (`ao1` from the pulse, `ao2` from its negative), 50 ohm at every end; beside them two `SingleLossyTransmissionLine`s of
+//! the even and odd per-length values, `r11 + r12`, `l11 + l12`, `g11 + g12`, `c11 + c12` and the differences, with the same
+//! ends. For a symmetric pair the even and odd modes are exact and independent, so line 1 of each pair equals its mode's
+//! single line: `a_symmetric_lossy_pair_equals_its_even_and_odd_lines` holds them. The loss is ordinary
+//! (`R length / 2 Z0` near 0.014 in the even mode): at DC `r` moves the far end by 1.2 to 1.8 % and `g` by 0.6 to 0.9 %, so a pair that dropped `r`,
+//! `g` or their off-diagonal entries would not equal its lines. ngspice-47 has no reference: its `cpl` is neither the line
+//! nor its series at this loss (deviation CPL-1).
+mod devices;
+use devices::*;
+use std::spice::line::{CoupledTransmissionLines, SingleLossyTransmissionLine};
+use std::spice::source::{VoltageSource, pulse};
+
+module CplPairEvenOdd() {
+    signal s: Electrical;
+    signal m: Electrical;
+    signal ae1: Electrical;
+    signal ae2: Electrical;
+    signal be1: Electrical;
+    signal be2: Electrical;
+    signal ao1: Electrical;
+    signal ao2: Electrical;
+    signal bo1: Electrical;
+    signal bo2: Electrical;
+    signal ae: Electrical;
+    signal be: Electrical;
+    signal ao: Electrical;
+    signal bo: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.2n, tf: 0.2n, pw: Some(10n), per: Some(40n) } };
+    let v2 = VoltageSource(m, gnd) { waveform: pulse { v1: 0.0, v2: -1.0, td: 1n, tr: 0.2n, tf: 0.2n, pw: Some(10n), per: Some(40n) } };
+    let rse1 = Resistor { r: 50.0 }(s, ae1);
+    let rse2 = Resistor { r: 50.0 }(s, ae2);
+    let rle1 = Resistor { r: 50.0 }(be1, gnd);
+    let rle2 = Resistor { r: 50.0 }(be2, gnd);
+    let even = CoupledTransmissionLines::<2> {
+        r: [[5.0, 1.0], [1.0, 5.0]],
+        l: [[3e-7, 6e-8], [6e-8, 3e-7]],
+        g: [[1e-3, -2e-4], [-2e-4, 1e-3]],
+        c: [[1e-10, -1e-11], [-1e-11, 1e-10]],
+        length: 0.3,
+    }([ae1, ae2], [be1, be2]);
+    let rso1 = Resistor { r: 50.0 }(s, ao1);
+    let rso2 = Resistor { r: 50.0 }(m, ao2);
+    let rlo1 = Resistor { r: 50.0 }(bo1, gnd);
+    let rlo2 = Resistor { r: 50.0 }(bo2, gnd);
+    let odd = CoupledTransmissionLines::<2> {
+        r: [[5.0, 1.0], [1.0, 5.0]],
+        l: [[3e-7, 6e-8], [6e-8, 3e-7]],
+        g: [[1e-3, -2e-4], [-2e-4, 1e-3]],
+        c: [[1e-10, -1e-11], [-1e-11, 1e-10]],
+        length: 0.3,
+    }([ao1, ao2], [bo1, bo2]);
+    let rse = Resistor { r: 50.0 }(s, ae);
+    let rle = Resistor { r: 50.0 }(be, gnd);
+    let even_line = SingleLossyTransmissionLine { r: 6.0, l: 3.6e-7, g: 8e-4, c: 9e-11, length: 0.3 }(ae, be);
+    let rso = Resistor { r: 50.0 }(s, ao);
+    let rlo = Resistor { r: 50.0 }(bo, gnd);
+    let odd_line = SingleLossyTransmissionLine { r: 4.0, l: 2.4e-7, g: 1.2e-3, c: 1.1e-10, length: 0.3 }(ao, bo);
+}
