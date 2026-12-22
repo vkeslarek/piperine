@@ -890,7 +890,11 @@ digital for Vdmos {
 /// power flows into `tj`; `rthjc` joins `tj` to `tcase`, `rthca` joins `tcase` to the ambient (the reference of the thermal
 /// nodes) and `cthj` holds the heat of `tj`, each scaled by the multiplier. The ambient is the instance's `temp`, else the
 /// run's temperature; `dtemp` is not added to it, as in ngspice. With `rthjc` left out there is no self-heating and no
-/// thermal network: the device is `Vdmos`, as ngspice's `thermal` flag without `rthjc` is.
+/// thermal network: the device is `Vdmos`, as ngspice's `thermal` flag without `rthjc` is. The potentials of `tj` and
+/// `tcase` are the rises over the ambient, in kelvin, where ngspice's thermal nodes carry the absolute temperature in
+/// degrees Celsius (its source `VdevTemp` holds the far end of `rthca` at the ambient in degrees Celsius, `vdmosload.c`):
+/// a thermal element placed on `tj` or `tcase` reads and drives the rise, so a netlist that ties ngspice's case node to
+/// the ground through a resistor is not translated by tying `tcase` to the reference.
 /// From ngspice-47 `src/spicelib/devices/vdmos/vdmosset.c, src/spicelib/devices/vdmos/vdmostemp.c, src/spicelib/devices/vdmos/vdmosload.c, src/spicelib/devices/vdmos/vdmosacld.c, src/spicelib/devices/vdmos/vdmosnoi.c, src/spicelib/devices/vdmos/vdmosask.c, src/spicelib/devices/vdmos/vdmossoachk.c, src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
 pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: Thermal, tcase: Thermal) {
     /// The type of the transistor: `Vdmosn` or `Vdmosp` (ngspice: the `vdmosn`, `vdmosp`, `nchan` or `pchan` of the model card).
