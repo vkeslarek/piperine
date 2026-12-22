@@ -173,6 +173,7 @@ def version_seven():
                  "// BSIM4.7.0 never bins tvoffcv: the size-dependent value is the zero of its allocation (b4v7temp.c 1267)\n"
                  "    let size_tvoffcv = 0.0;")
     check_corrections(version, "b4v7check.c 577-735", "true", "thermal_model == 1 || thermal_model == 2", "thermal_model == 2")
+    size_corrections(version, "b4v7check.c", "336-345", "492-497", "498-504", "506-511", "513-533")
     # b4v7ask.c 321-324: the NQS conductance is reported scaled by m
     version.edit("let gtau = if transient_nqs != 0 || ac_nqs != 0 { relaxation_conductance } else { 0.0 };",
                  "let gtau = if transient_nqs != 0 || ac_nqs != 0 { multiplier * relaxation_conductance } else { 0.0 };")
@@ -199,6 +200,7 @@ def version_six():
                  "// mtrlmod is taken as given, any value other than 0 the material model (b4v6set.c 175-176)\n"
                  "    let material_model = mtrlmod;")
     check_corrections(version, "b4v6check.c 391-470", "false", "thermal_model == 1", None)
+    size_corrections(version, "b4v6check.c", "335-344", "491-496", "497-503", "505-510", "512-532")
     return version
 
 
@@ -376,6 +378,7 @@ def version_five():
                  "    // rgatemod 2 as rgatemod 1 (b4v5noi.c 107-110)\n"
                  "    if gate_model == 1 || gate_model == 2 {\n        i(gate, g) +> white_noise(thermal_density * grgeltd * current_multiplier, \"rg\");")
     check_corrections(version, "b4v5check.c 383-460", "false", "thermal_model == 1", None)
+    size_corrections(version, "b4v5check.c", "329-338", "485-490", "491-497", "499-504", "506-526")
     # b4v5ask.c 191-192: the NQS conductance is reported scaled by m
     version.edit("let gtau = if transient_nqs != 0 || ac_nqs != 0 { relaxation_conductance } else { 0.0 };",
                  "let gtau = if transient_nqs != 0 || ac_nqs != 0 { multiplier * relaxation_conductance } else { 0.0 };")
@@ -538,6 +541,16 @@ def effective_gate_voltages(version, lines):
                  "igb_area * (vgs_eff - vbseff) * auxiliary * tunnel_factor(igb_slope, size_aigbacc, size_bigbacc, size_cigbacc, voxacc)")
     version.edit("igb_area * 0.75610 * (vgs_mode - vbs_mode) * auxiliary",
                  "igb_area * 0.75610 * (vgs_eff - vbseff) * auxiliary")
+
+
+def size_corrections(version, check, kappa, low, high, prwg, rdsw):
+    """The lines of the size-value corrections in the version's check (the same tests as b4check.c)."""
+    version.edit("    // the corrections of the size values b4check.c makes and b4ld.c reads: ckappas and ckappad at least 0.02 whatever paramchk\n"
+                 "    // (357-365); under paramchk 1 a2 at least 0.01, an a2 above 1 made 1 with a1 0 (517-528), prwg not negative (531-535), a\n"
+                 "    // negative rdsw zeroing rds0, rds0 and rdswmin not negative (538-557)\n",
+                 f"    // the corrections of the size values {check} makes and the load reads: ckappas and ckappad at least 0.02 whatever\n"
+                 f"    // paramchk ({kappa}); under paramchk 1 a2 at least 0.01 ({low}), an a2 above 1 made 1 with a1 0 ({high}), prwg not\n"
+                 f"    // negative ({prwg}), a negative rdsw zeroing rds0, rds0 and rdswmin not negative ({rdsw})\n")
 
 
 def check_corrections(version, lines, emission, partition, correlation):

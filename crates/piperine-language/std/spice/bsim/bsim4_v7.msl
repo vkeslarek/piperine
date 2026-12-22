@@ -2666,6 +2666,17 @@ analog for Bsim4V7 {
     let check_corrections = true;
     let emission_floor = true;
     let partition_floor = thermal_model == 1 || thermal_model == 2;
+    // the corrections of the size values b4v7check.c makes and the load reads: ckappas and ckappad at least 0.02 whatever
+    // paramchk (336-345); under paramchk 1 a2 at least 0.01 (492-497), an a2 above 1 made 1 with a1 0 (498-504), prwg not
+    // negative (506-511), a negative rdsw zeroing rds0, rds0 and rdswmin not negative (513-533)
+    let checked_ckappas = if size_ckappas < 0.02 { 0.02 } else { size_ckappas };
+    let checked_ckappad = if size_ckappad < 0.02 { 0.02 } else { size_ckappad };
+    let size_checks = paramchk == 1;
+    let checked_a2 = if size_checks && size_a2 < 0.01 { 0.01 } else if size_checks && size_a2 > 1.0 { 1.0 } else { size_a2 };
+    let checked_a1 = if size_checks && size_a2 > 1.0 { 0.0 } else { size_a1 };
+    let checked_prwg = if size_checks && size_prwg < 0.0 { 0.0 } else { size_prwg };
+    let checked_rds0 = if size_checks && (size_rdsw < 0.0 || rds0 < 0.0) { 0.0 } else { rds0 };
+    let checked_rdswmin = if size_checks && size_rdswmin < 0.0 { 0.0 } else { size_rdswmin };
     let checked_source_nvtm = vtm * (if emission_floor && njs < 0.1 { 0.1 } else { njs });
     let checked_drain_nvtm = vtm * (if emission_floor && card_njd < 0.1 { 0.1 } else { card_njd });
     let checked_ntnoi = if check_corrections && ntnoi < 0.0 { 0.0 } else { ntnoi };
@@ -2834,8 +2845,8 @@ analog for Bsim4V7 {
     let rds = if resistance_model == 1 {
         0.0
     } else {
-        let gate_factor = 1.0 / (1.0 + size_prwg * vgsteff) + size_prwb * body_root_change;
-        size_rdswmin + (gate_factor + (gate_factor * gate_factor + 0.01).sqrt()) * rds0 * 0.5
+        let gate_factor = 1.0 / (1.0 + checked_prwg * vgsteff) + size_prwb * body_root_change;
+        checked_rdswmin + (gate_factor + (gate_factor * gate_factor + 0.01).sqrt()) * checked_rds0 * 0.5
     };
     let grdsw = if resistance_model == 1 || rds <= 0.0 { 0.0 } else { 1.0 / rds * nf };
 
@@ -2881,15 +2892,15 @@ analog for Bsim4V7 {
     let wvcox_rds = wvcox * rds;
     let esat = 2.0 * vsattemp / ueff;
     let esat_l = esat * leff;
-    let lambda_value = if size_a1 == 0.0 {
-        size_a2
-    } else if size_a1 > 0.0 {
-        let headroom = 1.0 - size_a2;
-        let t1 = headroom - size_a1 * vgsteff - 0.0001;
-        size_a2 + headroom - 0.5 * (t1 + (t1 * t1 + 0.0004 * headroom).sqrt())
+    let lambda_value = if checked_a1 == 0.0 {
+        checked_a2
+    } else if checked_a1 > 0.0 {
+        let headroom = 1.0 - checked_a2;
+        let t1 = headroom - checked_a1 * vgsteff - 0.0001;
+        checked_a2 + headroom - 0.5 * (t1 + (t1 * t1 + 0.0004 * headroom).sqrt())
     } else {
-        let t1 = size_a2 + size_a1 * vgsteff - 0.0001;
-        0.5 * (t1 + (t1 * t1 + 0.0004 * size_a2).sqrt())
+        let t1 = checked_a2 + checked_a1 * vgsteff - 0.0001;
+        0.5 * (t1 + (t1 * t1 + 0.0004 * checked_a2).sqrt())
     };
     let vgst2vtm = vgsteff + 2.0 * vtm;
     let vdsat = if rds == 0.0 && lambda_value == 1.0 {
@@ -2985,10 +2996,10 @@ analog for Bsim4V7 {
 
     // the bias-dependent source and drain resistances of rdsmod 1 (b4ld.c 2229-2300)
     let source_bias_gate = 0.5 * ((vgs - vfbsd) + ((vgs - vfbsd) * (vgs - vfbsd) + 1.0e-4).sqrt());
-    let source_bias_factor = 1.0 / (1.0 + size_prwg * source_bias_gate) - size_prwb * vbs;
+    let source_bias_factor = 1.0 / (1.0 + checked_prwg * source_bias_gate) - size_prwb * vbs;
     let rs_bias = size_rswmin + (source_bias_factor + (source_bias_factor * source_bias_factor + 0.01).sqrt()) * rs0 * 0.5;
     let drain_bias_gate = 0.5 * ((vgd - vfbsd) + ((vgd - vfbsd) * (vgd - vfbsd) + 1.0e-4).sqrt());
-    let drain_bias_factor = 1.0 / (1.0 + size_prwg * drain_bias_gate) - size_prwb * vbd;
+    let drain_bias_factor = 1.0 / (1.0 + checked_prwg * drain_bias_gate) - size_prwb * vbd;
     let rd_bias = size_rdwmin + (drain_bias_factor + (drain_bias_factor * drain_bias_factor + 0.01).sqrt()) * rd0 * 0.5;
     let gstot = if resistance_model != 0 { source_conductance / (1.0 + source_conductance * rs_bias) } else { source_conductance };
     let gdtot = if resistance_model != 0 { drain_conductance / (1.0 + drain_conductance * rd_bias) } else { drain_conductance };
@@ -3306,8 +3317,8 @@ analog for Bsim4V7 {
     // ---- the overlap charges (b4ld.c 4132-4181), of all fingers; under rgatemod 3 they hang on the mid gate
     let vgdx = if gate_model == 3 { vgmd } else { vgd };
     let vgsx = if gate_model == 3 { vgms } else { vgs };
-    let qgdo = nf * (if capacitance_model == 0 { size_cgdo * vgdx } else { overlap_charge(vgdx, size_cgdo, weff_cv * size_cgdl, size_ckappad) });
-    let qgso = nf * (if capacitance_model == 0 { size_cgso * vgsx } else { overlap_charge(vgsx, size_cgso, weff_cv * size_cgsl, size_ckappas) });
+    let qgdo = nf * (if capacitance_model == 0 { size_cgdo * vgdx } else { overlap_charge(vgdx, size_cgdo, weff_cv * size_cgdl, checked_ckappad) });
+    let qgso = nf * (if capacitance_model == 0 { size_cgso * vgsx } else { overlap_charge(vgsx, size_cgso, weff_cv * size_cgsl, checked_ckappas) });
     let qgbo = size_cgbo * (if gate_model == 3 { vgmb } else { vgb });
 
     // ---- the junction charges (b4ld.c 3944-4061)
