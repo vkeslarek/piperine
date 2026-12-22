@@ -1846,7 +1846,10 @@ analog for Bsim3V0 {
     let idsa = idl * (1.0 + diff_vds / va);
     let ids = idsa * (1.0 + diff_vds / vascbe);
 
-    // the substrate current
+    // the substrate current. b3v0ld.c 1008 stamps `csub = Isub - (Gbb Vbseff + Gbd Vds + Gbg Vgs)` against the matrix
+    // entries Gbb on vbs, so ngspice converges to `Isub + Gbb (Vbs - Vbseff)`; the module contributes `Isub`, the value of
+    // the model. Measured with ngspice-47 on the card of `substrate_current` at vbs = -3 V the residue is at most 0.55 of
+    // the DC_CURRENT bound of the body current (Vbs - Vbseff = -4.3e-4 V); the twin `substrate_reverse_body` holds it
     let isub = substrate_current(sized_alpha0, sized_beta0, leff, diff_vds, idsa);
     let cdrain = ids;
 

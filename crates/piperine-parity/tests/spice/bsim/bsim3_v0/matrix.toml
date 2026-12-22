@@ -286,3 +286,10 @@ analysis = "ac"
 case = "ac_zero_bias"
 quantities = ["v(d)", "v(s)"]
 contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the substrate current at a reverse body bias of 3 V: ngspice converges to Isub + Gbb (Vbs - Vbseff) (b3v0ld.c 1008), the module contributes Isub; the residue is below the contract"
+analysis = "dc"
+case = "substrate_reverse_body"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
