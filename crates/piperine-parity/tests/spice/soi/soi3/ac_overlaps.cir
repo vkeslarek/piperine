@@ -1,4 +1,4 @@
-* the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19) in saturation, the source, drain and body areas given
+* the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19), the source, drain and body areas given, the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm
 VIN vgate 0 DC 1.5 AC 1.0
 RG vgate g 100000.0
 VDD dd 0 DC 2.0

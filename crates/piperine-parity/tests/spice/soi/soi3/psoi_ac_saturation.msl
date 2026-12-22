@@ -1,4 +1,4 @@
-//! Twin of `psoi_ac_saturation.cir`: the charges of a psoi with its body floating (the psoi card of the same oxides and doping, u0 200, vto -0.6) in saturation.
+//! Twin of `psoi_ac_saturation.cir`: the charges of a psoi with its body floating (the psoi card of the same oxides and doping, u0 200, vto -0.6), the drain fed from -2 V through 10 kOhm and the gate from -1.5 V through 100 kOhm.
 mod devices;
 use devices::*;
 use std::spice::soi::{Soi3, Soi3Polarity};

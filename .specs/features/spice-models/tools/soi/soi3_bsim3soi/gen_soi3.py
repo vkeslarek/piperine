@@ -99,7 +99,7 @@ class Soi3Bench:
         return c
 
     def ac(self, name, title, vg, vdd, polarity='nsoi', variant='floating', changes=None, drop=(), instance=None, vb=0.0):
-        c = self.new(name, title)
+        c = self.new(name, title + ', the drain fed from %g V through 10 kOhm and the gate from %g V through 100 kOhm' % (vdd, vg))
         c.source('vin', 'vgate', '0', vg, ac=1.0); c.resistor('rg', 'vgate', 'g', 100000.0)
         c.source('vdd', 'dd', '0', vdd); c.resistor('rd', 'dd', 'd', 10000.0)
         c.source('vs', 's', '0', 0.0); c.source('vgb', 'gb', '0', 0.0)
@@ -141,6 +141,14 @@ class Soi3Bench:
         self.output('self_heating_off', 'an nsoi with its body floating (%s, kox 0: no thermal resistance), vgf 2 V' % base, vg=2.0, changes={'kox': '0.0'})
         self.output('self_heating_network', 'an nsoi with its body and its temperature node as terminals (%s), the five-stage thermal network rt, ct, rt1 to rt4, ct1 to ct4 given on the instance, vgf 2 V' % base, variant='heating', vg=2.0,
                     instance={'rt': '5000.0', 'ct': '1e-12', 'rt1': '2000.0', 'ct1': '2e-12', 'rt2': '1000.0', 'ct2': '4e-12', 'rt3': '500.0', 'ct3': '8e-12', 'rt4': '250.0', 'ct4': '1.6e-11'})
+        c = self.new('self_heating_network_transient', 'an nsoi with its body and its temperature node as terminals (%s) and the five-stage thermal network of self_heating_network with each stage at a time constant of 1 to 16 ns (ct 2e-13, ct1 1e-12, ct2 4e-12, ct3 1.6e-11, ct4 6.4e-11), fed through 1 kOhm, its gate pulsed to 2 V: the heating through the stages' % base)
+        c.source('vdd', 'dd', '0', 3.0); c.resistor('rd', 'dd', 'd', 1000.0)
+        c.pulse('vg', 'g', '0', 0.0, 0.0, 2.0, 1e-09, 1e-10, 1e-10, 2e-08, 4e-08)
+        c.source('vs', 's', '0', 0.0); c.source('vgb', 'gb', '0', 0.0); c.source('vb', 'b', '0', 0.0)
+        self.place(c, 'm1', self.card(c, 'nsoi', 'heating'), 'heating', 'd', 'g', 's', 'gb', b='b', t='t',
+                   instance={'rt': '5000.0', 'ct': '2e-13', 'rt1': '2000.0', 'ct1': '1e-12', 'rt2': '1000.0', 'ct2': '4e-12', 'rt3': '1000.0', 'ct3': '1.6e-11', 'rt4': '1000.0', 'ct4': '6.4e-11'})
+        c.analysis = '.tran 0.1n 40n'
+        c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
         self.output('self_heating_area', 'an nsoi with its body floating (%s, rta 5e-8 and cta 1e-3 scaling the thermal area, kox 1.2, shsi 750, dsi 2400), vgf 2 V' % base, vg=2.0, changes={'rta': '5e-08', 'cta': '0.001', 'kox': '1.2', 'shsi': '750.0', 'dsi': '2400.0'})
         c = self.new('self_heating_transient', 'an nsoi with its body floating and its default thermal network (%s, kox 1.2, shsi 750, dsi 2400) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant' % base)
         c.source('vdd', 'dd', '0', 3.0); c.resistor('rd', 'dd', 'd', 1000.0)
@@ -149,6 +157,15 @@ class Soi3Bench:
         self.place(c, 'm1', self.card(c, 'nsoi', 'floating', {'kox': '1.2', 'shsi': '750.0', 'dsi': '2400.0'}), 'floating', 'd', 'g', 's', 'gb')
         c.analysis = '.tran 0.1n 40n'
         c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
+        c = self.new('self_heating_area_transient', 'an nsoi with its body floating (%s, rta 5e-8 and cta 1e-2 scaling the thermal area) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant' % base)
+        c.source('vdd', 'dd', '0', 3.0); c.resistor('rd', 'dd', 'd', 1000.0)
+        c.pulse('vg', 'g', '0', 0.0, 0.0, 2.0, 1e-09, 1e-10, 1e-10, 2e-08, 4e-08)
+        c.source('vs', 's', '0', 0.0); c.source('vgb', 'gb', '0', 0.0)
+        self.place(c, 'm1', self.card(c, 'nsoi', 'floating', {'rta': '5e-08', 'cta': '0.01'}), 'floating', 'd', 'g', 's', 'gb')
+        c.analysis = '.tran 0.1n 40n'
+        c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
+        self.output('self_heating_junctions', 'an nsoi with its body held at 0.7 V (%s with js 1e-6, js1 1e-5, etad1 1.8, chid 1.3e4, chid1 1.4e4, dvt 0.2), vgf 2 V: the junction currents at the temperature the channel heats to' % base, variant='body', vg=2.0, vb=0.7,
+                    changes={'js': '1e-06', 'js1': '1e-05', 'etad1': '1.8', 'chid': '13000.0', 'chid1': '14000.0', 'dvt': '0.2'}, currents=['i(vd)', 'i(vb)'])
         # junctions
         # reverse biased, the card's js 1e-10 gives a body current at the floor (i(vb) is gmin's): js 1e-6 lifts it
         for name, sweep, what, changes in (('junction_forward', '.dc vb 0 0.9 0.02', 'forward', None), ('junction_reverse', '.dc vb -3 0 0.05', 'reverse', {'js': '1e-06'})):
@@ -166,16 +183,33 @@ class Soi3Bench:
         c.options = ['.options temp=75']
         c.analysis = '.dc vb 0 0.9 0.02'
         c.cell('dc', ['i(vb)'], 'DC_CURRENT', 'the body current')
-        # AC at five biases
+        # AC at six biases
         for name, vg, vdd, what in (('ac_accumulation', -1.0, 0.0, 'accumulation'), ('ac_depletion', 0.3, 0.05, 'depletion'), ('ac_linear', 1.5, 0.1, 'the linear region'),
-                                    ('ac_saturation', 1.5, 2.0, 'saturation'), ('ac_reverse', 1.5, -0.5, 'reverse mode')):
-            self.ac(name, 'the charges of an nsoi with its body floating (%s) in %s, the gate driven through 100 kOhm and the drain through 10 kOhm' % (base, what), vg, vdd)
+                                    ('ac_saturation', 1.5, 2.0, 'strong inversion'), ('ac_pinched_off', 1.5, 5.0, 'saturation'), ('ac_reverse', 1.5, -0.5, 'reverse mode')):
+            self.ac(name, 'the charges of an nsoi with its body floating (%s) in %s' % (base, what), vg, vdd)
         overlaps = {'cgfso': '3e-10', 'cgfdo': '3e-10', 'cgfbo': '1e-10', 'cgbso': '1e-05', 'cgbdo': '1e-05', 'cgbbo': '1e-05', 'ld': '5e-08', 'fmin': '0.5', 'csf': '0.6', 'nplus': '5e+19'}
-        self.ac('ac_overlaps', 'the charges of an nsoi with its body floating (%s with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19) in saturation, the source, drain and body areas given' % base, 1.5, 2.0, changes=overlaps, instance={'as_': '2e-11', 'ad': '2e-11', 'ab': '1e-11'})
-        self.ac('ac_overlaps_derived', 'the charges of an nsoi with its body floating (%s with ld 50 nm and fmin 0.5, the overlaps derived) in saturation' % base, 1.5, 2.0, changes={'ld': '5e-08', 'fmin': '0.5'})
-        self.ac('ac_junction_grading', 'the charges of an nsoi with its body held at -1 V (%s with cj 5e-4, mj 0.4, pb 0.7, fc 0.4) in saturation' % base, 1.5, 2.0, variant='body', vb=-1.0, changes={'cj': '0.0005', 'mj': '0.4', 'pb': '0.7', 'fc': '0.4'})
-        self.ac('ac_junction_given', 'the charges of an nsoi with its body held at -1 V (%s with cbd and cbs given) in saturation' % base, 1.5, 2.0, variant='body', vb=-1.0, changes={'cbd': '2e-15', 'cbs': '2e-15'})
-        self.ac('psoi_ac_saturation', 'the charges of a psoi with its body floating (%s) in saturation' % pbase, -1.5, -2.0, polarity='psoi')
+        self.ac('ac_overlaps', 'the charges of an nsoi with its body floating (%s with every overlap capacitance given, ld 50 nm, fmin 0.5, csf 0.6, nplus 5e19), the source, drain and body areas given' % base, 1.5, 2.0, changes=overlaps, instance={'as_': '2e-11', 'ad': '2e-11', 'ab': '1e-11'})
+        self.ac('ac_overlaps_derived', 'the charges of an nsoi with its body floating (%s with ld 50 nm and fmin 0.5, the overlaps derived)' % base, 1.5, 2.0, changes={'ld': '5e-08', 'fmin': '0.5'})
+        self.ac('ac_junction_grading', 'the charges of an nsoi with its body held at -1 V (%s with cj 5e-4, mj 0.4, pb 0.7, fc 0.4)' % base, 1.5, 2.0, variant='body', vb=-1.0, changes={'cj': '0.0005', 'mj': '0.4', 'pb': '0.7', 'fc': '0.4'})
+        self.ac('ac_junction_given', 'the charges of an nsoi with its body held at -1 V (%s with cbd and cbs given)' % base, 1.5, 2.0, variant='body', vb=-1.0, changes={'cbd': '2e-15', 'cbs': '2e-15'})
+        self.ac('psoi_ac_saturation', 'the charges of a psoi with its body floating (%s)' % pbase, -1.5, -2.0, polarity='psoi')
+        # the params whose capacitance or heating the cases above hold at a fixed voltage or temperature: the back gate driven,
+        # the body behind a resistance, the junctions of a hot device
+        c = self.new('ac_back_gate_driven', 'the charges of an nsoi with its body held at the source (%s with cgbso, cgbdo and cgbbo 1e-2 on areas as, ad and ab of 2e-11, 2e-11 and 1e-11 m^2), its back gate driven through 1 MOhm and its drain fed from 2 V through 10 kOhm, the gate at 1.5 V' % base)
+        c.source('vin', 'drive', '0', 0.0, ac=1.0); c.resistor('rgb', 'drive', 'gb', 1000000.0)
+        c.source('vdd', 'dd', '0', 2.0); c.resistor('rd', 'dd', 'd', 10000.0)
+        c.source('vg', 'g', '0', 1.5); c.source('vs', 's', '0', 0.0); c.source('vb', 'b', '0', 0.0)
+        self.place(c, 'm1', self.card(c, 'nsoi', 'body', {'cgbso': '0.01', 'cgbdo': '0.01', 'cgbbo': '0.01'}), 'body', 'd', 'g', 's', 'gb', b='b', instance={'as_': '2e-11', 'ad': '2e-11', 'ab': '1e-11'})
+        c.analysis = '.ac dec 10 1k 10G'
+        c.cell('ac', ['v(gb)', 'v(d)'], 'AC_MAGNITUDE', 'the back gate and drain voltages, magnitude and phase')
+        for name, given, words in (('ac_body_driven_given', {'cbd': '2e-13', 'cbs': '3e-13', 'pb': '0.7', 'mj': '0.4', 'fc': '0.4'}, 'cbd 2e-13, cbs 3e-13, pb 0.7, mj 0.4, fc 0.4'),
+                                   ('ac_body_driven_grading', {'nplus': '1e+18'}, 'nplus 1e18, the junction capacitances the doping gives')):
+            c = self.new(name, 'the junction charges of an nsoi (%s with %s), its body driven through 1 MOhm at 0.4 V, its drain and source at 0 V and its gate at -1 V' % (base, words))
+            c.source('vin', 'drive', '0', 0.4, ac=1.0); c.resistor('rb', 'drive', 'b', 1000000.0)
+            c.source('vd', 'd', '0', 0.0); c.source('vg', 'g', '0', -1.0); c.source('vs', 's', '0', 0.0); c.source('vgb', 'gb', '0', 0.0)
+            self.place(c, 'm1', self.card(c, 'nsoi', 'body', given), 'body', 'd', 'g', 's', 'gb', b='b')
+            c.analysis = '.ac dec 10 1k 10G'
+            c.cell('ac', ['v(b)'], 'AC_MAGNITUDE', 'the body voltage, magnitude and phase')
         # noise
         # nlev 3 is the default branch of soi3nois.c 139-170, the flicker law of nlev 0: no case of its own
         for nlev in ('0', '1', '2'):
@@ -205,6 +239,7 @@ class Soi3Bench:
         self.output('length_modulation_lx', 'an nsoi with its body floating (%s without lambda: lx 1e-7, vp 0.5, mexp 2), vgf 1.5 V' % base, drop=('lambda',), changes={'lx': '1e-07', 'vp': '0.5', 'mexp': '2.0'})
         self.output('velocity_saturation', 'an nsoi with its body floating (%s with vsat 1e7 cm/s, eta 0.8), vgf 2 V' % base, vg=2.0, changes={'vsat': '10000000.0', 'eta': '0.8'})
         self.output('impact_ionisation', 'an nsoi with its body held at the source (%s with alpha0 1e6, beta0 2e6, lm 1e-7, lm1 1e-8, lm2 1e-9), vgf 1.5 V: the body current' % base, variant='body', changes={'alpha0': '1000000.0', 'beta0': '2000000.0', 'lm': '1e-07', 'lm1': '1e-08', 'lm2': '1e-09'}, currents=['i(vd)', 'i(vb)'])
+        self.output('impact_ionisation_heated', 'an nsoi with its body held at the source (%s with alpha0 1e6, beta0 2e6, lm 1e-7, eta 0.8 and chibeta 2000), vgf 2 V: the body current of a device that heats' % base, variant='body', vg=2.0, changes={'alpha0': '1000000.0', 'beta0': '2000000.0', 'lm': '1e-07', 'eta': '0.8', 'chibeta': '2000.0'}, currents=['i(vd)', 'i(vb)'])
         self.output('parasitic_bipolar', 'an nsoi with its body floating and its parasitic bipolar transistor (%s with alpha0 1e6, lm 1e-7, betabjt 10, betaexp 2.2), vgf 1.5 V' % base, changes={'alpha0': '1000000.0', 'lm': '1e-07', 'betabjt': '10.0', 'betaexp': '2.2'})
         c = self.new('parasitic_bipolar_transient', 'an nsoi with its body floating and its parasitic bipolar transistor (%s with alpha0 1e6, lm 1e-7, betabjt 10, tauf 1e-11, taur 1e-10, tauexp 0.5) fed through 1 kOhm, its gate pulsed to 2 V' % base)
         c.source('vdd', 'dd', '0', 3.0); c.resistor('rd', 'dd', 'd', 1000.0)
@@ -233,12 +268,12 @@ class Soi3Bench:
         c.analysis = '.op'
         c.cell('op', ['i(vd)', 'i(vb)'], 'DC_CURRENT', 'the drain and body currents')
         # initial conditions
-        c = self.new('initial_conditions', 'an nsoi with its body held through 10 kOhm (%s) started with uic from icvds 1 V, icvgfs 1 V, icvgbs 0 V and icvbs 0 V: the drain on 1 pF charged to 1 V and fed through 10 kOhm, rd and rs keeping the holds from closing a loop of potentials' % base)
+        c = self.new('initial_conditions', 'an nsoi with its body held through 10 kOhm (%s) started with uic from icvds 1 V, icvgfs 1 V, icvgbs 0.5 V and icvbs 0.2 V, the back gate on 100 kOhm: the drain on 1 pF charged to 1 V and fed through 10 kOhm, rd and rs keeping the holds from closing a loop of potentials' % base)
         c.source('vdd', 'dd', '0', 2.0); c.resistor('rd', 'dd', 'd', 10000.0); c.capacitor('cd', 'd', '0', 1e-12, ic=1.0)
-        c.source('vg', 'g', '0', 1.0); c.source('vs', 's', '0', 0.0); c.source('vgb', 'gb', '0', 0.0); c.resistor('rb', 'b', '0', 10000.0)
-        self.place(c, 'm1', self.card(c, 'nsoi', 'body'), 'body', 'd', 'g', 's', 'gb', b='b', instance={'icvds': '1.0', 'icvgfs': '1.0', 'icvgbs': '0.0', 'icvbs': '0.0'})
+        c.source('vg', 'g', '0', 1.0); c.source('vs', 's', '0', 0.0); c.resistor('rgb', 'gb', '0', 100000.0); c.resistor('rb', 'b', '0', 10000.0)
+        self.place(c, 'm1', self.card(c, 'nsoi', 'body'), 'body', 'd', 'g', 's', 'gb', b='b', instance={'icvds': '1.0', 'icvgfs': '1.0', 'icvgbs': '0.5', 'icvbs': '0.2'})
         c.analysis = '.tran 0.1n 20n uic'
-        c.cell('tran', ['v(d)', 'v(b)'], 'TRAN_VOLTAGE', 'the drain and body voltages')
+        c.cell('tran', ['v(d)', 'v(b)', 'v(gb)'], 'TRAN_VOLTAGE', 'the drain, body and back gate voltages')
         # an inverter and a ring oscillator
         c = self.new('inverter', 'an SOI CMOS inverter of the nsoi and psoi cards, bodies floating, back gates grounded, driven by a pulse through 1 kOhm: its transient')
         c.source('vdd', 'dd', '0', 3.0)
@@ -273,6 +308,8 @@ def main():
               'Soi3BodySelfHeating against ngspice-47. ngspice reads all six nodes of SOI3, so a case of a shorter terminal list leaves',
               'its missing nodes unconnected in the deck. ngspice has no regression deck of SOI3; the cards are the smoke matrix\'s.',
               'Written by T132\'s generator; every twin is compiled.',
+              'No case moves vfbb, nqfb, nssb and gammab: they reach the evaluation as the arguments vgB and gammaB of SOI3cap, which ignores',
+              'them (soi3cap.c 75-77, soi3load.c 2020 and 2039); off seeds only the first iteration.',
               'No case of its own, measured with ngspice-47: the back gate at a second bias (the card\'s back gate moves no current: -5,',
               '0, 2, 10 and 20 V give the same i(vd) to the last digit) and nlev 3 (soi3nois.c 139-170 runs nlev 0\'s flicker law for it).']
     write_matrix(directory, header, bench.cases, bench.refusals)

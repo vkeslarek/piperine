@@ -1,4 +1,4 @@
-//! Twin of `ac_overlaps_derived.cir`: the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with ld 50 nm and fmin 0.5, the overlaps derived) in saturation.
+//! Twin of `ac_overlaps_derived.cir`: the charges of an nsoi with its body floating (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10 with ld 50 nm and fmin 0.5, the overlaps derived), the drain fed from 2 V through 10 kOhm and the gate from 1.5 V through 100 kOhm.
 mod devices;
 use devices::*;
 use std::spice::soi::{Soi3, Soi3Polarity};
