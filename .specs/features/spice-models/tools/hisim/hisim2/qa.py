@@ -80,18 +80,26 @@ def slug(name):
 # Each entry: the test repeated, and per polarity the values of the test's biasList left out (None: every cell).
 ALL = {'nmos': None, 'pmos': None}
 SAME_AS = {
-    '6_dcSweep_COISUB=0': ('21_dcSweep_CORBNET=0', ALL),  # coisub 0 turns the substrate current off, whatever sub1..svbs give
     '22_dcSweep_CORBNET=1': ('21_dcSweep_CORBNET=0', ALL),  # the card's body resistances (tens of Ohm) carry uA in DC
     '19_dcSweep_CORG=0': ('20_dcSweep_CORG=1', ALL),  # the gate resistance is no DC element
-    '23_dcSweep_CODFM=0': ('20_dcSweep_CORG=1', ALL),  # codfm 0 is the card's own value
     # GIDL acts only at the nmos V(g) = 0.4 V sweep; the WPE densities of the QA (nsubcwpe = 1e-16) act at the low gate biases
     '12_dcSweep_COGIDL=1': ('20_dcSweep_CORG=1', {'nmos': [0.6, 0.8, 1.0, 1.2, 1.5, 1.8], 'pmos': None}),
     '16_dcSweep_WPE': ('20_dcSweep_CORG=1', {'nmos': [1.5, 1.8], 'pmos': [-1.8]}),
     **{name: ('45_acFreq_COOVLP=1', ALL) for name in (
         '46_acFreq_COISUB=0', '48_acFreq_COIIGS=0', '50_acFreq_COGIDL=0', '51_acFreq_COGIDL=1', '52_acFreq_COSTI=0', '53_acFreq_COSTI=1',
-        '55_acFreq_COADOV=1', '56_acFreq_CONQS=0', '57_acFreq_CONQS=1', '58_acFreq_CORG=0', '60_acFreq_CORBNET=0', '61_acFreq_CORBNET=1',
+        '55_acFreq_COADOV=1', '56_acFreq_CONQS=0', '57_acFreq_CONQS=1', '60_acFreq_CORBNET=0', '61_acFreq_CORBNET=1',
         '62_acFreq_COFLICK=0', '63_acFreq_COFLICK=1', '64_acFreq_COTHRML=0', '65_acFreq_COTHRML=1', '66_acFreq_COIGN=0', '67_acFreq_COIGN=1',
         '68_acFreq_WPE', '69_acFreq_CODFM=0')},
+}
+
+# The QA tests whose selector is off while the parameters it gates are set: their values repeat another test's, but no other
+# cell sets those parameters with the selector off, so a module that read them regardless would pass every other cell; each
+# is kept at one point per polarity (the value of its biasList, at its first temperature), where the test of the selector on
+# differs from it by more than the contract (measured in ngspice-47).
+ONE_POINT = {
+    '6_dcSweep_COISUB=0': {'nmos': 1.0, 'pmos': -1.0},  # sub1, sub2l, svgs, svds, slg, svbs set; QA 7 is the same with coisub 1
+    '23_dcSweep_CODFM=0': {'nmos': 1.0, 'pmos': -1.0},  # the instance's nsubcdfm; QA 24 is the same with codfm 1
+    '58_acFreq_CORG=0': {'nmos': None, 'pmos': None},  # rshg and the instance's ngcon in AC; QA 59 is the same with corg 1
 }
 
 
@@ -117,7 +125,7 @@ def write_test(G, pol, test):
     outputs = test['outputs']
     temps = test['temperature']
     first = 27.0 if 27.0 in temps else temps[0]
-    others = [t for t in temps if t != first]
+    others = [t for t in temps if t != first and name not in ONE_POINT]
     rows = []
     case_slug = f'qa_{slug(name)}'
     repeated = SAME_AS[name][1][pol] if name in SAME_AS else []
@@ -136,6 +144,8 @@ def write_test(G, pol, test):
         if 'i(vd)' not in quantities:  # the drain current too, so a test whose own outputs its selector turns off still holds the bias
             quantities.append('i(vd)')
         values = test['list'][1] if 'list' in test else [None]
+        if name in ONE_POINT:
+            values = [ONE_POINT[name][pol]]
         middle = values[len(values) // 2]
         for temp in [first] + others:
             for value in (values if temp == first else [middle]):

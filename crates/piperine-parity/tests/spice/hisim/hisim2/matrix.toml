@@ -14,10 +14,8 @@
 # or inside the bias loop) and coqovsm 0 and 2 (the overlap surface potential from its lower or upper analytical bound).
 # The QA cells left out as repeats (each agrees in ngspice-47 within its contract with the cell of the test after the
 # arrow at the same bias; the biasList values left out, per polarity, all when not given):
-#   6_dcSweep_COISUB=0 -> 21_dcSweep_CORBNET=0
 #   22_dcSweep_CORBNET=1 -> 21_dcSweep_CORBNET=0
 #   19_dcSweep_CORG=0 -> 20_dcSweep_CORG=1
-#   23_dcSweep_CODFM=0 -> 20_dcSweep_CORG=1
 #   12_dcSweep_COGIDL=1 -> 20_dcSweep_CORG=1; nmos V = 0.6, 0.8, 1, 1.2, 1.5, 1.8
 #   16_dcSweep_WPE -> 20_dcSweep_CORG=1; nmos V = 1.5, 1.8; pmos V = -1.8
 #   46_acFreq_COISUB=0 -> 45_acFreq_COOVLP=1
@@ -29,7 +27,6 @@
 #   55_acFreq_COADOV=1 -> 45_acFreq_COOVLP=1
 #   56_acFreq_CONQS=0 -> 45_acFreq_COOVLP=1
 #   57_acFreq_CONQS=1 -> 45_acFreq_COOVLP=1
-#   58_acFreq_CORG=0 -> 45_acFreq_COOVLP=1
 #   60_acFreq_CORBNET=0 -> 45_acFreq_COOVLP=1
 #   61_acFreq_CORBNET=1 -> 45_acFreq_COOVLP=1
 #   62_acFreq_COFLICK=0 -> 45_acFreq_COOVLP=1
@@ -40,6 +37,8 @@
 #   67_acFreq_COIGN=1 -> 45_acFreq_COOVLP=1
 #   68_acFreq_WPE -> 45_acFreq_COOVLP=1
 #   69_acFreq_CODFM=0 -> 45_acFreq_COOVLP=1
+# The QA tests kept at one point per polarity (the selector off with the parameters it gates set; the same test with the
+# selector on differs there by more than the contract): 6_dcSweep_COISUB=0, nmos V = 1, pmos V = -1; 23_dcSweep_CODFM=0, nmos V = 1, pmos V = -1; 58_acFreq_CORG=0.
 
 [[cell]]
 condition = "nmos, id-vds to 1.8 V at vgs = 0.6 V, vbs = 0.0 V: drain and bulk currents"
@@ -2828,6 +2827,13 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, tests/hisim 6_dcSweep_COISUB=0: I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 0, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+analysis = "dc"
+case = "nmos_qa_6_dcsweep_coisub_0_vg1_t27"
+quantities = ["i(vb)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, tests/hisim 7_dcSweep_COISUB=1: I(d), I(b) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 1, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
 analysis = "dc"
 case = "nmos_qa_7_dcsweep_coisub_1_vg0p4_t27"
@@ -3514,6 +3520,13 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, tests/hisim 23_dcSweep_CODFM=0: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nsubcdfm = 1e+17; codfm = 0"
+analysis = "dc"
+case = "nmos_qa_23_dcsweep_codfm_0_vg1_t27"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, tests/hisim 24_dcSweep_CODFM=1: I(d) over V(d) from 0.2 to 1.8 V at V(b) = 0.0, V(g) = 0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nsubcdfm = 1e+17; codfm = 1"
 analysis = "dc"
 case = "nmos_qa_24_dcsweep_codfm_1_vg0p4_t27"
@@ -4074,6 +4087,13 @@ quantities = ["i(vg)", "i(vs)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "nmos, tests/hisim 58_acFreq_CORG=0: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = 1.5, V(g) = 1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 0, rshg = 10.0"
+analysis = "ac"
+case = "nmos_qa_58_acfreq_corg_0_t27"
+quantities = ["i(vg)", "i(vs)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "nmos, tests/hisim 59_acFreq_CORG=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = 1.5, V(g) = 1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 1, rshg = 10.0"
 analysis = "ac"
 case = "nmos_qa_59_acfreq_corg_1_t27"
@@ -4512,6 +4532,13 @@ condition = "pmos, tests/hisim 5_dcSweep_NSUBPDLT: I(d) over V(d) from -0.2 to -
 analysis = "dc"
 case = "pmos_qa_5_dcsweep_nsubpdlt_vgm1_t150"
 quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, tests/hisim 6_dcSweep_COISUB=0: I(b) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm; coisub = 0, sub1 = 1.0, svgs = 1.0, svds = 1.0, sub1l = 0.1, sub2l = 0.1, slg = 1.0, svbs = 1.0"
+analysis = "dc"
+case = "pmos_qa_6_dcsweep_coisub_0_vgm1_t27"
+quantities = ["i(vb)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -5201,6 +5228,13 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "pmos, tests/hisim 23_dcSweep_CODFM=0: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -1.0, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nsubcdfm = 1e+17; codfm = 0"
+analysis = "dc"
+case = "pmos_qa_23_dcsweep_codfm_0_vgm1_t27"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "pmos, tests/hisim 24_dcSweep_CODFM=1: I(d) over V(d) from -0.2 to -1.8 V at V(b) = 0.0, V(g) = -0.4, V(s) = 0.0, 27 C; W = 10 um, L = 100 nm, nsubcdfm = 1e+17; codfm = 1"
 analysis = "dc"
 case = "pmos_qa_24_dcsweep_codfm_1_vgm0p4_t27"
@@ -5757,6 +5791,13 @@ contract = "AC_MAGNITUDE"
 condition = "pmos, tests/hisim 54_acFreq_COADOV=0: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -1.5, V(g) = -1.5, V(s) = 0.0, 150 C, as the admittances from the gate; W = 10 um, L = 100 nm; coadov = 0"
 analysis = "ac"
 case = "pmos_qa_54_acfreq_coadov_0_t150"
+quantities = ["i(vg)", "i(vs)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, tests/hisim 58_acFreq_CORG=0: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -1.5, V(g) = -1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm, ngcon = 0.1; corg = 0, rshg = 10.0"
+analysis = "ac"
+case = "pmos_qa_58_acfreq_corg_0_t27"
 quantities = ["i(vg)", "i(vs)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 

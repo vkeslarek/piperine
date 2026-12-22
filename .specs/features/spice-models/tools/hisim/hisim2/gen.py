@@ -726,6 +726,8 @@ def main():
     head.append('# The QA cells left out as repeats (each agrees in ngspice-47 within its contract with the cell of the test after the')
     head.append('# arrow at the same bias; the biasList values left out, per polarity, all when not given):')
     head += [f'#   {name} -> {same}' + ''.join(f'; {pol} V = {", ".join(f"{v:g}" for v in values)}' for pol, values in by_pol.items() if values is not None) for name, (same, by_pol) in qa.SAME_AS.items()]
+    head.append('# The QA tests kept at one point per polarity (the selector off with the parameters it gates set; the same test with the')
+    head.append('# selector on differs there by more than the contract): ' + '; '.join(f'{name}' + ''.join(f', {pol} V = {v:g}' for pol, v in by_pol.items() if v is not None) for name, by_pol in qa.ONE_POINT.items()) + '.')
     if DROPPED:
         head.append(f'# The QA card entries ngspice-47 hisim2 does not know are left out: {", ".join(DROPPED)}.')
     head.append('')
