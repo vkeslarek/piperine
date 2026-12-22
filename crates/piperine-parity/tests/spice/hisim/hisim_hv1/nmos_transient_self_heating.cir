@@ -1,4 +1,4 @@
-* nmos, self-heating in a transient: the gate steps to 10 V, the drain behind 1 kOhm from 20 V heats over rth0 cth0
+* nmos, self-heating in a transient: the gate steps to 10 V, the drain behind 1 kOhm from 20 V heats over rth0 cth0 (cth0 = 3e-5, a time constant of 3 us)
 VDD supply 0 DC 20.0
 VG g 0 PULSE(0.0 10.0 1e-07 1e-09 1e-09 2e-06 4e-06)
 VS s 0 DC 0.0
@@ -241,7 +241,7 @@ M1 d g s b t hm l=5e-06 w=5e-05
 + rdvg11=0
 + rdvg12=100
 + rth0=0.1
-+ cth0=1e-07
++ cth0=3e-05
 + powrat=1
 + tcjbd=0
 + tcjbs=0

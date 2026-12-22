@@ -1,4 +1,4 @@
-//! Twin of `nmos_drift_lengths.cir`: nmos, the drift lengths: ldrift1 = 1.1 um, ldrift2 = 2 um, loverld and xldld moved, rdslp1 moved (ldrift1 enters with rdslp1, hsmhvtemp_eval.h 200): id-vds at vgs = 10 V.
+//! Twin of `nmos_drift_lengths.cir`: nmos, the drift lengths (corsrd 3, rd = 0.01): ldrift1 = 1.1 um, ldrift2 = 2 um, loverld and xldld moved, rdslp1 moved (ldrift1 enters with rdslp1, hsmhvtemp_eval.h 200): id-vds at vgs = 10 V.
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv1;

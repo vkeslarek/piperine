@@ -1,4 +1,4 @@
-//! Twin of `nmos_transient_self_heating.cir`: nmos, self-heating in a transient: the gate steps to 10 V, the drain behind 1 kOhm from 20 V heats over rth0 cth0.
+//! Twin of `nmos_transient_self_heating.cir`: nmos, self-heating in a transient: the gate steps to 10 V, the drain behind 1 kOhm from 20 V heats over rth0 cth0 (cth0 = 3e-5, a time constant of 3 us).
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv2SelfHeating;
@@ -16,5 +16,5 @@ module NmosTransientSelfHeating() {
     let vs = Source { dc: 0.0 }(s, gnd);
     let vb = Source { dc: 0.0 }(b, gnd);
     let r1 = Resistor { r: 1000.0 }(supply, d);
-    let m1 = HisimHv2SelfHeating { l: 5e-06, w: 5e-05, coovlps: Some(0), coselfheat: 1, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0 }(d, g, s, b, t);
+    let m1 = HisimHv2SelfHeating { l: 5e-06, w: 5e-05, coovlps: Some(0), coselfheat: 1, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, cth0: 3e-05, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0 }(d, g, s, b, t);
 }

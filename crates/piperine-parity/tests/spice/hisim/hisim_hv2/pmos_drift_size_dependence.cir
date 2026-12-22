@@ -1,4 +1,4 @@
-* pmos, the size dependences of the drift resistance (rds, rdsp, rdvds, rdvdsp, rd23l, rd23lp, rd23s, rd23sp) at nf = 4: id-vds at vgs = 10 V
+* pmos, the size dependences of the drift resistance (corsrd 3, rd = 0.01, cordrift 0; rds, rdsp, rdvds, rdvdsp, rd23l, rd23lp, rd23s, rd23sp) at nf = 4: id-vds at vgs = 10 V
 VD d 0 DC 0.0
 VG g 0 DC -10.0
 VS s 0 DC 0.0
@@ -78,7 +78,7 @@ M1 d g s b hm l=5e-06 w=5e-05 nf=4.0
 + xqy1=0
 + xqy2=2
 + rs=0
-+ rd=0
++ rd=0.01
 + vfbc=-1
 + vbi=1.1
 + nsubc=3e+17
@@ -274,19 +274,19 @@ M1 d g s b hm l=5e-06 w=5e-05 nf=4.0
 + rd21=1
 + rd22=0
 + rd22d=0
-+ rd23=0.005
++ rd23=0.02
 + rd24=0
 + rd25=0
 + rdvdl=0
 + rdvdlp=1
-+ rdvds=1.0
-+ rdvdsp=1.1
-+ rd23l=0.1
-+ rd23lp=1.1
-+ rd23s=0.1
-+ rd23sp=1.1
-+ rds=1.0
-+ rdsp=1.1
++ rdvds=100.0
++ rdvdsp=1.2
++ rd23l=-1.0
++ rd23lp=1.2
++ rd23s=50.0
++ rd23sp=1.2
++ rds=100.0
++ rdsp=1.2
 + rdtemp1=0
 + rdtemp2=0
 + rdvdtemp1=0

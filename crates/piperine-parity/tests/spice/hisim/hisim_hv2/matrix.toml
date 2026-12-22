@@ -107,30 +107,10 @@
 # (hsmhvnoi.c 144, hsmhv2noi.c 186).
 # `coldrift` moves no compared quantity in any cell: hsmhv2set.c 183-186 sets it to 1 whatever the card gives
 # (inactivated, Ldrift = ldrift1 + ldrift2).
+# `scp22` moves no compared quantity in any cell: hsmhv2set.c 1563 resets it to 0 whatever the card gives.
+# `scp21` moves no compared quantity in any cell: read only in the term of scp22 (hsmhv2eval.c 1856-1878), which is 0.
 # `cvbk` moves no compared quantity in any cell: read only by hsmhv2set.c, which warns that cvb has inactivated it
 # (hsmhv2set.c 994).
-# `pfn2` moves no compared quantity in any cell (measured): the binned fn2 (hsmhv2eval.c).
-# `wfn2` moves no compared quantity in any cell (measured): the binned fn2 (hsmhv2eval.c).
-# `lcisbks` moves no compared quantity in any cell (measured): the binned cisbks (hsmhv2eval_dio.c 269).
-# `pcisbks` moves no compared quantity in any cell (measured): the binned cisbks (hsmhv2eval_dio.c 269).
-# `wcisbks` moves no compared quantity in any cell (measured): the binned cisbks (hsmhv2eval_dio.c 269).
-# `ljs0s` moves no compared quantity in any cell (measured): the binned js0s (hsmhv2temp_eval_dio.h).
-# `pjs0s` moves no compared quantity in any cell (measured): the binned js0s (hsmhv2temp_eval_dio.h).
-# `wjs0s` moves no compared quantity in any cell (measured): the binned js0s (hsmhv2temp_eval_dio.h).
-# `lrd22` moves no compared quantity in any cell (measured): the binned rd22 (hsmhv2eval.c 3994, the bulk dependence
-# of the old drift resistance).
-# `prd22` moves no compared quantity in any cell (measured): the binned rd22 (hsmhv2eval.c 3994).
-# `wrd22` moves no compared quantity in any cell (measured): the binned rd22 (hsmhv2eval.c 3994).
-# `scp21` moves no compared quantity in any cell (measured): the short-channel term of hsmhv2eval.c 1856: no change in
-# the threshold rows.
-# `scp22` moves no compared quantity in any cell (measured): the short-channel term of hsmhv2eval.c 1856: no change in
-# the threshold rows.
-# `lnsubpsti2` moves no compared quantity in any cell (measured): the binned nsubpsti2 (hsmhv2temp.c), a coefficient
-# sized from the card value, under 1e-9 against nsubpsti2 = 1 of the sti row.
-# `wnsubpsti2` moves no compared quantity in any cell (measured): the binned nsubpsti2 (hsmhv2temp.c), a coefficient
-# sized from the card value, under 1e-9 against nsubpsti2 = 1 of the sti row.
-# `pnsubpsti2` moves no compared quantity in any cell (measured): the binned nsubpsti2 (hsmhv2temp.c), a coefficient
-# sized from the card value, under 1e-9 against nsubpsti2 = 1 of the sti row.
 # The substrate current i(vsub) of the substrate rows is 0 in ngspice-47 at every bias: hsmhv2ld.c stamps the
 # substrate node only as a control of the drain and source resistances (the columns of the substrate in the drain and
 # source rows), with no row of its own, so the substrate draws no current; the cells compare it as the check that the
@@ -176,21 +156,10 @@
 # pmos_qa_dcsw_rs2m_vgm0p1_t27, pmos_qa_dcsw_rs2m_vgm0p6_t27): the points of dcSw_rs2m with the channel nearly off
 # (V(g) = 0.1 V, and 0.6 V for the pmos): cosym, rd and rs act on a current that the drift resistance does not limit
 # there.
-# Set in some cell, but moved by no cell above its contract when put back to the QA card's value (measured with
-# ngspice-47, sm-f fix round 3; each is read by the evaluation, and its term stays under the contract at the biases of
-# the cells that set it): bgtmp1, bgtmp2, cit, cjd, ctemps, fn2, fvbs, gdl, gdld, gdlp, gidl5, gleak4, glkb2, glksd2,
-# glksd3, ibpc2, igtemp2, igtemp3, js0, js0d, js0s, lbgtmp1, lbgtmp2, lcgbo, lclm1, lclm2, lclm3, lcvdsover, lfn2,
-# lfn3, lfvbs, lglkb2, lglksd2, ljs0, ljs0d, lld, lmuesti1, lmuesti2, lmuesti3, lnovers, lnsti, lnsubpsti1,
-# lnsubpsti3, lpowrat, lrd24, lrth0, lsc1, lsc2, lsc3, lscsti1, lscsti2, lsvbs, lvfbover, lvthsti, lvtmp, mjd, muecb0,
-# muecb1, muephs, mueplp, muepsp, muepwp, muesti1, muesti2, muesti3, nsubpsti1, nsubpsti2, nsubpsti3, ovmag, parl2,
-# pbd, pbgtmp1, pbgtmp2, pbswgd, pcgbo, pclm3, pcvdsover, pfn3, pfvbs, pglkb2, pglksd2, pjs0, pjs0d, pmuesti1,
-# pmuesti2, pmuesti3, pnovers, pnsti, pnsubpsti1, pnsubpsti3, ppowrat, prattemp1, prattemp2, prd24, prth0, psc1, psc2,
-# psc3, pscsti1, pscsti2, psvbs, pt2, pt4, pt4p, ptl, ptlp, ptp, pvfbover, pvthsti, pvtmp, qme2, rbpd, rbps, rd25,
-# rdrcar, rdrdl2, rdrmuelp, rdrvmaxlp, rdrvmaxwp, rdrvtmp, sa, saref, sb, sbref, sc3, sc4, scsti1, scsti2, sd, slgl,
-# slglp, subld1lp, svbs, svbsl, svbslp, svgs, svgsl, svgslp, tpoly, vtmp, vzadd0, wbgtmp1, wbgtmp2, wcgbo, wclm1,
-# wclm2, wclm3, wcvdsover, wfn3, wfvbs, wglkb2, wglksd2, wjs0, wjs0d, wl, wl1, wl1p, wld, wln, wmuesti1, wmuesti2,
-# wmuesti3, wnovers, wnsti, wnsubpsti1, wnsubpsti3, wpowrat, wrd24, wrth0, wsc1, wsc2, wsc3, wscsti1, wscsti2, wsvbs,
-# wvfbover, wvthsti, wvtmp, xpvdthg, xti2s, xw, xwd, xwdc.
+# Every other param some cell sets away from the QA card moves a compared quantity above its contract, in the nmos and
+# in the pmos cells, when put back (measured with ngspice-47, sm-f fix round 4, one param at a time). The params whose
+# terms are small on the QA card's device (the size, stress, temperature, tunnelling, junction and binning terms) are
+# held by the rows that give them a value and a bias where they act.
 # The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them, and the transient
 # that reads them (with uic) is refused below.
 
@@ -475,42 +444,42 @@ quantities = ["i(vb)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the drift resistance (corsrd 3, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = 0.0 V; the binned coefficients of rd24, rd22, rd23, rdict1, rdov13, rdslp1, rdvd, rdvg11 set as on the binned card"
+condition = "nmos, the drift resistance (corsrd 3, rd = 0.01, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = 0.0 V; the binned coefficients of rd24, rd22, rd23, rdict1, rdov13, rdslp1, rdvd, rdvg11 set as on the binned card"
 analysis = "dc"
 case = "nmos_drift_bias_dependence_vbs_zero"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the drift resistance (corsrd 3, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = 0.0 V; the binned coefficients of rd24, rd22, rd23, rdict1, rdov13, rdslp1, rdvd, rdvg11 set as on the binned card"
+condition = "pmos, the drift resistance (corsrd 3, rd = 0.01, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = 0.0 V; the binned coefficients of rd24, rd22, rd23, rdict1, rdov13, rdslp1, rdvd, rdvg11 set as on the binned card"
 analysis = "dc"
 case = "pmos_drift_bias_dependence_vbs_zero"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the drift resistance (corsrd 3, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = -1.5 V; the binned coefficients of rdvb set as on the binned card"
+condition = "nmos, the drift resistance (corsrd 3, rd = 0.01, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = -1.5 V; the binned coefficients of rdvb set as on the binned card"
 analysis = "dc"
 case = "nmos_drift_bias_dependence_vbs_deep"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the drift resistance (corsrd 3, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = -1.5 V; the binned coefficients of rdvb set as on the binned card"
+condition = "pmos, the drift resistance (corsrd 3, rd = 0.01, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = -1.5 V; the binned coefficients of rdvb set as on the binned card"
 analysis = "dc"
 case = "pmos_drift_bias_dependence_vbs_deep"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the drift lengths: ldrift1 = 1.1 um, ldrift2 = 2 um, loverld and xldld moved, rdslp1 moved (ldrift1 enters with rdslp1, hsmhvtemp_eval.h 200) with coldrift 0 (inactivated in HiSIM_HV 2: ngspice warns and keeps Ldrift = ldrift1 + ldrift2, hsmhv2set.c 183-186): id-vds at vgs = 10 V"
+condition = "nmos, the drift lengths (corsrd 3, rd = 0.01, cordrift 0): ldrift1 = 1.1 um, ldrift2 = 2 um, loverld and xldld moved, rdslp1 moved (ldrift1 enters with rdslp1, hsmhvtemp_eval.h 200) with coldrift 0 (inactivated in HiSIM_HV 2: ngspice warns and keeps Ldrift = ldrift1 + ldrift2, hsmhv2set.c 183-186): id-vds at vgs = 10 V"
 analysis = "dc"
 case = "nmos_drift_lengths"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the drift lengths: ldrift1 = 1.1 um, ldrift2 = 2 um, loverld and xldld moved, rdslp1 moved (ldrift1 enters with rdslp1, hsmhvtemp_eval.h 200) with coldrift 0 (inactivated in HiSIM_HV 2: ngspice warns and keeps Ldrift = ldrift1 + ldrift2, hsmhv2set.c 183-186): id-vds at vgs = 10 V"
+condition = "pmos, the drift lengths (corsrd 3, rd = 0.01, cordrift 0): ldrift1 = 1.1 um, ldrift2 = 2 um, loverld and xldld moved, rdslp1 moved (ldrift1 enters with rdslp1, hsmhvtemp_eval.h 200) with coldrift 0 (inactivated in HiSIM_HV 2: ngspice warns and keeps Ldrift = ldrift1 + ldrift2, hsmhv2set.c 183-186): id-vds at vgs = 10 V"
 analysis = "dc"
 case = "pmos_drift_lengths"
 quantities = ["i(vd)"]
@@ -531,14 +500,14 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the size dependences of the drift resistance (rds, rdsp, rdvds, rdvdsp, rd23l, rd23lp, rd23s, rd23sp) at nf = 4: id-vds at vgs = 10 V"
+condition = "nmos, the size dependences of the drift resistance (corsrd 3, rd = 0.01, cordrift 0; rds, rdsp, rdvds, rdvdsp, rd23l, rd23lp, rd23s, rd23sp) at nf = 4: id-vds at vgs = 10 V"
 analysis = "dc"
 case = "nmos_drift_size_dependence"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the size dependences of the drift resistance (rds, rdsp, rdvds, rdvdsp, rd23l, rd23lp, rd23s, rd23sp) at nf = 4: id-vds at vgs = 10 V"
+condition = "pmos, the size dependences of the drift resistance (corsrd 3, rd = 0.01, cordrift 0; rds, rdsp, rdvds, rdvdsp, rd23l, rd23lp, rd23s, rd23sp) at nf = 4: id-vds at vgs = 10 V"
 analysis = "dc"
 case = "pmos_drift_size_dependence"
 quantities = ["i(vd)"]
@@ -699,16 +668,16 @@ quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the punch-through current (ptl, ptp, pt2, pt4, pt4p, ptlp) and the drain-induced leakage (gdl, gdlp, gdld) with gdsleak: id-vds at vgs = 0 V"
+condition = "nmos, the drain to source leakage conductance gdsleak: id-vds at vgs = 0 V"
 analysis = "dc"
-case = "nmos_punch_through_leakage"
+case = "nmos_drain_source_leakage"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the punch-through current (ptl, ptp, pt2, pt4, pt4p, ptlp) and the drain-induced leakage (gdl, gdlp, gdld) with gdsleak: id-vds at vgs = 0 V"
+condition = "pmos, the drain to source leakage conductance gdsleak: id-vds at vgs = 0 V"
 analysis = "dc"
-case = "pmos_punch_through_leakage"
+case = "pmos_drain_source_leakage"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
@@ -825,14 +794,14 @@ quantities = ["i(vd)", "i(vg)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, self-heating in a transient: the gate steps to 10 V, the drain behind 1 kOhm from 20 V heats over rth0 cth0"
+condition = "nmos, self-heating in a transient: the gate steps to 10 V, the drain behind 1 kOhm from 20 V heats over rth0 cth0 (cth0 = 3e-5, a time constant of 3 us)"
 analysis = "tran"
 case = "nmos_transient_self_heating"
 quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "pmos, self-heating in a transient: the gate steps to 10 V, the drain behind 1 kOhm from 20 V heats over rth0 cth0"
+condition = "pmos, self-heating in a transient: the gate steps to 10 V, the drain behind 1 kOhm from 20 V heats over rth0 cth0 (cth0 = 3e-5, a time constant of 3 us)"
 analysis = "tran"
 case = "pmos_transient_self_heating"
 quantities = ["v(d)"]
@@ -2069,6 +2038,608 @@ analysis = "dc"
 case = "pmos_self_heating_cotemp3"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the band gap temperature terms bgtmp1, bgtmp2 with their l, w, p coefficients at 150 C: id-vgs from -1 V to 3 V at vds = 10 V"
+analysis = "dc"
+case = "nmos_subthreshold_band_gap_hot"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the band gap temperature terms bgtmp1, bgtmp2 with their l, w, p coefficients at 150 C: id-vgs from -1 V to 3 V at vds = 10 V"
+analysis = "dc"
+case = "pmos_subthreshold_band_gap_hot"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the temperature slopes of the saturation velocity, vmaxt1 = -2e-3, vmaxt2 = -1e-6 and vtmp with its l, w, p coefficients, at 150 C, no drain resistance (corsrd 0, cordrift 0), L = 2 um: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "nmos_velocity_temperature"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the temperature slopes of the saturation velocity, vmaxt1 = -2e-3, vmaxt2 = -1e-6 and vtmp with its l, w, p coefficients, at 150 C, no drain resistance (corsrd 0, cordrift 0), L = 2 um: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "pmos_velocity_temperature"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the bulk-bias terms of the substrate current (coisub 1, svbs with its l, w, p coefficients, svbsl, svbslp) with the bulk at -3 V, L = 2 um: id-vds at vgs = 5 V, drain and bulk currents"
+analysis = "dc"
+case = "nmos_substrate_current_body_bias"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the bulk-bias terms of the substrate current (coisub 1, svbs with its l, w, p coefficients, svbsl, svbslp) with the bulk at -3 V, L = 2 um: id-vds at vgs = 5 V, drain and bulk currents"
+analysis = "dc"
+case = "pmos_substrate_current_body_bias"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the size terms of the substrate current (coisub 1, slg, slgl, slglp, svgs with its l, w, p coefficients, svgsl, svgslp), L = 2 um: id-vgs at vds = 10 V, drain and bulk currents"
+analysis = "dc"
+case = "nmos_substrate_current_size"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the size terms of the substrate current (coisub 1, slg, slgl, slglp, svgs with its l, w, p coefficients, svgsl, svgslp), L = 2 um: id-vgs at vds = 10 V, drain and bulk currents"
+analysis = "dc"
+case = "pmos_substrate_current_size"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the threshold share ibpc2 of the impact-ionization induced bulk potential change (coisub 1, ibpc1 1e4), L = 1 um (xldld = 1e-7): id-vds at vgs = 3 V, drain and bulk currents"
+analysis = "dc"
+case = "nmos_bulk_potential_threshold"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the threshold share ibpc2 of the impact-ionization induced bulk potential change (coisub 1, ibpc1 1e4), L = 1 um (xldld = 1e-7): id-vds at vgs = 3 V, drain and bulk currents"
+analysis = "dc"
+case = "pmos_bulk_potential_threshold"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the Fowler-Nordheim current (coiigs 1, fn1 = 50) with fn2, fn3, fvbs and their l, w, p coefficients, the bulk at -5 V, W = 100 um, L = 8 um: vgs to 10 V at vds = 0.1 V"
+analysis = "dc"
+case = "nmos_gate_current_body_bias"
+quantities = ["i(vg)", "i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the Fowler-Nordheim current (coiigs 1, fn1 = 50) with fn2, fn3, fvbs and their l, w, p coefficients, the bulk at -5 V, W = 100 um, L = 8 um: vgs to 10 V at vds = 0.1 V"
+analysis = "dc"
+case = "pmos_gate_current_body_bias"
+quantities = ["i(vg)", "i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the gate to source and drain tunnelling (coiigs 1) of glksd1, glksd2 with their l, w, p coefficients and glksd3, W = 100 um, L = 8 um: vgs from 0 V to -10 V at vds = 0.1 V"
+analysis = "dc"
+case = "nmos_gate_current_source_drain"
+quantities = ["i(vg)", "i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the gate to source and drain tunnelling (coiigs 1) of glksd1, glksd2 with their l, w, p coefficients and glksd3, W = 100 um, L = 8 um: vgs from 0 V to -10 V at vds = 0.1 V"
+analysis = "dc"
+case = "pmos_gate_current_source_drain"
+quantities = ["i(vg)", "i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the gate to bulk tunnelling in accumulation (coiigs 1) of glkb1, glkb2 with their l, w, p coefficients, W = 100 um, L = 8 um: vgs from 0 V to -10 V at vds = 0.1 V"
+analysis = "dc"
+case = "nmos_gate_current_bulk"
+quantities = ["i(vg)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the gate to bulk tunnelling in accumulation (coiigs 1) of glkb1, glkb2 with their l, w, p coefficients, W = 100 um, L = 8 um: vgs from 0 V to -10 V at vds = 0.1 V"
+analysis = "dc"
+case = "pmos_gate_current_bulk"
+quantities = ["i(vg)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the temperature terms igtemp2 = 32 and igtemp3 = 3000 of the gate tunnelling and its field term gleak4 (coiigs 1) at 150 C, W = 100 um, L = 8 um: vgs to 10 V at vds = 0.1 V"
+analysis = "dc"
+case = "nmos_gate_current_temperature"
+quantities = ["i(vg)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the temperature terms igtemp2 = 32 and igtemp3 = 3000 of the gate tunnelling and its field term gleak4 (coiigs 1) at 150 C, W = 100 um, L = 8 um: vgs to 10 V at vds = 0.1 V"
+analysis = "dc"
+case = "pmos_gate_current_temperature"
+quantities = ["i(vg)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the threshold share gidl5 of GIDL (cogidl 1), L = 1 um (xldld = 1e-7): vgs from -5 V to 1 V at vds = 10 V, drain and bulk currents"
+analysis = "dc"
+case = "nmos_gidl_threshold"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the threshold share gidl5 of GIDL (cogidl 1), L = 1 um (xldld = 1e-7): vgs from -5 V to 1 V at vds = 10 V, drain and bulk currents"
+analysis = "dc"
+case = "pmos_gidl_threshold"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the width offsets (xw = 1e-7, xwd = 5e-8, wl = 2e-11, wld = 1e-6, wln = 1.1) at W = 5 um: id-vgs at vds = 10 V"
+analysis = "dc"
+case = "nmos_width_offsets_narrow"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the width offsets (xw = 1e-7, xwd = 5e-8, wl = 2e-11, wld = 1e-6, wln = 1.1) at W = 5 um: id-vgs at vds = 10 V"
+analysis = "dc"
+case = "pmos_width_offsets_narrow"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the width offset xwdc = 1e-7 of the charges at W = 5 um: the admittances from the gate at vgs = 5 V, vds = 0 V"
+analysis = "ac"
+case = "nmos_ac_width_offset_narrow"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the width offset xwdc = 1e-7 of the charges at W = 5 um: the admittances from the gate at vgs = 5 V, vds = 0 V"
+analysis = "ac"
+case = "pmos_ac_width_offset_narrow"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the length offsets (ll = 1e-12, lld = 5e-7, lln = 1.1), no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7): id-vgs at vds = 0.1 V"
+analysis = "dc"
+case = "nmos_length_offsets_short"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the length offsets (ll = 1e-12, lld = 5e-7, lln = 1.1), no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7): id-vgs at vds = 0.1 V"
+analysis = "dc"
+case = "pmos_length_offsets_short"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the short-channel terms sc1, sc2, sc3 with their l, w, p coefficients, sc4, parl2 = 2e-7, no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7): id-vgs from -1 V to 3 V at vds = 0.1 V, vbs = -1.5 V"
+analysis = "dc"
+case = "nmos_short_channel_low_vd"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the short-channel terms sc1, sc2, sc3 with their l, w, p coefficients, sc4, parl2 = 2e-7, no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7): id-vgs from -1 V to 3 V at vds = 0.1 V, vbs = -1.5 V"
+analysis = "dc"
+case = "pmos_short_channel_low_vd"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the short-channel terms sc1, sc2, sc3 with their l, w, p coefficients, sc4, parl2 = 2e-7, no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7): id-vgs from -1 V to 3 V at vds = 10.0 V, vbs = -1.5 V"
+analysis = "dc"
+case = "nmos_short_channel_high_vd"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the short-channel terms sc1, sc2, sc3 with their l, w, p coefficients, sc4, parl2 = 2e-7, no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7): id-vgs from -1 V to 3 V at vds = 10.0 V, vbs = -1.5 V"
+analysis = "dc"
+case = "pmos_short_channel_high_vd"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the Coulomb mobility muecb0, muecb1 and the size terms muephw, muepwp, muephl, mueplp, muephs, muepsp of the phonon mobility, no drain resistance (corsrd 0, cordrift 0), W = 5 um, L = 2 um: id-vgs from -1 V to 3 V at vds = 0.1 V"
+analysis = "dc"
+case = "nmos_coulomb_mobility"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the Coulomb mobility muecb0, muecb1 and the size terms muephw, muepwp, muephl, mueplp, muephs, muepsp of the phonon mobility, no drain resistance (corsrd 0, cordrift 0), W = 5 um, L = 2 um: id-vgs from -1 V to 3 V at vds = 0.1 V"
+analysis = "dc"
+case = "pmos_coulomb_mobility"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the quantum terms qme1, qme2, qme3 at a scale that acts, no drain resistance (corsrd 0, cordrift 0): id-vgs from 0 V to 10 V at vds = 0.1 V"
+analysis = "dc"
+case = "nmos_quantum_threshold"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the quantum terms qme1, qme2, qme3 at a scale that acts, no drain resistance (corsrd 0, cordrift 0): id-vgs from 0 V to 10 V at vds = 0.1 V"
+analysis = "dc"
+case = "pmos_quantum_threshold"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the STI stress of the mobility (muesti1, muesti2, muesti3 with their l, w, p coefficients, saref, sbref, sa, sb, sd, nf = 2), no drain resistance (corsrd 0, cordrift 0): id-vgs from 0 V to 10 V at vds = 0.1 V"
+analysis = "dc"
+case = "nmos_stress_mobility"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the STI stress of the mobility (muesti1, muesti2, muesti3 with their l, w, p coefficients, saref, sbref, sa, sb, sd, nf = 2), no drain resistance (corsrd 0, cordrift 0): id-vgs from 0 V to 10 V at vds = 0.1 V"
+analysis = "dc"
+case = "pmos_stress_mobility"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the STI stress of the pocket doping (nsubpsti1, nsubpsti2, nsubpsti3 with their l, w, p coefficients, saref, sbref, sa, sb, sd, nf = 2), no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7): id-vgs from -1 V to 3 V at vds = 0.1 V"
+analysis = "dc"
+case = "nmos_stress_doping"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the STI stress of the pocket doping (nsubpsti1, nsubpsti2, nsubpsti3 with their l, w, p coefficients, saref, sbref, sa, sb, sd, nf = 2), no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7): id-vgs from -1 V to 3 V at vds = 0.1 V"
+analysis = "dc"
+case = "pmos_stress_doping"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the STI edge current (coisti 1, wsti 1e-7, nsti, vthsti, scsti1, scsti2 with their l, w, p coefficients, wl1, wl1p with wstil), no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7), W = 5 um: id-vgs from -1 V to 3 V at vds = 5 V"
+analysis = "dc"
+case = "nmos_sti_edge"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the STI edge current (coisti 1, wsti 1e-7, nsti, vthsti, scsti1, scsti2 with their l, w, p coefficients, wl1, wl1p with wstil), no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7), W = 5 um: id-vgs from -1 V to 3 V at vds = 5 V"
+analysis = "dc"
+case = "pmos_sti_edge"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the output noise with cit = 1e-6 (the interface traps of the flicker noise, coflick 1), vgs = 2.5 V, W = 100 um, L = 8 um"
+analysis = "noise"
+case = "nmos_noise_interface_traps"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "pmos, the output noise with cit = 1e-6 (the interface traps of the flicker noise, coflick 1), vgs = 2.5 V, W = 100 um, L = 8 um"
+analysis = "noise"
+case = "pmos_noise_interface_traps"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "nmos, the body network (corbnet 1) with rbpb = 100, rbpd = rbps = 500: the admittances from the bulk at vgs = 0 V, vds = 5 V to 1e11 Hz"
+analysis = "ac"
+case = "nmos_ac_body_network_resistive"
+quantities = ["i(vb)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the body network (corbnet 1) with rbpb = 100, rbpd = rbps = 500: the admittances from the bulk at vgs = 0 V, vds = 5 V to 1e11 Hz"
+analysis = "ac"
+case = "pmos_ac_body_network_resistive"
+quantities = ["i(vb)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the bulk delay dly3 = 1e-5 of the non-quasi-static model (conqs 1): the admittances from the bulk at vgs = 5 V, vds = 10 V to 1e11 Hz"
+analysis = "ac"
+case = "nmos_ac_nqs_bulk_delay"
+quantities = ["i(vb)", "i(vg)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the bulk delay dly3 = 1e-5 of the non-quasi-static model (conqs 1): the admittances from the bulk at vgs = 5 V, vds = 10 V to 1e11 Hz"
+analysis = "ac"
+case = "pmos_ac_nqs_bulk_delay"
+quantities = ["i(vb)", "i(vg)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the gate to bulk overlap cgbo and the flat band vfbover with their l, w, p coefficients and tpoly: the admittances from the gate at vgs = 0 V, vds = 5 V"
+analysis = "ac"
+case = "nmos_ac_overlap_bias"
+quantities = ["i(vg)", "i(vd)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the gate to bulk overlap cgbo and the flat band vfbover with their l, w, p coefficients and tpoly: the admittances from the gate at vgs = 0 V, vds = 5 V"
+analysis = "ac"
+case = "pmos_ac_overlap_bias"
+quantities = ["i(vg)", "i(vd)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the share cvdsover of the overlap charge taken at the drain terminal, with its l, w, p coefficients, where the drift region drops a voltage: the admittances from the gate at vgs = 10 V, vds = 10 V"
+analysis = "ac"
+case = "nmos_ac_overlap_drain_drop"
+quantities = ["i(vg)", "i(vd)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the share cvdsover of the overlap charge taken at the drain terminal, with its l, w, p coefficients, where the drift region drops a voltage: the admittances from the gate at vgs = 10 V, vds = 10 V"
+analysis = "ac"
+case = "pmos_ac_overlap_drain_drop"
+quantities = ["i(vg)", "i(vd)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the source overlap doping novers with its l, w, p coefficients (coovlps 1, lovers): the admittances from the source at vgs = -2 V, vds = 0 V"
+analysis = "ac"
+case = "nmos_ac_overlap_source_doping"
+quantities = ["i(vs)", "i(vg)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the source overlap doping novers with its l, w, p coefficients (coovlps 1, lovers): the admittances from the source at vgs = -2 V, vds = 0 V"
+analysis = "ac"
+case = "pmos_ac_overlap_source_doping"
+quantities = ["i(vs)", "i(vg)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the simplified overlap model (coovlp 1, nover 0) with ovslp = 1e-4 and ovmag = 5: the admittances from the gate at vgs = 0 V, vds = 5 V"
+analysis = "ac"
+case = "nmos_ac_overlap_magnitude"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the simplified overlap model (coovlp 1, nover 0) with ovslp = 1e-4 and ovmag = 5: the admittances from the gate at vgs = 0 V, vds = 5 V"
+analysis = "ac"
+case = "pmos_ac_overlap_magnitude"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the drift resistance terms rd22, rd24 with their l, w, p coefficients, rd22d, rd25 and rd20 (corsrd 3, cordrift 0) with the bulk at -3 V: id-vds at vgs = 5 V"
+analysis = "dc"
+case = "nmos_drift_gate_and_bulk"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the drift resistance terms rd22, rd24 with their l, w, p coefficients, rd22d, rd25 and rd20 (corsrd 3, cordrift 0) with the bulk at -3 V: id-vds at vgs = 5 V"
+analysis = "dc"
+case = "pmos_drift_gate_and_bulk"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the power fraction powrat and the thermal resistance rth0 with their l, w, p coefficients, prattemp1, prattemp2, rthtemp1, rthtemp2 under self-heating (cordrift 0): id-vds at vgs = 10 V"
+analysis = "dc"
+case = "nmos_self_heating_power_room"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the power fraction powrat and the thermal resistance rth0 with their l, w, p coefficients, prattemp1, prattemp2, rthtemp1, rthtemp2 under self-heating (cordrift 0): id-vds at vgs = 10 V"
+analysis = "dc"
+case = "pmos_self_heating_power_room"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the power fraction powrat and the thermal resistance rth0 with their l, w, p coefficients, prattemp1, prattemp2, rthtemp1, rthtemp2 under self-heating (cordrift 0): id-vds at vgs = 10 V at 150 C"
+analysis = "dc"
+case = "nmos_self_heating_power_hot"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the power fraction powrat and the thermal resistance rth0 with their l, w, p coefficients, prattemp1, prattemp2, rthtemp1, rthtemp2 under self-heating (cordrift 0): id-vds at vgs = 10 V at 150 C"
+analysis = "dc"
+case = "pmos_self_heating_power_hot"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the area current js0 of the junctions with its l, w, p coefficients (js0sw 0), forward: vbs from 0 to 0.8 V"
+analysis = "dc"
+case = "nmos_area_junction"
+quantities = ["i(vb)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the area current js0 of the junctions with its l, w, p coefficients (js0sw 0), forward: vbs from 0 to 0.8 V"
+analysis = "dc"
+case = "pmos_area_junction"
+quantities = ["i(vb)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the punch-through current ptl = 1 with ptlp, ptp, pt2, pt4, pt4p: id-vgs from 0 V to 3 V at vds = 20 V, L = 2 um"
+analysis = "dc"
+case = "nmos_punch_through_subthreshold"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the punch-through current ptl = 1 with ptlp, ptp, pt2, pt4, pt4p: id-vgs from 0 V to 3 V at vds = 20 V, L = 2 um"
+analysis = "dc"
+case = "pmos_punch_through_subthreshold"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the drain-induced conductance gdl = 0.1 with gdlp, gdld: id-vgs from 0 V to 3 V at vds = 20 V, L = 2 um"
+analysis = "dc"
+case = "nmos_drain_leakage_conductance"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the drain-induced conductance gdl = 0.1 with gdlp, gdld: id-vgs from 0 V to 3 V at vds = 20 V, L = 2 um"
+analysis = "dc"
+case = "pmos_drain_leakage_conductance"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the surface-potential offset vzadd0 = 0.1, no drain resistance (corsrd 0, cordrift 0): id-vds from 0 to 1 V at vgs = 0.5 V"
+analysis = "dc"
+case = "nmos_surface_potential_offset"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the surface-potential offset vzadd0 = 0.1, no drain resistance (corsrd 0, cordrift 0): id-vds from 0 to 1 V at vgs = 0.5 V"
+analysis = "dc"
+case = "pmos_surface_potential_offset"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the channel-length modulation clm1, clm2, clm3 with their l, w, p coefficients, no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7): id-vds at vgs = 2 V"
+analysis = "dc"
+case = "nmos_channel_length_modulation"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the channel-length modulation clm1, clm2, clm3 with their l, w, p coefficients, no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7): id-vds at vgs = 2 V"
+analysis = "dc"
+case = "pmos_channel_length_modulation"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the length exponent subld1lp and the gate term xpvdthg of the impact ionization of the drift region (coisub 1): id-vds at vgs = 5 V, drain and bulk currents"
+analysis = "dc"
+case = "nmos_drift_ionization_size"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the length exponent subld1lp and the gate term xpvdthg of the impact ionization of the drift region (coisub 1): id-vds at vgs = 5 V, drain and bulk currents"
+analysis = "dc"
+case = "pmos_drift_ionization_size"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the size exponents rdrmuelp, rdrvmaxlp, rdrvmaxwp and rdrcar, rdrdl2, rdrvtmp of the drift model (cordrift 1, rdrvmax 3e6) at 150 C, W = 5 um, L = 2 um: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "nmos_drift_model_size"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the size exponents rdrmuelp, rdrvmaxlp, rdrvmaxwp and rdrcar, rdrdl2, rdrvtmp of the drift model (cordrift 1, rdrvmax 3e6) at 150 C, W = 5 um, L = 2 um: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "pmos_drift_model_size"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the charge of the drift model (rdrcx, rdrqover, rdrdjunc, rdrdl1), its mobility rdrmue = 200 with rdrmuel, its velocity exponent rdrbb with rdrbbtmp and rdrvmax 3e6 (cordrift 1) at 150 C, W = 5 um, L = 2 um: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "nmos_drift_model_charge"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the charge of the drift model (rdrcx, rdrqover, rdrdjunc, rdrdl1), its mobility rdrmue = 200 with rdrmuel, its velocity exponent rdrbb with rdrbbtmp and rdrvmax 3e6 (cordrift 1) at 150 C, W = 5 um, L = 2 um: id-vds at vgs = 10 V"
+analysis = "dc"
+case = "pmos_drift_model_charge"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the area currents js0d, js0s of the two junctions with their l, w, p coefficients (js0swd, js0sws 0), forward: vbs from 0 to 0.8 V"
+analysis = "dc"
+case = "nmos_area_junctions_drain_source"
+quantities = ["i(vd)", "i(vs)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the area currents js0d, js0s of the two junctions with their l, w, p coefficients (js0swd, js0sws 0), forward: vbs from 0 to 0.8 V"
+analysis = "dc"
+case = "pmos_area_junctions_drain_source"
+quantities = ["i(vd)", "i(vs)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the area, sidewall and gate-edge capacitances of the drain junction (cjd, mjd, pbd, cjswd, mjswd, pbswd, cjswgd, mjswgd, pbswgd): the admittances from the drain at vgs = 0 V, vds = 5 V"
+analysis = "ac"
+case = "nmos_ac_area_junctions_drain"
+quantities = ["i(vd)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the area, sidewall and gate-edge capacitances of the drain junction (cjd, mjd, pbd, cjswd, mjswd, pbswd, cjswgd, mjswgd, pbswgd): the admittances from the drain at vgs = 0 V, vds = 5 V"
+analysis = "ac"
+case = "pmos_ac_area_junctions_drain"
+quantities = ["i(vd)", "i(vb)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the reverse source junction (js0s 1e-5) with xti2s, ctemps, cisbs, cvbs, cisbks and its l, w, p coefficients at 150 C: vs from 0 to 20 V"
+analysis = "dc"
+case = "nmos_source_junction_reverse_hot"
+quantities = ["i(vs)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the reverse source junction (js0s 1e-5) with xti2s, ctemps, cisbs, cvbs, cisbks and its l, w, p coefficients at 150 C: vs from 0 to 20 V"
+analysis = "dc"
+case = "pmos_source_junction_reverse_hot"
+quantities = ["i(vs)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the pocket terms scp1, scp2, scp3 with their l, w, p coefficients and the deep bulk bias bs1, bs2, no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7), the bulk at -3 V: id-vgs from -1 V to 3 V at vds = 5 V"
+analysis = "dc"
+case = "nmos_pocket_body_bias"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the pocket terms scp1, scp2, scp3 with their l, w, p coefficients and the deep bulk bias bs1, bs2, no drain resistance (corsrd 0, cordrift 0), L = 1 um (xldld = 1e-7), the bulk at -3 V: id-vgs from -1 V to 3 V at vds = 5 V"
+analysis = "dc"
+case = "pmos_pocket_body_bias"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the overlap capacitances cgso, cgdo given with their l, w, p coefficients (coovlp, coovlps 0): the admittances from the gate at vgs = 0 V, vds = 5 V"
+analysis = "ac"
+case = "nmos_ac_overlap_given"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the overlap capacitances cgso, cgdo given with their l, w, p coefficients (coovlp, coovlps 0): the admittances from the gate at vgs = 0 V, vds = 5 V"
+analysis = "ac"
+case = "pmos_ac_overlap_given"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "nmos, tests/hisimhv2 dcSw_Id1_vb0: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 2.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; the card as given"

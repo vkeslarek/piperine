@@ -1,4 +1,4 @@
-* pmos, the drift lengths: ldrift1 = 1.1 um, ldrift2 = 2 um, loverld and xldld moved, rdslp1 moved (ldrift1 enters with rdslp1, hsmhvtemp_eval.h 200) with coldrift 0 (inactivated in HiSIM_HV 2: ngspice warns and keeps Ldrift = ldrift1 + ldrift2, hsmhv2set.c 183-186): id-vds at vgs = 10 V
+* pmos, the drift lengths (corsrd 3, rd = 0.01, cordrift 0): ldrift1 = 1.1 um, ldrift2 = 2 um, loverld and xldld moved, rdslp1 moved (ldrift1 enters with rdslp1, hsmhvtemp_eval.h 200) with coldrift 0 (inactivated in HiSIM_HV 2: ngspice warns and keeps Ldrift = ldrift1 + ldrift2, hsmhv2set.c 183-186): id-vds at vgs = 10 V
 VD d 0 DC 0.0
 VG g 0 DC -10.0
 VS s 0 DC 0.0
@@ -78,7 +78,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + xqy1=0
 + xqy2=2
 + rs=0
-+ rd=0
++ rd=0.01
 + vfbc=-1
 + vbi=1.1
 + nsubc=3e+17

@@ -1,0 +1,17 @@
+//! Twin of `pmos_subthreshold_band_gap_hot.cir`: pmos, the band gap temperature terms bgtmp1, bgtmp2 with their l, w, p coefficients at 150 C: id-vgs from -1 V to 3 V at vds = 10 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosSubthresholdBandGapHot() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: -10.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { polarity: MosfetPolarity::Pmos, l: 5e-06, w: 5e-05, coovlps: Some(0), bgtmp1: 9.5e-05, bgtmp2: 1.2e-07, nover: 1e+17, novers: Some(0.0), rs: Some(0.0), vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(9000.0), muesr1: Some(600000000000000.0), bb: Some(1.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrqover: 0.0, lbgtmp1: 2.5e-05, wbgtmp1: 0.00025, pbgtmp1: 0.00125, lbgtmp2: 5e-08, wbgtmp2: 5e-07, pbgtmp2: 2.5e-06 }(d, g, s, b);
+}

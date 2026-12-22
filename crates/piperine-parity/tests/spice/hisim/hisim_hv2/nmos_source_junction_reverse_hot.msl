@@ -1,0 +1,16 @@
+//! Twin of `nmos_source_junction_reverse_hot.cir`: nmos, the reverse source junction (js0s 1e-5) with xti2s, ctemps, cisbs, cvbs, cisbks and its l, w, p coefficients at 150 C: vs from 0 to 20 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv2;
+
+module NmosSourceJunctionReverseHot() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = HisimHv2 { l: 5e-06, w: 5e-05, ad: 2.5e-11, as_: 2.5e-11, pd: 0.00012, ps: 0.00012, coovlps: Some(0), nover: 1e+17, novers: Some(0.0), rs: Some(0.0), rd: 0.01, vfbc: Some(-1.0), nsubc: Some(3e+17), lp: Some(1.5e-08), nsubp: Some(1e+18), scp1: 1.0, sc1: 1.0, mueph1: Some(20000.0), muesr1: Some(600000000000000.0), bb: Some(2.0), fn1: 0.0, nsti: 1e+17, qme2: 1.0, dlyov: Some(0.0), rdrvmax: 10000000.0, rdrcx: 0.1, rdrvmaxw: 1.02, rdrvmaxl: 1.02, rdrmuel: 1.02, rdrqover: 300000.0, cisbks: Some(1e-09), lcisbks: Some(2.5e-09), wcisbks: Some(2.5e-08), pcisbks: Some(1.25e-07), js0s: Some(1e-05), xti2s: Some(3.0), ctemps: Some(1.0), cisbs: Some(1.0), cvbs: Some(0.1) }(d, g, s, b);
+}

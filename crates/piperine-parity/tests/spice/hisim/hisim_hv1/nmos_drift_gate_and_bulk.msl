@@ -1,0 +1,16 @@
+//! Twin of `nmos_drift_gate_and_bulk.cir`: nmos, the drift resistance terms rd22, rd24 with their l, w, p coefficients, rd22d, rd25 and rd20 (corsrd 3) with the bulk at -3 V: id-vds at vgs = 5 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+
+module NmosDriftGateAndBulk() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: 5.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: -3.0 }(b, gnd);
+    let m1 = HisimHv1 { l: 5e-06, w: 5e-05, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, rd20: 10.0, rd22: -0.02, rd22d: 0.1, rd24: 0.0025, rd25: 1.0, lrd22: -0.025, wrd22: -0.25, prd22: -1.25, lrd24: 0.006, wrd24: 0.06, prd24: 0.3 }(d, g, s, b);
+}

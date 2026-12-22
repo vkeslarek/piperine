@@ -14,9 +14,9 @@ ngspice-47's source tree is read from `~/Git/ngspice-47` (override with `NGSPICE
 unchanged tree gives no diff.
 
 Every twin cell of a row moves a compared quantity above the contract's floor when its own parameters are put back, but
-`instance_flags_op`, whose parameters only print or check; no two cells give one answer within the contract (measured with
-ngspice-47 in sm-f fix round 3). The QA points whose test parameters move nothing are left out by `qa.py` (`LEFT_OUT`,
-`LEFT_OUT_POINTS`, `DUPLICATES`) when another point answers what they answer, and kept (`KEPT`, named in the header) when
-they are the only point of their bias and geometry. The params no cell moves are named in the header of each `matrix.toml`:
-`UNMOVABLE` (read by nothing that changes the solution), `NOT_MOVED` (read, but no row moves them, with where) and
-`UNDER_CONTRACT` (read, set in some cell, but no cell moves them above its contract).
+`instance_flags_op`, whose parameters only print or check; no two cells give one answer within the contract. Every param some
+cell sets away from the QA card moves a compared quantity above its contract in the nmos and in the pmos cells, but those of
+`UNMOVABLE` (read by nothing that changes the solution), which the header of each `matrix.toml` names with the reason
+(measured with ngspice-47 in sm-f fix round 4). The QA points whose test parameters move nothing are left out by `qa.py`
+(`LEFT_OUT`, `LEFT_OUT_POINTS`, `DUPLICATES`) when another point answers what they answer, and kept (`KEPT`, named in the
+header) when they are the only point of their bias and geometry.

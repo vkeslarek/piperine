@@ -1,0 +1,16 @@
+//! Twin of `nmos_pocket_body_bias.cir`: nmos, the pocket terms scp1, scp2, scp3 with their l, w, p coefficients and the deep bulk bias bs1, bs2, no drain resistance (corsrd 0), L = 1 um (xldld = 1e-7), the bulk at -3 V: id-vgs from -1 V to 3 V at vds = 5 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::HisimHv1;
+
+module NmosPocketBodyBias() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 5.0 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: -3.0 }(b, gnd);
+    let m1 = HisimHv1 { l: 1e-06, w: 5e-05, corsrd: 0, coovlps: Some(0), tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.0), rd: 0.01, nsubc: 3e+17, lp: 1.5e-08, scp1: 2.0, scp2: 0.2, scp3: 1e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, bs1: 0.05, bs2: 1.2, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0, xldld: 1e-07, lscp1: 0.5, wscp1: 25.0, pscp1: 25.0, lscp2: 0.05, wscp2: 2.5, pscp2: 2.5, lscp3: 2e-09, wscp3: 1e-07, pscp3: 1e-07 }(d, g, s, b);
+}

@@ -1,4 +1,4 @@
-* pmos, the drift resistance (corsrd 3, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = -1.5 V; the binned coefficients of rdvb set as on the binned card
+* pmos, the drift resistance (corsrd 3, rd = 0.01, cordrift 0) with its gate, drain and bulk dependences moved (rdvg11, rdvg12, rdvb, rd20-rd25, rdvd, rdvdl, rdov11-13, rdict1-2, rdslp1-2): id-vds at vgs = 5 V, vbs = -1.5 V; the binned coefficients of rdvb set as on the binned card
 VD d 0 DC 0.0
 VG g 0 DC -5.0
 VS s 0 DC 0.0
@@ -37,8 +37,8 @@ M1 d g s b hm l=5e-06 w=5e-05
 + eg0=1.1785
 + tox=7e-09
 + xld=0
-+ rdov11=0.1
-+ rdov12=1.1
++ rdov11=0.5
++ rdov12=1.3
 + rdov13=1.1
 + rdslp1=0.5
 + rdict1=1.1
@@ -78,7 +78,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + xqy1=0
 + xqy2=2
 + rs=0
-+ rd=0
++ rd=0.01
 + vfbc=-1
 + vbi=1.1
 + nsubc=3e+17
@@ -256,7 +256,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + pt4=0
 + pt4p=1
 + rdvg11=0.5
-+ rdvg12=110.0
++ rdvg12=20.0
 + rth0=0.1
 + cth0=1e-07
 + powrat=1
