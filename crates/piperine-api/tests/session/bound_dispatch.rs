@@ -1102,3 +1102,12 @@ fn a_field_bounded_by_fn_is_called() {
     let items = "struct W<F> { g: F }\nfn ap<F: Fn(f64) -> f64>(w: W<F>, x: f64) -> f64 { (w.g)(x) }";
     BoundDispatchDesign::assert_in_every_position(items, "ap(W { g: |a: f64| a * 3.0 }, 2.0)", 6.0);
 }
+
+/// A `const` that holds a function value is called as the function it holds (§3.9, §1.2.10): `G(3.0) + K(2.0) * 10.0` with
+/// `const G: fn(f64) -> f64 = h2` (`a * 2`) and `const K: fn(f64) -> f64 = |a: f64| a * 5.0` is 106, in a param value, an analog
+/// body and a reaction, both orders of the items.
+#[test]
+fn a_constant_of_a_function_type_is_called() {
+    let items = "fn h2(a: f64) -> f64 { a * 2.0 }\nconst G: fn(f64) -> f64 = h2;\nconst K: fn(f64) -> f64 = |a: f64| a * 5.0;";
+    BoundDispatchDesign::assert_in_every_position(items, "G(3.0) + K(2.0) * 10.0", 106.0);
+}

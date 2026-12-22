@@ -86,6 +86,9 @@ impl ExpressionTyping<'_, '_> {
                 DeclarationKind::FnParam(_) | DeclarationKind::Binding(_) => self.local_call(expr, decl, args),
                 DeclarationKind::Struct(_) | DeclarationKind::Variant(_) => self.constructor_call(expr, decl, args),
                 DeclarationKind::Param(_) | DeclarationKind::Const(_) | DeclarationKind::Let(_) if self.hidden_function(decl).is_some() => self.hidden_function_call(expr, *callee, decl, args),
+                // a `const` holds a value, a function value among them: calling it calls the function it holds, as calling a
+                // local that holds one does (§1.2.10, §3.9); a value of another type is `E0180` by its type (§1.5)
+                DeclarationKind::Const(_) => self.value_call(expr, *callee, args),
                 _ => {
                     self.refuse(file, node.span, ValueForm::CallOfThisDeclaration);
                     None
