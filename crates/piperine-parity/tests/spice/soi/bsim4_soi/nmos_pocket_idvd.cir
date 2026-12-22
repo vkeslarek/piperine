@@ -1,4 +1,4 @@
-* nmos, the pocket implant: id-vds at vgs = 1.0 V
+* nmos, the pocket implant with the moderate inversion minv: id-vds at vgs = 1.0 V
 VD d 0 DC 0.0
 VG g 0 DC 1.0
 VS s 0 DC 0.0
@@ -181,19 +181,18 @@ M1 d g s e mch l=4e-08 w=2e-07
 + ef=1.119
 + kf=1.67e-026
 + w0flk=0.001
-+ dvtp0=1e-08
-+ dvtp1=0.1
++ dvtp0=4e-08
++ dvtp1=3.0
 + dvtp2=0.01
 + dvtp3=0.5
 + dvtp4=0.05
-+ minv=0.1
++ minv=-1.0
 + pdits=0.1
-+ pditsl=100000.0
-+ pditsd=0.1
-+ fprout=0.5
-+ k1w1=1e-08
-+ k1w2=1e-08
-+ lpeb=1e-09
-+ nlx=1.7e-07
++ pditsl=20000000.0
++ pditsd=1.0
++ fprout=10000.0
++ k1w1=1e-07
++ k1w2=1e-07
++ lpeb=1e-08
 .dc vd 0.0 1.2 0.05
 .end

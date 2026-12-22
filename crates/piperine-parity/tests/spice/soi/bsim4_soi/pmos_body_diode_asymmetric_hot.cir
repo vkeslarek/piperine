@@ -195,7 +195,6 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + idtun=5.5e-05
 + vrec0d=1.1
 + vtun0d=0.1
-+ ahlid=1e-15
 + ln=3e-06
 .options temp=150.0
 .dc vp 0.6 -0.8 -0.02

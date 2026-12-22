@@ -183,20 +183,13 @@ M1 d g s e mch l=4e-08 w=2e-07
 + w0flk=0.001
 + mtrlmod=1
 + eot=2e-09
-+ epsrox=4.0
 + epsrsub=11.9
 + ni0sub=15000000000.0
 + bg0sub=1.17
 + tbgasub=0.00071
-+ tbgbsub=1110.0
++ tbgbsub=300.0
 + phig=4.1
 + easub=4.1
-+ leffeot=0.5
-+ weffeot=5.0
-+ vddeot=1.2
-+ tempeot=300.0
-+ ados=1.1
-+ bdos=0.9
 + epsrgate=0.0
 .dc vg 0.0 1.2 0.05
 .end

@@ -1,9 +1,9 @@
-* nmos, capmod 3 with cgeo, csdmin, vsdfb, vsdth, asd, as = 4.5e-13, ad = 4e-13 and the back-gate contact area aebcp = 5e-13 (cfrcoeff, toxp set and read nowhere): the admittances from the back gate at vgs = 0.6 V, vds = 0.6 V
+* nmos, capmod 3 with cgeo, csdmin, vsdfb, vsdth, asd, as = 4.5e-13, ad = 4e-13, ps = 3 um and the back-gate contact area aebcp = 5e-13, the sidewall fringe cfrcoeff (toxp set and overwritten): the admittances from the back gate at vgs = 0.6 V, vds = 0.6 V
 VD d 0 DC 0.6
 VG g 0 DC 0.6
 VS s 0 DC 0.0
 VE e 0 DC 0.0 AC 1
-M1 d g s e mch l=4e-08 w=2e-07 ad=4e-13 as=4.5e-13 aebcp=5e-13
+M1 d g s e mch l=4e-08 w=2e-07 ad=4e-13 as=4.5e-13 ps=3e-06 aebcp=5e-13
 .model mch nmos level=10
 + binunit=1
 + mobmod=1

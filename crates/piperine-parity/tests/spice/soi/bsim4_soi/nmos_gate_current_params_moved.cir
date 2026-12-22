@@ -1,4 +1,4 @@
-* nmos, the gate current parameters moved from the card (alphagb1, betagb1, alphagb2, betagb2, nigc, pigcd, poxedge) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents
+* nmos, the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents
 VD d 0 DC 0.3
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -86,9 +86,9 @@ M1 d g s e mch l=4e-08 w=1e-05
 + beta1=0.0002767
 + beta2=0.094512
 + alphagb1=0.37
-+ alphagb2=0.45
++ alphagb2=0.43
 + betagb1=0.035
-+ betagb2=0.055
++ betagb2=0.05
 + fbjtii=0
 + vdsatii0=0.72051
 + tii=-0.5062
@@ -104,7 +104,7 @@ M1 d g s e mch l=4e-08 w=1e-05
 + aigsd=0.008
 + bigsd=0.0008
 + cigsd=0.03
-+ nigc=1.1
++ nigc=1.5
 + poxedge=1.1
 + pigcd=1.1
 + agidl=0
@@ -114,7 +114,7 @@ M1 d g s e mch l=4e-08 w=1e-05
 + vgb2=17
 + voxh=1.5
 + deltavox=0.004
-+ ntox=1
++ ntox=1.5
 + ntun=1
 + ndiode=1
 + nrecf0=1.5

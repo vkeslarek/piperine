@@ -1,4 +1,4 @@
-* pmos, the body-contact width offset dwbc = 2e-8 on one contact (nbc = 1) with the resistive contact: id-vgs at vds = 1.2 V
+* pmos, the body-contact width offset dwbc = 2e-8 on one contact (nbc = 1): id-vgs at vds = 1.2 V
 VD d 0 DC -1.2
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -21,7 +21,7 @@ M1 d g s e p mch l=4e-08 w=2e-07 nbc=1.0
 + toxqm=2e-009
 + tnom=27
 + rbody=0
-+ rbsh=100.0
++ rbsh=0
 + rsh=0
 + dtoxcv=0
 + xj=7e-008

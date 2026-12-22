@@ -1,4 +1,4 @@
-* nmos, the output noise at the drain behind 1 kOhm, fnoimod 1 (noia, noib, noic, em, noif), vgs = 0.8 V
+* nmos, the output noise at the drain behind 1 kOhm, fnoimod 1 (noia, noib, noic, noif, em = 1e6), vgs = 0.8 V
 VDD supply 0 DC 1.0
 VG g 0 DC 0.8 AC 1
 VS s 0 DC 0.0
@@ -185,7 +185,7 @@ M1 d g s e mch l=4e-08 w=2e-07
 + noia=5e+41
 + noib=2e+26
 + noic=9000000000.0
-+ em=40000000.0
++ em=1000000.0
 + noif=1.1
 .noise v(d) vg dec 5 1e3 1e9
 .end
