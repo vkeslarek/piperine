@@ -18,6 +18,7 @@ root file named by a keyword). The census reads the tasks against the tests of t
 | `crates/piperine-solver/tests/transient/transient_reentry.rs::the_reentry_fixture_rc_captured_at_tau` (helper of the two re-entry tests) | T403 | 10a | the capture run ends at tick 1591549431, the stop rounded, not at tau |
 | `crates/piperine-solver/tests/abi_devices/abi_tran.rs::a_stop_off_the_tick_grid_is_reached_once_by_an_integrating_step`, `::the_cap_still_bounds_a_step_the_stop_snap_would_stretch`, `::the_stop_is_reached_bit_exactly_and_recorded_once` | T403 | 10a | an off-grid stop ends at the nearest tick |
 | `crates/piperine-api/tests/session/session.rs::a_refused_text_is_named_as_the_user_wrote_it` | T406 | 10b | a `set` of a param no pin holds is accepted (the name is kept for the proofs that cite it) |
+| the unit tests of `crates/piperine-api/src/request.rs` that pin `RUN_KEYS.len()`, and `crates/piperine-cli/src/cli.rs::every_run_key_has_its_flag` | T407 | 10b | two run keys more: `ttol`, `dt_min` |
 | `crates/piperine-language/tests/pom/design.rs` (the `mod.msl` cycle test) | T408 | 10b | the stem `mod` no longer reports `E0171` |
 | `crates/piperine-language/tests/pom/crates.rs::a_reserved_root_file_stem_is_reported_and_never_names_std` | T408 | 10b | the same: no `E0171`, the crate is `<stem>_` |
 
