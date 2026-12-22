@@ -1,0 +1,8 @@
+* an n-channel level-1 transistor with its drain and source resistances, in saturation through a load
+V1 g 0 DC 2.0
+V2 vdd 0 DC 5.0
+R1 vdd d 10000
+M1 d g 0 0 nm w=20u l=4u
+.model nm nmos (level=1 vto=0.8 kp=5e-5 gamma=0.4 phi=0.65 lambda=0.02 rd=20 rs=10)
+.op
+.end

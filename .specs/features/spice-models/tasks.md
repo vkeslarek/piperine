@@ -2039,6 +2039,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos1`
 
+**Written, untested (2026-12-22)**: `std/spice/mosfet/mos1.msl` (`Mos1`, `MosfetPolarity`), the matrix `tests/spice/mosfet/mos1/` (14 twins and an SC3 reason cell); needs SC1 (the noise densities), SC2 (`gm`, `gmb`, `gds`, `gbd`, `gbs`, `cbd`, `cbs` through the limits), SC3 (the reported quantities), SC21 (`last_accepted`, the Meyer gate charges of `mos1load.c`). The bias-dependent core is in body `let`s (§14.15.3 grants the self-read to a body `let`).
+
 #### T70: `Mos2`
 
 **What**: Grove-Frohman: the saturation voltage by ngspice's quartic solution, velocity saturation, narrow- and short-channel terms, subthreshold with `nfs`. Written from `mos2/{mos2set,mos2temp,mos2load,mos2noi}.c`; the file's header names those files and carries the notice reference.

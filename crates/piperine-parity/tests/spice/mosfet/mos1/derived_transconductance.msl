@@ -1,0 +1,12 @@
+//! Twin of `derived_transconductance.cir`: the transconductance of an n-channel transistor derived from tox with the default u0, its threshold given, with a lateral diffusion: the transfer curve in saturation.
+mod devices;
+use devices::*;
+use std::spice::mosfet::{Mos1, MosfetPolarity};
+
+module DerivedTransconductance() {
+    signal g: Electrical;
+    signal d: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: 3.0 }(d, gnd);
+    let m1 = Mos1 { polarity: MosfetPolarity::Nmos, w: Some(10e-6), l: Some(3e-6), vto: Some(0.7), tox: Some(5e-8), gamma: Some(0.3), ld: 0.2e-6 }(d, g, gnd, gnd);
+}

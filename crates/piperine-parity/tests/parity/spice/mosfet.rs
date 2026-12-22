@@ -51,3 +51,9 @@ fn the_gate_of_the_meyer_parts_solves_its_operating_point_as_ngspice_does() {
     let (cells, comparisons) = MosfetMatrix::walk("gate_charging");
     assert!(cells == 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
+
+#[test]
+fn the_level_one_mosfet_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = MosfetMatrix::walk("mos1");
+    assert!(cells >= 14 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}

@@ -1,0 +1,105 @@
+# The parity matrix of the MOS transistor of level 1 (design §6.2): the library's Mos1 against ngspice-47. Phase A of T69:
+# the smoke twins, the derived parameters and the drain current in each region, in reverse mode and at three body biases.
+
+[[cell]]
+condition = "an n-channel level-1 transistor with its drain and source resistances, in saturation through a load"
+analysis = "op"
+case = "smoke_nmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a p-channel level-1 transistor of multiplier 2, its drain and source resistances from the sheet resistance and its bulk junctions from the current density and the areas, in saturation through a load"
+analysis = "op"
+case = "smoke_pmos"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the threshold, transconductance, body coefficient and surface potential of an n-channel transistor derived from tox, nsub, nss, tpg and u0: the transfer curve in saturation"
+analysis = "dc"
+case = "derived_nmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the threshold, transconductance, body coefficient and surface potential of a p-channel transistor derived from tox, nsub, nss, a gate of the substrate's type (tpg=-1) and u0: the transfer curve in saturation"
+analysis = "dc"
+case = "derived_pmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the derived threshold of an n-channel transistor with an aluminium gate (tpg=0), its surface potential given: the transfer curve in saturation"
+analysis = "dc"
+case = "derived_aluminium"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transconductance of an n-channel transistor derived from tox with the default u0, its threshold given, with a lateral diffusion: the transfer curve in saturation"
+analysis = "dc"
+case = "derived_transconductance"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in cutoff and in the linear region: the transfer curve of an n-channel transistor at vds = 0.1 V"
+analysis = "dc"
+case = "transfer_linear_nmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current at a body bias: the transfer curve of an n-channel transistor in saturation at vds = 3 V and vbs = 0 V"
+analysis = "dc"
+case = "body_bias_zero"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current at a body bias: the transfer curve of an n-channel transistor in saturation at vds = 3 V and vbs = -2 V, the bulk junction in reverse"
+analysis = "dc"
+case = "body_bias_reverse"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current at a body bias: the transfer curve of an n-channel transistor in saturation at vds = 3 V and vbs = 0.3 V, the bulk junction forward biased below its turn-on, where the body effect takes its linear branch"
+analysis = "dc"
+case = "body_bias_forward"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in the linear region and in saturation: the output curve of an n-channel transistor at vgs = 2 V"
+analysis = "dc"
+case = "output_nmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in the linear region and in saturation: the output curve of a p-channel transistor at vgs = -2 V"
+analysis = "dc"
+case = "output_pmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in reverse mode: an n-channel transistor at vgs = 2 V with its bulk at -3 V, the drain swept below the source, where drain and source interchange"
+analysis = "dc"
+case = "reverse_nmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in reverse mode: a p-channel transistor at vgs = -2 V with its bulk at 3 V, the drain swept above the source"
+analysis = "dc"
+case = "reverse_pmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the derived vto, kp, gamma and phi read back by value against @m1[...] of ngspice"
+analysis = "op"
+reason = "blocked on need SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801); the derived values are held by the drain currents of the derived_* cells"
