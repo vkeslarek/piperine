@@ -164,6 +164,7 @@ The forms of the language and of the core the models need and `main` does not ha
 | **SC17** (handed over to spec-closure SM-17, 2026-12-11: now a spec-closure requirement) | A function of the library that calls a method (`.sin()`, `.ln()`), evaluated in the param value of a placed module, or a method in a `const` expression of a twin | `P0001` "this method in a const expression in a param value of a placed module is not supported yet" | the density of the bank of 1/f sections is read by an analog block of a twin (the twin `FlickerRun::density_source` of `tests/parity/spice/source.rs` writes) and its values are literals | T35 | none |
 | **SC20** | The second integral of a kernel with no closed form: the `h2` and `h3'` of the RLC case, and ngspice's number for them | `ltramisc.c` has closed forms for the twice-integral of `h1'` and the single integral of `h3'` only; for `h2` and the second integral of `h3'` it integrates, per step, a linear interpolation of the kernel between the accepted time points (`twiceintlinfunc`, `intlinfunc`), so ngspice's number depends on its own step grid. **This is not a missing form**: a `second_integral` computed by quadrature in a `fn` (or a closure over one) is MSL today and `convolve` accepts it. It is not written because (1) the cost: `convolve` evaluates `K` at the lags to each history sample and its neighbours (§14.14.6), so a quadrature inside `K` runs once per history sample per step, quadratic in the length of the run times the quadrature order, for a line whose history is the whole run; and (2) the parity: ngspice's integral is the grid-dependent one, so even an exact quadrature differs from ngspice by its discretization error, which the twin cannot match without ngspice's grid. The alternative is a **recorded deviation** (`deviation.rs`, with `ltramisc.c`'s `twiceintlinfunc` and `intlinfunc` lines) from ngspice's grid-dependent integral, with the exact one; whether to pay the cost, or to record the deviation, or to widen nothing and leave the RLC case out, is the user's choice | the RLC case of `LossyTransmissionLine` (T92), and its parity with ngspice | T92 | none (not a form of the language: a decision for the user) |
 | **SC21** (handed over to spec-closure SM-18 `last_accepted`, 2026-12-11: now a spec-closure requirement) | The value of an analog expression at the previous accepted time point, read without a jump: ngspice's Meyer charge `q_n = q_{n-1} + (v_n - v_{n-1})(c_n + c_{n-1})/2` (`mos1load.c` 778-822, `DEVqmeyer`, `CKTstate1`) needs `c_{n-1}` and `v_{n-1}` | no form gives it. A carrier written in `on settle()` and read by `analog` holds the value but §15 and §15.2 make each step that reads it a jump (a first-order restart, rule 6), so every step would be first order; `limit`'s `old` is the last value returned, the previous iterate after the first iteration (§14.7.3, §18 rules 1, 5, 8); `delay(x, td)` is by time with a constant `td` (§14.6); `ddt`, `idt`, `laplace_*` and `convolve` keep the solver's own history, and `ddt(c * v)` is `c dv/dt + v dc/dt`. Measured 2026-12-11 on `gate_charging` with `c * ddt(v)`: the RC start differs by 4 to 8 percent and is gone by about 4 ns; from a 4 ns start the cell fails at 19 to 20 ns, `v(g)` 0.41 to 0.44 V, at 1.2 to 1.8 times `TRAN_VOLTAGE` | the Meyer gate charges of `Mos1` to `Mos9` (T69 to T75) and T68's gate-charging box (the shared `std::spice::mosfet` functions are done; the transient cell is blocked) | T68 | none (a form of the language). **The alternative is a recorded deviation** (`deviation.rs`, citing `mos1load.c` 778-822) from ngspice's averaged charge with `c * ddt(v)`; whether to add the form or to record the deviation is the user's choice, not made here |
+| **SC28** (owned by spec-closure phase 6i) | A module tells the operating-point analysis from a point of a DC sweep, as ngspice does: the predicate `is_operating_point()`, a sibling of `is_static()` (§14.4). It is true in the operating-point analysis, the final load whose values the host reports included (ngspice `analysis/dcop.c` 87 and 113, `MODEINITSMSIG`), and in the operating point that starts a transient, AC or noise analysis; it is false at every point of a DC sweep (`dctrcurv.c` sets no `MODEINITSMSIG`) | no form tells `.op` from a `.dc` point: both are an equilibrium solve of `Analysis::Dc`, where `is_static()` is true and `analysis(..)` answers alike, and the walker's operating point is `circuit.dc(..).solve()` | the reported values of an operating point with `vbsusr` given: `Bsim4Soi` (ledger B4SOI-4: `.op` reports `@m1[ids]` 5.3656e-5 at vbs 0.1, `.dc` at the same bias 7.3229e-5 at the solved 0.3830) and `Bsim3SoiPd` (ledger B3SOIPD-4, measured: `.op` reports `@m1[ids]` 3.249311e-3 at vbs 0.5, `.dc` 3.601670e-3 at the solved 0.6502); the reported charges of `Hisim2` (ledger HSM-7, written by lane h2b) | T135 | none (a form of the language) |
 
 **Needs from `front-end-scaling`** (performance of the front end and of the generated code; its phase 7, `compact-model-scale`, on `feature/front-end-scaling`, T43 to T55 of its tasks.md):
 
@@ -219,8 +220,8 @@ Phases 0 and 9 are delivered. The rest runs in the order of the lanes above; a t
 | 12 | BSIM3 | T100–T108 | 9 | **F2**; SC1, SC2, SC3 |
 | 13 | VBIC and HICUM | T109–T117 | 9 | **F2**; SC1, SC2, SC3, SC5 |
 | 14 | BSIM4 | T118–T127 | 10 | **F2**; SC1, SC2, SC3 |
-| 15 | Silicon-on-insulator | T128–T136 | 9 | **F2**; SC1, SC2, SC3 |
-| 16 | HiSIM | T137–T144 | 8 | **F2**; SC1, SC2, SC3, SC5 |
+| 15 | Silicon-on-insulator | T128–T136 | 9 | **F2**; SC1, SC2, SC3, SC28 |
+| 16 | HiSIM | T137–T144 | 8 | **F2**; SC1, SC2, SC3, SC5, SC28 |
 | 17 | Close | T145–T148 | 4 | every phase |
 
 **155 task numbers.** Delivered: 24 (phases 0 and 9). Handed to `spec-closure`: 3 (T149 to T151). **To execute: 128** (phases 1 to 8: 68; phase 10: 6; phases 11 to 16: 50; phase 17: 4), of which 35 are marked Opus and 93 are Sonnet's.
@@ -3351,7 +3352,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **What**: Partially depleted BSIM3SOI with body, gate current and self-heating; its terminal variants. Written from `bsim3soi_pd/*`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/soi/bsim3_soi_pd.msl`
 **Depends on**: T129
-**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC3 (their values compared with ngspice's). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC3 (their values compared with ngspice's); SC28 (the values an operating point reports with `vbsusr` given, ledger B3SOIPD-4). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-08 to SPM-12, SPM-15 to SPM-26
 **Executor**: Opus
 
@@ -3365,7 +3366,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Bsim3SoiPd`
 
-**Written, untested (2026-12-22)**: `std/spice/soi/bsim3_soi_pd.msl` (`Bsim3SoiPdDevice` and the six terminal-list modules by `tools/variants.py`), smoke twins `crates/piperine-parity/tests/spice/soi/smoke_bsim3_soi_pd/`; needs F2, SC1, SC2, SC3.
+**Written, untested (2026-12-22)**: `std/spice/soi/bsim3_soi_pd.msl` (`Bsim3SoiPdDevice` and the six terminal-list modules by `tools/variants.py`), smoke twins `crates/piperine-parity/tests/spice/soi/smoke_bsim3_soi_pd/`; needs F2, SC1, SC2, SC3, SC28.
 
 #### T131: `Bsim3SoiFd` and `Bsim3SoiDd`
 
@@ -3457,7 +3458,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **What**: Fill the parity matrix of `Bsim4Soi` (design §6.2): the MOS rows; each `soimod`; body contact; self-heating; ngspice's `tests/bsimsoi` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
 **Where**: `crates/piperine-parity/tests/spice/soi/`, `crates/piperine-parity/tests/parity/spice/soi.rs`
 **Depends on**: T134
-**Needs**: SC1 (the noise cells, and the library's `Resistor` in its twins). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: SC1 (the noise cells, and the library's `Resistor` in its twins); SC28 (the values an operating point reports with `vbsusr` given, ledger B4SOI-4). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-27 to SPM-36
 **Executor**: Sonnet
 
@@ -3472,7 +3473,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run gates
 **Commit**: `test(parity): spice Bsim4Soi matrix`
 
-**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/soi/bsim4_soi/` (438 twins, 5 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
+**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/soi/bsim4_soi/` (438 twins, 5 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, SC28, F2.
 
 #### T136: Book and close: phase 15
 
