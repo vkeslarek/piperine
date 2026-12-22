@@ -917,9 +917,17 @@ pub module Mos2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
         strong_inversion
     };
 
-    // the bulk junction charges
-    let bulk_source_charge = bulk_junction_charge(bulk_source, source_bottom, source_side, temperature_bulk_potential, mj, mjsw, fc);
-    let bulk_drain_charge = bulk_junction_charge(bulk_drain, drain_bottom, drain_side, temperature_bulk_potential, mj, mjsw, fc);
+    // the bulk junction charges, each only when its junction has a capacitance (mos2load.c 1043, 1103)
+    let bulk_source_charge = if source_bottom != 0.0 || source_side != 0.0 {
+        bulk_junction_charge(bulk_source, source_bottom, source_side, temperature_bulk_potential, mj, mjsw, fc)
+    } else {
+        0.0
+    };
+    let bulk_drain_charge = if drain_bottom != 0.0 || drain_side != 0.0 {
+        bulk_junction_charge(bulk_drain, drain_bottom, drain_side, temperature_bulk_potential, mj, mjsw, fc)
+    } else {
+        0.0
+    };
 
     // Meyer's capacitances (DEVqmeyer), with the source and the drain interchanged in reverse mode
     let gate_source_half = if forward {
