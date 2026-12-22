@@ -382,12 +382,11 @@ fn reverse_depletion_charge(voltage: f64, capacitance: f64, potential: f64, grad
     }
 }
 
-/// The depletion charge of a junction at `voltage`: the sum of the three parts below zero, zero at zero, and the
-/// linearized charge above zero. From ngspice-47 `b3v32ld.c`.
+/// The depletion charge of a junction at `voltage`: the sum of the three parts below zero and the linearized charge from
+/// zero up. At zero the linearized charge is 0 with the slope `czb + czbsw + czbswg`, the charge and capacitance
+/// `b3v32ld.c` 2648-2651 and 2698-2701 set there. From ngspice-47 `b3v32ld.c`.
 fn junction_charge(voltage: f64, capacitances: JunctionCapacitances, grading: JunctionGrading) -> f64 {
-    if voltage == 0.0 {
-        0.0
-    } else if voltage < 0.0 {
+    if voltage < 0.0 {
         reverse_depletion_charge(voltage, capacitances.bottom, grading.bottom_potential, grading.bottom)
             + reverse_depletion_charge(voltage, capacitances.sidewall, grading.sidewall_potential, grading.sidewall)
             + reverse_depletion_charge(voltage, capacitances.gate_sidewall, grading.gate_sidewall_potential, grading.gate_sidewall)

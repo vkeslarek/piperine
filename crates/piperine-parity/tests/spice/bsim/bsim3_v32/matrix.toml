@@ -552,3 +552,10 @@ analysis = "ac"
 case = "junction_negative_capacitance_v323"
 quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the drain junction at exactly zero bias, the channel off: its capacitance czbd + czbdsw + czbdswg (b3v32ld.c 2698-2701) in the AC answer"
+analysis = "ac"
+case = "junction_zero_bias"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
