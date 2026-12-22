@@ -28,6 +28,7 @@ use crate::elaboration::digital::carriers::CarrierFrame;
 use crate::elaboration::constants::Bindings;
 use super::generation::Iteration;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::state::CallerFile;
 use super::reach::placement_params::PlacementSite;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
@@ -292,10 +293,17 @@ impl StructureLowering<'_, '_, '_> {
         let seen = self.state.structure.frames[scope.values.frame].unrolled.clone();
         let iteration = self.state.structure.frames[scope.values.frame].ordinals.clone();
         let entry = self.enter_frame(scope, parent);
+        // the caller's expression is read in the caller's file
+        let caller_file = self.state.design.declaration_data(self.state.structure.frames[parent].module).file;
+        let (callee_file, callee_site) = (scope.values.file, scope.values.called_from);
+        scope.values.file = caller_file;
+        scope.values.called_from = None;
         let outer_unrolled = std::mem::replace(&mut scope.values.unrolled, seen);
         let outer_ordinals = std::mem::replace(&mut scope.digital.ordinals, iteration);
         let lowered = lower(self, scope);
         self.leave_frame(scope, entry);
+        scope.values.file = callee_file;
+        scope.values.called_from = callee_site;
         scope.values.unrolled = outer_unrolled;
         scope.digital.ordinals = outer_ordinals;
         lowered
@@ -580,7 +588,15 @@ impl StructureLowering<'_, '_, '_> {
             }
             let module = self.state.structure.frames[frame].module;
             let entry = self.enter_frame(scope, frame);
+            // the block is read in the module's own file; a fault in a `std` one is labelled with the placement
+            let file = self.state.design.declaration_data(module).file;
+            let caller = self.enter_placement(scope, frame, file);
+            let (before, site) = (self.state.diagnostics.len(), scope.values.called_from);
             let lowered = self.analog().lower_analog(scope, module);
+            if let Some(caller) = caller {
+                scope.values.leave_callee(caller);
+            }
+            self.label_call(before, file, site);
             self.leave_frame(scope, entry);
             if let Some(lowered) = lowered {
                 stmts.get_or_insert_with(Vec::new).extend(lowered);
@@ -588,6 +604,14 @@ impl StructureLowering<'_, '_, '_> {
             frame += 1;
         }
         stmts
+    }
+
+    /// Reads from now on the file `file` of the module of the frame `frame`, reached by the outermost placement of its
+    /// chain, the one the body's own module writes.
+    fn enter_placement(&mut self, scope: &mut ElaboratorScope, frame: usize, file: crate::pom::FileId) -> Option<CallerFile> {
+        let call = *self.placement_chain(frame).first()?;
+        let node = self.state.design.expression_node(call);
+        Some(scope.values.enter_callee(file, node.span))
     }
 
     /// The `where` of every param a hoisted placement deferred, judged at elaboration over the defaults (`deferred_where.rs`) and

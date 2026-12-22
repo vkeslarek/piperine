@@ -27,6 +27,7 @@ use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr
 
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::environment::BoundEnvironment;
+use crate::elaboration::value::state::CallSite;
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationKind, BodyExpressionId, FileId, PatternId};
@@ -40,6 +41,8 @@ pub(in crate::elaboration) struct ContributionRecord {
     pub(in crate::elaboration) conditions: Vec<Condition>,
     pub(in crate::elaboration) file: FileId,
     pub(in crate::elaboration) span: Span,
+    /// The user's call, when the contribution is written in a module or function it reaches in another file.
+    pub(in crate::elaboration) called_from: Option<CallSite>,
 }
 
 /// What the value of a condition depends on, read off its lowered expression.
@@ -128,7 +131,9 @@ impl AnalogLowering<'_, '_, '_> {
         let later = if potential.span.start > flow.span.start { potential } else { flow };
         let name = self.branch_name(scope, branch);
         let message = format!("the branch {name} receives a potential and a flow contribution that no condition separates");
+        let before = self.state.diagnostics.len();
         self.report(later.file, Diagnostic::new("E0415", message, later.span, "a contribution of the other kind is enabled with this one"));
+        self.label_call(before, later.file, later.called_from);
     }
 
     /// `(a, b)`: the nodes of a branch as the module names them, `gnd` for ground.
@@ -161,7 +166,9 @@ impl AnalogLowering<'_, '_, '_> {
             let Some(probe) = read else { continue };
             let name = self.branch_name(scope, record.branch as usize);
             let message = format!("a condition enclosing a contribution to the branch {name} reads {probe}: the kind of a branch with a potential contribution is constant during a solve (§11 rule 3)");
+            let before = self.state.diagnostics.len();
             self.report(record.file, Diagnostic::new("E0414", message, record.span, "this contribution is selected by a probe"));
+            self.label_call(before, record.file, record.called_from);
         }
     }
 

@@ -15,7 +15,7 @@ pub mod print;
 pub mod span;
 pub mod words;
 
-pub use diagnostic::{Diagnostic, Severity};
+pub use diagnostic::{Diagnostic, ForeignLabel, Severity};
 pub use lexer::Lexer;
 pub use print::SyntaxPrinter;
 pub use span::Span;

@@ -94,6 +94,22 @@ pub struct Diagnostic {
     /// Whether the diagnostic is an error or a warning.
     #[serde(default)]
     pub severity: Severity,
+    /// Labels in other files than the primary span's: the user's call that reaches a fault in a `std` file.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub foreign: Vec<ForeignLabel>,
+}
+
+/// A label in another file than the diagnostic's own, carrying the text it is rendered against.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ForeignLabel {
+    /// The name of the file the span is in.
+    pub name: String,
+    /// The text of that file.
+    pub text: String,
+    /// The labelled span.
+    pub span: Span,
+    /// What the span is to the diagnostic.
+    pub label: String,
 }
 
 impl Diagnostic {
@@ -106,6 +122,7 @@ impl Diagnostic {
             secondary: Vec::new(),
             help: None,
             severity: Severity::Error,
+            foreign: Vec::new(),
         }
     }
 
@@ -149,9 +166,25 @@ impl Diagnostic {
             .with_source_code(NamedSource::new(name, src.to_string()));
         let handler = GraphicalReportHandler::new_themed(GraphicalTheme::unicode_nocolor());
         let mut out = String::new();
-        match handler.render_report(&mut out, report.as_ref()) {
-            Ok(()) => out,
-            Err(_) => format!("error[{}]: {}", self.code, self.message),
+        if handler.render_report(&mut out, report.as_ref()).is_err() {
+            return format!("error[{}]: {}", self.code, self.message);
+        }
+        for foreign in &self.foreign {
+            out.push_str(&self.at(foreign).render(&foreign.name, &foreign.text));
+        }
+        out
+    }
+
+    /// The report of the label `foreign` of this diagnostic: its code and severity at that span.
+    fn at(&self, foreign: &ForeignLabel) -> Diagnostic {
+        Diagnostic {
+            code: self.code.clone(),
+            message: foreign.label.clone(),
+            primary: (foreign.span, "called here".to_string()),
+            secondary: Vec::new(),
+            help: None,
+            severity: self.severity,
+            foreign: Vec::new(),
         }
     }
 }

@@ -368,9 +368,22 @@ impl DigitalLowering<'_, '_, '_> {
     /// then the body's statements. `None` after a diagnostic.
     fn inline_emitting_parts(&mut self, scope: &mut ElaboratorScope, (call, slots): (BodyExpressionId, &[Option<BodyExpressionId>]), function: DeclarationId) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
         let (mut out, body) = self.bind_inlined_arguments(scope, (call, slots), function)?;
-        let (stmts, value) = self.values().lower_statements(scope, &body.statements)?;
+        let (stmts, value) = self.lower_callee(scope, call, function, &body)?;
         out.extend(stmts);
         Some((out, value))
+    }
+
+    /// The statements of `body`, the body of `function` inlined for the call `call`, lowered in the file the function
+    /// is written in; a diagnostic of another file than the call's is labelled with the call. `None` after a diagnostic.
+    fn lower_callee(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, function: DeclarationId, body: &BlockNode) -> Option<(Vec<LoweredStmt>, Option<LoweredExpr>)> {
+        let file = self.state.design.declaration_data(function).file;
+        let span = self.state.design.expression_node(call).span;
+        let caller = scope.values.enter_callee(file, span);
+        let (before, site) = (self.state.diagnostics.len(), scope.values.called_from);
+        let lowered = self.values().lower_statements(scope, &body.statements);
+        scope.values.leave_callee(caller);
+        self.label_call(before, file, site);
+        lowered
     }
 
     /// The `let`s that bind the params of `function` for the call `call` (each `str` param to its
@@ -483,7 +496,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let (mut out, body) = self.bind_variadic_arguments(scope, call, function)?;
         let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(instance.item, &instance.arguments));
-        let lowered = self.values().lower_statements(scope, &body.statements);
+        let lowered = self.lower_callee(scope, call, function, &body);
         self.state.constants.set_substitution(outer);
         let (stmts, value) = lowered?;
         out.extend(stmts);

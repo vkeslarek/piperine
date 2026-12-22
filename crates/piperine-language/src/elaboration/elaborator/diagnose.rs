@@ -3,7 +3,8 @@
 use crate::elaboration::constants::ConstFault;
 use super::Elaboration;
 use crate::refusal::forms::ValueForm;
-use crate::msl::Diagnostic;
+use crate::elaboration::value::state::CallSite;
+use crate::msl::{Diagnostic, ForeignLabel};
 use crate::refusal::{Refusal, RefusedForm};
 use crate::msl::Span;
 use crate::pom::{DesignDiagnostic, FileId};
@@ -80,6 +81,22 @@ impl<'d, 't> Elaboration<'d, 't> {
         if !self.state.diagnostics.contains(&found) {
             self.state.diagnostics.push(found);
         }
+    }
+
+    /// Labels `site` on each diagnostic of `file` reported since there were `before`: the user's call that reaches
+    /// that file.
+    pub(in crate::elaboration) fn label_call(&mut self, before: usize, file: FileId, site: Option<CallSite>) {
+        let Some(site) = site else { return };
+        let label = self.call_label(site);
+        for found in self.state.diagnostics.iter_mut().skip(before).filter(|found| found.file == file && found.diagnostic.foreign.is_empty()) {
+            found.diagnostic.foreign.push(label.clone());
+        }
+    }
+
+    /// The label of the call `site` in its own file.
+    pub(in crate::elaboration) fn call_label(&self, site: CallSite) -> ForeignLabel {
+        let data = self.state.design.file_data(site.file);
+        ForeignLabel { name: data.name.clone(), text: data.text.clone(), span: site.span, label: "reached from this call".to_string() }
     }
 
     /// What the builder gave back, or `P0004` for a body id it never handed out (a bug of the elaborator, not of the model);

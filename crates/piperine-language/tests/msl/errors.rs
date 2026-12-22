@@ -1508,3 +1508,18 @@ fn diag01_ac3_attribute_has_form_row_4_does_not() {
     let clean = "#[doc = \"x\"]\nfn f() {}\n#[derive(PartialEq)]\nstruct S { a: u8 }\n#[repr(u8)]\nenum E { A, B }\nmodule Top() { }\n";
     assert_eq!(piperine_language_fixtures::checked::CheckedSource::standard_findings(clean), []);
 }
+
+#[test]
+fn diag04_ac1_primary_span_diagnostic_std_file_print_text() {
+    // DIAG-04 AC 1 (CD-91): a reset that reads a probe makes `idt` select its contribution by it (`E0414`). The primary
+    // span is in `analog.msl`, whose line the report prints, and a second label prints the user's call
+    let source = "module Top(a: Electrical, o: Electrical) {}\nanalog for Top { v(o) +> idt(v(a), 0.0, reset: v(a) > 1.0); }";
+    let design = piperine_language::pom::Design::builder().source("top.msl", source).build();
+    let found = piperine_language::elaboration::Elaborator::new(&design).run("Top").expect_err("E0414");
+    let fault = found.iter().find(|d| d.diagnostic.code == "E0414").unwrap_or_else(|| panic!("{found:?}"));
+    let file = &design.files()[fault.file.index()];
+    assert!(file.name().ends_with("analog.msl"), "{}", file.name());
+    let report = fault.diagnostic.render(file.name(), file.text());
+    assert!(report.contains("potential(y) +> ic.unwrap_or(0.0);"), "{report}");
+    assert!(report.contains("v(o) +> idt(v(a), 0.0, reset: v(a) > 1.0);"), "{report}");
+}

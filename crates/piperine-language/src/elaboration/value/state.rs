@@ -71,11 +71,48 @@ pub(in crate::elaboration) enum UnrolledExit {
     Continue,
 }
 
+/// A call written in one file of a function or module of another.
+#[derive(Debug, Clone, Copy)]
+pub(in crate::elaboration) struct CallSite {
+    /// The file the call is written in.
+    pub(in crate::elaboration) file: FileId,
+    /// The call.
+    pub(in crate::elaboration) span: Span,
+}
+
+/// The file and call site of the caller, restored when the body called is lowered.
+pub(in crate::elaboration) struct CallerFile {
+    file: FileId,
+    called_from: Option<CallSite>,
+}
+
+impl ValueScope {
+    /// Lowers from now on the body written in `file` that the call at `span` of the current file reaches. The site kept
+    /// is that of the first call that left a file, so a chain of `std` calls keeps the user's.
+    pub(in crate::elaboration) fn enter_callee(&mut self, file: FileId, span: Span) -> CallerFile {
+        let caller = CallerFile { file: self.file, called_from: self.called_from };
+        if file != self.file && self.called_from.is_none() {
+            self.called_from = Some(CallSite { file: self.file, span });
+        }
+        self.file = file;
+        caller
+    }
+
+    /// Back to the caller.
+    pub(in crate::elaboration) fn leave_callee(&mut self, caller: CallerFile) {
+        self.file = caller.file;
+        self.called_from = caller.called_from;
+    }
+}
+
 /// What the value code being lowered names and the control flow it sits in: the owner's file, params and locals, the
 /// frame and the constants it reads through, the loops, the `return`s and the temporaries of inlined calls.
 pub(in crate::elaboration) struct ValueScope {
     /// The file of the code being lowered.
     pub(in crate::elaboration) file: FileId,
+    /// The call that led out of the file it is written in, to the body now in `file`: the user's call of a `std`
+    /// function or module (`CallSite::enter`).
+    pub(in crate::elaboration) called_from: Option<CallSite>,
     /// The row of T1 the code being lowered stands in: what the evaluator reads to know whether an expression there asks a
     /// known value (`Evaluator::residual`).
     pub(in crate::elaboration) position: &'static crate::types::PositionRow,
@@ -168,6 +205,7 @@ impl ValueScope {
     pub(in crate::elaboration) fn new(file: FileId) -> Self {
         ValueScope {
             file,
+            called_from: None,
             position: crate::types::PositionRow::numbered(20),
             params: BTreeMap::new(),
             locals: Vec::new(),
