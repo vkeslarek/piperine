@@ -1371,8 +1371,8 @@ pub module Bsim3V32(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     pua: f64 = 0.0;
     /// Cross-term dependence of `ua1` [the unit of `ua1` times µm^2, or m^2 when `binunit` is 0].
     pua1: f64 = 0.0;
-    /// Cross-term dependence of `ub` [the unit of `ub` times µm^2, or m^2 when `binunit` is 0].
-    pub: f64 = 0.0;
+    /// Cross-term dependence of `ub` [the unit of `ub` times µm^2, or m^2 when `binunit` is 0] (ngspice: `pub`, a keyword in MSL).
+    pub_: f64 = 0.0;
     /// Cross-term dependence of `ub1` [the unit of `ub1` times µm^2, or m^2 when `binunit` is 0].
     pub1: f64 = 0.0;
     /// Cross-term dependence of `uc` [the unit of `uc` times µm^2, or m^2 when `binunit` is 0].
@@ -1794,7 +1794,7 @@ analog for Bsim3V32 {
     let sized_vth0 = binned(threshold_default, lvth0, wvth0, pvth0, channel_length, channel_width, binunit);
     let sized_ua = binned(ua, lua, wua, pua, channel_length, channel_width, binunit);
     let sized_ua1 = binned(ua1, lua1, wua1, pua1, channel_length, channel_width, binunit);
-    let sized_ub = binned(ub, lub, wub, pub, channel_length, channel_width, binunit);
+    let sized_ub = binned(ub, lub, wub, pub_, channel_length, channel_width, binunit);
     let sized_ub1 = binned(ub1, lub1, wub1, pub1, channel_length, channel_width, binunit);
     let sized_uc = binned(body_mobility_default, luc, wuc, puc, channel_length, channel_width, binunit);
     let sized_uc1 = binned(body_mobility_temperature_default, luc1, wuc1, puc1, channel_length, channel_width, binunit);
