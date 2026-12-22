@@ -45,13 +45,14 @@ pub enum LineInterpolation {
 }
 
 impl LineInterpolation {
-    /// The order `delay` reads the history by for this flag (`ltraload.c` 395-586; `LTRAquadInterp`, `LTRAlinInterp`).
-    /// `DelayInterpolation` and the fourth argument of `delay` are SC25's form, not the spec's yet.
-    pub fn order(self) -> DelayInterpolation {
+    /// The order `delay` reads the history by for this flag (`ltraload.c` 395-586; `LTRAquadInterp`, `LTRAlinInterp`):
+    /// the fourth argument of `delay`, `#[stage(const)] order: Option<DelayInterpolation>` of `std::core` (§14.6 as
+    /// spec-closure T732 amends it for SC25; left out, `Linear`). Each flag names its order, so the value is never `None`.
+    pub fn order(self) -> Option<DelayInterpolation> {
         match self {
-            LineInterpolation::Linear => DelayInterpolation::Linear,
-            LineInterpolation::Quadratic => DelayInterpolation::Quadratic,
-            LineInterpolation::Mixed => DelayInterpolation::Mixed,
+            LineInterpolation::Linear => Some(DelayInterpolation::Linear),
+            LineInterpolation::Quadratic => Some(DelayInterpolation::Quadratic),
+            LineInterpolation::Mixed => Some(DelayInterpolation::Mixed),
         }
     }
 }
@@ -436,8 +437,8 @@ pub module LossyTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical,
     /// Length of the line [m].
     len: f64 where len > 0.0;
     /// How the far end's history is interpolated one delay ago (ngspice: the flags `lininterp`, `quadinterp`,
-    /// `mixedinterp`; `ltraload.c` 395-586): the order the `delay`s of the LC and RLC cases read the history by. That
-    /// argument of `delay` is SC25's form, not the spec's yet: until it lands the module is refused where it is written.
+    /// `mixedinterp`; `ltraload.c` 395-586): the order the `delay`s of the LC and RLC cases read the history by, as
+    /// `delay`'s `order` (spec-closure T732, SC25).
     interpolation: LineInterpolation = LineInterpolation::Quadratic;
     /// Whether the step of an LC or RLC line is held below its delay (ngspice: the flags `steplimit`, `nosteplimit`).
     step_control: LineStepControl = LineStepControl::StepLimit;
