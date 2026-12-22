@@ -14,7 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use piperine_ir::{TypeConstant, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
-use crate::elaboration::constants::Bindings;
+use crate::elaboration::constants::{Bindings, ConstFault};
+use crate::evaluation::{EvaluationEnvironment, Evaluator};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationElseNode, GenerationData, BodyPatternKind};
@@ -239,7 +240,9 @@ impl StructureLowering<'_, '_, '_> {
 
     /// The constant of `expr` over `values`, or `None` after a diagnostic.
     fn fold_generation(&mut self, expr: crate::pom::BodyExpressionId, values: &Bindings, what: &str) -> Option<TypeConstant> {
-        match self.state.constants.value(expr, values) {
+        let environment = EvaluationEnvironment::with_bindings(values.clone()).substituted(self.state.constants.substitution().clone());
+        let known = Evaluator::over(&mut self.elaboration.state.constants).known(expr, &environment);
+        match known.and_then(|known| known.scalar().ok_or_else(|| ConstFault::internal(expr, "a composite where generation asks a scalar"))) {
             Ok(value) => Some(value),
             Err(fault) => {
                 self.const_fault(&fault, what);
