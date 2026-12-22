@@ -712,9 +712,11 @@ module Bsim3SoiFdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
-    /// channel thermal or flicker density for any other value).
-    noimod: i32 = 1;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c`. ngspice checks no
+    /// value, but for any other it writes no channel thermal density and leaves the flicker density the bare gain
+    /// (`b3soifdnoi.c` 167-247; measured: `noimod` 5 prints a flat output noise of about 700 V/sqrt(Hz)), which is no
+    /// model value: so another value is refused.
+    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -2264,13 +2266,11 @@ analog for Bsim3SoiFdDevice {
     let thermal_density = 4.0 * BOLTZMANN * kelvin;
     let channel_thermal = match noimod {
         1 | 3 => thermal_density * 2.0 / 3.0 * (gm + gds + gmbs).abs(),
-        2 | 4 => thermal_density * ueff * (noise_inversion_charge * multiplier / (leff * leff)).abs(),
-        _ => 0.0,
+        // 2 and 4: the `where` of `noimod` admits no other value
+        _ => thermal_density * ueff * (noise_inversion_charge * multiplier / (leff * leff)).abs(),
     };
     let flicker = if noimod == 1 || noimod == 4 {
         kf * (af * ids.abs().max(NOISE_MINIMUM_LOG).ln()).exp() / (freq().powf(ef) * leff * leff * cox)
-    } else if noimod != 2 && noimod != 3 {
-        0.0
     } else {
         unified_flicker_noise(vgs, vds, channel_current, vdsat, von, ueff, vsattemp_nominal, litl, em, ef, cox, leff, weff, multiplier, noia_model, noib_model, noic_model, freq(), kelvin)
     };
@@ -2377,9 +2377,11 @@ pub module Bsim3SoiFd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
-    /// channel thermal or flicker density for any other value).
-    noimod: i32 = 1;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c`. ngspice checks no
+    /// value, but for any other it writes no channel thermal density and leaves the flicker density the bare gain
+    /// (`b3soifdnoi.c` 167-247; measured: `noimod` 5 prints a flat output noise of about 700 V/sqrt(Hz)), which is no
+    /// model value: so another value is refused.
+    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -3206,9 +3208,11 @@ pub module Bsim3SoiFdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
-    /// channel thermal or flicker density for any other value).
-    noimod: i32 = 1;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c`. ngspice checks no
+    /// value, but for any other it writes no channel thermal density and leaves the flicker density the bare gain
+    /// (`b3soifdnoi.c` 167-247; measured: `noimod` 5 prints a flat output noise of about 700 V/sqrt(Hz)), which is no
+    /// model value: so another value is refused.
+    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -4035,9 +4039,11 @@ pub module Bsim3SoiFdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
-    /// channel thermal or flicker density for any other value).
-    noimod: i32 = 1;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c`. ngspice checks no
+    /// value, but for any other it writes no channel thermal density and leaves the flicker density the bare gain
+    /// (`b3soifdnoi.c` 167-247; measured: `noimod` 5 prints a flat output noise of about 700 V/sqrt(Hz)), which is no
+    /// model value: so another value is refused.
+    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -4862,9 +4868,11 @@ pub module Bsim3SoiFdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
-    /// channel thermal or flicker density for any other value).
-    noimod: i32 = 1;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c`. ngspice checks no
+    /// value, but for any other it writes no channel thermal density and leaves the flicker density the bare gain
+    /// (`b3soifdnoi.c` 167-247; measured: `noimod` 5 prints a flat output noise of about 700 V/sqrt(Hz)), which is no
+    /// model value: so another value is refused.
+    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -5689,9 +5697,11 @@ pub module Bsim3SoiFdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
-    /// channel thermal or flicker density for any other value).
-    noimod: i32 = 1;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c`. ngspice checks no
+    /// value, but for any other it writes no channel thermal density and leaves the flicker density the bare gain
+    /// (`b3soifdnoi.c` 167-247; measured: `noimod` 5 prints a flat output noise of about 700 V/sqrt(Hz)), which is no
+    /// model value: so another value is refused.
+    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -6516,9 +6526,11 @@ pub module Bsim3SoiFdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
-    /// channel thermal or flicker density for any other value).
-    noimod: i32 = 1;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c`. ngspice checks no
+    /// value, but for any other it writes no channel thermal density and leaves the flicker density the bare gain
+    /// (`b3soifdnoi.c` 167-247; measured: `noimod` 5 prints a flat output noise of about 700 V/sqrt(Hz)), which is no
+    /// model value: so another value is refused.
+    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
