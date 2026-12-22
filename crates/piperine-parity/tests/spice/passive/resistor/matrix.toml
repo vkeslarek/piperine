@@ -22,6 +22,13 @@ quantities = ["v(out)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "a model card's r with a geometry: the geometry wins, the twin leaves r out"
+analysis = "op"
+case = "geometry_model_value"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
 condition = "a geometric resistor whose given value wins over the geometry"
 analysis = "op"
 case = "geometry_given_value"

@@ -34,7 +34,7 @@ A resistor by its geometry and a sheet resistance. It has every param of `Resist
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `r` | `resistance`, `r`, `res` | `Option<f64>` | Ω | Given, it is the resistance and the geometry only sizes the flicker-noise area; left out, the resistance is `(l − 2·short) / (w − 2·narrow) · rsh`. | option | none |
+| `r` | `resistance`, `r`, `res` | `Option<f64>` | Ω | Given, it is the resistance and the geometry only sizes the flicker-noise area; left out, the resistance is `(l − 2·short) / (w − 2·narrow) · rsh`. This is the instance's `r`. A model card's `r` is taken by ngspice only when `l · w · rsh` is not positive (`restemp.c` lines 67-80; `resmpar.c` keeps it only when positive): with a geometry the translation leaves it out, without one it writes it here (cell `geometry_model_value`). | option | none |
 | `rsh` | `rsh` | `f64`, required | Ω/□ | Sheet resistance. | required | none |
 | `l` | `l` | `f64`, required | m | Drawn length. ngspice has a model default `l` of 10u; here the length is always given. | required | none |
 | `w` | `w`, `defw` | `f64 = 10u` | m | Drawn width (ngspice: instance `w`, default the model's `defw`). | default | none |

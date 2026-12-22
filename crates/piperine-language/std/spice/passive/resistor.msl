@@ -132,7 +132,9 @@ digital for Resistor {
 /// `(l - 2 short)^lf · (w - 2 narrow)^wf`; the rest is as `Resistor`.
 /// From ngspice-47 `src/spicelib/devices/res/resload.c, src/spicelib/devices/res/resnoise.c, src/spicelib/devices/res/resparam.c, src/spicelib/devices/res/ressetup.c, src/spicelib/devices/res/ressoachk.c, src/spicelib/devices/res/restemp.c`; see `std/spice/NOTICE`.
 pub module SemiconductorResistor(p: Electrical, n: Electrical) {
-    /// Resistance at `tnom` [Ω]; given, the geometry only sizes the flicker-noise area (ngspice: `resistance`, `r`, `res`).
+    /// Resistance at `tnom` [Ω]; given, the geometry only sizes the flicker-noise area (ngspice: the instance's
+    /// `resistance`, `r`, `res`). A model card's `r` translates differently: ngspice takes it only when `l · w · rsh` is not
+    /// positive (`restemp.c` lines 67-80), so with a geometry it is left out, and without one it is written here.
     r: Option<f64>;
     /// Sheet resistance [Ω/□].
     rsh: f64;
