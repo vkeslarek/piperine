@@ -88,3 +88,22 @@ Inconsistencies of ngspice that no cell meets today (no ledger entry; an entry i
   currents (`v(c)` = 5.0 in `temperature_law_outside`), and `tlevc=2` an operating point of the currents alone
   (`capacitance_law_outside`). The `tlevc=2` card run in `.ac dec 2 1k 1meg` prints `vm(c)` = nan at every point, and in
   `.tran 1n 20n` stops: "Timestep too small; initial timepoint: trouble with qm-instance q1" (checked 2026-12-22).
+
+## The HFET one-point charge step against `c * ddt(v)` (round 2, 2026-12-22, by hand)
+
+ngspice (`hfet1/hfetload.c` 321-336, `hfet2/hfet2load.c` 225-234) steps the gate charge from the last accepted point,
+`q_n = q_{n-1} + C_n (v_n - v_{n-1})` with `C_n = C(v_n)`, and the integrator turns the state `q` into the current
+(`NIintegrate`, 362-367). The candidate restatement `c * ddt(v)`, with `c = ddx(q_model, v)` in `analog`, gives the
+current `C_n D[v]_n`, where `D` is the solver's discrete derivative. Write `Δv_n = v_n - v_{n-1}`, so `Δq_n = C_n Δv_n`.
+
+- **Backward Euler** (`D[x]_n = Δx_n / h`): `D[q]_n = C_n Δv_n / h = C_n D[v]_n`. Exact, as is any first step.
+- **Trapezoid** (`D[x]_n = 2 Δx_n / h - D[x]_{n-1}`): `D[q]_n = 2 C_n Δv_n / h - D[q]_{n-1}`, and
+  `C_n D[v]_n = 2 C_n Δv_n / h - C_n D[v]_{n-1}`. With `D[q]_{n-1} = C_{n-1} D[v]_{n-1}` (induction) the difference is
+  `(C_n - C_{n-1}) D[v]_{n-1}`: the previous current is taken at the far end of the step.
+- **BDF2**, TR-BDF2's second stage (`D[x]_n = a0 x_n + a1 x_{n-1} + a2 x_{n-2}`, `a0 + a1 + a2 = 0`, so
+  `D[x]_n = a0 Δx_n - a2 Δx_{n-1}`): `D[q]_n = a0 C_n Δv_n - a2 C_{n-1} Δv_{n-1}`, `C_n D[v]_n = a0 C_n Δv_n - a2 C_n Δv_{n-1}`;
+  the difference is `a2 (C_n - C_{n-1}) Δv_{n-1}`.
+
+So `c * ddt(v)` equals the one-point step only where `C` does not move over a step or the rule looks back one point; the
+HFET gate capacitance moves with `v(gate, source)` through every transient twin, so it is not ngspice's number, and
+SC24 stays (tasks.md, the row's round-2 note).
