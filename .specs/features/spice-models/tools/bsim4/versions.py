@@ -364,6 +364,10 @@ def version_five():
                 "            ((size_eu_t * field.ln()).exp()) * (ua_t + uc_t * vbseff) + ud_t / coulomb_field / coulomb_field * vth * vth\n"
                 "        },\n"
                 "    };\n    let denominator")
+    # b4v5ld.c 1728: the channel-length modulation reads the Esat of 1428, not the one the lambda block rescales (4.6.4 set
+    # Esat = EsatL / Leff after it, b4v6ld.c 1694)
+    version.edit("fp * pvag_term * (1.0 + rds * idl) * (leff + vdsat / esat_effective) / (size_pclm * litl)",
+                 "fp * pvag_term * (1.0 + rds * idl) * (leff + vdsat / esat) / (size_pclm * litl)")
     # b4v5ld.c 1354: the substrate-current term of pscbe2 > 0 alone
     version.edit("let vascbe = if size_pscbe2 > 0.0 && size_pscbe1 >= 0.0 {", "let vascbe = if size_pscbe2 > 0.0 {")
     # b4v5noi.c 93-110: npart_theta unbounded, the source and drain resistances divided by the induced term, and the gate

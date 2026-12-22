@@ -2724,7 +2724,7 @@ analog for Bsim4V5 {
     let pvag_term = if pvag_ratio > -0.9 { 1.0 + pvag_ratio } else { (0.8 + pvag_ratio) / (17.0 + 20.0 * pvag_ratio) };
     let clm_active = size_pclm > MIN_EXP && diff_vds > 1.0e-10;
     let cclm = if clm_active {
-        fp * pvag_term * (1.0 + rds * idl) * (leff + vdsat / esat_effective) / (size_pclm * litl)
+        fp * pvag_term * (1.0 + rds * idl) * (leff + vdsat / esat) / (size_pclm * litl)
     } else {
         MAX_EXP
     };
