@@ -22,6 +22,7 @@ mod function;
 mod function_names;
 mod leaf_enums;
 mod observables;
+mod streams;
 mod types;
 mod value;
 
@@ -32,6 +33,7 @@ pub(crate) use observables::ObservableNames;
 pub use observables::{Observable, ObservableScope, UnlistedObservable, UnlistedPlacement};
 pub use function::{FunctionData, GenericInstance};
 pub use function_names::FunctionName;
+pub use streams::StreamTable;
 pub use leaf_enums::{DispatchArm, LeafEnum};
 pub use types::{AggregateData, TypeConstant, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeReach, ValueType, TypeVariantData, WideData};
 pub use value::{Addend, ValueAnalysisKind, BinaryOp, ValueEnvironment, Expression, ExpressionData, ValueExtrapolation, LevelPart, MathFn, ValueMethod, Operator, Place, Projection, QuantityRole, Statement, TableControl, TableDegree, UnaryOp};

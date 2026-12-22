@@ -206,13 +206,15 @@ impl Streams {
             return Ok(());
         }
         let mut kept = HashSet::new();
+        let table = self.ir.stream_table();
         for entry in entries {
-            let matched: Vec<&String> = self.pins.iter().filter(|(pin, (_, stream, _))| *pin == entry || stream.name == *entry).map(|(pin, _)| pin).collect();
+            let named = table.writers(entry).iter().map(|instance| format!("{instance}.{entry}"));
+            let matched: Vec<String> = named.chain([entry.clone()]).filter(|pin| self.pins.contains_key(pin)).collect();
             if matched.is_empty() {
                 let message = format!("`{entry}` names no record stream of the design: the streams are {}", self.paths().join(", "));
                 return Err(Failure::Host { code: "E0801", message });
             }
-            kept.extend(matched.into_iter().cloned());
+            kept.extend(matched);
         }
         self.kept = Some(kept);
         Ok(())

@@ -20,11 +20,11 @@ use piperine_parity::sinks::Kept;
 const ANALOG: &str = "pub module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }\nanalog for Resistor { i(p, n) +> v(p, n) / r; }\npub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n";
 
 /// The designs of the records tests: modules and their placements, and the two-stream design.
-struct RecordSource;
+pub(super) struct RecordSource;
 
 impl RecordSource {
     /// `module Top() { <a source and a resistor>; <placements> }` over the modules `modules`.
-    fn design(modules: &str, placements: &str) -> String {
+    pub(super) fn design(modules: &str, placements: &str) -> String {
         format!("{ANALOG}\n{modules}\nmodule Top() {{\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) {{ dc: 1.0 }};\n    let r1 = Resistor(a, gnd) {{ r: 1k }};\n{placements}}}\n")
     }
 
@@ -38,7 +38,7 @@ impl RecordSource {
 }
 
 /// A 5 us transient of a design, and the records or the table it kept.
-struct RecordRun;
+pub(super) struct RecordRun;
 
 impl RecordRun {
     /// The records of `analysis` (to `stop` for a transient) of the lone file `path`, top `Top`.
@@ -54,7 +54,7 @@ impl RecordRun {
     }
 
     /// The records of a 5 us transient of `text`.
-    fn records(text: &str) -> Vec<Record> {
+    pub(super) fn records(text: &str) -> Vec<Record> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
@@ -62,7 +62,7 @@ impl RecordRun {
     }
 
     /// The records of a 5 us transient of `text`, the run keeping only the streams `keep` names.
-    fn kept_records(text: &str, keep: &[&str]) -> Result<Vec<Record>, Failure> {
+    pub(super) fn kept_records(text: &str, keep: &[&str]) -> Result<Vec<Record>, Failure> {
         let dir = tempfile::tempdir().expect("tmp");
         let file = dir.path().join("bench.msl");
         std::fs::write(&file, text).expect("write");
