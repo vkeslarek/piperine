@@ -3028,7 +3028,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: none (document)
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, hicum`
-**Written, untested (2026-12-22)**: `interface/bipolar.md` (sections `Hicum2`, `Hicum2SelfHeating`, the hicum2 rows with no param, decisions 12 to 18), `tools/interface.py` (the hicum2 block); needs F2
+**Written, untested (2026-12-22)**: `interface/bipolar.md` (sections `Hicum2`, `Hicum2SelfHeating`, the hicum2 rows with no param, decisions 21 to 27), `tools/interface.py` (the hicum2 block); needs F2
 
 #### T114: `Hicum2`: currents and temperature
 
@@ -3114,6 +3114,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-bipolar; Run gates; Run spec
 **Commit**: `docs(book): spice phase 13`
+**Written, untested (2026-12-22)**: `docs/book/content.html` (Part 3 "The SPICE model library" opened after `host`; chapter 24 "Bipolar transistors", id `bipolar`: VBIC, HICUM level 2 and self-heating, each device section in the seven parts of design §7, seven run listings, the two reference tables of `Vbic` and `Hicum2` generated from the `///` texts), `docs/book/template.html` (the masthead names Part 3), `tests/book/spice_bipolar.rs` (six tests: the listings run, the stated values asserted, the tables compared with the library's `///` texts), `tests/book/main.rs`, `tests/book/inventory.tsv` (18 block rows, 42 claim rows), the re-pinned counts of `tests/book/inventory_guard.rs` and `crates/piperine-language/tests/spec_structure/book.rs` (24 chapters, three parts), `.specs/features/code-clarity/uncited_tests.tsv` (the renamed parts test), `ROADMAP.md`; Appendix I not regenerated (needs cargo); the twins keep their local `Source`, `Resistor` and `ThermalResistor` until SC1 and the library's resistor land; needs F2, SC1, SC2, SC3, SC5
 
 ---
 

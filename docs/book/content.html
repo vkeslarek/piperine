@@ -19,7 +19,7 @@
 
 <p>This book is for people who want to write models and read other people's models. It teaches the language through complete examples and stands on its own. Each chapter of the language builds one or two small circuits, explains every new construct the first time it appears, shows how to run the example, with the <code>piperine</code> command and from a program of your own, lists the mistakes you are most likely to make with the error code you will see, and ends with something to try.</p>
 
-<p>The book has two parts. <strong>Part 1, Fundamentals</strong>, is what you need to write models and run them: the rules of the language, analog and digital behavior and how they meet, what a simulation does with your model, projects and packages, the library, errors, and the command line. <strong>Part 2, In depth</strong>, opens the machine: the object model tools read, the device interface, the solver with every option of a run, the compiler, how the crates fit together, and the library your own programs drive Piperine with. Most designs are written without Part 2; it is there for the day you want to know why, or want to build on Piperine itself.</p>
+<p>The book has three parts. <strong>Part 1, Fundamentals</strong>, is what you need to write models and run them: the rules of the language, analog and digital behavior and how they meet, what a simulation does with your model, projects and packages, the library, errors, and the command line. <strong>Part 2, In depth</strong>, opens the machine: the object model tools read, the device interface, the solver with every option of a run, the compiler, how the crates fit together, and the library your own programs drive Piperine with. Most designs are written without Part 2; it is there for the day you want to know why, or want to build on Piperine itself. <strong>Part 3, The SPICE model library</strong>, is the manual of the device models of <code>std::spice</code>, one chapter per kind of device, each complete on its own: read the chapter of the device you place.</p>
 
 <h3>A first look: one resistor</h3>
 
@@ -12606,4 +12606,691 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 </ul>
 
 <p>Until they arrive, a stimulus that depends on what the circuit does belongs in the bench, as a module written in MSL, and a decision between runs belongs in the program, as a loop over sessions like the sweep of chapter 11.</p>
+</section>
+
+<!-- ##################################################### part 3 -->
+<div class="part" id="part-spice" data-part="3" data-title="The SPICE model library">
+<div class="part-num">Part 3</div>
+<div class="part-title">The SPICE model library</div>
+<div class="part-lead">The device models of <code>std::spice</code>, explained for a reader who has used the devices and not necessarily a simulator's models of them: what each model captures, when to choose it, how to place it with a model card, what its parameters do, and what it reports back. Every listing is a complete file that runs.</div>
+</div>
+
+<!-- ===================================================== 24 -->
+<section id="bipolar" class="chapter">
+<p class="ch-num">Chapter 24</p>
+<h2>Bipolar transistors</h2>
+
+<div class="callout goal">
+  <p class="callout-label">Goal</p>
+  <p>By the end of this chapter you can choose between the two advanced bipolar models of the library, VBIC and HICUM, place each with a model card, say which parameters shape which part of its curves, turn on self-heating, and read the transistor's currents, conductances and transit frequency back from a run.</p>
+</div>
+
+<div class="callout status">
+  <p class="callout-label">Status</p>
+  <p>The four modules of this chapter, <code>Vbic</code>, <code>VbicSelfHeating</code>, <code>Hicum2</code> and <code>Hicum2SelfHeating</code>, are written in the library and their listings are held by the Book's tests. They run when the forms they need are delivered: noise sources whose density is computed from the model's own values, the derivative of a value read back as a conductance, and the operating-point variables a run prints.</p>
+</div>
+
+<p>A bipolar transistor is two junctions back to back in one piece of silicon: emitter to base, and base to collector. Forward-bias the first and reverse-bias the second, and electrons injected from the emitter cross the thin base and are swept into the collector. The collector current follows the base-emitter voltage exponentially, and the base current is a small, nearly fixed fraction of it. Everything else a model adds describes how a real transistor departs from that picture: the base is not infinitely thin, the collector is not a perfect conductor, the current crowds and saturates, the device heats itself, and a fast transistor cannot respond instantly.</p>
+
+<p>The library has three models of it in <code>std::spice::bipolar</code>. <code>Bjt</code> is the Gummel-Poon model, the classic one, with the fewest parameters. This chapter covers the two that go further. <code>Vbic</code>, the vertical bipolar inter-company model, keeps the structure of Gummel-Poon and fixes its known weaknesses. <code>Hicum2</code>, HICUM level 2, is built from the physics of the charge stored in the transistor and is the model of choice for the silicon-germanium transistors of radio-frequency processes. Each has a second module with a thermal port, for self-heating, which the last section of the chapter explains.</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>You have</th><th>Choose</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>A discrete transistor with a data-sheet model card, or a first hand calculation</td><td><code>Bjt</code></td><td>The fewest parameters, and the card every vendor publishes.</td></tr>
+<tr><td>An integrated process whose kit gives VBIC cards, a power or high-voltage design, a circuit that drives the transistor into saturation</td><td><code>Vbic</code></td><td>The substrate transistor, quasi-saturation, avalanche and an Early effect that follows the bias.</td></tr>
+<tr><td>A silicon-germanium process for radio frequency, a design that lives near the peak of the transit frequency</td><td><code>Hicum2</code></td><td>The transfer current and the stored charge from one physical quantity, the high-current fall-off, the delays of a fast transistor.</td></tr>
+<tr><td>A transistor that dissipates enough to warm itself</td><td><code>VbicSelfHeating</code> or <code>Hicum2SelfHeating</code></td><td>The junction temperature as a node you can connect and read.</td></tr>
+</tbody></table></div>
+
+<h3>VBIC</h3>
+
+<h4>What it is</h4>
+
+<p>VBIC models the transistor of an integrated bipolar process, built vertically: an emitter at the surface, the base under it, and under the base a lightly doped collector layer, the epitaxial layer, over a heavily doped buried layer that carries the collector current out sideways. All of it sits in a substrate of the opposite type. That structure has consequences the Gummel-Poon model leaves out, and VBIC adds each of them as a part of its own.</p>
+
+<ul>
+<li><strong>The Early effect follows the bias.</strong> A wider reverse bias on the collector junction thins the base and raises the collector current. Gummel-Poon writes this with a constant Early voltage; VBIC computes it from the charge of the depletion layers, so the output conductance changes with the bias the way the junction capacitances do.</li>
+<li><strong>The base current has parameters of its own.</strong> The current gain is not a parameter: it is the ratio of the transport current to the base current, each with its own saturation current and emission coefficient.</li>
+<li><strong>The substrate transistor.</strong> When the collector junction is forward biased, the base, the collector and the substrate form a second transistor of the opposite type, which carries current into the substrate.</li>
+<li><strong>Quasi-saturation.</strong> The epitaxial collector is a resistance that changes with the current and with the charge injected into it, so a transistor saturates before its collector-emitter voltage reaches zero.</li>
+<li><strong>Weak avalanche and breakdown.</strong> At a high collector voltage, carriers crossing the collector junction ionize atoms and multiply the current; a reverse-biased emitter junction can break down.</li>
+<li><strong>Temperature, charge and delay.</strong> Every saturation current, resistance and potential follows the temperature through an activation energy or an exponent; the charges are smooth through forward bias; the transport current can be delayed by a network that models the excess phase of a fast transistor.</li>
+</ul>
+
+<p>It leaves out the effects that only a model of the charge itself can give, such as the fall of the transit frequency at high current, which HICUM captures; and, like every model of this library, it says nothing of ageing or of the layout around the device.</p>
+
+<h4>Choosing it</h4>
+
+<p>Choose <code>Vbic</code> over <code>Bjt</code> when the process you design in supplies VBIC cards, or when the circuit visits a region where Gummel-Poon is wrong: saturation, where the substrate transistor and quasi-saturation matter; high collector voltage, where avalanche matters; and analog gain stages, where the output conductance must follow the bias. VBIC was designed as an extension of Gummel-Poon, so a Gummel-Poon card can be carried over by hand: <code>is</code>, the Early voltages and the knee currents have VBIC parameters of the same meaning, the gain <code>bf</code> becomes the base saturation current <code>ibei = is / bf</code>, and <code>qbm</code> at 1 gives the base charge its Gummel-Poon form. Choose <code>Hicum2</code> instead when the transistor is a silicon-germanium device run near its peak speed.</p>
+
+<h4>Placing it</h4>
+
+<p><code>Vbic</code> has four ports in the order collector, base, emitter, substrate. Every parameter has a default, so the smallest listing places it with none. Two sources hold the base at 0.7&nbsp;V and the collector at 2&nbsp;V; the emitter and the substrate are grounded:</p>
+
+<pre data-lang="msl">use std::spice::bipolar::Vbic;
+use std::spice::source::VoltageSource;
+
+/// A VBIC npn with every parameter at its default, biased by two sources.
+module VbicBias() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let base = VoltageSource(b, gnd) { dc: Some(0.7) };
+    let collector = VoltageSource(c, gnd) { dc: Some(2.0) };
+    let q1 = Vbic(c, b, gnd, gnd);
+}</pre>
+
+<div class="callout run">
+  <p class="callout-label">Run it</p>
+  <p>Save the file as <code>vbic_bias.msl</code> and run its operating point, printing the collector current, the base current and their ratio, which the transistor reports by name:</p>
+<pre data-lang="sh">piperine run vbic_bias.msl --analysis op --print q1.ic --print q1.ib --print q1.beta</pre>
+</div>
+
+<p>The collector current is about 56.7&nbsp;µA and the base current a hundred times smaller, so <code>beta</code> is 100. Both follow from the defaults by hand. With no Early voltage, no knee current and no resistance worth a millivolt, the collector current is the ideal transport current, <code>is · exp(vbe / vt)</code>: the default <code>is</code> of 10<sup>−16</sup>&nbsp;A times <code>exp(0.7 / 0.025865)</code>, where 0.025865&nbsp;V is the thermal voltage <code>k·T/q</code> at 27&nbsp;&deg;C. The base current is the same exponential with <code>ibei</code>, 10<sup>−18</sup>&nbsp;A, in place of <code>is</code>. The gain is the ratio of the two saturation currents.</p>
+
+<h4>A model card</h4>
+
+<p>A real transistor is described by a <em>model card</em>: the values of its parameters, extracted from measurements by the process or the vendor. In MSL a card is an <code>alias</code> (chapter 7): the module with its parameters bound, under a name of its own. The card below is the npn of the test circuits that come with ngspice, the open-source SPICE simulator this library's models are written from and compared with. It is a small-signal transistor of an integrated process, with every part of the model switched on:</p>
+
+<!-- cli-file: vbic_card.msl -->
+<pre data-lang="msl">use std::spice::bipolar::Vbic;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+/// A small-signal VBIC npn with its substrate transistor, quasi-saturation, avalanche and excess phase.
+alias Npn = Vbic {
+    // transport and base currents
+    is: 1e-16, ibei: 1e-18, iben: 5e-15, ibci: 2e-17, ibcn: 5e-15,
+    // Early effect and high injection
+    vef: 10.0, ver: 4.0, ikf: 2m, ikr: 0.2m,
+    // series resistances
+    rcx: 10.0, rci: 60.0, rbx: 10.0, rbi: 40.0, re: 2.0, rs: 20.0, rbp: 40.0,
+    // quasi-saturation of the epitaxial collector
+    vo: 2.0, gamm: 2e-11, hrcf: 2.0, qco: 1e-12,
+    // the substrate transistor
+    isp: 1e-15, ikp: 0.2m,
+    // junction capacitances
+    cje: 0.1p, cjc: 20f, cjep: 0.1p, cjcp: 0.4p,
+    // weak avalanche
+    avc1: 2.0, avc2: 15.0,
+    // transit times and excess phase
+    tf: 10p, tr: 100p, itf: 80m, xtf: 20.0, td: 20p,
+};</pre>
+
+<p>Placing <code>Npn(c, b, gnd, gnd)</code> places a <code>Vbic</code> with these values, and a placement may still bind any parameter again in its own block: <code>Npn(c, b, gnd, gnd) { area: 2.0 }</code> is the same card at twice the area. To share a card between the files of a project, write it once as <code>pub alias</code> in a module of its own and <code>use</code> it where it is needed (chapter 12). A process kit is a file of such aliases, one per device.</p>
+
+<h4>The parameters, explained</h4>
+
+<p>VBIC's 122 parameters fall into groups, each shaping one part of the transistor's behavior. The groups below follow the transistor from the current that crosses the base outwards. In the equations, <code>vbei</code> and <code>vbci</code> are the voltages across the intrinsic junctions, inside the series resistances, and <code>vt</code> is the thermal voltage at the device temperature.</p>
+
+<p><strong>The transport current</strong>: <code>is</code>, <code>nf</code>, <code>nr</code>, <code>isrr</code>. The current that crosses the base from emitter to collector is the difference of a forward and a reverse part, divided by the normalized base charge <code>qb</code>:</p>
+
+<pre data-lang="text">itf = is · (exp(vbei / (nf · vt)) − 1)
+itr = is · isrr · (exp(vbci / (nr · vt)) − 1)
+icc = (itf − itr) / qb</pre>
+
+<p><strong>The Early effect and high injection</strong>: <code>vef</code>, <code>ver</code>, <code>ikf</code>, <code>ikr</code>, <code>nkf</code>, <code>qbm</code>. The base charge <code>qb</code> is 1 for an ideal transistor and grows with two effects. The first, <code>q1</code>, is the Early effect: the depletion charges of the two junctions, normalized, divided by the forward and reverse Early voltages <code>vef</code> and <code>ver</code>. The second, <code>q2</code>, is high injection: <code>itf / ikf + itr / ikr</code>. They combine as <code>qb = (q1 + (q1^(1/nkf) + 4 · q2)^nkf) / 2</code>. A value of zero for <code>vef</code>, <code>ver</code>, <code>ikf</code> or <code>ikr</code> means infinite: the effect is off. With <code>qbm</code> at 0.5 or above, <code>qb</code> takes the form of the Gummel-Poon model instead.</p>
+
+<p><strong>The base currents</strong>: <code>ibei</code>, <code>nei</code>, <code>iben</code>, <code>nen</code> for the emitter junction, <code>ibci</code>, <code>nci</code>, <code>ibcn</code>, <code>ncn</code> for the collector junction, and <code>wbe</code>. Each junction has an ideal current, with a saturation current and an emission coefficient near 1, and a non-ideal one, near 2, that dominates at low current where recombination in the depletion layer takes over. <code>wbe</code> splits the emitter junction's current between the intrinsic base and the extrinsic base, the part of the base outside the emitter's footprint.</p>
+
+<p><strong>The series resistances</strong>: <code>rbx</code>, <code>rbi</code>, <code>rcx</code>, <code>rci</code>, <code>re</code>, <code>rs</code>, <code>rbp</code>. The base and the collector each have an extrinsic and an intrinsic part; the intrinsic base resistance <code>rbi</code> is divided by <code>qb</code>, because the charge stored at high current makes the base more conductive. <code>rs</code> is the substrate's and <code>rbp</code> the base resistance of the substrate transistor. Each nonzero resistance adds an internal node; a zero one joins its two nodes.</p>
+
+<p><strong>Quasi-saturation</strong>: <code>rci</code>, <code>vo</code>, <code>gamm</code>, <code>hrcf</code>, <code>qco</code>. The epitaxial collector is modelled as a resistance whose value changes with the carriers injected into it when the internal collector junction is forward biased (<code>gamm</code> sets how many), and whose current saturates at the drift velocity of the carriers (<code>vo</code> and <code>hrcf</code> set where). <code>qco</code> is the charge stored in the epitaxial layer. With <code>vo</code> at zero, <code>rci</code> is an ordinary resistor.</p>
+
+<p><strong>The substrate transistor</strong>: <code>isp</code>, <code>wsp</code>, <code>nfp</code>, <code>ikp</code>, <code>ibeip</code>, <code>ibenp</code>, <code>ibcip</code>, <code>ncip</code>, <code>ibcnp</code>, <code>ncnp</code>. Its emitter is the extrinsic base, its base is the collector and its collector is the substrate. <code>isp</code> is its transport saturation current, zero for none, and <code>ikp</code> its knee current; the others are the base currents of its two junctions.</p>
+
+<p><strong>Avalanche and breakdown</strong>: <code>avc1</code>, <code>avc2</code>, <code>vbbe</code>, <code>nbbe</code>, <code>ibbe</code>. The weak avalanche current of the collector junction is the transport current times a multiplication factor, <code>avc1 · vl · exp(−avc2 · vl^(mc − 1))</code>, where <code>vl</code> is the reverse voltage across the junction plus its potential <code>pc</code>, smoothed near zero. <code>vbbe</code> is the voltage at which a reverse-biased emitter junction breaks down, zero for never.</p>
+
+<p><strong>Charges and transit time</strong>: <code>cje</code>, <code>pe</code>, <code>me</code>, <code>aje</code>, <code>cjc</code>, <code>pc</code>, <code>mc</code>, <code>ajc</code>, <code>cjep</code>, <code>cjcp</code>, <code>ps</code>, <code>ms</code>, <code>ajs</code>, <code>fc</code>, <code>vrt</code>, <code>art</code>, <code>cbeo</code>, <code>cbco</code>, <code>ccso</code>, <code>tf</code>, <code>qtf</code>, <code>xtf</code>, <code>vtf</code>, <code>itf</code>, <code>tr</code>, <code>td</code>. Each junction has a depletion capacitance with a zero-bias value, a potential and a grading exponent, made smooth through forward bias by <code>aje</code>, <code>ajc</code>, <code>ajs</code>; <code>vrt</code> and <code>art</code> describe the reach-through of the collector junction's depletion layer to the buried layer. The charge of the carriers in transit is <code>tf</code> times the forward current, with <code>xtf</code>, <code>vtf</code> and <code>itf</code> making <code>tf</code> grow with the current and the collector voltage. <code>td</code> delays the transport current through a second-order network on two internal nodes, the excess phase a fast transistor shows at high frequency.</p>
+
+<p><strong>Temperature</strong>: <code>tnom</code>, the activation energies <code>ea</code>, <code>eaie</code>, <code>eaic</code>, <code>eais</code>, <code>eane</code>, <code>eanc</code>, <code>eans</code>, <code>eap</code>, <code>dear</code>, the exponents <code>xis</code>, <code>xii</code>, <code>xin</code>, <code>xisr</code>, <code>xikf</code>, <code>xre</code>, <code>xrbi</code>, <code>xrci</code>, <code>xrs</code>, <code>xrcx</code>, <code>xrbx</code>, <code>xrbp</code>, <code>xvo</code>, the coefficients <code>tnf</code>, <code>tavc</code>, <code>tvbbe1</code>, <code>tvbbe2</code>, <code>tnbbe</code>, and <code>dtemp_model</code>. The card holds at <code>tnom</code>. At another temperature each saturation current scales as a power of the temperature ratio times an exponential of its activation energy, each resistance as a power of the ratio, and each junction potential follows the band gap. The instance's <code>temp</code> and <code>dtemp</code> set its temperature as for every model of the library; <code>dtemp_model</code> is the card's own offset, added only to the temperature the parameters are mapped to.</p>
+
+<p><strong>Noise</strong>: <code>kfn</code>, <code>afn</code>, <code>bfn</code>. Every resistance has thermal noise and every junction current shot noise with no parameter; the flicker noise of the base currents is <code>kfn · |ib|^afn / f^bfn</code>.</p>
+
+<p><strong>Self-heating</strong>: <code>rth</code>, <code>cth</code>, <code>selft</code>. They describe the thermal path from the junction to its surroundings and are read only by <code>VbicSelfHeating</code> (the section on self-heating).</p>
+
+<p><strong>The safe operating area</strong>: <code>vbe_max</code>, <code>vbc_max</code>, <code>vce_max</code>, <code>vsub_max</code>, <code>vbefwd</code>, <code>vbcfwd</code>, <code>vsubfwd</code>. At each accepted time point the model compares its terminal voltages with these limits and writes a warning record to its <code>log</code> stream for each one exceeded, and a record of the operating region, off, forward, reverse or saturated, to the stream <code>vbic_operating_region</code>.</p>
+
+<p>The table is every parameter of <code>Vbic</code>, generated from the library's own documentation; <code>VbicSelfHeating</code> has the same parameters, row for row.</p>
+
+<div class="table-wrap"><table data-generated="std::spice::bipolar::Vbic">
+<thead><tr><th>Param</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>polarity</code></td><td><code>BjtPolarity</code></td><td><code>BjtPolarity::Npn</code></td><td>The type of the transistor: <code>Npn</code> or <code>Pnp</code> (ngspice: the <code>npn</code> or <code>pnp</code> of the model card).</td></tr>
+<tr><td><code>area</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Area factor.</td></tr>
+<tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>Device initially off.</td></tr>
+<tr><td><code>icvbe</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Initial B-E voltage [V].</td></tr>
+<tr><td><code>icvce</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Initial C-E voltage [V].</td></tr>
+<tr><td><code>temp</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Instance temperature [°C].</td></tr>
+<tr><td><code>dtemp</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Instance delta temperature [K].</td></tr>
+<tr><td><code>m</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Multiplier.</td></tr>
+<tr><td><code>selft</code></td><td><code>Option&lt;i32&gt;</code></td><td>—</td><td>Self-heating switch: 0 off, 1 on (with <code>rth</code> above zero); read by <code>VbicSelfHeating</code> only, <code>Vbic</code> has no thermal node.</td></tr>
+<tr><td><code>tnom</code></td><td><code>f64</code></td><td><code>27.0</code></td><td>Parameter measurement temperature [°C].</td></tr>
+<tr><td><code>rcx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Extrinsic coll resistance [Ω].</td></tr>
+<tr><td><code>rci</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Intrinsic coll resistance [Ω].</td></tr>
+<tr><td><code>vo</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Epi drift saturation voltage [V].</td></tr>
+<tr><td><code>gamm</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Epi doping parameter.</td></tr>
+<tr><td><code>hrcf</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>High current RC factor.</td></tr>
+<tr><td><code>rbx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Extrinsic base resistance [Ω].</td></tr>
+<tr><td><code>rbi</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Intrinsic base resistance [Ω].</td></tr>
+<tr><td><code>re</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Intrinsic emitter resistance [Ω].</td></tr>
+<tr><td><code>rs</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Intrinsic substrate resistance [Ω].</td></tr>
+<tr><td><code>rbp</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Parasitic base resistance [Ω].</td></tr>
+<tr><td><code>is</code></td><td><code>f64</code></td><td><code>1e-16</code></td><td>Transport saturation current [A].</td></tr>
+<tr><td><code>nf</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Forward emission coefficient.</td></tr>
+<tr><td><code>nr</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Reverse emission coefficient.</td></tr>
+<tr><td><code>fc</code></td><td><code>f64</code></td><td><code>0.9</code></td><td>Fwd bias depletion capacitance limit.</td></tr>
+<tr><td><code>cbeo</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Extrinsic B-E overlap capacitance [F].</td></tr>
+<tr><td><code>cje</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Zero bias B-E depletion capacitance [F].</td></tr>
+<tr><td><code>pe</code></td><td><code>f64</code></td><td><code>0.75</code></td><td>B-E built in potential [V].</td></tr>
+<tr><td><code>me</code></td><td><code>f64</code></td><td><code>0.33</code></td><td>B-E junction grading coefficient.</td></tr>
+<tr><td><code>aje</code></td><td><code>f64</code></td><td><code>-0.5</code></td><td>B-E capacitance smoothing factor.</td></tr>
+<tr><td><code>cbco</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Extrinsic B-C overlap capacitance [F].</td></tr>
+<tr><td><code>cjc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Zero bias B-C depletion capacitance [F].</td></tr>
+<tr><td><code>qco</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Epi charge parameter [C].</td></tr>
+<tr><td><code>cjep</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>B-C extrinsic zero bias capacitance [F].</td></tr>
+<tr><td><code>pc</code></td><td><code>f64</code></td><td><code>0.75</code></td><td>B-C built in potential [V].</td></tr>
+<tr><td><code>mc</code></td><td><code>f64</code></td><td><code>0.33</code></td><td>B-C junction grading coefficient.</td></tr>
+<tr><td><code>ajc</code></td><td><code>f64</code></td><td><code>-0.5</code></td><td>B-C capacitance smoothing factor.</td></tr>
+<tr><td><code>cjcp</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Zero bias S-C capacitance [F].</td></tr>
+<tr><td><code>ps</code></td><td><code>f64</code></td><td><code>0.75</code></td><td>S-C junction built in potential [V].</td></tr>
+<tr><td><code>ms</code></td><td><code>f64</code></td><td><code>0.33</code></td><td>S-C junction grading coefficient.</td></tr>
+<tr><td><code>ajs</code></td><td><code>f64</code></td><td><code>-0.5</code></td><td>S-C capacitance smoothing factor.</td></tr>
+<tr><td><code>ibei</code></td><td><code>f64</code></td><td><code>1e-18</code></td><td>Ideal B-E saturation current [A].</td></tr>
+<tr><td><code>wbe</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Portion of <code>ibei</code> from <code>Vbei</code>, <code>1 - wbe</code> from <code>Vbex</code>: 1 puts the whole B-E current on the intrinsic base, 0 on the extrinsic base.</td></tr>
+<tr><td><code>nei</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Ideal B-E emission coefficient.</td></tr>
+<tr><td><code>iben</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Non-ideal B-E saturation current [A].</td></tr>
+<tr><td><code>nen</code></td><td><code>f64</code></td><td><code>2.0</code></td><td>Non-ideal B-E emission coefficient.</td></tr>
+<tr><td><code>ibci</code></td><td><code>f64</code></td><td><code>1e-16</code></td><td>Ideal B-C saturation current [A].</td></tr>
+<tr><td><code>nci</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Ideal B-C emission coefficient.</td></tr>
+<tr><td><code>ibcn</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Non-ideal B-C saturation current [A].</td></tr>
+<tr><td><code>ncn</code></td><td><code>f64</code></td><td><code>2.0</code></td><td>Non-ideal B-C emission coefficient.</td></tr>
+<tr><td><code>avc1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>B-C weak avalanche parameter 1 [1/V].</td></tr>
+<tr><td><code>avc2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>B-C weak avalanche parameter 2 [V].</td></tr>
+<tr><td><code>isp</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Parasitic transport saturation current [A].</td></tr>
+<tr><td><code>wsp</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Portion of ICCP.</td></tr>
+<tr><td><code>nfp</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Parasitic fwd emission coefficient.</td></tr>
+<tr><td><code>ibeip</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Ideal parasitic B-E saturation current [A].</td></tr>
+<tr><td><code>ibenp</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Non-ideal parasitic B-E saturation current [A].</td></tr>
+<tr><td><code>ibcip</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Ideal parasitic B-C saturation current [A].</td></tr>
+<tr><td><code>ncip</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Ideal parasitic B-C emission coefficient.</td></tr>
+<tr><td><code>ibcnp</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Nonideal parasitic B-C saturation current [A].</td></tr>
+<tr><td><code>ncnp</code></td><td><code>f64</code></td><td><code>2.0</code></td><td>Nonideal parasitic B-C emission coefficient.</td></tr>
+<tr><td><code>vef</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Forward Early voltage [V].</td></tr>
+<tr><td><code>ver</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Reverse Early voltage [V].</td></tr>
+<tr><td><code>ikf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Forward knee current [A].</td></tr>
+<tr><td><code>ikr</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Reverse knee current [A].</td></tr>
+<tr><td><code>ikp</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Parasitic knee current [A].</td></tr>
+<tr><td><code>tf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Ideal forward transit time [s].</td></tr>
+<tr><td><code>qtf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Variation of TF with base-width modulation.</td></tr>
+<tr><td><code>xtf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Coefficient for bias dependence of TF.</td></tr>
+<tr><td><code>vtf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Voltage giving VBC dependence of TF [V].</td></tr>
+<tr><td><code>itf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>High current dependence of TF [A].</td></tr>
+<tr><td><code>tr</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Ideal reverse transit time [s].</td></tr>
+<tr><td><code>td</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Forward excess-phase delay time: above zero, the transport current passes the second-order network of the nodes <code>xf1</code>, <code>xf2</code> (<code>vbicload.c</code> 702-748) [s].</td></tr>
+<tr><td><code>kfn</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>B-E Flicker Noise Coefficient.</td></tr>
+<tr><td><code>afn</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>B-E Flicker Noise Exponent.</td></tr>
+<tr><td><code>bfn</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>B-E Flicker Noise 1/f dependence.</td></tr>
+<tr><td><code>xre</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of RE.</td></tr>
+<tr><td><code>xrbi</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of RBI.</td></tr>
+<tr><td><code>xrci</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of RCI.</td></tr>
+<tr><td><code>xrs</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of RS.</td></tr>
+<tr><td><code>xvo</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of VO.</td></tr>
+<tr><td><code>ea</code></td><td><code>f64</code></td><td><code>1.12</code></td><td>Activation energy for IS [eV].</td></tr>
+<tr><td><code>eaie</code></td><td><code>f64</code></td><td><code>1.12</code></td><td>Activation energy for IBEI [eV].</td></tr>
+<tr><td><code>eaic</code></td><td><code>f64</code></td><td><code>1.12</code></td><td>Activation energy for IBCI/IBEIP [eV].</td></tr>
+<tr><td><code>eais</code></td><td><code>f64</code></td><td><code>1.12</code></td><td>Activation energy for IBCIP [eV].</td></tr>
+<tr><td><code>eane</code></td><td><code>f64</code></td><td><code>1.12</code></td><td>Activation energy for IBEN [eV].</td></tr>
+<tr><td><code>eanc</code></td><td><code>f64</code></td><td><code>1.12</code></td><td>Activation energy for IBCN/IBENP [eV].</td></tr>
+<tr><td><code>eans</code></td><td><code>f64</code></td><td><code>1.12</code></td><td>Activation energy for IBCNP [eV].</td></tr>
+<tr><td><code>xis</code></td><td><code>f64</code></td><td><code>3.0</code></td><td>Temperature exponent of IS.</td></tr>
+<tr><td><code>xii</code></td><td><code>f64</code></td><td><code>3.0</code></td><td>Temperature exponent of IBEI,IBCI,IBEIP,IBCIP.</td></tr>
+<tr><td><code>xin</code></td><td><code>f64</code></td><td><code>3.0</code></td><td>Temperature exponent of IBEN,IBCN,IBENP,IBCNP.</td></tr>
+<tr><td><code>tnf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of NF [1/K].</td></tr>
+<tr><td><code>tavc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of AVC2 [1/K].</td></tr>
+<tr><td><code>rth</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Thermal resistance from the thermal node to the ambient; above zero it enables self-heating in <code>VbicSelfHeating</code> (<code>Vbic</code> has no thermal node, as ngspice's four-terminal instance ties it to ground) [K/W].</td></tr>
+<tr><td><code>cth</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Thermal capacitance of the thermal node; raised to 1e-12 when <code>rth</code> is given (<code>vbicsetup.c</code> 482-483). Read by <code>VbicSelfHeating</code> only [J/K].</td></tr>
+<tr><td><code>vrt</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Punch-through voltage of internal B-C junction [V].</td></tr>
+<tr><td><code>art</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Smoothing parameter for reach-through.</td></tr>
+<tr><td><code>ccso</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Fixed C-S capacitance [F].</td></tr>
+<tr><td><code>qbm</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Selects the normalized base charge: below 0.5 VBIC's <code>qb = (q1 + (q1^(1/nkf) + 4 q2)^nkf) / 2</code>, else the SGP form <code>qb = q1 (1 + (1 + 4 q2)^nkf) / 2</code> (<code>vbicload.c</code>).</td></tr>
+<tr><td><code>nkf</code></td><td><code>f64</code></td><td><code>0.5</code></td><td>High current beta rolloff.</td></tr>
+<tr><td><code>xikf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of IKF.</td></tr>
+<tr><td><code>xrcx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of RCX.</td></tr>
+<tr><td><code>xrbx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of RBX.</td></tr>
+<tr><td><code>xrbp</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of RBP.</td></tr>
+<tr><td><code>isrr</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Separate IS for fwd and rev.</td></tr>
+<tr><td><code>xisr</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of ISR.</td></tr>
+<tr><td><code>dear</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Delta activation energy for ISRR [eV].</td></tr>
+<tr><td><code>eap</code></td><td><code>f64</code></td><td><code>1.12</code></td><td>Activation energy for ISP [eV].</td></tr>
+<tr><td><code>vbbe</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>B-E breakdown voltage [V].</td></tr>
+<tr><td><code>nbbe</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>B-E breakdown emission coefficient.</td></tr>
+<tr><td><code>ibbe</code></td><td><code>f64</code></td><td><code>1e-06</code></td><td>B-E breakdown current [A].</td></tr>
+<tr><td><code>tvbbe1</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Linear temperature coefficient of VBBE [1/K].</td></tr>
+<tr><td><code>tvbbe2</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Quadratic temperature coefficient of VBBE [1/K^2].</td></tr>
+<tr><td><code>tnbbe</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature coefficient of NBBE [1/K].</td></tr>
+<tr><td><code>ebbe</code></td><td><code>f64</code></td><td><code>0.0</code></td><td><code>exp(-vbbe / (nbbe vt))</code>: accepted, and replaced by the value ngspice computes at the device temperature (<code>vbictemp.c</code> 338-339, <code>vbicload.c</code> <code>EBBEatT</code>); the value given is read by nothing.</td></tr>
+<tr><td><code>dtemp_model</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Locale temperature difference: added to the device temperature of the temperature mapping of the model (<code>vbictemp.c</code> 176, <code>vbicload.c</code> 132), not to the thermal voltage of the limiting nor to the temperature of the thermal noise [K] (ngspice: <code>dtemp</code> of the model).</td></tr>
+<tr><td><code>vbe_max</code></td><td><code>f64</code></td><td><code>1e99</code></td><td>Maximum voltage B-E junction [V].</td></tr>
+<tr><td><code>vbc_max</code></td><td><code>f64</code></td><td><code>1e99</code></td><td>Maximum voltage B-C junction [V].</td></tr>
+<tr><td><code>vce_max</code></td><td><code>f64</code></td><td><code>1e99</code></td><td>Maximum voltage C-E branch [V].</td></tr>
+<tr><td><code>vsub_max</code></td><td><code>f64</code></td><td><code>1e99</code></td><td>Maximum voltage C-substrate branch [V].</td></tr>
+<tr><td><code>vbefwd</code></td><td><code>f64</code></td><td><code>0.2</code></td><td>Maximum forward voltage of the B-E junction: the bound of the operating-region record, for the B-E and, as ngspice does (<code>vbicsoachk.c</code> 91-123), the B-C voltage [V].</td></tr>
+<tr><td><code>vbcfwd</code></td><td><code>f64</code></td><td><code>0.2</code></td><td>Maximum forward voltage of the B-C junction: accepted and read by nothing; the operating-region check of <code>vbicsoachk.c</code> (96-121) compares the B-C voltage with <code>vbefwd</code> [V].</td></tr>
+<tr><td><code>vsubfwd</code></td><td><code>f64</code></td><td><code>0.2</code></td><td>Maximum forward voltage C-substrate junction [V].</td></tr>
+</tbody></table></div>
+
+<h4>Use cases</h4>
+
+<p><strong>A common-emitter stage.</strong> The card's transistor amplifies between a 1&nbsp;k&Omega; load and a 5&nbsp;V supply, its base held at 0.75&nbsp;V with a small signal on it. The listing continues <code>vbic_card.msl</code>:</p>
+
+<!-- cli-file: vbic_card.msl -->
+<pre data-lang="msl">/// A common-emitter stage: the collector fed through 1 kOhm, the base driven by a source with a small signal.
+module CommonEmitter() {
+    signal supply: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let rail = VoltageSource(supply, gnd) { dc: Some(5.0) };
+    let input = VoltageSource(b, gnd) { dc: Some(0.75), acmag: Some(1.0) };
+    let load = Resistor(supply, c) { r: 1k };
+    let q1 = Npn(c, b, gnd, gnd);
+}</pre>
+
+<pre data-lang="sh">piperine run vbic_card.msl --top CommonEmitter --analysis op --print c --print q1.ic --print q1.gm
+piperine run vbic_card.msl --top CommonEmitter --analysis ac --from 1k --to 10G --per-decade 10 --print c</pre>
+
+<p>Look at two things. At the operating point, the collector sits comfortably between the supply and the base, so the transistor is in its forward region, and <code>q1.gm</code> is its transconductance, the change of collector current per volt of base voltage. In the AC sweep, the magnitude of <code>c</code> at low frequency is the voltage gain, and it comes out a little under <code>gm</code> times the 1&nbsp;k&Omega; load: the emitter resistance, the base resistance and the Early effect each take a small part of it. At high frequency the gain rolls off, set by the junction capacitances and the transit time.</p>
+
+<p><strong>Saturation wakes the substrate transistor.</strong> Two copies of the card share one base voltage; one has its collector at 3&nbsp;V, in the forward region, the other at 0.1&nbsp;V, saturated, with its collector junction forward biased:</p>
+
+<!-- cli-file: vbic_card.msl -->
+<pre data-lang="msl">/// The same card in the forward region and in saturation, to compare the current each loses to the substrate.
+module Saturation() {
+    signal b: Electrical;
+    signal high: Electrical;
+    signal low: Electrical;
+    let input = VoltageSource(b, gnd) { dc: Some(0.75) };
+    let forward = VoltageSource(high, gnd) { dc: Some(3.0) };
+    let saturated = VoltageSource(low, gnd) { dc: Some(0.1) };
+    let active = Npn(high, b, gnd, gnd);
+    let deep = Npn(low, b, gnd, gnd);
+}</pre>
+
+<pre data-lang="sh">piperine run vbic_card.msl --top Saturation --analysis op --print active.is_ --print deep.is_</pre>
+
+<p>The substrate current <code>is_</code> of the forward transistor is a leakage at the level of the solver's minimum conductance. In saturation it is larger by several orders of magnitude: the forward-biased collector junction is the emitter junction of the substrate transistor, and the card's <code>isp</code> makes it conduct. A Gummel-Poon model has no such path; in a circuit that saturates its transistors, that current is lost from the collector and flows into the substrate supply.</p>
+
+<h4>Reading it back, and limits</h4>
+
+<p>The quantities a VBIC transistor reports are operating-point variables, read by the instance's path after an analysis, as <code>q1.ic</code> above. They carry the names ngspice gives them:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>vbe</code>, <code>vbc</code></td><td>The voltages across the intrinsic emitter and collector junctions [V].</td></tr>
+<tr><td><code>ic</code>, <code>ib</code>, <code>ie</code>, <code>is_</code></td><td>The currents into the collector, base, emitter and substrate [A]. The substrate current is <code>is_</code>, because <code>is</code> is a parameter's name.</td></tr>
+<tr><td><code>p</code></td><td>The power the transistor dissipates [W].</td></tr>
+<tr><td><code>beta</code></td><td><code>ic / ib</code>.</td></tr>
+<tr><td><code>gm</code>, <code>go</code>, <code>gpi</code>, <code>gmu</code>, <code>gx</code></td><td>The transconductance, the output conductance, the conductances of the emitter and collector junctions, and that of the intrinsic base resistance [S].</td></tr>
+<tr><td><code>cbe</code>, <code>cbex</code>, <code>cbc</code>, <code>cbcx</code>, <code>cbep</code>, <code>cbcp</code></td><td>The capacitances of the intrinsic and extrinsic junctions and of the substrate transistor's two junctions [F].</td></tr>
+<tr><td><code>qbe</code>, <code>qbc</code></td><td>The charges of the intrinsic emitter and collector junctions [C].</td></tr>
+</tbody></table></div>
+
+<p>On the first listing, <code>q1.gm</code> is about 2.19&nbsp;mS: the collector current divided by the thermal voltage, as for any transistor whose current is an ideal exponential of its base voltage.</p>
+
+<pre data-lang="sh">piperine run vbic_bias.msl --analysis op --print q1.gm --print q1.go --print q1.cbe</pre>
+
+<p>The thirteen noise sources are named for what makes them: <code>ib</code> and <code>ic</code>, the shot noise of the base and collector currents; <code>ibep</code> and <code>iccp</code>, that of the substrate transistor; <code>1overfbe</code> and <code>1overfbep</code>, the flicker noise of the two base currents; and <code>rc</code>, <code>rci</code>, <code>rb</code>, <code>rbi</code>, <code>re</code>, <code>rbp</code>, <code>rs</code>, the thermal noise of the resistances. Each source carries its name, so a noise analysis can tell the sources apart.</p>
+
+<p>What to keep in mind:</p>
+
+<ul>
+<li><code>Vbic</code> has no thermal node: <code>rth</code>, <code>cth</code> and <code>selft</code> are accepted and read by nothing, as in a four-terminal VBIC of ngspice. Self-heating is <code>VbicSelfHeating</code>.</li>
+<li><code>ebbe</code> and <code>vbcfwd</code> are accepted for compatibility with existing cards and read by nothing: <code>ebbe</code> is recomputed from <code>vbbe</code> and <code>nbbe</code>, and the operating-region record compares both junction voltages with <code>vbefwd</code>.</li>
+<li>The thermal noise of <code>rbp</code> is placed between the external and the internal emitter nodes, where ngspice places it; with <code>re</code> at zero those two nodes are one, and the source adds nothing.</li>
+<li>ngspice reaches VBIC through <code>level=4</code> or <code>level=9</code> on an npn or pnp card. Here the module is the model, and the type is the parameter <code>polarity</code>: <code>BjtPolarity::Pnp</code> for a pnp.</li>
+</ul>
+
+<h3>HICUM level 2</h3>
+
+<h4>What it is</h4>
+
+<p>HICUM, the high-current model, describes the transistor through the charge stored in it. Its central quantity is the hole charge <code>Qp</code> of the base, the total charge of the carriers that set how hard it is for electrons to cross: a fixed part <code>qp0</code> at zero bias, plus the charges of the two depletion layers, plus the charge of the carriers in transit. The transfer current is inversely proportional to that charge:</p>
+
+<pre data-lang="text">it = c10 / Qp · (exp(vbiei / (mcf · vt)) − exp(vbici / vt))
+Qp = qp0 + hjei · Qjei + hjci · Qjci + Qf + Qr</pre>
+
+<p>This one relation, the generalized integral charge-control relation, gives what the Gummel-Poon and VBIC models write as separate effects. The Early effect is the depletion charge <code>Qjci</code> changing <code>Qp</code>; high injection is the transit charge <code>Qf</code> growing with the current. Because the transit charge also sets the delay of the transistor, the same parameters that bend the current at high injection make the transit frequency fall there. The current and the charge depend on each other, so the model finds <code>Qp</code> by an iteration of its own at every evaluation.</p>
+
+<p>Around that core HICUM models the critical current at which the collector's drift region fills with carriers and the transit time rises sharply (the Kirk effect), the internal base resistance with its modulation by the stored charge and by the crowding of the emitter current toward the base contacts, the peripheral emitter junction, the tunnelling and avalanche currents, a substrate transistor, the delay of the transfer current and of the stored charge at high frequency (vertical non-quasi-static effects), self-heating, and the weights that adapt the charges to a heterojunction transistor whose base is silicon-germanium.</p>
+
+<h4>Choosing it</h4>
+
+<p>Choose <code>Hicum2</code> for a silicon-germanium heterojunction transistor, for circuits that run near the peak of the transit frequency, such as radio-frequency amplifiers, mixers and high-speed drivers, and whenever the foundry supplies HICUM cards. Its parameters are extracted with the physical meaning of each charge, so a card does not transfer to VBIC or Gummel-Poon by renaming; choose by the card you have. For a transistor that stays far from high injection and from the peak speed, <code>Vbic</code> or <code>Bjt</code> gives the same answers with fewer parameters.</p>
+
+<h4>Placing it</h4>
+
+<p><code>Hicum2</code> has the same four ports as <code>Vbic</code>, collector, base, emitter, substrate, and every parameter has a default:</p>
+
+<pre data-lang="msl">use std::spice::bipolar::Hicum2;
+use std::spice::source::VoltageSource;
+
+/// A HICUM npn with every parameter at its default, biased like the VBIC one.
+module HicumBias() {
+    signal b: Electrical;
+    signal c: Electrical;
+    let base = VoltageSource(b, gnd) { dc: Some(0.7) };
+    let collector = VoltageSource(c, gnd) { dc: Some(2.0) };
+    let q1 = Hicum2(c, b, gnd, gnd);
+}</pre>
+
+<pre data-lang="sh">piperine run hicum_bias.msl --analysis op --print q1.ic --print q1.ib --print q1.betadc</pre>
+
+<p>The answer is the same as VBIC's at its defaults: about 56.7&nbsp;µA of collector current and a current gain of 100. At low current every charge but <code>qp0</code> is negligible, so the transfer current is <code>c10 / qp0 · exp(vbe / vt)</code>, and the defaults <code>c10</code> of 2·10<sup>−30</sup>&nbsp;A²s and <code>qp0</code> of 2·10<sup>−14</sup>&nbsp;C make <code>c10 / qp0</code> 10<sup>−16</sup>&nbsp;A, the same as VBIC's <code>is</code>. The base current has <code>ibeis</code>, 10<sup>−18</sup>&nbsp;A, as its saturation current, and the gain is again the ratio.</p>
+
+<h4>A model card</h4>
+
+<p>The card below is the example npn of the test set of the HICUM model's developers, which ngspice also runs among its tests: a silicon-germanium transistor of a radio-frequency process. Its 86 values are grouped as the parameter groups below are:</p>
+
+<!-- cli-file: hicum_card.msl -->
+<pre data-lang="msl">use std::spice::bipolar::Hicum2;
+use std::spice::source::VoltageSource;
+
+/// A SiGe HBT: the example npn of the HICUM test set, written for version 2.3 of the model.
+alias QaNpn = Hicum2 {
+    // transfer current and hole charge
+    c10: 9.074e-30, qp0: 1.008e-13, hf0: 40.0, hfe: 10.01, hfc: 20.04, hjei: 3.382, hjci: 0.2,
+    ahjei: 3.0, rhjei: 2.0,
+    // base currents, tunnelling and avalanche
+    ibeis: 1.328e-19, mbei: 1.027, ireis: 1.5e-14, ibeps: 1.26e-19, mbep: 1.042, ireps: 1.8e-14, mrep: 1.8,
+    tbhrec: 1.0e-10, ibcis: 4.603e-17, mbci: 1.15, ibets: 0.02035, abet: 24.0,
+    favl: Some(18.96), qavl: 5.092e-14, alfav: -0.0024, alqav: -0.0006284,
+    // series and base resistances
+    rbi0: 4.444, rbx: 2.568, fgeo: 0.7409, re: 1.511, rcx: 2.483,
+    // depletion capacitances
+    cjei0: 8.869e-15, vdei: 0.714, zei: 0.2489, ajei: 1.65,
+    cjep0: 2.178e-15, vdep: 0.8501, zep: 0.2632, ajep: 1.6,
+    cjci0: 3.58e-15, vdci: 0.8201, zci: 0.2857, vptci: 1.79,
+    cjcx0: 6.299e-15, vdcx: 0.8201, zcx: 0.2863, vptcx: 1.977, fbcpar: 0.3,
+    cjs0: 2.6e-14, vds: 0.9997, zs: 0.4295,
+    cbepar: 2.609e-14, cbcpar: 1.64512e-14,
+    // transit time and the critical current
+    t0: 2.089e-13, dt0h: 8.0e-14, tbvl: 8.25e-14, tef0: 3.271e-13, gtfe: 3.548, thcs: 5.001e-12,
+    ahc: 0.05, fthc: 0.7, rci0: 9.523, vlim: 0.6999, vces: 0.01, vpt: 2.0,
+    vcbar: 0.04, icbar: 0.01, acbar: 1.5,
+    // high-frequency delays
+    alqf: 0.166667, alit: 0.333333,
+    // temperature
+    tnom: 26.85, vgb: 0.91, alt0: 0.004, kt0: 6.588e-05, zetaci: 0.58, alvs: 0.001, alces: -0.2286,
+    zetarbi: 0.3002, zetarbx: 0.06011, zetarcx: -0.02768, zetare: -0.9605, zetacx: 0.0,
+    zetact: 5.0, zetabet: 4.892, zetavgbe: 0.7, zetahjei: -0.5,
+    // the version of the model the card was extracted for
+    flcomp: 2.3,
+};
+
+/// The card at a collector-emitter voltage of 1 V, its base voltage a param a DC sweep steps.
+module TransitFrequency() {
+    vbe: f64 = 0.8;
+    signal b: Electrical;
+    signal c: Electrical;
+    let base = VoltageSource(b, gnd) { dc: Some(vbe) };
+    let collector = VoltageSource(c, gnd) { dc: Some(1.0) };
+    let q1 = QaNpn(c, b, gnd, gnd);
+}</pre>
+
+<p>A HICUM card records the version of the model it was extracted for in <code>flcomp</code>: the model keeps the equations of older versions for cards that ask for them, so a card behaves as it did when it was extracted.</p>
+
+<h4>The parameters, explained</h4>
+
+<p>HICUM level 2 has 146 parameters. In the equations, <code>vbiei</code> and <code>vbici</code> are the internal junction voltages and <code>vt</code> the thermal voltage.</p>
+
+<p><strong>The transfer current and the hole charge</strong>: <code>c10</code>, <code>qp0</code>, <code>ich</code>, <code>hf0</code>, <code>hfe</code>, <code>hfc</code>, <code>hjei</code>, <code>ahjei</code>, <code>rhjei</code>, <code>hjci</code>, <code>mcf</code>. <code>c10</code> and <code>qp0</code> set the current at low injection, as the placing example showed. The <code>h</code> weights scale each charge's share of <code>Qp</code>: in a silicon-germanium base the charges of the emitter and collector sides do not slow the electrons equally, and the weights say by how much. <code>ich</code> corrects the current at high injection for the spreading of the current in two and three dimensions; zero leaves it out.</p>
+
+<p><strong>The base currents</strong>: <code>ibeis</code>, <code>mbei</code>, <code>ireis</code>, <code>mrei</code> for the internal emitter junction, <code>ibeps</code>, <code>mbep</code>, <code>ireps</code>, <code>mrep</code> for its periphery, <code>ibcis</code>, <code>mbci</code>, <code>ibcxs</code>, <code>mbcx</code> for the internal and external collector junction, and <code>tbhrec</code> for the recombination at the collector barrier at high injection. Each junction has an ideal current and a recombination current, each a saturation current with an ideality factor. HICUM separates the internal emitter, under the emitter's area, from the periphery along its edge, because the two scale differently with the emitter's size.</p>
+
+<p><strong>Tunnelling and avalanche</strong>: <code>ibets</code>, <code>abet</code>, <code>tunode</code> for the tunnelling current through a reverse-biased emitter junction, and <code>favl</code>, <code>qavl</code>, <code>kavl</code> with their temperature coefficients <code>alfav</code>, <code>alqav</code>, <code>alkav</code> for the avalanche current of the collector junction. <code>favl</code> is the one parameter that is an <code>Option</code>: given, even as zero, it also limits the collector junction voltage while the solver iterates.</p>
+
+<p><strong>The resistances</strong>: <code>rbi0</code>, <code>fgeo</code>, <code>fdqr0</code>, <code>fcrbi</code>, <code>fqi</code> for the internal base resistance, <code>rbx</code>, <code>re</code>, <code>rcx</code>, <code>rsu</code>, <code>csu</code> for the series parts. The internal base resistance at zero bias is <code>rbi0</code>; the stored charge lowers it, and at high current the emitter current crowds toward the base contacts, which <code>fgeo</code> describes from the geometry of the emitter. <code>fcrbi</code> places part of the internal capacitance across the base resistance, the lateral non-quasi-static effect.</p>
+
+<p><strong>The depletion capacitances</strong>: <code>cjei0</code>, <code>vdei</code>, <code>zei</code>, <code>ajei</code> for the internal emitter junction, <code>cjep0</code>, <code>vdep</code>, <code>zep</code>, <code>ajep</code> for its periphery, <code>cjci0</code>, <code>vdci</code>, <code>zci</code>, <code>vptci</code> and <code>cjcx0</code>, <code>vdcx</code>, <code>zcx</code>, <code>vptcx</code> for the internal and external collector junction, <code>cjs0</code>, <code>vds</code>, <code>zs</code>, <code>vpts</code> and <code>cscp0</code>, <code>vdsp</code>, <code>zsp</code>, <code>vptsp</code> for the substrate, and <code>cbepar</code>, <code>cbcpar</code>, <code>fbepar</code>, <code>fbcpar</code> for the parasitic capacitances of the layout. A capacitance has its zero-bias value, a built-in potential and a grading coefficient; the <code>aj</code> parameters cap it in forward bias, and the <code>vpt</code> parameters give the voltage at which the depletion layer reaches through its region.</p>
+
+<p><strong>The transit time and the critical current</strong>: <code>t0</code>, <code>dt0h</code>, <code>tbvl</code>, <code>tef0</code>, <code>gtfe</code>, <code>thcs</code>, <code>ahc</code>, <code>fthc</code>, <code>rci0</code>, <code>vlim</code>, <code>vces</code>, <code>vpt</code>, <code>aick</code>, <code>delck</code>, <code>tr</code>, <code>vcbar</code>, <code>icbar</code>, <code>acbar</code>, <code>latb</code>, <code>latl</code>. <code>t0</code> is the transit time at low current; <code>dt0h</code> and <code>tbvl</code> add its dependence on the collector voltage; <code>tef0</code> and <code>gtfe</code> add the charge stored in the emitter. The critical current <code>ick</code> is computed from <code>rci0</code>, <code>vlim</code>, <code>vces</code> and <code>vpt</code>: above it the collector's drift region fills with carriers, and <code>thcs</code>, <code>ahc</code> and <code>fthc</code> say how fast the transit time then rises. That rise is what makes the transit frequency fall at high current.</p>
+
+<p><strong>The substrate transistor</strong>: <code>itss</code>, <code>msf</code>, <code>tsf</code>, <code>iscs</code>, <code>msc</code>: the transfer current and transit time of the parasitic transistor from the base through the collector to the substrate, and the collector-substrate diode.</p>
+
+<p><strong>High-frequency delays</strong>: <code>flnqs</code>, <code>alqf</code>, <code>alit</code>. With <code>flnqs</code> at 1, the transfer current and the stored minority charge follow the junction voltage with delays of <code>alit · t0</code> and <code>alqf · t0</code>, through three internal nodes.</p>
+
+<p><strong>Temperature</strong>: <code>tnom</code>, <code>vgb</code>, <code>vge</code>, <code>vgc</code>, <code>vgs</code>, <code>f1vg</code>, <code>f2vg</code>, <code>dvgbe</code>, <code>alt0</code>, <code>kt0</code>, <code>zetaci</code>, <code>alvs</code>, <code>alces</code>, <code>zetarbi</code>, <code>zetarbx</code>, <code>zetarcx</code>, <code>zetare</code>, <code>zetacx</code>, <code>zetact</code>, <code>zetabet</code>, <code>alb</code>, <code>zetahjei</code>, <code>zetavgbe</code>. The band gaps of the regions set how the saturation currents grow with temperature; the <code>zeta</code> exponents and <code>al</code> coefficients carry each resistance, time and voltage to the device temperature.</p>
+
+<p><strong>Noise</strong>: <code>kf</code>, <code>af</code>, <code>cfbe</code>, <code>kfre</code>, <code>afre</code>, <code>flcono</code>. The flicker noise of the base current, placed on the internal or the peripheral junction as <code>cfbe</code> chooses, and that of the emitter resistance.</p>
+
+<p><strong>Self-heating</strong>: <code>flsh</code>, <code>rth</code>, <code>zetarth</code>, <code>alrth</code>, <code>cth</code>. With <code>flsh</code> at 1 or 2 and <code>rth</code> above zero, the transistor warms itself (the next section).</p>
+
+<p><strong>Compatibility and the safe operating area</strong>: <code>flcomp</code>, the version of the model the card was written for, and <code>vbe_max</code>, <code>vbc_max</code>, <code>vce_max</code>, whose excess the model reports as a record at each accepted time point.</p>
+
+<p>The table is every parameter of <code>Hicum2</code>, generated from the library's own documentation; <code>Hicum2SelfHeating</code> has the same parameters, row for row.</p>
+
+<div class="table-wrap"><table data-generated="std::spice::bipolar::Hicum2">
+<thead><tr><th>Param</th><th>Type</th><th>Default</th><th>Meaning</th></tr></thead>
+<tbody>
+<tr><td><code>polarity</code></td><td><code>BjtPolarity</code></td><td><code>BjtPolarity::Npn</code></td><td>The type of the transistor: <code>Npn</code> or <code>Pnp</code> (ngspice: the <code>type</code> of the model card, or its <code>npn</code> or <code>pnp</code> flag).</td></tr>
+<tr><td><code>area</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Area factor.</td></tr>
+<tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>Device initially off.</td></tr>
+<tr><td><code>icvbe</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Initial B-E voltage (an element of ngspice's <code>ic</code> vector) [V].</td></tr>
+<tr><td><code>icvce</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Initial C-E voltage (an element of ngspice's <code>ic</code> vector) [V].</td></tr>
+<tr><td><code>icvcs</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Initial C-S voltage (an element of ngspice's <code>ic</code> vector) [V].</td></tr>
+<tr><td><code>m</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Multiplier.</td></tr>
+<tr><td><code>temp</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Instance temperature [°C].</td></tr>
+<tr><td><code>dtemp</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Instance delta temperature [K] (ngspice <code>dt</code>).</td></tr>
+<tr><td><code>tnom</code></td><td><code>f64</code></td><td><code>27.0</code></td><td>Temperature at which parameters are specified [°C].</td></tr>
+<tr><td><code>c10</code></td><td><code>f64</code></td><td><code>2e-30</code></td><td>GICCR constant [A² s].</td></tr>
+<tr><td><code>qp0</code></td><td><code>f64</code></td><td><code>2e-14</code></td><td>Zero-bias hole charge [C].</td></tr>
+<tr><td><code>ich</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>High-current correction for 2D and 3D effects [A].</td></tr>
+<tr><td><code>hf0</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Weight factor for the low current minority charge.</td></tr>
+<tr><td><code>hfe</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Emitter minority charge weighting factor in HBTs.</td></tr>
+<tr><td><code>hfc</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Collector minority charge weighting factor in HBTs.</td></tr>
+<tr><td><code>hjei</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>B-E depletion charge weighting factor in HBTs.</td></tr>
+<tr><td><code>ahjei</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Parameter describing the slope of hjEi(VBE).</td></tr>
+<tr><td><code>rhjei</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Smoothing parameter for hjEi(VBE) at high voltage.</td></tr>
+<tr><td><code>hjci</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>B-C depletion charge weighting factor in HBTs.</td></tr>
+<tr><td><code>ibeis</code></td><td><code>f64</code></td><td><code>1e-18</code></td><td>Internal B-E saturation current [A].</td></tr>
+<tr><td><code>mbei</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Internal B-E current ideality factor.</td></tr>
+<tr><td><code>ireis</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Internal B-E recombination saturation current [A].</td></tr>
+<tr><td><code>mrei</code></td><td><code>f64</code></td><td><code>2.0</code></td><td>Internal B-E recombination current ideality factor.</td></tr>
+<tr><td><code>ibeps</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Peripheral B-E saturation current [A].</td></tr>
+<tr><td><code>mbep</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Peripheral B-E current ideality factor.</td></tr>
+<tr><td><code>ireps</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Peripheral B-E recombination saturation current [A].</td></tr>
+<tr><td><code>mrep</code></td><td><code>f64</code></td><td><code>2.0</code></td><td>Peripheral B-E recombination current ideality factor.</td></tr>
+<tr><td><code>mcf</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Non-ideality factor for III-V HBTs.</td></tr>
+<tr><td><code>tbhrec</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Base current recombination time constant at B-C barrier for high forward injection [s].</td></tr>
+<tr><td><code>ibcis</code></td><td><code>f64</code></td><td><code>1e-16</code></td><td>Internal B-C saturation current [A].</td></tr>
+<tr><td><code>mbci</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Internal B-C current ideality factor.</td></tr>
+<tr><td><code>ibcxs</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>External B-C saturation current [A].</td></tr>
+<tr><td><code>mbcx</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>External B-C current ideality factor.</td></tr>
+<tr><td><code>ibets</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>B-E tunneling saturation current [A].</td></tr>
+<tr><td><code>abet</code></td><td><code>f64</code></td><td><code>40.0</code></td><td>Exponent factor for tunneling current.</td></tr>
+<tr><td><code>tunode</code></td><td><code>i32</code></td><td><code>1</code></td><td>Specifies the base node connection for the tunneling current.</td></tr>
+<tr><td><code>favl</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Avalanche current factor [1/V].</td></tr>
+<tr><td><code>qavl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Exponent factor for avalanche current [C].</td></tr>
+<tr><td><code>kavl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Flag/factor for turning strong avalanche on.</td></tr>
+<tr><td><code>alfav</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Relative TC for FAVL [1/K].</td></tr>
+<tr><td><code>alqav</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Relative TC for QAVL [1/K].</td></tr>
+<tr><td><code>alkav</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Relative TC for KAVL [1/K].</td></tr>
+<tr><td><code>rbi0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Zero bias internal base resistance [Ω].</td></tr>
+<tr><td><code>rbx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>External base series resistance [Ω].</td></tr>
+<tr><td><code>fgeo</code></td><td><code>f64</code></td><td><code>0.6557</code></td><td>Factor for geometry dependence of emitter current crowding.</td></tr>
+<tr><td><code>fdqr0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Correction factor for modulation by B-E and B-C space charge layer.</td></tr>
+<tr><td><code>fcrbi</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Ratio of HF shunt to total internal capacitance (lateral NQS effect).</td></tr>
+<tr><td><code>fqi</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Ration of internal to total minority charge.</td></tr>
+<tr><td><code>re</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Emitter series resistance [Ω].</td></tr>
+<tr><td><code>rcx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>External collector series resistance [Ω].</td></tr>
+<tr><td><code>itss</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Substrate transistor transfer saturation current [A].</td></tr>
+<tr><td><code>msf</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Forward ideality factor of substrate transfer current.</td></tr>
+<tr><td><code>iscs</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>C-S diode saturation current [A].</td></tr>
+<tr><td><code>msc</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Ideality factor of C-S diode current.</td></tr>
+<tr><td><code>tsf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Transit time for forward operation of substrate transistor [s].</td></tr>
+<tr><td><code>rsu</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Substrate series resistance [Ω].</td></tr>
+<tr><td><code>csu</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Substrate shunt capacitance [F].</td></tr>
+<tr><td><code>cjei0</code></td><td><code>f64</code></td><td><code>1e-20</code></td><td>Internal B-E zero-bias depletion capacitance [F].</td></tr>
+<tr><td><code>vdei</code></td><td><code>f64</code></td><td><code>0.9</code></td><td>Internal B-E built-in potential [V].</td></tr>
+<tr><td><code>zei</code></td><td><code>f64</code></td><td><code>0.5</code></td><td>Internal B-E grading coefficient.</td></tr>
+<tr><td><code>ajei</code></td><td><code>f64</code></td><td><code>2.5</code></td><td>Ratio of maximum to zero-bias value of internal B-E capacitance.</td></tr>
+<tr><td><code>cjep0</code></td><td><code>f64</code></td><td><code>1e-20</code></td><td>Peripheral B-E zero-bias depletion capacitance [F].</td></tr>
+<tr><td><code>vdep</code></td><td><code>f64</code></td><td><code>0.9</code></td><td>Peripheral B-E built-in potential [V].</td></tr>
+<tr><td><code>zep</code></td><td><code>f64</code></td><td><code>0.5</code></td><td>Peripheral B-E grading coefficient.</td></tr>
+<tr><td><code>ajep</code></td><td><code>f64</code></td><td><code>2.5</code></td><td>Ratio of maximum to zero-bias value of peripheral B-E capacitance.</td></tr>
+<tr><td><code>cjci0</code></td><td><code>f64</code></td><td><code>1e-20</code></td><td>Internal B-C zero-bias depletion capacitance [F].</td></tr>
+<tr><td><code>vdci</code></td><td><code>f64</code></td><td><code>0.7</code></td><td>Internal B-C built-in potential [V].</td></tr>
+<tr><td><code>zci</code></td><td><code>f64</code></td><td><code>0.4</code></td><td>Internal B-C grading coefficient.</td></tr>
+<tr><td><code>vptci</code></td><td><code>f64</code></td><td><code>100.0</code></td><td>Internal B-C punch-through voltage [V].</td></tr>
+<tr><td><code>cjcx0</code></td><td><code>f64</code></td><td><code>1e-20</code></td><td>External B-C zero-bias depletion capacitance [F].</td></tr>
+<tr><td><code>vdcx</code></td><td><code>f64</code></td><td><code>0.7</code></td><td>External B-C built-in potential [V].</td></tr>
+<tr><td><code>zcx</code></td><td><code>f64</code></td><td><code>0.4</code></td><td>External B-C grading coefficient.</td></tr>
+<tr><td><code>vptcx</code></td><td><code>f64</code></td><td><code>100.0</code></td><td>External B-C punch-through voltage [V].</td></tr>
+<tr><td><code>fbcpar</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Partitioning factor of parasitic B-C cap.</td></tr>
+<tr><td><code>fbepar</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Partitioning factor of parasitic B-E cap.</td></tr>
+<tr><td><code>cjs0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>C-S zero-bias depletion capacitance [F].</td></tr>
+<tr><td><code>vds</code></td><td><code>f64</code></td><td><code>0.6</code></td><td>C-S built-in potential [V].</td></tr>
+<tr><td><code>zs</code></td><td><code>f64</code></td><td><code>0.5</code></td><td>C-S grading coefficient.</td></tr>
+<tr><td><code>vpts</code></td><td><code>f64</code></td><td><code>100.0</code></td><td>C-S punch-through voltage [V].</td></tr>
+<tr><td><code>cscp0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Perimeter S-C zero-bias depletion capacitance [F].</td></tr>
+<tr><td><code>vdsp</code></td><td><code>f64</code></td><td><code>0.6</code></td><td>Perimeter S-C built-in potential [V].</td></tr>
+<tr><td><code>zsp</code></td><td><code>f64</code></td><td><code>0.5</code></td><td>Perimeter S-C grading coefficient.</td></tr>
+<tr><td><code>vptsp</code></td><td><code>f64</code></td><td><code>100.0</code></td><td>Perimeter S-C punch-through voltage [V].</td></tr>
+<tr><td><code>t0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Low current forward transit time at VBC=0V [s].</td></tr>
+<tr><td><code>dt0h</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Time constant for base and B-C space charge layer width modulation [s].</td></tr>
+<tr><td><code>tbvl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Time constant for modeling carrier jam at low VCE [s].</td></tr>
+<tr><td><code>tef0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Neutral emitter storage time [s].</td></tr>
+<tr><td><code>gtfe</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Exponent factor for current dependence of neutral emitter storage time.</td></tr>
+<tr><td><code>thcs</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Saturation time constant at high current densities [s].</td></tr>
+<tr><td><code>ahc</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Smoothing factor for current dependence of base and collector transit time.</td></tr>
+<tr><td><code>fthc</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Partitioning factor for base and collector portion.</td></tr>
+<tr><td><code>rci0</code></td><td><code>f64</code></td><td><code>150.0</code></td><td>Internal collector resistance at low electric field [Ω].</td></tr>
+<tr><td><code>vlim</code></td><td><code>f64</code></td><td><code>0.5</code></td><td>Voltage separating ohmic and saturation velocity regime [V].</td></tr>
+<tr><td><code>vces</code></td><td><code>f64</code></td><td><code>0.1</code></td><td>Internal C-E saturation voltage [V].</td></tr>
+<tr><td><code>vpt</code></td><td><code>f64</code></td><td><code>100.0</code></td><td>Collector punch-through voltage [V].</td></tr>
+<tr><td><code>aick</code></td><td><code>f64</code></td><td><code>0.001</code></td><td>Smoothing term for ICK.</td></tr>
+<tr><td><code>delck</code></td><td><code>f64</code></td><td><code>2.0</code></td><td>Fitting factor for critical current.</td></tr>
+<tr><td><code>tr</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Storage time for inverse operation [s].</td></tr>
+<tr><td><code>vcbar</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Barrier voltage [V].</td></tr>
+<tr><td><code>icbar</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Normalization parameter [A].</td></tr>
+<tr><td><code>acbar</code></td><td><code>f64</code></td><td><code>0.01</code></td><td>Smoothing parameter for barrier voltage.</td></tr>
+<tr><td><code>cbepar</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Total parasitic B-E capacitance [F].</td></tr>
+<tr><td><code>cbcpar</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Total parasitic B-C capacitance [F].</td></tr>
+<tr><td><code>alqf</code></td><td><code>f64</code></td><td><code>0.167</code></td><td>Factor for additional delay time of minority charge.</td></tr>
+<tr><td><code>alit</code></td><td><code>f64</code></td><td><code>0.333</code></td><td>Factor for additional delay time of transfer current.</td></tr>
+<tr><td><code>flnqs</code></td><td><code>i32</code></td><td><code>0</code></td><td>Flag for turning on and off of vertical NQS effect.</td></tr>
+<tr><td><code>kf</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Flicker noise coefficient [A^(1-af)].</td></tr>
+<tr><td><code>af</code></td><td><code>f64</code></td><td><code>2.0</code></td><td>Flicker noise exponent factor.</td></tr>
+<tr><td><code>cfbe</code></td><td><code>i32</code></td><td><code>-1</code></td><td>Flag for determining where to tag the flicker noise source.</td></tr>
+<tr><td><code>flcono</code></td><td><code>i32</code></td><td><code>0</code></td><td>Flag for turning on and off of correlated noise implementation.</td></tr>
+<tr><td><code>kfre</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Emitter resistance flicker noise coefficient [A^(1-afre)].</td></tr>
+<tr><td><code>afre</code></td><td><code>f64</code></td><td><code>2.0</code></td><td>Emitter resistance flicker noise exponent factor.</td></tr>
+<tr><td><code>latb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Scaling factor for collector minority charge in direction of emitter width.</td></tr>
+<tr><td><code>latl</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Scaling factor for collector minority charge in direction of emitter length.</td></tr>
+<tr><td><code>vgb</code></td><td><code>f64</code></td><td><code>1.17</code></td><td>Bandgap voltage extrapolated to 0 K [V].</td></tr>
+<tr><td><code>alt0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>First order relative TC of parameter T0 [1/K].</td></tr>
+<tr><td><code>kt0</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Second order relative TC of parameter T0 [1/K²].</td></tr>
+<tr><td><code>zetaci</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent for RCI0.</td></tr>
+<tr><td><code>alvs</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Relative TC of saturation drift velocity [1/K].</td></tr>
+<tr><td><code>alces</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Relative TC of VCES [1/K].</td></tr>
+<tr><td><code>zetarbi</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of internal base resistance.</td></tr>
+<tr><td><code>zetarbx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of external base resistance.</td></tr>
+<tr><td><code>zetarcx</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of external collector resistance.</td></tr>
+<tr><td><code>zetare</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature exponent of emitter resistance.</td></tr>
+<tr><td><code>zetacx</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Temperature exponent of mobility in substrate transistor transit time.</td></tr>
+<tr><td><code>vge</code></td><td><code>f64</code></td><td><code>1.17</code></td><td>Effective emitter bandgap voltage [V].</td></tr>
+<tr><td><code>vgc</code></td><td><code>f64</code></td><td><code>1.17</code></td><td>Effective collector bandgap voltage [V].</td></tr>
+<tr><td><code>vgs</code></td><td><code>f64</code></td><td><code>1.17</code></td><td>Effective substrate bandgap voltage [V].</td></tr>
+<tr><td><code>f1vg</code></td><td><code>f64</code></td><td><code>-0.000102377</code></td><td>Coefficient K1 in T-dependent band-gap equation [V/K].</td></tr>
+<tr><td><code>f2vg</code></td><td><code>f64</code></td><td><code>0.00043215</code></td><td>Coefficient K2 in T-dependent band-gap equation [V/K].</td></tr>
+<tr><td><code>zetact</code></td><td><code>f64</code></td><td><code>3.0</code></td><td>Exponent coefficient in transfer current temperature dependence.</td></tr>
+<tr><td><code>zetabet</code></td><td><code>f64</code></td><td><code>3.5</code></td><td>Exponent coefficient in B-E junction current temperature dependence.</td></tr>
+<tr><td><code>alb</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Relative TC of forward current gain for V2.1 model [1/K].</td></tr>
+<tr><td><code>dvgbe</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Bandgap difference between B and B-E junction used for hjEi0 and hf0 [V].</td></tr>
+<tr><td><code>zetahjei</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Temperature coefficient for ahjEi.</td></tr>
+<tr><td><code>zetavgbe</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Temperature coefficient for hjEi0.</td></tr>
+<tr><td><code>flsh</code></td><td><code>i32</code></td><td><code>0</code></td><td>Flag for turning on and off self-heating effect.</td></tr>
+<tr><td><code>rth</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Thermal resistance [K/W].</td></tr>
+<tr><td><code>zetarth</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Temperature coefficient for Rth.</td></tr>
+<tr><td><code>alrth</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>First order relative TC of parameter Rth [1/K].</td></tr>
+<tr><td><code>cth</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Thermal capacitance [J/K].</td></tr>
+<tr><td><code>flcomp</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Flag for compatibility with v2.1 model (0=v2.1).</td></tr>
+<tr><td><code>vbe_max</code></td><td><code>f64</code></td><td><code>1e99</code></td><td>Maximum voltage B-E junction [V].</td></tr>
+<tr><td><code>vbc_max</code></td><td><code>f64</code></td><td><code>1e99</code></td><td>Maximum voltage B-C junction [V].</td></tr>
+<tr><td><code>vce_max</code></td><td><code>f64</code></td><td><code>1e99</code></td><td>Maximum voltage C-E branch [V].</td></tr>
+</tbody></table></div>
+
+<h4>Use cases</h4>
+
+<p><strong>The transit frequency against the bias.</strong> The transit frequency <code>ft</code> is the frequency at which the transistor's current gain falls to one, the usual measure of how fast it is. Sweep the base voltage of <code>TransitFrequency</code> and print <code>ft</code> with the collector current at each point:</p>
+
+<pre data-lang="sh">piperine run hicum_card.msl --top TransitFrequency --analysis dc --sweep vbe --from 0.7 --to 1.05 --step 0.025 --print q1.ic --print q1.ft</pre>
+
+<p>Read the two columns side by side. At low current <code>ft</code> rises with the current, because the junction capacitances are charged faster by a larger transconductance. It reaches a peak, and then falls: past the critical current <code>ick</code>, which the transistor reports too, the transit charge grows faster than the current. That fall is the high-current fall-off HICUM is named for, and a circuit biased near the peak loses its speed quickly if its current rises.</p>
+
+<h4>Reading it back, and limits</h4>
+
+<p>A HICUM transistor reports these operating-point variables, with the names ngspice gives them:</p>
+
+<div class="table-wrap"><table>
+<thead><tr><th>Name</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td><code>vbe</code>, <code>vbbp</code>, <code>vbc</code>, <code>vce</code>, <code>vsc</code></td><td>Terminal voltages, and the drop across the external base resistance [V].</td></tr>
+<tr><td><code>ic</code>, <code>ib</code>, <code>ie</code>, <code>is</code>, <code>it</code></td><td>The terminal currents and the transfer current [A].</td></tr>
+<tr><td><code>betadc</code>, <code>betaac</code></td><td>The current gain at DC, <code>ic / ib</code>, and for a small signal.</td></tr>
+<tr><td><code>gmi</code>, <code>gms</code></td><td>The internal transconductance and that of the substrate transistor [S].</td></tr>
+<tr><td><code>rpii</code>, <code>rpix</code>, <code>rmui</code>, <code>rmux</code>, <code>roi</code></td><td>The small-signal resistances of the internal and peripheral emitter junctions, of the internal and external collector junctions, and the output resistance [&Omega;].</td></tr>
+<tr><td><code>rcx_t</code>, <code>re_t</code>, <code>rbi</code>, <code>rb</code></td><td>The resistances at the device temperature, the internal base resistance at the bias, and the total base resistance [&Omega;].</td></tr>
+<tr><td><code>cpii</code>, <code>cpix</code>, <code>cmui</code>, <code>cmux</code>, <code>ccs</code>, <code>crbi</code></td><td>The capacitances of the emitter and collector junctions, internal and external, of the collector-substrate junction, and across the base resistance [F].</td></tr>
+<tr><td><code>tf</code>, <code>ft</code>, <code>ick</code></td><td>The forward transit time [s], the transit frequency [Hz] and the critical current [A].</td></tr>
+<tr><td><code>p</code>, <code>tk</code>, <code>dtsh</code></td><td>The dissipated power [W], the temperature of the surroundings [K], and the rise of the device above it by self-heating [K].</td></tr>
+</tbody></table></div>
+
+<p>On the placing listing, <code>q1.gmi</code> is about 2.19&nbsp;mS, as for VBIC: the collector current over the thermal voltage.</p>
+
+<pre data-lang="sh">piperine run hicum_bias.msl --analysis op --print q1.gmi --print q1.ft --print q1.it</pre>
+
+<p>The fourteen noise sources are <code>ibei</code>, <code>ibep</code>, <code>ibci</code>, <code>it</code>, <code>ijbcx</code>, <code>ijsc</code> and <code>iavl</code>, the shot noise of the junction, transfer and avalanche currents; <code>rbi</code>, <code>rbx</code>, <code>rcx</code>, <code>re</code> and <code>rsu</code>, the thermal noise of the resistances; and <code>1overfbe</code> and <code>1overfre</code>, the flicker noise of the base current and of the emitter resistance.</p>
+
+<p>What to keep in mind:</p>
+
+<ul>
+<li><code>flcono</code>, the switch for correlated noise between the base and the collector, is accepted and changes nothing: the noise sources are independent of each other, and ngspice, which the model is compared with, computes no correlation for HICUM either.</li>
+<li><code>tk</code>, <code>dtsh</code> and <code>it</code> are results, not parameters: a card that sets them is refused for naming a parameter the module does not have.</li>
+<li>The type is the parameter <code>polarity</code>; ngspice's <code>level=8</code> and its version number are the module itself.</li>
+<li>The iteration that finds <code>Qp</code> runs at every evaluation of the model, so a HICUM transistor costs more per step than a VBIC one.</li>
+</ul>
+
+<h3>Self-heating</h3>
+
+<p>A transistor that carries current with a voltage across it dissipates power, <code>p</code>, and warms. The warmth leaves through the silicon and the package along a thermal path: a thermal resistance <code>rth</code>, in kelvin per watt, from the junction to its surroundings, and a thermal capacitance <code>cth</code>, in joules per kelvin, that makes the temperature follow the power with a delay. In steady state the junction sits above its surroundings by</p>
+
+<pre data-lang="text">rise = p · rth</pre>
+
+<p>and its parameters are mapped to the warmer temperature: at a fixed base voltage a warmer transistor carries more current, which dissipates more, which warms it more. That loop is why a transistor biased with a fixed base voltage can run away thermally, and why emitter resistors stabilize a power stage.</p>
+
+<p>The library writes the thermal path as a node of the nature <code>Thermal</code>, whose potential is a temperature and whose flow is a power (chapter 6). <code>VbicSelfHeating</code> and <code>Hicum2SelfHeating</code> have it as a fifth port, <code>dt</code>: the model puts its dissipated power into the port and <code>rth</code> and <code>cth</code> from the port to the reference, so the port's potential is the rise above the device temperature. Because it is a port, it can be connected: two transistors on one thermal node share their heat, and a thermal network of your own can stand for a heat sink. <code>Hicum2</code> can also heat itself with its thermal node kept inside, when <code>flsh</code> is 1 or 2 and <code>rth</code> is above zero, and reports the rise as <code>dtsh</code>. With <code>flsh</code> at 1 the power is that of the transfer and avalanche currents; at 2 it adds the junction currents and the series resistances.</p>
+
+<pre data-lang="msl">use std::spice::bipolar::{Hicum2, Vbic, VbicSelfHeating};
+use std::spice::source::VoltageSource;
+
+/// Three transistors at one bias: a VBIC that stays at the ambient temperature, the same VBIC with its rise on the port
+/// `junction`, and a HICUM that keeps its thermal node inside.
+module Heating() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal junction: Thermal;
+    let base = VoltageSource(b, gnd) { dc: Some(0.7) };
+    let collector = VoltageSource(c, gnd) { dc: Some(5.0) };
+    let cool = Vbic(c, b, gnd, gnd) { rth: 10k };
+    let warm = VbicSelfHeating(c, b, gnd, gnd, junction) { rth: 10k };
+    let inside = Hicum2(c, b, gnd, gnd) { flsh: 1, rth: 10k };
+}</pre>
+
+<pre data-lang="sh">piperine run heating.msl --analysis op --print junction --print warm.p --print cool.ic --print warm.ic --print inside.dtsh --print inside.p</pre>
+
+<p>The node <code>junction</code> reads the rise of <code>warm</code> in kelvin, and it equals <code>warm.p</code> times the 10&nbsp;000&nbsp;K/W of <code>rth</code>. <code>warm</code> carries more collector current than <code>cool</code>, which has the same card at the same bias but no thermal node, so its <code>rth</code> changes nothing. <code>inside.dtsh</code> is the same product for the HICUM transistor, <code>inside.p</code> times its <code>rth</code>. With a thermal resistance of 10&nbsp;000&nbsp;K/W the loop of heating and current is weak and settles a few kelvin up; give the same transistors a higher base voltage or a larger <code>rth</code>, and the rise and the current climb together.</p>
+
+<p>Two settings switch the effect off without removing the port. <code>VbicSelfHeating</code> heats only when <code>rth</code> is above zero and <code>selft</code> is left out or 1; <code>Hicum2SelfHeating</code> only when <code>flsh</code> is 1 or 2 and <code>rth</code> is above zero. Switched off, the model puts nothing into <code>dt</code> and reads no rise, and the port is a node with no branch of the model's, which the rest of the circuit must still hold at a defined potential.</p>
 </section>
