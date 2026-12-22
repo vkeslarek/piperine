@@ -804,7 +804,7 @@ def compact_exclusions(devices):
         if device.key in ("hisimhv1", "hisimhv2"):
             out.append(f"| `version` (the string `1.x` or `2.x`) | {device.key} | `level-version`: the module (`HisimHv1` or `HisimHv2`) |")
         if (device.key, "cosubnode") in EXCLUDED_ROWS:
-            out.append(f"| `cosubnode` | {device.key} | the terminal list: it only says whether a fifth node is the substrate or the temperature node, which the module's ports name, so each public module binds it in its placement of the private module (0 with four nodes or `t` fifth, 1 with `sub`) and has no param of the name |")
+            out.append(f"| `cosubnode` | {device.key} | `node-switch`: the terminal list: it only says whether a fifth node is the substrate or the temperature node, which the module's ports name, so each public module binds it in its placement of the private module (0 with four nodes or `t` fifth, 1 with `sub`) and has no param of the name |")
     return out
 
 

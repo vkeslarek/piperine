@@ -2004,9 +2004,9 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 | `nmos`, `pmos` | hisimhv2 | `type-keyword`: the param `polarity` |
 | `sens_*` | hisimhv2 | `sens` |
 | `version` (the string `1.x` or `2.x`) | hisimhv1 | `level-version`: the module (`HisimHv1` or `HisimHv2`) |
-| `cosubnode` | hisimhv1 | the terminal list: it only says whether a fifth node is the substrate or the temperature node, which the module's ports name, so each public module binds it in its placement of the private module (0 with four nodes or `t` fifth, 1 with `sub`) and has no param of the name |
+| `cosubnode` | hisimhv1 | `node-switch`: the terminal list: it only says whether a fifth node is the substrate or the temperature node, which the module's ports name, so each public module binds it in its placement of the private module (0 with four nodes or `t` fifth, 1 with `sub`) and has no param of the name |
 | `version` (the string `1.x` or `2.x`) | hisimhv2 | `level-version`: the module (`HisimHv1` or `HisimHv2`) |
-| `cosubnode` | hisimhv2 | the terminal list: it only says whether a fifth node is the substrate or the temperature node, which the module's ports name, so each public module binds it in its placement of the private module (0 with four nodes or `t` fifth, 1 with `sub`) and has no param of the name |
+| `cosubnode` | hisimhv2 | `node-switch`: the terminal list: it only says whether a fifth node is the substrate or the temperature node, which the module's ports name, so each public module binds it in its placement of the private module (0 with four nodes or `t` fifth, 1 with `sub`) and has no param of the name |
 
 ## Decisions taken
 
