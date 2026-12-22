@@ -214,6 +214,7 @@ impl DigitalLowering<'_, '_, '_> {
         let lowered: Vec<Option<EmitField>> = fields.into_iter().map(|field| self.lower_site_field(scope, index, expr, field)).collect();
         let ok = lowered.iter().all(Option::is_some);
         let lowered: Vec<EmitField> = lowered.into_iter().flatten().collect();
+        let ok = ok && (scope.values.in_replay || self.fields_agree(scope, &name, expr, &lowered, index));
         if ok && scope.values.in_replay {
             // the replay of a loop (`replays.rs`) reads the values of the loop, and the loop it replays has made its site: nothing is
             // written twice, and no second site is declared
@@ -227,6 +228,23 @@ impl DigitalLowering<'_, '_, '_> {
             out.push(self.statement(Statement::Emit { stream: index as u32, fields: lowered }));
         }
         ok
+    }
+
+    /// Whether each of the `fields` of the site `expr` of the stream `stream` (the body's stream at `index`) has the
+    /// type the design gave that field (`E0605`, §19 rule 12).
+    fn fields_agree(&mut self, scope: &ElaboratorScope, stream: &str, expr: BodyExpressionId, fields: &[EmitField], index: usize) -> bool {
+        let at = (scope.values.file, self.state.design.expression_node(expr).span);
+        let typed: Vec<(String, ValueType)> = fields
+            .iter()
+            .filter_map(|field| match field {
+                EmitField::Text { name, .. } => Some((name.clone(), ValueType::Text)),
+                EmitField::Value { field, value } => {
+                    let name = self.state.digital.structure.streams[index].fields.get(*field as usize)?.name.clone();
+                    Some((name, self.type_of(*value)))
+                }
+            })
+            .collect();
+        typed.into_iter().fold(true, |agree, (name, value_type)| self.one_type_per_field((stream.to_string(), name), value_type, at) && agree)
     }
 
     /// One field of the site `expr` of the stream at `index`: a text kept on the site, or a value field of the stream.

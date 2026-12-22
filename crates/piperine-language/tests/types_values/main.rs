@@ -11,6 +11,7 @@ mod number_widths;
 mod options;
 mod operators;
 mod records;
+mod streams;
 mod try_operator;
 mod value_semantics;
 mod values;

@@ -37,7 +37,7 @@ pub(in crate::types) struct ModuleTables {
     /// Whether a bundle `struct` is being named as the type of a handle (`bundle_handles.rs`), where it is no refusal.
     pub(super) naming_bundle: bool,
     /// The `emit` sites seen so far.
-    pub(super) records: Records,
+    pub(in crate::types) records: Records,
 }
 
 /// A placement whose arguments are being typed: what a `let` read in them feeds back through (§8.3.5).

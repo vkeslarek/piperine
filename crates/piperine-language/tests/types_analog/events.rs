@@ -426,8 +426,8 @@ fn a_repeated_field_is_e0604_and_an_event_field_is_a_bool() {
 
 #[test]
 fn a_field_type_conflict_is_e0605() {
-    // DIG-05 AC 13 (§19 rule 12): one field with two types on one stream of a module is `E0605`, also through a function the module calls. Two modules
-    // are two instances and write two streams.
+    // DIG-05 AC 13 (§19 rule 12): one field with two types on one stream is `E0605`, also through a function the module calls. The stream is one for
+    // the design, so two modules that write it are held to one type too (re-pinned: STRM-01 AC 2)
     for (src, at) in [
         ("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { emit(\"conv\", x: 1.0); emit(\"conv\", x: true); } }", "true"),
         ("fn note(v: f64) { emit(\"conv\", x: v); }\nmodule Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { note(1.0); emit(\"conv\", x: true); } }", "true"),
@@ -437,7 +437,8 @@ fn a_field_type_conflict_is_e0605() {
         assert_eq!(CheckedSource::snippet(src, &d[0]), at, "{src}");
     }
     let src = "module A(in clk: Bit) { }\ndigital for A { on clk.rise() { emit(\"conv\", x: 1.0); } }\nmodule Top(in clk: Bit) { let a = A(clk); }\ndigital for Top { on clk.rise() { emit(\"conv\", x: true); } }";
-    CheckedSource::assert_standard_top_clean(src, "Top");
+    let d = CheckedSource::standard_expected_diagnostics(src);
+    assert_eq!(CheckedSource::codes(&d), ["E0605"], "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
     // The writers of the reserved streams, with every field they take, are fine.
     let src = "module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { check(\"cover\", \"hit\", pass: true, margin: 0.5); finish(failed: false, msg: \"done\"); } }";
     CheckedSource::assert_standard_top_clean(src, "Top");

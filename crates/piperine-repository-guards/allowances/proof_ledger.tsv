@@ -79,7 +79,6 @@ spec-closure	C262	run lang-elab-digital names no test signal_where::chk01_ac3_in
 spec-closure	C263	run api-params names no test where_checks::chk01_ac4_host_set_gives_param_value_fails_where
 spec-closure	C264	run lang-elab-structure names no test bound_params::chk01_ac5_param_fails_where_elaboration_report_e0317
 spec-closure	C265	run lang-types-values names no test options::chk01_ac6_model_calls_option_expect_report_e0161_unwrap
-spec-closure	C267	run lang-types-values names no test streams::strm01_ac2_two_sites_anywhere_design_write_one_stream
 spec-closure	C268	run lang-types-values names no test streams::strm01_ac3_stream_name_identifiers_joined_mylib_trace_accept
 spec-closure	C269	run cli-commands names no test run::strm01_ac4_stream_name_names_stream_also_name_signal
 spec-closure	C270	run api-records names no test streams::strm01_ac5_simulator_writes_record_own_force_record_run
