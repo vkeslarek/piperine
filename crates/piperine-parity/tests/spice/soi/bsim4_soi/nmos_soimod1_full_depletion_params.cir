@@ -1,8 +1,8 @@
-* nmos, soimod 1 with the full-depletion parameters (vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd): id-vgs at vds = 1.2 V
-VD d 0 DC 1.2
+* nmos, soimod 1 on the thin-film card with the full-depletion parameters (vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd): id-vgs at vds = 0.05 V, the back gate at 1 V
+VD d 0 DC 0.05
 VG g 0 DC 0.0
 VS s 0 DC 0.0
-VE e 0 DC 0.0
+VE e 0 DC 1.0
 M1 d g s e mch l=4e-08 w=2e-07
 .model mch nmos level=10
 + binunit=1
@@ -25,7 +25,7 @@ M1 d g s e mch l=4e-08 w=2e-07
 + dtoxcv=0
 + xj=7e-008
 + rhalo=0
-+ nch=1e+019
++ nch=1e+17
 + ngate=3e+020
 + wint=5.5544e-009
 + lint=2e-009

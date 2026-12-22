@@ -1,9 +1,9 @@
-* pmos, iiimod 1: impact ionization with the BJT part (ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, fbjtii): drain and body currents
+* pmos, iiimod 1: impact ionization with the BJT part (ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, fbjtii), the body 0.45 V forward: drain and body currents
 VD d 0 DC 0.0
 VG g 0 DC -1.2
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-VP p 0 DC 0.0
+VP p 0 DC -0.45
 M1 d g s e p mch l=4e-08 w=2e-07
 .model mch pmos level=10
 + binunit=1

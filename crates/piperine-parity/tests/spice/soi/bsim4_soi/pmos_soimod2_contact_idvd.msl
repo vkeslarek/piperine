@@ -1,4 +1,4 @@
-//! Twin of `pmos_soimod2_contact_idvd.cir`: pmos, soimod 2, the body contact at the source: id-vds at vgs = 1.0 V.
+//! Twin of `pmos_soimod2_contact_idvd.cir`: pmos, soimod 2, the body contact at the source: id-vds at vgs = 0.7 V.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -11,7 +11,7 @@ module PmosSoimod2ContactIdvd() {
     signal p: Electrical;
     signal s: Electrical;
     let vd = Source { dc: 0.0 }(d, gnd);
-    let vg = Source { dc: -1.0 }(g, gnd);
+    let vg = Source { dc: -0.7 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);
     let vp = Source { dc: 0.0 }(p, gnd);

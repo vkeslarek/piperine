@@ -1,9 +1,9 @@
-* pmos, self-heating with the body node: id-vds at vgs = 1.2 V
+* pmos, self-heating with the body node, the contact at vbs = -0.2 V: id-vds at vgs = 1.2 V
 VD d 0 DC 0.0
 VG g 0 DC -1.2
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-VP p 0 DC 0.0
+VP p 0 DC 0.2
 M1 d g s e p b t mch l=4e-08 w=2e-07 tnodeout
 .model mch pmos level=10
 + binunit=1

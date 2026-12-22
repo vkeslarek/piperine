@@ -1,6 +1,6 @@
-* nmos, soimod 2, the body contact at the source: id-vds at vgs = 1.0 V
+* nmos, soimod 2, the body contact at the source: id-vds at vgs = 0.7 V
 VD d 0 DC 0.0
-VG g 0 DC 1.0
+VG g 0 DC 0.7
 VS s 0 DC 0.0
 VE e 0 DC 0.0
 VP p 0 DC 0.0
