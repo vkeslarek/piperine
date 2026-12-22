@@ -1043,7 +1043,7 @@ block	bipolar#1	3b4ff09e4bf07a9f	run	piperine/book::spice_bipolar::vbic_at_its_d
 block	bipolar#2	a417ad4aad894d21	shown	-	-	-
 block	bipolar#3	6a8b5df16ac98de1	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
 block	bipolar#4	2e54c12ea69960af	shown	-	-	-
-block	bipolar#5	cb2a124f9d74249a	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
+block	bipolar#5	cd2575788ca93620	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
 block	bipolar#6	54a645a6c507518a	shown	-	-	-
 block	bipolar#7	8515418b4c3d949a	run	piperine/book::spice_bipolar::the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_in_saturation	-	-
 block	bipolar#8	f55d04f8b1b5f29f	shown	-	-	-
@@ -1208,3 +1208,5 @@ claim	spice-bsim~b35f5851	b35f58513d63b9de	holds	piperine/book::spice_bsim::the_
 claim	bipolar~ad89744e	ad89744eb57820e7	prose	-	-	HICUM is built to give it this shape: at low current it rises with the current, because a larger transconductance charges the junction capacitances faster; past the critical current ick, which the transistor reports too, the transit charge grows faster than the current and the transit frequency falls.
 claim	bipolar~96e50985	96e50985dbb824f5	prose	-	-	The forward transit time [s], the value ngspice reports as the transit frequency (below) [Hz] and the critical current [A].
 claim	bipolar~d0280b5c	d0280b5cfb25988f	prose	-	-	ft is the expression ngspice's HICUM reports, kept so the two agree.
+claim	bipolar~810cd079	810cd079a04f0474	prose	-	-	The stage places the card without its excess-phase delay, td: 0.0, for the reason the last part of the section gives.
+claim	bipolar~762752a7	762752a707b8a9ec	prose	-	-	The transport current then passes the excess-phase network, and gm is its derivative by the base-emitter voltage with the network's nodes held, which is what ngspice's VBIC reports too.

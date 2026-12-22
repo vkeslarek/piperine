@@ -12882,10 +12882,11 @@ icc = (itf − itr) / qb</pre>
 
 <h4>Use cases</h4>
 
-<p><strong>A common-emitter stage.</strong> The card's transistor amplifies between a 1&nbsp;k&Omega; load and a 5&nbsp;V supply, its base held at 0.75&nbsp;V with a small signal on it. The listing continues <code>vbic_card.msl</code>:</p>
+<p><strong>A common-emitter stage.</strong> The card's transistor amplifies between a 1&nbsp;k&Omega; load and a 5&nbsp;V supply, its base held at 0.75&nbsp;V with a small signal on it. The stage places the card without its excess-phase delay, <code>td: 0.0</code>, for the reason the last part of the section gives. The listing continues <code>vbic_card.msl</code>:</p>
 
 <!-- cli-file: vbic_card.msl -->
-<pre data-lang="msl">/// A common-emitter stage: the collector fed through 1 kOhm, the base driven by a source with a small signal.
+<pre data-lang="msl">/// A common-emitter stage: the collector fed through 1 kOhm, the base driven by a source with a small signal, the card
+/// without its excess-phase delay so that `q1.gm` reads the transconductance.
 module CommonEmitter() {
     signal supply: Electrical;
     signal b: Electrical;
@@ -12893,7 +12894,7 @@ module CommonEmitter() {
     let rail = VoltageSource(supply, gnd) { dc: Some(5.0) };
     let input = VoltageSource(b, gnd) { dc: Some(0.75), acmag: Some(1.0) };
     let load = Resistor(supply, c) { r: 1k };
-    let q1 = Npn(c, b, gnd, gnd);
+    let q1 = Npn(c, b, gnd, gnd) { td: 0.0 };
 }</pre>
 
 <pre data-lang="sh">piperine run vbic_card.msl --top CommonEmitter --analysis op --print c --print q1.ic --print q1.gm
@@ -12946,6 +12947,7 @@ module Saturation() {
 
 <ul>
 <li><code>Vbic</code> has no thermal node: <code>rth</code>, <code>cth</code> and <code>selft</code> are accepted and read by nothing, as in a four-terminal VBIC of ngspice. Self-heating is <code>VbicSelfHeating</code>.</li>
+<li>With <code>td</code> above zero, <code>q1.gm</code> reads close to zero. The transport current then passes the excess-phase network, and <code>gm</code> is its derivative by the base-emitter voltage with the network's nodes held, which is what ngspice's VBIC reports too. Read the transconductance of such a card from an AC sweep, or as <code>ic / vt</code> at low current.</li>
 <li><code>ebbe</code> and <code>vbcfwd</code> are accepted for compatibility with existing cards and read by nothing: <code>ebbe</code> is recomputed from <code>vbbe</code> and <code>nbbe</code>, and the operating-region record compares both junction voltages with <code>vbefwd</code>.</li>
 <li>The thermal noise of <code>rbp</code> is placed between the external and the internal emitter nodes, where ngspice places it; with <code>re</code> at zero those two nodes are one, and the source adds nothing.</li>
 <li>ngspice reaches VBIC through <code>level=4</code> or <code>level=9</code> on an npn or pnp card. Here the module is the model, and the type is the parameter <code>polarity</code>: <code>BjtPolarity::Pnp</code> for a pnp.</li>
