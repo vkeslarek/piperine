@@ -1,4 +1,4 @@
-//! Twin of `initial_conditions.cir`: the transient of an npn from the initial junction voltages icvbe and icvce (uic); the card has no extrinsic resistance and the default 0.1 Ohm of rci, rbi, rbp, and ngspice's .ic sets the terminals b and c to icvbe and icvce, so ngspice starts from the library's held operating point to within the drop of 0.1 Ohm; cje and cjc of 10 pF slow the first nanoseconds to a pace both integrators resolve (ngspice's answer moves by 0.04 of the contract from a step cap of 0.1 ns to 0.01 ns).
+//! Twin of `initial_conditions.cir`: the transient of an npn from the initial junction voltages icvbe and icvce (uic): ngspice's first step takes its junction voltages from the two (vbicload.c 238-249) and the deck has no .ic, so the two carry the start (removing either moves the answer by more than 300 times the contract, a tenth more on either by more than 60 times); the card has no extrinsic resistance and the default 0.1 Ohm of rci, rbi, rbp, cje and cjc of 10 pF, and the step is capped at 0.1 ns, where ngspice's answer moves by 0.05 of the contract against a cap of 0.05 ns.
 mod devices;
 use devices::*;
 use std::spice::bipolar::Vbic;
