@@ -1,4 +1,4 @@
-//! Twin of `rlc_sine_linear.cir`: the 50 MHz sine of rlc_sine with lininterp and nosteplimit at a 1 ns step cap: the far history read linearly, measured up to 36 uV (7 times the bound) from quadinterp.
+//! Twin of `rlc_sine_linear.cir`: the 50 MHz sine of rlc_sine with lininterp and nosteplimit at a 1 ns step cap, printed every 0.2 ns (the raw step reaches 0.146 ns, so a 0.1 ns print grid makes ngspice skip rows): the far history read linearly, measured up to 36 uV (7 times the bound) from quadinterp.
 mod devices;
 use devices::*;
 use std::spice::line::{LineInterpolation, LineStepControl, LossyTransmissionLine};
