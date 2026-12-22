@@ -1,0 +1,17 @@
+//! Twin of `switch_pnp.cir`: a lateral pnp switch driven through 5 kOhm by a negative base pulse: the charges of a pnp, its substrate capacitance on the base and the storage time.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+use std::spice::source::{VoltageSource, pulse};
+
+module SwitchPnp() {
+    signal vin: Electrical;
+    signal b: Electrical;
+    signal vee: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { waveform: pulse { v1: 0.0, v2: -2.0, td: 10n, tr: 2n, tf: 2n, pw: Some(100n) } };
+    let r1 = Resistor { r: 5k }(vin, b);
+    let v2 = Source { dc: -5.0 }(vee, gnd);
+    let r2 = Resistor { r: 1k }(vee, r#out);
+    let q1 = Bjt { polarity: BjtPolarity::Pnp, is: 1e-16, bf: 50.0, br: 2.0, vaf: Some(60.0), rb: 20.0, cje: 2p, cjc: 1.5p, cjs: 1p, mjs: 0.3, tf: 1n, tr: 30n, xcjc: 0.7 }(r#out, b, gnd, gnd);
+}

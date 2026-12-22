@@ -43,8 +43,12 @@ Files this library derives from:
 - src/spicelib/devices/asrc/asrcload.c
 - src/spicelib/devices/asrc/asrcpar.c
 - src/spicelib/devices/asrc/asrctemp.c
+- src/spicelib/devices/bjt/bjtacld.c
+- src/spicelib/devices/bjt/bjtask.c
 - src/spicelib/devices/bjt/bjtload.c
+- src/spicelib/devices/bjt/bjtnoise.c
 - src/spicelib/devices/bjt/bjtsetup.c
+- src/spicelib/devices/bjt/bjtsoachk.c
 - src/spicelib/devices/bjt/bjttemp.c
 - src/spicelib/devices/cap/capload.c
 - src/spicelib/devices/cap/capparam.c

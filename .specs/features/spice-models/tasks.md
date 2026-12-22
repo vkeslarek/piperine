@@ -1931,6 +1931,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Bjt: charge, noise, reported quantities`
 
+**Written, untested (2026-12-22)**: `std/spice/bipolar/bjt.msl` (the load moved to module-body `let`s: the temperature update of the capacitances for `tlevc` 0 and 1, the junction, diffusion, substrate and epitaxial charges, the `xcjc` split, the excess phase by `last_accepted`, the six noise sources, the reported quantities, the six safe-operating-area checks of `bjtsoachk.c` in `on settle()`; T63's `ic` holds lose their wrong polarity sign), the matrix `tests/spice/bipolar/charges/` (11 twins: `ft` at three biases, each noise source, switching npn and pnp); needs SC1 (the six densities), SC2 (`go`, `gm`, `gpi`, `gmu`, `cpi`, `cmu`, `cbx`, `csub`, `gdsub`, `cexbc`), SC3, SC21 (the Weil excess-phase filter).
+
 #### T65: Parity matrix: the bipolar transistor
 
 **What**: Fill the parity matrix of the bipolar transistor (design §6.2): Gummel plot; output curves with Early effect; forward and reverse active, saturation, cut-off; quasi-saturation; both polarities; lateral and vertical; AC and `ft`; storage time; each noise source; three temperatures; each `tlev`. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. Reuse `bjt_ce`, `bjt_mirror`, `temp_bjt`. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.

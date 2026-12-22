@@ -1,0 +1,78 @@
+# The parity matrix of the transistor charges and noise (design §6.2): the library's Bjt against ngspice-47.
+
+[[cell]]
+condition = "ft against ic at a low collector current, where the depletion capacitances set ft"
+analysis = "ac"
+case = "ft_low"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ft against ic at the peak of ft: the diffusion charge with xtf, vtf, the excess phase ptf and the xcjc split"
+analysis = "ac"
+case = "ft_peak"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ft against ic at a high collector current, where itf and the knee lower ft"
+analysis = "ac"
+case = "ft_high"
+quantities = ["i(v1)", "i(v2)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the noise source ic, the collector shot noise, at two frequencies"
+analysis = "noise"
+case = "noise_collector_shot"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise source ib, the base shot noise, at two frequencies"
+analysis = "noise"
+case = "noise_base_shot"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise source 1overf, the flicker noise of the base current, at two frequencies"
+analysis = "noise"
+case = "noise_flicker"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise source rb, the thermal noise of the base resistance, at two frequencies"
+analysis = "noise"
+case = "noise_base_resistance"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise source re, the thermal noise of the emitter resistance, at two frequencies"
+analysis = "noise"
+case = "noise_emitter_resistance"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise source rc, the thermal noise of the collector resistance, at two frequencies"
+analysis = "noise"
+case = "noise_collector_resistance"
+quantities = ["onoise"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the smoke twin of an npn: a switch with every charge and the excess phase in a transient"
+analysis = "tran"
+case = "switch_npn"
+quantities = ["v(out)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the smoke twin of a pnp: a lateral switch with its charges and its substrate capacitance on the base"
+analysis = "tran"
+case = "switch_pnp"
+quantities = ["v(out)", "v(b)"]
+contract = "TRAN_VOLTAGE"

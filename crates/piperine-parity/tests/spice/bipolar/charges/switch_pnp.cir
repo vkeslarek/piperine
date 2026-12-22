@@ -1,0 +1,10 @@
+* a lateral pnp switch driven through 5 kOhm by a negative base pulse: the charges of a pnp, its substrate capacitance on the base and the storage time
+V1 vin 0 PULSE(0 -2 10n 2n 2n 100n)
+R1 vin b 5k
+V2 vee 0 DC -5
+R2 vee out 1k
+Q1 out b 0 0 qs
+.model qs PNP (is=1e-16 bf=50 br=2 vaf=60 rb=20 cje=2p cjc=1.5p cjs=1p mjs=0.3 tf=1n tr=30n xcjc=0.7)
+.options interp
+.tran 1n 300n 0 0.1n
+.end
