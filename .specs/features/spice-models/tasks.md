@@ -2908,6 +2908,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 
 **Counts after fix round 1 (2026-12-22, review X22)**: `bsim3_v32/` 113 decks, 116 cells (113 twin, 3 reason), ceiling 15; `bsim3_v1/` 72 decks, 99 cells (97 twin, 2 reason), ceiling 5; `bsim3_v0/` 58 decks, 59 cells (58 twin, 1 reason), ceiling 7. Each walker floor in `tests/parity/spice/bsim.rs` is its twin cells (113, 97, 58); a deck may serve several cells, so decks and cells differ.
 
+**Counts after fix round 2 (2026-12-22)**: `bsim3_v32/` 113 decks, 119 cells (113 twin, 6 reason); `bsim3_v1/` 72 decks, 100 cells (97 twin, 3 reason); `bsim3_v0/` 59 decks, 61 cells (59 twin, 2 reason). Walker floors 113, 97, 59; every ceiling is 0 (by-name count); the params with no effect on any answer are listed in `interface/bsim.md`.
+
 **Counts of `bsim3_v32/` after fix round 2 (2026-12-22, review R2-C1, R2-C2)**: 113 decks, 119 cells (113 twin, 6 reason: the three latch cells are reasons, `latch_off` and `latch_initial_voltages` left; `safe_operating_area` and `safe_operating_area_pmos` added), ceiling 0 (by name, round-2 ruling 2); walker floor 113.
 
 #### T108: Book and close: phase 12
@@ -3105,6 +3107,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bipolar/hicum2/` (45 twin cells: the 13 QA cards of ngspice's `tests/hicum2/npn`, pnp, output and reverse characteristics, high-current fall-off, self-heating inside and on the port, three temperatures, `tnom` 60, `flcomp` 2.1, AC, transient and noise; one reason row, SOA), `tests/parity/spice/bipolar.rs` (one `#[test]`), `tests/spice/coverage.tsv` (ceiling 0); needs F2, SC1, SC2, SC3, SC5 (ruling 2026-12-22: the twins set `dt` and `ic`.) (fix round 1: 61 twin cells and 3 reason cells; `gummel_pnp` a reason, the pnp held to `gummel_npn_mirror` by `a_hicum2_pnp_is_the_npn_mirrored`; every param set where it moves the answer, by ngspice-47 runs on scratch decks; per-source noise by `onoise_source`; the ceiling 12, six inert params per module.)
 
 **Counts after fix round 1 (2026-12-22, review X22)**: `hicum2/` has 49 decks, 64 cells in `matrix.toml`: 61 twin cells and 3 reason cells; the walker floor in `tests/parity/spice/bipolar.rs` is `cells >= 61`; the ceiling of `bipolar/hicum2` is 12.
+
+**Counts after fix round 2 (2026-12-22)**: `hicum2/` has 49 decks and 52 twin sources (`gummel_pnp.msl` and `soa_records.msl` have no `.cir`), 64 cells: 61 twin cells and 3 reason cells; walker floor `cells >= 61`; the ceiling of `bipolar/hicum2` is 0 (by-name count); the params with no effect on any answer are listed in `interface/bipolar.md`.
 
 #### T117: Book and close: phase 13
 
