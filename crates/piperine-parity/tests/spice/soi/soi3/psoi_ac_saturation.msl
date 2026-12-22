@@ -1,0 +1,36 @@
+//! Twin of `psoi_ac_saturation.cir`: the charges of a psoi with its body floating (the psoi card of the same oxides and doping, u0 200, vto -0.6) in saturation.
+mod devices;
+use devices::*;
+use std::spice::soi::{Soi3, Soi3Polarity};
+
+/// The card of the twin (`.model PS`).
+alias Ps = Soi3 {
+    polarity: Soi3Polarity::Psoi,
+    tof: 1e-08,
+    tob: 4e-07,
+    tb: 2e-07,
+    nsub: Some(1e+17),
+    u0: Some(200.0),
+    vto: Some(-0.6),
+    theta: 0.05,
+    lambda: Some(0.02),
+    rd: Some(10.0),
+    rs: Some(10.0),
+    js: 1e-10,
+};
+
+module PsoiAcSaturation() {
+    signal d: Electrical;
+    signal dd: Electrical;
+    signal g: Electrical;
+    signal gb: Electrical;
+    signal s: Electrical;
+    signal vgate: Electrical;
+    let vin = Source { dc: -1.5, ac: 1.0 }(vgate, gnd);
+    let rg = Resistor { r: 100000.0 }(vgate, g);
+    let vdd = Source { dc: -2.0 }(dd, gnd);
+    let rd = Resistor { r: 10000.0 }(dd, d);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vgb = Source { dc: 0.0 }(gb, gnd);
+    let m1 = Ps { l: Some(1e-06), w: Some(1e-05) }(d, g, s, gb);
+}

@@ -1,0 +1,23 @@
+* an nsoi with its body held through 10 kOhm (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 0.02, rd = rs = 10 Ohm, js 1e-10) started with uic from icvds 1 V, icvgfs 1 V, icvgbs 0 V and icvbs 0 V: the drain on 1 pF charged to 1 V and fed through 10 kOhm, rd and rs keeping the holds from closing a loop of potentials
+VDD dd 0 DC 2.0
+RD dd d 10000.0
+CD d 0 1e-12 ic=1.0
+VG g 0 DC 1.0
+VS s 0 DC 0.0
+VGB gb 0 DC 0.0
+RB b 0 10000.0
+M1 d g s gb b m1_t NS l=1e-06 w=1e-05 icvds=1.0 icvgfs=1.0 icvgbs=0.0 icvbs=0.0
+.model NS nsoi level=60
++ tof=1e-08
++ tob=4e-07
++ tb=2e-07
++ nsub=1e+17
++ u0=500.0
++ vto=0.6
++ theta=0.05
++ lambda=0.02
++ rd=10.0
++ rs=10.0
++ js=1e-10
+.tran 0.1n 20n uic
+.end

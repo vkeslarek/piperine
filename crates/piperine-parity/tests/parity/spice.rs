@@ -10,6 +10,7 @@ mod bipolar;
 mod line;
 mod passive;
 mod scaffold;
+mod soi;
 mod source;
 
 /// The constants `std::spice::constants` handed to the prelude move no number: the matrices of the models that read

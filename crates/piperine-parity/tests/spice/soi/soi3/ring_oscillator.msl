@@ -1,0 +1,54 @@
+//! Twin of `ring_oscillator.cir`: a three-stage SOI CMOS ring oscillator of the nsoi and psoi cards, bodies floating, started by a 2 ns pulse through 100 kOhm into its first node: the first oscillations.
+mod devices;
+use devices::*;
+use std::spice::soi::{Soi3, Soi3Polarity};
+use std::spice::source::{VoltageSource, pulse};
+
+/// The card of the twin (`.model PS`).
+alias Ps = Soi3 {
+    polarity: Soi3Polarity::Psoi,
+    tof: 1e-08,
+    tob: 4e-07,
+    tb: 2e-07,
+    nsub: Some(1e+17),
+    u0: Some(200.0),
+    vto: Some(-0.6),
+    theta: 0.05,
+    lambda: Some(0.02),
+    rd: Some(10.0),
+    rs: Some(10.0),
+    js: 1e-10,
+};
+
+/// The card of the twin (`.model NS`).
+alias Ns = Soi3 {
+    polarity: Soi3Polarity::Nsoi,
+    tof: 1e-08,
+    tob: 4e-07,
+    tb: 2e-07,
+    nsub: Some(1e+17),
+    u0: Some(500.0),
+    vto: Some(0.6),
+    theta: 0.05,
+    lambda: Some(0.02),
+    rd: Some(10.0),
+    rs: Some(10.0),
+    js: 1e-10,
+};
+
+module RingOscillator() {
+    signal dd: Electrical;
+    signal kick: Electrical;
+    signal n1: Electrical;
+    signal n2: Electrical;
+    signal n3: Electrical;
+    let vdd = Source { dc: 3.0 }(dd, gnd);
+    let vk = VoltageSource(kick, gnd) { dc: Some(0.0), waveform: pulse { v1: 0.0, v2: 3.0, td: 1e-10, tr: 1e-10, tf: 1e-10, pw: Some(2e-09), per: Some(0.001) } };
+    let rk = Resistor { r: 100000.0 }(kick, n1);
+    let mp1 = Ps { l: Some(1e-06), w: Some(2e-05) }(n2, n1, dd, gnd);
+    let mn1 = Ns { l: Some(1e-06), w: Some(1e-05) }(n2, n1, gnd, gnd);
+    let mp2 = Ps { l: Some(1e-06), w: Some(2e-05) }(n3, n2, dd, gnd);
+    let mn2 = Ns { l: Some(1e-06), w: Some(1e-05) }(n3, n2, gnd, gnd);
+    let mp3 = Ps { l: Some(1e-06), w: Some(2e-05) }(n1, n3, dd, gnd);
+    let mn3 = Ns { l: Some(1e-06), w: Some(1e-05) }(n1, n3, gnd, gnd);
+}

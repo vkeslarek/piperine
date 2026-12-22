@@ -1,0 +1,20 @@
+* a psoi with its body floating (the psoi card of the same oxides and doping, u0 200, vto -0.6), vgf -1.5 V
+VD d 0 DC 0.0
+VG g 0 DC -1.5
+VS s 0 DC 0.0
+VGB gb 0 DC 0.0
+M1 d g s gb m1_b m1_t PS l=1e-06 w=1e-05
+.model PS psoi level=60
++ tof=1e-08
++ tob=4e-07
++ tb=2e-07
++ nsub=1e+17
++ u0=200.0
++ vto=-0.6
++ theta=0.05
++ lambda=0.02
++ rd=10.0
++ rs=10.0
++ js=1e-10
+.dc vd -3 0 0.05
+.end

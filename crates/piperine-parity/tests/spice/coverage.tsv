@@ -10,3 +10,12 @@ line/lossless	LosslessTransmissionLine	0
 diode/currents	Diode	0
 bipolar/currents	Bjt	44
 mosfet/gate_charging		0
+soi/smoke_soi3		0
+soi/smoke_bsim3_soi_pd		0
+soi/smoke_bsim3_soi_fd		0
+soi/smoke_bsim3_soi_dd		0
+soi/smoke_bsim4_soi		0
+soi/soi3	Soi3,Soi3Body,Soi3BodySelfHeating	0
+soi/bsim3_soi_pd	Bsim3SoiPd,Bsim3SoiPdBodyContact,Bsim3SoiPdBodyNode,Bsim3SoiPdSelfHeating,Bsim3SoiPdBodyContactSelfHeating,Bsim3SoiPdBodyNodeSelfHeating	0
+soi/bsim3_soi_fd	Bsim3SoiFd,Bsim3SoiFdBodyContact,Bsim3SoiFdBodyNode,Bsim3SoiFdSelfHeating,Bsim3SoiFdBodyContactSelfHeating,Bsim3SoiFdBodyNodeSelfHeating	0
+soi/bsim3_soi_dd	Bsim3SoiDd,Bsim3SoiDdBodyContact,Bsim3SoiDdBodyNode,Bsim3SoiDdSelfHeating,Bsim3SoiDdBodyContactSelfHeating,Bsim3SoiDdBodyNodeSelfHeating	0
