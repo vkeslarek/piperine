@@ -1,4 +1,4 @@
-* nmos, the l, w and p terms of aely, fbjtii, vabjt on this cell: iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7): vgs = 0 V, the body 0.7 V forward: drain and body currents
+* nmos, the l, w and p terms of aely, fbjtii, vabjt on this cell: iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7) and an Early voltage near 60 V (vabjt = 20, aely = 1e9): vgs = 0 V, the body 0.7 V forward: drain and body currents
 VD d 0 DC 0.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -128,8 +128,8 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + vtun0=0
 + nbjt=0.7888
 + lbjt0=1.4381e-006
-+ vabjt=0.001
-+ aely=1.0819e+010
++ vabjt=20.0
++ aely=1000000000.0
 + ahli=0
 + lpe0=3e-009
 + cjswg=1e-010
@@ -183,13 +183,13 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + kf=1.67e-026
 + w0flk=0.001
 + lfbjtii=0.032
-+ lvabjt=0.4
-+ laely=-136000000.0
++ lvabjt=0.32
++ laely=12000000.0
 + wfbjtii=0.16
-+ wvabjt=2.0
-+ waely=-680000000.0
++ wvabjt=1.6
++ waely=60000000.0
 + pfbjtii=0.0064
-+ pvabjt=0.08
-+ paely=-27200000.0
++ pvabjt=0.064
++ paely=2400000.0
 .dc vd 0.0 1.6 0.05
 .end
