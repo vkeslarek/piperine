@@ -543,7 +543,9 @@ analog for Bsim1 {
     } else {
         INITIAL_BULK_SOURCE_VOLTAGE
     };
-    let limiting_threshold = polarity_sign * zero_bias_threshold;
+    // b1ld.c 347, 417 (b2ld.c 348, 419): ngspice limits against `type * B1von` with `B1von = type * von`, the device-frame
+    // threshold, positive for both polarities; here the zero-bias threshold in the device frame
+    let limiting_threshold = zero_bias_threshold;
 
     // b1ld.c: the gate voltage of the source side limited against the threshold, then the drain-source voltage, then the
     // bulk junction of the source side
