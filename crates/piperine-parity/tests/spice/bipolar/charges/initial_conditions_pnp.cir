@@ -1,0 +1,10 @@
+* a pnp started from ic = -0.7 V, -3 V (its base-emitter and collector-emitter voltages, the nodes set to the same values) and released: the base discharges through 100 kOhm and the collector falls to the supply
+V1 vin 0 DC 0
+V2 vee 0 DC -5
+R1 vin b 100000
+R2 vee c 1000
+Q1 c b 0 0 qp ic=-0.7,-3
+.model qp PNP (is=1e-16 bf=80 br=2 vaf=60 cje=5p cjc=3p tf=1n tr=20n)
+.ic v(b)=-0.7 v(c)=-3
+.tran 10n 5u uic
+.end

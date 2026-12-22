@@ -1,0 +1,16 @@
+//! Twin of `initial_conditions_pnp.cir`: a pnp started from ic = -0.7 V, -3 V (its base-emitter and collector-emitter voltages, the nodes set to the same values) and released: the base discharges through 100 kOhm and the collector falls to the supply.
+mod devices;
+use devices::*;
+use std::spice::bipolar::{Bjt, BjtPolarity};
+
+module InitialConditionsPnp() {
+    signal vin: Electrical;
+    signal vee: Electrical;
+    signal b: Electrical;
+    signal c: Electrical;
+    let v1 = Source { dc: 0.0 }(vin, gnd);
+    let v2 = Source { dc: -5.0 }(vee, gnd);
+    let r1 = Resistor { r: 100000.0 }(vin, b);
+    let r2 = Resistor { r: 1000.0 }(vee, c);
+    let q1 = Bjt { polarity: BjtPolarity::Pnp, icvbe: Some(-0.7), icvce: Some(-3.0), is: 1e-16, bf: 80.0, br: 2.0, vaf: Some(60.0), cje: 5e-12, cjc: 3e-12, tf: 1e-9, tr: 20e-9 }(c, b, gnd, gnd);
+}

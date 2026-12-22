@@ -76,3 +76,10 @@ analysis = "tran"
 case = "switch_pnp"
 quantities = ["v(out)", "v(b)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the initial conditions icvbe and icvce of a pnp held in the operating point of a transient and released: the held node differences are the params themselves, unsigned (ngspice: ic with uic and the nodes set by .ic)"
+analysis = "tran"
+case = "initial_conditions_pnp"
+quantities = ["v(b)", "v(c)"]
+contract = "TRAN_VOLTAGE"

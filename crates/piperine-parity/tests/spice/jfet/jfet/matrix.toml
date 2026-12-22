@@ -200,3 +200,10 @@ analysis = "noise"
 case = "noise_jfet_nlev3"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
+
+[[cell]]
+condition = "the initial conditions icvds and icvgs of a p-channel jfet held in the operating point of a transient and released: the held node differences are the params themselves, unsigned (ngspice: ic with uic and the nodes set by .ic)"
+analysis = "tran"
+case = "initial_conditions_pjf"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
