@@ -2123,8 +2123,13 @@ analog for Bsim3V1 {
     // each junction (`ceqbs`, `ceqbd` take `gbs - gmin`), and version 3.1 sends the substrate current from the source
     // side in the normal mode (`ceqbs = -csub`) and from the drain side in the reverse mode.
     i(b, drain) +> multiplier * polarity_sign * (cbd + gmin() * vbd);
-    i(source, b) +> multiplier * polarity_sign * (if normal { isub } else { 0.0 });
-    i(drain, b) +> multiplier * polarity_sign * (if normal { 0.0 } else { isub });
+    // ngspice forms the substrate current's companion with `Gbb * Vbseff` (`csub`, `b3v1ld.c` 1131) and stamps `Gbb` on
+    // the real `vbs` (`ceqbs` and `gbsp*` of 2320-2330, `ceqbd` and `gbdp*` of 2342-2352), so the current it converges to
+    // is `Isub + Gbb (Vbs - Vbseff)`, `Gbb` the derivative of `Isub` against the body voltage of the channel's orientation
+    // (with `dVbseff_dVb`, 1121).
+    let isub_converged = isub + polarity_sign * ddx(isub, v(b, source)) * (channel_vbs - vbseff);
+    i(source, b) +> multiplier * polarity_sign * (if normal { isub_converged } else { 0.0 });
+    i(drain, b) +> multiplier * polarity_sign * (if normal { 0.0 } else { isub_converged });
     let drain_flow = multiplier * polarity_sign * (mode * ids + ddt(drain_charge));
     let bulk_flow = multiplier * polarity_sign * (cbs + gmin() * vbs + ddt(bulk_charge));
     let gate_flow = multiplier * polarity_sign * ddt(gate_charge);

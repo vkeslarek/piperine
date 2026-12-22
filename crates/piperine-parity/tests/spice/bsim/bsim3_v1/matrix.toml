@@ -78,6 +78,13 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "the substrate current with the body near the clamp vbsc of the effective body voltage: k2 = -0.2 puts vbsc at -3 V, where ngspice's converged substrate current is Isub + Gbb (Vbs - Vbseff)"
+analysis = "dc"
+case = "substrate_body_clamp"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "the output curves of a p-channel transistor at a gate of -1.5 V"
 analysis = "dc"
 case = "output_pmos"
