@@ -340,7 +340,6 @@ The grammar of B.3.2 and B.3.7 is complete: a form it does not derive is a parse
 
 | Form | Reported as | Write instead |
 | --- | --- | --- |
-| `const fn` (`const fn f() {}`) | `E0900` | `fn f() {}`: any function whose call the evaluator finishes is callable in a const context (§3.9) |
 | type aliases (`type T = f64;`) | `E0903` | write the type out; an `alias` (§8.6) names a module with params bound, never a type |
 | associated types (`type X;` in a trait or an `impl`) | `E0903` | name the type where it is used |
 | `static` items | `E0903` | a `const` item (§1 rule 3); state lives in signals (§0) |

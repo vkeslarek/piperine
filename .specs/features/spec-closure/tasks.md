@@ -9595,6 +9595,7 @@ A function with no `self` and a constant of a trait reached through a type param
 **Done when**:
 
 - [ ] C159 (EVAL-04 AC 2): `errors::eval04_ac2_keyword_const_written_before_fn_report_parse` passes (`lang-msl`)
+- [ ] Appendix B.3.6 gains the `const fn` removal row, with its fixture in `msl::errors`
 
 **Tests**: unit: `crates/piperine-language/tests/msl/errors.rs`
 **Gate**: Build; Run lang-msl
