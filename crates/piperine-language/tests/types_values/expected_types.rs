@@ -731,3 +731,21 @@ fn an_integer_literal_no_impl_takes_is_refused_at_the_argument() {
         }
     }
 }
+
+#[test]
+fn a_capturing_closure_where_a_function_pointer_is_required_is_e0180() {
+    // §1.2.10, §1.2.11: only a closure that captures nothing has a function pointer type, so one that captures is a type
+    // mismatch in a `const`, an annotated `let` and an argument; one that captures nothing coerces
+    let items = "fn apply(f: fn(f64) -> f64) -> f64 { f(1.0) }";
+    let constant = "const C: fn(f64) -> f64 = { let k = 3.0; |x: f64| x + k };\nfn apply(f: fn(f64) -> f64) -> f64 { f(1.0) }";
+    for (source_items, body) in [
+        (constant, "let r = C(1.0);"),
+        (items, "let k = 3.0; let c: fn(f64) -> f64 = |x: f64| x + k; let r = c(1.0);"),
+        (items, "let k = 3.0; let r = apply(|x: f64| x + k);"),
+    ] {
+        let found = CheckedSource::outcome(&CheckedSource::source(source_items, body));
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0180"], "{body}: {found:?}");
+        assert!(found[0].1.contains("fn(f64) -> f64") && found[0].1.contains("a closure that captures"), "{found:?}");
+    }
+    CheckedSource::assert_clean(&CheckedSource::source(items, "let c: fn(f64) -> f64 = |x: f64| x + 1.0; let r = apply(c);"));
+}

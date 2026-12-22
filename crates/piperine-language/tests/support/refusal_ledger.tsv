@@ -36,7 +36,6 @@ Value	Closure	syntax kinds not typed here	unreachable, deleted	6
 Value	ClosureArgumentThatIsNotClosureLiteral	Option as a pair	implemented (Option an IR enum)	6
 Value	ClosureOfMoreThanOneParameter	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ClosureParameterThatIsNotName	control flow and let forms	implemented; break/continue/return outside its target E0185	6
-Value	ClosureThatCapturesWhereFunctionPointerFn	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	ClosureWithAnotherNumberOfParametersThan	control flow and let forms	implemented; break/continue/return outside its target E0185	6
 Value	Commit	syntax kinds not typed here	unreachable, deleted	6
 Value	ComparisonOfValuesThatAreNeitherFloatBoolNorInteger	unnamed by any sub-family (design D-1)	E0180 (T302)	6

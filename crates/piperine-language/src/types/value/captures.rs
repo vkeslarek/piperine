@@ -1,6 +1,6 @@
 //! The capture of a function type (§1.2.10, §1.2.11): only a closure that captures nothing has a type `fn(..) -> R`, so a
-//! value whose type may be that of a closure that captures is refused where a written function pointer is wanted, `P0001`
-//! (GAPS L85). The capture is part of the type ([`Capture`]): a closure gives its own, a named `fn` none. Where values meet
+//! value whose type may be that of a closure that captures is refused where a written function pointer is wanted: it has
+//! not the type the position requires (`E0180`). The capture is part of the type ([`Capture`]): a closure gives its own, a named `fn` none. Where values meet
 //! (a local and every value assigned to it, the arms of an `if` or a `match`, the elements of an array, a generic argument
 //! inferred from several values) the type takes a fresh variable that each value feeds, so the place has the capturing type
 //! when one of them has it, whatever their order in the text. Every place a value takes a type it is checked against is a
@@ -11,7 +11,6 @@ use std::collections::BTreeSet;
 
 use crate::msl::Span;
 use crate::pom::{BodyExpressionId, FileId};
-use crate::refusal::forms::ValueForm;
 use crate::stack::Stack;
 
 use super::ExpressionTyping;
@@ -26,6 +25,8 @@ struct PointerConversion {
     span: Span,
     /// The capture of its function type.
     capture: Capture,
+    /// The function pointer type wanted.
+    wanted: CheckedType,
 }
 
 /// The capture variables of the check and the conversions to a function pointer that wait for them.
@@ -97,7 +98,7 @@ impl CaptureVariables {
         match (found, wanted) {
             (CheckedType::Fn(.., capture), CheckedType::Fn(.., Capture::Pointer)) => {
                 if capture.sources().next().is_some() {
-                    self.conversions.push(PointerConversion { file, span, capture: capture.clone() });
+                    self.conversions.push(PointerConversion { file, span, capture: capture.clone(), wanted: wanted.clone() });
                 }
             }
             (CheckedType::Fn(.., capture), CheckedType::Fn(.., Capture::Found(sources))) => {
@@ -127,9 +128,9 @@ impl CaptureVariables {
         })
     }
 
-    /// The conversions whose value may capture, once every variable is fed: where each is written.
-    fn refused(&self) -> Vec<(FileId, Span)> {
-        self.conversions.iter().filter(|conversion| self.captures(&conversion.capture, &mut BTreeSet::new())).map(|conversion| (conversion.file, conversion.span)).collect()
+    /// The conversions whose value may capture, once every variable is fed: where each is written and the type wanted.
+    fn refused(&self) -> Vec<(FileId, Span, CheckedType)> {
+        self.conversions.iter().filter(|conversion| self.captures(&conversion.capture, &mut BTreeSet::new())).map(|conversion| (conversion.file, conversion.span, conversion.wanted.clone())).collect()
     }
 }
 
@@ -146,11 +147,13 @@ impl ExpressionTyping<'_, '_> {
         self.state.values.captures.convert(file, span, found, wanted);
     }
 
-    /// `P0001` for each value that may be a closure that captures where a written function pointer `fn(..) -> R` is wanted
-    /// (§1.2.10, §1.2.11, GAPS L85): judged once the whole check has fed every variable.
+    /// `E0180` for each value that may be a closure that captures where a written function pointer `fn(..) -> R` is wanted
+    /// (§1.2.10, §1.2.11): judged once the whole check has fed every variable.
     pub(in crate::types) fn refuse_capturing_pointers(&mut self) {
-        for (file, span) in self.state.values.captures.refused() {
-            self.refuse(file, span, ValueForm::ClosureThatCapturesWhereFunctionPointerFn);
+        for (file, span, wanted) in self.state.values.captures.refused() {
+            let expected = wanted.name(self.state.design);
+            let found = format!("a closure that captures, which has no function pointer type `{expected}`");
+            self.mismatch_text(file, span, &expected, &found);
         }
     }
 }

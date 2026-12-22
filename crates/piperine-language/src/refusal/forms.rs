@@ -79,8 +79,6 @@ pub enum ValueForm {
     ClosureOfMoreThanOneParameter,
     /// a closure parameter that is not a name
     ClosureParameterThatIsNotName,
-    /// a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one)
-    ClosureThatCapturesWhereFunctionPointerFn,
     /// a closure with another number of parameters than the row gives it
     ClosureWithAnotherNumberOfParametersThan,
     /// commit `<-`
@@ -444,7 +442,6 @@ impl ValueForm {
         ValueForm::ClosureArgumentThatIsNotClosureLiteral,
         ValueForm::ClosureOfMoreThanOneParameter,
         ValueForm::ClosureParameterThatIsNotName,
-        ValueForm::ClosureThatCapturesWhereFunctionPointerFn,
         ValueForm::ClosureWithAnotherNumberOfParametersThan,
         ValueForm::Commit,
         ValueForm::ComparisonOfValuesThatAreNeitherFloatBoolNorInteger,
@@ -646,7 +643,6 @@ impl ValueForm {
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureArgumentThatIsNotClosureLiteral), text: "an `and_then` argument that is not a closure literal: a function whose result is an `Option` is no function value, so only a closure literal is inlined", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureOfMoreThanOneParameter), text: "a closure of more than one parameter", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureParameterThatIsNotName), text: "a closure parameter that is not a name", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Value(ValueForm::ClosureThatCapturesWhereFunctionPointerFn), text: "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one)", owner: RefusalOwner::Gap("L85") },
         RefusalRow { form: RefusedForm::Value(ValueForm::ClosureWithAnotherNumberOfParametersThan), text: "a closure with another number of parameters than the row gives it", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::Commit), text: "commit `<-`", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Value(ValueForm::ComparisonOfValuesThatAreNeitherFloatBoolNorInteger), text: "comparison of values that are neither `f64`, `bool` nor an integer", owner: RefusalOwner::Unswept },
