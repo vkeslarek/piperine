@@ -2468,11 +2468,12 @@ analog for Bsim3V32 {
         };
         impact * modulated_current
     }; // Isub
-    // ngspice's converged substrate current is this Isub itself: the companion of b3v32ld.c 3243-3245 (`ceqbd`, forward)
-    // and 3269-3271 (`ceqbs`, reverse) pairs `gbds`, `gbgs`, `gbbs` with the `vds`, `vgs`, `vbs` (`vgd`, `vbd`) its matrix
-    // stamps multiply (3248-3253, 3274-3284), and `Gbb` already carries `dVbseff_dVb` (1290), so at the fixed point the
-    // linear terms cancel and `csub` (1302) is left. It leaves the mode's drain and enters the bulk (`channel_current`,
-    // `bulk_current` below). (`b3v1ld.c` lacks the `dVbseff_dVb` and differs, see `Bsim3V1`.)
+    // ngspice's converged substrate current is this Isub itself: `csub` is `Isub` (b3v32ld.c 1302), and the companion of
+    // 3243-3245 (`ceqbd`, forward) and 3269-3271 (`ceqbs`, reverse) pairs `gbds`, `gbgs`, `gbbs` with the `vds`, `vgs`,
+    // `vbs` (`vgd`, `vbd`) its matrix stamps multiply (3248-3253, 3274-3284), so at the fixed point the linear terms cancel
+    // and `csub` is left whatever `Gbb` is (the `dVbseff_dVb` of 1290 changes the conductance, not the fixed point). It
+    // leaves the mode's drain and enters the bulk (`channel_current`, `bulk_current` below). (`b3v1ld.c` 1131 forms its
+    // companion with `Vbseff` and differs, see `Bsim3V1`.)
 
     // the intrinsic charges (gate, bulk, drain in the mode frame) and the inversion charge, by capmod and xpart
     let oxide_charge_scale = oxide_capacitance * capacitance_width * capacitance_length; // CoxWL
