@@ -361,6 +361,7 @@ The grammar of B.3.2 and B.3.7 is complete: a form it does not derive is a parse
 | `union` items | `E0900` | a `struct` or an `enum` |
 | `extern` blocks | `E0900` | an `extern "C" fn` item |
 | `extern crate` items | `E0900` | a dependency named under `[dependencies]` of the manifest |
+| `const fn` (`const` before `fn`) | `E0900` | `fn`: any function may be called in a const expression (§3.9.4) |
 
 Two forms that look absent are part of the language:
 

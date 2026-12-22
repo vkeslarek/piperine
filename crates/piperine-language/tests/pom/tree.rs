@@ -87,14 +87,13 @@ fn fn_abi_params_return_type_body() {
     use piperine_language::pom::{Reflect, BodyTypeKind};
     let text = "\
 #[derivative(f_dx)] extern \"C\" fn f(x: f64) -> f64;
-const fn g<T: Repr, const N: u32 = 4>(self, a: T, b: f64) -> T where N >= 1 { a }
+fn g<T: Repr, const N: u32 = 4>(self, a: T, b: f64) -> T where N >= 1 { a }
 ";
     let design = PomSource::build(text);
     assert!(LoweringCodes::of(&design).is_empty(), "{:?}", design.diagnostics());
 
     let f = design.find("f").and_then(|d| d.as_function()).expect("function f");
     assert_eq!(f.abi(), Some("C"));
-    assert!(!f.is_const());
     let params = f.params();
     assert_eq!(params.len(), 1);
     assert_eq!(params[0].name(), Some("x"));
@@ -106,7 +105,6 @@ const fn g<T: Repr, const N: u32 = 4>(self, a: T, b: f64) -> T where N >= 1 { a 
     assert!(f.generics().is_empty());
 
     let g = design.find("g").and_then(|d| d.as_function()).expect("function g");
-    assert!(g.is_const());
     assert_eq!(g.abi(), None);
     let params = g.params();
     assert_eq!(params.iter().map(|p| p.name()).collect::<Vec<_>>(), [Some("self"), Some("a"), Some("b")]);

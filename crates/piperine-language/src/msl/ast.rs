@@ -889,8 +889,6 @@ pub struct AliasDeclaration {
 /// A function signature and its optional authored body.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FnDeclaration {
-    /// Whether `const` was written.
-    pub is_const: bool,
     /// `extern "C" fn`: the ABI string.
     pub abi: Option<Literal>,
     /// Function name.

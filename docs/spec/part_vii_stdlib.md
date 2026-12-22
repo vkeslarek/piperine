@@ -143,7 +143,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Severity`, `log` | value type, `fn` | §22.6.1 | `emit` |
 | `finish`, `fatal` | `fn` | §22.6.2 | `emit` |
 | `check`, `require`, `cover`, `target` | `fn` | §22.6.3 | `emit` |
-| `include_str`, `parse_table`, `parse_hex` | `const fn` | §22.6.4 | — |
+| `include_str`, `parse_table`, `parse_hex` | `fn` | §22.6.4 | — |
 | `TableRow`, `Integer` | trait | §22.6.4 | `parse_table`, `parse_hex` |
 | `Repr` | trait | §22.7 | §2 |
 | `PartialEq`, `Eq`, `PartialOrd`, `Ord` | trait | §22.7 | H.8 |
@@ -1312,14 +1312,14 @@ Discrete-time filters given by roots. Each converts its roots to coefficients at
 
 ```rust
 /// True when each complex root has its conjugate as often as itself.
-const fn conjugate_closed<const N: usize>(roots: [(f64, f64); N]) -> bool {
+fn conjugate_closed<const N: usize>(roots: [(f64, f64); N]) -> bool {
     roots.iter().all(
         |r| r.1 == 0.0 || roots.iter().filter(|c| c.0 == r.0 && c.1 == -r.1).count() == roots.iter().filter(|c| c.0 == r.0 && c.1 == r.1).count(),
     )
 }
 
 /// Coefficients, ascending in `q = z^−1`, of the product of `1 − ρ·q` over the roots.
-const fn poly_q<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
+fn poly_q<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
     let c = [(0.0, 0.0); N + 1];
     c[0] = (1.0, 0.0);
     for n in 0..N {
@@ -1337,7 +1337,7 @@ const fn poly_q<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
 }
 
 /// The same product without its leading 1: the `den` of `zi_nd` (§22.2.12 rule 1).
-const fn den_q<const D: usize>(poles: [(f64, f64); D]) -> [f64; D] {
+fn den_q<const D: usize>(poles: [(f64, f64); D]) -> [f64; D] {
     let c = poly_q(poles);
     let d = [0.0; D];
     for k in 0..D {
@@ -1382,7 +1382,7 @@ Continuous-time filters `H(s)`, with one internal `State` node per pole.
 
 ```rust
 /// Coefficients, ascending in `s`, of the product of `1 − s/ρ`; a root at zero gives the factor `s`.
-const fn poly_s<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
+fn poly_s<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
     let c = [(0.0, 0.0); N + 1];
     c[0] = (1.0, 0.0);
     for n in 0..N {
@@ -2212,7 +2212,7 @@ pub fn target(name: str, margin: f64) {
 
 ```rust
 /// The text of the file at `path`, read at elaboration (§20).
-pub const extern "intrinsic" fn include_str(path: str) -> str;
+pub extern "intrinsic" fn include_str(path: str) -> str;
 
 /// The rows `parse_table` reads: the number types, `bool` and `Option<T>` by the impls below, and structurally (P1.12) a
 /// tuple, an array and a struct whose every part has it.
@@ -2242,13 +2242,13 @@ impl<const N: usize> Integer for UInt<N> {}
 /// A signed integer is an element of `parse_hex`.
 impl<const N: usize> Integer for Int<N> {}
 
-pub const extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
+pub extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
 
-pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str) -> [T; N];
+pub extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str) -> [T; N];
 ```
 
 
-1. `include_str` is the `const fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `const fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
+1. `include_str` is the `fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
 2. The array's element type and length are those of the `const` being initialized.
 3. `parse_table` reads one row per line, columns separated by whitespace. Each row has one number per component of `Row`.
 4. `parse_hex` reads the `$readmemh` format: hexadecimal words separated by whitespace.

@@ -1999,6 +1999,6 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
 ```rust,complete
 const N_TAPS: usize = 4;
 const GAIN: f64 = 2.0 * PI;
-const fn square(x: f64) -> f64 { x * x }
+fn square(x: f64) -> f64 { x * x }
 const AREA: f64 = square(GAIN);
 ```

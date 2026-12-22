@@ -51,7 +51,6 @@ spec-closure	C153	run lang-elab-structure names no test structure::eval03_ac2_co
 spec-closure	C154	run lang-elab-values names no test elaboration_values::eval03_ac3_function_has_elaboration_value_type_signature_specialise
 spec-closure	C156	run lang-elab-values names no test evaluation::eval03_ac5_f64_d_1_declared_under_d_0
 spec-closure	C157	run lang-elab-values names no test recursion::eval03_ac6_recursion_passes_one_closure_down_apply_f
-spec-closure	C159	run lang-msl names no test errors::eval04_ac2_keyword_const_written_before_fn_report_parse
 spec-closure	C160	run lang-types-generics names no test generics::eval04_ac3_path_resolves_const_item_const_generic_argument
 spec-closure	C161	run lang-types-values names no test values::eval04_ac4_enum_has_explicit_discriminants_accept_sparse_negative
 spec-closure	C162	run lang-elab-digital names no test definitions::eval05_ac1_let_pattern_let_guard_match_loop_break

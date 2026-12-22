@@ -150,9 +150,6 @@ impl SyntaxPrinter<'_> {
     /// Returns a function signature and its body or terminating semicolon.
     pub(super) fn fn_declaration(&self, f: &FnDeclaration) -> String {
         let mut s = String::new();
-        if f.is_const {
-            s.push_str("const ");
-        }
         if let Some(abi) = &f.abi {
             s.push_str(&format!("extern {} ", self.literal(abi)));
         }

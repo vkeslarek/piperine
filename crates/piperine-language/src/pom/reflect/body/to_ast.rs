@@ -414,7 +414,6 @@ impl<'d> Rebuild<'d> {
             _ => None,
         });
         ast::FnDeclaration {
-            is_const: f.is_const,
             abi: f.abi.clone(),
             name: Self::identifier(self.name(d)),
             generics: self.generics(d),
