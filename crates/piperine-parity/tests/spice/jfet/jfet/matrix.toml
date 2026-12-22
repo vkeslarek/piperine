@@ -1,0 +1,69 @@
+# The parity matrix of the junction field-effect transistor (design §6.2): the library's Jfet against ngspice-47.
+
+[[cell]]
+condition = "an n-channel jfet of area 2 with its drain and source resistances, in saturation through a load"
+analysis = "op"
+case = "smoke_njf"
+quantities = ["v(d)", "v(s)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a p-channel jfet of multiplier 2 with its drain and source resistances, in saturation through a load"
+analysis = "op"
+case = "smoke_pjf"
+quantities = ["v(d)", "v(s)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the drain current in the linear region and in saturation: the output curve at vgs = -1 V"
+analysis = "dc"
+case = "output_njf"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in cutoff and in saturation: the transfer curve at vds = 3 V"
+analysis = "dc"
+case = "transfer_njf"
+quantities = ["i(v2)", "i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain current in reverse: inverse cutoff, inverse saturation and the inverse linear region at vds = -1 V"
+analysis = "dc"
+case = "reverse_njf"
+quantities = ["i(v2)", "i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "noise with nlev=0: the channel noise of 2/3 gm and the flicker noise"
+analysis = "noise"
+case = "noise_nlev0"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noise with nlev=1: the channel noise of 2/3 gm and the flicker noise"
+analysis = "noise"
+case = "noise_nlev1"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noise with nlev left at 2, with the thermal noise of rd and rs"
+analysis = "noise"
+case = "noise_nlev2"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "noise with nlev=3 and gdsnoi=1.5 in the linear region: the noise of the channel charge"
+analysis = "noise"
+case = "noise_nlev3"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the reported quantities gm, gds, ggs, ggd, ig, id, igd, qgs, qgd, p compared with ngspice's @j1[...]"
+analysis = "op"
+reason = "need SC3: the walker and the host read no operating-point variable of an instance yet"

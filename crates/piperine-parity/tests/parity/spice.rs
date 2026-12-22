@@ -4,6 +4,7 @@
 mod controlled;
 mod diode;
 mod function_grid;
+mod jfet;
 mod gates;
 mod mosfet;
 mod bipolar;

@@ -1755,6 +1755,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-jfet; Run stdlib
 **Commit**: `feat(std): spice Jfet`
 
+**Written, untested (2026-12-22)**: `std/spice/jfet/jfet.msl` (`Jfet`, `JfetPolarity`), the matrix `tests/spice/jfet/jfet/` (9 twins and an SC3 reason cell), `parity/spice/jfet.rs`; needs SC1 (every noise density), SC2 (`gm`, `gds`, `ggs`, `ggd` through the gate limits), SC3 (the reported quantities).
+
 #### T57: `Jfet2`
 
 **What**: The Parker-Skellern model: `psmodel.c`'s current and charge, its 39 params. Written from `jfet2/{jfet2set,jfet2temp,jfet2load,jfet2noi,psmodel}.c`, `jfet2parm.h`; the file's header names those files and carries the notice reference.

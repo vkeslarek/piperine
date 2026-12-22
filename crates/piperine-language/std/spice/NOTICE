@@ -73,6 +73,11 @@ Files this library derives from:
 - src/spicelib/devices/isrc/isrcload.c
 - src/spicelib/devices/isrc/isrcpar.c
 - src/spicelib/devices/isrc/isrctemp.c
+- src/spicelib/devices/jfet/jfetask.c
+- src/spicelib/devices/jfet/jfetload.c
+- src/spicelib/devices/jfet/jfetnoi.c
+- src/spicelib/devices/jfet/jfetset.c
+- src/spicelib/devices/jfet/jfettemp.c
 - src/spicelib/devices/mos1/mos1load.c
 - src/spicelib/devices/mos1/mos1temp.c
 - src/spicelib/devices/res/restemp.c
