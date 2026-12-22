@@ -145,7 +145,12 @@ impl ExpressionTyping<'_, '_> {
         if let Some(closure) = self.closure_expression(callee).filter(|closure| self.has_open_parameter(*closure)) {
             return self.closure_called_where_written(callee, closure, args);
         }
-        match self.infer(callee) {
+        let callee_type = match self.infer(callee) {
+            // a value of a type parameter bound by `Fn(A) -> R` is called through the bound, a field or a local alike (§3.8.6)
+            Some(CheckedType::Param(param)) => self.generics().callable_of(param).inspect(|callable| self.record_callable(callee, callable)).or(Some(CheckedType::Param(param))),
+            other => other,
+        };
+        match callee_type {
             Some(CheckedType::Fn(params, result, _)) => {
                 self.apply_function_value(expr, "the function value".to_string(), &params, args)?;
                 Some(*result)
@@ -161,6 +166,15 @@ impl ExpressionTyping<'_, '_> {
                 }
                 None
             }
+        }
+    }
+
+    /// The callee `callee`, a value of a type parameter bounded by `Fn`, has the function type `callable` its bound gives where it
+    /// is called, through parentheses: the elaborator reads the value that holds the function by that type.
+    fn record_callable(&mut self, callee: BodyExpressionId, callable: &CheckedType) {
+        self.state.result.expressions[callee.index()] = Some(callable.clone());
+        if let BodyExpressionKind::Parenthesized(inner) = self.state.design.expression_node(callee).kind {
+            self.record_callable(inner, callable);
         }
     }
 
@@ -584,8 +598,7 @@ impl ExpressionTyping<'_, '_> {
             return self.generics().parameter_method(param, name, method.span, args, file, (expr, *recv));
         }
         // §3.1.7, §3.7.8: the methods of an inherent `impl` or a trait for the receiver's type: the project's on a struct or an
-        // enum, and the intrinsic methods `std` declares (Appendix H); an integer range with both bounds also has the methods
-        // of the iterator it is (H.6 rule 3)
+        // enum, and the methods `std` declares (Appendix H, the iterator methods of a range among them)
         // a float literal's width in the receiver is read as every choice reads it, and the one float type that has the method
         // settles it (`method_of_open_float`); the methods every float has (`impl<const N: usize> Float<N>`) leave it open
         // the receiver as found, before a choice reads its widths: a `let`-defaulted width is still a variable in it
@@ -596,10 +609,7 @@ impl ExpressionTyping<'_, '_> {
             }
             return None;
         };
-        let found = match self.method_of(expr, &declared, name) {
-            found @ Some(_) => found,
-            None => recv_ty.range_iterator().and_then(|iterator| self.method_of(expr, &iterator, name)),
-        };
+        let found = self.method_of(expr, &declared, name);
         let Some((function, receiver)) = found else {
             // a method the receiver's `let`-defaulted width keeps out is a later use that needs another float type
             if self.refused_by_a_let_default(*recv, &as_found, |this| this.method_taking(expr, &as_found, name)) {

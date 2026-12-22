@@ -485,7 +485,6 @@ Read through the handle `Function` (see [Reflection](reflection.md#function)).
 
 | Field | Type | Meaning |
 | --- | --- | --- |
-| `is_const` | `bool` | Whether the function is `const`. |
 | `abi` | `Option<Literal>` | `extern "C" fn`: the ABI string. |
 | `return_type` | `Option<BodyTypeId>` | The `-> ty`. |
 | `where_` | `Option<BodyExpressionId>` | The `where` condition. |

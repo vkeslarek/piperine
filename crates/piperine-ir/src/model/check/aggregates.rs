@@ -68,10 +68,12 @@ impl TypeCheck<'_> {
         }
         let mut seen: BTreeSet<i128> = BTreeSet::new();
         for (name, discriminant) in variants {
-            if !(0..(1i128 << tag_levels)).contains(&discriminant) {
+            // a negative discriminant is the pattern of its levels, its low `tag_levels` bits (§1.3.7)
+            let lowest = if tag_levels == 0 { 0 } else { -(1i128 << (tag_levels - 1)) };
+            if !(lowest..(1i128 << tag_levels)).contains(&discriminant) {
                 self.findings.report(item.to_string(), data.origin.clone(), format!("the discriminant {discriminant} of {name} does not fit a {tag_levels}-level tag"));
             }
-            if !seen.insert(discriminant) {
+            if !seen.insert(discriminant.rem_euclid(1i128 << tag_levels)) {
                 self.findings.report(item.to_string(), data.origin.clone(), format!("two variants have the discriminant {discriminant}"));
             }
         }

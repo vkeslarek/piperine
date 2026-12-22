@@ -1665,6 +1665,7 @@ leaves
 leaving
 ledger
 left
+legal
 legend
 length
 lengths

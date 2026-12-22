@@ -1,11 +1,13 @@
 module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
 analog for Resistor { i(p, n) +> v(p, n) / r; }
-// The tag of an enum is as wide as its largest discriminant needs (§2 rule 5), and `decode`, `encode` and `WIDTH` read that one
-// width: `E { A = 3, B = 7 }` has a 3-level tag, `F { A, B = 5, C }` too. Each row is a node `a<k>` of BenchB and a net `lv<k>`
+// The tag of an enum is as wide as its `#[repr(uN)]` says (§2 rule 5; sparse discriminants need one, §1.3.7), and `decode`, `encode` and `WIDTH` read that one
+// width: `E { A = 3, B = 7 }` under `#[repr(u3)]` has a 3-level tag, `F { A, B = 5, C }` too. Each row is a node `a<k>` of BenchB and a net `lv<k>`
 // of BenchD; the rows that read only `WIDTH` are a node of BenchP too.
 #[derive(Repr)]
+#[repr(u3)]
 enum E { A = 3, B = 7 }
 #[derive(Repr)]
+#[repr(u3)]
 enum F { A, B = 5, C }
 fn d(e: E) -> f64 { e as u8 as f64 }
 fn dd(l: [bool; 3]) -> f64 { E::decode(l).unwrap() as u8 as f64 }

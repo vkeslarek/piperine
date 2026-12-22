@@ -8,7 +8,7 @@
 use piperine_ir::TypeConstant;
 
 use crate::elaboration::{Bindings, ConstEval, ConstFault, ConstTree};
-use crate::pom::{BodyExpressionId, Design};
+use crate::pom::{BodyExpressionId, DeclarationId, Design};
 use crate::types::{PositionRow, Substitution, Types};
 
 use super::{Evaluated, PositionClass, ResidualLowering};
@@ -21,6 +21,11 @@ pub struct KnownValue {
 }
 
 impl KnownValue {
+    /// The value `tree` is.
+    pub(super) fn from_tree(tree: ConstTree) -> KnownValue {
+        KnownValue { tree }
+    }
+
     /// The value as a tree of scalars.
     pub fn tree(&self) -> &ConstTree {
         &self.tree
@@ -65,7 +70,7 @@ impl EvaluationEnvironment {
 /// The evaluator of the value language over one checked design.
 pub struct Evaluator<'e, 'd, 't> {
     /// The engine that runs the value language: one per run, so a `const` item is evaluated once.
-    engine: &'e mut ConstEval<'d, 't>,
+    pub(super) engine: &'e mut ConstEval<'d, 't>,
 }
 
 impl<'e, 'd, 't> Evaluator<'e, 'd, 't> {
@@ -85,7 +90,19 @@ impl<'e, 'd, 't> Evaluator<'e, 'd, 't> {
         let outer = self.engine.set_substitution(environment.substitution.clone());
         let tree = self.engine.tree(expression, &environment.bindings);
         self.engine.set_substitution(outer);
-        tree.map(|tree| KnownValue { tree })
+        tree.map(KnownValue::from_tree)
+    }
+
+    /// The value of the `const` item `constant`: its initializer evaluated at the const position of an initializer, once (a
+    /// `const` whose value reads the instance it is read for, once per read, §3.7.1).
+    pub fn constant(&mut self, constant: DeclarationId) -> Result<KnownValue, ConstFault> {
+        self.engine.constant_tree(constant).map(KnownValue::from_tree)
+    }
+
+    /// The text of the `const` item `constant` whose initializer is `include_str`, read the first time it is asked (§20
+    /// rule 3).
+    pub fn constant_text(&mut self, constant: DeclarationId) -> Result<std::sync::Arc<str>, ConstFault> {
+        self.engine.text(constant)
     }
 
     /// The residual of `expression` standing at `position`, written by `lowering`: the known value where the position asks

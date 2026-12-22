@@ -80,7 +80,7 @@ impl PomSourceTree {
                 if let Some(t) = PomSourceTree::public_type_name(line) {
                     names.insert(t.to_string());
                 }
-                if let Some(rest) = line.trim_start().strip_prefix("pub fn ").or_else(|| line.trim_start().strip_prefix("pub const fn ")) {
+                if let Some(rest) = line.trim_start().strip_prefix("pub fn ") {
                     names.insert(rest.chars().take_while(|c| c.is_alphanumeric() || *c == '_').collect());
                 }
             }

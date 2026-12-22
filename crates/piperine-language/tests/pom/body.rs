@@ -478,7 +478,7 @@ fn functions_constants_metas_and_generics_round_trip() {
         "/** block */ const A: u32 = 1;",
         "//! inner\n//! more\nconst A: u32 = 1;",
         "fn f() { }",
-        "pub const fn f(self, x: u32, y: f64) -> f64 where x > 0 { x }",
+        "pub fn f(self, x: u32, y: f64) -> f64 where x > 0 { x }",
         "fn f<T>() { }",
         "fn f<>() { }",
         "fn f<T: A + B = C, const N: u32 = 4, U>(a: [T; N]) -> T { a[0] }",

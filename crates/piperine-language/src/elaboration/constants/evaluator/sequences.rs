@@ -102,9 +102,10 @@ impl ConstEval<'_, '_> {
             }
             CalleeMethod::ArrayGet => {
                 let elements = self.elements_of(expr, receiver)?;
-                match self.fold(args[0], bindings)? {
-                    TypeConstant::Integer(at) => Ok(self.optional(usize::try_from(at).ok().and_then(|at| elements.get(at)).copied())),
-                    _ => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
+                let folded = self.fold(args[0], bindings)?;
+                match self.saturated_integer(args[0], folded) {
+                    Some(at) => Ok(self.optional(usize::try_from(at).ok().and_then(|at| elements.get(at)).copied())),
+                    None => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
                 }
             }
             CalleeMethod::RangeContains => {

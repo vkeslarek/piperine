@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::evaluation::Evaluator;
 use crate::pom::{ConstData, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 
 /// Why a file has no text: `E0612` or `E0613` at elaboration (§20).
@@ -120,7 +121,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn read_included_files(&mut self) {
         let consts: Vec<DeclarationId> = self.state.types.reached().iter().copied().filter(|decl| self.is_text_const(*decl)).collect();
         for decl in consts {
-            if let Err(fault) = self.state.constants.text(decl) {
+            if let Err(fault) = Evaluator::over(&mut self.elaboration.state.constants).constant_text(decl) {
                 self.const_fault(&fault, "an `include_str!`");
             }
         }
@@ -131,7 +132,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn names_unreadable_file(&mut self, expr: BodyExpressionId) -> bool {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return false };
         match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(PomResolution::Declaration(decl)) if self.is_text_const(decl) => self.state.constants.text(decl).is_err(),
+            Some(PomResolution::Declaration(decl)) if self.is_text_const(decl) => Evaluator::over(&mut self.elaboration.state.constants).constant_text(decl).is_err(),
             _ => false,
         }
     }

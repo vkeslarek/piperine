@@ -79,7 +79,7 @@ pub struct FamilyTable;
 impl FamilyTable {
     /// The rows, in the order of [`PositionFamily::ALL`].
     pub const ROWS: [FamilyRow; 9] = [
-        FamilyRow { family: PositionFamily::ConstContexts, position_rows: &[1, 2, 5, 6], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/constants/evaluator.rs", flipped_by: "T253" },
+        FamilyRow { family: PositionFamily::ConstContexts, position_rows: &[1, 2, 5, 6], through_evaluator: &[1, 2, 5, 6], lowering: FamilyLowering::Evaluator, old_path: "", flipped_by: "T253" },
         FamilyRow { family: PositionFamily::LoopUnroll, position_rows: &[18], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/analog/unroll.rs", flipped_by: "T266" },
         FamilyRow { family: PositionFamily::Definitions, position_rows: &[12], through_evaluator: &[12], lowering: FamilyLowering::OldPath, old_path: "elaboration/digital/drives.rs", flipped_by: "T269" },
         FamilyRow { family: PositionFamily::GuardsAndEventArguments, position_rows: &[13, 14], through_evaluator: &[], lowering: FamilyLowering::OldPath, old_path: "elaboration/digital/events.rs", flipped_by: "T270" },

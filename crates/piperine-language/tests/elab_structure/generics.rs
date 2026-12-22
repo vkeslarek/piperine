@@ -319,9 +319,9 @@ fn a_const_fn_and_a_generic_repeat_fold_in_a_const_context() {
     // GN-14 AC 2 (§3.8, §1.8): a `const fn` called as a param value folds with arrays and loops, and an array repeat whose
     // length reads a const generic folds in a generic `const fn` called with explicit arguments
     let src = "\
-        const fn poly_q(coefficients: [f64; 3]) -> f64 { let sum = 0.0; for k in 0..3 { sum += coefficients[k] * (k as f64 + 1.0); } sum }\n\
-        const fn zeros<const N: usize>() -> [f64; N + 1] { [0.0; N + 1] }\n\
-        const fn tail_sum<const N: usize>(xs: [f64; N]) -> f64 { let wide = [1.0; N + 1]; let sum = 0.0; for k in 0..N + 1 { sum += wide[k]; } sum + xs[N - 1] }\n\
+        fn poly_q(coefficients: [f64; 3]) -> f64 { let sum = 0.0; for k in 0..3 { sum += coefficients[k] * (k as f64 + 1.0); } sum }\n\
+        fn zeros<const N: usize>() -> [f64; N + 1] { [0.0; N + 1] }\n\
+        fn tail_sum<const N: usize>(xs: [f64; N]) -> f64 { let wide = [1.0; N + 1]; let sum = 0.0; for k in 0..N + 1 { sum += wide[k]; } sum + xs[N - 1] }\n\
         module Top() {\n\
             q: f64 = poly_q([1.0, 2.0, 3.0]);\n\
             z: f64 = zeros::<3>()[3] + 7.0;\n\

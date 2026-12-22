@@ -217,7 +217,7 @@ fn error_code_rows_carry_a_code_and_a_replacement() {
     // third, and no first cell is a code (the parse-phase fixture guard of
     // `msl_errors` scrapes first cells).
     let rows = SpecTables::table_rows(&Specification::removed_forms_section());
-    assert_eq!(rows.len(), 21);
+    assert_eq!(rows.len(), 22);
     for row in rows {
         assert_eq!(row.len(), 3, "Removed | Reported as | Write instead: {row:?}");
         assert!(!row[0].trim_matches('`').starts_with('E'), "first cell is a code: {row:?}");

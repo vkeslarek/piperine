@@ -143,7 +143,7 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `Severity`, `log` | value type, `fn` | §22.6.1 | `emit` |
 | `finish`, `fatal` | `fn` | §22.6.2 | `emit` |
 | `check`, `require`, `cover`, `target` | `fn` | §22.6.3 | `emit` |
-| `include_str`, `parse_table`, `parse_hex` | `const fn` | §22.6.4 | — |
+| `include_str`, `parse_table`, `parse_hex` | `fn` | §22.6.4 | — |
 | `TableRow`, `Integer` | trait | §22.6.4 | `parse_table`, `parse_hex` |
 | `Repr` | trait | §22.7 | §2 |
 | `PartialEq`, `Eq`, `PartialOrd`, `Ord` | trait | §22.7 | H.8 |
@@ -1312,14 +1312,14 @@ Discrete-time filters given by roots. Each converts its roots to coefficients at
 
 ```rust
 /// True when each complex root has its conjugate as often as itself.
-const fn conjugate_closed<const N: usize>(roots: [(f64, f64); N]) -> bool {
+fn conjugate_closed<const N: usize>(roots: [(f64, f64); N]) -> bool {
     roots.iter().all(
         |r| r.1 == 0.0 || roots.iter().filter(|c| c.0 == r.0 && c.1 == -r.1).count() == roots.iter().filter(|c| c.0 == r.0 && c.1 == r.1).count(),
     )
 }
 
 /// Coefficients, ascending in `q = z^−1`, of the product of `1 − ρ·q` over the roots.
-const fn poly_q<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
+fn poly_q<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
     let c = [(0.0, 0.0); N + 1];
     c[0] = (1.0, 0.0);
     for n in 0..N {
@@ -1337,7 +1337,7 @@ const fn poly_q<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
 }
 
 /// The same product without its leading 1: the `den` of `zi_nd` (§22.2.12 rule 1).
-const fn den_q<const D: usize>(poles: [(f64, f64); D]) -> [f64; D] {
+fn den_q<const D: usize>(poles: [(f64, f64); D]) -> [f64; D] {
     let c = poly_q(poles);
     let d = [0.0; D];
     for k in 0..D {
@@ -1382,7 +1382,7 @@ Continuous-time filters `H(s)`, with one internal `State` node per pole.
 
 ```rust
 /// Coefficients, ascending in `s`, of the product of `1 − s/ρ`; a root at zero gives the factor `s`.
-const fn poly_s<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
+fn poly_s<const N: usize>(roots: [(f64, f64); N]) -> [f64; N + 1] {
     let c = [(0.0, 0.0); N + 1];
     c[0] = (1.0, 0.0);
     for n in 0..N {
@@ -2212,7 +2212,7 @@ pub fn target(name: str, margin: f64) {
 
 ```rust
 /// The text of the file at `path`, read at elaboration (§20).
-pub const extern "intrinsic" fn include_str(path: str) -> str;
+pub extern "intrinsic" fn include_str(path: str) -> str;
 
 /// The rows `parse_table` reads: the number types, `bool` and `Option<T>` by the impls below, and structurally (P1.12) a
 /// tuple, an array and a struct whose every part has it.
@@ -2242,13 +2242,13 @@ impl<const N: usize> Integer for UInt<N> {}
 /// A signed integer is an element of `parse_hex`.
 impl<const N: usize> Integer for Int<N> {}
 
-pub const extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
+pub extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
 
-pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str) -> [T; N];
+pub extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str) -> [T; N];
 ```
 
 
-1. `include_str` is the `const fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `const fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
+1. `include_str` is the `fn` from a path to the text of the file (§20). `parse_table` and `parse_hex` are `fn`s from text to an array. They run at elaboration; a run never reads a file (§20).
 2. The array's element type and length are those of the `const` being initialized.
 3. `parse_table` reads one row per line, columns separated by whitespace. Each row has one number per component of `Row`.
 4. `parse_hex` reads the `$readmemh` format: hexadecimal words separated by whitespace.
@@ -2975,7 +2975,7 @@ The types of a range and of an iterator are declared in `std::sequences`, file `
 
 The methods of Appendix H.5 to H.7 are declared in the same file: one inherent `impl` each for `[T; N]`, `Range<T>` and `Iterator<T>`, every method `extern "intrinsic"`. A call finds them by the ordinary method lookup (§3.7.8), and an integer range with both bounds finds those of the iterator it is in rank 1 like any inherent function (H.6 rule 3). A method that takes a closure is generic with an `Fn` bound (§3.8.6), and the engine inlines a closure literal and calls any other argument (a function's name, a closure variable) as a function value; `and_then` alone wants a closure literal, because a function whose result is an `Option` is no value. `iter`, `enumerate`, `rev` and the adaptors keep the reversibility H.7 rule 3 gives, which the engine tracks: `Iterator<T>` names one type.
 
-`sum` is declared in its own `impl<T: Add + Zero> Iterator<T>`, so it is a method of an iterator over a type that has `Add` and `Zero` only; `fold` types its accumulator by the expected type (P5.2); `zip` takes any `IntoIterator<T>`; `rev` is declared on the trait the reversible sources implement (`Reversible`, §22.7). `impl<T> Range<T>` (the integer ranges with both bounds) implements `IntoIterator<T>` and `Reversible<T>`, and declares the methods of `Iterator<T>` that H.6 gives a range, each written in MSL as `self.into_iter().f(..)`.
+`sum` is declared in its own `impl<T: Add + Zero> Iterator<T>`, so it is a method of an iterator over a type that has `Add` and `Zero` only; `fold` types its accumulator by the expected type (P5.2); `zip` takes any `IntoIterator<T>`; `rev` is declared on the trait the reversible sources implement (`Reversible`, §22.7). `impl<T> Range<T>` (the integer ranges with both bounds) implements `IntoIterator<T>` and `Reversible<T>`, and declares the methods of `Iterator<T>` that H.6 gives a range, each `extern "intrinsic"` like those of `Iterator<T>`: the core lowers a method of a range as the loop of the same method of an iterator, and tracks the reversibility of its result (H.7 rule 3).
 
 ```rust
 /// The type of a range expression, `a..b`, `a..=b`, `a..`, `..b` and `..=b`, over one integer or float type `T`
@@ -3015,14 +3015,52 @@ impl<T: PartialEq, const N: usize> [T; N] {
     pub extern "intrinsic" fn contains(self, x: T) -> bool;
 }
 
-/// The methods of a range (Appendix H.6), whose bodies the core gives. An integer range with both bounds is also an
-/// iterator, and has the methods of `Iterator<T>` too (H.6 rule 3).
+/// The methods of a range over any integer or float type (Appendix H.6), whose bodies the core gives.
 impl<T> Range<T> {
     /// Whether `x` lies between the bounds the range has.
     pub extern "intrinsic" fn contains(self, x: T) -> bool;
 
     /// Whether no value lies between the bounds.
     pub extern "intrinsic" fn is_empty(self) -> bool;
+}
+
+/// The methods of `Iterator<T>` a range over an integer type has (H.6 rule 3, the types of a total order: floats have none): an integer range with both bounds is also an
+/// iterator, each `extern "intrinsic"` like those of `Iterator<T>`: the core lowers a method of a range as the loop of the
+/// same method of an iterator, and tracks the reversibility of its result (H.7 rule 3). A range over a float type
+/// has none of them.
+impl<T: Ord> Range<T> {
+    /// The elements from the last to the first, on a range with both bounds (H.6 rule 3, H.7 rule 3).
+    pub extern "intrinsic" fn rev(self) -> Iterator<T>;
+
+    /// `f(x)` for each element `x`; it stays reversible (H.7 rule 3).
+    pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Iterator<U>;
+
+    /// The elements for which `f` is true (H.7).
+    pub extern "intrinsic" fn filter<F: Fn(T) -> bool>(self, f: F) -> Iterator<T>;
+
+    /// `init` replaced by `f(acc, x)` for each element, the last `acc` (H.7).
+    pub extern "intrinsic" fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A;
+
+    /// The number of elements (H.7).
+    pub extern "intrinsic" fn count(self) -> usize;
+
+    /// The pairs of the elements at the same position, ending when either ends; reversible when both sources are (H.7 rule 3).
+    pub extern "intrinsic" fn zip<U, I: IntoIterator<U>>(self, o: I) -> Iterator<(T, U)>;
+
+    /// `(k, x)` with `k` counting from 0; it stays reversible (H.7 rule 3).
+    pub extern "intrinsic" fn enumerate(self) -> Iterator<(usize, T)>;
+
+    /// Whether `f` is true for some element (H.7).
+    pub extern "intrinsic" fn any<F: Fn(T) -> bool>(self, f: F) -> bool;
+
+    /// Whether `f` is true for every element (H.7).
+    pub extern "intrinsic" fn all<F: Fn(T) -> bool>(self, f: F) -> bool;
+}
+
+/// The consumer of a range whose elements are integers that can be added (H.7).
+impl<T: Ord + Add + Zero> Range<T> {
+    /// The elements added with `+` from `T::ZERO`.
+    pub extern "intrinsic" fn sum(self) -> T;
 }
 
 /// The adaptors and consumers of an iterator (Appendix H.7), whose bodies the core gives. `rev` applies where H.7 rule 3
@@ -3087,6 +3125,11 @@ impl<T> IntoIterator<T> for Range<T> {
 /// An iterator is its own iterable source (H.7).
 impl<T> IntoIterator<T> for Iterator<T> {
     extern "intrinsic" fn into_iter(self) -> Iterator<T>;
+}
+
+/// A range over an integer type is reversible (H.6 rule 3, H.7 rule 3).
+impl<T> Reversible<T> for Range<T> {
+    extern "intrinsic" fn rev(self) -> Iterator<T>;
 }
 
 /// The reversible iterators (H.7 rule 3): which iterator is reversible is tracked by the core, and `rev` on any other is

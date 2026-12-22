@@ -297,6 +297,16 @@ impl IntrinsicBinding {
             LanguageItem::ArrayGet => Some(CalleeMethod::ArrayGet),
             LanguageItem::RangeContains => Some(CalleeMethod::RangeContains),
             LanguageItem::RangeIsEmpty => Some(CalleeMethod::RangeIsEmpty),
+            LanguageItem::RangeRev => Some(CalleeMethod::IteratorRev),
+            LanguageItem::RangeMap => Some(CalleeMethod::IteratorMap),
+            LanguageItem::RangeEnumerate => Some(CalleeMethod::IteratorEnumerate),
+            LanguageItem::RangeZip => Some(CalleeMethod::IteratorZip),
+            LanguageItem::RangeFilter => Some(CalleeMethod::IteratorFilter),
+            LanguageItem::RangeFold => Some(CalleeMethod::IteratorFold),
+            LanguageItem::RangeCount => Some(CalleeMethod::IteratorCount),
+            LanguageItem::RangeAny => Some(CalleeMethod::IteratorAny),
+            LanguageItem::RangeAll => Some(CalleeMethod::IteratorAll),
+            LanguageItem::RangeSum => Some(CalleeMethod::IteratorSum),
             LanguageItem::IteratorMap => Some(CalleeMethod::IteratorMap),
             LanguageItem::IteratorFilter => Some(CalleeMethod::IteratorFilter),
             LanguageItem::IteratorFold => Some(CalleeMethod::IteratorFold),
@@ -313,6 +323,16 @@ impl IntrinsicBinding {
 }
 
 impl CalleeMethod {
+    /// Whether the row is a method of an iterator (H.7): the ones a range with both bounds has through its own rows (`rev`,
+    /// `map`, `enumerate`, `zip`, `filter`, `fold`, `count`, `any`, `all`, `sum`), which a range without a bound is not an iterator
+    /// for (H.6 rule 3).
+    pub fn is_iterator_row(self) -> bool {
+        matches!(
+            self,
+            CalleeMethod::IteratorRev | CalleeMethod::IteratorMap | CalleeMethod::IteratorEnumerate | CalleeMethod::IteratorZip | CalleeMethod::IteratorFilter | CalleeMethod::IteratorFold | CalleeMethod::IteratorCount | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll | CalleeMethod::IteratorSum
+        )
+    }
+
     /// Whether the row is one of H.5 to H.7 the elaborator lowers as a loop over a sequence and
     /// reads as a value (`first`, `last` and `get` are `Option`s, lowered on their pair).
     pub fn is_sequence_row(self) -> bool {

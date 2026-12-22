@@ -12,6 +12,7 @@ use super::DigitalLowering;
 use piperine_ir::{ReservedField, ReservedStream, EmitField, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, Stream, StreamField, StatementId as LoweredStmt, TraceSite, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::evaluation::Evaluator;
 use crate::refusal::forms::ValueForm;
 use super::state::{BoundField, BoundValue};
 use crate::msl::{Diagnostic, Span};
@@ -286,7 +287,7 @@ impl DigitalLowering<'_, '_, '_> {
             BodyExpressionKind::Path(path) => match design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match &design.declaration_data(decl).kind {
                     DeclarationKind::Const(constant) => match constant.value {
-                        Some(value) if design.included_path(value).is_some() => self.state.constants.text(decl).ok().map(|text| text.to_string()),
+                        Some(value) if design.included_path(value).is_some() => Evaluator::over(&mut self.elaboration.state.constants).constant_text(decl).ok().map(|text| text.to_string()),
                         Some(value) => self.text_of(scope, value),
                         None => None,
                     },

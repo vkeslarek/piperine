@@ -1081,3 +1081,24 @@ fn a_method_called_by_path_through_an_owner_with_arguments_runs_its_impl() {
         BoundDispatchDesign::assert_in_every_position(&items, "G::k(G { v: 1.0f32 }) + 100.0 * G::k(G { v: 1.0f64 })", 6432.0);
     }
 }
+
+/// A function type has no `PartialEq` (§1.2.10, H.10): `h1 == h2`, a tuple holding one on each side and a struct holding one on
+/// each side are each `E0180` alone, from the check, in a param value, an analog body and a digital body, in both orders of the
+/// items, never `P0001`.
+#[test]
+fn comparing_two_function_values_is_e0180() {
+    let items = "struct S<F> { g: F }\nfn h1(a: f64) -> f64 { a }\nfn h2(a: f64) -> f64 { a * 2.0 }";
+    for comparison in ["h1 == h2", "(h1, 1.0) == (h2, 1.0)", "S { g: h1 } == S { g: h1 }"] {
+        let expression = format!("if ({comparison}) {{ 1.0 }} else {{ 2.0 }}");
+        BoundDispatchDesign::assert_refused_in_every_position(items, &expression, "E0180");
+    }
+}
+
+/// A value of a type parameter bounded by `Fn` is called as the bound says, whether it is a field (§3.8.1, §1.5.14): `(w.g)(x)`
+/// with `w: W<F>` and `F: Fn(f64) -> f64` is 6 for `W { g: |a| a * 3.0 }` and 2, in a param value, an analog body and a digital
+/// body, in both orders of the items.
+#[test]
+fn a_field_bounded_by_fn_is_called() {
+    let items = "struct W<F> { g: F }\nfn ap<F: Fn(f64) -> f64>(w: W<F>, x: f64) -> f64 { (w.g)(x) }";
+    BoundDispatchDesign::assert_in_every_position(items, "ap(W { g: |a: f64| a * 3.0 }, 2.0)", 6.0);
+}

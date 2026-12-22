@@ -674,3 +674,55 @@ fn name09_ac3_parse_table_parse_hex_table_model_logic() {
     refused("let a: Logic<2> = logic(\"10\"); let b = matches_bits(a, later(1.0));", "E0188", "`matches_bits`");
     refused("let d = table_model(0.5, TABLE, later(1.0));", "E0188", "`table_model`");
 }
+
+#[test]
+fn eval04_ac4_enum_has_explicit_discriminants_accept_sparse_negative() {
+    // EVAL-04 AC 4 (§1.3.7, §2 rule 5): a sparse or a negative discriminant is accepted under `#[repr(uN)]`, with `N` up to 128,
+    // and `E0904` above 128; without it the discriminants are 0 to V - 1 and a sparse or a negative one is `E0111`.
+    let enum_with = |repr: &str, variants: &str| format!("#[derive(Repr)]\n{repr}enum Op {{ {variants} }}\nfn f(o: Op) -> u8 {{ 0 }}");
+    for (repr, variants) in [
+        ("#[repr(u8)]\n", "A = 0, B = 0x80"),
+        ("#[repr(u8)]\n", "A = -1, B = 0"),
+        ("#[repr(u8)]\n", "A = -128, B = 255"),
+        ("#[repr(u4)]\n", "A = 3, B = 9, C"),
+        ("#[repr(u64)]\n", "A = 1 << 40, B"),
+        ("#[repr(u100)]\n", "A = 1 << 90, B = 0"),
+        ("#[repr(u128)]\n", "A = 0, B = 5, C = -3"),
+        ("", "A = 1, B = 0"),
+        ("", "A, B, C = 2"),
+        // the edges of `u128` and of the wide tags (T257 fix round): 2^128 - 1 is a discriminant, and the one above 2^127 - 1 is 2^127
+        ("#[repr(u128)]\n", "A = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B = 0"),
+        ("#[repr(u128)]\n", "A = 0x7FFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B"),
+        ("#[repr(u128)]\n", "A = 1i128 << 127, B = 0"),
+        ("#[repr(u128)]\n", "A = 0x7FFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B = 0x8000_0000_0000_0000_0000_0000_0000_0000"),
+        ("#[repr(u70)]\n", "A = 0x1_0000_0000_0000_0000 + 1, B = 0"),
+        ("#[repr(u127)]\n", "A = -(1i128 << 126), B = 0"),
+    ] {
+        CheckedSource::assert_clean(&CheckedSource::source(&enum_with(repr, variants), "let h = f;"));
+    }
+    for (repr, variants, code, said) in [
+        ("", "A, B = 2", "E0111", "`B` is sparse"),
+        ("", "A = -1, B", "E0111", "`A` is negative"),
+        ("", "A = 5", "E0111", "`A` is sparse"),
+        ("#[repr(u8)]\n", "A = -129", "E0111", "does not fit"),
+        ("#[repr(u8)]\n", "A = -1, B = 255", "E0111", "`B` has the discriminant 255"),
+        ("#[repr(u2)]\n", "A = 0, B = 4", "E0111", "does not fit"),
+        ("#[repr(u128)]\n", "A = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B", "E0111", "`2^128`"),
+        ("#[repr(u127)]\n", "A = -(1i128 << 126) - 1", "E0111", "does not fit"),
+        ("#[repr(u128)]\n", "A = (0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFFu128 as UInt<130>) + 1", "E0111", "outside"),
+        ("#[repr(u129)]\n", "A = 0", "E0904", "from 1 to 128"),
+        ("#[repr(u0)]\n", "A = 0", "E0904", "from 1 to 128"),
+    ] {
+        CheckedSource::assert_refused(&CheckedSource::source(&enum_with(repr, variants), "let h = f;"), code, said);
+    }
+}
+
+#[test]
+fn a_discriminant_of_a_wide_tag_is_the_value_a_cast_reads() {
+    // EVAL-04 AC 4, T257 fix round: a tag of 128 levels keeps `2^128 - 1` and `0`, so `as u8` reads 255 and 0 where the checker
+    // evaluates the cast (a length), never 0 and 1 (the discriminants were `i128`, and `2^128 - 1` was dropped)
+    let enumeration = "#[derive(Repr)]\n#[repr(u128)]\nenum Op { A = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B = 0 }\n";
+    let clean = CheckedSource::source(enumeration, "let a: [f64; Op::A as u8 as usize] = [0.0; 255]; let b: [f64; Op::B as u8 as usize] = [];");
+    CheckedSource::assert_clean(&clean);
+    CheckedSource::assert_refused(&CheckedSource::source(enumeration, "let a: [f64; Op::A as u8 as usize] = [0.0; 0];"), "E0180", "mismatched");
+}

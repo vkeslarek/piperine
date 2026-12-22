@@ -186,12 +186,13 @@ impl ConstEval<'_, '_> {
         if let BodyExpressionKind::Range { low: lo, high: hi, inclusive } = index_node {
             return self.slice_value(expr, &elements, (lo, hi, inclusive), bindings);
         }
-        match self.fold(index, bindings)? {
-            TypeConstant::Integer(at) => match usize::try_from(at).ok().and_then(|at| elements.get(at)) {
+        let folded = self.fold(index, bindings)?;
+        match self.saturated_integer(index, folded) {
+            Some(at) => match usize::try_from(at).ok().and_then(|at| elements.get(at)) {
                 Some(element) => Ok(*element),
                 None => Err(ConstFault::Panic { expression: expr, what: format!("the index {at} is out of range for an array of {} elements (§1.5.25)", elements.len()) }),
             },
-            _ => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
+            None => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
         }
     }
 
@@ -202,10 +203,13 @@ impl ConstEval<'_, '_> {
                 None => Ok(default),
                 // a bound written as a literal or a const name has no type of its own (§1.2.5, as an array length)
                 Some(bound) if let Some(at) = this.integer(bound) => Ok(at as usize),
-                Some(bound) => match this.fold(bound, bindings)? {
-                    TypeConstant::Integer(at) if at >= 0 => Ok(at as usize),
-                    _ => Err(ConstFault::refused(expr, ConstantForm::RangeIndexBoundThatIsNotNon)),
-                },
+                Some(bound) => {
+                    let folded = this.fold(bound, bindings)?;
+                    match this.saturated_integer(bound, folded) {
+                        Some(at) if at >= 0 => Ok(usize::try_from(at).unwrap_or(usize::MAX)),
+                        _ => Err(ConstFault::refused(expr, ConstantForm::RangeIndexBoundThatIsNotNon)),
+                    }
+                }
             }
         };
         let start = bound(self, lo, 0)?;

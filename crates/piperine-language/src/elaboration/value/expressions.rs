@@ -17,7 +17,7 @@ use crate::elaboration::functions::variants::Half;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
 use crate::elaboration::analog::selectors::ArmCondition;
-use crate::refusal::forms::{StructureForm, ValueForm};
+use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
 use crate::elaboration::constants::OperatorImplementation;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
@@ -1073,8 +1073,13 @@ impl ValueLowering<'_, '_, '_> {
         if self.state.constants.is_composite_constant(decl) {
             return self.lower_composite_constant(scope, decl, expr, ty, origin);
         }
-        match self.state.constants.constant(decl) {
-            Ok(value) => Some(self.constant_expression(value, ty, origin)),
+        match Evaluator::over(&mut self.elaboration.state.constants).constant(decl).map(|known| known.scalar()) {
+            Ok(Some(value)) => Some(self.constant_expression(value, ty, origin)),
+            // a composite `const` is written out above, so one here holds no scalar its type could take
+            Ok(None) => {
+                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ConstantForm::CompositeValueWhereScalarIsRequired);
+                None
+            }
             Err(fault) => {
                 self.const_fault(&fault, "a `const`");
                 None

@@ -35,6 +35,66 @@ pub(in crate::types) enum Covers {
     Opaque,
 }
 
+/// The values of an integer type as the coverage lists them (§1.6.4, §1.6.5): its range within the `i128` the coverage cuts, a
+/// type of any width included. A type whose range lies within `-2^126 ..= 2^126 - 1` is listed exactly; a wider one is listed over
+/// that span, and a bound a pattern writes beyond it completes the coverage only when it is the very end of the type, so the
+/// wide values past the span are never taken for covered.
+pub(in crate::types) struct IntegerDomain {
+    /// The first value the coverage cuts from.
+    pub(in crate::types) low: i128,
+    /// The last value the coverage cuts to.
+    pub(in crate::types) high: i128,
+    /// The least value of the type, when an `i128` holds it.
+    least: Option<i128>,
+    /// The greatest value of the type, when an `i128` holds it.
+    greatest: Option<i128>,
+}
+
+impl IntegerDomain {
+    /// The span of the listed values: `2^126` either side.
+    const SPAN: i128 = 1 << 126;
+
+    /// The domain of an integer type, `None` for any other type.
+    pub(in crate::types) fn of(ty: &CheckedType) -> Option<IntegerDomain> {
+        let (least, greatest) = match ty {
+            CheckedType::UnsignedInteger(n) => (Some(0), 1u128.checked_shl(*n).and_then(|count| i128::try_from(count - 1).ok())),
+            CheckedType::Integer(n) => {
+                let magnitude = 1u128.checked_shl(n - 1);
+                (magnitude.and_then(|half| 0i128.checked_sub_unsigned(half)), magnitude.and_then(|half| i128::try_from(half - 1).ok()))
+            }
+            _ => return None,
+        };
+        let signed = matches!(ty, CheckedType::Integer(_));
+        let low = if signed { least.map_or(-Self::SPAN, |value| value.max(-Self::SPAN)) } else { 0 };
+        let high = greatest.map_or(Self::SPAN - 1, |value| value.min(Self::SPAN - 1));
+        Some(IntegerDomain { low, high, least, greatest })
+    }
+
+    /// The first value a range pattern covers, from the `written` low bound (`None` for none): `None` when it is beyond the span
+    /// and is not the least value of the type, which the coverage cannot list.
+    pub(in crate::types) fn first_of(&self, written: Option<i128>) -> Option<i128> {
+        match written {
+            None => Some(self.low),
+            Some(value) if value >= self.low => Some(value),
+            Some(value) if Some(value) == self.least => Some(self.low),
+            Some(_) if self.least == Some(self.low) => Some(self.low),
+            Some(_) => None,
+        }
+    }
+
+    /// The last value a range pattern covers, from the `written` high bound (`None` for none): `None` when it is beyond the span
+    /// and is not the greatest value of the type, which the coverage cannot list.
+    pub(in crate::types) fn last_of(&self, written: Option<i128>) -> Option<i128> {
+        match written {
+            None => Some(self.high),
+            Some(value) if value <= self.high => Some(value),
+            Some(value) if Some(value) == self.greatest => Some(self.high),
+            Some(_) if self.greatest == Some(self.high) => Some(self.high),
+            Some(_) => None,
+        }
+    }
+}
+
 /// One row of the matrix: what one alternative covers in each column.
 type Row = Vec<Covers>;
 
@@ -84,8 +144,10 @@ impl<'d> Coverage<'d> {
                 let items = vec![(**element).clone(); *length as usize];
                 self.missing_product(&items, rest, rows, |parts| format!("[{}]", parts.join(", ")))
             }
-            CheckedType::UnsignedInteger(n) if *n <= 126 => self.missing_integers(0, (1i128 << n) - 1, rest, rows),
-            CheckedType::Integer(n) if *n <= 126 => self.missing_integers(-(1i128 << (n - 1)), (1i128 << (n - 1)) - 1, rest, rows),
+            CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) => {
+                let domain = IntegerDomain::of(first).expect("an integer type has a domain");
+                self.missing_integers(domain.low, domain.high, rest, rows)
+            }
             _ => {
                 let sub = Self::specialize(rows, |c| match c {
                     Covers::All => vec![vec![]],

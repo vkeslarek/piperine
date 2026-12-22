@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**633 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**637 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -147,12 +147,12 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 5c | Structural params, the content stage, deletions | T224–T230, T602–T605 | 11 |
 | 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643, T644, T646, T648–T656 | 29 |
 | 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588, T611, T640, T641, T658, T661 | 14 |
-| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680 | 23 |
+| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680, T700, T716 | 25 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657 | 20 |
 | 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660 | 12 |
-| 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559 | 11 |
+| 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559, T715 | 12 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
 | 7b | Anonymous names and the `const` choice | T314–T320 | 7 |
 | 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608 | 11 |
@@ -163,7 +163,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 9a | Phase 9 opens; warnings | T359–T369 | 11 |
 | 9b | The grammar is the boundary; `P` codes; messages | T370–T378, T600, T642, T645, T647 | 13 |
 | 9c | Streams are global; what a record carries | T379–T386 | 8 |
-| 9d | The refusal table's end state and the code guard | T387–T393, T598 | 8 |
+| 9d | The refusal table's end state and the code guard | T387–T393, T598, T717 | 9 |
 | 10a | Phase 10 opens; the instant and time | T394–T403 | 10 |
 | 10b | Verdicts, host params, run keys, the ABI, the solvers | T404–T416 | 13 |
 | 11a | Proof: re-runs, twins, galleries, Part V | T417–T440 | 24 |
@@ -1359,6 +1359,8 @@ T253 -> T578
 T253 -> T620
 T620 -> T265
 T253 -> T607
+T253 -> T700
+T258 -> T716
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
@@ -1366,7 +1368,8 @@ T253 -> T607
 | front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505, T584, T595, T597, T578, T620, T607 | — |
 | front end: syntax | T254 | T253 |
 | std | T255, T680 | T254 |
-| front end: checker | T257, T594, T596 | T253 |
+| front end: checker | T257, T594, T596, T700 | T253 |
+| TRANSPILER | T716 | T258 |
 | piperine-parity | T263 | T262 |
 | front end: refusal table | T264 | T255, T256, T257, T258, T259, T260 |
 | front end: elaboration | T265 | T263, T264, T594, T595, T596, T597, T620, T607 |
@@ -1515,13 +1518,14 @@ T305 -> T306
 T477 -> T306
 T478 -> T306
 T303 -> T559
+T303 -> T715
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: refusal table | T297, T298, T299, T300, T301, T302, T303 | — |
 | front-end tests and ledgers | T304, T305, T306 | T303 |
-| front end: checker | T559 | T303 |
+| front end: checker | T559, T715 | T303 |
 
 **Merge point 6h**: after T306 and T559, every lane of 6h is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -1895,12 +1899,14 @@ T365 -> T393
 T382 -> T393
 T387 -> T598
 T598 -> T393
+T387 -> T717
+T717 -> T393
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
 | front end: refusal table | T387 | — |
-| front-end tests and ledgers | T388, T389, T390, T391, T392, T598, T393 | T387 |
+| front-end tests and ledgers | T388, T389, T390, T391, T392, T598, T717, T393 | T387 |
 
 **Merge point 9d**: after T393, every lane of 9d is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -9635,7 +9641,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C158 (EVAL-04 AC 1): `constants::eval04_ac1_form_appendix_h_method_legal_reaction_written` passes (`lang-elab-values`)
+- [x] C158 (EVAL-04 AC 1): `constants::eval04_ac1_form_appendix_h_method_legal_reaction_written` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/constants.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9654,8 +9660,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C159 (EVAL-04 AC 2): `errors::eval04_ac2_keyword_const_written_before_fn_report_parse` passes (`lang-msl`)
-- [ ] Appendix B.3.6 gains the `const fn` removal row, with its fixture in `msl::errors`
+- [x] C159 (EVAL-04 AC 2): `errors::eval04_ac2_keyword_const_written_before_fn_report_parse` passes (`lang-msl`)
+- [x] Appendix B.3.6 gains the `const fn` removal row, with its fixture in `msl::errors`
 
 **Tests**: unit: `crates/piperine-language/tests/msl/errors.rs`
 **Gate**: Build; Run lang-msl
@@ -9674,8 +9680,8 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `library::no_std_function_is_written_const` passes (`lang-std`)
-- [ ] `constants::an_ordinary_fn_is_called_in_a_const` passes (`lang-elab-values`)
+- [x] `library::no_std_function_is_written_const` passes (`lang-std`)
+- [x] `constants::an_ordinary_fn_is_called_in_a_const` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std; Run lang-elab-values
@@ -9694,11 +9700,50 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `library::every_iterator_method_of_a_range_is_declared_in_std` passes (`lang-std`)
+- [x] `library::every_iterator_method_of_a_range_is_declared_in_std` passes (`lang-std`)
 
 **Tests**: integration: `crates/piperine-language/tests/std/library.rs`
 **Gate**: Build; Run lang-std; Run lang-types-values
 **Commit**: `refactor(std): the iterator methods of a range are declared`
+
+---
+
+#### T700: An integer literal stays open through two `let`s
+
+**What**: `{ let a = 2; let b = a * 3; b + 1 }` where `usize` is expected is `E0180` "expected `u64`, found `i32`" in a `const` and in a param default, and `E0432` in a reaction where `u8` is expected, while `{ let a = 2; a + 1 }` checks clean: the variable of the literal is defaulted to `i32` at the second `let`, before the use that fixes it (found by T253, pre-existing at f289f7202). §1.4.4 and CALL-02 AC 3 keep an unsuffixed integer literal open through a `let` with no type until a later use fixes it, however many `let`s it passes through.
+**Where**: `crates/piperine-language/src/types/value/literal_variables.rs`
+**Depends on**: T253
+**Requirement**: CALL-02
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [x] `integers::an_integer_literal_stays_open_through_two_lets` and `constants::a_literal_open_through_two_lets_is_the_value_a_const_gives` pass (the second asserts `K` is 7): `const K: usize = { let a = 2; let b = a * 3; b + 1 };` checks clean and `K` is 7; the same block given to `q: Bit<u8>` in a reaction checks clean (`lang-types-values`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_values/integers.rs`
+**Gate**: Build; Run lang-types-values; Run lang-elab-values
+**Commit**: `fix(types): an integer literal stays open through two lets`
+
+---
+
+#### T716: A wide integer indexes at run time
+
+**What**: `fn wide(a: [u8; 3], i: UInt<100>) -> u8 { a[i] }` reached at run time prints `ControlIndex::at(&a, i.get() as i128, ..)`, and `WideUnsignedInteger` has no `get`, so the generated Rust does not compile; T258 gave the evaluator the saturating read (EVAL-01 AC 3) and the transpiler refuses the form by name until this task (`Unsupported`, found by the v6c verification, finding 6). Give `ControlIndex` a saturating index over an integer of any width, in the printer and the runtime, so a wide index past the length is the same panic (`E0105`) as a narrow one (§1.5.25) and a shift or a slice bound follows.
+**Where**: `crates/piperine-transpile/src/print/expression/aggregate.rs`, `crates/piperine-transpile/runtime/`
+**Depends on**: T258
+**Requirement**: EVAL-01
+**Touches**: TRANSPILER (runtime)
+**Owner**: TRANSPILER lane of 6c
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `fixes::a_wide_index_saturates_at_run_time` passes and closes L112: `a[i]` with `i: UInt<100>` is the element for `i = 1` and the `E0105` out-of-range panic for `i = 2^90` (`parity-values`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values
+**Commit**: `fix(transpile): a wide integer indexes at run time`
 
 ---
 
@@ -9713,7 +9758,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C160 (EVAL-04 AC 3): `generics::eval04_ac3_path_resolves_const_item_const_generic_argument` passes (`lang-types-generics`)
+- [x] C160 (EVAL-04 AC 3): `generics::eval04_ac3_path_resolves_const_item_const_generic_argument` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/generics.rs`
 **Gate**: Build; Run lang-types-generics
@@ -9732,7 +9777,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C161 (EVAL-04 AC 4): `values::eval04_ac4_enum_has_explicit_discriminants_accept_sparse_negative` passes (`lang-types-values`)
+- [x] C161 (EVAL-04 AC 4): `values::eval04_ac4_enum_has_explicit_discriminants_accept_sparse_negative` passes (`lang-types-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_values/values.rs`
 **Gate**: Build; Run lang-types-values
@@ -9751,9 +9796,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C145 (EVAL-01 AC 3): `number_widths::eval01_ac3_integer_wider_than_64_bits_array_index` passes (`lang-elab-values`)
-- [ ] C146 (EVAL-01 AC 4): `number_widths::eval01_ac4_match_over_integer_any_width_covers_value` passes (`lang-elab-values`)
-- [ ] C147 (EVAL-01 AC 5): `number_widths::eval01_ac5_parse_hex_fills_array_integers_wider_than` passes (`lang-elab-values`)
+- [x] C145 (EVAL-01 AC 3): `number_widths::eval01_ac3_integer_wider_than_64_bits_array_index` passes (`lang-elab-values`)
+- [x] C146 (EVAL-01 AC 4): `number_widths::eval01_ac4_match_over_integer_any_width_covers_value` passes (`lang-elab-values`)
+- [x] C147 (EVAL-01 AC 5): `number_widths::eval01_ac5_parse_hex_fills_array_integers_wider_than` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/number_widths.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9772,7 +9817,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C144 (EVAL-01 AC 2): `values::eval01_ac2_i_x_evaluated_index_evaluated_once_printer` passes (`lang-elab-values`)
+- [x] C144 (EVAL-01 AC 2): `values::eval01_ac2_i_x_evaluated_index_evaluated_once_printer` passes (`lang-elab-values`)
 
 **Tests**: integration: `crates/piperine-language/tests/elab_values/values.rs`
 **Gate**: Build; Run lang-elab-values
@@ -9891,9 +9936,10 @@ A function with no `self` and a constant of a trait reached through a type param
 
 - [ ] `fixes::a_const_that_calls_sin_equals_the_run_bit_for_bit` passes (`parity-values`)
 - [ ] `generics::a_length_over_const_generics_folds_at_an_instantiation` passes (`lang-types-generics`)
+- [ ] `lengths::an_array_length_wraps_at_its_operand_type` passes: `[f64; 255u8 + 1u8]` has length 0 because the integer operators wrap (§1 rule 6, §1.5.18 to §1.5.21), and `let a: [f64; 255u8 + 1u8] = [0.0; 256];` is `E0180` (found by the v6c verification, finding 7: the folder computes in `u128` and ignores the wrap of the type, so the length was 256) (`lang-types-values`)
 
-**Tests**: the tests of phases 2 and 3 on the new path
-**Gate**: Build; Run parity-values; Run lang-types-generics
+**Tests**: the tests of phases 2 and 3 on the new path; `crates/piperine-language/tests/types_values/`
+**Gate**: Build; Run parity-values; Run lang-types-generics; Run lang-types-values
 **Commit**: `refactor(lang): delete the constant evaluator`
 
 ---
@@ -9949,7 +9995,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::comparing_two_function_values_is_e0180` passes: `h1 == h2`, `(h1, 1.0) == (h2, 1.0)` and `S { g: h1 } == S { g: h1 }` are each `E0180` in a param value, an analog body and a reaction, in both orders of the items (`api-session`)
+- [x] `bound_dispatch::comparing_two_function_values_is_e0180` passes: `h1 == h2`, `(h1, 1.0) == (h2, 1.0)` and `S { g: h1 } == S { g: h1 }` are each `E0180` in a param value, an analog body and a reaction, in both orders of the items (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -9989,7 +10035,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::a_field_bounded_by_fn_is_called` passes: `fn ap<F: Fn(f64) -> f64>(w: W<F>, x: f64) -> f64 { (w.g)(x) }` called as `ap(W { g: |a: f64| a * 3.0 }, 2.0)` is 6, by value in a param value, an analog body and a reaction, both orders of the items (`api-session`)
+- [x] `bound_dispatch::a_field_bounded_by_fn_is_called` passes: `fn ap<F: Fn(f64) -> f64>(w: W<F>, x: f64) -> f64 { (w.g)(x) }` called as `ap(W { g: |a: f64| a * 3.0 }, 2.0)` is 6, by value in a param value, an analog body and a reaction, both orders of the items (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
@@ -11242,6 +11288,27 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: integration: `crates/piperine-language/tests/types_values/operators.rs`
 **Gate**: Build; Run lang-types-values; Run parity-values
 **Commit**: `refactor(lang): every operator is the call of its impl`
+
+---
+
+#### T715: A tag of 65 to 128 levels is laid out
+
+**What**: `#[repr(uN)]` with `N` from 65 to 128 checks (T257: AC 4, A.1, §2 rule 5) and its discriminants are read exactly in a const, but the IR types, the plan and the device ABI lay a tag out in at most 64 levels, so a design that holds such an enum is refused by name (`ValueForm::EnumWhoseTagHasMoreThan64Levels`, `P0001`, L110). Lay the tag out in `N` levels as a wide integer (`WideUnsignedInteger<N, L>` is already carried and printed): the enum's IR type (`piperine-ir`), its `Repr` encode and decode, the plan's width and the printed Rust (`piperine-transpile/src/print/types.rs`), with the discriminants read from `EnumTag` as the low `N` bits. The refusal and the sentence the spec carried for it leave with this task (found by the v6c verification, finding 5).
+**Where**: `crates/piperine-language/src/elaboration/value/types.rs`
+**Depends on**: T303
+**Requirement**: EVAL-04
+**Touches**: front end, IR, plan, TRANSPILER
+**Owner**: front end: checker lane of 6h
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `fixes::an_enum_tag_of_128_levels_is_read_at_one_width_everywhere` passes: `#[repr(u128)] enum E { A = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B = 0 }` is held in a param, a signal and a record, and `E::A as u8` is 255 in a const and at run time (`parity-values`)
+- [ ] L110 is closed in `GAPS.md` and `ValueForm::EnumWhoseTagHasMoreThan64Levels` is gone from the table (`lang-refusals`)
+
+**Tests**: integration: `crates/piperine-parity/tests/source_values/fixes.rs`
+**Gate**: Build; Run parity-values; Run lang-refusals
+**Commit**: `feat(lang): a tag of more than 64 levels is laid out`
 
 ---
 
@@ -13485,7 +13552,7 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 **What**: Run every target the phase touched; each test whose outcome changed against the census is a row of `compat/phase-9.md` and of `compat_ledger.tsv` with its pinning test; the refusal rows the ledger gives this phase are gone and `unswept_count.txt` is re-pinned to the new count.
 **Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
-**Depends on**: T392, T390, T386, T377, T378, T372, T374, T365, T382, T598
+**Depends on**: T392, T390, T386, T377, T378, T372, T374, T365, T382, T598, T717
 **Requirement**: COMPAT-01, REF-10
 **Touches**: front end
 **Executor**: Sonnet
@@ -13519,6 +13586,26 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 **Tests**: integration: `crates/piperine-repository-guards/tests/`
 **Gate**: Build; Run repository-guards
 **Commit**: `test(guards): a refusal form that nothing raises fails`
+
+---
+
+#### T717: A forwarded `Fn` parameter reaches an iterator adaptor at run time
+
+**What**: `fn c<F: Fn(u8) -> bool>(n: u8, f: F) -> usize { (0..n).into_iter().filter(f).count() }` called at run time is `P0001` "an iterator method outside Appendix H.7", and `filter` is in H.7: a user generic `fn` that forwards an `Fn` parameter into an adaptor has no lowering, and the message is wrong (found by the v6c verification, finding 8; owner `Unswept`). Lower the forwarded function value as any function value an adaptor takes, and refuse by name what remains. Written so, `std` could declare the iterator methods of a range in MSL as rule 8 prefers (T680 made them intrinsic rows for this reason).
+**Where**: `crates/piperine-language/src/elaboration/`
+**Depends on**: T387
+**Requirement**: REF-09
+**Touches**: front end
+**Owner**: front-end tests and ledgers lane of 9d
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `bound_dispatch::a_forwarded_fn_parameter_reaches_an_adaptor_at_run_time` passes: `c(5, |x: u8| x > 2)` is 2, in an analog body and a reaction, both orders of the items (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a forwarded fn parameter reaches an iterator adaptor`
 
 ---
 
@@ -16374,10 +16461,10 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | ELAB-11 | 2 | C141–C142 | T289 | 6f |
 | ELAB-12 | 5 | C416–C420 | T476, T477, T478 | 6f |
 | ELAB-13 | 4 | C421–C424 | T519, T478 | 3b, 6f |
-| EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305 | 6a, 6b, 6c, 6g, 6h |
+| EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716 | 6a, 6b, 6c, 6g, 6h |
 | EVAL-02 | 3 | C149–C151 | T241, T244 | 6a |
 | EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268 | 6a, 6b, 6d |
-| EVAL-04 | 4 | C158–C161 | T253, T254, T255, T256, T257 | 6c |
+| EVAL-04 | 4 | C158–C161 | T253, T254, T255, T256, T257, T715 | 6c, 6h |
 | EVAL-05 | 6 | C162–C167 | T269, T270, T271, T272, T273, T274, T290, T294 | 6e, 6g |
 | EVAL-06 | 3 | C168–C170 | T314 | 7b |
 | EVAL-07 | 5 | C171–C175 | T245, T260, T268 | 6a, 6c, 6d |
@@ -16394,7 +16481,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | POS-03 | 5 | C212–C216 | T3, T218, T219, T220, T228 | 0a, 5b, 5c |
 | POS-04 | 6 | C217–C222 | T221, T222, T223 | 5b |
 | CALL-01 | 7 | C223–C229 | T137, T169, T170, T171, T172, T529, T544, T547 | 4c, 4f, 4g, 4h |
-| CALL-02 | 4 | C230–C233 | T173, T174, T175, T176, T528, T530, T534, T539, T543, T546, T552, T554, T589, T590, T579 | 4f, 4g, 4h, 5b |
+| CALL-02 | 4 | C230–C233 | T173, T174, T175, T176, T528, T530, T534, T539, T543, T546, T552, T554, T589, T590, T579, T700 | 4f, 4g, 4h, 5b, 6c |
 | CALL-03 | 2 | C234–C235 | T310, T311, T312 | 7a |
 | CALL-04 | 3 | C236–C238 | T313 | 7a |
 | CALL-05 | 6 | C239–C244 | T321, T322, T323 | 7c |
@@ -16426,7 +16513,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | REF-06 | 1 | C320–C320 | T161, T343 | 4e, 8a |
 | REF-07 | 1 | C321–C321 | T326 | 7c |
 | REF-08 | 1 | C322–C322 | T200 | 4h |
-| REF-09 | 1 | C323–C323 | T387 | 9d |
+| REF-09 | 1 | C323–C323 | T387, T717 | 9d |
 | REF-10 | 4 | C324–C327 | T2, T75, T107, T116, T523, T201, T230, T306, T327, T358, T388, T393, T416, T456, T501 | 0a, 1b, 2c, 3, 3b, 4h, 5c, 6h, 7c, 7d, 8c, 9d, 10b, 11b |
 | CORE-01 | 7 | C328–C334 | T398, T399, T400, T401, T402, T403 | 10a |
 | CORE-02 | 3 | C335–C337 | T404, T405 | 10b |

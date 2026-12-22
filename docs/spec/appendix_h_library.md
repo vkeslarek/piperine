@@ -228,7 +228,7 @@ The methods are declared in the standard library (§22.12), as `extern "intrinsi
 
 ## H.6 Ranges
 
-`a..b` and `a..=b`, of the type `Range<T>` (H.9). A range is also an iterator (H.7). The methods are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T> Range<T>`; an integer range with both bounds implements `IntoIterator<T>`, and its inherent `impl` in `std` declares the methods of `Iterator<T>`, each written as `self.into_iter().f(..)`, so they are found in rank 1 of the lookup (§3.7.8) like any inherent function; a range has no `Repr` and is an elaboration value (§1.5.11). `Range<T>` implements `IntoIterator<T>` and, over an integer type, `Reversible<T>` (rule 3).
+`a..b` and `a..=b`, of the type `Range<T>` (H.9). A range is also an iterator (H.7). The methods are declared in the standard library (§22.10), as `extern "intrinsic"` methods of `impl<T> Range<T>`; an integer range with both bounds implements `IntoIterator<T>`, and its inherent `impl` in `std` declares the methods of `Iterator<T>`, each `extern "intrinsic"` (the core lowers it as the loop of the same method of an iterator, and its result keeps the reversibility H.7 rule 3 gives), so they are found in rank 1 of the lookup (§3.7.8) like any inherent function; a range has no `Repr` and is an elaboration value (§1.5.11). `Range<T>` implements `IntoIterator<T>` and, over an integer type, `Reversible<T>` (rule 3).
 
 | Name | Signature | Note |
 | --- | --- | --- |

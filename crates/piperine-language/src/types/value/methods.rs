@@ -679,8 +679,10 @@ impl ExpressionTyping<'_, '_> {
     /// the elaborator lowers. An iterator a row yields has the reversibility H.7 rule 3 gives it, which `Iterator<T>` does
     /// not write. `None` after a refusal.
     pub(in crate::types) fn intrinsic_method_call(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, recv_ty: &CheckedType, function: DeclarationId, row: CalleeMethod, args: &[BodyArgument]) -> Option<CheckedType> {
-        // H.7 rule 3: `rev` is no method of an iterator that cannot run backwards
-        if row == CalleeMethod::IteratorRev && matches!(recv_ty, CheckedType::Iterator { reversible: false, .. }) {
+        // H.6 rule 3: a range without both bounds is no iterator, so no method of one is its own; H.7 rule 3: `rev` is no method of an
+        // iterator that cannot run backwards
+        let open_range = row.is_iterator_row() && matches!(recv_ty, CheckedType::Range { iterable: false, .. });
+        if open_range || (row == CalleeMethod::IteratorRev && matches!(recv_ty, CheckedType::Iterator { reversible: false, .. })) {
             let node = self.state.design.expression_node(expr).clone();
             let file = self.file_of_expression(expr);
             return self.method_not_found(&node, recv_ty, file);
@@ -717,7 +719,7 @@ impl ExpressionTyping<'_, '_> {
     /// Whether the iterator `a.zip(b)` yields can run backwards (H.7 rule 3: `Reversible` is implemented for a `zip` of reversible
     /// sources): the receiver `recv_ty` and the argument `b`, an iterator, an integer range or an array, both can.
     fn zip_can_run_backward(&mut self, recv_ty: &CheckedType, args: &[BodyArgument]) -> Option<bool> {
-        let receiver = matches!(recv_ty, CheckedType::Iterator { reversible: true, .. });
+        let receiver = recv_ty.is_reversible_source();
         let other = match args.first().and_then(|argument| self.infer(argument.value))? {
             CheckedType::Array(..) | CheckedType::Range { iterable: true, .. } => true,
             CheckedType::Iterator { reversible, .. } => reversible,

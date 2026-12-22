@@ -334,14 +334,6 @@ impl CheckedType {
         }
     }
 
-    /// The iterator an integer range with both bounds is (H.6 rule 3), reversible (H.7 rule 3); `None` for any other type.
-    pub fn range_iterator(&self) -> Option<CheckedType> {
-        match self {
-            CheckedType::Range { element, iterable: true } => Some(CheckedType::Iterator { element: element.clone(), reversible: true }),
-            _ => None,
-        }
-    }
-
     /// The pairs of lengths [`CheckedType::fits`] accepted without deciding them: where `self` and `expected`
     /// have arrays whose lengths are not the same number and not the same parameter, because one is
     /// built from const parameters. The instantiation compares each pair by value.
@@ -447,10 +439,15 @@ impl CheckedType {
     pub fn iterator_result_can_run_backward(&self, row: CalleeMethod) -> Option<bool> {
         match row {
             CalleeMethod::ArrayIter | CalleeMethod::IteratorRev => Some(true),
-            CalleeMethod::IteratorMap | CalleeMethod::IteratorEnumerate => Some(matches!(self, CheckedType::Iterator { reversible: true, .. })),
+            CalleeMethod::IteratorMap | CalleeMethod::IteratorEnumerate => Some(self.is_reversible_source()),
             CalleeMethod::IteratorFilter => Some(false),
             _ => None,
         }
+    }
+
+    /// Whether this is a source `rev` applies to (H.7 rule 3): an iterator known to be reversible, or an integer range with both bounds.
+    pub fn is_reversible_source(&self) -> bool {
+        matches!(self, CheckedType::Iterator { reversible: true, .. } | CheckedType::Range { iterable: true, .. })
     }
 
     /// The payload type when this is the optional enum `std` declares (`T?`); `None` for any other type.

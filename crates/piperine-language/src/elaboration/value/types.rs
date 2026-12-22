@@ -14,6 +14,7 @@ use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData
 use crate::pom::{DeclarationId, DeclarationKind, DeclaredFieldsForm as SourceForm, LanguageItem};
 use crate::types::{FieldType, Length, Nominal, CheckedType, TypeSpelling};
 use crate::elaboration::constants::EqualityPlan;
+use crate::refusal::ValueForm;
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.
 #[derive(Debug, Default)]
@@ -109,12 +110,24 @@ impl ValueLowering<'_, '_, '_> {
             self.state.values.type_arena.instances.insert(nominal.clone(), IrTypeId((decls.len() + position) as u32));
         }
         for decl in decls {
+            self.refuse_tag_wider_than_a_device(decl);
             let data = self.type_data(decl, &crate::types::Substitution::new());
             self.add_type_entry(data);
         }
         for nominal in &instances {
             let data = self.instance_data(nominal);
             self.add_type_entry(data);
+        }
+    }
+
+    /// An enum whose `#[repr(uN)]` tag has more than 64 levels is legal to declare and to read in a const (§1.3.7), but no
+    /// device lays out a tag of that width (ABI §3), so a design that holds one is refused by name.
+    fn refuse_tag_wider_than_a_device(&mut self, decl: DeclarationId) {
+        let wide = self.state.types.enum_tag(decl).is_some_and(|tag| tag.tag_levels > 64);
+        if wide {
+            let data = self.state.design.declaration_data(decl);
+            let (file, span) = (data.file, data.span);
+            self.refuse(file, span, ValueForm::EnumWhoseTagHasMoreThan64Levels);
         }
     }
 

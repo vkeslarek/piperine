@@ -340,7 +340,7 @@ struct_expr    ::= path generic_args? '{' ( IDENT ( ':' expr )? ',' )* '}'
 - **§1.3.7** A variant may carry a discriminant, `Add = 0b00`, when no variant of the enum has a field. The discriminant is
   a const expression of an integer type, a position of T1 row 1: a value later than `const` there is `E0188`. A variant without one
   has the discriminant of the variant before it plus one, and the first has 0. Two variants **MUST NOT** have the same discriminant
-  (`E0111`, [§2](#2-repr)). An enum without fields implements `As<uN>` and `As<iN>` by its declaration, and `Op::Sub as u8` is that
+  (`E0111`, [§2](#2-repr)). Without `#[repr(uN)]` the discriminants are 0 to `V - 1` for `V` variants, in any order: a sparse or a negative one is `E0111`. Under `#[repr(uN)]`, `N` from 1 to 128 (above 128 is `E0904`), a discriminant may be sparse or negative: a negative one is the pattern of its low `N` levels, and must be at least `-2^(N-1)`. An enum without fields implements `As<uN>` and `As<iN>` by its declaration, and `Op::Sub as u8` is that
   discriminant ([§1.4.5](#14-typing-inference-and-conversion)).
 - **§1.3.8** A type **MUST NOT** contain itself, directly or through other structs, enums,
   tuples and arrays: a value has a fixed size and there is no indirection.
@@ -619,8 +619,8 @@ floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the inte
 - **§1.5.11** A range expression is `a..b` (from `a`, below `b`), `a..=b` (from `a` through
   `b`), `a..`, `..b`, `..=b` or `..`. Both bounds have one integer or float type `T`. A range is a value of the type `Range<T>`, an `extern "intrinsic"` struct of `std` with no `Repr`, so it is an
   elaboration value (P2.1) wherever it stands, a `let` included. It implements `IntoIterator<T>`, and over an integer type
-  with both bounds its inherent `impl` in `std` declares the methods of `Iterator<T>` (H.6), each written in MSL as
-  `self.into_iter().f(..)`: `(0..n).map(f)` is found by the ordinary lookup (§3.7.8), with no rule of its own.
+  with both bounds its inherent `impl` in `std` declares the methods of `Iterator<T>` (H.6), each
+  `extern "intrinsic"`: `(0..n).map(f)` is found by the ordinary lookup (§3.7.8), with no rule of its own.
 - **§1.5.12** An assignment `place = value` has the type `()`. A **place** is a local, a field
   of a place, or an element of a place, **an element of a local array included** (`buf[k] = x;` with `buf` a local array is an
   assignment of one element: it does not change the other elements and is legal in a `fn`). A **local** is a name bound by a `let`, or by the
@@ -972,7 +972,7 @@ pub trait Repr {
 - **§2 rule 5.** The tag of a derived enum without `#[repr(uN)]` has the levels its largest
   discriminant needs, `ceil(log2(D + 1))` for the largest `D`: `ceil(log2(V))` levels for `V`
   variants when no discriminant is written, and zero levels for one variant. Discriminants count
-  from 0 in declaration order unless written. With `#[repr(uN)]` the tag has `N` levels.
+  from 0 in declaration order unless written. With `#[repr(uN)]` the tag has `N` levels, `N` from 1 to 128, and the discriminants may be sparse or negative (§1.3.7).
 - **§2 rule 6.** A variant's payload is its fields concatenated, first field lowest. A payload
   narrower than the widest is padded with false levels by `encode`; `decode` ignores the
   padding. The payload of `None` is all false.
@@ -997,7 +997,7 @@ pub trait Repr {
 | Code | Condition | Phase |
 | --- | --- | --- |
 | `E0110` | `#[derive(Repr)]` on a type with a field that does not implement `Repr` | elaboration |
-| `E0111` | `#[repr(uN)]` with a discriminant that does not fit `N` levels, or two equal discriminants | elaboration |
+| `E0111` | `#[repr(uN)]` with a discriminant that does not fit `N` levels; two equal discriminants (modulo `2^N` under `#[repr(uN)]`); a sparse or a negative discriminant without `#[repr(uN)]` | elaboration |
 | `E0112` | a type without `Repr` where a carried type is required | elaboration |
 
 **Examples**
@@ -1999,6 +1999,6 @@ const_item     ::= 'const' IDENT ':' type ( '=' expr )? ';'
 ```rust,complete
 const N_TAPS: usize = 4;
 const GAIN: f64 = 2.0 * PI;
-const fn square(x: f64) -> f64 { x * x }
+fn square(x: f64) -> f64 { x * x }
 const AREA: f64 = square(GAIN);
 ```

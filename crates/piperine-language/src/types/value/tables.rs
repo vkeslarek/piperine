@@ -51,6 +51,9 @@ pub(in crate::types) struct ValueTables {
     /// The type the context expects of each call, handed down by `check_as` just before the call
     /// is typed: the result type of a call that is generic over its result (`logic`, `cast`).
     pub(super) call_expected: BTreeMap<BodyExpressionId, CheckedType>,
+    /// The arithmetic expressions whose value a `let` with no type binds, with the operands that are arithmetic themselves: a
+    /// binding does not settle an open integer literal (§1.4.9), so the operator's choice of `Int<_>` waits for a use.
+    pub(super) binding_results: BTreeSet<BodyExpressionId>,
     /// The initializers of a `let` whose written type was refused: no type is expected of them, and none of the diagnostics of a call
     /// that reads its `Self` from the expected type is added to the one already given.
     pub(in crate::types) refused_positions: BTreeSet<BodyExpressionId>,
@@ -184,6 +187,7 @@ impl Default for ValueTables {
             closure_locals: BTreeMap::new(),
             pending_closures: BTreeMap::new(),
             call_expected: BTreeMap::new(),
+            binding_results: BTreeSet::new(),
             refused_positions: BTreeSet::new(),
             lift_site: None,
             deferred_call: None,

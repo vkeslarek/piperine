@@ -17,6 +17,7 @@ use piperine_numbers::format::BinaryFormat;
 use piperine_numbers::half::Float16;
 use piperine_numbers::quad::Float128;
 use piperine_numbers::wide::{WideInteger, WideUnsignedInteger};
+use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
 
@@ -359,7 +360,7 @@ fn const_contexts_compute_every_width_as_the_run_does() {
 fn a_const_fn_and_an_array_length_fold_over_the_new_widths() {
     // CV-36 AC 1: a `const fn` over `f16` and over `UInt<100>` runs at elaboration with the run-time arithmetic, and an array
     // length is a wide const read as a count
-    let items = "const fn twice(x: f16) -> f16 { x * 2.0 }\nconst fn square(x: UInt<100>) -> UInt<100> { x * x }\nconst H: f16 = 1.5;\nconst W: UInt<100> = 0x1_0000_0000;\nconst LEN: UInt<70> = 3;";
+    let items = "fn twice(x: f16) -> f16 { x * 2.0 }\nfn square(x: UInt<100>) -> UInt<100> { x * x }\nconst H: f16 = 1.5;\nconst W: UInt<100> = 0x1_0000_0000;\nconst LEN: UInt<70> = 3;";
     let ir = SourceElaboration::ir(&ElaborationForms::with_params(items, "a: f16 = twice(H); b: UInt<100> = square(W); c: [f32; LEN as u64] = [1.0, 2.0, 3.0];"), "Top");
     assert_eq!(IrReading::default_of(&ir, "a"), TypeConstant::FloatBits(u128::from((<Float16 as Sample>::decimal("1.5") + <Float16 as Sample>::decimal("1.5")).to_bits())));
     let TypeConstant::Wide(id) = IrReading::default_of(&ir, "b") else { panic!("a wide default") };
@@ -389,4 +390,80 @@ fn a_const_panic_of_a_new_width_names_the_expression() {
         let found = SourceElaboration::run(&src, "Top").expect_err(params);
         assert!(found.iter().any(|d| d.diagnostic.code == "E0104" && d.diagnostic.message.contains(named)), "{params}: {:?}", found.iter().map(|d| (&d.diagnostic.code, &d.diagnostic.message)).collect::<Vec<_>>());
     }
+}
+
+/// The value of the param `p` of `Top` once `items` and `p` are elaborated, or the codes and messages that kept it from one.
+struct WideProbe;
+
+impl WideProbe {
+    /// The default of `p`, read as the text of its constant, or what refused the design.
+    fn value_of(items: &str, p: &str) -> Result<String, Vec<(String, String)>> {
+        let said = |found: &[piperine_language::pom::DesignDiagnostic]| found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>();
+        let design = SourceElaboration::design(&ElaborationForms::with_params(items, p));
+        if !design.diagnostics().is_empty() {
+            return Err(said(design.diagnostics()));
+        }
+        let ir = piperine_language::elaboration::Elaborator::new(&design).run("Top").map_err(|found| said(&found))?;
+        Ok(match IrReading::default_of(&ir, "p") {
+            TypeConstant::Integer(value) => value.to_string(),
+            TypeConstant::Wide(id) => format!("{:?}", ir.wide(id).limbs),
+            other => format!("{other:?}"),
+        })
+    }
+}
+
+#[test]
+fn eval01_ac3_integer_wider_than_64_bits_array_index() {
+    // EVAL-01 AC 3 (§1.5.25, §1.5.18 to §1.5.21): a wide integer is an array index or a shift amount, saturated: an index past the
+    // length panics (`E0104`) however large it is, and a shift by the width or more gives the mathematical result
+    let items = "const A: [u8; 3] = [10, 20, 30]; const SMALL: UInt<100> = 2; const BIG: UInt<100> = 0x1_0000_0000_0000_0000_0000; const NEGATIVE: Int<100> = -1;";
+    assert_eq!(WideProbe::value_of(items, "p: u8 = A[SMALL];"), Ok("30".to_string()));
+    for index in ["BIG", "NEGATIVE", "BIG + BIG"] {
+        let found = WideProbe::value_of(items, &format!("p: u8 = A[{index}];")).expect_err(index);
+        assert!(found.iter().any(|(code, _)| code == "E0104"), "{index}: {found:?}");
+    }
+    assert_eq!(WideProbe::value_of(items, "p: u8 = 1u8 << BIG;"), Ok("0".to_string()));
+    assert_eq!(WideProbe::value_of(items, "p: u8 = 255u8 >> BIG;"), Ok("0".to_string()));
+    assert_eq!(WideProbe::value_of(items, "p: i8 = -1i8 >> BIG;"), Ok("-1".to_string()));
+    assert_eq!(WideProbe::value_of(items, "p: u8 = 1u8 << SMALL;"), Ok("4".to_string()));
+    let found = WideProbe::value_of(items, "p: u8 = 1u8 << NEGATIVE;").expect_err("a negative shift");
+    assert!(found.iter().any(|(code, _)| code == "E0104"), "{found:?}");
+}
+
+#[test]
+fn eval01_ac4_match_over_integer_any_width_covers_value() {
+    // EVAL-01 AC 4 (§1.8.6): a `match` whose arms cover every value of an integer of any width needs no `_` arm; one that leaves a
+    // value out is refused (`E0184`)
+    for (ty, arms) in [
+        ("u8", "0..=127 => 1, 128..=255 => 2"),
+        ("i8", "..=-1 => 1, 0 => 2, 1.. => 3"),
+        ("UInt<70>", "0..=0x3FF_FFFF_FFFF_FFFF => 1, 0x400_0000_0000_0000..=0x3F_FFFF_FFFF_FFFF_FFFF => 2"),
+        ("UInt<100>", "0..=5 => 1, 6.. => 2"),
+        ("Int<100>", "..=-1 => 1, 0.. => 2"),
+        ("UInt<128>", "0..=7 => 1, 8.. => 2"),
+        ("Int<200>", "..=0 => 1, 1.. => 2"),
+    ] {
+        CheckedSource::assert_clean(&CheckedSource::source(&format!("fn f(x: {ty}) -> u8 {{ match x {{ {arms} }} }}"), "let h = f;"));
+    }
+    for (ty, arms) in [
+        ("UInt<100>", "0..=5 => 1, 7.. => 2"),
+        ("Int<100>", "..=-1 => 1, 1.. => 2"),
+        ("u8", "0..=127 => 1, 129..=255 => 2"),
+        ("UInt<128>", "0..=5 => 1, 7..=0x7FFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF => 2"),
+        ("Int<200>", "..=-5 => 1, -3.. => 2"),
+    ] {
+        CheckedSource::assert_refused(&CheckedSource::source(&format!("fn f(x: {ty}) -> u8 {{ match x {{ {arms} }} }}"), "let h = f;"), "E0184", "is not covered");
+    }
+}
+
+#[test]
+fn eval01_ac5_parse_hex_fills_array_integers_wider_than() {
+    // EVAL-01 AC 5 (§22.6): `parse_hex` fills an array of integers wider than 64 bits, each cell read as the digits of its line
+    let items = "const H: [UInt<100>; 2] = parse_hex(\"1_0000_0000_0000_0000\\n2\\n\");";
+    let ir = SourceElaboration::ir(&ElaborationForms::with_params(items, "p: UInt<100> = H[0];"), "Top");
+    let TypeConstant::Wide(id) = IrReading::default_of(&ir, "p") else { panic!("a wide default") };
+    assert_eq!(ir.wide(id).limbs, vec![0, 1]);
+    let ir = SourceElaboration::ir(&ElaborationForms::with_params(items, "p: UInt<100> = H[1];"), "Top");
+    let TypeConstant::Wide(id) = IrReading::default_of(&ir, "p") else { panic!("a wide default") };
+    assert_eq!(ir.wide(id).limbs, vec![2, 0]);
 }

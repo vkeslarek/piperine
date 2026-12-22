@@ -10,12 +10,15 @@
 //! * `limits.rs`: [`EvaluationLimits`], the three bounds of Appendix C.2 (`E0106`, `E0341`), and the [`StepCounter`] of one evaluation.
 //! * `presence.rs`: [`Presence`], the variant tag of an `Option` evaluated with the params it does not know as unknowns, and
 //!   the params that tag depends on (§8.1.2: whether the `max` of a `delay` is given).
+//! * `const_positions.rs`: [`ConstPosition`], the positions that admit only `const` (T1 rows 1, 2, 5 and 6), each of which
+//!   asks [`ConstPosition::evaluate`] (P3.5).
 //! * `demand.rs`: the order of evaluations, each demanded when reached, and the [`DemandChain`] of one that reaches itself.
 //!
 //! The engine under it is the constant evaluator of `elaboration/constants`, which the evaluator replaces piece by piece.
 //! The value lowering of the elaborator writes every expression through the residual mode (`elaboration/value/residual_lowering.rs`).
 
 mod classes;
+mod const_positions;
 mod demand;
 mod known;
 mod limits;
@@ -23,6 +26,7 @@ mod presence;
 mod residual;
 
 pub use classes::{PositionClass, PositionContent};
+pub use const_positions::ConstPosition;
 pub use demand::DemandChain;
 pub use limits::{EvaluationLimits, StepCounter};
 pub use known::{EvaluationEnvironment, Evaluator, KnownValue};

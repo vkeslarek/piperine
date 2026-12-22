@@ -348,6 +348,26 @@ impl ExpressionTyping<'_, '_> {
         Some(CheckedType::Str)
     }
 
+    /// Notes that the value of `expr`, an arithmetic expression through parentheses, is bound by a `let` with no type, so an
+    /// open integer literal in it stays open until a later use fixes it (§1.4.9): the choice of `Int<_>` an operator makes
+    /// for operands that are open literals is made where the value is read for a type, not where it is bound.
+    fn wait_for_use(&mut self, expr: BodyExpressionId) {
+        self.state.values.binding_results.insert(expr);
+        if let BodyExpressionKind::Parenthesized(inner) = self.state.design.expression_node(expr).kind {
+            self.wait_for_use(inner);
+        }
+    }
+
+    /// Whether the value of `whole` waits for a use, and so do its operands, which are noted before they are typed.
+    fn operands_wait_for_use(&mut self, whole: BodyExpressionId, lhs: BodyExpressionId, rhs: BodyExpressionId) -> bool {
+        let waits = self.state.values.binding_results.contains(&whole);
+        if waits {
+            self.wait_for_use(lhs);
+            self.wait_for_use(rhs);
+        }
+        waits
+    }
+
     /// The type of the binary operation `whole`, `lhs op rhs`: the operands are typed under the rule of `op` (§1.5).
     pub(super) fn binary(&mut self, whole: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
         let file = self.file_of_expression(lhs);
@@ -355,14 +375,15 @@ impl ExpressionTyping<'_, '_> {
         match op {
             BinaryOperator::Add | BinaryOperator::Sub | BinaryOperator::Mul | BinaryOperator::Div | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => {
                 let comparison = matches!(op, BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual);
+                let waits = self.operands_wait_for_use(whole, lhs, rhs);
                 let typed = match self.operator_by_trait(whole, op, lhs, rhs) {
                     OperatorTyping::Call(typed) => return typed,
                     OperatorTyping::BuiltIn(first_ty) => self.operands_of(first_ty, lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float() || t.is_open_float()),
                     OperatorTyping::Untouched => self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float() || t.is_open_float()),
                 };
                 let ty = match (typed, OperatorTrait::of_binary(op)) {
-                    (Some(t), Some(operator)) => self.operands_chosen_by_trait(operator, &t),
-                    (Some(t), None) => t,
+                    (Some(t), Some(operator)) if !waits => self.operands_chosen_by_trait(operator, &t),
+                    (Some(t), _) => t,
                     (None, _) => CheckedType::F64,
                 };
                 Some(if comparison { CheckedType::Bool } else { ty })
@@ -388,7 +409,8 @@ impl ExpressionTyping<'_, '_> {
                     Some(t @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::GenericFloat { .. } | CheckedType::Str)) => self.check(second, &t),
                     // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array, `()` or an `Option` compares
                     // when it implements `PartialEq`.
-                    Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_) | CheckedType::Unit) => {
+                    // a function type has no `PartialEq` (§1.2.10, H.10): `E0180` by the same rule as any type that lacks it
+                    Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_) | CheckedType::Unit | CheckedType::Fn(..)) => {
                         self.check(second, &t);
                         let span = self.state.design.expression_node(first).span;
                         self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialEq);
@@ -406,6 +428,7 @@ impl ExpressionTyping<'_, '_> {
             }
             BinaryOperator::Rem | BinaryOperator::BitXor | BinaryOperator::BitAnd | BinaryOperator::BitOr => {
                 let bitwise = op != BinaryOperator::Rem;
+                let waits = self.operands_wait_for_use(whole, lhs, rhs);
                 let (first, _) = self.literal_last(lhs, rhs);
                 // `%` of two floats of one width is the truncated remainder (§1.5.22); a struct, an enum or a type parameter takes the operator from the `impl` of its trait; a built-in type does when the
                 // project writes an `impl` of the trait for it and the right operand is no bare literal (Appendix H.10)
@@ -415,7 +438,7 @@ impl ExpressionTyping<'_, '_> {
                     OperatorTyping::Untouched => self.infer(first),
                 };
                 match self.operands_of(first_ty, lhs, rhs, false, |t| t.is_integer() || (bitwise && *t == CheckedType::Bool) || (!bitwise && t.is_float())) {
-                    Some(t) => Some(OperatorTrait::of_binary(op).map_or_else(|| t.clone(), |operator| self.operands_chosen_by_trait(operator, &t))),
+                    Some(t) => Some(OperatorTrait::of_binary(op).filter(|_| !waits).map_or_else(|| t.clone(), |operator| self.operands_chosen_by_trait(operator, &t))),
                     // `%` of operands that are not numbers of one type has its error already (`E0180`), and reads as the
                     // M1 operators do, an `f64`
                     None if !bitwise => Some(CheckedType::F64),
@@ -997,7 +1020,10 @@ impl ExpressionTyping<'_, '_> {
                 Some(t)
             }
             // the local is a place where every value assigned to it meets the first (§1.2.11)
-            (None, Some(init)) => self.infer(init).map(|found| self.opened(&found)),
+            (None, Some(init)) => {
+                self.wait_for_use(init);
+                self.infer(init).map(|found| self.opened(&found))
+            }
             (annotated, None) => {
                 self.state.values.deferred.insert(*binding);
                 if let Some(t) = annotated {

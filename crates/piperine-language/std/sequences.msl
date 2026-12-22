@@ -39,14 +39,52 @@ impl<T: PartialEq, const N: usize> [T; N] {
     pub extern "intrinsic" fn contains(self, x: T) -> bool;
 }
 
-/// The methods of a range (Appendix H.6), whose bodies the core gives. An integer range with both bounds is also an
-/// iterator, and has the methods of `Iterator<T>` too (H.6 rule 3).
+/// The methods of a range over any integer or float type (Appendix H.6), whose bodies the core gives.
 impl<T> Range<T> {
     /// Whether `x` lies between the bounds the range has.
     pub extern "intrinsic" fn contains(self, x: T) -> bool;
 
     /// Whether no value lies between the bounds.
     pub extern "intrinsic" fn is_empty(self) -> bool;
+}
+
+/// The methods of `Iterator<T>` a range over an integer type has (H.6 rule 3, the types of a total order: floats have none): an integer range with both bounds is also an
+/// iterator, each `extern "intrinsic"` like those of `Iterator<T>`: the core lowers a method of a range as the loop of the
+/// same method of an iterator, and tracks the reversibility of its result (H.7 rule 3). A range over a float type
+/// has none of them.
+impl<T: Ord> Range<T> {
+    /// The elements from the last to the first, on a range with both bounds (H.6 rule 3, H.7 rule 3).
+    pub extern "intrinsic" fn rev(self) -> Iterator<T>;
+
+    /// `f(x)` for each element `x`; it stays reversible (H.7 rule 3).
+    pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Iterator<U>;
+
+    /// The elements for which `f` is true (H.7).
+    pub extern "intrinsic" fn filter<F: Fn(T) -> bool>(self, f: F) -> Iterator<T>;
+
+    /// `init` replaced by `f(acc, x)` for each element, the last `acc` (H.7).
+    pub extern "intrinsic" fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A;
+
+    /// The number of elements (H.7).
+    pub extern "intrinsic" fn count(self) -> usize;
+
+    /// The pairs of the elements at the same position, ending when either ends; reversible when both sources are (H.7 rule 3).
+    pub extern "intrinsic" fn zip<U, I: IntoIterator<U>>(self, o: I) -> Iterator<(T, U)>;
+
+    /// `(k, x)` with `k` counting from 0; it stays reversible (H.7 rule 3).
+    pub extern "intrinsic" fn enumerate(self) -> Iterator<(usize, T)>;
+
+    /// Whether `f` is true for some element (H.7).
+    pub extern "intrinsic" fn any<F: Fn(T) -> bool>(self, f: F) -> bool;
+
+    /// Whether `f` is true for every element (H.7).
+    pub extern "intrinsic" fn all<F: Fn(T) -> bool>(self, f: F) -> bool;
+}
+
+/// The consumer of a range whose elements are integers that can be added (H.7).
+impl<T: Ord + Add + Zero> Range<T> {
+    /// The elements added with `+` from `T::ZERO`.
+    pub extern "intrinsic" fn sum(self) -> T;
 }
 
 /// The adaptors and consumers of an iterator (Appendix H.7), whose bodies the core gives. `rev` applies where H.7 rule 3
@@ -107,6 +145,11 @@ impl<T> IntoIterator<T> for Range<T> {
 /// An iterator is its own iterable source (H.7).
 impl<T> IntoIterator<T> for Iterator<T> {
     extern "intrinsic" fn into_iter(self) -> Iterator<T>;
+}
+
+/// A range over an integer type is reversible (H.6 rule 3, H.7 rule 3).
+impl<T> Reversible<T> for Range<T> {
+    extern "intrinsic" fn rev(self) -> Iterator<T>;
 }
 
 /// The reversible iterators (H.7 rule 3): which iterator is reversible is tracked by the core, and `rev` on any other is
