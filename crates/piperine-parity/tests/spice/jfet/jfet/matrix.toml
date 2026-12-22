@@ -214,3 +214,10 @@ analysis = "noise"
 case = "noise_nlev4"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
+
+[[cell]]
+condition = "fc = 0.98 above the clamp, taken as 0.95 as jfettemp.c does: the gate-source junction forward biased between 0.95 pb and 0.98 pb, on the linearized charge"
+analysis = "ac"
+case = "capacitance_fc_clamped"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"

@@ -141,6 +141,20 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "the frequency dispersion of the drain feedback (taug) and of the thermal reduction (taud), the phase: the dispersion is mostly imaginary"
+analysis = "ac"
+case = "dispersion_ac"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the frequency dispersion in inverse mode: the module swaps the gate voltages of the trap and the power as PSids does; ngspice's PSacload reads them unswapped with the mode-folded gm and gds (jfet2load.c 202-206, jfet2acld.c 50-53), a recorded deviation"
+analysis = "ac"
+case = "dispersion_ac_inverse"
+quantities = ["v(g)", "v(s)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "the trapped gate voltages (taug) and the averaged power (taud) relaxing after a gate pulse, with the drain feedback and thermal parameters of dispersion_ac: the gate driven through 1 kOhm, the drain loaded by 1 kOhm"
 analysis = "tran"
 case = "dispersion_transient"
@@ -217,3 +231,10 @@ analysis = "tran"
 case = "initial_conditions_pjf"
 quantities = ["v(g)", "v(d)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "fc = 0.98 above the clamp, taken as 0.95 as jfet2temp.c does: the forward capacitance potential of the Statz charge with the gate forward biased"
+analysis = "ac"
+case = "capacitance_fc_clamped"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
