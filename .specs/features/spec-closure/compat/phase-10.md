@@ -1,0 +1,31 @@
+# Phase 10 census (T394, COMPAT-01)
+
+Phase 10 (10a T394 to T403, 10b T404 to T416) delivers CORE-01 to CORE-05. The ledger
+(`crates/piperine-language/tests/support/compat_ledger.tsv`) has three rows of this phase: `behaves-otherwise 10a` (the
+results that move because a defect is fixed), `refused-after 10b` (hand-written devices) and `behaves-otherwise 10b` (a single
+root file named by a keyword). The census reads the tasks against the tests of the branch the phase started from (`4cad4106e`).
+
+## Tests whose outcome changes, with their row
+
+| Test | Task | Row | What changes |
+| --- | --- | --- | --- |
+| `crates/piperine-solver/tests/protocol/protocol_operating_point.rs::a_settle_commit_of_a_dc_point_lands_at_the_next_point` | T400 | 10a | the second point of the sweep continues the discrete side where it called `start` again |
+| `crates/piperine-api/tests/params/options.rs::maxrounds_bounds_the_operating_point` | T402 | 10a | its driver is `on at(0.0)` in an `op`, which arms nothing now; re-pinned on `on init()` with the same two rounds |
+| `crates/piperine-solver/tests/transient/transient_reentry.rs::an_off_grid_reentry_reaches_a_stop_within_the_next_tick_once` | T403 | 10a | the last time is the stop rounded to the nearest tick, not the stop |
+| `crates/piperine-solver/tests/transient/transient_reentry.rs::a_stop_inside_the_reentry_tick_fails_loud` | T403 | 10a | its stop rounds to the next tick and is reached; the refusal is pinned on a stop that rounds back |
+| `crates/piperine-solver/tests/protocol/protocol_transient.rs::a_resume_off_the_grid_steps_on_from_its_tick` | T403 | 10a | the third case's stop rounds to the next tick; re-pinned on a stop that rounds back |
+| `crates/piperine-language/tests/pom/design.rs` (the `mod.msl` cycle test) | T408 | 10b | the stem `mod` no longer reports `E0171` |
+| `crates/piperine-language/tests/pom/crates.rs::a_reserved_root_file_stem_is_reported_and_never_names_std` | T408 | 10b | the same: no `E0171`, the crate is `<stem>_` |
+
+## Tests whose numbers stay and whose path changes
+
+| Test | Task | What changes |
+| --- | --- | --- |
+| `crates/piperine-solver/tests/transient/operating_point.rs` (the mixed loop) | T399 | `code = not q` is a definition, settled before the first solve: the loop takes two rounds where it took three; every asserted value and count stays |
+| `crates/piperine-solver/tests/host/session_bounds.rs::an_operating_point_past_max_rounds_fails_naming_the_bound` | T399 | the same loop: two rounds, so `max_rounds = 1` still fails |
+| `crates/piperine-api/tests/params/options.rs::resolution_rounds_an_at_to_its_tick` | T401 | with a resolution of 1 us the steps land on the ticks; the record time stays |
+
+## Not a change
+
+No other test of the head was found to change in 10a: no test outside `maxrounds_bounds_the_operating_point` arms `at` in an
+analysis without time (`session/bindings.rs` runs `on at(0.0)` in a transient), and no listing of the Book does.
