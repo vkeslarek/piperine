@@ -67,6 +67,9 @@ pub(in crate::types) struct PositionSites {
     pure_functions: Vec<PureFunction>,
     /// The reads of a `let` in a const context (§8.3.10), judged once every declaration is typed (`purity.rs`).
     const_reads: Vec<ConstRead>,
+    /// The param whose default each row 7 expression is: a param read there is structural only when it is declared before that
+    /// param (§8.1.2, "the default of a later param"), so the default of a param does not make the param itself structural.
+    default_owners: BTreeMap<BodyExpressionId, DeclarationId>,
     /// The value inputs whose written default was refused (`E0311`): what a position of the callee reads through them is
     /// derived from that fault and not said again at a caller's argument.
     refused_inputs: BTreeSet<DeclarationId>,
@@ -117,6 +120,16 @@ impl PositionSites {
         if !self.const_reads.contains(&read) {
             self.const_reads.push(read);
         }
+    }
+
+    /// Record that `default` is the default of the param `owner`.
+    pub(in crate::types) fn note_default_owner(&mut self, default: BodyExpressionId, owner: DeclarationId) {
+        self.default_owners.insert(default, owner);
+    }
+
+    /// The param whose default `expression` is, if it is one.
+    pub(in crate::types) fn default_owner(&self, expression: BodyExpressionId) -> Option<DeclarationId> {
+        self.default_owners.get(&expression).copied()
     }
 
     /// Record that the value input `input` was refused a default.
@@ -239,6 +252,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let mut roots = std::mem::take(&mut taken.structural_roots);
         roots.extend(taken.sites.values().filter(|site| site.row.structural).map(|site| site.expression));
         self.checker.state.positions.structural_roots = roots;
+        self.checker.state.positions.default_owners = std::mem::take(&mut taken.default_owners);
         let mut sites: Vec<PositionSite> = taken.sites.into_values().collect();
         sites.sort_by_key(|site| {
             let span = self.checker.state.design.expression_node(site.expression).span;

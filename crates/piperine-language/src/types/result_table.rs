@@ -107,9 +107,6 @@ pub struct Types<'d> {
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
     /// The params a read at a † row of T1 makes structural (§8.1.2, `stage/structural.rs`).
     pub(super) structural_params: BTreeSet<DeclarationId>,
-    /// The params read by what chooses structure (Appendix B.2.1 rows 4 and 18): the condition of an `if` or a `match` that yields a
-    /// node or places an instance, and the trip count of a loop that places or contributes.
-    pub(super) choice_params: BTreeSet<DeclarationId>,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
     pub(super) assigned: BTreeSet<DeclarationId>,
 }
@@ -292,7 +289,6 @@ impl<'d> Types<'d> {
             stages: super::stage::StageTable::default(),
             emits: BTreeMap::new(),
             structural_params: BTreeSet::new(),
-            choice_params: BTreeSet::new(),
             assigned: BTreeSet::new(),
         }
     }
@@ -465,12 +461,6 @@ impl<'d> Types<'d> {
     /// No other read marks a param; a param that alone selects the kind of a branch (§11 rule 3) is marked by elaboration.
     pub fn is_structural_param(&self, param: DeclarationId) -> bool {
         self.structural_params.contains(&param)
-    }
-
-    /// Whether `param` is read by what chooses structure: a condition, a discriminant or a trip count at row 4 or 18 of T1. Each
-    /// such param is a key of its module.
-    pub fn is_structural_choice_param(&self, param: DeclarationId) -> bool {
-        self.choice_params.contains(&param)
     }
 
     /// Whether `expr` has the effect *emits* (P4.2): it calls `emit`, or a function, method or closure whose body does.

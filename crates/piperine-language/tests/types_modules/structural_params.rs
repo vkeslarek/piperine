@@ -75,3 +75,25 @@ fn a_template_block_held_in_a_let_marks_as_at_the_head() {
     assert_eq!(held_found, head_found, "the same block gives the same answer in a `let` and at the head");
     assert_eq!(held_found, [false], "a template's block is no † row");
 }
+
+#[test]
+fn the_checker_and_the_key_params_agree_on_what_is_structural() {
+    // STAGE-05 (T643, v6a-check finding 2): the keys of a body are the params the checker marks structural, one reader: a trip
+    // count that contributes (row 18), a node choice (row 4) and the default of a later param (row 7) are keys; a value, and a param
+    // that only its own default reads, are not
+    let src = "module Top(p: Electrical, n: Electrical) {\n\
+               trips: usize = 2; sel: bool = true; base: usize = 1; follows: usize = base + 1; idle: f64 = 0.5; g: f64 = 1.0;\n\
+               signal a: Electrical; signal b: Electrical;\n\
+               let scaled = idle * 2.0;\n\
+               }\n\
+               analog for Top { for k in 0..trips { v(if sel { a } else { b }, n) +> 1.0; } }";
+    let names = ["trips", "sel", "base", "follows", "idle", "g"];
+    let checker = StructuralSource::is_structural(src, &names);
+    let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|found| panic!("{found:?}"));
+    let body = ir.bodies().find(|body| body.name().starts_with("Top")).expect("a body of Top");
+    let keys: Vec<bool> = names.iter().map(|name| body.params().iter().any(|param| param.name == *name && param.structural)).collect();
+    assert_eq!(checker, keys, "the checker and the keys agree");
+    assert_eq!(checker, [true, true, true, false, false, false]);
+    // a param that only its own default reads is no structure (§8.1.2: the default of a *later* param)
+    assert_eq!(StructuralSource::is_structural("module Top() { g: f64 = 1.0; h: f64 = g * 2.0; }", &["g", "h"]), [true, false]);
+}

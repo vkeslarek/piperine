@@ -415,10 +415,11 @@ impl StructureLowering<'_, '_, '_> {
                 }
             }
         }
-        // A param the checker found read by what chooses structure (Appendix B.2.1, rows 4 and 18) is a key of its module.
+        // A param the checker found structural by the position table (Appendix B.2.1: a read at a † row, a choice of structure) is a
+        // key of its module: the one reader, so the checker and the keys agree.
         for module in modules {
             let order = self.params_of(*module);
-            let marked: Vec<DeclarationId> = order.iter().copied().filter(|param| self.state.types.is_structural_choice_param(*param)).collect();
+            let marked: Vec<DeclarationId> = order.iter().copied().filter(|param| self.state.types.is_structural_param(*param)).collect();
             for param in marked {
                 self.state.structure.keys.add(*module, param, &order);
             }

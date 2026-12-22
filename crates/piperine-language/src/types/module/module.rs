@@ -113,6 +113,7 @@ impl ModuleTyping<'_, '_> {
                 _ => ty.clone(),
             };
             self.state.positions.note(default, 7, "the default of a param");
+            self.state.positions.note_default_owner(default, decl);
             self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
         }
         if let Some(cond) = param.where_ {

@@ -193,14 +193,18 @@ impl<'d> Checker<'d> {
         let stages = StageInference::new(self.state.design, &self.state.result, self.state.analog.bindings()).of_every(typed);
         let mut roots = self.state.positions.structural_roots().to_vec();
         let choices = StructuralSites::new(self.state.design, &self.state.result.expressions, &self.state.result.callees).roots();
-        let choice_params = StructuralParams::new(self.state.design, &stages).of_every(&choices);
         roots.extend(choices);
-        let structural_params = StructuralParams::new(self.state.design, &stages).of_every(&roots);
+        let reader = StructuralParams::new(self.state.design, &stages);
+        // the default of a param makes structural only the params declared before it (§8.1.2)
+        let (defaults, roots): (Vec<BodyExpressionId>, Vec<BodyExpressionId>) = roots.into_iter().partition(|root| self.state.positions.default_owner(*root).is_some());
+        let mut structural_params = reader.of_every(&roots);
+        for (default, owner) in defaults.into_iter().filter_map(|default| self.state.positions.default_owner(default).map(|owner| (default, owner))) {
+            structural_params.extend(reader.of_every(&[default]).into_iter().filter(|read| self.state.design.declared_before(*read, owner)));
+        }
         let emits = self.state.modules.emitting();
         let mut result = self.state.result;
         result.stages = stages;
         result.structural_params = structural_params;
-        result.choice_params = choice_params;
         result.emits = emits;
         result.assigned = self.state.values.into_assigned();
         Ok(result)

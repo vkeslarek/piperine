@@ -151,6 +151,16 @@ impl Design {
         self.language_items().names(resolution, LanguageItem::OptionSome)
     }
 
+    /// Whether `earlier` is declared before `later` among the children of the same parent.
+    pub fn declared_before(&self, earlier: DeclarationId, later: DeclarationId) -> bool {
+        let Some(parent) = self.declaration_data(later).parent else { return false };
+        let children = &self.declaration_data(parent).children;
+        match (children.iter().position(|child| *child == earlier), children.iter().position(|child| *child == later)) {
+            (Some(first), Some(second)) => first < second,
+            _ => false,
+        }
+    }
+
     /// The value input of the enclosing module that `expr` forwards: a port of a value type that `expr` is, once what only
     /// passes a value on is looked through. A param, a `let` or a `const` is no value input.
     pub fn input_it_forwards(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
