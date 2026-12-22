@@ -82,9 +82,9 @@ fn generic_mcu_params_and_where_clauses() {
     for refused in ["{ adc_bits: 0 }", "{ adc_bits: 17 }", "{ dac_bits: 0 }", "{ dac_bits: 17 }", "{ ron: 0.0 }", "{ rpull: -1.0 }", "{ rdac: 0.0 }", "{ rleak: 0.0 }"] {
         let source = McuDesign::placed("").replace("{ firmware: Firmware }", &format!("{{ firmware: Firmware, {} }}", refused.trim_matches(['{', '}', ' '])));
         let codes = McuDesign::refused(&source);
-        assert!(!codes.is_empty(), "{refused} is refused by a `where` clause");
+        assert_eq!(codes, ["E0317"], "{refused} is refused by its `where` clause, and by nothing else");
     }
-    for accepted in ["adc_bits: 1", "adc_bits: 16", "dac_bits: 16", "ron: 1.0"] {
+    for accepted in ["adc_bits: 1", "adc_bits: 16", "dac_bits: 1", "dac_bits: 16", "ron: 1.0"] {
         let source = McuDesign::placed("").replace("{ firmware: Firmware }", &format!("{{ firmware: Firmware, {accepted} }}"));
         assert_eq!(McuDesign::refused(&source), Vec::<String>::new(), "{accepted} is accepted");
     }
