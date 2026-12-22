@@ -368,3 +368,45 @@ contract = "DC_VOLTAGE"
 condition = "the reported quantities of b3v0ask.c (gm, gds, gmbs, vth, vdsat, id, vbs, vgs, vds, gbd, gbs, ibd, ibs) against ngspice's @m1[...]"
 analysis = "op"
 reason = "needs SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801); the DC cells hold the currents and the AC cells the conductances and capacitances through the response meanwhile"
+
+[[cell]]
+condition = "coverage by effect: the transfer curve of the short narrow device at 125 degrees with the length, width and cross-term dependences raised (5, 30 and 50 times the base card) and the series resistance, body-bias and narrow-width terms raised, so that each moves the current"
+analysis = "dc"
+case = "coverage_hot_transfer"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "coverage by effect: the subthreshold swing of the short narrow device with cdscb and cdscd raised and the length, width and cross-term dependences of cdsc, cdscb, cdscd and dvt2 at 10, 30 and 10 percent of their base"
+analysis = "dc"
+case = "coverage_subthreshold_swing"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "coverage by effect: the output curve of the short narrow device to 4 V with the substrate current, the substrate-induced body effect, pvag, delta and the non-saturation factor raised, each with its length, width and cross-term dependences"
+analysis = "dc"
+case = "coverage_output"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "coverage by effect: the smooth charge model on a short narrow device with the bias-dependent overlap, the fringe and the CV length terms raised, each with its length, width and cross-term dependences"
+analysis = "ac"
+case = "coverage_charges"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "coverage by effect: the non-quasi-static charge node on a short narrow device with the length, width and cross-term dependences of elm at 10, 30 and 10 percent of it"
+analysis = "ac"
+case = "coverage_charge_node"
+quantities = ["v(d)", "v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "coverage by effect: the body coefficients from gamma1, gamma2 and vbx on a short narrow device at a body bias of -2 V, with their length, width and cross-term dependences at 10, 30 and 10 percent of them"
+analysis = "dc"
+case = "coverage_body_from_gamma"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
