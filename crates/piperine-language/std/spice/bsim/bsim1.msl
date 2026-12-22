@@ -264,8 +264,7 @@ pub fn bsim1_charges(vds: f64, vbs: f64, vgs: f64, p: Bsim1Size, partition: bool
 /// charges are those of the side that acts as the source: with `vds < 0` the drain and the source exchange roles
 /// (`b1ld.c`). The bulk junctions are at the thermal voltage of 27 °C whatever the temperature, as in ngspice; the noise
 /// is the thermal noise of the series resistances and of the channel and the flicker noise of the drain current.
-/// From ngspice-47 `src/spicelib/devices/bsim1/b1eval.c, b1ld.c, b1moscap.c, b1noi.c, b1set.c, b1temp.c`; see
-/// `std/spice/NOTICE`.
+/// From ngspice-47 `src/spicelib/devices/bsim1/b1eval.c, src/spicelib/devices/bsim1/b1ld.c, src/spicelib/devices/bsim1/b1moscap.c, src/spicelib/devices/bsim1/b1noi.c, src/spicelib/devices/bsim1/b1set.c, src/spicelib/devices/bsim1/b1temp.c`; see `std/spice/NOTICE`.
 pub module Bsim1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;

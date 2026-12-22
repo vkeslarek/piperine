@@ -1,5 +1,4 @@
-// Derived from ngspice-47: src/spicelib/devices/cpl/cplload.c, src/spicelib/devices/cpl/cplsetup.c,
-// src/spicelib/devices/txl/txlsetup.c.
+// Derived from ngspice-47: src/spicelib/devices/cpl/cplload.c, src/spicelib/devices/cpl/cplsetup.c, src/spicelib/devices/txl/txlsetup.c.
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
 //! The coupled lossy transmission lines of ngspice (`P`, `.model ... cpl`): `N` lines, each end referred to ground. The

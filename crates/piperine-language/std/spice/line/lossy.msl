@@ -422,8 +422,7 @@ fn slope_changes(now: f64, before: f64, relative: f64, absolute: f64) -> bool {
 /// and end 2 the same with the ends exchanged. `*` is the convolution over the run (`convolve`). In an equilibrium solve
 /// the LC, RLC and RC lines are `v(p1) - v(p2) = r len i1`, `i1 + i2 = 0` (`ltraload.c`, `MODEDC`: the positive nodes
 /// only). Before one delay the far wave is the operating point's, or the initial conditions' when one is given.
-/// From ngspice-47 `src/spicelib/devices/ltra/ltraacld.c, ltraload.c, ltramisc.c, ltraset.c, ltratemp.c, ltratrun.c`;
-/// see `std/spice/NOTICE`.
+/// From ngspice-47 `src/spicelib/devices/ltra/ltraacld.c, src/spicelib/devices/ltra/ltraload.c, src/spicelib/devices/ltra/ltramisc.c, src/spicelib/devices/ltra/ltraset.c, src/spicelib/devices/ltra/ltratemp.c, src/spicelib/devices/ltra/ltratrun.c`; see `std/spice/NOTICE`.
 pub module LossyTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical, n2: Electrical) {
     /// Resistance per metre [Ω/m] (ngspice warns and assumes zero when it is left out).
     r: f64 = 0.0;
