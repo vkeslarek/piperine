@@ -745,7 +745,9 @@ pub module Bsim3V32(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     cgbo: Option<f64>;
     /// Channel charge partitioning: below 0 no intrinsic charge, below 0.5 the 40/60 partition, 0.5 the 50/50 partition, above 0.5 the 0/100 partition.
     xpart: f64 = 0.0;
-    /// Non-quasi-static Elmore Constant Parameter.
+    /// Non-quasi-static Elmore Constant Parameter: scales the drift part of the relaxation rate of the charge node,
+    /// `u0 elm / (cox weffCV leffCV^3)` times the channel charge (`b3v32temp.c` 689-690; ngspice's instance copy differs,
+    /// deviation BSIM3V32-2).
     elm: f64 = 5.0;
     /// Effective Vds parameter [V].
     delta: f64 = 0.01;
@@ -2006,7 +2008,7 @@ analog for Bsim3V32 {
     let narrow_width_shift = sized_dvt0w * short_channel_factor(-0.5 * sized_dvt1w * channel_width * channel_length / zero_bias_length) * barrier_drop;
     let short_channel_shift = sized_dvt0 * short_channel_factor(-0.5 * sized_dvt1 * channel_length / zero_bias_length) * barrier_drop;
     let narrow_width_term = tox * surface_potential / (channel_width + sized_w0); // T4
-    let lateral_doping_root = (1.0 + sized_nlx / channel_length).sqrt(); // T0 of b3v32temp.c, read again by tconst
+    let lateral_doping_root = (1.0 + sized_nlx / channel_length).sqrt(); // T0 of b3v32temp.c 853
     let lateral_and_temperature = first_body_oxide * (lateral_doping_root - 1.0) * root_surface_potential
         + (sized_kt1 + sized_kt1l / channel_length) * (temperature_ratio - 1.0);
     let zero_bias_flat_band = polarity_sign * threshold_zero - narrow_width_shift - short_channel_shift
@@ -2020,9 +2022,10 @@ analog for Bsim3V32 {
     let flat_band_instance = flat_band + polarity_sign * delvto; // here->vfb
     let zero_bias_flat_band_instance = zero_bias_flat_band + polarity_sign * delvto; // here->vfbzb
     let mobility = mobility_at_temperature * mulu0; // here->u0temp
-    // ngspice divides by the T0 last written in b3v32temp.c, sqrt(1 + nlx / leff), where leffCV^2 is meant; kept as ngspice
-    // computes it
-    let relaxation_constant = mobility * sized_elm / (oxide_capacitance * capacitance_width * capacitance_length * lateral_doping_root); // tconst
+    // tconst as b3v32temp.c 689-690 writes it, over leffCV^3. ngspice's instance copy (873) divides by the T0 last written
+    // (853, sqrt(1 + nlx / leff)) where leffCV^2 is meant, which leaves the drift term of gtau some 1e-12 of the diffusion
+    // term; the library computes the intended value (deviation BSIM3V32-2)
+    let relaxation_constant = mobility * sized_elm / (oxide_capacitance * capacitance_width * capacitance_length * capacitance_length * capacitance_length); // tconst
     let drain_resistance = if acm == 0 {
         rsh * drain_squares
     } else {

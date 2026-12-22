@@ -1,4 +1,4 @@
-//! Twin of `amplifier_non_quasi_static_capmod3.cir`: nqsmod 1: the charge node, capmod 3.
+//! Twin of `amplifier_non_quasi_static_capmod3.cir`: nqsmod 1: the charge node, capmod 3, elm 2.
 mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim3V32, Bsim3V32Version};
@@ -123,6 +123,7 @@ alias QaNmosNqsCapmod3 = Bsim3V32 {
     tpbswg: 0.005,
     tcjswg: 0.001,
     xti: 3.0,
+    elm: 2.0,
 };
 
 module AmplifierNonQuasiStaticCapmod3() {
@@ -132,5 +133,5 @@ module AmplifierNonQuasiStaticCapmod3() {
     let vdd = Source { dc: 1.8 }(dd, gnd);
     let vg = Source { dc: 0.9, ac: 1.0 }(g, gnd);
     let rl = NoisyResistor { r: 5000.0 }(dd, vout);
-    let m1 = QaNmosNqsCapmod3 { l: 3.5e-07, w: 1.0e-05, nqsmod: 1, ad: Some(2.0e-11), pd: Some(2.2e-05), as_: 2.0e-11, ps: Some(2.2e-05) }(vout, g, gnd, gnd);
+    let m1 = QaNmosNqsCapmod3 { l: 3.5e-07, w: 1.0e-05, nqsmod: 1, ad: Some(2.0e-11), pd: Some(2.2e-05), as_: Some(2.0e-11), ps: Some(2.2e-05) }(vout, g, gnd, gnd);
 }

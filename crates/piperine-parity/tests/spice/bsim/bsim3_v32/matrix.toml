@@ -346,7 +346,7 @@ quantities = ["v(vout)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nqsmod 1: the charge node, capmod 3"
+condition = "nqsmod 1: the charge node, capmod 3, elm 2"
 analysis = "ac"
 case = "amplifier_non_quasi_static_capmod3"
 quantities = ["v(vout)"]
@@ -662,3 +662,15 @@ contract = "AC_MAGNITUDE"
 condition = "the small-signal gain where the bulk charge factor is clamped, release 3.2, against ngspice 3.2's own matrix"
 analysis = "ac"
 reason = "ngspice 3.2 leaves dAbulk_dVg unscaled in the Abulk clamp (b3v32ld.c 806-812) and keeps dTcen_dVd from 4 dVth_dVd where T3 < 0 (2250-2302): its small-signal matrix is not the derivative of its own currents and charges (deviation BSIM3V32-1); the library differentiates them, and the cells bulk_charge_clamped_v32 and charge_centroid_clamped_v32 hold release 3.2 to the deck at 3.2.2, whose currents and charges are the same"
+
+[[cell]]
+condition = "the binned elm: the small-signal gain of a device 1 um long and 2 um wide with nqsmod 1"
+analysis = "ac"
+case = "binned_amplifier_nqs"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain with nqsmod 1 against ngspice's own tconst, the card's elm as written"
+analysis = "ac"
+reason = "ngspice's instance tconst (b3v32temp.c 873) divides by the stale T0 sqrt(1 + nlx/leff) where leffCV^2 is meant (689-690), so its relaxation rate drops the drift term and elm moves nothing (deviation BSIM3V32-2); the library computes the intended tconst, and the cells amplifier_non_quasi_static_capmod0, amplifier_non_quasi_static_capmod3 and binned_amplifier_nqs compare it against cards whose elm terms make ngspice's tconst the intended one"
