@@ -33,12 +33,327 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 
+Further notices (PARA REVISÃO, pending the user's review)
+
+Some ngspice-47 models carry their own copyright and terms besides ngspice's licence. The models of this library that
+restate them carry those notices too; each follows verbatim as its ngspice source gives it.
+
+---
+
+BSIMSOI 4 (std/spice/soi/bsim4_soi.msl, std/spice/soi/terminals.msl), from ngspice-47's src/spicelib/devices/bsimsoi/BsimTerms_use, verbatim; the copyright line is that of the source files (b4soiset.c 5):
+
+Copyright 2010 Regents of the University of California.  All rights reserved.
+
+The terms under which the software is provided  are as the following.
+
+Software is distributed as is, completely without warranty or service
+support. The University of California and its employees are not liable
+for the condition or performance of the software.
+
+The University owns the copyright but shall not be liable for any
+infringement of copyright or other proprietary rights brought by third
+parties against the users of the software.
+
+The University of California hereby disclaims all implied warranties.
+
+The University of California grants the users the right to modify, copy,
+and redistribute the software and documentation, both within the user's
+organization and externally, subject to the following restrictions
+
+1. The users agree not to charge for the University of California code
+itself but may charge for additions, extensions, or support.
+
+2. In any product based on the software, the users agree to acknowledge
+the UC Berkeley BSIM Research Group that developed the software. This
+acknowledgment shall appear in the product documentation.
+
+3. The users agree to obey all U.S. Government restrictions governing
+redistribution or export of the software.
+
+4. The users agree to reproduce any copyright notice which appears on
+the software on any copy or modification of such made available 
+to others.
+
+---
+
+BSIM3SOI PD, FD and DD (std/spice/soi/bsim3_soi_pd.msl, bsim3_soi_fd.msl, bsim3_soi_dd.msl), from ngspice-47's src/spicelib/devices/bsim3soi_pd/BsimTerms_use (bsim3soi_fd/ and bsim3soi_dd/ hold the same file), verbatim; the copyright line is that of the source files (b3soipdset.c 2):
+
+Copyright 1990 Regents of the University of California.  All rights reserved.
+
+The terms under which the software is provided  are as the following.
+
+Software is distributed as is, completely without warranty or service
+support. The University of California and its employees are not liable
+for the condition or performance of the software.
+
+The University owns the copyright but shall not be liable for any
+infringement of copyright or other proprietary rights brought by third
+parties against the users of the software.
+
+The University of California hereby disclaims all implied warranties.
+
+The University of California grants the users the right to modify, copy,
+and redistribute the software and documentation, both within the user's
+organization and externally, subject to the following restrictions
+
+1. The users agree not to charge for the University of California code
+   itself but may charge for additions, extensions, or support.
+
+2. In any product based on the software, the users agree to acknowledge
+   the UC Berkeley BSIM Research Group that developed the software. This
+   acknowledgment shall appear in the product documentation.
+
+3. The users agree to obey all U.S. Government restrictions governing
+   redistribution or export of the software.
+
+4. The users agree to reproduce any copyright notice which appears on
+   the software on any copy or modification of such made available 
+   to others.
+
+---
+
+STAG (std/spice/soi/soi3.msl), the copyright of ngspice-47's src/spicelib/devices/soi3/soi3set.c 1-21, verbatim (the files carry no further terms):
+
+/**********
+STAG version 2.7
+Copyright 2000 owned by the United Kingdom Secretary of State for Defence
+acting through the Defence Evaluation and Research Agency.
+Developed by :     Jim Benson,
+                   Department of Electronics and Computer Science,
+                   University of Southampton,
+                   United Kingdom.
+With help from :   Nele D'Halleweyn, Ketan Mistry, Bill Redman-White,
+						 and Craig Easson.
+
+Based on STAG version 2.1
+Developed by :     Mike Lee,
+With help from :   Bernard Tenbroek, Bill Redman-White, Mike Uren, Chris Edwards
+                   and John Bunyan.
+Acknowledgements : Rupert Howes and Pete Mole.
+**********/
+
+/********** 
+Modified by Paolo Nenzi 2002
+ngspice integration
+
+---
+
+HiSIM2 (std/spice/hisim/hisim2.msl), from ngspice-47's src/spicelib/devices/hisim2/hsm2set.c 1-56, verbatim:
+
+/***********************************************************************
+
+ HiSIM (Hiroshima University STARC IGFET Model)
+ Copyright (C) 2014 Hiroshima University & STARC
+
+ MODEL NAME : HiSIM
+ ( VERSION : 2  SUBVERSION : 8  REVISION : 0 )
+ 
+ FILE : hsm2set.c
+
+ Date : 2014.6.5
+
+ released by 
+                Hiroshima University &
+                Semiconductor Technology Academic Research Center (STARC)
+***********************************************************************/
+
+/**********************************************************************
+
+The following source code, and all copyrights, trade secrets or other
+intellectual property rights in and to the source code in its entirety,
+is owned by the Hiroshima University and the STARC organization.
+
+All users need to follow the "HiSIM2 Distribution Statement and
+Copyright Notice" attached to HiSIM2 model.
+
+-----HiSIM2 Distribution Statement and Copyright Notice--------------
+
+Software is distributed as is, completely without warranty or service
+support. Hiroshima University or STARC and its employees are not liable
+for the condition or performance of the software.
+
+Hiroshima University and STARC own the copyright and grant users a perpetual,
+irrevocable, worldwide, non-exclusive, royalty-free license with respect 
+to the software as set forth below.   
+
+Hiroshima University and STARC hereby disclaim all implied warranties.
+
+Hiroshima University and STARC grant the users the right to modify, copy,
+and redistribute the software and documentation, both within the user's
+organization and externally, subject to the following restrictions
+
+1. The users agree not to charge for Hiroshima University and STARC code
+itself but may charge for additions, extensions, or support.
+
+2. In any product based on the software, the users agree to acknowledge
+Hiroshima University and STARC that developed the software. This
+acknowledgment shall appear in the product documentation.
+
+3. The users agree to reproduce any copyright notice which appears on
+the software on any copy or modification of such made available
+to others."
+
+
+*************************************************************************/
+
+---
+
+HiSIM_HV 1 (std/spice/hisim/hisim_hv1.msl), from ngspice-47's src/spicelib/devices/hisimhv1/hsmhveval.c 1-83, verbatim:
+
+/***********************************************************************
+
+ HiSIM (Hiroshima University STARC IGFET Model)
+ Copyright (C) 2012 Hiroshima University & STARC
+
+ MODEL NAME : HiSIM_HV 
+ ( VERSION : 1  SUBVERSION : 2  REVISION : 4 )
+ Model Parameter VERSION : 1.23
+ FILE : hsmhveval.c
+
+ DATE : 2013.04.30
+
+ released by 
+                Hiroshima University &
+                Semiconductor Technology Academic Research Center (STARC)
+***********************************************************************/
+
+/**********************************************************************
+
+The following source code, and all copyrights, trade secrets or other
+intellectual property rights in and to the source code in its entirety,
+is owned by the Hiroshima University and the STARC organization.
+
+All users need to follow the "HISIM_HV Distribution Statement and
+Copyright Notice" attached to HiSIM_HV model.
+
+-----HISIM_HV Distribution Statement and Copyright Notice--------------
+ Hiroshima University and/or Semiconductor Technology Academic Research 
+Center ("STARC") grants to Licensee a worldwide, royalty-free, 
+sub-licensable, retroactive, perpetual, irrevocable license to make, 
+have made, offer to sell, sell, import, export, use, copy, redistribute, 
+perform, display and incorporate HiSIM_HV intellectual property (the 
+"License") subject to the conditions set forth below. 
+ This License includes rights to use and modify copyrighted material 
+for any purpose if the copyright is acknowledged as well as the use of 
+related patents which STARC owns, has applied for or will apply for 
+in connection with HiSIM_HV intellectual property for the purpose of 
+implementing and using he HiSIM_HV intellectual property in connection
+with the standard. This license applies to all past and future versions 
+of HiSIM_HV.
+
+1. HiSIM_HV intellectual property is offered "as is" without any warranty, 
+explicit or implied, or service support. Hiroshima University, STARC, 
+its University staff and employees assume no liability for the quality 
+and performance of HiSIM_HV intellectual property.
+
+2. As the owner of the HiSIM_HV intellectual property, and all other 
+related rights, Hiroshima University and/or STARC grant the License 
+as set forth above.
+
+3. A Licensee may not charge an end user a fee for the HiSIM_HV source 
+code, which Hiroshima University and STARC own, by itself, however, 
+a Licensee may charge an end user a fee for alterations or additions 
+to the HiSIM_HV source code or for maintenance service.
+
+4. A Licensee of HiSIM_HV intellectual property agrees that Hiroshima 
+University and STARC are the developers of HiSIM_HV in all products 
+containing HiSIM_HV and the alteration thereof (subject to Licensee's 
+ownership of the alterations). 
+If future versions of HiSIM_HV incorporate elements of other CMC models 
+the copyrights of those elements remains with the original developers. 
+For this purpose the copyright notice as shown below shall be used.
+
+"The HiSIM_HV source code, and all copyrights, trade secrets or other 
+intellectual property rights in and to the source code, is owned 
+by Hiroshima University and/or STARC."
+
+5. A Licensee of HiSIM_HV intellectual property will comply with the 
+export obligations pertaining to the export of the HiSIM_HV intellectual 
+property.
+
+6.  By using HiSIM_HV intellectual property owned by Hiroshima University
+and/or STARC, Licensee agrees not to prosecute any patents or patent  
+held by Licensee that are required for implementation of HiSIM_HV against
+any party who is infringing those patents solely by implementing and/or
+using the HiSIM_HV standard.
+
+
+Toshimasa Asahara, President, Hiroshima University
+Mitiko Miura-Mattausch, Professor, Hiroshima University
+Katsuhiro Shimohigashi, President&CEO, STARC
+June. 2008  (revised in June 2011)
+*************************************************************************/
+
+---
+
+HiSIM_HV 2 (std/spice/hisim/hisim_hv2.msl), from ngspice-47's src/spicelib/devices/hisimhv2/hsmhv2set.c 1-59, verbatim:
+
+/***********************************************************************
+
+ HiSIM (Hiroshima University STARC IGFET Model)
+ Copyright (C) 2014 Hiroshima University & STARC
+
+ MODEL NAME : HiSIM_HV 
+ ( VERSION : 2  SUBVERSION : 2  REVISION : 0 ) 
+ Model Parameter 'VERSION' : 2.20
+ FILE : hsmhvset.c
+
+ DATE : 2014.6.11
+
+ released by 
+                Hiroshima University &
+                Semiconductor Technology Academic Research Center (STARC)
+***********************************************************************/
+
+/**********************************************************************
+
+The following source code, and all copyrights, trade secrets or other
+intellectual property rights in and to the source code in its entirety,
+is owned by the Hiroshima University and the STARC organization.
+
+All users need to follow the "HISIM_HV Distribution Statement and
+Copyright Notice" attached to HiSIM_HV model.
+
+-----HISIM_HV Distribution Statement and Copyright Notice--------------
+
+Software is distributed as is, completely without warranty or service
+support. Hiroshima University or STARC and its employees are not liable
+for the condition or performance of the software.
+
+Hiroshima University and STARC own the copyright and grant users a perpetual,
+irrevocable, worldwide, non-exclusive, royalty-free license with respect 
+to the software as set forth below.   
+
+Hiroshima University and STARC hereby disclaims all implied warranties.
+
+Hiroshima University and STARC grant the users the right to modify, copy,
+and redistribute the software and documentation, both within the user's
+organization and externally, subject to the following restrictions
+
+1. The users agree not to charge for Hiroshima University and STARC code
+itself but may charge for additions, extensions, or support.
+
+2. In any product based on the software, the users agree to acknowledge
+Hiroshima University and STARC that developed the software. This
+acknowledgment shall appear in the product documentation.
+
+3. The users agree to reproduce any copyright notice which appears on
+the software on any copy or modification of such made available
+to others."
+
+Toshimasa Asahara, President, Hiroshima University
+Mitiko Miura-Mattausch, Professor, Hiroshima University
+Katsuhiro Shimohigashi, President&CEO, STARC
+June 2008 (revised October 2011) 
+*************************************************************************/
+
 Files this library derives from:
 - src/frontend/trannoise/1-f-code.c
 - src/include/ngspice/1-f-code.h
 - src/include/ngspice/const.h
 - src/main.c
 - src/maths/misc/randnumb.c
+- src/spicelib/analysis/nevalsrc.c
 - src/spicelib/devices/asrc/asrcacld.c
 - src/spicelib/devices/asrc/asrcload.c
 - src/spicelib/devices/asrc/asrcpar.c
@@ -46,6 +361,48 @@ Files this library derives from:
 - src/spicelib/devices/bjt/bjtload.c
 - src/spicelib/devices/bjt/bjtsetup.c
 - src/spicelib/devices/bjt/bjttemp.c
+- src/spicelib/devices/bsim3soi_dd/b3soidd.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddask.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddcheck.c
+- src/spicelib/devices/bsim3soi_dd/b3soidddef.h
+- src/spicelib/devices/bsim3soi_dd/b3soiddgetic.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddld.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddmpar.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddnoi.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddpar.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddset.c
+- src/spicelib/devices/bsim3soi_dd/b3soiddtemp.c
+- src/spicelib/devices/bsim3soi_fd/b3soifd.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdask.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdcheck.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdgetic.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdld.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdmpar.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdnoi.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdpar.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdset.c
+- src/spicelib/devices/bsim3soi_fd/b3soifdtemp.c
+- src/spicelib/devices/bsim3soi_pd/b3soipd.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdask.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdcheck.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdgetic.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdld.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdmpar.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdnoi.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdpar.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdset.c
+- src/spicelib/devices/bsim3soi_pd/b3soipdtemp.c
+- src/spicelib/devices/bsimsoi/b4soi.c
+- src/spicelib/devices/bsimsoi/b4soiask.c
+- src/spicelib/devices/bsimsoi/b4soicheck.c
+- src/spicelib/devices/bsimsoi/b4soidef.h
+- src/spicelib/devices/bsimsoi/b4soigetic.c
+- src/spicelib/devices/bsimsoi/b4soild.c
+- src/spicelib/devices/bsimsoi/b4soimpar.c
+- src/spicelib/devices/bsimsoi/b4soinoi.c
+- src/spicelib/devices/bsimsoi/b4soipar.c
+- src/spicelib/devices/bsimsoi/b4soiset.c
+- src/spicelib/devices/bsimsoi/b4soitemp.c
 - src/spicelib/devices/cap/capload.c
 - src/spicelib/devices/cap/capparam.c
 - src/spicelib/devices/cap/capsetup.c
@@ -63,6 +420,54 @@ Files this library derives from:
 - src/spicelib/devices/dio/dioload.c
 - src/spicelib/devices/dio/diosetup.c
 - src/spicelib/devices/dio/diotemp.c
+- src/spicelib/devices/hisim2/hsm2.c
+- src/spicelib/devices/hisim2/hsm2acld.c
+- src/spicelib/devices/hisim2/hsm2ask.c
+- src/spicelib/devices/hisim2/hsm2def.h
+- src/spicelib/devices/hisim2/hsm2eval.c
+- src/spicelib/devices/hisim2/hsm2eval_dep.h
+- src/spicelib/devices/hisim2/hsm2evalenv.h
+- src/spicelib/devices/hisim2/hsm2getic.c
+- src/spicelib/devices/hisim2/hsm2ld.c
+- src/spicelib/devices/hisim2/hsm2noi.c
+- src/spicelib/devices/hisim2/hsm2set.c
+- src/spicelib/devices/hisim2/hsm2soachk.c
+- src/spicelib/devices/hisim2/hsm2temp.c
+- src/spicelib/devices/hisimhv1/hsmhv.c
+- src/spicelib/devices/hisimhv1/hsmhvask.c
+- src/spicelib/devices/hisimhv1/hsmhvdef.h
+- src/spicelib/devices/hisimhv1/hsmhveval.c
+- src/spicelib/devices/hisimhv1/hsmhveval_qover.h
+- src/spicelib/devices/hisimhv1/hsmhvevalenv.h
+- src/spicelib/devices/hisimhv1/hsmhvgetic.c
+- src/spicelib/devices/hisimhv1/hsmhvld.c
+- src/spicelib/devices/hisimhv1/hsmhvmpar.c
+- src/spicelib/devices/hisimhv1/hsmhvnoi.c
+- src/spicelib/devices/hisimhv1/hsmhvpar.c
+- src/spicelib/devices/hisimhv1/hsmhvset.c
+- src/spicelib/devices/hisimhv1/hsmhvsoachk.c
+- src/spicelib/devices/hisimhv1/hsmhvtemp.c
+- src/spicelib/devices/hisimhv1/hsmhvtemp_eval.h
+- src/spicelib/devices/hisimhv2/hsmhv2.c
+- src/spicelib/devices/hisimhv2/hsmhv2ask.c
+- src/spicelib/devices/hisimhv2/hsmhv2def.h
+- src/spicelib/devices/hisimhv2/hsmhv2eval.c
+- src/spicelib/devices/hisimhv2/hsmhv2eval_dep.h
+- src/spicelib/devices/hisimhv2/hsmhv2eval_dio.c
+- src/spicelib/devices/hisimhv2/hsmhv2eval_qover.h
+- src/spicelib/devices/hisimhv2/hsmhv2eval_rdrift.c
+- src/spicelib/devices/hisimhv2/hsmhv2evalenv.h
+- src/spicelib/devices/hisimhv2/hsmhv2getic.c
+- src/spicelib/devices/hisimhv2/hsmhv2ld.c
+- src/spicelib/devices/hisimhv2/hsmhv2mpar.c
+- src/spicelib/devices/hisimhv2/hsmhv2noi.c
+- src/spicelib/devices/hisimhv2/hsmhv2par.c
+- src/spicelib/devices/hisimhv2/hsmhv2set.c
+- src/spicelib/devices/hisimhv2/hsmhv2soachk.c
+- src/spicelib/devices/hisimhv2/hsmhv2temp.c
+- src/spicelib/devices/hisimhv2/hsmhv2temp_eval.h
+- src/spicelib/devices/hisimhv2/hsmhv2temp_eval_dio.h
+- src/spicelib/devices/hisimhv2/hsmhv2temp_eval_rdri.h
 - src/spicelib/devices/ind/indload.c
 - src/spicelib/devices/ind/indparam.c
 - src/spicelib/devices/ind/indsetup.c
@@ -76,6 +481,16 @@ Files this library derives from:
 - src/spicelib/devices/mos1/mos1load.c
 - src/spicelib/devices/mos1/mos1temp.c
 - src/spicelib/devices/res/restemp.c
+- src/spicelib/devices/soi3/soi3.c
+- src/spicelib/devices/soi3/soi3ask.c
+- src/spicelib/devices/soi3/soi3cap.c
+- src/spicelib/devices/soi3/soi3defs.h
+- src/spicelib/devices/soi3/soi3load.c
+- src/spicelib/devices/soi3/soi3mpar.c
+- src/spicelib/devices/soi3/soi3nois.c
+- src/spicelib/devices/soi3/soi3par.c
+- src/spicelib/devices/soi3/soi3set.c
+- src/spicelib/devices/soi3/soi3temp.c
 - src/spicelib/devices/tra/traacld.c
 - src/spicelib/devices/tra/traload.c
 - src/spicelib/devices/tra/trasetup.c
@@ -93,3 +508,4 @@ Files this library derives from:
 - src/spicelib/devices/vsrc/vsrcload.c
 - src/spicelib/devices/vsrc/vsrcpar.c
 - src/spicelib/devices/vsrc/vsrctemp.c
+- src/spicelib/parser/inp2m.c
