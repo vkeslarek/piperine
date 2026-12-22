@@ -824,14 +824,28 @@ module AggregateCastsBench() {
 }
 analog for AggregateCastsBench { v(a, gnd) +> 0.7; }
 
-/// A local assigned the value a `loop` gives by `break`, read by a `ddx`: refused by name (GAPS L109).
+/// A local assigned the value a `loop` gives by `break`, read by a `ddx`: the replay carries it.
 module LoopBreakValue(a: Electrical, o: Electrical) {}
 analog for LoopBreakValue { let m = 1.0; let n = 0; m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
 
 module LoopBreakValueBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakValue(a, o); }
 analog for LoopBreakValueBench { v(a, gnd) +> 0.7; }
 
-/// A `let` bound to a `loop` whose break value is a constant, read by a `ddx`: refused by name (GAPS L109).
+/// The same assignment under an arm the run takes.
+module LoopBreakArm(a: Electrical, o: Electrical) {}
+analog for LoopBreakArm { let m = 1.0; let n = 0; if v(a, gnd) > 0.5 { m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; } v(o, gnd) +> ddx(m, v(a, gnd)); }
+
+module LoopBreakArmBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakArm(a, o); }
+analog for LoopBreakArmBench { v(a, gnd) +> 0.7; }
+
+/// A `let` bound to a `loop`, read by a `ddx`.
+module LoopBreakLet(a: Electrical, o: Electrical) {}
+analog for LoopBreakLet { let n = 0; let m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
+
+module LoopBreakLetBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakLet(a, o); }
+analog for LoopBreakLetBench { v(a, gnd) +> 0.7; }
+
+/// A `let` bound to a `loop` whose break value is a constant, read by a `ddx`: its derivative is 0.
 module LoopBreakConstant(a: Electrical, o: Electrical) {}
 analog for LoopBreakConstant { let n = 0; let m = loop { n += 1; if n > 2 { break 3.0; } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
 

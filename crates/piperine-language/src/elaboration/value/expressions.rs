@@ -224,12 +224,9 @@ impl ValueLowering<'_, '_, '_> {
                 self.hold_loop_assignments(scope, expr, lowered.is_some());
                 lowered
             }
-            // the value a `loop` that assigns gives by `break`, read where code stands alone (a `ddx`, a site input): the replay of
-            // a loop does not carry break values yet (GAPS L109)
-            BodyExpressionKind::Loop { body } if scope.analog.differentiated && !matches!(self.typed(expr), Some(CheckedType::Never | CheckedType::Unit)) && self.assigns_in(body) => {
-                self.refuse(file, node.span, ValueForm::BreakValueOfLoopReadByDdx);
-                None
-            }
+            // the value a `loop` that assigns gives by `break`, read where code stands alone (a `ddx`, a site input), is its
+            // replay (`replays.rs`)
+            BodyExpressionKind::Loop { .. } if scope.analog.differentiated && !scope.values.in_replay && self.replays_break_value(expr) => self.read_loop_value(scope, expr),
             BodyExpressionKind::Loop { body } => {
                 let lowered = self.lower_loop(scope, body, ty, matches!(self.typed(expr), Some(CheckedType::Never)), origin);
                 self.hold_loop_assignments(scope, expr, lowered.is_some());
@@ -261,7 +258,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Whether the statements of `body`, at any depth, hold an assignment.
-    fn assigns_in(&self, body: &crate::pom::BlockNode) -> bool {
+    pub(super) fn assigns_in(&self, body: &crate::pom::BlockNode) -> bool {
         let walk = crate::pom::BodyWalk::new(self.state.design);
         let mut expressions = Vec::new();
         for statement in walk.nested_statements(&body.statements) {
