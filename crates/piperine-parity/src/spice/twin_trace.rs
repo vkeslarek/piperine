@@ -57,6 +57,18 @@ impl TwinTrace {
             .collect()
     }
 
+    /// Sets the param `param` of the instance `instance` of the top module, for the next run.
+    pub fn set(&mut self, instance: &str, param: &str, value: f64) {
+        self.bench.set(instance, param, value);
+    }
+
+    /// The potential of the node `node` of the top module at the operating point.
+    pub fn node_voltage(&mut self, node: &str) -> f64 {
+        let identifier = self.bench.node(node);
+        let solved = self.bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point of the twin solves");
+        solved.get_node(&identifier).expect("the node has a value")
+    }
+
     /// The currents of the source instances `sources` of the top module at the operating point, in their order.
     pub fn source_currents(&mut self, sources: &[&str]) -> Vec<f64> {
         let solved = self.bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point of the twin solves");

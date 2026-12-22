@@ -212,6 +212,48 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
+condition = "the circuit of gate_ac with the gate at 5 V: an n-channel BSIM1 transistor in the linear region (v(d) about 0.46 V) in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 2e-10: the magnitude"
+analysis = "ac"
+case = "gate_ac_triode"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at 5 V: an n-channel BSIM1 transistor in the linear region (v(d) about 0.46 V) in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 2e-10: the phase"
+analysis = "ac"
+case = "gate_ac_triode"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at 0.7 V: an n-channel BSIM1 transistor below its threshold in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 6e-7: the magnitude"
+analysis = "ac"
+case = "gate_ac_subthreshold"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at 0.7 V: an n-channel BSIM1 transistor below its threshold in AC; measured, the gain of ngspice-47 at 10 Hz is the slope of its DC to 6e-7: the phase"
+analysis = "ac"
+case = "gate_ac_subthreshold"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at -2 V: an n-channel BSIM1 transistor in accumulation (vgs - vbs below vfb), the gate charge alone in AC: the magnitude"
+analysis = "ac"
+case = "gate_ac_accumulation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the circuit of gate_ac with the gate at -2 V: an n-channel BSIM1 transistor in accumulation (vgs - vbs below vfb), the gate charge alone in AC: the phase"
+analysis = "ac"
+case = "gate_ac_accumulation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
 condition = "the thermal noise of the drain and the source resistances of an n-channel BSIM1 transistor (rsh nrd = 70 ohm, rsh nrs = 105 ohm), the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V: each source at the output, which ngspice computes from real conductances (b1noi.c); the channel and flicker sources are the reason cell below"
 analysis = "noise"
 case = "noise_resistances"
@@ -250,6 +292,11 @@ contract = "DC_CURRENT"
 condition = "the channel and the flicker noise"
 analysis = "noise"
 reason = "ngspice-47 reads inst->B1gm and inst->B1cd in b1noi.c 91 and 98, which bsim1def.h defines as indices of the state vector (B1states+ 7, B1states+ 4): its channel and flicker noise are of an integer index, so it gives no reference; deviation BSIM-1 of deviations.md (interface page decision 8). The library holds 8/3 k T |gm| m and kf m |cd|^af / (f weff leff cox^2) in the_bsim1_channel_and_flicker_noise_equal_their_closed_forms; the resistances are the cell noise_resistances"
+
+[[cell]]
+condition = "the circuit of gate_ac with the drain supply at -5 V: the drain and the source exchanged in AC"
+analysis = "ac"
+reason = "measured, the AC gain of ngspice-47 at 10 Hz is not the slope of its own DC there: 0.02861 against 0.1142, v(d) = -0.681 V, so its hand derivatives of the reverse mode (b1eval.c) are not those of its current; deviation BSIM-4 of deviations.md (ngspice bugs): the library holds its AC to its DC by the_reverse_bsim_ac_gain_is_the_slope_of_its_dc"
 
 [[cell]]
 condition = "a sensitivity analysis"
