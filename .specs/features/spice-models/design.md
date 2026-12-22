@@ -186,6 +186,7 @@ The closed list. A guard fails when a settable ngspice parameter is neither a pa
 | `thermal-flag` | `thermal` flag | diode, VDMOS | the `…SelfHeating` module |
 | `switch-state` | `on`, `off` | switches | `initial` |
 | `ltra-flags` | the eight exclusive option flags of `ltra` | `ltra` | two enum params |
+| `read-only` | `tk`, `dtsh`, `it` | HICUM level 2 | ngspice's table writes them settable (`IOPU`, `hicum2.c`), but `hicum2param.c` refuses them (`E_BADPARM`): they are reported quantities, so they are the operating-point variables of the same names (§3.8), not params |
 
 ---
 

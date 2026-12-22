@@ -292,6 +292,11 @@ IC_VECTOR_PARAMS = {"bsim3v32", "bsim3v1", "bsim3v0"}
 VERSION_PARAMS = {("bsim3v32", "version"): "Bsim3V32Version"}
 MOSFET_SELECTORS = {"bsim1", "bsim2", "bsim3", "bsim3v0", "bsim3v1", "bsim3v32", "bsim4", "bsim4v5", "bsim4v6", "bsim4v7", "bsim3soi_fd", "bsim3soi_dd", "bsim3soi_pd", "bsimsoi", "hisim2", "hisimhv1", "hisimhv2", "dio", "hicum2"}
 
+# the devices whose `ic` vector is the param `ic` (their ngspice table has no scalar initial conditions; ruling 2026-12-22)
+IC_VECTOR_PARAMS = {"hicum2"}
+# the instance rows ngspice's table writes settable but its param function refuses (design section 3.9, `read-only`)
+HICUM2_READ_ONLY = {"tk", "dtsh", "it"}
+
 def exclusion(dev, key, row):
     """The Id of the row of design section 3.9 that keeps the ngspice parameter out of the MSL module, or ''."""
     n, t = row["name"], row["type"]
@@ -301,6 +306,8 @@ def exclusion(dev, key, row):
         return "type-keyword"
     if n == "ic" and "vector" in t and dev not in IC_VECTOR_PARAMS:
         return "ic-vector"
+    if dev == "hicum2" and n in HICUM2_READ_ONLY:
+        return "read-only"
     if dev in SOURCES:
         if n in WAVEFORM:
             return "waveform"

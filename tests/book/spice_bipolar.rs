@@ -38,7 +38,7 @@ impl Runs {
         }
     }
 
-    /// `--analysis dc --sweep vbe --from 0.7 --to 1.05 --step 0.025 --print q1.ic --print q1.ft` of `TransitFrequency`.
+    /// `--analysis dc --sweep vbe --from 0.7 --to 1.05 --step 0.025 --print q1.ic_ --print q1.ft` of `TransitFrequency`.
     fn transit_frequency_sweep() -> RequestOverrides {
         RequestOverrides {
             analysis: Some("dc".to_string()),
@@ -47,7 +47,7 @@ impl Runs {
             from: Some(0.7),
             to: Some(1.05),
             step: Some(0.025),
-            print: vec!["q1.ic".to_string(), "q1.ft".to_string()],
+            print: vec!["q1.ic_".to_string(), "q1.ft".to_string()],
             ..RequestOverrides::default()
         }
     }
@@ -239,9 +239,9 @@ fn hicum_at_its_defaults_gives_the_same_current_and_gain_as_vbic() {
     // thermal voltage."
     let chapter = Chapter::read();
     let model = chapter.lone("hicum_bias.msl", &["bipolar#11"]);
-    let ran = model.run(Runs::operating_point("HicumBias", &["q1.ic", "q1.ib", "q1.betadc", "q1.gmi", "q1.it"])).unwrap_or_else(|failure| panic!("{failure}"));
+    let ran = model.run(Runs::operating_point("HicumBias", &["q1.ic_", "q1.ib", "q1.betadc", "q1.gmi", "q1.it"])).unwrap_or_else(|failure| panic!("{failure}"));
     let thermal = HandValues::HICUM_THERMAL_VOLTAGE;
-    let collector = Point::read(&ran, "HicumBias", "q1.ic");
+    let collector = Point::read(&ran, "HicumBias", "q1.ic_");
     assert!(HandValues::close(collector, HandValues::ideal_current(thermal), 1e-3), "c10 / qp0 · exp(vbe / vt): {collector:e}");
     assert!(HandValues::close(collector, HandValues::STATED_COLLECTOR_CURRENT, 1e-3), "about 56.7 µA: {collector:e}");
     assert!(HandValues::close(Point::read(&ran, "HicumBias", "q1.ib"), 1e-18 * (HandValues::BASE_VOLTAGE / thermal).exp(), 1e-3), "ibeis · exp(vbe / vt)");
@@ -260,7 +260,7 @@ fn the_hicum_card_transit_frequency_rises_peaks_and_falls_against_the_bias() {
     let ran = chapter.marked("hicum_card.msl", "bipolar#13").run(Runs::transit_frequency_sweep()).unwrap_or_else(|failure| panic!("{failure}"));
     let points = ran.table.rows.len();
     assert_eq!(points, 15, "0.7 V to 1.05 V by 25 mV");
-    let currents: Vec<f64> = (0..points).map(|row| ran.real(row, "TransitFrequency.q1.ic")).collect();
+    let currents: Vec<f64> = (0..points).map(|row| ran.real(row, "TransitFrequency.q1.ic_")).collect();
     let frequencies: Vec<f64> = (0..points).map(|row| ran.real(row, "TransitFrequency.q1.ft")).collect();
     assert!(currents.windows(2).all(|pair| pair[1] > pair[0]), "the collector current grows with the base voltage: {currents:?}");
     let peak = frequencies.iter().enumerate().max_by(|left, right| left.1.total_cmp(right.1)).map(|(at, _)| at).expect("a sweep has points");
@@ -297,11 +297,11 @@ fn self_heating_raises_the_junction_by_the_power_times_rth() {
 fn the_reference_tables_are_the_library_s_own_documentation() {
     // The two generated tables of the chapter equal the params of `Vbic` and `Hicum2` as the library declares them, row
     // for row, and the self-heating modules have the same params. bipolar~bb51ea4f "VBIC's 122 parameters fall into
-    // groups, ..."; bipolar~953c65ae "HICUM level 2 has 146 parameters."; bipolar~33000bbf "Its 86 values are grouped as
+    // groups, ..."; bipolar~fef8c7d6 "HICUM level 2 has 144 parameters."; bipolar~33000bbf "Its 86 values are grouped as
     // the parameter groups below are:" (the bindings of the alias `QaNpn` of bipolar#13)
     let html = GeneratedTable::book();
     let design = GeneratedTable::library();
-    for (file, module, twin, count) in [("vbic", "Vbic", "VbicSelfHeating", 122), ("hicum2", "Hicum2", "Hicum2SelfHeating", 146)] {
+    for (file, module, twin, count) in [("vbic", "Vbic", "VbicSelfHeating", 122), ("hicum2", "Hicum2", "Hicum2SelfHeating", 144)] {
         let library = GeneratedTable::rows_of_library(&design, file, module);
         assert_eq!(library.len(), count, "the params of `{module}`");
         assert_eq!(GeneratedTable::rows_in_book(&html, module), library, "the Book's table of `{module}` is generated from the library; regenerate it");

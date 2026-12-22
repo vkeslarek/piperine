@@ -3029,7 +3029,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: none (document)
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, hicum`
-**Written, untested (2026-12-22)**: `interface/bipolar.md` (sections `Hicum2`, `Hicum2SelfHeating`, the hicum2 rows with no param, decisions 21 to 27), `tools/interface.py` (the hicum2 block); needs F2
+**Written, untested (2026-12-22)**: `interface/bipolar.md` (sections `Hicum2`, `Hicum2SelfHeating`, the hicum2 rows with no param, decisions 21 to 27), `tools/interface.py` (the hicum2 block); needs F2 (ruling 2026-12-22: ngspice's names win: the instance param is `dt`, the thermal node and port are `tj`, the `ic` vector is the param `ic: Option<[f64; 3]>`, `tk`, `dtsh`, `it` are the `read-only` row of design 3.9.)
 
 #### T114: `Hicum2`: currents and temperature
 
@@ -3049,7 +3049,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Hicum2: currents and temperature`
-**Written, untested (2026-12-22)**: `std/spice/bipolar/hicum2.msl` (`Hicum2`: currents, resistances and internal nodes, limiting, temperature update; the hole charge by ngspice's own loop in a `fn` with `while`, not an internal node), `bipolar/mod.msl`, `EMBEDDED`, `std/spice/NOTICE`, `spice_devices.tsv`; needs F2 (and SC5 for the `ddx` the reported quantities of T115 take through the loop)
+**Written, untested (2026-12-22)**: `std/spice/bipolar/hicum2.msl` (`Hicum2`: currents, resistances and internal nodes, limiting, temperature update; the hole charge by ngspice's own loop in a `fn` with `while`, not an internal node), `bipolar/mod.msl`, `EMBEDDED`, `std/spice/NOTICE`, `spice_devices.tsv`; needs F2 (and SC5 for the `ddx` the reported quantities of T115 take through the loop) (ruling 2026-12-22: `dtemp` is `dt`, `icvbe`, `icvce`, `icvcs` are `ic: Option<[f64; 3]>`.)
 
 #### T115: `Hicum2`: charge, NQS, noise, self-heating
 
@@ -3069,7 +3069,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Hicum2: charge, NQS, noise, self-heating`
-**Written, untested (2026-12-22)**: `std/spice/bipolar/hicum2.msl` (charges, NQS nodes `xf`, `xf1`, `xf2`, the fourteen noise sources, the reported quantities of `hicum2ask.c`, the SOA reaction of `hicum2soachk.c`, the thermal node, `Hicum2SelfHeating`), `bipolar/mod.msl`, `std/spice/NOTICE`, `spice_devices.tsv`; needs F2, SC1, SC2, SC3, SC5
+**Written, untested (2026-12-22)**: `std/spice/bipolar/hicum2.msl` (charges, NQS nodes `xf`, `xf1`, `xf2`, the fourteen noise sources, the reported quantities of `hicum2ask.c`, the SOA reaction of `hicum2soachk.c`, the thermal node, `Hicum2SelfHeating`), `bipolar/mod.msl`, `std/spice/NOTICE`, `spice_devices.tsv`; needs F2, SC1, SC2, SC3, SC5 (ruling 2026-12-22: the thermal node of `Hicum2` and the port of `Hicum2SelfHeating` are `tj`; the reported collector current is `ic_`.)
 
 #### T116: Parity matrix: `Hicum2`
 
@@ -3090,7 +3090,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bipolar; Run gates
 **Commit**: `test(parity): spice Hicum2 matrix`
-**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bipolar/hicum2/` (45 twins: the 13 QA cards of ngspice's `tests/hicum2/npn`, pnp, output and reverse characteristics, high-current fall-off, self-heating inside and on the port, three temperatures, `tnom` 60, `flcomp` 2.1, AC, transient and noise; one reason row, SOA), `tests/parity/spice/bipolar.rs` (one `#[test]`), `tests/spice/coverage.tsv` (ceiling 0); needs F2, SC1, SC2, SC3, SC5
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bipolar/hicum2/` (45 twins: the 13 QA cards of ngspice's `tests/hicum2/npn`, pnp, output and reverse characteristics, high-current fall-off, self-heating inside and on the port, three temperatures, `tnom` 60, `flcomp` 2.1, AC, transient and noise; one reason row, SOA), `tests/parity/spice/bipolar.rs` (one `#[test]`), `tests/spice/coverage.tsv` (ceiling 0); needs F2, SC1, SC2, SC3, SC5 (ruling 2026-12-22: the twins set `dt` and `ic`.)
 
 #### T117: Book and close: phase 13
 

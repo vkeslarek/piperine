@@ -542,13 +542,13 @@ vbic	model	vbcfwd	vbcfwd	real
 vbic	model	vsubfwd	vsubfwd	real	
 hicum2	instance	area	area	real	
 hicum2	instance	off	off	flag	
-hicum2	instance	ic		real vector	ic-vector
+hicum2	instance	ic	ic	real vector	
 hicum2	instance	m	m	real	
 hicum2	instance	temp	temp	real	
 hicum2	instance	dt	dt	real	
-hicum2	instance	tk	tk	real	
-hicum2	instance	dtsh	dtsh	real	
-hicum2	instance	it	it	real	
+hicum2	instance	tk		real	read-only
+hicum2	instance	dtsh		real	read-only
+hicum2	instance	it		real	read-only
 hicum2	model	type		string	type-keyword
 hicum2	model	tnom	tnom	real	
 hicum2	model	version		string	level-version

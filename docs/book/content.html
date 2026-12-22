@@ -12984,7 +12984,7 @@ module HicumBias() {
     let q1 = Hicum2(c, b, gnd, gnd);
 }</pre>
 
-<pre data-lang="sh">piperine run hicum_bias.msl --analysis op --print q1.ic --print q1.ib --print q1.betadc</pre>
+<pre data-lang="sh">piperine run hicum_bias.msl --analysis op --print q1.ic_ --print q1.ib --print q1.betadc</pre>
 
 <p>The answer is the same as VBIC's at its defaults: about 56.7&nbsp;µA of collector current and a current gain of 100. At low current every charge but <code>qp0</code> is negligible, so the transfer current is <code>c10 / qp0 · exp(vbe / vt)</code>, and the defaults <code>c10</code> of 2·10<sup>−30</sup>&nbsp;A²s and <code>qp0</code> of 2·10<sup>−14</sup>&nbsp;C make <code>c10 / qp0</code> 10<sup>−16</sup>&nbsp;A, the same as VBIC's <code>is</code>. The base current has <code>ibeis</code>, 10<sup>−18</sup>&nbsp;A, as its saturation current, and the gain is again the ratio.</p>
 
@@ -13042,7 +13042,7 @@ module TransitFrequency() {
 
 <h4>The parameters, explained</h4>
 
-<p>HICUM level 2 has 146 parameters. In the equations, <code>vbiei</code> and <code>vbici</code> are the internal junction voltages and <code>vt</code> the thermal voltage.</p>
+<p>HICUM level 2 has 144 parameters. In the equations, <code>vbiei</code> and <code>vbici</code> are the internal junction voltages and <code>vt</code> the thermal voltage.</p>
 
 <p><strong>The transfer current and the hole charge</strong>: <code>c10</code>, <code>qp0</code>, <code>ich</code>, <code>hf0</code>, <code>hfe</code>, <code>hfc</code>, <code>hjei</code>, <code>ahjei</code>, <code>rhjei</code>, <code>hjci</code>, <code>mcf</code>. <code>c10</code> and <code>qp0</code> set the current at low injection, as the placing example showed. The <code>h</code> weights scale each charge's share of <code>Qp</code>: in a silicon-germanium base the charges of the emitter and collector sides do not slow the electrons equally, and the weights say by how much. <code>ich</code> corrects the current at high injection for the spreading of the current in two and three dimensions; zero leaves it out.</p>
 
@@ -13076,12 +13076,10 @@ module TransitFrequency() {
 <tr><td><code>polarity</code></td><td><code>BjtPolarity</code></td><td><code>BjtPolarity::Npn</code></td><td>The type of the transistor: <code>Npn</code> or <code>Pnp</code> (ngspice: the <code>type</code> of the model card, or its <code>npn</code> or <code>pnp</code> flag).</td></tr>
 <tr><td><code>area</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Area factor.</td></tr>
 <tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>Device initially off.</td></tr>
-<tr><td><code>icvbe</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Initial B-E voltage (an element of ngspice's <code>ic</code> vector) [V].</td></tr>
-<tr><td><code>icvce</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Initial C-E voltage (an element of ngspice's <code>ic</code> vector) [V].</td></tr>
-<tr><td><code>icvcs</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Initial C-S voltage (an element of ngspice's <code>ic</code> vector) [V].</td></tr>
+<tr><td><code>ic</code></td><td><code>Option&lt;[f64; 3]&gt;</code></td><td>—</td><td>Initial condition vector, in ngspice's order: the B-E, the C-E and the C-S voltage (ngspice puts the third on the S-C junction voltage, <code>hicumL2.cpp</code> 1254) [V].</td></tr>
 <tr><td><code>m</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Multiplier.</td></tr>
 <tr><td><code>temp</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Instance temperature [°C].</td></tr>
-<tr><td><code>dtemp</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Instance delta temperature [K] (ngspice <code>dt</code>).</td></tr>
+<tr><td><code>dt</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Instance delta temperature [K].</td></tr>
 <tr><td><code>tnom</code></td><td><code>f64</code></td><td><code>27.0</code></td><td>Temperature at which parameters are specified [°C].</td></tr>
 <tr><td><code>c10</code></td><td><code>f64</code></td><td><code>2e-30</code></td><td>GICCR constant [A² s].</td></tr>
 <tr><td><code>qp0</code></td><td><code>f64</code></td><td><code>2e-14</code></td><td>Zero-bias hole charge [C].</td></tr>
@@ -13225,7 +13223,7 @@ module TransitFrequency() {
 
 <p><strong>The transit frequency against the bias.</strong> The transit frequency <code>ft</code> is the frequency at which the transistor's current gain falls to one, the usual measure of how fast it is. Sweep the base voltage of <code>TransitFrequency</code> and print <code>ft</code> with the collector current at each point:</p>
 
-<pre data-lang="sh">piperine run hicum_card.msl --top TransitFrequency --analysis dc --sweep vbe --from 0.7 --to 1.05 --step 0.025 --print q1.ic --print q1.ft</pre>
+<pre data-lang="sh">piperine run hicum_card.msl --top TransitFrequency --analysis dc --sweep vbe --from 0.7 --to 1.05 --step 0.025 --print q1.ic_ --print q1.ft</pre>
 
 <p>Read the two columns side by side. At low current <code>ft</code> rises with the current, because the junction capacitances are charged faster by a larger transconductance. It reaches a peak, and then falls: past the critical current <code>ick</code>, which the transistor reports too, the transit charge grows faster than the current. That fall is the high-current fall-off HICUM is named for, and a circuit biased near the peak loses its speed quickly if its current rises.</p>
 
@@ -13270,7 +13268,7 @@ module TransitFrequency() {
 
 <p>and its parameters are mapped to the warmer temperature: at a fixed base voltage a warmer transistor carries more current, which dissipates more, which warms it more. That loop is why a transistor biased with a fixed base voltage can run away thermally, and why emitter resistors stabilize a power stage.</p>
 
-<p>The library writes the thermal path as a node of the nature <code>Thermal</code>, whose potential is a temperature and whose flow is a power (chapter 6). <code>VbicSelfHeating</code> and <code>Hicum2SelfHeating</code> have it as a fifth port, <code>dt</code>: the model puts its dissipated power into the port and <code>rth</code> and <code>cth</code> from the port to the reference, so the port's potential is the rise above the device temperature. Because it is a port, it can be connected: two transistors on one thermal node share their heat, and a thermal network of your own can stand for a heat sink. <code>Hicum2</code> can also heat itself with its thermal node kept inside, when <code>flsh</code> is 1 or 2 and <code>rth</code> is above zero, and reports the rise as <code>dtsh</code>. With <code>flsh</code> at 1 the power is that of the transfer and avalanche currents; at 2 it adds the junction currents and the series resistances.</p>
+<p>The library writes the thermal path as a node of the nature <code>Thermal</code>, whose potential is a temperature and whose flow is a power (chapter 6). <code>VbicSelfHeating</code> and <code>Hicum2SelfHeating</code> have it as a fifth port, <code>dt</code> in VBIC and <code>tj</code> in HICUM (whose instance parameter <code>dt</code>, the temperature offset, has HICUM's name): the model puts its dissipated power into the port and <code>rth</code> and <code>cth</code> from the port to the reference, so the port's potential is the rise above the device temperature. Because it is a port, it can be connected: two transistors on one thermal node share their heat, and a thermal network of your own can stand for a heat sink. <code>Hicum2</code> can also heat itself with its thermal node kept inside, when <code>flsh</code> is 1 or 2 and <code>rth</code> is above zero, and reports the rise as <code>dtsh</code>. With <code>flsh</code> at 1 the power is that of the transfer and avalanche currents; at 2 it adds the junction currents and the series resistances.</p>
 
 <pre data-lang="msl">use std::spice::bipolar::{Hicum2, Vbic, VbicSelfHeating};
 use std::spice::source::VoltageSource;
@@ -13292,7 +13290,7 @@ module Heating() {
 
 <p>The node <code>junction</code> reads the rise of <code>warm</code> in kelvin, and it equals <code>warm.p</code> times the 10&nbsp;000&nbsp;K/W of <code>rth</code>. <code>warm</code> carries more collector current than <code>cool</code>, which has the same card at the same bias but no thermal node, so its <code>rth</code> changes nothing. <code>inside.dtsh</code> is the same product for the HICUM transistor, <code>inside.p</code> times its <code>rth</code>. With a thermal resistance of 10&nbsp;000&nbsp;K/W the loop of heating and current is weak and settles a few kelvin up; give the same transistors a higher base voltage or a larger <code>rth</code>, and the rise and the current climb together.</p>
 
-<p>Two settings switch the effect off without removing the port. <code>VbicSelfHeating</code> heats only when <code>rth</code> is above zero and <code>selft</code> is left out or 1; <code>Hicum2SelfHeating</code> only when <code>flsh</code> is 1 or 2 and <code>rth</code> is above zero. Switched off, the model puts nothing into <code>dt</code> and reads no rise, and the port is a node with no branch of the model's, which the rest of the circuit must still hold at a defined potential.</p>
+<p>Two settings switch the effect off without removing the port. <code>VbicSelfHeating</code> heats only when <code>rth</code> is above zero and <code>selft</code> is left out or 1; <code>Hicum2SelfHeating</code> only when <code>flsh</code> is 1 or 2 and <code>rth</code> is above zero. Switched off, the model puts nothing into its thermal port and reads no rise, and the port is a node with no branch of the model's, which the rest of the circuit must still hold at a defined potential.</p>
 </section>
 
 <!-- ===================================================== 25 -->

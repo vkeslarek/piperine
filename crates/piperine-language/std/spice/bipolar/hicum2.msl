@@ -9,7 +9,7 @@
 //! the series resistances with their internal nodes, the limiting of the junction voltages, the temperature update, the
 //! depletion, diffusion and parasitic charges, the vertical NQS network, the fourteen noise sources of `hicum2noise.c`,
 //! the operating-point variables of `hicum2ask.c`, the safe-operating-area check of `hicum2soachk.c` and the
-//! self-heating, with the thermal node inside (`Hicum2`) or as the port `dt` (`Hicum2SelfHeating`).
+//! self-heating, with the thermal node `tj` inside (`Hicum2`) or as the port `tj` (`Hicum2SelfHeating`).
 
 use std::spice::bipolar::bjt::BjtPolarity;
 use std::spice::constants::{BOLTZMANN, BOLTZMANN_OVER_CHARGE, CHARGE};
@@ -1799,7 +1799,7 @@ fn flicker_coefficient(coefficient: f64, exponent: f64, current: f64) -> f64 {
 /// (a node exists when its resistance is not zero, as in `hicum2setup.c`), the limiting of the junction voltages, the
 /// temperature update, the charges, the vertical NQS network on the nodes `xf`, `xf1`, `xf2` (when `flnqs` or `flcomp`
 /// under 2.3 asks for it with `t0` and `alit` or `alqf` above zero), the noise and the self-heating with the thermal node
-/// `dt` inside the device (when `flsh` is 1 or 2 and `rth` is above zero).
+/// `tj` inside the device (when `flsh` is 1 or 2 and `rth` is above zero).
 /// From ngspice-47 `src/spicelib/devices/hicum2/hicum2ask.c, src/spicelib/devices/hicum2/hicum2noise.c, src/spicelib/devices/hicum2/hicum2setup.c, src/spicelib/devices/hicum2/hicum2soachk.c, src/spicelib/devices/hicum2/hicumL2.cpp, src/spicelib/devices/hicum2/hicumL2temp.cpp`; see `std/spice/NOTICE`.
 pub module Hicum2(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `type` of the model card, or its `npn` or `pnp` flag).
@@ -1808,18 +1808,15 @@ pub module Hicum2(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     area: f64 = 1.0;
     /// Device initially off.
     off: bool = false;
-    /// Initial B-E voltage (an element of ngspice's `ic` vector) [V].
-    icvbe: Option<f64>;
-    /// Initial C-E voltage (an element of ngspice's `ic` vector) [V].
-    icvce: Option<f64>;
-    /// Initial C-S voltage (an element of ngspice's `ic` vector) [V].
-    icvcs: Option<f64>;
+    /// Initial condition vector, in ngspice's order: the B-E, the C-E and the C-S voltage (ngspice puts the third on the
+    /// S-C junction voltage, `hicumL2.cpp` 1254) [V].
+    ic: Option<[f64; 3]>;
     /// Multiplier.
     m: Option<f64>;
     /// Instance temperature [°C].
     temp: Option<f64>;
-    /// Instance delta temperature [K] (ngspice `dt`).
-    dtemp: f64 = 0.0;
+    /// Instance delta temperature [K].
+    dt: f64 = 0.0;
     /// Temperature at which parameters are specified [°C].
     tnom: f64 = 27.0;
     /// GICCR constant [A² s].
@@ -2110,8 +2107,9 @@ pub module Hicum2(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     signal xf1: Electrical;
     /// The delayed transfer current (ngspice `xf2`).
     signal xf2: Electrical;
-    /// The temperature rise of the device over its ambient temperature (ngspice `dT`), inside the device.
-    signal dt: Thermal;
+    /// The temperature rise of the device over its ambient temperature (HICUM's `dT`, ngspice's `tempNode`), inside the
+    /// device; not named `dt`, which is the instance param of the temperature offset.
+    signal tj: Thermal;
 }
 
 analog for Hicum2 {
@@ -2122,14 +2120,14 @@ analog for Hicum2 {
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let card = Hicum2Card { multiplier, area, tnom, c10, qp0, ich, hf0, hfe, hfc, hjei, ahjei, rhjei, hjci, ibeis, mbei, ireis, mrei, ibeps, mbep, ireps, mrep, mcf, tbhrec, ibcis, mbci, ibcxs, mbcx, ibets, abet, tunode, favl, qavl, kavl, alfav, alqav, alkav, rbi0, rbx, fgeo, fdqr0, fcrbi, fqi, re, rcx, itss, msf, iscs, msc, tsf, cjei0, vdei, zei, ajei, cjep0, vdep, zep, ajep, cjci0, vdci, zci, vptci, cjcx0, vdcx, zcx, vptcx, fbcpar, fbepar, cjs0, vds, zs, vpts, cscp0, vdsp, zsp, vptsp, t0, dt0h, tbvl, tef0, gtfe, thcs, ahc, fthc, rci0, vlim, vces, vpt, aick, delck, tr, vcbar, icbar, acbar, cbepar, cbcpar, latb, latl, vgb, alt0, kt0, zetaci, alvs, alces, zetarbi, zetarbx, zetarcx, zetare, zetacx, vge, vgc, vgs, f1vg, f2vg, zetact, zetabet, alb, dvgbe, zetahjei, zetavgbe, rth, zetarth, alrth, cth, flcomp };
     // the device temperature of hicumL2temp.cpp 129-133 (dt is added even when temp is given) and its clipping
-    let unclipped = device_kelvin(temp, 0.0) + dtemp;
+    let unclipped = device_kelvin(temp, 0.0) + dt;
     let ambient = clip_temperature(unclipped);
     let selfheat = (flsh == 1 || flsh == 2) && rth > 0.0;
     let nqs = (flnqs != 0 || flcomp < 2.3) && t0 > 0.0 && (alit > 0.0 || alqf > 0.0);
     // the temperature rise of the thermal node, limited by limitlog (hicumL2.cpp 1781-1784), and the update at the
     // device temperature of 1799-1811
     let rise = if selfheat {
-        limit(potential(dt, gnd), |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
+        limit(potential(tj, gnd), |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
     } else {
         0.0
     };
@@ -2261,8 +2259,8 @@ analog for Hicum2 {
         v(ei, e) +> 0.0;
     }
     let held = analysis(Analysis::Transient) && is_static();
-    if icvbe.is_some() && held {
-        v(bi, ei) +> polarity_sign * icvbe.unwrap();
+    if ic.is_some() && held {
+        v(bi, ei) +> polarity_sign * ic.unwrap()[0];
     } else {
         i(bi, ei) +> polarity_sign * (internal_base_emitter + gmin() * vbiei)
             + polarity_sign * ddt(currents.internal_emitter.charge + emitter_diffusion_charge)
@@ -2273,7 +2271,7 @@ analog for Hicum2 {
         + white_noise(shot_density(peripheral_state), "ibep");
     // the B-E flicker noise lies across the internal junction with cfbe -1, else across the peripheral one
     if cfbe == -1 {
-        if !(icvbe.is_some() && held) {
+        if !(ic.is_some() && held) {
             i(bi, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
         }
     } else {
@@ -2283,8 +2281,8 @@ analog for Hicum2 {
         + polarity_sign * ddt(currents.transfer.reverse_charge + currents.internal_collector.charge)
         + white_noise(shot_density(ibci + iavl), "ibci");
     i(ci, bi) +> white_noise(shot_density(iavl), "iavl");
-    if icvce.is_some() && held {
-        v(ci, ei) +> polarity_sign * icvce.unwrap();
+    if ic.is_some() && held {
+        v(ci, ei) +> polarity_sign * ic.unwrap()[1];
     } else {
         i(ci, ei) +> polarity_sign * internal_collector_emitter + white_noise(shot_density(it), "it");
     }
@@ -2294,8 +2292,8 @@ analog for Hicum2 {
         + white_noise(shot_density(external_collector_state), "ijbcx");
     i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + ddt(device.parasitic_base_collector_outer * v(b, ci));
     i(bp, si) +> polarity_sign * currents.substrate.current;
-    if icvcs.is_some() && held {
-        v(si, ci) +> polarity_sign * icvcs.unwrap();
+    if ic.is_some() && held {
+        v(si, ci) +> polarity_sign * ic.unwrap()[2];
     } else {
         i(si, ci) +> polarity_sign * (currents.substrate_collector_current + gmin() * vsici)
             + polarity_sign * ddt(charges.substrate_junction.charge)
@@ -2325,9 +2323,9 @@ analog for Hicum2 {
         } else {
             device.cth_scaled
         };
-        flow(dt, gnd) +> rise / device.rth_t + ddt(heat_capacity * rise) - p;
+        flow(tj, gnd) +> rise / device.rth_t + ddt(heat_capacity * rise) - p;
     } else {
-        potential(dt, gnd) +> 0.0;
+        potential(tj, gnd) +> 0.0;
     }
 
     // the reported quantities of hicum2ask.c, named as ngspice names them
@@ -2336,7 +2334,8 @@ analog for Hicum2 {
     let vbc = v(b, c);
     let vce = v(c, e);
     let vsc = v(c, s);
-    let ic = polarity_sign * (it - ibci - external_collector_state - substrate_collector_state);
+    // ngspice's `ic`, the collector current; the param `ic` has the name (spec 21 rule 5), so it is `ic_`
+    let ic_ = polarity_sign * (it - ibci - external_collector_state - substrate_collector_state);
     let ib = polarity_sign * (ibei + ibci + external_collector_state + substrate_transfer_state);
     let ie = polarity_sign * (-ibei - peripheral_state - it);
     let is = polarity_sign * (substrate_collector_state - substrate_transfer_state);
@@ -2345,7 +2344,7 @@ analog for Hicum2 {
     let rbi = currents.base_resistance;
     let rb = rbi + device.rbx_t;
     let betadc = if ib != 0.0 {
-        ic / ib
+        ic_ / ib
     } else {
         0.0
     };
@@ -2395,30 +2394,27 @@ digital for Hicum2 {
     }
 }
 
-/// `Hicum2` with its thermal node as the port `dt` (ngspice's fifth terminal, `temp`): the temperature rise over the
-/// device temperature. With `flsh` 1 or 2 and `rth` above zero the module gives the dissipated power to `dt` and puts
-/// `rth` and `cth` between `dt` and the reference; otherwise ngspice disconnects the terminal (`hicum2setup.c` 636-645)
-/// and the module leaves `dt` without a branch.
+/// `Hicum2` with its thermal node as the port `tj` (ngspice's fifth terminal, `temp`; neither `temp` nor HICUM's `dt` is
+/// free, both are params): the temperature rise over the device temperature. With `flsh` 1 or 2 and `rth` above zero the
+/// module gives the dissipated power to `tj` and puts `rth` and `cth` between `tj` and the reference; otherwise ngspice
+/// disconnects the terminal (`hicum2setup.c` 636-645) and the module leaves `tj` without a branch.
 /// From ngspice-47 `src/spicelib/devices/hicum2/hicum2ask.c, src/spicelib/devices/hicum2/hicum2noise.c, src/spicelib/devices/hicum2/hicum2setup.c, src/spicelib/devices/hicum2/hicum2soachk.c, src/spicelib/devices/hicum2/hicumL2.cpp, src/spicelib/devices/hicum2/hicumL2temp.cpp`; see `std/spice/NOTICE`.
-pub module Hicum2SelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Electrical, dt: Thermal) {
+pub module Hicum2SelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Electrical, tj: Thermal) {
     /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `type` of the model card, or its `npn` or `pnp` flag).
     polarity: BjtPolarity = BjtPolarity::Npn;
     /// Area factor.
     area: f64 = 1.0;
     /// Device initially off.
     off: bool = false;
-    /// Initial B-E voltage (an element of ngspice's `ic` vector) [V].
-    icvbe: Option<f64>;
-    /// Initial C-E voltage (an element of ngspice's `ic` vector) [V].
-    icvce: Option<f64>;
-    /// Initial C-S voltage (an element of ngspice's `ic` vector) [V].
-    icvcs: Option<f64>;
+    /// Initial condition vector, in ngspice's order: the B-E, the C-E and the C-S voltage (ngspice puts the third on the
+    /// S-C junction voltage, `hicumL2.cpp` 1254) [V].
+    ic: Option<[f64; 3]>;
     /// Multiplier.
     m: Option<f64>;
     /// Instance temperature [°C].
     temp: Option<f64>;
-    /// Instance delta temperature [K] (ngspice `dt`).
-    dtemp: f64 = 0.0;
+    /// Instance delta temperature [K].
+    dt: f64 = 0.0;
     /// Temperature at which parameters are specified [°C].
     tnom: f64 = 27.0;
     /// GICCR constant [A² s].
@@ -2719,14 +2715,14 @@ analog for Hicum2SelfHeating {
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let card = Hicum2Card { multiplier, area, tnom, c10, qp0, ich, hf0, hfe, hfc, hjei, ahjei, rhjei, hjci, ibeis, mbei, ireis, mrei, ibeps, mbep, ireps, mrep, mcf, tbhrec, ibcis, mbci, ibcxs, mbcx, ibets, abet, tunode, favl, qavl, kavl, alfav, alqav, alkav, rbi0, rbx, fgeo, fdqr0, fcrbi, fqi, re, rcx, itss, msf, iscs, msc, tsf, cjei0, vdei, zei, ajei, cjep0, vdep, zep, ajep, cjci0, vdci, zci, vptci, cjcx0, vdcx, zcx, vptcx, fbcpar, fbepar, cjs0, vds, zs, vpts, cscp0, vdsp, zsp, vptsp, t0, dt0h, tbvl, tef0, gtfe, thcs, ahc, fthc, rci0, vlim, vces, vpt, aick, delck, tr, vcbar, icbar, acbar, cbepar, cbcpar, latb, latl, vgb, alt0, kt0, zetaci, alvs, alces, zetarbi, zetarbx, zetarcx, zetare, zetacx, vge, vgc, vgs, f1vg, f2vg, zetact, zetabet, alb, dvgbe, zetahjei, zetavgbe, rth, zetarth, alrth, cth, flcomp };
     // the device temperature of hicumL2temp.cpp 129-133 (dt is added even when temp is given) and its clipping
-    let unclipped = device_kelvin(temp, 0.0) + dtemp;
+    let unclipped = device_kelvin(temp, 0.0) + dt;
     let ambient = clip_temperature(unclipped);
     let selfheat = (flsh == 1 || flsh == 2) && rth > 0.0;
     let nqs = (flnqs != 0 || flcomp < 2.3) && t0 > 0.0 && (alit > 0.0 || alqf > 0.0);
     // the temperature rise of the thermal node, limited by limitlog (hicumL2.cpp 1781-1784), and the update at the
     // device temperature of 1799-1811
     let rise = if selfheat {
-        limit(potential(dt, gnd), |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
+        limit(potential(tj, gnd), |new, old| limitlog(new, old, TEMPERATURE_STEP_LIMIT), 0.0)
     } else {
         0.0
     };
@@ -2858,8 +2854,8 @@ analog for Hicum2SelfHeating {
         v(ei, e) +> 0.0;
     }
     let held = analysis(Analysis::Transient) && is_static();
-    if icvbe.is_some() && held {
-        v(bi, ei) +> polarity_sign * icvbe.unwrap();
+    if ic.is_some() && held {
+        v(bi, ei) +> polarity_sign * ic.unwrap()[0];
     } else {
         i(bi, ei) +> polarity_sign * (internal_base_emitter + gmin() * vbiei)
             + polarity_sign * ddt(currents.internal_emitter.charge + emitter_diffusion_charge)
@@ -2870,7 +2866,7 @@ analog for Hicum2SelfHeating {
         + white_noise(shot_density(peripheral_state), "ibep");
     // the B-E flicker noise lies across the internal junction with cfbe -1, else across the peripheral one
     if cfbe == -1 {
-        if !(icvbe.is_some() && held) {
+        if !(ic.is_some() && held) {
             i(bi, ei) +> flicker_noise(emitter_flicker, 1.0, "1overfbe");
         }
     } else {
@@ -2880,8 +2876,8 @@ analog for Hicum2SelfHeating {
         + polarity_sign * ddt(currents.transfer.reverse_charge + currents.internal_collector.charge)
         + white_noise(shot_density(ibci + iavl), "ibci");
     i(ci, bi) +> white_noise(shot_density(iavl), "iavl");
-    if icvce.is_some() && held {
-        v(ci, ei) +> polarity_sign * icvce.unwrap();
+    if ic.is_some() && held {
+        v(ci, ei) +> polarity_sign * ic.unwrap()[1];
     } else {
         i(ci, ei) +> polarity_sign * internal_collector_emitter + white_noise(shot_density(it), "it");
     }
@@ -2891,8 +2887,8 @@ analog for Hicum2SelfHeating {
         + white_noise(shot_density(external_collector_state), "ijbcx");
     i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + ddt(device.parasitic_base_collector_outer * v(b, ci));
     i(bp, si) +> polarity_sign * currents.substrate.current;
-    if icvcs.is_some() && held {
-        v(si, ci) +> polarity_sign * icvcs.unwrap();
+    if ic.is_some() && held {
+        v(si, ci) +> polarity_sign * ic.unwrap()[2];
     } else {
         i(si, ci) +> polarity_sign * (currents.substrate_collector_current + gmin() * vsici)
             + polarity_sign * ddt(charges.substrate_junction.charge)
@@ -2922,7 +2918,7 @@ analog for Hicum2SelfHeating {
         } else {
             device.cth_scaled
         };
-        flow(dt, gnd) +> rise / device.rth_t + ddt(heat_capacity * rise) - p;
+        flow(tj, gnd) +> rise / device.rth_t + ddt(heat_capacity * rise) - p;
     }
 
     // the reported quantities of hicum2ask.c, named as ngspice names them
@@ -2931,7 +2927,8 @@ analog for Hicum2SelfHeating {
     let vbc = v(b, c);
     let vce = v(c, e);
     let vsc = v(c, s);
-    let ic = polarity_sign * (it - ibci - external_collector_state - substrate_collector_state);
+    // ngspice's `ic`, the collector current; the param `ic` has the name (spec 21 rule 5), so it is `ic_`
+    let ic_ = polarity_sign * (it - ibci - external_collector_state - substrate_collector_state);
     let ib = polarity_sign * (ibei + ibci + external_collector_state + substrate_transfer_state);
     let ie = polarity_sign * (-ibei - peripheral_state - it);
     let is = polarity_sign * (substrate_collector_state - substrate_transfer_state);
@@ -2940,7 +2937,7 @@ analog for Hicum2SelfHeating {
     let rbi = currents.base_resistance;
     let rb = rbi + device.rbx_t;
     let betadc = if ib != 0.0 {
-        ic / ib
+        ic_ / ib
     } else {
         0.0
     };

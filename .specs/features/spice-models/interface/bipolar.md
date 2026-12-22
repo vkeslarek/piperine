@@ -277,19 +277,17 @@ The same params as `Vbic` (the table above, row for row); the module exists beca
 
 ## `Hicum2(c, b, e, s)`
 
-ngspice: element `Q`, `.model ... npn|pnp`, level 8 (`hicum2/`). HICUM level 2 (version 2.4.0 of the model): the transfer current of the generalized integral charge-control relation, whose hole charge the model iterates in a loop of its own (`calc_it`, `hicumL2.cpp` 997-1080), the base, avalanche, tunnelling and substrate currents, the depletion and minority charges, the vertical non-quasi-static nodes and the lateral NQS shunt of the base resistance. The substrate is a port (`s`, design 3.1 rule 5). `rcx`, `rbx`, `re`, `rsu` given and non-zero, and `rbi0` non-zero, give the internal nodes `ci`, `bp`, `ei`, `si`, `bi`; `flsh` 1 or 2 with `rth` above 0 gives the internal thermal node `dt` of the temperature rise, which this module keeps inside (ngspice creates it when the instance has no fifth terminal, `hicum2setup.c` 633).
+ngspice: element `Q`, `.model ... npn|pnp`, level 8 (`hicum2/`). HICUM level 2 (version 2.4.0 of the model): the transfer current of the generalized integral charge-control relation, whose hole charge the model iterates in a loop of its own (`calc_it`, `hicumL2.cpp` 997-1080), the base, avalanche, tunnelling and substrate currents, the depletion and minority charges, the vertical non-quasi-static nodes and the lateral NQS shunt of the base resistance. The substrate is a port (`s`, design 3.1 rule 5). `rcx`, `rbx`, `re`, `rsu` given and non-zero, and `rbi0` non-zero, give the internal nodes `ci`, `bp`, `ei`, `si`, `bi`; `flsh` 1 or 2 with `rth` above 0 gives the internal thermal node `tj` of the temperature rise, which this module keeps inside (ngspice creates it when the instance has no fifth terminal, `hicum2setup.c` 633; the node is not named `dt`, HICUM's name, because the instance param `dt` has that name).
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
 | `polarity` | `npn`, `pnp` | `BjtPolarity = BjtPolarity::Npn` | — | The type keyword of the model card: `npn`, `pnp` (ngspice's `type`). | default (ngspice: an unknown type is `npn`, `hicum2setup.c` 38) | none |
 | `area` | `area` | `f64 = 1.0` | — | Area factor. | default | none |
 | `off` | `off` | `bool = false` | — | Device initially off. | flag | none |
-| `icvbe` | `ic` | `Option<f64>` | V | Initial B-E voltage (an element of ngspice's `ic` vector). | option | none |
-| `icvce` | `ic` | `Option<f64>` | V | Initial C-E voltage (an element of ngspice's `ic` vector). | option | none |
-| `icvcs` | `ic` | `Option<f64>` | V | Initial C-S voltage (an element of ngspice's `ic` vector). | option | none |
+| `ic` | `ic` | `Option<[f64; 3]>` | V | Initial conditions in ngspice's order: the B-E, the C-E and the C-S voltage (`hicum2param.c` 48-63). | option: given, the three branches are held at its values in the operating point of a transient | none |
 | `m` | `m` | `Option<f64>` | — | Multiplier. | option | none |
 | `temp` | `temp` | `Option<f64>` | °C | Instance temperature. | option | none |
-| `dtemp` | `dt` | `f64 = 0.0` | K | Instance delta temperature. | default (ngspice adds it to the temperature even when `temp` is given, `hicumL2temp.cpp` 131) | none |
+| `dt` | `dt` | `f64 = 0.0` | K | Instance delta temperature. | default (ngspice adds it to the temperature even when `temp` is given, `hicumL2temp.cpp` 131) | none |
 | `tnom` | `tnom` | `f64 = 27.0` | °C | Temperature at which parameters are specified. | computed (ngspice: the run's nominal temperature, design 3.4 rule 6) | none |
 | `c10` | `c10` | `f64 = 2e-30` | A^2 s | GICCR constant. | default | none |
 | `qp0` | `qp0` | `f64 = 2e-14` | C | Zero-bias hole charge. | default | none |
@@ -428,9 +426,9 @@ ngspice: element `Q`, `.model ... npn|pnp`, level 8 (`hicum2/`). HICUM level 2 (
 | `vbc_max` | `vbc_max` | `f64 = 1e99` | V | Maximum voltage B-C junction. | default | none |
 | `vce_max` | `vce_max` | `f64 = 1e99` | V | Maximum voltage C-E branch. | default | none |
 
-## `Hicum2SelfHeating(c, b, e, s, dt)`
+## `Hicum2SelfHeating(c, b, e, s, tj)`
 
-The same params as `Hicum2` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4): it is ngspice's instance with its fifth terminal `temp`. The thermal port `dt` (`Thermal`, as HICUM names its thermal node) carries the temperature rise over the device temperature: the module computes its temperature from `device_kelvin(...) + dtemp + potential(dt)`, gives the dissipated power to `dt` and puts the thermal resistance `rth` and capacitance `cth` between `dt` and the reference. With `flsh` 0, or `rth` left out or 0, ngspice disconnects the terminal (`hicum2setup.c` 641) and the module leaves `dt` without a branch.
+The same params as `Hicum2` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4): it is ngspice's instance with its fifth terminal `temp`. The thermal port `tj` (`Thermal`) carries the temperature rise over the device temperature: the module computes its temperature from `device_kelvin(...) + dt + potential(tj)`, gives the dissipated power to `tj` and puts the thermal resistance `rth` and capacitance `cth` between `tj` and the reference. With `flsh` 0, or `rth` left out or 0, ngspice disconnects the terminal (`hicum2setup.c` 641) and the module leaves `tj` without a branch.
 
 ## Ngspice parameters with no param
 
@@ -443,10 +441,9 @@ The same params as `Hicum2` (the table above, row for row); the module exists be
 | `vers`, `vref` | vbic | `level-version`: the module |
 | `npn`, `pnp` | vbic | `type-keyword`: the param `polarity` |
 | `sens_*` | vbic | `sens` |
-| `ic` (the vector of initial conditions) | hicum2 | `ic-vector`: the scalar params `icvbe`, `icvce`, `icvcs` |
 | `version` | hicum2 | `level-version`: the module |
 | `type`, `npn`, `pnp` | hicum2 | `type-keyword`: the param `polarity` |
-| `tk`, `dtsh`, `it` | hicum2 | none of the list: ngspice's table marks them settable, but `hicum2param.c` refuses them (`E_BADPARM`); they are read-only quantities and are the operating-point variables `tk`, `dtsh`, `it` (Decisions taken) |
+| `tk`, `dtsh`, `it` | hicum2 | `read-only`: ngspice's table marks them settable, but `hicum2param.c` refuses them (`E_BADPARM`); they are the operating-point variables `tk`, `dtsh`, `it` |
 
 ## Decisions taken
 
@@ -470,10 +467,10 @@ The same params as `Hicum2` (the table above, row for row); the module exists be
 18. **Units** are those of the VBIC 1.2 parameter list (`gamm`, `hrcf`, `qtf`, `wbe`, `wsp`, `art`, `qbm`, the `x...` exponents and the noise coefficients are pure numbers; `avc1` is 1/V and `avc2` V; `tnf`, `tavc`, `tnbbe`, `tvbbe1` are 1/K and `tvbbe2` 1/K^2; the activation energies are eV).
 19. **The reported quantities** of `vbicask.c` are named `let`s of the `analog` block (design 3.8): `vbe`, `vbc`, `ic`, `ib`, `ie`, `p`, `beta`, `gm`, `go`, `gpi`, `gmu`, `gx`, `cbe`, `cbex`, `cbc`, `cbcx`, `cbep`, `cbcp`, `qbe`, `qbc`; the substrate current `is` collides with the param `is` (spec 21 rule 5: a `let` of a param's name is not listed), so it is `is_`, the trailing `_` of a keyword (spec 22.13 rule 6). `power` and `betad` are ngspice aliases of `p` and `beta`.
 20. **The safe-operating-area check** (`vbicsoachk.c`) is an `on settle()` reaction: a record per exceeded limit (`vbe_max`, `vbc_max`, `vce_max`, `vsub_max`), one when the substrate junction is forward biased beyond `vsubfwd`, and the operating-region record (off, saturation, forward, reverse) that ngspice prints only under `.option soacheck=2`: here it is a stream of its own, which a host reads by subscribing to it.
-21. **`Hicum2` keeps the thermal node inside; `Hicum2SelfHeating` makes it the port `dt`** (design 3.1 rule 4, 3.2 rule 5: HICUM names its thermal node `dT`, ngspice's terminal is `temp`). Both modules have the same params and share their equations through the functions of `hicum2.msl`. ngspice's instance param `dt` is the param `dtemp` (spec 22.13 rule 10), which also leaves the name `dt` to the thermal port.
-22. **HICUM's `ic` vector is the scalar params `icvbe`, `icvce`, `icvcs`**, named after ngspice's fields `HICUMicVBE`, `HICUMicVCE`, `HICUMicVCS` (`hicum2param.c` 48-63): given, the branch is held at the value in the operating point of a transient (section 16 H7). ngspice's table has no scalar names for them.
+21. **`Hicum2` keeps the thermal node inside; `Hicum2SelfHeating` makes it the port `tj`** (design 3.1 rule 4, 3.2 rule 5). ngspice's names win (ruling 2026-12-22): the instance param is `dt` (`IP("dt", HICUM_DTEMP)`, `hicum2.c`), as ngspice names it, and `temp` stays; so the thermal node cannot be `dt`, HICUM's own name for it (`dT`), nor `temp`, ngspice's name of the fifth terminal and of a param. It is `tj`, the name design 3.2 rule 5 gives a junction-temperature terminal, in both modules (a port of `Hicum2SelfHeating`, an internal node of `Hicum2`). Both modules have the same params and share their equations through the functions of `hicum2.msl`.
+22. **HICUM's `ic` is the param `ic: Option<[f64; 3]>`** in ngspice's order, the B-E, the C-E and the C-S voltage (`hicum2param.c` 48-63, the fields `HICUMicVBE`, `HICUMicVCE`, `HICUMicVCS`): ngspice's table has only the vector, so the vector is the param (ruling 2026-12-22). Given, the three branches are held at its values in the operating point of a transient (section 16 H7). ngspice also accepts a vector of one or two elements (the others then come from the nodes' `.ic` values, `hicum2getic.c`); the param takes the three. The reported collector current, ngspice's `ic`, collides with the param and is `ic_` (spec 21 rule 5, as VBIC's `is_`).
 23. **`favl` is the one `Option<f64>` of the model**: `hicumL2.cpp` 1759 limits the B-C voltage when it is given, even as 0. `rbx`, `re`, `rcx`, `rsu`, `t0`, `rth`, which the map lists as given-ness reads, are `f64 = 0.0`: ngspice reads each as `given && value != 0` (or `> 0`), which with the default 0 is the value test alone (decision 1: the read changes no value). The table says where each is read.
 24. **`tunode`, `flnqs`, `cfbe`, `flcono`, `flsh` are `i32`** (`IF_INTEGER` in ngspice's table), **`flcomp` is `f64`** (`IF_REAL`: a version number). ngspice returns no error for any of their values, so none has a `where` (design 3.5 rule 1); the table states what each value does.
-25. **`tk`, `dtsh`, `it` are not params**: ngspice's table writes them `IOPU`, but `HICUMparam` returns `E_BADPARM` for them; they are the device temperature, its rise by self-heating and the transfer current, reported as operating-point variables. Design 3.9 has no row for a settable-looking name that is read-only; the row of the table above says so.
+25. **`tk`, `dtsh`, `it` are not params**: ngspice's table writes them `IOPU`, but `HICUMparam` returns `E_BADPARM` for them; they are the device temperature, its rise by self-heating and the transfer current, reported as operating-point variables. They are the row `read-only` of design 3.9 (ruling 2026-12-22).
 26. **`flcono` is a param that changes nothing**: ngspice-47 reads it nowhere (`hicum2noise.c` has no correlated noise); the module keeps it so a card that sets it is accepted, and its noise has no correlation term, as ngspice's.
 27. **The units are HICUM's manual's**: `c10` is A²s, `qp0` and `qavl` are charges, `favl` is 1/V, `vlim` is a voltage; the generic table of the tool gives other units to these names for other devices.
