@@ -1,4 +1,4 @@
-* pmos, the body node: the admittances from the body contact at vgs = vds = 1.0 V
+* pmos, the body node behind rbody = 1e5 (rhalo = 1e13) and rbsh = 2e5: the admittances from the body contact at vgs = vds = 1.0 V
 VD d 0 DC -1.0
 VG g 0 DC -1.0
 VS s 0 DC 0.0
@@ -20,12 +20,12 @@ M1 d g s e p b mch l=4e-08 w=2e-07
 + tbox=4e-007
 + toxqm=2e-009
 + tnom=27
-+ rbody=100.0
-+ rbsh=0
++ rbody=100000.0
++ rbsh=200000.0
 + rsh=0
 + dtoxcv=0
 + xj=7e-008
-+ rhalo=0
++ rhalo=10000000000000.0
 + nch=1e+019
 + ngate=3e+020
 + wint=5.5544e-009

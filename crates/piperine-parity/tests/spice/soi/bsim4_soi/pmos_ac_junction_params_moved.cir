@@ -1,9 +1,9 @@
-* pmos, the sidewall junction capacitance moved (pbswg, cjswg) and acde: the admittances from the drain at vgs = 0 V, vds = 0.6 V
+* pmos, the sidewall junction capacitance moved (pbswg, cjswg) with the drain perimeter pd = 2 um: the admittances from the drain at vgs = 0 V, vds = 0.6 V
 VD d 0 DC -0.6 AC 1
 VG g 0 DC 0.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e mch l=4e-08 w=2e-07
+M1 d g s e mch l=4e-08 w=2e-07 pd=2e-06
 .model mch pmos level=10
 + binunit=1
 + mobmod=1
@@ -150,7 +150,7 @@ M1 d g s e mch l=4e-08 w=2e-07
 + asd=0.3
 + csdesw=8.73e-011
 + delvt=-0.031456
-+ acde=1.1
++ acde=1
 + moin=25
 + ckappa=3.2309
 + cgdl=1.5533e-010

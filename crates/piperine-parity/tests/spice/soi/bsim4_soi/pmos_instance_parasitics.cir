@@ -1,9 +1,9 @@
-* pmos, the instance: m = 2, nf = 2, ad, as, pd, ps, nrd, nrs with rsh = 20, delvto = 0.02: id-vds at vgs = 1.0 V
+* pmos, the instance: m = 2, nf = 2, nrd, nrs with rsh = 20, delvto = 0.02: id-vds at vgs = 1.0 V
 VD d 0 DC 0.0
 VG g 0 DC -1.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e mch l=4e-08 w=4e-07 m=2.0 nf=2.0 ad=4e-14 as=4.5e-14 pd=6e-07 ps=6.5e-07 nrd=2.0 nrs=1.5 delvto=0.02
+M1 d g s e mch l=4e-08 w=4e-07 m=2.0 nf=2.0 nrd=2.0 nrs=1.5 delvto=0.02
 .model mch pmos level=10
 + binunit=1
 + mobmod=1

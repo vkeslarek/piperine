@@ -1,4 +1,4 @@
-* pmos, the threshold derived from the process (no k1, k2: gamma1, gamma2, vbx, vbm, xt, nsub, nsd): id-vgs at vds = 0.05 V, vbs = -0.3 V
+* pmos, the threshold derived from the process (no k1, k2: gamma1, gamma2, vbx, vbm): id-vgs at vds = 0.05 V, vbs = -0.3 V
 VD d 0 DC -0.05
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -184,8 +184,5 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + gamma2=0.45
 + vbx=-1.0
 + vbm=-2.5
-+ xt=1.5e-07
-+ nsub=1e+17
-+ nsd=2e+20
 .dc vg 0.0 -1.2 -0.05
 .end

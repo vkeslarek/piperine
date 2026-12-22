@@ -1,4 +1,4 @@
-* pmos, the gate tunnelling parameters moved from the card (ntox, ebg, vevb, vecb, vgb1, vgb2), w = 10 um: id-vgs at vds = 0.05 V, the gate and drain currents
+* pmos, the gate tunnelling parameters moved from the card (ebg, vevb, vgb1 = 10), w = 10 um: id-vgs at vds = 0.05 V, the gate and drain currents
 VD d 0 DC -0.05
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -80,7 +80,7 @@ M1 d g s e mch l=4e-08 w=1e-05
 + pvag=0.116
 + delta=0.01
 + vevb=0.08
-+ vecb=0.03
++ vecb=0.026
 + alpha0=5.0707e-009
 + beta0=0.0007605
 + beta1=0.0002767
@@ -110,11 +110,11 @@ M1 d g s e mch l=4e-08 w=1e-05
 + agidl=0
 + bgidl=0
 + ebg=1.15
-+ vgb1=280.0
-+ vgb2=18.0
++ vgb1=10.0
++ vgb2=17
 + voxh=1.5
 + deltavox=0.004
-+ ntox=1.1
++ ntox=1
 + ntun=1
 + ndiode=1
 + nrecf0=1.5

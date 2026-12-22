@@ -553,28 +553,28 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, soimod 1 on the thin-film card with the full-depletion parameters (vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd): id-vgs at vds = 0.05 V, the back gate at 1 V"
+condition = "nmos, soimod 1 on the thin-film card with the full-depletion parameters (vbsa, nofffd = 3, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd) and nsub = 2e17: id-vgs from -0.3 V at vds = 0.05 V, the back gate at 1 V"
 analysis = "dc"
 case = "nmos_soimod1_full_depletion_params"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, soimod 1 on the thin-film card with the full-depletion parameters (vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd): id-vgs at vds = 0.05 V, the back gate at 1 V"
+condition = "pmos, soimod 1 on the thin-film card with the full-depletion parameters (vbsa, nofffd = 3, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd) and nsub = 2e17: id-vgs from -0.3 V at vds = 0.05 V, the back gate at 1 V"
 analysis = "dc"
 case = "pmos_soimod1_full_depletion_params"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, soimod 1 on the thin-film card, fdmod 1 (the improved dVbi with vsce, cdsbs, etsi): id-vgs at vds = 0.05 V, the back gate at 1 V"
+condition = "nmos, soimod 1 on the thin-film card, fdmod 1 (the improved dVbi with vsce, cdsbs, dvbd0): id-vgs at vds = 0.05 V, the back gate at 1 V"
 analysis = "dc"
 case = "nmos_soimod1_fdmod1"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, soimod 1 on the thin-film card, fdmod 1 (the improved dVbi with vsce, cdsbs, etsi): id-vgs at vds = 0.05 V, the back gate at 1 V"
+condition = "pmos, soimod 1 on the thin-film card, fdmod 1 (the improved dVbi with vsce, cdsbs, dvbd0): id-vgs at vds = 0.05 V, the back gate at 1 V"
 analysis = "dc"
 case = "pmos_soimod1_fdmod1"
 quantities = ["i(vd)"]
@@ -623,14 +623,14 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, soimod 3 on the thin-film card choosing 1, fdmod 1 (vsce, cdsbs): id-vgs at vds = 0.05 V, the back gate at -1 V"
+condition = "nmos, soimod 3 on the thin-film card choosing 1, fdmod 1 (vsce, cdsbs, dvbd0): id-vgs at vds = 0.05 V, the back gate at -1 V"
 analysis = "dc"
 case = "nmos_soimod3_fdmod1"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, soimod 3 on the thin-film card choosing 1, fdmod 1 (vsce, cdsbs): id-vgs at vds = 0.05 V, the back gate at -1 V"
+condition = "pmos, soimod 3 on the thin-film card choosing 1, fdmod 1 (vsce, cdsbs, dvbd0): id-vgs at vds = 0.05 V, the back gate at -1 V"
 analysis = "dc"
 case = "pmos_soimod3_fdmod1"
 quantities = ["i(vd)"]
@@ -679,14 +679,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, mobmod 4: id-vgs at vds = 0.05 V (eu, ucs, ucste, ud, ud1 set)"
+condition = "nmos, mobmod 4: id-vgs at vds = 0.05 V (eu, ua, ucs, ucste, ud, ud1 set) at 150 C"
 analysis = "dc"
 case = "nmos_mobmod4"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, mobmod 4: id-vgs at vds = 0.05 V (eu, ucs, ucste, ud, ud1 set)"
+condition = "pmos, mobmod 4: id-vgs at vds = 0.05 V (eu, ua, ucs, ucste, ud, ud1 set) at 150 C"
 analysis = "dc"
 case = "pmos_mobmod4"
 quantities = ["i(vd)"]
@@ -707,16 +707,30 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the threshold derived from the process (no k1, k2: gamma1, gamma2, vbx, vbm, xt, nsub, nsd): id-vgs at vds = 0.05 V, vbs = -0.3 V"
+condition = "nmos, the threshold derived from the process (no k1, k2: gamma1, gamma2, vbx, vbm): id-vgs at vds = 0.05 V, vbs = -0.3 V"
 analysis = "dc"
 case = "nmos_process_derived"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the threshold derived from the process (no k1, k2: gamma1, gamma2, vbx, vbm, xt, nsub, nsd): id-vgs at vds = 0.05 V, vbs = -0.3 V"
+condition = "pmos, the threshold derived from the process (no k1, k2: gamma1, gamma2, vbx, vbm): id-vgs at vds = 0.05 V, vbs = -0.3 V"
 analysis = "dc"
 case = "pmos_process_derived"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the threshold derived from the process with vbx from xt = 50 nm (no k1, k2, vbx: gamma1, gamma2, vbm, xt): id-vgs at vds = 0.05 V, vbs = -0.3 V"
+analysis = "dc"
+case = "nmos_process_derived_xt"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the threshold derived from the process with vbx from xt = 50 nm (no k1, k2, vbx: gamma1, gamma2, vbm, xt): id-vgs at vds = 0.05 V, vbs = -0.3 V"
+analysis = "dc"
+case = "pmos_process_derived_xt"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
@@ -931,6 +945,20 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, iiimod 0 with fbjtii = 1, alpha0 = 5e-7 and the bipolar current off (bjtoff = 1): vgs = 0 V, the body 0.7 V forward: drain and body currents"
+analysis = "dc"
+case = "nmos_iiimod0_bjtoff"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, iiimod 0 with fbjtii = 1, alpha0 = 5e-7 and the bipolar current off (bjtoff = 1): vgs = 0 V, the body 0.7 V forward: drain and body currents"
+analysis = "dc"
+case = "pmos_iiimod0_bjtoff"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, the body junctions forward: vbs from 0 to 0.8 V, drain and source at 0 V: body and drain currents"
 analysis = "dc"
 case = "nmos_body_diode_forward"
@@ -959,14 +987,14 @@ quantities = ["i(vp)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the drain junction with its own parameters (the *d set, ahli, ahlid, ln): vbs from -0.6 to 0.8 V at vds = 0.3 V: body and drain currents"
+condition = "nmos, the drain junction with its own parameters (idbjt, ahli, ln; the rest of the *d set is held by the hot and drain cells): vbs from -0.6 to 0.8 V at vds = 0.3 V: body and drain currents"
 analysis = "dc"
 case = "nmos_body_diode_asymmetric"
 quantities = ["i(vp)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the drain junction with its own parameters (the *d set, ahli, ahlid, ln): vbs from -0.6 to 0.8 V at vds = 0.3 V: body and drain currents"
+condition = "pmos, the drain junction with its own parameters (idbjt, ahli, ln; the rest of the *d set is held by the hot and drain cells): vbs from -0.6 to 0.8 V at vds = 0.3 V: body and drain currents"
 analysis = "dc"
 case = "pmos_body_diode_asymmetric"
 quantities = ["i(vp)", "i(vd)"]
@@ -1029,6 +1057,20 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, the high injection of the drain junction (ahlid = 1e-10, idbjt = 1e-3), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents"
+analysis = "dc"
+case = "nmos_body_diode_drain_injection"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the high injection of the drain junction (ahlid = 1e-10, idbjt = 1e-3), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents"
+analysis = "dc"
+case = "pmos_body_diode_drain_injection"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V"
 analysis = "ac"
 case = "nmos_ac_junction_drain_hot"
@@ -1057,14 +1099,14 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the body contact with nseg = 2, nbc = 1 (rbsh = 100: its drop at these body currents is under the floor): id-vgs at vds = 1.2 V"
+condition = "nmos, the body contact with nseg = 2, nbc = 1: id-vgs at vds = 1.2 V"
 analysis = "dc"
 case = "nmos_contact_resistive_segments"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the body contact with nseg = 2, nbc = 1 (rbsh = 100: its drop at these body currents is under the floor): id-vgs at vds = 1.2 V"
+condition = "pmos, the body contact with nseg = 2, nbc = 1: id-vgs at vds = 1.2 V"
 analysis = "dc"
 case = "pmos_contact_resistive_segments"
 quantities = ["i(vd)", "i(vp)"]
@@ -1169,30 +1211,44 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the pocket implant (dvtp0-4, minv, pdits, pditsl, pditsd, fprout, k1w1, k1w2, lpeb, nlx): id-vgs at vds = 1.2 V"
+condition = "nmos, the pocket implant (dvtp0-4, pdits, pditsl, pditsd, fprout, k1w1, k1w2, lpeb): id-vgs at vds = 1.2 V, vbs = -0.2 V"
 analysis = "dc"
 case = "nmos_pocket_idvg"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the pocket implant (dvtp0-4, minv, pdits, pditsl, pditsd, fprout, k1w1, k1w2, lpeb, nlx): id-vgs at vds = 1.2 V"
+condition = "pmos, the pocket implant (dvtp0-4, pdits, pditsl, pditsd, fprout, k1w1, k1w2, lpeb): id-vgs at vds = 1.2 V, vbs = -0.2 V"
 analysis = "dc"
 case = "pmos_pocket_idvg"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the pocket implant: id-vds at vgs = 1.0 V"
+condition = "nmos, the pocket implant with the moderate inversion minv: id-vds at vgs = 1.0 V"
 analysis = "dc"
 case = "nmos_pocket_idvd"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the pocket implant: id-vds at vgs = 1.0 V"
+condition = "pmos, the pocket implant with the moderate inversion minv: id-vds at vgs = 1.0 V"
 analysis = "dc"
 case = "pmos_pocket_idvd"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, nlx = 1e-8 in place of lpe0 (not given): id-vgs at vds = 1.2 V"
+analysis = "dc"
+case = "nmos_lateral_nonuniform_nlx"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, nlx = 1e-8 in place of lpe0 (not given): id-vgs at vds = 1.2 V"
+analysis = "dc"
+case = "pmos_lateral_nonuniform_nlx"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
@@ -1211,6 +1267,48 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, mtrlmod 1 at 150 C (the band gap bg0sub, tbgasub, tbgbsub): id-vgs at vds = 1.2 V"
+analysis = "dc"
+case = "nmos_mtrlmod1_idvg_hot"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, mtrlmod 1 at 150 C (the band gap bg0sub, tbgasub, tbgbsub): id-vgs at vds = 1.2 V"
+analysis = "dc"
+case = "pmos_mtrlmod1_idvg_hot"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the gate oxide permittivity epsrox = 4.2 under mtrlmod 0 (the characteristic length litl, b4soitemp.c 1296-1298): id-vgs at vds = 1.2 V"
+analysis = "dc"
+case = "nmos_oxide_permittivity"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the gate oxide permittivity epsrox = 4.2 under mtrlmod 0 (the characteristic length litl, b4soitemp.c 1296-1298): id-vgs at vds = 1.2 V"
+analysis = "dc"
+case = "pmos_oxide_permittivity"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, soimod 1, fdmod 1 on the thin-film card with mtrlmod 1 and the film thickness etsi = 50 nm: id-vgs at vds = 0.05 V, the back gate at 1 V"
+analysis = "dc"
+case = "nmos_soimod1_mtrlmod1"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, soimod 1, fdmod 1 on the thin-film card with mtrlmod 1 and the film thickness etsi = 50 nm: id-vgs at vds = 0.05 V, the back gate at 1 V"
+analysis = "dc"
+case = "pmos_soimod1_mtrlmod1"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, mtrlmod 1 with a metal gate (epsrgate = 0): id-vgs at vds = 0.05 V"
 analysis = "dc"
 case = "nmos_mtrlmod1_metal_gate"
@@ -1225,28 +1323,28 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the instance: m = 2, nf = 2, ad, as, pd, ps, nrd, nrs with rsh = 20, delvto = 0.02: id-vds at vgs = 1.0 V"
+condition = "nmos, the instance: m = 2, nf = 2, nrd, nrs with rsh = 20, delvto = 0.02: id-vds at vgs = 1.0 V"
 analysis = "dc"
 case = "nmos_instance_parasitics"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the instance: m = 2, nf = 2, ad, as, pd, ps, nrd, nrs with rsh = 20, delvto = 0.02: id-vds at vgs = 1.0 V"
+condition = "pmos, the instance: m = 2, nf = 2, nrd, nrs with rsh = 20, delvto = 0.02: id-vds at vgs = 1.0 V"
 analysis = "dc"
 case = "pmos_instance_parasitics"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the operating point with off, bjtoff = 1, debug = 1, nrb = 2, paramchk = 1 and the initial conditions ic (which a .op ignores on both sides)"
+condition = "nmos, the operating point with off, debug = 1, nrb = 2, paramchk = 1 (accepted; none moves this current: the matrix header) and the initial conditions ic (which a .op ignores on both sides)"
 analysis = "op"
 case = "nmos_instance_flags_op"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the operating point with off, bjtoff = 1, debug = 1, nrb = 2, paramchk = 1 and the initial conditions ic (which a .op ignores on both sides)"
+condition = "pmos, the operating point with off, debug = 1, nrb = 2, paramchk = 1 (accepted; none moves this current: the matrix header) and the initial conditions ic (which a .op ignores on both sides)"
 analysis = "op"
 case = "pmos_instance_flags_op"
 quantities = ["i(vd)"]
@@ -1757,31 +1855,45 @@ quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, vgstcvmod 2 (minvcv, voffcv): the admittances from the gate at vgs = 0.4 V, vds = 0.6 V"
+condition = "nmos, vgstcvmod 2 (minvcv = -5, voffcv = -0.1): the admittances from the gate at vgs = 0.4 V, vds = 0.6 V"
 analysis = "ac"
 case = "nmos_ac_vgstcvmod2"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, vgstcvmod 2 (minvcv, voffcv): the admittances from the gate at vgs = 0.4 V, vds = 0.6 V"
+condition = "pmos, vgstcvmod 2 (minvcv = -5, voffcv = -0.1): the admittances from the gate at vgs = 0.4 V, vds = 0.6 V"
 analysis = "ac"
 case = "pmos_ac_vgstcvmod2"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, capmod 3 with cgeo, csdmin, vsdfb, vsdth, asd, as = 4.5e-13, ad = 4e-13 and the back-gate contact area aebcp = 5e-13 (cfrcoeff, toxp set and read nowhere): the admittances from the back gate at vgs = 0.6 V, vds = 0.6 V"
+condition = "nmos, capmod 3 with cgeo, csdmin, vsdfb, vsdth, asd, as = 4.5e-13, ad = 4e-13, ps = 3 um and the back-gate contact area aebcp = 5e-13, the sidewall fringe cfrcoeff (toxp set and overwritten): the admittances from the back gate at vgs = 0.6 V, vds = 0.6 V"
 analysis = "ac"
 case = "nmos_ac_capacitance_extras"
 quantities = ["i(ve)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, capmod 3 with cgeo, csdmin, vsdfb, vsdth, asd, as = 4.5e-13, ad = 4e-13 and the back-gate contact area aebcp = 5e-13 (cfrcoeff, toxp set and read nowhere): the admittances from the back gate at vgs = 0.6 V, vds = 0.6 V"
+condition = "pmos, capmod 3 with cgeo, csdmin, vsdfb, vsdth, asd, as = 4.5e-13, ad = 4e-13, ps = 3 um and the back-gate contact area aebcp = 5e-13, the sidewall fringe cfrcoeff (toxp set and overwritten): the admittances from the back gate at vgs = 0.6 V, vds = 0.6 V"
 analysis = "ac"
 case = "pmos_ac_capacitance_extras"
 quantities = ["i(ve)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, the charge length and width reductions (llc, lwc, lwlc, wlc, wwc, wwlc), l = 0.1 um, w = 1 um: the admittances from the gate at vgs = vds = 0.6 V"
+analysis = "ac"
+case = "nmos_ac_geometry_reductions"
+quantities = ["i(vg)", "i(vd)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the charge length and width reductions (llc, lwc, lwlc, wlc, wwc, wwlc), l = 0.1 um, w = 1 um: the admittances from the gate at vgs = vds = 0.6 V"
+analysis = "ac"
+case = "pmos_ac_geometry_reductions"
+quantities = ["i(vg)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
@@ -1799,42 +1911,42 @@ quantities = ["i(vg)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, mtrlmod 1: the admittances from the gate at vgs = vds = 1.0 V"
+condition = "nmos, mtrlmod 1 with the oxide of the charge from eot (leffeot, weffeot, vddeot, tempeot, ados, bdos): the admittances from the gate at vgs = vds = 1.0 V"
 analysis = "ac"
 case = "nmos_ac_mtrlmod1"
 quantities = ["i(vg)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, mtrlmod 1: the admittances from the gate at vgs = vds = 1.0 V"
+condition = "pmos, mtrlmod 1 with the oxide of the charge from eot (leffeot, weffeot, vddeot, tempeot, ados, bdos): the admittances from the gate at vgs = vds = 1.0 V"
 analysis = "ac"
 case = "pmos_ac_mtrlmod1"
 quantities = ["i(vg)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, rgatemod 0 (rshg, ngcon, xgw, xgl, xrcrg1, xrcrg2): the admittances from the gate at vgs = vds = 1.0 V"
+condition = "nmos, rgatemod 0 (the gate set accepted, no gate resistance): the admittances from the gate at vgs = vds = 1.0 V"
 analysis = "ac"
 case = "nmos_ac_rgatemod0"
 quantities = ["i(vg)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, rgatemod 0 (rshg, ngcon, xgw, xgl, xrcrg1, xrcrg2): the admittances from the gate at vgs = vds = 1.0 V"
+condition = "pmos, rgatemod 0 (the gate set accepted, no gate resistance): the admittances from the gate at vgs = vds = 1.0 V"
 analysis = "ac"
 case = "pmos_ac_rgatemod0"
 quantities = ["i(vg)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, rgatemod 1 (rshg, ngcon, xgw, xgl, xrcrg1, xrcrg2): the admittances from the gate at vgs = vds = 1.0 V"
+condition = "nmos, rgatemod 1 (rshg, ngcon, xgw, xgl): the admittances from the gate at vgs = vds = 1.0 V"
 analysis = "ac"
 case = "nmos_ac_rgatemod1"
 quantities = ["i(vg)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, rgatemod 1 (rshg, ngcon, xgw, xgl, xrcrg1, xrcrg2): the admittances from the gate at vgs = vds = 1.0 V"
+condition = "pmos, rgatemod 1 (rshg, ngcon, xgw, xgl): the admittances from the gate at vgs = vds = 1.0 V"
 analysis = "ac"
 case = "pmos_ac_rgatemod1"
 quantities = ["i(vg)", "i(vd)"]
@@ -1911,14 +2023,14 @@ quantities = ["i(vg)", "i(vd)", "i(vp)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the body node: the admittances from the body contact at vgs = vds = 1.0 V"
+condition = "nmos, the body node behind rbody = 1e5 (rhalo = 1e13) and rbsh = 2e5: the admittances from the body contact at vgs = vds = 1.0 V"
 analysis = "ac"
 case = "nmos_ac_body_node"
 quantities = ["i(vp)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the body node: the admittances from the body contact at vgs = vds = 1.0 V"
+condition = "pmos, the body node behind rbody = 1e5 (rhalo = 1e13) and rbsh = 2e5: the admittances from the body contact at vgs = vds = 1.0 V"
 analysis = "ac"
 case = "pmos_ac_body_node"
 quantities = ["i(vp)", "i(vd)"]
@@ -2023,14 +2135,14 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the output noise at the drain behind 1 kOhm, tnoimod 1 (tnoia, tnoib, rnoia, rnoib), vgs = 0.8 V"
+condition = "nmos, the output noise at the drain behind 1 kOhm, tnoimod 1 (tnoia = 2e7, tnoib = 5e7, rnoia, rnoib), vgs = 0.8 V"
 analysis = "noise"
 case = "nmos_noise_tnoimod1"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the output noise at the drain behind 1 kOhm, tnoimod 1 (tnoia, tnoib, rnoia, rnoib), vgs = 0.8 V"
+condition = "pmos, the output noise at the drain behind 1 kOhm, tnoimod 1 (tnoia = 2e7, tnoib = 5e7, rnoia, rnoib), vgs = 0.8 V"
 analysis = "noise"
 case = "pmos_noise_tnoimod1"
 quantities = ["onoise", "onoise_total"]
@@ -2051,14 +2163,14 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the output noise at the drain behind 1 kOhm, fnoimod 1 (noia, noib, noic, em, noif), vgs = 0.8 V"
+condition = "nmos, the output noise at the drain behind 1 kOhm, fnoimod 1 (noia, noib, noic, noif, em = 1e6), vgs = 0.8 V"
 analysis = "noise"
 case = "nmos_noise_fnoimod1"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the output noise at the drain behind 1 kOhm, fnoimod 1 (noia, noib, noic, em, noif), vgs = 0.8 V"
+condition = "pmos, the output noise at the drain behind 1 kOhm, fnoimod 1 (noia, noib, noic, noif, em = 1e6), vgs = 0.8 V"
 analysis = "noise"
 case = "pmos_noise_fnoimod1"
 quantities = ["onoise", "onoise_total"]
@@ -2219,28 +2331,28 @@ quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "nmos, the gate tunnelling parameters moved from the card (ntox, ebg, vevb, vecb, vgb1, vgb2), w = 10 um: id-vgs at vds = 0.05 V, the gate and drain currents"
+condition = "nmos, the gate tunnelling parameters moved from the card (ebg, vevb, vgb1 = 10), w = 10 um: id-vgs at vds = 0.05 V, the gate and drain currents"
 analysis = "dc"
 case = "nmos_gate_current_tunnelling_params"
 quantities = ["i(vg)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the gate tunnelling parameters moved from the card (ntox, ebg, vevb, vecb, vgb1, vgb2), w = 10 um: id-vgs at vds = 0.05 V, the gate and drain currents"
+condition = "pmos, the gate tunnelling parameters moved from the card (ebg, vevb, vgb1 = 10), w = 10 um: id-vgs at vds = 0.05 V, the gate and drain currents"
 analysis = "dc"
 case = "pmos_gate_current_tunnelling_params"
 quantities = ["i(vg)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V"
+condition = "nmos, the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg, kb1, noff): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V"
 analysis = "ac"
 case = "nmos_ac_charge_params"
 quantities = ["i(vg)", "i(vd)", "i(ve)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V"
+condition = "pmos, the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg, kb1, noff): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V"
 analysis = "ac"
 case = "pmos_ac_charge_params"
 quantities = ["i(vg)", "i(vd)", "i(ve)"]
@@ -2261,14 +2373,14 @@ quantities = ["i(vd)", "i(vg)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the body-contact width offset dwbc = 2e-8 on one contact (nbc = 1) with the resistive contact: id-vgs at vds = 1.2 V"
+condition = "nmos, the body-contact width offset dwbc = 2e-8 on one contact (nbc = 1): id-vgs at vds = 1.2 V"
 analysis = "dc"
 case = "nmos_contact_width_offset"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the body-contact width offset dwbc = 2e-8 on one contact (nbc = 1) with the resistive contact: id-vgs at vds = 1.2 V"
+condition = "pmos, the body-contact width offset dwbc = 2e-8 on one contact (nbc = 1): id-vgs at vds = 1.2 V"
 analysis = "dc"
 case = "pmos_contact_width_offset"
 quantities = ["i(vd)", "i(vp)"]
@@ -2289,73 +2401,87 @@ quantities = ["i(vp)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, k3b, etab, kb1, noff): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
+condition = "nmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
 analysis = "dc"
 case = "nmos_threshold_params_moved"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, k3b, etab, kb1, noff): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
+condition = "pmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V"
 analysis = "dc"
 case = "pmos_threshold_params_moved"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the output parameters moved from the card (ags, a1, delta, pclm, pdiblc1, wr, dwg, dwb, b0, b1, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V"
+condition = "nmos, the output parameters moved from the card (a0, ags, a1, delta, pclm, pdiblc1, dwg, dwb, b0, b1, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V"
 analysis = "dc"
 case = "nmos_output_params_moved"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the output parameters moved from the card (ags, a1, delta, pclm, pdiblc1, wr, dwg, dwb, b0, b1, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V"
+condition = "pmos, the output parameters moved from the card (a0, ags, a1, delta, pclm, pdiblc1, dwg, dwb, b0, b1, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V"
 analysis = "dc"
 case = "pmos_output_params_moved"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the body junction parameters moved from the card (ndiode, isbjt, ndif): vbs from 0 to 0.8 V: body and drain currents"
+condition = "nmos, the body junction parameter moved from the card (ndiode): vbs from 0 to 0.8 V: body and drain currents"
 analysis = "dc"
 case = "nmos_body_diode_params_moved"
 quantities = ["i(vp)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the body junction parameters moved from the card (ndiode, isbjt, ndif): vbs from 0 to 0.8 V: body and drain currents"
+condition = "pmos, the body junction parameter moved from the card (ndiode): vbs from 0 to 0.8 V: body and drain currents"
 analysis = "dc"
 case = "pmos_body_diode_params_moved"
 quantities = ["i(vp)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the sidewall junction capacitance moved (pbswg, cjswg) and acde: the admittances from the drain at vgs = 0 V, vds = 0.6 V"
+condition = "nmos, the sidewall junction capacitance moved (pbswg, cjswg) with the drain perimeter pd = 2 um: the admittances from the drain at vgs = 0 V, vds = 0.6 V"
 analysis = "ac"
 case = "nmos_ac_junction_params_moved"
 quantities = ["i(vd)", "i(vg)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the sidewall junction capacitance moved (pbswg, cjswg) and acde: the admittances from the drain at vgs = 0 V, vds = 0.6 V"
+condition = "pmos, the sidewall junction capacitance moved (pbswg, cjswg) with the drain perimeter pd = 2 um: the admittances from the drain at vgs = 0 V, vds = 0.6 V"
 analysis = "ac"
 case = "pmos_ac_junction_params_moved"
 quantities = ["i(vd)", "i(vg)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the gate current parameters moved from the card (alphagb1, betagb1, alphagb2, betagb2, nigc, pigcd, poxedge) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
+condition = "nmos, the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
 analysis = "dc"
 case = "nmos_gate_current_params_moved"
 quantities = ["i(vg)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the gate current parameters moved from the card (alphagb1, betagb1, alphagb2, betagb2, nigc, pigcd, poxedge) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
+condition = "pmos, the gate current parameters moved from the card (alphagb1, betagb1, nigc, pigcd, poxedge, ntox) with the tunnelling values of the BSIM4 scale, w = 10 um: id-vgs at vds = 0.3 V, the gate and drain currents"
 analysis = "dc"
 case = "pmos_gate_current_params_moved"
 quantities = ["i(vg)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the gate-to-body current in accumulation (vecb = 0.3, vgb2, alphagb2, betagb2), w = 10 um: vgs from -2 to 0 V at vds = 0 with the body tied: gate and body currents"
+analysis = "dc"
+case = "nmos_gate_body_accumulation"
+quantities = ["i(vg)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the gate-to-body current in accumulation (vecb = 0.3, vgb2, alphagb2, betagb2), w = 10 um: vgs from -2 to 0 V at vds = 0 with the body tied: gate and body currents"
+analysis = "dc"
+case = "pmos_gate_body_accumulation"
+quantities = ["i(vg)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]

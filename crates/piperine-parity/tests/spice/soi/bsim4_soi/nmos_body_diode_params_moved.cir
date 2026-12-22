@@ -1,4 +1,4 @@
-* nmos, the body junction parameters moved from the card (ndiode, isbjt, ndif): vbs from 0 to 0.8 V: body and drain currents
+* nmos, the body junction parameter moved from the card (ndiode): vbs from 0 to 0.8 V: body and drain currents
 VD d 0 DC 0.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -120,7 +120,7 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + ndiode=1.05
 + nrecf0=1.5
 + nrecr0=2
-+ isbjt=1.2e-06
++ isbjt=1e-006
 + isdif=0.0001
 + isrec=0.01
 + istun=5e-005
@@ -156,7 +156,7 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + ckappa=3.2309
 + cgdl=1.5533e-010
 + cgsl=1.5533e-010
-+ ndif=2.0
++ ndif=-1
 + kt1=-0.11573
 + kt1l=-4e-010
 + kt2=-0.25

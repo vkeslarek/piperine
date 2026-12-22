@@ -1,4 +1,4 @@
-* pmos, soimod 3 on the thin-film card choosing 1, fdmod 1 (vsce, cdsbs): id-vgs at vds = 0.05 V, the back gate at -1 V
+* pmos, soimod 3 on the thin-film card choosing 1, fdmod 1 (vsce, cdsbs, dvbd0): id-vgs at vds = 0.05 V, the back gate at -1 V
 VD d 0 DC -0.05
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -182,7 +182,9 @@ M1 d g s e mch l=4e-08 w=2e-07
 + kf=1.67e-026
 + w0flk=0.001
 + fdmod=1
-+ vsce=0.02
++ vsce=0.3
 + cdsbs=0.02
++ dvbd0=0.3
++ dvbd1=0.2
 .dc vg 0.0 -1.2 -0.05
 .end

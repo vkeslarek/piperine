@@ -1,4 +1,4 @@
-* nmos, the output parameters moved from the card (ags, a1, delta, pclm, pdiblc1, wr, dwg, dwb, b0, b1, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V
+* nmos, the output parameters moved from the card (a0, ags, a1, delta, pclm, pdiblc1, dwg, dwb, b0, b1, ketas, ua): id-vds at vgs = 1.0 V, vbs = -0.2 V
 VD d 0 DC 0.0
 VG g 0 DC 1.0
 VS s 0 DC 0.0
@@ -59,22 +59,22 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + uc=2.9e-011
 + prwg=2.5
 + prwb=0.76
-+ wr=0.95
++ wr=1
 + rdsw=0.695
-+ a0=0
-+ ags=0.1
-+ a1=0.01
++ a0=1.0
++ ags=1.0
++ a1=0.05
 + a2=0.7
 + b0=1e-08
-+ b1=1e-08
++ b1=1e-07
 + vsat=99820
 + keta=0
-+ ketas=0.01
++ ketas=0.1
 + dwg=1e-09
-+ dwb=1e-09
++ dwb=1e-08
 + dwbc=0
 + pclm=1.4
-+ pdiblc1=0.41
++ pdiblc1=0.6
 + pdiblc2=0.05
 + pdiblcb=0.89459
 + drout=2
