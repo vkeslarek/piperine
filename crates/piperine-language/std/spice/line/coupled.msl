@@ -363,8 +363,8 @@ pub struct CoupledLineApproximation<const N: usize> {
     /// Each mode as a single lossy line: its per-length `Tv^-1 R Tv^-T`, `Tv^-1 L Tv^-T`, `Tv^T G Tv`, `Tv^T C Tv` on the
     /// diagonal, set up by `txlsetup.c`.
     pub lines: [LossyLineApproximation; N],
-    /// The series resistance per length [Ω/m], its diagonal raised to `LEAST_RESISTANCE`: the equilibrium solve's matrix.
-    pub resistance: [[f64; N]; N],
+    /// The line at equilibrium, the chain matrix of its ends (deviation CPL-4).
+    pub equilibrium: EquilibriumChain<N>,
     /// Whether the loss couples the modes and some mode is lossy by `txlsetup.c`'s rule: the fitted terms run the line.
     pub coupled: bool,
     /// The characteristic admittance `Yc(j, k)` of the modes, `[g][j][k]`: the residues at the poles of mode `g`'s Padé
@@ -382,6 +382,25 @@ pub struct CoupledLineApproximation<const N: usize> {
     /// The residues of `H_m(j, k)` at the extra poles of mode `m`'s propagation, `[m][j][k]`, no constant.
     pub current_propagation_extra: [[[PoleTerm; N]; N]; N],
 }
+
+/// A line at equilibrium as the chain matrix of its ends, from `dv/dx = -R i`, `di/dx = -G v`: `v_far = F v_near -
+/// Zs i_near` and `i_far = Ws v_near - F^T i_near`, with `X = l^2 R G`, `F = sum X^k / (2k)!`, `Zs = l (sum X^k /
+/// (2k + 1)!) R` and `Ws = l G sum X^k / (2k + 1)!`, the currents into the line at each end. With `G = 0` it is the
+/// series resistance, `F = I`, `Zs = R l`, `Ws = 0`.
+pub struct EquilibriumChain<const N: usize> {
+    /// `F`, the far voltage per near voltage.
+    pub voltage: [[f64; N]; N],
+    /// `Zs`, the far voltage dropped per near current [Ω].
+    pub impedance: [[f64; N]; N],
+    /// `Ws`, the far current per near voltage [S].
+    pub admittance: [[f64; N]; N],
+}
+
+/// The most terms of the series of the chain matrix; a line that needs more is refused (deviation CPL-6).
+const CHAIN_TERMS: u32 = 500;
+
+/// A term of the series of the chain matrix below this fraction of its sum ends the series.
+const CHAIN_TOLERANCE: f64 = 1.0e-17;
 
 /// The three functions of a line.
 enum LineFunction {
@@ -1088,7 +1107,11 @@ pub fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]
         voltage_modes: modes,
         inverse_voltage_modes: inverse_modes,
         lines: lines,
-        resistance: resistance,
+        equilibrium: equilibrium_chain(resistance, if coupled {
+            g
+        } else {
+            [[0.0; N]; N]
+        }, length),
         coupled: coupled,
         admittance: [[[unused; N]; N]; N],
         propagation: [[[unused; N]; N]; N],
@@ -1796,6 +1819,69 @@ fn reference_errors<const N: usize>(modes: [[f64; N]; N], line: ModalLine<N>, ch
     errors
 }
 
+/// The largest sum of the moduli of a row of a real matrix.
+fn row_norm<const N: usize>(matrix: [[f64; N]; N]) -> f64 {
+    let largest = 0.0;
+    for i in 0..N {
+        let sum = 0.0;
+        for j in 0..N {
+            sum = sum + matrix[i][j].abs();
+        }
+        largest = largest.max(sum);
+    }
+    largest
+}
+
+/// The chain matrix of a line of series resistance `r` and shunt conductance `g` per length at equilibrium (see
+/// `EquilibriumChain`): the two series summed term by term until a term is below `CHAIN_TOLERANCE` of the sum; a line
+/// whose series do not end in `CHAIN_TERMS` terms is refused by name (deviation CPL-6).
+fn equilibrium_chain<const N: usize>(r: [[f64; N]; N], g: [[f64; N]; N], length: f64) -> EquilibriumChain<N> {
+    let product = matrix_product(r, g);
+    let square = [[0.0; N]; N];
+    let identity = [[0.0; N]; N];
+    for i in 0..N {
+        identity[i][i] = 1.0;
+        for j in 0..N {
+            square[i][j] = length * length * product[i][j];
+        }
+    }
+    // even: X^k / (2k)!, odd: X^k / (2k + 1)!
+    let even = identity;
+    let odd = identity;
+    let even_term = identity;
+    let odd_term = identity;
+    let ended = all_zero(square);
+    let k = 0;
+    while !ended {
+        k += 1;
+        if k > CHAIN_TERMS {
+            return panic("cpl: the equilibrium of the leaky lines does not settle in its series during setup of CPL");
+        }
+        let next = matrix_product(even_term, square);
+        let odd_next = matrix_product(odd_term, square);
+        let even_scale = 1.0 / ((2 * k - 1) as f64 * (2 * k) as f64);
+        let odd_scale = 1.0 / ((2 * k) as f64 * (2 * k + 1) as f64);
+        for i in 0..N {
+            for j in 0..N {
+                even_term[i][j] = next[i][j] * even_scale;
+                odd_term[i][j] = odd_next[i][j] * odd_scale;
+                even[i][j] = even[i][j] + even_term[i][j];
+                odd[i][j] = odd[i][j] + odd_term[i][j];
+            }
+        }
+        ended = row_norm(even_term) <= CHAIN_TOLERANCE * row_norm(even) && row_norm(odd_term) <= CHAIN_TOLERANCE * row_norm(odd);
+    }
+    let impedance = matrix_product(odd, r);
+    let admittance = matrix_product(g, odd);
+    for i in 0..N {
+        for j in 0..N {
+            impedance[i][j] = length * impedance[i][j];
+            admittance[i][j] = length * admittance[i][j];
+        }
+    }
+    EquilibriumChain { voltage: even, impedance: impedance, admittance: admittance }
+}
+
 /// The least delay of the modes [s].
 fn least_delay<const N: usize>(delays: [f64; N]) -> f64 {
     let least = delays[0];
@@ -1813,8 +1899,9 @@ fn least_delay<const N: usize>(delays: [f64; N]) -> f64 {
 /// H_m(s) im'` with the fitted matrices of `CoupledLineApproximation` (deviation CPL-1), a line beyond the stated
 /// accuracy refused at setup (deviation CPL-5). Before `T_m` the delayed
 /// voltages are the operating point's and the delayed currents are zero, as `cplload.c` holds them. In an equilibrium
-/// solve the lines are their series resistance, `v_far = v_near - R length i_near` with the whole matrix `R` (deviation
-/// CPL-4; `cplload.c`, `MODEDC`, takes the diagonal alone). Each end carries ngspice's `0.1 gmin` stamp on both of its
+/// solve the lines are their chain matrix at `s = 0` with the whole matrix `R` (deviation CPL-4; `cplload.c`, `MODEDC`,
+/// takes the diagonal alone): with `G` where the loss couples the modes, the series resistance `v_far = v_near - R length
+/// i_near` where the modes are the lines (`G` dropped, as `cplload.c` and `txlload.c` drop it). Each end carries ngspice's `0.1 gmin` stamp on both of its
 /// node rows. The step is capped at 0.9 of the least modal delay, the cap `cplload.c` sets once a step passes it.
 /// From ngspice-47 `src/spicelib/devices/cpl/cplload.c, src/spicelib/devices/cpl/cplsetup.c`; see `std/spice/NOTICE`.
 pub module CoupledTransmissionLines<const N: usize>(near: [Electrical; N], far: [Electrical; N]) where N >= 1 && N <= 8 {
@@ -2043,13 +2130,18 @@ analog<N> for CoupledTransmissionLines<N> {
         }
     }
     if is_static() {
+        // the chain matrix (deviation CPL-4): v_far = F v_near - Zs i_near, F^T i_near = Ws v_near - i_far, the near
+        // currents set through the near ends' rows: i_near = -i_far + Ws v_near - (F^T - I) i_near
+        let chain = approximation.equilibrium;
         for m in 0..N {
-            let drop = 0.0;
+            let far_voltage = 0.0;
+            let near_current = -i(far[m], far_end[m]) + i(near[m], near_end[m]);
             for k in 0..N {
-                drop += approximation.resistance[m][k] * length * i(near[k], near_end[k]);
+                far_voltage += chain.voltage[m][k] * v(near[k]) - chain.impedance[m][k] * i(near[k], near_end[k]);
+                near_current += chain.admittance[m][k] * v(near[k]) - chain.voltage[k][m] * i(near[k], near_end[k]);
             }
-            i(near_end[m]) +> -i(far[m], far_end[m]);
-            v(far_end[m]) +> v(near[m]) - drop;
+            i(near_end[m]) +> near_current;
+            v(far_end[m]) +> far_voltage;
         }
     } else {
         bound_step(0.9 * least_delay(approximation.delays));

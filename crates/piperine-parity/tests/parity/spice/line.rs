@@ -484,8 +484,11 @@ fn the_lossy_coupled_loss_equals_the_exact_line() {
 
 #[test]
 fn the_leaky_coupled_loss_equals_the_exact_line() {
-    // `g > 0` on the fitted path, held to its own measured error (CPL-1)
-    CoupledLossGolden::load("cpl_leaky_ac").hold_sweep(ToleranceContract::COUPLED_LINE_LEAKY);
+    // `g > 0` on the fitted path, held to its own measured error (CPL-1); its operating point keeps `g` (CPL-4): the exact
+    // two-port at s = 0, 7.4 mV from the series resistance alone on line 1
+    let golden = CoupledLossGolden::load("cpl_leaky_ac");
+    golden.hold_sweep(ToleranceContract::COUPLED_LINE_LEAKY);
+    golden.hold_operating_point();
 }
 
 #[test]
