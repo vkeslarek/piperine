@@ -1973,7 +1973,7 @@ analog for Bsim3 {
 
     // ---- b3ld.c 637-660: the depletion of the poly gate
     let poly_onset = flat_band_instance + surface_potential;
-    let vgs_effective = if sized_ngate > 1.e18 && sized_ngate < 1.e25 && gate_frame > poly_onset {
+    let vgs_effective = if sized_ngate > 1.0e18 && sized_ngate < 1.0e25 && gate_frame > poly_onset {
         let poly_scale = 1.0e6 * BSIM_CHARGE * SILICON_PERMITTIVITY * sized_ngate / (oxide_capacitance * oxide_capacitance);
         let poly_root = (1.0 + 2.0 * (gate_frame - poly_onset) / poly_scale).sqrt();
         let poly_drop = poly_scale * (poly_root - 1.0);
@@ -2238,7 +2238,7 @@ analog for Bsim3 {
     let one_saturation_voltage = vgsteff_cv / abulk_cv;
     let one_saturated = one_saturation_voltage < drain_source_frame;
     let one_bulk_drop = abulk_cv * drain_source_frame;
-    let one_denominator = 12.0 * (vgsteff_cv - 0.5 * one_bulk_drop + 1.e-20);
+    let one_denominator = 12.0 * (vgsteff_cv - 0.5 * one_bulk_drop + 1.0e-20);
     let one_correction = one_bulk_drop * (drain_source_frame / one_denominator);
     let one_gate = if one_saturated {
         one_depletion + charge_gate_capacitance * (vgsteff_cv - one_saturation_voltage / 3.0)
