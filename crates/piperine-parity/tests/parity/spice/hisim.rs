@@ -1,6 +1,7 @@
 //! Scope: the parity of the HiSIM transistors of `std::spice::hisim` with ngspice-47 (design §6.2): the matrix of `Hisim2`
 //! and of the HiSIM_HV models, and the smoke matrix of each model of the family, walked against the real oracle, every
-//! cell compared under its contract.
+//! cell compared under its contract; the cells a recorded deviation of ngspice-47 touches are `reason` cells of their matrix
+//! (`.specs/features/spice-models/deviations.md`, HSM-1 to HSM-4).
 
 use std::path::{Path, PathBuf};
 
@@ -45,17 +46,17 @@ fn every_terminal_list_of_the_hisim_hv2_transistor_solves_its_smoke_operating_po
 #[test]
 fn the_hisim_hv1_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = HisimMatrix::walk("hisim_hv1");
-    assert!(cells >= 682 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 658 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_hisim_hv2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = HisimMatrix::walk("hisim_hv2");
-    assert!(cells >= 734 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 710 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_hisim2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = HisimMatrix::walk("hisim2");
-    assert!(cells >= 1010 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 950 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }

@@ -3795,212 +3795,152 @@ contract = "AC_MAGNITUDE"
 [[cell]]
 condition = "nmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 0.2, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "nmos_qa_37_acvd_corsrd_1_pt_vd0p2_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_37_acvd_corsrd_1_pt_vd0p2_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 0.2, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "nmos_qa_37_acvd_corsrd_1_pt_vd0p2_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_37_acvd_corsrd_1_pt_vd0p2_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "nmos_qa_37_acvd_corsrd_1_pt_vd1_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_37_acvd_corsrd_1_pt_vd1_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "nmos_qa_37_acvd_corsrd_1_pt_vd1_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_37_acvd_corsrd_1_pt_vd1_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.8, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "nmos_qa_37_acvd_corsrd_1_pt_vd1p8_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_37_acvd_corsrd_1_pt_vd1p8_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.8, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "nmos_qa_37_acvd_corsrd_1_pt_vd1p8_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_37_acvd_corsrd_1_pt_vd1p8_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "nmos_qa_37_acvd_corsrd_1_pt_vd1_tm55_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_37_acvd_corsrd_1_pt_vd1_tm55_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "nmos_qa_37_acvd_corsrd_1_pt_vd1_tm55_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_37_acvd_corsrd_1_pt_vd1_tm55_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "nmos_qa_37_acvd_corsrd_1_pt_vd1_t150_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_37_acvd_corsrd_1_pt_vd1_t150_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "nmos_qa_37_acvd_corsrd_1_pt_vd1_t150_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_37_acvd_corsrd_1_pt_vd1_t150_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 0.2, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "nmos_qa_38_acvd_wpe_vd0p2_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_38_acvd_wpe_vd0p2_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 0.2, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "nmos_qa_38_acvd_wpe_vd0p2_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_38_acvd_wpe_vd0p2_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "nmos_qa_38_acvd_wpe_vd1_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_38_acvd_wpe_vd1_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "nmos_qa_38_acvd_wpe_vd1_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_38_acvd_wpe_vd1_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.8, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "nmos_qa_38_acvd_wpe_vd1p8_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_38_acvd_wpe_vd1p8_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.8, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "nmos_qa_38_acvd_wpe_vd1p8_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_38_acvd_wpe_vd1p8_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "nmos_qa_38_acvd_wpe_vd1_tm55_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_38_acvd_wpe_vd1_tm55_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "nmos_qa_38_acvd_wpe_vd1_tm55_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_38_acvd_wpe_vd1_tm55_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "nmos_qa_38_acvd_wpe_vd1_t150_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_38_acvd_wpe_vd1_t150_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "nmos_qa_38_acvd_wpe_vd1_t150_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_38_acvd_wpe_vd1_t150_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 0.2, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "nmos_qa_39_acvd_vfbcl_vd0p2_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_39_acvd_vfbcl_vd0p2_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 0.2, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "nmos_qa_39_acvd_vfbcl_vd0p2_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_39_acvd_vfbcl_vd0p2_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "nmos_qa_39_acvd_vfbcl_vd1_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_39_acvd_vfbcl_vd1_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "nmos_qa_39_acvd_vfbcl_vd1_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_39_acvd_vfbcl_vd1_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.8, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "nmos_qa_39_acvd_vfbcl_vd1p8_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_39_acvd_vfbcl_vd1p8_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.8, V(g) = 1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "nmos_qa_39_acvd_vfbcl_vd1p8_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_39_acvd_vfbcl_vd1p8_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "nmos_qa_39_acvd_vfbcl_vd1_tm55_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_39_acvd_vfbcl_vd1_tm55_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "nmos_qa_39_acvd_vfbcl_vd1_tm55_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_39_acvd_vfbcl_vd1_tm55_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "nmos_qa_39_acvd_vfbcl_vd1_t150_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_39_acvd_vfbcl_vd1_t150_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.5, V(d) = 1.0, V(g) = 1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "nmos_qa_39_acvd_vfbcl_vd1_t150_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case nmos_qa_39_acvd_vfbcl_vd1_t150_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "nmos, tests/hisim 45_acFreq_COOVLP=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = 1.5, V(g) = 1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm; coovlp = 1"
@@ -6224,212 +6164,152 @@ contract = "AC_MAGNITUDE"
 [[cell]]
 condition = "pmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -0.2, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "pmos_qa_37_acvd_corsrd_1_pt_vdm0p2_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_37_acvd_corsrd_1_pt_vdm0p2_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -0.2, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "pmos_qa_37_acvd_corsrd_1_pt_vdm0p2_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_37_acvd_corsrd_1_pt_vdm0p2_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "pmos_qa_37_acvd_corsrd_1_pt_vdm1_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_37_acvd_corsrd_1_pt_vdm1_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "pmos_qa_37_acvd_corsrd_1_pt_vdm1_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_37_acvd_corsrd_1_pt_vdm1_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.8, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "pmos_qa_37_acvd_corsrd_1_pt_vdm1p8_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_37_acvd_corsrd_1_pt_vdm1p8_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.8, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "pmos_qa_37_acvd_corsrd_1_pt_vdm1p8_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_37_acvd_corsrd_1_pt_vdm1p8_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "pmos_qa_37_acvd_corsrd_1_pt_vdm1_tm55_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_37_acvd_corsrd_1_pt_vdm1_tm55_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "pmos_qa_37_acvd_corsrd_1_pt_vdm1_tm55_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_37_acvd_corsrd_1_pt_vdm1_tm55_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "pmos_qa_37_acvd_corsrd_1_pt_vdm1_t150_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_37_acvd_corsrd_1_pt_vdm1_t150_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 37_acVd_CORSRD=-1_PT: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, nrd = 0.1, nrs = 1.0, ad = 1e-08, as = 1e-08, pd = 0.001, ps = 0.001; corsrd = -1, rsh = 100.0, pt4p = 0.1"
 analysis = "ac"
-case = "pmos_qa_37_acvd_corsrd_1_pt_vdm1_t150_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_37_acvd_corsrd_1_pt_vdm1_t150_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -0.2, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "pmos_qa_38_acvd_wpe_vdm0p2_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_38_acvd_wpe_vdm0p2_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -0.2, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "pmos_qa_38_acvd_wpe_vdm0p2_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_38_acvd_wpe_vdm0p2_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "pmos_qa_38_acvd_wpe_vdm1_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_38_acvd_wpe_vdm1_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "pmos_qa_38_acvd_wpe_vdm1_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_38_acvd_wpe_vdm1_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.8, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "pmos_qa_38_acvd_wpe_vdm1p8_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_38_acvd_wpe_vdm1p8_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.8, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "pmos_qa_38_acvd_wpe_vdm1p8_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_38_acvd_wpe_vdm1p8_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "pmos_qa_38_acvd_wpe_vdm1_tm55_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_38_acvd_wpe_vdm1_tm55_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "pmos_qa_38_acvd_wpe_vdm1_tm55_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_38_acvd_wpe_vdm1_tm55_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "pmos_qa_38_acvd_wpe_vdm1_t150_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_38_acvd_wpe_vdm1_t150_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 38_acVd_WPE: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 100 nm, sca = 0.425, scb = 2.56e-09, scc = 3.2e-18; web = -1200.0, wec = -1200.0, nsubcwpe = 1e-16, nsubpwpe = 2e+16, npextwpe = 3e+16"
 analysis = "ac"
-case = "pmos_qa_38_acvd_wpe_vdm1_t150_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_38_acvd_wpe_vdm1_t150_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -0.2, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "pmos_qa_39_acvd_vfbcl_vdm0p2_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_39_acvd_vfbcl_vdm0p2_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -0.2, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "pmos_qa_39_acvd_vfbcl_vdm0p2_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_39_acvd_vfbcl_vdm0p2_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "pmos_qa_39_acvd_vfbcl_vdm1_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_39_acvd_vfbcl_vdm1_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "pmos_qa_39_acvd_vfbcl_vdm1_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_39_acvd_vfbcl_vdm1_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.8, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "pmos_qa_39_acvd_vfbcl_vdm1p8_t27_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_39_acvd_vfbcl_vdm1p8_t27_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.8, V(g) = -1.2, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "pmos_qa_39_acvd_vfbcl_vdm1p8_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_39_acvd_vfbcl_vdm1p8_t27_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "pmos_qa_39_acvd_vfbcl_vdm1_tm55_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_39_acvd_vfbcl_vdm1_tm55_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, -55 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "pmos_qa_39_acvd_vfbcl_vdm1_tm55_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_39_acvd_vfbcl_vdm1_tm55_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "pmos_qa_39_acvd_vfbcl_vdm1_t150_g"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_39_acvd_vfbcl_vdm1_t150_g) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 39_acVd_VFBCL: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = -0.5, V(d) = -1.0, V(g) = -1.2, V(s) = 0.0, 150 C (one point of the QA sweep of V(d)); W = 10 um, L = 500 nm; vfbcl = 0.8, vfbclp = 1.2"
 analysis = "ac"
-case = "pmos_qa_39_acvd_vfbcl_vdm1_t150_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal stamps of a forward body bias are not the derivative of ngspice's own currents and charges, which the library differentiates exactly; the twin (case pmos_qa_39_acvd_vfbcl_vdm1_t150_d) is kept; the deviation is HSM-2 of .specs/features/spice-models/deviations.md"
 
 [[cell]]
 condition = "pmos, tests/hisim 45_acFreq_COOVLP=1: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -1.5, V(g) = -1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm; coovlp = 1"

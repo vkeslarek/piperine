@@ -5,7 +5,7 @@ One table of cases; each case writes a `.cir` (ngspice-47, level 68) and a `.msl
 cells of `matrix.toml`. The decks of `tests/hisim/{nmos,pmos}/qaSpec` are translated by `qa.py`.
 Run: python3 gen.py (from this directory), then python3 coverage.py.
 """
-import os, sys, shutil
+import os, re, sys, shutil
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from params import read
 from card import card
@@ -552,6 +552,28 @@ DEVIATIONS = [
 ]
 
 
+# the hand Jacobian of hsm2eval.c that is not the derivative of its own currents and charges (deviation HSM-2): in normal
+# mode the symmetry term `Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0)` (lines 1861-1880) depends on Vbs through Vbsc_dVbse
+# once the body bias is bent (Vbs above Vbs_bnd, at most 0.4 V, lines 1179-1218), but its Vbs slope is dropped (Vbsz_dVbs = 1,
+# no Vdsz_dVbs, Vgsz_dVbs); the AC and noise analyses read those slopes, the library the exact derivative
+HAND_JACOBIAN = ('recorded deviation of ngspice-47, not of the library: hsm2eval.c lines 1861-1880 drop the Vbs slope of the '
+                 'symmetry term Vzadd = SymAdd(Vbsc_dVbse Vds / 2, vzadd0), which depends on Vbs through Vbsc_dVbse once the '
+                 'body bias is bent above Vbs_bnd (lines 1179-1218; the depletion path keeps it, line 1392), so the small-signal '
+                 'stamps of a forward body bias are not the derivative of ngspice\'s own currents and charges, which the '
+                 'library differentiates exactly; the twin (case {case}) is kept; the deviation is HSM-2 of '
+                 '.specs/features/spice-models/deviations.md')
+
+
+def forward_body_bias(name):
+    """Whether the twin `name` biases the body forward (the source `vb` above `vs` in the frame of its polarity)."""
+    text = open(f'{OUT}/{name}.cir').read()
+    sign = 1.0 if re.search(r'^\.model\s+\S+\s+nmos', text, re.M | re.I) else -1.0
+    def source(node):
+        found = re.search(rf'^v{node}\s+\S+\s+\S+\s+dc\s+([-+\d.eE]+)', text, re.M | re.I)
+        return float(found.group(1)) if found else 0.0
+    return sign * (source('b') - source('s')) > 0.0
+
+
 def main():
     if os.path.isdir(OUT):
         shutil.rmtree(OUT)
@@ -574,7 +596,12 @@ def main():
     if DROPPED:
         head.append(f'# The QA card entries ngspice-47 hisim2 does not know are left out: {", ".join(DROPPED)}.')
     head.append('')
+    deviating = 0
     for name, cond, analysis, q, c in rows:
+        if analysis in ('ac', 'noise') and forward_body_bias(name):
+            head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'reason = "{HAND_JACOBIAN.format(case=name)}"', '']
+            deviating += 1
+            continue
         qs = ', '.join(f'"{x}"' for x in q)
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
     for cond, analysis, reason in REFUSED + DEVIATIONS + qa_notes:
@@ -582,7 +609,7 @@ def main():
     open(f'{OUT}/matrix.toml', 'w').write('\n'.join(head))
     twins = len(set(names))
     assert len(os.listdir(OUT)) == 2 * twins + 2, 'every twin is a .cir/.msl pair'
-    print(f'hisim2: {len(rows)} cells, {twins} twins, {len(REFUSED) + len(DEVIATIONS) + len(qa_notes)} refusals; dropped card entries: {DROPPED}')
+    print(f'hisim2: {len(rows)} cells, {twins} twins, {len(REFUSED) + len(DEVIATIONS) + len(qa_notes) + deviating} refusals; dropped card entries: {DROPPED}')
     from collections import Counter
     print(Counter(r[2] for r in rows))
 
