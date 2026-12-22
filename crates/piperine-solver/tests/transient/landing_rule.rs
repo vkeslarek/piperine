@@ -214,3 +214,47 @@ fn a_step_that_ends_on_a_due_instant_is_solved_at_its_tick() {
         [Call::Attempt { to: 2.0, landing: true }, Call::Attempt { to: 3.0, landing: false }]
     );
 }
+
+#[test]
+fn core01_ac6_stop_time_lies_between_two_ticks_round() {
+    // §15 T2, at 1 fs a tick: 1 us + 1.6 fs is tick 1000000001.6, which rounds to 1000000002; + 1.4 fs rounds to
+    // 1000000001; the run ends there
+    for (stop, tick) in [(1.0e-6 + 1.6e-15, 1_000_000_002_u64), (1.0e-6 + 1.4e-15, 1_000_000_001)] {
+        let mut b = CircuitBuilder::new("rc");
+        let (gnd, top, out) = (b.ground(), b.node("top"), b.node("out"));
+        CircuitBuilding::add_voltage_source(&mut b, "v1", 1.0, &top, &gnd);
+        CircuitBuilding::add_resistor(&mut b, "r1", 1.0e3, &top, &out);
+        CircuitBuilding::add_capacitor(&mut b, "c1", 1.0e-9, &out, &gnd);
+        let mut circuit = b.build().expect("build");
+        let mut solver = circuit.transient(TransientAnalysisOptions::new(stop, 1.0e-8), AnalysisContext::default()).expect("tran");
+        let result = solver.solve().expect("solve");
+        let last = result.last().expect("steps").time();
+        assert_eq!(last.to_bits(), (tick as f64 * 1.0e-15).to_bits(), "stop {stop:e} s ends at tick {tick}, not {last:e}");
+    }
+}
+
+#[test]
+fn core01_ac7_e0502_reported_name_instance_statement_commit_instant() {
+    // the oscillator's `half` of 1e10 s is 1e25 ticks of 1 fs: the commit its start reaction makes at tick 0 through
+    // statement 0 is outside the range of the tick count
+    let mut b = CircuitBuilder::new("clock");
+    b.device(digital::Timer::module(), "clk", &[("half", ParamValue::Real(1.0e10))], &[Circuits::net("code")]);
+    let mut circuit = b.build().expect("build");
+    let run = circuit
+        .transient(TransientAnalysisOptions::new(1.0e-6, 1.0e-8), AnalysisContext::default())
+        .and_then(|mut solver| solver.solve());
+    let text = run.err().expect("E0502").to_string();
+    for part in ["E0502", "statement 0", "clk`", "at tick 0"] {
+        assert!(text.contains(part), "`{part}` in {text}");
+    }
+
+    // a stop time outside the range is E0502 before the run starts
+    let mut b = CircuitBuilder::new("clock");
+    b.device(digital::Timer::module(), "clk", &[], &[Circuits::net("code")]);
+    let mut circuit = b.build().expect("build");
+    let run = circuit
+        .transient(TransientAnalysisOptions::new(1.0e10, 1.0e-8), AnalysisContext::default())
+        .and_then(|mut solver| solver.solve());
+    let text = run.err().expect("E0502").to_string();
+    assert!(text.contains("E0502") && text.contains("stop time"), "{text}");
+}

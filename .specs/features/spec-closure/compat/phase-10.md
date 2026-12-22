@@ -14,8 +14,9 @@ root file named by a keyword). The census reads the tasks against the tests of t
 | `crates/piperine-plan/tests/shape/amended_shape.rs::an_at_event_is_a_pin_an_arming_reaction_and_a_replace_statement` | T402 | 10a | the arming reaction also reads the `analysis:tran` pin |
 | `crates/piperine-digital-solver/tests/engine/queue.rs::commits_apply_in_made_statement_call_order`, `::transport_removes_later_commits_of_the_same_statement_only` | T398 | 10a | at one instant the writing reaction orders before the statement index |
 | `crates/piperine-solver/tests/transient/transient_reentry.rs::an_off_grid_reentry_reaches_a_stop_within_the_next_tick_once` | T403 | 10a | the last time is the stop rounded to the nearest tick, not the stop |
-| `crates/piperine-solver/tests/transient/transient_reentry.rs::a_stop_inside_the_reentry_tick_fails_loud` | T403 | 10a | its stop rounds to the next tick and is reached; the refusal is pinned on a stop that rounds back |
 | `crates/piperine-solver/tests/protocol/protocol_transient.rs::a_resume_off_the_grid_steps_on_from_its_tick` | T403 | 10a | the third case's stop rounds to the next tick; re-pinned on a stop that rounds back |
+| `crates/piperine-solver/tests/transient/transient_reentry.rs::the_reentry_fixture_rc_captured_at_tau` (helper of the two re-entry tests) | T403 | 10a | the capture run ends at tick 1591549431, the stop rounded, not at tau |
+| `crates/piperine-solver/tests/abi_devices/abi_tran.rs::a_stop_off_the_tick_grid_is_reached_once_by_an_integrating_step`, `::the_cap_still_bounds_a_step_the_stop_snap_would_stretch`, `::the_stop_is_reached_bit_exactly_and_recorded_once` | T403 | 10a | an off-grid stop ends at the nearest tick |
 | `crates/piperine-language/tests/pom/design.rs` (the `mod.msl` cycle test) | T408 | 10b | the stem `mod` no longer reports `E0171` |
 | `crates/piperine-language/tests/pom/crates.rs::a_reserved_root_file_stem_is_reported_and_never_names_std` | T408 | 10b | the same: no `E0171`, the crate is `<stem>_` |
 

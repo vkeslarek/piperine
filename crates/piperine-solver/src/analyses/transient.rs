@@ -477,12 +477,38 @@ impl TransientSolver<'_> {
     /// back after it, whatever the outcome.
     pub fn solve(&mut self) -> Result<TransientAnalysisResult> {
         self.refuse_chain()?;
+        self.round_stop_time()?;
         let resume = self.reentry_point()?;
         let commits = self.scheduled_commits()?;
         self.check_reentry_binding(&resume)?;
         let (side, run, settled, start) = self.sides(resume)?;
         let end = self.run_protocol(side, TransientRun { run, settled }, &start, &commits);
         self.finish_solve(end)
+    }
+
+    /// Rounds the stop time to the tick grid by rule T2 of §15, before the run starts, so that the last step ends on
+    /// the instant of the stop tick; `E0502` when it is not a representable count of ticks. A stop within a few ulps
+    /// of a tick keeps its own bits, and one that rounds back to the start is left as given, so that the protocol
+    /// reports that no step reaches it.
+    fn round_stop_time(&mut self) -> Result<()> {
+        let spt = self.system.circuit.abi.digital.plan().resolution.seconds_per_tick;
+        let stop = self.options.stop_time;
+        let ticks = stop / spt;
+        let nearest = ticks.round();
+        if !nearest.is_finite() || nearest >= i64::MAX as f64 {
+            return Err(AnalogError::run(
+                piperine_analog_solver::error::RunCode::E0502,
+                SolverDomain::Transient,
+                format!("the stop time {stop:e} s is outside the range of the tick count"),
+            ));
+        }
+        let on_grid = (ticks - nearest).abs() <= (1e-9 + ticks.abs() * 1e-13).min(0.5);
+        let rounded = nearest * spt;
+        if !on_grid && rounded > self.options.start_time {
+            self.options.stop_time = rounded;
+            self.system.tfinal = rounded;
+        }
+        Ok(())
     }
 
     /// Refuses, before the operating point, a circuit in which a differentiating `ddt` reads the derivative of

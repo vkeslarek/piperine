@@ -443,11 +443,10 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
 }
 
 impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
-    /// The tick the run ends on. Every step ends on the tick grid, so the instant run at a step's end is that tick's own
-    /// (an instant runs only at its own tick). The stop takes the steps' own rounding: rounded up, a stop off the grid
-    /// lies a tick past the step that reaches it, and the loop would run once more.
+    /// The tick the run ends on: the tick nearest the stop, by rule T2 of §15, as every time the host gives is
+    /// scheduled. Every step ends on the tick grid, so the instant run at a step's end is that tick's own.
     fn stop_tick(&self, stop: f64) -> Result<Tick> {
-        let stop_tick = self.floor_tick(stop);
+        let stop_tick = self.tick(stop);
         if stop > self.now && stop_tick <= self.now_tick {
             // Every step ends on a later tick, past this stop: a run that took
             // no step would end short of it with no error.
