@@ -494,6 +494,9 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
                 continue;
             }
             match table.cause(at) {
+                // a function value a `const` holds, called or given to a call: the `const` is judged where it is written (row 1), so
+                // the call that reads it is the same fault, said there
+                Some(StageCause::Calls(..)) if self.through_const(&table.chain(at)) => {}
                 Some(StageCause::Calls(..)) => return StageReach { call: Some(at), ..reach },
                 Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Fn(_) | DeclarationKind::Module(_)) => return StageReach { call: Some(at), ..reach },
                 Some(StageCause::Through(declaration)) if matches!(design.declaration_data(declaration).kind, DeclarationKind::Const(_)) => {}
@@ -508,6 +511,12 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             pending.extend(BodyWalk::new(design).expression_children(&design.expression_node(at).kind));
         }
         reach
+    }
+
+    /// Whether `chain` is read through a `const`.
+    fn through_const(&self, chain: &[StageLink]) -> bool {
+        let design = self.checker.state.design;
+        chain.iter().any(|link| matches!(link, StageLink::Through(declaration) if matches!(design.declaration_data(*declaration).kind, DeclarationKind::Const(_))))
     }
 
     /// The chain in words: what sets the stage and what it is read through, as `` it reads `now` through `later` then `clock` ``.

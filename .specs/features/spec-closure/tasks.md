@@ -9275,7 +9275,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::a_const_that_holds_a_function_value_is_called` passes: `GG()()` over `later` is one `E0188` and no `P0001`; over `early` it elaborates to the value `early` gives (`lang-types-analog`)
+- [x] `positions::a_const_that_holds_a_function_value_is_called` passes: `GG()()` over `later` is one `E0188` and no `P0001`; over `early` it elaborates to the value `early` gives (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog

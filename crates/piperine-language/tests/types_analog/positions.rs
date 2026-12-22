@@ -859,6 +859,20 @@ mod held_function_values {
     }
 
     #[test]
+    fn a_const_that_holds_a_function_value_is_called() {
+        // T654 (5a verification round 6, cn1; §1.2.11): a `const` that holds a function value is called as a `let` that holds one
+        // is: over `later` the program is one `E0188` and no `P0001`; over `early` it elaborates
+        use piperine_language_fixtures::elaboration::SourceElaboration;
+        let program = |inner: &str| format!("{ITEMS}const GG: fn() -> fn() -> f64 = || {inner};\nconst K: f64 = GG()();\nmodule Top() {{ k: f64 = K; }}");
+        let found = CheckedSource::standard_expected_diagnostics(&program("later"));
+        assert_eq!(CheckedSource::codes(&found), ["E0188"], "{:?}", CheckedSource::messages(&found));
+        let run = SourceElaboration::run(&program("later"), "Top").err().map(|found| SourceElaboration::codes(&found));
+        assert_eq!(run, Some(vec!["E0188".to_string()]), "elaboration says the same fault, once, and no `P0001`");
+        let ir = SourceElaboration::run(&program("early"), "Top");
+        assert!(ir.is_ok(), "{:?}", ir.err().map(|found| SourceElaboration::codes(&found)));
+    }
+
+    #[test]
     fn a_loop_break_value_holds_its_function_value() {
         // T652 (5a verification round 6, lp1): a `loop` yields the join of the values of its `break`s, as a block yields its tail,
         // so the call of `loop { break later; }` reads what `later` reads: `E0188` in a `const`, `E0601` for an emitting one in a
