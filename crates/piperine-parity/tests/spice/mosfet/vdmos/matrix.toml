@@ -245,3 +245,10 @@ analysis = "ac"
 case = "quasi_saturation_ac"
 quantities = ["v(d)"]
 contract = "AC_PHASE"
+
+[[cell]]
+condition = "temp and dtemp both given: ngspice's setup drops temp and the transistor runs at the run's temperature plus dtemp"
+analysis = "op"
+case = "instance_temperature_both"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"

@@ -444,9 +444,9 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
     icvds: Option<f64>;
     /// Initial G-S voltage [V]: given, the gate-source branch is held at it in the operating point of a transient.
     icvgs: Option<f64>;
-    /// Instance temperature [°C].
+    /// Instance temperature [°C]; with `dtemp` not zero it is not read, as ngspice's setup drops it (`vdmosset.c`).
     temp: Option<f64>;
-    /// Instance temperature difference [K].
+    /// Instance temperature difference [K]: not zero, the temperature is the run's plus it, `temp` given or not.
     dtemp: f64 = 0.0;
     /// Threshold voltage [V]; left out, 3 V for a `Vdmosn` and -3 V for a `Vdmosp`.
     vto: Option<f64>;
@@ -588,7 +588,13 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
 
     let polarity_sign = sign_of(polarity);
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
-    let kelvin = device_kelvin(temp, dtemp);
+    // `vdmosset.c` drops `temp` when `dtemp` is given too
+    let instance_temp = if dtemp != 0.0 {
+        None
+    } else {
+        temp
+    };
+    let kelvin = device_kelvin(instance_temp, dtemp);
     // the thermal noise of `NevalSrc` is at the circuit's temperature, not the instance's
     let noise_kelvin = device_kelvin(None, 0.0);
 
@@ -917,9 +923,11 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     icvds: Option<f64>;
     /// Initial G-S voltage [V]: given, the gate-source branch is held at it in the operating point of a transient.
     icvgs: Option<f64>;
-    /// Instance temperature [°C]: the ambient of the thermal network.
+    /// Instance temperature [°C]: the ambient of the thermal network; with `dtemp` not zero it is not read, as ngspice's
+    /// setup drops it (`vdmosset.c`).
     temp: Option<f64>;
-    /// Instance temperature difference [K]; with self-heating ngspice does not add it to the ambient.
+    /// Instance temperature difference [K]; with self-heating ngspice does not add it to the ambient, which is then the
+    /// run's temperature, `temp` given or not.
     dtemp: f64 = 0.0;
     /// Threshold voltage [V]; left out, 3 V for a `Vdmosn` and -3 V for a `Vdmosp`.
     vto: Option<f64>;
@@ -1064,8 +1072,14 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     let polarity_sign = sign_of(polarity);
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let self_heating = rthjc.is_some();
+    // `vdmosset.c` drops `temp` when `dtemp` is given too
+    let instance_temp = if dtemp != 0.0 {
+        None
+    } else {
+        temp
+    };
     // the ambient of `vdmosload.c`'s source `VdevTemp`: the instance's `temp`, else the circuit's temperature, no `dtemp`
-    let ambient = device_kelvin(temp, 0.0);
+    let ambient = device_kelvin(instance_temp, 0.0);
     // the junction's rise, damped by `limitlog`; ngspice starts the junction at 0 degrees Celsius (`MODEINITJCT`)
     let rise = if self_heating {
         limit(potential(tj), |new, old| limitlog(new, old, THERMAL_LIMIT_TOLERANCE), CELSIUS_TO_KELVIN - ambient)
@@ -1075,7 +1089,7 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
     let kelvin = if self_heating {
         ambient + rise
     } else {
-        device_kelvin(temp, dtemp)
+        device_kelvin(instance_temp, dtemp)
     };
     // `vdmosnoi.c`: the thermal noise is at the junction's temperature with self-heating, else at the circuit's
     let noise_kelvin = if self_heating {
