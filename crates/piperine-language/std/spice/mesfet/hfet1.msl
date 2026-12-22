@@ -382,7 +382,8 @@ pub module Hfet1(d: Electrical, g: Electrical, s: Electrical) {
     delf: f64 = 0.0;
     /// Frequency of the transition of the output conductance at the reference temperature [Hz].
     fgds: f64 = 0.0;
-    /// Temperature scale of `delf` and `fgds` [K]; left out, the temperature of the run.
+    /// Temperature scale of `delf` and `fgds` [°C] (`hfetmpar.c` 182 adds 273.15; `hfettemp.c` 89 divides the kelvin by
+    /// it in kelvin); left out, the temperature of the run (`hfetsetup.c` 165-166).
     tf: Option<f64>;
     /// Drain-source capacitance [F].
     cds: f64 = 0.0;
@@ -789,7 +790,7 @@ analog for Hfet1 {
     // `gds (1 + kappa/2 (1 + tanh((f - fgds e^(T/tf)) / (delf e^(T/tf)))))` in place of `gds`, `gm` unchanged, so the
     // sweep gains the rise times the operating point's `gds` as a conductance; `at_operating_point` is the form of need
     // SC23 (the operating point's value, held constant by the linearization), not in the spec yet
-    let transition_scale = (kelvin / tf.unwrap_or(device_kelvin(None, 0.0))).exp();
+    let transition_scale = (kelvin / match tf { Some(celsius) => celsius + CELSIUS_TO_KELVIN, None => device_kelvin(None, 0.0) }).exp();
     if small_signal && delf != 0.0 {
         let rise = 0.5 * kappa * (1.0 + ((freq() - fgds * transition_scale) / (delf * transition_scale)).tanh());
         i(drain, source) +> rise * at_operating_point(gds) * v(drain, source);
