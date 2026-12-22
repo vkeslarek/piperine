@@ -78,7 +78,7 @@ fn records_come_before_the_table() {
     let trips: Vec<&&str> = records.iter().filter(|l| PiperineProcess::cells(l)[2] == "trip").collect();
     assert_eq!(trips.len(), 1, "one trip record:\n{out}");
     let trip = PiperineProcess::cells(trips[0]);
-    let at: f64 = trip[0].trim_start_matches('@').parse().expect("a time");
+    let at: f64 = trip[0].trim_start_matches('@').split('+').next().expect("a time before the microstep").parse().expect("a time");
     assert!(RelativeTolerance::close(at, 1e-6 * std::f64::consts::LN_2, 1e-3), "the crossing time {at}");
     assert_eq!(trip[1], "Step.mon", "the instance path of the site");
     let v: f64 = RecordLine::field(trips[0], "v").parse().expect("a value");
@@ -89,7 +89,7 @@ fn records_come_before_the_table() {
     assert_eq!(RecordLine::field(checks[0], "pass"), "true");
     assert_eq!(RecordLine::field(checks[0], "name"), "\"crossed_upward\"");
     // each record is no later than the next (CLI-06 AC 3)
-    let times: Vec<f64> = records.iter().map(|l| PiperineProcess::cells(l)[0].trim_start_matches('@').parse().expect("a time")).collect();
+    let times: Vec<f64> = records.iter().map(|l| PiperineProcess::cells(l)[0].trim_start_matches('@').split('+').next().expect("a time before the microstep").parse().expect("a time")).collect();
     assert!(times.windows(2).all(|w| w[0] <= w[1]), "{times:?}");
 }
 
@@ -360,7 +360,7 @@ fn records_stay_when_the_analysis_fails() {
     assert_eq!(lines.len(), 2, "the header and the one record, no table:\n{stdout}");
     let trip = PiperineProcess::cells(lines[1]);
     assert_eq!(&trip[1..3], ["Top.mon", "trip"], "{stdout}");
-    let at: f64 = trip[0].trim_start_matches('@').parse().expect("a time");
+    let at: f64 = trip[0].trim_start_matches('@').split('+').next().expect("a time before the microstep").parse().expect("a time");
     assert!(RelativeTolerance::close(at, 1e-6 * 5f64.ln(), 1e-2), "the crossing time {at}");
     assert!(err.contains("transient analysis failed"), "{err}");
 }

@@ -137,10 +137,10 @@ mod tests {
         );
         // a record with no field has an empty object
         let bare = Record { time: 0.0, microstep: 0, instance: "T".into(), stream: "s".into(), fields: vec![], iteration: None, analysis: None };
-        assert_eq!(RecordedLine::line(&bare), "{\"time\":0.0,\"instance\":\"T\",\"stream\":\"s\",\"fields\":{}}\n");
+        assert_eq!(RecordedLine::line(&bare), "{\"time\":0.0,\"microstep\":0,\"instance\":\"T\",\"stream\":\"s\",\"fields\":{}}\n");
         // string escaping: a quote, a backslash, a line break and a control character
         let text = Record { time: 0.0, microstep: 0, instance: "T".into(), stream: "s".into(), fields: vec![("m".into(), ApiRecordField::Text("a\"b\\c\nd\u{1}".into()))], iteration: None, analysis: None };
-        assert_eq!(RecordedLine::line(&text), "{\"time\":0.0,\"instance\":\"T\",\"stream\":\"s\",\"fields\":{\"m\":\"a\\\"b\\\\c\\nd\\u0001\"}}\n");
+        assert_eq!(RecordedLine::line(&text), "{\"time\":0.0,\"microstep\":0,\"instance\":\"T\",\"stream\":\"s\",\"fields\":{\"m\":\"a\\\"b\\\\c\\nd\\u0001\"}}\n");
         // a real reads back as the same f64: the shortest form is exact
         for v in [0.1, 6.931075e-7, 1.0 / 3.0, 1e300, -2.5e-300, f64::MIN_POSITIVE] {
             let record = Record { time: v, microstep: 0, instance: "T".into(), stream: "s".into(), fields: vec![], iteration: None, analysis: None };
