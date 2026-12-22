@@ -959,6 +959,28 @@ mod input_positions {
     }
 
     #[test]
+    fn a_module_where_over_a_value_input_is_e0304_at_the_argument() {
+        // row 9 (§8.1.2, T648): the `where` of a module reads a value input, so the argument a caller gives it is a position of
+        // row 9, `E0304` at the argument, as for every other limited row; a param stands there
+        let guarded = "module Guard(x: f64, o: Electrical) -> f64 where x > 0.0 { x }";
+        CallerSource::assert_refused(&CallerSource::analog(guarded, "Guard(v(a), o)"), "E0304", "v(a)", "x", 9, &["v"]);
+        CallerSource::assert_refused(&CallerSource::analog(guarded, "Guard(v(a), o)"), "E0304", "v(a)", "x", 9, &["v"]);
+        let forwarded = format!("{guarded}\nmodule Outer(t: f64, o: Electrical) -> f64 {{ Guard(t, o) }}");
+        CallerSource::assert_refused(&CallerSource::analog(&forwarded, "Outer(v(a), o)"), "E0304", "v(a)", "t", 9, &["v"]);
+        // placed in a module body and a digital block, with a node port before the input
+        let node = "module Node(a: Electrical, x: f64) -> f64 where x > 0.0 { x }";
+        for src in [
+            format!("{node}\nmodule Top(a: Electrical) {{ k: f64 = 1.0; let y = Node(a, v(a)); }}"),
+            format!("{node}\nmodule Top(a: Electrical) {{ k: f64 = 1.0; }}\nanalog for Top {{ let y = Node(a, v(a)); }}"),
+        ] {
+            PositionSource::assert_refused(&src, "E0304", "v(a)", &["v"]);
+        }
+        CheckedSource::assert_standard_top_clean(&format!("{node}\nmodule Top(a: Electrical) {{ k: f64 = 1.0; let y = Node(a, k); }}"), "Top");
+        CheckedSource::assert_standard_top_clean(&CallerSource::analog(guarded, "Guard(tau, o)"), "Top");
+        CheckedSource::assert_standard_top_clean(&CallerSource::analog(&forwarded, "Outer(sc(tau), o)"), "Top");
+    }
+
+    #[test]
     fn a_convolve_input_through_a_value_input_is_e0458_at_the_argument() {
         // row 19 (§14.14): a tolerance of `convolve` and a kernel closure that read a value input: a probe given there is `E0458`
         // at the argument; the temperature and a param stand there
