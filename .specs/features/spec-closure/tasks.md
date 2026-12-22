@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**627 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**631 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T657 to T660, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25 and SC26; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -153,6 +153,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599 | 19 |
 | 6g | `analog` and the body | T290–T296, T580, T593, T606 | 10 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559 | 11 |
+| 6i | spice-models needs (SC22, SC24, SC25, SC26) | T657–T660 | 4 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
 | 7b | Anonymous names and the `const` choice | T314–T320 | 7 |
 | 7c | Templates, aliases, generated arrays, reach; A4: closures in the behavioural sources, multiplicity, the word "operand" | T321–T327, T481, T483, T484, T608 | 11 |
@@ -1517,6 +1518,24 @@ T303 -> T559
 | front end: checker | T559 | T303 |
 
 **Merge point 6h**: after T306 and T559, every lane of 6h is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
+
+### Phase 6i: spice-models needs (SC22, SC24, SC25, SC26)
+
+The four forms `spice-models` asked for after the plan, each with its spec text, code and tests: SC24 (user-approved 2026-12-22), SC22, SC25 and SC26.
+
+```
+starts: T657, T658, T659, T660
+T306 -> T657
+T306 -> T658
+T306 -> T659
+T306 -> T660
+```
+
+| Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
+| --- | --- | --- |
+| `sc-sm-needs` (one lane, batch then build) | T657, T658, T659, T660 | — |
+
+**Merge point 6i**: after T660, the lane is merged into `feature/spec-closure` and the sub-phase's `Run` lines pass on the merge.
 
 ### Phase 7a: Phase 7 opens; instances without hoisting
 
@@ -11105,6 +11124,102 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+### Phase 6i: spice-models needs (SC22, SC24, SC25, SC26)
+
+The four forms the `spice-models` lanes asked for after the plan (`## Needs from spec-closure` of `origin/sm-b` and `origin/sm-c`, 2026-12-22): `ddx` and its two siblings wherever the module computes a run-time value (SC24, user-approved 2026-12-22), the host path of a reported quantity that shares a param's name (SC22), the order of the interpolation of `delay` (SC25), and a `convolve` kernel whose first integral is unbounded at lag 0 (SC26). Each task lands its spec text, its code and its tests in one commit.
+
+#### T657: `ddx`, `ac_stim` and `bound_step` stand wherever the module computes a run-time value
+
+**What**: One general rule replaces exception 12 of §14.2.1 (user-approved 2026-12-22: "ddx no let do corpo analog é ok!", "os métodos intrinsec analog são permitidos em qualquer lugar do método"): rows 20 and 24 of Appendix B.2.1 admit `linearized`, so `ddx`, `ac_stim` and `bound_step` stand in a module-body `let`, an operand, a result expression, an event head, the input of a core module (`last_accepted` included) and the body of a `fn`, a method or a closure called from one of them; `E0450` is left to a reaction (row 22, PARA REVISÃO). The spec text: §3 rule 6, §14 table and rule 5, §14.2.1, §14.3.1, §14.10.1, §14.15.1, the `E0450` and `E0404` rows, §22.8.3, B.2.1 rows 20 and 24 and their note, `index.md` S12, Appendix G D14; the Book where it says otherwise. The checker's position table and its row judges; the elaboration of a `ddx` in a body `let` read by the `analog` block, by `last_accepted`, by an outer `ddx` (the second derivative) and by an operating-point variable. STAGE-06 AC 1 and 2 and POS-04 AC 1 and 6 are re-pinned to the amended criteria (C199, C200, C217, C222). Files: `crates/piperine-language/src/types/stage/positions.rs`, also its row judges under `types/stage/rows/`, `types/analog/analog.rs`, the `ddx` lowering under `elaboration/analog/`, and the spec text under `docs/spec/`.
+**Where**: `crates/piperine-language/src/types/stage/positions.rs`
+**Depends on**: T306
+**Requirement**: SM-23, STAGE-06, POS-04
+**Touches**: front end
+**Owner**: front end: the lane `sc-sm-needs`
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C451 (SM-23 AC 1): `analog_intrinsics::sm23_ac1_ddx_in_body_let_is_the_partial_at_the_iterate` passes (`api-session`)
+- [ ] C452 (SM-23 AC 2): `analog_intrinsics::sm23_ac2_last_accepted_let_reads_ddx_outer_ddx_is_second` passes (`api-session`)
+- [ ] C453 (SM-23 AC 3): `analog_intrinsics::sm23_ac3_fn_that_calls_ddx_gives_the_inline_value` passes (`api-session`)
+- [ ] C454 (SM-23 AC 4): `positions::linearized_forms::sm23_ac4_reaction_reading_linearized_is_e0450` passes (`lang-types-analog`)
+- [ ] C199, C200, C217 and C222 pass as re-pinned (`lang-types-analog`)
+- [ ] `stages::the_position_table_is_the_spec_table` passes (`lang-spec`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/analog_intrinsics.rs`, `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog; Run lang-elab-analog; Run lang-spec; Run api-session; Run book
+**Commit**: `feat(lang): analog intrinsics wherever a run-time value is computed`
+
+---
+
+#### T658: A reported quantity that shares a param's name is read under `analog`
+
+**What**: §21 rule 5 gains the path `<instance>.analog.<name>` (the coordinator's ruling of 2026-12-22, PARA REVISÃO): every top-level `let` of an `analog` block is read there, the one that shadows a param, a port, a signal or a body `let` included, and `<instance>.<name>` keeps naming the item of the body. `analog` is a keyword, so the component never names an item. The IR lists a shadowing `let` marked `shadowed`, the plan names its operating-point variable by its host path, and `Probe::resolve` (so `--print`, a table column and a record) reads it. Files: `crates/piperine-api/src/session/observables.rs`, also the IR's `model/observables.rs`, the plan's `plan/observables.rs`, the api's `session.rs`, and §21 of `docs/spec/part_vi_io.md`.
+**Where**: `crates/piperine-api/src/session/observables.rs`
+**Depends on**: T306
+**Requirement**: SM-24
+**Touches**: front end, TRANSPILER
+**Owner**: host: the lane `sc-sm-needs`
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C455 (SM-24 AC 1): `operating_point_lets::sm24_ac1_shadowing_analog_let_is_read_under_analog` passes (`api-session`)
+- [ ] C456 (SM-24 AC 2): `operating_point_lets::sm24_ac2_unshadowed_analog_let_reads_the_same_under_both_paths` passes (`api-session`)
+- [ ] C457 (SM-24 AC 3): `operating_point_lets::sm24_ac3_analog_path_with_no_let_is_e0801` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/operating_point_lets.rs`
+**Gate**: Build; Run ir-model; Run api-session
+**Commit**: `feat(api): read a shadowed analog let under the analog path`
+
+---
+
+#### T659: `delay` reads its history by the order the model names
+
+**What**: `std::core` declares `enum DelayInterpolation { Linear, Quadratic, Mixed }` and `delay` gains `#[stage(const)] order: Option<DelayInterpolation>`, left out `Linear` (§14.6, §22.8.4). The order is folded at elaboration onto the `DELAY` term of the IR, the plan writes it in the term's `interpolation` field (ABI §6, the padding word at @60, `delay_interpolation::LINEAR 0 | QUADRATIC 1 | MIXED 2`), and the analog solver interpolates the accepted history by it: quadratic through the two neighbouring points and the one before them, mixed falling back to linear where the quadratic value leaves the range of the three. Files: `crates/piperine-analog-solver/src/device/delay.rs`, also the `std::core` declaration, the elaboration of `delay`, the IR's `DELAY` term, the plan's shape, the ABI's `Term`, §14.6 and §22.8 of `docs/spec/` and §6 of `docs/abi/part_ii_tables.md`.
+**Where**: `crates/piperine-analog-solver/src/device/delay.rs`
+**Depends on**: T306
+**Requirement**: SM-25
+**Touches**: front end, TRANSPILER, ABI, SOLVER
+**Owner**: solver: the lane `sc-sm-needs`
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C458 (SM-25 AC 1): `library::sm25_ac1_delay_declares_its_order` passes (`lang-std`)
+- [ ] C459 (SM-25 AC 2): `delay::sm25_ac2_quadratic_order_reads_a_quadratic_back` passes (`analog-boundary`)
+- [ ] C460 (SM-25 AC 3): `delay::sm25_ac3_mixed_order_is_linear_where_the_quadratic_leaves_the_range` passes (`analog-boundary`)
+- [ ] C461 (SM-25 AC 4): `site_functions::sm25_ac4_delay_without_order_reads_as_before` passes (`api-session`)
+- [ ] `site_functions::a_quadratic_delay_reads_a_quadratic_input_back_in_a_run` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-analog-solver/tests/boundary/delay.rs`, `crates/piperine-api/tests/session/site_functions.rs`, `crates/piperine-language/tests/std/library.rs`
+**Gate**: Build; Run lang-std; Run abi-contract; Run analog-boundary; Run api-session
+**Commit**: `feat(core): the order of interpolation of delay`
+
+---
+
+#### T660: A `convolve` kernel may have an unbounded first integral at lag 0
+
+**What**: §14.14 drops `K'(0) = 0` from what `second_integral` must give: `K` is continuous on `[0, ∞)` with `K(0) = 0` and differentiable above 0, its derivative the unit step response, which may be unbounded at 0 (an integrable singularity of the step response; the `h1'` of ngspice's RC line, `K(τ) = sqrt(4 cbyr τ / π)`, `ltramisc.c`). §14.14.6 already reads `K` only at lags above 0; the rule is stated as the Duhamel form it computes. The ABI's §6.1.1 is aligned. Files: `docs/spec/part_iv_behavior.md`, also §6.1.1 of the ABI's `part_ii_tables.md`.
+**Where**: `docs/spec/part_iv_behavior.md`
+**Depends on**: T306
+**Requirement**: SM-26
+**Touches**: front end
+**Owner**: solver: the lane `sc-sm-needs`
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C462 (SM-26 AC 1): `site_functions::sm26_ac1_kernel_with_unbounded_step_response_runs` passes (`api-session`)
+- [ ] C463 (SM-26 AC 2): `site_functions::sm26_ac2_square_root_kernel_on_a_ramp_is_k_of_t` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/site_functions.rs`
+**Gate**: Build; Run api-session
+**Commit**: `feat(spec): a convolve kernel with an unbounded step response at 0`
+
+---
+
 ### Phase 7a: Phase 7 opens; instances without hoisting
 
 #### T307: Phase 7 census of programs that change
@@ -15415,10 +15530,10 @@ Proof: run lang-types-modules | test structural_params::stage05_ac1_param_read_p
 **C198** - WHEN every selector of a branch that has a potential contribution depends on params only THEN those params SHALL be structural (§11 rule 3), as today. (STAGE-05, AC 2)
 Proof: run lang-types-modules | test structural_params::stage05_ac2_selector_branch_has_potential_contribution_depends_params ... ok
 
-**C199** - IF `ddx`, `ac_stim` or `bound_step` is written in a body `let`, an operand, a definition, a reaction or the body of a `fn` THEN the system SHALL report `E0450`. (STAGE-06, AC 1)
+**C199** - IF `ddx`, `ac_stim` or `bound_step` is written in a reaction THEN the system SHALL report `E0450`, and in a definition `E0336`. (STAGE-06, AC 1; amended by SM-23, user-approved 2026-12-22)
 Proof: run lang-types-analog | test positions::linearized_forms::stage06_ac1_ddx_ac_stim_bound_step_written_body ... ok
 
-**C200** - WHEN `ddx`, `ac_stim` or `bound_step` is written in a statement of an `analog` block THEN the system SHALL accept it. (STAGE-06, AC 2)
+**C200** - WHEN `ddx`, `ac_stim` or `bound_step` is written in a statement of an `analog` block, a body `let`, an operand, an input of a core module or the body of a `fn` called from one of them THEN the system SHALL accept it. (STAGE-06, AC 2; amended by SM-23, user-approved 2026-12-22)
 Proof: run lang-types-analog | test positions::linearized_forms::stage06_ac2_ddx_ac_stim_bound_step_written_statement ... ok
 
 **C201** - IF the initializer of a `const`, an array length, the bound of a range index, a const generic argument, a discriminant, the `where` of a `fn` or an argument of a `#[stage(const)]` parameter is later than `const` THEN the system SHALL report `E0188`, and a `fn` `where` that is false SHALL be `E0127`. (POS-01, AC 1)
@@ -15469,7 +15584,7 @@ Proof: run lang-types-analog | test positions::delay_row::pos03_ac4_td_delay_who
 **C216** - IF the selector of a contribution to a branch that has a potential contribution is later than `solve` THEN the system SHALL report `E0414`; two kinds enabled together SHALL be `E0415` at elaboration when every selector is at most `param`, else `E0418` in the run. (POS-03, AC 5)
 Proof: run lang-types-analog | test positions::selector_rows::pos03_ac5_selector_contribution_branch_has_potential_contribution_later ... ok
 
-**C217** - IF a body `let`, an operand of a module with a result, a result expression, the event head of an `on` or an input of a core module is `linearized` THEN the system SHALL report `E0450`. (POS-04, AC 1)
+**C217** - IF a reaction body is `linearized`, written there or reached through a function or a `let` THEN the system SHALL report `E0450`, and WHEN a body `let`, an operand of a module with a result, a result expression, the event head of an `on` or an input of a core module is `linearized` THEN the system SHALL accept it (amended by SM-23, user-approved 2026-12-22). (POS-04, AC 1)
 Proof: run lang-types-analog | test positions::continuous_rows::pos04_ac1_body_let_argument_value_input_result_expression ... ok
 
 **C218** - IF a module is placed in a reaction body or in the body of a `fn`, a method or a closure, an event source included THEN the system SHALL report `E0350`. (POS-04, AC 2)
@@ -15484,7 +15599,7 @@ Proof: run lang-types-analog | test positions::port_rows::pos04_ac4_site_reached
 **C221** - IF `<-` or `+>` is written in a block of the wrong kind THEN the system SHALL report `E0404`, in a `fn` `E0121`, and a loose statement in a `digital` block SHALL be `E0434`. (POS-04, AC 5)
 Proof: run lang-types-analog | test positions::port_rows::pos04_ac5_written_block_wrong_kind_report_e0404_fn ... ok
 
-**C222** - WHEN a function is called THEN its body SHALL admit what the call site admits, at most `continuous`, and an excess SHALL carry the code of the caller's position. (POS-04, AC 6)
+**C222** - WHEN a function is called THEN its body SHALL admit what the call site admits, `linearized` included where the call site admits it (amended by SM-23, user-approved 2026-12-22), and an excess SHALL carry the code of the caller's position. (POS-04, AC 6)
 Proof: run lang-types-analog | test positions::function_bodies::pos04_ac6_function_called_body_admit_what_call_site ... ok
 
 **C223** - WHEN a function, a method written `x.f(..)` or `T::f(x, ..)`, a constructor, a core primitive or a placement is called THEN the system SHALL bind arguments positionally, then the optional parameters (the maximal trailing run of parameters whose type implements `Omittable`) by name or left out, a named argument skipping earlier optional ones. (CALL-01, AC 1)
@@ -16175,6 +16290,45 @@ Proof: run lang-std | test library::hist02_ac6_declare_charge_flux_tracked_opera
 **C450** - WHEN `BehavioralVoltageSource(y, gnd, [a]) { value: |[a], _| 1n * ddt(a) }` runs a transient THEN the result SHALL match ngspice's `B` source with `ddt(v(a))` within `ToleranceContract`, and the design SHALL hold no instance for the `ddt`. (SM-19, AC 5)
 Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt_control_net_matches_ngspice ... ok
 
+**C451** - WHEN `ddx(e, probe)` stands in a module-body `let` THEN the system SHALL check and elaborate it without `E0450`, and its value SHALL be the partial derivative of `e` against `probe` at the present iterate, equal to the same `ddx` written in the `analog` block. (SM-23, AC 1)
+Proof: run api-session | test analog_intrinsics::sm23_ac1_ddx_in_body_let_is_the_partial_at_the_iterate ... ok
+
+**C452** - WHEN a body `let` that `last_accepted` carries reads such a `let` THEN the system SHALL accept it, and WHEN an outer `ddx` differentiates a value that reads it THEN the result SHALL be the second partial derivative. (SM-23, AC 2)
+Proof: run api-session | test analog_intrinsics::sm23_ac2_last_accepted_let_reads_ddx_outer_ddx_is_second ... ok
+
+**C453** - WHEN a `fn` whose body calls `ddx` against a probe of a carrier it receives is called from the `analog` block or from a body `let` THEN the system SHALL accept it and give the value the call written inline gives. (SM-23, AC 3)
+Proof: run api-session | test analog_intrinsics::sm23_ac3_fn_that_calls_ddx_gives_the_inline_value ... ok
+
+**C454** - WHEN a reaction reads an expression of stage `linearized`, written there or reached through a function or a `let` THEN the system SHALL report `E0450`. (SM-23, AC 4)
+Proof: run lang-types-analog | test positions::linearized_forms::sm23_ac4_reaction_reading_linearized_is_e0450 ... ok
+
+**C455** - WHEN a top-level `let` of an `analog` block has the name of a param, a port, a signal or a body `let` of its module THEN the host SHALL read it at `<instance>.analog.<name>` (`--print`, a table column, a record), and `<instance>.<name>` SHALL still name the item of the body. (SM-24, AC 1)
+Proof: run api-session | test operating_point_lets::sm24_ac1_shadowing_analog_let_is_read_under_analog ... ok
+
+**C456** - WHEN a top-level `let` of an `analog` block shadows nothing THEN `<instance>.analog.<name>` and `<instance>.<name>` SHALL give the same value. (SM-24, AC 2)
+Proof: run api-session | test operating_point_lets::sm24_ac2_unshadowed_analog_let_reads_the_same_under_both_paths ... ok
+
+**C457** - WHEN a path names `<instance>.analog.<name>` and no `analog` block of the instance's module binds a top-level `let` `name` THEN the host SHALL report `E0801`. (SM-24, AC 3)
+Proof: run api-session | test operating_point_lets::sm24_ac3_analog_path_with_no_let_is_e0801 ... ok
+
+**C458** - The system SHALL declare in `std::core` the enum `DelayInterpolation { Linear, Quadratic, Mixed }` and give `delay` the fourth parameter `#[stage(const)] order: Option<DelayInterpolation>`, left out `Linear`, the rule of `main`. (SM-25, AC 1)
+Proof: run lang-std | test library::sm25_ac1_delay_declares_its_order ... ok
+
+**C459** - WHEN `delay(x, td, max, Some(DelayInterpolation::Quadratic))` reads a time between accepted points THEN its value SHALL be the quadratic through the two neighbouring points and the point before them, so a quadratic input is read back exactly. (SM-25, AC 2)
+Proof: run analog-boundary | test delay::sm25_ac2_quadratic_order_reads_a_quadratic_back ... ok
+
+**C460** - WHEN the order is `Mixed` THEN the value SHALL be the quadratic one unless it leaves the range of the three points, and the linear one then. (SM-25, AC 3)
+Proof: run analog-boundary | test delay::sm25_ac3_mixed_order_is_linear_where_the_quadratic_leaves_the_range ... ok
+
+**C461** - WHEN a `delay` leaves the order out, or gives `Linear` THEN no number SHALL move. (SM-25, AC 4)
+Proof: run api-session | test site_functions::sm25_ac4_delay_without_order_reads_as_before ... ok
+
+**C462** - WHEN `second_integral` is continuous on `[0, ∞)` with `K(0) = 0` and differentiable for every lag above 0, its derivative `K'` (the unit step response) unbounded at 0, such as `K(τ) = 2 sqrt(τ / π)` THEN the system SHALL accept it and run a transient. (SM-26, AC 1)
+Proof: run api-session | test site_functions::sm26_ac1_kernel_with_unbounded_step_response_runs ... ok
+
+**C463** - WHEN such a kernel convolves a ramp of slope 1 that starts at the operating point THEN the result at `t` SHALL be `K(t)`. (SM-26, AC 2)
+Proof: run api-session | test site_functions::sm26_ac2_square_root_kernel_on_a_ramp_is_k_of_t ... ok
+
 ---
 
 ## Requirement Traceability
@@ -16203,6 +16357,10 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | SM-20 | 3 | C395–C397 | T513, T514, T518 | 3b |
 | SM-21 | 3 | C398–C400 | T467 | 4c |
 | SM-22 | 3 | C401–C403 | T483 | 7c |
+| SM-23 | 4 | C451–C454 | T657 | 6i |
+| SM-24 | 3 | C455–C457 | T658 | 6i |
+| SM-25 | 4 | C458–C461 | T659 | 6i |
+| SM-26 | 2 | C462–C463 | T660 | 6i |
 | NAME-01 | 5 | C41–C45 | T127, T144, T145, T147, T148, T151 | 4b, 4d |
 | NAME-02 | 2 | C46–C47 | T131, T146 | 4c, 4d |
 | NAME-03 | 5 | C48–C52 | T132, T143, T155, T158, T159, T474, T527 | 4c, 4e, 4f |
@@ -16248,11 +16406,11 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | STAGE-03 | 3 | C191–C193 | T212, T213, T229 | 5a, 5b, 5c |
 | STAGE-04 | 3 | C194–C196 | T95, T96, T128, T209, T210 | 2c, 4b, 5a |
 | STAGE-05 | 2 | C197–C198 | T224 | 5c |
-| STAGE-06 | 2 | C199–C200 | T225 | 5c |
+| STAGE-06 | 2 | C199–C200 | T225, T657 | 5c, 6i |
 | POS-01 | 6 | C201–C206 | T214, T215, T216, T381, T610 | 5b, 9c |
 | POS-02 | 5 | C207–C211 | T217, T345 | 5b, 8b |
 | POS-03 | 5 | C212–C216 | T3, T218, T219, T220, T228 | 0a, 5b, 5c |
-| POS-04 | 6 | C217–C222 | T221, T222, T223 | 5b |
+| POS-04 | 6 | C217–C222 | T221, T222, T223, T657 | 5b, 6i |
 | CALL-01 | 7 | C223–C229 | T137, T169, T170, T171, T172, T529, T544, T547 | 4c, 4f, 4g, 4h |
 | CALL-02 | 4 | C230–C233 | T173, T174, T175, T176, T528, T530, T534, T539, T543, T546, T552, T554, T589, T590, T579 | 4f, 4g, 4h, 5b |
 | CALL-03 | 2 | C234–C235 | T310, T311, T312 | 7a |
@@ -16304,7 +16462,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | COMPAT-01 | 3 | C372–C374 | T1, T46, T47, T75, T76, T107, T108, T116, T510, T520, T521, T523, T118, T201, T202, T230, T231, T306, T307, T319, T327, T328, T358, T359, T385, T393, T394, T416, T417, T454, T455, T456, T473, T492, T493, T494, T501 | 0a, 0d, 1a, 1b, 2a, 2c, 3, 3b, 4a, 4c, 4h, 5a, 5c, 6a, 6h, 7a, 7b, 7c, 7d, 8a, 8c, 9a, 9c, 9d, 10a, 10b, 11a, 11b |
 | COMPAT-02 | 2 | C375–C376 | T46, T252, T454 | 0d, 6b, 11b |
 
-**Coverage:** 122 requirements, 436 criteria and 14 edge cases, 450 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522.
+**Coverage:** 126 requirements, 449 criteria and 14 edge cases, 463 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522. Sub-phase 6i (2026-12-22) added SM-23 to SM-26, 13 criteria and the checks C451 to C463; T657 also re-pins C199, C200, C217 and C222, whose criteria SM-23 amends (user-approved 2026-12-22).
 
 ---
 
