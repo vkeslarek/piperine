@@ -10,6 +10,7 @@ mod bindings;
 mod content;
 mod contract;
 mod effect;
+mod held;
 mod inference;
 mod input_positions;
 mod judge;
