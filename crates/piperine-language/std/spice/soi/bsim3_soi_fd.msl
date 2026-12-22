@@ -1845,7 +1845,7 @@ analog for Bsim3SoiFdDevice {
         limit(vbs_new - vds, |new, old| absolute_voltage_limit(new, old, 0.2), seed_body) + vds
     };
     let rise = if selfheat {
-        limit(temp(t), |new, old| absolute_voltage_limit(new, old, 5.0), 0.0)
+        limit(potential(t), |new, old| absolute_voltage_limit(new, old, 5.0), 0.0)
     } else {
         0.0
     };
@@ -2226,9 +2226,9 @@ analog for Bsim3SoiFdDevice {
 
     // b3soifdld.c 2912-2947, 3140-3142, 3257: the temperature node (`rth`, `cth`, the dissipated power)
     if selfheat {
-        pwr(t) +> multiplier * (rise / thermal_resistance + ddt(thermal_capacitance * rise) - channel_current * frame_vds);
+        flow(t) +> multiplier * (rise / thermal_resistance + ddt(thermal_capacitance * rise) - channel_current * frame_vds);
     } else if !thermal_port {
-        temp(t) +> 0.0;
+        potential(t) +> 0.0;
     }
 }
 
