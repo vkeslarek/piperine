@@ -143,7 +143,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "every binning parameter, the transfer characteristic of the long and wide device"
+condition = "every binning parameter, the transfer characteristic of the short and narrow device at vds 1.5 V and vbs -0.5 V"
 analysis = "dc"
 case = "binned_transfer"
 quantities = ["i(vd)"]
@@ -157,14 +157,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "a card that sets every model parameter: poly depletion, substrate current, the C-V lengths, the overlap capacitances"
+condition = "a card that sets every model parameter the device reads: poly depletion, substrate current (beta0 10), the C-V lengths, the overlap capacitances"
 analysis = "dc"
 case = "full_card_output"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the card that sets every model parameter, the transfer characteristic"
+condition = "the card that sets every model parameter, the transfer characteristic of the long and narrow device at vbs -0.5 V"
 analysis = "dc"
 case = "full_card_transfer"
 quantities = ["i(vd)", "i(vb)"]
@@ -192,7 +192,7 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "paramchk 1 replacing a2 above 1 and a1"
+condition = "paramchk 1 replacing a2 above 1 (and a1 by 0) and a negative rdsw by 0"
 analysis = "dc"
 case = "parameter_check_replaces"
 quantities = ["i(vd)"]
@@ -381,7 +381,7 @@ quantities = ["v(vout)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the small-signal gain with the card that sets every model parameter"
+condition = "the small-signal gain with the card that sets every model parameter, the gate driven through 10 kOhm"
 analysis = "ac"
 case = "amplifier_full_card"
 quantities = ["v(vout)"]
@@ -664,16 +664,32 @@ analysis = "ac"
 reason = "ngspice 3.2 leaves dAbulk_dVg unscaled in the Abulk clamp (b3v32ld.c 806-812) and keeps dTcen_dVd from 4 dVth_dVd where T3 < 0 (2250-2302): its small-signal matrix is not the derivative of its own currents and charges (deviation BSIM3V32-1); the library differentiates them, and the cells bulk_charge_clamped_v32 and charge_centroid_clamped_v32 hold release 3.2 to the deck at 3.2.2, whose currents and charges are the same"
 
 [[cell]]
-condition = "the binned elm: the small-signal gain of a device 1 um long and 2 um wide with nqsmod 1"
-analysis = "ac"
-case = "binned_amplifier_nqs"
-quantities = ["v(vout)"]
-contract = "AC_MAGNITUDE"
+condition = "the card that sets every model parameter, the transfer characteristic of the short and narrow device at vbs -0.5 V: the narrow-width short-channel terms"
+analysis = "dc"
+case = "full_card_short_narrow"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the small-signal gain with nqsmod 1 against ngspice's own tconst, the card's elm as written"
+condition = "the card that sets every model parameter at 125 C: the temperature coefficients of the channel"
+analysis = "dc"
+case = "full_card_hot"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the bulk junctions forward biased at 100 C, area and sidewall: the saturation currents, their emission and temperature exponents"
+analysis = "dc"
+case = "junction_forward_hot"
+quantities = ["i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain junction reverse biased by 1 V at 100 C, area, sidewall and gate side: the temperature coefficients of the built-in potentials and capacitances"
 analysis = "ac"
-reason = "ngspice's instance tconst (b3v32temp.c 873) divides by the stale T0 sqrt(1 + nlx/leff) where leffCV^2 is meant (689-690), so its relaxation rate drops the drift term and elm moves nothing (deviation BSIM3V32-2); the library computes the intended tconst, and the cells amplifier_non_quasi_static_capmod0, amplifier_non_quasi_static_capmod3 and binned_amplifier_nqs compare it against cards whose elm terms make ngspice's tconst the intended one"
+case = "junction_capacitance_hot"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "the transfer characteristic at vbs -1.5 V of a card that gives the doping profile and vfb, not k1, k2 or vth0: k1 and k2 from gamma1, gamma2, vbx, vbm (b3v32temp.c 747-773), vth0 from vfb (801-806)"
@@ -730,3 +746,64 @@ analysis = "dc"
 case = "mobility_model_three_default"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the binned C-V parameters: the small-signal gain of the short and narrow device, capmod 3, the gate driven through 10 kOhm"
+analysis = "ac"
+case = "binned_amplifier"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the binned vfbcv: the small-signal gain of the short and narrow device, capmod 0, the gate driven through 10 kOhm"
+analysis = "ac"
+case = "binned_amplifier_capmod0"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the binned elm: the small-signal gain of a device 1 um long and 2 um wide with nqsmod 1"
+analysis = "ac"
+case = "binned_amplifier_nqs"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the binned acde: the gate of the short and narrow device in accumulation (vgs -1 V), capmod 3, driven through 10 kOhm"
+analysis = "ac"
+case = "binned_accumulation"
+quantities = ["v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the binned temperature coefficients: the output characteristic of the short and narrow device at 125 C"
+analysis = "dc"
+case = "binned_hot"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the binned doping profile and vfb: the transfer characteristic at vbs -1.5 V of the short and narrow device, a card without k1, k2, vth0"
+analysis = "dc"
+case = "binned_doping"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the binned nsub and xt: the transfer characteristic at vbs -1.5 V of the short and narrow device, a card without nch, gamma2, vbx, k1, k2, vth0 (gamma2 from nsub, vbx from xt)"
+analysis = "dc"
+case = "binned_doping_derived"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate of the card that sets every model parameter in accumulation (vgs -1 V), capmod 3, driven through 10 kOhm: the charge centroid of the accumulation layer"
+analysis = "ac"
+case = "amplifier_accumulation"
+quantities = ["v(g)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the small-signal gain with nqsmod 1 against ngspice's own tconst, the card's elm as written"
+analysis = "ac"
+reason = "ngspice's instance tconst (b3v32temp.c 873) divides by the stale T0 sqrt(1 + nlx/leff) where leffCV^2 is meant (689-690), so its relaxation rate drops the drift term and elm moves nothing (deviation BSIM3V32-2); the library computes the intended tconst, and the cells amplifier_non_quasi_static_capmod0, amplifier_non_quasi_static_capmod3 and binned_amplifier_nqs compare it against cards whose elm terms make ngspice's tconst the intended one"

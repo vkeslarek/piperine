@@ -126,12 +126,12 @@ alias QaNmosAcm2 = Bsim3V32 {
     hdif: 1.0e-06,
     ldif: 2.0e-07,
     ld: 5.0e-08,
-    rd: 0.0001,
-    rs: 0.00012,
     rdc: 2.0,
     rsc: 3.0,
     wmlt: 0.9,
     acm: 2,
+    rd: 150.0,
+    rs: 15.0,
 };
 
 module AmplifierAcm2() {

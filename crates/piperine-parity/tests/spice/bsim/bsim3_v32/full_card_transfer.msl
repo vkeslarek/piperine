@@ -1,4 +1,4 @@
-//! Twin of `full_card_transfer.cir`: the card that sets every model parameter, the transfer characteristic.
+//! Twin of `full_card_transfer.cir`: the card that sets every model parameter, the transfer characteristic of the long and narrow device at vbs -0.5 V.
 mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim3V32, Bsim3V32Version};
@@ -66,10 +66,8 @@ alias FullNmos = Bsim3V32 {
     a1: 0.01,
     a2: 0.9,
     b0: 1.0e-08,
-    b1: 1.0e-08,
     keta: -0.04,
     dwg: 1.0e-09,
-    dwb: 1.0e-09,
     pclm: 1.2,
     pdiblc1: 0.38,
     pdiblc2: 0.009,
@@ -150,13 +148,9 @@ alias FullNmos = Bsim3V32 {
     llc: Some(1.0e-15),
     lwc: Some(1.0e-15),
     lwlc: Some(1.0e-21),
-    lmin: 1.0e-08,
-    lmax: 0.001,
     wlc: Some(1.0e-15),
     wwc: Some(1.0e-15),
     wwlc: Some(1.0e-21),
-    wmin: 1.0e-08,
-    wmax: 0.01,
     hdif: 1.0e-06,
     ldif: 2.0e-07,
     ld: 5.0e-08,
@@ -166,17 +160,8 @@ alias FullNmos = Bsim3V32 {
     rsc: 2.0,
     wmlt: 0.9,
     lmlt: 0.95,
-    vgs_max: 100.0,
-    vgd_max: 100.0,
-    vgb_max: Some(100.0),
-    vds_max: 100.0,
-    vbs_max: Some(100.0),
-    vbd_max: 100.0,
-    vgsr_max: Some(100.0),
-    vgdr_max: Some(100.0),
-    vgbr_max: Some(100.0),
-    vbsr_max: Some(100.0),
-    vbdr_max: Some(100.0),
+    b1: -3.0e-07,
+    dwb: 3.0e-09,
 };
 
 module FullCardTransfer() {
@@ -185,6 +170,6 @@ module FullCardTransfer() {
     signal b: Electrical;
     let vd = Source { dc: 1.5 }(d, gnd);
     let vg = Source { dc: 0.0 }(g, gnd);
-    let vb = Source { dc: 0.0 }(b, gnd);
+    let vb = Source { dc: -0.5 }(b, gnd);
     let m1 = FullNmos { l: 1.0e-05, w: 5.0e-07, ad: Some(2.0e-11), pd: Some(2.2e-05), as_: Some(2.0e-11), ps: Some(2.2e-05) }(d, g, gnd, b);
 }

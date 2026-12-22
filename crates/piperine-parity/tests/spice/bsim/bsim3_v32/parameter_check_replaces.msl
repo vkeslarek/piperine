@@ -1,4 +1,4 @@
-//! Twin of `parameter_check_replaces.cir`: paramchk 1 replacing a2 above 1 and a1.
+//! Twin of `parameter_check_replaces.cir`: paramchk 1 replacing a2 above 1 (and a1 by 0) and a negative rdsw by 0.
 mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim3V32, Bsim3V32Version};
@@ -80,7 +80,7 @@ alias QaNmosChecked = Bsim3V32 {
     pscbe1: 424000000.0,
     pscbe2: 1.0e-05,
     rsh: 10.0,
-    rdsw: 100.0,
+    rdsw: -50.0,
     prwg: 0.0,
     prwb: 0.0,
     wr: 1.0,
