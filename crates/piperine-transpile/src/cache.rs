@@ -28,6 +28,10 @@ use sha2::{Digest, Sha256};
 
 use crate::error::TranspileError;
 
+mod staging;
+
+use staging::ProcessMark;
+
 /// 32 hex characters of a SHA-256 over the parts that decide a build.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key(String);
@@ -276,10 +280,12 @@ impl Cache {
         let fail = |e: std::io::Error| TranspileError::Cache { directory: dir.to_path_buf(), cause: e.to_string() };
         Cache::create_private(&rust).map_err(fail)?;
         // Created is not writable: prove the entries can be staged.
-        let probe = rust.join(format!(".probe-{}-{}", std::process::id(), STAGING.fetch_add(1, Ordering::SeqCst)));
+        let probe = rust.join(format!(".probe-{}-{}", ProcessMark::current().render(), STAGING.fetch_add(1, Ordering::SeqCst)));
         std::fs::create_dir(&probe).map_err(fail)?;
         std::fs::remove_dir(&probe).map_err(fail)?;
-        Ok(Cache { rust, limit })
+        let cache = Cache { rust, limit };
+        cache.sweep();
+        Ok(cache)
     }
 
     /// Creates the directory and its parents, private to the user on Unix.
@@ -505,35 +511,10 @@ impl Cache {
                 if !self.rust.join(stem).exists() {
                     self.discard_lock(stem);
                 }
-            } else if Self::is_stale(&name) {
+            } else if ProcessMark::of_directory(&name).is_some_and(|mark| mark.ended()) {
                 let _ = std::fs::remove_dir_all(self.rust.join(&name));
             }
         }
-    }
-
-    /// Whether `name` is the staging directory or probe of a process that is not running. Where the processes cannot be listed
-    /// nothing is abandoned.
-    fn is_stale(name: &str) -> bool {
-        let owner = if let Some(rest) = name.strip_prefix(".probe-") {
-            rest.split('-').next()
-        } else if name.starts_with(".staging-") {
-            name.rsplitn(3, '-').nth(1)
-        } else {
-            None
-        };
-        owner.and_then(|text| text.parse::<u32>().ok()).is_some_and(|process| !Self::running(process))
-    }
-
-    /// Whether the process `process` is running.
-    #[cfg(target_os = "linux")]
-    fn running(process: u32) -> bool {
-        Path::new("/proc").join(process.to_string()).exists()
-    }
-
-    /// Without a process list every process counts as running.
-    #[cfg(not(target_os = "linux"))]
-    fn running(_process: u32) -> bool {
-        true
     }
 
     /// Removes the lock file of `name` when no process holds it and nothing is stored under the name.
@@ -559,7 +540,7 @@ impl Cache {
     /// Chooses a staging path unique to this process and build.
     fn stage(&self, name: &str) -> PathBuf {
         let n = STAGING.fetch_add(1, Ordering::SeqCst);
-        self.rust.join(format!(".staging-{name}-{}-{n}", std::process::id()))
+        self.rust.join(format!(".staging-{name}-{}-{n}", ProcessMark::current().render()))
     }
 
     /// Renames `staging` to `target`. If that fails and `done(target)` says another build got

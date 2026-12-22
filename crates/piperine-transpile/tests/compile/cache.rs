@@ -579,3 +579,23 @@ fn the_staging_of_a_process_that_is_gone_is_removed_and_a_live_one_stays() {
     let left: Vec<String> = bounded.names().into_iter().filter(|name| name.starts_with('.')).collect();
     assert_eq!(left, [format!(".probe-{own}-77778"), format!(".staging-abc-{own}-77777")], "only the directories of this live process stay");
 }
+
+// A process id is used again: the staging of the process that had it before is told by its start time and removed when the
+// cache opens. The staging of this process, left by a build that failed, stays.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_staging_of_a_reused_process_id_is_removed() {
+    let bounded = BoundedCache::of(1 << 30);
+    let failed = bounded.cache.build(&BoundedCache::key(1), "rustc 1.98.0", &[], |_| Err(TranspileError::Cache { directory: bounded.root.path().to_path_buf(), cause: "no compiler".into() }));
+    assert!(failed.is_err());
+    let running = bounded.names();
+    assert_eq!(running.len(), 1, "the failed build leaves its staging: {running:?}");
+    let rust = bounded.root.path().join("rust");
+    let own = std::process::id();
+    // no process that runs this test started in the first tick after boot
+    for name in [format!(".staging-abc-{own}.1-1"), format!(".probe-{own}.1-2")] {
+        std::fs::create_dir(rust.join(name)).unwrap();
+    }
+    Cache::at(bounded.root.path()).unwrap();
+    assert_eq!(bounded.names(), running, "only the staging of the running process stays");
+}
