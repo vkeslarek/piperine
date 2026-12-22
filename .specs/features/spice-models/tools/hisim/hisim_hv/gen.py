@@ -321,6 +321,9 @@ add('instance_multiplier_fingers', 'the instance: m = 2, nf = 2, ad, as, pd, ps,
 DIAG = perturb('info', 'show', 'coiprv', 'copprv', 'coerrrep', 'isbreak', 'rwell', 'lmin', 'lmax', 'wmin', 'wmax', 'vgs_max', 'vgd_max', 'vgb_max', 'vds_max', 'vbs_max', 'vbd_max', 'vgsr_max', 'vgdr_max', 'vgbr_max', 'vbsr_max', 'vbdr_max', 'cvbk', 'rth0r', 'dlyov')
 add('instance_flags_op', 'the operating point at 150 C with off, the initial conditions ic (which a .op ignores on both sides), and the parameters that print or check only (info, show, coiprv, copprv, the safe-operating-area limits, lmin-wmax)', kind='op', bias=dict(vd=10.0, vg=5.0),
     overrides=DIAG, ic=(10.0, 5.0, 0.0), off=True, temp=150.0, cells=[(['i(vd)', 'i(vg)', 'i(vb)'], 'DC_CURRENT')])
+REPORTED = ['ids', 'gm', 'gds', 'gmbs', 'isub']
+add('reported_op', 'the operating point at vgs = 5 V, vds = 10 V, vbs = -1 V with coisub 1: the quantities ngspice reports (ids, gm, gds, gmbs, isub), by value, against the operating-point lets of the device the module places', kind='op', bias=dict(vg=5.0, vd=10.0, vb=-1.0),
+    overrides={'coisub': 1}, polarities=('nmos',), cells=[([f'@m1[{name}=device.{name}]' for name in REPORTED], 'DC_CURRENT')])
 add('ac_heating_substrate', 'the six terminals (cosubnode 1, coselfheat 1): the admittances from the gate at vgs = 5 V, vds = 10 V', variant='substrate_heating', bias=dict(vg=5.0, vd=10.0), analysis=AC_GRID, ac='vg', cells=AC_I('i(vg)', 'i(vd)', 'i(vsub)'))
 
 

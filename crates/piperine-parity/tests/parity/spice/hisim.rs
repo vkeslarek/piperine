@@ -46,13 +46,13 @@ fn every_terminal_list_of_the_hisim_hv2_transistor_solves_its_smoke_operating_po
 #[test]
 fn the_hisim_hv1_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = HisimMatrix::walk("hisim_hv1");
-    assert!(cells >= 631 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 632 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_hisim_hv2_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = HisimMatrix::walk("hisim_hv2");
-    assert!(cells >= 667 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 668 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]

@@ -1550,6 +1550,13 @@ quantities = ["i(vd)", "i(vg)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, the operating point at vgs = 5 V, vds = 10 V, vbs = -1 V with coisub 1: the quantities ngspice reports (ids, gm, gds, gmbs, isub), by value, against the operating-point lets of the device the module places"
+analysis = "op"
+case = "nmos_reported_op"
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[isub=device.isub]"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, the six terminals (cosubnode 1, coselfheat 1): the admittances from the gate at vgs = 5 V, vds = 10 V"
 analysis = "ac"
 case = "nmos_ac_heating_substrate"
