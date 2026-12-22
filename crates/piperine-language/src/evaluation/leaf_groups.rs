@@ -2,16 +2,17 @@
 //! function items that meet them, that meet in one local of a function, chosen at run time (an `if`, a `match`, an assignment) and called there.
 //!
 //! A group is the leaves that flow into one another's names and expressions ([`LeafSets`]). It is lowered as an enum when
-//! every place it reaches is one the enum stands in: a local `let` of a function, a branch, a block's value, a parenthesis,
-//! the right side of an assignment to one of its locals, the callee of a call, or an argument given to a carried parameter
-//! ([`CarriedParameters`]), which is specialised for the group. A leaf may capture a local of its own group:
+//! every place it reaches is one the enum stands in: a local `let` of a function or of a behaviour body, a branch, a block's
+//! value, a parenthesis, the right side of an assignment to one of its locals, the callee of a call, an argument given to a
+//! carried parameter ([`CarriedParameters`]), which is specialised for the group, a part of a tuple bound by a `let`, or the
+//! result of a plain function that is only called. A leaf may capture a local of its own group:
 //! its environment then holds a value of its own enum, held indirectly (R-4). A group that flows anywhere else keeps the
 //! closure lowering.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{CarriedParameters, ElaborationTypes, LeafKind, LeafSet, LeafSets};
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, PomResolution};
+use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, PomResolution};
 use crate::types::{CheckedType, Types};
 
 /// The groups of a design and where they stand.
@@ -28,24 +29,30 @@ pub struct LeafGroups {
 impl LeafGroups {
     /// The groups of `design` that are lowered as enums.
     pub fn of(design: &Design, types: &Types<'_>) -> LeafGroups {
-        let sets = LeafSets::of(design, types);
+        let sets = LeafSets::of_functions(design, types);
         let carried = CarriedParameters::of(design, types);
         let mut found = LeafGroups::default();
-        for group in LeafGroups::components(&sets, &carried) {
+        for group in LeafGroups::components(types, &sets, &carried) {
             let qualification = LeafQualification { design, types, sets: &sets, carried: &carried, group: &group };
             if qualification.holds() {
-                found.add(&sets, &carried, group);
+                found.add(types, &sets, &carried, group);
             }
         }
         found
     }
 
+    /// Whether `ty` is the type of a function value: what the enum of a group stands for. An aggregate that holds one has a
+    /// type of its own, built from its parts.
+    fn is_function(ty: Option<&CheckedType>) -> bool {
+        matches!(ty, Some(CheckedType::Fn(..)))
+    }
+
     /// The leaves of `sets` joined wherever one set holds two of them: each component is one group. A carried parameter takes
     /// the group of each call apart, so its set, the union over its calls, joins nothing.
-    fn components(sets: &LeafSets, carried: &CarriedParameters) -> Vec<LeafSet> {
+    fn components(types: &Types<'_>, sets: &LeafSets, carried: &CarriedParameters) -> Vec<LeafSet> {
         let mut components: Vec<LeafSet> = Vec::new();
-        let expressions = sets.expressions().filter(|(expression, _)| !carried.is_read(*expression)).map(|(_, set)| set);
-        let all = expressions.chain(sets.bindings().filter(|(binding, _)| !carried.contains(*binding)).map(|(_, set)| set));
+        let expressions = sets.expressions().filter(|(expression, _)| !carried.is_read(*expression) && LeafGroups::is_function(types.value_type(*expression))).map(|(_, set)| set);
+        let all = expressions.chain(sets.bindings().filter(|(binding, _)| !carried.contains(*binding) && LeafGroups::is_function(types.local(*binding))).map(|(_, set)| set));
         for set in all.filter(|set| set.leaves().any(|leaf| leaf.kind == LeafKind::Closure)) {
             let mut joined = set.clone();
             components.retain(|component| {
@@ -61,14 +68,14 @@ impl LeafGroups {
     }
 
     /// Adds `group`, with every expression and local it reaches.
-    fn add(&mut self, sets: &LeafSets, carried: &CarriedParameters, group: LeafSet) {
+    fn add(&mut self, types: &Types<'_>, sets: &LeafSets, carried: &CarriedParameters, group: LeafSet) {
         let index = self.members.len();
-        for (expression, set) in sets.expressions().filter(|(expression, _)| !carried.is_read(*expression)) {
+        for (expression, set) in sets.expressions().filter(|(expression, _)| !carried.is_read(*expression) && LeafGroups::is_function(types.value_type(*expression))) {
             if set.leaves().any(|leaf| group.contains(leaf)) {
                 self.expressions.insert(expression, index);
             }
         }
-        for (binding, set) in sets.bindings().filter(|(binding, _)| !carried.contains(*binding)) {
+        for (binding, set) in sets.bindings().filter(|(binding, _)| !carried.contains(*binding) && LeafGroups::is_function(types.local(*binding))) {
             if set.leaves().any(|leaf| group.contains(leaf)) {
                 self.bindings.insert(binding, index);
             }
@@ -112,36 +119,95 @@ impl LeafQualification<'_, '_> {
     fn holds(&self) -> bool {
         let closures = self.group.len() > 1 && self.group.leaves().all(|leaf| matches!(leaf.kind, LeafKind::Closure | LeafKind::Function));
         let bindings = self.bindings();
-        closures && self.has_one_environment() && bindings.iter().all(|binding| self.is_local(*binding)) && self.expressions().iter().all(|expression| self.stands(*expression, &bindings)) && self.group.sites().iter().all(|site| self.is_plain_leaf(*site, &bindings))
+        closures && self.has_one_environment() && bindings.iter().all(|binding| self.is_local(*binding)) && self.expressions().iter().all(|expression| self.stands(*expression, &bindings) && self.is_fed(*expression)) && self.group.sites().iter().all(|site| self.is_plain_leaf(*site, &bindings)) && self.aggregates_stand()
     }
 
-    /// Whether the types of every environment are the same wherever the enum is lowered: every leaf is written in a function,
-    /// and a group that reaches the specialisation of another function has no leaf in a generic one, whose captures take the
-    /// types of an instance.
+    /// Whether the types of every environment are the same wherever the enum is lowered: every leaf is written in a function
+    /// or every one in the same behaviour body, and a group that reaches the specialisation of another function has no leaf
+    /// in a generic one, whose captures take the types of an instance.
     fn has_one_environment(&self) -> bool {
         let owners: BTreeSet<DeclarationId> = self.group.sites().iter().map(|site| self.design.expression_node(*site).owner).collect();
         let is_argument = self.expressions().iter().any(|expression| self.design.parent_expression(*expression).is_some_and(|call| self.carried.takes(self.design, self.types, call, *expression)));
         let crosses = owners.len() > 1 || is_argument;
         owners.iter().all(|owner| {
             let data = self.design.declaration_data(*owner);
-            matches!(data.kind, DeclarationKind::Fn(_)) && !(crosses && data.generics_span.is_some())
+            match data.kind {
+                DeclarationKind::Fn(_) => !(crosses && data.generics_span.is_some()),
+                DeclarationKind::Behavior(_) | DeclarationKind::Reaction(_) => !crosses,
+                _ => false,
+            }
         })
     }
 
     /// The names the group is bound or assigned to.
     fn bindings(&self) -> BTreeSet<DeclarationId> {
-        self.sets.bindings().filter(|(binding, set)| !self.carried.contains(*binding) && set.leaves().any(|leaf| self.group.contains(leaf))).map(|(binding, _)| binding).collect()
+        self.sets.bindings().filter(|(binding, set)| !self.carried.contains(*binding) && LeafGroups::is_function(self.types.local(*binding)) && self.meets(set)).map(|(binding, _)| binding).collect()
     }
 
     /// The expressions that hold a value of the group.
     fn expressions(&self) -> Vec<BodyExpressionId> {
-        self.sets.expressions().filter(|(expression, set)| !self.carried.is_read(*expression) && set.leaves().any(|leaf| self.group.contains(leaf))).map(|(expression, _)| expression).collect()
+        self.sets.expressions().filter(|(expression, set)| !self.carried.is_read(*expression) && LeafGroups::is_function(self.types.value_type(*expression)) && self.meets(set)).map(|(expression, _)| expression).collect()
     }
 
-    /// Whether `binding` is a `let` of the body of a function.
+    /// Whether `set` holds a leaf of the group.
+    fn meets(&self, set: &LeafSet) -> bool {
+        set.leaves().any(|leaf| self.group.contains(leaf))
+    }
+
+    /// Whether `expression` holds a value of the group.
+    fn is_member(&self, expression: BodyExpressionId) -> bool {
+        self.sets.of_expression(expression).is_some_and(|set| self.meets(set))
+    }
+
+    /// Whether every value `expression` can take from a branch is a value of the group: an arm that yields a function value
+    /// of no known leaf would not be of the enum.
+    fn is_fed(&self, expression: BodyExpressionId) -> bool {
+        match &self.design.expression_node(expression).kind {
+            BodyExpressionKind::If { then, else_, .. } => self.is_block_fed(then) && else_.is_none_or(|other| self.yields_member(other)),
+            BodyExpressionKind::Match { arms, .. } => arms.iter().all(|arm| self.yields_member(arm.body)),
+            BodyExpressionKind::Block(block) => self.is_block_fed(block),
+            _ => true,
+        }
+    }
+
+    /// Whether `expression` yields a value of the group, or none at all.
+    fn yields_member(&self, expression: BodyExpressionId) -> bool {
+        self.is_member(expression) || matches!(self.types.value_type(expression), Some(CheckedType::Never))
+    }
+
+    /// Whether the value of `block`, when it ends with one, is a value of the group.
+    fn is_block_fed(&self, block: &BlockNode) -> bool {
+        match block.statements.last().map(|last| &self.design.statement_node(*last).kind) {
+            Some(BodyStatementKind::Expression { expression, semi: false }) => self.yields_member(*expression),
+            _ => true,
+        }
+    }
+
+    /// Whether every aggregate that holds a value of the group is a tuple the lowering can type by its parts: one written as
+    /// the value of a `let`, the name a `let` bound to one, never assigned, read by a field or taken apart by a `let`.
+    fn aggregates_stand(&self) -> bool {
+        let expressions = self.sets.expressions().filter(|(expression, set)| !LeafGroups::is_function(self.types.value_type(*expression)) && self.meets(set)).all(|(expression, _)| self.tuple_stands(expression));
+        let bindings = self.sets.bindings().filter(|(binding, set)| !self.carried.contains(*binding) && matches!(self.types.local(*binding), Some(CheckedType::Tuple(_))) && self.meets(set)).all(|(binding, _)| self.is_local(binding) && !self.types.is_assigned(binding));
+        expressions && bindings
+    }
+
+    /// Whether the tuple `expression`, or the name of one, stands where its parts keep the enum.
+    fn tuple_stands(&self, expression: BodyExpressionId) -> bool {
+        if !matches!(self.types.value_type(expression), Some(CheckedType::Tuple(_))) {
+            return false;
+        }
+        let bound = self.design.enclosing_statement(expression).is_some_and(|statement| matches!(&self.design.statement_node(statement).kind, BodyStatementKind::Let { initial_value: Some(value), else_: None, .. } if *value == expression));
+        match &self.design.expression_node(expression).kind {
+            BodyExpressionKind::Tuple(_) => bound,
+            BodyExpressionKind::Path(_) => bound || self.design.parent_expression(expression).is_some_and(|parent| matches!(self.design.expression_node(parent).kind, BodyExpressionKind::Field { .. })),
+            _ => false,
+        }
+    }
+
+    /// Whether `binding` is a `let` of the body of a function or of a behaviour body.
     fn is_local(&self, binding: DeclarationId) -> bool {
         let data = self.design.declaration_data(binding);
-        matches!(data.kind, DeclarationKind::Binding(_)) && data.parent.is_some_and(|owner| matches!(self.design.declaration_data(owner).kind, DeclarationKind::Fn(_)))
+        matches!(data.kind, DeclarationKind::Binding(_)) && data.parent.is_some_and(|owner| matches!(self.design.declaration_data(owner).kind, DeclarationKind::Fn(_) | DeclarationKind::Behavior(_) | DeclarationKind::Reaction(_)))
     }
 
     /// Whether the expression `expression` stands where the enum can: the statement it is the expression of binds it or ends a
@@ -154,6 +220,34 @@ impl LeafQualification<'_, '_> {
         }
     }
 
+    /// Whether `function` can return the enum: a plain free function with a body, of no generic parameter, whose result type
+    /// is written `fn(..) -> R`, only ever called, every value it returns a value of the group.
+    fn is_returnable(&self, function: DeclarationId) -> bool {
+        let data = self.design.declaration_data(function);
+        let DeclarationKind::Fn(signature) = &data.kind else { return false };
+        let Some(body) = &signature.body else { return false };
+        let in_impl = data.parent.is_some_and(|owner| matches!(self.design.declaration_data(owner).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)));
+        let returns_function = LeafGroups::is_function(signature.return_type.and_then(|ret| self.types.written(ret)));
+        signature.abi.is_none() && data.generics_span.is_none() && !in_impl && returns_function && self.is_block_fed(body) && self.returns(function).all(|value| self.is_member(value)) && self.is_only_called(function)
+    }
+
+    /// The values of the `return`s of `function`.
+    fn returns(&self, function: DeclarationId) -> impl Iterator<Item = BodyExpressionId> + '_ {
+        (0..self.design.expression_count() as u32).map(BodyExpressionId).filter(move |expression| self.design.expression_node(*expression).owner == function).filter_map(|expression| match self.design.expression_node(expression).kind {
+            BodyExpressionKind::Return(value) => value,
+            _ => None,
+        })
+    }
+
+    /// Whether every name of `function` in the design is the callee of a call.
+    fn is_only_called(&self, function: DeclarationId) -> bool {
+        (0..self.design.expression_count() as u32).map(BodyExpressionId).all(|expression| {
+            let BodyExpressionKind::Path(path) = &self.design.expression_node(expression).kind else { return true };
+            let names = matches!(self.design.path_node(*path).segments.last().map(|segment| segment.resolution), Some(PomResolution::Declaration(declaration)) if declaration == function);
+            !names || self.design.parent_expression(expression).is_some_and(|parent| matches!(&self.design.expression_node(parent).kind, BodyExpressionKind::Call { callee, .. } if *callee == expression))
+        })
+    }
+
     /// Whether the expression `parent` passes its child `child` on unchanged or calls it.
     fn passes_on(&self, parent: BodyExpressionId, child: BodyExpressionId, bindings: &BTreeSet<DeclarationId>) -> bool {
         match &self.design.expression_node(parent).kind {
@@ -162,20 +256,34 @@ impl LeafQualification<'_, '_> {
             BodyExpressionKind::Match { arms, .. } => arms.iter().any(|arm| arm.body == child),
             BodyExpressionKind::Call { callee, .. } if *callee == child => self.names_one_of(child, bindings),
             BodyExpressionKind::Call { .. } => self.carried.takes(self.design, self.types, parent, child),
+            BodyExpressionKind::Tuple(_) => self.is_member(parent) && self.tuple_stands(parent),
+            BodyExpressionKind::Return(_) => self.is_returnable(self.design.expression_node(parent).owner) && !self.is_inside_a_closure(parent),
             BodyExpressionKind::Assign { op: None, left, right } => (*left == child || *right == child) && self.names_one_of(*left, bindings),
             _ => false,
         }
     }
 
+    /// Whether `expression` is written in the body of a closure, which a `return` there leaves.
+    fn is_inside_a_closure(&self, expression: BodyExpressionId) -> bool {
+        std::iter::successors(self.design.parent_expression(expression), |parent| self.design.parent_expression(*parent)).any(|parent| matches!(self.design.expression_node(parent).kind, BodyExpressionKind::Closure { .. }))
+    }
+
     /// Whether the statement `statement` binds its own expression `child` to a name, or is the value of the block `parent` it
-    /// ends: a block expression or the branch of an `if`.
+    /// ends (a block expression or the branch of an `if`), or ends the body of a function that can return the enum.
     fn statement_passes_on(&self, statement: BodyStatementId, child: BodyExpressionId, parent: Option<BodyExpressionId>) -> bool {
         match &self.design.statement_node(statement).kind {
             BodyStatementKind::Let { pattern, initial_value, else_: None, .. } => *initial_value == Some(child) && matches!(self.design.pattern_node(*pattern).kind, BodyPatternKind::Identifier { sub: None, .. }),
-            BodyStatementKind::Expression { semi: false, .. } => parent.is_some_and(|parent| match &self.design.expression_node(parent).kind {
-                BodyExpressionKind::Block(block) | BodyExpressionKind::If { then: block, .. } => block.statements.last() == Some(&statement),
-                _ => false,
-            }),
+            BodyStatementKind::Expression { semi: false, .. } => match parent {
+                Some(parent) => match &self.design.expression_node(parent).kind {
+                    BodyExpressionKind::Block(block) | BodyExpressionKind::If { then: block, .. } => block.statements.last() == Some(&statement),
+                    _ => false,
+                },
+                None => {
+                    let owner = self.design.expression_node(child).owner;
+                    let ends = matches!(&self.design.declaration_data(owner).kind, DeclarationKind::Fn(signature) if signature.body.as_ref().is_some_and(|body| body.statements.last() == Some(&statement)));
+                    ends && self.is_returnable(owner)
+                }
+            },
             _ => false,
         }
     }

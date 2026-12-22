@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::build::IrBuilder;
 use crate::ids::{ExpressionId, StatementId};
-use crate::model::{BinaryOp, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
+use crate::model::{BinaryOp, DispatchArm, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
 
 use super::dispatch::Dispatch;
 use super::point::HeldAtPoint;
@@ -366,6 +366,21 @@ impl Differentiation<'_> {
                 let (then, otherwise) = (self.inline_arm(then, carries)?, self.inline_arm(otherwise, carries)?);
                 let chosen_type = self.yield_type(&value_type);
                 let chosen = self.add_expression(Expression::If { condition, then, otherwise }, chosen_type, &origin);
+                self.bind_result(chosen, &value_type, &origin)
+            }
+            // a choice over leaves is written out as an `if` is: each arm in a statement list of its own
+            Expression::Dispatch { value, arms } => {
+                let value = self.flatten(value)?;
+                let carries = self.carries(&value_type);
+                if carries {
+                    self.held_choice(value, &origin)?;
+                }
+                let mut inlined = Vec::with_capacity(arms.len());
+                for arm in arms {
+                    inlined.push(DispatchArm { environment: arm.environment, body: self.inline_arm(arm.body, carries)? });
+                }
+                let chosen_type = self.yield_type(&value_type);
+                let chosen = self.add_expression(Expression::Dispatch { value, arms: inlined }, chosen_type, &origin);
                 self.bind_result(chosen, &value_type, &origin)
             }
             Expression::Binary { operator: operator @ (BinaryOp::And | BinaryOp::Or), left, right } => {

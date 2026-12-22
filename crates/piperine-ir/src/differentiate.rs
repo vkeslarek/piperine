@@ -46,7 +46,7 @@ use statements::TangentFrame;
 
 use crate::build::IrBuilder;
 use crate::ids::{BodyId, ExpressionId, StatementId};
-use crate::model::{BinaryOp, Expression, IrOrigin, Local, MathFn, Terminal, UnaryOp, ValueMethod, ValueType};
+use crate::model::{BinaryOp, DispatchArm, Expression, IrOrigin, Local, MathFn, Terminal, UnaryOp, ValueMethod, ValueType};
 use crate::real::IrReal;
 
 /// What an expression is differentiated against.
@@ -211,6 +211,7 @@ impl<'b> Differentiation<'b> {
             Expression::Break(_) | Expression::Continue | Expression::Return(_) if self.frame.is_some() => Ok(Tangent::Zero),
             Expression::If { condition, then, otherwise } => self.choice(condition, then, otherwise, &value_type, &origin),
             Expression::Call { function, arguments } => self.call(function, &arguments, &origin),
+            Expression::Dispatch { value, arms } => self.dispatched(value, arms, &value_type, &origin),
             Expression::CallValue { callee, arguments } => self.value_call(callee, &arguments, &value_type, &origin),
             // a named function captures nothing: its tangent, a function of its own type, gives 0 (`shape`)
             Expression::FunctionRef(_) => Ok(Tangent::Zero),
@@ -221,6 +222,33 @@ impl<'b> Differentiation<'b> {
             other => self.scalar_form(expression, other, &origin),
         }
     }
+
+    /// The tangent of a call of an elaboration value chosen at run time: the same choice over the tangents of the arms,
+    /// as for an `if` (§14.2.3). The value chosen among holds what its leaves captured, which is not differentiated, so a
+    /// value that moves with the variable is [`Differentiation::MOVING_CAPTURE`].
+    fn dispatched(&mut self, value: ExpressionId, arms: Vec<DispatchArm>, value_type: &ValueType, origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
+        self.held_choice(value, origin)?;
+        let mut tangents = Vec::with_capacity(arms.len());
+        for arm in &arms {
+            tangents.push(self.tangent(arm.body)?);
+        }
+        if tangents.iter().all(|tangent| *tangent == Tangent::Zero) {
+            return Ok(Tangent::Zero);
+        }
+        let arms = arms.into_iter().zip(tangents).map(|(arm, tangent)| DispatchArm { body: self.written_tangent(tangent, arm.body, origin), environment: arm.environment }).collect();
+        Ok(Tangent::Of(self.add_expression(Expression::Dispatch { value, arms }, value_type.clone(), origin)))
+    }
+
+    /// Refuses a choice whose captured values move with the variable.
+    pub(crate) fn held_choice(&mut self, value: ExpressionId, origin: &IrOrigin) -> Result<(), NotDifferentiable> {
+        if self.tangent(value)? != Tangent::Zero {
+            return Err(NotDifferentiable { form: Self::MOVING_CAPTURE, origin: origin.clone() });
+        }
+        Ok(())
+    }
+
+    /// The form named when a closure chosen at run time captured a value that moves with the variable.
+    pub const MOVING_CAPTURE: &'static str = "a closure chosen at run time that captures a value with a tangent";
 
     /// The spelling of a call through a function value the frame does not know (a `fn` pointer), whose argument moves.
     pub const FN_POINTER_CALL: &'static str = "a call through a `fn` pointer with a tangent";
@@ -590,7 +618,6 @@ impl<'b> Differentiation<'b> {
             Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } => "a loop",
             Expression::Break(_) | Expression::Continue | Expression::Return(_) => "a break, continue or return",
             Expression::Unwrap { .. } | Expression::Same { .. } | Expression::LevelCast { .. } => "an `unwrap`, `same` or `cast::<..>`",
-            Expression::Dispatch { .. } => "a call of an elaboration value chosen at run time",
             _ => "this form",
         }
     }

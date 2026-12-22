@@ -182,29 +182,45 @@ fn eval03_ac3_function_has_elaboration_value_type_signature_specialise() {
 }
 
 #[test]
-fn closure_groups_through_arguments_and_function_items_lower_as_enums() {
-    // C108 (ELAB-02 AC 1) across a call: a group of a closure and a function item, chosen at run time, is one enum, given to
-    // `apply` as a run-time argument of its specialisation and called where it stands; neither is a function value.
+fn closure_groups_through_arguments_tuples_and_returns_lower_as_enums() {
+    // C108 (ELAB-02 AC 1): a group of a closure and a function item chosen at run time is one enum where it is given to a
+    // function (`apply`, specialised for it), held in a tuple and read out of it, and returned (`choose`, whose result is the
+    // enum); it is called in a function, a reaction and an `analog` block. No value of it is a function value.
     let items = "fn double(x: u8) -> u8 { x * 2 }
     fn apply<F: Fn(u8) -> u8>(f: F, x: u8) -> u8 { f(x) }
+    fn choose(c: bool) -> fn(u8) -> u8 { if c { |x: u8| x + 1 } else { double } }
     fn pick(c: bool, a: u8) -> u8 {
         let k = a + 1;
         let g = if c { |x: u8| x + k } else { double };
-        apply(g, a) + g(1)
+        let t = (g, 1u8);
+        let h = t.0;
+        let r = choose(c);
+        apply(g, a) + h(1) + r(a)
     }";
     let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, "q <- pick(q > 3, q);"), "Top");
 
     let apply = ir.functions().find(|function| function.name().starts_with("apply::<")).expect("the specialisation of `apply`");
     assert!(apply.name().contains("$set") && matches!(apply.params()[0].value_type, ValueType::Enum(_)), "{}", apply.name());
-    let dispatch = ir.functions().find(|function| function.name().starts_with("pick$leaves")).expect("the dispatch of the group");
-    let text = IrReading::function_text(&ir, dispatch.name());
-    assert!(text.contains("=> double(argument0)"), "{text}");
+    let choose = ir.functions().find(|function| function.name() == "choose").expect("`choose`");
+    assert!(matches!(choose.return_type(), ValueType::Enum(_)), "{:?}", choose.return_type());
+    let dispatched: Vec<String> = ir.functions().map(|function| function.name().to_string()).filter(|name| name.contains("$leaves")).collect();
+    assert_eq!(dispatched.len(), 2, "one for the group of `pick` and one for the group of `choose`: {dispatched:?}");
     let pick = IrReading::function_text(&ir, "pick");
     assert!(!pick.contains("|x|"), "{pick}");
 
-    // `g(7) + g(1)` with `a = 7`: `15 + 9` with the closure, `14 + 2` with `double`
-    for (chosen, expected) in [("true", "24"), ("false", "16")] {
+    // with `a = 7`: the closure gives `15 + 9 + 8`, `double` gives `14 + 2 + 14`
+    for (chosen, expected) in [("true", "32"), ("false", "30")] {
         let values = IrReading::param_values(&ElaborationForms::with_params(items, &format!("p: u8 = pick({chosen}, 7);")));
         assert_eq!(values, vec![expected.to_string()], "c = {chosen}");
+    }
+
+    // in a reaction and in an `analog` block the group is the body's own
+    let double = "fn double(x: u8) -> u8 { x * 2 }";
+    let reaction = ElaborationForms::reacting(double, "let k = q + 1; let g = if q > 3 { |x: u8| x + k } else { double }; q <- g(q);");
+    let analog = format!("{double}\nmodule Top() {{ signal o: Electrical; signal a: Electrical; }}\nanalog for Top {{ let g = if v(a) > 0.0 {{ |x: u8| x + 1 }} else {{ double }}; i(o) +> g(3) as f64; }}");
+    for source in [reaction, analog] {
+        let ir = SourceElaboration::ir(&source, "Top");
+        assert!(ir.functions().any(|function| function.name().contains("$leaves")), "{}", ir.print_structural());
+        assert!(!ir.print_structural().contains("|x|"), "{}", ir.print_structural());
     }
 }
