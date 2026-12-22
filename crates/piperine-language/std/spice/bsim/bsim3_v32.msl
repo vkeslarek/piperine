@@ -2888,13 +2888,15 @@ analog for Bsim3V32 {
     } else {
         multiplier * effective_mobility * (inversion_charge / (channel_length * channel_length)).abs()
     };
-    let frequency_power = freq().powf(ef); // EffFreq
+    // every flicker density of b3v32noi.c divides by freq^ef (EffFreq) once and is otherwise homogeneous in it (the
+    // combinations Ssi Swi / (Ssi + Swi) keep the degree), so the module forms the densities at freq^ef = 1 and lets
+    // `flicker_noise` divide by freq^ef, never at frequency 0 (spec 14.8.3)
     let drain_current_magnitude = drain_current.abs(); // cd
     let weak_inversion_scale = traps.first * 8.62e-5 * kelvin; // T10
     let noise_saturation_field = 2.0 * saturation_velocity / effective_mobility; // esat
-    let flicker_density = if noimod == 1 || noimod == 4 {
+    let flicker_density = if noimod == 1 || noimod == 4 { // noizDens[BSIM3v32FLNOIZ] times freq^ef
         multiplier * kf * (af * drain_current_magnitude.max(SMALLEST_LOGARITHM_ARGUMENT).ln()).exp()
-            / (frequency_power * channel_length * channel_length * oxide_capacitance)
+            / (channel_length * channel_length * oxide_capacitance)
     } else if release == 324 {
         let modulation = if em <= 0.0 {
             0.0
@@ -2905,15 +2907,15 @@ analog for Bsim3V32 {
         let drain_density = oxide_capacitance * effective_overdrive * (1.0 - bulk_factor / overdrive_thermal * stored_drain) / CHARGE; // Nl
         let strong = strong_inversion_density(
             CHARGE * CHARGE * 8.62e-5 * drain_current_magnitude * kelvin * effective_mobility,
-            1.0e8 * frequency_power * bulk_factor_clamped * oxide_capacitance * channel_length * channel_length,
+            1.0e8 * bulk_factor_clamped * oxide_capacitance * channel_length * channel_length,
             traps,
             source_density,
             drain_density,
             8.62e-5 * kelvin * drain_current_magnitude * drain_current_magnitude,
-            1.0e8 * frequency_power * channel_length * channel_length * channel_width,
+            1.0e8 * channel_length * channel_length * channel_width,
             modulation,
         ); // Ssi
-        let weak = weak_inversion_scale / (channel_width * channel_length * frequency_power * 4.0e36) * drain_current * drain_current; // Swi
+        let weak = weak_inversion_scale / (channel_width * channel_length * 4.0e36) * drain_current * drain_current; // Swi
         if weak + strong > 0.0 {
             multiplier * (strong * weak) / (weak + strong)
         } else {
@@ -2935,10 +2937,10 @@ analog for Bsim3V32 {
         } else {
             noise_length_modulation(old_drain - vdsat_value, junction_length, em, noise_saturation_field)
         }; // DelClm
-        let old_denominator = 1.0e8 * frequency_power * oxide_capacitance * channel_length * channel_length; // T2
+        let old_denominator = 1.0e8 * oxide_capacitance * channel_length * channel_length; // T2
         let old_scale = CHARGE * CHARGE * 8.62e-5 * drain_current_magnitude * kelvin * effective_mobility; // T1
         let old_lateral = 8.62e-5 * kelvin * drain_current_magnitude * drain_current_magnitude; // T6
-        let old_lateral_denominator = 1.0e8 * frequency_power * channel_length * channel_length * channel_width; // T7
+        let old_lateral_denominator = 1.0e8 * channel_length * channel_length * channel_width; // T7
         let drain_end = old_drain.min(vdsat_value);
         let strong = strong_inversion_density(
             old_scale,
@@ -2963,7 +2965,7 @@ analog for Bsim3V32 {
         if old_gate >= vth_value + 0.1 {
             multiplier * strong
         } else {
-            let weak = weak_inversion_scale / (channel_width * channel_length * frequency_power * 4.0e36) * drain_current * drain_current; // Swi
+            let weak = weak_inversion_scale / (channel_width * channel_length * 4.0e36) * drain_current * drain_current; // Swi
             if weak + limit_density > 0.0 {
                 multiplier * (limit_density * weak) / (weak + limit_density)
             } else {
@@ -2973,7 +2975,7 @@ analog for Bsim3V32 {
     };
     if !(ic.is_some() && held) {
         i(drain, source) +> white_noise(4.0 * BOLTZMANN * kelvin * thermal_conductance, "id");
-        i(drain, source) +> noise(flicker_density, "1overf");
+        i(drain, source) +> flicker_noise(flicker_density, ef, "1overf");
     }
 }
 
