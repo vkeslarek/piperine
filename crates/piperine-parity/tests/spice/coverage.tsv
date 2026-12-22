@@ -11,5 +11,5 @@ diode/currents	Diode	0
 bipolar/currents	Bjt	44
 mosfet/gate_charging		0
 jfet/jfet	Jfet	15
-mesfet/mesfet	Mesfet	8
+mesfet/mesfet	Mesfet	0
 mesfet/mesa	Mesa	53

@@ -26,7 +26,7 @@ impl MesfetMatrix {
 #[test]
 fn the_statz_mesfet_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = MesfetMatrix::walk("mesfet");
-    assert!(cells >= 5 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 21 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]

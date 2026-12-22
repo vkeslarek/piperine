@@ -1837,6 +1837,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run gates
 **Commit**: `test(parity): spice the MESFET matrix`
 
+**Written, untested (2026-12-22)**: 16 more cells in `tests/spice/mesfet/mesfet/` (21 in all; the stepped gate charge in a transient, forward gate, AC above `vmax` and of a pmf, noise at three run temperatures, `off`, `area` and `m`, the `ic` holds, four SC3 reason cells, and a reason cell for `tnom`: ngspice-47's MES has no `tnom`, `temp` or `dtemp`); every param set by a twin (ceiling 0); needs SC1, SC3, SC21.
+
 #### T61: Book and close: phase 5
 
 **What**: Write the Book sections of this phase: "JFETs, MESFETs and HFETs": the Shichman-Hodges JFET, Parker-Skellern, the Statz MESFET; a JFET source follower, a MESFET amplifier. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `ROADMAP.md` for the phase; `GAPS.md` changes only by a row the phase closes and gains none. Replace the twin-local stand-ins of the phase by the library's devices. The phase merges after its verification by Opus; the Book, Specification and ABI artifacts are republished at the merge.
