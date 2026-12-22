@@ -1,0 +1,12 @@
+//! Twin of `output_pmf.cir`: the output curve of a pmf across the knee at 3 / alpha, from the inverse mode to saturation.
+mod devices;
+use devices::*;
+use std::spice::mesfet::{Mesfet, MesfetPolarity};
+
+module OutputPmf() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vds = Source { dc: 0.0 }(d, gnd);
+    let vgs = Source { dc: 0.5 }(g, gnd);
+    let z1 = Mesfet { polarity: MesfetPolarity::Pmf, vt0: -1.3, alpha: 3.0, beta: 1.4e-3, lambda: 0.05, b: 0.5, rd: 10.0, rs: 10.0, is: 1e-14 }(d, g, gnd);
+}

@@ -1,1 +1,5 @@
-//! The SPICE mesfet: the MESFETs and HFETs (Z). No module is delivered yet.
+//! The SPICE mesfet: the MESFETs and HFETs (Z). The Statz MESFET is delivered.
+
+pub mod mesfet;
+
+pub use mesfet::{Mesfet, MesfetPolarity};

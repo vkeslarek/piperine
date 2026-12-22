@@ -1,0 +1,36 @@
+# The parity matrix of the Statz MESFET (design §6.2): the library's Mesfet against ngspice-47.
+
+[[cell]]
+condition = "the subthreshold characteristics of ngspice's tests/mes deck"
+analysis = "dc"
+case = "subthreshold"
+quantities = ["i(vds)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve of an nmf across the knee, from the inverse mode to saturation"
+analysis = "dc"
+case = "output_nmf"
+quantities = ["i(vds)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve of a pmf across the knee, from the inverse mode to saturation"
+analysis = "dc"
+case = "output_pmf"
+quantities = ["i(vds)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate capacitances below the knee"
+analysis = "ac"
+case = "capacitance_linear"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate capacitances above the knee, in saturation"
+analysis = "ac"
+case = "capacitance_saturation"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"

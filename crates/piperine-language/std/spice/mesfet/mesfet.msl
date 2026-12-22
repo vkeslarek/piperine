@@ -1,0 +1,324 @@
+// Derived from ngspice-47: src/spicelib/devices/mes/mesacl.c, src/spicelib/devices/mes/mesask.c, src/spicelib/devices/mes/mesload.c, src/spicelib/devices/mes/mesnoise.c, src/spicelib/devices/mes/mesparam.c, src/spicelib/devices/mes/messetup.c, src/spicelib/devices/mes/mestemp.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The GaAs MESFET of ngspice (`Z`, level 1): Statz's drain current with its saturation voltage parameter `alpha`, the
+//! doping tail `b` and the channel length modulation `lambda`; the gate junctions as two diodes; Statz's gate charge,
+//! stepped between accepted time points as `mesload.c` steps it; the drain and source resistances with their internal
+//! nodes; the limiting of the gate voltages; the thermal and flicker noise of `mesnoise.c` and the quantities `mesask.c`
+//! reports. ngspice's MESFET has no temperature law: its thermal voltage is the one at 27 degrees Celsius whatever the run's
+//! temperature, and only its noise reads the temperature of the run.
+
+use std::spice::constants::{BOLTZMANN, VT0};
+
+use std::spice::junction::critical_voltage;
+
+use std::spice::temperature::device_kelvin;
+
+/// The type of a MESFET: the sign of its gate and drain voltages.
+pub enum MesfetPolarity {
+    /// `nmf`: an n-channel device, whose voltages are the node differences.
+    Nmf,
+    /// `pmf`: a p-channel device, whose voltages are the node differences with their sign changed.
+    Pmf,
+}
+
+/// The smoothing voltage of the gate charge at the pinch-off voltage (`del` of `qggnew` in `mesload.c`) [V].
+const CHARGE_SMOOTHING_VOLTAGE: f64 = 0.2;
+
+/// The largest effective gate voltage the depletion charge takes; above it the charge grows linearly (`vmax` of `qggnew`
+/// in `mesload.c`) [V].
+const MAXIMUM_CHARGE_VOLTAGE: f64 = 0.5;
+
+/// The smallest drain current whose logarithm the flicker noise takes (`N_MINLOG` of ngspice's `noisedef.h`) [A].
+const MINIMUM_LOGARITHM_ARGUMENT: f64 = 1e-38;
+
+/// The conductance of a series resistance: its inverse, or zero when the resistance is zero and the node is shorted.
+/// From ngspice-47 `mestemp.c`.
+fn series_conductance(resistance: f64) -> f64 {
+    if resistance != 0.0 {
+        1.0 / resistance
+    } else {
+        0.0
+    }
+}
+
+/// The current of a gate junction at `voltage` with the saturation current `saturation` and the shunt `shunt` (`CKTgmin`):
+/// the cubic reverse form at and below `-3 vt0`, the exponential above, with ngspice's thermal voltage at 27 degrees
+/// Celsius. From ngspice-47 `mesload.c`.
+fn gate_junction_current(voltage: f64, saturation: f64, shunt: f64) -> f64 {
+    if voltage <= -3.0 * VT0 {
+        let arg = 3.0 * VT0 / (voltage * EULER_NUMBER);
+        let cube = arg * arg * arg;
+        -saturation * (1.0 + cube) + shunt * voltage
+    } else {
+        saturation * ((voltage / VT0).exp() - 1.0) + shunt * voltage
+    }
+}
+
+/// The drain current in normal mode, from the gate overdrive `overdrive` (`vgst`) and the drain-source voltage `vds` at
+/// or above zero: zero in cutoff, Statz's current with the cubic approach to saturation below `3 / alpha`, and the
+/// saturated current above it. `transconductance` is `beta` times the area, `saturation_parameter` is `alpha`,
+/// `modulation` is `lambda` and `doping_tail` is `b`. From ngspice-47 `mesload.c`.
+fn normal_drain_current(
+    overdrive: f64,
+    vds: f64,
+    transconductance: f64,
+    saturation_parameter: f64,
+    modulation: f64,
+    doping_tail: f64,
+) -> f64 {
+    if overdrive <= 0.0 {
+        0.0
+    } else {
+        let product = 1.0 + modulation * vds;
+        let scaled = transconductance * product;
+        let denominator = 1.0 + doping_tail * overdrive;
+        let inverse_denominator = 1.0 / denominator;
+        if vds >= 3.0 / saturation_parameter {
+            scaled * overdrive * overdrive * inverse_denominator
+        } else {
+            let approach = 1.0 - saturation_parameter * vds / 3.0;
+            let factor = 1.0 - approach * approach * approach;
+            scaled * overdrive * overdrive * inverse_denominator * factor
+        }
+    }
+}
+
+/// The drain current from the gate-source and gate-drain voltages: the normal mode when `vds` is at or above zero, and
+/// the inverse mode below, which `mesload.c` writes as the normal mode with the drain and the source exchanged (overdrive
+/// `vgd - vto`, `prod = 1 - lambda vds`, the knee at `-vds = 3 / alpha`, `afact = 1 + alpha vds / 3`) and the current's
+/// sign changed. From ngspice-47 `mesload.c`.
+fn statz_drain_current(
+    vgs: f64,
+    vgd: f64,
+    threshold: f64,
+    transconductance: f64,
+    saturation_parameter: f64,
+    modulation: f64,
+    doping_tail: f64,
+) -> f64 {
+    let vds = vgs - vgd;
+    if vds >= 0.0 {
+        normal_drain_current(vgs - threshold, vds, transconductance, saturation_parameter, modulation, doping_tail)
+    } else {
+        -normal_drain_current(vgd - threshold, -vds, transconductance, saturation_parameter, modulation, doping_tail)
+    }
+}
+
+/// Statz's gate charge at the gate voltages `vgs` and `vgd` (`qggval` of `qggnew`): the effective voltages smoothed over
+/// `capacitance_voltage` (`1 / alpha`) and over `CHARGE_SMOOTHING_VOLTAGE` at the pinch-off voltage `threshold`, the
+/// depletion charge of the zero-bias capacitance `gate_source` under the potential `potential`, linear above
+/// `MAXIMUM_CHARGE_VOLTAGE`, and the charge of `gate_drain` on the second effective voltage. The capacitances `qggnew`
+/// also returns are this charge's partial derivatives, which the module takes with `ddx`. From ngspice-47 `mesload.c`.
+fn gate_charge(
+    vgs: f64,
+    vgd: f64,
+    potential: f64,
+    capacitance_voltage: f64,
+    threshold: f64,
+    gate_source: f64,
+    gate_drain: f64,
+) -> f64 {
+    let effective_root = ((vgs - vgd) * (vgs - vgd) + capacitance_voltage * capacitance_voltage).sqrt();
+    let first_effective = 0.5 * (vgs + vgd + effective_root);
+    let second_effective = first_effective - effective_root;
+    let pinch_root = ((first_effective - threshold) * (first_effective - threshold) + CHARGE_SMOOTHING_VOLTAGE * CHARGE_SMOOTHING_VOLTAGE).sqrt();
+    let unbounded = 0.5 * (first_effective + threshold + pinch_root);
+    let bounded = if unbounded < MAXIMUM_CHARGE_VOLTAGE {
+        unbounded
+    } else {
+        MAXIMUM_CHARGE_VOLTAGE
+    };
+    let extension = if unbounded < MAXIMUM_CHARGE_VOLTAGE {
+        0.0
+    } else {
+        (unbounded - MAXIMUM_CHARGE_VOLTAGE) / (1.0 - MAXIMUM_CHARGE_VOLTAGE / potential).sqrt()
+    };
+    let charge_root = (1.0 - bounded / potential).sqrt();
+    gate_source * (2.0 * potential * (1.0 - charge_root) + extension) + gate_drain * second_effective
+}
+
+/// The thermal noise density of a conductance at `kelvin`, `4 k T g` (`NevalSrc` with `THERMNOISE`) [A²/Hz].
+/// From ngspice-47 `mesnoise.c`.
+fn thermal_density(kelvin: f64, conductance: f64) -> f64 {
+    4.0 * BOLTZMANN * kelvin * conductance
+}
+
+/// The flicker noise coefficient of the channel, the density at 1 Hz: `m kf |cd|^af`, with the drain current `cd`
+/// floored at `N_MINLOG` before its logarithm is taken. From ngspice-47 `mesnoise.c`.
+fn flicker_coefficient(current: f64, multiplier: f64, kf: f64, af: f64) -> f64 {
+    multiplier * kf * (af * current.abs().max(MINIMUM_LOGARITHM_ARGUMENT).ln()).exp()
+}
+
+/// A GaAs MESFET with drain `d`, gate `g` and source `s` (ngspice `Z`, level 1, Statz's model): the drain current of
+/// `mesload.c` in its normal and inverse modes, the gate-source and gate-drain junctions with `gmin`, Statz's gate charge,
+/// which moves between two accepted time points by the average of its changes along the two gate voltages as `mesload.c`
+/// steps it, and whose capacitances at the operating point are the small-signal ones of `mesacl.c`; the drain and source
+/// resistances, each with its internal node when it is not zero, as in `messetup.c`; the noise sources `rd`, `rs`, `id`
+/// and `1overf` of `mesnoise.c`; and the quantities of `mesask.c`. Given `icvgs` or `icvds`, the branch is held at it in
+/// the operating point of a transient.
+/// From ngspice-47 `src/spicelib/devices/mes/mesacl.c, src/spicelib/devices/mes/mesask.c, src/spicelib/devices/mes/mesload.c, src/spicelib/devices/mes/mesnoise.c, src/spicelib/devices/mes/mesparam.c, src/spicelib/devices/mes/messetup.c, src/spicelib/devices/mes/mestemp.c`; see `std/spice/NOTICE`.
+pub module Mesfet(d: Electrical, g: Electrical, s: Electrical) {
+    /// The type of the MESFET: `Nmf` or `Pmf` (ngspice: the `nmf` or `pmf` of the model card).
+    polarity: MesfetPolarity = MesfetPolarity::Nmf;
+    /// Area factor.
+    area: f64 = 1.0;
+    /// Parallel multiplier.
+    m: Option<f64>;
+    /// Device initially off: the gate voltages start at 0 V in place of -1 V.
+    off: bool = false;
+    /// Initial D-S voltage [V]: given, the drain-source branch is held at it in the operating point of a transient.
+    icvds: Option<f64>;
+    /// Initial G-S voltage [V]: given, the gate-source branch is held at it in the operating point of a transient.
+    icvgs: Option<f64>;
+    /// Pinch-off voltage [V].
+    vt0: f64 = -2.0;
+    /// Saturation voltage parameter [1/V].
+    alpha: f64 = 2.0;
+    /// Transconductance parameter [A/V^2].
+    beta: f64 = 0.0025;
+    /// Channel length modulation parameter [1/V].
+    lambda: f64 = 0.0;
+    /// Doping tail extending parameter [1/V].
+    b: f64 = 0.3;
+    /// Drain ohmic resistance [Ω].
+    rd: f64 = 0.0;
+    /// Source ohmic resistance [Ω].
+    rs: f64 = 0.0;
+    /// G-S junction capacitance [F].
+    cgs: f64 = 0.0;
+    /// G-D junction capacitance [F].
+    cgd: f64 = 0.0;
+    /// Gate junction potential [V].
+    pb: f64 = 1.0;
+    /// Junction saturation current [A].
+    is: f64 = 1e-14;
+    /// Forward bias junction fit parameter: ngspice-47 reads it only into the depletion capacitance it reports for the
+    /// model (`depl_cap`, `fc pb`), never into a current or a charge.
+    fc: f64 = 0.5;
+    /// Flicker noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker noise exponent.
+    af: f64 = 1.0;
+    /// The drain behind its resistance `rd`.
+    signal drain: Electrical;
+    /// The source behind its resistance `rs`.
+    signal source: Electrical;
+}
+
+analog for Mesfet {
+    let polarity_sign = match polarity {
+        MesfetPolarity::Nmf => 1.0,
+        MesfetPolarity::Pmf => -1.0,
+    };
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let kelvin = device_kelvin(None, 0.0);
+
+    // the dc model parameters (mestemp.c, mesload.c)
+    let transconductance = beta * area;
+    let drain_conductance = series_conductance(rd) * area;
+    let source_conductance = series_conductance(rs) * area;
+    let saturation = is * area;
+    let critical = critical_voltage(VT0, is);
+    let seed = if off {
+        0.0
+    } else {
+        -1.0
+    };
+
+    // the internal nodes: each resistance that is not zero has its node, the others are short (messetup.c)
+    if rd != 0.0 {
+        i(d, drain) +> multiplier * drain_conductance * v(d, drain) + white_noise(thermal_density(kelvin, multiplier * drain_conductance), "rd");
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if rs != 0.0 {
+        i(s, source) +> multiplier * source_conductance * v(s, source) + white_noise(thermal_density(kelvin, multiplier * source_conductance), "rs");
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // the gate voltages, limited as a junction and then against the pinch-off voltage
+    let vgs = limit(
+        polarity_sign * v(g, source),
+        |new, old| fetlim(pnjlim(new, old, VT0, critical), old, vt0),
+        seed,
+    );
+    let vgd = limit(
+        polarity_sign * v(g, drain),
+        |new, old| fetlim(pnjlim(new, old, VT0, critical), old, vt0),
+        seed,
+    );
+
+    // the gate junctions and the drain current
+    let gate_source_current = gate_junction_current(vgs, saturation, gmin());
+    let gate_drain_current = gate_junction_current(vgd, saturation, gmin());
+    let drain_current = statz_drain_current(vgs, vgd, vt0, transconductance, alpha, lambda, b);
+
+    // the gate charge: from the operating point it moves by half the sum of its changes along vgs at the two values of
+    // vgd and along vgd at the two values of vgs, from the last accepted time point (mesload.c 346-362); both charges
+    // start from the charge at the operating point (MODEINITTRAN)
+    let gate_source_zero = cgs * area;
+    let gate_drain_zero = cgd * area;
+    let capacitance_voltage = 1.0 / alpha;
+    let total_charge = gate_charge(vgs, vgd, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero);
+    let qgs = match (last_accepted(qgs), last_accepted(vgs), last_accepted(vgd)) {
+        (Some(previous), Some(vgs_previous), Some(vgd_previous)) => previous + 0.5 * (total_charge - gate_charge(vgs_previous, vgd, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) + gate_charge(vgs, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) - gate_charge(vgs_previous, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero)),
+        _ => total_charge,
+    };
+    let qgd = match (last_accepted(qgd), last_accepted(vgs), last_accepted(vgd)) {
+        (Some(previous), Some(vgs_previous), Some(vgd_previous)) => previous + 0.5 * (total_charge - gate_charge(vgs, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) + gate_charge(vgs_previous, vgd, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero) - gate_charge(vgs_previous, vgd_previous, pb, capacitance_voltage, vt0, gate_source_zero, gate_drain_zero)),
+        _ => total_charge,
+    };
+    // the charge both start from: its change, not its value, is integrated, so that at the operating point the
+    // integrated charge does not move with the gate voltages and the small-signal capacitances are those of mesacl.c
+    let charge_origin = last_accepted(charge_origin).unwrap_or(total_charge);
+    let cqgs = multiplier * ddt(qgs - charge_origin);
+    let cqgd = multiplier * ddt(qgd - charge_origin);
+
+    // the small-signal capacitances of mesacl.c: at the operating point, the partial derivatives of the gate charge
+    // (capgs = cgsna, capgd = cgdna of mesload.c), each across its own branch
+    let at_operating_point = last_accepted(vgs).is_none();
+    let gate_source_capacitance = if at_operating_point {
+        polarity_sign * ddx(total_charge, v(g, source))
+    } else {
+        0.0
+    };
+    let gate_drain_capacitance = if at_operating_point {
+        polarity_sign * ddx(total_charge, v(g, drain))
+    } else {
+        0.0
+    };
+    let gate_source_small_signal = multiplier * gate_source_capacitance * ddt(v(g, source));
+    let gate_drain_small_signal = multiplier * gate_drain_capacitance * ddt(v(g, drain));
+
+    // the conductances mesload.c stores: the transconductance and the output conductance at a fixed drain-source
+    // voltage, and the conductances of the two junctions
+    let gm = multiplier * polarity_sign * (ddx(drain_current, v(g, source)) + ddx(drain_current, v(g, drain)));
+    let gds = -multiplier * polarity_sign * ddx(drain_current, v(g, drain));
+    let ggs = multiplier * polarity_sign * ddx(gate_source_current, v(g, source));
+    let ggd = multiplier * polarity_sign * ddx(gate_drain_current, v(g, drain));
+
+    let held = analysis(Analysis::Transient) && is_static();
+    if icvgs.is_some() && held {
+        v(g, source) +> polarity_sign * icvgs.unwrap();
+    } else {
+        i(g, source) +> polarity_sign * (multiplier * gate_source_current + cqgs) + gate_source_small_signal;
+    }
+    i(g, drain) +> polarity_sign * (multiplier * gate_drain_current + cqgd) + gate_drain_small_signal;
+    if icvds.is_some() && held {
+        v(drain, source) +> polarity_sign * icvds.unwrap();
+    } else {
+        // the channel noise is thermal in two thirds of gm, the flicker noise reads the drain current of the operating
+        // point, cdrain - cgd, where no charge moves (mesnoise.c)
+        i(drain, source) +> polarity_sign * multiplier * drain_current + white_noise(thermal_density(kelvin, 2.0 / 3.0 * gm.abs()), "id") + flicker_noise(flicker_coefficient(drain_current - gate_drain_current, multiplier, kf, af), 1.0, "1overf");
+    }
+
+    // the quantities of mesask.c, each times the multiplier as mesask.c reports it: the gate current, the drain current,
+    // the power, and, last because their names are params' (`cgd`, `is`), the gate-drain current and the source current
+    let cg = multiplier * (gate_source_current + gate_drain_current) + cqgs + cqgd;
+    let cd = multiplier * (drain_current - gate_drain_current) - cqgd;
+    let p = cd * v(d) + cg * v(g) - (cd + cg) * v(s);
+    let cgd = multiplier * gate_drain_current + cqgd;
+    let is = -cd - cg;
+}

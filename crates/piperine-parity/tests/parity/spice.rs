@@ -9,6 +9,7 @@ mod gates;
 mod mosfet;
 mod bipolar;
 mod line;
+mod mesfet;
 mod passive;
 mod scaffold;
 mod source;

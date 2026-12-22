@@ -1795,6 +1795,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run stdlib
 **Commit**: `feat(std): spice Mesfet`
 
+**Written, untested (2026-12-22)**: `std/spice/mesfet/mesfet.msl` (`Mesfet`, `MesfetPolarity`), the matrix `tests/spice/mesfet/mesfet/` (5 twins), `parity/spice/mesfet.rs`; needs SC1 (the noise densities), SC2 (`gm`, `gds`, `ggs`, `ggd`, the capacitances through the limits), SC3 (the reported quantities), SC21 (`last_accepted`, the stepped gate charges of `mesload.c` 346-362).
+
 #### T59: Parity matrix: the JFETs
 
 **What**: Fill the parity matrix of the JFETs (design §6.2): transfer and output curves; pinch-off, ohmic, saturation, reverse; gate forward conduction; both polarities; AC capacitances; noise per `nlev`; three temperatures; ngspice's `tests/jfet` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. Reuse `jfet_bias`, `jfet_id_vds`, `noise_jfet`, `noise_jfet_nlev3`. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
