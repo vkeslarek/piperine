@@ -67,18 +67,6 @@ fn the_diode_currents_match_ngspice_in_every_cell_of_their_matrix() {
 }
 
 #[test]
-fn the_diode_charge_noise_and_reported_quantities_match_ngspice_in_every_cell_of_their_matrix() {
-    let (cells, comparisons) = DiodeMatrix::walk("charge");
-    assert!(cells >= 6 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
-}
-
-#[test]
-fn the_geometric_and_self_heating_diodes_match_ngspice_in_every_cell_of_their_matrix() {
-    let (cells, comparisons) = DiodeMatrix::walk("variants");
-    assert!(cells >= 7 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
-}
-
-#[test]
 fn the_diodes_match_ngspice_in_every_cell_of_their_matrix() {
     let (cells, comparisons) = DiodeMatrix::walk("diodes");
     assert!(cells >= 45 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");

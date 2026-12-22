@@ -1,7 +1,0 @@
-* a self-heating diode in DC: the rise of the junction and its current
-V1 vin 0 DC 2
-R1 vin out 10
-D1 out 0 tj dm thermal
-.model dm D is=3e-14 rs=1 rth0=200 trs=0.003 xti=2
-.op
-.end

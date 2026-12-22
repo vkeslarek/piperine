@@ -1,0 +1,8 @@
+* soft reverse recovery with the temperature coefficients of tt, at 60 C
+V1 vin 0 PULSE(1 -1 10n 1n 1n 50n 100n)
+R1 vin out 100
+D1 out 0 dm
+.model dm D is=1e-14 rs=5 cjo=2p tt=5n ttt1=2m ttt2=3u vp=0.7
+.options interp temp=60
+.tran 0.1n 100n 0 0.1n
+.end

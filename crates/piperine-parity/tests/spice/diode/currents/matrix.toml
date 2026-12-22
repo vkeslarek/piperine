@@ -132,3 +132,38 @@ analysis = "op"
 case = "sidewall_resistance_only"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the depletion charges above fc and fcs with the sidewall capacitance"
+analysis = "op"
+case = "charge_capacitances"
+quantities = ["@d1[cd]", "@d1[charge]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the linear temperature law of the capacitances at 70 C"
+analysis = "op"
+case = "charge_linear_law"
+quantities = ["@d1[cd]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "soft reverse recovery with the temperature coefficients of tt, at 60 C"
+analysis = "tran"
+case = "recovery"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the shot and flicker noise of a forward diode"
+analysis = "noise"
+case = "flicker"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "every safe-operating-area limit given, derated by rth0 above tnom: records only, no result changes"
+analysis = "op"
+case = "safe_operating_limits"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
