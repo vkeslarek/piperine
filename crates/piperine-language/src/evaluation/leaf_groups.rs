@@ -1,5 +1,5 @@
-//! Which closures of a design are lowered as an enum over their leaves (P2.2): the groups of closure literals that meet in
-//! one local of a function, chosen at run time (an `if`, a `match`, an assignment) and called there.
+//! Which closures of a design are lowered as an enum over their leaves (P2.2): the groups of closure literals, and of the
+//! function items that meet them, that meet in one local of a function, chosen at run time (an `if`, a `match`, an assignment) and called there.
 //!
 //! A group is the leaves that flow into one another's names and expressions ([`LeafSets`]). It is lowered as an enum when
 //! every place it reaches is one the enum stands in: a local `let` of a function, a branch, a block's value, a parenthesis,
@@ -107,10 +107,10 @@ struct LeafQualification<'q, 'd> {
 }
 
 impl LeafQualification<'_, '_> {
-    /// Whether the group is chosen among closures only, stands only where its enum can, and has leaves whose environments hold
-    /// plain values.
+    /// Whether the group is chosen among closures and function items, stands only where its enum can, and has leaves whose
+    /// environments hold plain values.
     fn holds(&self) -> bool {
-        let closures = self.group.len() > 1 && self.group.leaves().all(|leaf| leaf.kind == LeafKind::Closure);
+        let closures = self.group.len() > 1 && self.group.leaves().all(|leaf| matches!(leaf.kind, LeafKind::Closure | LeafKind::Function));
         let bindings = self.bindings();
         closures && self.has_one_environment() && bindings.iter().all(|binding| self.is_local(*binding)) && self.expressions().iter().all(|expression| self.stands(*expression, &bindings)) && self.group.sites().iter().all(|site| self.is_plain_leaf(*site, &bindings))
     }
@@ -187,9 +187,9 @@ impl LeafQualification<'_, '_> {
     }
 
     /// Whether the closure at `site` takes names of plain values, returns a plain value, and captures plain values or the locals
-    /// of its own group, `bindings`.
+    /// of its own group, `bindings`; or `site` names a plain function item.
     fn is_plain_leaf(&self, site: BodyExpressionId, bindings: &BTreeSet<DeclarationId>) -> bool {
-        let BodyExpressionKind::Closure { params, .. } = &self.design.expression_node(site).kind else { return false };
+        let BodyExpressionKind::Closure { params, .. } = &self.design.expression_node(site).kind else { return self.is_plain_function(site) };
         let plain_params = params.iter().all(|param| match self.design.pattern_node(param.pattern).kind {
             BodyPatternKind::Identifier { binding, sub: None, .. } => !self.types.is_assigned(binding) && self.types.local(binding).is_some_and(|ty| self.is_plain(ty)),
             _ => false,
@@ -198,6 +198,15 @@ impl LeafQualification<'_, '_> {
         let captures = self.types.closure_captures(site).cloned().unwrap_or_default();
         let plain_captures = captures.iter().all(|captured| bindings.contains(captured) || self.is_plain_capture(*captured));
         plain_params && plain_result && plain_captures
+    }
+
+    /// Whether `site` names a function with a body and no generic parameter, of plain parameters and a plain result.
+    fn is_plain_function(&self, site: BodyExpressionId) -> bool {
+        let BodyExpressionKind::Path(path) = &self.design.expression_node(site).kind else { return false };
+        let Some(PomResolution::Declaration(function)) = self.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return false };
+        let data = self.design.declaration_data(function);
+        let written = matches!(&data.kind, DeclarationKind::Fn(signature) if signature.body.is_some() && signature.abi.is_none()) && data.generics_span.is_none();
+        written && matches!(self.types.value_type(site), Some(CheckedType::Fn(parameters, result, _)) if parameters.iter().all(|parameter| self.is_plain(parameter)) && self.is_plain(result))
     }
 
     /// Whether the captured name `captured` is a local or a parameter of a function holding a plain value.

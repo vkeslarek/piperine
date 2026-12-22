@@ -1,5 +1,5 @@
-//! A closure group lowered as an enum over its leaves (P2.2, P2.3, [`LeafGroups`]): each closure literal of the group is the
-//! variant of its leaf, its captured locals the variant's fields. A call of a local of the group is a call of the group's
+//! A closure group lowered as an enum over its leaves (P2.2, P2.3, [`LeafGroups`]): each closure literal and function item of
+//! the group is the variant of its leaf, a closure's captured locals the variant's fields. A call of a local of the group is a call of the group's
 //! dispatch function, which takes the value and the arguments, so the arguments are evaluated once, before the dispatch; its
 //! body is the dispatch on the value, each arm the body of a leaf with its captures bound to the fields and its parameters to
 //! the arguments. A `return` in a leaf leaves its arm, as it leaves a closure (§1.5.15). A value of a group given to a carried
@@ -13,6 +13,7 @@ use super::ValueLowering;
 use piperine_ir::{BuildFunctionSpec, DispatchArm, Expression, ExpressionId as LoweredExpr, FunctionId, IrOrigin, IrTypeId, LeafEnum, Local, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::functions::variants::Half;
 use crate::evaluation::{LeafArguments, LeafGroups};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, DeclarationKind, Design, PomResolution};
 use crate::types::{CheckedType, Types};
@@ -207,6 +208,11 @@ impl ValueLowering<'_, '_, '_> {
         Some(self.emit(Expression::VariantOf { value_type: id, variant: variant as u32, fields }, ValueType::Enum(id), origin))
     }
 
+    /// Whether the expression `expr` is itself a leaf of the group it holds: a function item named where its group stands.
+    pub(super) fn is_leaf_site(&self, expr: BodyExpressionId) -> bool {
+        self.leaf_group_of_expression(expr).is_some_and(|group| self.leaf_groups().leaves(group).position(expr).is_some())
+    }
+
     /// The group whose enum the local `decl` holds, when it holds one.
     pub(super) fn leaf_group_of_local(&self, scope: &ElaboratorScope, decl: DeclarationId) -> Option<usize> {
         let index = scope.values.local_index.get(&decl)?;
@@ -277,10 +283,25 @@ impl ValueLowering<'_, '_, '_> {
         Some(BuildFunctionSpec { name, origin, params, return_type: signature.result.clone(), locals: scope.values.locals, body })
     }
 
+    /// The arm of the function item `site`: the call of its function with the argument locals.
+    fn function_arm(&mut self, scope: &ElaboratorScope, site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(site).kind else { return None };
+        let PomResolution::Declaration(function) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+        let (function, result) = self.functions().request(function, Half::Whole)?;
+        let origin = self.expression_origin(site);
+        let mut read = Vec::with_capacity(arguments.len());
+        for argument in arguments {
+            let value_type = scope.values.locals[*argument as usize].value_type.clone();
+            read.push(self.emit(Expression::Local(*argument), value_type, origin.clone()));
+        }
+        let body = self.emit(Expression::Call { function, arguments: read }, result, origin);
+        Some(DispatchArm { environment: Vec::new(), body })
+    }
+
     /// The arm of the leaf `site`: its captures bound to fresh locals, the fields of its variant, its parameters standing for the
     /// argument locals `arguments`, its body lowered as a closure's (a `return` leaves the arm).
     fn leaf_arm(&mut self, scope: &mut ElaboratorScope, (group, id): (usize, IrTypeId), site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
-        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return None };
+        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return self.function_arm(scope, site, arguments) };
         let types = LeafValueTypes::concrete(&self.leaf_environment_types(group, site)?, id);
         let mut environment = Vec::new();
         for (captured, value_type) in self.leaf_captures(site).into_iter().zip(types) {

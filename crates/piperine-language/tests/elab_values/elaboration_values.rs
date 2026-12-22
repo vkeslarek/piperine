@@ -180,3 +180,31 @@ fn eval03_ac3_function_has_elaboration_value_type_signature_specialise() {
     let values = IrReading::param_values(&ElaborationForms::with_params(items, "p: u8 = pick(true, 7);"));
     assert_eq!(values, vec!["30".to_string()]);
 }
+
+#[test]
+fn closure_groups_through_arguments_and_function_items_lower_as_enums() {
+    // C108 (ELAB-02 AC 1) across a call: a group of a closure and a function item, chosen at run time, is one enum, given to
+    // `apply` as a run-time argument of its specialisation and called where it stands; neither is a function value.
+    let items = "fn double(x: u8) -> u8 { x * 2 }
+    fn apply<F: Fn(u8) -> u8>(f: F, x: u8) -> u8 { f(x) }
+    fn pick(c: bool, a: u8) -> u8 {
+        let k = a + 1;
+        let g = if c { |x: u8| x + k } else { double };
+        apply(g, a) + g(1)
+    }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, "q <- pick(q > 3, q);"), "Top");
+
+    let apply = ir.functions().find(|function| function.name().starts_with("apply::<")).expect("the specialisation of `apply`");
+    assert!(apply.name().contains("$set") && matches!(apply.params()[0].value_type, ValueType::Enum(_)), "{}", apply.name());
+    let dispatch = ir.functions().find(|function| function.name().starts_with("pick$leaves")).expect("the dispatch of the group");
+    let text = IrReading::function_text(&ir, dispatch.name());
+    assert!(text.contains("=> double(argument0)"), "{text}");
+    let pick = IrReading::function_text(&ir, "pick");
+    assert!(!pick.contains("|x|"), "{pick}");
+
+    // `g(7) + g(1)` with `a = 7`: `15 + 9` with the closure, `14 + 2` with `double`
+    for (chosen, expected) in [("true", "24"), ("false", "16")] {
+        let values = IrReading::param_values(&ElaborationForms::with_params(items, &format!("p: u8 = pick({chosen}, 7);")));
+        assert_eq!(values, vec![expected.to_string()], "c = {chosen}");
+    }
+}

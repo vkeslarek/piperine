@@ -168,6 +168,10 @@ impl ValueLowering<'_, '_, '_> {
         };
         // a value of a closure group lowered as an enum over its leaves has that enum's type (`leaf_values.rs`)
         let ty = self.leaf_type_of_expression(expr).unwrap_or(ty);
+        // a function item of such a group is the variant of its leaf
+        if matches!(node.kind, BodyExpressionKind::Path(_)) && self.is_leaf_site(expr) {
+            return self.lower_leaf(scope, expr, origin);
+        }
         // An event read as a `bool` is `fired(k)` (§13 rules 2 and 9, `event_reads.rs`).
         if self.state.types.event_read(expr) {
             return self.digital().lower_event_read(scope, expr);
