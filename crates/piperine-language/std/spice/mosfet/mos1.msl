@@ -548,8 +548,9 @@ analog for Mos1 {
     let cqbs = ddt(bulk_source_charge);
     let cqbd = ddt(bulk_drain_charge);
 
-    // the currents of the Meyer charges; a small-signal sweep reads the capacitance of the operating point (mos1acld.c)
-    let small_signal = analysis(Analysis::Ac) || analysis(Analysis::Noise);
+    // the currents of the Meyer charges; outside a transient they are the capacitance of the operating point times the
+    // rate of its voltage, so that a small-signal sweep reads that capacitance (mos1acld.c; in a `Dc` solve `ddt` is 0 either way)
+    let small_signal = !analysis(Analysis::Transient);
     let cqgs = if small_signal {
         (2.0 * gate_source_half + gate_source_overlap) * ddt(gate_source)
     } else {
