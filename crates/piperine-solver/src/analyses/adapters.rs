@@ -266,6 +266,13 @@ impl DigitalSide for DigitalSolverAdapter {
         }
     }
 
+    fn settle_definitions(&mut self, at: Tick, limit: SideHorizon) -> Result<Vec<DeliveredChange>> {
+        let limit = DigitalHorizon { stop: DigitalTick(limit.stop), crossing: DigitalTick(limit.crossing) };
+        let mode = EngineMode { is_static: true, settle: false };
+        let changed = self.digital.settle_definitions(DigitalTick(at), limit, mode).map_err(DigitalSolverAdapter::digital_error)?;
+        self.changed_slots(changed)
+    }
+
     fn next_due(&self) -> Option<Tick> {
         self.digital.next_due().map(|t| t.0)
     }

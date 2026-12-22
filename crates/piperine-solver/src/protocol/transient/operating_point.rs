@@ -1,5 +1,5 @@
 //! The operating point of ABI Annex D over the two sides: start the discrete
-//! side, solve the equilibrium, run the instant; while the instant changed a
+//! side, settle its definitions, solve the equilibrium, run the instant; while the instant changed a
 //! value the analog side reads, deliver it and solve again (a round, bounded:
 //! `E0506` names the nets still changing); then fire `SETTLE` once.
 
@@ -36,6 +36,13 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         let quiet = InstantMode { is_static: true, settle: false };
         // Time does not advance in an operating point.
         let bound = SideHorizon { stop: at, crossing: at };
+        if unknowns {
+            // §16 step 2: the definitions settle before the first solve, so it reads the settled state.
+            let settled = self.discrete.settle_definitions(at, bound)?;
+            if !settled.is_empty() {
+                self.analog.deliver(&settled, Restart::None);
+            }
+        }
         loop {
             if unknowns {
                 rounds += 1;

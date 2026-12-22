@@ -277,6 +277,28 @@ impl EngineDigital {
         }
     }
 
+    /// The first half of microstep 0 of the instant `at` (§15 step 3.2, §16 step 2): the commits due there apply and the
+    /// definitions and `resolve`s settle, with no reaction run, so that an equilibrium solve reads the settled state.
+    /// Returns each analog-read net it changed, with the value the analog side reads. The `run_instant` at `at` that
+    /// follows goes on with the same microstep: `changed()` fires for what settled here.
+    pub fn settle_definitions(
+        &mut self,
+        at: DigitalTick,
+        limit: EngineHorizon,
+        mode: EngineMode,
+    ) -> Result<Vec<(DigitalNetId, Vec<u8>)>, DigitalError> {
+        self.refuse_waiters_beside_units()?;
+        self.now = at;
+        let mut out = EngineOutcome::default();
+        self.reached.begin(self.plan.nets.len());
+        let here = (at, self.resume_microstep(at, false));
+        let ambient = self.begin_microstep(here, limit, mode, &mut out);
+        self.function_run().run(here, &ambient)?;
+        self.scan_nets(false);
+        self.presettled = Some((at, out.host_param_write));
+        Ok(self.analog_values())
+    }
+
     /// The loop of `run_instant`. In a look-ahead the time-point test (ABI Annex D) runs after
     /// each microstep's functions and before its reactions: the instant stops, half done, when an
     /// analog-read net changed, or a reaction about to run touches the analog side or is
@@ -295,10 +317,17 @@ impl EngineDigital {
         self.reached.begin(self.plan.nets.len());
         // a transient instant run for the owner records the values its analog-read nets pass through
         let tracks_passing = !lookahead && !mode.is_static;
-        let mut n = self.resume_microstep(at, lookahead);
+        let mut opened = self.presettled.take().filter(|(tick, _)| *tick == at && !lookahead);
+        let mut n = if opened.is_some() { 0 } else { self.resume_microstep(at, lookahead) };
         loop {
             let here = (at, n);
-            let ambient = self.begin_microstep(here, limit, mode, &mut out);
+            let ambient = match opened.take() {
+                Some((_, host_param_write)) => {
+                    out.host_param_write |= host_param_write;
+                    self.continue_microstep(here, limit, mode, &mut out)
+                }
+                None => self.begin_microstep(here, limit, mode, &mut out),
+            };
             self.function_run().run(here, &ambient)?;
             let analog_now = self.scan_nets(tracks_passing);
             self.plan.list_firings(Phase::Microstep, &self.store);
@@ -376,6 +405,13 @@ impl EngineDigital {
         let at = here.0;
         self.store.begin_microstep();
         self.call = 0;
+        self.continue_microstep(here, limit, mode, out)
+    }
+
+    /// Goes on with the microstep `here`, already open: the commits due at it that have not applied yet do (a crossing the
+    /// owner fired, for one), and the ambient values are read. What the microstep already changed stays changed.
+    fn continue_microstep(&mut self, here: (DigitalTick, u32), limit: EngineHorizon, mode: EngineMode, out: &mut EngineOutcome) -> InstantEnvironment {
+        let at = here.0;
         self.apply_due(here);
         for s in self.settled.as_slice() {
             out.host_param_write |= s.changed && s.host && self.plan.analysis().is_param_net(s.net);

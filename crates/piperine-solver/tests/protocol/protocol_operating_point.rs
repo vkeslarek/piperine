@@ -40,6 +40,32 @@ fn the_operating_point_follows_the_call_sequence() {
 }
 
 #[test]
+fn core01_ac2_operating_point_computed_definitions_settle_before_first() {
+    // §16 step 2: the definitions settle after the initial commits and before the first equilibrium solve, and
+    // what they changed that the analog side reads is delivered to it first, so no first solve reads an unsettled
+    // value and no second round corrects it.
+    let log = ScriptedLog::new();
+    let mut d = ScriptedDiscrete::new(&log);
+    let a = ScriptedAnalog::new(&log);
+    d.definitions.push_back(vec![DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }]);
+    let mut p = Protocol::new(d, a, ProtocolOptions::new(1e-12));
+    p.operating_point().unwrap();
+    assert_eq!(
+        ScriptedLog::calls(&log, |c| {
+            matches!(c, Call::Start | Call::SettleDefinitions(_) | Call::Equilibrium | Call::RunInstant { .. } | Call::Deliver(..))
+        }),
+        [
+            Call::Start,
+            Call::SettleDefinitions(0),
+            Call::Deliver(vec![DeliveredChange { slot: AnalogCopySlot(7), bytes: vec![1] }], Restart::None),
+            Call::Equilibrium,
+            Call::RunInstant { at: 0, samples: vec![], limit: ScriptedLog::horizon(0, 0), mode: QUIET },
+            Call::RunInstant { at: 0, samples: vec![], limit: ScriptedLog::horizon(0, 0), mode: SETTLE },
+        ]
+    );
+}
+
+#[test]
 fn rounds_beyond_the_bound_are_e0506_naming_the_nets() {
     for bound in [None, Some(3u32)] {
         let log = ScriptedLog::new();
