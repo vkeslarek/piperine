@@ -9674,7 +9674,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C160 (EVAL-04 AC 3): `generics::eval04_ac3_path_resolves_const_item_const_generic_argument` passes (`lang-types-generics`)
+- [x] C160 (EVAL-04 AC 3): `generics::eval04_ac3_path_resolves_const_item_const_generic_argument` passes (`lang-types-generics`)
 
 **Tests**: unit: `crates/piperine-language/tests/types_generics/generics.rs`
 **Gate**: Build; Run lang-types-generics

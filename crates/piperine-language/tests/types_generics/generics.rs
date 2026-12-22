@@ -724,3 +724,40 @@ fn eval02_ac2_checker_needs_array_length_const_argument_call() {
     let found = Types::check(&SourceElaboration::design(&wrong), "Top").expect_err("a length mismatch");
     assert!(SourceElaboration::codes(&found).contains(&"E0180".to_string()), "{:?}", SourceElaboration::codes(&found));
 }
+
+/// A source whose `Top` reads `p` from the generic item the const argument `argument` is given to.
+struct ConstArgumentSource;
+
+impl ConstArgumentSource {
+    /// The source of a `Top` whose param `p` is `value`, with the constants and generic items every position uses.
+    fn with(value: &str) -> String {
+        format!(
+            "const K: usize = 4;\nconst L: usize = K + 1;\nmod sizes {{ pub const M: usize = 6; pub mod deeper {{ pub const D: usize = 7; }} }}\nuse sizes::M as ALIASED;\nstruct Buf<const N: usize> {{ cells: [u8; N] }}\n\
+             fn width<const N: usize>() -> usize {{ N }}\nfn size(b: Buf<K>) -> usize {{ b.cells.len() }}\n\
+             module Top() {{ p: usize = {value}; }}"
+        )
+    }
+}
+
+#[test]
+fn eval04_ac3_path_resolves_const_item_const_generic_argument() {
+    // EVAL-04 AC 3 (§3.8.5): a path that resolves to a `const` item is a const generic argument, a lone name or a longer path,
+    // in a call, in a type and next to a literal; it is read through the one evaluator, so a `const` that reads another is.
+    for (value, wanted) in [
+        ("width::<K>()", "4"),
+        ("width::<L>()", "5"),
+        ("size(Buf::<K> { cells: [0; 4] })", "4"),
+        ("width::<{ K * 2 }>()", "8"),
+        ("width::<self::K>()", "4"),
+        ("width::<sizes::M>()", "6"),
+        ("width::<sizes::deeper::D>()", "7"),
+        ("width::<ALIASED>()", "6"),
+        ("width::<crate::sizes::M>()", "6"),
+    ] {
+        let source = ConstArgumentSource::with(value);
+        let design = SourceElaboration::design(&source);
+        assert!(design.diagnostics().is_empty(), "{value}: {:?}", design.diagnostics().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>());
+        let ir = piperine_language::elaboration::Elaborator::new(&design).run("Top").unwrap_or_else(|found| panic!("{value}: {:?}", found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>()));
+        assert_eq!(ir.instance_at("Top").expect("the top instance").params().first().expect("the param p").to_string(), wanted, "{value}");
+    }
+}
