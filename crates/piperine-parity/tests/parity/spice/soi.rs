@@ -1,5 +1,5 @@
 //! Scope: the parity of the silicon-on-insulator transistors of `std::spice::soi` with ngspice-47 (design §6.2): the matrix
-//! of `Soi3` and of each BSIM3SOI model, and the smoke matrix of each model of the family, walked against the real oracle,
+//! of `Soi3`, of each BSIM3SOI model and of `Bsim4Soi`, and the smoke matrix of each model of the family, walked against the real oracle,
 //! every cell compared under its contract.
 
 use std::path::{Path, PathBuf};
@@ -76,4 +76,10 @@ fn every_terminal_list_of_the_dynamically_depleted_bsim3soi_transistor_solves_it
 fn every_terminal_list_of_the_bsim4soi_transistor_solves_its_smoke_operating_point_as_ngspice_does() {
     let (cells, comparisons) = SoiMatrix::walk("smoke_bsim4_soi");
     assert!(cells >= 72 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_bsim4soi_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = SoiMatrix::walk("bsim4_soi");
+    assert!(cells >= 452 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
