@@ -1,6 +1,6 @@
 # kind	phase	test	text  (kinds: the four tables of spec.md 'Changes to programs accepted today', and not-a-change; a filled test is `path::function` from the repository root)
 removed	6c		`const fn` (the keyword); `Option::expect`; order on `bool` and `Option<bool>`
-removed	9b		Uppercase radix prefixes, digit-less prefixed literals, long `\u{}`, `(,)`, `1..=`, `S { a, .., }`, `flip flip`, a trailing expression in `analog`, non-canonical tuple indexes
+removed	9b	crates/piperine-language/tests/msl/errors.rs::diag01_ac1_source_holds_uppercase_radix_prefix_0x_prefixed	Uppercase radix prefixes, digit-less prefixed literals, long `\u{}`, `(,)`, `1..=`, `S { a, .., }`, `flip flip`, a trailing expression in `analog`, non-canonical tuple indexes
 removed	6c		`None`, `[]` and float literals typed from later uses; sparse or negative discriminants without `#[repr(uN)]`
 refused-after	4d	crates/piperine-language/tests/pom/resolve.rs::name05_ac2_item_any_kind_port_signal_let_param	A port, a signal, a `let` or a param named `gnd` (probes `g4`, `g5`, `g7`); the author renames it (`vss`, `gnd_pin`)
 refused-after	4d	crates/piperine-language/tests/pom/resolve.rs::name05_ac2_item_any_kind_port_signal_let_param	A function parameter, a closure parameter, a loop variable or a pattern binding named `gnd` (probes `g3`, `g7`)
