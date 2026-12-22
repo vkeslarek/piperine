@@ -620,3 +620,47 @@ fn the_coupled_loss_transient_equals_the_exact_line() {
         ToleranceContract::COUPLED_LINE_TRANSIENT.assert(&point, voltage, waveforms[index].at(time).expect("inside the run"));
     }
 }
+
+/// The exact end voltages of a sine twin that starts from a nonzero operating point (fix round 4, finding 61): ngspice's
+/// `txl` and `cpl` do not start from it (deviations TXL-3, CPL-8), so the twin is held to the line itself, by Fourier
+/// synthesis (`.specs/features/spice-models/tools/cpl/sine.py`), at every 0.1 ns of its run.
+struct SineGolden;
+
+impl SineGolden {
+    /// The step cap of the run, seconds: a thousandth of the 0.1 ns rows, so the integrator's error is not the line's.
+    const STEP: f64 = 1e-12;
+
+    /// The rows of `analytic/<file>`: time, node, voltage.
+    fn golden(file: &str) -> Vec<(f64, String, f64)> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/analytic").join(file);
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+        text.lines().filter(|line| !line.starts_with('#')).map(CoupledLossTransient::row).collect()
+    }
+
+    /// Holds the twin `<directory>/<case>` on `nodes` to the rows of `file` under `TRAN_VOLTAGE`, a run to `stop`.
+    fn hold(directory: &str, case: &str, nodes: &[&str], file: &str, stop: f64) {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line").join(directory).join(format!("{case}.msl"));
+        let nodes: Vec<String> = nodes.iter().map(|node| node.to_string()).collect();
+        let waveforms = TwinTrace::load(case, &path).waveforms(&nodes, stop, SineGolden::STEP);
+        let golden = SineGolden::golden(file);
+        assert_eq!(golden.len(), nodes.len() * (stop / 1e-10).round() as usize, "a row per node every 0.1 ns");
+        for (time, node, voltage) in golden {
+            let index = nodes.iter().position(|name| *name == node).expect("a node of the twin");
+            let point = Point::new(case, &format!("v({node})"), Coordinate::Time(time));
+            ToleranceContract::TRAN_VOLTAGE.assert(&point, voltage, waveforms[index].at(time).expect("inside the run"));
+        }
+    }
+}
+
+#[test]
+fn the_coupled_sine_starts_from_its_operating_point_and_follows_the_exact_line() {
+    // pair_sine: a cosine, so the run starts at a1 = b1 = 0.5 V; the exact line from that state (ngspice jumps, CPL-8)
+    SineGolden::hold("coupled", "pair_sine", &["a1", "a2", "b1", "b2"], "pair_sine_tran.tsv", 20e-9);
+}
+
+#[test]
+fn the_lossy_sine_starts_from_its_operating_point_and_follows_its_pade_line() {
+    // single_lossy/sine: the run starts at a = 0.8329 V; the Padé two-port of txlsetup.c from that state (ngspice jumps
+    // to 0.9574 V, TXL-3); that two-port is 21.7 mV from the exact line here, the model's own error (`sine.py txl_gap`)
+    SineGolden::hold("single_lossy", "sine", &["a", "b"], "txl_sine_tran.tsv", 60e-9);
+}

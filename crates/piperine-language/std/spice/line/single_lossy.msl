@@ -380,7 +380,7 @@ pub fn lossy_line_approximation(r: f64, l: f64, g: f64, c: f64, length: f64, set
 /// A single lossy line with each end referred to ground (ngspice `Y`, `txl`). Each end draws
 /// `i = Y(s) v - e^(-s T) (H3(s) v_far + H2(s) i_far)`, the far end's voltage and current delayed by `T = sqrt(L C) length`
 /// and filtered by the three-pole Padé approximations of `txlsetup.c`; before `T` the delayed voltage is the operating
-/// point's and the delayed current is zero, as `txlload.c` holds them. In an equilibrium solve the line is the series
+/// point's, as is the delayed current (`txlload.c` holds it at zero: deviation TXL-3). In an equilibrium solve the line is the series
 /// resistance `R length` between its ends, with no conductance to ground (`txlload.c`, `MODEDC`). Each end also carries
 /// ngspice's `0.1 gmin` stamp on both of its node rows. A line with `R/L` below 5e5 and `G` below 1e-2 is lossless in a
 /// transient (`ReadTxL`). The step of a lossy line is capped at 0.9 of the delay, the cap `txlload.c` 118 sets once a step
@@ -429,16 +429,10 @@ analog for SingleLossyTransmissionLine {
     i(p2) +> leak;
     let voltage_one = delay(v(p1), delay_time, None);
     let voltage_two = delay(v(p2), delay_time, None);
-    let held_one = if analysis(Analysis::Transient) && now() < delay_time {
-        0.0
-    } else {
-        delay(current_one, delay_time, None)
-    };
-    let held_two = if analysis(Analysis::Transient) && now() < delay_time {
-        0.0
-    } else {
-        delay(current_two, delay_time, None)
-    };
+    // before the delay both the voltage and the current are the operating point's (`txlload.c` holds the current at
+    // zero, so a line that starts from a nonzero state jumps: deviation TXL-3)
+    let held_one = delay(current_one, delay_time, None);
+    let held_two = delay(current_two, delay_time, None);
     let admitted_one = admittance.constant * v(p1)
         + laplace_nd::<1, 2>(v(p1)) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] }
         + laplace_nd::<2, 3>(v(p1)) { num: [admittance_pair.zero, admittance_pair.first], den: [1.0, admittance_pair.damping, admittance_pair.curvature] };

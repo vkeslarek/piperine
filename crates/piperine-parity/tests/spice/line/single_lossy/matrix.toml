@@ -38,9 +38,7 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "a 50 MHz sine into the lossy line, a 50 ohm load"
 analysis = "tran"
-case = "sine"
-quantities = ["v(a)", "v(b)"]
-contract = "TRAN_VOLTAGE"
+reason = "ngspice-47's txl does not start its transient from its own operating point (deviation TXL-3: txlload.c 153-191 holds the delayed current at zero): the cosine source starts the circuit at v(a) = 0.8329, v(b) = 0.1671, and ngspice's first step jumps to v(a) = 0.9557, v(b) = 0.0443 (measured, its first step of 1 ps at the deck's 0.1 ns cap; ltra on the same line holds 0.8329); its run with a zero start (phase 0) is not converged in the step either, 6.1 mV from the exact line at a 1 ps cap and 56.5 mV at 0.25 ps; the library starts from the operating point and the_lossy_sine_starts_from_its_operating_point_and_follows_its_pade_line holds it to the Padé two-port of txlsetup.c, by Fourier synthesis, at every 0.1 ns (analytic/txl_sine_tran.tsv)"
 
 [[cell]]
 condition = "a line with shunt conductance: R=100, L=3e-7, G=1e-4, C=1e-10, 0.5 m, a 50 ohm load"

@@ -52,12 +52,9 @@ analysis = "noise"
 reason = "the cpl lines have no noise source"
 
 [[cell]]
-condition = "the coupled pair of pair_crosstalk, a 200 MHz sine into line 1, 50 ohm terminations: both ends of both lines; compared in the windows where ngspice-47's own run is converged (its run at the deck's 0.02 ns cap within 0.3 of TRAN_VOLTAGE of its runs at 1 and 2 ps): elsewhere, at the arrivals at multiples of the delays and where the sine bends, it is up to 90 mV from them (measured, fix round 3)"
+condition = "the coupled pair of pair_crosstalk, a 200 MHz sine into line 1, 50 ohm terminations: both ends of both lines"
 analysis = "tran"
-case = "pair_sine"
-quantities = ["v(a1)", "v(b1)", "v(a2)", "v(b2)"]
-contract = "TRAN_VOLTAGE"
-compared = [["0", "0.60n"], ["0.96n", "1.44n"], ["5.46n", "6.14n"], ["7.48n", "8.44n"], ["9.94n", "10.26n"], ["10.46n", "11.14n"], ["12.48n", "13.60n"], ["14.94n", "15.26n"], ["15.46n", "16.14n"], ["17.48n", "18.60n"]]
+reason = "ngspice-47's cpl does not start its transient from its own operating point (deviation CPL-8: cplload.c 179-268 holds the delayed currents at zero): the cosine source starts the circuit at a1 = b1 = 0.5 V, and ngspice's first step jumps to v(a1) = 0.7617, v(b1) = 0.2409, v(a2) = 0.0174, v(b2) = -0.0203 (measured at the deck's 0.02 ns cap; 0.7615, 0.2409 at 1 ps), then runs about 1.4 mV from the exact line; the library starts from it and the_coupled_sine_starts_from_its_operating_point_and_follows_the_exact_line holds it to the exact line, by Fourier synthesis, at every 0.1 ns (analytic/pair_sine_tran.tsv)"
 
 [[cell]]
 condition = "a coupled pair whose loss couples its modes (R = 0.5 0.1 0.8 ohm/m on unequal lines: the modal R is not diagonal), a pulse into line 1, 50 ohm terminations: both ends of both lines"

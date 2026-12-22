@@ -1976,7 +1976,7 @@ fn least_delay<const N: usize>(delays: [f64; N]) -> f64 {
 /// delay. Where the loss couples them, each end draws `im = Yc(s) (vm - sum_m e^(-s T_m) P_m(s) vm') - sum_m e^(-s T_m)
 /// H_m(s) im'` with the fitted matrices of `CoupledLineApproximation` (deviation CPL-1), a line beyond the stated
 /// accuracy refused at setup (deviation CPL-5). Before `T_m` the delayed
-/// voltages are the operating point's and the delayed currents are zero, as `cplload.c` holds them. In an equilibrium
+/// voltages and currents are the operating point's (`cplload.c` holds the currents at zero: deviation CPL-8). In an equilibrium
 /// solve the lines are their chain matrix at `s = 0` with the whole matrix `R` (deviation CPL-4; `cplload.c`, `MODEDC`,
 /// takes the diagonal alone): with `G` and the floored `R` of the fitted terms where the loss couples the modes, the series
 /// resistance `v_far = v_near - R length i_near` of `R` as written where the modes are the lines (`G` dropped, as
@@ -2050,11 +2050,8 @@ analog<N> for CoupledTransmissionLines<N> {
                 let delay_time = approximation.delays[m];
                 for k in 0..N {
                     delayed_voltage[m][k] = delay(modal_voltage[other][k], delay_time, None);
-                    delayed_current[m][k] = if analysis(Analysis::Transient) && now() < delay_time {
-                        0.0
-                    } else {
-                        delay(modal_current[other][k], delay_time, None)
-                    };
+                    // the operating point's current before the delay (`cplload.c` holds it at zero: deviation CPL-8)
+                    delayed_current[m][k] = delay(modal_current[other][k], delay_time, None);
                 }
             }
             // sum_m P_m vm'(t - T_m) and sum_m H_m im'(t - T_m), at the Padé poles (set 0) and the extra poles (set 1) of
@@ -2165,16 +2162,9 @@ analog<N> for CoupledTransmissionLines<N> {
             let crossed_pair = pair_section(crossed);
             let delayed_near = delay(near_voltage, delay_time, None);
             let delayed_far = delay(far_voltage, delay_time, None);
-            let held_near = if analysis(Analysis::Transient) && now() < delay_time {
-                0.0
-            } else {
-                delay(near_current, delay_time, None)
-            };
-            let held_far = if analysis(Analysis::Transient) && now() < delay_time {
-                0.0
-            } else {
-                delay(far_current, delay_time, None)
-            };
+            // the operating point's currents before the delay (`cplload.c` holds them at zero: deviation CPL-8)
+            let held_near = delay(near_current, delay_time, None);
+            let held_far = delay(far_current, delay_time, None);
             let admitted_near = admittance.constant * near_voltage
                 + laplace_nd::<1, 2>(near_voltage) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] }
                 + laplace_nd::<2, 3>(near_voltage) { num: [admittance_pair.zero, admittance_pair.first], den: [1.0, admittance_pair.damping, admittance_pair.curvature] };
