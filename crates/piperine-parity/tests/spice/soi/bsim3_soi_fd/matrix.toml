@@ -426,6 +426,13 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "an n-channel floating-body device (the card of tests/bsim3soifd/nmosfd.mod with paramchk 1, a2 1.5, a1 0.5 and rdsw -100, which the check replaces by a2 1, a1 0 and rdsw 0), vgs 1.5 V: the drain current through the linear region into saturation"
+analysis = "dc"
+case = "paramchk_clamps"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod with nch 4e23 and ngate 5e25, which the setter takes in 1/m^3: 4e17 and 5e19 per cm^3), vds 1.5 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
 case = "doping_per_cubic_metre"

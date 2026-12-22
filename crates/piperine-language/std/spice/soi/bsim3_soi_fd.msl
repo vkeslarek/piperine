@@ -706,7 +706,9 @@ module Bsim3SoiFdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     mobmod: i32 = 1;
     /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
     noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
-    /// Model parameter checking selector: changes no equation in ngspice-47; with 1 `b3soifdcheck.c` prints more warnings.
+    /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 measures `Leff` and `Weff` of the binning terms in µm, any other value in m.
     binunit: i32 = 1;
@@ -1654,9 +1656,29 @@ analog for Bsim3SoiFdDevice {
     let keta_size = binned(keta, lketa, wketa, pketa, inverse_length, inverse_width, inverse_area);
     let abp_size = binned(abp, labp, wabp, pabp, inverse_length, inverse_width, inverse_area);
     let mxc_size = binned(mxc, lmxc, wmxc, pmxc, inverse_length, inverse_width, inverse_area);
-    let a1_size = binned(a1, la1, wa1, pa1, inverse_length, inverse_width, inverse_area);
-    let a2_size = binned(a2, la2, wa2, pa2, inverse_length, inverse_width, inverse_area);
-    let rdsw_size = binned(rdsw, lrdsw, wrdsw, prdsw, inverse_length, inverse_width, inverse_area);
+    let a1_binned = binned(a1, la1, wa1, pa1, inverse_length, inverse_width, inverse_area);
+    let a2_binned = binned(a2, la2, wa2, pa2, inverse_length, inverse_width, inverse_area);
+    let rdsw_binned = binned(rdsw, lrdsw, wrdsw, prdsw, inverse_length, inverse_width, inverse_area);
+    // b3soifdcheck.c 176, 317-348: with paramchk 1 the check replaces a2 below 0.01 by 0.01, a2 above 1 by 1 (and a1 by
+    // 0), and a negative rdsw by 0 (and rds0 with it)
+    let checked = paramchk == 1;
+    let a2_size = if checked && a2_binned < 0.01 {
+        0.01
+    } else if checked && a2_binned > 1.0 {
+        1.0
+    } else {
+        a2_binned
+    };
+    let a1_size = if checked && a2_binned > 1.0 {
+        0.0
+    } else {
+        a1_binned
+    };
+    let rdsw_size = if checked && rdsw_binned < 0.0 {
+        0.0
+    } else {
+        rdsw_binned
+    };
     let prwb_size = binned(prwb, lprwb, wprwb, pprwb, inverse_length, inverse_width, inverse_area);
     let prwg_size = binned(prwg, lprwg, wprwg, pprwg, inverse_length, inverse_width, inverse_area);
     let wr_size = binned(wr, lwr, wwr, pwr, inverse_length, inverse_width, inverse_area);
@@ -1698,10 +1720,32 @@ analog for Bsim3SoiFdDevice {
     };
     let u0temp_nominal = u0_scaled * ratio.powf(ute);
     let vsattemp_nominal = vsat_size - at * temperature_step;
-    let rds0_nominal = (rdsw_size + prt * temperature_step) / rds0_denominator;
-    let cgdo_size = (cgdo_model + cf_model) * weff_cv;
-    let cgso_size = (cgso_model + cf_model) * weff_cv;
-    let cgeo_size = cgeo * leff_cv;
+    // b3soifdcheck.c 333-348: with paramchk 1 an rds0 of a negative rdsw, or above 0 and below 0.001 ohm, is 0
+    let rds0_unchecked = (rdsw_binned + prt * temperature_step) / rds0_denominator;
+    let rds0_nominal = if paramchk == 1 && (rdsw_binned < 0.0 || (rds0_unchecked > 0.0 && rds0_unchecked < 0.001)) {
+        0.0
+    } else {
+        rds0_unchecked
+    };
+    // b3soifdcheck.c 364-378: with paramchk 1 a negative cgdo, cgso or cgeo of the model is 0
+    let cgdo_checked = if paramchk == 1 && cgdo_model < 0.0 {
+        0.0
+    } else {
+        cgdo_model
+    };
+    let cgso_checked = if paramchk == 1 && cgso_model < 0.0 {
+        0.0
+    } else {
+        cgso_model
+    };
+    let cgeo_checked = if paramchk == 1 && cgeo < 0.0 {
+        0.0
+    } else {
+        cgeo
+    };
+    let cgdo_size = (cgdo_checked + cf_model) * weff_cv;
+    let cgso_size = (cgso_checked + cf_model) * weff_cv;
+    let cgeo_size = cgeo_checked * leff_cv;
     let gamma1_cox = gamma1.unwrap_or(0.0) * cox;
     let npeak = if nch.is_none() && gamma1.is_some() {
         3.021e22 * gamma1_cox * gamma1_cox
@@ -2303,7 +2347,9 @@ pub module Bsim3SoiFd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     mobmod: i32 = 1;
     /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
     noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
-    /// Model parameter checking selector: changes no equation in ngspice-47; with 1 `b3soifdcheck.c` prints more warnings.
+    /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 measures `Leff` and `Weff` of the binning terms in µm, any other value in m.
     binunit: i32 = 1;
@@ -3134,7 +3180,9 @@ pub module Bsim3SoiFdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     mobmod: i32 = 1;
     /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
     noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
-    /// Model parameter checking selector: changes no equation in ngspice-47; with 1 `b3soifdcheck.c` prints more warnings.
+    /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 measures `Leff` and `Weff` of the binning terms in µm, any other value in m.
     binunit: i32 = 1;
@@ -3965,7 +4013,9 @@ pub module Bsim3SoiFdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     mobmod: i32 = 1;
     /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
     noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
-    /// Model parameter checking selector: changes no equation in ngspice-47; with 1 `b3soifdcheck.c` prints more warnings.
+    /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 measures `Leff` and `Weff` of the binning terms in µm, any other value in m.
     binunit: i32 = 1;
@@ -4794,7 +4844,9 @@ pub module Bsim3SoiFdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     mobmod: i32 = 1;
     /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
     noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
-    /// Model parameter checking selector: changes no equation in ngspice-47; with 1 `b3soifdcheck.c` prints more warnings.
+    /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 measures `Leff` and `Weff` of the binning terms in µm, any other value in m.
     binunit: i32 = 1;
@@ -5623,7 +5675,9 @@ pub module Bsim3SoiFdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     mobmod: i32 = 1;
     /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
     noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
-    /// Model parameter checking selector: changes no equation in ngspice-47; with 1 `b3soifdcheck.c` prints more warnings.
+    /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 measures `Leff` and `Weff` of the binning terms in µm, any other value in m.
     binunit: i32 = 1;
@@ -6452,7 +6506,9 @@ pub module Bsim3SoiFdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     mobmod: i32 = 1;
     /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
     noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
-    /// Model parameter checking selector: changes no equation in ngspice-47; with 1 `b3soifdcheck.c` prints more warnings.
+    /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 measures `Leff` and `Weff` of the binning terms in µm, any other value in m.
     binunit: i32 = 1;
