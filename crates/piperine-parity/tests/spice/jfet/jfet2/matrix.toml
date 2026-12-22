@@ -1,0 +1,85 @@
+# The parity matrix of the Parker-Skellern transistor (design §6.2): the library's Jfet2 against ngspice-47. Phase A of T57
+# and T59: the smoke twins of both polarities, the output curves on the grid of ngspice's `tests/jfet/jfet_vds-vgs.cir`
+# (whose deck is level 1: the grid is taken, the card is a level 2 one), and the gate charge in AC and transient.
+
+[[cell]]
+condition = "an n-channel transistor in saturation with its drain loaded by 2 kOhm"
+analysis = "op"
+case = "smoke_njf"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a p-channel transistor in saturation with its drain loaded by 2 kOhm"
+analysis = "op"
+case = "smoke_pjf"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the output curve at a gate voltage of -3 V on the grid of the jfet_vds-vgs deck"
+analysis = "dc"
+case = "output_gate_minus_three"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve at a gate voltage of -2 V on the grid of the jfet_vds-vgs deck"
+analysis = "dc"
+case = "output_gate_minus_two"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve at a gate voltage of -1 V on the grid of the jfet_vds-vgs deck"
+analysis = "dc"
+case = "output_gate_minus_one"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve at a gate voltage of 0 V on the grid of the jfet_vds-vgs deck"
+analysis = "dc"
+case = "output_gate_zero"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate and drain-source capacitances in the ohmic region at a gate voltage of -2 V"
+analysis = "ac"
+case = "capacitance_ohmic_gate_minus_two"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate and drain-source capacitances in the ohmic region at a gate voltage of -1 V"
+analysis = "ac"
+case = "capacitance_ohmic_gate_minus_one"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate and drain-source capacitances in saturation at a gate voltage of -2 V"
+analysis = "ac"
+case = "capacitance_saturation_gate_minus_two"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate and drain-source capacitances in saturation at a gate voltage of -1 V"
+analysis = "ac"
+case = "capacitance_saturation_gate_minus_one"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate charge of Statz stepped by its path integral between accepted points, the gate pulsed through 10 kOhm"
+analysis = "tran"
+case = "gate_charge_transient"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the reported quantities (vgs, vgd, ig, id, is, igd, gm, gds, ggs, ggd, qgs, qgd, cqgs, cqgd, p, vtrap, vpave) against ngspice's @j1[...]"
+analysis = "op"
+reason = "the walker and the host read no operating-point variable yet: need SC3 of .specs/features/spice-models/tasks.md"

@@ -18,7 +18,7 @@ cpl	line	10
 ltra	line	10	
 dio	diode	4	
 jfet	jfet	5	Jfet
-jfet2	jfet	5	
+jfet2	jfet	5	Jfet2
 mes	mesfet	5	Mesfet
 bjt	bipolar	6	
 vbic	bipolar	13	

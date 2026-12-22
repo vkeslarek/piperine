@@ -78,6 +78,16 @@ Files this library derives from:
 - src/spicelib/devices/jfet/jfetnoi.c
 - src/spicelib/devices/jfet/jfetset.c
 - src/spicelib/devices/jfet/jfettemp.c
+- src/spicelib/devices/jfet2/jfet2.c
+- src/spicelib/devices/jfet2/jfet2acld.c
+- src/spicelib/devices/jfet2/jfet2ask.c
+- src/spicelib/devices/jfet2/jfet2load.c
+- src/spicelib/devices/jfet2/jfet2noi.c
+- src/spicelib/devices/jfet2/jfet2parm.h
+- src/spicelib/devices/jfet2/jfet2set.c
+- src/spicelib/devices/jfet2/jfet2temp.c
+- src/spicelib/devices/jfet2/psmodel.c
+- src/spicelib/devices/jfet2/psmodel.h
 - src/spicelib/devices/mes/mesacl.c
 - src/spicelib/devices/mes/mesask.c
 - src/spicelib/devices/mes/mesload.c

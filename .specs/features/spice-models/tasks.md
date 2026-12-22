@@ -1776,6 +1776,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-jfet; Run stdlib
 **Commit**: `feat(std): spice Jfet2`
 
+**Written, untested (2026-12-22)**: `std/spice/jfet/jfet2.msl` (`Jfet2`), the matrix `tests/spice/jfet/jfet2/` (11 twins and an SC3 reason cell); needs SC1 (the noise densities), SC2 (`gm`, `gds`, `ggs`, `ggd` and the capacitances through the limits), SC3 (the reported quantities), SC21 (`last_accepted`: the time step, the trap and power states and the gate charges of `psmodel.c`). The AC dispersion is three internal `State` nodes under `!analysis(Transient)` (§11.1.6).
+
 #### T58: `Mesfet`
 
 **What**: The Statz model: current, the gate charge model, noise. Written from `mes/{messetup,mestemp,mesload,mesnoise,mesask}.c`; the file's header names those files and carries the notice reference.

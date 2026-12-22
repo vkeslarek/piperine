@@ -1,0 +1,8 @@
+* a p-channel transistor in saturation with its drain loaded by 2 kOhm
+V1 vdd 0 DC -10
+R1 vdd d 2000
+V2 g 0 DC 1
+J1 d g 0 mj
+.model mj pjf level=2 beta=4.1e-4 vt0=-3.5 lambda=0.002 rd=200 rs=50
+.op
+.end

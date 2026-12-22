@@ -1,5 +1,9 @@
-//! The SPICE jfet: the junction field-effect transistors (J). The Shichman-Hodges JFET is delivered.
+//! The SPICE jfet: the junction field-effect transistors (J). The Shichman-Hodges JFET and the Parker-Skellern JFET are delivered.
 
 pub mod jfet;
 
 pub use jfet::{Jfet, JfetPolarity};
+
+pub mod jfet2;
+
+pub use jfet2::Jfet2;
