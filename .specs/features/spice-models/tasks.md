@@ -2563,6 +2563,8 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 **Gate**: Build; Run parity-line; Run stdlib
 **Commit**: `feat(std): spice CoupledTransmissionLines`
 
+**Written, untested (2026-12-22)**: `std/spice/line/coupled.msl`, `line/mod.msl`; twins `tests/spice/line/coupled/` (matrix, `four_lines`, `pair_crosstalk`, `one_line`), tests in `tests/parity/spice/line.rs` (the matrix; `N = 1` against `SingleLossyTransmissionLine`), `coverage.tsv` row; needs SC4, SC12 (the array accumulations `near_drawn[j] += ..` in `analog`; F1 if the scope stops the first open); not SC6 (full matrices)
+
 #### T92: `LossyTransmissionLine`
 
 **What**: The four line cases of the LTRA model. Each port equation is a direct term, a `delay` term for the wavefront and `convolve` terms whose second integrals are the closed forms of `ltramisc.c`; the AC responses are `ltraacld.c`'s; the step-control options map to `bound_step` and the compaction tolerances. Written from `ltra/{ltraset,ltratemp,ltraload,ltraacld,ltramisc,ltratrun,ltraacct}.c`; the file's header names those files and carries the notice reference.

@@ -95,3 +95,21 @@ fn the_poles_and_residues_of_the_single_lossy_line_equal_the_setup_of_ngspice() 
     let lines: Vec<&[f64]> = grid.rows.iter().filter(|row| row.function == "single_lossy_delay").map(|row| row.arguments.as_slice()).collect();
     assert_eq!(lines.len(), 3, "the grid holds three lines");
 }
+
+#[test]
+fn the_coupled_lines_match_ngspice_in_every_cell_of_their_matrix() {
+    let (cells, comparisons) = LineMatrix::walk("coupled");
+    assert!(cells >= 3 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn one_coupled_line_equals_the_single_lossy_line() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line");
+    let coupled = TwinTrace::load("one_line", directory.join("coupled/one_line.msl")).waveform("b", 40e-9, 0.05e-9);
+    let single = TwinTrace::load("step_matched", directory.join("single_lossy/step_matched.msl")).waveform("b", 40e-9, 0.05e-9);
+    for index in 1..800 {
+        let time = index as f64 * 0.05e-9;
+        let point = Point::new("one_line", "v(b)", Coordinate::Time(time));
+        ToleranceContract::TRAN_VOLTAGE.assert(&point, single.at(time).expect("inside"), coupled.at(time).expect("inside"));
+    }
+}

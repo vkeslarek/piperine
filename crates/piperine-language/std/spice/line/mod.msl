@@ -1,5 +1,5 @@
-//! The SPICE line: the transmission lines (T, O, Y, P, U). The lossless line and the single lossy line are delivered; `pade`
-//! holds the rational approximation the lossy lines of `txl` and `cpl` share.
+//! The SPICE line: the transmission lines (T, O, Y, P, U). The lossless line, the single lossy line and the coupled lossy
+//! lines are delivered; `pade` holds the rational approximation the lossy lines of `txl` and `cpl` share.
 
 pub mod lossless;
 
@@ -7,6 +7,10 @@ pub mod pade;
 
 pub mod single_lossy;
 
+pub mod coupled;
+
 pub use lossless::LosslessTransmissionLine;
 
 pub use single_lossy::SingleLossyTransmissionLine;
+
+pub use coupled::CoupledTransmissionLines;

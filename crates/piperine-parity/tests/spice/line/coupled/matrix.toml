@@ -1,0 +1,22 @@
+# The parity matrix of the coupled lossy lines (design §6.2): the library's CoupledTransmissionLines against ngspice-47.
+
+[[cell]]
+condition = "ngspice's cpl3_4_line deck: four coupled lines, a pulse into line 1 through 1 kohm, the other ends to ground through 1 kohm and 1 Mohm"
+analysis = "tran"
+case = "four_lines"
+quantities = ["v(n2)", "v(n7)", "v(n9)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a coupled pair, a pulse into line 1, 50 ohm terminations: the near- and far-end crosstalk on line 2"
+analysis = "tran"
+case = "pair_crosstalk"
+quantities = ["v(a1)", "v(b1)", "v(a2)", "v(b2)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "one line of the cpl model, the line of the single_lossy step"
+analysis = "tran"
+case = "one_line"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
