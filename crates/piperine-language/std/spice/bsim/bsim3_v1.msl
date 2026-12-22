@@ -2129,23 +2129,24 @@ analog for Bsim3V1 {
     // the real `vbs` (`ceqbs` and `gbsp*` of 2320-2330, `ceqbd` and `gbdp*` of 2342-2352), so the current it converges to
     // is `Isub + Gbb (Vbs - Vbseff)`, `Gbb` the derivative of `Isub` against the body voltage of the channel's orientation
     // (with `dVbseff_dVb`, 1121).
+    // In the normal mode the substrate current leaves the body for the source; it is part of `bulk_flow` below, so that
+    // it sits in the `else` of the body's hold (§11 rule 2: one kind of contribution per branch in a solve).
     let isub_converged = isub + polarity_sign * ddx(isub, v(b, source)) * (channel_vbs - vbseff);
-    i(source, b) +> multiplier * polarity_sign * (if normal { isub_converged } else { 0.0 });
     i(drain, b) +> multiplier * polarity_sign * (if normal { 0.0 } else { isub_converged });
     let drain_flow = multiplier * polarity_sign * (mode * ids + ddt(drain_charge));
-    let bulk_flow = multiplier * polarity_sign * (cbs + gmin() * vbs + ddt(bulk_charge));
-    let gate_flow = multiplier * polarity_sign * ddt(gate_charge);
 
     // The charge node: its deficit charge relaxes to `qcheq` through `gtau`, and `gtau` times it leaves the gate for the
-    // drain and the source in the shares `dxpart` and `sxpart`.
+    // drain and the source in the shares `dxpart` and `sxpart`. The source's share is part of `gate_flow` below, so that
+    // it sits in the `else` of the gate's hold (§11 rule 2).
     let qdef = polarity_sign * v(charge);
     if nqs {
         i(charge) +> multiplier * polarity_sign * (ddt(qdef) - ddt(qcheq) + gtau * qdef);
         i(drain, g) +> multiplier * polarity_sign * dxpart * gtau * qdef;
-        i(source, g) +> multiplier * polarity_sign * sxpart * gtau * qdef;
     } else {
         v(charge) +> 0.0;
     }
+    let bulk_flow = multiplier * polarity_sign * (cbs + gmin() * vbs + ddt(bulk_charge) - (if normal { isub_converged } else { 0.0 }));
+    let gate_flow = multiplier * polarity_sign * (ddt(gate_charge) - (if nqs { sxpart * gtau * qdef } else { 0.0 }));
 
     // The reported quantities (`b3v1ask.c`): the conductances of the channel in its normal orientation, times the
     // multiplier, the threshold `von`, the saturation voltage, the drain current `cd` times the multiplier and the
