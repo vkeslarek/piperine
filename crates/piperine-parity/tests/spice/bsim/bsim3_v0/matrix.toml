@@ -365,9 +365,9 @@ quantities = ["v(d1)", "v(d2)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the reported quantities of b3v0ask.c (gm, gds, gmbs, vth, vdsat, id, vbs, vgs, vds, gbd, gbs, ibd, ibs) against ngspice's @m1[...]"
+condition = "the reported quantities of b3v0ask.c against ngspice's @m1[...] after a plain .op: the 13 that the table of b3v0.c (25-37) names, gm, gds, gmbs, vth, vdsat, id, vbs, vgs, vds, gbd, gbs, ibd, ibs, each of which ngspice-47 prints after .op (measured on the card and bias of ac_hot: gm 2.090814e-4, vdsat 0.4050186, id 5.138238e-5, gbd 1e-12, ibd -3.24241e-12); the charges and capacitances b3v0ask.c also computes (qb, qg, qd, cgg to cbsb, capbd, capbs) have no name in that table, so @m1[cgg] and @m1[qb] are not available in ngspice-47 and no cell can read them"
 analysis = "op"
-reason = "needs SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801); the DC cells hold the currents and the AC cells the conductances and capacitances through the response meanwhile"
+reason = "needs SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801), so the twin at .op is written when SC3 lands; meanwhile the DC cells hold the currents and the AC cells the conductances and capacitances through the response"
 
 [[cell]]
 condition = "coverage by effect: the transfer curve of the short narrow device at 125 degrees with the length, width and cross-term dependences raised (5, 30 and 50 times the base card) and the series resistance, body-bias and narrow-width terms raised, so that each moves the current"
