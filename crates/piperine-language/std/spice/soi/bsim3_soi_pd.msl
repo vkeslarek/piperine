@@ -738,7 +738,9 @@ module Bsim3SoiPdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     agbcp: f64 = 0.0;
     /// Substrate to body overlap area for bc parasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user (not read by this module: see its description); given, ngspice evaluates the small-signal operating point and the first transient step at this body-source voltage [V].
+    /// Vbs specified by user [V]: given, the AC and noise analyses evaluate the device at this body-source voltage, every
+    /// stamp against the body kept (`b3soipdld.c` 305-316); a transient analysis is refused, since ngspice's first
+    /// transient load (327-339) takes the history charges at this voltage, which this module cannot restate.
     vbsusr: Option<f64>;
     /// Capacitance model selector: 2 and 3 load the intrinsic charges, any other value none (ngspice warns below 2).
     capmod: i32 = 2;
@@ -2239,10 +2241,29 @@ analog for Bsim3SoiPdDevice {
     let vbs_raw = type_sign * v(b, source);
     let vbs_step = limit(vbs_raw, |new, old| deltalim(new, old, 0.2), 0.0);
     let vbd_step = limit(vbs_raw - vds, |new, old| deltalim(new, old, 0.2), 0.0);
+    // b3soipdld.c 305-316: with vbsusr given, the small-signal load (MODEINITSMSIG: the AC and the noise analyses) evaluates
+    // the device at vbs = vbsusr and keeps every stamp against the body. So the sweep reads vbs shifted by a constant: the
+    // operating point's vbs is read through ddx, which a small-signal sweep holds at its value at the operating point
+    // (§16.2), so the shift carries no tangent and d vbs / d v(b) stays 1. vbs_raw is linear in v(source) with the slope
+    // -type_sign, so the quotient is vbs_raw itself. The operating point is solved without the shift.
+    let small_signal_sweep = !is_static() && (analysis(Analysis::Ac) || analysis(Analysis::Noise));
+    let vbs_shift = match vbsusr {
+        Some(value) => if small_signal_sweep {
+            value - ddx(0.5 * vbs_raw * vbs_raw, v(source)) / ddx(vbs_raw, v(source))
+        } else {
+            0.0
+        },
+        None => 0.0,
+    };
+    // b3soipdld.c 327-339: the first transient load also evaluates the device at vbsusr, and the charges of that load are
+    // the history of the first step (3779-3790): a charge kick this module cannot restate, so it refuses the analysis
+    if vbsusr.is_some() && analysis(Analysis::Transient) {
+        panic::<()>("vbsusr in a transient analysis: ngspice takes the first step's history charges at vbsusr (b3soipdld.c 327-339), which Bsim3SoiPd does not restate");
+    }
     let vbs = if vds >= 0.0 {
-        vbs_step
+        vbs_step + vbs_shift
     } else {
-        vbd_step + vds
+        vbd_step + vds + vbs_shift
     };
     let del_temp = if selfheat {
         limit(potential(t), |new, old| deltalim(new, old, 5.0), 0.0)
@@ -3182,7 +3203,9 @@ pub module Bsim3SoiPd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     agbcp: f64 = 0.0;
     /// Substrate to body overlap area for bc parasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user (not read by this module: see its description); given, ngspice evaluates the small-signal operating point and the first transient step at this body-source voltage [V].
+    /// Vbs specified by user [V]: given, the AC and noise analyses evaluate the device at this body-source voltage, every
+    /// stamp against the body kept (`b3soipdld.c` 305-316); a transient analysis is refused, since ngspice's first
+    /// transient load (327-339) takes the history charges at this voltage, which this module cannot restate.
     vbsusr: Option<f64>;
     /// Capacitance model selector: 2 and 3 load the intrinsic charges, any other value none (ngspice warns below 2).
     capmod: i32 = 2;
@@ -4178,7 +4201,9 @@ pub module Bsim3SoiPdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     agbcp: f64 = 0.0;
     /// Substrate to body overlap area for bc parasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user (not read by this module: see its description); given, ngspice evaluates the small-signal operating point and the first transient step at this body-source voltage [V].
+    /// Vbs specified by user [V]: given, the AC and noise analyses evaluate the device at this body-source voltage, every
+    /// stamp against the body kept (`b3soipdld.c` 305-316); a transient analysis is refused, since ngspice's first
+    /// transient load (327-339) takes the history charges at this voltage, which this module cannot restate.
     vbsusr: Option<f64>;
     /// Capacitance model selector: 2 and 3 load the intrinsic charges, any other value none (ngspice warns below 2).
     capmod: i32 = 2;
@@ -5174,7 +5199,9 @@ pub module Bsim3SoiPdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     agbcp: f64 = 0.0;
     /// Substrate to body overlap area for bc parasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user (not read by this module: see its description); given, ngspice evaluates the small-signal operating point and the first transient step at this body-source voltage [V].
+    /// Vbs specified by user [V]: given, the AC and noise analyses evaluate the device at this body-source voltage, every
+    /// stamp against the body kept (`b3soipdld.c` 305-316); a transient analysis is refused, since ngspice's first
+    /// transient load (327-339) takes the history charges at this voltage, which this module cannot restate.
     vbsusr: Option<f64>;
     /// Capacitance model selector: 2 and 3 load the intrinsic charges, any other value none (ngspice warns below 2).
     capmod: i32 = 2;
@@ -6168,7 +6195,9 @@ pub module Bsim3SoiPdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     agbcp: f64 = 0.0;
     /// Substrate to body overlap area for bc parasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user (not read by this module: see its description); given, ngspice evaluates the small-signal operating point and the first transient step at this body-source voltage [V].
+    /// Vbs specified by user [V]: given, the AC and noise analyses evaluate the device at this body-source voltage, every
+    /// stamp against the body kept (`b3soipdld.c` 305-316); a transient analysis is refused, since ngspice's first
+    /// transient load (327-339) takes the history charges at this voltage, which this module cannot restate.
     vbsusr: Option<f64>;
     /// Capacitance model selector: 2 and 3 load the intrinsic charges, any other value none (ngspice warns below 2).
     capmod: i32 = 2;
@@ -7162,7 +7191,9 @@ pub module Bsim3SoiPdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     agbcp: f64 = 0.0;
     /// Substrate to body overlap area for bc parasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user (not read by this module: see its description); given, ngspice evaluates the small-signal operating point and the first transient step at this body-source voltage [V].
+    /// Vbs specified by user [V]: given, the AC and noise analyses evaluate the device at this body-source voltage, every
+    /// stamp against the body kept (`b3soipdld.c` 305-316); a transient analysis is refused, since ngspice's first
+    /// transient load (327-339) takes the history charges at this voltage, which this module cannot restate.
     vbsusr: Option<f64>;
     /// Capacitance model selector: 2 and 3 load the intrinsic charges, any other value none (ngspice warns below 2).
     capmod: i32 = 2;
@@ -8156,7 +8187,9 @@ pub module Bsim3SoiPdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     agbcp: f64 = 0.0;
     /// Substrate to body overlap area for bc parasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user (not read by this module: see its description); given, ngspice evaluates the small-signal operating point and the first transient step at this body-source voltage [V].
+    /// Vbs specified by user [V]: given, the AC and noise analyses evaluate the device at this body-source voltage, every
+    /// stamp against the body kept (`b3soipdld.c` 305-316); a transient analysis is refused, since ngspice's first
+    /// transient load (327-339) takes the history charges at this voltage, which this module cannot restate.
     vbsusr: Option<f64>;
     /// Capacitance model selector: 2 and 3 load the intrinsic charges, any other value none (ngspice warns below 2).
     capmod: i32 = 2;

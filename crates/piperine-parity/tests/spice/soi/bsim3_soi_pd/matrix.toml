@@ -566,6 +566,20 @@ quantities = ["i(vd)", "i(vg)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod with capmod 3, vbsusr 0.5) in saturation: the small-signal load at vbs = vbsusr: the gate and drain voltages, magnitude and phase"
+analysis = "ac"
+case = "ac_vbsusr"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the noise of an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, kf 1e-26, af 1.2, ef 1.1, vbsusr 0.5) in saturation, the drain fed through 2 kOhm: the noise load at vbs = vbsusr: the output noise density and its total"
+analysis = "noise"
+case = "noise_vbsusr"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
 condition = "the capacitances of two parallel n-channel floating-body devices (the card of tests/bsim3soipd/nmospd.mod, m 2) in saturation: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
 case = "ac_multiplier"

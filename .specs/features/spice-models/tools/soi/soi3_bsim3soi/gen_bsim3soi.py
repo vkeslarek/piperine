@@ -426,7 +426,7 @@ class Bench:
         c.cell('tran', ['v(e)'], 'TRAN_VOLTAGE', 'the back gate voltage')
         return c
 
-    def noise(self, name, title, changes=None, full=False):
+    def noise(self, name, title, changes=None, full=False, instance=None):
         c = self.new(name, title)
         c.source('vdd', 'dd', '0', 2.0); c.resistor('rd', 'dd', 'd', 2000.0, noisy=True)
         c.source('vg', 'g', '0', 1.0, ac=1.0); c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0)
@@ -435,6 +435,7 @@ class Bench:
         inst = {'w': '1e-05', 'l': '2.5e-07'}
         if full:
             inst.update(self.full_instance())
+        inst.update(instance or {})
         self.place(c, 'm1', self.card(c, 'nmos', 'floating', ch, full=full), 'floating', 'd', 'g', 's', 'e', instance=inst)
         c.analysis = '.noise v(d) vg dec 10 10 100meg'
         c.cell('noise', ['onoise', 'onoise_total'], 'NOISE', 'the output noise density and its total')
@@ -563,6 +564,9 @@ class Bench:
             self.transfer('gate_current_igmod1', 'an n-channel tied-body device (%s with igmod 1), vds 1.5 V: the gate-to-body tunnelling current' % nm, changes={'igmod': '1'}, currents=['i(vd)', 'i(vg)', 'i(vp)'])
             # b3soipdacld.c 262 and 298 stamp the body row with m: the missing m of b3soipdld.c 4056 (deviations.md B3SOIPD-1) is of
             # the DC and transient Jacobian only, so AC with m 2 is a twin
+            # b3soipdld.c 305-316: with vbsusr the small-signal load evaluates the device at vbs = vbsusr
+            self.ac('ac_vbsusr', 'the capacitances of an n-channel floating-body device (%s with capmod 3, vbsusr 0.5) in saturation: the small-signal load at vbs = vbsusr' % nm, 1.5, 2.0, changes={'capmod': '3'}, instance={'vbsusr': '0.5'})
+            self.noise('noise_vbsusr', 'the noise of an n-channel floating-body device (%s, kf 1e-26, af 1.2, ef 1.1, vbsusr 0.5) in saturation, the drain fed through 2 kOhm: the noise load at vbs = vbsusr' % nm, instance={'vbsusr': '0.5'})
             self.ac('ac_multiplier', 'the capacitances of two parallel n-channel floating-body devices (%s, m 2) in saturation' % nm, 1.5, 2.0, instance={'m': '2.0'})
         # initial conditions
         c = self.new('initial_conditions', 'an n-channel tied-body device (%s with rsh 10, so the drain and source resistances keep the holds of the initial conditions from closing a loop of potentials with the sources and the capacitor) started with uic from ic=vds,vgs,vbs,ves,vps: the drain on 1 pF charged to 1 V and fed through 10 kOhm, the gate held at 1 V, the contact on 10 kOhm' % nm)
