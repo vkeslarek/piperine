@@ -1,0 +1,17 @@
+//! Twin of `tran_vertical_nqs.cir`: the switching stage with the vertical NQS network (QA card `npn_vert_nqs`).
+mod devices;
+use devices::*;
+use std::spice::bipolar::Hicum2;
+use std::spice::source::{VoltageSource, pulse};
+
+module TranVerticalNqs() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal s: Electrical;
+    signal vcc: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 5.0e-10, tr: 1.0e-10, tf: 1.0e-10, pw: Some(3.0e-09), per: Some(1.0e-08) } };
+    let r2 = Resistor { r: 200.0 }(s, b);
+    let v2 = Source { dc: 2.0 }(vcc, gnd);
+    let r1 = Resistor { r: 200.0 }(vcc, c);
+    let q1 = Hicum2 { c10: 9.074e-30, qp0: 1.008e-13, hfe: 10.01, hfc: 20.04, hjei: 3.382, hjci: 0.2, ibeis: 1.328e-19, mbei: 1.027, ireis: 1.5e-14, tbhrec: 1.0e-10, ibcis: 4.603e-17, mbci: 1.15, favl: Some(18.96), qavl: 5.092e-14, alfav: -0.0024, alqav: -0.0006284, cjei0: 8.869e-15, vdei: 0.714, zei: 0.2489, ajei: 1.65, cjci0: 3.58e-15, vdci: 0.8201, zci: 0.2857, vptci: 1.79, t0: 2.089e-13, dt0h: 8.0e-14, tbvl: 8.25e-14, tef0: 3.271e-13, gtfe: 3.548, thcs: 5.001e-12, ahc: 0.05, fthc: 0.7, rci0: 9.523, vlim: 0.6999, vces: 0.01, vpt: 2.0, alit: 0.33, flnqs: 1, vgb: 0.91, alt0: 0.004, kt0: 6.588e-05, zetaci: 0.58, alvs: 0.001, alces: -0.2286, zetact: 5.0, zetabet: 4.892, flcomp: 2.3, tnom: 26.85, acbar: 1.5, icbar: 0.01, vcbar: 0.04, zetavgbe: 0.7, hf0: 40.0, ahjei: 3.0, rhjei: 2.0, zetahjei: -0.5 }(c, b, gnd, gnd);
+}

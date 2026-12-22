@@ -10,4 +10,5 @@ line/lossless	LosslessTransmissionLine	0
 diode/currents	Diode	0
 bipolar/currents	Bjt	44
 bipolar/vbic	Vbic,VbicSelfHeating	0
+bipolar/hicum2	Hicum2,Hicum2SelfHeating	0
 mosfet/gate_charging		0
