@@ -2340,19 +2340,49 @@ analog for Bsim3SoiPdDevice {
     }
 
     // b3soipdld.c 446-470 and 567-587: the node voltages limited to 3 V a step, the body-source (or body-drain) voltage
-    // to 0.2 V and the temperature rise to 5 K; the body-source voltage is read before the limiting of the nodes
-    let gate_node = limit(v(g), |new, old| deltalim(new, old, 3.0), 0.0);
-    let drain_prime_node = limit(v(drain), |new, old| deltalim(new, old, 3.0), 0.0);
-    let source_prime_node = limit(v(source), |new, old| deltalim(new, old, 3.0), 0.0);
-    let contact_node = limit(v(p), |new, old| deltalim(new, old, 3.0), 0.0);
-    let back_gate_node = limit(v(e), |new, old| deltalim(new, old, 3.0), 0.0);
+    // to 0.2 V and the temperature rise to 5 K; the body-source voltage is read before the limiting of the nodes. The
+    // evaluation at vbsusr limits nothing: ngspice's MODEINITSMSIG load reads the operating point's voltages as they
+    // are (b3soipdld.c 305-316), and the evaluation owns no limit state
+    let gate_node = if stamps {
+        limit(v(g), |new, old| deltalim(new, old, 3.0), 0.0)
+    } else {
+        v(g)
+    };
+    let drain_prime_node = if stamps {
+        limit(v(drain), |new, old| deltalim(new, old, 3.0), 0.0)
+    } else {
+        v(drain)
+    };
+    let source_prime_node = if stamps {
+        limit(v(source), |new, old| deltalim(new, old, 3.0), 0.0)
+    } else {
+        v(source)
+    };
+    let contact_node = if stamps {
+        limit(v(p), |new, old| deltalim(new, old, 3.0), 0.0)
+    } else {
+        v(p)
+    };
+    let back_gate_node = if stamps {
+        limit(v(e), |new, old| deltalim(new, old, 3.0), 0.0)
+    } else {
+        v(e)
+    };
     let vds = type_sign * (drain_prime_node - source_prime_node);
     let vgs = type_sign * (gate_node - source_prime_node);
     let ves = type_sign * (back_gate_node - source_prime_node);
     let vps = type_sign * (contact_node - source_prime_node);
     let vbs_raw = type_sign * v(b, source);
-    let vbs_step = limit(vbs_raw, |new, old| deltalim(new, old, 0.2), 0.0);
-    let vbd_step = limit(vbs_raw - vds, |new, old| deltalim(new, old, 0.2), 0.0);
+    let vbs_step = if stamps {
+        limit(vbs_raw, |new, old| deltalim(new, old, 0.2), 0.0)
+    } else {
+        vbs_raw
+    };
+    let vbd_step = if stamps {
+        limit(vbs_raw - vds, |new, old| deltalim(new, old, 0.2), 0.0)
+    } else {
+        vbs_raw - vds
+    };
     // b3soipdld.c 305-316: with vbsusr given, the small-signal load (MODEINITSMSIG: the AC and the noise analyses) evaluates
     // the device at vbs = vbsusr and keeps every stamp against the body. So the sweep reads vbs shifted by a constant: the
     // operating point's vbs is read through ddx, which a small-signal sweep holds at its value at the operating point
@@ -2377,8 +2407,10 @@ analog for Bsim3SoiPdDevice {
     } else {
         vbd_step + vds + vbs_shift
     };
-    let del_temp = if selfheat {
+    let del_temp = if selfheat && stamps {
         limit(potential(t), |new, old| deltalim(new, old, 5.0), 0.0)
+    } else if selfheat {
+        potential(t)
     } else {
         0.0
     };
@@ -3056,22 +3088,23 @@ analog for Bsim3SoiPdDevice {
     let drain_current = type_sign * drain_terminal_current - gmin() * v(g, drain);
     let body_current = type_sign * cb + 1.0e-6 * gmin() * v(b, source);
     let contact_current = -type_sign * ibp;
-    let gate_charge_current = if charges_loaded {
+    // the evaluation at vbsusr integrates nothing and owns no charge history (its charges are read by the placer)
+    let gate_charge_current = if stamps && charges_loaded {
         type_sign * ddt(qgate_integrated)
     } else {
         0.0
     };
-    let drain_charge_current = if charges_loaded {
+    let drain_charge_current = if stamps && charges_loaded {
         type_sign * ddt(qdrn_integrated)
     } else {
         0.0
     };
-    let body_charge_current = if charges_loaded {
+    let body_charge_current = if stamps && charges_loaded {
         type_sign * ddt(qbody_integrated)
     } else {
         0.0
     };
-    let back_gate_charge_current = if charges_loaded {
+    let back_gate_charge_current = if stamps && charges_loaded {
         type_sign * ddt(qsub_integrated)
     } else {
         0.0
@@ -3096,57 +3129,56 @@ analog for Bsim3SoiPdDevice {
     } else {
         0.0
     };
-    // b3soipdnoi.c 214-264: the flicker noise; `noimod` 2 and 3 take the BSIM form of the mode's voltages, any other value
-    // than 1 to 4 leaves the source at its unit density
-    let flicker_limit_vgs = vth + 0.1;
-    let flicker = if noimod == 1 || noimod == 4 {
-        noise(
-            kf * (af * (cd * multiplier).abs().max(MINIMUM_LOG).ln()).exp() / (freq().powf(ef) * leff * leff * cox),
-            "1overf",
-        )
-    } else if noimod == 2 || noimod == 3 {
-        let strong = strong_inversion_flicker(
-            vds_mode,
-            freq(),
-            kelvin,
-            cd,
-            multiplier,
-            em,
-            vsattemp_nominal,
-            ueff,
-            vdseff,
-            litl,
-            ef,
-            cox,
-            leff,
-            weff,
-            vgsteff,
-            abulk_over_vgst2vtm,
-            noia_model,
-            noib_model,
-            noic_model,
-        );
-        let weak = noia_model * 8.62e-5 * kelvin / (weff * multiplier * leff * freq().powf(ef) * 4.0e36) * cd * multiplier * cd
-            * multiplier;
-        noise(
-            if vgs_mode >= flicker_limit_vgs {
-                strong
-            } else if weak + strong > 0.0 {
-                strong * weak / (weak + strong)
-            } else {
-                0.0
-            },
-            "1overf",
-        )
-    } else {
-        noise(1.0, "1overf")
-    };
-
     // b3soipdld.c 3861-4010, the initial conditions of 350-372 and b3soipdgetic.c 26-50: the currents of the nodes; the
     // initial conditions hold their branches (§16 H7), the voltages of `ic` being those of the nodes
     let held = analysis(Analysis::Transient) && is_static();
     let initial_voltages = ic.unwrap_or([0.0, 0.0, 0.0, 0.0, 0.0]); // icVDS, icVGS, icVBS, icVES, icVPS
     if stamps {
+        // b3soipdnoi.c 214-264: the flicker noise, a source of the stamping device only; `noimod` 2 and 3 take the BSIM
+        // form of the mode's voltages, any other value than 1 to 4 leaves the source at its unit density
+        let flicker_limit_vgs = vth + 0.1;
+        let flicker = if noimod == 1 || noimod == 4 {
+            noise(
+                kf * (af * (cd * multiplier).abs().max(MINIMUM_LOG).ln()).exp() / (freq().powf(ef) * leff * leff * cox),
+                "1overf",
+            )
+        } else if noimod == 2 || noimod == 3 {
+            let strong = strong_inversion_flicker(
+                vds_mode,
+                freq(),
+                kelvin,
+                cd,
+                multiplier,
+                em,
+                vsattemp_nominal,
+                ueff,
+                vdseff,
+                litl,
+                ef,
+                cox,
+                leff,
+                weff,
+                vgsteff,
+                abulk_over_vgst2vtm,
+                noia_model,
+                noib_model,
+                noic_model,
+            );
+            let weak = noia_model * 8.62e-5 * kelvin / (weff * multiplier * leff * freq().powf(ef) * 4.0e36) * cd
+                * multiplier * cd * multiplier;
+            noise(
+                if vgs_mode >= flicker_limit_vgs {
+                    strong
+                } else if weak + strong > 0.0 {
+                    strong * weak / (weak + strong)
+                } else {
+                    0.0
+                },
+                "1overf",
+            )
+        } else {
+            noise(1.0, "1overf")
+        };
         if ic.is_some() && held {
             v(drain, source) +> initial_voltages[0];
         } else {
