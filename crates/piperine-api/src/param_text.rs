@@ -82,6 +82,7 @@ impl ParamText {
         match &ty {
             number if NumberCell::is_number_width(number) => reading.exact(number).map(|bytes| ParamText::Exact { bytes }),
             ValueType::Option(payload) => reading.option(payload),
+            ValueType::Text => Err(crate::params::Params::fixed_text(&path.label())),
             other if CellShape::of(ir, other).and_then(|shape| shape.logic_planes()).is_some() => reading.pattern(other),
             other if ir.is_composite_value(other) => Err(reading.refused("a composite param, an enum with fields included, is set by its leaves, `<param>.<leaf>`".to_string())),
             other => reading.scalar(other).map(ParamText::Whole),

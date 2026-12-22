@@ -130,3 +130,8 @@ the `td` where an instance holds `None`, never `P0004`.
 **T288 (2026-12-22).** A closure that captures where a written function pointer is wanted is `E0180`, where it was `P0001`
 (L85 closed). Re-pinned with no other assertion changed: `types_patterns/control.rs` (the capture cases),
 `source_behavior/derivative.rs` (`CapturingFunctionFieldsBench`, four codes).
+
+**T287 (2026-12-22).** A param of type `str` is accepted where it was `P0001` (L93 closed): it is fixed at elaboration, the
+metadata lists it `structural`, and a host `set` of it is `E0803`. The `P0001` pins that used a `str` param now use a param of a
+function pointer type: `tests/book/welcome.rs`, `tests/book/compiler.rs`, `elab_values/entry_points.rs`, the Book's status
+sentence and its inventory row.

@@ -165,10 +165,12 @@ impl<'a> BodyPlanBuilder<'a> {
             let composite_layout = composite.as_ref().map(|c| c.layout(&composite_fields));
             let scalar = match &p.value_type {
                 ValueType::Bool => &BIT,
-                ty if ty.is_integer() || ty.is_other_float() => CarrierLayout::of(ty).unwrap_or(&F64),
+                // a `str` param is the `TEXT` leaf that indexes its text
+                ty @ (ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128) => CarrierLayout::of(ty).unwrap_or(&F64),
                 // a unit enum is its tag (PI-02)
                 ty @ ValueType::Enum(_) => CarrierLayout::in_ir(ir, ty).unwrap_or(&F64),
-                _ => &F64,
+                // a real; a composite takes its own layout above, and no param holds a unit or a function
+                ValueType::F64 | ValueType::Unit | ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Option(_) | ValueType::Fn(..) => &F64,
             };
             let layout = composite_layout.as_ref().unwrap_or(scalar);
             let at = BodyPlan::origin_text(&p.origin);

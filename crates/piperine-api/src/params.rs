@@ -50,6 +50,8 @@ impl PinBytes {
         match ty {
             ValueType::F64 => value.to_le_bytes().to_vec(),
             ValueType::Bool => vec![u8::from(value != 0.0)],
+            // a `str` is the index of its text, an integer of the pin's width
+            ValueType::Text => (value as i128).to_le_bytes()[..width.min(16)].to_vec(),
             _ => exact.unwrap_or(value as i128).to_le_bytes()[..width.min(16)].to_vec(),
         }
     }
@@ -59,6 +61,8 @@ impl PinBytes {
         match ty {
             ValueType::F64 => (bytes.try_into().map_or(f64::NAN, f64::from_le_bytes), None),
             ValueType::Bool => (f64::from(u8::from(bytes.first().is_some_and(|byte| *byte != 0))), None),
+            // the index of a `str` param's text: no `set` writes it, so no number is read back from it
+            ValueType::Text => (f64::NAN, None),
             ValueType::Integer(_) => {
                 let mut wide = [if bytes.last().is_some_and(|byte| byte & 0x80 != 0) { 0xff } else { 0 }; 16];
                 wide[..bytes.len().min(16)].copy_from_slice(&bytes[..bytes.len().min(16)]);
@@ -297,9 +301,10 @@ impl Params {
         Params { plan, instances, exact: std::collections::BTreeMap::new(), host_set: std::collections::BTreeSet::new() }
     }
 
-    /// The value of `param` of `instance`; `None` when the design has no such param.
+    /// The value of `param` of `instance`; `None` when the design has no such param, and for a param no number stands for (a
+    /// composite, a number width, a `str`).
     pub fn get(&self, instance: &str, param: &str) -> Option<f64> {
-        self.slot(instance)?.params.iter().find(|(n, ty, _)| n == param && !ty.is_composite()).map(|(_, _, v)| *v).filter(|_| self.held_bytes(instance, param).is_none())
+        self.slot(instance)?.params.iter().find(|(n, ty, _)| n == param && !ty.is_composite() && *ty != ValueType::Text).map(|(_, _, v)| *v).filter(|_| self.held_bytes(instance, param).is_none())
     }
 
     /// The bytes of the composite param `param` of `instance`: its value.
@@ -382,6 +387,9 @@ impl Params {
         {
             return Err(refuse(format!("`{label}` refuses the value {value}: the param is {ty}, a whole number from {low} to {high}")));
         }
+        if ty == ValueType::Text {
+            return Err(Params::fixed_text(&label));
+        }
         if matches!(ty, ValueType::Enum(_)) {
             return Err(refuse(format!("`{label}` is an enum: give a variant name as text, `--param {label}=<Variant>`")));
         }
@@ -429,8 +437,17 @@ impl Params {
         self.changes_from(Changed { instance: instance.to_string(), param: param.to_string(), value_type: ty, old: f64::NAN, value: f64::NAN, derived: false, bytes: Some(bytes), old_bytes: old, text: Some(shown.to_string()) }, derive)
     }
 
-    /// `E0802` for a param a placement gives: a host sets the param it derives from instead.
+    /// The refusal of a write of the `str` param `label`: a param of an elaboration-value type is fixed at elaboration (§23.1
+    /// rule 7), `E0803`.
+    pub(crate) fn fixed_text(label: &str) -> Failure {
+        Failure::Host { code: "E0803", message: format!("`{label}` is a `str` param: a param of an elaboration-value type is fixed at elaboration, so a host cannot set it") }
+    }
+
+    /// `E0803` for a `str` param, and `E0802` for a param a placement gives: a host sets the param it derives from instead.
     fn refuse_derived(&self, instance: &str, param: &str) -> Result<(), Failure> {
+        if self.slot(instance).is_some_and(|s| s.params.iter().any(|(n, ty, _)| n == param && *ty == ValueType::Text)) {
+            return Err(Params::fixed_text(&format!("{instance}.{param}")));
+        }
         match self.plan.giving(instance, param) {
             Some(giving) => Err(Failure::Host {
                 code: "E0802",

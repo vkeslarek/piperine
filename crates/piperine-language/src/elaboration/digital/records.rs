@@ -296,6 +296,8 @@ impl DigitalLowering<'_, '_, '_> {
                         Some(value) => self.text_of(scope, value),
                         None => None,
                     },
+                    // a `str` param of a module: the text its placement bound (`templates.rs`)
+                    DeclarationKind::Param(_) => self.structure().bound_param_text(scope, decl),
                     _ => scope.digital.texts.get(&decl).cloned(),
                 },
                 _ => None,

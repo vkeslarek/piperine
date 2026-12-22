@@ -519,7 +519,10 @@ impl<'a> AnalogPrinter<'a> {
                     let concrete = RealLift::new(self.body.ir(), self.type_items()).concrete_type(ty);
                     format!("let {name} = {};", FrameAccess::pin(&concrete, cx, i))
                 }
-                _ => format!("let {name} = {};", FrameAccess::real(cx, i)),
+                // a `str` param is the index of its text
+                Some(ty @ ValueType::Text) => format!("let {name} = {};", FrameAccess::pin(&self.values.pin_type(ty)?, cx, i)),
+                Some(ValueType::F64) | None => format!("let {name} = {};", FrameAccess::real(cx, i)),
+                Some(ty) => return Err(self.unsupported(&format!("a read of a param of type {ty}"))),
             },
             PlanSource::Carrier(c) | PlanSource::Others(c) | PlanSource::CarrierPrevious(c) => match self.body.carriers().get(c as usize) {
                 Some(carrier) => format!("let {name} = {};", FrameAccess::pin(&self.values.pin_type(&carrier.value_type)?, cx, i)),

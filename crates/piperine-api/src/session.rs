@@ -173,6 +173,11 @@ impl ParamPath {
         ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.structural)).unwrap_or(false)
     }
 
+    /// Whether this param is a `str`, whose value is fixed at elaboration.
+    fn is_text(&self, ir: &Ir) -> bool {
+        ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.value_type == piperine_ir::ValueType::Text)).unwrap_or(false)
+    }
+
     /// `E0803` when this param is structural: a structural param selects the body at elaboration,
     /// so a write of it after the session opened (a `set` at any time, a sweep of it) would run
     /// the variant of its old value; it is refused (§23.1 rule 7). Its value before the run is a
@@ -611,12 +616,16 @@ impl Session {
                 Ok((Some(Transfer { input: transfer_input, output: NodeIdentifier::Anonymous(node.id().index()) }), Vec::new()))
             }
             RequestAnalysis::Sensitivity { with_respect_to: wrt } => {
-                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => Some(path.clone()), Probe::Term { instance, .. } => Some(format!("i({instance})")), Probe::Variable { path, .. } => Some(path.clone()), _ => None }) {
+                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } => Some(path.clone()), Probe::Term { instance, .. } => Some(format!("i({instance})")), Probe::Variable { path, .. } => Some(path.clone()), _ => None }) {
                     let message = format!("`{path}` is a discrete net, a param, a flow term or an operating-point variable: a `sens` run differentiates nodes and flows, not a discrete value");
                     return Err(Failure::Host { code: "P0010", message });
                 }
                 let params = wrt.iter().map(|entry| ParamPath::resolve(ir, top, entry)).collect::<Result<Vec<_>, Failure>>()?;
                 for param in &params {
+                    // a `str` param has no number to differentiate by, and no write moves it
+                    if param.is_text(ir) {
+                        return Err(Params::fixed_text(&param.label()));
+                    }
                     let derived = param.derived(ir);
                     if !derived.is_empty() {
                         let message = format!(
@@ -947,7 +956,7 @@ impl Session {
         let variable = match probe {
             Probe::Node { id, .. } => AnalogVariable::Node(id.clone()),
             Probe::Flow { branch, .. } => AnalogVariable::Branch(branch.clone()),
-            Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => return Err(Failure::Backend(format!("`{path}` is a discrete net or a param: it has no solved analog net"))),
+            Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } => return Err(Failure::Backend(format!("`{path}` is a discrete net or a param: it has no solved analog net"))),
             Probe::Term { instance, .. } => return Err(Failure::Backend(format!("`i({instance})` is a flow term: it has no solved analog net"))),
             Probe::Variable { path, .. } => return Err(Failure::Backend(format!("`{path}` is an operating-point variable: it has no solved analog net"))),
         };

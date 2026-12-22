@@ -66,6 +66,8 @@ pub struct ConstEval<'d, 't> {
     open_demands: Vec<DeclarationId>,
     /// The files `include_str` has read, each once (§20 rule 3).
     files: IncludedFiles,
+    /// The text of each index of the design's table a `str` param was bound to (`remember_text`).
+    param_texts: BTreeMap<i128, Arc<str>>,
     /// The composite values the evaluation holds (`composite.rs`).
     composites: Vec<Composite>,
     /// The integers wider than 64 bits the evaluation holds, by handle (`numbers.rs`).
@@ -251,7 +253,17 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
+    }
+
+    /// Remembers that a `str` param bound to `index` holds `text`.
+    pub(in crate::elaboration) fn remember_text(&mut self, index: i128, text: &str) {
+        self.param_texts.insert(index, Arc::from(text));
+    }
+
+    /// The text a `str` param bound to `index` holds; `None` for an index no param was bound to.
+    pub(in crate::elaboration) fn remembered_text(&self, index: i128) -> Option<Arc<str>> {
+        self.param_texts.get(&index).cloned()
     }
 
     /// How many `const` items this evaluator has folded, each counted once however many times

@@ -12,7 +12,7 @@ use super::table_cells::TableRowSite;
 use super::{Bindings, ConstEval, ConstFault, Width};
 use crate::refusal::forms::ConstantForm;
 use crate::elaboration::value::tables::{HexText, TableFault, TableText};
-use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{BodyStatementKind, ConstData, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 use crate::pom::LanguageItem;
 use crate::types::{Callee, Length, CheckedType};
 
@@ -82,6 +82,21 @@ impl ConstEval<'_, '_> {
     fn text_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<(String, Arc<str>), ConstFault> {
         match self.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Parenthesized(inner) => self.text_of(inner, bindings),
+            // a choice of texts folds its condition, then the text of the arm it takes
+            BodyExpressionKind::If { condition, then, else_ } => {
+                let TypeConstant::Bool(taken) = self.value(condition, bindings)? else { return Err(ConstFault::refused(expr, ConstantForm::TextThatIsNoIncludeStrOr)) };
+                let arm = if taken {
+                    then.statements.last().and_then(|last| match &self.design.statement_node(*last).kind { BodyStatementKind::Expression { expression, semi: false } => Some(*expression), _ => None })
+                } else {
+                    else_
+                };
+                let arm = arm.ok_or_else(|| ConstFault::refused(expr, ConstantForm::TextThatIsNoIncludeStrOr))?;
+                self.text_of(arm, bindings)
+            }
+            BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let BodyStatementKind::Expression { expression, semi: false } = &self.design.statement_node(*only).kind => {
+                let expression = *expression;
+                self.text_of(expression, bindings)
+            }
             BodyExpressionKind::Literal(lit) => match lit.str_value() {
                 Some(text) => Ok(("a string literal".to_string(), Arc::from(text))),
                 None => Err(ConstFault::refused(expr, ConstantForm::StringWithUndefinedEscape)),
@@ -103,10 +118,22 @@ impl ConstEval<'_, '_> {
                     let value = *value;
                     self.text_of(value, bindings)
                 }
+                Some(param) if matches!(self.design.declaration_data(param).kind, DeclarationKind::Param(_)) => self.text_of_param(expr, param, bindings),
                 _ => Err(ConstFault::refused(expr, ConstantForm::TextThatIsNoIncludeStrOr)),
             },
             _ => Err(ConstFault::refused(expr, ConstantForm::TextThatIsNoIncludeStrOr)),
         }
+    }
+
+    /// The text the `str` param `param`, read by `expr`, is bound to in `bindings`, or in the params of the frame.
+    fn text_of_param(&mut self, expr: BodyExpressionId, param: DeclarationId, bindings: &Bindings) -> Result<(String, Arc<str>), ConstFault> {
+        let Some(value) = bindings.get(param).or_else(|| self.frame_params.get(param)) else { return Err(ConstFault::UnboundParam { expression: expr, param }) };
+        let text = match value {
+            TypeConstant::Integer(index) => self.remembered_text(index),
+            _ => None,
+        };
+        let text = text.ok_or_else(|| ConstFault::internal(expr, "a `str` param holds no text of the design"))?;
+        Ok(("a `str` param".to_string(), text))
     }
 
     /// The declaration a path expression names, if it names one.

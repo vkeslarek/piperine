@@ -211,3 +211,23 @@ fn a_field_of_an_element_of_an_array_of_bundles_is_named_element_first() {
     assert!((RealCell::real(&table.rows[3][1]) - 2.0).abs() < 1e-9, "tap 1 is held at 2 V: {:?}", table.rows[3][1]);
     assert!((RealCell::real(&table.rows[4][1]) - 1.0).abs() < 1e-9, "tap 0 is held at 1 V: {:?}", table.rows[4][1]);
 }
+
+#[test]
+fn elab09_ac3_fix_param_elaboration_value_type_elaboration_metadata() {
+    // ELAB-09 AC 3, §23.1 rule 7: a `str` param is listed with its text and as not settable, it prints that text, and a
+    // `set` of it, before or during a run, is E0803
+    let text = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Tagged(a: Electrical) { label: str = \"slow\"; }\nanalog for Tagged { i(a) +> v(a) * 1m; }\nmodule Top() { signal vin: Electrical; let v1 = Vsource(vin, gnd) { dc: 1.0 }; let t = Tagged(vin) { label: \"fast\" }; }\n";
+    let table = MetadataRun::run_text(text, MetadataRun::op(&["t.label"])).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows[0], [TableCell::Text("Top.t.label".into()), TableCell::Text("fast".into())]);
+    let mut session = MetadataRun::opened(text, MetadataRun::op(&["t.label"]));
+    let label = session.metadata().params.into_iter().find(|param| param.path == "Top.t.label").expect("the param is listed");
+    assert_eq!((label.value_type.as_str(), label.value, label.structural), ("str", TableCell::Text("fast".into()), true));
+    for refused in [session.set_at("t.label", 1.0, 0.0).err(), session.set_text("t.label", "slow").err()] {
+        assert!(matches!(refused, Some(Failure::Host { code: "E0803", .. })), "{refused:?}");
+    }
+    let given = RequestOverrides { param_texts: vec![("Top.t.label".into(), "slow".into())], ..MetadataRun::op(&["t.label"]) };
+    match MetadataRun::run_text(text, given) {
+        Err(Failure::Diagnostics { found, .. }) => assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0803"], "{found:?}"),
+        other => panic!("E0803 from elaboration, found {other:?}"),
+    }
+}

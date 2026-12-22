@@ -327,7 +327,8 @@ impl StructureLowering<'_, '_, '_> {
             Some(cond) => Some(self.values().lower_expression(scope, cond)?),
             None => None,
         };
-        let structural = self.state.structure.keys.is_key(module, param);
+        // a `str` param is fixed at elaboration (§8.1.19), so no host writes it, a key of its body or not
+        let structural = ty == ValueType::Text || self.state.structure.keys.is_key(module, param);
         // a default that reads earlier params reads key params only, which the body fixes (§8.1.16)
         let default = match self.default_at(&plan, &self.state.structure.body_keys.clone()) {
             Ok(default) => default,
@@ -358,7 +359,8 @@ impl StructureLowering<'_, '_, '_> {
     /// The type a param of the declared type `ty` holds: one value, an `Option` kept whole as `ValueType::Option`
     /// (its pin is `{ some, v }`, explicit-unknowns P5), unpacked into its halves where a read needs them.
     fn lower_param_type(&mut self, file: crate::pom::FileId, ty: crate::pom::BodyTypeId) -> Option<ValueType> {
-        let stored = self.typed_written(ty).and_then(|t| self.values().stored_type(&t));
+        // a `str` param holds the index of its text in the design's table (`ValueType::Text`)
+        let stored = self.typed_written(ty).and_then(|t| if matches!(t, CheckedType::Str) { Some(ValueType::Text) } else { self.values().stored_type(&t) });
         if stored.is_none() {
             let span = self.state.design.type_node(ty).span;
             self.refuse(file, span, StructureForm::ParamOfTypeThatHasNoValue);

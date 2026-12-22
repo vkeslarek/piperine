@@ -493,6 +493,21 @@ impl ConstEval<'_, '_> {
                 _ => {}
             }
         }
+        // two `str` compare by their texts: a text has no scalar constant of its own
+        if matches!(op, BinaryOperator::Eq | BinaryOperator::Ne | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual) && matches!(self.typed(lhs), Some(crate::types::CheckedType::Str)) {
+            let (_, left) = self.text_of_expression(lhs, bindings)?;
+            let (_, right) = self.text_of_expression(rhs, bindings)?;
+            // by code point: the byte order of UTF-8 is the order of the code points
+            let order = left.as_ref().cmp(right.as_ref());
+            return Ok(TypeConstant::Bool(match op {
+                BinaryOperator::Eq => order.is_eq(),
+                BinaryOperator::Ne => order.is_ne(),
+                BinaryOperator::LessThan => order.is_lt(),
+                BinaryOperator::LessEqual => order.is_le(),
+                BinaryOperator::GreaterThan => order.is_gt(),
+                _ => order.is_ge(),
+            }));
+        }
         let left = match self.fold(lhs, bindings) {
             Ok(left) => left,
             // a left operand of `&&` or `||` the probe does not know: either side may be the value (`open_branches.rs`)
