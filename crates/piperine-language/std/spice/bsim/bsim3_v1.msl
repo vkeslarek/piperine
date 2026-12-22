@@ -790,7 +790,9 @@ pub module Bsim3V1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     gamma2: Option<f64>;
     /// Vth transition body Voltage [V]; left out, computed from `phi`, `nch` and `xt`. Ignored when `k1` or `k2` is given.
     vbx: Option<f64>;
-    /// Maximum body voltage [V]. Ignored when `k1` or `k2` is given.
+    /// Maximum body voltage [V]: the body voltage of the doping profile's `k1` and `k2` (negated when positive), and the
+    /// upper bound of the clamp `vbsc` of the effective body voltage. ngspice warns that it is ignored when `k1` or `k2`
+    /// is given, but it still bounds `vbsc` then (`b3v1temp.c` 574-575, 588-589, 622-623).
     vbm: f64 = -3.0;
     /// Doping depth [m]. Ignored when `k1` or `k2` is given.
     xt: f64 = 1.55e-7;

@@ -85,6 +85,13 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "vbm with k1 and k2 given: ngspice warns that it is ignored, and still lowers the clamp vbsc of the effective body voltage to it (k2 = -0.2 puts vbsc at -3 V, vbm = -4.5 V moves it to -4.5 V); the body swept to -6 V"
+analysis = "dc"
+case = "body_voltage_bound"
+quantities = ["i(vd)", "i(vb)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "the output curves of a p-channel transistor at a gate of -1.5 V"
 analysis = "dc"
 case = "output_pmos"
