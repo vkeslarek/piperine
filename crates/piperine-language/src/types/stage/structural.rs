@@ -105,7 +105,7 @@ impl<'a, 'd> StructuralParams<'a, 'd> {
                     None => Ok(false),
                     Some(argument) => {
                         let callers = self.input_tags(engine, *argument, arguments, depth + 1);
-                        crate::evaluation::Presence::over(engine).settled(*argument, &crate::elaboration::Bindings::new(), &callers)
+                        crate::evaluation::Presence::over(engine).settled(*argument, &crate::elaboration::Bindings::new(), &callers).tag
                     }
                 });
             }

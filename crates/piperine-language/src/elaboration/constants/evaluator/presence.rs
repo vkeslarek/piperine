@@ -50,6 +50,8 @@ pub struct ProbedTag {
     pub tag: Result<bool, ConstFault>,
     /// The params read as values where they decide which way the evaluation goes, on some path.
     pub deciding: BTreeSet<DeclarationId>,
+    /// The payload of a given `Option` when the evaluation knows it as one real number (no unknown, no aggregate).
+    pub payload: Option<TypeConstant>,
 }
 
 impl ConstEval<'_, '_> {
@@ -58,20 +60,23 @@ impl ConstEval<'_, '_> {
     pub fn probe_tag(&mut self, expr: BodyExpressionId, bindings: &Bindings, inputs: &BTreeMap<DeclarationId, Result<bool, ConstFault>>) -> ProbedTag {
         // a value the check made the `Some` of its `Option` parameter (§3.2.3) is given, whatever it holds
         if self.types.implicit_some(expr) {
-            return ProbedTag { tag: Ok(true), deciding: BTreeSet::new() };
+            return ProbedTag { tag: Ok(true), deciding: BTreeSet::new(), payload: None };
         }
         let outer = self.probe.replace(PresenceProbe { inputs: inputs.clone(), ..PresenceProbe::default() });
         let outer_locals = std::mem::take(&mut self.locals);
-        let tag = match self.fold(expr, bindings) {
-            Ok(value) => self.composite_of(value).filter(|composite| composite.kind == CompositeKind::Option).map(|composite| !composite.parts.is_empty()).ok_or_else(|| ConstFault::internal(expr, "a presence probe of a value that is no `Option`")),
+        let (tag, payload) = match self.fold(expr, bindings) {
+            Ok(value) => match self.composite_of(value).filter(|composite| composite.kind == CompositeKind::Option).map(|composite| composite.parts.first().copied()) {
+                Some(part) => (Ok(part.is_some()), part.filter(|part| matches!(part, TypeConstant::Real(_)))),
+                None => (Err(ConstFault::internal(expr, "a presence probe of a value that is no `Option`")), None),
+            },
             Err(fault) => {
                 self.decided_by(&fault);
-                Err(fault)
+                (Err(fault), None)
             }
         };
         self.locals = outer_locals;
         let probe = std::mem::replace(&mut self.probe, outer).unwrap_or_default();
-        ProbedTag { tag, deciding: probe.deciding.into_iter().collect() }
+        ProbedTag { tag, deciding: probe.deciding.into_iter().collect(), payload }
     }
 
     /// Whether a probe is running.

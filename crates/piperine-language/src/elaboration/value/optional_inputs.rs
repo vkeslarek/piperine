@@ -8,7 +8,7 @@ use piperine_ir::ExpressionId as LoweredExpr;
 
 use super::ValueLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::ConstFault;
+use crate::elaboration::{ConstFault, ProbedTag};
 use crate::evaluation::InputTags;
 use crate::pom::{BodyExpressionId, BodyExpressionKind};
 
@@ -64,8 +64,14 @@ impl ValueLowering<'_, '_, '_> {
                 None => Some(OptionalInput::Unsettled(arg)),
             };
         }
-        match self.presence_tag(scope, arg) {
+        let probed = self.presence_tag(scope, arg);
+        match probed.tag {
             Ok(false) => Some(OptionalInput::Left),
+            // a payload the probe knows over the instance's params is that constant, whichever arm gave it
+            Ok(true) if let Some(payload) = probed.payload => {
+                let origin = self.expression_origin(arg);
+                Some(OptionalInput::Given(self.constant_expression(payload, piperine_ir::ValueType::F64, origin)))
+            }
             Ok(true) => Some(OptionalInput::Given(self.given_value(scope, arg, read)?)),
             Err(ConstFault::Dynamic { .. }) => Some(OptionalInput::Unsettled(arg)),
             Err(fault) => Some(OptionalInput::Refused(arg, fault)),
@@ -74,10 +80,10 @@ impl ValueLowering<'_, '_, '_> {
 
     /// Whether the `Option` `arg` is given in this instance, settled by the evaluator over the params of the frame, each value
     /// input it reads standing for its caller's argument; the fault that leaves it unsettled otherwise (`Dynamic` for one
-    /// that reads what the run gives).
-    fn presence_tag(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Result<bool, ConstFault> {
+    /// that reads what the run gives), and its payload when the probe knows it.
+    fn presence_tag(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> ProbedTag {
         if self.state.types.implicit_some(arg) {
-            return Ok(true);
+            return ProbedTag { tag: Ok(true), deciding: Default::default(), payload: None };
         }
         let inputs = self.input_tags(scope, arg);
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
@@ -91,7 +97,7 @@ impl ValueLowering<'_, '_, '_> {
         for input in self.state.design.inputs_read_in(arg) {
             let tag = match self.structure().input_of(scope, input) {
                 Some(None) => Some(Ok(false)),
-                Some(Some(given)) => self.structure().in_caller(scope, |this, scope| Some(this.values().presence_tag(scope, given))),
+                Some(Some(given)) => self.structure().in_caller(scope, |this, scope| Some(this.values().presence_tag(scope, given).tag)),
                 None => None,
             };
             tags.extend(tag.map(|tag| (input, tag)));

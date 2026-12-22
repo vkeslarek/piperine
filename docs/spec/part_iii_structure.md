@@ -190,7 +190,11 @@ argument, a generation range or condition, an array length, a param default and 
   chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). Whether the
   `max` of a `delay` is given (`Some` or `None`) is a choice of structure decided at elaboration, so a param
   read to decide it is structural, the value of a given `max` stays at row 15 (`analysis`, §14.6.2), and a
-  `max` whose presence is not settled before the run is `E0452` at the `td`. Nothing
+  `max` whose presence is not settled before the run is `E0452` at the `td`. A param read to decide it is
+  one that a branch toward the `max` reads (a condition, a scrutinee, a pattern test or a guard of an arm,
+  an operand of `&&` or `||`) on some path, whatever the other params hold, and it is structural even
+  when every arm gives the same presence: `if k { Some(w) } else { Some(w * 2.0) }` makes `k` structural
+  and not `w`. Nothing
   else makes one structural: the class of the conditional `if` reads this classification and does
   not feed it. One reader is not of this kind and is kept as it is: a param that alone selects the
   kind of a branch is structural (§11 rule 3). A structural param is fixed at elaboration; a host

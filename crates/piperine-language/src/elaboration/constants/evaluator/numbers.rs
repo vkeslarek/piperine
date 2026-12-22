@@ -461,6 +461,11 @@ impl ConstEval<'_, '_> {
             Ok(left) => left,
             // a left operand of `&&` or `||` the probe does not know: either side may be the value (`open_branches.rs`)
             Err(fault) if matches!(op, BinaryOperator::And | BinaryOperator::Or) && self.opens_branch(&fault) => return self.either_side(expr, op, fault, rhs, bindings),
+            // the right operand is read as well: a param it reads decides with the left one (`open_branches.rs`)
+            Err(fault) if self.opens_branch(&fault) => {
+                self.read_as_well(rhs, bindings);
+                return Err(fault);
+            }
             Err(fault) => return Err(fault),
         };
         // `&&` and `||` short-circuit on the left operand, as in the source: the right side is not read.

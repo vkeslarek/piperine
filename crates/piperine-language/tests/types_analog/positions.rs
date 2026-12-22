@@ -1378,11 +1378,11 @@ mod input_positions {
         // so the host binding `Top.k = false` leaves the `max` to `j` (given `2u` when `j = true`, `E0452` when `false`, the
         // `td` reading the run); the same one module down, `j2` of `Lag` deciding where its caller gives `None`
         let top = |k: &str, j: &str, max: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = {k}; j: bool = {j}; w: f64 = 1.0; }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}");
-        // the given `max` is lowered as the expression over the params the instance holds, which reaches `2e-6`
-        let gives_two = |sites: Result<Vec<String>, Vec<String>>| sites.is_ok_and(|sites| sites.len() == 1 && sites[0].contains("2e-6"));
+        // the given `max` is the value the instance's params give, the arm `j` takes: `2e-6`, never the `1e-6` of the arm of `k`
+        let gives_two = Ok(vec!["delay0(probe(a, gnd), (probe(a, gnd) * 1e-9), 2e-6)".to_string()]);
         for max in ["if k { Some(1u) } else if j { Some(2u) } else { None }", "if k || j { Some(2u) } else { None }"] {
             assert_eq!(CallerSource::structural(&top("true", "true", max), &["k", "j", "w"]), [true, true, false], "{max}");
-            assert!(gives_two(CallerSource::delay_sites_with(&top("true", "true", max), &[("Top.k", "false")])), "{max}");
+            assert_eq!(CallerSource::delay_sites_with(&top("true", "true", max), &[("Top.k", "false")]), gives_two, "{max}");
             assert_eq!(CallerSource::delay_sites_with(&top("true", "false", max), &[("Top.k", "false")]), Err(vec!["E0452".to_string()]), "{max}");
         }
         // `b || w > 0.0`: `w` decides on the path where `b` is `false`
@@ -1391,8 +1391,29 @@ mod input_positions {
         let lag = "module Lag(x: f64, t: f64, m: Option<f64>) -> f64 { j2: bool = true; delay(x, t, if m.is_some() { m } else if j2 { Some(2u) } else { None }) }";
         let down = |template: &str| format!("{lag}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = true; }}\nanalog for Top {{ v(o) +> {template}(v(a), v(a) * 1n, if k {{ Some(1u) }} else {{ None }}); }}");
         assert_eq!(CallerSource::structural(&down("Lag"), &["k", "j2"]), [true, true]);
-        assert!(gives_two(CallerSource::delay_sites_with(&down("Lag"), &[("Top.k", "false")])));
+        assert_eq!(CallerSource::delay_sites_with(&down("Lag"), &[("Top.k", "false")]), gives_two);
         assert_eq!(CallerSource::delay_sites_with(&down("(Lag { j2: false })"), &[("Top.k", "false")]), Err(vec!["E0452".to_string()]));
+    }
+
+    #[test]
+    fn a_match_that_decides_a_max_reads_every_arm_test_and_guard() {
+        // v6a-check round 7, R7-1 (§8.1.2): in a `match` the probe cannot settle, each arm's pattern test and guard are reads
+        // that decide, so a param only a later arm's test (`(_, true)` over `j`) or a guard (`x > w`, `2 if j`) reads is
+        // structural, and each instance folds its arm: `(k, j)` with `k = false` takes the arm of `j`, `pm = Some(3.0)` passes
+        // the guard and `Some(1u)` does not (`E0452`, the `td` reading the run), and `Top.n = 2` takes the guarded arm
+        let top = |params: &str, max: &str| format!("module Top(a: Electrical, o: Electrical) {{ {params} }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}");
+        let site = |max: &str| Ok(vec![format!("delay0(probe(a, gnd), (probe(a, gnd) * 1e-9), {max})")]);
+        let pair = top("k: bool = true; j: bool = true;", "match (k, j) { (true, _) => Some(1u), (_, true) => Some(2u), _ => None }");
+        assert_eq!(CallerSource::structural(&pair, &["k", "j"]), [true, true]);
+        assert_eq!(CallerSource::delay_sites(&pair), site("1e-6"));
+        assert_eq!(CallerSource::delay_sites_with(&pair, &[("Top.k", "false")]), site("2e-6"));
+        let guarded = |pm: &str| top(&format!("pm: Option<f64> = {pm}; w: f64 = 2.0;"), "match pm { Some(x) if x > w => Some(1u), _ => None }");
+        assert_eq!(CallerSource::structural(&guarded("Some(3.0)"), &["pm", "w"]), [true, true]);
+        assert_eq!(CallerSource::delay_sites(&guarded("Some(3.0)")), site("1e-6"));
+        assert_eq!(CallerSource::delay_sites(&guarded("Some(1u)")), Err(vec!["E0452".to_string()]));
+        let counted = top("n: u32 = 1; j: bool = true;", "match n { 1 => Some(1u), 2 if j => Some(2u), _ => None }");
+        assert_eq!(CallerSource::structural(&counted, &["n", "j"]), [true, true]);
+        assert_eq!(CallerSource::delay_sites_with(&counted, &[("Top.n", "2")]), site("2e-6"));
     }
 
     #[test]
@@ -1403,7 +1424,7 @@ mod input_positions {
         // does not follow, by its name, never `E0452`
         let held = |k: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = {k}; }}\nanalog for Top {{ let (a1, b1) = (k, 1); v(o) +> delay(v(a), 1n, if a1 {{ Some(1u) }} else {{ None }}); }}");
         CheckedSource::assert_standard_top_clean(&held("true"), "Top");
-        assert!(CallerSource::delay_sites(&held("true")).is_ok_and(|sites| sites.len() == 1 && sites[0].contains("1e-6")));
+        assert_eq!(CallerSource::delay_sites(&held("true")), Ok(vec!["delay0(probe(a, gnd), 1e-9, 1e-6)".to_string()]));
         assert_eq!(CallerSource::delay_sites(&held("false")).map(|sites| sites.len()), Ok(1));
         let flow = "module Top(a: Electrical, o: Electrical) { k: bool = true; }\nanalog for Top { let lm = Some(1u); if k { lm = None; } v(o) +> delay(v(a), 1n, lm); }";
         use piperine_language_fixtures::elaboration::SourceElaboration;

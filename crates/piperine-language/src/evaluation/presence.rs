@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::elaboration::{Bindings, ConstEval, ConstFault};
+use crate::elaboration::{Bindings, ConstEval, ConstFault, ProbedTag};
 use crate::pom::{BodyExpressionId, DeclarationId};
 
 /// The tag of each value input whose caller's argument was read first, or why it is not settled.
@@ -36,9 +36,9 @@ impl<'e, 'd, 't> Presence<'e, 'd, 't> {
     }
 
     /// Whether `expression` is given where `bindings` holds the params known and `inputs` the tag of each value input read in
-    /// it: the fault that left it unsettled otherwise.
-    pub fn settled(&mut self, expression: BodyExpressionId, bindings: &Bindings, inputs: &InputTags) -> Result<bool, ConstFault> {
-        self.engine.probe_tag(expression, bindings, inputs).tag
+    /// it (the fault that left it unsettled otherwise), with its payload when the probe knows it as one scalar.
+    pub fn settled(&mut self, expression: BodyExpressionId, bindings: &Bindings, inputs: &InputTags) -> ProbedTag {
+        self.engine.probe_tag(expression, bindings, inputs)
     }
 
     /// The params that decide whether `expression` is given, every param unknown and each value input of `inputs` as given.

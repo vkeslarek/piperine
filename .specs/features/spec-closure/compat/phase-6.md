@@ -109,7 +109,13 @@ an arm's test or the left operand of `&&` and `||` that reads an unknown records
 `k || j` and `b || w > 0.0` mark `j` and `w` (the round 4 note that `w` there is not structural is withdrawn). Elaboration settles
 the tag with the instance's params; `E0452` is said only of a tag that reads the run, and a form the probe does not follow (a
 local whose values differ by the flow, one changed by a compound assignment) is the `P0001` of GAPS L111, owner T660; a `let`
-destructured by a pattern is read through the part it binds.
+destructured by a pattern is read through the part it binds. Round 7 (R7-1, and the ruling of 2026-12-22): in a `match` the
+probe cannot settle, each arm's pattern test and guard are reads that decide (a later arm's `(_, true)` over `j`, the guard
+`x > w`, `2 if j`), and an operand beside one the probe does not know is read as well; the parts of a tuple, an array or a
+struct are carried, not read, until a pattern or a comparison reads them. A given `max` whose payload the probe knows over
+the instance's params is lowered as that constant. A param read by a branch toward the `max` is structural even when every arm
+gives the same presence (`if k { Some(w) } else { Some(w * 2.0) }` marks `k`): one rule, with no comparison of tags across
+arms; §8.1.2 says so in one sentence.
 
 ## R2-1, R2-2: a `max` the check cannot settle is decided per instance
 

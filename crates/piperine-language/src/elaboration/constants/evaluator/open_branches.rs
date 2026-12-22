@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 
 use piperine_ir::TypeConstant;
 
-use super::{CompositeKind, ConstEval, ConstFault};
-use crate::pom::{DeclarationId, PatternId};
+use super::{Bindings, CompositeKind, ConstEval, ConstFault};
+use crate::pom::{BodyExpressionId, DeclarationId, PatternId};
 
 /// One arm of a branch the probe explores: what it runs, from the locals the branch opened with.
 pub(super) type OpenArm<'a, 'd, 't> = Box<dyn FnOnce(&mut ConstEval<'d, 't>) -> Result<Option<TypeConstant>, ConstFault> + 'a>;
@@ -34,6 +34,15 @@ impl<'d, 't> ConstEval<'d, 't> {
     pub(super) fn decided_by(&mut self, fault: &ConstFault) {
         if let (ConstFault::UnboundParam { param, .. }, Some(probe)) = (fault, self.probe.as_mut()) {
             probe.deciding.push(*param);
+        }
+    }
+
+    /// Reads `expr` as a value beside an operand the probe does not know, only to record the param a read of it names.
+    pub(super) fn read_as_well(&mut self, expr: BodyExpressionId, bindings: &Bindings) {
+        if let Err(fault) = self.fold(expr, bindings)
+            && self.opens_branch(&fault)
+        {
+            self.decided_by(&fault);
         }
     }
 

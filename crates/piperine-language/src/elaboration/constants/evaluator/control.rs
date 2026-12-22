@@ -52,6 +52,16 @@ enum IterationOutcome {
     Done(Option<TypeConstant>),
 }
 
+/// What the test of one arm of a `match` says of the subject.
+enum ArmPresence {
+    /// The arm is not taken.
+    Fails,
+    /// The arm is taken.
+    Holds,
+    /// The arm may be taken: its test or its guard read what the probe does not know (the fault that read it).
+    Unknown(ConstFault),
+}
+
 impl<'d, 't> ConstEval<'d, 't> {
     /// `expr` evaluated as a statement or a value: `Some` value, or `None` for `()`.
     pub(super) fn exec(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
@@ -271,19 +281,16 @@ impl<'d, 't> ConstEval<'d, 't> {
         };
         let (mut possible, mut cause) = (Vec::new(), None);
         for arm in arms {
-            match self.arm_holds(arm, subject, scrutinee, bindings) {
-                Ok(false) => continue,
-                Ok(true) => {
+            match self.arm_may_hold(arm, subject, scrutinee, bindings)? {
+                ArmPresence::Fails => continue,
+                ArmPresence::Holds => {
                     possible.push(arm.body);
                     break;
                 }
-                Err(fault) if self.opens_branch(&fault) => {
-                    self.decided_by(&fault);
-                    self.bind_unknowns(arm.pattern, &fault);
+                ArmPresence::Unknown(fault) => {
                     cause.get_or_insert(fault);
                     possible.push(arm.body);
                 }
-                Err(fault) => return Err(fault),
             }
         }
         match (cause, possible.as_slice()) {
@@ -296,17 +303,35 @@ impl<'d, 't> ConstEval<'d, 't> {
         }
     }
 
-    /// Whether `arm` is taken for `subject`: its pattern matches (binding its names) and its guard holds.
-    fn arm_holds(&mut self, arm: &BodyArm, subject: TypeConstant, scrutinee: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
-        if !self.matches(arm.pattern, subject, scrutinee, bindings)? {
-            return Ok(false);
-        }
-        match arm.guard {
-            Some(guard) => {
-                let held = self.fold(guard, bindings)?;
-                Self::boolean(guard, held)
+    /// Whether `arm` is taken for `subject`: its pattern matches (binding its names) and its guard holds. A test or a guard
+    /// that reads what the probe does not know is a read that decides: the param it names is recorded and the arm may be
+    /// taken; a pattern that cannot be tested binds its names unknown and its guard is still read, so a param only the guard
+    /// reads is recorded too, and a guard that surely fails leaves the arm out.
+    fn arm_may_hold(&mut self, arm: &BodyArm, subject: TypeConstant, scrutinee: BodyExpressionId, bindings: &Bindings) -> Result<ArmPresence, ConstFault> {
+        let mut open = None;
+        match self.matches(arm.pattern, subject, scrutinee, bindings) {
+            Ok(false) => return Ok(ArmPresence::Fails),
+            Ok(true) => {}
+            Err(fault) if self.opens_branch(&fault) => {
+                self.decided_by(&fault);
+                self.bind_unknowns(arm.pattern, &fault);
+                open = Some(fault);
             }
+            Err(fault) => return Err(fault),
+        }
+        let held = match arm.guard {
+            Some(guard) => self.fold(guard, bindings).and_then(|held| Self::boolean(guard, held)),
             None => Ok(true),
+        };
+        match (held, open) {
+            (Ok(false), _) => Ok(ArmPresence::Fails),
+            (Ok(true), None) => Ok(ArmPresence::Holds),
+            (Ok(true), Some(fault)) => Ok(ArmPresence::Unknown(fault)),
+            (Err(fault), open) if self.opens_branch(&fault) => {
+                self.decided_by(&fault);
+                Ok(ArmPresence::Unknown(open.unwrap_or(fault)))
+            }
+            (Err(fault), _) => Err(fault),
         }
     }
 
