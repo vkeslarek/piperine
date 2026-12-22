@@ -72,7 +72,8 @@ pub module Bsim4V5(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     xgw: f64 = 0.0;
     /// Number of gate contacts.
     ngcon: f64 = 1.0 where ngcon >= 1.0;
-    /// Instance temperature difference [K].
+    /// Instance temperature difference [K]. Accepted and read by no equation, as in ngspice-47, whose BSIM4 reads the
+    /// run temperature only (`b4temp.c` 96, `b4ld.c` 1133, `b4noi.c` 536-538): the device runs at the run temperature.
     dtemp: f64 = 0.0;
     /// Transient NQS model selector.
     trnqsmod: i32 = 0;
@@ -1712,7 +1713,8 @@ analog for Bsim4V5 {
     let card_noib = noib.unwrap_or(if is_nmos { 3.125e26 } else { 1.5e25 });
 
     // ---- the temperature update of b4temp.c: the card
-    let kelvin = device_kelvin(None, dtemp);
+    // the run temperature: no equation of ngspice-47's BSIM4 reads dtemp (b4temp.c 96)
+    let kelvin = device_kelvin(None, 0.0);
     let nominal = tnom + CELSIUS_TO_KELVIN;
     let ratio = kelvin / nominal;
     let delta_temperature = kelvin - nominal;
