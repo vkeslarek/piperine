@@ -1573,7 +1573,7 @@ analog for DiodeSelfHeating {
         let vrs = v(a, ai);
         let vrssw = v(a, asw);
         let dissipated = vd * (current + capcur) + vrs * vrs * state.conductance + if separate {
-            vdsw * current_sidewall + vrssw * vrssw * state.conductance_sidewall
+            vdsw * (current_sidewall + ddt(separate_sidewall_charge(vdsw, card, state))) + vrssw * vrssw * state.conductance_sidewall
         } else {
             0.0
         };
@@ -1942,7 +1942,7 @@ analog for GeometricDiodeSelfHeating {
         let vrs = v(a, ai);
         let vrssw = v(a, asw);
         let dissipated = vd * (current + capcur) + vrs * vrs * state.conductance + if separate {
-            vdsw * current_sidewall + vrssw * vrssw * state.conductance_sidewall
+            vdsw * (current_sidewall + ddt(separate_sidewall_charge(vdsw, card, state))) + vrssw * vrssw * state.conductance_sidewall
         } else {
             0.0
         };
