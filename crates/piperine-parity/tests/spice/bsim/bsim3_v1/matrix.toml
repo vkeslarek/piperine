@@ -232,11 +232,9 @@ quantities = ["v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "off in a latch: two transistors cross-coupled through their gates, each with a 20 kOhm load; the first started off settles with its drain high and the second's low"
+condition = "off in a latch: two transistors cross-coupled through their gates, each with a 20 kOhm load to 2 V, the first started off"
 analysis = "op"
-case = "off_latch"
-quantities = ["v(d1)", "v(d2)"]
-contract = "DC_VOLTAGE"
+reason = "off is path-only (spec section 22.13 rule 12, the param's doc): it seeds the first Newton iterate and never changes the answer. The latch has three operating points; ngspice-47 picks one by holding the off device at zero bias through MODEINITJCT and MODEINITFIX (b3v1ld.c 164-167): v(d1) 2.000 V and v(d2) 0.172 V with off on M1, the mirror with off on M2, and the saddle 1.219 V on both without off, 858 times DC_VOLTAGE apart. Which point a correct solver reaches from the library's seed is its path, not the model's answer. off is set where the answer is unique (series_resistance_multiplier, 0.12 times the contract with and without it)"
 
 [[cell]]
 condition = "the depletion of the poly gate, ngate given in m^-3"

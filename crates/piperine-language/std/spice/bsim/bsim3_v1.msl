@@ -627,7 +627,11 @@ pub module Bsim3V1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     nrd: f64 = 1.0;
     /// Number of squares in source.
     nrs: f64 = 1.0;
-    /// Device is initially off.
+    /// Device is initially off: the first Newton iterate starts with the terminal voltages of the device at 0 V (the seeds
+    /// of the three `limit`s below). A path-only param: it changes the path to the operating point, never the answer (spec
+    /// §22.13 rule 12). ngspice holds an `off` device at zero bias through `MODEINITJCT` and every `MODEINITFIX`
+    /// iteration (`b3v1ld.c` 164-167), which in a circuit with several operating points (a latch) selects one of them;
+    /// the library makes no such choice, and no cell compares one.
     off: bool = false;
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source and bulk-source node differences (`BSIM3v1icVDS`, `BSIM3v1icVGS`, `BSIM3v1icVBS`). A card giving one, two
