@@ -1,10 +1,12 @@
 //! Scope: chapter 24 of the Book, "Bipolar transistors", the first chapter of Part 3, the SPICE model library: the
 //! sections on VBIC, HICUM level 2 and self-heating (`spice-models` phase 13). Each listing runs through `piperine::` and
 //! each value the text states is asserted: the two transistors at their defaults (the collector current, the gain and
-//! the transconductance worked out by hand in the text), the VBIC card in a common-emitter stage and in saturation, the
+//! the transconductance, whose hand derivation the text gives), the VBIC card in a common-emitter stage and in saturation, the
 //! HICUM card's transit frequency against the bias, and the three transistors of the self-heating listing. The two
 //! reference tables are held to the library's own `///` texts (`std/spice/bipolar/vbic.msl`, `hicum2.msl`): a param, a
-//! type, a default or a meaning that differs fails the test. Each test opens with the inventory ids it holds, from
+//! type, a default or a meaning that differs fails the test. Every number the text states comes from a run: until the
+//! listings run, the text marks it `TODO(run: ...)` and its expected value here is a `NAN` constant whose doc says
+//! `TODO(run)`, so the test fails until a run fills both in. Each test opens with the inventory ids it holds, from
 //! `tests/book/inventory.tsv`.
 
 use std::path::Path;
@@ -69,11 +71,17 @@ impl HandValues {
     /// The base voltage of the two placing listings, V.
     const BASE_VOLTAGE: f64 = 0.7;
 
-    /// The collector current the text states, A.
-    const STATED_COLLECTOR_CURRENT: f64 = 56.7e-6;
+    /// The collector current the text states for both placing listings, A. TODO(run): take from `q1.ic` of `vbic_bias.msl`
+    /// (bipolar#1) once it runs, and write the same value in the text's two `TODO(run: ...)` markers.
+    const STATED_COLLECTOR_CURRENT: f64 = f64::NAN;
 
-    /// The transconductance the text states, S.
-    const STATED_TRANSCONDUCTANCE: f64 = 2.19e-3;
+    /// The transconductance the text states for both placing listings, S. TODO(run): take from `q1.gm` of `vbic_bias.msl`
+    /// (bipolar#1) once it runs.
+    const STATED_TRANSCONDUCTANCE: f64 = f64::NAN;
+
+    /// The current gain the text states for both placing listings. TODO(run): take from `q1.beta` of `vbic_bias.msl`
+    /// (bipolar#1) once it runs.
+    const STATED_GAIN: f64 = f64::NAN;
 
     /// The ideal transport current `is · exp(vbe / vt)` at the thermal voltage `thermal`.
     fn ideal_current(thermal: f64) -> f64 {
@@ -84,6 +92,39 @@ impl HandValues {
     fn close(value: f64, expected: f64, relative: f64) -> bool {
         (value - expected).abs() <= relative * expected.abs()
     }
+}
+
+/// The values the text states for the card listings, each read from a run of its listing.
+struct RunValues;
+
+impl RunValues {
+    /// The collector voltage of `CommonEmitter` at its operating point, V. TODO(run): take from `c` of the operating point
+    /// of `vbic_card.msl` (bipolar#7) once it runs.
+    const COMMON_EMITTER_COLLECTOR: f64 = f64::NAN;
+
+    /// The low-frequency gain of `CommonEmitter` over `gm` times its 1 kOhm load. TODO(run): take from the first row of
+    /// `mag(CommonEmitter.c)` of the AC sweep of `vbic_card.msl` (bipolar#7) over `q1.gm` times 1 kOhm, once it runs.
+    const GAIN_OVER_GM_LOAD: f64 = f64::NAN;
+
+    /// The substrate current of the forward transistor of `Saturation`, A. TODO(run): take from `active.is_` of the
+    /// operating point of `vbic_card.msl` (bipolar#7) once it runs.
+    const FORWARD_SUBSTRATE_CURRENT: f64 = f64::NAN;
+
+    /// The substrate current of the saturated transistor of `Saturation`, A. TODO(run): take from `deep.is_` of the
+    /// operating point of `vbic_card.msl` (bipolar#7) once it runs.
+    const SATURATED_SUBSTRATE_CURRENT: f64 = f64::NAN;
+
+    /// The rise of the thermal node `junction` of `Heating`, K. TODO(run): take from `junction` of the operating point of
+    /// `heating.msl` (bipolar#17) once it runs.
+    const SELF_HEATING_RISE: f64 = f64::NAN;
+
+    /// The collector current of `warm` over that of `cool` in `Heating`. TODO(run): take from `warm.ic` over `cool.ic` of
+    /// the operating point of `heating.msl` (bipolar#17) once it runs.
+    const WARM_OVER_COOL: f64 = f64::NAN;
+
+    /// The relative closeness a value read from a run holds to the value the text states, which the text gives to the
+    /// digits it prints. TODO(run): set to the precision of the numbers written in the text once they are written.
+    const STATED_PRECISION: f64 = f64::NAN;
 }
 
 /// The value of the row `name` of an operating point `ran` of the top `top`: a node or an operating-point variable.
@@ -163,11 +204,11 @@ fn vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100()
     // bipolar#1 (run): `VbicBias`, a `Vbic` with every param at its default, base at 0.7 V, collector at 2 V; the
     // command of bipolar#2 prints `q1.ic`, `q1.ib`, `q1.beta`, and that of bipolar#9 `q1.gm`.
     // bipolar~e95d9413 "Two sources hold the base at 0.7 V and the collector at 2 V; ...";
-    // bipolar~28d79595 "The collector current is about 56.7 µA and the base current a hundred times smaller, so beta is 100.";
+    // bipolar~cba3b066 "The collector current is TODO(run: ...) and the base current TODO(run: ...), so beta is TODO(run: ...).";
     // bipolar~6a779214 "... the collector current is the ideal transport current, is · exp(vbe / vt): the default is of
     // 10−16 A times exp(0.7 / 0.025865), where 0.025865 V is the thermal voltage k·T/q at 27 °C.";
     // bipolar~258710ca "The base current is the same exponential with ibei, 10−18 A, in place of is.";
-    // bipolar~7475502c "On the first listing, q1.gm is about 2.19 mS: the collector current divided by the thermal voltage, ..."
+    // bipolar~530560e5 "On the first listing, q1.gm is TODO(run: ...): the collector current divided by the thermal voltage, ..."
     let chapter = Chapter::read();
     let model = chapter.lone("vbic_bias.msl", &["bipolar#1"]);
     let ran = model.run(Runs::operating_point("VbicBias", &["b", "c", "q1.ic", "q1.ib", "q1.beta", "q1.gm"])).unwrap_or_else(|failure| panic!("{failure}"));
@@ -178,12 +219,14 @@ fn vbic_at_its_defaults_carries_the_ideal_transport_current_with_a_gain_of_100()
     let collector = Point::read(&ran, "VbicBias", "q1.ic");
     let base = Point::read(&ran, "VbicBias", "q1.ib");
     assert!(HandValues::close(collector, HandValues::ideal_current(thermal), 1e-3), "is · exp(vbe / vt): {collector:e}");
-    assert!(HandValues::close(collector, HandValues::STATED_COLLECTOR_CURRENT, 1e-3), "about 56.7 µA: {collector:e}");
+    assert!(HandValues::close(collector, HandValues::STATED_COLLECTOR_CURRENT, RunValues::STATED_PRECISION), "the stated collector current: {collector:e}");
     assert!(HandValues::close(base, 1e-18 * (HandValues::BASE_VOLTAGE / thermal).exp(), 1e-3), "ibei · exp(vbe / vt): {base:e}");
-    assert!(HandValues::close(Point::read(&ran, "VbicBias", "q1.beta"), 100.0, 1e-3), "beta is is / ibei");
+    let gain = Point::read(&ran, "VbicBias", "q1.beta");
+    assert!(HandValues::close(gain, 1e-16 / 1e-18, 1e-3), "beta is is / ibei: {gain}");
+    assert!(HandValues::close(gain, HandValues::STATED_GAIN, RunValues::STATED_PRECISION), "the stated gain: {gain}");
     let transconductance = Point::read(&ran, "VbicBias", "q1.gm");
     assert!(HandValues::close(transconductance, collector / thermal, 1e-3), "gm is ic / vt: {transconductance:e}");
-    assert!(HandValues::close(transconductance, HandValues::STATED_TRANSCONDUCTANCE, 5e-3), "about 2.19 mS: {transconductance:e}");
+    assert!(HandValues::close(transconductance, HandValues::STATED_TRANSCONDUCTANCE, RunValues::STATED_PRECISION), "the stated gm: {transconductance:e}");
 }
 
 #[test]
@@ -191,19 +234,21 @@ fn the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_i
     // bipolar#3, bipolar#5 and bipolar#7 (run): the file `vbic_card.msl` the Book assembles, the alias `Npn` and the two
     // tops `CommonEmitter` and `Saturation`; the commands of bipolar#6 and bipolar#8.
     // bipolar~b5dd719b "The card's transistor amplifies between a 1 kΩ load and a 5 V supply, its base held at 0.75 V ...";
-    // bipolar~98686ba2 "... the magnitude of c at low frequency is the voltage gain, and it comes out a little under gm
-    // times the 1 kΩ load ...";
+    // bipolar~bbdfbd5a "At the operating point, the collector sits at TODO(run: ...), between the supply and the base, ...";
+    // bipolar~be1f8d9f "... the magnitude of c at low frequency is the voltage gain, and it comes out at TODO(run: ...) of
+    // gm times the 1 kΩ load ...";
     // bipolar~b3240d03 "Two copies of the card share one base voltage; one has its collector at 3 V, in the forward
     // region, the other at 0.1 V, saturated, ...";
-    // bipolar~c5c2aa4a "The substrate current is_ of the forward transistor is a leakage at the level of the solver's
-    // minimum conductance."; bipolar~950370ed "In saturation it is larger by several orders of magnitude: ..."
+    // bipolar~b6ab3429 "The substrate current is_ of the forward transistor is a leakage, TODO(run: ...)."; bipolar~c1e8e4dd
+    // "In saturation it is TODO(run: ...), larger by a factor of TODO(run: ...): ..."
     let chapter = Chapter::read();
     let model = chapter.marked("vbic_card.msl", "bipolar#7");
     let point = model.run(Runs::operating_point("CommonEmitter", &["supply", "b", "c", "q1.ic", "q1.gm"])).unwrap_or_else(|failure| panic!("{failure}"));
     assert!(HandValues::close(Point::read(&point, "CommonEmitter", "supply"), 5.0, 1e-9), "a 5 V supply");
     assert!(HandValues::close(Point::read(&point, "CommonEmitter", "b"), 0.75, 1e-9), "the base held at 0.75 V");
     let collector = Point::read(&point, "CommonEmitter", "c");
-    assert!(collector > 1.0 && collector < 5.0, "the collector sits between the supply and the base: {collector}");
+    assert!(collector > 0.75 && collector < 5.0, "the collector sits between the supply and the base: {collector}");
+    assert!(HandValues::close(collector, RunValues::COMMON_EMITTER_COLLECTOR, RunValues::STATED_PRECISION), "the stated collector voltage: {collector}");
     let transconductance = Point::read(&point, "CommonEmitter", "q1.gm");
     let sweep = model.run(Runs::common_emitter_sweep()).unwrap_or_else(|failure| panic!("{failure}"));
     let gain = match sweep.cell(0, "mag(CommonEmitter.c)") {
@@ -211,7 +256,7 @@ fn the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_i
         other => panic!("a magnitude: {other:?}"),
     };
     let ratio = gain / (transconductance * 1e3);
-    assert!(ratio > 0.8 && ratio < 1.0, "a little under gm times the 1 kOhm load: gain {gain}, gm {transconductance:e}");
+    assert!(HandValues::close(ratio, RunValues::GAIN_OVER_GM_LOAD, RunValues::STATED_PRECISION), "the stated share of gm times the 1 kOhm load: gain {gain}, gm {transconductance:e}");
     let last = sweep.table.rows.len() - 1;
     let rolled_off = match sweep.cell(last, "mag(CommonEmitter.c)") {
         TableCell::Real(magnitude) => *magnitude,
@@ -223,19 +268,20 @@ fn the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_i
     assert!(HandValues::close(Point::read(&saturation, "Saturation", "low"), 0.1, 1e-9), "the saturated collector at 0.1 V");
     let forward = Point::read(&saturation, "Saturation", "active.is_").abs();
     let saturated = Point::read(&saturation, "Saturation", "deep.is_").abs();
-    assert!(forward < 1e-10, "a leakage at the level of gmin: {forward:e}");
-    assert!(saturated > 1e3 * forward, "several orders of magnitude larger in saturation: {saturated:e} against {forward:e}");
+    assert!(HandValues::close(forward, RunValues::FORWARD_SUBSTRATE_CURRENT, RunValues::STATED_PRECISION), "the stated forward leakage: {forward:e}");
+    assert!(HandValues::close(saturated, RunValues::SATURATED_SUBSTRATE_CURRENT, RunValues::STATED_PRECISION), "the stated saturated current: {saturated:e}");
+    assert!(saturated > forward, "larger in saturation: {saturated:e} against {forward:e}");
 }
 
 #[test]
 fn hicum_at_its_defaults_gives_the_same_current_and_gain_as_vbic() {
     // bipolar#11 (run): `HicumBias`, a `Hicum2` with every param at its default, biased as `VbicBias`; the commands of
     // bipolar#12 and bipolar#15.
-    // bipolar~c58a194f "The answer is the same as VBIC's at its defaults: about 56.7 µA of collector current and a current
-    // gain of 100."; bipolar~a8637ff5 "At low current every charge but qp0 is negligible, so the transfer current is
+    // bipolar~6a69c271 "The answer is TODO(run: ...) of collector current and a current gain of TODO(run: ...), meant to
+    // be the same as VBIC's at its defaults."; bipolar~a8637ff5 "At low current every charge but qp0 is negligible, so the transfer current is
     // c10 / qp0 · exp(vbe / vt), and the defaults c10 of 2·10−30 A²s and qp0 of 2·10−14 C make c10 / qp0 10−16 A, ...";
     // bipolar~248945a5 "The base current has ibeis, 10−18 A, as its saturation current, and the gain is again the ratio.";
-    // bipolar~80fc89b5 "On the placing listing, q1.gmi is about 2.19 mS, as for VBIC: the collector current over the
+    // bipolar~046445ea "On the placing listing, q1.gmi is TODO(run: ...), as for VBIC: the collector current over the
     // thermal voltage."
     let chapter = Chapter::read();
     let model = chapter.lone("hicum_bias.msl", &["bipolar#11"]);
@@ -243,12 +289,14 @@ fn hicum_at_its_defaults_gives_the_same_current_and_gain_as_vbic() {
     let thermal = HandValues::HICUM_THERMAL_VOLTAGE;
     let collector = Point::read(&ran, "HicumBias", "q1.ic_");
     assert!(HandValues::close(collector, HandValues::ideal_current(thermal), 1e-3), "c10 / qp0 · exp(vbe / vt): {collector:e}");
-    assert!(HandValues::close(collector, HandValues::STATED_COLLECTOR_CURRENT, 1e-3), "about 56.7 µA: {collector:e}");
+    assert!(HandValues::close(collector, HandValues::STATED_COLLECTOR_CURRENT, RunValues::STATED_PRECISION), "the stated collector current: {collector:e}");
     assert!(HandValues::close(Point::read(&ran, "HicumBias", "q1.ib"), 1e-18 * (HandValues::BASE_VOLTAGE / thermal).exp(), 1e-3), "ibeis · exp(vbe / vt)");
-    assert!(HandValues::close(Point::read(&ran, "HicumBias", "q1.betadc"), 100.0, 1e-3), "the gain is c10 / (qp0 · ibeis)");
+    let gain = Point::read(&ran, "HicumBias", "q1.betadc");
+    assert!(HandValues::close(gain, 2e-30 / (2e-14 * 1e-18), 1e-3), "the gain is c10 / (qp0 · ibeis): {gain}");
+    assert!(HandValues::close(gain, HandValues::STATED_GAIN, RunValues::STATED_PRECISION), "the stated gain: {gain}");
     let transconductance = Point::read(&ran, "HicumBias", "q1.gmi");
     assert!(HandValues::close(transconductance, collector / thermal, 1e-3), "gmi is ic / vt: {transconductance:e}");
-    assert!(HandValues::close(transconductance, HandValues::STATED_TRANSCONDUCTANCE, 5e-3), "about 2.19 mS: {transconductance:e}");
+    assert!(HandValues::close(transconductance, HandValues::STATED_TRANSCONDUCTANCE, RunValues::STATED_PRECISION), "the stated gmi: {transconductance:e}");
 }
 
 #[test]
@@ -272,21 +320,22 @@ fn the_hicum_card_transit_frequency_rises_peaks_and_falls_against_the_bias() {
 fn self_heating_raises_the_junction_by_the_power_times_rth() {
     // bipolar#17 (run): `Heating`, a `Vbic`, a `VbicSelfHeating` on the thermal node `junction` and a `Hicum2` with
     // `flsh: 1`, all with `rth` 10 kK/W; the command of bipolar#18.
-    // bipolar~bcf45f0c "The node junction reads the rise of warm in kelvin, and it equals warm.p times the 10 000 K/W of
-    // rth. warm carries more collector current than cool, ... inside.dtsh is the same product for the HICUM transistor,
-    // inside.p times its rth."; bipolar~9ec04f6c "Hicum2 can also heat itself with its thermal node kept inside, when flsh
-    // is 1 or 2 and rth is above zero, and reports the rise as dtsh."; bipolar~29f69eb2 "With a thermal resistance of
-    // 10 000 K/W the loop of heating and current is weak and settles a few kelvin up; ..."
+    // bipolar~c7c06061 "The node junction reads the rise of warm in kelvin, and it equals warm.p times the 10 000 K/W of
+    // rth. warm carries TODO(run: ...) times the collector current of cool, ... inside.dtsh is the same product for the HICUM
+    // transistor, inside.p times its rth."; bipolar~9ec04f6c "Hicum2 can also heat itself with its thermal node kept inside, when flsh
+    // is 1 or 2 and rth is above zero, and reports the rise as dtsh."; bipolar~3b5f5052 "With a thermal resistance of
+    // 10 000 K/W the loop of heating and current settles TODO(run: ...) up; ..."
     let chapter = Chapter::read();
     let prints = ["junction", "warm.p", "cool.ic", "warm.ic", "inside.dtsh", "inside.p"];
     let ran = chapter.lone("heating.msl", &["bipolar#17"]).run(Runs::operating_point("Heating", &prints)).unwrap_or_else(|failure| panic!("{failure}"));
     let thermal_resistance = 1e4;
     let rise = Point::read(&ran, "Heating", "junction");
     assert!(HandValues::close(rise, Point::read(&ran, "Heating", "warm.p") * thermal_resistance, 1e-2), "the rise is p · rth: {rise}");
-    assert!(rise > 1.0 && rise < 10.0, "a few kelvin up: {rise}");
+    assert!(HandValues::close(rise, RunValues::SELF_HEATING_RISE, RunValues::STATED_PRECISION), "the stated rise: {rise}");
     let cool = Point::read(&ran, "Heating", "cool.ic");
     let warm = Point::read(&ran, "Heating", "warm.ic");
-    assert!(warm > 1.05 * cool, "the warm transistor carries more current: {warm:e} against {cool:e}");
+    assert!(warm > cool, "the warm transistor carries more current: {warm:e} against {cool:e}");
+    assert!(HandValues::close(warm / cool, RunValues::WARM_OVER_COOL, RunValues::STATED_PRECISION), "the stated ratio: {warm:e} against {cool:e}");
     assert!(HandValues::close(cool, HandValues::ideal_current(HandValues::VBIC_THERMAL_VOLTAGE), 1e-3), "the rth of `Vbic` changes nothing");
     let inside = Point::read(&ran, "Heating", "inside.dtsh");
     assert!(inside > 0.0, "the HICUM transistor heats itself: {inside}");

@@ -74,6 +74,19 @@ impl Bench {
 struct Ring;
 
 impl Ring {
+    /// The fewest periods the ring gives in its 5 ns. TODO(run): take from the count of `rise` records of `ring.msl`
+    /// (spice-bsim#12) once it runs, less one.
+    const MINIMUM_PERIODS: Option<usize> = None;
+
+    /// The relative difference the last two periods stay within once the ring is steady. TODO(run): take from the last two
+    /// spacings of the `rise` records of `ring.msl` (spice-bsim#12) once it runs.
+    const STEADY_SPREAD: f64 = f64::NAN;
+
+    /// The fewest periods the ring gives; panics while the constant is not yet taken from a run.
+    fn minimum_periods() -> usize {
+        Self::MINIMUM_PERIODS.unwrap_or_else(|| panic!("TODO(run): Ring::MINIMUM_PERIODS is taken from a run of spice-bsim#12"))
+    }
+
     /// The periods between successive `rise` records of `ran`, in order.
     fn periods(ran: &Ran) -> Vec<f64> {
         let times: Vec<f64> = ran.stream("rise").iter().map(|record| Fields::real(record, "t")).collect();
@@ -83,6 +96,20 @@ impl Ring {
     /// The last period of `ran`; panics when the ring gave fewer than two records.
     fn last_period(ran: &Ran) -> f64 {
         *Self::periods(ran).last().unwrap_or_else(|| panic!("the ring gave fewer than two rise records: {:?}", ran.stream("rise")))
+    }
+}
+
+/// The `gm/id` sweep of `gmid.msl`.
+struct GateSweep;
+
+impl GateSweep {
+    /// The row of the sweep (50 mV a row from 0 V) from which `gm/id` falls at every step, in strong inversion.
+    /// TODO(run): take from the `Top.m1.gm` and `Top.m1.id` columns of the sweep of `gmid.msl` (spice-bsim#14) once it runs.
+    const STRONG_INVERSION_ROW: Option<usize> = None;
+
+    /// The first row of strong inversion; panics while the constant is not yet taken from a run.
+    fn strong_inversion_row() -> usize {
+        Self::STRONG_INVERSION_ROW.unwrap_or_else(|| panic!("TODO(run): GateSweep::STRONG_INVERSION_ROW is taken from a run of spice-bsim#14"))
     }
 }
 
@@ -310,10 +337,10 @@ fn the_ring_oscillates_with_a_steady_period() {
     let chapter = Chapter::read();
     let ran = Bench::with_cards(&chapter, "ring.msl", "spice-bsim#12").run(Runs::ring()).unwrap_or_else(|failure| panic!("{failure}"));
     let periods = Ring::periods(&ran);
-    assert!(periods.len() >= 3, "the ring oscillates over 5 ns: {periods:?}");
+    assert!(periods.len() >= Ring::minimum_periods(), "the ring oscillates over 5 ns: {periods:?}");
     let last = periods[periods.len() - 1];
     let before = periods[periods.len() - 2];
-    assert!(((last - before) / last).abs() < 0.05, "a steady period: {before:e} then {last:e}");
+    assert!(((last - before) / last).abs() < Ring::STEADY_SPREAD, "a steady period: {before:e} then {last:e}");
 }
 
 #[test]
@@ -344,7 +371,7 @@ fn the_gm_over_id_ratio_is_highest_in_weak_inversion() {
         assert!(*ratio > 0.0 && *ratio < 1.0 / thermal_voltage, "row {row}: gm/id {ratio} lies between 0 and 1/Vt");
     }
     assert!(ratios[6] > ratios[30], "gm/id at 0.3 V ({}) above gm/id at 1.5 V ({})", ratios[6], ratios[30]);
-    for row in 20..ratios.len() - 1 {
+    for row in GateSweep::strong_inversion_row()..ratios.len() - 1 {
         assert!(ratios[row + 1] < ratios[row], "gm/id falls in strong inversion: row {row} {} then {}", ratios[row], ratios[row + 1]);
     }
 }
