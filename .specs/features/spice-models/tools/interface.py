@@ -166,6 +166,8 @@ def unit_of(device, row):
     if f"{device}.{name}" in DEVICE_UNITS:
         unit = DEVICE_UNITS[f"{device}.{name}"]
         return "—" if unit == "-" else unit
+    if device in COMPACT_FAMILIES:
+        return compact_unit(device, row)
     if name in UNIT_TABLE:
         return UNIT_TABLE[name]
     meaning = row.meaning.lower()
@@ -305,10 +307,10 @@ def table_of(device, rows, table, extra=()):
     lines = ["| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |", "| --- | --- | --- | --- | --- | --- | --- |"]
     skipped = []
     for row in rows:
-        if row.typ == "real vector" or row.ngspice in EXCLUDED_NAMES:
+        if row.typ == "real vector" or row.ngspice in EXCLUDED_NAMES or (device.key, row.ngspice) in EXCLUDED_ROWS:
             skipped.append(row)
             continue
-        name, declaration, given, where = declare(device, row, table)
+        name, declaration, given, where = DECLARATION_OVERRIDES.get((device.key, row.ngspice), declare(device, row, table))
         unit = unit_of(device.key, row)
         if unit is None:
             unit = "—"
@@ -354,7 +356,7 @@ def exclusions(devices):
     for device in devices:
         rows = device.instance + device.model
         if any(r.typ == "real vector" for r in rows):
-            icnames = ", ".join(f"`{row.msl}`" for row in device.instance if row.msl.startswith("icv"))
+            icnames = ", ".join(f"`{row.msl}`" for row in device.instance if row.msl.startswith("icv")) or ", ".join(f"`{name}`" for name, _ in IC_SCALARS.get(device.key, ()))
             out.append(f"| `ic` (the vector of initial conditions) | {device.key} | `ic-vector`: the scalar params {icnames} |")
         names = {r.ngspice for r in rows}
         if device.key == "mesa":
@@ -366,6 +368,7 @@ def exclusions(devices):
         if "thermal" in names:
             out.append(f"| `thermal` | {device.key} | `thermal-flag`: the `...SelfHeating` module |")
         out.append(f"| `sens_*` | {device.key} | `sens` |")
+    out.extend(compact_exclusions(devices))
     out.append("")
     return out
 
@@ -399,6 +402,8 @@ PAGES = {
 
 def ports_of(key):
     """The ports of a module of the device `key`."""
+    if key in COMPACT_PORTS:
+        return COMPACT_PORTS[key]
     if key == "vdmos":
         return PORTS["jfet"]
     if key.startswith("mos"):
@@ -414,15 +419,16 @@ def render(name, notes):
     out = [f"# Interface page: {page['title']} (`{page['namespace']}`)", "",
            f"The page of the family `{page['title']}`: one section per module, one row per param. Written by {page['task']} from design 3, `interface-review.md`, `models/{page['source']}.md` and `models/parameters.tsv`, and the ngspice-47 setup, temperature and parameter files of each device, by `tools/interface.py` (the rules it applies are the list under \"Decisions taken\"). Columns as in `passive.md`: *Param* is the MSL name, *ngspice* the ngspice name, *Unit* is `—` for a pure number.", ""]
     for device in chosen:
-        text, skipped = section(device, MODULES[device.key], ports_of(device.key), INTROS[device.key])
+        text, skipped = section(device, MODULES[device.key], ports_of(device.key), INTROS[device.key], STRUCTURAL_ROWS.get(device.key, ()))
         out.extend(text)
+        out.extend(variant_sections(device.key))
         if device.key == "vdmos":
             out.extend(["## `VdmosSelfHeating(d, g, s, tj, tcase)`", "",
                         "The same params as `Vdmos` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4). It computes the temperature from `device_kelvin(...) + potential(tj)` and gives the dissipated power to `tj`; `rthjc`, `rthca`, `cthj`, `rth_ext`, `derating` are the thermal network of the model and are read by this module only.", ""])
     out.extend(exclusions(chosen))
     out.append("## Decisions taken")
     out.append("")
-    icnames = ", ".join(f"`{row.msl}`" for row in chosen[0].instance if row.msl.startswith("icv"))
+    icnames = ", ".join(f"`{row.msl}`" for row in chosen[0].instance if row.msl.startswith("icv")) or ", ".join(f"`{name}`" for name, _ in IC_SCALARS.get(chosen[-1].key, ()))
     common = [note.replace("{example}", EXAMPLE[name]).replace("{icnames}", icnames) for note in COMMON]
     for index, note in enumerate(common + notes, 1):
         out.append(f"{index}. {note}")
@@ -476,6 +482,290 @@ FAMILY_NOTES = {
         "**The Meyer capacitances and the bulk junctions** are shared functions of the family (T68); `mjsw` and `cjsw` follow the table.",
     ],
 }
+
+
+# ---- the compact families: `soi` (T128) and `hisim` (T137) ----
+
+# the devices whose units come from the tables below and the binning rule, not from the generic table of names
+COMPACT_FAMILIES = {"bsim3soi_fd": "soi", "bsim3soi_dd": "soi", "bsim3soi_pd": "soi", "bsimsoi": "soi", "soi3": "soi", "hisim2": "hisim", "hisimhv1": "hisim", "hisimhv2": "hisim"}
+
+# the unit of each base name of the SOI devices, from the BSIM3SOI 2.x and BSIMSOI 4.4 manuals and the load functions
+# (`~` is a space); a binned name `l<base>`, `w<base>`, `p<base>` takes the unit of the base times m, m, m^2
+SOI_UNITS = """
+a0:- a1:1/V a2:- ab:m^2 abjtii:- abp:- acde:m/V ad:m^2 adice0:- ados:- aebcp:m^2 aely:V/m af:- agbcp:m^2 agbcp2:m^2 agbcpd:m^2
+agidl:1/Ω agisl:1/Ω ags:1/V ahli:- ahlid:- aigbcp2:(F~s^2/g)^0.5/m aigc:(F~s^2/g)^0.5/m aigsd:(F~s^2/g)^0.5/m aii:1/V
+alpha0:m/V alpha1:1/V alphagb1:1/V alphagb2:1/V as:m^2 asd:- at:m/s b0:m b1:m bdos:- beta0:V beta1:- beta2:V betabjt:- betaexp:-
+betagb1:1/V^2 betagb2:1/V^2 bf:- bg0sub:eV bgidl:V/m bgisl:V/m bigbcp2:(F~s^2/g)^0.5/(m~V) bigc:(F~s^2/g)^0.5/(m~V) bigsd:(F~s^2/g)^0.5/(m~V)
+bii:V binunit:- bjtoff:- capmod:- cbd:F cbjtii:m^2/V cbs:F cdsbs:- cdsc:F/m^2 cdscb:F/(V~m^2) cdscd:F/(V~m^2) cf:F/m cfrcoeff:-
+cgbbo:F/m cgbdo:F/m cgbso:F/m cgdl:F/m cgdo:F/m cgeo:F/m cgfbo:F/m cgfdo:F/m cgfso:F/m cgidl:V^3 cgisl:V^3 cgsl:F/m cgso:F/m
+chibeta:1/K chid:- chid1:- chifb:V/K chiphi:V/K cigbcp2:1/V cigc:1/V cigsd:1/V cii:- cit:F/m^2 cj:F/m^2 cjswg:F/m cjswgd:F/m
+ckappa:V clc:m cle:- csdesw:F/m csdmin:F/m^2 csf:- ct:J/K ct1:J/K ct2:J/K ct3:J/K ct4:J/K cta:J/(K~m^2) cth0:J/K ddmod:-
+debug:- delp:V delta:V delta0:- deltal:- deltavox:V deltaw:- delvt:V delvto:V dii:V dk2b:1/m dlbg:m dlc:m dlcb:m dlcig:m drout:-
+dsi:kg/m^3 dsub:- dtoxcv:m dvbd0:- dvbd1:- dvt:- dvt0:- dvt0w:1/m dvt1:- dvt1w:1/m dvt2:1/V dvt2w:1/V dvtp0:m dvtp1:1/V dvtp2:m^dvtp3
+dvtp3:- dvtp4:1/V dwb:m/V^0.5 dwbc:m dwc:m dwg:m/V easub:eV ebg:eV ebjtii:1/V edl:m ef:- egidl:V egisl:V em:V/m eot:m epsrgate:-
+epsrox:- epsrsub:- esatii:V/m eta:- eta0:- etab:1/V etad:- etad1:- etsi:m eu:- fbjtii:- fbody:- fc:- fdmod:- fgidl:V fgisl:V
+fmin:m fnoimod:- fprout:V/m^0.5 frbody:- gamma:V^0.5 gamma1:V^0.5 gamma2:V^0.5 gammab:V^0.5 gbmin:S gidlmod:- icvbs:V icvds:V
+icvgbs:V icvgfs:V icves:V icvps:V icvgs:V idbjt:A/m^2 iddif:A/m^2 idrec:A/m^2 idtun:A/m^2 igcmod:- igmod:- iiimod:- is:A is1:A
+isbjt:A/m^2 isdif:A/m^2 isrec:A/m^2 istun:A/m^2 js:A/m^2 js1:A/m^2 k:- k1:V^0.5 k1b:- k1w1:m k1w2:m k2:- k2b:- k3:- k3b:1/V kb1:-
+kb3:- kbjt1:m/V keta:1/V ketas:V kf:- kgidl:V kgisl:V kox:W/(m~K) kp:A/V^2 kt1:V kt1l:V~m kt2:- ku0:m kvsat:m kvth0:V~m l:m
+lambda:1/V lbjt0:m ld:m ldif0:- leffeot:m lii:- lint:m ll:m^lln llc:m^lln lln:- llodku0:- llodvth:- lm:m lm1:- lm2:- ln:m
+lodeta0:- lodk2:- lpe0:m lpeb:m lw:m^lwn lwc:m^lwn lwl:m^(lwn+lln) lwlc:m^(lwn+lln) lwn:- lx:m m:- mbjtii:- mexp:- minv:-
+minvcv:- mj:- mjswg:- mjswgd:- mobmod:- moin:- moinfd:- mtrlmod:- mxc:- nbc:- nbjt:- nch:1/cm^3 ndif:- ndiode:- ndioded:- nf:-
+nfactor:- ngate:1/cm^3 ngcon:- ngidl:V ni0sub:1/cm^3 nigc:- nlev:- nlx:m noff:- nofffd:- noia:- noib:- noic:- noif:- noimod:-
+nplus:1/cm^3 nqfb:1/cm^2 nqff:1/cm^2 nrb:- nrd:- nrecf0:- nrecf0d:- nrecr0:- nrecr0d:- nrs:- nsd:1/cm^3 nseg:- nssb:1/cm^2
+nssf:1/cm^2 nsub:1/cm^3 ntnoi:- ntox:- ntrecf:- ntrecr:- ntun:- ntund:- off:- pahli:- pahlid:- paramchk:- pb:V pbswg:V pbswgd:V
+pclm:- pd:m pdbcp:m pdiblc1:- pdiblc2:- pdiblcb:1/V pdits:1/V pditsd:1/V pditsl:1/m phi:V phig:eV pigcd:- poxedge:- prt:Ω~μm
+prwb:1/V^0.5 prwg:1/V ps:m psbcp:m pvag:- rbdb:Ω rbody:Ω/□ rbodymod:- rbsb:Ω rbsh:Ω/□ rd:Ω rdsmod:- rdsw:Ω~μm rdw:Ω~μm
+rdwmin:Ω~μm rgatemod:- rgidl:1/V rgisl:1/V rhalo:Ω/□ rnoia:- rnoib:- rs:Ω rsh:Ω/□ rshg:Ω/□ rsw:Ω~μm rswmin:Ω~μm rt:K/W
+rt1:K/W rt2:K/W rt3:K/W rt4:K/W rta:K~m^2/W rth0:K~m/W sa:m saref:m sb:m sbref:m sd:m shmod:- shsi:J/(kg~K) sigma:- sii0:1/V
+sii1:1/V sii2:- siid:1/V soimod:- steta0:m stk2:m tauexp:- tauf:s taur:s tb:m tbgasub:eV/K tbgbsub:K tbox:m tcjswg:1/K tcjswgd:1/K
+temp:°C tempeot:°C theta:1/V tii:- tku0:- tnodeout:- tnoia:- tnoib:- tnoimod:- tnom:°C tob:m tof:m tox:m toxm:m toxp:m toxqm:m
+toxref:m tpbswg:V/K tpbswgd:V/K tpg:- tsi:m tt:s tvbci:- u0:m^2/(V~s) ua:m/V ua1:m/(V~K) ub:(m/V)^2 ub1:(m/V)^2/K uc:1/V
+uc1:1/(V~K) ucs:- ucste:1/K ud:- ud1:- ute:- vabjt:V vbci:V vbd_max:V vbdr_max:V vbm:V vbs0fd:V vbs0pd:V vbs_max:V vbsa:V vbsr_max:V
+vbsusr:V vbx:V vddeot:V vdex:V vds_max:V vdsatii0:V vecb:V version:- vevb:V vfb:V vfbb:V vfbf:V vgb1:V vgb2:V vgb_max:V vgbr_max:V
+vgd_max:V vgdr_max:V vgs_max:V vgsr_max:V vgstcvmod:- voff:V voffcv:V vofffd:V voxh:V vp:V vrec0:V vrec0d:V vsat:m/s vsce:V vsdfb:V
+vsdth:V vtex:V vth0:V vto:V vtun0:V vtun0d:V w:m w0:m w0flk:m weffeot:m wint:m wl:m^wln wlc:m^wln wln:- wlod:m wlodku0:- wlodvth:-
+wminv:m wminvcv:m wr:- wth0:m ww:m^wwn wwc:m^wwn wwl:m^(wwn+wln) wwlc:m^(wwn+wln) wwn:- xbjt:- xdif:- xdifd:- xgl:m xgw:m xj:m
+lwr:m wwr:m pwr:m^2 xpart:- xrcrg1:- xrcrg2:- xrec:- xrecd:- xt:m xtun:- xtund:-
+"""
+
+# the unit of each name of the HiSIM devices whose ngspice description carries none, from the HiSIM2 2.8 and HiSIM_HV
+# manuals and the equations that read the name; a description with a `[unit]` gives its own
+HISIM_UNITS = """
+ad:m^2 as:m^2 bs1:A~m/V^2 bs2:V byptol:- cit:F/(cm^2) cjsw:F/m cjswd:F/m cjswgd:F/m cjswgs:F/m cjsws:F/m
+coadov:- coddlt:- codep:- codfm:- coerrrep:- coflick:- cogidl:- coign:- coiigs:- coiprv:- coisti:- coisub:- coldrift:- conqs:- coovlp:- coovlps:- copprv:- coqovsm:- coqy:- corbnet:- cordrift:- corecip:- corg:- corsrd:- coselfheat:- cosubnode:- cosym:- cotemp:- cothrml:-
+cth0:J/K cvdsover:- ddltict:- ddltmax:- ddltslp:1/μm ddrift:m depeta:- depleak:- depleakl:- depleaklp:- depvtmp:1/K dtemp:K eg0:eV falph:- fn1:- fn2:- fn3:- fvbs:- gbmin:S gdl:- gdld:μm gdlp:-
+ibpc1:Ω ibpc1l:- ibpc1lp:- ibpc2:1/V info:- isbreak:A kappa:- l:m lbinn:- ldrift:m level:- ll:- lld:m lln:- lmax:m lmin:m lover:m lpext:m mj:- mjsw:- mjswg:- mphdfm:- muecb0lp:- muecb1lp:-
+mueph1:cm^2/(V~s) muephl:- muephl2:- muephs:- muephw:- muephw2:- muepld:μm mueplp:- mueplp2:- muepsp:- muepwd:μm muepwp:- muepwp2:- mueslp:- muesrl:- muesrw:- muesti1:- muesti2:- muesti3:- mueswp:-
+ndepm:1/m^3 ndepml:- ndepmlp:- nf:- nfalp:cm~s nftrp:1/(eV~cm^3) ngcon:- ninvdl:- ninvdlp:- njsw:- noise:- nover:1/cm^3 novers:1/cm^3 npext:1/cm^3 npextw:- npextwp:- npextwpe:- nrd:- nrs:- nsubcmax:1/cm^3 nsubcw:- nsubcw2:- nsubcwp:- nsubcwp2:- nsubcwpe:-
+nsubp0:1/cm^3 nsubpfac:- nsubpl:μm nsubpsti1:- nsubpsti2:m nsubpsti3:- nsubpw:- nsubpwp:- nsubpwpe:- nsubsub:1/cm^3 nsubwp:- off:- ovmag:V ovslp:- pd:m powrat:- prattemp1:1/K prattemp2:1/K^2 ps:m pt2:1/V pt4:1/V^2 pt4p:- ptl:1/V ptlp:- ptp:-
+qdftvd:- qovsm:- qyrat:- rbdb:Ω rbpb:Ω rbpd:Ω rbps:Ω rbsb:Ω rd20:- rd21:- rd22:1/V rd22d:- rd23:- rd23l:- rd23lp:- rd23s:- rd23sp:- rd24:1/V rd25:- rd26:- rdict1:- rdict2:- rdov11:- rdov12:- rdov13:- rdrbb:- rdrbbtmp:1/K
+rdrcar:m rdrcx:- rdrdjunc:m rdrdl1:m rdrdl2:- rdrmue:cm^2/(V~s) rdrmuel:- rdrmuelp:- rdrmuetmp:- rdrqover:- rdrvmax:cm/s rdrvmaxl:- rdrvmaxlp:- rdrvmaxw:- rdrvmaxwp:- rdrvtmp:m/(s~K) rds:Ω~m rdslp1:- rdslp2:- rdsp:- rdtemp1:1/K rdtemp2:1/K^2
+rdvb:1/V rdvd:1/V rdvdl:- rdvdlp:- rdvds:- rdvdsp:- rdvdsub:- rdvdtemp1:1/K rdvdtemp2:1/K^2 rdvg11:V rdvg12:- rdvsub:- rshg:Ω/□ rth0:K~m/W rth0nf:- rth0r:- rth0w:- rth0wp:- rthtemp1:1/K rthtemp2:1/K^2 rwell:Ω sca:- scb:- scc:- scp21:V scp22:V^-1/4
+show:- slg:m slgl:- slglp:- sub1l:- sub1lp:- sub2l:- svbs:- svbsl:- svbslp:- svds:- svgs:- svgsl:- svgslp:- svgsw:- svgswp:- tcjbd:1/K tcjbdsw:1/K tcjbdswg:1/K tcjbs:1/K tcjbssw:1/K tcjbsswg:1/K tndep:m vbd_max:V vbdr_max:V vbisub:V vbs_max:V vbsr_max:V vds_max:V version:-
+vfbover:V vgb_max:V vgbr_max:V vgd_max:V vgdr_max:V vgs_max:V vgsr_max:V vthsti:V vtmp:V w:m wbinn:- wcisbkd:- wcisbks:- web:m wec:m wjs0d:- wjs0s:- wjs0swd:- wjs0sws:- wl:- wl1:- wl1p:- wl2:- wl2p:- wld:m wln:- wmax:m wmin:m wnjd:- wnjs:- wnsubcsti1:- wnsubcsti2:- wnsubcsti3:- wvdiffjd:- wvdiffjs:- wvth0:V~μm xgl:m xgw:m xwdld:m
+loverld:m cvbk:- depmue0:cm^2/(V~s) depmue1:- depmueback0:cm^2/(V~s) depmueback1:- depvmax:cm/s depvdsef1:- depvdsef2:- depmueph0:- depmueph1:- depbb:- depmuetmp:-
+"""
+
+# the SOI3 names whose unit is not the BSIM one: STAG's mobility is in cm^2/(V s) (`soi3temp.c` reads `u0 * 1e-4`)
+DEVICE_UNITS.update({"soi3.u0": "cm^2/(V s)", "soi3.rt": "K/W", "soi3.ct": "J/K", "soi3.vfbf": "V", "soi3.vfbb": "V", "soi3.nsub": "1/cm^3", "soi3.tb": "m", "soi3.tof": "m", "soi3.tob": "m"})
+
+
+def unit_table(text):
+    """A table `{name: unit}` of `name:unit` words, `-` a pure number and `~` a space."""
+    table = {}
+    for item in text.split():
+        name, unit = item.split(":", 1)
+        table[name] = "—" if unit == "-" else unit.replace("~", " ")
+    return table
+
+
+COMPACT_UNITS = {"soi": unit_table(SOI_UNITS), "hisim": unit_table(HISIM_UNITS)}
+
+
+DEVICE_ROWS = {}
+
+
+def device_rows(key):
+    """The rows of the device `key` by ngspice name, read once from its family's map."""
+    if key not in DEVICE_ROWS:
+        for device in parse(COMPACT_FAMILIES[key]).values():
+            DEVICE_ROWS[device.key] = {row.ngspice: row for row in device.instance + device.model}
+    return DEVICE_ROWS[key]
+
+
+def binned_base(row):
+    """The base name of a binning row (`Length dependence of vth0` is `lvth0`), and its kind `l`, `w` or `p`; else None."""
+    match = re.match(r"(Length|Width|Cross-term|X-term) dependence", row.meaning)
+    if match is None or len(row.ngspice) < 2 or row.ngspice[0] not in "lwp":
+        return None
+    return row.ngspice[1:], row.ngspice[0]
+
+
+def scaled(unit, factor):
+    """`unit` times `factor` (`m`, `m^2`, `µm^lbinn`), written so the product reads unambiguously."""
+    if unit == "—":
+        return factor
+    if "/" in unit or " " in unit:
+        return f"({unit}) {factor}"
+    return f"{unit} {factor}"
+
+
+def compact_unit(device, row):
+    """The unit of a row of an SOI or HiSIM device: the description's own `[unit]`, the family table, or the binning rule
+    over the base name; the generic table and the words of the meaning last."""
+    family = COMPACT_FAMILIES[device]
+    table = COMPACT_UNITS[family]
+    bracket = re.search(r"\[([^\]]*)\]", row.meaning)
+    if bracket and family == "hisim":
+        return bracket.group(1).strip() or "—"
+    if row.ngspice in table:
+        return table[row.ngspice]
+    binned = binned_base(row)
+    if binned is not None:
+        base, kind = binned
+        base_row = device_rows(device).get(base)
+        base_unit = compact_unit(device, base_row) if base_row is not None and binned_base(base_row) is None else None
+        if base_unit is not None:
+            if family == "hisim":
+                exponent = {"l": "µm^lbinn", "w": "µm^wbinn", "p": "µm^(lbinn+wbinn)"}[kind]
+                return scaled(base_unit, exponent)
+            return scaled(base_unit, "m^2" if kind == "p" else "m") + " (µm with `binunit` 1)"
+    if row.ngspice in UNIT_TABLE:
+        return UNIT_TABLE[row.ngspice]
+    return None
+
+
+POLARITY.update({key: ("MosfetPolarity", ["Nmos", "Pmos"]) for key in ("bsim3soi_fd", "bsim3soi_dd", "bsim3soi_pd", "bsimsoi", "hisim2", "hisimhv1", "hisimhv2")})
+POLARITY["soi3"] = ("Soi3Polarity", ["Nsoi", "Psoi"])
+
+# the rows of the SOI and HiSIM devices that are no param, by the device and the ngspice name (the reason is in `exclusions`)
+EXCLUDED_ROWS = {("bsim3soi_pd", "tnodeout"), ("bsimsoi", "tnodeout"), ("bsim3soi_pd", "ddmod")}
+
+# the declarations the generic rules of `declare` cannot state
+DECLARATION_OVERRIDES = {
+    ("hisim2", "noise"): ("noise", "`i32 = 1`", "default (`hsm2set.c` 130 sets it to 1 whatever the card says: it changes nothing)", "none"),
+    ("hisimhv1", "noise"): ("noise", "`i32 = 1`", "default (`hsmhvset.c` 74 sets it to 1 whatever the card says: it changes nothing)", "none"),
+    ("hisimhv2", "noise"): ("noise", "`i32 = 1`", "default (`hsmhv2set.c` sets it to 1 whatever the card says: it changes nothing)", "none"),
+    ("hisim2", "show"): ("show", "`i32 = 0`", "default (ngspice zero-allocates the model; `hsm2ld.c` 117 prints the physical values for the values it names: no equation reads it)", "none"),
+    ("hisimhv1", "show"): ("show", "`i32 = 0`", "default (ngspice zero-allocates the model; `hsmhvld.c` 56 prints the physical values: no equation reads it)", "none"),
+    ("hisimhv2", "show"): ("show", "`i32 = 0`", "default (ngspice zero-allocates the model; `hsmhv2ld.c` 98 prints the physical values: no equation reads it)", "none"),
+}
+
+INTROS.update({
+    "bsim3soi_pd": "ngspice: element `M`, `.model ... nmos|pmos level=57` (`bsim3soi_pd/`). BSIM3SOI 2.2.3, partially depleted: the floating or contacted body with its diode, bipolar, recombination, tunnelling, GIDL and impact-ionization currents, the gate tunnelling current, self-heating and the charges of each `capmod`. The equations are written once in the private module `Bsim3SoiPdDevice(d, g, s, e, p, b, t)`; the six terminal lists ngspice accepts are the public modules below.",
+    "bsim3soi_fd": "ngspice: element `M`, `.model ... nmos|pmos level=55` (`bsim3soi_fd/`). BSIM3SOI 2.1, fully depleted. The equations are written once in the private module `Bsim3SoiFdDevice(d, g, s, e, p, b, t)`; the six terminal lists are the public modules below.",
+    "bsim3soi_dd": "ngspice: element `M`, `.model ... nmos|pmos level=56` (`bsim3soi_dd/`). BSIM3SOI 2.1, dynamically depleted. The equations are written once in the private module `Bsim3SoiDdDevice(d, g, s, e, p, b, t)`; the six terminal lists are the public modules below.",
+    "bsimsoi": "ngspice: element `M`, `.model ... nmos|pmos level=10` or `58` (`bsimsoi/`). BSIMSOI 4.4: the partially, dynamically and fully depleted operation by `soimod` (0, 1, 2; 3 chooses one of them from `vbs0pd`, `vbs0fd`), the gate and body resistance networks (`rgatemod`, `rbodymod`), the gate tunnelling currents (`igbmod`, `igcmod`), self-heating, stress (`sa`, `sb`, `sd`) and noise. The equations are written once in the private module `Bsim4SoiDevice(d, g, s, e, p, b, t)`; the six terminal lists are the public modules below.",
+    "soi3": "ngspice: element `M`, `.model ... nsoi|psoi level=60` (`soi3/`). STAG, the thick-film SOI model of Southampton: front gate `gf`, back gate `gb`, the body `b`, and the thermal network of up to five stages (`rt`, `ct`, `rt1`..`rt4`, `ct1`..`ct4`) behind the temperature node. The equations are written once in the private module `Soi3Device(d, gf, s, gb, b, t)`; the terminal lists ngspice accepts are the public modules below.",
+    "hisim2": "ngspice: element `M`, `.model ... nmos|pmos level=68` (`hisim2/`). HiSIM 2.8.0: the surface potentials solved by ngspice's own iteration, the drain, substrate, GIDL and gate currents, the junctions, the charges with NQS and the noise with induced gate noise; the `co...` selectors switch the parts. Four terminals only.",
+    "hisimhv1": "ngspice: element `M`, `.model ... nmos|pmos level=73 version=1.x` (`hisimhv1/`). HiSIM_HV 1: HiSIM with the drift region of an LDMOS (`rd` bias dependent), self-heating (`coselfheat`) and the substrate terminal (`cosubnode`). The equations are written once in the private module `HisimHv1Device(d, g, s, b, sub, t)`; the four terminal lists are the public modules below.",
+    "hisimhv2": "ngspice: element `M`, `.model ... nmos|pmos level=73 version=2.x` (`hisimhv2/`). HiSIM_HV 2: version 2 of the high-voltage model, with its own parameter table (the drift-region model `rdrmue`, `rdrvmax`, ..., the symmetric device `cosym`). The equations are written once in the private module `HisimHv2Device(d, g, s, b, sub, t)`; the four terminal lists are the public modules below.",
+})
+
+MODULES.update({"bsim3soi_pd": "Bsim3SoiPd", "bsim3soi_fd": "Bsim3SoiFd", "bsim3soi_dd": "Bsim3SoiDd", "bsimsoi": "Bsim4Soi", "soi3": "Soi3", "hisim2": "Hisim2", "hisimhv1": "HisimHv1", "hisimhv2": "HisimHv2"})
+
+COMPACT_PORTS = {
+    **{key: "d: Electrical, g: Electrical, s: Electrical, e: Electrical" for key in ("bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi")},
+    "soi3": "d: Electrical, gf: Electrical, s: Electrical, gb: Electrical, b: Electrical",
+    "hisim2": PORTS["mos"], "hisimhv1": PORTS["mos"], "hisimhv2": PORTS["mos"],
+}
+
+# the params of the private device modules that the public variants bind: a row each, so the page has one per param
+SOI_STRUCTURAL = (
+    "| `body` | — | `SoiBody = SoiBody::Floating` | — | How the body is reached, bound by the variant module: `Floating` (four terminals, `bodyMod` 0), `Contact` (the contact `p`; `bodyMod` 2 with `rbody` and `rbsh` zero, else 1), `Node` (`p` and `b` both terminals, `bodyMod` 1). A param of the private `...Device` module only. | structural | none |",
+    "| `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module. A param of the private `...Device` module only. | structural | none |",
+)
+STRUCTURAL_ROWS = {key: SOI_STRUCTURAL for key in ("bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi")}
+STRUCTURAL_ROWS["soi3"] = (
+    "| `body_port` | — | `bool = true` | — | Whether the body `b` is a terminal, bound by the variant module (a param of the private `Soi3Device` only); the terminal lists are those the model task reads from `soi3set.c`. | structural | none |",
+    "| `thermal_port` | — | `bool = false` | — | Whether the temperature node `t` is a terminal or the module's own node, bound by the variant module (a param of the private `Soi3Device` only). | structural | none |",
+)
+HV_STRUCTURAL = (
+    "| `substrate_port` | — | `bool = false` | — | Whether `sub` is a terminal (the `...Substrate...` variants) or held by the module, bound by the variant module (a param of the private `...Device` only). | structural | none |",
+    "| `thermal_port` | — | `bool = false` | — | Whether `t` is a terminal (the `...SelfHeating` variants) or the module's own temperature node, bound by the variant module (a param of the private `...Device` only). | structural | none |",
+)
+STRUCTURAL_ROWS["hisimhv1"] = HV_STRUCTURAL
+STRUCTURAL_ROWS["hisimhv2"] = HV_STRUCTURAL
+
+# the scalar params of an `ic` vector that ngspice names no scalar of (design 3.9 `ic-vector`): the element of the vector each is
+SOI_IC = (("icvds", "D-S"), ("icvgs", "G-S"), ("icvbs", "B-S"), ("icves", "E-S"), ("icvps", "P-S"))
+HISIM_IC = (("icvds", "D-S"), ("icvgs", "G-S"), ("icvbs", "B-S"))
+IC_SCALARS = {**{key: SOI_IC for key in ("bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi")}, **{key: HISIM_IC for key in ("hisim2", "hisimhv1", "hisimhv2")}}
+
+
+def ic_rows(key):
+    """The rows of the scalar params that stand for the device's `ic` vector."""
+    return tuple(f"| `{name}` | `ic` (element {index}) | `Option<f64>` | V | Initial {pair} voltage: given, the branch is held at it in the operating point of a transient. | option | none |" for index, (name, pair) in enumerate(IC_SCALARS.get(key, ()), 1))
+
+
+for key in IC_SCALARS:
+    STRUCTURAL_ROWS[key] = ic_rows(key) + STRUCTURAL_ROWS.get(key, ())
+
+
+def soi_variants(module):
+    """The six public modules of a BSIMSOI device: the terminal lists of `inp2m.c` and `b4soiset.c`."""
+    rows = [
+        (module, "d, g, s, e", "four nodes: the body floats (`Floating`), `t` is the module's own temperature node"),
+        (f"{module}BodyContact", "d, g, s, e, p", "five nodes: the body contact `p` (`Contact`)"),
+        (f"{module}BodyNode", "d, g, s, e, p, b", "six nodes: the contact `p` and the body `b` (`Node`)"),
+        (f"{module}SelfHeating", "d, g, s, e, t", "four nodes and the temperature node (`tnodeout`): the body floats"),
+        (f"{module}BodyContactSelfHeating", "d, g, s, e, p, t", "five nodes and the temperature node"),
+        (f"{module}BodyNodeSelfHeating", "d, g, s, e, p, b, t", "six nodes and the temperature node"),
+    ]
+    return rows
+
+
+VARIANTS = {key: soi_variants(MODULES[key]) for key in ("bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi")}
+VARIANTS["soi3"] = [
+    ("Soi3", "d, gf, s, gb, b", "five nodes: the body `b` a terminal, the temperature node the module's own"),
+    ("Soi3SelfHeating", "d, gf, s, gb, b, t", "six nodes: the temperature node `t` a terminal"),
+]
+for key in ("hisimhv1", "hisimhv2"):
+    VARIANTS[key] = [
+        (MODULES[key], "d, g, s, b", "four nodes: no substrate node; with `coselfheat` above 0 the temperature node is the module's own"),
+        (f"{MODULES[key]}Substrate", "d, g, s, b, sub", "five nodes with `cosubnode` 1: the substrate `sub`"),
+        (f"{MODULES[key]}SelfHeating", "d, g, s, b, t", "five nodes with `cosubnode` 0: the fifth is the temperature node `t`"),
+        (f"{MODULES[key]}SubstrateSelfHeating", "d, g, s, b, sub, t", "six nodes (`cosubnode` 1, else ngspice stops): the substrate and the temperature node"),
+    ]
+
+
+def variant_sections(key):
+    """The sections of the public variant modules of a device: every param of its table, row for row."""
+    if key not in VARIANTS:
+        return []
+    out = [f"### The terminal lists of `{MODULES[key]}`", "",
+           "Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every module below has the params of the table above, row for row, except the structural rows (`body`, `body_port`, `substrate_port`, `thermal_port`), which it binds; it places the private device module with the terminals it lacks as its own internal nodes. `t` is of the nature `Thermal`; the others are `Electrical`.", "",
+           "| Module | Terminals | ngspice's node list |", "| --- | --- | --- |"]
+    for module, ports, meaning in VARIANTS[key]:
+        out.append(f"| `{module}` | `{ports}` | {meaning} |")
+    out.append("")
+    return out
+
+
+def compact_exclusions(devices):
+    """The rows of the exclusions of the SOI and HiSIM devices that the generic list does not give."""
+    out = []
+    for device in devices:
+        names = {row.ngspice for row in device.instance + device.model}
+        if "tnodeout" in names:
+            out.append(f"| `tnodeout` | {device.key} | the `...SelfHeating` modules: the flag says the last node is the temperature node, which is the variant module's port `t` |")
+        if (device.key, "ddmod") in EXCLUDED_ROWS:
+            out.append(f"| `ddmod` | {device.key} | not settable: the table of `b3soipd.c` 148 names it but `b3soipdmpar.c` has no case for it, so ngspice refuses it on a card |")
+        if device.key in ("hisimhv1", "hisimhv2"):
+            out.append(f"| `version` (the string `1.x` or `2.x`) | {device.key} | `level-version`: the module (`HisimHv1` or `HisimHv2`) |")
+    return out
+
+
+PAGES.update({
+    "soi": {"title": "soi", "namespace": "std::spice::soi", "devices": ["soi3", "bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi"], "source": "soi", "task": "T128"},
+    "hisim": {"title": "hisim", "namespace": "std::spice::hisim", "devices": ["hisim2", "hisimhv1", "hisimhv2"], "source": "hisim", "task": "T137"},
+})
+
+EXAMPLE.update({
+    "soi": "BSIMSOI's `vth0` is 0.7 V or -0.7 V by the polarity, and its `k1`, `k2`, `vbx`, `gamma1` are computed from the doping when left out (`b4soitemp.c`), so none is a constant",
+    "hisim": "HiSIM_HV's `ldrift` is `ldrift1 + ldrift2` when left out (`hsmhv2set.c` 183), and `corg`, `corbnet` given change the node list, so none is a constant",
+})
+
+
+FAMILY_NOTES.update({
+    "soi": [
+        "**The terminal lists are modules, and the equations are written once** (T128, 2026-12-22). ngspice accepts four to seven nodes on a BSIMSOI instance (`inp2m.c` `model_numnodes`) and reads their number to set `bodyMod` (`b4soiset.c` 2262-2366, `b3soipdset.c` 1171-1262): four nodes float the body, five tie it through the contact `p` (ideally when `rbody` and `rbsh` are zero), six make the body `b` a terminal too, and `tnodeout` makes the last node the temperature node. A carrier port is never optional (spec 8.1.8), so each list is a public module (six per BSIMSOI device, the table under each section). The equations are written once, in a private module per device with every terminal (`...Device(d, g, s, e, p, b, t)`), which takes the structural params `body: SoiBody` and `thermal_port: bool`; each public module declares the device's params (the rows of the table, generated from the private module's block by `tools/variants.py`, so the two cannot drift) and places the private module with the terminals it lacks as internal nodes. Sharing by functions alone (design 3.1 rule 4) cannot share an `analog` block with `ddt`, `limit` and noise; placing the one module is the form that does.",
+        "**`SoiBody`** is the enum of `std::spice::soi::terminals` (`Floating`, `Contact`, `Node`): ngspice's `bodyMod` as the node count sets it. With BSIMSOI's `soimod` 2 (ideal full depletion) ngspice removes the body (`bNode = pNode = 0`): the module grounds its internal body and leaves the terminals `p` and `b` without contribution.",
+        "**The temperature node** exists when ngspice creates it: BSIMSOI with `shmod` 1 and `rth0` not zero, BSIM3SOI likewise with its `shmod`; `Soi3` always has its thermal network. A module without the terminal `t` keeps the node as its own; with the terminal and no self-heating, the terminal gets no contribution.",
+        "**`polarity`** of the BSIM SOI models is `MosfetPolarity` of `std::spice::mosfet` (the keywords `nmos`, `pmos`); `Soi3`'s is `Soi3Polarity` (`nsoi`, `psoi`).",
+        "**Units of the binned params** (`l<name>`, `w<name>`, `p<name>`): the unit of `<name>` times m (m^2 for `p`), and times µm (µm^2) when `binunit` is 1, ngspice's default for the BSIMSOI models (`b4soitemp.c` 328-336). The units of the other rows come from the BSIM3SOI 2.x and BSIMSOI 4.4 manuals and, where a manual gives none, from the equation that reads the name; `u0` above 1 is read in cm^2/(V s), as `b4soitemp.c` converts it.",
+        "**`ddmod` of `Bsim3SoiPd` is not a param**: the parameter table of `b3soipd.c` names it but `b3soipdmpar.c` has no case for it, so a card that sets it is refused by ngspice itself.",
+        "**Selectors** (`capmod`, `mobmod`, `soimod`, `rgatemod`, `rbodymod`, `igbmod`, `igcmod`, `shmod`, `fnoimod`, `tnoimod`, `binunit`, `paramchk`, ...) are `i32` with ngspice's default; the BSIMSOI setups replace a value out of range by the default and warn (`b4soiset.c` 155-212), so they take no `where` and the module makes the same replacement (design 3.5 rule 2). `paramchk`, `debug` and the like change no equation and are params all the same (every settable parameter is one).",
+    ],
+    "hisim": [
+        "**The terminal lists of HiSIM_HV are modules, and the equations are written once** (T137, 2026-12-22). ngspice accepts four to six nodes (`inp2m.c`): with five, the fifth is the substrate when `cosubnode` is 1 and the temperature node when it is 0; six need `cosubnode` 1 (`hsmhvset.c` 920-955, `hsmhv2set.c` 1145-1176). Each list is a public module (`HisimHv1`, `HisimHv1Substrate`, `HisimHv1SelfHeating`, `HisimHv1SubstrateSelfHeating`, and the same for `HisimHv2`); the equations are in a private module per device (`...Device(d, g, s, b, sub, t)`) with the structural params `substrate_port` and `thermal_port`, placed by each public module, whose params are generated from the private block by `tools/variants.py`. `cosubnode` stays a param: it is read by the equations of the substrate network as in ngspice; a `...Substrate` module with `cosubnode` 0 is what ngspice would read as a temperature node, so its `where` asks for `cosubnode == 1`.",
+        "**`Hisim2` has four terminals only** and is one public module.",
+        "**`noise` is `i32 = 1` and `show` is `i32 = 0`**: ngspice overwrites `noise` to 1 in the setup whatever the card gives, and `show` only prints; both are params because the card may set them.",
+        "**The `co...` selectors** are `i32` with ngspice's default; the HiSIM setups warn on a value out of range and continue, so they take no `where`.",
+        "**Units of the binned params** (`l<name>`, `w<name>`, `p<name>`): the unit of `<name>` times µm^`lbinn` (µm^`wbinn`, µm^(`lbinn`+`wbinn`) for `p`): HiSIM divides by `Lbin = LG^lbinn` with `LG` the gate length in µm (`hsm2set.c` 71-73, 1020-1022). A description that carries its unit in brackets gives it; the units of the rows with no description in ngspice's table are taken from the HiSIM2 2.8 and HiSIM_HV manuals and the equations that read them.",
+    ],
+})
 
 
 if __name__ == "__main__":
