@@ -2,6 +2,7 @@
 //! firmware from `setup`, any other analysis holds the initial outputs), a cost under one tick, and two instances.
 
 use std::fmt::Write;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use piperine_digital_solver::error::DigitalError;
 use piperine_mcu::device::PanicStrategy;
@@ -75,6 +76,28 @@ impl Firmware for Counter {
     }
 }
 
+/// The `Parked` firmware values dropped so far: a stop unwinds the firmware thread, which drops its state.
+static PARKED_DROPS: AtomicUsize = AtomicUsize::new(0);
+
+/// Waits 1 µs a pass and counts its own drop in `PARKED_DROPS`.
+struct Parked;
+
+impl Firmware for Parked {
+    fn setup(_mcu: &mut Mcu) -> Parked {
+        Parked
+    }
+
+    fn loop_once(&mut self, mcu: &mut Mcu) {
+        mcu.delay_us(1);
+    }
+}
+
+impl Drop for Parked {
+    fn drop(&mut self) {
+        PARKED_DROPS.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
 /// Reads of a bench the tests compare.
 struct Seen;
 
@@ -129,6 +152,24 @@ fn each_transient_restarts_from_setup() {
     bench.start(true).expect("the second transient starts");
     bench.run_until(3_000).expect("the second transient runs");
     assert_eq!(Seen::lines_until(&bench, "top.mcu", 3_000), expected, "setup again at 0, with a new state counting from 0");
+}
+
+#[test]
+fn a_new_analysis_or_the_end_of_the_session_stops_and_joins_the_earlier_thread() {
+    let drops = || PARKED_DROPS.load(Ordering::SeqCst);
+    let mut bench = Bench::of::<Parked>();
+    bench.start(true).expect("the first transient starts");
+    bench.run_until(3_000).expect("the first transient runs");
+    assert_eq!(drops(), 0, "the end of a transient leaves its firmware parked at its last wait");
+    // the start of the next analysis returns only once the earlier thread has unwound, dropping its state, and joined
+    bench.start(false).expect("an operating point starts");
+    assert_eq!(drops(), 1, "a new analysis stops and joins the thread of the transient before it");
+    bench.run_until(3_000).expect("the operating point runs");
+    bench.start(true).expect("the second transient starts");
+    assert_eq!(drops(), 1, "an operating point runs no firmware: nothing more to stop");
+    bench.run_until(3_000).expect("the second transient runs");
+    drop(bench);
+    assert_eq!(drops(), 2, "the end of the session stops and joins the thread of the last transient");
 }
 
 #[test]

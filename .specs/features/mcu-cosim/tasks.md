@@ -1488,6 +1488,7 @@ Proof: run mcu | run_reaction_is_irreversible ... ok
 
 **C37** - A new analysis on the core or the end of the session stops and joins the firmware thread of the earlier run (SYNC-15 as amended by A4, AC 15)
 Proof: run mcu | stop_unwinds_and_joins_the_thread ... ok
+Proof: run mcu | a_new_analysis_or_the_end_of_the_session_stops_and_joins_the_earlier_thread ... ok
 
 **C38** - `GenericMcu` has the ports `gpio[16]`, `adc[4]`, `dac[2]`, `vdd`, `vss` and the param `firmware` (PIN-01, AC 1)
 Proof: run lang-std | generic_mcu_has_the_ports_and_firmware_param ... ok
