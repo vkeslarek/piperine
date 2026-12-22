@@ -20,43 +20,45 @@ JUNCTION_AREAS = ('dcSw_Id1_vb0_jd and dcSw_ld2 are dcSw_Id1_vb0 with the juncti
                   'the points of dcSw_Id1_vb0 answer')
 LEFT_OUT = [
     (r'qa_dcsw_(id1_vb0_jd|ld2)_', (1, 2), JUNCTION_AREAS),
-    (r'qa_dcsw_(corg|corbnet)_', (1, 2), 'dcSw_corg and dcSw_corbnet (no card) answer one I(d), the defaults\' answer: a gate '
-     'resistance and a body network carry no DC current at vbs = 0 without impact ionization (rel 0); the selectors are '
-     'compared by acVd_corg, acVd_corbnet and the rows ac_gate_resistance, ac_body_network'),
-    (r'qa_dcsw_cotemp[123]_', (1, 2), 'dcSw_COTEMP1-3 set cotemp without self-heating: cotemp chooses only how the self-heating '
-     'rise enters the temperature dependences (hsmhvtemp_eval.h 93-281), which is 0 with coselfheat 0, so the three answer '
-     'one I(d) (rel 0); the rows self_heating_cotemp1-3 compare cotemp under self-heating'),
+    (r'qa_dcsw_corbnet_', (1, 2), 'dcSw_corbnet (no card) answers what dcSw_corg answers, the defaults\' I(d): a gate '
+     'resistance and a body network carry no DC current at vbs = 0 without impact ionization (rel 0), so the points of '
+     'dcSw_corg hold the default card in DC and the selectors are compared by acVd_corg, acVd_corbnet and the rows '
+     'ac_gate_resistance, ac_body_network'),
+    (r'qa_dcsw_cotemp[23]_', (1, 2), 'dcSw_COTEMP2 and dcSw_COTEMP3 answer what dcSw_COTEMP1 answers: they set cotemp '
+     'without self-heating, and cotemp chooses only how the self-heating rise enters the temperature dependences '
+     '(hsmhvtemp_eval.h 93-281), which is 0 with coselfheat 0 (rel 0); the rows self_heating_cotemp1-3 compare cotemp under '
+     'self-heating'),
     (r'pmos_qa_dcsw_corsrd2_', (1, 2), 'the pmos card has rd = rs = 0, so dcSw_corsrd2 answers what dcSw_corsrd0 answers for '
      'the pmos (rel under 1e-3)'),
-    (r'qa_dcsw_rdrift_revs_', (2,), 'dcSw_RDRIFT_REVS sets rdrcx = 0.5, which moves no I(d) in reverse mode at V(d) = -10 V '
-     '(rel 0); the drift model in reverse mode is compared by the rows reverse_vg5, reverse_vg10'),
     (r'qa_dcsw_gidl_vg10_', (1,), 'at V(g) = 10 V no GIDL current flows: cogidl moves neither I(d) nor I(b) (rel under 1e-3); '
      'the V(g) = 2.5 V and 5 V points of dcSw_gidl compare it'),
 ]
 # the points of the AC tests whose parameters move none of the admittances at that drive (the admittances from the gate
 # do not see the drain junction areas, the drain held at AC ground)
 LEFT_OUT_POINTS = {
-    1: ['nmos_qa_acvd_vd1_t27_g', 'nmos_qa_acvd_vd10_t27_g', 'nmos_qa_acvd_vd20_t27_g', 'nmos_qa_acvd_corbnet_vd20_t27_d',
-        'pmos_qa_acvd_vdm1_t27_g', 'pmos_qa_acvd_vdm10_t27_g', 'pmos_qa_acvd_vdm20_t27_g', 'pmos_qa_acvd_coisti_vdm20_t27_g',
+    1: ['nmos_qa_acvd_corbnet_vd20_t27_d',
+        'pmos_qa_acvd_coisti_vdm20_t27_g',
         'pmos_qa_acvd_corbnet_vdm1_t27_g', 'pmos_qa_acvd_corbnet_vdm20_t27_d'],
-    2: ['nmos_qa_acvd_vd1_t27_g', 'nmos_qa_acvd_vd10_t27_g', 'nmos_qa_acvd_vd20_t27_g', 'nmos_qa_acvd_coisti_vd20_t27_g',
+    2: ['nmos_qa_acvd_coisti_vd20_t27_g',
         'nmos_qa_acvd_corbnet_vd1_t27_g', 'nmos_qa_acvd_corbnet_vd10_t27_d', 'nmos_qa_acvd_corbnet_vd20_t27_d',
-        'nmos_qa_acvg_qovadd_vg5_t27_g', 'nmos_qa_acvg_qovadd_vg5_t27_d', 'nmos_qa_acvg_qovadd_vg10_t27_g',
+        'nmos_qa_acvg_qovadd_vg10_t27_g',
         'nmos_qa_acvg_qovadd_vg10_t27_d',
-        'pmos_qa_acvd_vdm1_t27_g', 'pmos_qa_acvd_vdm10_t27_g', 'pmos_qa_acvd_vdm20_t27_g', 'pmos_qa_acvd_cvdsover_vdm20_t27_g',
+        'pmos_qa_acvd_cvdsover_vdm20_t27_g',
         'pmos_qa_acvd_coisti_vdm10_t27_g', 'pmos_qa_acvd_coisti_vdm20_t27_g', 'pmos_qa_acvd_corbnet_vdm1_t27_g',
         'pmos_qa_acvd_corbnet_vdm10_t27_d', 'pmos_qa_acvd_corbnet_vdm20_t27_d', 'pmos_qa_acvd_rdrbb_vdm20_t27_g',
-        'pmos_qa_acvg_qovadd_vgm5_t27_g', 'pmos_qa_acvg_qovadd_vgm5_t27_d', 'pmos_qa_acvg_qovadd_vgm10_t27_g',
+        'pmos_qa_acvg_qovadd_vgm10_t27_g',
         'pmos_qa_acvg_qovadd_vgm10_t27_d'],
 }
 # the points that answer what another written point answers, within the contract (measured with ngspice-47 in sm-f fix round
 # 3): the point, and the point it equals; HiSIM_HV 1 has no qovadd, so its acVg_QOVADD test is the card at those biases
 DUPLICATES = {
     1: {'nmos_qa_acvg_qovadd_vg10_t27_g': 'nmos_qa_acvd_coadov_vd1_t27_g', 'nmos_qa_acvg_qovadd_vg10_t27_d': 'nmos_qa_acvd_coadov_vd1_t27_d',
-        'pmos_qa_acvg_qovadd_vgm10_t27_g': 'pmos_qa_acvd_coadov_vdm1_t27_g', 'pmos_qa_acvg_qovadd_vgm10_t27_d': 'pmos_qa_acvd_coadov_vdm1_t27_d'},
+        'pmos_qa_acvg_qovadd_vgm10_t27_g': 'pmos_qa_acvd_coadov_vdm1_t27_g', 'pmos_qa_acvg_qovadd_vgm10_t27_d': 'pmos_qa_acvd_coadov_vdm1_t27_d',
+        'nmos_qa_acvg_qovadd_vg5_t27_g': 'nmos_qa_acvd_vd1_t27_g', 'pmos_qa_acvg_qovadd_vgm5_t27_g': 'pmos_qa_acvd_vdm1_t27_g'},
     2: {'nmos_qa_acvd_corbnet_vd10_t150_d': 'nmos_qa_acvd_coadov_vd10_t150_d', 'pmos_qa_acvd_corbnet_vdm10_t150_d': 'pmos_qa_acvd_coadov_vdm10_t150_d',
         'nmos_qa_acvd_rdrbb_vd20_t27_g': 'nmos_qa_acvd_cvdsover_vd20_t27_g', 'pmos_qa_acvd_rdrbb_vdm10_t150_g': 'pmos_qa_acvd_cvdsover_vdm10_t150_g',
-        'pmos_qa_acvd_coisti_vdm10_t150_g': 'pmos_qa_acvd_coadov_vdm10_t150_g'},
+        'pmos_qa_acvd_coisti_vdm10_t150_g': 'pmos_qa_acvd_coadov_vdm10_t150_g',
+        'nmos_qa_acvg_qovadd_vg5_t27_g': 'nmos_qa_acvd_vd1_t27_g', 'pmos_qa_acvg_qovadd_vgm5_t27_g': 'pmos_qa_acvd_vdm1_t27_g'},
 }
 POINTS_REASON = ('the parameters of its test move none of the three admittances at that drive and bias (rel under 1e-3); '
                  'the other points of the test compare them')
@@ -70,6 +72,17 @@ KEPT = [
     (r'qa_dcsw_ig1_(vb1|vb0_jd)_', (1, 2), 'dcSw_Ig1_vb1 and dcSw_Ig1_vb0_jd compare I(g) on the QA card, which has coiigs 0, so '
      'ngspice-47 gives a gate current under the floor of DC_CURRENT at every point (and in HiSIM_HV 2 a bulk current under it '
      'too): the gate-current test compares no gate current, and its points are held by I(d) and I(s) at the biases of the test'),
+    (r'qa_dcsw_corg_', (1, 2), 'dcSw_corg has no card: its points are the only DC points of the default parameter set, at -50, '
+     '27 and 150 C, and a gate resistance carries no DC current, so corg and rshg move nothing there'),
+    (r'qa_dcsw_cotemp1_', (1, 2), 'dcSw_COTEMP1 is the I(d) of the card over V(g) = 10 V, V(d) to 20 V in steps of 2 V; cotemp '
+     'acts only under self-heating, which the card leaves off'),
+    (r'qa_dcsw_rdrift_revs_', (2,), 'dcSw_RDRIFT_REVS is the one reverse-mode point of the QA drift tests (V(d) = -10 V, the '
+     'gate swept); rdrcx = 0.5 moves no I(d) there (rel 0)'),
+    (r'qa_acvd_vdm?(1|10|20)_t27_g', (1, 2), 'the points of acVd at 27 C driven at the gate: the junction areas of the test '
+     'act only through the drain junction, which a drive at the gate with the drain at AC ground does not see; the points '
+     'driven at the drain compare the areas'),
+    (r'qa_acvg_qovadd_vgm?5_t27_d', (2,), 'the point of acVg_QOVADD at V(g) = 5 V, 27 C, driven at the drain: qovadd moves '
+     'none of its admittances (rel under 1e-3), and no other written point has that bias without the junction areas'),
 ]
 
 

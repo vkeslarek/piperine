@@ -1,10 +1,10 @@
-* pmos, tests/hisimhv1 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -1.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; the card as given; qovadd left out (ngspice-47 hisimhv1 has no such parameter and ignores it)
-VD d 0 DC -1.0
-VG g 0 DC -5.0 AC 1
+* pmos, tests/hisimhv2 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -1.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; qovadd = 0.0001
+VD d 0 DC -1.0 AC 1
+VG g 0 DC -5.0
 VS s 0 DC 0.0
 VB b 0 DC 0.0
 M1 d g s b hm l=5e-06 w=5e-05
-.model hm pmos level=73 version=1.24
+.model hm pmos level=73 version=2.20
 + corsrd=3
 + corg=0
 + coiprv=1
@@ -27,6 +27,8 @@ M1 d g s b hm l=5e-06 w=5e-05
 + cosubnode=0
 + cosym=0
 + cotemp=0
++ cordrift=1
++ coerrrep=1
 + vmax=1e+07
 + vmaxt1=0
 + vmaxt2=0
@@ -43,7 +45,12 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rdslp2=1
 + rdict2=0
 + subld1=0
++ subld1l=0
++ subld1lp=1
 + subld2=0
++ xpdv=0
++ xpvdth=0
++ xpvdthg=0
 + ddltmax=10
 + ddltslp=0
 + ddltict=10
@@ -235,8 +242,19 @@ M1 d g s b hm l=5e-06 w=5e-05
 + rbdb=50
 + rbsb=50
 + ibpc1=0
++ ibpc1l=0
++ ibpc1lp=-1
 + ibpc2=0
 + mphdfm=-0.3
++ ptl=0
++ ptp=3.5
++ pt2=0
++ ptlp=1
++ gdl=0
++ gdlp=0
++ gdld=0
++ pt4=0
++ pt4p=1
 + rdvg11=0
 + rdvg12=100
 + rth0=0.1
@@ -292,6 +310,23 @@ M1 d g s b hm l=5e-06 w=5e-05
 + ddrift=1e-06
 + vbisub=0.7
 + nsubsub=1e+15
++ rdrmue=1000
++ rdrvmax=1e+07
++ rdrmuetmp=0
++ rdrvtmp=0
++ rdrdjunc=1e-06
++ rdrcx=0
++ rdrcar=1e-08
++ rdrdl1=0
++ rdrdl2=0
++ rdrvmaxw=0
++ rdrvmaxwp=1
++ rdrvmaxl=0
++ rdrvmaxlp=1
++ rdrmuel=0
++ rdrmuelp=1
++ rdrqover=0
 + shemax=500
++ qovadd=0.0001
 .ac dec 1 1e6 1e9
 .end

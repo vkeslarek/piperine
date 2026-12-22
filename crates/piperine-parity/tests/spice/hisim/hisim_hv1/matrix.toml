@@ -15,26 +15,22 @@
 # answer what the points of dcSw_Id1_vb0 answer.
 # QA points left out (nmos_qa_dcsw_gidl_vg10_t27): at V(g) = 10 V no GIDL current flows: cogidl moves neither I(d) nor
 # I(b) (rel under 1e-3); the V(g) = 2.5 V and 5 V points of dcSw_gidl compare it.
-# QA points left out (nmos_qa_dcsw_corg_vg2p5_t27, nmos_qa_dcsw_corg_vg5_t27, nmos_qa_dcsw_corg_vg10_t27,
-# nmos_qa_dcsw_corg_vg5_tm50, nmos_qa_dcsw_corg_vg5_t150, nmos_qa_dcsw_corbnet_vg2p5_t27,
-# nmos_qa_dcsw_corbnet_vg5_t27, nmos_qa_dcsw_corbnet_vg10_t27, nmos_qa_dcsw_corbnet_vg5_tm50,
-# nmos_qa_dcsw_corbnet_vg5_t150, pmos_qa_dcsw_corg_vgm2p5_t27, pmos_qa_dcsw_corg_vgm5_t27,
-# pmos_qa_dcsw_corg_vgm10_t27, pmos_qa_dcsw_corg_vgm5_tm50, pmos_qa_dcsw_corg_vgm5_t150,
-# pmos_qa_dcsw_corbnet_vgm2p5_t27, pmos_qa_dcsw_corbnet_vgm5_t27, pmos_qa_dcsw_corbnet_vgm10_t27,
-# pmos_qa_dcsw_corbnet_vgm5_tm50, pmos_qa_dcsw_corbnet_vgm5_t150): dcSw_corg and dcSw_corbnet (no card) answer one
-# I(d), the defaults' answer: a gate resistance and a body network carry no DC current at vbs = 0 without impact
-# ionization (rel 0); the selectors are compared by acVd_corg, acVd_corbnet and the rows ac_gate_resistance,
-# ac_body_network.
-# QA points left out (nmos_qa_dcsw_cotemp1_t27, nmos_qa_dcsw_cotemp2_t27, nmos_qa_dcsw_cotemp3_t27,
-# pmos_qa_dcsw_cotemp1_t27, pmos_qa_dcsw_cotemp2_t27, pmos_qa_dcsw_cotemp3_t27): dcSw_COTEMP1-3 set cotemp without
-# self-heating: cotemp chooses only how the self-heating rise enters the temperature dependences (hsmhvtemp_eval.h
-# 93-281), which is 0 with coselfheat 0, so the three answer one I(d) (rel 0); the rows self_heating_cotemp1-3 compare
-# cotemp under self-heating.
-# QA points left out (nmos_qa_acvd_vd1_t27_g, nmos_qa_acvd_vd10_t27_g, nmos_qa_acvd_vd20_t27_g,
-# nmos_qa_acvd_corbnet_vd20_t27_d, pmos_qa_acvd_vdm1_t27_g, pmos_qa_acvd_vdm10_t27_g, pmos_qa_acvd_vdm20_t27_g,
-# pmos_qa_acvd_coisti_vdm20_t27_g, pmos_qa_acvd_corbnet_vdm1_t27_g, pmos_qa_acvd_corbnet_vdm20_t27_d): the parameters
-# of its test move none of the three admittances at that drive and bias (rel under 1e-3); the other points of the test
-# compare them.
+# QA points left out (nmos_qa_dcsw_corbnet_vg2p5_t27, nmos_qa_dcsw_corbnet_vg5_t27, nmos_qa_dcsw_corbnet_vg10_t27,
+# nmos_qa_dcsw_corbnet_vg5_tm50, nmos_qa_dcsw_corbnet_vg5_t150, pmos_qa_dcsw_corbnet_vgm2p5_t27,
+# pmos_qa_dcsw_corbnet_vgm5_t27, pmos_qa_dcsw_corbnet_vgm10_t27, pmos_qa_dcsw_corbnet_vgm5_tm50,
+# pmos_qa_dcsw_corbnet_vgm5_t150): dcSw_corbnet (no card) answers what dcSw_corg answers, the defaults' I(d): a gate
+# resistance and a body network carry no DC current at vbs = 0 without impact ionization (rel 0), so the points of
+# dcSw_corg hold the default card in DC and the selectors are compared by acVd_corg, acVd_corbnet and the rows
+# ac_gate_resistance, ac_body_network.
+# QA points left out (nmos_qa_dcsw_cotemp2_t27, nmos_qa_dcsw_cotemp3_t27, pmos_qa_dcsw_cotemp2_t27,
+# pmos_qa_dcsw_cotemp3_t27): dcSw_COTEMP2 and dcSw_COTEMP3 answer what dcSw_COTEMP1 answers: they set cotemp without
+# self-heating, and cotemp chooses only how the self-heating rise enters the temperature dependences (hsmhvtemp_eval.h
+# 93-281), which is 0 with coselfheat 0 (rel 0); the rows self_heating_cotemp1-3 compare cotemp under self-heating.
+# QA points left out (nmos_qa_acvd_corbnet_vd20_t27_d, pmos_qa_acvd_coisti_vdm20_t27_g,
+# pmos_qa_acvd_corbnet_vdm1_t27_g, pmos_qa_acvd_corbnet_vdm20_t27_d): the parameters of its test move none of the
+# three admittances at that drive and bias (rel under 1e-3); the other points of the test compare them.
+# QA points left out (nmos_qa_acvg_qovadd_vg5_t27_g): it answers what nmos_qa_acvd_vd1_t27_g answers, within the
+# contract (its test's parameters move none of its admittances at that bias and drive, and HiSIM_HV 1 has no qovadd).
 # QA points left out (nmos_qa_acvg_qovadd_vg10_t27_g): it answers what nmos_qa_acvd_coadov_vd1_t27_g answers, within
 # the contract (its test's parameters move none of its admittances at that bias and drive, and HiSIM_HV 1 has no
 # qovadd).
@@ -44,6 +40,8 @@
 # QA points left out (pmos_qa_dcsw_corsrd2_vgm2p5_t27, pmos_qa_dcsw_corsrd2_vgm5_t27, pmos_qa_dcsw_corsrd2_vgm10_t27,
 # pmos_qa_dcsw_corsrd2_vgm5_tm50, pmos_qa_dcsw_corsrd2_vgm5_t150): the pmos card has rd = rs = 0, so dcSw_corsrd2
 # answers what dcSw_corsrd0 answers for the pmos (rel under 1e-3).
+# QA points left out (pmos_qa_acvg_qovadd_vgm5_t27_g): it answers what pmos_qa_acvd_vdm1_t27_g answers, within the
+# contract (its test's parameters move none of its admittances at that bias and drive, and HiSIM_HV 1 has no qovadd).
 # QA points left out (pmos_qa_acvg_qovadd_vgm10_t27_g): it answers what pmos_qa_acvd_coadov_vdm1_t27_g answers, within
 # the contract (its test's parameters move none of its admittances at that bias and drive, and HiSIM_HV 1 has no
 # qovadd).
@@ -138,6 +136,18 @@
 # 0, so ngspice-47 gives a gate current under the floor of DC_CURRENT at every point (and in HiSIM_HV 2 a bulk current
 # under it too): the gate-current test compares no gate current, and its points are held by I(d) and I(s) at the
 # biases of the test.
+# QA points kept whose test parameters move none of their quantities (nmos_qa_dcsw_corg_vg2p5_t27,
+# nmos_qa_dcsw_corg_vg5_t27, nmos_qa_dcsw_corg_vg10_t27, nmos_qa_dcsw_corg_vg5_tm50, nmos_qa_dcsw_corg_vg5_t150,
+# pmos_qa_dcsw_corg_vgm2p5_t27, pmos_qa_dcsw_corg_vgm5_t27, pmos_qa_dcsw_corg_vgm10_t27, pmos_qa_dcsw_corg_vgm5_tm50,
+# pmos_qa_dcsw_corg_vgm5_t150): dcSw_corg has no card: its points are the only DC points of the default parameter set,
+# at -50, 27 and 150 C, and a gate resistance carries no DC current, so corg and rshg move nothing there.
+# QA points kept whose test parameters move none of their quantities (nmos_qa_dcsw_cotemp1_t27,
+# pmos_qa_dcsw_cotemp1_t27): dcSw_COTEMP1 is the I(d) of the card over V(g) = 10 V, V(d) to 20 V in steps of 2 V;
+# cotemp acts only under self-heating, which the card leaves off.
+# QA points kept whose test parameters move none of their quantities (nmos_qa_acvd_vd1_t27_g, nmos_qa_acvd_vd10_t27_g,
+# nmos_qa_acvd_vd20_t27_g, pmos_qa_acvd_vdm1_t27_g, pmos_qa_acvd_vdm10_t27_g, pmos_qa_acvd_vdm20_t27_g): the points of
+# acVd at 27 C driven at the gate: the junction areas of the test act only through the drain junction, which a drive
+# at the gate with the drain at AC ground does not see; the points driven at the drain compare the areas.
 # The initial conditions `ic` of instance_flags_op move no compared quantity: a `.op` ignores them, and the transient
 # that reads them (with uic) is refused below.
 
@@ -2410,6 +2420,41 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, tests/hisimhv1 dcSw_corg: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 2.5, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
+analysis = "dc"
+case = "nmos_qa_dcsw_corg_vg2p5_t27"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, tests/hisimhv1 dcSw_corg: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
+analysis = "dc"
+case = "nmos_qa_dcsw_corg_vg5_t27"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, tests/hisimhv1 dcSw_corg: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 10.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
+analysis = "dc"
+case = "nmos_qa_dcsw_corg_vg10_t27"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, tests/hisimhv1 dcSw_corg: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, -50 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
+analysis = "dc"
+case = "nmos_qa_dcsw_corg_vg5_tm50"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, tests/hisimhv1 dcSw_corg: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 5.0, V(s) = 0.0, 150 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
+analysis = "dc"
+case = "nmos_qa_dcsw_corg_vg5_t150"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "nmos, tests/hisimhv1 dcSw_codfm: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 2.5, V(s) = 0.0, 27 C; W = 50 um, L = 2 um, nsubcdfm = 1e+17; codfm = 1, no card (every other parameter at its default)"
 analysis = "dc"
 case = "nmos_qa_dcsw_codfm_vg2p5_t27"
@@ -2466,6 +2511,20 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nmos, tests/hisimhv1 dcSw_COTEMP1: I(d) over V(d) from 1.0 to 20.000000001 V at V(b) = 0.0, V(g) = 10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; cotemp = 1"
+analysis = "dc"
+case = "nmos_qa_dcsw_cotemp1_t27"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, tests/hisimhv1 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = 1.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
+analysis = "ac"
+case = "nmos_qa_acvd_vd1_t27_g"
+quantities = ["i(vd)", "i(vg)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "nmos, tests/hisimhv1 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = 1.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
 analysis = "ac"
 case = "nmos_qa_acvd_vd1_t27_d"
@@ -2473,9 +2532,23 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "nmos, tests/hisimhv1 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = 10.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
+analysis = "ac"
+case = "nmos_qa_acvd_vd10_t27_g"
+quantities = ["i(vd)", "i(vg)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "nmos, tests/hisimhv1 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = 10.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
 analysis = "ac"
 case = "nmos_qa_acvd_vd10_t27_d"
+quantities = ["i(vd)", "i(vg)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, tests/hisimhv1 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = 20.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
+analysis = "ac"
+case = "nmos_qa_acvd_vd20_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
@@ -3008,13 +3081,6 @@ contract = "AC_MAGNITUDE"
 condition = "nmos, tests/hisimhv1 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = 1.0, V(g) = 1.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; the card as given; qovadd left out (ngspice-47 hisimhv1 has no such parameter and ignores it)"
 analysis = "ac"
 case = "nmos_qa_acvg_qovadd_vg1_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "nmos, tests/hisimhv1 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = 1.0, V(g) = 5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; the card as given; qovadd left out (ngspice-47 hisimhv1 has no such parameter and ignores it)"
-analysis = "ac"
-case = "nmos_qa_acvg_qovadd_vg5_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
@@ -3775,6 +3841,41 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "pmos, tests/hisimhv1 dcSw_corg: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -2.5, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
+analysis = "dc"
+case = "pmos_qa_dcsw_corg_vgm2p5_t27"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, tests/hisimhv1 dcSw_corg: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
+analysis = "dc"
+case = "pmos_qa_dcsw_corg_vgm5_t27"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, tests/hisimhv1 dcSw_corg: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -10.0, V(s) = 0.0, 27 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
+analysis = "dc"
+case = "pmos_qa_dcsw_corg_vgm10_t27"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, tests/hisimhv1 dcSw_corg: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, -50 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
+analysis = "dc"
+case = "pmos_qa_dcsw_corg_vgm5_tm50"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, tests/hisimhv1 dcSw_corg: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -5.0, V(s) = 0.0, 150 C; W = 20 um, L = 2 um; corg = 1, rshg = 10.0, no card (every other parameter at its default)"
+analysis = "dc"
+case = "pmos_qa_dcsw_corg_vgm5_t150"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "pmos, tests/hisimhv1 dcSw_codfm: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -2.5, V(s) = 0.0, 27 C; W = 50 um, L = 2 um, nsubcdfm = 1e+17; codfm = 1, no card (every other parameter at its default)"
 analysis = "dc"
 case = "pmos_qa_dcsw_codfm_vgm2p5_t27"
@@ -3831,6 +3932,20 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "pmos, tests/hisimhv1 dcSw_COTEMP1: I(d) over V(d) from -1.0 to -20.000000001 V at V(b) = 0.0, V(g) = -10.0, V(s) = 0.0, 27 C; W = 50 um, L = 5 um; cotemp = 1"
+analysis = "dc"
+case = "pmos_qa_dcsw_cotemp1_t27"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, tests/hisimhv1 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -1.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
+analysis = "ac"
+case = "pmos_qa_acvd_vdm1_t27_g"
+quantities = ["i(vd)", "i(vg)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "pmos, tests/hisimhv1 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -1.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
 analysis = "ac"
 case = "pmos_qa_acvd_vdm1_t27_d"
@@ -3838,9 +3953,23 @@ quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "pmos, tests/hisimhv1 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -10.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
+analysis = "ac"
+case = "pmos_qa_acvd_vdm10_t27_g"
+quantities = ["i(vd)", "i(vg)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "pmos, tests/hisimhv1 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -10.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
 analysis = "ac"
 case = "pmos_qa_acvd_vdm10_t27_d"
+quantities = ["i(vd)", "i(vg)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, tests/hisimhv1 acVd: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -20.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(d)); W = 50 um, L = 5 um, ad = 2.5e-11, as = 2.5e-11, pd = 1e-05, ps = 1e-05; the card as given"
+analysis = "ac"
+case = "pmos_qa_acvd_vdm20_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
@@ -4359,13 +4488,6 @@ contract = "AC_MAGNITUDE"
 condition = "pmos, tests/hisimhv1 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the drain at V(b) = 0.0, V(d) = -1.0, V(g) = -1.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; the card as given; qovadd left out (ngspice-47 hisimhv1 has no such parameter and ignores it)"
 analysis = "ac"
 case = "pmos_qa_acvg_qovadd_vgm1_t27_d"
-quantities = ["i(vd)", "i(vg)", "i(vs)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "pmos, tests/hisimhv1 acVg_QOVADD: G(d,g), G(d,d), C(g,s), C(g,d) as the admittances from the gate at V(b) = 0.0, V(d) = -1.0, V(g) = -5.0, V(s) = 0.0, 27 C (one point of the QA sweep of V(g)); W = 50 um, L = 5 um; the card as given; qovadd left out (ngspice-47 hisimhv1 has no such parameter and ignores it)"
-analysis = "ac"
-case = "pmos_qa_acvg_qovadd_vgm5_t27_g"
 quantities = ["i(vd)", "i(vg)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
