@@ -1,4 +1,4 @@
-* pmos, the well proximity (web, wec, nsubcwpe, nsubpwpe, npextwpe moved; sca, scb, scc on the instance): id-vgs at vds = 1.5 V
+* pmos, the well proximity (nsubcwpe = 1e17, nsubpwpe moved, web = 1e8, wec = 1e17; sca, scb, scc on the instance): id-vgs at vds = 1.5 V
 VD d 0 DC -1.5
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -212,10 +212,9 @@ M1 d g s b hm l=1e-07 w=1e-05 sca=0.4244122 scb=2.561023e-09 scc=3.215142e-18
 + muephw2=0
 + muepwp2=1
 + sc3vbs=-2.5
-+ web=-1200.0
-+ wec=-1200.0
-+ nsubcwpe=1e-16
 + nsubpwpe=1e+16
-+ npextwpe=1e+16
++ web=100000000.0
++ wec=1e+17
++ nsubcwpe=1e+17
 .dc vg 0.0 -1.8 -0.05
 .end

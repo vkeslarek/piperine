@@ -1,8 +1,8 @@
-* pmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svds, slg, their length and width dependences moved: id-vds at vgs = 1.2 V, drain and bulk currents
+* pmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svds, slg, their length and width dependences moved: id-vds at vgs = 1.2 V, vbs = -0.5 V, drain and bulk currents
 VD d 0 DC 0.0
 VG g 0 DC -1.2
 VS s 0 DC 0.0
-VB b 0 DC 0.0
+VB b 0 DC 0.5
 M1 d g s b hm l=1e-07 w=1e-05
 .model hm pmos level=68
 + corsrd=0
@@ -97,20 +97,20 @@ M1 d g s b hm l=1e-07 w=1e-05
 + mueslp=1
 + muetmp=0.9632
 + sub1=11.0
-+ sub2=27.5
++ sub2=15.0
 + svgs=0.88
 + svbs=0.55
-+ svbsl=0.1
++ svbsl=5e-07
 + svds=0.88
-+ slg=3.3e-08
-+ sub1l=0.00275
-+ sub2l=2.2e-06
-+ svgsl=0.1
++ slg=3e-06
++ sub1l=5e-07
++ sub2l=5e-07
++ svgsl=5e-07
 + svgslp=1.1
 + svgswp=1.1
-+ svgsw=0.1
++ svgsw=5e-05
 + svbslp=1.1
-+ slgl=1e-09
++ slgl=5e-07
 + slglp=1.1
 + sub1lp=1.1
 + nsti=5.176E+16

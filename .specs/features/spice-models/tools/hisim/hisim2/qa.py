@@ -74,8 +74,29 @@ def slug(name):
     return re.sub(r'[^a-z0-9]+', '_', name.lower()).strip('_')
 
 
+# The QA cells that repeat another test's: in ngspice-47 each agrees with the cell of the test named, at the same bias and
+# temperature, within the contract of its quantities everywhere (measured; the selector or parameter it sets acts on no
+# compared quantity of that analysis at that bias), so a twin could not tell them apart and the matrix leaves them out.
+# Each entry: the test repeated, and per polarity the values of the test's biasList left out (None: every cell).
+ALL = {'nmos': None, 'pmos': None}
+SAME_AS = {
+    '6_dcSweep_COISUB=0': ('21_dcSweep_CORBNET=0', ALL),  # coisub 0 turns the substrate current off, whatever sub1..svbs give
+    '22_dcSweep_CORBNET=1': ('21_dcSweep_CORBNET=0', ALL),  # the card's body resistances (tens of Ohm) carry uA in DC
+    '19_dcSweep_CORG=0': ('20_dcSweep_CORG=1', ALL),  # the gate resistance is no DC element
+    '23_dcSweep_CODFM=0': ('20_dcSweep_CORG=1', ALL),  # codfm 0 is the card's own value
+    # GIDL acts only at the nmos V(g) = 0.4 V sweep; the WPE densities of the QA (nsubcwpe = 1e-16) act at the low gate biases
+    '12_dcSweep_COGIDL=1': ('20_dcSweep_CORG=1', {'nmos': [0.6, 0.8, 1.0, 1.2, 1.5, 1.8], 'pmos': None}),
+    '16_dcSweep_WPE': ('20_dcSweep_CORG=1', {'nmos': [1.5, 1.8], 'pmos': [-1.8]}),
+    **{name: ('45_acFreq_COOVLP=1', ALL) for name in (
+        '46_acFreq_COISUB=0', '48_acFreq_COIIGS=0', '50_acFreq_COGIDL=0', '51_acFreq_COGIDL=1', '52_acFreq_COSTI=0', '53_acFreq_COSTI=1',
+        '55_acFreq_COADOV=1', '56_acFreq_CONQS=0', '57_acFreq_CONQS=1', '58_acFreq_CORG=0', '60_acFreq_CORBNET=0', '61_acFreq_CORBNET=1',
+        '62_acFreq_COFLICK=0', '63_acFreq_COFLICK=1', '64_acFreq_COTHRML=0', '65_acFreq_COTHRML=1', '66_acFreq_COIGN=0', '67_acFreq_COIGN=1',
+        '68_acFreq_WPE', '69_acFreq_CODFM=0')},
+}
+
+
 def write(G):
-    """Writes every QA twin of both polarities; the cells, and the refused tests with their reasons."""
+    """Writes every QA twin of both polarities but the repeats of `SAME_AS`; the cells, and the refused tests with their reasons."""
     rows, notes = [], []
     for pol in ('nmos', 'pmos'):
         for test in parse(pol):
@@ -99,6 +120,9 @@ def write_test(G, pol, test):
     others = [t for t in temps if t != first]
     rows = []
     case_slug = f'qa_{slug(name)}'
+    repeated = SAME_AS[name][1][pol] if name in SAME_AS else []
+    if repeated is None:
+        return rows
 
     def emit(case_name, condition, bias, analysis, cells, temp, ac=None, kind='direct', resistor=100.0):
         case = G.Case(case_name, condition, kind=kind, bias=bias, analysis=analysis, overrides=overrides, instance=instance, cells=cells,
@@ -109,10 +133,14 @@ def write_test(G, pol, test):
     if 'freq' not in test and all(o.startswith('I(') for o in outputs):
         node, (start, stop, step) = test['sweep']
         quantities = [QUANTITY[o[2]] for o in outputs]
+        if 'i(vd)' not in quantities:  # the drain current too, so a test whose own outputs its selector turns off still holds the bias
+            quantities.append('i(vd)')
         values = test['list'][1] if 'list' in test else [None]
         middle = values[len(values) // 2]
         for temp in [first] + others:
             for value in (values if temp == first else [middle]):
+                if value in repeated:
+                    continue
                 bias = dict(base)
                 label = ''
                 if value is not None:

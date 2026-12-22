@@ -1,4 +1,4 @@
-* nmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp*, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, nsubcw*, nsubcmax, qme1-3, scp21-22, bs1-2, lpext, npext*, vzadd0, pzadd0, tox, vfbc, wl1, wl2): id-vgs from -0.3 V at vds = 1.5 V, vbs = -0.5 V
+* nmos, the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, qme1-3, scp21-22, vzadd0, pzadd0, tox, vfbc, wl2): id-vgs from -0.3 V at vds = 1.5 V, vbs = -0.5 V
 VD d 0 DC 1.5
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -42,10 +42,10 @@ M1 d g s b hm l=1e-07 w=1e-05
 + lld=0
 + lln=0
 + wl=0
-+ wl1=-7.7e-09
-+ wl1p=1.1
++ wl1=-7E-09
++ wl1p=0
 + wl2=0.00066
-+ wl2p=0.88
++ wl2p=0.8
 + wld=0
 + wln=0
 + rsh=0
@@ -61,14 +61,14 @@ M1 d g s b hm l=1e-07 w=1e-05
 + parl2=2.068e-08
 + lp=9.9e-08
 + nsubp=2.42e+18
-+ nsubpw=0.001
-+ nsubpwp=1.1
-+ scp1=2.585e-05
++ nsubpw=0
++ nsubpwp=1
++ scp1=0.1
 + scp2=0
 + scp3=5e-08
 + sc1=5.94
 + sc2=0
-+ sc3=4.796e-10
++ sc3=1e-09
 + pgd1=0
 + pgd2=1
 + pgd4=0.4
@@ -129,12 +129,12 @@ M1 d g s b hm l=1e-07 w=1e-05
 + nsubpsti1=0
 + nsubpsti2=0
 + nsubpsti3=1
-+ lpext=1.1e-05
-+ npext=6.897e+17
++ lpext=1E-05
++ npext=6.27E+17
 + scp21=0.1958
 + scp22=0.1
-+ bs1=0.03
-+ bs2=0.99
++ bs1=0.032
++ bs2=0.9
 + tpoly=0
 + cgbo=0
 + clm1=1.0
@@ -145,7 +145,7 @@ M1 d g s b hm l=1e-07 w=1e-05
 + vover=0.8
 + voverp=0.5
 + wfc=6.6e-14
-+ qme1=0.05
++ qme1=1e-10
 + qme2=2.2
 + qme3=1e-10
 + vovers=0.0005
@@ -187,7 +187,7 @@ M1 d g s b hm l=1e-07 w=1e-05
 + dly1=1E-08
 + dly2=0.1
 + dly3=1E-07
-+ nsubpl=0.33
++ nsubpl=0.3
 + nsubpfac=1.0
 + qyrat=0.5
 + gdl=0.01067
@@ -199,20 +199,16 @@ M1 d g s b hm l=1e-07 w=1e-05
 + gdld=0
 + muephl2=-0.014
 + mueplp2=1.1
-+ nsubcw=-0.121
-+ nsubcwp=1.1
-+ nsubcmax=5.5e+18
-+ nsubcw2=-0.01
-+ nsubcwp2=1.1
++ nsubcw=-0.11
++ nsubcwp=1
++ nsubcmax=5E+18
++ nsubcw2=0
++ nsubcwp2=1
 + muephw2=0
 + muepwp2=1
 + sc3vbs=-2.5
-+ ndepw=0.1
-+ ndepwp=1.1
 + ninvd=0.1
 + ninvdl=0.1
 + ninvdlp=1.1
-+ npextw=0.01
-+ npextwp=1.1
 .dc vg -0.3 1.8 0.05
 .end

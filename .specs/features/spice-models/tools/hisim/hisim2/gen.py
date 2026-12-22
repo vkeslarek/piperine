@@ -119,7 +119,7 @@ VD_SWEEP = dc('vd', 0.0, 1.8, 0.05)
 VG_SWEEP = dc('vg', 0.0, 1.8, 0.05)
 AC_GRID = ('ac', 'dec 5 1e3 1e10')
 NOISE_GRID = ('noise', 'dec 10 1e3 1e11')
-JUNCTION_AREAS = {'ad': 1e-12, 'as': 1e-12, 'pd': 4e-6, 'ps': 4e-6}
+JUNCTION_AREAS = {'ad': 1e-12, 'as': 1e-12, 'pd': 25e-6, 'ps': 25e-6}  # perimeters beyond W = 10 um, so the sidewalls count
 RECIP_OFF = {'corecip': 0}
 
 # ---------------------------------------------------------------- the MOS rows
@@ -136,8 +136,13 @@ for vg in (1.0, 1.8):
 add('reverse_series_resistances', 'reverse mode with the series resistances as internal nodes (corsrd = -1, rs, rd, rsh, nrd = 2, nrs = 1.5): vds from 0 to -1.8 V at vgs = 1.2 V', bias=dict(vg=1.2), analysis=dc('vd', 0.0, -1.8, -0.05),
     overrides=perturb('rs', 'rd', 'rsh', corsrd=-1), instance={'nrd': 2.0, 'nrs': 1.5}, cells=DC_I('i(vd)', 'i(vs)'))
 add('body_diode_forward', 'the body junctions forward: vbs from 0 to 0.8 V, the other terminals at 0 V: bulk and drain currents', analysis=dc('vb', 0.0, 0.8, 0.02), instance=JUNCTION_AREAS, cells=DC_I('i(vb)', 'i(vd)'))
-add('body_diode_junction_params', 'the forward junctions with js0, js0sw, nj, njsw, xti moved: vbs from 0 to 0.8 V', analysis=dc('vb', 0.0, 0.8, 0.02), overrides=perturb('js0', 'js0sw', 'nj', 'njsw', 'xti', 'vdiffj'),
-    instance=JUNCTION_AREAS, cells=DC_I('i(vb)', 'i(vd)'))
+# js0 and js0sw above the card (5e-7, 1e-10), where the bottom (1e-14 A at 1e-12 m^2) and the sidewall (2.5e-14 A at 25 um)
+# currents are of one size, so each shows; vdiffj = 1e-5 puts the knee vbdt = nj vt ln(vdiffj / isbd) of hsm2temp.c 689-694
+# near 0.5 V, inside the sweep (at the card's 6e-4 it is past 0.8 V); xti and njsw act only away from tnom (hsm2temp.c lines 672-682), so the same junctions at 150 C
+JUNCTION_FORWARD = perturb('nj', js0=1e-2, js0sw=1e-9, njsw=2.0, xti=5.0, vdiffj=1e-5)
+for temp, ttag in ((None, ''), (150.0, '_hot')):
+    add(f'body_diode_junction_params{ttag}', 'the forward junctions with js0 = 1e-2, js0sw = 1e-9, njsw = 2, xti = 5, vdiffj = 1e-5 and nj moved: vbs from 0 to 0.8 V' + (' at 150 C' if temp else ''), analysis=dc('vb', 0.0, 0.8, 0.02),
+        overrides=JUNCTION_FORWARD, instance=JUNCTION_AREAS, temp=temp, cells=DC_I('i(vb)', 'i(vd)'))
 JUNCTION_REVERSE = perturb('cisb', 'cvb', 'ctemp', 'cisbk', 'cvbk', 'divx', 'xti2', 'js0sw', 'vdiffj')
 for temp, ttag in ((None, 'room'), (150.0, 'hot')):
     add(f'body_diode_reverse_{ttag}', 'the junctions in reverse to 1.8 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, cvbk, divx, xti2, js0sw, vdiffj) at vgs = 0 V' + (' at 150 C' if temp else ''), analysis=VD_SWEEP,
@@ -147,44 +152,70 @@ for temp, ttag in ((None, 'room'), (150.0, 'hot')):
 for corsrd in (-1, 1, 2):
     add(f'series_resistances_corsrd{"m1" if corsrd < 0 else corsrd}', f'corsrd = {corsrd} with rs, rd, rsh moved and nrd = 2, nrs = 1.5' + {-1: ' (internal nodes)', 1: ' (the resistances inside the bias loop)', 2: ' (the analytical form)'}[corsrd] + ': id-vds at vgs = 1.2 V',
         bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=perturb('rs', 'rd', 'rsh', corsrd=corsrd), instance={'nrd': 2.0, 'nrs': 1.5}, cells=DC_I('i(vd)'))
-add('gate_resistance_idvd', 'corg = 1 with rshg = 10, ngcon = 0.1, xgw, xgl: id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'corg': 1, 'rshg': 10.0}, instance={'ngcon': 0.1, 'xgw': 1e-7, 'xgl': 1e-8}, cells=DC_I('i(vd)'))
-RBNET = perturb('rbpb', 'rbpd', 'rbps', 'rbdb', 'rbsb', 'gbmin', corbnet=1)
-add('body_network_idvd', 'corbnet = 1 with rbpb, rbpd, rbps, rbdb, rbsb, gbmin moved and coisub = 1: id-vds at vgs = 1.2 V, drain and bulk currents', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=RBNET | {'coisub': 1}, instance=JUNCTION_AREAS, cells=DC_I('i(vd)', 'i(vb)'))
-ISUB = perturb('sub1', 'sub2', 'svgs', 'svbs', 'svbsl', 'svds', 'slg', 'sub1l', 'sub2l', 'svgsl', 'svgslp', 'svgsw', 'svgswp', 'svbslp', 'slgl', 'slglp', 'sub1lp', coisub=1)
-add('substrate_current', 'the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svds, slg, their length and width dependences moved: id-vds at vgs = 1.2 V, drain and bulk currents', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=ISUB, cells=DC_I('i(vd)', 'i(vb)'))
-add('bulk_potential_change', 'the impact-ionization induced bulk potential change (coisub 1, ibpc1, ibpc2): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=perturb('ibpc1', 'ibpc2', coisub=1), cells=DC_I('i(vd)', 'i(vb)'))
+# the body resistances at a few kOhm and gbmin = 1e-3 S, where each moves the admittances; the QA values (tens of Ohm) and the
+# default gbmin (1e-12 S) are below the contract. In DC the network carries only the substrate and junction currents (uA): a dc
+# cell of it agreed with substrate_current within the contract (measured in ngspice-47), so the AC and noise cells hold it.
+RBNET = perturb(corbnet=1, rbpb=2000.0, rbpd=3000.0, rbps=2500.0, rbdb=4000.0, rbsb=3500.0, gbmin=1e-3)
+# the substrate current at values where it is about 0.1 % of the drain current and every term acts (hsm2temp.c lines 498-519,
+# hsm2eval.c lines 5404-5483; the QA card sets every one of them to 0): sub2 = 15 against the default 25, and the length and
+# width terms (C_m2cm-scaled, hsm2set.c lines 1223-1229) a few percent of the term they modify; vbs = -0.5 V so svbs acts
+ISUB = perturb(**{'coisub': 1, 'sub1': 11.0, 'sub2': 15.0, 'svgs': 0.88, 'svbs': 0.55, 'svds': 0.88, 'slg': 3e-6, 'sub1l': 5e-7, 'sub2l': 5e-7, 'svgsl': 5e-7, 'svgslp': 1.1,
+        'svgsw': 5e-5, 'svgswp': 1.1, 'svbsl': 5e-7, 'svbslp': 1.1, 'slgl': 5e-7, 'slglp': 1.1, 'sub1lp': 1.1})
+add('substrate_current', 'the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svds, slg, their length and width dependences moved: id-vds at vgs = 1.2 V, vbs = -0.5 V, drain and bulk currents', bias=dict(vg=1.2, vb=-0.5), analysis=VD_SWEEP, overrides=ISUB, cells=DC_I('i(vd)', 'i(vb)'))
+add('bulk_potential_change', 'the impact-ionization induced bulk potential change (coisub 1 with the substrate current of substrate_current, ibpc1 = 1e4, ibpc2 = 4): id-vds at vgs = 1.2 V, vbs = -0.5 V', bias=dict(vg=1.2, vb=-0.5), analysis=VD_SWEEP, overrides=ISUB | {'ibpc1': 1e4, 'ibpc2': 4.0}, cells=DC_I('i(vd)', 'i(vb)'))
 GIDL = perturb('gidl1', 'gidl2', 'gidl3', 'gidl4', 'gidl5', 'gidl6', 'gidl7', cogidl=1)
 add('gidl_idvd', 'GIDL and GISL (cogidl 1) with gidl1-7 moved: vds to 1.8 V at vgs = 0 V, drain and bulk currents', analysis=VD_SWEEP, overrides=GIDL, cells=DC_I('i(vd)', 'i(vb)', 'i(vs)'))
 add('gidl_idvg', 'GIDL (cogidl 1): vgs from -1 V to 0.5 V at vds = 1.5 V, drain and bulk currents', bias=dict(vd=1.5), analysis=dc('vg', -1.0, 0.5, 0.05), overrides=GIDL, cells=DC_I('i(vd)', 'i(vb)'))
-GATE = perturb('gleak1', 'gleak2', 'gleak3', 'gleak4', 'gleak5', 'gleak6', 'gleak7', 'glksd1', 'glksd2', 'glksd3', 'glkb1', 'glkb2', 'glkb3', 'egig', 'igtemp2', 'igtemp3', coiigs=1)
+# gleak4 multiplies (dVth - dPpg) Leff (hsm2eval.c line 5560), a few mV at L = 100 nm, so it is set large; glksd3 adds to
+# -glksd2 Vgs (lines 5653, 5676), of order 1e7, so the QA value 0.605 does nothing; igtemp3 multiplies 1/T^2 - 1/Tnom^2
+# (hsm2temp.c line 558), of order 1e-6, so it acts only at 150 C and only when large; gleak7 and glkb2 a decade off the card,
+# where a tenth moves nothing the contract sees. None has a RANGECHECK in hsm2set.c.
+GATE = perturb('gleak1', 'gleak2', 'gleak3', 'gleak5', 'gleak6', 'glksd1', 'glksd2', 'glkb1', 'glkb3', 'egig', 'igtemp2', coiigs=1, gleak4=4000.0, gleak7=1.5e-7, glksd3=-5e6, glkb2=1e6, igtemp3=1e4)
 for temp, ttag in ((None, 'room'), (150.0, 'hot')):
     add(f'gate_current_{ttag}', 'the gate currents (coiigs 1) with gleak1-7, glksd1-3, glkb1-3, egig, igtemp2-3 moved: vgs to 1.8 V at vds = 0.05 V' + (' at 150 C' if temp else ''), bias=dict(vd=0.05), analysis=VG_SWEEP,
         overrides=GATE, temp=temp, cells=DC_I('i(vg)', 'i(vd)', 'i(vb)'))
 add('gate_current_accumulation', 'the gate-to-bulk current in accumulation (coiigs 1): vgs from -1.5 V to 0 V at vds = 0 V', analysis=dc('vg', -1.5, 0.0, 0.05), overrides=GATE, cells=DC_I('i(vg)', 'i(vb)'))
-STI = perturb('nsti', 'wsti', 'wstil', 'wstilp', 'wstiw', 'wstiwp', 'scsti1', 'scsti2', 'vthsti', 'vdsti', 'muesti1', 'muesti2', 'muesti3', 'nsubpsti1', 'nsubpsti2', 'nsubpsti3', 'nsubcsti1', 'nsubcsti2', 'nsubcsti3', 'saref', 'sbref', coisti=1)
-add('sti', 'the STI and its stress (coisti 1, every STI parameter moved, sa, sb, sd, nf = 2): subthreshold id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=dc('vg', -0.3, 1.0, 0.02), overrides=STI, instance={'sa': 1e-6, 'sb': 2e-6, 'sd': 1e-6, 'nf': 2.0}, cells=DC_I('i(vd)'))
+# the stress terms at a short diffusion (sa = 0.2 um, sb = 0.3 um against saref, sbref of 1.1 um), so Lod_half is far from its
+# reference; nsubpsti1, nsubcsti1 and muesti1 are in cm (hsm2set.c lines 1152-1154) and set to 1 um, the *sti2 terms near 1 where 1 / (1 + x) moves (hsm2temp.c 329, 345)
+STI = perturb('nsti', 'wsti', 'wstil', 'wstilp', 'wstiw', 'wstiwp', 'scsti1', 'scsti2', 'vthsti', 'vdsti', 'nsubpsti3', 'saref', 'sbref',
+              coisti=1, muesti1=1e-4, muesti2=-0.5, muesti3=2.0, nsubpsti1=1e-4, nsubpsti2=3.0, nsubcsti1=1e-4, nsubcsti2=1.0, nsubcsti3=2.0)
+add('sti', 'the STI and its stress (coisti 1, every STI parameter moved, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): subthreshold id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=dc('vg', -0.3, 1.0, 0.02), overrides=STI, instance={'sa': 2e-7, 'sb': 3e-7, 'sd': 1e-6, 'nf': 2.0}, cells=DC_I('i(vd)'))
 add('dfm', 'the DFM model (codfm 1, nsubcdfm = 1e17, mphdfm moved): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=perturb('mphdfm', codfm=1), instance={'nsubcdfm': 1e17}, cells=DC_I('i(vd)'))
-add('wpe', 'the well proximity (web, wec, nsubcwpe, nsubpwpe, npextwpe moved; sca, scb, scc on the instance): id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=VG_SWEEP,
-    overrides=perturb('web', 'wec', 'nsubcwpe', 'nsubpwpe', 'npextwpe'), instance={'sca': VALUES['sca'], 'scb': VALUES['scb'], 'scc': VALUES['scc']}, cells=DC_I('i(vd)'))
-add('ddlt_off', 'coddlt 0 (the old smoothing of Vdseff) with ddltmax, ddltslp, ddltict moved: id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=perturb('ddltmax', 'ddltslp', 'ddltict', coddlt=0), cells=DC_I('i(vd)'))
-add('reciprocity_off', 'corecip 0 (the short-channel terms sc2, scp2, sc4 kept, with sc3vbs) and coqy 1: id-vds at vgs = 1.2 V, vbs = -0.5 V', bias=dict(vg=1.2, vb=-0.5), analysis=VD_SWEEP,
-    overrides=perturb('sc2', 'scp2', 'sc4', 'sc3vbs') | RECIP_OFF | {'coqy': 1}, cells=DC_I('i(vd)'))
+# the well proximity: nsubc, nsubp and Npext grow by x (sca + web scb + wec scc) (hsm2temp.c lines 217-234); with the instance's
+# scb = 2.6e-9 and scc = 3.2e-18, web = 1e8 and wec = 1e17 make each term a fraction of sca. Npext acts only with lpext at L = 500 nm
+# (hsm2temp.c 368-375), so npextwpe is moved in its own cell with the extension parameters.
+WPE_INSTANCE = {'sca': VALUES['sca'], 'scb': VALUES['scb'], 'scc': VALUES['scc']}
+add('wpe', 'the well proximity (nsubcwpe = 1e17, nsubpwpe moved, web = 1e8, wec = 1e17; sca, scb, scc on the instance): id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=VG_SWEEP,
+    overrides=perturb('nsubpwpe', web=1e8, wec=1e17, nsubcwpe=1e17), instance=WPE_INSTANCE, cells=DC_I('i(vd)'))
+add('wpe_extension', 'the well proximity of the extension density (npextwpe = 5e16 with lpext, npext of threshold_extension_params; sca, scb, scc on the instance) at L = 500 nm: id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V', bias=dict(vd=0.05, vb=-0.5), analysis=dc('vg', -0.3, 1.8, 0.05),
+    overrides=perturb(lpext=1e-6, npext=1e18, npextwpe=5e16), l=500e-9, instance=WPE_INSTANCE, cells=DC_I('i(vd)'))
+add('ddlt_off', 'coddlt 0 (the old smoothing of Vdseff) with ddltmax = 5, ddltslp = 10, ddltict = 0 (inside the RANGECHECK bounds of hsm2set.c 1204-1206): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=perturb(coddlt=0, ddltmax=5.0, ddltslp=10.0, ddltict=0.0), cells=DC_I('i(vd)'))
+# sc3 is cut to its bound sc3lim only when larger (hsm2temp.c line 800), so sc3 = 1e-5 lets sc3vbs act;
+# with corecip 0 the pocket charge term dqb, which hsm2eval.c lines 2336-2343 zero in the corecip 1 path (codqb = 0), carries bs1 and bs2
+add('reciprocity_off', 'corecip 0 (the short-channel terms sc2, scp2, sc4 kept, the pocket charge terms bs1, bs2, and sc3 = 1e-5 held at its bound from sc3vbs = -0.5 V, hsm2temp.c 705-803): id-vds at vgs = 1.2 V, vbs = -0.5 V', bias=dict(vg=1.2, vb=-0.5), analysis=VD_SWEEP,
+    overrides=perturb('sc2', 'scp2', 'sc4') | RECIP_OFF | {'bs1': 0.1, 'bs2': 0.5, 'sc3': 1e-5, 'sc3vbs': -0.5}, cells=DC_I('i(vd)'))
 add('reciprocity_off_idvg', 'corecip 0 with sc2, scp2, sc4 moved: id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=VG_SWEEP, overrides=perturb('sc2', 'scp2', 'sc4') | RECIP_OFF, cells=DC_I('i(vd)'))
 add('punch_through_leakage', 'the punch-through current (ptl, ptp, pt2, pt4, pt4p, ptlp) and the drain-induced leakage (gdl, gdlp, gdld): id-vds at vgs = 0 V', analysis=VD_SWEEP,
-    overrides=perturb('ptl', 'ptp', 'pt2', 'pt4', 'pt4p', 'ptlp', 'gdl', 'gdlp', 'gdld'), cells=DC_I('i(vd)'))
+    overrides=perturb('ptl', 'ptp', 'pt2', 'pt4', 'pt4p', 'ptlp', 'gdld', gdl=0.1, gdlp=0.5), cells=DC_I('i(vd)'))
 for pol, floor in (('nmos', -3.0), ('pmos', 3.0)):
     add('accumulation_floor', f'vgsmin = {floor:g} V (the floor of the expected gate bias, mirrored for pmos as its default is, hsm2set.c): id-vgs from -1.5 V to 1 V at vds = 0.05 V', bias=dict(vd=0.05), analysis=dc('vg', -1.5, 1.0, 0.05), overrides={'vgsmin': floor}, polarities=(pol,), cells=DC_I('i(vd)', 'i(vg)'))
 add('no_card', 'no model card: every parameter at its default (W = 10 um, L = 100 nm): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, base_card=False, cells=DC_I('i(vd)'))
 
 # ---------------------------------------------------------------- the depletion-mode device (codep 1)
-DEP = perturb('ndepm', 'ndepml', 'ndepmlp', 'tndep', 'depleak', 'depleakl', 'depleaklp', 'depeta', 'depmue0', 'depmue0l', 'depmue0lp', 'depmue1', 'depmue1l', 'depmue1lp',
-              'depmueback0', 'depmueback0l', 'depmueback0lp', 'depmueback1', 'depmueback1l', 'depmueback1lp', 'depmueph0', 'depmueph1', 'depvmax', 'depvmaxl', 'depvmaxlp',
-              'depvdsef1', 'depvdsef1l', 'depvdsef1lp', 'depvdsef2', 'depvdsef2l', 'depvdsef2lp', 'depbb', 'depmuetmp')
+DEP = perturb('ndepm', 'ndepml', 'ndepmlp', 'tndep', 'depeta', 'depmue0', 'depmue0l', 'depmue0lp', 'depmue1', 'depmue1l', 'depmue1lp',
+              'depmueback1', 'depmueback1l', 'depmueback1lp', 'depmueph0', 'depmueph1', 'depvmax', 'depvmaxl', 'depvmaxlp',
+              'depbb', 'depmuetmp', depmueback0=10.0, depmueback0l=0.5, depmueback0lp=2.0, depvdsef2=2.0)
 add('depletion_idvd', 'the depletion-mode device (codep 1): id-vds at vgs = 0 V', analysis=VD_SWEEP, overrides={'codep': 1}, cells=DC_I('i(vd)', 'i(vb)'))
 add('depletion_idvd_on', 'the depletion-mode device (codep 1): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'codep': 1}, cells=DC_I('i(vd)'))
 add('depletion_idvg', 'the depletion-mode device (codep 1): id-vgs from -1.5 V to 1.8 V at vds = 1.0 V', bias=dict(vd=1.0), analysis=dc('vg', -1.5, 1.8, 0.05), overrides={'codep': 1}, cells=DC_I('i(vd)'))
 add('depletion_body_bias', 'the depletion-mode device (codep 1): id-vgs at vds = 0.05 V, vbs = -1 V', bias=dict(vd=0.05, vb=-1.0), analysis=dc('vg', -1.5, 1.8, 0.05), overrides={'codep': 1}, cells=DC_I('i(vd)'))
 add('depletion_reverse', 'the depletion-mode device (codep 1) in reverse mode: vds from 0 to -1.5 V at vgs = 0.5 V', bias=dict(vg=0.5), analysis=dc('vd', 0.0, -1.5, -0.05), overrides={'codep': 1}, cells=DC_I('i(vd)', 'i(vs)'))
+# the leak floor of the depletion device (hsm2eval_dep.h line 1713, Fn_SL_CP of T10 at depleak) acts on the off branch of id-vgs
+add('depletion_leak', 'the depletion-mode device (codep 1) with depleak = 2, depleakl = 0.05, depleaklp = 1.5 (hsm2temp.c lines 614-616; depleak inside the RANGECHECK bound 10 of hsm2set.c 777): id-vgs from -1.5 V to 1.8 V at vds = 1.0 V', bias=dict(vd=1.0), analysis=dc('vg', -1.5, 1.8, 0.05), overrides=perturb(codep=1, depleak=2.0, depleakl=0.05, depleaklp=1.5), cells=DC_I('i(vd)'))
+# the effective drain bias of the depletion device, (Vgp + depvdsef1 (1 + depvdsef1l / lg^depvdsef1lp) + ...) depvdsef2 (...)
+# (hsm2eval_dep.h lines 1704-1713, hsm2temp.c 600-606), shows on the off branch of id-vgs once depvdsef1 is small
+add('depletion_vdsef', 'the depletion-mode device (codep 1) with depvdsef1 = 0.2, depvdsef1l = depvdsef2l = 0.5, depvdsef1lp = depvdsef2lp = 0.5: id-vgs from -1.5 V to 1.8 V at vds = 1.0 V', bias=dict(vd=1.0), analysis=dc('vg', -1.5, 1.8, 0.05),
+    overrides=perturb(codep=1, depvdsef1=0.2, depvdsef1l=0.5, depvdsef1lp=0.5, depvdsef2l=0.5, depvdsef2lp=0.5), cells=DC_I('i(vd)'))
 add('depletion_no_card', 'the depletion-mode device with no card but codep 1 (the depletion defaults of hsm2set.c 522-530: vfbc, nsubc, lp, nsubp, muesr1, corecip, copprv): id-vgs at vds = 1.0 V', bias=dict(vd=1.0), analysis=dc('vg', -1.5, 1.8, 0.05), overrides={'codep': 1}, base_card=False, cells=DC_I('i(vd)'))
 for temp, ttag in ((None, 'room'), (150.0, 'hot'), (-55.0, 'cold')):
     add(f'depletion_params_{ttag}', 'the depletion-mode device with every dep* parameter, ndepm and tndep moved: id-vds at vgs = 0.5 V' + (f' at {temp:g} C' if temp else ''), bias=dict(vg=0.5), analysis=VD_SWEEP, overrides=DEP | {'codep': 1}, temp=temp, cells=DC_I('i(vd)'))
@@ -204,18 +235,26 @@ for vg, vd in ((0.0, 0.0), (0.6, 0.0), (1.2, 0.0), (0.6, 1.2), (1.2, 1.8)):
 add('ac_drain_driven', 'the admittances from the drain at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vd', cells=AC_I('i(vd)', 'i(vg)', 'i(vs)'))
 add('ac_bulk_driven', 'the admittances from the bulk at vgs = 1.2 V, vds = 1 V, vbs = -0.5 V', bias=dict(vg=1.2, vd=1.0, vb=-0.5), analysis=AC_GRID, ac='vb', instance=JUNCTION_AREAS, cells=AC_I('i(vb)', 'i(vd)', 'i(vg)'))
 add('ac_reverse', 'reverse mode: the admittances from the gate at vgs = 1.2 V, vds = -1 V', bias=dict(vg=1.2, vd=-1.0), analysis=AC_GRID, ac='vg', cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
-OVERLAP = perturb('ovslp', 'ovmag', 'vfbover', 'nover', 'lover', 'xqy', 'xqy1', 'xqy2', 'qyrat', 'cgbo', 'tpoly', 'pgd1', 'pgd2', 'pgd4', 'kappa')
+OVERLAP = perturb('vfbover', 'nover', 'lover', 'cgbo', 'tpoly', 'pgd1', 'pgd2', 'pgd4', 'kappa')
 for vg in (0.3, 1.5):
-    add(f'ac_overlap_params_vg{int(round(vg * 10))}', f'the overlap, outer and lateral-field charges moved (ovslp, ovmag, vfbover, nover, lover, xqy, xqy1, xqy2, qyrat, cgbo, tpoly, pgd1, pgd2, pgd4, kappa) with corecip 0 and coqy 1: the admittances from the gate at vgs = {vg} V, vds = 1 V', bias=dict(vg=vg, vd=1.0), analysis=AC_GRID, ac='vg',
+    add(f'ac_overlap_params_vg{int(round(vg * 10))}', f'the overlap and outer charges moved (vfbover, nover, lover, cgbo, tpoly, pgd1, pgd2, pgd4, kappa) with corecip 0 and coqy 1: the admittances from the gate at vgs = {vg} V, vds = 1 V', bias=dict(vg=vg, vd=1.0), analysis=AC_GRID, ac='vg',
         overrides=OVERLAP | RECIP_OFF | {'coqy': 1}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)', 'i(vb)'))
 for coqovsm in (0, 2):
     add(f'ac_overlap_smoothing_{coqovsm}', f'coqovsm {coqovsm} (the smoothing of the overlap charge): the admittances from the gate at vgs = 0.3 V, vds = 1 V', bias=dict(vg=0.3, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'coqovsm': coqovsm}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
-add('ac_overlap_constant', 'nover = 0 with cgso, cgdo given (the constant overlap capacitances): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides=perturb('cgso', 'cgdo', nover=0.0), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
+add('ac_overlap_constant', 'nover = 0 with cgso, cgdo given and ovslp = 1e-7, ovmag = 20 (read only when nover = 0, hsm2eval.c lines 5921-5950): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides=perturb('cgso', 'cgdo', nover=0.0, ovslp=1e-7, ovmag=20.0), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 add('ac_overlap_not_given', 'nover = 0 with cgso, cgdo not given (the overlap from lover and tox): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'nover': 0.0}, base_card=False, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
-add('ac_overlap_off', 'coovlp 0 and coadov 0: the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'coovlp': 0, 'coadov': 0}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
-add('ac_reciprocity_off', 'corecip 0: the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides=RECIP_OFF, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
+# the lateral-field charge Qy (coqy 1, which corecip 1 turns off in hsm2set.c 808) is -(Ps0 + Vds - T1) Wdpl / xqy with
+# T1 = Aclm (Vds + Ps0) + (1 - Aclm) Pslk (hsm2eval.c lines 6627-6648): 0 when clm1 = 1 (the card), so clm1 = 0.9 and xqy = 20 nm
+# against the card's 10 nm; xqy1 adds cqyb0 Vbs with cqyb0 = 1e6 W xqy1 / LG^xqy2 (hsm2temp.c 526-527, lines 6656-6659), so
+# vbs = -0.5 V and xqy1 = 1e-16 (cqyb0 about 0.2 pF at W = 10 um)
+LATERAL = perturb('xqy2', corecip=0, coqy=1, clm1=0.9, xqy=2e-8, xqy1=1e-16, qyrat=0.1)
+add('ac_lateral_field', 'the lateral-field-induced charge (corecip 0, coqy 1, clm1 = 0.9, xqy = 20 nm, xqy1 = 1e-16, qyrat = 0.1, xqy2 moved): the admittances from the gate at vgs = 1.5 V, vds = 1 V, vbs = -0.5 V', bias=dict(vg=1.5, vd=1.0, vb=-0.5), analysis=AC_GRID, ac='vg',
+    overrides=LATERAL, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)', 'i(vb)'))
+# with coadov 0 the overlap charges reach no terminal (hsm2eval.c lines 7907-7909), so coovlp is off with coadov at the card's 1
+add('ac_overlap_off', 'coovlp 0: the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'coovlp': 0}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
+add('ac_reciprocity_off', 'corecip 0 with sc2 = 2, scp2 = 3, sc4 = 2 (the short-channel terms corecip 1 zeroes; corecip alone moves no admittance here): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides=RECIP_OFF | perturb(sc2=2.0, scp2=3.0, sc4=2.0), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 add('ac_gate_resistance', 'the gate resistance (corg 1, rshg = 10, ngcon = 0.1, xgw, xgl): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'corg': 1, 'rshg': 10.0}, instance={'ngcon': 0.1, 'xgw': 1e-7, 'xgl': 1e-8}, cells=AC_I('i(vg)', 'i(vd)'))
-add('ac_body_network', 'the body resistance network (corbnet 1, rbpb, rbpd, rbps, rbdb, rbsb, gbmin moved): the admittances from the drain at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vd', overrides=RBNET, instance=JUNCTION_AREAS, cells=AC_I('i(vd)', 'i(vb)'))
+add('ac_body_network', 'the body resistance network (corbnet 1, rbpb, rbpd, rbps, rbdb, rbsb at a few kOhm, gbmin = 1e-3 S): the admittances from the drain at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vd', overrides=RBNET, instance=JUNCTION_AREAS, cells=AC_I('i(vd)', 'i(vb)'))
 add('ac_series_resistances', 'the series resistances as internal nodes (corsrd -1, rs, rd, rsh moved, nrd = 2, nrs = 1.5): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides=perturb('rs', 'rd', 'rsh', corsrd=-1), instance={'nrd': 2.0, 'nrs': 1.5}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 NQS = perturb('dly1', 'dly2', 'dly3', conqs=1)
 for vg, vd in ((0.6, 1.0), (1.2, 1.0), (1.2, 0.0)):
@@ -227,9 +266,9 @@ add('transient_nqs_card', 'the non-quasi-static model in a transient with the ca
     overrides={'conqs': 1}, cells=[(['v(d)'], 'TRAN_VOLTAGE')])
 add('transient_quasi_static', 'the quasi-static model in the same transient (conqs 0): the gate steps from 0 to 1.8 V in 0.1 ns, the drain behind 1 kOhm from 1.8 V', kind='tran_step', bias=dict(vd=1.8), analysis=('tran', '1e-10 5e-08 0 1e-10'),
     cells=[(['v(d)'], 'TRAN_VOLTAGE')])
-JCAP = perturb('cj', 'cjsw', 'cjswg', 'mj', 'mjsw', 'mjswg', 'pb', 'pbsw', 'pbswg', 'tcjbd', 'tcjbs', 'tcjbdsw', 'tcjbssw', 'tcjbdswg', 'tcjbsswg')
+JCAP = perturb('cj', 'cjsw', 'cjswg', 'mj', 'mjsw', 'mjswg', 'pbsw', 'pbswg', 'tcjbd', 'tcjbs', 'tcjbdsw', 'tcjbssw', 'tcjbdswg', 'tcjbsswg', pb=0.6)
 for temp, ttag in ((None, 'room'), (150.0, 'hot')):
-    add(f'ac_junction_capacitance_{ttag}', 'the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the drain at vgs = 0 V, vds = 1 V' + (' at 150 C' if temp else ''), bias=dict(vd=1.0), analysis=AC_GRID, ac='vd',
+    add(f'ac_junction_capacitance_{ttag}', 'the junction capacitances moved (cj, cjsw, cjswg, mj, mjsw, mjswg, pb, pbsw, pbswg, tcjb*): the admittances from the bulk, so both junctions show, at vgs = 0 V, vds = 1 V' + (' at 150 C' if temp else ''), bias=dict(vd=1.0), analysis=AC_GRID, ac='vb',
         overrides=JCAP, instance=JUNCTION_AREAS, temp=temp, cells=AC_I('i(vd)', 'i(vb)'))
 
 # ---------------------------------------------------------------- noise
@@ -237,14 +276,14 @@ NOISE_CASES = [
     ('thermal', 'cothrml 1', {'cothrml': 1}, 1.0),
     ('thermal_low_gate', 'cothrml 1', {'cothrml': 1}, 0.5),
     ('thermal_induced_gate', 'cothrml 1, coign 1', {'cothrml': 1, 'coign': 1}, 1.0),
-    ('flicker', 'coflick 1 with nftrp, nfalp, cit, falph moved', perturb('nftrp', 'nfalp', 'cit', 'falph', coflick=1), 1.0),
-    ('flicker_card', 'coflick 1 with the card (nftrp = 0, nfalp = 0)', {'coflick': 1}, 1.0),
+    ('flicker', 'coflick 1 with nftrp, nfalp, falph moved and cit = 1e-6 (the card has 0)', perturb('nftrp', 'nfalp', 'falph', coflick=1, cit=1e-6), 1.0),
+    ('flicker_trap', 'coflick 1 with nftrp moved alone (nfalp = 0 as the card: the trap term without the mobility fluctuation)', perturb('nftrp', coflick=1), 1.0),
     ('series_resistances', 'cothrml 1, corsrd -1 with rs, rd, rsh moved, nrd = 2, nrs = 1.5 (the rd and rs thermal noise)', perturb('rs', 'rd', 'rsh', cothrml=1, corsrd=-1), 1.0),
     ('gate_shot', 'cothrml 1, coiigs 1 (the shot noise of igs, igd, igb)', GATE | {'cothrml': 1}, 1.5),
     ('gate_resistance', 'cothrml 1, corg 1 with rshg = 10, ngcon = 0.1 (the gate resistance noise)', {'cothrml': 1, 'corg': 1, 'rshg': 10.0}, 1.0),
     ('body_network', 'cothrml 1, corbnet 1 (the body resistances noise)', RBNET | {'cothrml': 1}, 1.0),
-    ('noise_selector', 'cothrml 1, coflick 1 with noise = 0 on the card (hsm2set.c 130 sets it to 1 whatever the card gives)', {'cothrml': 1, 'coflick': 1, 'noise': 0}, 1.0),
-    ('depletion', 'the depletion-mode device (codep 1) with coflick 1 and cothrml 1 (which hsm2set.c skips in depletion mode)', {'codep': 1, 'coflick': 1, 'cothrml': 1}, 0.5),
+    ('noise_selector', 'cothrml 1, coflick 1 with nftrp, nfalp moved and noise = 0 on the card (hsm2set.c 130 sets it to 1 whatever the card gives)', perturb('nftrp', 'nfalp', cothrml=1, coflick=1, noise=0), 1.0),
+    ('depletion', 'the depletion-mode device (codep 1) with coflick 1 (nftrp, nfalp moved) and cothrml 1 (which hsm2set.c skips in depletion mode)', perturb('nftrp', 'nfalp', codep=1, coflick=1, cothrml=1), 0.5),
 ]
 for tag, desc, ov, vg in NOISE_CASES:
     instance = {'ngcon': 0.1} if tag == 'gate_resistance' else ({'nrd': 2.0, 'nrs': 1.5} if tag == 'series_resistances' else ({} if tag != 'body_network' else JUNCTION_AREAS))
@@ -259,7 +298,7 @@ for corsrd in (1, 2):
     add(f'noise_induced_gate_corsrd{corsrd}', f'the output noise at the drain behind 100 Ohm from 1 V, the gate fed through 1 kOhm from 1 V, cothrml 1, coign 1, corsrd {corsrd} with rd = rs = 1e-3 (the channel noise reduced by the internal resistances, rho^2 below 1)',
         kind='noise_gated', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides={'cothrml': 1, 'coign': 1, 'corsrd': corsrd, 'rd': 1e-3, 'rs': 1e-3, 'rsh': 0.0}, polarities=('nmos',), cells=NOISE)
 for temp, ttag in ((150.0, 'hot'), (-55.0, 'cold')):
-    add(f'noise_{ttag}', f'the output noise at {temp:g} C, cothrml 1, coflick 1, coign 1, vgs = 1 V', kind='noise', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides={'cothrml': 1, 'coflick': 1, 'coign': 1}, temp=temp, cells=NOISE)
+    add(f'noise_{ttag}', f'the output noise at {temp:g} C, cothrml 1, coflick 1 with nftrp, nfalp moved, coign 1, vgs = 1 V', kind='noise', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides=perturb('nftrp', 'nfalp', cothrml=1, coflick=1, coign=1), temp=temp, cells=NOISE)
 
 # ---------------------------------------------------------------- temperature
 for temp in (-55.0, 150.0):
@@ -280,18 +319,31 @@ add('device_temperature_offset', 'dtemp = 5 K (the device 5 K above the circuit)
 add('instance_temperature', 'the instance temperature temp = 75 C with dtemp = 5 K (hsm2temp.c 539-544 adds dtemp to the given temperature too): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, instance={'temp': 75.0, 'dtemp': 5.0}, cells=DC_I('i(vd)'))
 
 # ---------------------------------------------------------------- the channel: threshold, mobility, output conductance
-THRESHOLD = perturb('vbi', 'nsubc', 'parl2', 'lp', 'nsubp', 'nsubpl', 'nsubpw', 'nsubpwp', 'scp1', 'scp3', 'sc1', 'sc3', 'ndep', 'ndepl', 'ndeplp', 'ndepw', 'ndepwp', 'ninv', 'ninvd', 'ninvdl', 'ninvdlp', 'wvth0', 'wfc',
-                    'nsubcw', 'nsubcwp', 'nsubcw2', 'nsubcwp2', 'nsubcmax', 'qme1', 'qme2', 'qme3', 'scp21', 'scp22', 'bs1', 'bs2', 'lpext', 'npext', 'npextw', 'npextwp', 'vzadd0', 'pzadd0', 'tox', 'vfbc', 'wl2', 'wl2p', 'wl1', 'wl1p')
+THRESHOLD = perturb('vbi', 'nsubc', 'parl2', 'lp', 'nsubp', 'scp3', 'sc1', 'ndep', 'ndepl', 'ndeplp', 'ninv', 'ninvd', 'ninvdl', 'ninvdlp', 'wvth0', 'wfc',
+                    'qme1', 'qme2', 'qme3', 'scp21', 'scp22', 'vzadd0', 'pzadd0', 'tox', 'vfbc', 'wl2', scp1=0.1, sc3=1e-9)
 for vd, tag in ((0.05, 'low_vd'), (1.5, 'high_vd')):
-    add(f'threshold_params_{tag}', f'the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp*, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, nsubcw*, nsubcmax, qme1-3, scp21-22, bs1-2, lpext, npext*, vzadd0, pzadd0, tox, vfbc, wl1, wl2): id-vgs from -0.3 V at vds = {vd} V, vbs = -0.5 V', bias=dict(vd=vd, vb=-0.5), analysis=dc('vg', -0.3, 1.8, 0.05),
+    add(f'threshold_params_{tag}', f'the threshold, short-channel, pocket and quantum parameters moved (vbi, nsubc, parl2, lp, nsubp, scp1, scp3, sc1, sc3, ndep*, ninv*, wvth0, wfc, qme1-3, scp21-22, vzadd0, pzadd0, tox, vfbc, wl2): id-vgs from -0.3 V at vds = {vd} V, vbs = -0.5 V', bias=dict(vd=vd, vb=-0.5), analysis=dc('vg', -0.3, 1.8, 0.05),
         overrides=THRESHOLD, cells=DC_I('i(vd)'))
+# the width dependences of the substrate and pocket densities act on a narrow device (W = 0.5 um: at W = 1 um a power of W changes nothing; hsm2temp.c lines 296, 323-340)
+THRESHOLD_NARROW = perturb(wl2=0.02, wl2p=1.2, nsubcw=-0.2, nsubcwp=1.5, nsubcw2=-0.1, nsubcwp2=0.5, nsubpw=0.05, nsubpwp=0.5, ndepw=0.1, ndepwp=0.5)
+add('threshold_width_params', 'the width dependences of the substrate, pocket and depletion densities moved (wl2, wl2p, nsubcw, nsubcwp, nsubcw2, nsubcwp2, nsubpw, nsubpwp, ndepw, ndepwp) at W = 0.5 um: id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V', bias=dict(vd=0.05, vb=-0.5), analysis=dc('vg', -0.3, 1.8, 0.05),
+    overrides=THRESHOLD_NARROW, w=0.5e-6, cells=DC_I('i(vd)'))
+# the extension density acts once Lgate exceeds 2 lp (hsm2temp.c lines 368-375: 0.5 Lgate - lp is held at 0 below), so at L = 500 nm
+THRESHOLD_LONG = perturb(lpext=1e-6, npext=1e18, npextw=1.0, npextwp=0.5, nsubcmax=1.9e17)
+add('threshold_extension_params', 'the extension density and the substrate density bound moved (lpext, npext, npextw, npextwp, nsubcmax) at L = 500 nm: id-vgs from -0.3 V at vds = 0.05 V, vbs = -0.5 V', bias=dict(vd=0.05, vb=-0.5), analysis=dc('vg', -0.3, 1.8, 0.05),
+    overrides=THRESHOLD_LONG, l=500e-9, cells=DC_I('i(vd)'))
 add('pocket_smoothing', 'the pocket profile with nsubpl = 0.1, nsubpfac = 0.8, nsubpdlt = 0.001 (inside the RANGERESET bounds of hsm2set.c 1211-1212): id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=VG_SWEEP, overrides={'nsubpl': 0.1, 'nsubpfac': 0.8, 'nsubpdlt': 0.001}, cells=DC_I('i(vd)'))
 add('flat_band_length', 'vfbcl = 0.8, vfbclp = 1.2 (the gate-length dependence of vfbc) at L = 500 nm: id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=VG_SWEEP, overrides=perturb('vfbcl', 'vfbclp'), l=500e-9, cells=DC_I('i(vd)'))
-MOBILITY = perturb('muecb0', 'muecb1', 'muecb0lp', 'muecb1lp', 'mueph0', 'mueph1', 'muephw', 'muepwp', 'muepwd', 'muephl', 'mueplp', 'muepld', 'muephs', 'muepsp', 'muephl2', 'mueplp2', 'muephw2', 'muepwp2',
-                   'muesr0', 'muesr1', 'muesrl', 'muesrw', 'mueswp', 'mueslp', 'bb', 'vmax', 'vover', 'voverp', 'vovers', 'voversp')
+MOBILITY = perturb('muecb0', 'muecb0lp', 'muecb1lp', 'mueph0', 'mueph1', 'muephw', 'muepwp', 'muepwd', 'muephl', 'muepld', 'muephs', 'muephl2', 'mueplp2',
+                   'muesr0', 'muesr1', 'muesrl', 'mueslp', 'bb', 'vmax', 'vover', 'voverp', muecb1=30.0, mueplp=1.0)
 add('mobility_params_idvd', 'the mobility and velocity parameters moved (muecb0-1 and their length exponents, mueph0-1 with their width, length and size dependences, muesr0-1, muesrl, muesrw, bb, vmax, vover, voverp, vovers, voversp): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=MOBILITY, cells=DC_I('i(vd)'))
 add('mobility_params_idvg', 'the mobility and velocity parameters moved: id-vgs at vds = 0.05 V', bias=dict(vd=0.05), analysis=VG_SWEEP, overrides=MOBILITY, cells=DC_I('i(vd)'))
-OUTPUT = perturb('clm1', 'clm2', 'clm3', 'clm5', 'clm6')
+# the width terms of the phonon and surface-roughness mobility and the size term of the velocity overshoot act on a narrow
+# short device (hsm2temp.c lines 380-400: W, and W L, to a power; at W = 1 um or W L = 1 um^2 a power changes nothing)
+MOBILITY_NARROW = perturb(muepsp=0.6, muephw2=-0.1, muepwp2=2.0, muesrw=-0.05, mueswp=0.5, vovers=0.1, voversp=2.0)
+add('mobility_width_params', 'the width and size terms of the mobility and the velocity overshoot moved (muepsp, muephw2, muepwp2, muesrw, mueswp, vovers, voversp) at L = 60 nm, W = 0.5 um: id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP,
+    overrides=MOBILITY_NARROW, l=60e-9, w=0.5e-6, cells=DC_I('i(vd)'))
+OUTPUT = perturb('clm2', 'clm3', 'clm5', 'clm6', clm1=0.9)
 add('output_conductance_params', 'the channel-length modulation parameters moved (clm1-3, clm5, clm6): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=OUTPUT, cells=DC_I('i(vd)'))
 
 # ---------------------------------------------------------------- geometry and the instance
@@ -299,7 +351,8 @@ for l, w, tag in ((60e-9, 1e-6, 'short_narrow'), (60e-9, 50e-6, 'short_wide'), (
     add(f'geometry_{tag}', f'geometry {tag.replace("_", " ")} (l = {l*1e9:g} nm, w = {w*1e6:g} um): id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=VG_SWEEP, l=l, w=w, cells=DC_I('i(vd)'))
     add(f'geometry_{tag}_idvd', f'geometry {tag.replace("_", " ")} (l = {l*1e9:g} nm, w = {w*1e6:g} um): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, l=l, w=w, cells=DC_I('i(vd)'))
     add(f'ac_geometry_{tag}', f'geometry {tag.replace("_", " ")} (l = {l*1e9:g} nm, w = {w*1e6:g} um): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', l=l, w=w, cells=AC_I('i(vg)', 'i(vd)'))
-REDUCTIONS = perturb('xl', 'xw', 'xld', 'xwd', 'll', 'lld', 'lln', 'wl', 'wld', 'wln')
+# the offsets at a few nm each; lld, lln, wld, wln act only with ll, wl not 0 (hsm2temp.c, dL = xld + ll / (Lgate + lld)^lln)
+REDUCTIONS = perturb('xl', 'xld', xw=5e-8, xwd=5e-8, ll=1e-12, lld=1e-7, lln=0.5, wl=1e-8, wld=1e-6, wln=0.5)
 add('geometry_reductions', 'the length and width offsets (xl, xw, xld, xwd, ll, lld, lln, wl, wld, wln): id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=VG_SWEEP, overrides=REDUCTIONS, cells=DC_I('i(vd)'))
 add('instance_multiplier_fingers', 'the instance: m = 2, nf = 2, ad, as, pd, ps, nrd = 2, nrs = 1.5 with rsh = 10 (corsrd -1): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides={'rsh': 10.0, 'corsrd': -1},
     instance={'m': 2.0, 'nf': 2.0, 'ad': 1e-12, 'as': 1.2e-12, 'pd': 4e-6, 'ps': 4.4e-6, 'nrd': 2.0, 'nrs': 1.5}, cells=DC_I('i(vd)', 'i(vb)'))
@@ -321,34 +374,57 @@ def binned_params():
     return out
 
 
-def binned_overrides(length, width, lbinn=1.0, wbinn=1.0):
-    """Every l/w/p param: a shift of about 1 % of its base at (length, width); hsm2set.c 1017-1020 divides by LG^lbinn, WG^wbinn in um."""
+def binned_overrides(length, width, bases, base=None, lbinn=1.0, wbinn=1.0, share=0.2):
+    """`base` (a cell's overrides) and the l/w/p params of `bases`: each a shift of `share` (20 %) of its base as the cell sets
+    it (else the card's) at (length, width); hsm2set.c 1017-1020 adds l / LG^lbinn, w / WG^wbinn, p / (LG^lbinn WG^wbinn), in um, to
+    the base, so the three together move it by three times `share`."""
+    base = dict(base or {})
     lg, wg = length * 1e6, width * 1e6
-    out = {}
-    for name, base in binned_params().items():
-        value = base_of(base)
+    out = dict(base)
+    for name, of in binned_params().items():
+        if of not in bases:
+            continue
+        value = base.get(of, base_of(of))
         if value is None:
-            raise SystemExit(f'no base for the binned `{name}` (`{base}`)')
+            raise SystemExit(f'no base for the binned `{name}` (`{of}`)')
         factor = {'l': lg ** lbinn, 'w': wg ** wbinn, 'p': lg ** lbinn * wg ** wbinn}[name[0]]
-        out[name] = float(f'{0.01 * value * factor:.4g}')
+        out[name] = float(f'{share * value * factor:.4g}')
     return out
 
 
-BIN = binned_overrides(L0, W0)
-FEATURES = {'coisub': 1, 'cogidl': 1, 'coiigs': 1, 'coisti': 1, 'wsti': 1e-5}
-add('binned_idvd', 'a binned card (every l, w, p parameter about 1 % of its base at L = 100 nm, W = 10 um): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=BIN, cells=DC_I('i(vd)'))
+# each binned cell carries the binned parameters of the model part it exercises, so each override acts where it is set
+BIN_CORE = ('clm1', 'clm2', 'clm3', 'muecb0', 'muecb1', 'mueph1', 'muesr1', 'ndep', 'ninv', 'nsubc', 'nsubp', 'sc1', 'sc3', 'scp1', 'scp3', 'vfbc', 'vmax', 'wfc', 'wl2', 'wvth0')
+BIN_RECIP = ('sc2', 'scp2', 'sc4')  # zeroed by corecip 1 (hsm2set.c 804-808)
+BIN_TEMP = ('bgtmp1', 'bgtmp2', 'eg0', 'muetmp', 'vtmp')
+BIN_SUBSTRATE = ('sub1', 'sub2', 'svbs', 'svds', 'svgs', 'ibpc1', 'ibpc2')
+BIN_GATE = ('gleak1', 'gleak2', 'gleak3', 'gleak6', 'glkb1', 'glkb2', 'glksd1', 'glksd2')
+BIN_GIDL = ('gidl1', 'gidl2')
+BIN_STI = ('nsti', 'wsti', 'scsti1', 'scsti2', 'vthsti', 'muesti1', 'muesti2', 'muesti3', 'nsubcsti1', 'nsubcsti2', 'nsubcsti3', 'nsubpsti1', 'nsubpsti2', 'nsubpsti3')
+BIN_JUNCTION = ('cisbk', 'js0', 'js0sw', 'nj', 'vdiffj')
+BIN_OVERLAP = ('lover', 'nover', 'vfbover', 'pgd1')
+BIN_NOISE = ('nftrp', 'nfalp')
+# clm1 at 0.5, so the binned shift does not pass its bound 1 (the card's value); sc3, scp1 and muecb1 large enough that a
+# tenth of each moves the current
+CORE_BASE = perturb(clm1=0.5, sc3=1e-8, scp1=0.5, muecb1=30.0)
+BIN = binned_overrides(L0, W0, BIN_CORE, CORE_BASE)
+add('binned_idvd', 'a binned card (the l, w, p parameters of the threshold, mobility and channel-length-modulation bases, each 20 % of its base at L = 100 nm, W = 10 um, with clm1 = 0.5, sc3 = 1e-8, scp1 = 0.5, muecb1 = 30): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=BIN, cells=DC_I('i(vd)'))
 add('binned_idvg', 'the binned card: id-vgs at vds = 1.5 V, vbs = -0.5 V', bias=dict(vd=1.5, vb=-0.5), analysis=VG_SWEEP, overrides=BIN, cells=DC_I('i(vd)'))
 add('binned_other_geometry', 'the binned card at L = 500 nm, W = 2 um: id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=VG_SWEEP, overrides=BIN, l=500e-9, w=2e-6, cells=DC_I('i(vd)'))
-add('binned_exponents', 'the binned card with lbinn = 1.1, wbinn = 0.9: id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=binned_overrides(L0, W0, 1.1, 0.9) | {'lbinn': 1.1, 'wbinn': 0.9}, cells=DC_I('i(vd)'))
-add('binned_reciprocity_off', 'the binned card with corecip 0 (so the binned sc2, scp2, sc4 act, which corecip 1 zeroes in hsm2set.c 805-807): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=BIN | perturb('sc2', 'scp2', 'sc4') | RECIP_OFF, cells=DC_I('i(vd)'))
-add('binned_features', 'the binned card with coisub, cogidl, coiigs, coisti on and ibpc1 (so the binned sub*, sv*, gidl*, gleak*, glksd*, glkb*, nsti, wsti, scsti*, vthsti, muesti*, nsubpsti*, nsubcsti*, ibpc* act): id-vds at vgs = 1.2 V, drain, bulk and gate currents', bias=dict(vg=1.2), analysis=VD_SWEEP,
-    overrides=BIN | FEATURES | {'ibpc1': VALUES['ibpc1']}, instance={'sa': 1e-6, 'sb': 2e-6, 'sd': 1e-6, 'nf': 2.0}, cells=DC_I('i(vd)', 'i(vb)', 'i(vg)'))
-add('binned_junctions', 'the binned card with the junction areas (the binned js0, js0sw, nj, cisbk, vdiffj act): vbs from -1.5 V to 0.8 V at vds = 0.05 V, bulk and drain currents', bias=dict(vd=0.05), analysis=dc('vb', -1.5, 0.8, 0.05), overrides=BIN | perturb('cisb', 'cvb', 'divx'),
+add('binned_exponents', 'the binned card of binned_idvd with lbinn = 1.1, wbinn = 0.9 (each l, w, p term divided by LG^1.1, WG^0.9 in um, hsm2set.c 1017-1020): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=BIN | {'lbinn': 1.1, 'wbinn': 0.9}, cells=DC_I('i(vd)'))
+add('binned_reciprocity_off', 'the binned card with corecip 0 and sc2 = 2, scp2 = 3, sc4 = 2 with their binned parameters (which corecip 1 zeroes in hsm2set.c 805-807): id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=binned_overrides(L0, W0, BIN_CORE + BIN_RECIP, CORE_BASE | perturb(sc2=2.0, scp2=3.0, sc4=2.0) | RECIP_OFF), cells=DC_I('i(vd)'))
+add('binned_substrate', 'the binned sub1, sub2, svbs, svds, svgs, ibpc1, ibpc2 with the substrate current of substrate_current and the bulk potential change (ibpc1 = 1e5, ibpc2 = 20): id-vds at vgs = 1.2 V, vbs = -0.5 V, drain and bulk currents', bias=dict(vg=1.2, vb=-0.5), analysis=VD_SWEEP,
+    overrides=binned_overrides(L0, W0, BIN_SUBSTRATE, ISUB | {'ibpc1': 1e5, 'ibpc2': 20.0}), instance=JUNCTION_AREAS, cells=DC_I('i(vd)', 'i(vb)'))
+add('binned_gate_current', 'the binned gleak1-3, gleak6, glkb1-2, glksd1-2 with the gate currents of gate_current_room: vgs from -1.5 V to 1.8 V at vds = 0.05 V, gate, drain and bulk currents', bias=dict(vd=0.05), analysis=dc('vg', -1.5, 1.8, 0.05),
+    overrides=binned_overrides(L0, W0, BIN_GATE, GATE), cells=DC_I('i(vg)', 'i(vd)', 'i(vb)'))
+add('binned_gidl', 'the binned gidl1, gidl2 with GIDL on (cogidl 1, gidl1-7 of gidl_idvd): vds to 1.8 V at vgs = 0 V, drain and bulk currents', analysis=VD_SWEEP, overrides=binned_overrides(L0, W0, BIN_GIDL, GIDL), cells=DC_I('i(vd)', 'i(vb)'))
+add('binned_sti', 'the binned STI parameters (each 15 % of its base: at 20 % the pmos device is lost to an FP exception in ngspice-47) with the STI of sti and scsti1 = scsti2 = 0.3 (coisti 1, sa = 0.2 um, sb = 0.3 um, sd, nf = 2): subthreshold id-vgs at vds = 1.5 V', bias=dict(vd=1.5), analysis=dc('vg', -0.3, 1.0, 0.02),
+    overrides=binned_overrides(L0, W0, BIN_STI, STI | {'scsti1': 0.3, 'scsti2': 0.3}, share=0.15), instance={'sa': 2e-7, 'sb': 3e-7, 'sd': 1e-6, 'nf': 2.0}, cells=DC_I('i(vd)'))
+add('binned_junctions', 'the binned js0, js0sw, nj, cisbk, vdiffj with the junctions of body_diode_junction_params, cisbk = 1e-9 A with cvbk = 0.05 (the reverse term cisbk (exp(-vbd cvbk / (nj vt)) - 1) of hsm2eval.c 6695-6713 is 0 at the card value of cvbk) and the junction areas: vbs from -1.5 V to 1.1 V at vds = 0.05 V (the binned nj moves the knee of vdiffj near 0.9 V), bulk and drain currents', bias=dict(vd=0.05), analysis=dc('vb', -1.5, 1.1, 0.05), overrides=binned_overrides(L0, W0, BIN_JUNCTION, JUNCTION_FORWARD | perturb('cisb', 'cvb', 'divx', cisbk=1e-9, cvbk=0.05)),
     instance=JUNCTION_AREAS, cells=DC_I('i(vb)', 'i(vd)'))
-add('ac_binned', 'the binned card with cgso, cgdo given (so the binned cgso, cgdo act with nover = 0): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides=BIN | perturb('cgso', 'cgdo', nover=0.0), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
-add('ac_binned_overlap', 'the binned card with the overlap charge model (the binned lover, vfbover, nover act): the admittances from the gate at vgs = 0.3 V, vds = 1 V', bias=dict(vg=0.3, vd=1.0), analysis=AC_GRID, ac='vg', overrides=BIN | {'vfbover': VALUES['vfbover']}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
-add('noise_binned', 'the output noise of the binned card (the binned nftrp, nfalp act), cothrml 1, coflick 1, vgs = 1 V', kind='noise', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides=BIN | perturb('nftrp', 'nfalp', cothrml=1, coflick=1), cells=NOISE)
-add('binned_hot', 'the binned card at 150 C: id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=BIN, temp=150.0, cells=DC_I('i(vd)'))
+add('ac_binned', 'the binned cgso, cgdo, given with nover = 0 (so they act): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides=binned_overrides(L0, W0, ('cgso', 'cgdo'), perturb('cgso', 'cgdo', nover=0.0)), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
+add('ac_binned_overlap', 'the binned lover, nover, vfbover, pgd1 with the overlap charge model: the admittances from the gate at vgs = 0.3 V, vds = 1 V', bias=dict(vg=0.3, vd=1.0), analysis=AC_GRID, ac='vg', overrides=binned_overrides(L0, W0, BIN_OVERLAP, {'vfbover': VALUES['vfbover']}), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
+add('noise_binned', 'the output noise with the binned nftrp, nfalp, cothrml 1, coflick 1, vgs = 1 V', kind='noise', bias=dict(vg=1.0, vd=1.0), analysis=NOISE_GRID, overrides=binned_overrides(L0, W0, BIN_NOISE, perturb('nftrp', 'nfalp', cothrml=1, coflick=1)), cells=NOISE)
+add('binned_hot', 'the binned card with the binned temperature bases (bgtmp1, bgtmp2, eg0, muetmp, vtmp) at 150 C: id-vds at vgs = 1.2 V', bias=dict(vg=1.2), analysis=VD_SWEEP, overrides=binned_overrides(L0, W0, BIN_CORE + BIN_TEMP, CORE_BASE), temp=150.0, cells=DC_I('i(vd)'))
 
 
 # ================================================================ writing
@@ -592,6 +668,17 @@ def main():
             '# NQS model in AC and transient, the noise, the geometry grid, binned cards, three temperatures (-55, 27, 150 C) and',
             '# tnom = 50 C, and the decks of ngspice\'s tests/hisim translated. Written by a generator from one table of cases',
             '# (.specs/features/spice-models/tools/hisim/hisim2); the pmos twins negate every bias.']
+    head.append('# The parameters no cell can move, and why (each set in instance_flags_op): info and show print only (hsm2ld.c 117, 692-747);')
+    head.append('# coerrrep reports the RANGECHECK bounds (hsm2set.c 76-92); byptol is the bypass tolerance of the load (hsm2ld.c 68), which a')
+    head.append('# converged point does not see; coiprv and copprv take the previous iteration as the start of the surface-potential solve')
+    head.append('# (hsm2eval.c 1265, 1329), the converged value the same; lmin, lmax, wmin, wmax only check the instance (hsm2set.c 1002; the')
+    head.append('# choice among name.N cards is the netlist reader\'s, inpgmod.c 309-320); the *_max limits feed the safe-operating-area')
+    head.append('# warnings of hsm2soachk.c only; ic is ignored by .op on both sides; noise is set to 1 whatever the card gives (hsm2set.c 130).')
+    head.append('# The selector pairs whose cells agree within the contract by the C: corsrd -1 and 1 (the same series resistances as nodes')
+    head.append('# or inside the bias loop) and coqovsm 0 and 2 (the overlap surface potential from its lower or upper analytical bound).')
+    head.append('# The QA cells left out as repeats (each agrees in ngspice-47 within its contract with the cell of the test after the')
+    head.append('# arrow at the same bias; the biasList values left out, per polarity, all when not given):')
+    head += [f'#   {name} -> {same}' + ''.join(f'; {pol} V = {", ".join(f"{v:g}" for v in values)}' for pol, values in by_pol.items() if values is not None) for name, (same, by_pol) in qa.SAME_AS.items()]
     if DROPPED:
         head.append(f'# The QA card entries ngspice-47 hisim2 does not know are left out: {", ".join(DROPPED)}.')
     head.append('')

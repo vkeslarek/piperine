@@ -1,4 +1,4 @@
-* nmos, the overlap, outer and lateral-field charges moved (ovslp, ovmag, vfbover, nover, lover, xqy, xqy1, xqy2, qyrat, cgbo, tpoly, pgd1, pgd2, pgd4, kappa) with corecip 0 and coqy 1: the admittances from the gate at vgs = 1.5 V, vds = 1 V
+* nmos, the overlap and outer charges moved (vfbover, nover, lover, cgbo, tpoly, pgd1, pgd2, pgd4, kappa) with corecip 0 and coqy 1: the admittances from the gate at vgs = 1.5 V, vds = 1 V
 VD d 0 DC 1.0
 VG g 0 DC 1.5 AC 1
 VS s 0 DC 0.0
@@ -50,9 +50,9 @@ M1 d g s b hm l=1e-07 w=1e-05
 + wln=0
 + rsh=0
 + rshg=0
-+ xqy=1.1e-08
-+ xqy1=1e-15
-+ xqy2=2.2
++ xqy=1E-08
++ xqy1=0
++ xqy2=0
 + rs=0
 + rd=0
 + vfbc=-0.9
@@ -180,8 +180,8 @@ M1 d g s b hm l=1e-07 w=1e-05
 + cgso=0
 + cgdo=0
 + tnom=27
-+ ovslp=3.3e-08
-+ ovmag=5.5
++ ovslp=3E-08
++ ovmag=5
 + ibpc1=0
 + ibpc2=0
 + dly1=1E-08
@@ -189,7 +189,7 @@ M1 d g s b hm l=1e-07 w=1e-05
 + dly3=1E-07
 + nsubpl=0.3
 + nsubpfac=1.0
-+ qyrat=0.55
++ qyrat=0.5
 + gdl=0.01067
 + gdlp=0.2198
 + ptl=0.3614

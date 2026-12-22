@@ -187,8 +187,8 @@ M1 d g s b hm l=1e-07 w=1e-05
 + dly1=1.995E-09
 + dly2=0.195
 + dly3=8.511E-08
-+ gdl=0.011737
-+ gdlp=0.24178
++ gdl=0.1
++ gdlp=0.5
 + sc4=0
 + muepld=1.0e-6
 + ninvd=0

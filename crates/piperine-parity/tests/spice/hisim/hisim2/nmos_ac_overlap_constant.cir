@@ -1,4 +1,4 @@
-* nmos, nover = 0 with cgso, cgdo given (the constant overlap capacitances): the admittances from the gate at vgs = 1.2 V, vds = 1 V
+* nmos, nover = 0 with cgso, cgdo given and ovslp = 1e-7, ovmag = 20 (read only when nover = 0, hsm2eval.c lines 5921-5950): the admittances from the gate at vgs = 1.2 V, vds = 1 V
 VD d 0 DC 1.0
 VG g 0 DC 1.2 AC 1
 VS s 0 DC 0.0
@@ -180,8 +180,8 @@ M1 d g s b hm l=1e-07 w=1e-05
 + cgso=2e-10
 + cgdo=2e-10
 + tnom=27
-+ ovslp=3E-08
-+ ovmag=5
++ ovslp=1e-07
++ ovmag=20.0
 + ibpc1=0
 + ibpc2=0
 + dly1=1E-08

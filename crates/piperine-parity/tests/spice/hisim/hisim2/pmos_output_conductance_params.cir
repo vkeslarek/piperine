@@ -137,7 +137,7 @@ M1 d g s b hm l=1e-07 w=1e-05
 + bs2=0.9
 + tpoly=0
 + cgbo=0
-+ clm1=1.1
++ clm1=0.9
 + clm2=1.54
 + clm3=0.858
 + clm5=1.1

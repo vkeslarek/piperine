@@ -1,4 +1,4 @@
-* pmos, corecip 0 (the short-channel terms sc2, scp2, sc4 kept, with sc3vbs) and coqy 1: id-vds at vgs = 1.2 V, vbs = -0.5 V
+* pmos, corecip 0 (the short-channel terms sc2, scp2, sc4 kept, the pocket charge terms bs1, bs2, and sc3 = 1e-5 held at its bound from sc3vbs = -0.5 V, hsm2temp.c 705-803): id-vds at vgs = 1.2 V, vbs = -0.5 V
 VD d 0 DC 0.0
 VG g 0 DC -1.2
 VS s 0 DC 0.0
@@ -19,7 +19,7 @@ M1 d g s b hm l=1e-07 w=1e-05
 + coign=0
 + codfm=0
 + corbnet=0
-+ coqy=1
++ coqy=0
 + corecip=0
 + vmax=2.003E+06
 + bgtmp1=0.000695
@@ -68,7 +68,7 @@ M1 d g s b hm l=1e-07 w=1e-05
 + scp3=6.166E-08
 + sc1=0
 + sc2=0.1
-+ sc3=1.175E-07
++ sc3=1e-05
 + pgd1=0
 + pgd2=0
 + pgd4=0.129
@@ -133,8 +133,8 @@ M1 d g s b hm l=1e-07 w=1e-05
 + npext=2.809E+17
 + scp21=0.7031
 + scp22=0
-+ bs1=0
-+ bs2=0.9
++ bs1=0.1
++ bs2=0.5
 + tpoly=0
 + cgbo=0
 + clm1=0.95
@@ -211,6 +211,6 @@ M1 d g s b hm l=1e-07 w=1e-05
 + nsubcwp2=1
 + muephw2=0
 + muepwp2=1
-+ sc3vbs=-1.0
++ sc3vbs=-0.5
 .dc vd 0.0 -1.8 -0.05
 .end

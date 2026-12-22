@@ -22,7 +22,7 @@ VALUES = {
     'rs': 1e-4, 'rd': 1e-4, 'rsh': 10.0,
     # threshold, short channel, pocket, poly depletion, quantum effects
     'nsubpw': 1e-3, 'scp2': 0.1, 'scp3': 5e-8, 'sc2': 0.1, 'sc4': 0.1, 'pgd1': 0.01, 'ndepw': 0.1, 'ninvd': 0.1,
-    'ninvdl': 0.1, 'wvth0': 0.01, 'npextw': 0.01, 'scp22': 0.1, 'qme1': 0.05, 'qme3': 1e-10, 'sc3vbs': -1.0,
+    'ninvdl': 0.1, 'wvth0': 0.01, 'npextw': 0.01, 'scp22': 0.1, 'qme1': 1e-10, 'qme3': 1e-10, 'sc3vbs': -1.0,
     'nsubcw2': -0.01, 'bs1': 0.03,
     # mobility
     'muepld': 1e-6, 'muepwd': 1e-6, 'muesrw': -5e-6, 'muephw2': -0.01, 'muecb0lp': 0.1, 'muecb1lp': 0.1, 'mueplp2': 1.1,

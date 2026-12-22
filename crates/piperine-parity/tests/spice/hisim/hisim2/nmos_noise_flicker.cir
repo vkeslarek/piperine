@@ -1,4 +1,4 @@
-* nmos, the output noise at the drain behind 100 Ohm from 1 V, coflick 1 with nftrp, nfalp, cit, falph moved, vgs = 1.0 V
+* nmos, the output noise at the drain behind 100 Ohm from 1 V, coflick 1 with nftrp, nfalp, falph moved and cit = 1e-6 (the card has 0), vgs = 1.0 V
 VDD supply 0 DC 1.0
 VG g 0 DC 1.0 AC 1
 VS s 0 DC 0.0
@@ -176,7 +176,7 @@ M1 d g s b hm l=1e-07 w=1e-05
 + pzadd0=0.1
 + nftrp=11000000000.0
 + nfalp=1.1e-19
-+ cit=1e-08
++ cit=1e-06
 + kappa=3.9
 + cgso=0
 + cgdo=0

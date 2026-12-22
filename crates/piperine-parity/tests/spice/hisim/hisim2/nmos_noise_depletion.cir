@@ -1,4 +1,4 @@
-* nmos, the output noise at the drain behind 100 Ohm from 1 V, the depletion-mode device (codep 1) with coflick 1 and cothrml 1 (which hsm2set.c skips in depletion mode), vgs = 0.5 V
+* nmos, the output noise at the drain behind 100 Ohm from 1 V, the depletion-mode device (codep 1) with coflick 1 (nftrp, nfalp moved) and cothrml 1 (which hsm2set.c skips in depletion mode), vgs = 0.5 V
 VDD supply 0 DC 1.0
 VG g 0 DC 0.5 AC 1
 VS s 0 DC 0.0
@@ -174,8 +174,8 @@ M1 d g s b hm l=1e-07 w=1e-05
 + igtemp3=0
 + vzadd0=0.1
 + pzadd0=0.1
-+ nftrp=0
-+ nfalp=0
++ nftrp=11000000000.0
++ nfalp=1.1e-19
 + cit=0
 + kappa=3.9
 + cgso=0

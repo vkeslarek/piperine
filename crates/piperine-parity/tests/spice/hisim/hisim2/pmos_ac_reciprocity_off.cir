@@ -1,4 +1,4 @@
-* pmos, corecip 0: the admittances from the gate at vgs = 1.2 V, vds = 1 V
+* pmos, corecip 0 with sc2 = 2, scp2 = 3, sc4 = 2 (the short-channel terms corecip 1 zeroes; corecip alone moves no admittance here): the admittances from the gate at vgs = 1.2 V, vds = 1 V
 VD d 0 DC -1.0
 VG g 0 DC -1.2 AC 1
 VS s 0 DC 0.0
@@ -64,10 +64,10 @@ M1 d g s b hm l=1e-07 w=1e-05
 + nsubpw=-0.0007244
 + nsubpwp=2.116
 + scp1=0
-+ scp2=0
++ scp2=3.0
 + scp3=6.166E-08
 + sc1=0
-+ sc2=0
++ sc2=2.0
 + sc3=1.175E-07
 + pgd1=0
 + pgd2=0
@@ -189,7 +189,7 @@ M1 d g s b hm l=1e-07 w=1e-05
 + dly3=8.511E-08
 + gdl=0.02028
 + gdlp=0.3548
-+ sc4=0
++ sc4=2.0
 + muepld=1.0e-6
 + ninvd=0
 + nsubpl=0.3483

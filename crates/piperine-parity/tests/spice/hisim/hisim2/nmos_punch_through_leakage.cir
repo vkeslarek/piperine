@@ -190,8 +190,8 @@ M1 d g s b hm l=1e-07 w=1e-05
 + nsubpl=0.3
 + nsubpfac=1.0
 + qyrat=0.5
-+ gdl=0.011737
-+ gdlp=0.24178
++ gdl=0.1
++ gdlp=0.5
 + ptl=0.39754
 + ptlp=1.1
 + pt4=0.01

@@ -216,9 +216,6 @@ M1 d g s b hm l=1e-07 w=1e-05
 + ndepml=0.1
 + ndepmlp=1.1
 + tndep=2.2e-07
-+ depleak=0.55
-+ depleakl=0.1
-+ depleaklp=1.1
 + depeta=0.1
 + depmue0=1100.0
 + depmue0l=0.1
@@ -226,9 +223,6 @@ M1 d g s b hm l=1e-07 w=1e-05
 + depmue1=100.0
 + depmue1l=0.1
 + depmue1lp=1.1
-+ depmueback0=110.0
-+ depmueback0l=0.1
-+ depmueback0lp=1.1
 + depmueback1=50.0
 + depmueback1l=0.1
 + depmueback1lp=1.1
@@ -237,14 +231,12 @@ M1 d g s b hm l=1e-07 w=1e-05
 + depvmax=33000000.0
 + depvmaxl=0.1
 + depvmaxlp=1.1
-+ depvdsef1=2.2
-+ depvdsef1l=0.1
-+ depvdsef1lp=1.1
-+ depvdsef2=0.55
-+ depvdsef2l=0.1
-+ depvdsef2lp=1.1
 + depbb=1.1
 + depmuetmp=1.65
++ depmueback0=10.0
++ depmueback0l=0.5
++ depmueback0lp=2.0
++ depvdsef2=2.0
 + codep=1
 .options temp=-55.0
 .dc vd 0.0 -1.8 -0.05

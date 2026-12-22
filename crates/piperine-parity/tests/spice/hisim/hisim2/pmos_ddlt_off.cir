@@ -1,4 +1,4 @@
-* pmos, coddlt 0 (the old smoothing of Vdseff) with ddltmax, ddltslp, ddltict moved: id-vds at vgs = 1.2 V
+* pmos, coddlt 0 (the old smoothing of Vdseff) with ddltmax = 5, ddltslp = 10, ddltict = 0 (inside the RANGECHECK bounds of hsm2set.c 1204-1206): id-vds at vgs = 1.2 V
 VD d 0 DC 0.0
 VG g 0 DC -1.2
 VS s 0 DC 0.0
@@ -28,9 +28,9 @@ M1 d g s b hm l=1e-07 w=1e-05
 + tox=1.6E-09
 + xld=3.88E-09
 + lover=1.9E-08
-+ ddltmax=11.0
-+ ddltslp=2.97
-+ ddltict=1.408
++ ddltmax=5.0
++ ddltslp=10.0
++ ddltict=0.0
 + vfbover=0.0
 + nover=1.7E+19
 + xwd=-7.244E-09
