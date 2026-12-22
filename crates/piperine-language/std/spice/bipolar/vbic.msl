@@ -7,7 +7,7 @@
 //! quasi-saturation of the epitaxial collector, the resistances with their internal nodes, the limiting of the junction
 //! voltages, the temperature mapping of `vbictemp.c` and `vbicload.c`, the charges with the excess-phase network, the
 //! thirteen noise sources, the reported quantities and the safe-operating-area records. `Vbic` is ngspice's
-//! four-terminal instance; `VbicSelfHeating` adds the thermal node `dt`. The two share their equations through the
+//! four-terminal instance; `VbicSelfHeating` adds the thermal port `tj`. The two share their equations through the
 //! functions of this file, which restate `vbic_4T_et_cf_t` (`vbictemp.c`) and `vbic_4T_et_cf_fj` (`vbicload.c`) value
 //! by value, in their order, without the derivatives the generated C carries beside each value.
 
@@ -1578,13 +1578,13 @@ digital for Vbic {
     }
 }
 
-/// A VBIC transistor with the thermal port `dt` (ngspice levels 4 and 9, five terminals): the equations of `Vbic`, read
-/// at the instance temperature plus the rise, the potential of `dt` damped by `DEVlimitlog`, when self-heating is on
-/// (`rth` above zero and `selft` left out or 1, `vbicsetup.c` 471-481); the dissipated power then flows into `dt`, and
+/// A VBIC transistor with the thermal port `tj` (ngspice levels 4 and 9, five terminals): the equations of `Vbic`, read
+/// at the instance temperature plus the rise, the potential of `tj` damped by `DEVlimitlog`, when self-heating is on
+/// (`rth` above zero and `selft` left out or 1, `vbicsetup.c` 471-481); the dissipated power then flows into `tj`, and
 /// `rth` and `cth`, scaled by `area` and `m`, carry it to `gnd`. From ngspice-47 `src/spicelib/devices/vbic/vbicask.c,
 /// src/spicelib/devices/vbic/vbicload.c, src/spicelib/devices/vbic/vbicnoise.c, src/spicelib/devices/vbic/vbicsetup.c,
 /// src/spicelib/devices/vbic/vbicsoachk.c, src/spicelib/devices/vbic/vbictemp.c`; see `std/spice/NOTICE`.
-pub module VbicSelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Electrical, dt: Thermal) {
+pub module VbicSelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Electrical, tj: Thermal) {
     /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `npn` or `pnp` of the model card).
     polarity: BjtPolarity = BjtPolarity::Npn;
     /// Area factor.
@@ -2012,10 +2012,10 @@ analog for VbicSelfHeating {
         -polarity_sign * critical
     };
     // `vbicsetup.c` 471-481: self-heating is on when `rth` is above zero and `selft` is left out or 1; the rise is the
-    // potential of `dt`, damped by `DEVlimitlog` (`potential`, as the param `temp` takes the name of the probe `temp`)
+    // potential of `tj`, damped by `DEVlimitlog` (`potential`, as the param `temp` takes the name of the probe `temp`)
     let self_heating = (selft.is_none() || selft == Some(1)) && rth > 0.0;
     let vrth = if self_heating {
-        limit(potential(dt), |new, old| limitlog(new, old, RISE_TOLERANCE), 0.0)
+        limit(potential(tj), |new, old| limitlog(new, old, RISE_TOLERANCE), 0.0)
     } else {
         0.0
     };
@@ -2210,9 +2210,9 @@ analog for VbicSelfHeating {
     // the thermal node: the power flows out through `rth` and `cth` and the dissipated power flows in (`Ith` is its
     // negative)
     if self_heating {
-        pwr(dt) +> branch.irth + ddt(branch.qcth) + branch.ith;
+        pwr(tj) +> branch.irth + ddt(branch.qcth) + branch.ith;
     } else {
-        pwr(dt) +> 0.0;
+        pwr(tj) +> 0.0;
     }
 }
 

@@ -488,7 +488,7 @@ FAMILY_NOTES = {
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# VBIC (T109): the sections `Vbic(c, b, e, s)` and `VbicSelfHeating(c, b, e, s, dt)` of the page `bipolar`. Everything the
+# VBIC (T109): the sections `Vbic(c, b, e, s)` and `VbicSelfHeating(c, b, e, s, tj)` of the page `bipolar`. Everything the
 # generic rules above do not state for VBIC is here: the units of the VBIC 1.2 reference manual (C. McAndrew et al., "VBIC95,
 # the vertical bipolar inter-company model", IEEE JSSC 31(10), 1996, and the VBIC 1.2 parameter list), the declarations the
 # setup's given flags decide, the renamed model `dtemp`, the rows that ngspice accepts and never reads, and the decisions.
@@ -549,7 +549,7 @@ INTROS["vbic"] = ("ngspice: element `Q`, `.model ... npn|pnp level=4` (or `level
                   "roll-off, the base currents of the intrinsic and extrinsic base, the parasitic substrate transistor, weak "
                   "avalanche, the Kull quasi-saturation of the epitaxial collector, the B-E breakdown, the depletion charges with "
                   "the smoothing `aje`, `ajc`, `ajs` and the reach-through `vrt`, `art`. Ports `c, b, e, s` (the substrate is a "
-                  "port, design 3.1 rule 5); `VbicSelfHeating` below adds the thermal port `dt`. Internal nodes: `collector` "
+                  "port, design 3.1 rule 5); `VbicSelfHeating` below adds the thermal port `tj`. Internal nodes: `collector` "
                   "(`rcx` not zero), `base` (`rbx` not zero), `emitter` (`re` not zero), `substrate` (`rs` not zero), and always "
                   "`collector_intrinsic`, `base_parasitic`, `base_intrinsic` (ngspice's `collCI`, `baseBP`, `baseBI`), and the "
                   "excess-phase nodes `xf1`, `xf2` when `td` is above zero.")
@@ -557,13 +557,13 @@ MODULES["vbic"] = "Vbic"
 POLARITY["vbic"] = ("BjtPolarity", ["Npn", "Pnp"])
 
 EXTRA_SECTIONS["vbic"] = [
-    "## `VbicSelfHeating(c, b, e, s, dt)`", "",
+    "## `VbicSelfHeating(c, b, e, s, tj)`", "",
     "The same params as `Vbic` (the table above, row for row); the module exists because a carrier port is never optional "
-    "(design 3.1 rule 4). It is ngspice's five-terminal instance: the thermal node `dt` (a `Thermal` port, its potential the "
+    "(design 3.1 rule 4). It is ngspice's five-terminal instance: the thermal node `tj` (a `Thermal` port, its potential the "
     "rise above the device temperature) receives the dissipated power and carries the thermal resistance `rth` and the "
     "capacitance `cth` to the ambient (`gnd`), both scaled by `area` and `m` as ngspice scales them. The model equations read "
     "the device temperature plus the rise, limited by `limitlog` with ngspice's tolerance of 100 K. Self-heating is on when "
-    "`rth` is above zero and `selft` is left out or 1 (`vbicsetup.c` 471-481); off, the module contributes nothing to `dt` and "
+    "`rth` is above zero and `selft` is left out or 1 (`vbicsetup.c` 471-481); off, the module contributes nothing to `tj` and "
     "reads no rise, as ngspice's instance does with its fifth node.", "",
 ]
 
@@ -571,7 +571,10 @@ FAMILY_NOTES["bipolar"] = FAMILY_NOTES["bipolar"] + [
     "**`Vbic` and `VbicSelfHeating` are ngspice's four- and five-terminal VBIC** (design 3.1 rule 4). ngspice ties a missing "
     "thermal node to ground (`inp2q.c` 80-82), so its four-terminal instance reads a rise of zero whatever `rth` is: `Vbic` "
     "has no thermal port and reads none, and `rth`, `cth`, `selft` are params of both modules (they are ngspice's model "
-    "params), inert in `Vbic`. `level=4` and `level=9` both select this table; neither is a param.",
+    "params), inert in `Vbic`. `level=4` and `level=9` both select this table; neither is a param. The thermal port of "
+    "`VbicSelfHeating` is `tj` (design 3.2 rule 5, the name of a junction-temperature terminal; coordinator ruling "
+    "2026-12-22, as `Hicum2SelfHeating`, `DiodeSelfHeating` and `VdmosSelfHeating`): an ngspice element's nodes have no "
+    "names, and `dt` is an instance param of HICUM, so the port takes the name the library gives every thermal terminal.",
     "**`selft` is `Option<i32>`, `td` and `rth` are `f64 = 0.0`**: the setup reads the given flags of `td` and `rth` only "
     "together with `> 0` (`vbicsetup.c` 471-489), so a default of 0 gives the same results; `selft` changes the result when "
     "given (any value but 1 turns self-heating off) and when left out (on), so it stays an `Option`. ngspice refuses no value "
