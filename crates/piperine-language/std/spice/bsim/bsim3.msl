@@ -630,9 +630,7 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     xpart: f64 = 0.0;
     /// Non-quasi-static Elmore Constant Parameter: scales the drift part of the relaxation rate of the charge node,
     /// `u0 elm / (cox weffCV leffCV^3)` times the channel charge (`b3temp.c` 620-621). ngspice's instance copy (802-803)
-    /// divides by a stale root where `leffCV^2` is meant, so in ngspice-47 `elm` changes nothing and a card with `nqsmod`
-    /// or `acnqsmod` 1 runs away from ngspice-47's answer here (136 to 667 contracts on the matrix's cards), deviation
-    /// BSIM3-3.
+    /// divides by a stale root where `leffCV^2` is meant, so in ngspice-47 `elm` changes nothing (deviation BSIM3-3).
     elm: f64 = 5.0;
     /// Effective Vds parameter [V].
     delta: f64 = 0.01;
