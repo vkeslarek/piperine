@@ -17,11 +17,13 @@ impl CarrierTyping<'_, '_> {
     pub(super) fn reaction(&mut self, reaction: &ReactionData, file: FileId) {
         let span = self.state.design.expression_node(reaction.event).span;
         self.state.positions.note(reaction.event, 20, "the event head of `on`");
-        match self.infer_event_position(reaction.event) {
-            Some(CheckedType::Event) | None => {}
-            Some(other) => {
-                let message = format!("the head of `on` has type `{}`: it must be an `Event`; a `bool` alone is not an event (§12.1.10)", other.name(self.state.design));
-                self.coded(file, "E0430", span, message, "not an `Event`");
+        if !self.modules().refuse_chosen_event_head(reaction.event) {
+            match self.infer_event_position(reaction.event) {
+                Some(CheckedType::Event) | None => {}
+                Some(other) => {
+                    let message = format!("the head of `on` has type `{}`: it must be an `Event`; a `bool` alone is not an event (§12.1.10)", other.name(self.state.design));
+                    self.coded(file, "E0430", span, message, "not an `Event`");
+                }
             }
         }
         let design = self.state.design;

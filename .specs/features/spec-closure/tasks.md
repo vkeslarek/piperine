@@ -15428,7 +15428,7 @@ Proof: run lang-elab-digital | test commits::elab02_ac5_commit_s_selector_not_co
 **C113** - WHEN a param only chooses which node a probe reads (`v(if q > 0.0 { a } else { b })`) THEN the param SHALL stay settable (`structural false`). (ELAB-02, AC 6)
 Proof: run api-session | test metadata::elab02_ac6_param_only_chooses_node_probe_reads_v ... ok
 
-**C114** - IF the template at the head of a placement, a connection, the target of a contribution or of a definition, the head of an `on` or a stream name depends on a value later than `const` THEN the system SHALL report `E0133` naming the use and the value (`E0362` for the template, `E0188` for an index that does not fold). (ELAB-03, AC 1)
+**C114** - IF the template at the head of a placement, a connection, the target of a contribution or of a definition, the head of an `on` or a stream name depends on a value later than `const` THEN the system SHALL report `E0133` naming the use and the value (`E0362` for the template, `E0188` for an index that does not fold, `E0602` for the stream name, row 5 of B.2.1; PARA REVISAO). (ELAB-03, AC 1)
 Proof: run lang-elab-structure | test structure_choice::elab03_ac1_template_head_placement_connection_target_contribution_definition ... ok
 
 **C115** - WHEN `let s = Sink(if p > 0.0 { a } else { b });` is written with `p` a param THEN the system SHALL accept it and `p` SHALL be structural. (ELAB-03, AC 2)

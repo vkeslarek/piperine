@@ -209,15 +209,7 @@ impl ModuleTyping<'_, '_> {
     /// does. A choice over params, constants, generation indexes and `let`s of those is made at elaboration.
     pub(in crate::types) fn judge_node_choices(&mut self) {
         for expr in std::mem::take(&mut self.state.modules.node_choices) {
-            let (form, read) = match self.state.design.expression_node(expr).kind.clone() {
-                BodyExpressionKind::If { condition: cond, .. } => ("an `if`", self.run_read(cond, &mut Vec::new())),
-                BodyExpressionKind::Match { scrutinee, arms } => {
-                    let guards = arms.iter().filter_map(|arm| arm.guard).find_map(|guard| self.run_read(guard, &mut Vec::new()));
-                    ("a `match`", self.run_read(scrutinee, &mut Vec::new()).or(guards))
-                }
-                _ => continue,
-            };
-            let Some(read) = read else { continue };
+            let Some((form, read)) = self.run_choice(expr) else { continue };
             let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
             let used = StructureUse::of(self.state.design, expr).described();
             let message = format!(
@@ -225,6 +217,34 @@ impl ModuleTyping<'_, '_> {
             );
             self.coded(file, "E0133", span, message, "a node chosen at run time");
             self.state.modules.chosen_nodes.insert(expr);
+        }
+    }
+
+    /// `E0133` for an `on` head `head` whose event is a method of an `if` or a `match` of carriers the run chooses (ELAB-03): the
+    /// head makes structure, so it names one carrier. `true` when reported, and the head is then not typed.
+    pub(in crate::types) fn refuse_chosen_event_head(&mut self, head: BodyExpressionId) -> bool {
+        let chosen: Vec<(BodyExpressionId, &'static str, String)> = StructureUse::event_receivers(self.state.design, head)
+            .into_iter()
+            .filter_map(|receiver| self.run_choice(receiver).map(|(form, read)| (receiver, form, read)))
+            .collect();
+        for (receiver, form, read) in &chosen {
+            let (file, span) = (self.file_of_expression(*receiver), self.state.design.expression_node(*receiver).span);
+            let message = format!("{form} chooses the carrier of an event by {read}, in the head of an `on`: a carrier is hardware, chosen at elaboration or named (§1.4.7)");
+            self.coded(file, "E0133", span, message, "a carrier chosen at run time");
+        }
+        !chosen.is_empty()
+    }
+
+    /// The form of the choice `expr` is (an `if` or a `match`) and what it reads of the run; `None` for any other expression and
+    /// for a choice made at elaboration.
+    fn run_choice(&self, expr: BodyExpressionId) -> Option<(&'static str, String)> {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::If { condition: cond, .. } => self.run_read(*cond, &mut Vec::new()).map(|read| ("an `if`", read)),
+            BodyExpressionKind::Match { scrutinee, arms } => {
+                let guards = arms.iter().filter_map(|arm| arm.guard).find_map(|guard| self.run_read(guard, &mut Vec::new()));
+                self.run_read(*scrutinee, &mut Vec::new()).or(guards).map(|read| ("a `match`", read))
+            }
+            _ => None,
         }
     }
 

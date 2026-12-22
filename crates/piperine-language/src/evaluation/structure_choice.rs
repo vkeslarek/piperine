@@ -1,7 +1,8 @@
 //! A use that makes structure needs one leaf (ELAB-03, P2.4): what a chosen node is used for, so the refusal of a choice the
 //! run makes names the use beside the value that chooses (`types/module/handles.rs`).
 
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationKind, Design, PomResolution, StructClass};
+use crate::elaboration::ConstEval;
+use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationKind, Design, PomResolution, StructClass};
 
 /// What a chosen node stands for where it is written.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +37,28 @@ impl StructureUse {
             StructureUse::Connection => ", in a connection",
             StructureUse::Other => "",
         }
+    }
+
+    /// The expressions whose method makes an event of the `on` head `head`: the receiver of each disjunct's call, through
+    /// parentheses, `||`, `&&` and a `let` of the module body.
+    pub(crate) fn event_receivers(design: &Design, head: BodyExpressionId) -> Vec<BodyExpressionId> {
+        match &design.expression_node(Self::peeled(design, head)).kind {
+            BodyExpressionKind::Binary { op: BinaryOperator::Or | BinaryOperator::And, left, right } => {
+                let mut receivers = Self::event_receivers(design, *left);
+                receivers.extend(Self::event_receivers(design, *right));
+                receivers
+            }
+            BodyExpressionKind::MethodCall { receiver, .. } => vec![Self::named(design, *receiver)],
+            _ => Vec::new(),
+        }
+    }
+
+    /// `expression` peeled, or the value of the module-body `let` it names.
+    fn named(design: &Design, expression: BodyExpressionId) -> BodyExpressionId {
+        let peeled = Self::peeled(design, expression);
+        let BodyExpressionKind::Path(path) = &design.expression_node(peeled).kind else { return peeled };
+        let Some(PomResolution::Declaration(read)) = design.path_node(*path).segments.last().map(|segment| segment.resolution) else { return peeled };
+        ConstEval::body_let_value(design, read).map_or(peeled, |value| Self::peeled(design, value))
     }
 
     /// Whether the call `call` places a module: its head names one, an alias of one, or a template written in place.
