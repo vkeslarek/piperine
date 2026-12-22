@@ -21,7 +21,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run lang-std**: `cargo test -p piperine-language --test std mcu`
 **Run plan-shape**: `cargo test -p piperine-plan --test shape interface`
 **Run plan-circuit**: `cargo test -p piperine-plan --test circuit external`
-**Run transpile-compile**: `cargo test -p piperine-transpile --test compile external`
+**Run transpile-compile**: `cargo test -p piperine-transpile --test compile -- external descriptor_check`
 **Run abi-contract**: `cargo test -p piperine-abi --test contract`
 **Run mcu**: `cargo test -p piperine-mcu`
 **Run mcu-nostd**: `cargo build -p piperine-mcu --no-default-features 2>&1`
