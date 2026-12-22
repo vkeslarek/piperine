@@ -3316,6 +3316,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: `tests/book/spice_<chapter>.rs` (modules of the `book` target, declared in `tests/book/main.rs`; a row of `tests/book/inventory.tsv` per listing)
 **Gate**: Build; Run book; Run parity-bsim; Run gates; Run spec
 **Commit**: `docs(book): spice phase 14`
+**Not written (2026-12-22)**: the Book has no SPICE part yet (no earlier phase's Book task is written), every stated value of its listings needs a run, Appendix I is written by `appendix_i_is_fresh` with `PIPERINE_WRITE_APPENDIX_I=1` (a cargo run), and the close needs the phase's verification and merge; left whole for the phase close after the merge+build lane, with SC3; `GAPS.md` and `ROADMAP.md` unchanged
 
 ---
 
