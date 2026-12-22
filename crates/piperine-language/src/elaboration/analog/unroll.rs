@@ -35,33 +35,16 @@ use crate::types::Callee;
 const TRIPS: i128 = 1 << 24;
 pub(super) const DEPTH: usize = 1024;
 
-/// What an analog loop holds that cannot stay a loop.
+/// Why an `analog` loop is unrolled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::elaboration) enum UnrollHeld {
-    /// A contribution to a branch (§11 rule 12).
-    Contribution,
-    /// A placement of a module with a result (§8.3.4).
-    Placement,
-    /// An element `w[k]` of an array of nodes: the node an index names is fixed at elaboration (`elements.rs`).
-    NodeElement,
-    /// A placement that is a site of its own (§14): one copy per iteration, so its trip count folds at elaboration.
-    Site(CoreSite),
-    /// An assignment to a `let` that a `ddx`, a `ddt`, a `delay`, a `noise`, a `convolve` or a `limit` reads: those read the value
-    /// the `let` holds where code stands alone, which is the value of each iteration (`value/assignments.rs`).
-    Assignment,
-}
-
-impl UnrollHeld {
-    /// What the loop holds, as the diagnostic names it.
-    fn noun(self) -> &'static str {
-        match self {
-            UnrollHeld::Contribution => "a contribution",
-            UnrollHeld::Placement => "a placement",
-            UnrollHeld::NodeElement => "an element of an array of nodes",
-            UnrollHeld::Site(site) => site.noun(),
-            UnrollHeld::Assignment => "an assignment to a `let` that a primitive reads",
-        }
-    }
+pub(in crate::elaboration) enum Unrolling {
+    /// The body adds structure (a contribution, a placement, a core site, an element of an array of nodes), so the loop has a
+    /// constant trip count or is `E0416` (§11 rule 12, ELAB-04).
+    AddsStructure,
+    /// The body assigns a `let` that a `ddx`, a `ddt`, a `delay`, a `noise`, a `convolve` or a `limit` reads: those read the value
+    /// the `let` holds where code stands alone, which is the value of each iteration (`value/assignments.rs`). Unrolled when
+    /// the trip count is constant, else it stays a loop.
+    NamesAssignedValues,
 }
 
 /// One recursive call being expanded: the function, and how many decisions that did not fold the
@@ -116,14 +99,14 @@ impl AnalogLowering<'_, '_, '_> {
             _ => return None,
         };
         let held = self.held_by_loop(self.state.structure.frames[scope.values.frame].module, &body)?;
-        // a loop that holds nothing but an assignment to a `let` a primitive reads stays a loop when it has no constant trip count:
+        // a loop that adds no structure but assigns a `let` a primitive reads stays a loop when it has no constant trip count:
         // the `let` holds what the loop leaves in it, the loop replayed where it ends (`value/replays.rs`)
-        let stays_a_loop = held == UnrollHeld::Assignment;
+        let stays_a_loop = held == Unrolling::NamesAssignedValues;
         let BodyExpressionKind::For { pattern: pat, iter, .. } = &node.kind else {
             if stays_a_loop {
                 return None;
             }
-            self.not_constant(scope, node.span, held, "a `while` or a `loop` has no trip count");
+            self.not_constant(scope, node.span, "a `while` or a `loop` has no trip count");
             return Some(false);
         };
         let iter = self.peel_parentheses(*iter);
@@ -131,7 +114,7 @@ impl AnalogLowering<'_, '_, '_> {
             if stays_a_loop {
                 return None;
             }
-            self.not_constant(scope, node.span, held, "a `for` that is not over a range with both bounds has no constant trip count");
+            self.not_constant(scope, node.span, "a `for` that is not over a range with both bounds has no constant trip count");
             return Some(false);
         };
         let variable = match self.state.design.pattern_node(*pat).kind {
@@ -143,7 +126,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
         };
         let reported = self.state.diagnostics.len();
-        let Some((first, end)) = self.trip_range(scope, (lo, hi), inclusive, held, node.span) else {
+        let Some((first, end)) = self.trip_range(scope, (lo, hi), inclusive, node.span) else {
             if stays_a_loop {
                 self.state.diagnostics.truncate(reported);
                 return None;
@@ -153,13 +136,20 @@ impl AnalogLowering<'_, '_, '_> {
         Some(self.unroll(scope, out, variable, (first, end), &body))
     }
 
-    /// What `body` holds that unrolls the loop around it: a contribution first, else a placement.
-    pub(in crate::elaboration) fn held_by_loop(&self, module: DeclarationId, body: &BlockNode) -> Option<UnrollHeld> {
-        if crate::pom::BodyWalk::new(self.state.design).nested_statements(&body.statements).iter().any(|s| matches!(self.state.design.statement_node(*s).kind, BodyStatementKind::Contribution { .. })) {
-            return Some(UnrollHeld::Contribution);
+    /// Why the loop around `body` is unrolled; `None` for a body that adds no structure and assigns no `let` a primitive reads,
+    /// which stays a run-time loop whatever its bounds (ELAB-04).
+    pub(in crate::elaboration) fn held_by_loop(&self, module: DeclarationId, body: &BlockNode) -> Option<Unrolling> {
+        if self.adds_structure(body) {
+            return Some(Unrolling::AddsStructure);
         }
-        if !self.placements_in(body).is_empty() {
-            return Some(UnrollHeld::Placement);
+        self.assigns_a_let_a_primitive_reads(module, body).then_some(Unrolling::NamesAssignedValues)
+    }
+
+    /// Whether `body` contributes, places a module or a core site, or reads an element of an array of nodes (the node an index
+    /// names is fixed at elaboration, `elements.rs`).
+    fn adds_structure(&self, body: &BlockNode) -> bool {
+        if crate::pom::BodyWalk::new(self.state.design).nested_statements(&body.statements).iter().any(|s| matches!(self.state.design.statement_node(*s).kind, BodyStatementKind::Contribution { .. })) {
+            return true;
         }
         let node_element = |expr: &BodyExpressionId| match &self.state.design.expression_node(*expr).kind {
             BodyExpressionKind::Index { expression: base, .. } => match &self.state.design.expression_node(*base).kind {
@@ -168,14 +158,7 @@ impl AnalogLowering<'_, '_, '_> {
             },
             _ => false,
         };
-        if self.body_expressions(body).iter().any(node_element) {
-            return Some(UnrollHeld::NodeElement);
-        }
-        let sites: Vec<CoreSite> = self.body_expressions(body).into_iter().filter_map(|expr| CoreSite::of(self.state.types.core_item(expr))).collect();
-        if let Some(site) = CoreSite::ALL.into_iter().find(|site| sites.contains(site)) {
-            return Some(UnrollHeld::Site(site));
-        }
-        self.assigns_a_let_a_primitive_reads(module, body).then_some(UnrollHeld::Assignment)
+        !self.placements_in(body).is_empty() || self.body_expressions(body).iter().any(|expr| node_element(expr) || CoreSite::of(self.state.types.core_item(*expr)).is_some())
     }
 
     /// Whether `body` assigns a `let` that a primitive of the module (`ddx`, `ddt`, `delay`, `noise`, `convolve`, `limit`)
@@ -322,7 +305,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// The first value and the end (exclusive) a loop over `(lo, hi)` counts, folded over the
     /// frame's params and the loop variables around it; `None` after a diagnostic: `E0416`
     /// when a bound does not fold, `E0104` when one panics or the trips pass 2^24.
-    fn trip_range(&mut self, scope: &ElaboratorScope, (lo, hi): (BodyExpressionId, BodyExpressionId), inclusive: bool, held: UnrollHeld, span: Span) -> Option<(i128, i128)> {
+    fn trip_range(&mut self, scope: &ElaboratorScope, (lo, hi): (BodyExpressionId, BodyExpressionId), inclusive: bool, span: Span) -> Option<(i128, i128)> {
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
         let (low, high) = (self.state.constants.value(lo, &bindings), self.state.constants.value(hi, &bindings));
         let (first, last) = match (low, high) {
@@ -332,7 +315,7 @@ impl AnalogLowering<'_, '_, '_> {
                 return None;
             }
             _ => {
-                self.not_constant(scope, span, held, "a bound reads something that is not known at elaboration (a probe, a carrier or a local); a bound may read only params, constants and the loop variables of the loops around it");
+                self.not_constant(scope, span, "a bound reads something that is not known at elaboration (a probe, a carrier or a local); a bound may read only params, constants and the loop variables of the loops around it");
                 return None;
             }
         };
@@ -345,9 +328,10 @@ impl AnalogLowering<'_, '_, '_> {
         Some((first, end.max(first)))
     }
 
-    /// `E0416`, the one code of §11 rule 12: the loop at `span` holds `held` and `why` its trip count is not constant.
-    fn not_constant(&mut self, scope: &ElaboratorScope, span: Span, held: UnrollHeld, why: &str) {
-        let message = format!("a loop that holds {} must have a constant trip count: {why} (§11 rule 12, §8.3.4)", held.noun());
+    /// `E0416`, the one code of §11 rule 12: the body of the loop at `span` adds structure and `why` its trip count is not
+    /// constant.
+    fn not_constant(&mut self, scope: &ElaboratorScope, span: Span, why: &str) {
+        let message = format!("a loop whose body adds structure must have a constant trip count: {why} (§11 rule 12, §8.3.4)");
         self.report(scope.values.file, Diagnostic::new("E0416", message, span, "not a constant trip count"));
     }
 

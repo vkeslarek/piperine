@@ -565,3 +565,61 @@ fn an_array_of_nodes_written_in_place_fills_an_array_port() {
     let ground = SourceElaboration::ir(&format!("{pair}module Top() {{ signal a: Electrical; let p = Pair([a, gnd]); }}"), "Top");
     assert_eq!(StructureReading::child_slots(&ground, "Top", "p")[1], piperine_ir::Terminal::Ground, "`gnd` is an element");
 }
+
+/// The sources of the unrolling rule (ELAB-04).
+struct LoopSource;
+
+impl LoopSource {
+    /// `Top` with an output node `o`, the discrete carrier `n` and `analog` as its `analog` block, a module `Gain` with a result
+    /// declared before it.
+    fn analog(analog: &str) -> String {
+        format!("module Gain(x: f64) -> f64 {{ x * 2.0 }}\nmodule Top() {{ signal o: Electrical; signal n: Bit<u8> = 2; }}\nanalog for Top {{ {analog} }}")
+    }
+
+    /// The diagnostic codes of `src`, which `Top` must refuse.
+    fn codes(src: &str) -> Vec<String> {
+        SourceElaboration::codes(&SourceElaboration::run(src, "Top").expect_err("a loop that adds structure with no `const` trip count"))
+    }
+}
+
+#[test]
+fn elab04_ac1_trip_count_loop_whose_body_places_contributes() {
+    // ELAB-04 AC 1: a trip count later than `const` is `E0416` where the body contributes or places, `E0340` in generation
+    let contributes = LoopSource::analog("for k in 0..(v(o) as u8) { i(o) +> 1.0; }");
+    assert_eq!(LoopSource::codes(&contributes), ["E0416"]);
+    let places = LoopSource::analog("let s = 0.0; for k in 0..n { s = s + Gain(v(o)); } i(o) +> s;");
+    assert_eq!(LoopSource::codes(&places), ["E0416"]);
+    let site = LoopSource::analog("let s = 0.0; for k in 0..n { s = s + ddt(v(o)); } i(o) +> s;");
+    assert_eq!(LoopSource::codes(&site), ["E0416"]);
+    let generation = "module Top() { signal n: Bit<u8> = 2; for k in 0..n { signal each: Electrical; } }";
+    assert_eq!(LoopSource::codes(generation), ["E0340"]);
+}
+
+#[test]
+fn elab04_ac2_trip_count_such_loop_reads_param_elaborate() {
+    // ELAB-04 AC 2: a trip count that reads a param elaborates, one copy per iteration, and the param is structural
+    let top = "module Top() { signal s: Electrical; let m = M { trips: 3 }(s); }";
+    for analog in ["for k in 0..trips { i(o) +> 1.0; }", "let s = 0.0; for k in 0..trips { s = s + ddt(v(o)); } i(o) +> s;"] {
+        let src = format!("module M(o: Electrical) {{ trips: u8 = 2; }}\nanalog for M {{ {analog} }}\n{top}");
+        let ir = SourceElaboration::ir(&src, "Top");
+        let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("a body of M");
+        assert!(body.params()[0].structural, "{analog}: `trips` is structural");
+        assert!(!ir.print_structural().contains("for k in"), "{analog}: the loop is unrolled\n{}", ir.print_structural());
+    }
+    // one contribution per iteration, and one site per iteration
+    let src = format!("module M(o: Electrical) {{ trips: u8 = 2; }}\nanalog for M {{ for k in 0..trips {{ i(o) +> 1.0; }} }}\n{top}");
+    assert_eq!(SourceElaboration::ir(&src, "Top").print_structural().matches(" +> ").count(), 3);
+}
+
+#[test]
+fn elab04_ac3_loop_s_body_places_nothing_contributes_nothing() {
+    // ELAB-04 AC 3: a loop whose body places nothing, contributes nothing and declares no item is a run-time loop, whatever
+    // its bounds: a param bound stays settable, and a bound a carrier or a probe gives is accepted
+    for bound in ["trips", "n", "(v(o) as u8)"] {
+        let src = format!("module M(o: Electrical) {{ trips: u8 = 2; signal n: Bit<u8> = 2; }}\nanalog for M {{ let s = 0.0; for k in 0..{bound} {{ s = s + v(o); }} i(o) +> s; }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s); }}");
+        let ir = SourceElaboration::ir(&src, "Top");
+        let body = ir.bodies().find(|body| body.name().starts_with("M")).expect("a body of M");
+        assert!(!body.params()[0].structural, "{bound}: `trips` stays settable");
+        assert!(ir.print_structural().contains("for k in"), "{bound}: the loop stays\n{}", ir.print_structural());
+    }
+}
