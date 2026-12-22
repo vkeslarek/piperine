@@ -604,8 +604,8 @@ fn flicker_coefficient(current: f64, multiplier: f64, kf: f64, af: f64) -> f64 {
 
 /// The power of `diosoachk.c` and of the operating-point variable `p` of `dioask.c`: `i v + i² / g` with the junction's
 /// current, its voltage and the series conductance. Without a series resistance (`g` 0) the second term is 0: ngspice
-/// divides by the zero conductance there (`diosoachk.c` lines 72-75, `dioask.c` lines 104-107) and prints `inf`, a defect
-/// recorded in `oracle.md`.
+/// divides by the zero conductance there (`diosoachk.c` lines 72-75, `dioask.c` lines 104-107) and prints `inf`: deviation
+/// DIO-1 of `deviations.md`.
 fn dissipated_power(current: f64, voltage: f64, conductance: f64) -> f64 {
     if conductance > 0.0 {
         current * voltage + current * current / conductance
@@ -766,7 +766,8 @@ pub module Diode(a: Electrical, k: Electrical) {
     bv_max: Option<f64>;
     /// Safe-operating-area limit of the junction current [A]; as `fv_max`. The current is the flow of the junction branch
     /// the solver holds, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also
-    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not.
+    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not (deviation DIO-4 of
+    /// `deviations.md`).
     id_max: Option<f64>;
     /// Safe-operating-area limit of the temperature [°C]; with the thermal terminal, `rth0`, `pd_max` and `tnom` all given,
     /// a warning record is written when the rise `v(tj)` exceeds it: ngspice compares the rise in kelvin with this limit in
@@ -1108,7 +1109,8 @@ pub module GeometricDiode(a: Electrical, k: Electrical) {
     bv_max: Option<f64>;
     /// Safe-operating-area limit of the junction current [A]; as `fv_max`. The current is the flow of the junction branch
     /// the solver holds, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also
-    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not.
+    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not (deviation DIO-4 of
+    /// `deviations.md`).
     id_max: Option<f64>;
     /// Safe-operating-area limit of the temperature [°C]; with the thermal terminal, `rth0`, `pd_max` and `tnom` all given,
     /// a warning record is written when the rise `v(tj)` exceeds it: ngspice compares the rise in kelvin with this limit in
@@ -1437,7 +1439,8 @@ pub module DiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) {
     bv_max: Option<f64>;
     /// Safe-operating-area limit of the junction current [A]; as `fv_max`. The current is the flow of the junction branch
     /// the solver holds, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also
-    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not.
+    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not (deviation DIO-4 of
+    /// `deviations.md`).
     id_max: Option<f64>;
     /// Safe-operating-area limit of the temperature [°C]; with the thermal terminal, `rth0`, `pd_max` and `tnom` all given,
     /// a warning record is written when the rise `v(tj)` exceeds it: ngspice compares the rise in kelvin with this limit in
@@ -1447,7 +1450,8 @@ pub module DiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) {
     /// `fv_max`. With `rth0` and `tnom` given it is derated above `tnom` by `(T - tnom) / rth0`, `T` the instance's
     /// temperature, or with the thermal terminal and `te_max` given the rise `v(tj)` (`diosoachk.c`).
     pd_max: Option<f64>;
-    /// Thermal resistance [K/W]; left out, the diode has no self-heating and its terminal `tj` is held at zero rise.
+    /// Thermal resistance [K/W]; left out, the diode has no self-heating and its terminal `tj` is held at zero rise, where
+    /// ngspice leaves it unloaded (deviation DIO-5 of `deviations.md`).
     rth0: Option<f64> where rth0.is_none() || rth0.unwrap_or(1.0) > 0.0;
     /// Thermal capacitance [J/K].
     cth0: f64 = 1e-5 where cth0 >= 0.0;
@@ -1803,7 +1807,8 @@ pub module GeometricDiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) 
     bv_max: Option<f64>;
     /// Safe-operating-area limit of the junction current [A]; as `fv_max`. The current is the flow of the junction branch
     /// the solver holds, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also
-    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not.
+    /// holds the `qp` term `(1 - vp) / tt · d(tt vqp)/dt`, which ngspice's `DIOcurrent` does not (deviation DIO-4 of
+    /// `deviations.md`).
     id_max: Option<f64>;
     /// Safe-operating-area limit of the temperature [°C]; with the thermal terminal, `rth0`, `pd_max` and `tnom` all given,
     /// a warning record is written when the rise `v(tj)` exceeds it: ngspice compares the rise in kelvin with this limit in
@@ -1813,7 +1818,8 @@ pub module GeometricDiodeSelfHeating(a: Electrical, k: Electrical, tj: Thermal) 
     /// `fv_max`. With `rth0` and `tnom` given it is derated above `tnom` by `(T - tnom) / rth0`, `T` the instance's
     /// temperature, or with the thermal terminal and `te_max` given the rise `v(tj)` (`diosoachk.c`).
     pd_max: Option<f64>;
-    /// Thermal resistance [K/W]; left out, the diode has no self-heating and its terminal `tj` is held at zero rise.
+    /// Thermal resistance [K/W]; left out, the diode has no self-heating and its terminal `tj` is held at zero rise, where
+    /// ngspice leaves it unloaded (deviation DIO-5 of `deviations.md`).
     rth0: Option<f64> where rth0.is_none() || rth0.unwrap_or(1.0) > 0.0;
     /// Thermal capacitance [J/K].
     cth0: f64 = 1e-5 where cth0 >= 0.0;

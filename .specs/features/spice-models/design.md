@@ -396,7 +396,7 @@ Per the project's gate policy, a task runs the targets of the family it touches;
 
 ### 6.5 Where the two simulators differ by design
 
-Known before starting, and each needs a decision recorded in the deviation ledger when a twin meets it:
+Known before starting, and each needs a decision recorded in the deviation ledger, `.specs/features/spice-models/deviations.md`, when a twin meets it (`oracle.md` keeps the measurements its rows point to):
 
 | Difference | Effect | Handling |
 | --- | --- | --- |

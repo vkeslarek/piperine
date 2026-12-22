@@ -69,12 +69,12 @@ A junction diode by its area and perimeter (ngspice level 1, element `D`). The a
 | `vp` | `vp` | `f64 = 0.0` | V | Soft reverse-recovery parameter; non-zero with a non-zero `tt`, the diode has the node `qp` (T49). | default | none |
 | `fv_max` | `fv_max` | `Option<f64>` | V | Safe-operating-area limit of the forward voltage; given, a warning record is written when it is exceeded and no result changes (design §4 `DEVsoaCheck`: the reaction is placed only when a limit is given). | option | none |
 | `bv_max` | `bv_max` | `Option<f64>` | V | Safe-operating-area limit of the reverse voltage; as `fv_max`. | option | none |
-| `id_max` | `id_max` | `Option<f64>` | A | Safe-operating-area limit of the current; as `fv_max`. The current is the junction branch's flow, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also holds the `qp` term, which ngspice's does not. | option | none |
+| `id_max` | `id_max` | `Option<f64>` | A | Safe-operating-area limit of the current; as `fv_max`. The current is the junction branch's flow, its capacitive current included (`diosoachk.c` reads `DIOcurrent`); with soft recovery it also holds the `qp` term, which ngspice's does not (deviation DIO-4 of `deviations.md`). | option | none |
 | `te_max` | `te_max` | `Option<f64>` | °C | Safe-operating-area limit of the temperature; checked only with the thermal terminal and `rth0`, `pd_max`, `tnom` given, against the rise `v(tj)` in kelvin, as `diosoachk.c` compares it. | option | none |
-| `pd_max` | `pd_max` | `Option<f64>` | W | Safe-operating-area limit of the dissipated power `|id·vd + id²/gspr|` (the series term 0 without `rs`, where ngspice divides by zero, `oracle.md`); derated above `tnom` by `(T − tnom)/rth0` when `rth0` and `tnom` are given (with the thermal terminal, and `te_max` given, `T` is the rise `v(tj)`). | option | none |
+| `pd_max` | `pd_max` | `Option<f64>` | W | Safe-operating-area limit of the dissipated power `|id·vd + id²/gspr|` (the series term 0 without `rs`, where ngspice divides by zero, deviation DIO-1 of `deviations.md`); derated above `tnom` by `(T − tnom)/rth0` when `rth0` and `tnom` are given (with the thermal terminal, and `te_max` given, `T` is the rise `v(tj)`). | option | none |
 | `rth0` | `rth0` | `Option<f64>` | K/W | Thermal resistance; on a diode without the thermal terminal it only derates `pd_max` (`diosoachk.c` line 109: ngspice accepts it on any card). | option | `rth0.is_none() \|\| rth0.unwrap_or(1.0) > 0.0` |
 
-Read back (T49): `vd`, `id`, `gd`, `cd`, `charge`, `capcur`, `p`, and `cond`, as operating-point variables of the same names. `capcur` is the capacitive current `ddt(charge)`, 0 at an operating point; ngspice-47 prints the capacitance there (`oracle.md`), so no cell compares it. `gd` is `ddx(id, vd)` and the capacitances are `ddx` of the charge (design §3.8 rule 1).
+Read back (T49): `vd`, `id`, `gd`, `cd`, `charge`, `capcur`, `p`, and `cond`, as operating-point variables of the same names. `capcur` is the capacitive current `ddt(charge)`, 0 at an operating point; ngspice-47 prints the capacitance there (deviation DIO-3 of `deviations.md`), so no cell compares it. `gd` is `ddx(id, vd)` and the capacitances are `ddx` of the charge (design §3.8 rule 1).
 
 ### The temperature update (T48)
 
@@ -108,7 +108,7 @@ A `Diode` with a thermal terminal `tj` of the nature `Thermal` (ngspice's third 
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `rth0` | `rth0` | `Option<f64>` | K/W | Thermal resistance; left out, the module has no self-heating term (ngspice: `selfheat` requires `rth0` given), the terminal is held at zero rise (`potential(tj, gnd) +> 0.0`, so its node has an equation). | option | `rth0.is_none() \|\| rth0.unwrap_or(1.0) > 0.0` |
+| `rth0` | `rth0` | `Option<f64>` | K/W | Thermal resistance; left out, the module has no self-heating term (ngspice: `selfheat` requires `rth0` given), the terminal is held at zero rise (`potential(tj, gnd) +> 0.0`, so its node has an equation; deviation DIO-5 of `deviations.md`). | option | `rth0.is_none() \|\| rth0.unwrap_or(1.0) > 0.0` |
 | `cth0` | `cth0` | `f64 = 1e-5` | J/K | Thermal capacitance. | default | `cth0 >= 0.0` |
 
 The junction temperature is `device_kelvin(temp, dtemp) + potential(tj)`; the temperature quantities are then continuous expressions (design §3.7 rule 3) and the thermal terminal receives the dissipated power `vd·(id + ddt(q)) + vrs²·gspr` (plus the sidewall's, `vdsw·(idsw + ddt(qsw)) + vrssw²·gsw`, `dioload.c` lines 671 and 771) as its flow, with `ddt(cth0 · potential(tj))` and `potential(tj) / rth0` against it.
