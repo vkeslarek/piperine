@@ -25,6 +25,17 @@ pub struct WatchAccepted {
     pub cap: f64,
 }
 
+/// A warning the analog side raised at an accepted solution (§0.2): the host reads it as a record on `sim`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RunWarning {
+    /// The warning's code, `Wppnn`.
+    pub code: &'static str,
+    /// Path of the instance that raised it.
+    pub instance: String,
+    /// What happened.
+    pub message: String,
+}
+
 /// One `TRACE` record.
 #[derive(Clone, Debug, PartialEq)]
 pub struct TraceRecord {

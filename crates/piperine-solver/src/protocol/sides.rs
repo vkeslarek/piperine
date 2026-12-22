@@ -264,7 +264,7 @@ impl SideObservation {
     pub fn take_bytes(&mut self) -> Vec<u8> {
         let mut bytes = match std::mem::replace(&mut self.kind, ObservationKind::Crossing) {
             ObservationKind::Change { bytes } | ObservationKind::Commit { bytes, .. } | ObservationKind::Record { bytes, .. } | ObservationKind::Trace { bytes, .. } => bytes,
-            ObservationKind::Crossing => Vec::new(),
+            ObservationKind::Crossing | ObservationKind::Warning { .. } => Vec::new(),
         };
         bytes.clear();
         bytes
@@ -366,6 +366,13 @@ pub enum ObservationKind {
         iteration: u32,
         /// Traced value in the watch's layout.
         bytes: Vec<u8>,
+    },
+    /// A warning the run raised (§0.2): the host reads it as a record on `sim`. The observation's path is the instance.
+    Warning {
+        /// The warning's code, `Wppnn`.
+        code: &'static str,
+        /// What happened.
+        message: String,
     },
 }
 
@@ -510,6 +517,8 @@ pub trait AnalogSide {
     }
     /// Moves the trace records of the attempts since the last drain into `out`.
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>);
+    /// Moves the warnings raised since the last drain into `out`. A side that raises none has nothing to move.
+    fn drain_warnings(&mut self, _out: &mut Vec<SideObservation>) {}
     /// The solution as it stands, indexed as `AnalogReference::index` (empty: the side does not
     /// expose it). The host's step observer reads unknowns through it.
     fn solution(&self) -> &[f64] {

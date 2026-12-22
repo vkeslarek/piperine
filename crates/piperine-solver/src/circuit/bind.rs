@@ -408,6 +408,13 @@ impl BindBound {
         }
     }
 
+    /// The warnings of the assembly, as the sink reads them.
+    pub(crate) fn drain_warnings(&mut self, time: f64, out: &mut Vec<SideObservation>) {
+        for warning in self.analog.drain_warnings() {
+            out.push(SideObservation { path: warning.instance, analysis: Default::default(), time, kind: ObservationKind::Warning { code: warning.code, message: warning.message } });
+        }
+    }
+
     /// The param net of `(path, param)` and the bytes of `value` in its layout.
     pub(crate) fn param_bytes(&self, path: &str, param: &str, value: &ParamValue) -> Result<(DigitalNetId, Vec<u8>)> {
         let net = *self.names.params.get(&(path.to_string(), param.to_string())).ok_or_else(|| {

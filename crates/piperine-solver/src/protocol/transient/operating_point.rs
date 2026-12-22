@@ -39,7 +39,9 @@ impl<D: DigitalSide, A: AnalogSide> Protocol<D, A> {
         loop {
             if unknowns {
                 rounds += 1;
+                self.delivery.revoke_warnings();
                 let accepted = self.analog.equilibrium()?;
+                self.keep_analog_warnings(analysis);
                 let analog = &mut self.analog;
                 self.delivery.keep_traces(analysis, |out| analog.drain_traces(out));
                 for net in &accepted.fired {

@@ -16,7 +16,7 @@ reserved stream, metadata, path, gradient param.
 There is one output function: `emit("name", field: value, …)` writes a typed record to the
 stream `name`. It is declared in `std` (§22.9) as a function with a named variadic (§3.2.11),
 and follows every rule of a call. Every other output is a stdlib function over it (§22.6); the
-two reserved streams are written by `finish` and `check` alone (rule 4).
+two reserved streams are written by `finish`, `check` and the simulator alone (rule 4).
 
 A **record** is a set of named, typed fields written by one execution of one `emit`. A
 **stream** is the ordered sequence of records written under one name, **by the whole design**:
@@ -56,11 +56,14 @@ definition and no `!` form (Appendix A.1 rule 4).
 14. A site reached from `analog` that writes `sim` or `checks` is `E0603` (rule 4). The check
     follows calls: `require(…)` in `analog`, or in a `fn` called from `analog`, is that error.
     An `emit` whose stream is `sim` or `checks` is `E0603` wherever it is written: those two
-    streams are written by `finish` and `check` alone (§22.6).
+    streams are written by `finish`, `check` (§22.6) and the simulator itself (rule 15) alone.
 15. The fields of the reserved streams are the parameters of their writers (§22.6). `finish`
     writes `finish: true` and the `failed: bool` and `msg: str` it is given; `check` writes
     `kind: str`, `name: str` and the `pass: bool` and `margin: f64` it is given. A parameter
     left out writes no field, and an argument of another type is an error of the call (§3).
+    A **warning** the simulator raises in a run is a record on `sim` with `kind: str`
+    (`"warning"`), `code: str` (the `Wppnn` code, e.g. `W0501`) and `msg: str`, under the
+    instance that raised it; it is delivered whether or not the run's `streams` names `sim`.
     The fields of every other stream are free.
 16. A stream name is identifiers joined by `.` (`mylib.trace`) and is one flat name: the dot is
     part of the name, it addresses no instance and no path. Any other spelling is `E0607`. A

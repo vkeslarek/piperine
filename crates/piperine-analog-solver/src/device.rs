@@ -21,5 +21,5 @@ pub use convolution::CompactionTolerances;
 pub use ddt::{JumpPosition, DdtStage};
 pub use limit::LimitState;
 pub use small_signal::{ComplexStamps, NoiseColumn, StimulusColumn, TermLinearization};
-pub use watch::{WatchAccepted, TraceRecord};
+pub use watch::{WatchAccepted, TraceRecord, RunWarning};
 pub use plan::{AnalogBinding, AnalogInstance, AnalogPlan};

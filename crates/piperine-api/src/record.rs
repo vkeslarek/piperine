@@ -250,6 +250,10 @@ impl Streams {
         if let ObservationKind::Trace { iteration, bytes } = &o.kind {
             return self.trace(o, *iteration, bytes).map(|decoded| decoded.map(|trace| *record = trace));
         }
+        if let ObservationKind::Warning { code, message } = &o.kind {
+            *record = Streams::warning_record(o, code, message);
+            return Some(Ok(()));
+        }
         let ObservationKind::Record { site, bytes } = &o.kind else { return None };
         if self.kept.as_ref().is_some_and(|kept| !kept.contains(&o.path)) {
             return None;
@@ -257,6 +261,13 @@ impl Streams {
         let decoded = self.record_into(o, *site, bytes, record);
         record.analysis = Some(o.analysis);
         Some(decoded)
+    }
+
+    /// The `sim` record of a run-time warning (§19 rule 15): delivered whatever streams the run names.
+    fn warning_record(o: &SideObservation, code: &str, message: &str) -> Record {
+        let text = |value: &str| ApiRecordField::Text(value.to_string());
+        let fields = vec![("kind".to_string(), text("warning")), ("code".to_string(), text(code)), ("msg".to_string(), text(message))];
+        Record { time: o.time, instance: o.path.clone(), stream: ReservedStream::Simulation.name().to_string(), fields, iteration: None, analysis: Some(o.analysis) }
     }
 
     /// The record of a `TRACE` write `o` (Newton iteration `iteration`): the site's stream and
@@ -402,6 +413,8 @@ pub(crate) struct RecordDelivery {
     pub(crate) finished: Rc<RefCell<Option<f64>>>,
     /// The record each delivered one is decoded into, reused from record to record.
     pub(crate) decoded: Record,
+    /// Whether a warning of the run fails it (`--deny-warnings`): the record is delivered and the run reports it.
+    pub(crate) deny_warnings: bool,
 }
 
 impl Sink for RecordDelivery {
@@ -421,6 +434,10 @@ impl Sink for RecordDelivery {
         }
         if let Some(at) = self.streams.finish_of(o) {
             *self.finished.borrow_mut() = Some(at);
+        }
+        if let (true, ObservationKind::Warning { code, message }) = (self.deny_warnings, &o.kind) {
+            let message = format!("`{}` at {}: {message} (denied by --deny-warnings)", o.path, o.time);
+            self.failure.borrow_mut().get_or_insert(Failure::Host { code: *code, message });
         }
         match self.streams.decode_into(o, &mut self.decoded) {
             Some(Ok(())) => self.sink.borrow_mut().record(&self.decoded),

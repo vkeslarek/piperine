@@ -133,6 +133,8 @@ pub struct Session {
     aliases: Vec<DeclaredAlias>,
     /// The warnings of the check, each rendered against its file.
     warnings: Vec<String>,
+    /// Whether a warning of the run fails it.
+    deny_warnings: bool,
 }
 
 /// What the front end made of a run: the elaborated design and what it warned about.
@@ -459,7 +461,7 @@ impl Session {
         context.nodeset = Session::seeds(&circuit, &nodeset)?;
         let table = Session::initial_params(&ir, &params, &texts, &compiled, &mut circuit)?;
         let compile_timing = CompileTiming::of(&front, compiled.report(), opening.elapsed());
-        Ok(Session { circuit: Some(circuit), ir, compiled, top, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, compile_timing, table_rows: None, fusion, aliases, warnings })
+        Ok(Session { circuit: Some(circuit), ir, compiled, top, spec: spec.clone(), probes, swept, streams, plotted: None, context, transfer, noise, noise_report: None, with_respect_to: wrt, actions: Vec::new(), timed_sets: Vec::new(), sources: NodeSources::default(), params: table, statistics: None, step_stamps: None, run_timing: None, compile_timing, table_rows: None, fusion, aliases, warnings, deny_warnings: project.denies_warnings() })
     }
 
     /// A point of a sweep has no time and a record line is stamped `@<time>`, so the
@@ -873,7 +875,7 @@ impl Session {
             Some(file) => file.clone(),
             None => sink,
         };
-        let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty() });
+        let delivery = Box::new(RecordDelivery { streams: self.streams.clone(), sink, failure: failure.clone(), recorder: None, finished: Rc::new(RefCell::new(None)), decoded: Record::empty(), deny_warnings: self.deny_warnings });
         let table = self.analysis(circuit, delivery);
         let table = self.write_files(table, records);
         if let (Ok(table), Some(_)) = (&table, &self.spec.plot) {

@@ -495,6 +495,10 @@ impl AnalogSide for EquilibriumSide<'_, '_> {
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
         self.bound().drain_traces(0.0, out);
     }
+
+    fn drain_warnings(&mut self, out: &mut Vec<SideObservation>) {
+        self.bound().drain_warnings(0.0, out);
+    }
 }
 
 /// The analog side of a transient: the transient driver and the assembly.
@@ -586,6 +590,11 @@ impl AnalogSide for TransientSide<'_, '_> {
     fn drain_traces(&mut self, out: &mut Vec<SideObservation>) {
         let time = self.run.attempted();
         self.tran.device_bound().drain_traces(time, out);
+    }
+
+    fn drain_warnings(&mut self, out: &mut Vec<SideObservation>) {
+        let time = self.run.attempted();
+        self.tran.device_bound().drain_warnings(time, out);
     }
 
     fn solution(&self) -> &[f64] {

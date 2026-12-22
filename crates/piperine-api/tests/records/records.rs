@@ -416,3 +416,33 @@ fn the_table_and_the_records_of_a_run_are_those_of_a_sink_that_reads_everything(
     let edges: Vec<&Record> = records.iter().filter(|record| record.stream == "edge").collect();
     assert_eq!(edges.len(), 2, "the rises at 0.5 and 1.5 us: {records:?}");
 }
+
+#[test]
+fn diag03_ac3_warning_raised_run_write_record_sim() {
+    // DIAG-03 AC 3, §19 rule 15: the simulator's warning is a record on `sim` with `kind`, `code` and `msg`, under the
+    // instance that raised it, whatever streams the run keeps. The source holds `a` at 1 V, so `ln(v(a) - 2.0)` is not
+    // finite at any solution (`W0501`, §17.3); `--deny-warnings` fails the run with that code
+    let text = RecordSource::design("module M(a: Electrical) { }\ndigital for M { on cross(ln(v(a) - 2.0)) { } }\n", "    let m = M(a);\n");
+    let records = RecordRun::kept_records(&text, &["edge"]);
+    let records = records.unwrap_or_else(|failure| panic!("{failure}"));
+    let warnings: Vec<&Record> = records.iter().filter(|record| record.stream == "sim").collect();
+    assert!(!warnings.is_empty(), "{records:?}");
+    for warning in warnings {
+        assert_eq!(warning.instance, "Top.m", "{warning:?}");
+        let field = |name: &str| warning.fields.iter().find(|(n, _)| n == name).map(|(_, value)| value.clone());
+        assert_eq!(field("kind"), Some(ApiRecordField::Text("warning".into())), "{warning:?}");
+        assert_eq!(field("code"), Some(ApiRecordField::Text("W0501".into())), "{warning:?}");
+        assert!(matches!(field("msg"), Some(ApiRecordField::Text(message)) if message.contains("cross")), "{warning:?}");
+    }
+
+    let dir = tempfile::tempdir().expect("tmp");
+    let file = dir.path().join("bench.msl");
+    std::fs::write(&file, &text).expect("write");
+    let mut project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+    project.set_deny_warnings(true);
+    let overrides = RequestOverrides { analysis: Some("transient".into()), stop: Some(5e-6), top: Some("Top".into()), max_step: Some(5e-8), ..RequestOverrides::default() };
+    let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+    let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+    let denied = session.run(Rc::new(RefCell::new(Kept::default()))).expect_err("a warning is an error when denied");
+    assert!(matches!(denied, Failure::Host { code: "W0501", .. }), "{denied}");
+}
