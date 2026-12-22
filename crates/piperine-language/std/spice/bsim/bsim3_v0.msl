@@ -848,14 +848,17 @@ pub module Bsim3V0(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
     ldvt1: f64 = 0.0;
     /// Length dependence of `dvt2` [1/V·µm; m in place of µm with `binunit` other than 1].
     ldvt2: f64 = 0.0;
-    /// Length dependence of `dvt0w` [1/m·µm; m in place of µm with `binunit` other than 1]. The library keeps it apart; ngspice-47 resets it to 0 whatever the card says
-    /// (`b3v0mpar.c` 509-520, ledger BSIM3V0-1).
+    /// Length dependence of `dvt0w` [1/m·µm; m in place of µm with `binunit` other than 1]. The library keeps it apart; ngspice-47's setter stores the value but sets the
+    /// given-flag of `ldvt0`, so the setup zeroes it whatever the card says (`b3v0mpar.c` 509-512, `b3v0set.c` 258-259,
+    /// ledger BSIM3V0-1).
     ldvt0w: f64 = 0.0;
-    /// Length dependence of `dvt1w` [1/m·µm; m in place of µm with `binunit` other than 1]. The library keeps it apart; ngspice-47 stores the card's value into `ldvt1` and keeps this one 0
-    /// (`b3v0mpar.c` 509-520, ledger BSIM3V0-1).
+    /// Length dependence of `dvt1w` [1/m·µm; m in place of µm with `binunit` other than 1]. The library keeps it apart; ngspice-47's setter writes the card's value into
+    /// `ldvt1` and keeps this one 0, and the setup then zeroes `ldvt1` unless the card gives `ldvt1` too: it drops the value,
+    /// or overwrites a `ldvt1` given before it (`b3v0mpar.c` 513-516, `b3v0set.c` 254-255, ledger BSIM3V0-1).
     ldvt1w: f64 = 0.0;
-    /// Length dependence of `dvt2w` [1/V·µm; m in place of µm with `binunit` other than 1]. The library keeps it apart; ngspice-47 stores the card's value into `ldvt2` and keeps this one 0
-    /// (`b3v0mpar.c` 509-520, ledger BSIM3V0-1).
+    /// Length dependence of `dvt2w` [1/V·µm; m in place of µm with `binunit` other than 1]. The library keeps it apart; ngspice-47's setter writes the card's value into
+    /// `ldvt2` and keeps this one 0, and the setup then zeroes `ldvt2` unless the card gives `ldvt2` too: it drops the value,
+    /// or overwrites a `ldvt2` given before it (`b3v0mpar.c` 517-520, `b3v0set.c` 256-257, ledger BSIM3V0-1).
     ldvt2w: f64 = 0.0;
     /// Length dependence of `drout` [µm; m in place of µm with `binunit` other than 1].
     ldrout: f64 = 0.0;

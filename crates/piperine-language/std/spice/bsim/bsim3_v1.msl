@@ -978,7 +978,7 @@ pub module Bsim3V1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     ldvt1: f64 = 0.0;
     /// Length dependence of dvt2 [1/V µm, or 1/V m when `binunit` is not 1].
     ldvt2: f64 = 0.0;
-    /// Length dependence of dvt0w [1/m µm, or 1/m m when `binunit` is not 1]. It bins `dvt0w` as `b3v1temp.c` 329-332 reads it; ngspice-47 drops it (`b3v1mpar.c` 525-528 records it as given under `ldvt0`, so `b3v1set.c` 270-271 puts it back to 0), a setter defect the library does not copy (deviation BSIM3V1-3).
+    /// Length dependence of dvt0w [1/m µm, or 1/m m when `binunit` is not 1]. It bins `dvt0w` as `b3v1temp.c` 329-332 reads it; ngspice-47 drops it (its setter, `b3v1mpar.c` 525-528, stores the value but sets the given-flag of `ldvt0`, so the setup, `b3v1set.c` 270-271, zeroes it), a setter defect the library does not copy (deviation BSIM3V1-3).
     ldvt0w: f64 = 0.0;
     /// Length dependence of dvt1w [1/m µm, or 1/m m when `binunit` is not 1].
     ldvt1w: f64 = 0.0;
