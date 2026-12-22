@@ -150,7 +150,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 
 ### 3.7 Temperature, multiplicity, initial state
 
-1. `spice::temperature::device_kelvin(temp, dtemp)` returns the instance temperature in kelvin: `temp + 273.15` when `temp` is given, else `temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp`. Every model calls it; none reads `temperature()` itself. A device has the temperature params `temp`, `dtemp`, `tnom` that its ngspice model has (§22.13 rule 10); a device whose ngspice model has none (the Statz MESFET) has none of them and reads `device_kelvin(None, 0.0)`.
+1. `spice::temperature::device_kelvin(temp, dtemp)` returns the instance temperature in kelvin: `temp + 273.15` when `temp` is given, else `temperature().unwrap_or(REFERENCE_TEMPERATURE) + dtemp`. A device has those of `temp`, `dtemp` that its ngspice model has, and `tnom` where its model has it or reads the circuit's nominal temperature (the option's built-in 27 °C is the default). A device that reads a temperature and has no instance temperature (the Statz MESFET's noise) reads `device_kelvin(None, 0.0)`. A model that reads a temperature calls `device_kelvin` and never `temperature()`. (§22.13 rule 10)
 2. Every temperature-dependent quantity is a body `let` over params and that temperature. It is a discrete expression (§8.2), so it is evaluated when a param or the run changes, not at every Newton iteration: this is ngspice's temperature function.
 3. A self-heating variant computes the same quantities from `device_kelvin(…) + potential(tj)`; they are then continuous expressions, differentiated like any other, and the thermal node receives the dissipated power.
 4. `m` follows §8.5.5: `m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY)`.
