@@ -1,0 +1,9 @@
+* nmos, no model card: every parameter at its default (W = 10 um, L = 100 nm): id-vds at vgs = 1.2 V
+VD d 0 DC 0.0
+VG g 0 DC 1.2
+VS s 0 DC 0.0
+VB b 0 DC 0.0
+M1 d g s b hm l=1e-07 w=1e-05
+.model hm nmos level=68
+.dc vd 0.0 1.8 0.05
+.end

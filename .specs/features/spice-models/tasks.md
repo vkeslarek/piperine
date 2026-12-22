@@ -3586,6 +3586,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run gates
 **Commit**: `test(parity): spice Hisim2 matrix`
 
+**Written, untested (2026-12-22)**: matrix `crates/piperine-parity/tests/spice/hisim/hisim2/` (1010 twins, 2 refused cells with their reasons), its test in `crates/piperine-parity/tests/parity/spice/hisim.rs`, `coverage.tsv` row (ceiling 0); needs SC1, SC2, SC3, SC5, F2.
+
 #### T141: `HisimHv1`
 
 **What**: The high-voltage model: the drift region, self-heating, the substrate terminal; its terminal variants. Written from `hisimhv1/*`; the file's header names those files and carries the notice reference.

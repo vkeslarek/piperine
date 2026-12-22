@@ -1,0 +1,16 @@
+//! Twin of `nmos_idvg_high_vd_vbs_half.cir`: nmos, id-vgs to 1.8 V at vds = 1.5 V, vbs = -0.5 V.
+mod devices;
+use devices::*;
+use std::spice::hisim::Hisim2;
+
+module NmosIdvgHighVdVbsHalf() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: 1.5 }(d, gnd);
+    let vg = Source { dc: 0.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: -0.5 }(b, gnd);
+    let m1 = Hisim2 { l: 1e-07, w: 1e-05, corecip: Some(1), vmax: 3570000.0, bgtmp1: 9e-05, bgtmp2: -1.27e-07, eg0: 1.041, tox: 1.6e-09, xld: 1e-08, lover: 1.9e-08, ddltslp: Some(2.7), ddltict: Some(1.28), nover: 4.5e+19, xw: 2e-09, saref: 0.0, sbref: 0.0, wl1: -7e-09, wl1p: 0.0, wl2: 0.0006, wl2p: 0.8, xqy2: 0.0, vfbc: Some(-0.9), nsubc: Some(1.85e+17), parl2: 1.88e-08, lp: Some(9e-08), nsubp: Some(2.2e+18), scp1: 2.35e-05, sc1: 5.4, sc3: 4.36e-10, pgd2: 1.0, pgd4: 0.4, bb: Some(2.0), ndep: 0.5, ndepl: 0.3, ndeplp: 0.52, muecb0: 2130.0, muecb1: 11.4, mueph1: Some(30000.0), muephw: -0.36, muepwp: 0.1, muephl: -0.08, mueplp: 0.7, muephs: 0.08, muepsp: 0.31, vtmp: -0.7, muesr1: Some(740000000000000.0), muesrl: 0.00065, mueswp: 0.1, mueslp: 1.4, muetmp: 1.7, sub1: 0.0, sub2: 0.0, svgs: 0.0, svbs: 0.0, svds: 0.0, slg: 0.0, sub1l: 0.0, sub2l: 0.0, svgslp: 0.0, svgswp: 0.0, svbslp: 0.0, slglp: 0.0, sub1lp: 0.0, nsti: 1e+17, wstilp: 0.0, wstiwp: 0.0, lpext: 1e-05, npext: 6.27e+17, scp21: 0.178, bs1: 0.032, tpoly: 0.0, clm1: 1.0, clm2: 1.4, clm3: 0.78, clm6: 2.56, vover: 0.8, voverp: 0.5, wfc: 6e-14, qme1: 1e-12, vovers: 0.0005, voversp: 1.0, gidl1: 1.65, gidl2: 49000000.0, gidl3: 1.0, gidl4: 0.85, gidl5: 0.0, gleak1: 5300000.0, gleak2: 52000000.0, gleak3: 0.05, gleak4: 0.3, gleak5: 500000.0, gleak6: 0.925, gleak7: 1.5e-06, glksd1: 2.5e-14, glksd2: 8300000.0, glksd3: 0.55, glkb1: 0.0, glkb2: 0.0, igtemp2: 32.0, vzadd0: 0.1, pzadd0: 0.1, nftrp: 0.0, nfalp: 0.0, cgso: Some(0.0), cgdo: Some(0.0), ovslp: 3e-08, ovmag: 5.0, dly1: 1e-08, dly2: 0.1, dly3: 1e-07, nsubpl: 0.3, gdl: 0.01067, gdlp: 0.2198, ptl: 0.3614, pt4: 10.0, pt4p: 0.0, muephl2: -0.014, mueplp2: 1.1, nsubcw: -0.11, sc3vbs: -2.5 }(d, g, s, b);
+}

@@ -25,3 +25,4 @@ soi/bsim3_soi_dd	Bsim3SoiDd,Bsim3SoiDdBodyContact,Bsim3SoiDdBodyNode,Bsim3SoiDdS
 soi/bsim4_soi	Bsim4Soi,Bsim4SoiBodyContact,Bsim4SoiBodyNode,Bsim4SoiSelfHeating,Bsim4SoiBodyContactSelfHeating,Bsim4SoiBodyNodeSelfHeating	0
 hisim/hisim_hv1	HisimHv1,HisimHv1Substrate,HisimHv1SelfHeating,HisimHv1SubstrateSelfHeating	0
 hisim/hisim_hv2	HisimHv2,HisimHv2Substrate,HisimHv2SelfHeating,HisimHv2SubstrateSelfHeating	0
+hisim/hisim2	Hisim2	0

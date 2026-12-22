@@ -1,0 +1,17 @@
+//! Twin of `pmos_qa_50_acfreq_cogidl_0_t27.cir`: pmos, tests/hisim 50_acFreq_COGIDL=0: C(g,g), C(g,s), C(g,d) over dec 10 1e3 1e8 at V(b) = 0.0, V(d) = -1.5, V(g) = -1.5, V(s) = 0.0, 27 C, as the admittances from the gate; W = 10 um, L = 100 nm; cogidl = 0, gidl6 = -1.0, gidl7 = 1.05.
+mod devices;
+use devices::*;
+use std::spice::hisim::Hisim2;
+use std::spice::mosfet::MosfetPolarity;
+
+module PmosQa50AcfreqCogidl0T27() {
+    signal b: Electrical;
+    signal d: Electrical;
+    signal g: Electrical;
+    signal s: Electrical;
+    let vd = Source { dc: -1.5 }(d, gnd);
+    let vg = Source { dc: -1.5, ac: 1.0 }(g, gnd);
+    let vs = Source { dc: 0.0 }(s, gnd);
+    let vb = Source { dc: 0.0 }(b, gnd);
+    let m1 = Hisim2 { polarity: MosfetPolarity::Pmos, l: 1e-07, w: 1e-05, corecip: Some(1), vmax: 2003000.0, bgtmp1: 0.000695, bgtmp2: -6.934e-07, eg0: 1.024, tox: 1.6e-09, xld: 3.88e-09, lover: 1.9e-08, ddltslp: Some(2.72), ddltict: Some(1.278), nover: 1.7e+19, xwd: -7.244e-09, saref: 0.0, sbref: 0.0, wl1: 5.129e-08, wl1p: 0.0, wl2: -0.0007244, wl2p: 0.837, xqy2: 0.0, rs: 5e-05, rd: 5e-05, vfbc: Some(-0.9409), nsubc: Some(6.73e+16), parl2: 3e-09, lp: Some(1e-07), nsubp: Some(1.025e+18), nsubpw: -0.0007244, nsubpwp: 2.116, scp1: 0.0, scp3: 6.166e-08, sc1: 0.0, sc3: 1.175e-07, pgd2: 0.0, pgd4: 0.129, bb: Some(1.0), ndep: 0.7994, ndepl: 0.02291, ndeplp: 1.242, muecb0: 100000.0, muecb1: 6.95, mueph1: Some(5538.0), muephw: -0.1233, muepwp: 0.2553, muephl: -0.7652, mueplp: 3.774, muephs: 1.776e-07, muepsp: 3.0, vtmp: -0.8463, wvth0: -0.00558, muesr1: Some(411100000000000.0), muesrl: 0.001759, muesrw: -5.248e-06, mueswp: 3.0, muetmp: 0.9632, sub1: 0.0, sub2: 0.0, svgs: 0.0, svbs: 0.0, svds: 0.0, slg: 0.0, sub1l: 0.0, sub2l: 0.0, svgslp: 0.0, svgswp: 0.0, svbslp: 0.0, slglp: 0.0, sub1lp: 0.0, nsti: 5.176e+16, wstilp: 0.0, wstiwp: 0.0, muesti3: 0.0, nsubpsti3: 0.0, lpext: 3.656e-06, npext: 2.809e+17, scp21: 0.7031, tpoly: 0.0, clm1: 0.95, clm2: 3.726, clm5: 0.7568, clm6: 16.51, vover: 3.384, voverp: 0.5, wfc: 1e-14, qme1: 1e-12, vovers: -0.1423, voversp: 0.3, gidl1: 0.185, gidl2: 14000000.0, gidl3: 0.88, gidl4: 0.45, gidl5: 0.0, gleak1: 1150000.0, gleak2: 47000000.0, gleak3: 0.07, gleak4: 0.3, gleak5: 1100000.0, gleak6: 0.88, gleak7: 5.4e-07, glksd1: 5e-14, glksd2: 3500000.0, glksd3: 0.55, glkb1: 0.0, glkb2: 0.0, vzadd0: 0.1, pzadd0: 0.1, nftrp: 0.0, nfalp: 0.0, cgso: Some(0.0), cgdo: Some(0.0), tnom: 25.0, ovslp: 2.318e-07, ovmag: 5.201, dly1: 1.995e-09, dly2: 0.195, dly3: 8.511e-08, gdl: 0.02028, gdlp: 0.3548, muepld: 1e-06, nsubpl: 0.3483, nsubpfac: 0.7309, nsubcwp: 0.0, nsubcmax: 1e+18, ptl: 1.899, pt2: 6.931, ptp: 4.0, ptlp: 0.7645, pt4: 10.0, pt4p: 0.0, sc3vbs: -2.5, gidl6: -1.0, gidl7: 1.05 }(d, g, s, b);
+}
