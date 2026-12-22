@@ -35,7 +35,34 @@ fn the_transistor_currents_match_ngspice_in_every_cell_of_their_matrix() {
 #[test]
 fn the_vbic_transistor_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = BipolarMatrix::walk("vbic");
-    assert!(cells >= 43 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 42 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+/// The mirror of a VBIC twin: a pnp twin that is an npn twin's card with the supply negated has, by the symmetry of the
+/// model, the negated node voltages and the same temperature rise. It holds a pnp where ngspice has no answer
+/// (`deviations.md` VBIC-3) to the npn ngspice solves.
+struct VbicMirror;
+
+impl VbicMirror {
+    /// The potentials of `nodes` of the twin `case` of the matrix `vbic` at its operating point.
+    fn operating_point(case: &str, nodes: &[&str]) -> Vec<f64> {
+        let mut bench = Bench::load_file(case, BipolarMatrix::directory("vbic").join(format!("{case}.msl")));
+        let identifiers: Vec<_> = nodes.iter().map(|node| bench.node(node)).collect();
+        let solved = bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().unwrap_or_else(|error| panic!("{case}: the operating point does not solve: {error}"));
+        identifiers.iter().zip(nodes).map(|(identifier, node)| solved.get_node(identifier).unwrap_or_else(|| panic!("{case}: no node `{node}`"))).collect()
+    }
+}
+
+#[test]
+fn a_self_heating_pnp_is_the_mirror_of_the_npn() {
+    let nodes = ["c", "b", "dt"];
+    let npn = VbicMirror::operating_point("smoke_self_heating_npn", &nodes);
+    let pnp = VbicMirror::operating_point("smoke_self_heating_pnp", &nodes);
+    for (index, node) in nodes.iter().enumerate() {
+        let mirrored = if *node == "dt" { npn[index] } else { -npn[index] };
+        let quantity = format!("v({node})");
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("smoke_self_heating_pnp", &quantity, Coordinate::OperatingPoint), mirrored, pnp[index]);
+    }
 }
 
 #[test]
