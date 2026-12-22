@@ -328,7 +328,7 @@ quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the body resistance network (rbodymod 1): the small-signal gain from the gate"
+condition = "nmos, the body resistance network (rbodymod 1), the body tied to the contact at the source: the small-signal gain from the gate"
 analysis = "ac"
 case = "nmos_ac_rbodymod1"
 quantities = ["v(d)"]
@@ -454,7 +454,7 @@ quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the body resistance network (rbodymod 1): the small-signal gain from the gate"
+condition = "pmos, the body resistance network (rbodymod 1), the body tied to the contact at the source: the small-signal gain from the gate"
 analysis = "ac"
 case = "pmos_ac_rbodymod1"
 quantities = ["v(d)"]

@@ -203,8 +203,8 @@ RG = {'rshg': 10.0, 'ngcon': 2.0, 'xgw': 1e-8, 'xgl': 5e-9, 'xrcrg1': 10.0, 'xrc
 for rgatemod in (0, 1, 2, 3):
     add(f'ac_rgatemod{rgatemod}', f'rgatemod {rgatemod} (rshg, ngcon, xgw, xgl, xrcrg1, xrcrg2): the admittances from the gate at vgs = vds = 1.0 V', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'rgatemod': rgatemod} | RG, cells=AC_I('i(vg)', 'i(vd)'))
 RB = {'rbodymod': 1, 'rbdb': 50.0, 'rbsb': 60.0, 'frbody': 1.5, 'gbmin': 1e-11}
-add('ac_rbodymod1', 'rbodymod 1 (rbdb, rbsb, frbody, gbmin, nrb): the admittances from the drain at vgs = 1.0 V, vds = 0.6 V', bias=dict(vg=1.0, vd=0.6), analysis=AC_GRID, ac='vd', overrides=RB, instance={'nrb': 2.0}, cells=AC_I('i(vd)', 'i(vg)'))
-add('rbodymod1_idvd', 'rbodymod 1: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides=RB, cells=DC_I('i(vd)'))
+add('ac_rbodymod1', 'rbodymod 1 (rbdb, rbsb, frbody, gbmin, nrb), the body tied to the contact at the source: the admittances from the drain at vgs = 1.0 V, vds = 0.6 V', variant='contact', bias=dict(vg=1.0, vd=0.6), analysis=AC_GRID, ac='vd', overrides=RB, instance={'nrb': 2.0}, cells=AC_I('i(vd)', 'i(vg)'))
+add('rbodymod1_idvd', 'rbodymod 1, the body tied to the contact at the source: id-vds at vgs = 1.0 V', variant='contact', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides=RB, cells=DC_I('i(vd)'))
 add('ac_body_contact', 'the ideal body contact: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', cells=AC_I('i(vg)', 'i(vd)', 'i(vp)'))
 add('ac_body_contact_resistive', 'the body behind rbsh = 100: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'rbsh': 100.0}, cells=AC_I('i(vg)', 'i(vd)', 'i(vp)'))
 add('ac_body_node', 'the body node: the admittances from the body contact at vgs = vds = 1.0 V', variant='node', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vp', overrides={'rbody': 100.0}, cells=AC_I('i(vp)', 'i(vd)'))
@@ -227,7 +227,9 @@ NOISE_CASES = [
     ('hot', 'at 150 C', {}),
 ]
 for tag, desc, ov in NOISE_CASES:
-    add(f'noise_{tag}', f'the output noise at the drain behind 1 kOhm, {desc}, vgs = 0.8 V', kind='noise', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides=ov, temp=150.0 if tag == 'hot' else None, cells=NOISE)
+    # rbodymod 1 has no DC solution with the body floating in ngspice (ledger B4SOI-2): those cells tie the body to the contact
+    variant = 'contact' if ov.get('rbodymod') == 1 else 'floating'
+    add(f'noise_{tag}', f'the output noise at the drain behind 1 kOhm, {desc}' + (', the body tied to the contact at the source' if variant == 'contact' else '') + ', vgs = 0.8 V', kind='noise', variant=variant, bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides=ov, temp=150.0 if tag == 'hot' else None, cells=NOISE)
 add('noise_body_contact_resistive', 'the output noise with the body behind rbody (the rbody source), vgs = 0.8 V', kind='noise', variant='contact', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides={'rbody': 50.0, 'rbsh': 100.0}, cells=NOISE)
 add('noise_self_heating', 'the output noise under self-heating, vgs = 0.8 V', kind='noise', variant='heating', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides={'shmod': 1}, cells=NOISE)
 add('noise_gate_current', 'the shot noise of the gate currents (igs, igd, igb) at vgs = 1.4 V', kind='noise', bias=dict(vg=1.4, vd=1.0), analysis=NOISE_GRID, cells=NOISE)
@@ -530,6 +532,7 @@ REFUSED = [
     ('the NQS options in AC and transient', 'ac', 'BSIMSOI 4.4 has no non-quasi-static charge model: b4soi.c names no `nqsmod`/`trnqsmod`/`acnqsmod` and b4soild.c integrates no NQS charge, so the row has nothing to compare'),
     ('well-proximity parameters', 'dc', 'BSIMSOI 4.4 has no well-proximity effect: b4soi.c names no `sca`/`scb`/`scc`/`web`/`wec`/`kvth0we`, so the row of design 6.2 has no parameter to set'),
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'b4soi.c names no `lmin`/`lmax`/`wmin`/`wmax`, so ngspice selects no bin by size for level 10; the binned rows are the l, w, p parameters of one card at two geometries and both binunits'),
+    ('rbodymod 1 with the body floating (four terminals)', 'dc', 'ngspice-47 finds no DC solution: every such deck logs `Warning: singular matrix:  check node m1#Body`, then `Warning: source stepping failed` (b4soild.c 6287-6289, 6310-6311; ledger B4SOI-2), so the rbodymod 1 cells tie the body to the contact at the source'),
     ('the initial conditions `ic` in a transient with uic', 'tran', 'the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the param ic is set in the operating-point twin `instance_flags_op`, where both sides ignore them'),
 ]
 

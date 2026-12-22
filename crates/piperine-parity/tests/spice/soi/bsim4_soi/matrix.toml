@@ -1715,28 +1715,28 @@ quantities = ["i(vg)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, rbodymod 1 (rbdb, rbsb, frbody, gbmin, nrb): the admittances from the drain at vgs = 1.0 V, vds = 0.6 V"
+condition = "nmos, rbodymod 1 (rbdb, rbsb, frbody, gbmin, nrb), the body tied to the contact at the source: the admittances from the drain at vgs = 1.0 V, vds = 0.6 V"
 analysis = "ac"
 case = "nmos_ac_rbodymod1"
 quantities = ["i(vd)", "i(vg)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, rbodymod 1 (rbdb, rbsb, frbody, gbmin, nrb): the admittances from the drain at vgs = 1.0 V, vds = 0.6 V"
+condition = "pmos, rbodymod 1 (rbdb, rbsb, frbody, gbmin, nrb), the body tied to the contact at the source: the admittances from the drain at vgs = 1.0 V, vds = 0.6 V"
 analysis = "ac"
 case = "pmos_ac_rbodymod1"
 quantities = ["i(vd)", "i(vg)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, rbodymod 1: id-vds at vgs = 1.0 V"
+condition = "nmos, rbodymod 1, the body tied to the contact at the source: id-vds at vgs = 1.0 V"
 analysis = "dc"
 case = "nmos_rbodymod1_idvd"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, rbodymod 1: id-vds at vgs = 1.0 V"
+condition = "pmos, rbodymod 1, the body tied to the contact at the source: id-vds at vgs = 1.0 V"
 analysis = "dc"
 case = "pmos_rbodymod1_idvd"
 quantities = ["i(vd)"]
@@ -1953,14 +1953,14 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the output noise at the drain behind 1 kOhm, the noise of rd, rs (rsh 10), rg (rgatemod 1), rbsb, rbdb (rbodymod 1), vgs = 0.8 V"
+condition = "nmos, the output noise at the drain behind 1 kOhm, the noise of rd, rs (rsh 10), rg (rgatemod 1), rbsb, rbdb (rbodymod 1), the body tied to the contact at the source, vgs = 0.8 V"
 analysis = "noise"
 case = "nmos_noise_networks"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the output noise at the drain behind 1 kOhm, the noise of rd, rs (rsh 10), rg (rgatemod 1), rbsb, rbdb (rbodymod 1), vgs = 0.8 V"
+condition = "pmos, the output noise at the drain behind 1 kOhm, the noise of rd, rs (rsh 10), rg (rgatemod 1), rbsb, rbdb (rbodymod 1), the body tied to the contact at the source, vgs = 0.8 V"
 analysis = "noise"
 case = "pmos_noise_networks"
 quantities = ["onoise", "onoise_total"]
@@ -3184,6 +3184,11 @@ reason = "BSIMSOI 4.4 has no well-proximity effect: b4soi.c names no `sca`/`scb`
 condition = "binned cards selected by geometry (lmin, lmax, wmin, wmax)"
 analysis = "dc"
 reason = "b4soi.c names no `lmin`/`lmax`/`wmin`/`wmax`, so ngspice selects no bin by size for level 10; the binned rows are the l, w, p parameters of one card at two geometries and both binunits"
+
+[[cell]]
+condition = "rbodymod 1 with the body floating (four terminals)"
+analysis = "dc"
+reason = "ngspice-47 finds no DC solution: every such deck logs `Warning: singular matrix:  check node m1#Body`, then `Warning: source stepping failed` (b4soild.c 6287-6289, 6310-6311; ledger B4SOI-2), so the rbodymod 1 cells tie the body to the contact at the source"
 
 [[cell]]
 condition = "the initial conditions `ic` in a transient with uic"

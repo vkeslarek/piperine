@@ -1,9 +1,10 @@
-* nmos, rbodymod 1: id-vds at vgs = 1.0 V
+* nmos, rbodymod 1, the body tied to the contact at the source: id-vds at vgs = 1.0 V
 VD d 0 DC 0.0
 VG g 0 DC 1.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e mch l=4e-08 w=2e-07
+VP p 0 DC 0.0
+M1 d g s e p mch l=4e-08 w=2e-07
 .model mch nmos level=10
 + binunit=1
 + mobmod=1

@@ -1,9 +1,10 @@
-* pmos, rbodymod 1 (rbdb, rbsb, frbody, gbmin, nrb): the admittances from the drain at vgs = 1.0 V, vds = 0.6 V
+* pmos, rbodymod 1 (rbdb, rbsb, frbody, gbmin, nrb), the body tied to the contact at the source: the admittances from the drain at vgs = 1.0 V, vds = 0.6 V
 VD d 0 DC -0.6 AC 1
 VG g 0 DC -1.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e mch l=4e-08 w=2e-07 nrb=2.0
+VP p 0 DC 0.0
+M1 d g s e p mch l=4e-08 w=2e-07 nrb=2.0
 .model mch pmos level=10
 + binunit=1
 + mobmod=1
