@@ -145,7 +145,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 5a | Phase 5 opens; the stage and the table | T202–T212 | 11 |
 | 5b | One position, one code | T213–T223, T579, T581, T583, T589, T590, T592, T601, T610 | 19 |
 | 5c | Structural params, the content stage, deletions | T224–T230, T602–T605 | 11 |
-| 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643, T644, T646 | 20 |
+| 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643, T644, T646, T648–T650 | 23 |
 | 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588, T611, T640, T641 | 12 |
 | 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620 | 22 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
@@ -172,7 +172,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**609 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 37, 6: 105, 7: 40, 8: 31, 9: 40, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**612 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 37, 6: 108, 7: 40, 8: 31, 9: 40, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1212,6 +1212,9 @@ T602 -> T609
 T224 -> T643
 T602 -> T644
 T225 -> T646
+T602 -> T648
+T602 -> T649
+T602 -> T650
 T231 -> T233
 T231 -> T234
 T231 -> T235
@@ -1242,7 +1245,7 @@ T243 -> T246
 | spec text: part_ii_carriers.md | T233 | T231 |
 | spec text: part_iii_structure.md | T234 | T231 |
 | spec text: part_iv_behavior.md | T235 | T231 |
-| front end: checker | T609, T643, T644 | — |
+| front end: checker | T609, T643, T644, T648, T649, T650 | — |
 | records: tasks.md | T646 | — |
 | spec text: part_vi_io.md | T236 | T231 |
 | spec text: appendix_b_grammar.md | T237 | T231 |
@@ -9127,6 +9130,66 @@ A function with no `self` and a constant of a trait reached through a type param
 **Tests**: review: no code layer (Test Coverage Matrix row "Amendment drafts, reviews, records under `.specs/`"); the Verifier judges the field against the tree
 **Gate**: the task validator
 **Commit**: `docs(specs): t225 names the files that hold it`
+
+---
+
+#### T648: A module `where` over a value input is judged
+
+**What**: A `where` of a module (row 9) that reads one of the module's value inputs is not judged at the caller's argument: a probe given there is accepted, silently (a pre-existing find of the v5e verification, present at base c9c30fe75 and every head since). The input-positions rule of T602 takes the read as a position of row 9, `E0304`, at the argument, as it does for every other limited row.
+**Where**: `crates/piperine-language/src/types/stage/`, `crates/piperine-language/tests/types_analog/positions.rs`
+**Depends on**: T602
+**Requirement**: POS-04
+**Touches**: front end
+**Owner**: front end: checker lane of 6a
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::a_module_where_over_a_value_input_is_e0304_at_the_argument` passes: a probe given to an input that the `where` of the module reads is `E0304` at the argument, with the exact code and span, and a param stands there (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): a module where over a value input is judged`
+
+---
+
+#### T649: A signal's initial value does not over-refuse E0321
+
+**What**: The initial value of a signal (row 10) read through a value input gives `E0321` where the argument is a param or a constant, which the row admits (a pre-existing find of the v5e verification: the row is `E0210`, and a value that the row admits is refused). The over-refusal is found and fixed in the checker, so the argument that the row admits is clean and the one it does not is `E0210` at the argument.
+**Where**: `crates/piperine-language/src/types/stage/`, `crates/piperine-language/tests/types_analog/positions.rs`
+**Depends on**: T602
+**Requirement**: POS-04
+**Touches**: front end
+**Owner**: front end: checker lane of 6a
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::a_signal_initial_value_through_a_value_input_is_judged_by_its_row` passes: a param given to a value input that a signal's initial value reads is clean, a probe is `E0210` at the argument (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): a signal initial value no longer over-refuses`
+
+---
+
+#### T650: A `None` max passed on through a param, a `let`, an `if` or a `fn` is judged
+
+**What**: A `max` of `None` that reaches `delay` through a param `Option`, a `let`, an `if` or a `fn` gives `P0001` ("an expression the type checker gave no value type") at every build (a pre-existing find of the v5e verification, F1 round): the type checker gives such a form no value type. The form is typed like any `Option<f64>` expression, so the `td` that the `max` leaves unbounded is `E0452` at the argument by the conditional row-15 rule of the input-positions file.
+**Where**: `crates/piperine-language/src/types/stage/`, `crates/piperine-language/tests/types_analog/positions.rs`
+**Depends on**: T602
+**Requirement**: POS-04
+**Touches**: front end
+**Owner**: front end: checker lane of 6a
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `positions::a_none_max_passed_on_through_a_let_an_if_or_a_fn_is_judged` passes: each form gives no `P0001`, and a `td` that reaches a probe with such a `max` of `None` is `E0452` at the argument (`lang-types-analog`)
+
+**Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
+**Gate**: Build; Run lang-types-analog
+**Commit**: `fix(types): a none max passed on is typed and judged`
 
 ---
 
