@@ -1,9 +1,9 @@
-* pmos, the operating point with off, bjtoff = 1, debug = 1, paramchk = 1 and the initial conditions ic (which a .op ignores on both sides)
+* pmos, the operating point with off, bjtoff = 1, debug = 1, nrb = 2, paramchk = 1 and the initial conditions ic (which a .op ignores on both sides)
 VD d 0 DC -1.0
 VG g 0 DC -1.0
 VS s 0 DC 0.0
 VE e 0 DC 0.0
-M1 d g s e mch l=4e-08 w=2e-07 bjtoff=1 debug=1 off ic=-1.0,-1.0,-0.1,-0.0,-0.0
+M1 d g s e mch l=4e-08 w=2e-07 bjtoff=1 debug=1 nrb=2.0 off ic=-1.0,-1.0,-0.1,-0.0,-0.0
 .model mch pmos level=10
 + binunit=1
 + mobmod=1

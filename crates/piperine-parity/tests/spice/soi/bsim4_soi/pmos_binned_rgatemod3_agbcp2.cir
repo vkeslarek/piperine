@@ -1,4 +1,4 @@
-* pmos, the binned card with rgatemod 3, rbodymod 1 and agbcp2: the admittances from the gate
+* pmos, the binned card with rgatemod 3 and agbcp2: the admittances from the gate
 VD d 0 DC -1.0
 VG g 0 DC -1.0 AC 1
 VS s 0 DC 0.0
@@ -738,8 +738,5 @@ M1 d g s e p mch l=4e-08 w=2e-07 agbcp2=2e-15
 + xrcrg1=10.0
 + xrcrg2=1.2
 + rgatemod=3
-+ rbodymod=1
-+ rbdb=50.0
-+ rbsb=50.0
 .ac dec 5 1e6 1e11
 .end

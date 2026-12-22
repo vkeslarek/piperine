@@ -162,7 +162,7 @@ add('body_diode_asymmetric_hot', 'the drain junction with its own parameters at 
 # ---------------------------------------------------------------- body contact, body node, self-heating (DC)
 # the body resistance drops a voltage only under a body current of microamperes: the junctions forward. rhalo > 0, else
 # pParam->rbody is 0 (b4soitemp.c 1120-1127) and only rbsh counts.
-add('contact_resistive_idvd', 'the body behind the body resistance (rbody = 50, rhalo = 1e9, rbsh = 100, bodyMod 1): the junctions forward, vbs from 0 to 0.8 V at vgs = 1.0 V, vds = 0.1 V: drain and body currents', variant='contact', bias=dict(vg=1.0, vd=0.1), analysis=dc('vp', 0.0, 0.8, 0.02), overrides={'rbody': 50.0, 'rbsh': 100.0, 'rhalo': 1e9}, cells=DC_I('i(vd)', 'i(vp)'))
+add('contact_resistive_idvd', 'the body behind the body resistance (rbody = 50, rhalo = 1e9, frbody = 1.5, rbsh = 100, bodyMod 1): the junctions forward, vbs from 0 to 0.8 V at vgs = 1.0 V, vds = 0.1 V: drain and body currents', variant='contact', bias=dict(vg=1.0, vd=0.1), analysis=dc('vp', 0.0, 0.8, 0.02), overrides={'rbody': 50.0, 'rbsh': 100.0, 'rhalo': 1e9, 'frbody': 1.5}, cells=DC_I('i(vd)', 'i(vp)'))
 add('contact_resistive_segments', 'the resistive contact with nseg = 2, nbc = 1, pdbcp, psbcp: id-vgs at vds = 1.2 V', variant='contact', bias=dict(vd=1.2), analysis=VG_SWEEP, overrides={'rbsh': 100.0}, instance={'nseg': 2.0, 'nbc': 1.0, 'pdbcp': 5e-8, 'psbcp': 5e-8}, cells=DC_I('i(vd)', 'i(vp)'))
 add('body_node_idvd', 'six terminals, the body a node joined to the contact (rbody taken as 1 ohm), the contact at vbs = 0.3 V: id-vds at vgs = 1.0 V', variant='node', bias=dict(vg=1.0, vp=0.3), analysis=VD_SWEEP, cells=DC_I('i(vd)', 'i(vp)'))
 add('body_node_resistive_idvg', 'six terminals, rbody = 200 with rhalo = 1e9: the junctions forward, vbs from 0 to 0.8 V at vgs = 0.6 V, vds = 0.1 V', variant='node', bias=dict(vg=0.6, vd=0.1), analysis=dc('vp', 0.0, 0.8, 0.02), overrides={'rbody': 200.0, 'rhalo': 1e9}, cells=[(['i(vd)', 'i(vp)'], 'DC_CURRENT')])
@@ -186,8 +186,8 @@ add('mtrlmod1_metal_gate', 'mtrlmod 1 with a metal gate (epsrgate = 0): id-vgs a
 # ---------------------------------------------------------------- instance params, geometry grid
 add('instance_parasitics', 'the instance: m = 2, nf = 2, ad, as, pd, ps, nrd, nrs with rsh = 20, delvto = 0.02: id-vds at vgs = 1.0 V', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides={'rsh': 20.0},
     instance={'m': 2.0, 'nf': 2.0, 'ad': 4e-14, 'as': 4.5e-14, 'pd': 6e-7, 'ps': 6.5e-7, 'nrd': 2.0, 'nrs': 1.5, 'delvto': 0.02}, w=4e-7, cells=DC_I('i(vd)'))
-add('instance_flags_op', 'the operating point with off, bjtoff = 1, debug = 1, paramchk = 1 and the initial conditions ic (which a .op ignores on both sides)', kind='op', bias=dict(vd=1.0, vg=1.0),
-    overrides={'paramchk': 1}, instance={'bjtoff': 1.0, 'debug': 1.0}, ic=(1.0, 1.0, 0.1, 0.0, 0.0), off=True, cells=[(['i(vd)'], 'DC_CURRENT')])
+add('instance_flags_op', 'the operating point with off, bjtoff = 1, debug = 1, nrb = 2, paramchk = 1 and the initial conditions ic (which a .op ignores on both sides)', kind='op', bias=dict(vd=1.0, vg=1.0),
+    overrides={'paramchk': 1}, instance={'bjtoff': 1.0, 'debug': 1.0, 'nrb': 2.0}, ic=(1.0, 1.0, 0.1, 0.0, 0.0), off=True, cells=[(['i(vd)'], 'DC_CURRENT')])
 # l = 0.04 um, w = 0.2 um is the geometry of every other cell (idvg_high_vd is its id-vgs at vds = 1.2 V)
 # SPM-17: the quantities ngspice reports (b4soiask.c 264-364), by value. The reported lets sit on the placed private module, so
 # the twin reads them under `device`.
@@ -242,9 +242,13 @@ add('ac_mtrlmod1', 'mtrlmod 1: the admittances from the gate at vgs = vds = 1.0 
 RG = {'rshg': 5000.0, 'ngcon': 2.0, 'xgw': 1e-8, 'xgl': 5e-9, 'xrcrg1': 10.0, 'xrcrg2': 1.2}
 for rgatemod in (0, 1, 2, 3):
     add(f'ac_rgatemod{rgatemod}', f'rgatemod {rgatemod} (rshg, ngcon, xgw, xgl, xrcrg1, xrcrg2): the admittances from the gate at vgs = vds = 1.0 V', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'rgatemod': rgatemod} | RG, cells=AC_I('i(vg)', 'i(vd)'))
-RB = {'rbodymod': 1, 'rbdb': 50.0, 'rbsb': 60.0, 'frbody': 1.5, 'gbmin': 1e-11}
-add('ac_rbodymod1', 'rbodymod 1 (rbdb, rbsb, frbody, gbmin, nrb), the body tied to the contact at the source: the admittances from the drain at vgs = 1.0 V, vds = 0.6 V', variant='contact', bias=dict(vg=1.0, vd=0.6), analysis=AC_GRID, ac='vd', overrides=RB, instance={'nrb': 2.0}, cells=AC_I('i(vd)', 'i(vg)'))
-add('rbodymod1_idvd', 'rbodymod 1, the body tied to the contact at the source: id-vds at vgs = 1.0 V', variant='contact', bias=dict(vg=1.0), analysis=VD_SWEEP, overrides=RB, cells=DC_I('i(vd)'))
+# The body network of rbodymod 1 (b4soitemp.c 1989-1998, b4soild.c 10552-10563): grbdb = gbmin + 1 / rbdb joins the drain
+# junction's node to the body, grbsb the source's. At the default 50 ohm both junctions sit on the body and the network moves
+# nothing; 1e7 and 2e7 ohm put each junction behind its own resistor, and gbmin = 2e-8 is a fifth of 1 / rbdb. Driven from the
+# body contact, both junction branches carry the stimulus. With the body tied, a DC sweep of the body converges in ngspice only by
+# gmin and source stepping (measured, 2026-12-22): the network is held by the AC cell alone.
+RB = {'rbodymod': 1, 'rbdb': 1e7, 'rbsb': 2e7, 'gbmin': 2e-8}
+add('ac_rbodymod1', 'rbodymod 1 (rbdb = 1e7, rbsb = 2e7, gbmin = 2e-8), the body tied to the contact at the source: the admittances from the body contact at vgs = 1.0 V, vds = 0.6 V', variant='contact', bias=dict(vg=1.0, vd=0.6), analysis=AC_GRID, ac='vp', overrides=RB, cells=AC_I('i(vp)', 'i(vd)', 'i(vs)'))
 add('ac_body_contact', 'the ideal body contact: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', cells=AC_I('i(vg)', 'i(vd)', 'i(vp)'))
 add('ac_body_contact_resistive', 'the body behind rbsh = 1e5: the admittances from the gate at vgs = vds = 1.0 V', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'rbsh': 1e5}, cells=AC_I('i(vg)', 'i(vd)', 'i(vp)'))
 add('ac_body_node', 'the body node: the admittances from the body contact at vgs = vds = 1.0 V', variant='node', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vp', overrides={'rbody': 100.0}, cells=AC_I('i(vp)', 'i(vd)'))
@@ -266,13 +270,14 @@ NOISE_CASES = [
     ('fnoimod1', 'fnoimod 1 (noia, noib, noic, em, noif)', {'fnoimod': 1, 'noia': 5e41, 'noib': 2e26, 'noic': 9e9, 'em': 4e7, 'noif': 1.1}),
     ('fnoimod0_bf', 'fnoimod 0 with bf = 1.8 and w0flk', {'bf': 1.8}),
     ('fnoimod0_no_w0flk', 'fnoimod 0 with w0flk = 0 (the plain kf form)', {'w0flk': 0.0}),
-    ('networks', 'the noise of rd, rs (rsh 10), rg (rgatemod 1), rbsb, rbdb (rbodymod 1)', {'rgatemod': 1, 'rshg': 10.0, 'rbodymod': 1, 'rsh': 10.0}),
+    # the thermal noise of rbdb and rbsb (rbodymod 1, b4soinoi.c 290-298) moves onoise by under 0.02 of the bound at every
+    # rbdb = rbsb from 50 ohm to 1e7 ohm (measured, 2026-12-22): the noise source sits across the resistor that carries it
+    ('networks', 'the noise of rd, rs (rsh = 50, nrd = nrs = 2) and rg (rgatemod 1, rshg = 1000)', {'rgatemod': 1, 'rshg': 1000.0, 'rsh': 50.0}),
     ('hot', 'at 150 C', {}),
 ]
 for tag, desc, ov in NOISE_CASES:
-    # rbodymod 1 has no DC solution with the body floating in ngspice (ledger B4SOI-2): those cells tie the body to the contact
-    variant = 'contact' if ov.get('rbodymod') == 1 else 'floating'
-    add(f'noise_{tag}', f'the output noise at the drain behind 1 kOhm, {desc}' + (', the body tied to the contact at the source' if variant == 'contact' else '') + ', vgs = 0.8 V', kind='noise', variant=variant, bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides=ov, temp=150.0 if tag == 'hot' else None, cells=NOISE)
+    instance = {'nrd': 2.0, 'nrs': 2.0} if tag == 'networks' else {}
+    add(f'noise_{tag}', f'the output noise at the drain behind 1 kOhm, {desc}, vgs = 0.8 V', kind='noise', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides=ov, instance=instance, temp=150.0 if tag == 'hot' else None, cells=NOISE)
 add('noise_body_contact_resistive', 'the output noise with the body behind rbody (the rbody source), vgs = 0.8 V', kind='noise', variant='contact', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides={'rbody': 50.0, 'rbsh': 100.0}, cells=NOISE)
 add('noise_self_heating', 'the output noise under self-heating, vgs = 0.8 V', kind='noise', variant='heating', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides={'shmod': 1}, cells=NOISE)
 add('noise_vbsusr', 'the output noise with vbsusr = 0.1 V (ngspice evaluates the small-signal load of the noise analysis at it, noisean.c 217, b4soild.c 506-517), vgs = 0.8 V', kind='noise', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, instance={'vbsusr': 0.1}, cells=NOISE)
@@ -345,8 +350,9 @@ add('binned_binunit0', 'the binned card in metres (binunit 0): id-vgs at vds = 1
 add('binned_ac', 'the binned card: the admittances from the gate at vgs = vds = 1.0 V', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg', overrides=BIN, cells=AC_I('i(vg)', 'i(vd)'))
 add('binned_gidl_iii', 'the binned card with GIDL (gidlmod 1) and iiimod 1 on, the body tied to the source: id-vds at vgs = 1.2 V', variant='contact', bias=dict(vg=1.2), analysis=II_SWEEP,
     overrides=BIN | {'gidlmod': 1, 'iiimod': 1, 'agidl': 1e-9, 'bgidl': 1e9, 'agisl': 1e-9, 'bgisl': 1e9, 'abjtii': 1e-4, 'vbci': 1.0}, cells=DC_I('i(vd)', 'i(vp)'))
-add('binned_rgatemod3_rbodymod1', 'the binned card with rgatemod 3, rbodymod 1 and agbcp2: the admittances from the gate', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg',
-    overrides=BIN | RG | {'rgatemod': 3, 'rbodymod': 1, 'rbdb': 50.0, 'rbsb': 50.0}, instance={'agbcp2': 2e-15}, cells=AC_I('i(vg)', 'i(vd)'))
+# rbodymod 1 moves nothing driven from the gate with the drain held (the junctions see no stimulus): ac_rbodymod1 holds it
+add('binned_rgatemod3_agbcp2', 'the binned card with rgatemod 3 and agbcp2: the admittances from the gate', variant='contact', bias=dict(vg=1.0, vd=1.0), analysis=AC_GRID, ac='vg',
+    overrides=BIN | RG | {'rgatemod': 3}, instance={'agbcp2': 2e-15}, cells=AC_I('i(vg)', 'i(vd)'))
 
 # ---------------------------------------------------------------- ngspice's tests/bsimsoi, translated
 QA_DC = {'dcSweep01': {'soimod': 0, 'mobmod': 1}, 'dcSweep02': {'soimod': 1, 'mobmod': 2}, 'dcSweep03': {'soimod': 3, 'mobmod': 3}}
