@@ -595,6 +595,11 @@ analysis = "ac"
 reason = "ngspice-47 stamps the body column of the drain and source rows with the imaginary gmbs part of the opposite sign (b3acld.c 383, 386), so its drain current under a common-mode drive is -2 m Gmbsi, not 0: deviation BSIM3-2. The twin is held by the closed-form test the_acnqs_bsim3_carries_no_current_when_every_terminal_moves_together of tests/parity/spice/bsim.rs"
 
 [[cell]]
+condition = "the non-quasi-static charge nqsmod = 1 against ngspice's own tconst, the card's elm as written"
+analysis = "tran"
+reason = "ngspice's instance tconst (b3temp.c 802-803) divides by the stale T0 sqrt(1 + nlx/leff) of line 784 where leffCV^2 is meant (620-621), so its relaxation rate drops the drift term and elm moves nothing (deviation BSIM3-3); the library computes the intended tconst, and the cells nqs_ac, nqs_tran, acnqs_ac, acnqs_with_nqs and binned_nqs compare it against cards whose elm terms make ngspice's tconst the intended one"
+
+[[cell]]
 condition = "the overlap and intrinsic capacitances in AC at vgs = 0.0 V, vds = 0.0 V"
 analysis = "ac"
 case = "capacitance_bias0"

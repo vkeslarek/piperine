@@ -93,9 +93,46 @@ class Device:
     def __init__(self, name, nodes, card, instance):
         self.name, self.nodes, self.card, self.instance = name, nodes, card, instance
 
+ELM_TERMS = ['elm', 'lelm', 'welm', 'pelm']
+# The params the factor of `tconst_factor` reads off a card as their defaults: one that moves leff, leffCV or the sized nlx
+LENGTH_OFFSETS = ['ll', 'lw', 'lwl', 'llc', 'lwc', 'lwlc', 'lnlx', 'wnlx', 'pnlx']
+
+def tconst_factor(card, instance):
+    """The factor sqrt(1 + nlx/leff) / leffCV^2 of deviation BSIM3-3 when the device runs a charge node or the AC NQS model,
+    else None: ngspice's instance tconst (b3temp.c 802-803) divides by that root where leffCV^2 is meant (620-621), so the
+    ngspice card writes every elm term times the factor and ngspice's tconst is the one the twin computes."""
+    if not instance.get('nqsmod') and not card.get('acnqsmod'):
+        return None
+    for name in LENGTH_OFFSETS:
+        if card.get(name, 0.0) != 0.0:
+            raise ValueError(f'tconst_factor reads no {name}')
+    lint = card.get('lint', 0.0)
+    leff = instance['l'] + card.get('xl', 0.0) - 2.0 * lint
+    leff_cv = instance['l'] + card.get('xl', 0.0) - 2.0 * card.get('dlc', lint)
+    return (1.0 + card.get('nlx', 1.74e-7) / leff) ** 0.5 / leff_cv ** 2
+
+def ngspice_card(kept, factor):
+    """The params the ngspice card writes: `kept`, with every elm term times `factor` when there is one (`elm` written even
+    at its default)."""
+    if factor is None:
+        return kept
+    scaled = dict(kept)
+    scaled.setdefault('elm', number(PARAMS['elm'][1]))
+    for name in ELM_TERMS:
+        if name in scaled:
+            scaled[name] = scaled[name] * factor
+    return scaled
+
 def write_twin(case, condition, elements, devices, analysis_card, options, held=()):
     nodes = set()
     cir = [f'* {condition}']
+    factors = {tconst_factor(device.card, device.instance) for device in devices} - {None}
+    if len(factors) > 1:
+        raise ValueError(f'{case}: one tconst factor per twin')
+    for factor in factors:
+        cir.append(f"* the card writes elm (and lelm, welm, pelm) times sqrt(1 + nlx/leff) / leffCV^2 = {factor:.9e}: ngspice's "
+                   "instance tconst (b3temp.c 802-803) divides by that root where leffCV^2 is meant, so the card makes ngspice's "
+                   "tconst the one the twin computes (deviation BSIM3-3)")
     msl_lines = []
     cards_seen = {}
     for kind, name, a, b, value in elements:
@@ -128,12 +165,13 @@ def write_twin(case, condition, elements, devices, analysis_card, options, held=
     aliases = []
     for device in devices:
         kept = card_text(device.card)
-        key = (device.card['polarity'], tuple(sorted(kept.items())))
+        factor = tconst_factor(device.card, device.instance)
+        key = (device.card['polarity'], tuple(sorted(kept.items())), factor)
         if key not in cards_seen:
             label = device.card['polarity'][0] + 'card' + (str(len(cards_seen)) if cards_seen else '')
             alias = 'Card' if not cards_seen else f'Card{len(cards_seen)}'
             cards_seen[key] = (label, alias)
-            ng = ' '.join(f'{ngspice_model_name(k)}={ng_value(v)}' for k, v in kept.items())
+            ng = ' '.join(f'{ngspice_model_name(k)}={ng_value(v)}' for k, v in ngspice_card(kept, factor).items())
             models.append(f'.model {label} {device.card["polarity"]} (level=8 version=3.3.0 {ng})')
             fields = []
             if device.card['polarity'] == 'pmos':
@@ -482,6 +520,11 @@ def main():
                 [V('v0', 'cm', '0', 0.0, 1.0), V('vg', 'g', 'cm', 1.8), V('vd', 'd', 'cm', 1.8), V('vs', 's', 'cm', 0.0), V('vb', 'b', 'cm', 0.0)],
                 [Device('m1', ['d', 'g', 's', 'b'], with_card(N, acnqsmod=1), dict(w=10e-6, l=5e-6))], '.ac dec 10 1e6 1e10',
                 'ngspice-47 stamps the body column of the drain and source rows with the imaginary gmbs part of the opposite sign (b3acld.c 383, 386), so its drain current under a common-mode drive is -2 m Gmbsi, not 0: deviation BSIM3-2. The twin is held by the closed-form test the_acnqs_bsim3_carries_no_current_when_every_terminal_moves_together of tests/parity/spice/bsim.rs')
+    refused("the non-quasi-static charge nqsmod = 1 against ngspice's own tconst, the card's elm as written", 'tran',
+            "ngspice's instance tconst (b3temp.c 802-803) divides by the stale T0 sqrt(1 + nlx/leff) of line 784 where leffCV^2 is meant "
+            "(620-621), so its relaxation rate drops the drift term and elm moves nothing (deviation BSIM3-3); the library computes the "
+            "intended tconst, and the cells nqs_ac, nqs_tran, acnqs_ac, acnqs_with_nqs and binned_nqs compare it against cards whose elm "
+            "terms make ngspice's tconst the intended one")
     # capacitances in AC at five biases
     for index, (vg, vd) in enumerate([(0.0, 0.0), (0.5, 0.0), (1.0, 0.05), (1.8, 0.05), (1.8, 1.8)]):
         ac_cell(f'capacitance_bias{index}', f'the overlap and intrinsic capacitances in AC at vgs = {vg} V, vds = {vd} V', N, vg, vd)

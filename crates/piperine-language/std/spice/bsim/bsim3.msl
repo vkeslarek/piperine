@@ -626,7 +626,9 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     cgbo: Option<f64>;
     /// Channel charge partitioning.
     xpart: f64 = 0.0;
-    /// Non-quasi-static Elmore Constant Parameter.
+    /// Non-quasi-static Elmore Constant Parameter: scales the drift part of the relaxation rate of the charge node,
+    /// `u0 elm / (cox weffCV leffCV^3)` times the channel charge (`b3temp.c` 620-621; ngspice's instance copy differs,
+    /// deviation BSIM3-3).
     elm: f64 = 5.0;
     /// Effective Vds parameter [V].
     delta: f64 = 0.01;
@@ -1727,9 +1729,10 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     let flat_band_instance = flat_band_size + polarity_sign * delvto;
     let flat_band_zero_bias = flat_band_zero_bias_size + polarity_sign * delvto;
     let mobility = mobility_size_temperature * mulu0;
-    // ngspice divides by the `T0` of the last statement that set it, `sqrt(1 + nlx / leff)` (b3temp.c 752), and not by
-    // `leffCV^2` as `pParam->tconst` does (b3temp.c 614): written as ngspice computes it
-    let elmore_constant = mobility * sized_elm / (oxide_capacitance * channel_width_capacitance * channel_length_capacitance * lateral_doping_factor);
+    // tconst as b3temp.c 620-621 writes it, over leffCV^3. ngspice's instance copy (802-803) divides by the T0 last written
+    // (784, sqrt(1 + nlx / leff)) where leffCV^2 is meant, which scales the drift term of gtau by leffCV^2 / sqrt(1 + nlx /
+    // leff), about 1e-12 at 1 um, so elm moves nothing; the library computes the intended value (deviation BSIM3-3)
+    let elmore_constant = mobility * sized_elm / (oxide_capacitance * channel_width_capacitance * channel_length_capacitance * channel_length_capacitance * channel_length_capacitance);
 
     // ---- b3temp.c 774-843: the source and drain series resistances
     let drain_resistance = series_resistance(acm, nrd.is_some(), drain_squares, ld, ldif, hdif, wmlt, w, xw, rsh, rd, rdc);
