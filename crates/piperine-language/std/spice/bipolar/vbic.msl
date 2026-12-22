@@ -1442,7 +1442,9 @@ analog for Vbic {
     i(b, c) +> polarity_sign * ddt(branch.qbco);
     i(base_intrinsic, collector) +> polarity_sign * ddt(branch.qbcx);
 
-    // the junctions; a given `icvbe`, `icvce` holds its branch in the operating point of a transient (H7)
+    // the junctions; a given `icvbe`, `icvce` holds its branch in the operating point of a transient (H7). The held node
+    // differences carry no sign: `vbicgetic.c` stores node differences and `vbicload.c` 240-242 set the frame to
+    // type · ic, so the node difference is the value itself; the seeds of 251-253 are the frame's, type · tVcrit
     let held = analysis(Analysis::Transient) && is_static();
     if icvbe.is_some() && held {
         v(base_intrinsic, emitter) +> icvbe.unwrap();
@@ -2142,7 +2144,9 @@ analog for VbicSelfHeating {
     i(b, c) +> polarity_sign * ddt(branch.qbco);
     i(base_intrinsic, collector) +> polarity_sign * ddt(branch.qbcx);
 
-    // the junctions; a given `icvbe`, `icvce` holds its branch in the operating point of a transient (H7)
+    // the junctions; a given `icvbe`, `icvce` holds its branch in the operating point of a transient (H7). The held node
+    // differences carry no sign: `vbicgetic.c` stores node differences and `vbicload.c` 240-242 set the frame to
+    // type · ic, so the node difference is the value itself; the seeds of 251-253 are the frame's, type · tVcrit
     let held = analysis(Analysis::Transient) && is_static();
     if icvbe.is_some() && held {
         v(base_intrinsic, emitter) +> icvbe.unwrap();

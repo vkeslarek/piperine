@@ -1810,7 +1810,7 @@ pub module Hicum2(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     /// Device initially off.
     off: bool = false;
     /// Initial condition vector, in ngspice's order: the B-E, the C-E and the C-S voltage (ngspice puts the third on the
-    /// S-C junction voltage, `hicumL2.cpp` 1254) [V].
+    /// S-C junction voltage, `hicumL2.cpp` 1255) [V].
     ic: Option<[f64; 3]>;
     /// Multiplier.
     m: Option<f64>;
@@ -2311,9 +2311,12 @@ analog for Hicum2 {
     } else {
         v(ei, e) +> 0.0;
     }
+    // a given `ic` holds its three branches in the operating point of a transient (H7). The held node differences carry
+    // no sign: `hicumL2.cpp` 1252-1255 set the frame to type · ic, which 1790-1797 multiply by type again (HICUM-1), and
+    // either frame makes the node difference the value itself (`hicum2param.c` 48-63 store it as given)
     let held = analysis(Analysis::Transient) && is_static();
     if ic.is_some() && held {
-        v(bi, ei) +> polarity_sign * ic.unwrap()[0];
+        v(bi, ei) +> ic.unwrap()[0];
     } else {
         i(bi, ei) +> polarity_sign * base_emitter_state
             + base_emitter_residue
@@ -2338,7 +2341,7 @@ analog for Hicum2 {
         + white_noise(shot_density(ibci + iavl), "ibci");
     i(ci, bi) +> white_noise(shot_density(iavl), "iavl");
     if ic.is_some() && held {
-        v(ci, ei) +> polarity_sign * ic.unwrap()[1];
+        v(ci, ei) +> ic.unwrap()[1];
     } else {
         i(ci, ei) +> polarity_sign * it + transfer_residue + white_noise(shot_density(it), "it");
     }
@@ -2352,7 +2355,7 @@ analog for Hicum2 {
     i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + polarity_sign * ddt(device.parasitic_base_collector_outer * v(b, ci));
     i(bp, si) +> polarity_sign * substrate_transfer_state + substrate_transfer_residue;
     if ic.is_some() && held {
-        v(si, ci) +> polarity_sign * ic.unwrap()[2];
+        v(si, ci) +> ic.unwrap()[2];
     } else {
         i(si, ci) +> polarity_sign * substrate_collector_state
             + substrate_collector_residue
@@ -2486,7 +2489,7 @@ pub module Hicum2SelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Ele
     /// Device initially off.
     off: bool = false;
     /// Initial condition vector, in ngspice's order: the B-E, the C-E and the C-S voltage (ngspice puts the third on the
-    /// S-C junction voltage, `hicumL2.cpp` 1254) [V].
+    /// S-C junction voltage, `hicumL2.cpp` 1255) [V].
     ic: Option<[f64; 3]>;
     /// Multiplier.
     m: Option<f64>;
@@ -2984,9 +2987,12 @@ analog for Hicum2SelfHeating {
     } else {
         v(ei, e) +> 0.0;
     }
+    // a given `ic` holds its three branches in the operating point of a transient (H7). The held node differences carry
+    // no sign: `hicumL2.cpp` 1252-1255 set the frame to type · ic, which 1790-1797 multiply by type again (HICUM-1), and
+    // either frame makes the node difference the value itself (`hicum2param.c` 48-63 store it as given)
     let held = analysis(Analysis::Transient) && is_static();
     if ic.is_some() && held {
-        v(bi, ei) +> polarity_sign * ic.unwrap()[0];
+        v(bi, ei) +> ic.unwrap()[0];
     } else {
         i(bi, ei) +> polarity_sign * base_emitter_state
             + base_emitter_residue
@@ -3011,7 +3017,7 @@ analog for Hicum2SelfHeating {
         + white_noise(shot_density(ibci + iavl), "ibci");
     i(ci, bi) +> white_noise(shot_density(iavl), "iavl");
     if ic.is_some() && held {
-        v(ci, ei) +> polarity_sign * ic.unwrap()[1];
+        v(ci, ei) +> ic.unwrap()[1];
     } else {
         i(ci, ei) +> polarity_sign * it + transfer_residue + white_noise(shot_density(it), "it");
     }
@@ -3025,7 +3031,7 @@ analog for Hicum2SelfHeating {
     i(b, ci) +> polarity_sign * ddt(charges.external_outer.charge) + polarity_sign * ddt(device.parasitic_base_collector_outer * v(b, ci));
     i(bp, si) +> polarity_sign * substrate_transfer_state + substrate_transfer_residue;
     if ic.is_some() && held {
-        v(si, ci) +> polarity_sign * ic.unwrap()[2];
+        v(si, ci) +> ic.unwrap()[2];
     } else {
         i(si, ci) +> polarity_sign * substrate_collector_state
             + substrate_collector_residue

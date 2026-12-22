@@ -2968,7 +2968,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Vbic: currents and temperature`
-**Written, untested (2026-12-22)**: `std/spice/bipolar/vbic.msl` (`Vbic`: params, the temperature mapping, the currents, limiting, internal nodes), `bipolar/mod.msl`, `pom/standard_library.rs`, `std/spice/NOTICE`, `tests/std/spice_devices.tsv`; needs F2 (a module of 122 params and a body of several hundred `let`s), SC2 (`limit` seeds and the `ddx` of later tasks) (ruling 2026-12-22: all 13 noise sources stay in the total; ngspice's 11-source density is `deviations.md` VBIC-1.)
+**Written, untested (2026-12-22)**: `std/spice/bipolar/vbic.msl` (`Vbic`: params, the temperature mapping, the currents, limiting, internal nodes), `bipolar/mod.msl`, `pom/standard_library.rs`, `std/spice/NOTICE`, `tests/std/spice_devices.tsv`; needs F2 (a module of 122 params and a body of several hundred `let`s), SC2 (`limit` seeds and the `ddx` of later tasks) (ruling 2026-12-22: all 13 noise sources stay in the total; ngspice's 11-source density is `deviations.md` VBIC-1.) (ruling 2026-12-22, held `ic` sign: checked, the holds are the node differences unsigned and the seeds `type · tVcrit`, as `vbicgetic.c` and `vbicload.c` 240-253 give them; comment only.)
 
 #### T111: `Vbic`: charge, excess phase, noise, self-heating
 
@@ -3069,7 +3069,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Hicum2: charge, NQS, noise, self-heating`
-**Written, untested (2026-12-22)**: `std/spice/bipolar/hicum2.msl` (charges, NQS nodes `xf`, `xf1`, `xf2`, the fourteen noise sources, the reported quantities of `hicum2ask.c`, the SOA reaction of `hicum2soachk.c`, the thermal node, `Hicum2SelfHeating`), `bipolar/mod.msl`, `std/spice/NOTICE`, `spice_devices.tsv`; needs F2, SC1, SC2, SC3, SC5 (ruling 2026-12-22: the thermal node of `Hicum2` and the port of `Hicum2SelfHeating` are `tj`; the reported collector current is `ic_`.) (ruling 2026-12-22, HICUM pnp: the charges at the twice-multiplied voltages, the parasitic B-C capacitances with the type, the heat flow with its residue, the reported conductances of the stored currents.)
+**Written, untested (2026-12-22)**: `std/spice/bipolar/hicum2.msl` (charges, NQS nodes `xf`, `xf1`, `xf2`, the fourteen noise sources, the reported quantities of `hicum2ask.c`, the SOA reaction of `hicum2soachk.c`, the thermal node, `Hicum2SelfHeating`), `bipolar/mod.msl`, `std/spice/NOTICE`, `spice_devices.tsv`; needs F2, SC1, SC2, SC3, SC5 (ruling 2026-12-22: the thermal node of `Hicum2` and the port of `Hicum2SelfHeating` are `tj`; the reported collector current is `ic_`.) (ruling 2026-12-22, HICUM pnp: the charges at the twice-multiplied voltages, the parasitic B-C capacitances with the type, the heat flow with its residue, the reported conductances of the stored currents.) (ruling 2026-12-22, held `ic` sign: the three holds carry no sign, `hicumL2.cpp` 1252-1255; the seeds were already `hicumL2.cpp`'s.)
 
 #### T116: Parity matrix: `Hicum2`
 

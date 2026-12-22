@@ -13076,7 +13076,7 @@ module TransitFrequency() {
 <tr><td><code>polarity</code></td><td><code>BjtPolarity</code></td><td><code>BjtPolarity::Npn</code></td><td>The type of the transistor: <code>Npn</code> or <code>Pnp</code> (ngspice: the <code>type</code> of the model card, or its <code>npn</code> or <code>pnp</code> flag).</td></tr>
 <tr><td><code>area</code></td><td><code>f64</code></td><td><code>1.0</code></td><td>Area factor.</td></tr>
 <tr><td><code>off</code></td><td><code>bool</code></td><td><code>false</code></td><td>Device initially off.</td></tr>
-<tr><td><code>ic</code></td><td><code>Option&lt;[f64; 3]&gt;</code></td><td>—</td><td>Initial condition vector, in ngspice's order: the B-E, the C-E and the C-S voltage (ngspice puts the third on the S-C junction voltage, <code>hicumL2.cpp</code> 1254) [V].</td></tr>
+<tr><td><code>ic</code></td><td><code>Option&lt;[f64; 3]&gt;</code></td><td>—</td><td>Initial condition vector, in ngspice's order: the B-E, the C-E and the C-S voltage (ngspice puts the third on the S-C junction voltage, <code>hicumL2.cpp</code> 1255) [V].</td></tr>
 <tr><td><code>m</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Multiplier.</td></tr>
 <tr><td><code>temp</code></td><td><code>Option&lt;f64&gt;</code></td><td>—</td><td>Instance temperature [°C].</td></tr>
 <tr><td><code>dt</code></td><td><code>f64</code></td><td><code>0.0</code></td><td>Instance delta temperature [K].</td></tr>
