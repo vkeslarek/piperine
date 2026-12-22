@@ -9339,7 +9339,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C104 (ELAB-01 AC 1): `elaboration_values::elab01_ac1_treat_value_whose_type_has_no_repr` passes (`lang-elab-values`)
+- [x] C104 (ELAB-01 AC 1): `elaboration_values::elab01_ac1_treat_value_whose_type_has_no_repr` passes (`lang-elab-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/elab_values/elaboration_values.rs`
 **Gate**: Build; Run lang-elab-values

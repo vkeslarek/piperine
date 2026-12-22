@@ -4,6 +4,7 @@
 mod aggregates;
 mod closures;
 mod control;
+mod elaboration_values;
 mod element_assignment;
 mod entry_points;
 mod evaluation;
