@@ -208,7 +208,7 @@ nature_decl    ::= attrs 'pub'? 'nature' IDENT generics? ';'   // no body: a nat
 struct_field   ::= attrs 'pub'? dir? IDENT ':' ( type | sigtype ) ( '=' expr )?   // carrier fields make a bundle; `= expr` on an `in` or `out` carrier field only (§7 rule 10)
 impl_block     ::= 'impl' generics? type ( 'for' type )? '{' impl_item* '}'  // `impl<T, const N: usize> [T; N]`: a type, not a path
 impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
-fn_decl        ::= 'const'? ( 'extern' STRING )? 'fn' IDENT generics? '(' ( fn_param ',' )* ')' ( '->' type )? ( 'where' expr )? ( block | ';' )
+fn_decl        ::= ( 'extern' STRING )? 'fn' IDENT generics? '(' ( fn_param ',' )* ')' ( '->' type )? ( 'where' expr )? ( block | ';' )   // `const fn` leaves the grammar (P3.5)
 fn_param       ::= 'self' | attrs ( IDENT ':' type | '..' IDENT ':' type )    // attrs: `#[stage(S)]` alone, on a parameter of an `extern "intrinsic"` item in `std` (§3 rule 10); another attribute is `E0904`, a doc comment `E0900` (B.3.6); `self` takes no attrs (an attribute on it is `E0904`)
 
 // ---- calls ----------------------------------------------------------------------------------
@@ -262,7 +262,7 @@ attr_link       ::= '#' '[' 'link' '(' STRING ( ',' IDENT '=' STRING )* ')' ']' 
 3. A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the block. An instance with a param block, or a template, is parenthesized there: `on cross(e) { … }` is a reaction.
 4. A `place` takes no parentheses, in a definition and in a commit alike: `(q) = 1;` and `(q) <- 1;` are parse errors (`E0900`). A tuple index is not a `.IDENT` step: `q.0 = 1;` and `q.0 <- 1;` are parse errors too. A `place` names levels: a commit to `st.n` or `sh[3]` writes those levels of the carrier and no others.
 5. A trailing `expr` in a module body is the module's result (§8.3.2). It is allowed only when the head has `-> type`.
-6. `value_item` is the item of the value language (B.3.7): `fn`, `struct`, `enum`, `trait`, `impl`, `const`, `mod`, `use`. Their `struct_field`, `impl_block` and `fn_decl` are the productions above.
+6. `value_item` is the item of the value language (B.3.7): `fn`, `struct`, `enum`, `trait`, `impl`, `const`, `mod`, `use`. Their `struct_field`, `impl_block` and `fn_decl` are the productions above. (`const fn` is not among them: `const` begins a `const_item` only.)
 
 In the param block of an `instance` and in a `template`, a field written as an `IDENT` with no `:` is the field-init shorthand of a struct expression (§1.3.3): `{ r }` means `{ r: r }`, so `R(p, n) { r }` and `R { r, c: 1p }` are well formed. The tree keeps the authored form: a field without `:` is a shorthand field, and `r: r` is not.
 
@@ -340,6 +340,7 @@ The grammar of B.3.2 and B.3.7 is complete: a form it does not derive is a parse
 
 | Form | Reported as | Write instead |
 | --- | --- | --- |
+| `const fn` (`const fn f() {}`) | `E0900` | `fn f() {}`: any function whose call the evaluator finishes is callable in a const context (§3.9) |
 | type aliases (`type T = f64;`) | `E0903` | write the type out; an `alias` (§8.6) names a module with params bound, never a type |
 | associated types (`type X;` in a trait or an `impl`) | `E0903` | name the type where it is used |
 | `static` items | `E0903` | a `const` item (§1 rule 3); state lives in signals (§0) |
