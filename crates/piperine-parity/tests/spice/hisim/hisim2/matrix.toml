@@ -38,6 +38,9 @@
 #   67_acFreq_COIGN=1 -> 45_acFreq_COOVLP=1
 #   68_acFreq_WPE -> 45_acFreq_COOVLP=1
 #   69_acFreq_CODFM=0 -> 45_acFreq_COOVLP=1
+# Moved above the contract in an nmos cell, and by less than the contract in every pmos cell that
+# sets them (measured in ngspice-47, each reverted alone; largest 0.99 contract units, the *scp2 terms of binned_reciprocity_off):
+# depleaklp, ibpc2, libpc1, libpc2, lmuecb0, lmuecb1, lnsubcsti1, lnsubcsti2, lnsubcsti3, lscp2, nsubcsti1, nsubcsti2, nsubcsti3, nsubcw2, nsubcwp2, pibpc1, pibpc2, pmuecb0, pmuecb1, pnsubcsti1, pnsubcsti2, pnsubcsti3, pscp2, wibpc1, wibpc2, wmuecb0, wmuecb1, wnsubcsti1, wnsubcsti2, wnsubcsti3, wscp2.
 # The QA tests kept at one point per polarity (the selector off with the parameters it gates set; the same test with the
 # selector on differs there by more than the contract): 6_dcSweep_COISUB=0, nmos V = 1, pmos V = -1; 23_dcSweep_CODFM=0, nmos V = 1, pmos V = -1; 58_acFreq_CORG=0.
 

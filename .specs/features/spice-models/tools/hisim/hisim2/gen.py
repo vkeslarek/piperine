@@ -690,6 +690,13 @@ pub module Source(p: Electrical, n: Electrical) {
 analog for Source { v(p, n) +> dc * source_scale() + ac_stim(ac); }
 '''
 
+# the params a pmos cell sets that move its compared quantities by less than the contract, each reverted alone in ngspice-47
+# (an nmos cell moves each above it): the binned IBPC, STI, muecb and scp2 terms at the pmos card, depleaklp,
+# ibpc2, nsubcw2, nsubcwp2
+PMOS_UNDER_CONTRACT = ('depleaklp', 'ibpc2', 'libpc1', 'libpc2', 'lmuecb0', 'lmuecb1', 'lnsubcsti1', 'lnsubcsti2', 'lnsubcsti3', 'lscp2', 'nsubcsti1',
+                       'nsubcsti2', 'nsubcsti3', 'nsubcw2', 'nsubcwp2', 'pibpc1', 'pibpc2', 'pmuecb0', 'pmuecb1', 'pnsubcsti1', 'pnsubcsti2', 'pnsubcsti3',
+                       'pscp2', 'wibpc1', 'wibpc2', 'wmuecb0', 'wmuecb1', 'wnsubcsti1', 'wnsubcsti2', 'wnsubcsti3', 'wscp2')
+
 REFUSED = [
     ('the initial conditions `ic` in a transient with uic', 'tran', 'the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the `ic` param is set in the operating-point twin `instance_flags_op`, where both sides ignore them'),
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'the choice among the cards hm.1, hm.2, ... of the one whose lmin-lmax, wmin-wmax holds the instance is made by the netlist reader of ngspice-47, outside the device (src/spicelib/parser/inpgmod.c lines 309-320 list HiSIM2 as binnable, inp2m.c line 84 calls INPgetModBin with the instance line), and a twin is one module with one set of params, so the selection has no twin. Measured in ngspice-47 with hm.1 (lmin = 0, lmax = 0.2 um, vfbc = -0.9) and hm.2 (lmin = 0.2 um, lmax = 1 um, vfbc = -1.1) at vgs = vds = 1 V, W = 10 um: L = 100 nm gives i(vd) = -3.726717586e-03 A, that of hm.1 alone, and L = 500 nm -2.850456450e-03 A, that of hm.2 alone. The device itself only checks the instance against lmin-lmax, wmin-wmax (hsm2set.c line 1002); the binned rows are the l, w, p parameters of one card, and the range parameters are set in `instance_flags_op`'),
@@ -735,6 +742,9 @@ def main():
     head.append('# The QA cells left out as repeats (each agrees in ngspice-47 within its contract with the cell of the test after the')
     head.append('# arrow at the same bias; the biasList values left out, per polarity, all when not given):')
     head += [f'#   {name} -> {same}' + ''.join(f'; {pol} V = {", ".join(f"{v:g}" for v in values)}' for pol, values in by_pol.items() if values is not None) for name, (same, by_pol) in qa.SAME_AS.items()]
+    head.append('# Moved above the contract in an nmos cell, and by less than the contract in every pmos cell that')
+    head.append('# sets them (measured in ngspice-47, each reverted alone; largest 0.99 contract units, the *scp2 terms of binned_reciprocity_off):')
+    head.append('# ' + ', '.join(PMOS_UNDER_CONTRACT) + '.')
     head.append('# The QA tests kept at one point per polarity (the selector off with the parameters it gates set; the same test with the')
     head.append('# selector on differs there by more than the contract): ' + '; '.join(f'{name}' + ''.join(f', {pol} V = {v:g}' for pol, v in by_pol.items() if v is not None) for name, by_pol in qa.ONE_POINT.items()) + '.')
     if DROPPED:
