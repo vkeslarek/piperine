@@ -184,6 +184,7 @@ The closed list. A guard fails when a settable ngspice parameter is neither a pa
 | `node-vector` | `pos_node`, `neg_node`, `pos_nodes`, `neg_nodes`, `dimension` | switches, `txl`, `cpl` | ports and the const generic `N` |
 | `expression` | `i`, `v` of `asrc` | B | the module (`BehavioralCurrentSource`, `BehavioralVoltageSource`) and its value input |
 | `thermal-flag` | `thermal` flag | diode, VDMOS | the `…SelfHeating` module |
+| `node-switch` | `cosubnode` | HiSIM_HV 1 and 2 | the terminal list: each public module binds the value its ports need (§3.1 rule 4) |
 | `switch-state` | `on`, `off` | switches | `initial` |
 | `ltra-flags` | the eight exclusive option flags of `ltra` | `ltra` | two enum params |
 

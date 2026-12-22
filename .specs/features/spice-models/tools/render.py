@@ -313,6 +313,8 @@ def exclusion(dev, key, row):
         return "expression"
     if n == "thermal" and dev in ("dio", "vdmos"):
         return "thermal-flag"
+    if n == "cosubnode" and dev in ("hisimhv1", "hisimhv2"):
+        return "node-switch"
     if dev in ("sw", "csw") and n in ("on", "off"):
         return "switch-state"
     if dev == "ltra" and n in LTRA_FLAGS:

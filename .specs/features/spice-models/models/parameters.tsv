@@ -9615,7 +9615,7 @@ hisim2	model	vgbr_max	vgbr_max	real
 hisim2	model	vbsr_max	vbsr_max	real	
 hisim2	model	vbdr_max	vbdr_max	real	
 hisimhv1	instance	coselfheat	coselfheat	integer	
-hisimhv1	instance	cosubnode	cosubnode	integer	
+hisimhv1	instance	cosubnode		integer	node-switch
 hisimhv1	instance	l	l	real	
 hisimhv1	instance	w	w	real	
 hisimhv1	instance	ad	ad	real	
@@ -9676,7 +9676,7 @@ hisimhv1	model	coign	coign	integer
 hisimhv1	model	codfm	codfm	integer	
 hisimhv1	model	coqovsm	coqovsm	integer	
 hisimhv1	model	coselfheat	coselfheat	integer	
-hisimhv1	model	cosubnode	cosubnode	integer	
+hisimhv1	model	cosubnode		integer	node-switch
 hisimhv1	model	cosym	cosym	integer	
 hisimhv1	model	cotemp	cotemp	integer	
 hisimhv1	model	coldrift	coldrift	integer	
@@ -10261,7 +10261,7 @@ hisimhv1	model	vgbr_max	vgbr_max	real
 hisimhv1	model	vbsr_max	vbsr_max	real	
 hisimhv1	model	vbdr_max	vbdr_max	real	
 hisimhv2	instance	coselfheat	coselfheat	integer	
-hisimhv2	instance	cosubnode	cosubnode	integer	
+hisimhv2	instance	cosubnode		integer	node-switch
 hisimhv2	instance	l	l	real	
 hisimhv2	instance	w	w	real	
 hisimhv2	instance	ad	ad	real	
@@ -10322,7 +10322,7 @@ hisimhv2	model	coign	coign	integer
 hisimhv2	model	codfm	codfm	integer	
 hisimhv2	model	coqovsm	coqovsm	integer	
 hisimhv2	model	coselfheat	coselfheat	integer	
-hisimhv2	model	cosubnode	cosubnode	integer	
+hisimhv2	model	cosubnode		integer	node-switch
 hisimhv2	model	cosym	cosym	integer	
 hisimhv2	model	cotemp	cotemp	integer	
 hisimhv2	model	coldrift	coldrift	integer	
