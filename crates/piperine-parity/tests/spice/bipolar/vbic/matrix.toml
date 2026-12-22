@@ -279,7 +279,7 @@ quantities = ["v(c)", "v(b)", "i(v1)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "the safe-operating-area limits and the forward bounds of the operating region set on a biased npn: they only write records (vbicsoachk.c), so the cell holds that they are accepted and change nothing; they are seven of the eleven params of the coverage ceiling (interface decisions)"
+condition = "the safe-operating-area limits and the forward bounds of the operating region set on a biased npn: they only write records (vbicsoachk.c), so the cell holds that they are accepted and change nothing; seven of the nine params inert by effect (interface decisions), whose records the cell safe_operating_area and its test hold"
 analysis = "op"
 case = "soa_limits"
 quantities = ["v(c)", "v(b)"]
