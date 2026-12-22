@@ -798,9 +798,9 @@ def compact_exclusions(devices):
     for device in devices:
         names = {row.ngspice for row in device.instance + device.model}
         if "tnodeout" in names:
-            out.append(f"| `tnodeout` | {device.key} | the `...SelfHeating` modules: the flag says the last node is the temperature node, which is the variant module's port `t` |")
+            out.append(f"| `tnodeout` | {device.key} | `thermal-flag`: the `...SelfHeating` modules: the flag says the last node is the temperature node, which is the variant module's port `t` |")
         if (device.key, "ddmod") in EXCLUDED_ROWS:
-            out.append(f"| `ddmod` | {device.key} | not settable: the table of `b3soipd.c` 148 names it but `b3soipdmpar.c` has no case for it, so ngspice refuses it on a card |")
+            out.append(f"| `ddmod` | {device.key} | `table-only`: not settable: the table of `b3soipd.c` 148 names it but `b3soipdmpar.c` has no case for it, so ngspice refuses it on a card |")
         if device.key in ("hisimhv1", "hisimhv2"):
             out.append(f"| `version` (the string `1.x` or `2.x`) | {device.key} | `level-version`: the module (`HisimHv1` or `HisimHv2`) |")
         if (device.key, "cosubnode") in EXCLUDED_ROWS:

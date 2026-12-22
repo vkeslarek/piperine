@@ -2469,9 +2469,9 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 | `version` | bsimsoi | `level-version`: the module |
 | `nmos`, `pmos` | bsimsoi | `type-keyword`: the param `polarity` |
 | `sens_*` | bsimsoi | `sens` |
-| `tnodeout` | bsim3soi_pd | the `...SelfHeating` modules: the flag says the last node is the temperature node, which is the variant module's port `t` |
-| `ddmod` | bsim3soi_pd | not settable: the table of `b3soipd.c` 148 names it but `b3soipdmpar.c` has no case for it, so ngspice refuses it on a card |
-| `tnodeout` | bsimsoi | the `...SelfHeating` modules: the flag says the last node is the temperature node, which is the variant module's port `t` |
+| `tnodeout` | bsim3soi_pd | `thermal-flag`: the `...SelfHeating` modules: the flag says the last node is the temperature node, which is the variant module's port `t` |
+| `ddmod` | bsim3soi_pd | `table-only`: not settable: the table of `b3soipd.c` 148 names it but `b3soipdmpar.c` has no case for it, so ngspice refuses it on a card |
+| `tnodeout` | bsimsoi | `thermal-flag`: the `...SelfHeating` modules: the flag says the last node is the temperature node, which is the variant module's port `t` |
 
 ## Decisions taken
 
