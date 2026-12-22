@@ -57,7 +57,7 @@ reason = "ngspice-47's txl has no AC routine of its own (txlinit.c 48: DEVacLoad
 [[cell]]
 condition = "ngspice's txl1_1_line and txl2_3_line decks"
 analysis = "tran"
-reason = "their drivers are level-1 MOSFETs, and Mos1 is not delivered on this branch (spice-models T69); the line of txl1_1_line is the line of the step_matched cell"
+reason = "their drivers are level-1 MOSFETs, and Mos1 is not delivered on this branch (spice-models T69; lane b delivers it, so at the merge this reason no longer holds and SPM-34 requires the cells); the line of txl1_1_line is the line of the step_matched cell"
 
 [[cell]]
 condition = "three temperatures and a nominal temperature other than 27 C"
@@ -96,3 +96,10 @@ analysis = "tran"
 case = "lossy_by_conductance"
 quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the lossy line of step_matched at its operating point, 1 V through 50 ohms into it and a 50 ohm load: a DC current through the series resistance R length of the line (txlload.c, MODEDC)"
+analysis = "op"
+case = "dc_current"
+quantities = ["v(a)", "v(b)", "i(v1)"]
+contract = "DC_VOLTAGE"

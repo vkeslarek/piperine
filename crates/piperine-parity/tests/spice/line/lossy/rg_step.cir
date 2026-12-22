@@ -1,0 +1,9 @@
+* the RG line of rg_divider, a pulse through 10 ohms into it, a 1 kOhm load: the RG case is memoryless, so the ends follow the pulse at once
+V1 s 0 PULSE(0 1 1n 0.2n 0.2n 5n 20n)
+Rs s a 10
+O1 a 0 b 0 rgline
+Rl b 0 1k
+.model rgline ltra r=5 g=1e-3 len=10
+.options interp
+.tran 0.05n 20n 0 0.05n
+.end

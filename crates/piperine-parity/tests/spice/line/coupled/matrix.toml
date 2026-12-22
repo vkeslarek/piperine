@@ -50,3 +50,10 @@ reason = "the cpl lines have no temperature parameter: cpl/ has no temperature r
 condition = "noise"
 analysis = "noise"
 reason = "the cpl lines have no noise source"
+
+[[cell]]
+condition = "the coupled pair of pair_crosstalk, a 200 MHz sine into line 1, 50 ohm terminations: both ends of both lines"
+analysis = "tran"
+case = "pair_sine"
+quantities = ["v(a1)", "v(b1)", "v(a2)", "v(b2)"]
+contract = "TRAN_VOLTAGE"

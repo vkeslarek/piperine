@@ -122,7 +122,7 @@ contract = "AC_MAGNITUDE"
 [[cell]]
 condition = "ngspice's ltra1_1_line and ltra2_2_line decks"
 analysis = "tran"
-reason = "their drivers are level-1 MOSFETs (m5, m6), and Mos1 is not delivered on this branch (spice-models T69); the line of ltra1_1_line is the line of the rlc_step cell, driven by a pulse source"
+reason = "their drivers are level-1 MOSFETs (m5, m6), and Mos1 is not delivered on this branch (spice-models T69; lane b delivers it, so at the merge this reason no longer holds and SPM-34 requires the cells); the line of ltra1_1_line is the line of the rlc_step cell, driven by a pulse source"
 
 [[cell]]
 condition = "three temperatures and a nominal temperature other than 27 C"
@@ -150,3 +150,10 @@ contract = "TRAN_VOLTAGE"
 condition = "compactrel, compactabs, steplimit, nosteplimit and truncdontcut, which change only the step ngspice takes"
 analysis = "tran"
 reason = "measured on rlc_step (which carries steplimit, compactrel and compactabs, and truncdontcut moved from rg_divider, where nothing reads it, ltratrun.c 125-128): at its 0.1 ns step cap none of them changes ngspice-47's output; at a 0.2 ns cap compactrel = 1e-2 or truncdontcut moves v(a) by 24 mV, the error of the larger step; at a 1 ns cap ngspice diverges (v(a) to 127 V from a 5 V pulse). What they change is the error of ngspice's own step, which a parity cell cannot compare against the library's step control (spec §16); the library reads them as ngspice does (lossy.msl: the safe step, the compaction tolerances of convolve, bound_step)"
+
+[[cell]]
+condition = "the RG line of rg_divider, a pulse through 10 ohms into it, a 1 kOhm load: the RG case is memoryless, so the ends follow the pulse at once"
+analysis = "tran"
+case = "rg_step"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
