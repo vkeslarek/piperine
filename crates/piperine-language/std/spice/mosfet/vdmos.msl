@@ -793,8 +793,20 @@ analog for Vdmos {
     }
     i(d, s) +> drain_source_conductance * v(d, s);
 
-    let gm = ddx(polarity_sign * drain_current, v(gate, source));
-    let gds = ddx(polarity_sign * drain_current, v(drain, source));
+    // the conductances of the channel as `vdmosload.c` keeps them, folded to the source side of the mode: in the reverse
+    // mode the derivatives against the gate-drain and the source-drain voltage (`mos1load.c` keeps the same pair)
+    let current_gate_tangent = ddx(polarity_sign * drain_current, v(gate, source));
+    let current_drain_tangent = ddx(polarity_sign * drain_current, v(drain, source));
+    let gm = if forward {
+        current_gate_tangent
+    } else {
+        -current_gate_tangent
+    };
+    let gds = if forward {
+        current_drain_tangent
+    } else {
+        current_drain_tangent + current_gate_tangent
+    };
 
     let held = analysis(Analysis::Transient) && is_static();
     if icvds.is_some() && held {
@@ -1256,8 +1268,20 @@ analog for VdmosSelfHeating {
     }
     i(d, s) +> drain_source_conductance * v(d, s);
 
-    let gm = ddx(polarity_sign * drain_current, v(gate, source));
-    let gds = ddx(polarity_sign * drain_current, v(drain, source));
+    // the conductances of the channel as `vdmosload.c` keeps them, folded to the source side of the mode: in the reverse
+    // mode the derivatives against the gate-drain and the source-drain voltage (`mos1load.c` keeps the same pair)
+    let current_gate_tangent = ddx(polarity_sign * drain_current, v(gate, source));
+    let current_drain_tangent = ddx(polarity_sign * drain_current, v(drain, source));
+    let gm = if forward {
+        current_gate_tangent
+    } else {
+        -current_gate_tangent
+    };
+    let gds = if forward {
+        current_drain_tangent
+    } else {
+        current_drain_tangent + current_gate_tangent
+    };
 
     let held = analysis(Analysis::Transient) && is_static();
     if icvds.is_some() && held {
