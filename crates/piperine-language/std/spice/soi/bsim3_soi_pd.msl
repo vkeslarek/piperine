@@ -674,6 +674,14 @@ fn strong_inversion_flicker(
     t1 / t2 * (t3 + t4 + t5) + t6 / t7 * clm * t8 / t9
 }
 
+/// The refusal of a fatal parameter error of ngspice-47 `b3soipdcheck.c` (`B3SOIPDcheckModel`, which makes
+/// `B3SOIPDtemp` return `E_BADPARM`) or of `b3soipdtemp.c`: the run fails with the message when the condition holds.
+fn check_fatal(condition: bool, message: str) {
+    if condition {
+        panic::<()>(message);
+    }
+}
+
 /// The partially depleted BSIM3SOI transistor with every terminal: drain `d`, gate `g`, source `s`, back gate `e`, body
 /// contact `p`, body `b` and temperature node `t`. `body` says how the body is reached and `thermal_port` whether `t` is a
 /// terminal, as the node list of `b3soipdset.c` 1170-1264 does; the public modules place this one. The equations are those
@@ -969,7 +977,7 @@ module Bsim3SoiPdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     /// Fringe capacitance parameter; left out, 2 EPSOX / PI ln(1 + 0.4e-6 / tox) [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -1102,16 +1110,17 @@ module Bsim3SoiPdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     dlbg: f64 = 0.0;
     /// Gate current model selector: 1 or above loads the gate-to-body tunnelling current.
     igmod: i32 = 0;
-    /// Effective oxide thickness considering quantum effect; left out, `tox` [m].
-    toxqm: Option<f64>;
+    /// Effective oxide thickness considering quantum effect; left out, `tox`; with `paramchk` 1 one not above 0 is refused
+    /// (`b3soipdcheck.c` 538-543) [m].
+    toxqm: Option<f64> where paramchk != 1 || toxqm.unwrap_or(tox) > 0.0;
     /// Minimum width for thermal resistance calculation [m].
     wth0: f64 = 0.0;
     /// Body halo sheet resistance [Ω].
     rhalo: f64 = 1e15;
     /// Power term of gate current.
     ntox: f64 = 1.0;
-    /// Target oxide thickness [m].
-    toxref: f64 = 2.5e-9;
+    /// Target oxide thickness; with `paramchk` 1 a negative one is refused (`b3soipdcheck.c` 487-492) [m].
+    toxref: f64 = 2.5e-9 where paramchk != 1 || toxref >= 0.0;
     /// Effective bandgap in gate current calculation [V].
     ebg: f64 = 1.2;
     /// Vaux parameter for valence-band electron tunneling [V].
@@ -1981,6 +1990,28 @@ analog for Bsim3SoiPdDevice {
     };
     let u0temp_nominal = u0_scaled * temperature_ratio.powf(ute);
     let vsattemp_nominal = vsat_size - at * temperature_step;
+    // b3soipdtemp.c 163-221 and b3soipdcheck.c 43-180, 487 and 538: the fatal errors of the effective sizes and of the
+    // binned values at the nominal temperature; the doping is judged before gamma1 replaces it
+    check_fatal(leff <= 0.0, "Effective channel length <= 0");
+    check_fatal(weff <= 0.0, "Effective channel width <= 0");
+    check_fatal(leff_cv <= 0.0, "Effective channel length for C-V <= 0");
+    check_fatal(weff_cv <= 0.0, "Effective channel width for C-V <= 0");
+    check_fatal(leff_cvb <= 0.0, "Effective channel length for C-V (body) <= 0");
+    check_fatal(leff_cvbg <= 0.0, "Effective channel length for C-V (backgate) <= 0");
+    check_fatal(nlx_size < -leff, "Nlx is less than -Leff");
+    check_fatal(npeak_size <= 0.0, "Nch is not positive");
+    check_fatal(ngate_size < 0.0, "Ngate is not positive");
+    check_fatal(ngate_size > 1.0e25, "Ngate is too high");
+    check_fatal(dvt1_size < 0.0, "Dvt1 is negative");
+    check_fatal(dvt1w_size < 0.0, "Dvt1w is negative");
+    check_fatal(w0_size == -weff, "(W0 + Weff) = 0 causing divided-by-zero");
+    check_fatal(dsub_size < 0.0, "Dsub is negative");
+    check_fatal(b1_size == -weff, "(B1 + Weff) = 0 causing divided-by-zero");
+    check_fatal(u0temp_nominal <= 0.0, "u0 at current temperature is not positive");
+    check_fatal(delta_size < 0.0, "Delta is less than zero");
+    check_fatal(vsattemp_nominal <= 0.0, "Vsat at current temperature is not positive");
+    check_fatal(pclm_size <= 0.0, "Pclm is not positive");
+    check_fatal(drout_size < 0.0, "Drout is negative");
     let rds0_nominal = (rdsw_size + prt * temperature_step) / (weff * 1e6).powf(wr_size);
 
     // b3soipdtemp.c 666-674: the overlap capacitances
@@ -3434,7 +3465,7 @@ pub module Bsim3SoiPd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// Fringe capacitance parameter; left out, 2 EPSOX / PI ln(1 + 0.4e-6 / tox) [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -3567,16 +3598,17 @@ pub module Bsim3SoiPd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     dlbg: f64 = 0.0;
     /// Gate current model selector: 1 or above loads the gate-to-body tunnelling current.
     igmod: i32 = 0;
-    /// Effective oxide thickness considering quantum effect; left out, `tox` [m].
-    toxqm: Option<f64>;
+    /// Effective oxide thickness considering quantum effect; left out, `tox`; with `paramchk` 1 one not above 0 is refused
+    /// (`b3soipdcheck.c` 538-543) [m].
+    toxqm: Option<f64> where paramchk != 1 || toxqm.unwrap_or(tox) > 0.0;
     /// Minimum width for thermal resistance calculation [m].
     wth0: f64 = 0.0;
     /// Body halo sheet resistance [Ω].
     rhalo: f64 = 1e15;
     /// Power term of gate current.
     ntox: f64 = 1.0;
-    /// Target oxide thickness [m].
-    toxref: f64 = 2.5e-9;
+    /// Target oxide thickness; with `paramchk` 1 a negative one is refused (`b3soipdcheck.c` 487-492) [m].
+    toxref: f64 = 2.5e-9 where paramchk != 1 || toxref >= 0.0;
     /// Effective bandgap in gate current calculation [V].
     ebg: f64 = 1.2;
     /// Vaux parameter for valence-band electron tunneling [V].
@@ -4432,7 +4464,7 @@ pub module Bsim3SoiPdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     /// Fringe capacitance parameter; left out, 2 EPSOX / PI ln(1 + 0.4e-6 / tox) [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -4565,16 +4597,17 @@ pub module Bsim3SoiPdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     dlbg: f64 = 0.0;
     /// Gate current model selector: 1 or above loads the gate-to-body tunnelling current.
     igmod: i32 = 0;
-    /// Effective oxide thickness considering quantum effect; left out, `tox` [m].
-    toxqm: Option<f64>;
+    /// Effective oxide thickness considering quantum effect; left out, `tox`; with `paramchk` 1 one not above 0 is refused
+    /// (`b3soipdcheck.c` 538-543) [m].
+    toxqm: Option<f64> where paramchk != 1 || toxqm.unwrap_or(tox) > 0.0;
     /// Minimum width for thermal resistance calculation [m].
     wth0: f64 = 0.0;
     /// Body halo sheet resistance [Ω].
     rhalo: f64 = 1e15;
     /// Power term of gate current.
     ntox: f64 = 1.0;
-    /// Target oxide thickness [m].
-    toxref: f64 = 2.5e-9;
+    /// Target oxide thickness; with `paramchk` 1 a negative one is refused (`b3soipdcheck.c` 487-492) [m].
+    toxref: f64 = 2.5e-9 where paramchk != 1 || toxref >= 0.0;
     /// Effective bandgap in gate current calculation [V].
     ebg: f64 = 1.2;
     /// Vaux parameter for valence-band electron tunneling [V].
@@ -5430,7 +5463,7 @@ pub module Bsim3SoiPdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     /// Fringe capacitance parameter; left out, 2 EPSOX / PI ln(1 + 0.4e-6 / tox) [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -5563,16 +5596,17 @@ pub module Bsim3SoiPdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     dlbg: f64 = 0.0;
     /// Gate current model selector: 1 or above loads the gate-to-body tunnelling current.
     igmod: i32 = 0;
-    /// Effective oxide thickness considering quantum effect; left out, `tox` [m].
-    toxqm: Option<f64>;
+    /// Effective oxide thickness considering quantum effect; left out, `tox`; with `paramchk` 1 one not above 0 is refused
+    /// (`b3soipdcheck.c` 538-543) [m].
+    toxqm: Option<f64> where paramchk != 1 || toxqm.unwrap_or(tox) > 0.0;
     /// Minimum width for thermal resistance calculation [m].
     wth0: f64 = 0.0;
     /// Body halo sheet resistance [Ω].
     rhalo: f64 = 1e15;
     /// Power term of gate current.
     ntox: f64 = 1.0;
-    /// Target oxide thickness [m].
-    toxref: f64 = 2.5e-9;
+    /// Target oxide thickness; with `paramchk` 1 a negative one is refused (`b3soipdcheck.c` 487-492) [m].
+    toxref: f64 = 2.5e-9 where paramchk != 1 || toxref >= 0.0;
     /// Effective bandgap in gate current calculation [V].
     ebg: f64 = 1.2;
     /// Vaux parameter for valence-band electron tunneling [V].
@@ -6426,7 +6460,7 @@ pub module Bsim3SoiPdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     /// Fringe capacitance parameter; left out, 2 EPSOX / PI ln(1 + 0.4e-6 / tox) [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -6559,16 +6593,17 @@ pub module Bsim3SoiPdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     dlbg: f64 = 0.0;
     /// Gate current model selector: 1 or above loads the gate-to-body tunnelling current.
     igmod: i32 = 0;
-    /// Effective oxide thickness considering quantum effect; left out, `tox` [m].
-    toxqm: Option<f64>;
+    /// Effective oxide thickness considering quantum effect; left out, `tox`; with `paramchk` 1 one not above 0 is refused
+    /// (`b3soipdcheck.c` 538-543) [m].
+    toxqm: Option<f64> where paramchk != 1 || toxqm.unwrap_or(tox) > 0.0;
     /// Minimum width for thermal resistance calculation [m].
     wth0: f64 = 0.0;
     /// Body halo sheet resistance [Ω].
     rhalo: f64 = 1e15;
     /// Power term of gate current.
     ntox: f64 = 1.0;
-    /// Target oxide thickness [m].
-    toxref: f64 = 2.5e-9;
+    /// Target oxide thickness; with `paramchk` 1 a negative one is refused (`b3soipdcheck.c` 487-492) [m].
+    toxref: f64 = 2.5e-9 where paramchk != 1 || toxref >= 0.0;
     /// Effective bandgap in gate current calculation [V].
     ebg: f64 = 1.2;
     /// Vaux parameter for valence-band electron tunneling [V].
@@ -7422,7 +7457,7 @@ pub module Bsim3SoiPdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     /// Fringe capacitance parameter; left out, 2 EPSOX / PI ln(1 + 0.4e-6 / tox) [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -7555,16 +7590,17 @@ pub module Bsim3SoiPdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     dlbg: f64 = 0.0;
     /// Gate current model selector: 1 or above loads the gate-to-body tunnelling current.
     igmod: i32 = 0;
-    /// Effective oxide thickness considering quantum effect; left out, `tox` [m].
-    toxqm: Option<f64>;
+    /// Effective oxide thickness considering quantum effect; left out, `tox`; with `paramchk` 1 one not above 0 is refused
+    /// (`b3soipdcheck.c` 538-543) [m].
+    toxqm: Option<f64> where paramchk != 1 || toxqm.unwrap_or(tox) > 0.0;
     /// Minimum width for thermal resistance calculation [m].
     wth0: f64 = 0.0;
     /// Body halo sheet resistance [Ω].
     rhalo: f64 = 1e15;
     /// Power term of gate current.
     ntox: f64 = 1.0;
-    /// Target oxide thickness [m].
-    toxref: f64 = 2.5e-9;
+    /// Target oxide thickness; with `paramchk` 1 a negative one is refused (`b3soipdcheck.c` 487-492) [m].
+    toxref: f64 = 2.5e-9 where paramchk != 1 || toxref >= 0.0;
     /// Effective bandgap in gate current calculation [V].
     ebg: f64 = 1.2;
     /// Vaux parameter for valence-band electron tunneling [V].
@@ -8418,7 +8454,7 @@ pub module Bsim3SoiPdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     /// Fringe capacitance parameter; left out, 2 EPSOX / PI ln(1 + 0.4e-6 / tox) [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -8551,16 +8587,17 @@ pub module Bsim3SoiPdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     dlbg: f64 = 0.0;
     /// Gate current model selector: 1 or above loads the gate-to-body tunnelling current.
     igmod: i32 = 0;
-    /// Effective oxide thickness considering quantum effect; left out, `tox` [m].
-    toxqm: Option<f64>;
+    /// Effective oxide thickness considering quantum effect; left out, `tox`; with `paramchk` 1 one not above 0 is refused
+    /// (`b3soipdcheck.c` 538-543) [m].
+    toxqm: Option<f64> where paramchk != 1 || toxqm.unwrap_or(tox) > 0.0;
     /// Minimum width for thermal resistance calculation [m].
     wth0: f64 = 0.0;
     /// Body halo sheet resistance [Ω].
     rhalo: f64 = 1e15;
     /// Power term of gate current.
     ntox: f64 = 1.0;
-    /// Target oxide thickness [m].
-    toxref: f64 = 2.5e-9;
+    /// Target oxide thickness; with `paramchk` 1 a negative one is refused (`b3soipdcheck.c` 487-492) [m].
+    toxref: f64 = 2.5e-9 where paramchk != 1 || toxref >= 0.0;
     /// Effective bandgap in gate current calculation [V].
     ebg: f64 = 1.2;
     /// Vaux parameter for valence-band electron tunneling [V].

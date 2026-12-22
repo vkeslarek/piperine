@@ -1122,6 +1122,15 @@ fn observed_charge(computed: bool, value: f64) -> f64 {
     }
 }
 
+/// The refusal of a fatal parameter error of ngspice-47 `b3soiddcheck.c` (`B3SOIDDcheckModel`, which makes
+/// `B3SOIDDtemp` return `E_BADPARM`) on a value of the temperature, which no `where` of the params can judge: the run
+/// fails with the message when the condition holds.
+fn check_fatal(condition: bool, message: str) {
+    if condition {
+        panic::<()>(message);
+    }
+}
+
 /// The dynamically depleted BSIM3SOI transistor with every terminal: drain `d`, gate `g`, source `s`, back gate `e`,
 /// body contact `p`, body `b` and temperature node `t`. `body` says how the body is reached and `thermal_port` whether `t`
 /// is a terminal; the public modules set both. The equations are those of `b3soiddset.c` and `b3soiddtemp.c` (the
@@ -2291,6 +2300,8 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     };
     let u0temp = u0_scaled * temperature_ratio.powf(ute);
     let vsattemp = vsat_size - at * t0_ratio;
+    // b3soiddcheck.c 135-140: vsat at the temperature must be positive
+    check_fatal(vsattemp <= 0.0, "Vsat at current temperature is not positive");
     // b3soiddcheck.c 333-348: with paramchk 1 an rds0 of a negative rdsw, or above 0 and below 0.001 ohm, is 0
     let rds0_unchecked = (rdsw_binned + prt * t0_ratio) / (weff * 1E6).powf(wr_size);
     let rds0 = if paramchk == 1 && (rdsw_binned < 0.0 || (rds0_unchecked > 0.0 && rds0_unchecked < 0.001)) {

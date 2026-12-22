@@ -659,6 +659,14 @@ fn ngate_scaled(ngate: f64) -> f64 {
     }
 }
 
+/// The refusal of a fatal parameter error of ngspice-47 `b3soifdcheck.c` (`B3SOIFDcheckModel`, which makes
+/// `B3SOIFDtemp` return `E_BADPARM`) or of `b3soifdtemp.c`: the run fails with the message when the condition holds.
+fn check_fatal(condition: bool, message: str) {
+    if condition {
+        panic::<()>(message);
+    }
+}
+
 /// The fully depleted BSIM3SOI transistor (ngspice level 55, BSIMFD 2.1) with drain `d`, gate `g`, source `s`, back gate
 /// `e`, body contact `p`, body `b` and temperature node `t`: every equation of the model; the public modules of each
 /// terminal list ngspice accepts place it, holding the terminals the list lacks as `b3soifdset.c` holds its nodes
@@ -704,8 +712,9 @@ module Bsim3SoiFdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
-    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
+    /// channel thermal or flicker density for any other value).
+    noimod: i32 = 1;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -973,7 +982,7 @@ module Bsim3SoiFdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     /// Fringe capacitance parameter; left out, `2 EPSOX / PI ln(1 + 0.4e-6 / tox)` [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -1720,6 +1729,26 @@ analog for Bsim3SoiFdDevice {
     };
     let u0temp_nominal = u0_scaled * ratio.powf(ute);
     let vsattemp_nominal = vsat_size - at * temperature_step;
+    // b3soifdtemp.c 133-166 and b3soifdcheck.c 39-175: the fatal errors of the effective sizes and of the
+    // binned values at the nominal temperature; the doping is judged before gamma1 replaces it
+    check_fatal(leff <= 0.0, "Effective channel length <= 0");
+    check_fatal(weff <= 0.0, "Effective channel width <= 0");
+    check_fatal(leff_cv <= 0.0, "Effective channel length for C-V <= 0");
+    check_fatal(weff_cv <= 0.0, "Effective channel width for C-V <= 0");
+    check_fatal(nlx_size < -leff, "Nlx is less than -Leff");
+    check_fatal(npeak_size <= 0.0, "Nch is not positive");
+    check_fatal(ngate_size < 0.0, "Ngate is not positive");
+    check_fatal(ngate_size > 1.0e25, "Ngate is too high");
+    check_fatal(dvt1_size < 0.0, "Dvt1 is negative");
+    check_fatal(dvt1w_size < 0.0, "Dvt1w is negative");
+    check_fatal(w0_size == -weff, "(W0 + Weff) = 0 causing divided-by-zero");
+    check_fatal(dsub_size < 0.0, "Dsub is negative");
+    check_fatal(b1_size == -weff, "(B1 + Weff) = 0 causing divided-by-zero");
+    check_fatal(u0temp_nominal <= 0.0, "u0 at current temperature is not positive");
+    check_fatal(delta_size < 0.0, "Delta is less than zero");
+    check_fatal(vsattemp_nominal <= 0.0, "Vsat at current temperature is not positive");
+    check_fatal(pclm_size <= 0.0, "Pclm is not positive");
+    check_fatal(drout_size < 0.0, "Drout is negative");
     // b3soifdcheck.c 333-348: with paramchk 1 an rds0 of a negative rdsw, or above 0 and below 0.001 ohm, is 0
     let rds0_unchecked = (rdsw_binned + prt * temperature_step) / rds0_denominator;
     let rds0_nominal = if paramchk == 1 && (rdsw_binned < 0.0 || (rds0_unchecked > 0.0 && rds0_unchecked < 0.001)) {
@@ -2232,13 +2261,15 @@ analog for Bsim3SoiFdDevice {
 
     // b3soifdnoi.c 157-247: the noise sources, at the run's temperature
     let thermal_density = 4.0 * BOLTZMANN * kelvin;
-    let channel_thermal = if noimod == 2 || noimod == 4 {
-        thermal_density * ueff * (noise_inversion_charge * multiplier / (leff * leff)).abs()
-    } else {
-        thermal_density * 2.0 / 3.0 * (gm + gds + gmbs).abs()
+    let channel_thermal = match noimod {
+        1 | 3 => thermal_density * 2.0 / 3.0 * (gm + gds + gmbs).abs(),
+        2 | 4 => thermal_density * ueff * (noise_inversion_charge * multiplier / (leff * leff)).abs(),
+        _ => 0.0,
     };
     let flicker = if noimod == 1 || noimod == 4 {
         kf * (af * ids.abs().max(NOISE_MINIMUM_LOG).ln()).exp() / (freq().powf(ef) * leff * leff * cox)
+    } else if noimod != 2 && noimod != 3 {
+        0.0
     } else {
         unified_flicker_noise(vgs, vds, channel_current, vdsat, von, ueff, vsattemp_nominal, litl, em, ef, cox, leff, weff, multiplier, noia_model, noib_model, noic_model, freq(), kelvin)
     };
@@ -2345,8 +2376,9 @@ pub module Bsim3SoiFd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
-    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
+    /// channel thermal or flicker density for any other value).
+    noimod: i32 = 1;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -2614,7 +2646,7 @@ pub module Bsim3SoiFd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// Fringe capacitance parameter; left out, `2 EPSOX / PI ln(1 + 0.4e-6 / tox)` [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -3178,8 +3210,9 @@ pub module Bsim3SoiFdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
-    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
+    /// channel thermal or flicker density for any other value).
+    noimod: i32 = 1;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -3447,7 +3480,7 @@ pub module Bsim3SoiFdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     /// Fringe capacitance parameter; left out, `2 EPSOX / PI ln(1 + 0.4e-6 / tox)` [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -4011,8 +4044,9 @@ pub module Bsim3SoiFdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
-    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
+    /// channel thermal or flicker density for any other value).
+    noimod: i32 = 1;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -4280,7 +4314,7 @@ pub module Bsim3SoiFdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     /// Fringe capacitance parameter; left out, `2 EPSOX / PI ln(1 + 0.4e-6 / tox)` [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -4842,8 +4876,9 @@ pub module Bsim3SoiFdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
-    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
+    /// channel thermal or flicker density for any other value).
+    noimod: i32 = 1;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -5111,7 +5146,7 @@ pub module Bsim3SoiFdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     /// Fringe capacitance parameter; left out, `2 EPSOX / PI ln(1 + 0.4e-6 / tox)` [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -5673,8 +5708,9 @@ pub module Bsim3SoiFdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
-    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
+    /// channel thermal or flicker density for any other value).
+    noimod: i32 = 1;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -5942,7 +5978,7 @@ pub module Bsim3SoiFdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     /// Fringe capacitance parameter; left out, `2 EPSOX / PI ln(1 + 0.4e-6 / tox)` [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
@@ -6504,8 +6540,9 @@ pub module Bsim3SoiFdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     capmod: i32 = 2;
     /// Mobility model selector: 1, 2, and every other value the form of 3 (`b3soifdld.c` 1516-1564).
     mobmod: i32 = 1;
-    /// Noise model selector, 1 to 4 (ngspice checks no value; outside 1 to 4 its `b3soifdnoi.c` reads an unset density, which no value restates).
-    noimod: i32 = 1 where noimod >= 1 && noimod <= 4;
+    /// Noise model selector: 1 to 4, the pairs of channel thermal and flicker laws of `b3soifdnoi.c` (ngspice computes no
+    /// channel thermal or flicker density for any other value).
+    noimod: i32 = 1;
     /// Model parameter checking selector: with 1, `b3soifdcheck.c` 176-378 replaces an `a2` below 0.01 by 0.01 and one
     /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
     /// negative `cgdo`, `cgso` or `cgeo` by 0; any other value checks nothing.
@@ -6773,7 +6810,7 @@ pub module Bsim3SoiFdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     /// Fringe capacitance parameter; left out, `2 EPSOX / PI ln(1 + 0.4e-6 / tox)` [F/m].
     cf: Option<f64>;
     /// Vdsat parameter for C-V model [m].
-    clc: f64 = 0.1e-7;
+    clc: f64 = 0.1e-7 where clc >= 0.0;
     /// Vdsat parameter for C-V model.
     cle: f64 = 0.0;
     /// Delta W for C-V model; left out, `wint` [m].
