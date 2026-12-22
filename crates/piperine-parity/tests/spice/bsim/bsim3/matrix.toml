@@ -373,9 +373,16 @@ quantities = ["i(v1)", "i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "paramchk = 0: the card as given, a1 and a2 not replaced"
+condition = "paramchk = 0: the card as given, a2 = 1.2 not replaced (b3check.c 324-333)"
 analysis = "dc"
 case = "paramchk_off"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "paramchk = 1: a2 = 1.2 is replaced by 1 (b3check.c 324-333)"
+analysis = "dc"
+case = "paramchk_on"
 quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
