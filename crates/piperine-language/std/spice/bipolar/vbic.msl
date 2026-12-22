@@ -1493,6 +1493,8 @@ analog for Vbic {
     i(base_parasitic, collector) +> polarity_sign * branch.irbp;
     i(substrate, base_parasitic) +> polarity_sign * (ibcp + ddt(branch.qbcp));
     i(base, substrate) +> polarity_sign * branch.iccp;
+    // every source adds to the output density, `iccp` and `rs` too: `vbicnoise.c` 168-178 leave these two out of
+    // ngspice's density sum though it computes and names them, a defect of ngspice (deviations.md VBIC-1)
     i(base, substrate) +> white_noise(2.0 * CHARGE * branch.iccp.abs(), "iccp");
     if rs != 0.0 {
         i(s, substrate) +> polarity_sign * branch.irs;
@@ -2191,6 +2193,8 @@ analog for VbicSelfHeating {
     i(base_parasitic, collector) +> polarity_sign * branch.irbp;
     i(substrate, base_parasitic) +> polarity_sign * (ibcp + ddt(branch.qbcp));
     i(base, substrate) +> polarity_sign * branch.iccp;
+    // every source adds to the output density, `iccp` and `rs` too: `vbicnoise.c` 168-178 leave these two out of
+    // ngspice's density sum though it computes and names them, a defect of ngspice (deviations.md VBIC-1)
     i(base, substrate) +> white_noise(2.0 * CHARGE * branch.iccp.abs(), "iccp");
     if rs != 0.0 {
         i(s, substrate) +> polarity_sign * branch.irs;

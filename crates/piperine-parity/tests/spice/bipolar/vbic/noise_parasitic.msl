@@ -1,4 +1,4 @@
-//! Twin of `noise_parasitic.cir`: the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate; ngspice adds neither rs nor iccp to its output total.
+//! Twin of `noise_parasitic.cir`: the noise ibep, iccp, 1overfbep of the parasitic transistor and rs of the substrate; ngspice adds neither rs nor iccp to its output density (`deviations.md` VBIC-1), so the twin is held to the sum of the per-source densities ngspice prints.
 mod devices;
 use devices::*;
 use std::spice::bipolar::Vbic;

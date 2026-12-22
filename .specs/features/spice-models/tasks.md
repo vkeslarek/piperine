@@ -2968,7 +2968,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Vbic: currents and temperature`
-**Written, untested (2026-12-22)**: `std/spice/bipolar/vbic.msl` (`Vbic`: params, the temperature mapping, the currents, limiting, internal nodes), `bipolar/mod.msl`, `pom/standard_library.rs`, `std/spice/NOTICE`, `tests/std/spice_devices.tsv`; needs F2 (a module of 122 params and a body of several hundred `let`s), SC2 (`limit` seeds and the `ddx` of later tasks)
+**Written, untested (2026-12-22)**: `std/spice/bipolar/vbic.msl` (`Vbic`: params, the temperature mapping, the currents, limiting, internal nodes), `bipolar/mod.msl`, `pom/standard_library.rs`, `std/spice/NOTICE`, `tests/std/spice_devices.tsv`; needs F2 (a module of 122 params and a body of several hundred `let`s), SC2 (`limit` seeds and the `ddx` of later tasks) (ruling 2026-12-22: all 13 noise sources stay in the total; ngspice's 11-source density is `deviations.md` VBIC-1.)
 
 #### T111: `Vbic`: charge, excess phase, noise, self-heating
 
@@ -2989,7 +2989,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bipolar/`
 **Gate**: Build; Run parity-bipolar; Run stdlib
 **Commit**: `feat(std): spice Vbic: charge, excess phase, noise, self-heating`
-**Written, untested (2026-12-22)**: `std/spice/bipolar/vbic.msl` (the charges, the excess-phase nodes `xf1`, `xf2`, the 13 noise sources, the reported quantities, the SOA records, `VbicSelfHeating`), `bipolar/mod.msl`, `std/spice/NOTICE`, `tests/std/spice_devices.tsv`; needs SC1 (noise densities from `let`s and the multiplicity), SC2 (`ddx` through `limit` for `gm` to `cbcp` and the thermal-noise conductances), SC3 (reading the reported quantities), F2
+**Written, untested (2026-12-22)**: `std/spice/bipolar/vbic.msl` (the charges, the excess-phase nodes `xf1`, `xf2`, the 13 noise sources, the reported quantities, the SOA records, `VbicSelfHeating`), `bipolar/mod.msl`, `std/spice/NOTICE`, `tests/std/spice_devices.tsv`; needs SC1 (noise densities from `let`s and the multiplicity), SC2 (`ddx` through `limit` for `gm` to `cbcp` and the thermal-noise conductances), SC3 (reading the reported quantities), F2 (ruling 2026-12-22: `noise_parasitic` and `deck_noise_scale` compare `onoise_sum(...)`, the sum of the 13 per-source densities, and the band totals; their `onoise_spectrum` are reason cells citing VBIC-1; the walker reads `onoise_sum(...)` in `src/spice/run.rs`.)
 
 #### T112: Parity matrix: `Vbic`
 
