@@ -1106,3 +1106,17 @@ fn a_compound_assignment_over_a_struct_runs_in_a_param_value() {
         assert_eq!(committed, vec![(NS, CarrierBytes::real(value))], "row {row}: the reaction commits the same value");
     }
 }
+
+#[test]
+fn a_project_function_named_like_a_library_function_runs_its_own() {
+    // NAME-07: the project's `vt()` (3) and `std::analog::vt(300.0)` (k 300 / q) are two functions, in a param value, an analog
+    // body and a reaction
+    let expected = 3.0 + 1.380649e-23 * 300.0 / 1.602176634e-19;
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), expected, FixesReadings::source_op("library_names.msl", top));
+    }
+    let committed = FixesReadings::first_commit("library_names.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed.len(), 1, "one commit: {committed:?}");
+    let value = f64::from_le_bytes(committed[0].1.clone().try_into().expect("eight bytes of an `f64`"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchD", "lv", Coordinate::OperatingPoint), expected, value);
+}

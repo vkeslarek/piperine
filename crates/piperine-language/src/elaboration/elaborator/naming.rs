@@ -29,7 +29,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         // a free function is named by its path where its bare name is another's too, so `a::f` and `b::f` stay two functions; one
         // whose name is its own keeps it
         let DeclarationKind::Impl(owner) = &self.state.design.declaration_data(parent).kind else {
-            return if self.is_shared_function_name(&own) && !self.state.design.declaration(function).owning_crate().is_std() { self.declaration_path(function) } else { own };
+            return if self.shares_its_function_name(function, &own) { self.declaration_path(function) } else { own };
         };
         // an `impl` is named by its type as the path of each declaration in it spells it, and a trait `impl` also by its trait
         // arguments (`impl BitAnd for Logic<N>` and `impl BitAnd<UInt<N>, Logic<N>> for Logic<N>` give two `bitand`); a generic
@@ -54,20 +54,28 @@ impl<'d, 't> Elaboration<'d, 't> {
         Some(self.declaration_path(entry.trait_declaration?))
     }
 
-    /// Whether more than one free function of the project is named `name`.
-    fn is_shared_function_name(&self, name: &str) -> bool {
-        let shared = self.state.shared_function_names.get_or_init(|| {
-            let mut seen = std::collections::BTreeSet::new();
-            let mut shared = std::collections::BTreeSet::new();
-            for function in self.state.design.functions() {
-                let Some(name) = function.name().map(str::to_string) else { continue };
-                if !seen.insert(name.clone()) {
-                    shared.insert(name);
+    /// Whether the free function `function`, named `name`, is printed by its path because another function has its name: one
+    /// of the project or a dependency where two of them share it, and one of the standard library where any of those has it,
+    /// so a project's `vt` and `std::analog::vt` stay two functions.
+    fn shares_its_function_name(&self, function: DeclarationId, name: &str) -> bool {
+        let written = self.state.free_function_names.get_or_init(|| {
+            let design = self.state.design;
+            let mut written = std::collections::BTreeMap::new();
+            for index in 0..design.declaration_count() {
+                let id = DeclarationId(index as u32);
+                let data = design.declaration_data(id);
+                let free = data.parent.is_some_and(|owner| matches!(design.declaration_data(owner).kind, DeclarationKind::Namespace(_)));
+                if !free || !matches!(data.kind, DeclarationKind::Fn(_)) || design.declaration(id).owning_crate().is_std() {
+                    continue;
+                }
+                if let Some(name) = &data.name {
+                    *written.entry(name.text.clone()).or_insert(0) += 1;
                 }
             }
-            shared
+            written
         });
-        shared.contains(name)
+        let needed = if self.state.design.declaration(function).owning_crate().is_std() { 1 } else { 2 };
+        written.get(name).is_some_and(|count| *count >= needed)
     }
 
     /// The path of the declaration `decl` as the arena names it: its qualified name, prefixed with `std::` when the library
