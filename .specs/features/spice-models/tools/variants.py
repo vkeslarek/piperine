@@ -9,7 +9,9 @@ internal nodes.
     python3 tools/variants.py --check    # exits 1 when a file is not what this tool writes
     python3 tools/variants.py soi/soi3.msl   # only the files named (paths below `std/spice/`)
 
-The text it writes follows the marker line `MARKER` to the end of the file. The repository test
+The text it writes follows the marker line `MARKER` to the end of the file. Above the marker it rewrites one line more: the
+params of the placement `let vbsusr_load = <Device>Device { ... }(...)` of a private module that places itself for its
+evaluation at `vbsusr` (BSIMSOI and B3SOIPD), which binds every param of the module to the placer's own. The repository test
 `crates/piperine-repository-guards/tests/documentation/spice.rs` (module `variants`) runs `--check`.
 """
 import os
@@ -23,7 +25,7 @@ STD = Path(os.environ.get("VARIANTS_STD", ROOT / "crates/piperine-language/std/s
 
 MARKER = "// The terminal lists of the device, each a module (written by `.specs/features/spice-models/tools/variants.py`; do not edit)."
 
-SOI_STRUCTURAL = {"body", "thermal_port"}
+SOI_STRUCTURAL = {"body", "thermal_port", "vbsusr_evaluation"}
 HV_STRUCTURAL = {"cosubnode", "substrate_port", "thermal_port"}
 SOI3_STRUCTURAL = {"body_port", "thermal_port"}
 
@@ -92,14 +94,29 @@ SOI3_VARIANTS = [
      "six terminals (the one list ngspice-47 runs: with four or five nodes its matrix setup asserts on the node -1): the body `b` and the temperature node `t`.", {}),
 ]
 
+# the internal nodes of the load that are terminals of the private module, so that its evaluation at `vbsusr` (a placement
+# of the module on the same nodes) reads them: each public module declares them as its own nodes, with these `///` lines
+B4SOI_INTERNAL = [
+    ("drain", "The drain behind the drain diffusion resistance `rsh nrd` and, with `rdsmod` 1, the bias-dependent drain resistance (ngspice: the node `drain`, `dNodePrime`)."),
+    ("source", "The source behind the source diffusion resistance `rsh nrs` and, with `rdsmod` 1, the bias-dependent source resistance (ngspice: the node `source`, `sNodePrime`)."),
+    ("gate", "The internal gate of the gate resistance network, `rgatemod` 1 to 3 (ngspice: the node `gate`, `gNode`)."),
+    ("midgate", "The middle gate of the gate resistance network, `rgatemod` 3 (ngspice: the node `midgate`, `gNodeMid`)."),
+    ("dbody", "The drain side of the body resistance network, `rbodymod` 1 (ngspice: the node `dbody`, `dbNode`)."),
+    ("sbody", "The source side of the body resistance network, `rbodymod` 1 (ngspice: the node `sbody`, `sbNode`)."),
+]
+PD_INTERNAL = [
+    ("drain", "The drain behind the drain resistance `rsh nrd` (ngspice: the node `drain`)."),
+    ("source", "The source behind the source resistance `rsh nrs` (ngspice: the node `source`)."),
+]
+
 DEVICES = [
-    ("soi/soi3.msl", "Soi3", SOI3_STRUCTURAL, SOI3_VARIANTS),
-    ("soi/bsim3_soi_pd.msl", "Bsim3SoiPd", SOI_STRUCTURAL, PD_VARIANTS),
-    ("soi/bsim3_soi_fd.msl", "Bsim3SoiFd", SOI_STRUCTURAL, FD_DD_VARIANTS),
-    ("soi/bsim3_soi_dd.msl", "Bsim3SoiDd", SOI_STRUCTURAL, FD_DD_VARIANTS),
-    ("soi/bsim4_soi.msl", "Bsim4Soi", SOI_STRUCTURAL, SOI_VARIANTS),
-    ("hisim/hisim_hv1.msl", "HisimHv1", HV_STRUCTURAL, HV_VARIANTS),
-    ("hisim/hisim_hv2.msl", "HisimHv2", HV_STRUCTURAL, HV_VARIANTS),
+    ("soi/soi3.msl", "Soi3", SOI3_STRUCTURAL, SOI3_VARIANTS, []),
+    ("soi/bsim3_soi_pd.msl", "Bsim3SoiPd", SOI_STRUCTURAL, PD_VARIANTS, PD_INTERNAL),
+    ("soi/bsim3_soi_fd.msl", "Bsim3SoiFd", SOI_STRUCTURAL, FD_DD_VARIANTS, []),
+    ("soi/bsim3_soi_dd.msl", "Bsim3SoiDd", SOI_STRUCTURAL, FD_DD_VARIANTS, []),
+    ("soi/bsim4_soi.msl", "Bsim4Soi", SOI_STRUCTURAL, SOI_VARIANTS, B4SOI_INTERNAL),
+    ("hisim/hisim_hv1.msl", "HisimHv1", HV_STRUCTURAL, HV_VARIANTS, []),
+    ("hisim/hisim_hv2.msl", "HisimHv2", HV_STRUCTURAL, HV_VARIANTS, []),
 ]
 
 PORT_TYPES = {"t": "Thermal"}
@@ -161,7 +178,7 @@ class DeviceFile:
         first = self.head.split("\n", 1)[0]
         return first.removeprefix("// Derived from ngspice-47: ").removesuffix(".")
 
-    def variants(self, structural, variants):
+    def variants(self, structural, variants, internal):
         """The text below the marker."""
         params = self.params(structural)
         names = ", ".join(param.name for param in params)
@@ -179,24 +196,36 @@ class DeviceFile:
                 signal_name = signal.split(":")[0]
                 out.append(f"    /// The {'body' if signal_name == 'body' else signal_name} node the device module holds as ngspice holds the node this list lacks.")
                 out.append(f"    signal {signal};")
-            out.append(f"    let device = {self.module}Device {{ {names}, {bindings} }}({connections});")
+            for node, doc in internal:
+                out.append(f"    /// {doc}")
+                out.append(f"    signal {node}: Electrical;")
+            connected = ", ".join([connections] + [node for node, _ in internal])
+            out.append(f"    let device = {self.module}Device {{ {names}, {bindings} }}({connected});")
             out.append("}")
         return "\n".join(out) + "\n"
 
-    def written(self, structural, variants):
+    def head_written(self, structural):
+        """The text above the marker, with the params of the placement `vbsusr_load` (the module placed on its own nodes
+        for its evaluation at `vbsusr`) bound to the placer's own: every param, `vbsusr_evaluation` true, and the
+        structural `body` and `thermal_port`."""
+        names = ", ".join(param.name for param in self.params(structural))
+        pattern = re.compile(rf"^(\s*let vbsusr_load = {self.module}Device \{{ ).*?( \}}\(.*\);)$", re.M)
+        return pattern.sub(lambda match: f"{match.group(1)}{names}, vbsusr_evaluation: true, body, thermal_port{match.group(2)}", self.head)
+
+    def written(self, structural, variants, internal):
         """The whole file as this tool writes it."""
-        return self.head + "\n\n" + self.variants(structural, variants)
+        return self.head_written(structural) + "\n\n" + self.variants(structural, variants, internal)
 
 
 def main(check, only=()):
     """Writes (or checks) every device file that exists, or the files `only` names (paths below `std/spice/`)."""
     stale = []
-    for relative, module, structural, variants in DEVICES:
+    for relative, module, structural, variants, internal in DEVICES:
         path = STD / relative
         if not path.exists() or (only and relative not in only):
             continue
         device = DeviceFile(path, module)
-        text = device.written(structural, variants)
+        text = device.written(structural, variants, internal)
         if check:
             if path.read_text() != text:
                 stale.append(relative)

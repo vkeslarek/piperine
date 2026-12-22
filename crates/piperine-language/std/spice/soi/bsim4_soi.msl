@@ -594,9 +594,15 @@ fn unified_flicker_density(
 /// The BSIMSOI 4.4 transistor of ngspice (`B4SOI`, levels 10 and 58) with every terminal: drain `d`, gate `g`, source `s`,
 /// back gate (substrate) `e`, body contact `p`, body `b` and temperature `t`. The public modules of the terminal lists
 /// (`Bsim4Soi`, `Bsim4SoiBodyContact`, `Bsim4SoiBodyNode` and their `…SelfHeating` forms) place it with the terminals they
-/// lack as their own nodes, and say how by `body` and `thermal_port` (`b4soiset.c` 2262-2366).
+/// lack as their own nodes, and say how by `body` and `thermal_port` (`b4soiset.c` 2262-2366). The internal nodes of the
+/// load are terminals too, so that the evaluation at `vbsusr` (`vbsusr_evaluation`) reads them: `drain` and `source`, the
+/// drain and source behind their diffusion resistances `rsh nrd`, `rsh nrs` and, with `rdsmod` 1, the bias-dependent
+/// resistances (ngspice: `dNodePrime`, `sNodePrime`); `gate`, the internal gate of the gate resistance network of `rgatemod`
+/// 1 to 3 (`gNode`); `midgate`, its middle gate of `rgatemod` 3 (`gNodeMid`); `dbody` and `sbody`, the drain and source sides
+/// of the body resistance network of `rbodymod` 1 (`dbNode`, `sbNode`). The placing module declares them as its own nodes,
+/// and this module holds each that the load lacks as ngspice holds it.
 /// From ngspice-47 `src/spicelib/devices/bsimsoi/b4soiset.c, src/spicelib/devices/bsimsoi/b4soitemp.c, src/spicelib/devices/bsimsoi/b4soild.c, src/spicelib/devices/bsimsoi/b4soicheck.c, src/spicelib/devices/bsimsoi/b4soigetic.c, src/spicelib/devices/bsimsoi/b4soi.c, src/spicelib/devices/bsimsoi/b4soimpar.c, src/spicelib/devices/bsimsoi/b4soipar.c, src/spicelib/devices/bsimsoi/b4soidef.h, src/spicelib/devices/bsimsoi/b4soinoi.c, src/spicelib/devices/bsimsoi/b4soiask.c, src/spicelib/analysis/nevalsrc.c`; see `std/spice/NOTICE`.
-module Bsim4SoiDevice(d: Electrical, g: Electrical, s: Electrical, e: Electrical, p: Electrical, b: Electrical, t: Thermal) {
+module Bsim4SoiDevice(d: Electrical, g: Electrical, s: Electrical, e: Electrical, p: Electrical, b: Electrical, t: Thermal, drain: Electrical, source: Electrical, gate: Electrical, midgate: Electrical, dbody: Electrical, sbody: Electrical) {
     /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
     /// Length [m].
@@ -663,7 +669,11 @@ module Bsim4SoiDevice(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     agbcpd: Option<f64>;
     /// Substrate to body overlap area for bc prasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user [V].
+    /// Vbs specified by user [V]: given, the loads ngspice makes outside the Newton solves evaluate the device at this
+    /// body-source voltage with every other voltage of the operating point: the small-signal load of the AC and noise
+    /// analyses and the load after an operating point, whose values ngspice reports (`b4soild.c` 506-530, `dcop.c` 87 and
+    /// 113), and the first load of a transient, whose charges are the first step's history (545-575, 9797-9806). Structural:
+    /// whether it is given decides whether the device places that evaluation (`vbsusr_load`).
     vbsusr: Option<f64>;
     /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
@@ -2468,20 +2478,23 @@ module Bsim4SoiDevice(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     /// Whether `t` is a terminal of the public module (ngspice: the `tnodeout` flag, the last node being the temperature
     /// node); when false, `t` is the placing module's own node.
     thermal_port: bool = false;
-    /// The drain behind the drain diffusion resistance `rsh nrd` and, with `rdsmod` 1, the bias-dependent drain resistance
-    /// (ngspice: the node `drain`, `dNodePrime`).
-    signal drain: Electrical;
-    /// The source behind the source diffusion resistance `rsh nrs` and, with `rdsmod` 1, the bias-dependent source
-    /// resistance (ngspice: the node `source`, `sNodePrime`).
-    signal source: Electrical;
-    /// The internal gate of the gate resistance network, `rgatemod` 1 to 3 (ngspice: the node `gate`, `gNode`).
-    signal gate: Electrical;
-    /// The middle gate of the gate resistance network, `rgatemod` 3 (ngspice: the node `midgate`, `gNodeMid`).
-    signal midgate: Electrical;
-    /// The drain side of the body resistance network, `rbodymod` 1 (ngspice: the node `dbody`, `dbNode`).
-    signal dbody: Electrical;
-    /// The source side of the body resistance network, `rbodymod` 1 (ngspice: the node `sbody`, `sbNode`).
-    signal sbody: Electrical;
+    /// Whether this placement is the evaluation of the device at vbs = `vbsusr` (structural; bound only by the placement
+    /// `vbsusr_load` below): ngspice's load with `vbs = vbsusr` and every other voltage that of the operating point
+    /// (`b4soild.c` 506-555). It contributes nothing, so it loads no node: its terminals are its placer's nodes, internal
+    /// nodes included, and its body `b` is a node its placer holds at the source plus `vbsusr`.
+    vbsusr_evaluation: bool = false;
+
+    // b4soild.c 506-555, 9797-9806 and dcop.c 87, 113: with vbsusr given, ngspice evaluates the device a second time at
+    // vbs = vbsusr with every other voltage of the operating point, the internal nodes included: the load after an operating
+    // point (MODEINITSMSIG), whose values it reports, and the first iteration of a transient's first time point
+    // (MODEINITTRAN), whose charges it copies into the history of the first step. That evaluation is this module placed on
+    // the same nodes with its body on a node of its own; it contributes nothing.
+    if !vbsusr_evaluation && vbsusr.is_some() {
+        /// The body of the evaluation at `vbsusr`, held at `vbsusr` above the source in the type's sign, so that its
+        /// body-source voltage is `vbsusr` (ngspice: `vbs = vbsusr`, `b4soild.c` 508-517, 547-555).
+        signal vbsusr_body: Electrical;
+        let vbsusr_load = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, vbsusr_evaluation: true, body, thermal_port }(d, g, s, e, p, vbsusr_body, t, drain, source, gate, midgate, dbody, sbody);
+    }
 }
 
 analog for Bsim4SoiDevice {
@@ -3738,34 +3751,44 @@ analog for Bsim4SoiDevice {
     // b4soiset.c 2262-2353 and 2377-2435: the nodes that are not there are held as ngspice holds them. soimod 2 has no
     // body: an internal body is grounded and the terminals p and b get nothing; a floating body has no contact.
     let body_contact_exists = has_body && body_mode != 0;
-    if !has_body {
-        if !body_is_node {
-            v(b, gnd) +> 0.0;
+    // the evaluation at vbsusr (vbsusr_evaluation) contributes nothing: every node it reads is its placer's, which holds
+    // and loads them
+    let stamps = !vbsusr_evaluation;
+    if stamps {
+        if !has_body {
+            if !body_is_node {
+                v(b, gnd) +> 0.0;
+            }
+        } else if body_mode == 2 {
+            v(b, p) +> 0.0;
         }
-    } else if body_mode == 2 {
-        v(b, p) +> 0.0;
+        // the gate: an internal node only with rgatemod 1 to 3, the middle gate only with 3 (their networks are below)
+        if rgatemod_selected == 0 {
+            v(g, gate) +> 0.0;
+        }
+        if rgatemod_selected != 3 {
+            v(midgate, g) +> 0.0;
+        }
+        // the body resistance network: dbody and sbody are the body without rbodymod 1 (its network is below)
+        if rbodymod_selected == 0 {
+            v(dbody, b) +> 0.0;
+            v(sbody, b) +> 0.0;
+        }
+        // the temperature node: without self-heating it is not a node of the device (b4soiset.c 2356-2366)
+        if !selfheat && !thermal_port {
+            potential(t) +> 0.0;
+        }
     }
-    // the gate: an internal node only with rgatemod 1 to 3, the middle gate only with 3 (their networks are below)
-    if rgatemod_selected == 0 {
-        v(g, gate) +> 0.0;
-    }
-    if rgatemod_selected != 3 {
-        v(midgate, g) +> 0.0;
-    }
-    // the body resistance network: dbody and sbody are the body without rbodymod 1 (its network is below)
-    if rbodymod_selected == 0 {
-        v(dbody, b) +> 0.0;
-        v(sbody, b) +> 0.0;
-    }
-    // the temperature node: without self-heating it is not a node of the device (b4soiset.c 2356-2366)
-    if !selfheat && !thermal_port {
-        potential(t) +> 0.0;
+    // b4soild.c 508-517, 547-555: the body of the evaluation at vbsusr is held at vbsusr above the source, in the type's
+    // sign, so that its vbs is vbsusr; the branch carries no flow, since that evaluation loads nothing
+    if !vbsusr_evaluation && vbsusr.is_some() {
+        v(vbsusr_body, source) +> sign * vbsusr.unwrap_or(0.0);
     }
 
     // b4soild.c 739-783, 1017-1052: the node voltages, each limited to steps of 3 V (B4SOIlimit), the body-source
     // voltage limited to steps of 0.2 V and the temperature rise to steps of 5 K. ngspice limits vbs from its previous
     // value when vds >= 0 and vbd from its previous value otherwise; so does each of the two limits below.
-    let body_node_voltage = if has_body {
+    let body_node_voltage = if has_body || vbsusr_evaluation {
         v(b)
     } else {
         0.0
@@ -5226,10 +5249,12 @@ analog for Bsim4SoiDevice {
     // b4soild.c 9952-10000, 10104-10140, 10270-10350: the currents as ngspice stamps them, each scaled by m and, through
     // the polarity, by the type. The channel current enters the mode's drain and leaves at its source.
     let held = analysis(Analysis::Transient) && is_static();
-    i(drain, source) +> multiplier * sign * mode * cdrain;
-    // the gate tunnelling currents to the source and drain (igcmod)
-    i(gate, source) +> multiplier * sign * gate_source_current;
-    i(gate, drain) +> multiplier * sign * gate_drain_current;
+    if stamps {
+        i(drain, source) +> multiplier * sign * mode * cdrain;
+        // the gate tunnelling currents to the source and drain (igcmod)
+        i(gate, source) +> multiplier * sign * gate_source_current;
+        i(gate, drain) +> multiplier * sign * gate_drain_current;
+    }
     // b4soild.c 10432-10437, 10616-10635: the source and drain resistances, fixed (rdsmod 0) or bias dependent (rdsmod 1)
     let drain_series_conductance = if rdsmod_selected == 0 {
         drain_conductance
@@ -5241,64 +5266,66 @@ analog for Bsim4SoiDevice {
     } else {
         source_total_conductance
     };
-    if drain_series_conductance != 0.0 {
-        i(d, drain) +> multiplier * drain_series_conductance * v(d, drain);
-    } else {
-        v(d, drain) +> 0.0;
-    }
-    if source_series_conductance != 0.0 {
-        i(s, source) +> multiplier * source_series_conductance * v(s, source);
-    } else {
-        v(s, source) +> 0.0;
-    }
-    // b4soild.c 10584-10611: gmin from the gate to the drain
-    i(gate, drain) +> multiplier * gmin() * 1e-6 * v(gate, drain);
-    if soimod_selected != 2 {
-        // b4soild.c 10326-10332: the junction currents of the mode's drain and source, through the body network when
-        // rbodymod is 1 (Idbdp, Isbsp), and the ionization and GIDL/GISL currents into the body
-        if rbodymod_selected == 0 {
-            if reverse {
-                i(b, source) +> multiplier * sign * ibd_mode * nf;
-                i(b, drain) +> multiplier * sign * ibs_mode * nf;
+    if stamps {
+        if drain_series_conductance != 0.0 {
+            i(d, drain) +> multiplier * drain_series_conductance * v(d, drain);
+        } else {
+            v(d, drain) +> 0.0;
+        }
+        if source_series_conductance != 0.0 {
+            i(s, source) +> multiplier * source_series_conductance * v(s, source);
+        } else {
+            v(s, source) +> 0.0;
+        }
+        // b4soild.c 10584-10611: gmin from the gate to the drain
+        i(gate, drain) +> multiplier * gmin() * 1e-6 * v(gate, drain);
+        if soimod_selected != 2 {
+            // b4soild.c 10326-10332: the junction currents of the mode's drain and source, through the body network when
+            // rbodymod is 1 (Idbdp, Isbsp), and the ionization and GIDL/GISL currents into the body
+            if rbodymod_selected == 0 {
+                if reverse {
+                    i(b, source) +> multiplier * sign * ibd_mode * nf;
+                    i(b, drain) +> multiplier * sign * ibs_mode * nf;
+                } else {
+                    i(b, drain) +> multiplier * sign * ibd_mode * nf;
+                    i(b, source) +> multiplier * sign * ibs_mode * nf;
+                }
+            } else if reverse {
+                i(dbody, source) +> multiplier * sign * ibd_mode * nf;
+                i(sbody, drain) +> multiplier * sign * ibs_mode * nf;
             } else {
-                i(b, drain) +> multiplier * sign * ibd_mode * nf;
-                i(b, source) +> multiplier * sign * ibs_mode * nf;
+                i(dbody, drain) +> multiplier * sign * ibd_mode * nf;
+                i(sbody, source) +> multiplier * sign * ibs_mode * nf;
             }
-        } else if reverse {
-            i(dbody, source) +> multiplier * sign * ibd_mode * nf;
-            i(sbody, drain) +> multiplier * sign * ibs_mode * nf;
+            if reverse {
+                i(source, b) +> multiplier * sign * ionization_into_body;
+                i(drain, b) +> multiplier * sign * leakage_source_into_body;
+            } else {
+                i(drain, b) +> multiplier * sign * ionization_into_body;
+                i(source, b) +> multiplier * sign * leakage_source_into_body;
+            }
+            // the gate-body tunnelling current (igbmod)
+            i(gate, b) +> multiplier * sign * gate_body_current;
+            // b4soild.c 10538-10546: gmin from the body to the source
+            i(b, source) +> multiplier * gmin() * 1e-6 * v(b, source);
         } else {
-            i(dbody, drain) +> multiplier * sign * ibd_mode * nf;
-            i(sbody, source) +> multiplier * sign * ibs_mode * nf;
+            // b4soild.c 10611-10626: with soimod 2 the gmin of the source has no body row and goes to the ground
+            i(source, gnd) +> multiplier * gmin() * 1e-6 * v(source, gnd);
         }
-        if reverse {
-            i(source, b) +> multiplier * sign * ionization_into_body;
-            i(drain, b) +> multiplier * sign * leakage_source_into_body;
-        } else {
-            i(drain, b) +> multiplier * sign * ionization_into_body;
-            i(source, b) +> multiplier * sign * leakage_source_into_body;
+        // b4soild.c 9982-9986, 10338-10340: the body-contact current Ibp (bodyMod 1) and the gate to body-contact current
+        if body_mode == 1 {
+            i(b, p) +> multiplier * sign * ibp;
+            i(gate, p) +> multiplier * sign * ig_agbcp2;
+        } else if body_mode == 2 {
+            i(gate, b) +> multiplier * sign * ig_agbcp2;
         }
-        // the gate-body tunnelling current (igbmod)
-        i(gate, b) +> multiplier * sign * gate_body_current;
-        // b4soild.c 10538-10546: gmin from the body to the source
-        i(b, source) +> multiplier * gmin() * 1e-6 * v(b, source);
-    } else {
-        // b4soild.c 10611-10626: with soimod 2 the gmin of the source has no body row and goes to the ground
-        i(source, gnd) +> multiplier * gmin() * 1e-6 * v(source, gnd);
-    }
-    // b4soild.c 9982-9986, 10338-10340: the body-contact current Ibp (bodyMod 1) and the gate to body-contact current
-    if body_mode == 1 {
-        i(b, p) +> multiplier * sign * ibp;
-        i(gate, p) +> multiplier * sign * ig_agbcp2;
-    } else if body_mode == 2 {
-        i(gate, b) +> multiplier * sign * ig_agbcp2;
     }
     // b4soild.c 583-587 under MODEUIC, b4soipar.c 218-239 and b4soigetic.c: of the initial voltages of `ic` ngspice keeps
     // only the body contact-source one (each case of the param switch ends in `break`), held in the operating point of a
     // transient (§16 H7) and released at its first step, with bodyMod 1 only (the param's comment says why). getic stores
     // node differences and the load sets the device frame to `type * icVPS`, so the held difference carries no polarity sign.
     let initial_voltages = ic.unwrap_or([0.0, 0.0, 0.0, 0.0, 0.0]); // icVDS, icVGS, icVBS, icVES, icVPS
-    if ic.is_some() && held && body_mode == 1 {
+    if stamps && ic.is_some() && held && body_mode == 1 {
         v(p, s) +> initial_voltages[4];
     }
 
@@ -5360,19 +5387,21 @@ analog for Bsim4SoiDevice {
     // b4soild.c 10444-10482, 10583-10605: the gate networks. rgatemod 1: the electrode resistance from g to the gate;
     // rgatemod 2: the bias-dependent conductance from g to the gate; rgatemod 3: the electrode resistance from g to the
     // middle gate and the bias-dependent conductance from the middle gate to the gate
-    if rgatemod_selected == 1 {
-        i(g, gate) +> multiplier * instance_grgeltd * v(g, gate);
-    } else if rgatemod_selected == 2 {
-        i(g, gate) +> multiplier * gate_channel_conductance * v(g, gate);
-    } else if rgatemod_selected == 3 {
-        i(g, midgate) +> multiplier * instance_grgeltd * v(g, midgate);
-        i(midgate, gate) +> multiplier * gate_channel_conductance * v(midgate, gate);
-    }
-    // b4soild.c 10548-10563: the body resistance network of rbodymod 1, from the drain-side and source-side bodies to the
-    // body
-    if rbodymod_selected != 0 {
-        i(dbody, b) +> multiplier * instance_grbdb * v(dbody, b);
-        i(sbody, b) +> multiplier * instance_grbsb * v(sbody, b);
+    if stamps {
+        if rgatemod_selected == 1 {
+            i(g, gate) +> multiplier * instance_grgeltd * v(g, gate);
+        } else if rgatemod_selected == 2 {
+            i(g, gate) +> multiplier * gate_channel_conductance * v(g, gate);
+        } else if rgatemod_selected == 3 {
+            i(g, midgate) +> multiplier * instance_grgeltd * v(g, midgate);
+            i(midgate, gate) +> multiplier * gate_channel_conductance * v(midgate, gate);
+        }
+        // b4soild.c 10548-10563: the body resistance network of rbodymod 1, from the drain-side and source-side bodies to the
+        // body
+        if rbodymod_selected != 0 {
+            i(dbody, b) +> multiplier * instance_grbdb * v(dbody, b);
+            i(sbody, b) +> multiplier * instance_grbsb * v(sbody, b);
+        }
     }
 
     // b4soild.c 6439-6481: the intrinsic charges are zero with a negative xpart (the C jumps to `finished`); the oxide
@@ -5778,30 +5807,55 @@ analog for Bsim4SoiDevice {
         qbody_node = qbody_node + qjd + qjs;
     }
 
+    // b4soild.c 545-575 and 9797-9815: with vbsusr given, the first iteration of a transient's first time point
+    // (MODEINITTRAN) loads at vbs = vbsusr with every other voltage of the operating point and copies that load's charges
+    // qb, qg, qd, qe, qgmid, qbs, qbd into the history (CKTstate1), so the first step integrates from the charges of the
+    // evaluation at vbsusr. The history of a ddt is its argument at the operating point (§16 H2), so there the argument is
+    // that evaluation's charge (vbsusr_load), and the device's own in every other solve; at an operating point and a point
+    // of a DC sweep a ddt contributes nothing, and an AC or noise sweep is no static solve. The thermal charge cth delTemp
+    // is the same in both loads (delTemp of the operating point), so it is left as it is.
+    let qgate_integrated = qgate_node;
+    let qdrn_integrated = qdrn_node;
+    let qsub_integrated = qsub_node;
+    let qbody_integrated = qbody_node;
+    let qgmid_integrated = qgmid;
+    let qjs_integrated = qjs;
+    let qjd_integrated = qjd;
+    if !vbsusr_evaluation && vbsusr.is_some() {
+        if is_static() {
+            qgate_integrated = vbsusr_load.analog.qgate_node;
+            qdrn_integrated = vbsusr_load.analog.qdrn_node;
+            qsub_integrated = vbsusr_load.analog.qsub_node;
+            qbody_integrated = vbsusr_load.analog.qbody_node;
+            qgmid_integrated = vbsusr_load.analog.qgmid;
+            qjs_integrated = vbsusr_load.analog.qjs;
+            qjd_integrated = vbsusr_load.analog.qjd;
+        }
+    }
     // b4soild.c 9779-9840 and the right-hand sides 10316-10350: the charges integrated (NIintegrate) and their currents,
     // each into its node and out of the source, times m and the type. ngspice loads none with `debug` below zero (the C
     // jumps to line850), and the body's only with a body (not soimod 2).
     let charges_loaded = debug >= 0;
-    if charges_loaded {
-        i(gate, source) +> multiplier * sign * ddt(qgate_node);
-        i(drain, source) +> multiplier * sign * ddt(qdrn_node);
-        i(e, source) +> multiplier * sign * ddt(qsub_node);
+    if stamps && charges_loaded {
+        i(gate, source) +> multiplier * sign * ddt(qgate_integrated);
+        i(drain, source) +> multiplier * sign * ddt(qdrn_integrated);
+        i(e, source) +> multiplier * sign * ddt(qsub_integrated);
         if soimod_selected != 2 {
-            i(b, source) +> multiplier * sign * ddt(qbody_node);
+            i(b, source) +> multiplier * sign * ddt(qbody_integrated);
         }
         if rgatemod_selected == 3 {
-            i(midgate, source) +> multiplier * sign * ddt(qgmid);
+            i(midgate, source) +> multiplier * sign * ddt(qgmid_integrated);
         }
         if rbodymod_selected != 0 {
-            i(sbody, source) +> multiplier * sign * ddt(qjs);
-            i(dbody, source) +> multiplier * sign * ddt(qjd);
+            i(sbody, source) +> multiplier * sign * ddt(qjs_integrated);
+            i(dbody, source) +> multiplier * sign * ddt(qjd_integrated);
         }
     }
 
     // b4soild.c 6242-6253, 9783-9784, 9828-9832, 10347-10348 and 10660-10667: self-heating. The temperature node takes the
     // conductance 1/rth to the ambient and the capacitance cth (its charge cth delTemp), and the power Ids Vds of the
     // channel (of every finger) flows into it; ngspice leaves the bipolar current out of the power.
-    if selfheat {
+    if stamps && selfheat {
         flow(t) +> multiplier * (potential(t) / thermal_resistance - ids_segment * mode_vds * nf);
         if charges_loaded {
             flow(t) +> multiplier * ddt(thermal_capacitance * del_temp);
@@ -5876,35 +5930,37 @@ analog for Bsim4SoiDevice {
     } else {
         drain_series_conductance
     };
-    // b4soinoi.c 244-253: rd and rs, present where the node is
-    if drain_series_conductance != 0.0 {
-        i(drain, d) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * noise_drain_conductance * multiplier, "rd");
-    }
-    if source_series_conductance != 0.0 {
-        i(source, s) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * noise_source_conductance * multiplier, "rs");
-    }
-    // b4soinoi.c 256-284: rg, the gate electrode resistance of each rgatemod (with rgatemod 2 its share in series with
-    // the bias-dependent conductance)
-    if rgatemod_selected == 1 {
-        i(gate, g) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * instance_grgeltd * multiplier, "rg");
-    } else if rgatemod_selected == 2 {
-        let series_ratio = 1.0 + instance_grgeltd / gate_channel_conductance;
-        i(gate, g) +> white_noise(
-            4.0 * BOLTZMANN * noise_kelvin * instance_grgeltd / (series_ratio * series_ratio) * multiplier,
-            "rg",
-        );
-    } else if rgatemod_selected == 3 {
-        i(midgate, g) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * instance_grgeltd * multiplier, "rg");
-    }
-    // b4soinoi.c 288-305: rbsb and rbdb, the body resistance network of rbodymod 1; ngspice leaves rbsb at the circuit
-    // temperature under self-heating
-    if rbodymod_selected != 0 {
-        i(b, sbody) +> white_noise(4.0 * BOLTZMANN * kelvin * instance_grbsb * multiplier, "rbsb");
-        i(b, dbody) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * instance_grbdb * multiplier, "rbdb");
-    }
-    // b4soinoi.c 308-320: rbody, the body resistance to the contact (bodyMod 1)
-    if body_mode == 1 {
-        i(b, p) +> white_noise(4.0 * BOLTZMANN * noise_kelvin / (rbodyext + body_resistance) * multiplier, "rbody");
+    if stamps {
+        // b4soinoi.c 244-253: rd and rs, present where the node is
+        if drain_series_conductance != 0.0 {
+            i(drain, d) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * noise_drain_conductance * multiplier, "rd");
+        }
+        if source_series_conductance != 0.0 {
+            i(source, s) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * noise_source_conductance * multiplier, "rs");
+        }
+        // b4soinoi.c 256-284: rg, the gate electrode resistance of each rgatemod (with rgatemod 2 its share in series with
+        // the bias-dependent conductance)
+        if rgatemod_selected == 1 {
+            i(gate, g) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * instance_grgeltd * multiplier, "rg");
+        } else if rgatemod_selected == 2 {
+            let series_ratio = 1.0 + instance_grgeltd / gate_channel_conductance;
+            i(gate, g) +> white_noise(
+                4.0 * BOLTZMANN * noise_kelvin * instance_grgeltd / (series_ratio * series_ratio) * multiplier,
+                "rg",
+            );
+        } else if rgatemod_selected == 3 {
+            i(midgate, g) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * instance_grgeltd * multiplier, "rg");
+        }
+        // b4soinoi.c 288-305: rbsb and rbdb, the body resistance network of rbodymod 1; ngspice leaves rbsb at the circuit
+        // temperature under self-heating
+        if rbodymod_selected != 0 {
+            i(b, sbody) +> white_noise(4.0 * BOLTZMANN * kelvin * instance_grbsb * multiplier, "rbsb");
+            i(b, dbody) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * instance_grbdb * multiplier, "rbdb");
+        }
+        // b4soinoi.c 308-320: rbody, the body resistance to the contact (bodyMod 1)
+        if body_mode == 1 {
+            i(b, p) +> white_noise(4.0 * BOLTZMANN * noise_kelvin / (rbodyext + body_resistance) * multiplier, "rbody");
+        }
     }
     // b4soinoi.c 321-385: id, the thermal noise of the channel: charge based (tnoimod 0), holistic (tnoimod 1), SPICE2
     // (tnoimod 2)
@@ -5918,65 +5974,67 @@ analog for Bsim4SoiDevice {
     } else {
         ntnoi * (2.0 / 3.0 * (noise_gm + noise_gds + noise_gmbs).abs())
     };
-    i(drain, source) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * channel_noise_conductance * multiplier, "id");
-    // b4soinoi.c 387-446: 1overf, the flicker noise of the channel: the simple model (fnoimod 0, by the width w0flk when
-    // it is positive) or the unified model (fnoimod 1), the latter the parallel of its strong- and weak-inversion parts
-    if fnoimod_selected == 0 {
-        let flicker_coefficient = if w0flk > 0.0 {
-            multiplier * nf * weff / w0flk * kf
-                * (af * (drain_current_total / weff / nf * w0flk).abs().max(MINIMUM_LOG).ln()).exp()
-                / (leff.powf(bf) * cox)
-        } else {
-            multiplier * kf * (af * drain_current_total.abs().max(MINIMUM_LOG).ln()).exp() / (leff.powf(bf) * cox)
-        };
-        i(drain, source) +> flicker_noise(flicker_coefficient, ef, "1overf");
-    } else {
-        let strong_inversion = unified_flicker_density(
-            freq(),
-            noise_kelvin,
-            drain_current_total,
-            mode_vds,
-            vdseff,
-            vgsteff,
-            ueff,
-            vsattemp,
-            abulk,
-            abov_vgst2vtm,
-            nstar,
-            binned_litl,
-            leff,
-            weff,
-            nf,
-            cox,
-            em,
-            ef,
-            model_noia,
-            model_noib,
-            noic,
-        );
-        let weak_inversion = model_noia * BOLTZMANN * noise_kelvin
-            / (weff * nf * leff * freq().powf(ef) * 1.0e10 * nstar * nstar)
-            * drain_current_total
-            * drain_current_total;
-        let flicker_sum = weak_inversion + strong_inversion;
-        i(drain, source) +> noise(
-            if flicker_sum > 0.0 {
-                multiplier * (strong_inversion * weak_inversion) / flicker_sum
+    if stamps {
+        i(drain, source) +> white_noise(4.0 * BOLTZMANN * noise_kelvin * channel_noise_conductance * multiplier, "id");
+        // b4soinoi.c 387-446: 1overf, the flicker noise of the channel: the simple model (fnoimod 0, by the width w0flk when
+        // it is positive) or the unified model (fnoimod 1), the latter the parallel of its strong- and weak-inversion parts
+        if fnoimod_selected == 0 {
+            let flicker_coefficient = if w0flk > 0.0 {
+                multiplier * nf * weff / w0flk * kf
+                    * (af * (drain_current_total / weff / nf * w0flk).abs().max(MINIMUM_LOG).ln()).exp()
+                    / (leff.powf(bf) * cox)
             } else {
-                0.0
-            },
-            "1overf",
-        );
+                multiplier * kf * (af * drain_current_total.abs().max(MINIMUM_LOG).ln()).exp() / (leff.powf(bf) * cox)
+            };
+            i(drain, source) +> flicker_noise(flicker_coefficient, ef, "1overf");
+        } else {
+            let strong_inversion = unified_flicker_density(
+                freq(),
+                noise_kelvin,
+                drain_current_total,
+                mode_vds,
+                vdseff,
+                vgsteff,
+                ueff,
+                vsattemp,
+                abulk,
+                abov_vgst2vtm,
+                nstar,
+                binned_litl,
+                leff,
+                weff,
+                nf,
+                cox,
+                em,
+                ef,
+                model_noia,
+                model_noib,
+                noic,
+            );
+            let weak_inversion = model_noia * BOLTZMANN * noise_kelvin
+                / (weff * nf * leff * freq().powf(ef) * 1.0e10 * nstar * nstar)
+                * drain_current_total
+                * drain_current_total;
+            let flicker_sum = weak_inversion + strong_inversion;
+            i(drain, source) +> noise(
+                if flicker_sum > 0.0 {
+                    multiplier * (strong_inversion * weak_inversion) / flicker_sum
+                } else {
+                    0.0
+                },
+                "1overf",
+            );
+        }
+        // b4soinoi.c 455-470: igs, igd and igb, the shot noise of the gate tunnelling currents. ngspice pairs the edge
+        // current with the channel part of the mode's own frame (Igcs with the terminal source even in reverse).
+        i(gate, source) +> white_noise(2.0 * CHARGE * ((igs_edge + igcs_channel) * nf * multiplier).abs(), "igs");
+        i(gate, drain) +> white_noise(2.0 * CHARGE * ((igd_edge + igcd_channel) * nf * multiplier).abs(), "igd");
+        i(gate, b) +> white_noise(2.0 * CHARGE * (gate_body_current * multiplier).abs(), "igb");
+        // b4soinoi.c 478-492: fb_ibs and fb_ibd, the shot noise of the body junction currents (the floating-body excess
+        // noise), scaled by noif
+        i(source, b) +> white_noise(2.0 * CHARGE * (noif * ibs_terminal * nf * multiplier).abs(), "fb_ibs");
+        i(drain, b) +> white_noise(2.0 * CHARGE * (noif * ibd_terminal * nf * multiplier).abs(), "fb_ibd");
     }
-    // b4soinoi.c 455-470: igs, igd and igb, the shot noise of the gate tunnelling currents. ngspice pairs the edge
-    // current with the channel part of the mode's own frame (Igcs with the terminal source even in reverse).
-    i(gate, source) +> white_noise(2.0 * CHARGE * ((igs_edge + igcs_channel) * nf * multiplier).abs(), "igs");
-    i(gate, drain) +> white_noise(2.0 * CHARGE * ((igd_edge + igcd_channel) * nf * multiplier).abs(), "igd");
-    i(gate, b) +> white_noise(2.0 * CHARGE * (gate_body_current * multiplier).abs(), "igb");
-    // b4soinoi.c 478-492: fb_ibs and fb_ibd, the shot noise of the body junction currents (the floating-body excess
-    // noise), scaled by noif
-    i(source, b) +> white_noise(2.0 * CHARGE * (noif * ibs_terminal * nf * multiplier).abs(), "fb_ibs");
-    i(drain, b) +> white_noise(2.0 * CHARGE * (noif * ibd_terminal * nf * multiplier).abs(), "fb_ibd");
 
     // b4soiask.c 85-125 and b4soild.c 7740-7765, 8900-8925, 9150-9170, 8965-8968: the capacitances and charges ngspice
     // reports, of the mode's frame and in the type's sign: each capacitance the derivative of the intrinsic charge (with
@@ -6029,6 +6087,51 @@ analog for Bsim4SoiDevice {
     let qb = qbody_intrinsic;
     let qd = qdrn_intrinsic;
     let qs = qsrc_intrinsic;
+
+    // dcop.c 87 and 113 with b4soild.c 506-530: with vbsusr given, the values ngspice reports of an operating point
+    // (b4soiask.c) are those of the load it makes after the solve at vbs = vbsusr with every other voltage of the operating
+    // point (MODEINITSMSIG), the evaluation vbsusr_load; a point of a DC sweep has no such load (dctrcurv.c), so there and
+    // in every other solve they are this load's
+    if !vbsusr_evaluation && vbsusr.is_some() {
+        if is_operating_point() {
+            vbs = vbsusr_load.analog.vbs;
+            vgs = vbsusr_load.analog.vgs;
+            vds = vbsusr_load.analog.vds;
+            ves = vbsusr_load.analog.ves;
+            ids = vbsusr_load.analog.ids;
+            ibs = vbsusr_load.analog.ibs;
+            ibd = vbsusr_load.analog.ibd;
+            isub = vbsusr_load.analog.isub;
+            igidl = vbsusr_load.analog.igidl;
+            igisl = vbsusr_load.analog.igisl;
+            igs = vbsusr_load.analog.igs;
+            igd = vbsusr_load.analog.igd;
+            igb = vbsusr_load.analog.igb;
+            igcs = vbsusr_load.analog.igcs;
+            igcd = vbsusr_load.analog.igcd;
+            gm = vbsusr_load.analog.gm;
+            gds = vbsusr_load.analog.gds;
+            gmbs = vbsusr_load.analog.gmbs;
+            gmids = vbsusr_load.analog.gmids;
+            vth = vbsusr_load.analog.vth;
+            vdsat = vbsusr_load.analog.vdsat;
+            cgg = vbsusr_load.analog.cgg;
+            cgd = vbsusr_load.analog.cgd;
+            cgs = vbsusr_load.analog.cgs;
+            cbg = vbsusr_load.analog.cbg;
+            cbd = vbsusr_load.analog.cbd;
+            cbs = vbsusr_load.analog.cbs;
+            cdg = vbsusr_load.analog.cdg;
+            cdd = vbsusr_load.analog.cdd;
+            cds = vbsusr_load.analog.cds;
+            capbd = vbsusr_load.analog.capbd;
+            capbs = vbsusr_load.analog.capbs;
+            qg = vbsusr_load.analog.qg;
+            qb = vbsusr_load.analog.qb;
+            qd = vbsusr_load.analog.qd;
+            qs = vbsusr_load.analog.qs;
+        }
+    }
 }
 
 // The terminal lists of the device, each a module (written by `.specs/features/spice-models/tools/variants.py`; do not edit).
@@ -6102,7 +6205,11 @@ pub module Bsim4Soi(d: Electrical, g: Electrical, s: Electrical, e: Electrical) 
     agbcpd: Option<f64>;
     /// Substrate to body overlap area for bc prasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user [V].
+    /// Vbs specified by user [V]: given, the loads ngspice makes outside the Newton solves evaluate the device at this
+    /// body-source voltage with every other voltage of the operating point: the small-signal load of the AC and noise
+    /// analyses and the load after an operating point, whose values ngspice reports (`b4soild.c` 506-530, `dcop.c` 87 and
+    /// 113), and the first load of a transient, whose charges are the first step's history (545-575, 9797-9806). Structural:
+    /// whether it is given decides whether the device places that evaluation (`vbsusr_load`).
     vbsusr: Option<f64>;
     /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
@@ -7905,7 +8012,19 @@ pub module Bsim4Soi(d: Electrical, g: Electrical, s: Electrical, e: Electrical) 
     signal body: Electrical;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, body: SoiBody::Floating, thermal_port: false }(d, g, s, e, gnd, body, temperature);
+    /// The drain behind the drain diffusion resistance `rsh nrd` and, with `rdsmod` 1, the bias-dependent drain resistance (ngspice: the node `drain`, `dNodePrime`).
+    signal drain: Electrical;
+    /// The source behind the source diffusion resistance `rsh nrs` and, with `rdsmod` 1, the bias-dependent source resistance (ngspice: the node `source`, `sNodePrime`).
+    signal source: Electrical;
+    /// The internal gate of the gate resistance network, `rgatemod` 1 to 3 (ngspice: the node `gate`, `gNode`).
+    signal gate: Electrical;
+    /// The middle gate of the gate resistance network, `rgatemod` 3 (ngspice: the node `midgate`, `gNodeMid`).
+    signal midgate: Electrical;
+    /// The drain side of the body resistance network, `rbodymod` 1 (ngspice: the node `dbody`, `dbNode`).
+    signal dbody: Electrical;
+    /// The source side of the body resistance network, `rbodymod` 1 (ngspice: the node `sbody`, `sbNode`).
+    signal sbody: Electrical;
+    let device = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, body: SoiBody::Floating, thermal_port: false }(d, g, s, e, gnd, body, temperature, drain, source, gate, midgate, dbody, sbody);
 }
 
 /// `Bsim4Soi` with five terminals: the body contact `p`; the body is the contact when `rbody` and `rbsh` are zero, else an internal node behind the body resistance. The equations are `Bsim4SoiDevice`'s.
@@ -7977,7 +8096,11 @@ pub module Bsim4SoiBodyContact(d: Electrical, g: Electrical, s: Electrical, e: E
     agbcpd: Option<f64>;
     /// Substrate to body overlap area for bc prasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user [V].
+    /// Vbs specified by user [V]: given, the loads ngspice makes outside the Newton solves evaluate the device at this
+    /// body-source voltage with every other voltage of the operating point: the small-signal load of the AC and noise
+    /// analyses and the load after an operating point, whose values ngspice reports (`b4soild.c` 506-530, `dcop.c` 87 and
+    /// 113), and the first load of a transient, whose charges are the first step's history (545-575, 9797-9806). Structural:
+    /// whether it is given decides whether the device places that evaluation (`vbsusr_load`).
     vbsusr: Option<f64>;
     /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
@@ -9780,7 +9903,19 @@ pub module Bsim4SoiBodyContact(d: Electrical, g: Electrical, s: Electrical, e: E
     signal body: Electrical;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, body: SoiBody::Contact, thermal_port: false }(d, g, s, e, p, body, temperature);
+    /// The drain behind the drain diffusion resistance `rsh nrd` and, with `rdsmod` 1, the bias-dependent drain resistance (ngspice: the node `drain`, `dNodePrime`).
+    signal drain: Electrical;
+    /// The source behind the source diffusion resistance `rsh nrs` and, with `rdsmod` 1, the bias-dependent source resistance (ngspice: the node `source`, `sNodePrime`).
+    signal source: Electrical;
+    /// The internal gate of the gate resistance network, `rgatemod` 1 to 3 (ngspice: the node `gate`, `gNode`).
+    signal gate: Electrical;
+    /// The middle gate of the gate resistance network, `rgatemod` 3 (ngspice: the node `midgate`, `gNodeMid`).
+    signal midgate: Electrical;
+    /// The drain side of the body resistance network, `rbodymod` 1 (ngspice: the node `dbody`, `dbNode`).
+    signal dbody: Electrical;
+    /// The source side of the body resistance network, `rbodymod` 1 (ngspice: the node `sbody`, `sbNode`).
+    signal sbody: Electrical;
+    let device = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, body: SoiBody::Contact, thermal_port: false }(d, g, s, e, p, body, temperature, drain, source, gate, midgate, dbody, sbody);
 }
 
 /// `Bsim4Soi` with six terminals: the body contact `p` and the body `b`, joined by the body resistance. The equations are `Bsim4SoiDevice`'s.
@@ -9852,7 +9987,11 @@ pub module Bsim4SoiBodyNode(d: Electrical, g: Electrical, s: Electrical, e: Elec
     agbcpd: Option<f64>;
     /// Substrate to body overlap area for bc prasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user [V].
+    /// Vbs specified by user [V]: given, the loads ngspice makes outside the Newton solves evaluate the device at this
+    /// body-source voltage with every other voltage of the operating point: the small-signal load of the AC and noise
+    /// analyses and the load after an operating point, whose values ngspice reports (`b4soild.c` 506-530, `dcop.c` 87 and
+    /// 113), and the first load of a transient, whose charges are the first step's history (545-575, 9797-9806). Structural:
+    /// whether it is given decides whether the device places that evaluation (`vbsusr_load`).
     vbsusr: Option<f64>;
     /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
@@ -11653,7 +11792,19 @@ pub module Bsim4SoiBodyNode(d: Electrical, g: Electrical, s: Electrical, e: Elec
     ic: Option<[f64; 5]>;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, body: SoiBody::Node, thermal_port: false }(d, g, s, e, p, b, temperature);
+    /// The drain behind the drain diffusion resistance `rsh nrd` and, with `rdsmod` 1, the bias-dependent drain resistance (ngspice: the node `drain`, `dNodePrime`).
+    signal drain: Electrical;
+    /// The source behind the source diffusion resistance `rsh nrs` and, with `rdsmod` 1, the bias-dependent source resistance (ngspice: the node `source`, `sNodePrime`).
+    signal source: Electrical;
+    /// The internal gate of the gate resistance network, `rgatemod` 1 to 3 (ngspice: the node `gate`, `gNode`).
+    signal gate: Electrical;
+    /// The middle gate of the gate resistance network, `rgatemod` 3 (ngspice: the node `midgate`, `gNodeMid`).
+    signal midgate: Electrical;
+    /// The drain side of the body resistance network, `rbodymod` 1 (ngspice: the node `dbody`, `dbNode`).
+    signal dbody: Electrical;
+    /// The source side of the body resistance network, `rbodymod` 1 (ngspice: the node `sbody`, `sbNode`).
+    signal sbody: Electrical;
+    let device = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, body: SoiBody::Node, thermal_port: false }(d, g, s, e, p, b, temperature, drain, source, gate, midgate, dbody, sbody);
 }
 
 /// `Bsim4Soi` with four terminals and the temperature node `t` (ngspice's `tnodeout`): the body floats. The equations are `Bsim4SoiDevice`'s.
@@ -11725,7 +11876,11 @@ pub module Bsim4SoiSelfHeating(d: Electrical, g: Electrical, s: Electrical, e: E
     agbcpd: Option<f64>;
     /// Substrate to body overlap area for bc prasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user [V].
+    /// Vbs specified by user [V]: given, the loads ngspice makes outside the Newton solves evaluate the device at this
+    /// body-source voltage with every other voltage of the operating point: the small-signal load of the AC and noise
+    /// analyses and the load after an operating point, whose values ngspice reports (`b4soild.c` 506-530, `dcop.c` 87 and
+    /// 113), and the first load of a transient, whose charges are the first step's history (545-575, 9797-9806). Structural:
+    /// whether it is given decides whether the device places that evaluation (`vbsusr_load`).
     vbsusr: Option<f64>;
     /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
@@ -13526,7 +13681,19 @@ pub module Bsim4SoiSelfHeating(d: Electrical, g: Electrical, s: Electrical, e: E
     ic: Option<[f64; 5]>;
     /// The body node the device module holds as ngspice holds the node this list lacks.
     signal body: Electrical;
-    let device = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, body: SoiBody::Floating, thermal_port: true }(d, g, s, e, gnd, body, t);
+    /// The drain behind the drain diffusion resistance `rsh nrd` and, with `rdsmod` 1, the bias-dependent drain resistance (ngspice: the node `drain`, `dNodePrime`).
+    signal drain: Electrical;
+    /// The source behind the source diffusion resistance `rsh nrs` and, with `rdsmod` 1, the bias-dependent source resistance (ngspice: the node `source`, `sNodePrime`).
+    signal source: Electrical;
+    /// The internal gate of the gate resistance network, `rgatemod` 1 to 3 (ngspice: the node `gate`, `gNode`).
+    signal gate: Electrical;
+    /// The middle gate of the gate resistance network, `rgatemod` 3 (ngspice: the node `midgate`, `gNodeMid`).
+    signal midgate: Electrical;
+    /// The drain side of the body resistance network, `rbodymod` 1 (ngspice: the node `dbody`, `dbNode`).
+    signal dbody: Electrical;
+    /// The source side of the body resistance network, `rbodymod` 1 (ngspice: the node `sbody`, `sbNode`).
+    signal sbody: Electrical;
+    let device = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, body: SoiBody::Floating, thermal_port: true }(d, g, s, e, gnd, body, t, drain, source, gate, midgate, dbody, sbody);
 }
 
 /// `Bsim4Soi` with five terminals and the temperature node `t` (ngspice's `tnodeout`). The equations are `Bsim4SoiDevice`'s.
@@ -13598,7 +13765,11 @@ pub module Bsim4SoiBodyContactSelfHeating(d: Electrical, g: Electrical, s: Elect
     agbcpd: Option<f64>;
     /// Substrate to body overlap area for bc prasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user [V].
+    /// Vbs specified by user [V]: given, the loads ngspice makes outside the Newton solves evaluate the device at this
+    /// body-source voltage with every other voltage of the operating point: the small-signal load of the AC and noise
+    /// analyses and the load after an operating point, whose values ngspice reports (`b4soild.c` 506-530, `dcop.c` 87 and
+    /// 113), and the first load of a transient, whose charges are the first step's history (545-575, 9797-9806). Structural:
+    /// whether it is given decides whether the device places that evaluation (`vbsusr_load`).
     vbsusr: Option<f64>;
     /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
@@ -15399,7 +15570,19 @@ pub module Bsim4SoiBodyContactSelfHeating(d: Electrical, g: Electrical, s: Elect
     ic: Option<[f64; 5]>;
     /// The body node the device module holds as ngspice holds the node this list lacks.
     signal body: Electrical;
-    let device = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, body: SoiBody::Contact, thermal_port: true }(d, g, s, e, p, body, t);
+    /// The drain behind the drain diffusion resistance `rsh nrd` and, with `rdsmod` 1, the bias-dependent drain resistance (ngspice: the node `drain`, `dNodePrime`).
+    signal drain: Electrical;
+    /// The source behind the source diffusion resistance `rsh nrs` and, with `rdsmod` 1, the bias-dependent source resistance (ngspice: the node `source`, `sNodePrime`).
+    signal source: Electrical;
+    /// The internal gate of the gate resistance network, `rgatemod` 1 to 3 (ngspice: the node `gate`, `gNode`).
+    signal gate: Electrical;
+    /// The middle gate of the gate resistance network, `rgatemod` 3 (ngspice: the node `midgate`, `gNodeMid`).
+    signal midgate: Electrical;
+    /// The drain side of the body resistance network, `rbodymod` 1 (ngspice: the node `dbody`, `dbNode`).
+    signal dbody: Electrical;
+    /// The source side of the body resistance network, `rbodymod` 1 (ngspice: the node `sbody`, `sbNode`).
+    signal sbody: Electrical;
+    let device = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, body: SoiBody::Contact, thermal_port: true }(d, g, s, e, p, body, t, drain, source, gate, midgate, dbody, sbody);
 }
 
 /// `Bsim4Soi` with six terminals and the temperature node `t` (ngspice's `tnodeout`). The equations are `Bsim4SoiDevice`'s.
@@ -15471,7 +15654,11 @@ pub module Bsim4SoiBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electric
     agbcpd: Option<f64>;
     /// Substrate to body overlap area for bc prasitics [m^2].
     aebcp: f64 = 0.0;
-    /// Vbs specified by user [V].
+    /// Vbs specified by user [V]: given, the loads ngspice makes outside the Newton solves evaluate the device at this
+    /// body-source voltage with every other voltage of the operating point: the small-signal load of the AC and noise
+    /// analyses and the load after an operating point, whose values ngspice reports (`b4soild.c` 506-530, `dcop.c` 87 and
+    /// 113), and the first load of a transient, whose charges are the first step's history (545-575, 9797-9806). Structural:
+    /// whether it is given decides whether the device places that evaluation (`vbsusr_load`).
     vbsusr: Option<f64>;
     /// Gate resistance model selector; one param for the instance and the model value of ngspice (an instance value in range replaces the model's). Out of range it is 0: ngspice sets 0 for a model value out of range and warns (`b4soiset.c` 164-170), and keeps the model's value for an instance value out of range (2369-2375), which a translation writes as the one param.
     rgatemod: i32 = 0;
@@ -17270,5 +17457,17 @@ pub module Bsim4SoiBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electric
     /// (`b4soild.c` 583-587, 1428-1429). ngspice also accepts one to four elements (`b4soipar.c` 218-239); the param takes
     /// all five.
     ic: Option<[f64; 5]>;
-    let device = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, body: SoiBody::Node, thermal_port: true }(d, g, s, e, p, b, t);
+    /// The drain behind the drain diffusion resistance `rsh nrd` and, with `rdsmod` 1, the bias-dependent drain resistance (ngspice: the node `drain`, `dNodePrime`).
+    signal drain: Electrical;
+    /// The source behind the source diffusion resistance `rsh nrs` and, with `rdsmod` 1, the bias-dependent source resistance (ngspice: the node `source`, `sNodePrime`).
+    signal source: Electrical;
+    /// The internal gate of the gate resistance network, `rgatemod` 1 to 3 (ngspice: the node `gate`, `gNode`).
+    signal gate: Electrical;
+    /// The middle gate of the gate resistance network, `rgatemod` 3 (ngspice: the node `midgate`, `gNodeMid`).
+    signal midgate: Electrical;
+    /// The drain side of the body resistance network, `rbodymod` 1 (ngspice: the node `dbody`, `dbNode`).
+    signal dbody: Electrical;
+    /// The source side of the body resistance network, `rbodymod` 1 (ngspice: the node `sbody`, `sbNode`).
+    signal sbody: Electrical;
+    let device = Bsim4SoiDevice { polarity, l, w, m, nf, sa, sb, sd, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, frbody, rbdb, rbsb, delvto, soimod, nbc, nseg, pdbcp, psbcp, agbcp, agbcp2, agbcpd, aebcp, vbsusr, rgatemod, rbodymod, mtrlmod, vgstcvmod, gidlmod, iiimod, eot, epsrox, epsrsub, ni0sub, bg0sub, tbgasub, tbgbsub, phig, easub, leffeot, weffeot, vddeot, tempeot, ados, bdos, epsrgate, capmod, mobmod, paramchk, binunit, tox, toxp, toxm, dtoxcv, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, nsd, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, lpe0, lpeb, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, vfb, ua, ua1, ub, ub1, uc, uc1, u0, eu, ute, ucs, ucste, ud, ud1, voff, tnom, cgso, cgdo, xpart, delta, rsh, rdsw, rsw, rdw, rswmin, rdwmin, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, etsi, xj, cfrcoeff, egidl, agidl, bgidl, cgidl, rgidl, kgidl, fgidl, egisl, agisl, bgisl, cgisl, rgisl, kgisl, fgisl, ndiode, ndioded, xbjt, xdif, xrec, xtun, xdifd, xrecd, xtund, pbswg, pbswgd, mjswg, mjswgd, cjswg, cjswgd, lint, ll, llc, lln, lw, lwc, lwn, lwl, lwlc, wr, wint, dwg, dwb, wl, wlc, wln, ww, wwc, wwn, wwl, wwlc, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, noia, noib, noic, fnoimod, tnoimod, tnoia, tnoib, rnoia, rnoib, ntnoi, saref, sbref, wlod, ku0, kvsat, kvth0, tku0, llodku0, wlodku0, llodvth, wlodvth, lku0, wku0, pku0, lkvth0, wkvth0, pkvth0, stk2, lodk2, steta0, lodeta0, gbmin, bf, w0flk, dvtp0, ldvtp0, wdvtp0, pdvtp0, dvtp1, ldvtp1, wdvtp1, pdvtp1, dvtp2, ldvtp2, wdvtp2, pdvtp2, dvtp3, ldvtp3, wdvtp3, pdvtp3, dvtp4, ldvtp4, wdvtp4, pdvtp4, minv, lminv, wminv, pminv, pdits, pditsl, pditsd, fprout, lfprout, lpdits, lpditsd, wfprout, wpdits, wpditsd, pfprout, ppdits, ppditsd, em, ef, af, kf, noif, k1w1, k1w2, ketas, dwbc, beta0, beta1, beta2, vdsatii0, tii, lii, sii0, sii1, sii2, siid, fbjtii, ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, esatii, ntun, ntund, nrecf0, nrecf0d, nrecr0, nrecr0d, isbjt, idbjt, isdif, iddif, isrec, idrec, istun, idtun, ln, vrec0, vrec0d, vtun0, vtun0d, nbjt, lbjt0, ldif0, vabjt, aely, ahli, ahlid, rbody, rbsh, cgeo, tt, ndif, vsdfb, vsdth, csdmin, asd, csdesw, ntrecf, ntrecr, dlcb, fbody, tcjswg, tpbswg, tcjswgd, tpbswgd, acde, moin, noff, delvt, kb1, dlbg, igmod, igcmod, toxqm, wth0, rhalo, ntox, toxref, ebg, vevb, alphagb1, betagb1, vgb1, vecb, alphagb2, betagb2, vgb2, aigbcp2, bigbcp2, cigbcp2, voxh, deltavox, aigc, bigc, cigc, aigsd, bigsd, cigsd, nigc, pigcd, poxedge, dlcig, vbs0pd, vbs0fd, vbsa, nofffd, vofffd, k1b, k2b, dk2b, dvbd0, dvbd1, moinfd, xrcrg1, xrcrg2, rshg, ngcon, xgw, xgl, rdsmod, fdmod, vsce, cdsbs, minvcv, lminvcv, wminvcv, pminvcv, voffcv, lvoffcv, wvoffcv, pvoffcv, lxj, lalphagb1, lbetagb1, lalphagb2, lbetagb2, laigbcp2, lbigbcp2, lcigbcp2, lcgsl, lcgdl, lckappa, lndif, lute, lkt1, lkt1l, lkt2, lua1, lub1, luc1, lat, lprt, lntrecf, lntrecr, lxbjt, lxdif, lxrec, lxtun, lxdifd, lxrecd, lxtund, laigc, lbigc, lcigc, laigsd, lbigsd, lcigsd, lnigc, lpigcd, lpoxedge, lnch, lnsub, lngate, lnsd, lvth0, lvfb, lk1, lk1w1, lk1w2, lk2, lk3, lk3b, lkb1, lw0, llpe0, llpeb, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, leu, lua, lub, luc, lud, lud1, lucste, lucs, lvsat, la0, lags, lb0, lb1, lketa, lketas, la1, la2, lrdsw, lrsw, lrdw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, lalpha0, lfbjtii, labjtii, lcbjtii, lebjtii, lmbjtii, lvbci, lbeta0, lbeta1, lbeta2, lvdsatii0, llii, lesatii, lsii0, lsii1, lsii2, lsiid, lagidl, lbgidl, lcgidl, legidl, lrgidl, lkgidl, lfgidl, lagisl, lbgisl, lcgisl, legisl, lrgisl, lkgisl, lfgisl, lntun, lntund, lndiode, lndioded, lnrecf0, lnrecf0d, lnrecr0, lnrecr0d, lisbjt, lidbjt, lisdif, liddif, lisrec, lidrec, listun, lidtun, lvrec0, lvrec0d, lvtun0, lvtun0d, lnbjt, llbjt0, lvabjt, laely, lahli, lahlid, lvsdfb, lvsdth, ldelvt, lacde, lmoin, lnoff, lxrcrg1, lxrcrg2, wxj, walphagb1, wbetagb1, walphagb2, wbetagb2, waigbcp2, wbigbcp2, wcigbcp2, wcgsl, wcgdl, wckappa, wndif, wute, wkt1, wkt1l, wkt2, wua1, wub1, wuc1, wat, wprt, wntrecf, wntrecr, wxbjt, wxdif, wxrec, wxtun, wxdifd, wxrecd, wxtund, waigc, wbigc, wcigc, waigsd, wbigsd, wcigsd, wnigc, wpigcd, wpoxedge, wnch, wnsub, wngate, wnsd, wvth0, wvfb, wk1, wk1w1, wk1w2, wk2, wk3, wk3b, wkb1, ww0, wlpe0, wlpeb, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, weu, wua, wub, wuc, wud, wud1, wucste, wucs, wvsat, wa0, wags, wb0, wb1, wketa, wketas, wa1, wa2, wrdsw, wrsw, wrdw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, walpha0, wfbjtii, wabjtii, wcbjtii, webjtii, wmbjtii, wvbci, wbeta0, wbeta1, wbeta2, wvdsatii0, wlii, wesatii, wsii0, wsii1, wsii2, wsiid, wagidl, wbgidl, wcgidl, wegidl, wrgidl, wkgidl, wfgidl, wagisl, wbgisl, wcgisl, wegisl, wrgisl, wkgisl, wfgisl, wntun, wntund, wndiode, wndioded, wnrecf0, wnrecf0d, wnrecr0, wnrecr0d, wisbjt, widbjt, wisdif, widdif, wisrec, widrec, wistun, widtun, wvrec0, wvrec0d, wvtun0, wvtun0d, wnbjt, wlbjt0, wvabjt, waely, wahli, wahlid, wvsdfb, wvsdth, wdelvt, wacde, wmoin, wnoff, wxrcrg1, wxrcrg2, pxj, palphagb1, pbetagb1, palphagb2, pbetagb2, paigbcp2, pbigbcp2, pcigbcp2, pcgsl, pcgdl, pckappa, pndif, pute, pkt1, pkt1l, pkt2, pua1, pub1, puc1, pat, pprt, pntrecf, pntrecr, pxbjt, pxdif, pxrec, pxtun, pxdifd, pxrecd, pxtund, paigc, pbigc, pcigc, paigsd, pbigsd, pcigsd, pnigc, ppigcd, ppoxedge, pnch, pnsub, pnsd, pngate, pvth0, pvfb, pk1, pk1w1, pk1w2, pk2, pk3, pk3b, pkb1, pw0, plpe0, plpeb, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, peu, pua, pub_, puc, pud, pud1, pucste, pucs, pvsat, pa0, pags, pb0, pb1, pketa, pketas, pa1, pa2, prdsw, prsw, prdw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, palpha0, pfbjtii, pabjtii, pcbjtii, pebjtii, pmbjtii, pvbci, pbeta0, pbeta1, pbeta2, pvdsatii0, plii, pesatii, psii0, psii1, psii2, psiid, pagidl, pbgidl, pcgidl, pegidl, prgidl, pkgidl, pfgidl, pagisl, pbgisl, pcgisl, pegisl, prgisl, pkgisl, pfgisl, pntun, pntund, pndiode, pndioded, pnrecf0, pnrecf0d, pnrecr0, pnrecr0d, pisbjt, pidbjt, pisdif, piddif, pisrec, pidrec, pistun, pidtun, pvrec0, pvrec0d, pvtun0, pvtun0d, pnbjt, plbjt0, pvabjt, paely, pahli, pahlid, pvsdfb, pvsdth, pdelvt, pacde, pmoin, pnoff, pxrcrg1, pxrcrg2, nlx, lnlx, wnlx, pnlx, ngidl, lngidl, wngidl, pngidl, ic, body: SoiBody::Node, thermal_port: true }(d, g, s, e, p, b, t, drain, source, gate, midgate, dbody, sbody);
 }
