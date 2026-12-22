@@ -14,5 +14,5 @@ Q1 c b 0 0 qm
 + zetaci=0.58 alvs=0.001 alces=-0.2286 zetarbi=0.3002 zetarbx=0.06011 zetarcx=-0.02768 zetare=-0.9605
 + zetacx=0.0 zetact=5.0 zetabet=4.892 flcomp=2.3 tnom=26.85 acbar=1.5 icbar=0.01 vcbar=0.04 zetavgbe=0.7
 + hf0=40.0 ahjei=3.0 rhjei=2.0 zetahjei=-0.5)
-.noise v(c) V1 dec 10 1e3 1e10
+.noise v(c) V1 dec 10 1e3 1e10 1
 .end

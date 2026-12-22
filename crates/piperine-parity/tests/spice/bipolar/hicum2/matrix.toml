@@ -217,6 +217,62 @@ quantities = ["v(c)"]
 contract = "AC_PHASE"
 
 [[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb above latl (latb 3, latl 1): magnitude"
+analysis = "ac"
+case = "ac_lateral_spreading"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb above latl (latb 3, latl 1): phase"
+analysis = "ac"
+case = "ac_lateral_spreading"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb at most latl (latb 1, latl 3): magnitude"
+analysis = "ac"
+case = "ac_lateral_spreading_length"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb at most latl (latb 1, latl 3): phase"
+analysis = "ac"
+case = "ac_lateral_spreading_length"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb above latl under flcomp 2.2, whose transit-time factor is HICFCT's: magnitude"
+analysis = "ac"
+case = "ac_lateral_spreading_legacy"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb above latl under flcomp 2.2, whose transit-time factor is HICFCT's: phase"
+analysis = "ac"
+case = "ac_lateral_spreading_legacy"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb at most latl under flcomp 2.2, whose transit-time factor is its own: magnitude"
+analysis = "ac"
+case = "ac_lateral_spreading_length_legacy"
+quantities = ["v(c)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the stage at high current (V(base) = 1 V, a 10 ohm load) with the lateral spreading of the collector charge (HICQFC), latb at most latl under flcomp 2.2, whose transit-time factor is its own: phase"
+analysis = "ac"
+case = "ac_lateral_spreading_length_legacy"
+quantities = ["v(c)"]
+contract = "AC_PHASE"
+
+[[cell]]
 condition = "the stage with the vertical NQS network (QA card `npn_vert_nqs`) in AC: magnitude"
 analysis = "ac"
 case = "ac_vertical_nqs"
@@ -280,6 +336,13 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
+condition = "the noise of the full card at the collector, source by source: the thermal noise of rcx, rbx, rbi, re and the shot noise of each junction and of the avalanche current (the per-source spectra of hicum2noise.c)"
+analysis = "noise"
+case = "noise_full"
+quantities = ["onoise_source(onoise_q1_rcx rcx)", "onoise_source(onoise_q1_rbx rbx)", "onoise_source(onoise_q1_rbi rbi)", "onoise_source(onoise_q1_re re)", "onoise_source(onoise_q1_iavl iavl)", "onoise_source(onoise_q1_ibci ibci)", "onoise_source(onoise_q1_ibep ibep)", "onoise_source(onoise_q1_ijbcx ijbcx)", "onoise_source(onoise_q1_ijsc ijsc)", "onoise_source(onoise_q1_it it)", "onoise_source(onoise_q1_ibei ibei)"]
+contract = "NOISE"
+
+[[cell]]
 condition = "the flicker noise of the base current on the peripheral junction (cfbe -2) and of re"
 analysis = "noise"
 case = "noise_flicker"
@@ -287,10 +350,24 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
+condition = "the flicker noise of the base current on the peripheral junction (cfbe -2) and of re, source by source"
+analysis = "noise"
+case = "noise_flicker"
+quantities = ["onoise_source(onoise_q1_1overfbe 1overfbe)", "onoise_source(onoise_q1_1overfre 1overfre)"]
+contract = "NOISE"
+
+[[cell]]
 condition = "the noise with rsu and the substrate transistor (QA card `npn_full_subcoupl`)"
 analysis = "noise"
 case = "noise_substrate"
 quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the thermal noise of rsu, source by source (QA card `npn_full_subcoupl`)"
+analysis = "noise"
+case = "noise_substrate"
+quantities = ["onoise_source(onoise_q1_rsu rsu)"]
 contract = "NOISE"
 
 [[cell]]
@@ -332,3 +409,8 @@ contract = "DC_CURRENT"
 condition = "the safe-operating-area check of vbe_max, vbc_max and vce_max"
 analysis = "op"
 reason = "hicum2soachk.c prints its warnings as text and the oracle compares no warning, so no contract of contract.rs applies; the limits are set by the twin parameter_coverage, whose operating point stays inside them"
+
+[[cell]]
+condition = "the operating-point variables of hicum2ask.c (gmi, ft, betadc, cpii, cmui, the reported currents and conductances)"
+analysis = "op"
+reason = "a reported quantity is a named let of the analog block (spec section 11 rule 6), read from a run only through the form of SC3 (tasks.md, Needs from spec-closure), which this branch has not got; the walker reads node potentials and source flows. Each reported value is restated from hicum2ask.c and its ngspice-side reading is the print of @q1[name]: the cell is written when SC3 lands"
