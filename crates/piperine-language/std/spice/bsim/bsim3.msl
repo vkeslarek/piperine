@@ -2172,8 +2172,17 @@ analog for Bsim3 {
 
     // ---- b3ld.c 1252-2250: the intrinsic charges in the frame of the channel (`Vgs`, `Vds`, `Vbs` of the mode). With `xpart`
     // below 0 ngspice computes none (1254-1258)
-    let charge_body_bias = if vbseff < 0.0 {
+    // `capmod` 0 reads `Vbs` itself below 0 (1267-1270); `capmod` 1 to 3 read the smoothed `Vbseff` of 500-504 (`VbseffCV`,
+    // 1585-1592). ngspice's hand derivative of the second is `dVbseffCV_dVb = 1.0`, not `dVbseff_dVb`: the language
+    // differentiates the value, so the body capacitances are `dVbseff_dVb` (about 0.9993 at `Vbs = -1`, `vbsc = -3`)
+    // times ngspice's, ledger row BSIM3-1
+    let zero_charge_body_bias = if vbseff < 0.0 {
         bulk_frame
+    } else {
+        surface_potential - phis
+    };
+    let charge_body_bias = if vbseff < 0.0 {
+        vbseff
     } else {
         surface_potential - phis
     };
@@ -2184,7 +2193,7 @@ analog for Bsim3 {
     // b3ld.c 1260-1583: `capmod` 0, with its own threshold `vfbcv + phi + k1ox sqrtPhis`
     let zero_threshold = sized_vfbcv + surface_potential + oxide_bulk_coefficient_one * sqrt_phis;
     let zero_overdrive = vgs_effective - zero_threshold;
-    let zero_argument = vgs_effective - charge_body_bias - sized_vfbcv;
+    let zero_argument = vgs_effective - zero_charge_body_bias - sized_vfbcv;
     let zero_saturation_voltage = zero_overdrive / abulk_cv;
     let zero_saturated = zero_saturation_voltage <= drain_source_frame;
     let zero_linear_drop = 2.0 * zero_saturation_voltage - drain_source_frame;
