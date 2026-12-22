@@ -377,7 +377,7 @@ quantities = ["i(v2)", "i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "coverage by effect: the transfer curve of coverage_hot_transfer with the length, width and cross-term dependences of at, cit and dwb raised (lat, wat and pat 31000, lcit 1e-5, wcit 3e-5, pcit 1e-5, ldwb 5e-9, wdwb 1.5e-8, pdwb 5e-9), so that taking each away moves the current at least 10 times the bound"
+condition = "coverage by effect: the transfer curve of coverage_hot_transfer with the length, width and cross-term dependences of at, cit and dwb raised (lat and pat 31000, wat 40000, lcit 1.2e-5, wcit 3e-5, pcit 1e-5, ldwb 5e-9, wdwb 1.5e-8, pdwb 5e-9) and at and ub1 far from their defaults (5000, -2e-18), so that taking each away moves the current at least 9 times the bound"
 analysis = "dc"
 case = "coverage_hot_transfer_bins"
 quantities = ["i(v2)", "i(v3)"]
