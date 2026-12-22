@@ -375,9 +375,9 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod) in a run at 75 °C, the twin naming its instance temperature 75 °C and a dtemp of 10 K, which the given temp overrides (ngspice has no instance temperature): the drain current from subthreshold to strong inversion"
+condition = "an n-channel tied-body device (the card of tests/bsim3soifd/nmosfd.mod) at 75 °C, the run's temperature, which the instance takes (ngspice's BSIM3SOI instance has no temp or dtemp), vds 1.5 V: the drain current from subthreshold to strong inversion"
 analysis = "dc"
-case = "instance_temperature"
+case = "temperature_75_saturation"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 

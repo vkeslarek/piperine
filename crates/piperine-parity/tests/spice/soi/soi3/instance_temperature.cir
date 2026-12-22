@@ -1,4 +1,4 @@
-* an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kox 0, so the instance temperature is read) given temp 75 °C in a run at 27 °C; the twin also names a dtemp of 10 K, which the given temp overrides (ngspice has no dtemp)
+* an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kox 0, so the instance temperature is read) given temp 75 °C in a run at 27 °C
 VD d 0 DC 2.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0

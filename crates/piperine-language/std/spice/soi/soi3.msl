@@ -542,9 +542,6 @@ module Soi3Device(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical, 
     icvbs: Option<f64>;
     /// Instance temperature [°C]; not used while the device heats itself (`rt` not zero), as in `soi3temp.c`.
     temp: Option<f64>;
-    /// Instance temperature delta from the circuit [K]; not a parameter of ngspice's SOI3, which takes the circuit's
-    /// temperature (§22.13 rule 10).
-    dtemp: f64 = 0.0;
     /// Instance lumped thermal resistance [K/W]; left out, `rta` over the thermal area, else `tob / (kox area)`, else 0 when
     /// `kox` is 0. Zero holds the temperature node at no rise.
     rt: Option<f64>;
@@ -911,11 +908,11 @@ analog for Soi3Device {
     };
 
     // soi3temp.c 318-356: the instance temperature and size
-    let ambient = device_kelvin(None, dtemp);
+    let ambient = device_kelvin(None, 0.0);
     let kelvin = if rt_value != 0.0 {
         ambient
     } else {
-        device_kelvin(temp, dtemp)
+        device_kelvin(temp, 0.0)
     };
     let vt = thermal_voltage(kelvin);
     let ratio = kelvin / nominal;
@@ -1569,9 +1566,6 @@ pub module Soi3(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical) {
     icvbs: Option<f64>;
     /// Instance temperature [°C]; not used while the device heats itself (`rt` not zero), as in `soi3temp.c`.
     temp: Option<f64>;
-    /// Instance temperature delta from the circuit [K]; not a parameter of ngspice's SOI3, which takes the circuit's
-    /// temperature (§22.13 rule 10).
-    dtemp: f64 = 0.0;
     /// Instance lumped thermal resistance [K/W]; left out, `rta` over the thermal area, else `tob / (kox area)`, else 0 when
     /// `kox` is 0. Zero holds the temperature node at no rise.
     rt: Option<f64>;
@@ -1763,7 +1757,7 @@ pub module Soi3(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical) {
     signal body: Electrical;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, dtemp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: false, thermal_port: false }(d, gf, s, gb, body, temperature);
+    let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: false, thermal_port: false }(d, gf, s, gb, body, temperature);
 }
 
 /// `Soi3` with five terminals: the body `b`; the thermal network ends in an internal temperature node. The equations are `Soi3Device`'s.
@@ -1799,9 +1793,6 @@ pub module Soi3Body(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical
     icvbs: Option<f64>;
     /// Instance temperature [°C]; not used while the device heats itself (`rt` not zero), as in `soi3temp.c`.
     temp: Option<f64>;
-    /// Instance temperature delta from the circuit [K]; not a parameter of ngspice's SOI3, which takes the circuit's
-    /// temperature (§22.13 rule 10).
-    dtemp: f64 = 0.0;
     /// Instance lumped thermal resistance [K/W]; left out, `rta` over the thermal area, else `tob / (kox area)`, else 0 when
     /// `kox` is 0. Zero holds the temperature node at no rise.
     rt: Option<f64>;
@@ -1991,7 +1982,7 @@ pub module Soi3Body(d: Electrical, gf: Electrical, s: Electrical, gb: Electrical
     mexp: f64 = 0.0;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, dtemp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: true, thermal_port: false }(d, gf, s, gb, b, temperature);
+    let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: true, thermal_port: false }(d, gf, s, gb, b, temperature);
 }
 
 /// `Soi3` with six terminals (the one list ngspice-47 runs: with four or five nodes its matrix setup asserts on the node -1): the body `b` and the temperature node `t`. The equations are `Soi3Device`'s.
@@ -2027,9 +2018,6 @@ pub module Soi3BodySelfHeating(d: Electrical, gf: Electrical, s: Electrical, gb:
     icvbs: Option<f64>;
     /// Instance temperature [°C]; not used while the device heats itself (`rt` not zero), as in `soi3temp.c`.
     temp: Option<f64>;
-    /// Instance temperature delta from the circuit [K]; not a parameter of ngspice's SOI3, which takes the circuit's
-    /// temperature (§22.13 rule 10).
-    dtemp: f64 = 0.0;
     /// Instance lumped thermal resistance [K/W]; left out, `rta` over the thermal area, else `tob / (kox area)`, else 0 when
     /// `kox` is 0. Zero holds the temperature node at no rise.
     rt: Option<f64>;
@@ -2217,5 +2205,5 @@ pub module Soi3BodySelfHeating(d: Electrical, gf: Electrical, s: Electrical, gb:
     cta: Option<f64>;
     /// Exponent of the channel length modulation smoothing.
     mexp: f64 = 0.0;
-    let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, dtemp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: true, thermal_port: true }(d, gf, s, gb, b, t);
+    let device = Soi3Device { polarity, l, w, m, as_, ad, ab, nrd, nrs, off, icvds, icvgfs, icvgbs, icvbs, temp, rt, ct, rt1, ct1, rt2, ct2, rt3, ct3, rt4, ct4, vto, vfbf, kp, gamma, phi, lambda, theta, rd, rs, cbd, cbs, is, is1, pb, cgfso, cgfdo, cgfbo, cgbso, cgbdo, cgbbo, rsh, cj, mj, js, js1, tof, tob, tb, ld, u0, fc, kox, shsi, dsi, nsub, tpg, nqff, nqfb, nssf, nssb, tnom, kf, af, sigma, chifb, chiphi, deltaw, deltal, vsat, k, lx, vp, eta, alpha0, beta0, lm, lm1, lm2, etad, etad1, chibeta, vfbb, gammab, chid, chid1, dvt, nlev, betabjt, tauf, taur, betaexp, tauexp, rsw, rdw, fmin, vtex, vdex, delta0, csf, nplus, rta, cta, mexp, body_port: true, thermal_port: true }(d, gf, s, gb, b, t);
 }

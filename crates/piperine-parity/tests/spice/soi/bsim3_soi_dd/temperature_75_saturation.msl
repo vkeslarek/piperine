@@ -1,4 +1,4 @@
-//! Twin of `instance_temperature.cir`: an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod) in a run at 75 °C, the twin naming its instance temperature 75 °C and a dtemp of 10 K, which the given temp overrides (ngspice has no instance temperature).
+//! Twin of `temperature_75_saturation.cir`: an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod) at 75 °C, the run's temperature, which the instance takes (ngspice's BSIM3SOI instance has no temp or dtemp), vds 1.5 V.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -120,7 +120,7 @@ alias N1BodyContact = Bsim3SoiDdBodyContact {
     csdesw: 1e-12,
 };
 
-module InstanceTemperature() {
+module Temperature75Saturation() {
     signal d: Electrical;
     signal e: Electrical;
     signal g: Electrical;
@@ -131,5 +131,5 @@ module InstanceTemperature() {
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);
     let vp = Source { dc: 0.0 }(p, gnd);
-    let m1 = N1BodyContact { w: 1e-05, l: 2.5e-07, temp: Some(75.0), dtemp: 10.0 }(d, g, s, e, p);
+    let m1 = N1BodyContact { w: 1e-05, l: 2.5e-07 }(d, g, s, e, p);
 }

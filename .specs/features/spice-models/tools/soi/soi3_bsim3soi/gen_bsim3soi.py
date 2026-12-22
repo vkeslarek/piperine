@@ -29,9 +29,9 @@ INSTANCE = {
 }
 # rth0 and cth0 are model params of the cards too: they stay on the card unless a case places them on the instance.
 CARD_SIDE = {'rth0', 'cth0'}
-MSL_ONLY = {'polarity', 'temp', 'dtemp', 'ic'}
+MSL_ONLY = {'polarity', 'ic'}
 # Never in the full card: each has its own case (the reason is in the case's title).
-FULL_EXCLUDED = {'polarity', 'l', 'w', 'm', 'off', 'debug', 'vbsusr', 'temp', 'dtemp', 'ic', 'ddmod', 'binunit'}
+FULL_EXCLUDED = {'polarity', 'l', 'w', 'm', 'off', 'debug', 'vbsusr', 'ic', 'ddmod', 'binunit'}
 
 # The values a full card gives the params whose default is zero or left out and that the cards of ngspice's tests leave alone.
 HAND = {
@@ -559,8 +559,9 @@ class Bench:
             self.output('temperature_%s_output' % tag, 'an n-channel floating-body device (%s) at %s °C, vgs 1.5 V' % (nm, temp), options=['.options temp=%s' % temp])
             self.transfer('temperature_%s_transfer' % tag, 'an n-channel tied-body device (%s) at %s °C, vds 0.05 V' % (nm, temp), vd=0.05, options=['.options temp=%s' % temp])
         self.transfer('tnom_50', 'an n-channel tied-body device (%s with tnom 50 °C) at 27 °C, vds 1.5 V' % nm, changes={'tnom': '50.0'})
-        self.transfer('instance_temperature', 'an n-channel tied-body device (%s) in a run at 75 °C, the twin naming its instance temperature 75 °C and a dtemp of 10 K, which the given temp overrides (ngspice has no instance temperature)' % nm,
-                      options=['.options temp=75'], instance={'temp': '75.0', 'dtemp': '10.0'})
+        # BSIM3SOI has no instance temp or dtemp (b3soi*.c): the device runs at the run's temperature
+        self.transfer('temperature_75_saturation', 'an n-channel tied-body device (%s) at 75 °C, the run\'s temperature, which the instance takes (ngspice\'s BSIM3SOI instance has no temp or dtemp), vds 1.5 V' % nm,
+                      options=['.options temp=75'])
         # b3soi*check.c (fd, dd 176, 317-348; pd 212, 323-345): paramchk 1 replaces a2 above 1 by 1 and a1 by 0, and a
         # negative rdsw by 0
         self.output('paramchk_clamps', 'an n-channel floating-body device (%s with paramchk 1, a2 1.5, a1 0.5 and rdsw -100, which the check replaces by a2 1, a1 0 and rdsw 0), vgs 1.5 V' % nm,

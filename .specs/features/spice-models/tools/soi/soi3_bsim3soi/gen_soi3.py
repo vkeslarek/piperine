@@ -9,7 +9,7 @@ NGSPICE = os.environ.get('NGSPICE_SOURCE', os.path.expanduser('~/Git/ngspice-47'
 
 ROOT = REPO + '/crates/piperine-parity/tests/spice/soi/'
 INSTANCE = ['l', 'w', 'm', 'as_', 'ad', 'ab', 'nrd', 'nrs', 'off', 'icvds', 'icvgfs', 'icvgbs', 'icvbs', 'temp', 'rt', 'ct', 'rt1', 'ct1', 'rt2', 'ct2', 'rt3', 'ct3', 'rt4', 'ct4']
-MSL_ONLY = {'polarity', 'dtemp'}
+MSL_ONLY = {'polarity'}
 BASE = {
     'nsoi': [('tof', '1e-08'), ('tob', '4e-07'), ('tb', '2e-07'), ('nsub', '1e+17'), ('u0', '500.0'), ('vto', '0.6'), ('theta', '0.05'), ('lambda', '2e-08'), ('rd', '10.0'), ('rs', '10.0'), ('js', '1e-10')],
     'psoi': [('tof', '1e-08'), ('tob', '4e-07'), ('tb', '2e-07'), ('nsub', '1e+17'), ('u0', '200.0'), ('vto', '-0.6'), ('theta', '0.05'), ('lambda', '2e-08'), ('rd', '10.0'), ('rs', '10.0'), ('js', '1e-10')],
@@ -189,8 +189,8 @@ class Soi3Bench:
             self.output('temperature_%s_output' % tag, 'an nsoi with its body floating (%s) at %s °C, vgf 1.5 V' % (base, temp), options=['.options temp=%s' % temp])
             self.transfer('temperature_%s_transfer' % tag, 'an nsoi with its body held at the source (%s) at %s °C, vds 0.05 V' % (base, temp), vd=0.05, options=['.options temp=%s' % temp])
         self.transfer('tnom_50', 'an nsoi with its body held at the source (%s with tnom 50 °C, k 1.8, chifb 1e-3, chiphi 5e-4, chibeta 100) at 27 °C, vds 2 V' % base, changes={'tnom': '50.0', 'k': '1.8', 'chifb': '0.001', 'chiphi': '0.0005', 'chibeta': '100.0'})
-        self.transfer('instance_temperature', 'an nsoi with its body held at the source (%s, kox 0, so the instance temperature is read) given temp 75 °C in a run at 27 °C; the twin also names a dtemp of 10 K, which the given temp overrides (ngspice has no dtemp)' % base,
-                      changes={'kox': '0.0'}, instance={'temp': '75.0', 'dtemp': '10.0'})
+        self.transfer('instance_temperature', 'an nsoi with its body held at the source (%s, kox 0, so the instance temperature is read) given temp 75 °C in a run at 27 °C' % base,
+                      changes={'kox': '0.0'}, instance={'temp': '75.0'})
         # geometry
         for l, w, tag in (('5e-07', '1e-06', 'short_narrow'), ('5e-07', '2e-05', 'short_wide'), ('5e-06', '1e-06', 'long_narrow'), ('5e-06', '2e-05', 'long_wide')):
             self.transfer('geometry_%s' % tag, 'an nsoi with its body held at the source (%s, deltal 2e-8, deltaw 5e-8, sigma 1e-9), l %s m and w %s m, vds 2 V' % (base, l, w), changes={'deltal': '2e-08', 'deltaw': '5e-08', 'sigma': '1e-09'}, instance={'l': l, 'w': w})

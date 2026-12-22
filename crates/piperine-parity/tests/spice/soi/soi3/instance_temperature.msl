@@ -1,4 +1,4 @@
-//! Twin of `instance_temperature.cir`: an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kox 0, so the instance temperature is read) given temp 75 °C in a run at 27 °C; the twin also names a dtemp of 10 K, which the given temp overrides (ngspice has no dtemp).
+//! Twin of `instance_temperature.cir`: an nsoi with its body held at the source (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, kox 0, so the instance temperature is read) given temp 75 °C in a run at 27 °C.
 mod devices;
 use devices::*;
 use std::spice::soi::{Soi3Body, Soi3Polarity};
@@ -31,5 +31,5 @@ module InstanceTemperature() {
     let vs = Source { dc: 0.0 }(s, gnd);
     let vgb = Source { dc: 0.0 }(gb, gnd);
     let vb = Source { dc: 0.0 }(b, gnd);
-    let m1 = NsBody { l: Some(1e-06), w: Some(1e-05), temp: Some(75.0), dtemp: 10.0 }(d, g, s, gb, b);
+    let m1 = NsBody { l: Some(1e-06), w: Some(1e-05), temp: Some(75.0) }(d, g, s, gb, b);
 }
