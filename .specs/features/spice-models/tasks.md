@@ -2615,6 +2615,11 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 
 **Written, untested (2026-12-22)**: the matrices of `tests/spice/line/{lossy,single_lossy,coupled}/` (open, shorted, three lengths, step and sine, each LTRA case, AC of LC, RLC, RC and RG, `uic` initial conditions, `nocontrol` and `truncnr`, `cpl_ibm2` and `cpl3_4_line`, crosstalk; reasons for the MOSFET-driven decks (Mos1, T69), temperatures, noise, the txl and cpl AC (ngspice has none of its own: `txlinit.c` 48, `cplinit.c` 43), SC20), `coverage.tsv` ceilings 0; no `contract.rs` change; needs SC4, SC20 as T90 to T92
 
+**When the cells run (fix round 1, 2026-12-22)**: causes in ngspice-47 a first run may meet, not defects of the models; each, when met, is measured and recorded in `deviations.md` under "ngspice's bugs" with its cell made a reason:
+- `txlload.c` 322-336 (`update_cnv_txl`): `bi *= t; bo *= t;` sit inside the loop over the three poles, so the factor compounds and only pole 0 gets the exact piecewise-linear update of its convolution; the txl cells with a far-end slope (`sine`, `complex_pair`) are the ones to show it.
+- `txlload.c` 55-58, `cplload.c` 64-67: the time and the step are truncated to whole picoseconds (`(int)(CKTtime * 1e12)`), so a delay or a step that is not a whole picosecond is read off by up to 1 ps.
+- `lc_initial_conditions`: its grid stops at 4.8 ns, before the jump at `td` = 5 ns (at 5.00 ns ngspice prints 0.644 and 0.116 where the delayed history gives 0.5 and 0.5).
+
 #### T94: Book and close: phase 10
 
 **What**: Write the Book sections of this phase: "Transmission lines": lossy and coupled lines, which model for which problem; a mismatched line's ringing, crosstalk on a coupled pair. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `ROADMAP.md` for the phase; `GAPS.md` changes only by a row the phase closes and gains none. Replace the twin-local stand-ins of the phase by the library's devices. The phase merges after its verification by Opus; the Book, Specification and ABI artifacts are republished at the merge.
