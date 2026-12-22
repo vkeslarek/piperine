@@ -14,7 +14,7 @@ mod inflow;
 mod last_accepted;
 pub(super) mod loop_tangents;
 mod nature;
-mod node_choice;
+pub(super) mod node_choice;
 mod observables;
 mod noise;
 mod partial;

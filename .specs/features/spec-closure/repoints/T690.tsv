@@ -1,0 +1,2 @@
+# T690: a choice through a function that reads the run is legal where it makes no structure (Part I 1.4.7).
+replace piperine-language/elab_structure::handles::a_node_chosen_through_a_function_that_reads_the_run_is_e0133 piperine-language/elab_structure::handles::a_node_chosen_through_a_function_that_reads_the_run_is_probed_by_arm

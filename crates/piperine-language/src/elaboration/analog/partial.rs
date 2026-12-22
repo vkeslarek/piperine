@@ -12,6 +12,7 @@
 //! A call of a `fn` inside `e` is expanded where it stands (`expansion.rs`).
 
 use super::AnalogLowering;
+use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
 use piperine_ir::{BodyId, Differentiation, Expression, ExpressionId as LoweredExpr, IrOrigin, PartialDerivative, Terminal, ValueType, Variable};
 
 use crate::elaboration::elaborator::ElaboratorScope;
@@ -24,8 +25,8 @@ impl AnalogLowering<'_, '_, '_> {
     pub(super) fn lower_ddx(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(call).span;
         let [value, probe] = args else { return None };
-        let nodes = self.probe_nodes(*probe)?;
-        self.ddx_of(scope, *value, *probe, &nodes, span, origin)
+        let operands = self.probe_nodes(*probe)?.into_iter().map(NodeOperand::Written).collect();
+        self.lower_node_probe(scope, NodeProbe { probe: *probe, operands, purpose: ProbePurpose::Derivative { value: *value, span }, ty: ValueType::F64, origin })
     }
 
     /// The node arguments of the probe call `probe`, as written.
@@ -34,16 +35,9 @@ impl AnalogLowering<'_, '_, '_> {
         Some(arguments.iter().map(|argument| argument.value).collect())
     }
 
-    /// `ddx` of `value` against the probe `probe` of the nodes `nodes`. Against a node chosen at run time it is the choice of
-    /// the derivatives against its arms (§1.4.7): only the arm taken evaluates `value`.
-    fn ddx_of(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, probe: BodyExpressionId, nodes: &[BodyExpressionId], span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
-        if let Some(choice) = self.run_choice(scope, nodes) {
-            let condition = self.values().lower_expression(scope, choice.condition)?;
-            let then = self.ddx_of(scope, value, probe, &choice.then, span, origin.clone())?;
-            let otherwise = self.ddx_of(scope, value, probe, &choice.otherwise, span, origin.clone())?;
-            return Some(self.emit(Expression::If { condition, then, otherwise }, ValueType::F64, origin));
-        }
-        let (unknown, reversed) = self.ddx_variable_of(scope, probe, nodes)?;
+    /// `ddx` of `value` against the branch `terminals` name in the probe `probe`.
+    pub(super) fn derivative_of(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, probe: BodyExpressionId, terminals: &[Terminal], span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+        let (unknown, reversed) = self.ddx_variable_of(scope, probe, terminals)?;
         // inside a loop that stays a loop the value is read over the loop's own locals, each with its tangent twin
         // (`loop_tangents.rs`)
         let twins = if scope.digital.no_locals { None } else { self.twins_of(scope, unknown) };
@@ -131,19 +125,18 @@ impl AnalogLowering<'_, '_, '_> {
     /// branch the module gives no potential contribution is a leaf like any other (`flow_leaf_branch`), so a probe
     /// of the same flow contributes 1 and any other quantity is held constant (§14.2.3). `None` is a diagnostic.
     pub(in crate::elaboration) fn ddx_variable(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId) -> Option<(Variable, bool)> {
-        let nodes = self.probe_nodes(probe)?;
-        self.ddx_variable_of(scope, probe, &nodes)
+        let mut terminals = Vec::new();
+        for operand in self.probe_nodes(probe)? {
+            terminals.push(self.lower_terminal(scope, operand)?);
+        }
+        self.ddx_variable_of(scope, probe, &terminals)
     }
 
-    /// [`AnalogLowering::ddx_variable`] of the probe `probe` over the nodes `nodes`.
-    pub(super) fn ddx_variable_of(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId, nodes: &[BodyExpressionId]) -> Option<(Variable, bool)> {
+    /// [`AnalogLowering::ddx_variable`] of the probe `probe` over the branch `terminals` name.
+    pub(super) fn ddx_variable_of(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId, terminals: &[Terminal]) -> Option<(Variable, bool)> {
         let node = self.state.design.expression_node(probe).clone();
         let BodyExpressionKind::Call { callee, .. } = &node.kind else { return None };
-        let mut terminals = Vec::new();
-        for operand in nodes {
-            terminals.push(self.lower_terminal(scope, *operand)?);
-        }
-        let (plus, minus) = match terminals[..] {
+        let (plus, minus) = match *terminals {
             [plus] => (plus, Terminal::Ground),
             [plus, minus] => (plus, minus),
             _ => {

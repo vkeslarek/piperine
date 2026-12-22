@@ -150,6 +150,22 @@ fn elab02_ac1_elaboration_value_chosen_run_time_called_read() {
 }
 
 #[test]
+fn elab02_ac1_text_and_reference_leaves_chosen_run_time_dispatch() {
+    // C108 (ELAB-02 AC 1): a text chosen by `if` on a param keeps both leaves, the emitted value their index; a reference chosen
+    // by a `match` on a probe is probed, and named as the probe of `ddx`, each by the choice over its arms, which reads the
+    // scrutinee once. The reference as the target of a commit is not covered here.
+    let src = "module Top(in clk: Bit) { signal x: Electrical; signal p: Electrical; signal q: Electrical; signal o: Electrical; k: u8 = 1; }\n\
+               digital for Top { on clk.rise() { emit(\"s\", v: if k > 0 { \"pass\" } else { \"fail\" }); } }\n\
+               analog for Top { i(x, gnd) +> v(x); i(p, gnd) +> v(p); \
+               i(o, gnd) +> v(match v(q) > 0.5 { true => x, false => p }) + ddx(2.0 * v(x), v(match v(q) > 0.5 { true => x, false => p })); }";
+    let ir = SourceElaboration::ir(src, "Top");
+    assert!(["pass", "fail"].iter().all(|leaf| ir.texts().iter().any(|text| text == leaf)), "{:?}", ir.texts());
+    let text = ir.print_structural();
+    assert!(text.contains("probe(x, gnd)") && text.contains("probe(p, gnd)"), "{text}");
+    assert_eq!(text.matches("probe(q, gnd)").count(), 2, "the scrutinee once for the probe and once for the derivative:\n{text}");
+}
+
+#[test]
 fn eval03_ac3_function_has_elaboration_value_type_signature_specialise() {
     // C154 (EVAL-03 AC 3): `apply` takes a closure through its `F: Fn` bound. Its arguments `g` and `h` are chosen at run time,
     // so each has a leaf set of two closures: `apply` is one IR function for `g`'s set and one for `h`'s, the memoised one of

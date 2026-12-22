@@ -119,13 +119,8 @@ impl AnalogLowering<'_, '_, '_> {
             let Some(probe) = arguments.get(1) else { continue };
             let reported = self.state.diagnostics.len();
             // a probe of a node chosen at run time names the variable of each arm
-            let mut open: Vec<Vec<BodyExpressionId>> = self.probe_nodes(probe.value).into_iter().collect();
-            while let Some(nodes) = open.pop() {
-                if let Some(choice) = self.run_choice(scope, &nodes) {
-                    open.extend([choice.otherwise, choice.then]);
-                    continue;
-                }
-                if let Some((variable, _)) = self.ddx_variable_of(scope, probe.value, &nodes) && !variables.contains(&variable) {
+            for terminals in self.probe_terminals(scope, probe.value) {
+                if let Some((variable, _)) = self.ddx_variable_of(scope, probe.value, &terminals) && !variables.contains(&variable) {
                     variables.push(variable);
                 }
             }

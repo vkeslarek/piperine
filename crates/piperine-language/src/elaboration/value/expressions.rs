@@ -158,8 +158,15 @@ impl ValueLowering<'_, '_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let origin = self.expression_origin(expr);
+        // Under a probe of a node chosen at run time, the choice gives the probe: an arm that names a node is the probe of it
+        // (`node_choice.rs`).
+        let chosen = scope.values.chosen_operand.as_ref().and_then(|chosen| chosen.value_type_of(expr));
+        if chosen.is_some() && !matches!(node.kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_) | BodyExpressionKind::Parenthesized(_)) {
+            return self.analog().lower_chosen_node(scope, expr);
+        }
         // `!` is no value: a diverging expression is `()` until its position gives it a type (`exits.rs`).
         let ty = match self.typed(expr) {
+            _ if chosen.is_some() => chosen,
             Some(CheckedType::Never) => Some(ValueType::Unit),
             // a `str` value is the index of its text in the design's table
             Some(CheckedType::Str) => Some(ValueType::Text),
