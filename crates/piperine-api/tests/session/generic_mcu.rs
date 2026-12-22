@@ -243,6 +243,9 @@ fn adc_code_follows_the_quantize_formula() {
     // the bits and the full scale are the params'
     let narrow = McuBench::of(McuFixtureLibrary::READER, ", adc_bits: 10, vref: 2.0", 0.0, circuit).run(2.5e-3, &probes);
     assert_eq!(narrow.at("Top.mcu.io.adc_code[0]", 2.016e-3) as i128, Formula::code(1.234, 2.0, 10), "round(1.234 / 2 · 1023)");
+    // the code is of `v(adc[k], vss)`: with `vss` at 0.5 V, 1.234 V reads as 0.734 V
+    let raised = McuBench::of(McuFixtureLibrary::READER, "", 0.5, circuit).run(2.5e-3, &probes);
+    assert_eq!(raised.at("Top.mcu.io.adc_code[0]", 2.016e-3) as i128, Formula::code(1.234 - 0.5, Formula::VDD, 12), "round(0.734 / 3.3 · 4095)");
 }
 
 #[test]
@@ -296,4 +299,11 @@ fn dac_is_a_source_behind_rdac() {
         let moved = table.at("Top.dac[0]", *at as f64 * 1e-15 + 20e-9);
         assert!(Formula::close(moved, wanted), "code {code}: {moved} V two rise times (`tr`, 10 ns) after the write, the formula {wanted} V");
     }
+    // the source is relative to `vss`: with `vss` at 0.5 V and the load to `vss`, code 16 is 0.5 V + 16 / 255 · vref behind
+    // `rdac`
+    let raised = McuBench::of(McuFixtureLibrary::DAC, "", 0.5, "    let load = Resistor(dac[0], vss) { r: 1k };\n").run(1.5e-3, &["Top.dac[0]", "Top.mcu.io.dac_code[0]"]);
+    let (at, code) = raised.changes("Top.mcu.io.dac_code[0]")[1];
+    let wanted = Formula::node(&[(0.5 + code as f64 / 255.0 * Formula::VDD, Formula::RDAC), (0.5, 1e3)]);
+    let seen = raised.at("Top.dac[0]", at as f64 * 1e-15 + 0.4e-3);
+    assert!(Formula::close(seen, wanted), "code {code} over vss at 0.5 V: {seen} V, the formula {wanted} V");
 }
