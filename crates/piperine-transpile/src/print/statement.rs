@@ -154,6 +154,14 @@ impl StatementPrinter {
             // attribute on an assignment is unstable, on a block statement it is not
             return Ok(format!("#[allow(unused_assignments)] {{ {name} = {}; }}", expressions.expression(value)?));
         };
+        let (symbol, right) = Self::compound_operands(expressions, ty, op, value)?;
+        // the last assignment of a loop may never be read: an attribute on an assignment is
+        // unstable, on a block statement it is not
+        Ok(format!("#[allow(unused_assignments)] {{ {name} = {name} {symbol} {right}; }}"))
+    }
+
+    /// The operator symbol of `op=` and the right operand, printed at the strength the operator asks.
+    fn compound_operands(expressions: &ExpressionPrinter<'_>, ty: &ValueType, op: BinaryOp, value: ExpressionId) -> Result<(String, String), TranspileError> {
         let real = *ty == ValueType::F64 && !expressions.plain;
         let (symbol, prec) = expressions.operator(value, op, real)?;
         if matches!(prec, Precedence::Compare | Precedence::And | Precedence::Or) {
@@ -164,9 +172,14 @@ impl StatementPrinter {
             Precedence::BitAnd | Precedence::BitOr | Precedence::BitXor | Precedence::Shift => right.at(Precedence::Unary),
             _ => right.at(ExpressionPrinter::stronger(prec)),
         };
-        // the last assignment of a loop may never be read: an attribute on an assignment is
-        // unstable, on a block statement it is not
-        Ok(format!("#[allow(unused_assignments)] {{ {name} = {name} {symbol} {right}; }}"))
+        Ok((symbol.to_string(), right.to_string()))
+    }
+
+    /// `target op= value;` through a place with an index: the operand is computed first, then the element is borrowed once, so
+    /// the index is written and run once (§1.5.12) and the operand may read the array it assigns.
+    fn assign_through_slot(expressions: &ExpressionPrinter<'_>, target: &str, ty: &ValueType, op: BinaryOp, value: ExpressionId) -> Result<String, TranspileError> {
+        let (symbol, right) = Self::compound_operands(expressions, ty, op, value)?;
+        Ok(format!("#[allow(unused_assignments)] {{ let operand = {right}; let slot = &mut {target}; *slot = *slot {symbol} operand; }}"))
     }
 
     /// `place = value;` or `place op= value;` where the place has projections: Rust's place
@@ -192,7 +205,10 @@ impl StatementPrinter {
                 }
             }
         }
-        Self::assign_to(expressions, &target, &ty, op, value)
+        match op {
+            Some(op) if place.path.iter().any(|step| matches!(step, Projection::Index(_))) => Self::assign_through_slot(expressions, &target, &ty, op, value),
+            _ => Self::assign_to(expressions, &target, &ty, op, value),
+        }
     }
 
     /// The type of field `index` of a struct or a tuple type.

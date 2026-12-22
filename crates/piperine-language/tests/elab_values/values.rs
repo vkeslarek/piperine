@@ -765,3 +765,21 @@ fn a_constant_of_a_generic_width_reads_its_instance() {
         }
     }
 }
+
+#[test]
+fn eval01_ac2_i_x_evaluated_index_evaluated_once_printer() {
+    // EVAL-01 AC 2 (§1.5.12): `a[i] += x` evaluates the index `i` once; the IR holds it once and the Rust the printer writes
+    // computes it once, whatever the index is (a call, a read of the array itself)
+    let items = "fn pick(k: u8) -> u8 { k % 3 }\n\
+                 fn bump(a: [u8; 3], k: u8) -> [u8; 3] { let b = a; b[pick(k)] += 1; b }\n\
+                 fn through(a: [u8; 3]) -> [u8; 3] { let b = a; b[b[0] as u8 % 3] += b[1]; b }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["bump([1, 2, 3], 4)", "through([1, 2, 3])"]), "Top");
+    let text = ir.print_structural();
+    assert_eq!(text.matches("pick(").count(), 1 + 1, "the IR calls `pick` once in `bump` and the definition: {text}");
+    let rust = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).expect("a transpiler").source().expect("the printed Rust");
+    for function in ["bump", "through"] {
+        let at = rust.find(&format!("fn {function}(")).unwrap_or_else(|| panic!("no `{function}` in the Rust:\n{rust}"));
+        let end = rust[at + 1..].find("\nfn ").map_or(rust.len(), |end| at + 1 + end);
+        assert_eq!(rust[at..end].matches("ControlIndex::of(").count(), 1, "the index of `{function}` is printed once:\n{}", &rust[at..end]);
+    }
+}
