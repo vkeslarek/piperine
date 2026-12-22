@@ -1,1 +1,5 @@
-//! The SPICE bsim: the BSIM1 to BSIM4 transistors (M). No module is delivered yet.
+//! The SPICE bsim: the BSIM1 to BSIM4 transistors (M). `Bsim3`, the BSIM3v3.3.0 transistor, is delivered.
+
+pub mod bsim3;
+
+pub use bsim3::Bsim3;

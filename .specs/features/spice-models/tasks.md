@@ -2776,6 +2776,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3: setup and temperature`
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim3.msl` (params, `where`s, `pParam` body `let`s), `std/spice/bsim/mod.msl`, `standard_library.rs` (EMBEDDED row), `std/spice/NOTICE`, `tests/std/spice_devices.tsv`; needs F2, and `MosfetPolarity` from T69 (Mos1 lane)
 
 #### T102: `Bsim3`: drain current
 

@@ -62,6 +62,7 @@ pub(crate) const EMBEDDED: [(&str, &str); 48] = [
     ("std/spice/mosfet/mod.msl", include_str!("../../std/spice/mosfet/mod.msl")),
     ("std/spice/mosfet/meyer.msl", include_str!("../../std/spice/mosfet/meyer.msl")),
     ("std/spice/bsim/mod.msl", include_str!("../../std/spice/bsim/mod.msl")),
+    ("std/spice/bsim/bsim3.msl", include_str!("../../std/spice/bsim/bsim3.msl")),
     ("std/spice/soi/mod.msl", include_str!("../../std/spice/soi/mod.msl")),
     ("std/spice/hisim/mod.msl", include_str!("../../std/spice/hisim/mod.msl")),
 ];
