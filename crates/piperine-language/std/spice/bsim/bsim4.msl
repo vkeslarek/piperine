@@ -1,4 +1,4 @@
-// Derived from ngspice-47: src/spicelib/devices/bsim4/b4.c, src/spicelib/devices/bsim4/b4check.c, src/spicelib/devices/bsim4/b4geo.c, src/spicelib/devices/bsim4/b4ld.c, src/spicelib/devices/bsim4/b4mpar.c, src/spicelib/devices/bsim4/b4noi.c, src/spicelib/devices/bsim4/b4set.c, src/spicelib/devices/bsim4/b4soachk.c, src/spicelib/devices/bsim4/b4temp.c, src/spicelib/devices/bsim4/bsim4def.h.
+// Derived from ngspice-47: src/spicelib/devices/bsim4/b4.c, src/spicelib/devices/bsim4/b4acld.c, src/spicelib/devices/bsim4/b4ask.c, src/spicelib/devices/bsim4/b4check.c, src/spicelib/devices/bsim4/b4geo.c, src/spicelib/devices/bsim4/b4ld.c, src/spicelib/devices/bsim4/b4mpar.c, src/spicelib/devices/bsim4/b4noi.c, src/spicelib/devices/bsim4/b4set.c, src/spicelib/devices/bsim4/b4soachk.c, src/spicelib/devices/bsim4/b4temp.c, src/spicelib/devices/bsim4/bsim4def.h.
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
 //! The BSIM4 transistor of ngspice (`M`, level 14 and 54, BSIM4.8.3): the setup and the temperature update of
@@ -693,11 +693,156 @@ fn tunnel_factor(slope: f64, a: f64, b: f64, c: f64, vox: f64) -> f64 {
     clamped_exp(slope * (a + (a * c - b) * vox - b * c * vox * vox))
 }
 
+/// The intrinsic charges of the gate, the bulk and the drain of the mode, in coulombs (`qgate`, `qbulk`, `qdrn` of
+/// `b4ld.c`); the source holds the rest.
+struct IntrinsicCharge {
+    /// The charge of the gate [C].
+    gate: f64,
+    /// The charge of the bulk [C].
+    bulk: f64,
+    /// The charge of the drain of the mode [C].
+    drain: f64,
+}
+
+/// What the charge model of `capmod` 0 reads (`b4ld.c` 3026-3337), in the polarity of an n-channel device and the mode's
+/// terminals.
+struct LongChannelChargeBias {
+    /// The gate voltage after poly depletion [V].
+    vgs_eff: f64,
+    /// The body voltage of the charge model [V].
+    vbseff_cv: f64,
+    /// The drain-source voltage [V].
+    vds: f64,
+    /// The overdrive over the threshold of the charge model [V].
+    vgst: f64,
+    /// The flat-band voltage of the charge model, `vfbcv` [V].
+    vfb: f64,
+    /// The surface potential [V].
+    phi: f64,
+    /// The body coefficient of the oxide [V^0.5].
+    k1ox: f64,
+    /// The bulk charge factor of the charge model.
+    abulk_cv: f64,
+    /// The oxide capacitance of the channel area of all fingers [F].
+    cox_wl: f64,
+    /// The charge partition `xpart`.
+    xpart: f64,
+}
+
+/// The charges of `capmod` 0 (`b4ld.c` 3026-3337): accumulation, depletion, and the inversion charge partitioned 0/100,
+/// 40/60 or 50/50 by `xpart`.
+fn long_channel_charge(bias: LongChannelChargeBias) -> IntrinsicCharge {
+    let arg1 = bias.vgs_eff - bias.vbseff_cv - bias.vfb;
+    if arg1 <= 0.0 {
+        let gate = bias.cox_wl * arg1;
+        IntrinsicCharge { gate, bulk: -gate, drain: 0.0 }
+    } else if bias.vgst <= 0.0 {
+        let half = 0.5 * bias.k1ox;
+        let gate = bias.cox_wl * bias.k1ox * ((half * half + arg1).sqrt() - half);
+        IntrinsicCharge { gate, bulk: -gate, drain: 0.0 }
+    } else {
+        let two_third_cox_wl = 2.0 * bias.cox_wl / 3.0;
+        let vdsat = bias.vgst / bias.abulk_cv;
+        if bias.vds >= vdsat {
+            let gate = bias.cox_wl * (bias.vgs_eff - bias.vfb - bias.phi - vdsat / 3.0);
+            let inversion = -two_third_cox_wl * bias.vgst;
+            let bulk = -(gate + inversion);
+            let drain = if bias.xpart > 0.5 { 0.0 } else if bias.xpart < 0.5 { 0.4 * inversion } else { 0.5 * inversion };
+            IntrinsicCharge { gate, bulk, drain }
+        } else {
+            let alphaz = bias.vgst / vdsat;
+            let t1 = 2.0 * vdsat - bias.vds;
+            let t2 = bias.vds / (3.0 * t1);
+            let t3 = t2 * bias.vds;
+            let t4 = 0.25 * bias.cox_wl * alphaz;
+            let gate = bias.cox_wl * (bias.vgs_eff - bias.vfb - bias.phi - 0.5 * (bias.vds - t3));
+            if bias.xpart > 0.5 {
+                let drain = t4 * (2.0 * bias.vds - t1 - 3.0 * t3);
+                let rest = t4 * (t3 - t1 - 2.0 * bias.vds);
+                IntrinsicCharge { gate, bulk: -(gate + drain + rest), drain }
+            } else if bias.xpart < 0.5 {
+                let t6 = 8.0 * vdsat * vdsat - 6.0 * vdsat * bias.vds + 1.2 * bias.vds * bias.vds;
+                let drain = t4 * (bias.vds - t1 - t2 / t1 * t6);
+                IntrinsicCharge { gate, bulk: -(gate - t4 * 2.0 * (t1 + t3)), drain }
+            } else {
+                let drain = -t4 * (t1 + t3);
+                IntrinsicCharge { gate, bulk: -(gate + drain + drain), drain }
+            }
+        }
+    }
+}
+
+/// The effective drain-source voltage of the charge models of `capmod` 1 and 2 (`b4ld.c` 3500-3530, 3759-3790): `vdsat`
+/// approached smoothly with `DELTA_4`, zero at zero `vds`.
+fn charge_vdseff(vdsat: f64, vds: f64) -> f64 {
+    let t0 = vdsat - vds - DELTA_SMOOTHING;
+    let t1 = (t0 * t0 + 4.0 * DELTA_SMOOTHING * vdsat).sqrt();
+    if vds == 0.0 {
+        0.0
+    } else if t0 >= 0.0 {
+        vdsat - 0.5 * (t0 + t1)
+    } else {
+        vdsat * (1.0 - 2.0 * DELTA_SMOOTHING / (t1 - t0))
+    }
+}
+
+/// The depletion charge of the body over the oxide, `Qsub0` of `b4ld.c` 3476-3491 and 3690-3705, for an oxide capacitance
+/// `cox_wl`.
+fn depletion_sheet_charge(cox_wl: f64, k1ox: f64, depletion_drop: f64) -> f64 {
+    let half = 0.5 * k1ox;
+    let root = if k1ox == 0.0 {
+        0.0
+    } else if depletion_drop < 0.0 {
+        half + depletion_drop / k1ox
+    } else {
+        (half * half + depletion_drop).sqrt()
+    };
+    if k1ox == 0.0 { 0.0 } else { cox_wl * k1ox * (root - half) }
+}
+
+/// The effective flat-band voltage of the charge models (`Vfbeff` of `b4ld.c` 3461-3469, 3633-3640): `vfb` met smoothly
+/// with `DELTA_3` as the gate goes into accumulation.
+fn effective_flat_band(vfb: f64, vgs_eff: f64, vbseff_cv: f64) -> f64 {
+    let v3 = vfb - vgs_eff + vbseff_cv - DELTA_SMOOTHING;
+    let root = if vfb <= 0.0 {
+        (v3 * v3 - 4.0 * DELTA_SMOOTHING * vfb).sqrt()
+    } else {
+        (v3 * v3 + 4.0 * DELTA_SMOOTHING * vfb).sqrt()
+    };
+    vfb - 0.5 * (v3 + root)
+}
+
+/// The charge of one depletion component of a junction (`b4ld.c` 3966-4061): the integral of `c (1 - v/pb)^-mj` below zero
+/// (none for a capacitance that is not positive), its linear extension `c v (1 + mj v / (2 pb))` above.
+fn depletion_charge(voltage: f64, capacitance: f64, potential: f64, grading: f64) -> f64 {
+    if voltage < 0.0 {
+        if capacitance > 0.0 {
+            let arg = 1.0 - voltage / potential;
+            let sarg = if grading == 0.5 { 1.0 / arg.sqrt() } else { (-grading * arg.ln()).exp() };
+            potential * capacitance * (1.0 - arg * sarg) / (1.0 - grading)
+        } else {
+            0.0
+        }
+    } else {
+        voltage * (capacitance + 0.5 * voltage * capacitance * grading / potential)
+    }
+}
+
+/// The bias-dependent overlap charge of one side for `capmod` 1 and 2 (`b4ld.c` 4150-4168): `cgo` the constant part, `cgl`
+/// the weight of the lightly doped overlap (`weffCV cgdl`), `kappa` its `ckappa`, `voltage` the gate voltage over the side.
+fn overlap_charge(voltage: f64, cgo: f64, cgl: f64, kappa: f64) -> f64 {
+    let t0 = voltage + DELTA_SMOOTHING;
+    let t1 = (t0 * t0 + 4.0 * DELTA_SMOOTHING).sqrt();
+    let t2 = 0.5 * (t0 - t1);
+    let t4 = (1.0 - 4.0 * t2 / kappa).sqrt();
+    (cgo + cgl) * voltage - cgl * (t2 + 0.5 * kappa * (t4 - 1.0))
+}
+
 /// A BSIM4 transistor with drain `d`, gate `g`, source `s` and bulk `b` (ngspice level 14 and 54, BSIM4.8.3). The internal
 /// nodes are those of `b4set.c`: `drain` and `source` behind the series resistances, `gate` and `midgate` of the gate
 /// network, `dbody`, `body`, `sbody` of the body network and `charge`, the node of the charge-deficit NQS; each is a short
 /// when ngspice does not create it.
-/// From ngspice-47 `src/spicelib/devices/bsim4/b4.c, src/spicelib/devices/bsim4/b4check.c, src/spicelib/devices/bsim4/b4geo.c, src/spicelib/devices/bsim4/b4ld.c, src/spicelib/devices/bsim4/b4mpar.c, src/spicelib/devices/bsim4/b4noi.c, src/spicelib/devices/bsim4/b4set.c, src/spicelib/devices/bsim4/b4soachk.c, src/spicelib/devices/bsim4/b4temp.c, src/spicelib/devices/bsim4/bsim4def.h`; see `std/spice/NOTICE`.
+/// From ngspice-47 `src/spicelib/devices/bsim4/b4.c, src/spicelib/devices/bsim4/b4acld.c, src/spicelib/devices/bsim4/b4ask.c, src/spicelib/devices/bsim4/b4check.c, src/spicelib/devices/bsim4/b4geo.c, src/spicelib/devices/bsim4/b4ld.c, src/spicelib/devices/bsim4/b4mpar.c, src/spicelib/devices/bsim4/b4noi.c, src/spicelib/devices/bsim4/b4set.c, src/spicelib/devices/bsim4/b4soachk.c, src/spicelib/devices/bsim4/b4temp.c, src/spicelib/devices/bsim4/bsim4def.h`; see `std/spice/NOTICE`.
 pub module Bsim4(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
@@ -2558,6 +2703,11 @@ pub module Bsim4(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     signal sbody: Electrical;
     /// The charge-deficit node of `trnqsmod` 1: its potential is the deficit charge (ngspice: the node `charge`).
     signal charge: Electrical;
+    /// The lagged drain current of the AC NQS of `acnqsmod` 1, in amperes over one ohm (no ngspice node: ngspice lags the
+    /// small-signal matrix of `b4acld.c` instead).
+    signal drain_lag: Electrical;
+    /// The lagged source current of the AC NQS of `acnqsmod` 1, in amperes over one ohm (no ngspice node).
+    signal source_lag: Electrical;
 }
 
 analog for Bsim4 {
@@ -2585,7 +2735,14 @@ analog for Bsim4 {
     let temperature_model = if tempmod >= 0 && tempmod <= 3 { tempmod } else { 0 };
     let well_proximity_model = if wpemod == 0.0 || wpemod == 1.0 { wpemod } else { 0.0 };
     let multiplier = m.or(multiplicity()).unwrap_or(1.0);
+    // every current of the device is scaled by `mult_i m`, every charge by `mult_q m` (b4ld.c 4988-4990)
+    let current_multiplier = mult_i * multiplier;
+    let charge_multiplier = mult_q * multiplier;
     let noise_run = analysis(Analysis::Noise);
+    // the AC NQS of acnqsmod 1 acts in the small-signal sweeps only, as ngspice's `b4acld.c` does; a transient is quasi-static;
+    // the transient NQS of trnqsmod 1 acts outside them only (`b4acld.c` 662-680 isolates the charge node)
+    let small_signal_run = analysis(Analysis::Ac) || analysis(Analysis::Noise);
+    let ac_nqs_active = ac_nqs != 0 && small_signal_run;
 
     // the defaults of b4set.c that follow another parameter or the polarity
     let card_ua = ua.unwrap_or(if mobility_model == 2 || mobility_model == 6 { 1.0e-15 } else { 1.0e-9 });
@@ -3347,7 +3504,7 @@ analog for Bsim4 {
 
     // ---- the source-body and drain-body junctions of each diomod (b4ld.c 700-900)
     let gmin_value = gmin();
-    let cbs = if source_saturation <= 0.0 {
+    let source_diode_current = if source_saturation <= 0.0 {
         gmin_value * vbs_jct
     } else if diode_model == 0 {
         let exponential = (vbs_jct / source_nvtm).exp();
@@ -3372,7 +3529,7 @@ analog for Bsim4 {
     } else {
         source_forward_current + source_forward_slope * (vbs_jct - vjsm_forward) + gmin_value * vbs_jct
     };
-    let cbd = if drain_saturation <= 0.0 {
+    let drain_diode_current = if drain_saturation <= 0.0 {
         gmin_value * vbd_jct
     } else if diode_model == 0 {
         let exponential = (vbd_jct / drain_nvtm).exp();
@@ -3404,8 +3561,8 @@ analog for Bsim4 {
     let cbd_tunnel = drain_tunnel_current * (tunnel_exponential(vbd_jct, vtsd.unwrap_or(vtss), vtm0 * njts_drain) - 1.0)
         + drain_sidewall_tunnel_current * (tunnel_exponential(vbd_jct, vtsswd.unwrap_or(vtssws), vtm0 * njts_sidewall_drain) - 1.0)
         + drain_gate_tunnel_current * (tunnel_exponential(vbd_jct, vtsswgd.unwrap_or(vtsswgs), vtm0 * njts_gate_sidewall_drain) - 1.0);
-    let ibs = cbs - cbs_tunnel;
-    let ibd = cbd - cbd_tunnel;
+    let source_junction_current = source_diode_current - cbs_tunnel;
+    let drain_junction_current = drain_diode_current - cbd_tunnel;
 
     // ---- the operating mode (b4ld.c 1004-1020): the source is the lower of the two diffusions
     let forward = vds >= 0.0;
@@ -3636,7 +3793,7 @@ analog for Bsim4 {
     };
     let idsa = idl * (1.0 + diff_vds / vadibl) * (1.0 + diff_vds / vadits) * (1.0 + (va / vasat).ln() / cclm);
     let impact_coefficient = size_alpha0 + size_alpha1 * leff;
-    let isub = if impact_coefficient <= 0.0 || size_beta0 <= 0.0 {
+    let substrate_current = if impact_coefficient <= 0.0 || size_beta0 <= 0.0 {
         0.0
     } else if diff_vds > size_beta0 / EXP_THRESHOLD {
         impact_coefficient / leff * diff_vds * (-size_beta0 / diff_vds).exp() * idsa * vdseff
@@ -3667,21 +3824,25 @@ analog for Bsim4 {
 
     // ---- the contributions of the channel, the substrate current, the junctions and the series resistances
     // the channel and the substrate current are those of one finger (b4ld.c 2922-2932 multiply them by nf)
-    i(drain, source) +> multiplier * polarity_sign * mode_sign * nf * cdrain;
-    if forward {
-        i(drain, body) +> multiplier * polarity_sign * nf * isub;
-    } else {
-        i(source, body) +> multiplier * polarity_sign * nf * isub;
+    // under the AC NQS of acnqsmod 1 the channel current is the lagged one of block `ac_nqs_active` below
+    let channel_current = current_multiplier * polarity_sign * mode_sign * nf * cdrain;
+    if !ac_nqs_active {
+        i(drain, source) +> channel_current;
     }
-    i(sbody, source) +> multiplier * polarity_sign * ibs;
-    i(dbody, drain) +> multiplier * polarity_sign * ibd;
+    if forward {
+        i(drain, body) +> current_multiplier * polarity_sign * nf * substrate_current;
+    } else {
+        i(source, body) +> current_multiplier * polarity_sign * nf * substrate_current;
+    }
+    i(sbody, source) +> current_multiplier * polarity_sign * source_junction_current;
+    i(dbody, drain) +> current_multiplier * polarity_sign * drain_junction_current;
     if drain_node {
-        i(d, drain) +> multiplier * polarity_sign * gdtot * (vdes - vds);
+        i(d, drain) +> current_multiplier * polarity_sign * gdtot * (vdes - vds);
     } else {
         v(d, drain) +> 0.0;
     }
     if source_node {
-        i(s, source) +> multiplier * polarity_sign * gstot * vses;
+        i(s, source) +> current_multiplier * polarity_sign * gstot * vses;
     } else {
         v(s, source) +> 0.0;
     }
@@ -3733,8 +3894,8 @@ analog for Bsim4 {
             base * (if body_exponent < EXPL_THRESHOLD { body_exponent.exp() } else { MAX_EXPL })
         }
     };
-    let igidl = igidl_finger * nf;
-    let igisl = igisl_finger * nf;
+    let gidl_current = igidl_finger * nf;
+    let gisl_current = igisl_finger * nf;
 
     // ---- the oxide voltages of the gate currents (b4ld.c 2528-2570)
     let vfb_charge = vfbzb;
@@ -3778,11 +3939,11 @@ analog for Bsim4 {
     let edge_offset = vfbsd + vfbsdoff_t;
     let vgs_edge = ((vgs - edge_offset) * (vgs - edge_offset) + 1.0e-4).sqrt();
     let vgd_edge = ((vgd - edge_offset) * (vgd - edge_offset) + 1.0e-4).sqrt();
-    let igs = if gate_channel_model != 0 { aechvb_edge_source * vgs * vgs_edge * tunnel_factor(bechvb_edge, size_aigs, size_bigs, size_cigs, vgs_edge) } else { 0.0 };
-    let igd = if gate_channel_model != 0 { aechvb_edge_drain * vgd * vgd_edge * tunnel_factor(bechvb_edge, size_aigd, size_bigd, size_cigd, vgd_edge) } else { 0.0 };
+    let gate_source_edge_finger = if gate_channel_model != 0 { aechvb_edge_source * vgs * vgs_edge * tunnel_factor(bechvb_edge, size_aigs, size_bigs, size_cigs, vgs_edge) } else { 0.0 };
+    let gate_drain_edge_finger = if gate_channel_model != 0 { aechvb_edge_drain * vgd * vgd_edge * tunnel_factor(bechvb_edge, size_aigd, size_bigd, size_cigd, vgd_edge) } else { 0.0 };
     // the channel components belong to the source and drain of the mode
-    let igcs = nf * (if forward { igcs_mode } else { igcd_mode });
-    let igcd = nf * (if forward { igcd_mode } else { igcs_mode });
+    let gate_channel_source_current = nf * (if forward { igcs_mode } else { igcd_mode });
+    let gate_channel_drain_current = nf * (if forward { igcd_mode } else { igcs_mode });
 
     // the gate-to-body current of igbmod 1 (b4ld.c 2803-2916), of one finger
     let igb_area = 4.97232e-7 * weff * leff * tox_ratio;
@@ -3799,30 +3960,30 @@ analog for Bsim4 {
     } else {
         0.0
     };
-    let igb = nf * (igbacc + igbinv);
-    let igs_total = nf * igs;
-    let igd_total = nf * igd;
+    let gate_body_current = nf * (igbacc + igbinv);
+    let gate_source_edge_current = nf * gate_source_edge_finger;
+    let gate_drain_edge_current = nf * gate_drain_edge_finger;
 
     // ---- the gate resistance (b4ld.c 2192-2225): the electrode and, for rgatemod 2 and 3, the channel-reflected resistance
     let gcrg_finger = size_xrcrg1 * (size_xrcrg2 * vtm * beta + ids_per_vdseff);
     let gcrg_channel = gcrg_finger * nf;
-    let gcrg = if gate_model == 2 { grgeltd * gcrg_channel / (grgeltd + gcrg_channel) } else { gcrg_channel };
+    let gate_channel_conductance = if gate_model == 2 { grgeltd * gcrg_channel / (grgeltd + gcrg_channel) } else { gcrg_channel };
 
     // ---- the contributions of GIDL, GISL and the gate currents
-    i(drain, body) +> multiplier * polarity_sign * igidl;
-    i(source, body) +> multiplier * polarity_sign * igisl;
-    i(gate, source) +> multiplier * polarity_sign * (igs_total + igcs);
-    i(gate, drain) +> multiplier * polarity_sign * (igd_total + igcd);
-    i(gate, body) +> multiplier * polarity_sign * igb;
+    i(drain, body) +> current_multiplier * polarity_sign * gidl_current;
+    i(source, body) +> current_multiplier * polarity_sign * gisl_current;
+    i(gate, source) +> current_multiplier * polarity_sign * (gate_source_edge_current + gate_channel_source_current);
+    i(gate, drain) +> current_multiplier * polarity_sign * (gate_drain_edge_current + gate_channel_drain_current);
+    i(gate, body) +> current_multiplier * polarity_sign * gate_body_current;
 
     // the gate network of rgatemod (b4set.c 2533-2566)
     if gate_model == 1 {
-        i(g, gate) +> multiplier * grgeltd * v(g, gate);
+        i(g, gate) +> current_multiplier * grgeltd * v(g, gate);
     } else if gate_model == 2 {
-        i(g, gate) +> multiplier * gcrg * v(g, gate);
+        i(g, gate) +> current_multiplier * gate_channel_conductance * v(g, gate);
     } else if gate_model == 3 {
-        i(g, midgate) +> multiplier * grgeltd * v(g, midgate);
-        i(midgate, gate) +> multiplier * gcrg * v(midgate, gate);
+        i(g, midgate) +> current_multiplier * grgeltd * v(g, midgate);
+        i(midgate, gate) +> current_multiplier * gate_channel_conductance * v(midgate, gate);
     } else {
         v(g, gate) +> 0.0;
     }
@@ -3832,17 +3993,589 @@ analog for Bsim4 {
 
     // the body network of rbodymod 1 and 2 (b4set.c 2567-2580)
     if body_model != 0 {
-        i(dbody, body) +> multiplier * grbpd * v(dbody, body);
-        i(sbody, body) +> multiplier * grbps * v(sbody, body);
-        i(body, b) +> multiplier * grbpb * v(body, b);
-        i(dbody, b) +> multiplier * grbdb * v(dbody, b);
-        i(sbody, b) +> multiplier * grbsb * v(sbody, b);
+        i(dbody, body) +> current_multiplier * grbpd * v(dbody, body);
+        i(sbody, body) +> current_multiplier * grbps * v(sbody, body);
+        i(body, b) +> current_multiplier * grbpb * v(body, b);
+        i(dbody, b) +> current_multiplier * grbdb * v(dbody, b);
+        i(sbody, b) +> current_multiplier * grbsb * v(sbody, b);
     } else {
         v(b, body) +> 0.0;
         v(body, dbody) +> 0.0;
         v(body, sbody) +> 0.0;
     }
 
-    // ---- the charge node: a short (no NQS)
-    v(charge, gnd) +> 0.0;
+
+    // ---- the intrinsic charges (b4ld.c 3010-3915), in the mode's terminals, of all fingers; none when xpart < 0
+    let cox_wl = coxe * weff_cv * leff_cv * nf;
+    let vbseff_cv = if vbseff < 0.0 { if capacitance_model == 0 { vbs_mode } else { vbseff } } else { phi - phis };
+    let abulk_cv = abulk0_charge * abulk_cv_factor;
+    // the overdrive of the charge model: voffcv and noff (cvchargemod 0) or the mstarcv form of the current (cvchargemod 1)
+    let vgsteff_cv = if cvchargemod == 0 {
+        let swing_cv = vtm * n * size_noff;
+        let ratio_cv = (vgst - voffcv_t) / swing_cv;
+        if ratio_cv > EXP_THRESHOLD {
+            vgst - voffcv_t
+        } else if ratio_cv < -EXP_THRESHOLD {
+            swing_cv * (1.0 + MIN_EXP).ln()
+        } else {
+            swing_cv * (1.0 + ratio_cv.exp()).ln()
+        }
+    } else {
+        let swing_cv = n * vtm;
+        let strong = mstarcv * vgst;
+        let ratio_cv = strong / swing_cv;
+        let numerator_cv = if ratio_cv > EXP_THRESHOLD {
+            strong
+        } else if ratio_cv < -EXP_THRESHOLD {
+            vtm * (1.0 + MIN_EXP).ln() * n
+        } else {
+            n * vtm * (1.0 + ratio_cv.exp()).ln()
+        };
+        let weak_ratio = (voffcbncv - (1.0 - mstarcv) * vgst) / swing_cv;
+        let weak_exponential = if weak_ratio < -EXP_THRESHOLD { MIN_EXP } else if weak_ratio > EXP_THRESHOLD { MAX_EXP } else { weak_ratio.exp() };
+        numerator_cv / (mstarcv + n * coxe * weak_exponential / cdep0)
+    };
+    let intrinsic = if xpart < 0.0 {
+        IntrinsicCharge { gate: 0.0, bulk: 0.0, drain: 0.0 }
+    } else if capacitance_model == 0 {
+        long_channel_charge(LongChannelChargeBias {
+            vgs_eff,
+            vbseff_cv,
+            vds: vds_mode,
+            vgst: vgs_eff - (size_vfbcv + phi + k1ox * sqrt_phis),
+            vfb: size_vfbcv,
+            phi,
+            k1ox,
+            abulk_cv,
+            cox_wl,
+            xpart,
+        })
+    } else if capacitance_model == 1 {
+        // the charge sheet of capmod 1 (b4ld.c 3460-3631)
+        let vfbeff = effective_flat_band(vfbzb, vgs_eff, vbseff_cv);
+        let accumulation = cox_wl * (vfbeff - vfbzb);
+        let depletion = depletion_sheet_charge(cox_wl, k1ox, vgs_eff - vfbeff - vbseff_cv - vgsteff_cv);
+        let vdseff_cv = charge_vdseff(vgsteff_cv / abulk_cv, vds_mode);
+        let t0 = abulk_cv * vdseff_cv;
+        let t1 = 12.0 * (vgsteff_cv - 0.5 * t0 + 1.0e-20);
+        let t3 = t0 * vdseff_cv / t1;
+        let inversion_gate = cox_wl * (vgsteff_cv - 0.5 * vdseff_cv + t3);
+        let inversion_bulk = cox_wl * (1.0 - abulk_cv) * (0.5 * vdseff_cv - t3);
+        let source = if xpart > 0.5 {
+            -cox_wl * (0.5 * vgsteff_cv + 0.25 * t0 - t0 * t0 / (2.0 * t1))
+        } else if xpart < 0.5 {
+            let t1_twelfth = t1 / 12.0;
+            let weight = 0.5 * cox_wl / (t1_twelfth * t1_twelfth);
+            -weight * (vgsteff_cv * (2.0 * t0 * t0 / 3.0 + vgsteff_cv * (vgsteff_cv - 4.0 * t0 / 3.0)) - 2.0 * t0 * t0 * t0 / 15.0)
+        } else {
+            -0.5 * (inversion_gate + inversion_bulk)
+        };
+        let gate = inversion_gate + accumulation + depletion;
+        let bulk = inversion_bulk - (accumulation + depletion);
+        IntrinsicCharge { gate, bulk, drain: -(gate + bulk + source) }
+    } else {
+        // the charge-thickness model of capmod 2 (b4ld.c 3632-3909)
+        let vfbeff = effective_flat_band(vfbzb, vgs_eff, vbseff_cv);
+        let oxide_angstrom = 1.0e8 * toxp_instance;
+        let accumulation_exponent = (vgs_eff - vbseff_cv - vfbzb) / oxide_angstrom * acde_t;
+        let accumulation_centroid_raw = if -EXP_THRESHOLD < accumulation_exponent && accumulation_exponent < EXP_THRESHOLD {
+            ldeb * accumulation_exponent.exp()
+        } else if accumulation_exponent <= -EXP_THRESHOLD {
+            ldeb * MIN_EXP
+        } else {
+            ldeb * MAX_EXP
+        };
+        let link = 1.0e-3 * toxp_instance;
+        let centroid_v3 = ldeb - accumulation_centroid_raw - link;
+        let centroid_v4 = (centroid_v3 * centroid_v3 + 4.0 * link * ldeb).sqrt();
+        let accumulation_centroid = ldeb - 0.5 * (centroid_v3 + centroid_v4);
+        let accumulation_centroid_capacitance = epssub / accumulation_centroid;
+        let accumulation_coxeff = coxp / (coxp + accumulation_centroid_capacitance) * accumulation_centroid_capacitance;
+        let accumulation_cox_wl = cox_wl * accumulation_coxeff / coxe;
+        let accumulation = accumulation_cox_wl * (vfbeff - vfbzb);
+        let depletion = depletion_sheet_charge(accumulation_cox_wl, k1ox, vgs_eff - vfbeff - vbseff_cv - vgsteff_cv);
+        let (denominator_cv, potential_root) = if k1ox <= 0.0 {
+            (0.25 * size_moin * vtm, 0.5 * sqrt_phi)
+        } else {
+            (size_moin * vtm * k1ox * k1ox, k1ox * sqrt_phi)
+        };
+        let delta_phi = vtm * (1.0 + (2.0 * potential_root + vgsteff_cv) * vgsteff_cv / denominator_cv).ln();
+        let dp_offset = vgsteff_cv - delta_phi - 0.001;
+        let vgdp = 0.5 * (dp_offset + (dp_offset * dp_offset + vgsteff_cv * 0.004).sqrt());
+        let inversion_ratio = (vgsteff_cv + vtfbphi2) / (2.0 * oxide_angstrom);
+        let inversion_centroid = ados * 1.9e-9 / (1.0 + (bdos * 0.7 * inversion_ratio.ln()).exp());
+        let inversion_centroid_capacitance = epssub / inversion_centroid;
+        let inversion_coxeff = coxp / (coxp + inversion_centroid_capacitance) * inversion_centroid_capacitance;
+        let inversion_cox_wl = cox_wl * inversion_coxeff / coxe;
+        let vdseff_cv = charge_vdseff(vgdp / abulk_cv, vds_mode);
+        let t0 = abulk_cv * vdseff_cv;
+        let t2 = 12.0 * (vgdp - 0.5 * t0 + 1.0e-20);
+        let t3 = t0 / t2;
+        let inversion_gate = inversion_cox_wl * (vgdp - t0 * (0.5 - t3));
+        let inversion_bulk = inversion_cox_wl * (1.0 - abulk_cv) * (0.5 * vdseff_cv - t0 * vdseff_cv / t2);
+        let source = if xpart > 0.5 {
+            -inversion_cox_wl * (vgdp / 2.0 + t0 / 4.0 - 0.5 * t0 * t0 / t2)
+        } else if xpart < 0.5 {
+            let t2_twelfth = t2 / 12.0;
+            let weight = 0.5 * inversion_cox_wl / (t2_twelfth * t2_twelfth);
+            -weight * (vgdp * (2.0 * t0 * t0 / 3.0 + vgdp * (vgdp - 4.0 * t0 / 3.0)) - 2.0 * t0 * t0 * t0 / 15.0)
+        } else {
+            -0.5 * inversion_gate
+        };
+        let gate = inversion_gate + accumulation + depletion - inversion_bulk;
+        let bulk = inversion_bulk - (accumulation + depletion);
+        IntrinsicCharge { gate, bulk, drain: -(gate + bulk + source) }
+    };
+    // the intrinsic charges on the device's own terminals: the drain of the mode is the source when the mode is reversed
+    let intrinsic_source_mode = -(intrinsic.gate + intrinsic.bulk + intrinsic.drain);
+    let intrinsic_drain = if forward { intrinsic.drain } else { intrinsic_source_mode };
+    let intrinsic_source = if forward { intrinsic_source_mode } else { intrinsic.drain };
+
+    // ---- the overlap charges (b4ld.c 4132-4181), of all fingers; under rgatemod 3 they hang on the mid gate
+    let vgdx = if gate_model == 3 { vgmd } else { vgd };
+    let vgsx = if gate_model == 3 { vgms } else { vgs };
+    let qgdo = nf * (if capacitance_model == 0 { size_cgdo * vgdx } else { overlap_charge(vgdx, size_cgdo, weff_cv * size_cgdl, size_ckappad) });
+    let qgso = nf * (if capacitance_model == 0 { size_cgso * vgsx } else { overlap_charge(vgsx, size_cgso, weff_cv * size_cgsl, size_ckappas) });
+    let qgbo = size_cgbo * (if gate_model == 3 { vgmb } else { vgb });
+
+    // ---- the junction charges (b4ld.c 3944-4061)
+    let source_gate_sidewall_grading = mjswgs.unwrap_or(mjsws);
+    let qbs = depletion_charge(vbs_jct, source_bottom_capacitance * source_area, source_bottom_potential, mjs)
+        + depletion_charge(vbs_jct, source_sidewall_capacitance * source_perimeter, source_sidewall_potential, mjsws)
+        + depletion_charge(vbs_jct, source_gate_sidewall_capacitance * weff_cj * nf, source_gate_sidewall_potential, source_gate_sidewall_grading);
+    let qbd = depletion_charge(vbd_jct, drain_bottom_capacitance * drain_area, drain_bottom_potential, mjd.unwrap_or(mjs))
+        + depletion_charge(vbd_jct, drain_sidewall_capacitance * drain_perimeter, drain_sidewall_potential, mjswd.unwrap_or(mjsws))
+        + depletion_charge(vbd_jct, drain_gate_sidewall_capacitance * weff_cj * nf, drain_gate_sidewall_potential, mjswgd.unwrap_or(source_gate_sidewall_grading));
+
+    // ---- the charge-deficit NQS of trnqsmod 1 (b4ld.c 3916-3940, 4268-4330, 4700-4725): the node `charge` holds the deficit
+    // `qdef` (scaled by 1e-9, ngspice's ScalingFactor), relaxed toward the quasi-static channel charge with the time constant
+    // `cox_wl / gcrg`; the deficit flows out of the gate and into the drain and the source by the partition of the charge
+    let charge_scaling = 1.0e-9;
+    let qcheq = -(intrinsic.bulk + intrinsic.gate);
+    let relaxation_conductance = gate_channel_conductance / cox_wl * charge_scaling;
+    let qdef = polarity_sign * v(charge, gnd);
+    let mode_drain_partition = if qcheq.abs() <= 1.0e-5 * cox_wl {
+        if xpart < 0.5 { 0.4 } else if xpart > 0.5 { 0.0 } else { 0.5 }
+    } else {
+        intrinsic.drain / qcheq
+    };
+    let drain_partition = if forward { mode_drain_partition } else { 1.0 - mode_drain_partition };
+
+    // the charges on the nodes (b4ld.c 4187-4600): the intrinsic charges leave the nodes under trnqsmod, which carries them
+    let nqs = transient_nqs != 0 && !small_signal_run;
+    let gate_node_charge = (if nqs { 0.0 } else { intrinsic.gate }) + (if gate_model == 3 { 0.0 } else { qgdo + qgso + qgbo });
+    let midgate_node_charge = if gate_model == 3 { qgdo + qgso + qgbo } else { 0.0 };
+    let bulk_node_charge = (if nqs { 0.0 } else { intrinsic.bulk }) - qgbo;
+    let drain_node_charge = (if nqs { 0.0 } else { intrinsic_drain }) - qgdo;
+    let source_node_charge = -(gate_node_charge + midgate_node_charge + bulk_node_charge + drain_node_charge);
+
+    // ---- the contributions of the charges
+    let charge_sign = charge_multiplier * polarity_sign;
+    if ac_nqs_active {
+        // the AC NQS of acnqsmod 1 (b4acld.c 82-130): the channel current and the drain and source intrinsic charge currents
+        // lag by one pole of time constant `taunet = cox_wl / gcrg`; the bulk charge does not, the gate takes the rest
+        let taunet = cox_wl / gate_channel_conductance;
+        let drain_lagged = v(drain_lag, gnd);
+        let source_lagged = v(source_lag, gnd);
+        let drain_input = channel_current + charge_sign * ddt(intrinsic_drain);
+        let source_input = -channel_current + charge_sign * ddt(intrinsic_source);
+        i(drain_lag, gnd) +> drain_lagged + taunet * ddt(drain_lagged) - drain_input;
+        i(source_lag, gnd) +> source_lagged + taunet * ddt(source_lagged) - source_input;
+        i(drain, gate) +> drain_lagged;
+        i(source, gate) +> source_lagged;
+        i(body, gate) +> charge_sign * ddt(intrinsic.bulk);
+        i(gate, source) +> charge_sign * ddt(if gate_model == 3 { 0.0 } else { qgdo + qgso + qgbo });
+        i(body, source) +> charge_sign * ddt(-qgbo);
+        i(drain, source) +> charge_sign * ddt(-qgdo);
+        i(midgate, source) +> charge_sign * ddt(midgate_node_charge);
+    } else {
+        v(drain_lag, gnd) +> 0.0;
+        v(source_lag, gnd) +> 0.0;
+        i(gate, source) +> charge_sign * ddt(gate_node_charge);
+        i(midgate, source) +> charge_sign * ddt(midgate_node_charge);
+        i(body, source) +> charge_sign * ddt(bulk_node_charge);
+        i(drain, source) +> charge_sign * ddt(drain_node_charge);
+    }
+    i(sbody, source) +> charge_sign * ddt(qbs);
+    i(dbody, drain) +> charge_sign * ddt(qbd);
+    if nqs {
+        i(charge, gnd) +> multiplier * polarity_sign * (ddt(charge_scaling * qdef) + relaxation_conductance * qdef - ddt(qcheq));
+        i(drain, gate) +> charge_sign * drain_partition * relaxation_conductance * qdef;
+        i(source, gate) +> charge_sign * (1.0 - drain_partition) * relaxation_conductance * qdef;
+    } else {
+        v(charge, gnd) +> 0.0;
+    }
+
+    // ---- the small-signal conductances of the channel, in the mode's terminals and of all fingers (b4ld.c 2184-2187,
+    // 2922-2926); the derivatives against the probes of the device's own terminals are read in the mode's
+    let channel_of_fingers = nf * cdrain;
+    let channel_by_gate = polarity_sign * ddx(channel_of_fingers, v(gate, source));
+    let channel_by_drain = polarity_sign * ddx(channel_of_fingers, v(drain, source));
+    let channel_by_body = polarity_sign * ddx(channel_of_fingers, v(body, source));
+    let mode_gm = channel_by_gate;
+    let mode_gmbs = channel_by_body;
+    let mode_gds = if forward { channel_by_drain } else { -(channel_by_drain + channel_by_gate + channel_by_body) };
+
+    // ---- the inversion charge of tnoimod 0 (b4ld.c 2981-3004) and the noise conductance of tnoimod 2 (b4ld.c 3005-3009)
+    let noise_abulk = abulk0_charge * abulk_cv_factor;
+    let noise_vdseff = charge_vdseff(vgsteff / noise_abulk, vds_mode);
+    let noise_t0 = noise_abulk * noise_vdseff;
+    let noise_t3 = noise_t0 * noise_vdseff / (12.0 * (vgsteff - 0.5 * noise_t0 + 1.0e-20));
+    let inversion_charge = coxeff * weff_cv * nf * leff_cv * (vgsteff - 0.5 * noise_t0 + noise_abulk * noise_t3);
+    let noise_gd0 = nf * beta * vgsteff / (1.0 + gche * rds);
+
+    // ---- the noise sources (b4noi.c), each scaled by mult_i m, the flicker noise by mult_fn m
+    let thermal_density = 4.0 * BOLTZMANN * kelvin;
+    let overdrive_velocity = (vgsteff / esat_l_effective) * (vgsteff / esat_l_effective);
+    // the noise partition factors of tnoimod 1 and 2 (b4noi.c 177-187, 367-407)
+    let npart_beta = rnoia * (1.0 + overdrive_velocity * tnoia * leff);
+    let npart_theta_raw = rnoib * (1.0 + overdrive_velocity * tnoib * leff);
+    let npart_theta = if thermal_model == 1 { npart_theta_raw.min(0.9).min(0.9 * npart_beta) } else { npart_theta_raw };
+    // the resistances seen by the thermal noise: those of rdsmod, enlarged by the induced noise under tnoimod 1
+    let noise_source_base = if resistance_model == 0 { source_conductance } else { gstot };
+    let noise_drain_base = if resistance_model == 0 { drain_conductance } else { gdtot };
+    let noise_source_conductance = if thermal_model == 1 && vds >= 0.0 {
+        noise_source_base * (1.0 + npart_theta * npart_theta * noise_source_base / ids_over_vds)
+    } else {
+        noise_source_base
+    };
+    let noise_drain_conductance = if thermal_model == 1 && vds < 0.0 {
+        noise_drain_base * (1.0 + npart_theta * npart_theta * noise_drain_base / ids_over_vds)
+    } else {
+        noise_drain_base
+    };
+    if drain_node {
+        i(d, drain) +> white_noise(thermal_density * noise_drain_conductance * current_multiplier, "rd");
+    }
+    if source_node {
+        i(s, source) +> white_noise(thermal_density * noise_source_conductance * current_multiplier, "rs");
+    }
+    // the gate resistance (b4noi.c 230-255)
+    if gate_model == 1 {
+        i(gate, g) +> white_noise(thermal_density * grgeltd * current_multiplier, "rg");
+    } else if gate_model == 2 {
+        let reflection = (1.0 + grgeltd / gate_channel_conductance) * (1.0 + grgeltd / gate_channel_conductance);
+        i(gate, g) +> white_noise(thermal_density * grgeltd * current_multiplier / reflection, "rg");
+    } else if gate_model == 3 {
+        i(midgate, g) +> white_noise(thermal_density * grgeltd * current_multiplier, "rg");
+    }
+    // the body resistances (b4noi.c 257-345): rbodymod 2 without rbps0 or rbpd0 keeps rbpb alone; without the junction
+    // resistances of one side it keeps the three resistances of the body node
+    let body_noise_mode = if body_model == 2 && (rbps0.is_none() || rbpd0.is_none()) {
+        1
+    } else if body_model == 2 && ((rbsbx0.is_none() && rbsby0.is_none()) || (rbdbx0.is_none() && rbdby0.is_none())) {
+        3
+    } else {
+        5
+    };
+    if body_model != 0 {
+        i(body, b) +> white_noise(thermal_density * grbpb * current_multiplier, "rbpb");
+        if body_noise_mode != 1 {
+            i(body, sbody) +> white_noise(thermal_density * grbps * current_multiplier, "rbps");
+            i(body, dbody) +> white_noise(thermal_density * grbpd * current_multiplier, "rbpd");
+        }
+        if body_noise_mode == 5 {
+            i(b, sbody) +> white_noise(thermal_density * grbsb * current_multiplier, "rbsb");
+            i(b, dbody) +> white_noise(thermal_density * grbdb * current_multiplier, "rbdb");
+        }
+    }
+
+    // the channel thermal noise (b4noi.c 347-512)
+    if thermal_model == 0 {
+        let series = if resistance_model == 0 && grdsw > 0.0 { 1.0 / grdsw } else { 0.0 };
+        let mobile = ueff * inversion_charge.abs();
+        i(drain, source) +> white_noise(thermal_density * mobile / (mobile * series + leff * leff) * ntnoi * current_multiplier, "id");
+    } else if thermal_model == 1 {
+        let total = (mode_gm + mode_gmbs + mode_gds) * (mode_gm + mode_gmbs + mode_gds);
+        let induced = npart_theta * npart_theta * total / ids_over_vds;
+        let drain_term = npart_beta * (mode_gm + mode_gmbs) + mode_gds;
+        i(drain, source) +> white_noise(thermal_density * (drain_term * drain_term / ids_over_vds - induced) * current_multiplier, "id");
+    } else {
+        // tnoimod 2: the drain noise and the induced gate noise, correlated with a phase of 90 degrees: one source read along
+        // two paths, the gate path through `ddt(n) / omega` (a factor j)
+        let eta = 1.0 - vdseff * abov_vgst2vtm;
+        let t0 = 1.0 - eta;
+        let t1 = 1.0 + eta;
+        let t2 = t1 + 2.0 * abulk * vtm / vgsteff;
+        let t6 = leff / (leff * (1.0 + vdseff / esat_l_effective));
+        let gamma_raw = t6 * (0.5 * t1 + t0 * t0 / (6.0 * t2));
+        let t3 = t2 * t2;
+        let t4 = t0 * t0;
+        let t5 = t3 * t3;
+        let delta_raw = (t1 / t3 - (5.0 * t1 + t2) * t4 / (15.0 * t5) + t4 * t4 / (9.0 * t5 * t2)) / (6.0 * t6 * t6 * t6);
+        let t7 = t0 / t2;
+        let epsilon = (t7 - t7 * t7 * t7 / 3.0) / (6.0 * t6);
+        let npart_c = rnoic * (1.0 + overdrive_velocity * tnoic * leff);
+        let ctnoi_raw = if gamma_raw * delta_raw > 0.0 { epsilon / (gamma_raw * delta_raw).sqrt() * (2.5316 * npart_c) } else { 1.0 };
+        let ctnoi = ctnoi_raw.min(1.0).max(0.0);
+        let gamma = gamma_raw * (3.0 * npart_beta * npart_beta);
+        let delta = delta_raw * (3.75 * npart_theta * npart_theta);
+        let gamma_gd0 = gamma * noise_gd0;
+        let channel_capacitance = coxeff * weff_cv * nf * leff_cv;
+        let sigrat = if gamma > 0.0 && delta > 0.0 { channel_capacitance / noise_gd0 * (delta / gamma).sqrt() } else { 0.0 };
+        let omega = 2.0 * f64::PI * freq();
+        let omega_sigrat = omega * sigrat;
+        let gate_fraction = omega_sigrat * omega_sigrat / (1.0 + omega_sigrat * omega_sigrat);
+        i(drain, source) +> white_noise(thermal_density * gamma_gd0 * (1.0 - ctnoi * ctnoi) * current_multiplier, "id");
+        let correlated = white_noise(thermal_density * current_multiplier, "corl");
+        let drain_path = (gamma_gd0 * ctnoi * ctnoi).sqrt() * correlated;
+        let gate_path = (gamma_gd0 * gate_fraction).sqrt() * ddt(correlated) / omega;
+        if forward {
+            i(drain, source) +> drain_path;
+            i(gate, source) +> gate_path;
+        } else {
+            i(source, drain) +> drain_path;
+            i(gate, drain) +> gate_path;
+        }
+    }
+
+    // the flicker noise (b4noi.c 515-551; Eval1ovFNoise, b4noi.c 39-82)
+    let flicker_multiplier = card_mult_fn * multiplier;
+    let mode_drain_current = nf * cdrain;
+    if flicker_model == 0 {
+        let flicker_coefficient = flicker_multiplier * kf * mode_drain_current.abs().max(1.0e-38).powf(af) / (leff * leff * coxe);
+        i(drain, source) +> flicker_noise(flicker_coefficient, ef, "1overf");
+    } else {
+        let noise_leff = leff - 2.0 * lintnoi;
+        let saturation_field = 2.0 * vsattemp / ueff;
+        let clm_length = if em <= 0.0 {
+            0.0
+        } else {
+            (litl * (((vds.abs() - vdseff) / litl + em) / saturation_field).max(1.0e-38).ln()).max(0.0)
+        };
+        let carriers_source = coxe * vgsteff / CHARGE;
+        let carriers_drain = coxe * vgsteff * (1.0 - abov_vgst2vtm * vdseff) / CHARGE;
+        let trap_log = card_noia * ((carriers_source + nstar) / (carriers_drain + nstar)).max(1.0e-38).ln();
+        let trap_linear = card_noib * (carriers_source - carriers_drain);
+        let trap_square = noic * 0.5 * (carriers_source * carriers_source - carriers_drain * carriers_drain);
+        let trap_density = card_noia + card_noib * carriers_drain + noic * carriers_drain * carriers_drain;
+        let drain_end = (carriers_drain + nstar) * (carriers_drain + nstar);
+        let current_magnitude = mode_drain_current.abs();
+        let frequency_power = freq().powf(ef);
+        let strong_inversion = CHARGE * CHARGE * BOLTZMANN * current_magnitude * kelvin * ueff
+            / (1.0e10 * frequency_power * abulk * coxe * noise_leff * noise_leff)
+            * (trap_log + trap_linear + trap_square)
+            + BOLTZMANN * kelvin * current_magnitude * current_magnitude
+                / (1.0e10 * frequency_power * noise_leff * noise_leff * weff * nf)
+                * clm_length
+                * trap_density
+                / drain_end;
+        let weak_inversion = card_noia * BOLTZMANN * kelvin
+            / (weff * nf * leff * frequency_power * 1.0e10 * nstar * nstar)
+            * mode_drain_current
+            * mode_drain_current;
+        let combined = strong_inversion + weak_inversion;
+        let flicker_density = if combined > 0.0 { flicker_multiplier * strong_inversion * weak_inversion / combined } else { 0.0 };
+        i(drain, source) +> noise(flicker_density, "1overf");
+    }
+
+    // the shot noise of the gate currents (b4noi.c 553-579), the channel components on the terminals they reach
+    i(gate, source) +> white_noise(2.0 * CHARGE * (current_multiplier * (gate_source_edge_current + gate_channel_source_current)).abs(), "igs");
+    i(gate, drain) +> white_noise(2.0 * CHARGE * (current_multiplier * (gate_drain_edge_current + gate_channel_drain_current)).abs(), "igd");
+    i(gate, body) +> white_noise(2.0 * CHARGE * (current_multiplier * gate_body_current).abs(), "igb");
+
+    // ---- the reported quantities of b4ask.c, by the names of ngspice's instance table (b4.c 78-131), each scaled by
+    // mult_i m (currents, conductances) or mult_q m (charges, capacitances) as b4ask.c scales it; `vgs`, `vds`, `vbs`, `vth`,
+    // `vdsat`, `vgsteff`, `vdseff`, `weff` and `leff` are the lets of those names above. The overlap capacitances are
+    // `overlap_cgso`, `overlap_cgdo` and `overlap_cgbo`: the names `cgso`, `cgdo` and `cgbo` are the params
+    let id = current_multiplier * nf * cdrain;
+    let ibd = current_multiplier * drain_junction_current;
+    let ibs = current_multiplier * source_junction_current;
+    let gbd = current_multiplier * polarity_sign * (if body_model == 0 {
+        ddx(drain_junction_current, v(body, source))
+    } else {
+        ddx(drain_junction_current, v(dbody, source))
+    });
+    let gbs = current_multiplier * polarity_sign * (if body_model == 0 {
+        ddx(source_junction_current, v(body, source))
+    } else {
+        ddx(source_junction_current, v(sbody, source))
+    });
+    let isub = current_multiplier * nf * substrate_current;
+    let igidl = current_multiplier * gidl_current;
+    let igisl = current_multiplier * gisl_current;
+    let igs = current_multiplier * gate_source_edge_current;
+    let igd = current_multiplier * gate_drain_edge_current;
+    let igb = current_multiplier * gate_body_current;
+    let igcs = current_multiplier * nf * igcs_mode;
+    let igcd = current_multiplier * nf * igcd_mode;
+    let gm = current_multiplier * mode_gm;
+    let gds = current_multiplier * mode_gds;
+    let gmbs = current_multiplier * mode_gmbs;
+
+    // the intrinsic capacitances in the mode's terminals (cggb .. cbbb of b4ld.c): the derivative against the mode's drain
+    // is the one against the device's source when the mode is reversed
+    let gate_by_gate = polarity_sign * ddx(intrinsic.gate, v(gate, source));
+    let gate_by_drain = polarity_sign * ddx(intrinsic.gate, v(drain, source));
+    let gate_by_body = polarity_sign * ddx(intrinsic.gate, v(body, source));
+    let bulk_by_gate = polarity_sign * ddx(intrinsic.bulk, v(gate, source));
+    let bulk_by_drain = polarity_sign * ddx(intrinsic.bulk, v(drain, source));
+    let bulk_by_body = polarity_sign * ddx(intrinsic.bulk, v(body, source));
+    let drain_by_gate = polarity_sign * ddx(intrinsic.drain, v(gate, source));
+    let drain_by_drain = polarity_sign * ddx(intrinsic.drain, v(drain, source));
+    let drain_by_body = polarity_sign * ddx(intrinsic.drain, v(body, source));
+    let gate_by_source = -(gate_by_gate + gate_by_drain + gate_by_body);
+    let bulk_by_source = -(bulk_by_gate + bulk_by_drain + bulk_by_body);
+    let drain_by_source = -(drain_by_gate + drain_by_drain + drain_by_body);
+    let cgg = charge_multiplier * gate_by_gate;
+    let cgd = charge_multiplier * (if forward { gate_by_drain } else { gate_by_source });
+    let cgs = charge_multiplier * (if forward { gate_by_source } else { gate_by_drain });
+    let cbg = charge_multiplier * bulk_by_gate;
+    let cbd = charge_multiplier * (if forward { bulk_by_drain } else { bulk_by_source });
+    let cbs = charge_multiplier * (if forward { bulk_by_source } else { bulk_by_drain });
+    let cdg = charge_multiplier * drain_by_gate;
+    let cdd = charge_multiplier * (if forward { drain_by_drain } else { drain_by_source });
+    let cds = charge_multiplier * (if forward { drain_by_source } else { drain_by_drain });
+    let csg = -(cgg + cdg + cbg);
+    let csd = -(cgd + cdd + cbd);
+    let css = -(cgs + cds + cbs);
+    let cgb = -(cgg + cgd + cgs);
+    let cdb = -(cdg + cdd + cds);
+    let csb = -(csg + csd + css);
+    let cbb = -(cbg + cbd + cbs);
+    let capbd = charge_multiplier * polarity_sign * (if body_model == 0 { ddx(qbd, v(body, source)) } else { ddx(qbd, v(dbody, source)) });
+    let capbs = charge_multiplier * polarity_sign * (if body_model == 0 { ddx(qbs, v(body, source)) } else { ddx(qbs, v(sbody, source)) });
+    let qg = charge_multiplier * intrinsic.gate;
+    let qb = charge_multiplier * intrinsic.bulk;
+    let qd = charge_multiplier * intrinsic.drain;
+    let qs = charge_multiplier * intrinsic_source_mode;
+    // the inversion charge is computed for tnoimod 0 only (b4ld.c 2981-3004); ngspice reports zero otherwise
+    let qinv = if thermal_model == 0 { inversion_charge } else { 0.0 };
+    // the channel-reflected gate conductance and the NQS conductance exist only where ngspice computes them (b4ld.c 2191,
+    // 3916)
+    let gcrg = if gate_model > 1 || transient_nqs != 0 || ac_nqs != 0 { current_multiplier * gate_channel_conductance } else { 0.0 };
+    let gtau = if transient_nqs != 0 || ac_nqs != 0 { relaxation_conductance } else { 0.0 };
+    let overlap_cgso = charge_multiplier * polarity_sign * (if gate_model == 3 { ddx(qgso, v(midgate, source)) } else { ddx(qgso, v(gate, source)) });
+    let overlap_cgdo = charge_multiplier * polarity_sign * (if gate_model == 3 { ddx(qgdo, v(midgate, source)) } else { ddx(qgdo, v(gate, source)) });
+    let overlap_cgbo = charge_multiplier * size_cgbo;
+}
+
+digital for Bsim4 {
+    // the two fatal checks of b4check.c (223, 236) that read the run's temperature, and the safe-operating-area check of
+    // b4soachk.c, once per accepted time point: a warning record of the instance's `log` stream for each limit exceeded.
+    // The voltages are those of the internal nodes, in the device's own polarity; a reverse limit (`vgsr_max` ..) turns the
+    // check into one per sign, the limit of each sign swapped for a p-channel device
+    on settle() {
+        if u0temp <= 0.0 {
+            emit("log", severity: Severity::Error, msg: "u0 at current temperature is not positive", value: u0temp);
+            fatal("Bsim4: u0 at current temperature is not positive");
+        }
+        if vsattemp <= 0.0 {
+            emit("log", severity: Severity::Error, msg: "Vsat at current temperature is not positive", value: vsattemp);
+            fatal("Bsim4: Vsat at current temperature is not positive");
+        }
+        let gate_source = v(gate, source);
+        let gate_drain = v(gate, drain);
+        let gate_body = v(gate, body);
+        let drain_source = v(drain, source);
+        let body_source = v(body, source);
+        let body_drain = v(body, drain);
+        let n_channel = match polarity {
+            MosfetPolarity::Nmos => true,
+            MosfetPolarity::Pmos => false,
+        };
+        // Vgs (b4soachk.c 58-115)
+        if vgsr_max.is_none() {
+            if gate_source.abs() > vgs_max {
+                emit("log", severity: Severity::Warning, msg: "Vgs has exceeded Vgs_max", value: gate_source, maximum: vgs_max);
+            }
+            if vgb_max.is_none() && gate_body.abs() > vgs_max {
+                emit("log", severity: Severity::Warning, msg: "Vgb has exceeded Vgs_max", value: gate_body, maximum: vgs_max);
+            }
+            if vgb_max.is_some() && gate_body.abs() > vgb_max.unwrap_or(1e99) {
+                emit("log", severity: Severity::Warning, msg: "Vgb has exceeded Vgb_max", value: gate_body, maximum: vgb_max.unwrap_or(1e99));
+            }
+        } else {
+            let reverse = vgsr_max.unwrap_or(1e99);
+            let forward_value = gate_source;
+            let reverse_value = -gate_source;
+            let forward_limit = if n_channel { vgs_max } else { reverse };
+            let reverse_limit = if n_channel { reverse } else { vgs_max };
+            if forward_value > forward_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgs has exceeded Vgs_max" } else { "Vgs has exceeded Vgsr_max" }, value: gate_source, maximum: forward_limit);
+            }
+            if reverse_value > reverse_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgs has exceeded Vgsr_max" } else { "Vgs has exceeded Vgs_max" }, value: gate_source, maximum: reverse_limit);
+            }
+        }
+        // Vgd (b4soachk.c 117-157)
+        if vgdr_max.is_none() {
+            if gate_drain.abs() > vgd_max {
+                emit("log", severity: Severity::Warning, msg: "Vgd has exceeded Vgd_max", value: gate_drain, maximum: vgd_max);
+            }
+        } else {
+            let reverse = vgdr_max.unwrap_or(1e99);
+            let forward_value = gate_drain;
+            let reverse_value = -gate_drain;
+            let forward_limit = if n_channel { vgd_max } else { reverse };
+            let reverse_limit = if n_channel { reverse } else { vgd_max };
+            if forward_value > forward_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgd has exceeded Vgd_max" } else { "Vgd has exceeded Vgdr_max" }, value: gate_drain, maximum: forward_limit);
+            }
+            if reverse_value > reverse_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgd has exceeded Vgdr_max" } else { "Vgd has exceeded Vgd_max" }, value: gate_drain, maximum: reverse_limit);
+            }
+        }
+        // Vds (b4soachk.c 159-165)
+        if drain_source.abs() > vds_max {
+            emit("log", severity: Severity::Warning, msg: "Vds has exceeded Vds_max", value: drain_source, maximum: vds_max);
+        }
+        // Vgb (b4soachk.c 167-205)
+        let gate_body_limit = vgb_max.unwrap_or(1e99);
+        if vgbr_max.is_none() {
+            if gate_body.abs() > gate_body_limit {
+                emit("log", severity: Severity::Warning, msg: "Vgb has exceeded Vgb_max", value: gate_body, maximum: gate_body_limit);
+            }
+        } else {
+            let reverse = vgbr_max.unwrap_or(1e99);
+            let forward_value = gate_body;
+            let reverse_value = -gate_body;
+            let forward_limit = if n_channel { gate_body_limit } else { reverse };
+            let reverse_limit = if n_channel { reverse } else { gate_body_limit };
+            if forward_value > forward_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgb has exceeded Vgb_max" } else { "Vgb has exceeded Vgbr_max" }, value: gate_body, maximum: forward_limit);
+            }
+            if reverse_value > reverse_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vgb has exceeded Vgbr_max" } else { "Vgb has exceeded Vgb_max" }, value: gate_body, maximum: reverse_limit);
+            }
+        }
+        // Vbs (b4soachk.c 207-262): without vbs_max the body-drain limit stands in
+        let body_source_limit = vbs_max.unwrap_or(vbd_max);
+        let body_source_name = if vbs_max.is_some() { "Vbs has exceeded Vbs_max" } else { "Vbs has exceeded Vbd_max" };
+        if vbsr_max.is_none() {
+            if body_source.abs() > body_source_limit {
+                emit("log", severity: Severity::Warning, msg: body_source_name, value: body_source, maximum: body_source_limit);
+            }
+        } else {
+            let reverse = vbsr_max.unwrap_or(1e99);
+            let forward_value = body_source;
+            let reverse_value = -body_source;
+            let forward_limit = if n_channel { body_source_limit } else { reverse };
+            let reverse_limit = if n_channel { reverse } else { body_source_limit };
+            if forward_value > forward_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { body_source_name } else { "Vbs has exceeded Vbsr_max" }, value: body_source, maximum: forward_limit);
+            }
+            if reverse_value > reverse_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vbs has exceeded Vbsr_max" } else { body_source_name }, value: body_source, maximum: reverse_limit);
+            }
+        }
+        // Vbd (b4soachk.c 264-300)
+        if vbdr_max.is_none() {
+            if body_drain.abs() > vbd_max {
+                emit("log", severity: Severity::Warning, msg: "Vbd has exceeded Vbd_max", value: body_drain, maximum: vbd_max);
+            }
+        } else {
+            let reverse = vbdr_max.unwrap_or(1e99);
+            let forward_value = body_drain;
+            let reverse_value = -body_drain;
+            let forward_limit = if n_channel { vbd_max } else { reverse };
+            let reverse_limit = if n_channel { reverse } else { vbd_max };
+            if forward_value > forward_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vbd has exceeded Vbd_max" } else { "Vbd has exceeded Vbdr_max" }, value: body_drain, maximum: forward_limit);
+            }
+            if reverse_value > reverse_limit {
+                emit("log", severity: Severity::Warning, msg: if n_channel { "Vbd has exceeded Vbdr_max" } else { "Vbd has exceeded Vbd_max" }, value: body_drain, maximum: reverse_limit);
+            }
+        }
+    }
 }

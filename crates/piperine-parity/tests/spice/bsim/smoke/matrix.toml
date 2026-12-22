@@ -1,5 +1,5 @@
 # The smoke twins of the BSIM4 transistor (T119 to T122): the library's Bsim4 against ngspice-47's level 14 with its
-# defaults, one operating point per polarity.
+# defaults, one operating point and one small-signal sweep per polarity, and the output noise of an nmos stage.
 
 [[cell]]
 condition = "an nmos with the defaults of the card, the drain through 1 kΩ from 1 V, the gate at 1 V"
@@ -14,3 +14,24 @@ analysis = "op"
 case = "pmos_operating_point"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an nmos common-source stage, the AC response of its conductances and of the charges of capmod 2"
+analysis = "ac"
+case = "nmos_small_signal"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a pmos common-source stage, the AC response of its conductances and of the charges of capmod 2"
+analysis = "ac"
+case = "pmos_small_signal"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "an nmos common-source stage, the output noise of the channel (tnoimod 0, fnoimod 1) and of the load"
+analysis = "noise"
+case = "nmos_noise"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"

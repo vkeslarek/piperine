@@ -24,7 +24,7 @@ impl BsimMatrix {
 }
 
 #[test]
-fn the_bsim4_smoke_twins_solve_their_operating_points_as_ngspice_does() {
+fn the_bsim4_smoke_twins_answer_as_ngspice_does() {
     let (cells, comparisons) = BsimMatrix::walk("smoke");
-    assert!(cells == 2 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells == 5 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }

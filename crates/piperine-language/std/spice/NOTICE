@@ -47,6 +47,8 @@ Files this library derives from:
 - src/spicelib/devices/bjt/bjtsetup.c
 - src/spicelib/devices/bjt/bjttemp.c
 - src/spicelib/devices/bsim4/b4.c
+- src/spicelib/devices/bsim4/b4acld.c
+- src/spicelib/devices/bsim4/b4ask.c
 - src/spicelib/devices/bsim4/b4check.c
 - src/spicelib/devices/bsim4/b4geo.c
 - src/spicelib/devices/bsim4/b4ld.c

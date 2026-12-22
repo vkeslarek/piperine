@@ -3207,6 +3207,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim4: charge, NQS, noise, reported quantities`
 
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim4.msl` (the charges of `capmod` 0, 1 and 2 with `cvchargemod` and `xpart`, the overlap and junction charges, the transient NQS on the node `charge` and the AC NQS of `acnqsmod` as two lag nodes in the small-signal sweeps, the thermal noise of `tnoimod` 0, 1 and 2 with the correlated gate noise as one source on two paths, the flicker noise of `fnoimod` 0 and 1, the shot noise of the gate currents, the resistor noises, the reported quantities of `b4ask.c` as named lets, the SOA check of `b4soachk.c` and the `u0temp`/`vsattemp` refusals in an `on settle()` reaction; every current now scaled by `mult_i m`, every charge by `mult_q m`), `std/spice/NOTICE`, the smoke cells `nmos_small_signal`, `pmos_small_signal`, `nmos_noise` in `crates/piperine-parity/tests/spice/bsim/smoke/`; needs F2, SC1, SC2, SC3
+
 #### T123: Parity matrix: `Bsim4`
 
 **What**: Fill the parity matrix of `Bsim4` (design §6.2): the MOS rows; the geometry grid; each selector at each value; gate current; NQS; stress parameters; a binned card; three temperatures; ngspice's `tests/bsim4` decks. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. Cards are generated from one table (T16). A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.
