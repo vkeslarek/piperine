@@ -1,6 +1,7 @@
 //! A call through a trait bound from source through `Session`, at the operating point and in a transient: the `impl` that
 //! runs is the one whose trait arguments, types and constants, fit those the bound gives the trait (§3.7.6, §3.7.8, §3.8.10),
-//! in a param the elaborator folds and in an analog body the IR calls.
+//! in a param the elaborator folds and in an analog body the IR calls. The same designs read the text of a file through
+//! `include_str` wherever the call stands (§20 rule 1), its path a literal or a `const`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -33,12 +34,24 @@ impl BoundDispatchDesign {
         )
     }
 
-    /// The table of `analysis` (`op`, or a 1 us transient) of `design`, printing `a` and `b`.
-    fn run(design: &str, analysis: &str) -> Table {
+    /// The file every design has beside it, `data.txt`, and its text: what `include_str("data.txt")` reads (§20).
+    const INCLUDED: (&'static str, &'static str) = ("data.txt", "on");
+
+    /// `design` written as `dispatch.msl` in a new directory, beside [`Self::INCLUDED`], opened as a project: the directory is
+    /// kept while the project is.
+    fn project(design: &str) -> (tempfile::TempDir, ApiProject) {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("dispatch.msl");
         std::fs::write(&file, design).expect("write");
+        let (name, text) = Self::INCLUDED;
+        std::fs::write(directory.path().join(name), text).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        (directory, project)
+    }
+
+    /// The table of `analysis` (`op`, or a 1 us transient) of `design`, printing `a` and `b`.
+    fn run(design: &str, analysis: &str) -> Table {
+        let (_directory, project) = Self::project(design);
         let stop = (analysis == "transient").then_some(1e-6);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, print: vec!["a".into(), "b".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -82,10 +95,7 @@ impl BoundDispatchDesign {
 
     /// The failure of `analysis` (`op`, or a 2 us transient) of `design`: at its elaboration or at its run.
     fn failure(design: &str, analysis: &str) -> Failure {
-        let directory = tempfile::tempdir().expect("tmp");
-        let file = directory.path().join("dispatch.msl");
-        std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let (_directory, project) = Self::project(design);
         let stop = (analysis == "transient").then_some(2e-6);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -95,10 +105,7 @@ impl BoundDispatchDesign {
 
     /// The fields of the record `r` a 2 us transient of `design` emits, a design whose `digital for Top` emits it once.
     fn emitted(design: &str) -> Vec<(String, f64)> {
-        let directory = tempfile::tempdir().expect("tmp");
-        let file = directory.path().join("dispatch.msl");
-        std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let (_directory, project) = Self::project(design);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -1101,4 +1108,16 @@ fn comparing_two_function_values_is_e0180() {
 fn a_field_bounded_by_fn_is_called() {
     let items = "struct W<F> { g: F }\nfn ap<F: Fn(f64) -> f64>(w: W<F>, x: f64) -> f64 { (w.g)(x) }";
     BoundDispatchDesign::assert_in_every_position(items, "ap(W { g: |a: f64| a * 3.0 }, 2.0)", 6.0);
+}
+
+/// `include_str(PATH)` with `const PATH: str = "data.txt"` reads the file beside the source (§20 rule 1): its path is any
+/// expression of stage `const` the evaluator reads as a text, here a `const`, and a `const` whose `include_str` path is a `const`
+/// reads it too. The file holds `on`, so a comparison with `"on"` gives 3 and one with `"of"` gives 1, in a param value, an analog
+/// body and a digital body, in both orders of the items.
+#[test]
+fn a_const_path_is_read_by_include_str() {
+    let path = "const PATH: str = \"data.txt\";";
+    BoundDispatchDesign::assert_in_every_position(path, "if include_str(PATH) == \"on\" { 3.0 } else { 1.0 }", 3.0);
+    BoundDispatchDesign::assert_in_every_position(path, "if include_str(PATH) == \"of\" { 3.0 } else { 1.0 }", 1.0);
+    BoundDispatchDesign::assert_in_every_position(&format!("{path}\nconst TEXT: str = include_str(PATH);"), "if TEXT == \"on\" { 3.0 } else { 1.0 }", 3.0);
 }

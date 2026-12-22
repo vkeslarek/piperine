@@ -260,8 +260,8 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.files.reads()
     }
 
-    /// The text of the `const` item `decl` whose initializer is `include_str("path")`: the file
-    /// beside the source that holds the `const`, read the first time (§20 rules 1 to 4). An
+    /// The text of the `const` item `decl` whose initializer is `include_str(path)`: the file beside the source that holds the
+    /// call, its path any text the evaluator reads (a literal, a `const`, ..), read the first time (§20 rules 1 to 4). An
     /// initializer of another form is [`ConstFault::Refused`]: the subset has no other text.
     pub fn text(&mut self, decl: DeclarationId) -> Result<Arc<str>, ConstFault> {
         let data = self.design.declaration_data(decl);
@@ -269,14 +269,10 @@ impl<'d, 't> ConstEval<'d, 't> {
             return Err(ConstFault::NoValue { declaration: decl });
         };
         let expr = *expr;
-        let Some(literal) = self.design.included_path(expr) else {
+        if self.design.include_str_argument(expr).is_none() {
             return Err(ConstFault::refused(expr, ConstantForm::TextValueOtherThanIncludeStr));
-        };
-        let Some(path) = literal.str_value() else {
-            return Err(ConstFault::refused(expr, ConstantForm::IncludeStrPathWithUndefinedEscape));
-        };
-        let source = self.design.file_data(data.file).path.clone();
-        self.files.text(source.as_deref(), &path).map_err(|fault| ConstFault::File { expression: expr, fault })
+        }
+        self.text_of_expression(expr, &Bindings::new()).map(|(_, text)| text)
     }
 
     /// The value of a `const` item, folded the first time it is asked for.

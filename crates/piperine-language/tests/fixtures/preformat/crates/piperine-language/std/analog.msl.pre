@@ -512,7 +512,12 @@ pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= 
     }>(x) { num, den: poly_s(poles) }
 }
 
-pub extern "intrinsic" fn table_model<const N: usize>(x: f64, table: [(f64, f64); N], control: str) -> f64;
+pub extern "intrinsic" fn table_model<const N: usize>(
+    x: f64,
+    table: [(f64, f64); N],
+    #[stage(const)]
+    control: str,
+) -> f64;
 
 pub fn db10(x: f64) -> f64 {
     10.0 * x.log10()

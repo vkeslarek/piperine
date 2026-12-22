@@ -520,9 +520,16 @@ pub fn same<T: Repr>(a: T, b: T) -> bool {
     a.encode() == b.encode()
 }
 
-pub extern "intrinsic" fn matches_bits<const N: usize>(s: Logic<N>, pattern: str) -> bool;
+pub extern "intrinsic" fn matches_bits<const N: usize>(
+    s: Logic<N>,
+    #[stage(const)]
+    pattern: str,
+) -> bool;
 
-pub extern "intrinsic" fn logic<const N: usize>(pattern: str) -> Logic<N>;
+pub extern "intrinsic" fn logic<const N: usize>(
+    #[stage(const)]
+    pattern: str,
+) -> Logic<N>;
 ```
 
 | Function | Result |
@@ -1496,7 +1503,12 @@ pub module laplace_np<const N: usize, const D: usize>(x: f64) -> f64 where N <= 
 Interpolates a table of samples.
 
 ```rust
-pub extern "intrinsic" fn table_model<const N: usize>(x: f64, table: [(f64, f64); N], control: str) -> f64;
+pub extern "intrinsic" fn table_model<const N: usize>(
+    x: f64,
+    table: [(f64, f64); N],
+    #[stage(const)]
+    control: str,
+) -> f64;
 ```
 
 1. `table` holds `(abscissa, value)` pairs with strictly increasing abscissae. Otherwise `E0704`.
@@ -2212,7 +2224,10 @@ pub fn target(name: str, margin: f64) {
 
 ```rust
 /// The text of the file at `path`, read at elaboration (§20).
-pub extern "intrinsic" fn include_str(path: str) -> str;
+pub extern "intrinsic" fn include_str(
+    #[stage(const)]
+    path: str,
+) -> str;
 
 /// The rows `parse_table` reads: the number types, `bool` and `Option<T>` by the impls below, and structurally (P1.12) a
 /// tuple, an array and a struct whose every part has it.
@@ -2242,9 +2257,15 @@ impl<const N: usize> Integer for UInt<N> {}
 /// A signed integer is an element of `parse_hex`.
 impl<const N: usize> Integer for Int<N> {}
 
-pub extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
+pub extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(
+    #[stage(const)]
+    text: str,
+) -> [Row; N];
 
-pub extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str) -> [T; N];
+pub extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(
+    #[stage(const)]
+    text: str,
+) -> [T; N];
 ```
 
 

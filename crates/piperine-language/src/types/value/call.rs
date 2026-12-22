@@ -12,7 +12,7 @@ use crate::pom::{BodyArgument, BodyTypeKind, CallClass, DeclarationId, Declarati
 use crate::types::generics::GenericsSolver;
 
 use crate::types::check::TypeCheckContext;
-use crate::types::stage::FunctionBodyPositions;
+use crate::types::stage::{ConstArguments, FunctionBodyPositions};
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
 use crate::types::{Builtin, Callee, Capture, IntrinsicBinding, CheckedType, Instantiation, MethodCandidates};
@@ -251,7 +251,10 @@ impl ExpressionTyping<'_, '_> {
         self.state.result.callees.insert(expr, Callee::Function(function));
         self.state.result.expressions[callee.index()] = Some(CheckedType::Fn(params.clone(), Box::new(ret.clone()), Capture::nothing()));
         let parameters = CallParameters::declared(self, function, 0, &params);
-        self.bind_and_check(expr, &parameters, &params, args, None)?;
+        let bound = self.bind_and_check(expr, &parameters, &params, args, None)?;
+        // an argument at a parameter `std` declares `#[stage(const)]` (the text `parse_table` reads, ..) is a position of row 1
+        let design = self.state.design;
+        ConstArguments::note(&mut self.state.positions, design, function, &bound);
         Some(ret)
     }
 

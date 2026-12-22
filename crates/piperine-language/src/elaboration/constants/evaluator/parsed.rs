@@ -12,7 +12,7 @@ use super::table_cells::TableRowSite;
 use super::{Bindings, ConstEval, ConstFault, Width};
 use crate::refusal::forms::ConstantForm;
 use crate::elaboration::value::tables::{HexText, TableFault, TableText};
-use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{BinaryOperator, ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 use crate::pom::LanguageItem;
 use crate::types::{Callee, Length, CheckedType};
 
@@ -77,8 +77,9 @@ impl ConstEval<'_, '_> {
         self.text_of(expr, bindings)
     }
 
-    /// The text `expr` stands for and how a diagnostic names it: an `include_str` (the resolved file), a `const`
-    /// that holds one, or a string literal.
+    /// The text `expr` stands for and how a diagnostic names it: an `include_str` (the resolved file) whose path is itself such
+    /// a text (§20: any expression of stage `const` the evaluator reads as a text), a `const` or a module-body `let` that holds
+    /// one, or a string literal.
     fn text_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<(String, Arc<str>), ConstFault> {
         match self.design.expression_node(expr).kind.clone() {
             BodyExpressionKind::Parenthesized(inner) => self.text_of(inner, bindings),
@@ -86,27 +87,57 @@ impl ConstEval<'_, '_> {
                 Some(text) => Ok(("a string literal".to_string(), Arc::from(text))),
                 None => Err(ConstFault::refused(expr, ConstantForm::StringWithUndefinedEscape)),
             },
-            _ if self.design.included_path(expr).is_some() => {
-                let Some(path) = self.design.included_path(expr).and_then(|literal| literal.str_value()) else {
+            _ if let Some(argument) = self.design.include_str_argument(expr) => {
+                if let BodyExpressionKind::Literal(lit) = &self.design.expression_node(argument).kind
+                    && lit.str_value().is_none()
+                {
                     return Err(ConstFault::refused(expr, ConstantForm::IncludeStrPathWithUndefinedEscape));
-                };
-                let owner = self.design.declaration_data(self.design.expression_node(expr).owner).file;
-                let source = self.design.file_data(owner).path.clone();
-                let text = self.files.text(source.as_deref(), &path).map_err(|fault| ConstFault::File { expression: expr, fault })?;
+                }
+                let (_, path) = self.text_of(argument, bindings)?;
+                let text = self.included_text(expr, &path)?;
                 Ok((format!("`{path}`"), text))
             }
             BodyExpressionKind::Path(_) => match self.path_target(expr) {
-                Some(decl) if matches!(&self.design.declaration_data(decl).kind, DeclarationKind::Const(ConstData { value: Some(_), .. })) => {
-                    let DeclarationKind::Const(ConstData { value: Some(value), .. }) = &self.design.declaration_data(decl).kind else {
-                        return Err(ConstFault::NoValue { declaration: decl });
-                    };
-                    let value = *value;
-                    self.text_of(value, bindings)
-                }
-                _ => Err(ConstFault::refused(expr, ConstantForm::TextThatIsNoIncludeStrOr)),
+                Some(decl) => match &self.design.declaration_data(decl).kind {
+                    DeclarationKind::Const(ConstData { value: Some(value), .. }) => {
+                        let value = *value;
+                        self.text_of(value, bindings)
+                    }
+                    _ => match Self::body_let_value(self.design, decl) {
+                        Some(value) => self.text_of(value, bindings),
+                        None => Err(ConstFault::refused(expr, ConstantForm::TextThatIsNoIncludeStrOr)),
+                    },
+                },
+                None => Err(ConstFault::refused(expr, ConstantForm::TextThatIsNoIncludeStrOr)),
             },
             _ => Err(ConstFault::refused(expr, ConstantForm::TextThatIsNoIncludeStrOr)),
         }
+    }
+
+    /// The text of the file `path` names, as the call of `include_str` at `call` reads it: resolved against the directory of
+    /// the source that holds the call and read the first time it is named (§20 rules 2 to 4); `E0612` or `E0613` at `call`
+    /// when it has no text.
+    pub(crate) fn included_text(&mut self, call: BodyExpressionId, path: &str) -> Result<Arc<str>, ConstFault> {
+        let owner = self.design.declaration_data(self.design.expression_node(call).owner).file;
+        let source = self.design.file_data(owner).path.clone();
+        self.files.text(source.as_deref(), path).map_err(|fault| ConstFault::File { expression: call, fault })
+    }
+
+    /// `a == b`, `a != b`, `a < b`, `a <= b`, `a > b` or `a >= b` of two `str` at `expr`: the `bool` of how their texts compare, by
+    /// code point (§1.5, `impl PartialOrd for str`), each text read as [`Self::text_of`] reads it.
+    pub(super) fn text_comparison(&mut self, expr: BodyExpressionId, op: BinaryOperator, (lhs, rhs): (BodyExpressionId, BodyExpressionId), bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let (_, left) = self.text_of(lhs, bindings)?;
+        let (_, right) = self.text_of(rhs, bindings)?;
+        let order = left.cmp(&right);
+        Ok(TypeConstant::Bool(match op {
+            BinaryOperator::Eq => order.is_eq(),
+            BinaryOperator::Ne => order.is_ne(),
+            BinaryOperator::LessThan => order.is_lt(),
+            BinaryOperator::LessEqual => order.is_le(),
+            BinaryOperator::GreaterThan => order.is_gt(),
+            BinaryOperator::GreaterEqual => order.is_ge(),
+            _ => return Err(ConstFault::refused(expr, ConstantForm::FormInConstExpression)),
+        }))
     }
 
     /// The declaration a path expression names, if it names one.

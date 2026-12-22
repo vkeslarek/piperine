@@ -105,6 +105,12 @@ impl<'e, 'd, 't> Evaluator<'e, 'd, 't> {
         self.engine.text(constant)
     }
 
+    /// The text of the file `path` names, as the call of `include_str` at `call` reads it: beside the source that holds the call,
+    /// read the first time it is named (§20 rules 2 to 4), wherever the call stands.
+    pub fn included_text(&mut self, call: BodyExpressionId, path: &str) -> Result<std::sync::Arc<str>, ConstFault> {
+        self.engine.included_text(call, path)
+    }
+
     /// The residual of `expression` standing at `position`, written by `lowering`: the known value where the position asks
     /// one, the expression as written everywhere else. `None` after the diagnostic of what kept it from either.
     pub fn residual(expression: BodyExpressionId, position: &PositionRow, lowering: &mut dyn ResidualLowering<'d, 't>) -> Option<Evaluated> {

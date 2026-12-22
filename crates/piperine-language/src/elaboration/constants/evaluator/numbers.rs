@@ -484,6 +484,10 @@ impl ConstEval<'_, '_> {
 
     /// A binary operator over `lhs` and `rhs`: `&&` and `||` stop at a left operand that decides.
     pub(super) fn binary(&mut self, expr: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        // two `str` compare by their texts, which the evaluator reads (§20) but holds as no value
+        if matches!(self.typed(lhs), Some(CheckedType::Str)) {
+            return self.text_comparison(expr, op, (lhs, rhs), bindings);
+        }
         // `&&` and `||` the checker resolved to the `impl` function of `LogicalAnd` or `LogicalOr`, or that a bound gives and the instance
         // picks the `impl` of, run it with the right operand as a closure
         if matches!(op, BinaryOperator::And | BinaryOperator::Or) {
