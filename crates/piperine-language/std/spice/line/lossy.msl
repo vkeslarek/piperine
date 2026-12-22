@@ -201,7 +201,8 @@ fn panel_edge(time: f64, delay: f64, panel: u32) -> f64 {
 
 /// The second integral of `h2` of an RLC line at the lag `time`, `∫ (time - u) h2(u) du` over `[delay, time]`, by
 /// Gauss-Legendre quadrature on graded panels. ngspice has no closed form for it: `ltramisc.c` integrates the linear
-/// interpolation of `h2` between its own accepted points (`twiceintlinfunc` in `LTRArlcCoeffsSetup`).
+/// interpolation of `h2` between its own accepted points (`twiceintlinfunc` in `LTRArlcCoeffsSetup`), a difference recorded as
+/// deviation LTRA-1 of the `spice-models` ledger.
 pub fn rlc_h2_twice_integral(time: f64, delay: f64, alpha: f64, beta: f64) -> f64 {
     if time <= delay {
         return 0.0;
@@ -423,7 +424,8 @@ pub module LossyTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical,
     /// Length of the line [m].
     len: f64 where len > 0.0;
     /// How the far end's history is interpolated one delay ago (ngspice: the flags `lininterp`, `quadinterp`,
-    /// `mixedinterp`). The `delay` of the language interpolates by the simulator's rule: no form names the order yet.
+    /// `mixedinterp`). The `delay` of the language interpolates by the simulator's rule: no form names the order yet
+    /// (`spice-models` need SC25), so the param is read by nothing until it does.
     interpolation: LineInterpolation = LineInterpolation::Quadratic;
     /// Whether the step of an LC or RLC line is held below its delay (ngspice: the flags `steplimit`, `nosteplimit`).
     step_control: LineStepControl = LineStepControl::StepLimit;

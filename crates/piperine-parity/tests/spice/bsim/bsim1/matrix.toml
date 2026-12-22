@@ -242,7 +242,7 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "the noise of the drain resistance, the source resistance, the channel and the flicker noise"
 analysis = "noise"
-reason = "ngspice-47 reads inst->B1gm and inst->B1cd in b1noi.c 91 and 98, which bsim1def.h defines as indices of the state vector (B1states+ 7, B1states+ 4): its channel and flicker noise are of an integer index, so it gives no reference; a deviation of the ledger (interface page decision 8)"
+reason = "ngspice-47 reads inst->B1gm and inst->B1cd in b1noi.c 91 and 98, which bsim1def.h defines as indices of the state vector (B1states+ 7, B1states+ 4): its channel and flicker noise are of an integer index, so it gives no reference; deviation BSIM-1 of deviations.md (interface page decision 8)"
 
 [[cell]]
 condition = "a sensitivity analysis"

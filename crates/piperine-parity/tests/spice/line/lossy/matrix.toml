@@ -130,4 +130,4 @@ reason = "the LTRA line has no noise source (ltra/ has no noise routine)"
 [[cell]]
 condition = "the RLC h2 and h3' kernels against ngspice's grid integral"
 analysis = "tran"
-reason = "ngspice integrates a linear interpolation of h2 and of the first integral of h3' between its own accepted points (ltramisc.c, twiceintlinfunc and intlinfunc in LTRArlcCoeffsSetup); the library integrates them by quadrature (SC20, the user's decision); the RLC cells above compare the whole line"
+reason = "ngspice integrates a linear interpolation of h2 and of the first integral of h3' between its own accepted points (ltramisc.c, twiceintlinfunc and intlinfunc in LTRArlcCoeffsSetup); the library integrates the exact kernels by quadrature, since convolve's weight is the exact integral of a kernel given by its lag alone (spec 14.14.6, 14.14.1) and ngspice's depends on its grid: deviation LTRA-1 of deviations.md (SC20, ruled 2026-12-22); the RLC cells above compare the whole line"
