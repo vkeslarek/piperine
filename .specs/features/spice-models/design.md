@@ -368,7 +368,7 @@ A twin is small: one device, its sources, at most a load. The existing fixtures 
 ```
 crates/piperine-parity/tests/spice/<family>/<model>/<case>.cir      the ngspice netlist
 crates/piperine-parity/tests/spice/<family>/<model>/<case>.msl      the MSL twin
-crates/piperine-parity/tests/spice/<family>/<model>/matrix.toml     the cells: case, analysis, quantities, contract (and, for a transient, the windows of time it compares, `compared`), or the refusal and its reason
+crates/piperine-parity/tests/spice/<family>/<model>/matrix.toml     the cells: case, analysis, quantities, contract, or the refusal and its reason
 crates/piperine-parity/tests/parity/spice/<family>.rs               one module per family of the existing `parity` target; it walks the matrices
 ```
 

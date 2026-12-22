@@ -78,20 +78,17 @@ impl MatrixWalker {
 
     /// The comparisons of one cell.
     fn twin(&self, cell: &Cell) -> Result<WalkedCell, String> {
-        let CellBody::Twin { case, quantities, contract, input, compared } = &cell.body else { return Err(format!("{} has no twin", cell.label())) };
+        let CellBody::Twin { case, quantities, contract, input } = &cell.body else { return Err(format!("{} has no twin", cell.label())) };
         let label = self.label(case);
         let kind = AnalysisKind::named(&cell.analysis).ok_or_else(|| format!("{} is of analysis `{}`, which the walker does not run", cell.label(), cell.analysis))?;
         let deck = Deck::read(&self.directory.join(format!("{case}.cir")))?;
-        if !compared.is_empty() && kind != AnalysisKind::Transient {
-            return Err(format!("{} names windows of time, `compared`, and is no transient", cell.label()));
-        }
         let stated = if kind == AnalysisKind::Distortion { AnalysisKind::Transient } else { kind };
         if deck.card().kind() != stated {
             return Err(format!("{} names the analysis `{}` and `{case}.cir` states `.{}`", cell.label(), cell.analysis, deck.card().kind().command()));
         }
         let reference = self.reference(kind, &label, &deck, quantities)?;
         let bench = Bench::load_file(&label, self.directory.join(format!("{case}.msl")));
-        let mut run = CellRun { label, bench, reference, card: deck.card().clone(), quantities: quantities.clone(), contract: contract.contract(), input: input.clone(), compared: compared.clone(), temperature: deck.temperature()? };
+        let mut run = CellRun { label, bench, reference, card: deck.card().clone(), quantities: quantities.clone(), contract: contract.contract(), input: input.clone(), temperature: deck.temperature()? };
         let comparisons = MatrixWalker::compare(kind, &deck, &mut run)?;
         Ok(WalkedCell { condition: cell.condition.clone(), analysis: cell.analysis.clone(), comparisons })
     }

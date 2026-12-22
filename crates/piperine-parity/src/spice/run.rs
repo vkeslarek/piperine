@@ -12,7 +12,6 @@ use crate::golden::{Complex, Golden};
 use crate::ngspice::NgspiceReference;
 use crate::spice::deck::{AnalysisCard, AnalysisKind, Deck};
 use crate::spice::harmonics::{HarmonicTable, RandomStatistics};
-use crate::spice::matrix::TimeWindow;
 use crate::waveform::Waveform;
 
 /// A quantity a cell compares at one point of an analysis: a node voltage `v(<node>)` or the flow of a source `i(<source>)`.
@@ -79,8 +78,6 @@ pub struct CellRun {
     pub contract: ToleranceContract,
     /// The instance whose stimulus is the input of a pole-zero run.
     pub input: Option<String>,
-    /// The windows of time a transient compares; empty, every print point.
-    pub compared: Vec<TimeWindow>,
     /// The temperature of `.options temp=`, in degrees Celsius, when the deck sets one.
     pub temperature: Option<f64>,
 }
@@ -445,15 +442,13 @@ impl TransientComparison<'_> {
         Ok(comparisons)
     }
 
-    /// The waveform at each print point the cell's windows admit against ngspice's value there; the number compared.
+    /// The waveform at each print point against ngspice's value there; the number compared.
     fn compare_points(&self, golden: &Golden, quantity: &Quantity, waveform: &Waveform, rows: &[(f64, f64)]) -> Result<usize, String> {
-        let mut compared = 0;
-        for (time, wanted) in rows.iter().filter(|(time, _)| TimeWindow::admits(&self.run.compared, *time)) {
+        for (time, wanted) in rows {
             let actual = waveform.at(*time).ok_or_else(|| format!("{}: the time {time:e} s lies outside the solver's result", self.run.label))?;
             self.run.contract.assert(&self.run.point(golden, &quantity.vector(), Coordinate::Time(*time)), *wanted, actual);
-            compared += 1;
         }
-        Ok(compared)
+        Ok(rows.len())
     }
 
     /// The statistics of the twin's waveform at ngspice's print points against those of ngspice's samples: two runs of one
