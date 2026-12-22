@@ -564,7 +564,7 @@ impl GenericsSolver<'_, '_> {
         match self.expressions().evaluated_integer(file, expr, position) {
             EvaluatedInteger::Value(value) => return i128::try_from(value).ok().map(ConstTerm::Value),
             EvaluatedInteger::Reported => return None,
-            EvaluatedInteger::NotOne | EvaluatedInteger::Negative(_) => {}
+            EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => {}
         }
         let what = self.expressions().expression_name(expr);
         if let Some(code) = position.row().code() {

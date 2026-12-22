@@ -238,6 +238,11 @@ impl ExpressionTyping<'_, '_> {
             EvaluatedInteger::Value(value) => Some(TagValue::unsigned(value)),
             EvaluatedInteger::Negative(value) => Some(TagValue::signed(value)),
             EvaluatedInteger::Reported => None,
+            EvaluatedInteger::Beyond => {
+                let span = self.state.design.expression_node(expr).span;
+                self.coded(file, "E0111", span, "this discriminant is outside `-2^127` to `2^128 - 1`, which no tag holds (§2 rule 5)".to_string(), "does not fit the tag");
+                None
+            }
             EvaluatedInteger::NotOne => {
                 self.discriminant_not_folded(file, expr);
                 None
