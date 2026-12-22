@@ -115,8 +115,51 @@ impl ValueLowering<'_, '_, '_> {
         self.leaf_enum(group).map(ValueType::Enum)
     }
 
+    /// The type `expr` has when it holds a value of a group lowered as an enum: that enum, or, for a tuple, the tuple of the
+    /// types of its parts. `None` where the checker's type stands.
+    pub(super) fn grouped_type(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<ValueType> {
+        if let Some(leaves) = self.leaf_type_of_expression(expr) {
+            return Some(leaves);
+        }
+        let checked = self.typed(expr).filter(|ty| matches!(ty, CheckedType::Tuple(_)))?;
+        match self.state.design.expression_node(expr).kind.clone() {
+            BodyExpressionKind::Parenthesized(inner) => self.grouped_type(scope, inner),
+            BodyExpressionKind::Tuple(items) => {
+                let declared = self.value_type(&checked)?;
+                let mut parts = self.part_types(&declared);
+                let mut grouped = false;
+                for (part, item) in parts.iter_mut().zip(items) {
+                    if let Some(held) = self.grouped_type(scope, item) {
+                        *part = held;
+                        grouped = true;
+                    }
+                }
+                grouped.then_some(ValueType::Tuple(parts))
+            }
+            BodyExpressionKind::Path(path) => {
+                let PomResolution::Declaration(declaration) = self.state.design.path_node(path).segments.last()?.resolution else { return None };
+                let index = *scope.values.local_index.get(&declaration)?;
+                let held = scope.values.locals[index as usize].value_type.clone();
+                let declared = self.value_type(&checked)?;
+                (held != declared).then_some(held)
+            }
+            BodyExpressionKind::Field { expression: whole, name, .. } => {
+                let ValueType::Tuple(parts) = self.grouped_type(scope, whole)? else { return None };
+                parts.get(name.text.parse::<usize>().ok()?).cloned()
+            }
+            _ => None,
+        }
+    }
+
     /// The enum type of the local `binding` when it holds a value of a group lowered as one.
     pub(super) fn leaf_type_of_binding(&mut self, binding: DeclarationId) -> Option<ValueType> {
+        if let Some((part, group)) = self.leaf_groups().of_tuple_binding(binding) {
+            let checked = self.typed_local(binding)?;
+            let declared = self.value_type(&checked)?;
+            let mut parts = self.part_types(&declared);
+            *parts.get_mut(part)? = ValueType::Enum(self.leaf_enum(group)?);
+            return Some(ValueType::Tuple(parts));
+        }
         let group = match self.state.values.leaf_values.substitution.get(&binding) {
             Some(group) => *group,
             None => self.leaf_groups().of_binding(binding)?,

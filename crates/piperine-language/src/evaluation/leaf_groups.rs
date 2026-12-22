@@ -4,8 +4,9 @@
 //! A group is the leaves that flow into one another's names and expressions ([`LeafSets`]). It is lowered as an enum when
 //! every place it reaches is one the enum stands in: a local `let` of a function or of a behaviour body, a branch, a block's
 //! value, a parenthesis, the right side of an assignment to one of its locals, the callee of a call, an argument given to a
-//! carried parameter ([`CarriedParameters`]), which is specialised for the group, a part of a tuple bound by a `let`, or the
-//! result of a plain function that is only called. A leaf may capture a local of its own group:
+//! carried parameter ([`CarriedParameters`]), which is specialised for the group, a part of a tuple, itself perhaps a part of
+//! a tuple, bound by a `let` or given whole to a parameter of a plain function with one function part, or the result of a
+//! function that is only called. A leaf may capture a local of its own group:
 //! its environment then holds a value of its own enum, held indirectly (R-4). A group that flows anywhere else keeps the
 //! closure lowering.
 
@@ -13,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{CarriedParameters, ElaborationTypes, LeafKind, LeafSet, LeafSets};
 use crate::pom::{BlockNode, BodyExpressionId, BodyExpressionKind, BodyPatternKind, BodyStatementId, BodyStatementKind, DeclarationId, DeclarationKind, Design, PomResolution};
-use crate::types::{CheckedType, Types};
+use crate::types::{Callee, CheckedType, Types};
 
 /// The groups of a design and where they stand.
 #[derive(Debug, Clone, Default)]
@@ -24,6 +25,8 @@ pub struct LeafGroups {
     expressions: BTreeMap<BodyExpressionId, usize>,
     /// The group of each local that holds one.
     bindings: BTreeMap<DeclarationId, usize>,
+    /// The part and the group of each tuple parameter that holds one.
+    parts: BTreeMap<DeclarationId, (usize, usize)>,
 }
 
 impl LeafGroups {
@@ -32,10 +35,10 @@ impl LeafGroups {
         let sets = LeafSets::of_functions(design, types);
         let carried = CarriedParameters::of(design, types);
         let mut found = LeafGroups::default();
-        for group in LeafGroups::components(types, &sets, &carried) {
+        for group in LeafGroups::components(design, types, &sets, &carried) {
             let qualification = LeafQualification { design, types, sets: &sets, carried: &carried, group: &group };
             if qualification.holds() {
-                found.add(types, &sets, &carried, group);
+                found.add(design, types, &sets, &carried, group);
             }
         }
         found
@@ -47,12 +50,32 @@ impl LeafGroups {
         matches!(ty, Some(CheckedType::Fn(..)))
     }
 
+    /// The part of the tuple parameter `binding` that is a function, when `binding` is one a group can be given whole to:
+    /// a parameter of a written function with a body and no generic parameter, typed as a tuple with one function part.
+    fn tuple_part(design: &Design, types: &Types<'_>, binding: DeclarationId) -> Option<usize> {
+        let data = design.declaration_data(binding);
+        let DeclarationKind::FnParam(_) = data.kind else { return None };
+        let owner = design.declaration_data(data.parent?);
+        let DeclarationKind::Fn(signature) = &owner.kind else { return None };
+        let ty = types.local(binding)?;
+        let CheckedType::Tuple(parts) = ty else { return None };
+        if signature.body.is_none() || signature.abi.is_some() || owner.generics_span.is_some() || ty.has_param() {
+            return None;
+        }
+        let mut functions = parts.iter().enumerate().filter(|(_, part)| LeafGroups::is_function(Some(part)));
+        match (functions.next(), functions.next()) {
+            (Some((part, _)), None) => Some(part),
+            _ => None,
+        }
+    }
+
     /// The leaves of `sets` joined wherever one set holds two of them: each component is one group. A carried parameter takes
     /// the group of each call apart, so its set, the union over its calls, joins nothing.
-    fn components(types: &Types<'_>, sets: &LeafSets, carried: &CarriedParameters) -> Vec<LeafSet> {
+    fn components(design: &Design, types: &Types<'_>, sets: &LeafSets, carried: &CarriedParameters) -> Vec<LeafSet> {
         let mut components: Vec<LeafSet> = Vec::new();
         let expressions = sets.expressions().filter(|(expression, _)| !carried.is_read(*expression) && LeafGroups::is_function(types.value_type(*expression))).map(|(_, set)| set);
-        let all = expressions.chain(sets.bindings().filter(|(binding, _)| !carried.contains(*binding) && LeafGroups::is_function(types.local(*binding))).map(|(_, set)| set));
+        // a tuple parameter joins what its calls give its function part
+        let all = expressions.chain(sets.bindings().filter(|(binding, _)| !carried.contains(*binding) && (LeafGroups::is_function(types.local(*binding)) || LeafGroups::tuple_part(design, types, *binding).is_some())).map(|(_, set)| set));
         for set in all.filter(|set| set.leaves().any(|leaf| leaf.kind == LeafKind::Closure)) {
             let mut joined = set.clone();
             components.retain(|component| {
@@ -68,7 +91,7 @@ impl LeafGroups {
     }
 
     /// Adds `group`, with every expression and local it reaches.
-    fn add(&mut self, types: &Types<'_>, sets: &LeafSets, carried: &CarriedParameters, group: LeafSet) {
+    fn add(&mut self, design: &Design, types: &Types<'_>, sets: &LeafSets, carried: &CarriedParameters, group: LeafSet) {
         let index = self.members.len();
         for (expression, set) in sets.expressions().filter(|(expression, _)| !carried.is_read(*expression) && LeafGroups::is_function(types.value_type(*expression))) {
             if set.leaves().any(|leaf| group.contains(leaf)) {
@@ -80,7 +103,19 @@ impl LeafGroups {
                 self.bindings.insert(binding, index);
             }
         }
+        for (binding, set) in sets.bindings() {
+            if let Some(part) = LeafGroups::tuple_part(design, types, binding)
+                && set.leaves().any(|leaf| group.contains(leaf))
+            {
+                self.parts.insert(binding, (part, index));
+            }
+        }
         self.members.push(group);
+    }
+
+    /// The part and the group of the tuple parameter `binding`.
+    pub fn of_tuple_binding(&self, binding: DeclarationId) -> Option<(usize, usize)> {
+        self.parts.get(&binding).copied()
     }
 
     /// The group the expression `expression` holds.
@@ -123,19 +158,28 @@ impl LeafQualification<'_, '_> {
     }
 
     /// Whether the types of every environment are the same wherever the enum is lowered: every leaf is written in a function
-    /// or every one in the same behaviour body, and a group that reaches the specialisation of another function has no leaf
-    /// in a generic one, whose captures take the types of an instance.
+    /// or every one in the same behaviour body, and a group that reaches another function has no leaf of a generic one whose
+    /// types name a parameter, since those take the types of an instance.
     fn has_one_environment(&self) -> bool {
         let owners: BTreeSet<DeclarationId> = self.group.sites().iter().map(|site| self.design.expression_node(*site).owner).collect();
         let is_argument = self.expressions().iter().any(|expression| self.design.parent_expression(*expression).is_some_and(|call| self.carried.takes(self.design, self.types, call, *expression)));
-        let crosses = owners.len() > 1 || is_argument;
+        let is_given_whole = self.sets.bindings().any(|(binding, set)| LeafGroups::tuple_part(self.design, self.types, binding).is_some() && self.meets(set));
+        let crosses = owners.len() > 1 || is_argument || is_given_whole;
         owners.iter().all(|owner| {
             let data = self.design.declaration_data(*owner);
             match data.kind {
-                DeclarationKind::Fn(_) => !(crosses && data.generics_span.is_some()),
+                DeclarationKind::Fn(_) => !(crosses && data.generics_span.is_some() && self.names_a_parameter(*owner)),
                 DeclarationKind::Behavior(_) | DeclarationKind::Reaction(_) => !crosses,
                 _ => false,
             }
+        })
+    }
+
+    /// Whether a leaf written in `owner` has a type, its own or that of a name it captures, that names a generic parameter.
+    fn names_a_parameter(&self, owner: DeclarationId) -> bool {
+        self.group.sites().iter().filter(|site| self.design.expression_node(**site).owner == owner).any(|site| {
+            let captures = self.types.closure_captures(*site).cloned().unwrap_or_default();
+            self.types.value_type(*site).is_some_and(CheckedType::has_param) || captures.iter().any(|captured| self.types.local(*captured).is_some_and(CheckedType::has_param))
         })
     }
 
@@ -184,11 +228,19 @@ impl LeafQualification<'_, '_> {
     }
 
     /// Whether every aggregate that holds a value of the group is a tuple the lowering can type by its parts: one written as
-    /// the value of a `let`, the name a `let` bound to one, never assigned, read by a field or taken apart by a `let`.
+    /// the value of a `let` or as a part of such a tuple, or the name a `let` or a parameter bound to one, never assigned,
+    /// read by a field, taken apart by a `let`, or given whole to a parameter of a function that is only called.
     fn aggregates_stand(&self) -> bool {
-        let expressions = self.sets.expressions().filter(|(expression, set)| !LeafGroups::is_function(self.types.value_type(*expression)) && self.meets(set)).all(|(expression, _)| self.tuple_stands(expression));
-        let bindings = self.sets.bindings().filter(|(binding, set)| !self.carried.contains(*binding) && matches!(self.types.local(*binding), Some(CheckedType::Tuple(_))) && self.meets(set)).all(|(binding, _)| self.is_local(binding) && !self.types.is_assigned(binding));
+        // a plain part read out of such a tuple holds nothing of the group, whatever flowed into the tuple
+        let is_aggregate = |expression: BodyExpressionId| !self.types.value_type(expression).is_some_and(|ty| matches!(ty, CheckedType::Fn(..)) || self.is_plain(ty));
+        let expressions = self.sets.expressions().filter(|(expression, set)| is_aggregate(*expression) && self.meets(set)).all(|(expression, _)| self.tuple_stands(expression));
+        let bindings = self.sets.bindings().filter(|(binding, set)| !self.carried.contains(*binding) && matches!(self.types.local(*binding), Some(CheckedType::Tuple(_))) && self.meets(set)).all(|(binding, _)| (self.is_local(binding) || self.is_tuple_parameter(binding)) && !self.types.is_assigned(binding));
         expressions && bindings
+    }
+
+    /// Whether `binding` is a tuple parameter a group can be given whole to, of a function that is only called.
+    fn is_tuple_parameter(&self, binding: DeclarationId) -> bool {
+        LeafGroups::tuple_part(self.design, self.types, binding).is_some() && self.design.declaration_data(binding).parent.is_some_and(|function| self.is_only_called(function))
     }
 
     /// Whether the tuple `expression`, or the name of one, stands where its parts keep the enum.
@@ -196,12 +248,28 @@ impl LeafQualification<'_, '_> {
         if !matches!(self.types.value_type(expression), Some(CheckedType::Tuple(_))) {
             return false;
         }
-        let bound = self.design.enclosing_statement(expression).is_some_and(|statement| matches!(&self.design.statement_node(statement).kind, BodyStatementKind::Let { initial_value: Some(value), else_: None, .. } if *value == expression));
-        match &self.design.expression_node(expression).kind {
-            BodyExpressionKind::Tuple(_) => bound,
-            BodyExpressionKind::Path(_) => bound || self.design.parent_expression(expression).is_some_and(|parent| matches!(self.design.expression_node(parent).kind, BodyExpressionKind::Field { .. })),
+        let kind = &self.design.expression_node(expression).kind;
+        if !matches!(kind, BodyExpressionKind::Tuple(_) | BodyExpressionKind::Path(_) | BodyExpressionKind::Field { .. }) {
+            return false;
+        }
+        if let Some(statement) = self.design.enclosing_statement(expression) {
+            return matches!(&self.design.statement_node(statement).kind, BodyStatementKind::Let { initial_value: Some(value), else_: None, .. } if *value == expression);
+        }
+        let Some(parent) = self.design.parent_expression(expression) else { return false };
+        match &self.design.expression_node(parent).kind {
+            BodyExpressionKind::Tuple(_) => self.tuple_stands(parent),
+            BodyExpressionKind::Field { .. } => !matches!(kind, BodyExpressionKind::Tuple(_)),
+            BodyExpressionKind::Call { .. } => self.takes_tuple(parent, expression),
             _ => false,
         }
+    }
+
+    /// Whether `argument` stands, in the call `call`, at a tuple parameter of the function called.
+    fn takes_tuple(&self, call: BodyExpressionId, argument: BodyExpressionId) -> bool {
+        let Some(Callee::Function(function)) = self.types.callee(call) else { return false };
+        let Some(position) = self.types.binding(call).and_then(|slots| slots.iter().position(|slot| *slot == Some(argument))) else { return false };
+        let parameter = self.design.declaration_data(function).children.iter().copied().filter(|child| matches!(self.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).nth(position);
+        parameter.is_some_and(|parameter| self.is_tuple_parameter(parameter))
     }
 
     /// Whether `binding` is a `let` of the body of a function or of a behaviour body.
@@ -220,15 +288,16 @@ impl LeafQualification<'_, '_> {
         }
     }
 
-    /// Whether `function` can return the enum: a plain free function with a body, of no generic parameter, whose result type
-    /// is written `fn(..) -> R`, only ever called, every value it returns a value of the group.
+    /// Whether `function` can return the enum: a function with a body, free, generic or of an `impl`, whose result type is
+    /// written `fn(..) -> R` with no generic parameter in it, only ever called, every value it returns a value of the group.
     fn is_returnable(&self, function: DeclarationId) -> bool {
         let data = self.design.declaration_data(function);
         let DeclarationKind::Fn(signature) = &data.kind else { return false };
         let Some(body) = &signature.body else { return false };
-        let in_impl = data.parent.is_some_and(|owner| matches!(self.design.declaration_data(owner).kind, DeclarationKind::Impl(_) | DeclarationKind::Trait(_)));
-        let returns_function = LeafGroups::is_function(signature.return_type.and_then(|ret| self.types.written(ret)));
-        signature.abi.is_none() && data.generics_span.is_none() && !in_impl && returns_function && self.is_block_fed(body) && self.returns(function).all(|value| self.is_member(value)) && self.is_only_called(function)
+        let in_trait = data.parent.is_some_and(|owner| matches!(self.design.declaration_data(owner).kind, DeclarationKind::Trait(_)));
+        let result = signature.return_type.and_then(|ret| self.types.written(ret));
+        let returns_function = LeafGroups::is_function(result) && result.is_some_and(|ty| !ty.has_param());
+        signature.abi.is_none() && !in_trait && returns_function && self.is_block_fed(body) && self.returns(function).all(|value| self.is_member(value)) && self.is_only_called(function)
     }
 
     /// The values of the `return`s of `function`.
@@ -255,7 +324,7 @@ impl LeafQualification<'_, '_> {
             BodyExpressionKind::If { else_, .. } => *else_ == Some(child),
             BodyExpressionKind::Match { arms, .. } => arms.iter().any(|arm| arm.body == child),
             BodyExpressionKind::Call { callee, .. } if *callee == child => self.names_one_of(child, bindings),
-            BodyExpressionKind::Call { .. } => self.carried.takes(self.design, self.types, parent, child),
+            BodyExpressionKind::Call { .. } => self.carried.takes(self.design, self.types, parent, child) || self.takes_tuple(parent, child),
             BodyExpressionKind::Tuple(_) => self.is_member(parent) && self.tuple_stands(parent),
             BodyExpressionKind::Return(_) => self.is_returnable(self.design.expression_node(parent).owner) && !self.is_inside_a_closure(parent),
             BodyExpressionKind::Assign { op: None, left, right } => (*left == child || *right == child) && self.names_one_of(*left, bindings),

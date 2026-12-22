@@ -112,19 +112,7 @@ impl ValueLowering<'_, '_, '_> {
             return Some(self.emit(Expression::Unit, ValueType::Unit, origin));
         }
         let written: Vec<(usize, BodyExpressionId)> = items.iter().copied().enumerate().collect();
-        let mut wanted = self.part_types(&ty);
-        // a part that holds a value of a closure group has the group's enum, and the tuple the type of its parts
-        let mut ty = ty;
-        let mut grouped = false;
-        for (part, item) in wanted.iter_mut().zip(items) {
-            if let Some(leaves) = self.leaf_type_of_expression(*item) {
-                *part = leaves;
-                grouped = true;
-            }
-        }
-        if grouped {
-            ty = ValueType::Tuple(wanted.clone());
-        }
+        let wanted = self.part_types(&ty);
         self.assemble(scope, &written, &wanted, &ty, origin, Expression::Tuple)
     }
 
@@ -166,7 +154,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The type of each part of the struct or tuple type `ty`, in order.
-    fn part_types(&self, ty: &ValueType) -> Vec<ValueType> {
+    pub(super) fn part_types(&self, ty: &ValueType) -> Vec<ValueType> {
         match ty {
             ValueType::Tuple(parts) => parts.clone(),
             ValueType::Struct(id) => self.state.values.type_arena.field_types(*id).to_vec(),

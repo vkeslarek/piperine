@@ -166,6 +166,46 @@ fn elab02_ac1_text_and_reference_leaves_chosen_run_time_dispatch() {
 }
 
 #[test]
+fn closure_groups_through_nested_tuples_whole_tuples_and_method_returns_lower_as_enums() {
+    // C108 (ELAB-02 AC 1): a group held in a tuple inside a tuple, one given whole to a function as a tuple, one an `impl`
+    // function returns and one a generic function returns are each an enum
+    let items = "fn double(x: u8) -> u8 { x * 2 }
+    struct Chooser { bias: u8 }
+    impl Chooser { fn choose(self, c: bool) -> fn(u8) -> u8 { if c && self.bias == 0 { |x: u8| x + 1 } else { double } } }
+    fn pickier<T>(c: bool, seed: T) -> fn(u8) -> u8 { if c { |x: u8| x + 3 } else { double } }
+    fn first(t: (fn(u8) -> u8, u8)) -> u8 { let f = t.0; f(t.1) }
+    fn pick(c: bool, a: u8) -> u8 {
+        let k = a + 1;
+        let g = if c { |x: u8| x + k } else { double };
+        let nested = ((g, 1u8), 2u8);
+        let inner = nested.0;
+        let h = inner.0;
+        let e = if c { |x: u8| x + 1 } else { double };
+        let t = (e, a);
+        let s = Chooser { bias: 0 };
+        let m = s.choose(c);
+        let n = pickier(c, a);
+        h(1) + first(t) + m(a) + n(a)
+    }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, "q <- pick(q > 3, q);"), "Top");
+
+    let first = ir.functions().find(|function| function.name() == "first").expect("`first`");
+    assert!(matches!(&first.params()[0].value_type, ValueType::Tuple(parts) if matches!(parts[0], ValueType::Enum(_))), "{:?}", first.params()[0].value_type);
+    for name in ["choose", "pickier"] {
+        let returning = ir.functions().find(|function| function.name().contains(name) && !function.name().contains("$leaves")).unwrap_or_else(|| panic!("no `{name}`: {}", ir.print_structural()));
+        assert!(matches!(returning.return_type(), ValueType::Enum(_)), "{name}: {:?}", returning.return_type());
+    }
+    let pick = IrReading::function_text(&ir, "pick");
+    assert!(!pick.contains("|x|"), "{pick}");
+
+    // with `a = 7` the arms of `c` give `9 + 8 + 8 + 10` and `2 + 14 + 14 + 14`
+    for (chosen, expected) in [("true", "35"), ("false", "44")] {
+        let values = IrReading::param_values(&ElaborationForms::with_params(items, &format!("p: u8 = pick({chosen}, 7);")));
+        assert_eq!(values, vec![expected.to_string()], "c = {chosen}");
+    }
+}
+
+#[test]
 fn eval03_ac3_function_has_elaboration_value_type_signature_specialise() {
     // C154 (EVAL-03 AC 3): `apply` takes a closure through its `F: Fn` bound. Its arguments `g` and `h` are chosen at run time,
     // so each has a leaf set of two closures: `apply` is one IR function for `g`'s set and one for `h`'s, the memoised one of

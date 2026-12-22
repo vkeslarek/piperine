@@ -177,7 +177,7 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         // a value of a closure group lowered as an enum over its leaves has that enum's type (`leaf_values.rs`)
-        let ty = self.leaf_type_of_expression(expr).unwrap_or(ty);
+        let ty = self.grouped_type(scope, expr).unwrap_or(ty);
         // a function item of such a group is the variant of its leaf
         if matches!(node.kind, BodyExpressionKind::Path(_)) && self.is_leaf_site(expr) {
             return self.lower_leaf(scope, expr, origin);
