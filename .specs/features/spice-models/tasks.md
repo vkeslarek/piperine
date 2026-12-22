@@ -2569,6 +2569,8 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 
 **Fix round 1 (2026-12-22)**: the fitted polynomials are read in `1/s` (deviation CPL-1: ngspice reads them in `y = Scaling_F / s`, a lossy line runs nearly lossless); `one_line`, `ibm_pair`, `four_lines` are reasons, the `pair_*` decks run at the floor of R
 
+**Fix round 2 (2026-12-22)**: ruling (c) on finding 29: each mode of `L` and `C` is a single lossy line set up by `txlsetup.c`, so `N = 1` is `SingleLossyTransmissionLine` by construction; a loss that couples the modes is refused by name; the `forbidden` path of `cplload.c` (a zero constant term of `cplsetup.c`'s products) has no counterpart and is gone. CPL-1 rewritten, PARA REVISÃO. A symmetric lossy pair, `g > 0` included, is held against its even and odd `SingleLossyTransmissionLine`s (finding 39)
+
 #### T92: `LossyTransmissionLine`
 
 **What**: The four line cases of the LTRA model. Each port equation is a direct term, a `delay` term for the wavefront and `convolve` terms whose second integrals are the closed forms of `ltramisc.c`; the AC responses are `ltraacld.c`'s; the step-control options map to `bound_step` and the compaction tolerances. Written from `ltra/{ltraset,ltratemp,ltraload,ltraacld,ltramisc,ltratrun,ltraacct}.c`; the file's header names those files and carries the notice reference.

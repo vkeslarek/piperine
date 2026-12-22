@@ -101,7 +101,7 @@ ngspice: element `Y`, `.model ... txl` (`txl/`). A lossy line with each end refe
 
 ## `CoupledTransmissionLines<const N: usize>(near, far)`
 
-ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end referred to ground; `near: [Electrical; N]`, `far: [Electrical; N]`. The same rational approximation per mode, after the diagonalization of the `N` by `N` matrices.
+ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end referred to ground; `near: [Electrical; N]`, `far: [Electrical; N]`. Each mode of `L` and `C` (the voltage modes `Tv`, by ngspice's Jacobi rotations) is a single lossy line with `txlsetup.c`'s approximation, so `N = 1` is `SingleLossyTransmissionLine`; a loss that couples the modes is refused by name (deviation CPL-1, fix round 2, finding 29: ngspice's own `cplsetup.c` is neither the line nor its series at ordinary loss). Only the diagonal of `r` is raised to 1e-4 ohm/m.
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |

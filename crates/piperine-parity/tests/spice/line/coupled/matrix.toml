@@ -3,7 +3,7 @@
 [[cell]]
 condition = "ngspice's cpl3_4_line deck: four coupled lines, a pulse into line 1 through 1 kohm, the other ends to ground through 1 kohm and 1 Mohm"
 analysis = "tran"
-reason = "ngspice-47's cpl reads its fitted polynomials in y = Scaling_F / s as if in 1/s (deviation CPL-1: cplsetup.c 1044, 1092, 1625-1626, 509-511; cplload.c 445): the loss of these lines (R length / 2 Z0 near 6e-3) is dropped by ngspice and kept by the library; the twin is kept for an ngspice that reads them in 1/s"
+reason = "ngspice-47's cpl setup is neither the line nor its series at its loss (deviation CPL-1: cplsetup.c 1211, the polynomials in y = Scaling_F / s read as if in 1/s and fitted through samples 8 length apart): the loss of these lines (R length / 2 Z0 near 6e-3) is dropped by ngspice; the library runs each mode as the txl line (the loss here is diagonal in the modes of L and C, equal lines with equal couplings); the twin is kept for an ngspice that computes the series"
 
 [[cell]]
 condition = "a nearly lossless coupled pair (R at the 1e-4 ohm/m floor of cpl, G = 0, where deviation CPL-1 moves nothing), a pulse into line 1, 50 ohm terminations: the near- and far-end crosstalk on line 2"
@@ -15,12 +15,12 @@ contract = "TRAN_VOLTAGE"
 [[cell]]
 condition = "one line of the cpl model, the line of the single_lossy step"
 analysis = "tran"
-reason = "ngspice-47's cpl reads its fitted polynomials in y = Scaling_F / s as if in 1/s (cplsetup.c 1044, 1092, 1625-1626, 509-511; cplload.c 445), so this line runs nearly lossless in ngspice: v(b) 0.49996 at 15 ns against 0.16246 for the same line as txl, the DC value 0.167; the library reads them in 1/s (deviation CPL-1), and the test one_coupled_line_equals_the_single_lossy_line holds it to SingleLossyTransmissionLine; the twin is that test's"
+reason = "ngspice-47's cpl setup reads its polynomials in y = Scaling_F / s as if in 1/s and fits them through samples 8 length apart (deviation CPL-1: cplsetup.c 1211, 1625-1626, 509-511; cplload.c 445), so this line runs nearly lossless in ngspice: v(b) 0.49996 at 15 ns against 0.16246 for the same line as txl, the DC value 0.167; the library runs the one mode as the txl line, and the test one_coupled_line_equals_the_single_lossy_line holds it to SingleLossyTransmissionLine; the twin is that test's"
 
 [[cell]]
 condition = "ngspice's cpl_ibm2 deck: a coupled pair, a pulse into line 1 through 50 ohms, line 2 held by 10 ohms, 100 ohm loads"
 analysis = "tran"
-reason = "ngspice-47's cpl reads its fitted polynomials in y = Scaling_F / s as if in 1/s (deviation CPL-1: cplsetup.c 1044, 1092, 1625-1626, 509-511; cplload.c 445): the loss of this pair (R length / 2 Z0 near 1e-3) is dropped by ngspice and kept by the library; the twin is kept for an ngspice that reads them in 1/s"
+reason = "ngspice-47's cpl setup is neither the line nor its series at its loss (deviation CPL-1: cplsetup.c 1211, the polynomials in y = Scaling_F / s read as if in 1/s and fitted through samples 8 length apart): the loss of this pair (R length / 2 Z0 near 1e-3) is dropped by ngspice; the library runs its even and odd modes as txl lines, which a_symmetric_lossy_pair_equals_its_even_and_odd_lines holds; the twin is kept for an ngspice that computes the series"
 
 [[cell]]
 condition = "the coupled pair of pair_crosstalk with both far ends open"

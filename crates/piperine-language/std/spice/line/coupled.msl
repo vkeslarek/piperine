@@ -1,33 +1,34 @@
-// Derived from ngspice-47: src/spicelib/devices/cpl/cplload.c, src/spicelib/devices/cpl/cplsetup.c.
+// Derived from ngspice-47: src/spicelib/devices/cpl/cplload.c, src/spicelib/devices/cpl/cplsetup.c,
+// src/spicelib/devices/txl/txlsetup.c.
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
 //! The coupled lossy transmission lines of ngspice (`P`, `.model ... cpl`): `N` lines, each end referred to ground. The
-//! setup of `cplsetup.c` diagonalizes `Z Y` by Jacobi rotations at eight values of `y = F/s` (`F` the `Scaling_F` of
-//! `cplsetup.c`), fits a polynomial in `y` to each entry of the modal matrices and reads it in `1/s` (coefficient `k` times
-//! `F^k`: ngspice reads it in `y` itself, a defect recorded as deviation CPL-1), takes each mode's delay and attenuation from its eigenvalue, and approximates every
-//! entry of the three transfer matrices by the Padé form of `std::spice::line::pade`; `cplload.c` filters each end's
-//! voltages by the admittance matrix and the far end's voltages and currents, delayed per mode, by the two transfer
-//! matrices. The functions of this file restate `cplsetup.c` in its order.
+//! lines are split into `N` independent modes by the voltage modes `Tv` of `L` and `C` (`Tv^T C Tv` and
+//! `Tv^-1 L Tv^-T` diagonal, from ngspice's Jacobi rotations of `cplsetup.c`), and each mode is a single lossy line with
+//! the setup of `txlsetup.c`: its delay, and its admittance, propagation and their product as three-pole Padé forms of
+//! the true series in `1/s` (`std::spice::line::single_lossy`). One line (`N = 1`) is therefore
+//! `SingleLossyTransmissionLine` itself. ngspice's own setup fits one polynomial in `y = Scaling_F / s` through eight
+//! samples spaced `8 length` apart and one Padé form to each product of modal matrices; at ordinary loss that is
+//! neither the line nor its series (deviation CPL-1), so the library does not follow it.
 
-use std::spice::line::pade::{PoleTerm, cubic_first_root_start, complex_residue, first_section, pade_cubic, pair_section, real_residue};
+use std::spice::line::pade::{first_section, pair_section};
+use std::spice::line::single_lossy::{LossyLineApproximation, lossy_line_approximation};
 
-/// The degree of the polynomials in `y` (`Left_deg` of `multi_line.h`); eight samples of `y` are taken.
-const DEGREE: usize = 7;
-
-/// The least series resistance per length ngspice takes for every entry of `R` (`ReadCpL`) [Ω/m].
+/// The least series resistance per length ngspice takes for a line (`ReadCpL`) [Ω/m]: the diagonal of `R` is raised to it.
 const LEAST_RESISTANCE: f64 = 1.0e-4;
 
 /// The least pivot of the inversion of the modal matrix (`epsilon` of `cplsetup.c`).
 const INVERSION_PIVOT: f64 = 1.0e-88;
-
-/// The least pivot of the elimination of a Padé form (`epsi_mult` of `cplsetup.c`).
-const PADE_PIVOT: f64 = 1.0e-28;
 
 /// The largest off-diagonal entry the Jacobi rotations leave (`epsi2` of the `diag.c` part of `cplsetup.c`).
 const ROTATION_TOLERANCE: f64 = 1.0e-8;
 
 /// The most Jacobi rotations taken before the setup is refused: ngspice's loop has no bound and would not return.
 const ROTATION_LIMIT: u32 = 100000;
+
+/// The largest off-diagonal entry of the modal `R` or `G`, relative to the largest entry, that is read as zero: a hundred
+/// times the residue the Jacobi rotations leave, so a loss the modes of `L` and `C` decouple is never refused for rounding.
+const MODAL_COUPLING_TOLERANCE: f64 = 1.0e-6;
 
 /// The diagonalization of a symmetric matrix by Jacobi rotations (`diag` and `rotate` of `cplsetup.c`): the rotated
 /// matrix (its upper triangle), the eigenvectors as columns and the eigenvalues.
@@ -40,173 +41,18 @@ pub struct Diagonalization<const N: usize> {
     pub values: [f64; N],
 }
 
-/// What `loop_ZY` of `cplsetup.c` leaves for one sample `y`: the modal matrices `Sv` and `Sv_1` and the mode eigenvalues `D`.
-pub struct ModalSample<const N: usize> {
-    /// `Sv`, the voltage modes scaled by the square root of the least eigenvalue of `C`.
-    pub voltage_modes: [[f64; N]; N],
-    /// `Sv_1`, the inverse voltage modes.
-    pub inverse_voltage_modes: [[f64; N]; N],
-    /// `D`, the eigenvalues of `sqrt(Y) Z sqrt(Y)`.
-    pub values: [f64; N],
-}
-
-/// What `coupled` of `cplsetup.c` gives the line: per mode its delay, and the admittance and the two transfer matrices as
-/// pole terms (ngspice's `SIV`, `IWI`, `IWV` after `generate_out`, read by `ReadCpL`).
+/// The setup of `N` coupled lines: the voltage modes, and per mode a single lossy line.
 pub struct CoupledLineApproximation<const N: usize> {
-    /// The delay of each mode [s] (`TAU`).
+    /// The delay of each mode [s].
     pub delays: [f64; N],
-    /// The admittance matrix, entry `[j][k]` from the voltage of line `k` to the current of line `j` (`h1t`).
-    pub admittance: [[PoleTerm; N]; N],
-    /// The current transfer, entry `[j][k][l]` from the far current of line `k` in mode `l` (`h2t`).
-    pub currents: [[[PoleTerm; N]; N]; N],
-    /// The voltage transfer, entry `[j][k][l]` from the far voltage of line `k` in mode `l` (`h3t`).
-    pub voltages: [[[PoleTerm; N]; N]; N],
-    /// Whether an entry of a transfer matrix has a zero constant term, a line ngspice refuses at its first transient load.
-    pub forbidden: bool,
-}
-
-/// One Newton step of ngspice's cubic root polish in Horner's form (`root3` of `cplsetup.c`).
-fn newton_step(a1: f64, a2: f64, a3: f64, x: f64) -> f64 {
-    let value = x * (x * (x + a1) + a2) + a3;
-    let slope = x * (2.0 * a1 + 3.0 * x) + a2;
-    x - value / slope
-}
-
-/// The roots of `x^3 + a1 x^2 + a2 x + a3` as `find_roots` of `cplsetup.c` finds them, and whether the last two are the
-/// complex pair `x2 ± j x3`: the first root polished by Newton steps until two iterates are within 5e-4 (the start kept
-/// after 32), then the quotient's two roots.
-fn cubic_roots(a1: f64, a2: f64, a3: f64) -> ([f64; 3], bool) {
-    let x = cubic_first_root_start(a1, a2, a3);
-    let start = x;
-    let count = 0;
-    let next = newton_step(a1, a2, a3, x);
-    while (next - x).abs() > 5.0e-4 {
-        count += 1;
-        if count == 32 {
-            x = start;
-            break;
-        }
-        x = next;
-        next = newton_step(a1, a2, a3, x);
-    }
-    let b1 = a1 + x;
-    let b2 = -a3 / x;
-    let discriminant = b1 * b1 - 4.0 * b2;
-    if discriminant < 0.0 {
-        ([x, -0.5 * b1, 0.5 * (-discriminant).sqrt()], true)
-    } else {
-        let root = discriminant.sqrt();
-        let x2 = if b1 >= 0.0 {
-            -0.5 * (b1 + root)
-        } else {
-            -0.5 * (b1 - root)
-        };
-        ([x, x2, b2 / x2], false)
-    }
-}
-
-/// The Padé form of the normalized series `b` (`b[0] = 1`) with the limit `limit`, as poles and residues (`Pade_apx` of
-/// `cplsetup.c`), with the constant 1.
-fn pade_term(limit: f64, b: [f64; 8]) -> PoleTerm {
-    let form = pade_cubic(limit, [b[0], b[1], b[2], b[3], b[4], b[5]], PADE_PIVOT, "cpl: Gaussian elimination (mult) fails during setup of CPL");
-    let (poles, complex) = cubic_roots(form.p1, form.p2, form.p3);
-    let first = real_residue(form, poles[0]);
-    let residues = if complex {
-        let (real, imaginary) = complex_residue(form, poles[1], poles[2]);
-        [first, real, imaginary]
-    } else {
-        [first, real_residue(form, poles[1]), real_residue(form, poles[2])]
-    };
-    PoleTerm { constant: 1.0, residues: residues, poles: poles, complex: complex }
-}
-
-/// The value at 0 of the polynomial of degree `n - 1` through the points `(xa[i], ya[i])`, `i` from 1 to `n`, by Neville's
-/// algorithm (`polint` of `cplsetup.c`, after Numerical Recipes). Two equal abscissae are ngspice's fatal "(Error) in
-/// routine POLINT".
-fn neville_at_zero(xa: [f64; 9], ya: [f64; 9], n: usize) -> f64 {
-    let nearest = 1;
-    let distance = xa[1].abs();
-    let c = [0.0; 9];
-    let d = [0.0; 9];
-    for i in 1..n + 1 {
-        if xa[i].abs() < distance {
-            nearest = i;
-            distance = xa[i].abs();
-        }
-        c[i] = ya[i];
-        d[i] = ya[i];
-    }
-    let y = ya[nearest];
-    let index = nearest - 1;
-    for m in 1..n {
-        for i in 1..n - m + 1 {
-            let ho = xa[i];
-            let hp = xa[i + m];
-            let w = c[i + 1] - d[i];
-            let difference = ho - hp;
-            if difference == 0.0 {
-                return panic("cpl: (Error) in routine POLINT");
-            }
-            let ratio = w / difference;
-            d[i] = hp * ratio;
-            c[i] = ho * ratio;
-        }
-        let correction = if 2 * index < n - m {
-            c[index + 1]
-        } else {
-            let held = d[index];
-            index -= 1;
-            held
-        };
-        y = y + correction;
-    }
-    y
-}
-
-/// The coefficients of the polynomial of degree 7 through the eight samples `samples` at the abscissae `abscissae`
-/// (`match` of `cplsetup.c`): the value at 0, then the samples deflated by it and divided by their abscissa, the point
-/// nearest 0 dropped, seven times more.
-fn polynomial_through(abscissae: [f64; 8], samples: [f64; 8]) -> [f64; 8] {
-    let x = abscissae;
-    let y = samples;
-    let coefficients = [0.0; 8];
-    for j in 0..DEGREE + 1 {
-        let count = DEGREE + 1 - j;
-        let shifted_x = [0.0; 9];
-        let shifted_y = [0.0; 9];
-        for i in 0..count {
-            shifted_x[i + 1] = x[i];
-            shifted_y[i + 1] = y[i];
-        }
-        coefficients[j] = neville_at_zero(shifted_x, shifted_y, count);
-        let smallest = 1.0e38;
-        let nearest = 0;
-        for i in 0..count {
-            if x[i].abs() < smallest {
-                smallest = x[i].abs();
-                nearest = i;
-            }
-            if x[i] != 0.0 {
-                y[i] = (y[i] - coefficients[j]) / x[i];
-            }
-        }
-        for i in nearest + 1..count {
-            y[i - 1] = y[i];
-            x[i - 1] = x[i];
-        }
-    }
-    coefficients
-}
-
-/// The product of two polynomials of degree 7 truncated at degree 7 (`mult_p` of `cplsetup.c`).
-fn truncated_product(first: [f64; 8], second: [f64; 8]) -> [f64; 8] {
-    let product = [0.0; 8];
-    for i in 0..DEGREE + 1 {
-        for k in 0..DEGREE + 1 - i {
-            product[i + k] = product[i + k] + first[i] * second[k];
-        }
-    }
-    product
+    /// `Tv`: column `m` is the line voltages of a unit voltage of mode `m` (`v = Tv vm`), each column of unit length.
+    pub voltage_modes: [[f64; N]; N],
+    /// `Tv^-1`: row `m` gives mode `m`'s voltage from the line voltages; its transpose gives the line currents from the
+    /// mode currents (`i = Tv^-T im`), and `Tv^T` the mode currents from the line currents.
+    pub inverse_voltage_modes: [[f64; N]; N],
+    /// Each mode as a single lossy line: its per-length `Tv^-1 R Tv^-T`, `Tv^-1 L Tv^-T`, `Tv^T G Tv`, `Tv^T C Tv` on the
+    /// diagonal, set up by `txlsetup.c`.
+    pub lines: [LossyLineApproximation; N],
 }
 
 /// The column of row `row`'s largest entry right of the diagonal and that entry's magnitude, compared as ngspice compares
@@ -376,67 +222,6 @@ fn matrix_product<const N: usize>(left: [[f64; N]; N], right: [[f64; N]; N]) -> 
     product
 }
 
-/// The modal matrices at the sample `y` (`loop_ZY` of `cplsetup.c`): `sqrt(Y)` from the eigen-decomposition of
-/// `Y = scaling C + y G`, then the eigen-decomposition of `sqrt(Y) (scaling L + y R) sqrt(Y)`. An eigenvalue of `Y` below
-/// zero is ngspice's fatal error.
-fn modal_sample<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N], g: [[f64; N]; N], c: [[f64; N]; N], scaling: f64, y: f64) -> ModalSample<N> {
-    let admittance = [[0.0; N]; N];
-    for i in 0..N {
-        for j in 0..N {
-            admittance[i][j] = scaling * c[i][j] + g[i][j] * y;
-        }
-    }
-    let first = jacobi_diagonalization(admittance);
-    let least = first.values[0];
-    for i in 1..N {
-        if first.values[i] < least {
-            least = first.values[i];
-        }
-    }
-    if least < 0.0 {
-        return panic("cpl: (Error) The capacitance matrix of the multiconductor system is not positive definite.");
-    }
-    let root_least = least.sqrt();
-    let inverse_root_least = 1.0 / root_least;
-    let roots = [0.0; N];
-    for i in 0..N {
-        roots[i] = first.values[i].sqrt();
-    }
-    let scaled = [[0.0; N]; N];
-    let unscaled = [[0.0; N]; N];
-    for i in 0..N {
-        for j in 0..N {
-            scaled[i][j] = roots[i] * first.vectors[j][i];
-            unscaled[i][j] = first.vectors[j][i] / roots[i];
-        }
-    }
-    let root_admittance = matrix_product(first.vectors, scaled);
-    let inverse_root_admittance = matrix_product(first.vectors, unscaled);
-    let impedance = [[0.0; N]; N];
-    for i in 0..N {
-        for j in 0..N {
-            impedance[i][j] = scaling * l[i][j] + r[i][j] * y;
-        }
-    }
-    let product = matrix_product(root_admittance, matrix_product(impedance, root_admittance));
-    let second = jacobi_diagonalization(product);
-    let inverse_modes = [[0.0; N]; N];
-    let modes = [[0.0; N]; N];
-    for i in 0..N {
-        for j in 0..N {
-            let inverse_sum = 0.0;
-            let sum = 0.0;
-            for k in 0..N {
-                inverse_sum = inverse_sum + second.vectors[k][i] * root_admittance[k][j];
-                sum = sum + inverse_root_admittance[i][k] * second.vectors[k][j];
-            }
-            inverse_modes[i][j] = inverse_sum * inverse_root_least;
-            modes[i][j] = sum * root_least;
-        }
-    }
-    ModalSample { voltage_modes: modes, inverse_voltage_modes: inverse_modes, values: second.values }
-}
-
 /// The inverse of `matrix` by ngspice's Gauss-Jordan elimination with partial pivoting (`Gaussian_Elimination2` of
 /// `cplsetup.c` with type -1). A pivot below 1e-88 is ngspice's fatal setup error.
 fn matrix_inverse<const N: usize>(matrix: [[f64; N]; N]) -> [[f64; N]; N] {
@@ -494,216 +279,112 @@ fn matrix_inverse<const N: usize>(matrix: [[f64; N]; N]) -> [[f64; N]; N] {
     b
 }
 
-/// The current modes `Si_1` and their inverse `Si` at the sample `y` (`eval_Si_Si_1` of `cplsetup.c`):
-/// `Si_1 = Sv_1 (y R + scaling L)`, each row divided by the square root of its mode's eigenvalue.
-fn current_modes<const N: usize>(inverse_voltage_modes: [[f64; N]; N], values: [f64; N], r: [[f64; N]; N], l: [[f64; N]; N], scaling: f64, y: f64) -> ([[f64; N]; N], [[f64; N]; N]) {
-    let inverse_current = [[0.0; N]; N];
+/// The transpose of an `N` by `N` matrix.
+fn transposed<const N: usize>(matrix: [[f64; N]; N]) -> [[f64; N]; N] {
+    let result = [[0.0; N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            result[i][j] = matrix[j][i];
+        }
+    }
+    result
+}
+
+/// The voltage modes `Tv` of `L` and `C`: `C = U diag(λ) U^T` and `C^(1/2) L C^(1/2) = V diag(d) V^T` by Jacobi
+/// rotations, `Tv = C^(-1/2) V`, each column scaled to unit length, so that `Tv^T C Tv` and `Tv^-1 L Tv^-T` are diagonal
+/// and one line's `Tv` is 1. An eigenvalue of `C` or of `C^(1/2) L C^(1/2)` that is not positive is ngspice's fatal
+/// error.
+fn voltage_modes<const N: usize>(l: [[f64; N]; N], c: [[f64; N]; N]) -> [[f64; N]; N] {
+    let capacitance = jacobi_diagonalization(c);
+    for i in 0..N {
+        if capacitance.values[i] <= 0.0 {
+            return panic("cpl: (Error) The capacitance matrix of the multiconductor system is not positive definite.");
+        }
+    }
+    let root = [[0.0; N]; N];
+    let inverse_root = [[0.0; N]; N];
     for i in 0..N {
         for j in 0..N {
             let sum = 0.0;
+            let inverse_sum = 0.0;
             for k in 0..N {
-                sum = sum + inverse_voltage_modes[i][k] * (y * r[k][j] + scaling * l[k][j]);
+                let product = capacitance.vectors[i][k] * capacitance.vectors[j][k];
+                sum = sum + product * capacitance.values[k].sqrt();
+                inverse_sum = inverse_sum + product / capacitance.values[k].sqrt();
             }
-            inverse_current[i][j] = sum / values[i].sqrt();
+            root[i][j] = sum;
+            inverse_root[i][j] = inverse_sum;
         }
     }
-    (matrix_inverse(inverse_current), inverse_current)
-}
-
-/// A polynomial in `y = scaling / s` read in `1/s`: coefficient `k` times `scaling^k`. `cplsetup.c` samples
-/// `(scaling C + y G)(scaling L + y R)`, whose variable is `y = scaling / s`, and then reads every fitted polynomial as one
-/// in `1/s` (the attenuation `exp(-delay y1)` at 1625-1626, the poles at 509-511 that `cplload.c` 445 takes per second):
-/// the attenuation and every pole and residue are off by powers of `scaling`, and a lossy line runs nearly lossless. The
-/// library reads them in `1/s` (deviation CPL-1).
-fn in_reciprocal_frequency(polynomial: [f64; 8], scaling: f64) -> [f64; 8] {
-    let scaled = polynomial;
-    let power = 1.0;
-    for k in 0..DEGREE + 1 {
-        scaled[k] = polynomial[k] * power;
-        power = power * scaling;
-    }
-    scaled
-}
-
-/// The series `b` of a mode (`approx_mode` of `cplsetup.c`): from the polynomial `w` of the mode's eigenvalue in `1/s`
-/// (`scaling^2` times the eigenvalue of `(L + R/s)(C + G/s)`), its delay `sqrt(w0) length / scaling` and the series of `exp(-delay (sqrt(w / w0) - 1 - ...))` times its attenuation
-/// `exp(-delay y1)`. The entries 6 and 7 keep the polynomial's coefficients, as ngspice's array keeps them.
-fn mode_series(w: [f64; 8], length: f64, scaling: f64) -> ([f64; 8], f64) {
-    let w0 = w[0];
-    let w1 = w[1] / w0;
-    let w2 = w[2] / w0;
-    let w3 = w[3] / w0;
-    let w4 = w[4] / w0;
-    let w5 = w[5] / w0;
-    let y1 = 0.5 * w1;
-    let y2 = w2 - y1 * y1;
-    let y3 = 3.0 * w3 - 3.0 * y1 * y2;
-    let y4 = 12.0 * w4 - 3.0 * y2 * y2 - 4.0 * y1 * y3;
-    let y5 = 60.0 * w5 - 5.0 * y1 * y4 - 10.0 * y2 * y3;
-    let y6 = -10.0 * y3 * y3 - 15.0 * y2 * y4 - 6.0 * y1 * y5;
-    let delay = w0.sqrt() * length / scaling;
-    let attenuation = (-delay * y1).exp();
-    let a = [0.0, -delay * y2 / 2.0, -delay * y3 / 6.0, -delay * y4 / 24.0, -delay * y5 / 120.0, -delay * y6 / 720.0];
-    let b = w;
-    b[0] = 1.0;
-    b[1] = a[1];
-    for i in 2..6 {
-        let sum = 0.0;
-        for j in 1..i + 1 {
-            sum = sum + (j as f64) * a[j] * b[i - j];
-        }
-        b[i] = sum / (i as f64);
-    }
-    for i in 0..6 {
-        b[i] = b[i] * attenuation;
-    }
-    (b, delay)
-}
-
-/// The term of one entry of a transfer matrix from its polynomial `poly`: its constant term `C_0`, the polynomial divided by
-/// it, and its Padé form with the limit `limit / C_0` (`generate_out` of `cplsetup.c`); the residues multiplied by `C_0`
-/// as `ReadCpL` multiplies them. An entry whose constant term is zero has no term in ngspice, which refuses the line at
-/// its first transient load ("Forbidden combination of model parameters!", `cplload.c` 204-207, 229-232, 240-243): here
-/// the empty term, zero for every input, its poles at -1 as the `unit` term has them so that an AC sweep of a forbidden line
-/// places no right-half-plane section, and the approximation's `forbidden` the refusal reads.
-fn transfer_term(poly: [f64; 8], limit: f64) -> PoleTerm {
-    let constant = poly[0];
-    if constant == 0.0 {
-        return PoleTerm { constant: 0.0, residues: [0.0, 0.0, 0.0], poles: [-1.0, -1.0, -1.0], complex: false };
-    }
-    let normalized = [0.0; 8];
-    for k in 0..DEGREE + 1 {
-        normalized[k] = poly[k] / constant;
-    }
-    let term = pade_term(limit / constant, normalized);
-    PoleTerm {
-        constant: constant,
-        residues: [term.residues[0] * constant, term.residues[1] * constant, term.residues[2] * constant],
-        poles: term.poles,
-        complex: term.complex,
-    }
-}
-
-/// The product entry `[i][j]`, mode `k`, of `A W B` for the polynomial matrices `A`, `B` and the diagonal `W`, normalized
-/// to a unit constant with its constant returned first (`matrix_p_mult` of `cplsetup.c`).
-fn product_entry<const N: usize>(left: [[[f64; 8]; N]; N], modes: [[f64; 8]; N], right: [[[f64; 8]; N]; N], i: usize, j: usize, k: usize) -> [f64; 8] {
-    let inner = truncated_product(right[k][j], modes[k]);
-    truncated_product(left[i][k], inner)
-}
-
-/// The approximation of `N` coupled lines as `ReadCpL` and `coupled` of `cplsetup.c` set it up. Every entry of `R` is
-/// raised to 1e-4 Ω/m; the modal matrices are sampled at `y = 0` and at seven steps of `8 length`; each entry is fitted by a
-/// polynomial of degree 7 in `y` and read in `1/s` (deviation CPL-1); the admittance is `Si Sv_1`, the current transfer `Si W Si_1` and the voltage transfer
-/// `Si W Sv_1`, with `W` the diagonal of the modes' series.
-/// From ngspice-47 `src/spicelib/devices/cpl/cplsetup.c`; see `std/spice/NOTICE`.
-pub fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N], g: [[f64; N]; N], c: [[f64; N]; N], length: f64) -> CoupledLineApproximation<N> {
-    let resistance = [[0.0; N]; N];
+    let inductance = jacobi_diagonalization(matrix_product(root, matrix_product(l, root)));
     for i in 0..N {
-        for j in 0..N {
-            resistance[i][j] = r[i][j].max(LEAST_RESISTANCE);
+        if inductance.values[i] <= 0.0 {
+            return panic("cpl: A mode frequency is not positive.  Abort!");
         }
     }
-    let start = modal_sample(resistance, l, g, c, 1.0, 0.0);
-    let least = start.values[0];
-    for i in 1..N {
-        if start.values[i] < least {
-            least = start.values[i];
-        }
-    }
-    if least <= 0.0 {
-        return panic("cpl: A mode frequency is not positive.  Abort!");
-    }
-    let scaling_square = 1.0 / least;
-    let scaling = scaling_square.sqrt();
-    let frequencies = [0.0; 8];
-    for i in 1..DEGREE + 1 {
-        frequencies[i] = frequencies[i - 1] + length * 8.0;
-    }
-    let current_samples = [[[0.0; 8]; N]; N];
-    let inverse_current_samples = [[[0.0; 8]; N]; N];
-    let inverse_voltage_samples = [[[0.0; 8]; N]; N];
-    let admittance_samples = [[[0.0; 8]; N]; N];
-    let mode_samples = [[0.0; 8]; N];
-    for index in 0..DEGREE + 1 {
-        let sample = if index == 0 {
-            let values = [0.0; N];
-            for i in 0..N {
-                values[i] = start.values[i] * scaling_square;
-            }
-            ModalSample { voltage_modes: start.voltage_modes, inverse_voltage_modes: start.inverse_voltage_modes, values: values }
-        } else {
-            modal_sample(resistance, l, g, c, scaling, frequencies[index])
-        };
-        let (si, si_1) = current_modes(sample.inverse_voltage_modes, sample.values, resistance, l, scaling, frequencies[index]);
-        let admittance_now = matrix_product(si, sample.inverse_voltage_modes);
+    let modes = matrix_product(inverse_root, inductance.vectors);
+    for m in 0..N {
+        let length = 0.0;
         for i in 0..N {
-            for j in 0..N {
-                current_samples[i][j][index] = si[i][j];
-                inverse_current_samples[i][j][index] = si_1[i][j];
-                inverse_voltage_samples[i][j][index] = sample.inverse_voltage_modes[i][j];
-                admittance_samples[i][j][index] = admittance_now[i][j];
-            }
-            mode_samples[i][index] = sample.values[i];
+            length = length + modes[i][m] * modes[i][m];
+        }
+        let norm = length.sqrt();
+        for i in 0..N {
+            modes[i][m] = modes[i][m] / norm;
         }
     }
-    let current_poly = [[[0.0; 8]; N]; N];
-    let inverse_current_poly = [[[0.0; 8]; N]; N];
-    let inverse_voltage_poly = [[[0.0; 8]; N]; N];
-    let admittance_poly = [[[0.0; 8]; N]; N];
+    modes
+}
+
+/// Whether the off-diagonal entries of `matrix` are zero to `MODAL_COUPLING_TOLERANCE` of its largest entry.
+fn diagonal<const N: usize>(matrix: [[f64; N]; N]) -> bool {
+    let largest = 0.0;
     for i in 0..N {
         for j in 0..N {
-            current_poly[i][j] = in_reciprocal_frequency(polynomial_through(frequencies, current_samples[i][j]), scaling);
-            inverse_current_poly[i][j] = in_reciprocal_frequency(polynomial_through(frequencies, inverse_current_samples[i][j]), scaling);
-            inverse_voltage_poly[i][j] = in_reciprocal_frequency(polynomial_through(frequencies, inverse_voltage_samples[i][j]), scaling);
+            largest = largest.max(matrix[i][j].abs());
         }
     }
-    let modes = [[0.0; 8]; N];
-    let delays = [0.0; N];
-    for i in 0..N {
-        let (series, delay) = mode_series(in_reciprocal_frequency(polynomial_through(frequencies, mode_samples[i]), scaling), length, scaling);
-        modes[i] = series;
-        delays[i] = delay;
-    }
+    let within = true;
     for i in 0..N {
         for j in 0..N {
-            admittance_poly[i][j] = in_reciprocal_frequency(polynomial_through(frequencies, admittance_samples[i][j]), scaling);
-        }
-    }
-    let unit = PoleTerm { constant: 0.0, residues: [0.0, 0.0, 0.0], poles: [-1.0, -1.0, -1.0], complex: false };
-    let admittance = [[unit; N]; N];
-    let currents = [[[unit; N]; N]; N];
-    let voltages = [[[unit; N]; N]; N];
-    let forbidden = false;
-    for i in 0..N {
-        for j in 0..N {
-            let diagonal_admittance = if i == j {
-                (g[i][i] / resistance[i][i]).sqrt()
-            } else {
-                0.0
-            };
-            forbidden = forbidden || admittance_poly[i][j][0] == 0.0;
-            admittance[i][j] = transfer_term(admittance_poly[i][j], diagonal_admittance);
-            for k in 0..N {
-                let own = i == j && k == i;
-                let current_limit = if own {
-                    (-(g[i][i] * resistance[i][i]).sqrt() * length).exp()
-                } else {
-                    0.0
-                };
-                let voltage_limit = if own {
-                    (g[i][i] / resistance[i][i]).sqrt() * (-(g[i][i] * resistance[i][i]).sqrt() * length).exp()
-                } else {
-                    0.0
-                };
-                let current_entry = product_entry(current_poly, modes, inverse_current_poly, i, j, k);
-                let voltage_entry = product_entry(current_poly, modes, inverse_voltage_poly, i, j, k);
-                forbidden = forbidden || current_entry[0] == 0.0 || voltage_entry[0] == 0.0;
-                currents[i][j][k] = transfer_term(current_entry, current_limit);
-                voltages[i][j][k] = transfer_term(voltage_entry, voltage_limit);
+            if i != j && matrix[i][j].abs() > MODAL_COUPLING_TOLERANCE * largest {
+                within = false;
             }
         }
     }
-    CoupledLineApproximation { delays: delays, admittance: admittance, currents: currents, voltages: voltages, forbidden: forbidden }
+    within
+}
+
+/// The approximation of `N` coupled lines: the diagonal of `R` raised to 1e-4 Ω/m (`ReadCpL`); the voltage modes `Tv` of
+/// `L` and `C`; the per-length matrices of the modes, `Tv^-1 R Tv^-T`, `Tv^-1 L Tv^-T`, `Tv^T G Tv`, `Tv^T C Tv`; and
+/// each mode set up as a single lossy line of its diagonal entries by `txlsetup.c` (`lossy_line_approximation`). The
+/// modes are independent lines only where the modal `R` and `G` are diagonal too: a symmetric pair, equal lines with
+/// equal couplings, a loss proportional to `L` and `C`. A loss that couples the modes is refused by name, never dropped.
+/// From ngspice-47 `src/spicelib/devices/cpl/cplsetup.c` and `src/spicelib/devices/txl/txlsetup.c`; see `std/spice/NOTICE`.
+pub fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N], g: [[f64; N]; N], c: [[f64; N]; N], length: f64) -> CoupledLineApproximation<N> {
+    let resistance = r;
+    for i in 0..N {
+        resistance[i][i] = r[i][i].max(LEAST_RESISTANCE);
+    }
+    let modes = voltage_modes(l, c);
+    let inverse_modes = matrix_inverse(modes);
+    let inverse_transposed = transposed(inverse_modes);
+    let modes_transposed = transposed(modes);
+    let modal_resistance = matrix_product(inverse_modes, matrix_product(resistance, inverse_transposed));
+    let modal_inductance = matrix_product(inverse_modes, matrix_product(l, inverse_transposed));
+    let modal_conductance = matrix_product(modes_transposed, matrix_product(g, modes));
+    let modal_capacitance = matrix_product(modes_transposed, matrix_product(c, modes));
+    if !diagonal(modal_resistance) || !diagonal(modal_conductance) {
+        return panic("cpl: R or G couples the modes of L and C, so the lines are not independent modes (deviation CPL-1)");
+    }
+    let first = lossy_line_approximation(modal_resistance[0][0], modal_inductance[0][0], modal_conductance[0][0], modal_capacitance[0][0], length);
+    let lines = [first; N];
+    let delays = [first.delay; N];
+    for m in 1..N {
+        lines[m] = lossy_line_approximation(modal_resistance[m][m], modal_inductance[m][m], modal_conductance[m][m], modal_capacitance[m][m], length);
+        delays[m] = lines[m].delay;
+    }
+    CoupledLineApproximation { delays: delays, voltage_modes: modes, inverse_voltage_modes: inverse_modes, lines: lines }
 }
 
 /// The least delay of the modes [s].
@@ -715,18 +396,17 @@ fn least_delay<const N: usize>(delays: [f64; N]) -> f64 {
     least
 }
 
-/// `N` coupled lossy lines, each end referred to ground (ngspice `P`, `cpl`). End `j` of the near side draws
-/// `i_j = Σ_k H1[j][k](s) v_k - Σ_k Σ_l e^(-s T_l) (H3[j][k][l](s) v'_k + H2[j][k][l](s) i'_k)`, with `v'`, `i'` the far
-/// side's voltages and currents, `T_l` the delay of mode `l` and each `H` the three-pole term of `cplsetup.c`; the far side
-/// the same with the sides exchanged. Before `T_l` the delayed voltages are the operating point's and the delayed
-/// currents are zero, as `cplload.c` holds them. In an equilibrium solve each line is its own series resistance
-/// `R[m][m] length` between its ends (`cplload.c`, `MODEDC`). Each end carries ngspice's `0.1 gmin` stamp on both of its
-/// node rows. The step is capped at 0.9 of the least modal delay, the cap `cplload.c` sets once a step passes it. ngspice
-/// refuses, at its first transient load, a line in which an entry of a transfer matrix has a zero constant term (uncoupled
-/// lines among them); an operating point of it runs.
+/// `N` coupled lossy lines, each end referred to ground (ngspice `P`, `cpl`). The line voltages and currents of each end
+/// are taken to modes, `vm = Tv^-1 v` and `im = Tv^T i`; each mode `m` draws, as `SingleLossyTransmissionLine` does,
+/// `im = Y_m(s) vm - e^(-s T_m) (H3_m(s) vm' + H2_m(s) im')`, with `vm'`, `im'` the far side's and `T_m` the mode's delay;
+/// and the line currents are `Tv^-T` times the mode currents. Before `T_m` the delayed voltages are the operating point's
+/// and the delayed currents are zero, as `cplload.c` holds them. In an equilibrium solve each line is its own series
+/// resistance `R[m][m] length` between its ends (`cplload.c`, `MODEDC`). Each end carries ngspice's `0.1 gmin` stamp on
+/// both of its node rows. The step is capped at 0.9 of the least modal delay, the cap `cplload.c` sets once a step passes
+/// it. A loss that couples the modes of `L` and `C` is refused at setup (deviation CPL-1).
 /// From ngspice-47 `src/spicelib/devices/cpl/cplload.c, src/spicelib/devices/cpl/cplsetup.c`; see `std/spice/NOTICE`.
 pub module CoupledTransmissionLines<const N: usize>(near: [Electrical; N], far: [Electrical; N]) where N >= 1 && N <= 8 {
-    /// Resistance per length matrix [Ω/m] (ngspice: model `r`, the upper triangle by rows); every entry is raised to 1e-4.
+    /// Resistance per length matrix [Ω/m] (ngspice: model `r`, the upper triangle by rows); the diagonal is raised to 1e-4.
     r: [[f64; N]; N] where symmetric(r);
     /// Inductance per length matrix [H/m] (ngspice: model `l`, the upper triangle by rows).
     l: [[f64; N]; N] where symmetric(l);
@@ -741,7 +421,7 @@ pub module CoupledTransmissionLines<const N: usize>(near: [Electrical; N], far: 
     /// The far ends behind the sensing branches.
     signal far_end: [Electrical; N];
 
-    // cplsetup.c, once per instance: the modes, their delays and the three-pole terms
+    // once per instance: the voltage modes, and each mode set up by txlsetup.c
     let approximation = coupled_line_approximation(r, l, g, c, length);
 }
 
@@ -759,11 +439,6 @@ fn symmetric<const N: usize>(m: [[f64; N]; N]) -> bool {
 }
 
 analog<N> for CoupledTransmissionLines<N> {
-    // cplload.c 204-207, 229-232, 240-243: the refusal of a zero constant term comes at the first transient load; an
-    // operating point runs
-    if analysis(Analysis::Transient) && approximation.forbidden {
-        panic("cpl: Forbidden combination of model parameters!");
-    }
     for m in 0..N {
         let leak = 0.1 * gmin() * (v(near[m]) + v(far[m]));
         i(near[m]) +> leak;
@@ -771,64 +446,72 @@ analog<N> for CoupledTransmissionLines<N> {
         v(near[m], near_end[m]) +> 0.0;
         v(far[m], far_end[m]) +> 0.0;
     }
-    let far_voltages = [[0.0; N]; N];
-    let near_voltages = [[0.0; N]; N];
-    let far_currents = [[0.0; N]; N];
-    let near_currents = [[0.0; N]; N];
-    for mode in 0..N {
-        let delay_time = approximation.delays[mode];
-        for k in 0..N {
-            far_voltages[mode][k] = delay(v(far[k]), delay_time, None);
-            near_voltages[mode][k] = delay(v(near[k]), delay_time, None);
-            far_currents[mode][k] = if analysis(Analysis::Transient) && now() < delay_time {
-                0.0
-            } else {
-                delay(i(far[k], far_end[k]), delay_time, None)
-            };
-            near_currents[mode][k] = if analysis(Analysis::Transient) && now() < delay_time {
-                0.0
-            } else {
-                delay(i(near[k], near_end[k]), delay_time, None)
-            };
-        }
-    }
+    let modes = approximation.voltage_modes;
+    let inverse_modes = approximation.inverse_voltage_modes;
     let near_drawn = [0.0; N];
     let far_drawn = [0.0; N];
-    for j in 0..N {
+    for mode in 0..N {
+        let line = approximation.lines[mode];
+        let delay_time = line.delay;
+        let near_voltage = 0.0;
+        let far_voltage = 0.0;
+        let near_current = 0.0;
+        let far_current = 0.0;
         for k in 0..N {
-            let term = approximation.admittance[j][k];
-            let pole = first_section(term);
-            let pair = pair_section(term);
-            near_drawn[j] += term.constant * v(near[k])
-                + laplace_nd::<1, 2>(v(near[k])) { num: [pole.gain], den: [1.0, pole.time] }
-                + laplace_nd::<2, 3>(v(near[k])) { num: [pair.zero, pair.first], den: [1.0, pair.damping, pair.curvature] };
-            far_drawn[j] += term.constant * v(far[k])
-                + laplace_nd::<1, 2>(v(far[k])) { num: [pole.gain], den: [1.0, pole.time] }
-                + laplace_nd::<2, 3>(v(far[k])) { num: [pair.zero, pair.first], den: [1.0, pair.damping, pair.curvature] };
-            for mode in 0..N {
-                let far_voltage = far_voltages[mode][k];
-                let near_voltage = near_voltages[mode][k];
-                let far_current = far_currents[mode][k];
-                let near_current = near_currents[mode][k];
-                let voltage_term = approximation.voltages[j][k][mode];
-                let voltage_pole = first_section(voltage_term);
-                let voltage_pair = pair_section(voltage_term);
-                let current_term = approximation.currents[j][k][mode];
-                let current_pole = first_section(current_term);
-                let current_pair = pair_section(current_term);
-                near_drawn[j] -= voltage_term.constant * far_voltage
-                    + laplace_nd::<1, 2>(far_voltage) { num: [voltage_pole.gain], den: [1.0, voltage_pole.time] }
-                    + laplace_nd::<2, 3>(far_voltage) { num: [voltage_pair.zero, voltage_pair.first], den: [1.0, voltage_pair.damping, voltage_pair.curvature] }
-                    + current_term.constant * far_current
-                    + laplace_nd::<1, 2>(far_current) { num: [current_pole.gain], den: [1.0, current_pole.time] }
-                    + laplace_nd::<2, 3>(far_current) { num: [current_pair.zero, current_pair.first], den: [1.0, current_pair.damping, current_pair.curvature] };
-                far_drawn[j] -= voltage_term.constant * near_voltage
-                    + laplace_nd::<1, 2>(near_voltage) { num: [voltage_pole.gain], den: [1.0, voltage_pole.time] }
-                    + laplace_nd::<2, 3>(near_voltage) { num: [voltage_pair.zero, voltage_pair.first], den: [1.0, voltage_pair.damping, voltage_pair.curvature] }
-                    + current_term.constant * near_current
-                    + laplace_nd::<1, 2>(near_current) { num: [current_pole.gain], den: [1.0, current_pole.time] }
-                    + laplace_nd::<2, 3>(near_current) { num: [current_pair.zero, current_pair.first], den: [1.0, current_pair.damping, current_pair.curvature] };
-            }
+            near_voltage += inverse_modes[mode][k] * v(near[k]);
+            far_voltage += inverse_modes[mode][k] * v(far[k]);
+            near_current += modes[k][mode] * i(near[k], near_end[k]);
+            far_current += modes[k][mode] * i(far[k], far_end[k]);
+        }
+        let admittance = line.admittance;
+        let propagation = line.propagation;
+        let coupled = line.coupled_admittance;
+        let crossed = line.coupled_propagation;
+        let admittance_pole = first_section(admittance);
+        let admittance_pair = pair_section(admittance);
+        let propagation_pole = first_section(propagation);
+        let propagation_pair = pair_section(propagation);
+        let coupled_pole = first_section(coupled);
+        let coupled_pair = pair_section(coupled);
+        let crossed_pole = first_section(crossed);
+        let crossed_pair = pair_section(crossed);
+        let delayed_near = delay(near_voltage, delay_time, None);
+        let delayed_far = delay(far_voltage, delay_time, None);
+        let held_near = if analysis(Analysis::Transient) && now() < delay_time {
+            0.0
+        } else {
+            delay(near_current, delay_time, None)
+        };
+        let held_far = if analysis(Analysis::Transient) && now() < delay_time {
+            0.0
+        } else {
+            delay(far_current, delay_time, None)
+        };
+        let admitted_near = admittance.constant * near_voltage
+            + laplace_nd::<1, 2>(near_voltage) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] }
+            + laplace_nd::<2, 3>(near_voltage) { num: [admittance_pair.zero, admittance_pair.first], den: [1.0, admittance_pair.damping, admittance_pair.curvature] };
+        let admitted_far = admittance.constant * far_voltage
+            + laplace_nd::<1, 2>(far_voltage) { num: [admittance_pole.gain], den: [1.0, admittance_pole.time] }
+            + laplace_nd::<2, 3>(far_voltage) { num: [admittance_pair.zero, admittance_pair.first], den: [1.0, admittance_pair.damping, admittance_pair.curvature] };
+        let arriving_near = coupled.constant * delayed_far
+            + laplace_nd::<1, 2>(delayed_far) { num: [coupled_pole.gain], den: [1.0, coupled_pole.time] }
+            + laplace_nd::<2, 3>(delayed_far) { num: [coupled_pair.zero, coupled_pair.first], den: [1.0, coupled_pair.damping, coupled_pair.curvature] }
+            + laplace_nd::<1, 2>(delayed_far) { num: [crossed_pole.gain], den: [1.0, crossed_pole.time] }
+            + laplace_nd::<2, 3>(delayed_far) { num: [crossed_pair.zero, crossed_pair.first], den: [1.0, crossed_pair.damping, crossed_pair.curvature] }
+            + propagation.constant * held_far
+            + laplace_nd::<1, 2>(held_far) { num: [propagation_pole.gain], den: [1.0, propagation_pole.time] }
+            + laplace_nd::<2, 3>(held_far) { num: [propagation_pair.zero, propagation_pair.first], den: [1.0, propagation_pair.damping, propagation_pair.curvature] };
+        let arriving_far = coupled.constant * delayed_near
+            + laplace_nd::<1, 2>(delayed_near) { num: [coupled_pole.gain], den: [1.0, coupled_pole.time] }
+            + laplace_nd::<2, 3>(delayed_near) { num: [coupled_pair.zero, coupled_pair.first], den: [1.0, coupled_pair.damping, coupled_pair.curvature] }
+            + laplace_nd::<1, 2>(delayed_near) { num: [crossed_pole.gain], den: [1.0, crossed_pole.time] }
+            + laplace_nd::<2, 3>(delayed_near) { num: [crossed_pair.zero, crossed_pair.first], den: [1.0, crossed_pair.damping, crossed_pair.curvature] }
+            + propagation.constant * held_near
+            + laplace_nd::<1, 2>(held_near) { num: [propagation_pole.gain], den: [1.0, propagation_pole.time] }
+            + laplace_nd::<2, 3>(held_near) { num: [propagation_pair.zero, propagation_pair.first], den: [1.0, propagation_pair.damping, propagation_pair.curvature] };
+        for j in 0..N {
+            near_drawn[j] += inverse_modes[mode][j] * (admitted_near - arriving_near);
+            far_drawn[j] += inverse_modes[mode][j] * (admitted_far - arriving_far);
         }
     }
     if is_static() {
