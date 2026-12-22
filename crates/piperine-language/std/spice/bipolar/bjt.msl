@@ -383,10 +383,10 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     gamma: f64 = 1e-11;
     /// Epi Charge parameter [C].
     qco: f64 = 0.0;
-    /// Temperature law of the currents: 0 the exponential law, 1 the linear law of the current gain, 3 the power law with `tis1`, `tis2`, `tise1`, `tise2`, `tisc1`, `tisc2`, `tiss1`, `tiss2`.
-    tlev: i32 = 0 where tlev == 0 || tlev == 1 || tlev == 3;
-    /// Temperature law of the capacitances and potentials: 0 the SPICE law, 1 the linear law with `cte`, `ctc`, `cts`, `tvje`, `tvjc`, `tvjs`.
-    tlevc: i32 = 0 where tlevc == 0 || tlevc == 1;
+    /// Temperature law of the currents: 0 the exponential law, 1 the linear law of the current gain, 3 the power law with `tis1`, `tis2`, `tise1`, `tise2`, `tisc1`, `tisc2`, `tiss1`, `tiss2`. ngspice accepts any integer: for another value `bjttemp.c` (166-183, 245-254) sets no saturation and no leakage current, so they stay at the zero of the new instance, and the gain factor stays at its initial 1 (231-235).
+    tlev: i32 = 0;
+    /// Temperature law of the capacitances and potentials: 0 the SPICE law, 1 the linear law with `cte`, `ctc`, `cts`, `tvje`, `tvjc`, `tvjs`. ngspice accepts any integer: for another value `bjttemp.c` (260-310) sets no zero-bias capacitance and no potential, so they stay at the zero of the new instance, and every depletion charge is `0 · ∞`, not a number, wherever a transient step or a sweep reads it.
+    tlevc: i32 = 0;
     /// BF 1. temperature coefficient [1/K].
     tbf1: Option<f64>;
     /// BF 2. temperature coefficient [1/K^2].
@@ -583,25 +583,35 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     let exponent = saturation_exponent(kelvin, nominal, eg, xti);
     let both_given = ibe.is_some() && ibc.is_some();
     let power_main = quadratic_factor(tis1, tis2, delta);
-    let saturation = if tlev == 3 {
+    // `bjttemp.c` sets the saturation and the leakage currents for `tlev` 0, 1 and 3 only; for any other value they keep the
+    // zero of the new instance
+    let exponential_law = tlev == 0 || tlev == 1;
+    let power_law = tlev == 3;
+    let saturation = if power_law {
         emitter_area * is.powf(power_main)
-    } else {
+    } else if exponential_law {
         emitter_area * is * exponent.exp()
+    } else {
+        0.0
     };
     let saturation_base_emitter = if both_given {
-        if tlev == 3 {
+        if power_law {
             emitter_area * ibe.unwrap_or(0.0).powf(power_main)
-        } else {
+        } else if exponential_law {
             emitter_area * ibe.unwrap_or(0.0) * (exponent / nf).exp()
+        } else {
+            0.0
         }
     } else {
         saturation
     };
     let saturation_base_collector_basic = if both_given {
-        if tlev == 3 {
+        if power_law {
             ibc.unwrap_or(0.0).powf(power_main)
-        } else {
+        } else if exponential_law {
             ibc.unwrap_or(0.0) * (exponent / nr).exp()
+        } else {
+            0.0
         }
     } else {
         saturation
@@ -627,10 +637,12 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
         emitter_area
     };
     let saturation_substrate = if has_substrate_junction {
-        (if tlev == 3 {
+        (if power_law {
             iss.unwrap_or(0.0).powf(quadratic_factor(tiss1, tiss2, delta))
-        } else {
+        } else if exponential_law {
             iss.unwrap_or(0.0) * substrate_factor
+        } else {
+            0.0
         }) * substrate_area
     } else {
         0.0
@@ -663,15 +675,19 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     } else {
         isc
     };
-    let leak_base_emitter = if tlev == 3 {
+    let leak_base_emitter = if power_law {
         emitter_area * leak_base_emitter_given.powf(quadratic_factor(tise1, tise2, delta))
-    } else {
+    } else if exponential_law {
         emitter_area * leak_base_emitter_given * (exponent / ne).exp() / beta_factor
-    };
-    let leak_base_collector = (if tlev == 3 {
-        leak_base_collector_given.powf(quadratic_factor(tisc1, tisc2, delta))
     } else {
+        0.0
+    };
+    let leak_base_collector = (if power_law {
+        leak_base_collector_given.powf(quadratic_factor(tisc1, tisc2, delta))
+    } else if exponential_law {
         leak_base_collector_given * (exponent / nc).exp() / beta_factor
+    } else {
+        0.0
     }) * (if vertical {
         base_area
     } else {
@@ -713,7 +729,8 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
         gamma
     };
 
-    // the temperature update of the capacitances and potentials, `bjttemp.c` after the currents (`tlevc` 0 and 1)
+    // the temperature update of the capacitances and potentials, `bjttemp.c` after the currents: `tlevc` 0 and 1 set them, any
+    // other value leaves them at the zero of the new instance
     let coefficient = fc.unwrap_or(0.5).min(0.9999);
     let transit_forward = tf * quadratic_factor(ttf1, ttf2, delta);
     let transit_reverse = tr * quadratic_factor(ttr1, ttr2, delta);
@@ -727,18 +744,24 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     let gap_nominal = band_gap_energy(1.16, 7.02e-4, 1108.0, nominal);
     let base_emitter_capacitance = (if tlevc == 0 {
         capacitance_at_temperature(cje, grading_base_emitter, vje, nominal, kelvin, gap_nominal, gap)
-    } else {
+    } else if tlevc == 1 {
         cje * (1.0 + cte * delta)
+    } else {
+        0.0
     }) * emitter_area;
     let base_emitter_potential = if tlevc == 0 {
         potential_at_temperature(vje, nominal, kelvin, gap_nominal, gap)
-    } else {
+    } else if tlevc == 1 {
         vje - tvje * delta
+    } else {
+        0.0
     };
     let base_collector_capacitance = (if tlevc == 0 {
         capacitance_at_temperature(cjc, grading_base_collector, vjc, nominal, kelvin, gap_nominal, gap)
-    } else {
+    } else if tlevc == 1 {
         cjc * (1.0 + ctc * delta)
+    } else {
+        0.0
     }) * (if vertical {
         base_area
     } else {
@@ -746,13 +769,17 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     });
     let base_collector_potential = if tlevc == 0 {
         potential_at_temperature(vjc, nominal, kelvin, gap_nominal, gap)
-    } else {
+    } else if tlevc == 1 {
         vjc - tvjc * delta
+    } else {
+        0.0
     };
     let substrate_capacitance = (if tlevc == 0 {
         capacitance_at_temperature(cjs, grading_substrate, vjs, nominal, kelvin, gap_nominal, gap)
-    } else {
+    } else if tlevc == 1 {
         cjs * (1.0 + cts * delta)
+    } else {
+        0.0
     }) * (if vertical {
         collector_area
     } else {
@@ -760,8 +787,10 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     });
     let substrate_potential = if tlevc == 0 {
         potential_at_temperature(vjs, nominal, kelvin, gap_nominal, gap)
-    } else {
+    } else if tlevc == 1 {
         vjs - tvjs * delta
+    } else {
+        0.0
     };
 
     let critical = critical_voltage(vt, saturation);
@@ -916,19 +945,34 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
         transit_vbc_factor,
         transit_high_current,
     );
-    let base_emitter_charge = transit_forward * forward_diffusion
-        + depletion_charge(vbe, base_emitter_capacitance, base_emitter_potential, grading_base_emitter, coefficient);
-    let base_collector_charge = transit_reverse * cbc
-        + depletion_charge(vbc, base_collector_internal, base_collector_potential, grading_base_collector, coefficient)
-        + epitaxial_internal_charge;
-    let base_external_charge = depletion_charge(
-        vbx,
-        base_collector_external,
-        base_collector_potential,
-        grading_base_collector,
-        coefficient,
-    );
-    let substrate_junction_charge = substrate_charge(vsub, substrate_capacitance, substrate_potential, grading_substrate);
+    // a `tlevc` without a law leaves every capacitance and potential at zero, and each depletion charge is `0 · ∞`, not a
+    // number, as in ngspice; an equilibrium solve stamps no charge in ngspice (`bjtload.c` 802-813 and 845-848 integrate
+    // them only in a transient step or a sweep), so there the module takes them as zero and the solve gives ngspice's
+    // answer; a transient step or a sweep reads them and is refused as not finite (§17.1 rule 4), where ngspice prints NaN
+    // or stops
+    let depletion_read = tlevc == 0 || tlevc == 1 || !is_static();
+    let base_emitter_depletion = if depletion_read {
+        depletion_charge(vbe, base_emitter_capacitance, base_emitter_potential, grading_base_emitter, coefficient)
+    } else {
+        0.0
+    };
+    let base_collector_depletion = if depletion_read {
+        depletion_charge(vbc, base_collector_internal, base_collector_potential, grading_base_collector, coefficient)
+    } else {
+        0.0
+    };
+    let base_emitter_charge = transit_forward * forward_diffusion + base_emitter_depletion;
+    let base_collector_charge = transit_reverse * cbc + base_collector_depletion + epitaxial_internal_charge;
+    let base_external_charge = if depletion_read {
+        depletion_charge(vbx, base_collector_external, base_collector_potential, grading_base_collector, coefficient)
+    } else {
+        0.0
+    };
+    let substrate_junction_charge = if depletion_read {
+        substrate_charge(vsub, substrate_capacitance, substrate_potential, grading_substrate)
+    } else {
+        0.0
+    };
     let base_emitter_charge_current = ddt(base_emitter_charge);
     let base_collector_charge_current = ddt(base_collector_charge);
     let base_external_charge_current = ddt(base_external_charge);
