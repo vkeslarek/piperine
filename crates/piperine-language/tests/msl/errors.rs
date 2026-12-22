@@ -1490,3 +1490,21 @@ fn diag01_ac4_q_0_1_written_among_items_module() {
         assert!(found[0].2.starts_with("expected a place"), "{}", found[0].2);
     }
 }
+
+#[test]
+fn diag01_ac3_attribute_has_form_row_4_does_not() {
+    // DIAG-01 AC 3 (A.1, the form column): an input the row of the attribute does not state is one `E0904` naming it
+    for (item, attribute) in [
+        ("#[doc(\"x\")]\nfn f() {}", "doc"),
+        ("#[doc]\nfn f() {}", "doc"),
+        ("#[derive = \"Repr\"]\nstruct S { a: u8 }", "derive"),
+        ("#[repr = \"u8\"]\nenum E { A, B }", "repr"),
+    ] {
+        let found = piperine_language_fixtures::checked::CheckedSource::standard_findings(&format!("{item}\nmodule Top() {{ }}\n"));
+        assert_eq!(found.len(), 1, "{item}: {found:?}");
+        assert_eq!(found[0].0, "E0904", "{item}: {found:?}");
+        assert!(found[0].1.contains(&format!("`#[{attribute}]` is written")), "{item}: {found:?}");
+    }
+    let clean = "#[doc = \"x\"]\nfn f() {}\n#[derive(PartialEq)]\nstruct S { a: u8 }\n#[repr(u8)]\nenum E { A, B }\nmodule Top() { }\n";
+    assert_eq!(piperine_language_fixtures::checked::CheckedSource::standard_findings(clean), []);
+}

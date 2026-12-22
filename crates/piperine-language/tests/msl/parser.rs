@@ -1418,3 +1418,16 @@ fn name16_ac1_nature_n_written_accept_body_refused_parse() {
         assert_eq!(SyntaxReading::text(src, &Location(diagnostic.span())), &src[src.find('{').unwrap_or_default()..], "the body is what is refused");
     }
 }
+
+#[test]
+fn diag01_ac2_doc_comment_attribute_written_analog_digital_accept() {
+    // DIAG-01 AC 2 (A.4 rule 1): a doc comment or an attribute on a behavior block parses with no diagnostic
+    for block in ["analog for M { }", "digital for M { }"] {
+        for head in ["/// The block.", "#[doc = \"The block.\"]"] {
+            let src = format!("module M() {{ }}\n{head}\n{block}\n");
+            let result = SourceParser::parse(&src);
+            assert!(result.diagnostics.is_empty(), "{src}: {:?}", result.diagnostics);
+            assert_eq!(result.file.items.len(), 2, "{src}");
+        }
+    }
+}
