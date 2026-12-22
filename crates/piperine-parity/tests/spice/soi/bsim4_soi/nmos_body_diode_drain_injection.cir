@@ -1,4 +1,4 @@
-* nmos, the high injection of the drain junction (ahlid = 1e-10, idbjt = 1e-3), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents
+* nmos, the high injection of the drain junction (ahlid = 1e-10, idbjt = 1e-3; isbjt = 2e-3 for the source), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents
 VD d 0 DC 0.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -120,7 +120,7 @@ M1 d g s e p mch l=4e-08 w=1e-05
 + ndiode=1
 + nrecf0=1.5
 + nrecr0=2
-+ isbjt=1e-006
++ isbjt=0.002
 + isdif=0.0001
 + isrec=0.01
 + istun=5e-005

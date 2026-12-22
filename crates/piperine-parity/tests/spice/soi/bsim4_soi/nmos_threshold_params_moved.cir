@@ -1,4 +1,4 @@
-* nmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V
+* nmos, the threshold and subthreshold parameters moved from the card (cdsc, cdscb, cdscd, cit, nfactor, dvt0, dvt1, dvt0w, dvt1w, dvt2w, k3b, etab): id-vgs from -0.3 V at vds = 1.2 V, vbs = -0.2 V
 VD d 0 DC 1.2
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -41,9 +41,9 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + dvt0=2.3
 + dvt1=0.55
 + dvt2=0.127
-+ dvt0w=0.01
-+ dvt1w=0
-+ dvt2w=0
++ dvt0w=1.0
++ dvt1w=5300000.0
++ dvt2w=-0.3
 + eta0=1.7958
 + etab=-0.06
 + dsub=1.7577

@@ -1,4 +1,4 @@
-* pmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin) behind rsh = 100: id-vds at vgs = 1.2 V
+* pmos, rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V
 VD d 0 DC 0.0
 VG g 0 DC -1.2
 VS s 0 DC 0.0
@@ -58,7 +58,7 @@ M1 d g s e mch l=4e-08 w=2e-07
 + uc=2.9e-011
 + prwg=2.5
 + prwb=0.76
-+ wr=1
++ wr=0.8
 + rdsw=0.695
 + a0=0
 + ags=0
