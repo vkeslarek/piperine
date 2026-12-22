@@ -1529,8 +1529,11 @@ analog for Soi3Device {
     let iqbd = ddt(qbd_junction) * multiplier;
     let qbs = qbs_junction * multiplier;
     let iqbs = ddt(qbs_junction) * multiplier;
-    let vfbf_at_temperature = temperature_front_flat_band;
-    let vfbb_at_temperature = temperature_back_flat_band;
+    // soi3ask.c 140-141, 340-341: `vfbf` and `vfbb` report the flat-band voltages at the temperature under ngspice's names;
+    // bound last, they shadow the params of the same names, which no line after them reads (the host reads them at
+    // `<instance>.analog.vfbf`, spec-closure 6i)
+    let vfbf = temperature_front_flat_band;
+    let vfbb = temperature_back_flat_band;
 }
 
 // The terminal lists of the device, each a module (written by `.specs/features/spice-models/tools/variants.py`; do not edit).
