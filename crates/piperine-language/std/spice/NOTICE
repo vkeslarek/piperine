@@ -98,7 +98,10 @@ Files this library derives from:
 - src/spicelib/devices/dio/diosetup.c
 - src/spicelib/devices/dio/diotemp.c
 - src/spicelib/devices/hicum2/hicum2ask.c
+- src/spicelib/devices/hicum2/hicum2getic.c
+- src/spicelib/devices/hicum2/hicum2mpar.c
 - src/spicelib/devices/hicum2/hicum2noise.c
+- src/spicelib/devices/hicum2/hicum2param.c
 - src/spicelib/devices/hicum2/hicum2setup.c
 - src/spicelib/devices/hicum2/hicum2soachk.c
 - src/spicelib/devices/hicum2/hicumL2.cpp

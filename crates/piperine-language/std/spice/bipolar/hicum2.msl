@@ -1,4 +1,4 @@
-// Derived from ngspice-47: src/spicelib/devices/hicum2/hicum2ask.c, src/spicelib/devices/hicum2/hicum2noise.c, src/spicelib/devices/hicum2/hicum2setup.c, src/spicelib/devices/hicum2/hicum2soachk.c, src/spicelib/devices/hicum2/hicumL2.cpp, src/spicelib/devices/hicum2/hicumL2temp.cpp.
+// Derived from ngspice-47: src/spicelib/devices/hicum2/hicum2ask.c, src/spicelib/devices/hicum2/hicum2getic.c, src/spicelib/devices/hicum2/hicum2mpar.c, src/spicelib/devices/hicum2/hicum2noise.c, src/spicelib/devices/hicum2/hicum2param.c, src/spicelib/devices/hicum2/hicum2setup.c, src/spicelib/devices/hicum2/hicum2soachk.c, src/spicelib/devices/hicum2/hicumL2.cpp, src/spicelib/devices/hicum2/hicumL2temp.cpp.
 // Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
 
 //! HICUM level 2 of ngspice (`Q`, level 8, model version 2.4.0): the transfer current of the generalized integral
@@ -1804,7 +1804,7 @@ fn flicker_coefficient(coefficient: f64, exponent: f64, current: f64) -> f64 {
 /// temperature update, the charges, the vertical NQS network on the nodes `xf`, `xf1`, `xf2` (when `flnqs` or `flcomp`
 /// under 2.3 asks for it with `t0` and `alit` or `alqf` above zero), the noise and the self-heating with the thermal node
 /// `tj` inside the device (when `flsh` is 1 or 2 and `rth` is above zero).
-/// From ngspice-47 `src/spicelib/devices/hicum2/hicum2ask.c, src/spicelib/devices/hicum2/hicum2noise.c, src/spicelib/devices/hicum2/hicum2setup.c, src/spicelib/devices/hicum2/hicum2soachk.c, src/spicelib/devices/hicum2/hicumL2.cpp, src/spicelib/devices/hicum2/hicumL2temp.cpp`; see `std/spice/NOTICE`.
+/// From ngspice-47 `src/spicelib/devices/hicum2/hicum2ask.c, src/spicelib/devices/hicum2/hicum2getic.c, src/spicelib/devices/hicum2/hicum2mpar.c, src/spicelib/devices/hicum2/hicum2noise.c, src/spicelib/devices/hicum2/hicum2param.c, src/spicelib/devices/hicum2/hicum2setup.c, src/spicelib/devices/hicum2/hicum2soachk.c, src/spicelib/devices/hicum2/hicumL2.cpp, src/spicelib/devices/hicum2/hicumL2temp.cpp`; see `std/spice/NOTICE`.
 pub module Hicum2(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `type` of the model card, or its `npn` or `pnp` flag).
     /// A pnp is the npn mirrored, the type applied once; ngspice-47 applies it twice and solves no pnp (`deviations.md` HICUM-1).
@@ -2412,7 +2412,7 @@ digital for Hicum2 {
 /// free, both are params): the temperature rise over the device temperature. With `flsh` 1 or 2 and `rth` above zero the
 /// module gives the dissipated power to `tj` and puts `rth` and `cth` between `tj` and the reference; otherwise ngspice
 /// disconnects the terminal (`hicum2setup.c` 636-645) and the module leaves `tj` without a branch.
-/// From ngspice-47 `src/spicelib/devices/hicum2/hicum2ask.c, src/spicelib/devices/hicum2/hicum2noise.c, src/spicelib/devices/hicum2/hicum2setup.c, src/spicelib/devices/hicum2/hicum2soachk.c, src/spicelib/devices/hicum2/hicumL2.cpp, src/spicelib/devices/hicum2/hicumL2temp.cpp`; see `std/spice/NOTICE`.
+/// From ngspice-47 `src/spicelib/devices/hicum2/hicum2ask.c, src/spicelib/devices/hicum2/hicum2getic.c, src/spicelib/devices/hicum2/hicum2mpar.c, src/spicelib/devices/hicum2/hicum2noise.c, src/spicelib/devices/hicum2/hicum2param.c, src/spicelib/devices/hicum2/hicum2setup.c, src/spicelib/devices/hicum2/hicum2soachk.c, src/spicelib/devices/hicum2/hicumL2.cpp, src/spicelib/devices/hicum2/hicumL2temp.cpp`; see `std/spice/NOTICE`.
 pub module Hicum2SelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Electrical, tj: Thermal) {
     /// The type of the transistor: `Npn` or `Pnp` (ngspice: the `type` of the model card, or its `npn` or `pnp` flag).
     /// A pnp is the npn mirrored, the type applied once; ngspice-47 applies it twice and solves no pnp (`deviations.md` HICUM-1).
