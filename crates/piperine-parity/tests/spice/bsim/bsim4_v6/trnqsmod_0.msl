@@ -2,14 +2,15 @@
 mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim4V6, MosfetPolarity};
+use std::spice::source::{VoltageSource, pulse};
 
 module Trnqsmod0() {
     signal vdd: Electrical;
-    signal d: Electrical = 0.0;
-    signal g: Electrical = 0.0;
+    signal d: Electrical;
+    signal g: Electrical;
     signal b: Electrical;
     let v1 = Source { dc: 1.0 }(vdd, gnd);
-    let v2 = Source { dc: 1.0 }(g, gnd);
+    let v2 = VoltageSource(g, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 0.5e-9, tr: 1e-9, tf: 1e-9, pw: Some(8e-9), per: Some(20e-9) } };
     let v3 = Source { dc: 0.0 }(b, gnd);
     let r1 = Resistor { r: 1000.0 }(vdd, d);
     let m1 = Bsim4V6 {

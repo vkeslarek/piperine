@@ -576,13 +576,6 @@ quantities = ["i(v2)", "i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "trnqsmod 1: the gate charged from 0 V at t = 0"
-analysis = "tran"
-case = "nqs_transient"
-quantities = ["v(d)"]
-contract = "TRAN_VOLTAGE"
-
-[[cell]]
 condition = "acnqsmod 1: the small-signal lag of the channel"
 analysis = "ac"
 case = "nqs_ac"

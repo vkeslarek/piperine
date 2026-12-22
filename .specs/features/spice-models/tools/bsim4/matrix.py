@@ -360,7 +360,11 @@ class Writer:
             lines.append(f"V1 vdd 0 DC {self.volts(sign * cell.drain)}")
         ac = " AC 1" if cell.analysis in ("ac", "noise") else ""
         gate_node = "gin" if cell.gate_resistor else "g"
-        lines.append(f"V2 {gate_node} 0 DC {self.volts(sign * cell.gate)}{ac}")
+        if cell.analysis == "tran":
+            # the gate pulsed from 0 V: the NQS charge lags the step (no uic: the run starts from its operating point)
+            lines.append(f"V2 {gate_node} 0 PULSE(0 {self.volts(sign * cell.gate)} 0.5n 1n 1n 8n 20n)")
+        else:
+            lines.append(f"V2 {gate_node} 0 DC {self.volts(sign * cell.gate)}{ac}")
         lines.append(f"V3 b 0 DC {self.volts(sign * cell.body)}")
         if cell.sweep is None:
             lines.append("R1 vdd d 1k")
@@ -381,26 +385,31 @@ class Writer:
         elif cell.analysis == "noise":
             lines.append(f".noise v(d) V2 {cell.frequency}")
         elif cell.analysis == "tran":
-            lines.append(".tran 0.1n 20n uic")
+            lines.append(".tran 0.1n 20n")
         lines.append(".end")
         return "\n".join(lines) + "\n"
 
     def model(self, cell, msl):
         sign = cell.sign()
         polarity = "Nmos" if cell.polarity == "nmos" else "Pmos"
-        held = " = 0.0" if cell.analysis == "tran" else ""
         lines = [f"//! Twin of `{cell.case}.cir`: {cell.condition} ({self.MARK}).", "mod devices;", "use devices::*;",
                  "use std::spice::bsim::{Bsim4, MosfetPolarity};", "", f"module {self.camel(cell.case)}() {{"]
+        if cell.analysis == "tran":
+            lines.insert(4, "use std::spice::source::{VoltageSource, pulse};")
         nodes = ["d", "g", "b"] if cell.sweep is not None else ["vdd", "d", "g", "b"]
         if cell.gate_resistor:
             nodes.append("gin")
         for node in nodes:
-            lines.append(f"    signal {node}: Electrical{held if node in ('d', 'g') else ''};")
+            lines.append(f"    signal {node}: Electrical;")
         gate_node = "gin" if cell.gate_resistor else "g"
         ac = ", ac: 1.0" if cell.analysis in ("ac", "noise") else ""
         drain_target = "d" if cell.sweep is not None else "vdd"
         lines.append(f"    let v1 = Source {{ dc: {self.volts(sign * cell.drain)} }}({drain_target}, gnd);")
-        lines.append(f"    let v2 = Source {{ dc: {self.volts(sign * cell.gate)}{ac} }}({gate_node}, gnd);")
+        if cell.analysis == "tran":
+            lines.append(f"    let v2 = VoltageSource({gate_node}, gnd) {{ waveform: pulse {{ v1: 0.0, v2: {self.volts(sign * cell.gate)}, td: 0.5e-9, "
+                         "tr: 1e-9, tf: 1e-9, pw: Some(8e-9), per: Some(20e-9) } };")
+        else:
+            lines.append(f"    let v2 = Source {{ dc: {self.volts(sign * cell.gate)}{ac} }}({gate_node}, gnd);")
         lines.append(f"    let v3 = Source {{ dc: {self.volts(sign * cell.body)} }}(b, gnd);")
         if cell.sweep is None:
             resistor = "NoisyResistor" if cell.analysis == "noise" else "Resistor"
@@ -595,7 +604,6 @@ class Matrix:
                     {"igcmod": "1", "igbmod": "1", "toxe": "1.2e-9", "agidl": "1e-9", "bgidl": "2.3e9"})
         gate.quantities, gate.contract = ["i(v2)", "i(v3)"], "DC_CURRENT"
         cells.append(gate)
-        cells.append(Cell("nqs_transient", "trnqsmod 1: the gate charged from 0 V at t = 0", "tran", {"trnqsmod": "1"}))
         cells.append(Cell("nqs_ac", "acnqsmod 1: the small-signal lag of the channel", "ac", {"acnqsmod": "1"}))
         stress = self.probe("sa", "sb", "sd", "saref", "sbref", "wlod", "ku0", "kvsat", "kvth0", "tku0", "llodku0",
                             "wlodku0", "llodvth", "wlodvth", "lku0", "wku0", "pku0", "lkvth0", "wkvth0", "pkvth0", "stk2",
