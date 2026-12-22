@@ -2,8 +2,11 @@
 """The setup of `CoupledTransmissionLines` (std/spice/line/coupled.msl) when the modal R or G is not diagonal, written with
 the operations the MSL port uses: Jacobi rotations for the symmetric matrices, Denman-Beavers for the complex matrix square
 root, scaling and squaring for the matrix exponential, Gauss-Jordan for the inverses, and, for the residues, constrained
-least squares by elimination of the constraints and Householder QR. numpy is only the array container here (and `eigh`
-stands in for the Jacobi rotations, which the MSL already has); the oracle in `exact.py` is independent.
+least squares by elimination of the constraints and Householder QR. numpy is only the array container here; the oracle in `exact.py` is independent. Two differences from the MSL remain, both
+stated: `eigh` stands in for ngspice's Jacobi rotations (the MSL stops them at an off-diagonal entry of 1e-8 of the
+diagonal, so for N >= 3 the MSL's voltage modes and equilibrium terms are exact to about 1e-8 relative where `eigh` is
+exact to rounding), and `np.roots` of the Padé denominator stands in for `txlsetup.c`'s cubic (the poles agree to 1e-11
+relative or better on the ten modes of measure.py).
 
 The approximation of the line in modal coordinates (vm = Tv^-1 v, im = Tv^T i): at each end
     im1 = Yc(s) [vm1 - sum_m e^(-s T_m) P_m(s) vm2] - sum_m e^(-s T_m) H_m(s) im2
@@ -25,6 +28,10 @@ BAND_BELOW = 1.0e3      # the band starts this factor below the slowest pole
 BAND_ABOVE = 1.0e3      # and ends this factor above the fastest
 CLUSTER_TOLERANCE = 1.0e-9
 WEIGHT_FLOOR = 1.0e-12
+SINGULAR_PIVOT = 1.0e-300   # coupled.msl: below it a complex matrix is singular
+ROOT_STEPS = 100            # coupled.msl: the most Denman-Beavers steps
+ROOT_TOLERANCE = 1.0e-14    # coupled.msl: the relative change that ends them
+SMALL_ATTENUATION = 1.0e-4  # coupled.msl: below this sqrt(mu) l the ratio is read from its series
 
 
 class Complex:
@@ -36,7 +43,7 @@ class Complex:
         m = np.concatenate([a.astype(complex), np.eye(n, dtype=complex)], axis=1)
         for i in range(n):
             p = i + int(np.argmax(np.abs(m[i:, i])))
-            if abs(m[p, i]) == 0.0:
+            if abs(m[p, i]) < SINGULAR_PIVOT:
                 raise ValueError("singular")
             m[[i, p]] = m[[p, i]]
             m[i] = m[i] / m[i, i]
@@ -51,22 +58,26 @@ class Complex:
 
     @staticmethod
     def square_root(a):
-        """Principal square root by the product form of Denman-Beavers, after rotating the spectrum to the right half
-        plane by the angle of the trace."""
+        """Principal square root by the coupled form of Denman-Beavers (Y <- (Y + Z^-1)/2, Z <- (Z + Y^-1)/2), after
+        rotating the spectrum to the right half plane by the angle of the trace; as `complex_square_root` of coupled.msl,
+        a relative change under ROOT_TOLERANCE ends it and an iteration that has not settled after ROOT_STEPS fails."""
         n = len(a)
         angle = np.angle(np.trace(a))
         rotation = np.exp(-1j * angle)
         y = a * rotation
         z = np.eye(n, dtype=complex)
-        for _ in range(100):
+        converged = False
+        for _ in range(ROOT_STEPS):
             yi = Complex.inverse(y)
             zi = Complex.inverse(z)
             y_next = 0.5 * (y + zi)
             z_next = 0.5 * (z + yi)
-            if Complex.norm(y_next - y) <= 1e-15 * Complex.norm(y_next):
-                y = y_next
-                break
+            converged = Complex.norm(y_next - y) <= ROOT_TOLERANCE * Complex.norm(y_next)
             y, z = y_next, z_next
+            if converged:
+                break
+        if not converged:
+            raise ValueError("cpl: the square root of Z Y does not converge during setup of CPL")
         root = y * np.exp(0.5j * angle)
         if np.trace(root).real < 0.0:
             root = -root
@@ -258,7 +269,8 @@ class LeastSquares:
         reduced = np.zeros((m, len(free)))
         for i, k in enumerate(free):
             reduced[:, i] = a[:, k] - sum(a[:, col] * c[row, k] for row, col in enumerate(pivots))
-        self.scales = np.array([max(np.abs(reduced[:, i]).max(), 1e-300) for i in range(len(free))])
+        largest = [np.abs(reduced[:, i]).max() for i in range(len(free))]
+        self.scales = np.array([x if x > 0.0 else 1.0 for x in largest])   # coupled.msl: a zero column is not scaled
         reduced = reduced / self.scales
         self.vectors = []
         self.kept = []
@@ -343,7 +355,11 @@ class CoupledFit:
         if min(w) <= 0.0:
             raise ValueError("cpl: R is not positive definite")
         rh = u @ np.diag(np.sqrt(w)) @ u.T; rhi = u @ np.diag(1 / np.sqrt(w)) @ u.T
-        mu, us = np.linalg.eigh(rh @ m.g @ rh)
+        product = rh @ m.g @ rh
+        if np.all(product == 0.0):   # coupled.msl skips the rotations of a zero matrix (`all_zero`)
+            mu, us = np.zeros(n), np.eye(n)
+        else:
+            mu, us = np.linalg.eigh(product)
         mu = np.maximum(mu, 0.0)
         sq = us @ np.diag(np.sqrt(mu)) @ us.T
         ex = us @ np.diag(np.exp(-le * np.sqrt(mu))) @ us.T
@@ -361,11 +377,11 @@ class CoupledFit:
 
     def tanh_ratio(self, x):
         le = self.modal.length; s = math.sqrt(x)
-        return le / 2 if s * le < 1e-8 else math.tanh(s * le / 2) / s
+        return le / 2 - le ** 3 * x / 24 if s * le < SMALL_ATTENUATION else math.tanh(s * le / 2) / s
 
     def tanh_ratio_derivative(self, x):
         le = self.modal.length; s = math.sqrt(x)
-        if s * le < 1e-4:
+        if s * le < SMALL_ATTENUATION:
             return -le ** 3 / 24 + le ** 5 * x / 120
         t = math.tanh(s * le / 2)
         return (le / 2 * (1 - t * t) / s - t / (s * s)) / (2 * s)
