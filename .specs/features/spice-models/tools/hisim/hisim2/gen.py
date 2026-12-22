@@ -243,12 +243,10 @@ for vg in (0.3, 1.5):
     add(f'ac_overlap_params_vg{int(round(vg * 10))}', f'the overlap and outer charges moved (vfbover, nover, lover, cgbo, tpoly, pgd1, pgd2, pgd4, kappa) with corecip 0 and coqy 1: the admittances from the gate at vgs = {vg} V, vds = 1 V', bias=dict(vg=vg, vd=1.0), analysis=AC_GRID, ac='vg',
         overrides=OVERLAP | RECIP_OFF | {'coqy': 1}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)', 'i(vb)'))
 # coqovsm 0 and 2 take the overlap surface potential from its lower or upper analytical bound and 1 solves it from them (hsm2eval.c 6172, 6262);
-# the three agree within the contract at most biases, so each cell is at the gate bias where its value differs from both others
-# by more than the contract (measured in ngspice-47 over vgs -1 to 0.6 V and vds 0 to 1.8 V): coqovsm 0 at 0.3 V nmos (1.7 and
-# 0.4 units from 1 and 2: the pair 0, 2 is at two biases), -0.5 V pmos (2.0, 1.0); coqovsm 2 at -1 V (nmos 1.1, 1.0; pmos 1.8, 1.8)
-for coqovsm, nmos_vg, pmos_vg in ((0, 0.3, -0.5), (2, -1.0, -1.0)):
-    for pol, vg in (('nmos', nmos_vg), ('pmos', pmos_vg)):
-        add(f'ac_overlap_smoothing_{coqovsm}', f'coqovsm {coqovsm} (the smoothing of the overlap charge): the admittances from the gate at vgs = {vg} V, vds = 1 V', bias=dict(vg=vg, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'coqovsm': coqovsm}, polarities=(pol,), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
+# with the overlap doped 1e18 and in accumulation the three differ from one another by 280 to 838 times the contract (measured in
+# ngspice-47, both polarities)
+for coqovsm in (0, 1, 2):
+    add(f'ac_overlap_smoothing_{coqovsm}', f'coqovsm {coqovsm} (the smoothing of the overlap charge) with nover = 1e18: the admittances from the gate at vgs = -1.5 V, vds = 1.8 V', bias=dict(vg=-1.5, vd=1.8), analysis=AC_GRID, ac='vg', overrides={'coqovsm': coqovsm, 'nover': 1e18}, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 add('ac_overlap_constant', 'nover = 0 with cgso, cgdo given and ovslp = 1e-7, ovmag = 20 (read only when nover = 0, hsm2eval.c lines 5921-5950): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides=perturb('cgso', 'cgdo', nover=0.0, ovslp=1e-7, ovmag=20.0), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 add('ac_overlap_not_given', 'nover = 0 with cgso, cgdo not given (the overlap from lover and tox): the admittances from the gate at vgs = 1.2 V, vds = 1 V', bias=dict(vg=1.2, vd=1.0), analysis=AC_GRID, ac='vg', overrides={'nover': 0.0}, base_card=False, cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 # the lateral-field charge Qy (coqy 1, which corecip 1 turns off in hsm2set.c 808) is -(Ps0 + Vds - T1) Wdpl / xqy with
@@ -737,8 +735,9 @@ def main():
     head.append('# choice among name.N cards is the netlist reader\'s, inpgmod.c 309-320); the *_max limits feed the safe-operating-area')
     head.append('# warnings of hsm2soachk.c only; ic is ignored by .op on both sides; noise is set to 1 whatever the card gives (hsm2set.c 130).')
     head.append('# The selector values whose currents agree within the contract at one bias by the C are at different biases: corsrd -1 and 1')
-    head.append('# (the same series resistances as nodes or inside the bias loop; their noise differs) and coqovsm 0, 1 and 2 (the overlap')
-    head.append('# surface potential from its lower or upper analytical bound, or solved), each at a bias where it differs from the others.')
+    head.append('# (the same series resistances as nodes or inside the bias loop; their noise differs). coqovsm 0, 1 and 2 (the overlap')
+    head.append('# surface potential from its lower or upper analytical bound, or solved) are at one bias in accumulation with nover = 1e18,')
+    head.append('# where each differs from the two others by 280 to 838 times the contract, in both polarities.')
     head.append('# The QA cells left out as repeats (each agrees in ngspice-47 within its contract with the cell of the test after the')
     head.append('# arrow at the same bias; the biasList values left out, per polarity, all when not given):')
     head += [f'#   {name} -> {same}' + ''.join(f'; {pol} V = {", ".join(f"{v:g}" for v in values)}' for pol, values in by_pol.items() if values is not None) for name, (same, by_pol) in qa.SAME_AS.items()]

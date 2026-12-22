@@ -11,8 +11,9 @@
 # choice among name.N cards is the netlist reader's, inpgmod.c 309-320); the *_max limits feed the safe-operating-area
 # warnings of hsm2soachk.c only; ic is ignored by .op on both sides; noise is set to 1 whatever the card gives (hsm2set.c 130).
 # The selector values whose currents agree within the contract at one bias by the C are at different biases: corsrd -1 and 1
-# (the same series resistances as nodes or inside the bias loop; their noise differs) and coqovsm 0, 1 and 2 (the overlap
-# surface potential from its lower or upper analytical bound, or solved), each at a bias where it differs from the others.
+# (the same series resistances as nodes or inside the bias loop; their noise differs). coqovsm 0, 1 and 2 (the overlap
+# surface potential from its lower or upper analytical bound, or solved) are at one bias in accumulation with nover = 1e18,
+# where each differs from the two others by 280 to 838 times the contract, in both polarities.
 # The QA cells left out as repeats (each agrees in ngspice-47 within its contract with the cell of the test after the
 # arrow at the same bias; the biasList values left out, per polarity, all when not given):
 #   22_dcSweep_CORBNET=1 -> 21_dcSweep_CORBNET=0
@@ -1126,28 +1127,42 @@ quantities = ["i(vg)", "i(vd)", "i(vs)", "i(vb)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, coqovsm 0 (the smoothing of the overlap charge): the admittances from the gate at vgs = 0.3 V, vds = 1 V"
+condition = "nmos, coqovsm 0 (the smoothing of the overlap charge) with nover = 1e18: the admittances from the gate at vgs = -1.5 V, vds = 1.8 V"
 analysis = "ac"
 case = "nmos_ac_overlap_smoothing_0"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, coqovsm 0 (the smoothing of the overlap charge): the admittances from the gate at vgs = -0.5 V, vds = 1 V"
+condition = "pmos, coqovsm 0 (the smoothing of the overlap charge) with nover = 1e18: the admittances from the gate at vgs = -1.5 V, vds = 1.8 V"
 analysis = "ac"
 case = "pmos_ac_overlap_smoothing_0"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, coqovsm 2 (the smoothing of the overlap charge): the admittances from the gate at vgs = -1.0 V, vds = 1 V"
+condition = "nmos, coqovsm 1 (the smoothing of the overlap charge) with nover = 1e18: the admittances from the gate at vgs = -1.5 V, vds = 1.8 V"
+analysis = "ac"
+case = "nmos_ac_overlap_smoothing_1"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, coqovsm 1 (the smoothing of the overlap charge) with nover = 1e18: the admittances from the gate at vgs = -1.5 V, vds = 1.8 V"
+analysis = "ac"
+case = "pmos_ac_overlap_smoothing_1"
+quantities = ["i(vg)", "i(vd)", "i(vs)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "nmos, coqovsm 2 (the smoothing of the overlap charge) with nover = 1e18: the admittances from the gate at vgs = -1.5 V, vds = 1.8 V"
 analysis = "ac"
 case = "nmos_ac_overlap_smoothing_2"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, coqovsm 2 (the smoothing of the overlap charge): the admittances from the gate at vgs = -1.0 V, vds = 1 V"
+condition = "pmos, coqovsm 2 (the smoothing of the overlap charge) with nover = 1e18: the admittances from the gate at vgs = -1.5 V, vds = 1.8 V"
 analysis = "ac"
 case = "pmos_ac_overlap_smoothing_2"
 quantities = ["i(vg)", "i(vd)", "i(vs)"]

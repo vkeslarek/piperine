@@ -1,6 +1,6 @@
-* pmos, coqovsm 0 (the smoothing of the overlap charge): the admittances from the gate at vgs = -0.5 V, vds = 1 V
-VD d 0 DC -1.0
-VG g 0 DC 0.5 AC 1
+* pmos, coqovsm 0 (the smoothing of the overlap charge) with nover = 1e18: the admittances from the gate at vgs = -1.5 V, vds = 1.8 V
+VD d 0 DC -1.8
+VG g 0 DC 1.5 AC 1
 VS s 0 DC 0.0
 VB b 0 DC 0.0
 M1 d g s b hm l=1e-07 w=1e-05
@@ -32,7 +32,7 @@ M1 d g s b hm l=1e-07 w=1e-05
 + ddltslp=2.72
 + ddltict=1.278
 + vfbover=0.0
-+ nover=1.7E+19
++ nover=1e+18
 + xwd=-7.244E-09
 + xl=0
 + xw=0
