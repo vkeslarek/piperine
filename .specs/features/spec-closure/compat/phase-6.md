@@ -30,6 +30,26 @@ integration that is under its merge verification, and each task of phase 6 runs 
 | `types_analog/events.rs:225 to 234` and `:353`, `types_modules/results.rs:228 to 235` (`cross` and `at` outside an event position, `E0443`) | legal-after: a `cross` or an `at` placed in an `analog` block | T279 to T289 | `E0443` is raised today for the placement in `analog` (`results.rs:235`: `["E0443"]`); after, the placement is a placement like any other (Appendix B.2.2 item 3) and the case is accepted or refused by the code of its position. The cases already moved to `E0350` by phase 5 stay. `results.rs:235` is re-pinned in 6f |
 | `types_carriers/handles.rs` (a closure over carriers, a model's own `impl Potential<Q>`) | legal-after: a closure that takes carriers and probes them, a param of closure type called in `analog`, a model's own impl (`4c;6f;7a`) | T279 to T289 | The cases that stand as refusals today (`E0133`, `E0131`) are re-pinned when 6f admits them; phase 4 re-pinned the `impl` ones already |
 
+## Recount at the merge of `feature/spec-closure` 2912b9592 into the evaluator lane (after T242)
+
+The four commits the merge brings (`elab_analog/ground.rs`, a `None` second node spelt `(None)` or `{ None }`; `elab_digital/digital.rs`,
+the cross tolerance block; the suite report and `uncited_tests.tsv`) write none of the forms above: every row keeps its count.
+
+T242 (`Evaluator::residual`, EVAL-03 AC 4) changes the outcome of tests of this lane that pinned a value substituted outside a
+required position. Each is re-pinned exactly, the reason at the assertion:
+
+| Test (or fixture) | What changes | Row |
+| --- | --- | --- |
+| `elab_values/values.rs` (`a_constant_division_by_zero_is_e0104`, the `rem_euclid` and `div_euclid` by zero of `numeric_rows_..` and `the_surveyed_methods_..`) | `fn f() -> u8 { 7 % 0 }`, `3i16.clamp(2, 1)`, `7u8.rem_euclid(0)`, `7u8.div_euclid(0)` in a function body were `E0104` at elaboration; they elaborate, and panic in the run (`E0105`) only if reached. Each `E0104` case now stands in a `const`, where it stays `E0104` | none: a program refused today becomes legal (see below) |
+| `elab_values/values.rs` (`integer_constants_fold`, `folded_casts_..`, `integers_lower_to_typed_ir`, `numeric_rows_..`, `the_surveyed_methods_..`), `elab_values/number_widths.rs` (`-5` of `Int<100>`) | an operator, a cast or a method over constants in a function body is lowered as written (`(400u9 - 1u9)`, `((400u9 as i32) * 2i32)`, `(-256i16)`); the folds are asserted in a `const` the function reads, with the same values | not a change: the run gives the same value |
+| `elab_digital/digital.rs` (`Pid`, `Dpwm`), `elab_structure/buck_converter.rs`, `tests/fixtures/elab/buck.txt` | `DUTY_MAX as i32` is the transcription's cast again; `N_PERIOD - 1`, `N_PERIOD - DEAD_COUNTS` and `1000 - 1` are lowered as written | not a change: the run gives the same value |
+
+A program refused today that becomes legal is not one COMPAT-01 AC 3 stops the phase for (it speaks of a program accepted on
+`main`), but the "Refused today, legal after" table has no row for it: a panic over constants in a function body, a reaction or
+`analog` (`fn f() -> u8 { 7 % 0 }`, `if run_time { 1u8 / 0u8 } else { 2u8 }`; `E0104` today) is a panic in the run, `E0105`, only
+if reached (EVAL-03 AC 4). The row is the user's to add; its test is
+`evaluation::eval03_ac4_expression_no_required_position_lower_written_not` (`lang-elab-values`).
+
 ## Tests whose outcome changes with no row (COMPAT-01 AC 3: the phase stops, the user rules)
 
 None found.
@@ -47,4 +67,5 @@ None found.
 - Every ngspice parity number, the buck, the twins and every Book listing that is clean today are the same before and after: the
   `const fn` keyword is not written in any twin, example or Book listing (`grep` over `tests/`, `examples/`, `docs/book` and
   `crates/piperine-parity/tests` finds none).
-- The `E0104` panics of a run (division by zero, a bound past the width) stay `E0104`.
+- The `E0104` panics of a `const`, a param default, a `where` and generation stay `E0104`; a panic in a function body, a
+  reaction or `analog` is the run's (`E0105`) since T242 (the recount above).

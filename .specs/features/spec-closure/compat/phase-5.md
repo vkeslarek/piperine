@@ -130,7 +130,7 @@ rule on.
 | `elab_analog/convolve.rs::a_kernel_a_response_or_a_steady_gain_that_varies_is_e0458` | T223, T227 | A probe written in a closure is `E0458` (row 19), no longer `E0450`; the message names the row, not "module `M`" |
 | `elab_analog/convolve.rs::a_tolerance_that_is_not_a_constant_or_a_param_is_p0001` | T227 | `P0001` (a refusal by the form written) becomes `E0458` for a tolerance that probes; one constant during the analysis is **accepted** (refused today, legal after) |
 | `elab_analog/operators.rs::a_delay_without_max_whose_delay_varies_is_e0452` | T227, lane 5e | A `max` that reads a probe is `E0452` (row 15), no longer `P0001`; a `td` or `max` through a value input is `E0452` at the caller's argument |
-| `elab_digital/digital.rs::a_cross_tolerance_that_is_not_constant_is_p0001` | T228 | A tolerance that reads a carrier or a probe is `E0444` (row 17), no longer `P0001`; a block with a local of a constant is **accepted** (refused today, legal after) |
+| `elab_digital/digital.rs::a_cross_tolerance_that_is_not_constant_is_p0001` | T228 | A tolerance that reads a carrier or a probe is `E0444` (row 17), no longer `P0001`; a block with a local of a constant is **accepted** (refused today, legal after), pinned by the same test: `on cross(v(a) - 0.5, { let t = 1p; t })` elaborates with `1p` as the event's `ttol` |
 | `elab_structure/alias.rs::each_refusal_has_its_code_its_span_and_the_names_the_rule_lists`, `types_modules/bound_values.rs::sm04_ac2_bound_param_value_reads_anything_later_than`, `types_modules/results.rs::now_and_analysis_static_are_typed` | T214, T216 | `now()` and `is_static()` read the solve: `E0321` (rows 7 and 8), no longer `E0323`, which is left to an `analysis`-stage read |
 | `elab_structure/structure.rs::a_param_value_let_that_reads_a_probe_is_e0321`, `elab_values/params.rs::a_bound_value_that_is_not_constant_is_refused` | T216 | The judge reports at the whole bound value with its chain; `temperature()` is `E0323` |
 | `types_modules/modules.rs::a_core_primitive_is_checked_where_it_is_written`, `::an_environment_function_in_a_const_context_is_e0323`, `types_modules/results.rs::a_placement_in_a_const_context_is_e0352` | T216, T217 | The `where` of a param is `E0318` and the `where` of a module `E0304` (row 9), at the whole condition; a probe in a param default is `E0321`, no longer `E0450`; a `source_scale()` `const` is `E0188` |
@@ -141,6 +141,15 @@ rule on.
 | `crates/piperine-parity/tests/source_host/implicit.rs::multiplicity_in_a_param_default_is_e0323` (was `…_is_e0321`), `tests/book/modules.rs` (`modules~b26ce4bf`) | 5a fix round | `multiplicity()` in a param default is `E0323` (an `analysis`-stage read, row 7), no longer `E0321`; the test is renamed with its code |
 | `tests/book/core_std.rs`, `tests/book/digital.rs`, `tests/book/errors.rs`, `tests/book/values.rs` (the `E0350` and `E0458` listings) | T221, T223, T227 | Same codes; the messages are the judge's, naming the row |
 | `elab_structure/generation.rs::sm09_ac2_initial_value_written_generation_reads_both_loop` | T217 | Named in the census above; the snippet is `temperature().unwrap_or(1.0)`, since the bare `Option` was also a type mismatch at the same span |
+| `elab_analog/ground.rs::a_none_second_node_in_parentheses_or_a_block_is_the_reference` (new; no test of the base pinned the form) | lane 5e, F2 (`names_none`) | A probe whose second node is written `(None)` or `{ None }`, in place or in a `fn`, was `E0181`; it is now **accepted** as the branch to ground (§14.1), the same IR as `v(a, None)` (probe `n0 gnd`; the verification ran `op`: `Top.o` = 3.0 for both) |
 
-The three **accepted** cases (a tolerance or a `max` constant during the analysis, and `include_str` outside a `const`) are the
-"refused today, legal after" direction; Part IV §14.14.2, §14.6.2 and Part VI §20 rule 1 as amended say so.
+The four **accepted** cases (a tolerance or a `max` constant during the analysis, `include_str` outside a `const`, and `None`
+in parentheses or a block as a probe's second node) are the "refused today, legal after" direction; Part IV §14.14.2,
+§14.6.2, §14.1 and Part VI §20 rule 1 as amended say so.
+
+## Rulings
+
+- **Intended** (the merge-5 verification, probes cn1 and m2, recorded by the orchestrator 2026-12-22): `const F: fn() -> fn() -> f64 = || later;`
+  is now `E0188` at `F`; it was clean on the three lane heads. The value of `F` holds `later`, which a call of it yields
+  (lane 5a's yields rule), so the initializer of a `const` (row 1) holds a value that reads the solve. It agrees with
+  `const F: fn() -> f64 = later`, `E0188` already.
