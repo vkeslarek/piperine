@@ -344,6 +344,7 @@ def main():
     process = with_card(N, cdscb=1e-5, cdscd=1e-5, cit=1e-5, ags=0.02, ngate=5e20, k3b=1.0, dvt0w=0.1, prwg=0.05, prwb=-0.05, prt=10.0, kt1l=1e-9, b0=1e-8, b1=1e-7, dwg=-1e-9, dwb=1e-9, cf=1e-10, cgso=1e-10, cgdo=1e-10, tox=1.4e-8, lint=1e-8, wint=5e-8, ll=1e-15, lw=1e-15, lwl=1e-22, wl=1e-15, ww=1e-15, wwl=1e-22, lln=1.1, wln=1.1, lwn=1.1, wwn=1.1, llc=1e-15, lwc=1e-15, lwlc=1e-22, wlc=1e-15, wwc=1e-15, wwlc=1e-22, dlc=2e-8, dwc=3e-8, lintnoi=1e-9, xw=1e-8, lmin=1e-8, lmax=1e-3, wmin=1e-8, wmax=1e-3)
     process_binned = with_card(process, k2=0.01, a1=0.1, pdiblcb=-0.05, pvag=0.5, alpha0=1e-6, alpha1=0.5)
     gate_sweep('binned_process_terms', 'the length, width and cross terms of the process terms above, of k2, a1, pdiblcb, pvag, alpha0 and alpha1', with_card(process_binned, **binned_terms(process_binned)), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6))
+    gate_sweep('doping_per_cubic_metre', 'nch, lnch, ngate and lngate given in m^-3 (above the thresholds of b3mpar.c): ngspice reads each times 1e-6', with_card(N, nch=2.4e23, lnch=1e22, ngate=5e25, lngate=2e24), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=0.5e-6))
     body = with_card(N, gamma1=0.6, gamma2=0.5, vbx=-1.0, xt=1.6e-7, vbm=-2.5)
     del body['k1']
     del body['k2']

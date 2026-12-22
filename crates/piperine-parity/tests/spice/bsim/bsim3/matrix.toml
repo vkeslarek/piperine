@@ -513,6 +513,13 @@ quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "nch, lnch, ngate and lngate given in m^-3 (above the thresholds of b3mpar.c): ngspice reads each times 1e-6"
+analysis = "dc"
+case = "doping_per_cubic_metre"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "k1 and k2 left out: the body effect from gamma1, gamma2, vbx, xt and vbm"
 analysis = "dc"
 case = "body_effect_gamma"

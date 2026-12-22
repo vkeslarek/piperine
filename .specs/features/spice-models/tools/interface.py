@@ -875,15 +875,23 @@ def bsim3_declaration(row):
     raise ValueError(f"bsim3: no declaration for `{row.ngspice}` ({row.given}, {row.default})")
 
 
+# The doping params the setter of `b3mpar.c` rescales: a value above the threshold is read in m^-3 and multiplied by 1e-6
+# (`b3mpar.c` 135-146, 548-559, 891-902, 1234-1245), each term on its own.
+BSIM3_SCALED_DOPING = {"nch": "1e20", "lnch": "1e20", "wnch": "1e20", "pnch": "1e20",
+                       "ngate": "1.000001e24", "lngate": "1e23", "wngate": "1e23", "pngate": "1e23"}
+
+
 def bsim3_meaning(row):
-    """The sentence of a BSIM3 row: ngspice's text, with the binning law of a binned row."""
+    """The sentence of a BSIM3 row: ngspice's text, with the binning law of a binned row and the setter's rescaling."""
     binned = bsim3_base_of(row)
     text = meaning_of(row)
-    if binned is None:
-        return text
-    base, kind = binned
-    divisor = {"Length": "`leff`", "Width": "`weff`", "Cross-term": "`leff weff`"}[kind]
-    return f"{text[:-1]}: adds this over {divisor} (in µm when `binunit` is 1, in m when 0) to `{base}` (`b3temp.c` 252-588)."
+    if binned is not None:
+        base, kind = binned
+        divisor = {"Length": "`leff`", "Width": "`weff`", "Cross-term": "`leff weff`"}[kind]
+        text = f"{text[:-1]}: adds this over {divisor} (in µm when `binunit` is 1, in m when 0) to `{base}` (`b3temp.c` 252-588)."
+    if row.ngspice in BSIM3_SCALED_DOPING:
+        text += f" A value above {BSIM3_SCALED_DOPING[row.ngspice]} is read in m^-3 and multiplied by 1e-6 before the binning (`b3mpar.c`)."
+    return text
 
 
 def bsim3_rows(device):

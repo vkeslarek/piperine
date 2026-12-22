@@ -108,6 +108,17 @@ fn is_within(value: f64, lowest: f64, highest: f64) -> bool {
     value >= lowest && value <= highest
 }
 
+/// A doping concentration as ngspice's setter stores it: a value above `threshold` is read in m^-3 and becomes cm^-3.
+/// From ngspice-47 `b3mpar.c` 135-146, 548-559, 891-902, 1234-1245 (`nch` and its terms above 1e20, `ngate` above
+/// 1.000001e24, the terms of `ngate` above 1e23, each value on its own).
+fn doping_per_cubic_centimetre(value: f64, threshold: f64) -> f64 {
+    if value > threshold {
+        value * 1.0e-6
+    } else {
+        value
+    }
+}
+
 /// The low-field mobility left out of the card, `b3set.c` 174: 0.067 for `Nmos`, 0.025 for `Pmos` [m²/(V s)].
 fn default_mobility(polarity: MosfetPolarity) -> f64 {
     match polarity {
@@ -530,9 +541,9 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     keta: f64 = -0.047;
     /// Substrate doping concentration [cm^-3].
     nsub: f64 = 6e16;
-    /// Channel doping concentration [cm^-3].
+    /// Channel doping concentration [cm^-3]; a value above 1e20 is read in m^-3 (`b3mpar.c` 138).
     nch: Option<f64>;
-    /// Poly-gate doping concentration [cm^-3].
+    /// Poly-gate doping concentration [cm^-3]; a value above 1.000001e24 is read in m^-3 (`b3mpar.c` 144).
     ngate: f64 = 0.0;
     /// Vth body coefficient [V^0.5].
     gamma1: Option<f64>;
@@ -818,9 +829,9 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     lketa: f64 = 0.0;
     /// Length dependence of nsub: adds this over `leff` to `nsub` [(cm^-3) µm].
     lnsub: f64 = 0.0;
-    /// Length dependence of nch: adds this over `leff` to `nch` [(cm^-3) µm].
+    /// Length dependence of nch: adds this over `leff` to `nch` [(cm^-3) µm]; a value above 1e20 is read in m^-3.
     lnch: f64 = 0.0;
-    /// Length dependence of ngate: adds this over `leff` to `ngate` [(cm^-3) µm].
+    /// Length dependence of ngate: adds this over `leff` to `ngate` [(cm^-3) µm]; a value above 1e23 is read in m^-3.
     lngate: f64 = 0.0;
     /// Length dependence of gamma1: adds this over `leff` to `gamma1` [(V^0.5) µm].
     lgamma1: f64 = 0.0;
@@ -984,9 +995,9 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     wketa: f64 = 0.0;
     /// Width dependence of nsub: adds this over `weff` to `nsub` [(cm^-3) µm].
     wnsub: f64 = 0.0;
-    /// Width dependence of nch: adds this over `weff` to `nch` [(cm^-3) µm].
+    /// Width dependence of nch: adds this over `weff` to `nch` [(cm^-3) µm]; a value above 1e20 is read in m^-3.
     wnch: f64 = 0.0;
-    /// Width dependence of ngate: adds this over `weff` to `ngate` [(cm^-3) µm].
+    /// Width dependence of ngate: adds this over `weff` to `ngate` [(cm^-3) µm]; a value above 1e23 is read in m^-3.
     wngate: f64 = 0.0;
     /// Width dependence of gamma1: adds this over `weff` to `gamma1` [(V^0.5) µm].
     wgamma1: f64 = 0.0;
@@ -1150,10 +1161,11 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     pketa: f64 = 0.0;
     /// Cross-term dependence of nsub: adds this over `leff weff` to `nsub` [(cm^-3) µm^2].
     pnsub: f64 = 0.0 where binned(nsub, lnsub, wnsub, pnsub, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) > 0.0;
-    /// Cross-term dependence of nch: adds this over `leff weff` to `nch` [(cm^-3) µm^2].
-    pnch: f64 = 0.0 where binned(nch.unwrap_or(1.7e17), lnch, wnch, pnch, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) > 0.0;
-    /// Cross-term dependence of ngate: adds this over `leff weff` to `ngate` [(cm^-3) µm^2].
-    pngate: f64 = 0.0 where is_within(binned(ngate, lngate, wngate, pngate, effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit), 0.0, 1e25);
+    /// Cross-term dependence of nch: adds this over `leff weff` to `nch` [(cm^-3) µm^2]; a value above 1e20 is read in m^-3.
+    pnch: f64 = 0.0 where binned(doping_per_cubic_centimetre(nch.unwrap_or(1.7e17), 1.0e20), doping_per_cubic_centimetre(lnch, 1.0e20), doping_per_cubic_centimetre(wnch, 1.0e20), doping_per_cubic_centimetre(pnch, 1.0e20), effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit) > 0.0;
+    /// Cross-term dependence of ngate: adds this over `leff weff` to `ngate` [(cm^-3) µm^2]; a value above 1e23 is read in
+    /// m^-3.
+    pngate: f64 = 0.0 where is_within(binned(doping_per_cubic_centimetre(ngate, 1.000001e24), doping_per_cubic_centimetre(lngate, 1.0e23), doping_per_cubic_centimetre(wngate, 1.0e23), doping_per_cubic_centimetre(pngate, 1.0e23), effective_length(l, w, xl, lint, ll, lw, lwl, lln, lwn), effective_width(l, w, xw, wint, wl, ww, wwl, wln, wwn), binunit), 0.0, 1e25);
     /// Cross-term dependence of gamma1: adds this over `leff weff` to `gamma1` [(V^0.5) µm^2].
     pgamma1: f64 = 0.0;
     /// Cross-term dependence of gamma2: adds this over `leff weff` to `gamma2` [(V^0.5) µm^2].
@@ -1490,8 +1502,8 @@ pub module Bsim3(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     let sized_a2 = binned(a2, la2, wa2, pa2, channel_length, channel_width, binunit);
     let sized_keta = binned(keta, lketa, wketa, pketa, channel_length, channel_width, binunit);
     let sized_nsub = binned(nsub, lnsub, wnsub, pnsub, channel_length, channel_width, binunit);
-    let sized_nch = binned(nch.unwrap_or(1.7e17), lnch, wnch, pnch, channel_length, channel_width, binunit);
-    let sized_ngate = binned(ngate, lngate, wngate, pngate, channel_length, channel_width, binunit);
+    let sized_nch = binned(doping_per_cubic_centimetre(nch.unwrap_or(1.7e17), 1.0e20), doping_per_cubic_centimetre(lnch, 1.0e20), doping_per_cubic_centimetre(wnch, 1.0e20), doping_per_cubic_centimetre(pnch, 1.0e20), channel_length, channel_width, binunit);
+    let sized_ngate = binned(doping_per_cubic_centimetre(ngate, 1.000001e24), doping_per_cubic_centimetre(lngate, 1.0e23), doping_per_cubic_centimetre(wngate, 1.0e23), doping_per_cubic_centimetre(pngate, 1.0e23), channel_length, channel_width, binunit);
     let sized_gamma1 = binned(gamma1.unwrap_or(0.0), lgamma1, wgamma1, pgamma1, channel_length, channel_width, binunit);
     let sized_gamma2 = binned(gamma2.unwrap_or(0.0), lgamma2, wgamma2, pgamma2, channel_length, channel_width, binunit);
     let sized_vbx = binned(vbx.unwrap_or(0.0), lvbx, wvbx, pvbx, channel_length, channel_width, binunit);
