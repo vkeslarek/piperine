@@ -772,6 +772,8 @@ mod one_fault_once {
         // the same for the width (re-pinned, T244): `E0103` for the width and `E0182` for the cast
         assert_eq!(FaultSource::codes_of("module Top() { a: Int<{ temperature() as usize }> = 1; }"), ["E0103", "E0182"]);
         assert_eq!(FaultSource::codes_of("module Top() { a: Int<{ now() as usize }> = 1; }"), ["E0103"]);
+        // and for an array length (T244, round 1): the same pair as the generic argument (the type fault first here, the checker types the length before its position is judged)
+        assert_eq!(FaultSource::codes_of("module Top() { a: [f64; temperature() as usize]; }"), ["E0182", "E0188"]);
         assert_eq!(FaultSource::codes_of("fn wide() -> usize { 8 }\nmodule Top() { a: Float<{ wide() }> = 1.0; }"), ["E0103"]);
     }
 }

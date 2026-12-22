@@ -199,12 +199,13 @@ impl ExpressionTyping<'_, '_> {
     /// The length `len` of an array type: a number the checker folds, a length over const parameters, or one that reads a
     /// module param; else `E0188` naming it (§1.2.5).
     pub(in crate::types) fn array_length(&mut self, file: FileId, span: Span, len: BodyExpressionId) -> Option<Length> {
+        // the position is noted first, so a length that is later than `const` is judged whether or not it types (`E0188` beside the type's own fault)
+        self.state.positions.note(len, 1, "the length of an array type");
         let Some(length) = self.constant_length(file, len)? else {
             let what = self.expression_name(len);
             self.coded(file, "E0188", span, format!("the length of an array type is a constant, and {what} is not one the checker folds (§1.2.5)"), "not a constant");
             return None;
         };
-        self.state.positions.note(len, 1, "the length of an array type");
         Some(length)
     }
 
