@@ -222,7 +222,7 @@ decides. Nothing with a rule of its own is left out of the table.
 | 4 | drive | what one module writes to one carrier; the carrier's value is its nature's combination of the drives | definitions (`=`), commits, initial values, `others()`; on a node, the module's branches | [5.2](part_ii_carriers.md#52-drives), [8.2](part_iii_structure.md#82-the-body) |
 | 5 | param | a value fixed during a solve; the model reads it, the host sets it | defaults, `where`, structural params | [8.1](part_iii_structure.md#81-ports-and-params), [9](part_iii_structure.md#9-quantities) |
 | 6 | module | ports, params and a netlist of signals and instances, fixed at elaboration; with its params bound it is a value, and calling that value places an instance; with some params bound it may be given a name, an alias | templates, aliases, generation, `extern` modules, `m`, `dtemp`, every operator with state (`ddt`, `cross`, `idt`, …) | [8](part_iii_structure.md#8-modules), [8.6](part_iii_structure.md#86-aliases) |
-| 7 | `let` | names an expression, evaluated wherever the name is read | value inputs and results (a `let` across the instance boundary), instances inside expressions | [8.2](part_iii_structure.md#82-the-body), [8.3](part_iii_structure.md#83-instances-inside-expressions) |
+| 7 | `let` | names an expression; every read in one context gives the same value (P5.4); an instance bound by a `let` has its name | value inputs and results (a `let` across the instance boundary), instances inside expressions | [8.2](part_iii_structure.md#82-the-body), [8.3](part_iii_structure.md#83-instances-inside-expressions) |
 | 8 | `analog for M` | `probe +> x` adds `x` to the flow or to the potential of a branch, a pair of nodes, at every Newton iteration | switch branches, small-signal, noise | [11](part_iv_behavior.md#11-analog) |
 | 9 | `digital for M` | a reaction `on ev { q <- x; }` runs once when `ev` fires; its commits apply at the next microstep | `after` | [12](part_iv_behavior.md#12-digital) |
 | 10 | event | a value of type `Event`: it fires at instants; `\|\|` and `&&` on events are the functions of `LogicalOr` and `LogicalAnd` | `changed`, `at`, `cross`, `settle()`, `\|\|`, guards | [13](part_iv_behavior.md#13-events) |
@@ -389,6 +389,7 @@ Each term has one defining occurrence. The table points at it.
 | module | [§8](part_iii_structure.md#8-modules) |
 | monitor | [§22.5](part_vii_stdlib.md#225-monitors) |
 | named expression | [§8.2](part_iii_structure.md#82-the-body) |
+| named value (a result, a body `let`) | [§8.2.12](part_iii_structure.md#82-the-body), [§8.3.2](part_iii_structure.md#83-instances-inside-expressions) |
 | namespace module, prelude | [§3.4](part_i_values.md#34-files-and-imports) |
 | nature quantity | [§4](part_ii_carriers.md#4-natures) rule 5 |
 | nature, `Nature` | [§4](part_ii_carriers.md#4-natures) |
