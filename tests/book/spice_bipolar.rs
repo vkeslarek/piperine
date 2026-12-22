@@ -72,17 +72,34 @@ impl HandValues {
     /// The base voltage of the two placing listings, V.
     const BASE_VOLTAGE: f64 = 0.7;
 
-    /// The collector current the text states for both placing listings, A. TODO(run): take from `q1.ic` of `vbic_bias.msl`
-    /// (bipolar#1) once it runs, and write the same value in the text's two `TODO(run: ...)` markers.
+    /// The collector current the text states for VBIC at its defaults, A. TODO(run): take from `q1.ic` of `vbic_bias.msl`
+    /// (bipolar#1) once it runs.
     const STATED_COLLECTOR_CURRENT: f64 = f64::NAN;
 
-    /// The transconductance the text states for both placing listings, S. TODO(run): take from `q1.gm` of `vbic_bias.msl`
+    /// The transconductance the text states for VBIC at its defaults, S. TODO(run): take from `q1.gm` of `vbic_bias.msl`
     /// (bipolar#1) once it runs.
     const STATED_TRANSCONDUCTANCE: f64 = f64::NAN;
 
-    /// The current gain the text states for both placing listings. TODO(run): take from `q1.beta` of `vbic_bias.msl`
+    /// The current gain the text states for VBIC at its defaults. TODO(run): take from `q1.beta` of `vbic_bias.msl`
     /// (bipolar#1) once it runs.
     const STATED_GAIN: f64 = f64::NAN;
+
+    /// The collector current the text states for HICUM at its defaults, A. TODO(run): take from `q1.ic_` of
+    /// `hicum_bias.msl` (bipolar#11) once it runs.
+    const STATED_HICUM_COLLECTOR_CURRENT: f64 = f64::NAN;
+
+    /// The current gain the text states for HICUM at its defaults. TODO(run): take from `q1.betadc` of `hicum_bias.msl`
+    /// (bipolar#11) once it runs.
+    const STATED_HICUM_GAIN: f64 = f64::NAN;
+
+    /// The internal transconductance the text states for HICUM at its defaults, S. TODO(run): take from `q1.gmi` of
+    /// `hicum_bias.msl` (bipolar#11) once it runs.
+    const STATED_HICUM_TRANSCONDUCTANCE: f64 = f64::NAN;
+
+    /// How close HICUM's collector current and gain at the defaults come to the hand values `c10 / qp0 · exp(vbe / vt)`
+    /// and `c10 / (qp0 · ibeis)`: the hole charge is close to `qp0`, not equal to it (ngspice-47 differs from the hand
+    /// values by 1.3e-3), so the bound holds the three digits the text derives.
+    const HICUM_HAND_CLOSENESS: f64 = 2e-3;
 
     /// The ideal transport current `is · exp(vbe / vt)` at the thermal voltage `thermal`.
     fn ideal_current(thermal: f64) -> f64 {
@@ -299,26 +316,26 @@ fn the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_i
 fn hicum_at_its_defaults_gives_the_same_current_and_gain_as_vbic() {
     // bipolar#11 (run): `HicumBias`, a `Hicum2` with every param at its default, biased as `VbicBias`; the commands of
     // bipolar#12 and bipolar#15.
-    // bipolar~6a69c271 "The answer is TODO(run: ...) of collector current and a current gain of TODO(run: ...), meant to
-    // be the same as VBIC's at its defaults."; bipolar~a8637ff5 "At low current every charge but qp0 is negligible, so the transfer current is
-    // c10 / qp0 · exp(vbe / vt), and the defaults c10 of 2·10−30 A²s and qp0 of 2·10−14 C make c10 / qp0 10−16 A, ...";
-    // bipolar~248945a5 "The base current has ibeis, 10−18 A, as its saturation current, and the gain is again the ratio.";
-    // bipolar~046445ea "On the placing listing, q1.gmi is TODO(run: ...), as for VBIC: the collector current over the
-    // thermal voltage."
+    // bipolar~28510001 "The answer is TODO(run: ...) of collector current and a current gain of TODO(run: ...), close to
+    // VBIC's at its defaults but not equal to it."; bipolar~4bba2124 "At low current every charge but qp0 is small, so the
+    // transfer current is close to c10 / qp0 · exp(vbe / vt), and the defaults c10 of 2·10−30 A²s and qp0 of 2·10−14 C make
+    // c10 / qp0 10−16 A, ..."; bipolar~c63769df "The base current has ibeis, 10−18 A, as its saturation current, and the gain is
+    // again close to the ratio."; bipolar~7f08ff69 "On the placing listing, q1.gmi is TODO(run: ...): close to the collector
+    // current over the thermal voltage, as for VBIC, but below it, ..."
     let chapter = Chapter::read();
     let model = chapter.lone("hicum_bias.msl", &["bipolar#11"]);
     let ran = model.run(Runs::operating_point("HicumBias", &["q1.ic_", "q1.ib", "q1.betadc", "q1.gmi", "q1.it"])).unwrap_or_else(|failure| panic!("{failure}"));
     let thermal = HandValues::HICUM_THERMAL_VOLTAGE;
     let collector = Point::read(&ran, "HicumBias", "q1.ic_");
-    assert!(HandValues::close(collector, HandValues::ideal_current(thermal), 1e-3), "c10 / qp0 · exp(vbe / vt): {collector:e}");
-    assert!(HandValues::close(collector, HandValues::STATED_COLLECTOR_CURRENT, RunValues::STATED_PRECISION), "the stated collector current: {collector:e}");
+    assert!(HandValues::close(collector, HandValues::ideal_current(thermal), HandValues::HICUM_HAND_CLOSENESS), "close to c10 / qp0 · exp(vbe / vt): {collector:e}");
+    assert!(HandValues::close(collector, HandValues::STATED_HICUM_COLLECTOR_CURRENT, RunValues::STATED_PRECISION), "the stated collector current: {collector:e}");
     assert!(HandValues::close(Point::read(&ran, "HicumBias", "q1.ib"), 1e-18 * (HandValues::BASE_VOLTAGE / thermal).exp(), 1e-3), "ibeis · exp(vbe / vt)");
     let gain = Point::read(&ran, "HicumBias", "q1.betadc");
-    assert!(HandValues::close(gain, 2e-30 / (2e-14 * 1e-18), 1e-3), "the gain is c10 / (qp0 · ibeis): {gain}");
-    assert!(HandValues::close(gain, HandValues::STATED_GAIN, RunValues::STATED_PRECISION), "the stated gain: {gain}");
+    assert!(HandValues::close(gain, 2e-30 / (2e-14 * 1e-18), HandValues::HICUM_HAND_CLOSENESS), "close to c10 / (qp0 · ibeis): {gain}");
+    assert!(HandValues::close(gain, HandValues::STATED_HICUM_GAIN, RunValues::STATED_PRECISION), "the stated gain: {gain}");
     let transconductance = Point::read(&ran, "HicumBias", "q1.gmi");
-    assert!(HandValues::close(transconductance, collector / thermal, 1e-3), "gmi is ic / vt: {transconductance:e}");
-    assert!(HandValues::close(transconductance, HandValues::STATED_TRANSCONDUCTANCE, RunValues::STATED_PRECISION), "the stated gmi: {transconductance:e}");
+    assert!(transconductance > 0.0 && transconductance < collector / thermal, "gmi is below ic / vt: {transconductance:e}");
+    assert!(HandValues::close(transconductance, HandValues::STATED_HICUM_TRANSCONDUCTANCE, RunValues::STATED_PRECISION), "the stated gmi: {transconductance:e}");
 }
 
 #[test]

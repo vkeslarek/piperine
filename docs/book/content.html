@@ -12988,7 +12988,7 @@ module HicumBias() {
 
 <pre data-lang="sh">piperine run hicum_bias.msl --analysis op --print q1.ic_ --print q1.ib --print q1.betadc</pre>
 
-<p>The answer is TODO(run: <code>q1.ic_</code> of the operating point of <code>hicum_bias.msl</code>, in µA) of collector current and a current gain of TODO(run: <code>q1.betadc</code>), meant to be the same as VBIC's at its defaults. At low current every charge but <code>qp0</code> is negligible, so the transfer current is <code>c10 / qp0 · exp(vbe / vt)</code>, and the defaults <code>c10</code> of 2·10<sup>−30</sup>&nbsp;A²s and <code>qp0</code> of 2·10<sup>−14</sup>&nbsp;C make <code>c10 / qp0</code> 10<sup>−16</sup>&nbsp;A, the same as VBIC's <code>is</code>. The base current has <code>ibeis</code>, 10<sup>−18</sup>&nbsp;A, as its saturation current, and the gain is again the ratio.</p>
+<p>The answer is TODO(run: <code>q1.ic_</code> of the operating point of <code>hicum_bias.msl</code>, in µA) of collector current and a current gain of TODO(run: <code>q1.betadc</code>), close to VBIC's at its defaults but not equal to it. At low current every charge but <code>qp0</code> is small, so the transfer current is close to <code>c10 / qp0 · exp(vbe / vt)</code>, and the defaults <code>c10</code> of 2·10<sup>−30</sup>&nbsp;A²s and <code>qp0</code> of 2·10<sup>−14</sup>&nbsp;C make <code>c10 / qp0</code> 10<sup>−16</sup>&nbsp;A, the same as VBIC's <code>is</code>. The base current has <code>ibeis</code>, 10<sup>−18</sup>&nbsp;A, as its saturation current, and the gain is again close to the ratio.</p>
 
 <h4>A model card</h4>
 
@@ -13247,7 +13247,7 @@ module TransitFrequency() {
 <tr><td><code>p</code>, <code>tk</code>, <code>dtsh</code></td><td>The dissipated power [W], the temperature of the surroundings [K], and the rise of the device above it by self-heating [K].</td></tr>
 </tbody></table></div>
 
-<p>On the placing listing, <code>q1.gmi</code> is TODO(run: <code>q1.gmi</code> of the operating point of <code>hicum_bias.msl</code>, in mS), as for VBIC: the collector current over the thermal voltage.</p>
+<p>On the placing listing, <code>q1.gmi</code> is TODO(run: <code>q1.gmi</code> of the operating point of <code>hicum_bias.msl</code>, in mS): close to the collector current over the thermal voltage, as for VBIC, but below it, because the hole charge <code>Qp</code> grows with the bias and the transfer current is divided by it.</p>
 
 <pre data-lang="sh">piperine run hicum_bias.msl --analysis op --print q1.gmi --print q1.ft --print q1.it</pre>
 
