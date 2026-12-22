@@ -41,9 +41,14 @@ impl ReaderBench {
 
     /// A transient to `STOP` printing GPIO 0's drive, GPIO 1 and ADC 0, with every record kept.
     fn run(&self) -> ReaderRun {
+        self.run_to(ReaderBench::STOP)
+    }
+
+    /// A transient to `stop` seconds printing GPIO 0's drive, GPIO 1 and ADC 0, with every record kept.
+    fn run_to(&self, stop: f64) -> ReaderRun {
         let project = ApiProject::file(&self.directory.path().join("top.msl")).unwrap_or_else(|f| panic!("{f}"));
         let print = ["Top.mcu.io.drive[0]", "Top.gpio[0]", "Top.gpio[1]", "Top.adc[0]"].map(String::from).to_vec();
-        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(ReaderBench::STOP), print, ..RequestOverrides::default() };
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(stop), print, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{}", f.report()));
         let kept = Rc::new(RefCell::new(Kept::default()));
@@ -174,4 +179,10 @@ fn record_after_stop_time_is_not_delivered() {
     let lines = run.lines();
     assert!(lines.iter().all(|(tick, _)| *tick <= stop), "no line after the stop: {lines:?}");
     assert_eq!(lines.last().map(|(tick, _)| *tick), Some(ReaderSchedule::toggle(9) + 3 * ReaderSchedule::MICROSECOND), "the last line is pass 9's");
+    // a line made before the stop and due after it: the firmware makes pass 9's line at its ADC read, answered at 2 µs after
+    // the toggle, due 1 µs later; a stop half-way between keeps the line from the records
+    let between = ReaderSchedule::toggle(9) + 5 * ReaderSchedule::MICROSECOND / 2;
+    let lines = ReaderBench::new().run_to(between as f64 * 1e-15).lines();
+    assert_eq!(lines.len(), 9, "passes 0 to 8, and not pass 9's line, made before the stop: {lines:?}");
+    assert_eq!(lines.last().map(|(tick, _)| *tick), Some(ReaderSchedule::toggle(8) + 3 * ReaderSchedule::MICROSECOND), "the last line is pass 8's");
 }
