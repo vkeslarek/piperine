@@ -8,6 +8,7 @@ Q1 c b 0 0 qm
 + vptci=1.79 t0=2.089e-13 dt0h=8.0e-14 tbvl=8.25e-14 tef0=3.271e-13 gtfe=3.548 thcs=5.001e-12 ahc=0.05
 + fthc=0.7 rci0=9.523 vlim=0.6999 vces=0.01 vpt=2.0 alqf=0.166667 alit=0.333333 vgb=0.91 alt0=0.004
 + kt0=6.588e-05 zetaci=0.58 alvs=0.001 alces=-0.2286 zetact=5.0 zetabet=4.892 flcomp=2.3 tnom=26.85 acbar=1.5
-+ icbar=0.01 vcbar=0.04 zetavgbe=0.7 hf0=40.0 ahjei=3.0 rhjei=2.0 zetahjei=-0.5)
++ icbar=0.01 vcbar=0.04 zetavgbe=0.7 hf0=40.0 ahjei=3.0 rhjei=2.0 zetahjei=-0.5
++ tr=2.0e-11)
 .dc v2 1.0 -0.7 -0.05
 .end

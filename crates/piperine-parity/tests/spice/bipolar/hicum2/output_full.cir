@@ -12,6 +12,7 @@ Q1 c b 0 0 qm
 + cbepar=2.609e-14 cbcpar=1.64512e-14 alqf=0.166667 alit=0.333333 vgb=0.91 alt0=0.004 kt0=6.588e-05
 + zetaci=0.58 alvs=0.001 alces=-0.2286 zetarbi=0.3002 zetarbx=0.06011 zetarcx=-0.02768 zetare=-0.9605
 + zetacx=0.0 zetact=5.0 zetabet=4.892 flcomp=2.3 tnom=26.85 acbar=1.5 icbar=0.01 vcbar=0.04 zetavgbe=0.7
-+ hf0=40.0 ahjei=3.0 rhjei=2.0 zetahjei=-0.5)
++ hf0=40.0 ahjei=3.0 rhjei=2.0 zetahjei=-0.5
++ tr=2.0e-11)
 .dc v2 0.0 6.0 0.05
 .end
