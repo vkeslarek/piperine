@@ -568,7 +568,11 @@ impl GenericsSolver<'_, '_> {
         }
         let what = self.expressions().expression_name(expr);
         if let Some(code) = position.row().code() {
-            self.coded(file, code, node.span, format!("a generic argument that is a constant must be one the checker folds, and {what} is not (§3.8.5)"), "not a constant");
+            let message = match position {
+                ConstPosition::Width => format!("the width of a number type must be a constant the checker folds, and {what} is not (Appendix B.2.1 row 2)"),
+                _ => format!("a generic argument that is a constant must be one the checker folds, and {what} is not (§3.8.5)"),
+            };
+            self.coded(file, code, node.span, message, "not a constant");
         }
         None
     }

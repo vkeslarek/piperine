@@ -755,6 +755,14 @@ mod one_fault_once {
     use piperine_language_fixtures::checked::CheckedSource;
 
     #[test]
+    fn the_e0103_of_a_width_names_the_width() {
+        // T647: the `E0103` of a width that does not fold names the width and its row, not the words of a generic argument
+        let found = FaultSource::diagnostics_of("fn clock() -> f64 { now() }\nmodule Top() { a: UInt<{ clock() as usize }> = 1; }");
+        assert_eq!(found.iter().map(|(code, _, _)| code.as_str()).collect::<Vec<_>>(), ["E0103"], "{found:?}");
+        assert!(found[0].2.contains("width") && found[0].2.contains("row 2") && !found[0].2.contains("generic argument"), "{}", found[0].2);
+    }
+
+    #[test]
     fn a_fault_already_said_is_not_the_chain() {
         // T645: the `E0450` at `y` says `ac_stim`; the one at `z` names the `ac_stim` written in it, not `y`
         let found = FaultSource::diagnostics_of("module Top() { let y = ac_stim(1.0); let z = y + ac_stim(2.0); }");
