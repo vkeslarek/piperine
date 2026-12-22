@@ -284,8 +284,9 @@ fn a_function_value_held_by_a_struct_or_an_enum_runs_with_and_without_ddx() {
     for ((node, value), found) in nodes.iter().zip(values).zip(DerivativeOperatingPoint::outputs_of("HeldFunctionsBench", &nodes)) {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("held functions", &format!("v({node})"), Coordinate::Time(0.0)), value, found);
     }
-    // a closure that captures, stored in a `fn` field (a struct expression, chosen under `ddx`, a variant, an assignment): L85
-    assert_eq!(DerivativeOperatingPoint::refusal_codes(&DerivativeModels::refused_project(), "CapturingFunctionFieldsBench"), ["P0001", "P0001", "P0001", "P0001"]);
+    // a closure that captures, stored in a `fn` field (a struct expression, chosen under `ddx`, a variant, an assignment):
+    // `E0180`, re-pinned from `P0001` when T288 gave the refusal its code
+    assert_eq!(DerivativeOperatingPoint::refusal_codes(&DerivativeModels::refused_project(), "CapturingFunctionFieldsBench"), ["E0180", "E0180", "E0180", "E0180"]);
 }
 
 #[test]

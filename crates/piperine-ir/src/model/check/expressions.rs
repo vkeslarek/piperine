@@ -154,6 +154,10 @@ impl<'a> TypeCheck<'a> {
         }
         let Expression::Binary { operator: op, left: lhs, right: rhs } = *kind else { return };
         if visit.first {
+            let compares = matches!(op, BinaryOp::Eq | BinaryOp::Ne | BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual);
+            if compares && [lhs, rhs].iter().any(|e| matches!(self.reader.type_of(*e), Some(ValueType::Fn(..)))) {
+                self.wrong(walk, visit.origin.clone(), format!("`{}` does not apply to function pointers", op.diagnostic_name()));
+            }
             if Typing::digital_op(op) || [lhs, rhs].iter().any(|e| self.reader.type_of(*e).is_some_and(Typing::digital)) {
                 let want = match (self.reader.type_of(lhs), self.reader.type_of(rhs)) {
                     (Some(l), Some(r)) => Typing::binary(op, l, r),

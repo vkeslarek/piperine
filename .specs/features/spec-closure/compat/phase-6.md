@@ -126,3 +126,7 @@ arms; §8.1.2 says so in one sentence.
 The check refuses a `td` later than `analysis` only where the `max` is `None` in every reading (§14.6.2: with a `max`, `td` MAY be
 any expression of stage at most `continuous`). A `max` it cannot settle is folded per instance by elaboration, which says `E0452` at
 the `td` where an instance holds `None`, never `P0004`.
+
+**T288 (2026-12-22).** A closure that captures where a written function pointer is wanted is `E0180`, where it was `P0001`
+(L85 closed). Re-pinned with no other assertion changed: `types_patterns/control.rs` (the capture cases),
+`source_behavior/derivative.rs` (`CapturingFunctionFieldsBench`, four codes).

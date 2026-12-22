@@ -19,7 +19,7 @@
 
 use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, LevelPart, Local, ValueMethod as IrMethod, IrOrigin, Statement, StatementId, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as LoweredExpr, FunctionId, LevelPart, Local, ValueMethod as IrMethod, IrOrigin, Statement, StatementId, UnaryOp, ValueType};
 
 use crate::elaboration::digital::elements::ElementLookup;
 use super::patterns::PatternSubject;
@@ -266,9 +266,22 @@ impl ValueLowering<'_, '_, '_> {
                 let is = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
                 Expression::OptionPack { is, value: self.zero(inner, origin.clone())? }
             }
+            // a function pointer no path assigned is never called (`E0183`): it holds a function of its type that gives zeros
+            ValueType::Fn(params, result) => Expression::FunctionRef(self.unassigned_function(params, result, &origin)?),
             _ => return None,
         };
         Some(self.emit(kind, ty.clone(), origin))
+    }
+
+    /// The function a deferred `let` of a function type holds before its assignment: its parameters unread, its result the
+    /// zero of `result`. `None` when the result has no zero.
+    fn unassigned_function(&mut self, params: &[ValueType], result: &ValueType, origin: &IrOrigin) -> Option<FunctionId> {
+        let body = self.zero(result, origin.clone())?;
+        let id = self.state.functions.variants.reserve_synthetic(result.clone());
+        let locals: Vec<Local> = params.iter().enumerate().map(|(at, ty)| Local { name: format!("unused{at}"), value_type: ty.clone(), mutable: false }).collect();
+        let name = format!("unassigned$fn{}", id.index());
+        self.state.functions.variants.fill_synthetic(id, BuildFunctionSpec { name, origin: origin.clone(), params: locals.clone(), return_type: result.clone(), locals, body });
+        Some(id)
     }
 
     /// The argument `expr`, lowered as `written`, passed through the `lift` function the checker chose for it (§3.2.3), for the
