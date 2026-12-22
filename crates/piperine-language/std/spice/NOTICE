@@ -83,7 +83,9 @@ Files this library derives from:
 - src/spicelib/devices/isrc/isrctemp.c
 - src/spicelib/devices/mos1/mos1load.c
 - src/spicelib/devices/mos1/mos1temp.c
+- src/spicelib/devices/res/resask.c
 - src/spicelib/devices/res/resload.c
+- src/spicelib/devices/res/resmpar.c
 - src/spicelib/devices/res/resnoise.c
 - src/spicelib/devices/res/resparam.c
 - src/spicelib/devices/res/ressetup.c
