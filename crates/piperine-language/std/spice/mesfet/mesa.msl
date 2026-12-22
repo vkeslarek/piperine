@@ -386,7 +386,7 @@ fn level_four_channel(channel: MesaChannel, vgs: f64, vds: f64, von: f64, lambda
     }
 }
 
-/// A GaAs MESFET of the MESA model with drain `drain`, gate `gate` and source `source` (ngspice levels 2, 3 and 4, chosen
+/// A GaAs MESFET of the MESA model with drain `d`, gate `g` and source `s` (ngspice levels 2, 3 and 4, chosen
 /// by `level`): the channel current of the level, evaluated with drain and source exchanged when the drain voltage is
 /// negative; the two gate junctions with their leakage and `gmin`; the gate charges, which ngspice steps by the
 /// capacitance of the present point times the voltage step from the last accepted point; the series resistances `rd`,
@@ -395,7 +395,7 @@ fn level_four_channel(channel: MesaChannel, vgs: f64, vds: f64, von: f64, lambda
 /// to `lambdahf` around the frequency `flo`. ngspice accepts `nmf` alone: `mesasetup.c` sets every model to `nmf`, so
 /// `polarity` changes nothing.
 /// From ngspice-47 `src/spicelib/devices/mesa/mesaload.c, src/spicelib/devices/mesa/mesasetup.c, src/spicelib/devices/mesa/mesatemp.c, src/spicelib/devices/mesa/mesaacl.c, src/spicelib/devices/mesa/mesaask.c`; see `std/spice/NOTICE`.
-pub module Mesa(drain: Electrical, gate: Electrical, source: Electrical) {
+pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
     /// The type keyword of the model card: `Nmf` or `Pmf` (ngspice: the `nmf` or `pmf` of the model card); ngspice runs every model as `nmf`.
     polarity: MesfetPolarity = MesfetPolarity::Nmf;
     /// The MESA level: 2, 3 or 4, one table for the three.
@@ -478,8 +478,8 @@ pub module Mesa(drain: Electrical, gate: Electrical, source: Electrical) {
     mu1: f64 = 0.0;
     /// Third mobility parameter [m^2/(V s)].
     mu2: f64 = 0.0;
-    /// Depth of device [m].
-    d: f64 = 1.2e-07;
+    /// Depth of device [m] (ngspice: the model's `d`; renamed because the port `d` takes the name, spec §8.2.11).
+    d_: f64 = 1.2e-07;
     /// Doping density [1/m^3].
     nd: f64 = 2e23;
     /// Depth of the upper layer of level 3 [m].
@@ -570,7 +570,7 @@ pub module Mesa(drain: Electrical, gate: Electrical, source: Electrical) {
     let upper_pinch_off = CHARGE * ndu * du * du / 2.0 / GALLIUM_ARSENIDE_PERMITTIVITY;
     let delta_pinch_off = CHARGE * ndelta * th * (2.0 * du + th) / 2.0 / GALLIUM_ARSENIDE_PERMITTIVITY;
     let pinch_off = match level {
-        MesaLevel::Level2 => CHARGE * nd * d * d / 2.0 / GALLIUM_ARSENIDE_PERMITTIVITY,
+        MesaLevel::Level2 => CHARGE * nd * d_ * d_ / 2.0 / GALLIUM_ARSENIDE_PERMITTIVITY,
         _ => upper_pinch_off + delta_pinch_off,
     };
     let delta_squared = delta * delta;
@@ -583,13 +583,13 @@ pub module Mesa(drain: Electrical, gate: Electrical, source: Electrical) {
         MesaLevel::Level2 => CHARGE * w / l,
         _ => CHARGE * w / l * mobility,
     };
-    let width_beta = 2.0 * GALLIUM_ARSENIDE_PERMITTIVITY * vs * zeta * w / d;
+    let width_beta = 2.0 * GALLIUM_ARSENIDE_PERMITTIVITY * vs * zeta * w / d_;
     let eta_at_temperature = eta * (1.0 + source_kelvin / match teta0 { Some(celsius) => celsius + CELSIUS_TO_KELVIN, None => LARGEST_VALUE }) + (teta1 + CELSIUS_TO_KELVIN) / source_kelvin;
     let lambda_at_temperature = lambda * (1.0 - source_kelvin / match tlambda { Some(celsius) => celsius + CELSIUS_TO_KELVIN, None => LARGEST_VALUE });
     let lambda_high_frequency_at_temperature = lambda_high_frequency * (1.0 - source_kelvin / match tlambda { Some(celsius) => celsius + CELSIUS_TO_KELVIN, None => LARGEST_VALUE });
     let density_depth = match level {
         MesaLevel::Level3 => du,
-        _ => d,
+        _ => d_,
     };
     let density = match level {
         MesaLevel::Level4 => epsi * eta_at_temperature * source_thermal_voltage / 2.0 / CHARGE / density_depth,
@@ -701,7 +701,7 @@ pub module Mesa(drain: Electrical, gate: Electrical, source: Electrical) {
         vsigma,
         vs,
         nd,
-        d,
+        d: d_,
         tc,
         mc,
         m_knee,
@@ -796,19 +796,19 @@ pub module Mesa(drain: Electrical, gate: Electrical, source: Electrical) {
 analog for Mesa {
     // the series resistances: each node exists when its resistance is not zero (mesasetup.c)
     if rd != 0.0 {
-        i(drain, drain_prime) +> multiplier * drain_conductance * v(drain, drain_prime);
+        i(d, drain_prime) +> multiplier * drain_conductance * v(d, drain_prime);
     } else {
-        v(drain, drain_prime) +> 0.0;
+        v(d, drain_prime) +> 0.0;
     }
     if rs != 0.0 {
-        i(source, source_prime) +> multiplier * source_conductance * v(source, source_prime);
+        i(s, source_prime) +> multiplier * source_conductance * v(s, source_prime);
     } else {
-        v(source, source_prime) +> 0.0;
+        v(s, source_prime) +> 0.0;
     }
     if rg != 0.0 {
-        i(gate, gate_prime) +> multiplier * gate_conductance * v(gate, gate_prime);
+        i(g, gate_prime) +> multiplier * gate_conductance * v(g, gate_prime);
     } else {
-        v(gate, gate_prime) +> 0.0;
+        v(g, gate_prime) +> 0.0;
     }
     if ri != 0.0 {
         i(source_double_prime, source_prime) +> multiplier * input_conductance * v(source_double_prime, source_prime);
@@ -872,5 +872,5 @@ analog for Mesa {
     let qgd = multiplier * gate_drain_charge;
     let cqgd = multiplier * gate_drain_charge_current;
     let cs = -(cd + cg);
-    let p = cd * v(drain) + cg * v(gate) + cs * v(source);
+    let p = cd * v(d) + cg * v(g) + cs * v(s);
 }

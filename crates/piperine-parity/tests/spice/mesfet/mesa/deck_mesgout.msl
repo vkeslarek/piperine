@@ -10,7 +10,7 @@ module DeckMesgout() {
     signal g: Electrical;
     signal floating: Electrical;
     let rd = Resistor { r: 20.0 }(supply, meter);
-    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, n: 1.44, rd: 0.0, rs: 0.0, vs: 150000.0, mu: 0.25, d: 2e-07, vto: 0.1, m_knee: 2.0, lambda: 0.0, sigma0: 0.0, delfo: 5.0, flo: 0.5, tf: Some(100000.0), lambdahf: Some(120.0), l: 1e-06, w: 1e-05 }(d, g, gnd);
+    let z1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, n: 1.44, rd: 0.0, rs: 0.0, vs: 150000.0, mu: 0.25, d_: 2e-07, vto: 0.1, m_knee: 2.0, lambda: 0.0, sigma0: 0.0, delfo: 5.0, flo: 0.5, tf: Some(100000.0), lambdahf: Some(120.0), l: 1e-06, w: 1e-05 }(d, g, gnd);
     let rs = Resistor { r: 20.0 }(floating, gnd);
     let vgs = Source { dc: 0.5, ac: 0.01 }(g, gnd);
     let vds = Source { dc: 1.0 }(supply, gnd);
