@@ -1,4 +1,4 @@
-* nmos, the body resistance network (rbodymod 1), the body tied to the contact at the source: the small-signal gain from the gate
+* nmos, the body resistance network (rbodymod 1, rbdb = 1e7 putting the drain junction behind its resistor), the body tied to the contact at the source: the small-signal gain from the gate
 V1 vdd 0 DC 1.0
 V2 g 0 DC 1.0 AC 1
 R1 vdd d 1000.0
@@ -181,5 +181,6 @@ M1 d g 0 0 0 nch w=0.2e-6 l=0.04e-6
 + kf=1.67e-026
 + w0flk=0.001
 + rbodymod=1
++ rbdb=1e7
 .ac dec 10 1k 1e12
 .end

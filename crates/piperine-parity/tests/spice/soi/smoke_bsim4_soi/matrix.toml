@@ -328,7 +328,7 @@ quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the body resistance network (rbodymod 1), the body tied to the contact at the source: the small-signal gain from the gate"
+condition = "nmos, the body resistance network (rbodymod 1, rbdb = 1e7 putting the drain junction behind its resistor), the body tied to the contact at the source: the small-signal gain from the gate"
 analysis = "ac"
 case = "nmos_ac_rbodymod1"
 quantities = ["v(d)"]
@@ -370,7 +370,7 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "nmos, the noise of rd, rs, rg, rbsb, rbdb and rbody: the output noise"
+condition = "nmos, the noise of rd, rs (rsh 10) and rg (rgatemod 1, rshg 1000): the output noise"
 analysis = "noise"
 case = "nmos_noise_networks"
 quantities = ["onoise", "onoise_total"]
@@ -454,7 +454,7 @@ quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the body resistance network (rbodymod 1), the body tied to the contact at the source: the small-signal gain from the gate"
+condition = "pmos, the body resistance network (rbodymod 1, rbdb = 1e7 putting the drain junction behind its resistor), the body tied to the contact at the source: the small-signal gain from the gate"
 analysis = "ac"
 case = "pmos_ac_rbodymod1"
 quantities = ["v(d)"]
@@ -496,7 +496,7 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "pmos, the noise of rd, rs, rg, rbsb, rbdb and rbody: the output noise"
+condition = "pmos, the noise of rd, rs (rsh 10) and rg (rgatemod 1, rshg 1000): the output noise"
 analysis = "noise"
 case = "pmos_noise_networks"
 quantities = ["onoise", "onoise_total"]

@@ -1,11 +1,10 @@
-* pmos, the output noise at the drain behind 1 kOhm, the noise of rd, rs (rsh 10), rg (rgatemod 1), rbsb, rbdb (rbodymod 1), the body tied to the contact at the source, vgs = 0.8 V
+* pmos, the output noise at the drain behind 1 kOhm, the noise of rd, rs (rsh = 50, nrd = nrs = 2) and rg (rgatemod 1, rshg = 1000), vgs = 0.8 V
 VDD supply 0 DC -1.0
 VG g 0 DC -0.8 AC 1
 VS s 0 DC 0.0
 VE e 0 DC 0.0
 R1 supply d 1000.0
-VP p 0 DC 0.0
-M1 d g s e p mch l=4e-08 w=2e-07
+M1 d g s e mch l=4e-08 w=2e-07 nrd=2.0 nrs=2.0
 .model mch pmos level=10
 + binunit=1
 + mobmod=1
@@ -23,7 +22,7 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + tnom=27
 + rbody=0
 + rbsh=0
-+ rsh=10.0
++ rsh=50.0
 + dtoxcv=0
 + xj=7e-008
 + rhalo=0
@@ -184,7 +183,6 @@ M1 d g s e p mch l=4e-08 w=2e-07
 + kf=1.67e-026
 + w0flk=0.001
 + rgatemod=1
-+ rshg=10.0
-+ rbodymod=1
++ rshg=1000.0
 .noise v(d) vg dec 5 1e3 1e9
 .end
