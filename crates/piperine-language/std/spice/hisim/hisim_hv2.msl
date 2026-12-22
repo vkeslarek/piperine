@@ -5766,12 +5766,17 @@ analog for HisimHv2Device {
     // potential of the source of the mode
     let noiflick = multiplier * nflic;
     let noithrml = multiplier * nthrml;
-    let mode_source_node_potential = if normal_mode { v(source) } else { v(drain) };
     let noiigate = 0.0;
     let noicross = 0.0;
     if induced_gate_noise_on {
         let t0 = COX_SMALL * cox * weff_nf * leff;
-        let t1 = type_sign * ddx(qg_out, mode_source_node_potential) / multiplier;
+        // a `ddx` leaf is a branch (§14.2.3): the derivative against the source node of the mode is read off the three
+        // branches of the channel, the source minus their sum, the drain its own branch
+        let qg_gate = ddx(qg_out, v(gate, source));
+        let qg_drain = ddx(qg_out, v(drain, source));
+        let qg_body = ddx(qg_out, v(body, source));
+        let qg_mode_source = if normal_mode { -(qg_gate + qg_drain + qg_body) } else { qg_drain };
+        let t1 = type_sign * qg_mode_source / multiplier;
         if -t1 > t0 {
             let nign0 = C_16O135 * C_QE * beta_inv * t1 * t1 / gds0_ign;
             let correct_w1 = if kusai00_l > EPSM10 && ivds > EPSM10 {

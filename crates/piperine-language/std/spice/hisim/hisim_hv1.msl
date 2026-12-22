@@ -4071,10 +4071,15 @@ analog for HisimHv1Device {
     let noicross = 0.0e0;
     if coign != 0 && cothrml != 0 && flg_ign == 1 && flg_noqi == 0 {
         let t0 = COX_SMALL * cox * weff_nf * leff;
+        // a `ddx` leaf is a branch (§14.2.3): the derivative against the source node of the mode is read off the three
+        // branches of the channel, the source minus their sum, the drain its own branch
+        let qg_gate = ddx(qg_eval, v(gate, source));
+        let qg_drain = ddx(qg_eval, v(drain, source));
+        let qg_body = ddx(qg_eval, v(body, source));
         let gate_charge_slope = if normal_mode {
-            polarity_sign * ddx(qg_eval, v(source))
+            polarity_sign * -(qg_gate + qg_drain + qg_body)
         } else {
-            polarity_sign * ddx(qg_eval, v(drain))
+            polarity_sign * qg_drain
         };
         let t1 = gate_charge_slope / multiplier;
         if -t1 > t0 {
