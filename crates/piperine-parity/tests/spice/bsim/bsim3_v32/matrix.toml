@@ -559,3 +559,31 @@ analysis = "ac"
 case = "junction_zero_bias"
 quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the channel at exactly vds = 0 with the gate on, capmod 0: the slope of Vdseff (b3v32ld.c 1013-1030), the channel conductance, in the AC answer"
+analysis = "ac"
+case = "channel_zero_drain_capmod0"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the channel at exactly vds = 0 with the gate on, capmod 2: the slopes of Vdseff and VdseffCV (b3v32ld.c 1013-1030, 1997-2022) in the AC answer"
+analysis = "ac"
+case = "channel_zero_drain_capmod2"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the channel at exactly vds = 0 with the gate on, capmod 3: the slopes of Vdseff and VdseffCV (b3v32ld.c 1013-1030, 2318-2344) in the AC answer"
+analysis = "ac"
+case = "channel_zero_drain_capmod3"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the channel at exactly vds = 0 with the gate on, capmod 3, release 3.2: ngspice keeps the expressions there, 0 up to rounding, with the same slopes"
+analysis = "ac"
+case = "channel_zero_drain_v32"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"

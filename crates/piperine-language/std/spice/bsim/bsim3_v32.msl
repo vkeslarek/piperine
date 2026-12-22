@@ -2382,9 +2382,13 @@ analog for Bsim3V32 {
 
     // the effective drain voltage
     let saturation_offset = vdsat_value - mode_drain_source - sized_delta;
-    let smooth_drain = vdsat_value - 0.5 * (saturation_offset + (saturation_offset * saturation_offset + 4.0 * sized_delta * vdsat_value).sqrt());
-    let smooth_drain_released = if release != 32 && mode_drain_source == 0.0 {
-        0.0
+    let saturation_root = (saturation_offset * saturation_offset + 4.0 * sized_delta * vdsat_value).sqrt(); // T2
+    let smooth_drain = vdsat_value - 0.5 * (saturation_offset + saturation_root);
+    // b3v32ld.c 1013-1030: from 3.2.2 on ngspice sets Vdseff to 0 at Vds = 0 and keeps dVdseff_dVd, which is there
+    // 0.5 (1 + T1 / T2) = Vdsat / (Vdsat + delta); 3.2 keeps the expression, which is 0 at Vds = 0 up to rounding. At
+    // Vds = 0 the module writes Vds times that slope: 0, with ngspice's slope and no slope in Vg or Vb
+    let smooth_drain_released = if mode_drain_source == 0.0 {
+        mode_drain_source * (0.5 * (1.0 + saturation_offset / saturation_root))
     } else {
         smooth_drain
     };
@@ -2592,10 +2596,12 @@ analog for Bsim3V32 {
     let depletion_two = oxide_charge_scale * first_body_oxide * (depletion_root - 0.5 * first_body_oxide); // Qsub0
     let saturation_two = capacitance_overdrive / bulk_factor_capacitance; // VdsatCV
     let saturation_two_offset = saturation_two - mode_drain_source - CHARGE_SATURATION_SMOOTHING; // V4
-    let smooth_two = saturation_two - 0.5 * (saturation_two_offset
-        + (saturation_two_offset * saturation_two_offset + 4.0 * CHARGE_SATURATION_SMOOTHING * saturation_two).sqrt());
-    let effective_drain_two = if release != 32 && mode_drain_source == 0.0 {
-        0.0
+    let saturation_two_root = (saturation_two_offset * saturation_two_offset + 4.0 * CHARGE_SATURATION_SMOOTHING * saturation_two).sqrt(); // T0
+    let smooth_two = saturation_two - 0.5 * (saturation_two_offset + saturation_two_root);
+    // b3v32ld.c 1997-2022: at Vds = 0 ngspice (3.2.2 on) sets VdseffCV to 0 and keeps dVdseffCV_dVd = T1 = 0.5 (1 + V4 / T0);
+    // the module writes Vds T1 there: 0, with that slope
+    let effective_drain_two = if mode_drain_source == 0.0 {
+        mode_drain_source * (0.5 * (1.0 + saturation_two_offset / saturation_two_root))
     } else {
         smooth_two
     }; // VdseffCV
@@ -2655,10 +2661,11 @@ analog for Bsim3V32 {
     let inversion_scale = oxide_charge_scale * inversion_effective / oxide_capacitance; // CoxWLcen
     let saturation_three = (capacitance_overdrive - potential_shift) / bulk_factor_capacitance; // VdsatCV
     let saturation_three_offset = saturation_three - mode_drain_source - CHARGE_SATURATION_SMOOTHING; // V4
-    let smooth_three = saturation_three - 0.5 * (saturation_three_offset
-        + (saturation_three_offset * saturation_three_offset + 4.0 * CHARGE_SATURATION_SMOOTHING * saturation_three).sqrt());
-    let effective_drain_three = if release != 32 && mode_drain_source == 0.0 {
-        0.0
+    let saturation_three_root = (saturation_three_offset * saturation_three_offset + 4.0 * CHARGE_SATURATION_SMOOTHING * saturation_three).sqrt(); // T0
+    let smooth_three = saturation_three - 0.5 * (saturation_three_offset + saturation_three_root);
+    // b3v32ld.c 2318-2344: as capmod 2, Vds T1 at Vds = 0
+    let effective_drain_three = if mode_drain_source == 0.0 {
+        mode_drain_source * (0.5 * (1.0 + saturation_three_offset / saturation_three_root))
     } else {
         smooth_three
     }; // VdseffCV
