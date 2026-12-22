@@ -13,9 +13,6 @@ use std::spice::junction::RELATIVE_TOLERANCE;
 /// (`ltraset.c`: `CKTabstol`, 1 pA by default).
 const ABSOLUTE_TOLERANCE: f64 = 1e-12;
 
-/// `rel` and `abs` of the model, the tolerances of ngspice's test of a changing wave slope: read-only, 1 (`ltraset.c`).
-const SLOPE_TOLERANCE: f64 = 1.0;
-
 /// The most halvings of ngspice's search for the largest safe step of an RLC line (`ltratemp.c`, `maxiter`).
 const SAFE_STEP_HALVINGS: u32 = 50;
 
@@ -395,9 +392,10 @@ fn rc_h3_dash_response(frequency: f64, r: f64, c: f64, length: f64) -> (f64, f64
     complex_product(admittance, propagation)
 }
 
-/// Whether the slope of a wave changed between two steps by ngspice's test of `nosteplimit` (`ltratrun.c`).
-fn slope_changes(now: f64, before: f64) -> bool {
-    (now - before).abs() >= SLOPE_TOLERANCE * now.abs().max(before.abs()) + SLOPE_TOLERANCE
+/// Whether the slope of a wave changed between two steps by ngspice's test of `nosteplimit` (`ltratrun.c` 75-78), with the
+/// model's `rel` and `abs`.
+fn slope_changes(now: f64, before: f64, relative: f64, absolute: f64) -> bool {
+    (now - before).abs() >= relative * now.abs().max(before.abs()) + absolute
 }
 
 /// A lossy transmission line between the port `p1`-`n1` and the port `p2`-`n2` (ngspice `O`, `ltra`). With `i1`, `i2` the
@@ -442,6 +440,11 @@ pub module LossyTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical,
     compactrel: Option<f64> where compactrel.is_none() || compactrel.unwrap_or(1.0) > 0.0;
     /// Absolute tolerance of the same checks [V or A]; left out, the run's absolute tolerance (ngspice: `compactabs`).
     compactabs: Option<f64> where compactabs.is_none() || compactabs.unwrap_or(1.0) > 0.0;
+    /// Relative tolerance of the test of a changing wave slope that places a step one delay later with `nosteplimit`
+    /// (ngspice: `rel`; `ltratrun.c` 75-78, `ltraacct.c` 228-235).
+    rel: f64 = 1.0;
+    /// Absolute tolerance of the same test [V/s or A/s] (ngspice: `abs`).
+    abs: f64 = 1.0;
     /// Initial voltage at end 1 [V] (ngspice: `v1`, or the first of `ic`): given, any of the four, the far wave before one
     /// delay is the one the initial conditions say, the held start of ngspice's `uic`.
     v1: Option<f64>;
@@ -504,8 +507,8 @@ analog for LossyTransmissionLine {
                 (Some(earlier), Some(time)) => (wave_one - earlier) / (now() - time),
                 _ => 0.0,
             };
-            let changing = slope_changes(slope_two, last_accepted(slope_two).unwrap_or(slope_two))
-                || slope_changes(slope_one, last_accepted(slope_one).unwrap_or(slope_one));
+            let changing = slope_changes(slope_two, last_accepted(slope_two).unwrap_or(slope_two), rel, abs)
+                || slope_changes(slope_one, last_accepted(slope_one).unwrap_or(slope_one), rel, abs);
             if is_static() {
                 i(end_one, n1) +> -current_two;
                 v(end_two, n2) +> v(p1) - r * len * current_one - v(n2);
@@ -549,8 +552,8 @@ analog for LossyTransmissionLine {
                 (Some(earlier), Some(time)) => (attenuation * wave_one - earlier) / (now() - time),
                 _ => 0.0,
             };
-            let changing = slope_changes(slope_two, last_accepted(slope_two).unwrap_or(slope_two))
-                || slope_changes(slope_one, last_accepted(slope_one).unwrap_or(slope_one));
+            let changing = slope_changes(slope_two, last_accepted(slope_two).unwrap_or(slope_two), rel, abs)
+                || slope_changes(slope_one, last_accepted(slope_one).unwrap_or(slope_one), rel, abs);
             let safe_step = rlc_max_safe_step(delay_time, alpha, alpha, compactrel.unwrap_or(RELATIVE_TOLERANCE), compactabs.unwrap_or(ABSOLUTE_TOLERANCE));
             if is_static() {
                 i(end_one, n1) +> -current_two;

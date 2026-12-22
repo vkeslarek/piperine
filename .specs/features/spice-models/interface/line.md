@@ -67,6 +67,8 @@ ngspice: element `O`, `.model ... ltra` (`ltra/`). The lossy line of Lee and Roh
 | `truncdontcut` | `truncdontcut` | `bool = false` | — | Do not limit the step to keep the errors of the impulse-response calculation low. | flag | none |
 | `compactrel` | `compactrel` | `Option<f64>` | — | Relative tolerance of the straight-line check that drops history; left out, the run's relative tolerance (ngspice: zero means `reltol`). | computed default | `compactrel > 0.0` |
 | `compactabs` | `compactabs` | `Option<f64>` | V or A | Absolute tolerance of the same check; left out, the run's absolute tolerance. | computed default | `compactabs > 0.0` |
+| `rel` | `rel` | `f64 = 1.0` | — | Relative tolerance of the test of a changing wave slope that places a step one delay later with `nosteplimit` (`ltratrun.c` 75-78). | default (decision 7) | none |
+| `abs` | `abs` | `f64 = 1.0` | V/s or A/s | Absolute tolerance of the same test. | default (decision 7) | none |
 | `v1` | `v1` | `Option<f64>` | V | Initial voltage at end 1. | option | none |
 | `v2` | `v2` | `Option<f64>` | V | Initial voltage at end 2. | option | none |
 | `i1` | `i1` | `Option<f64>` | A | Initial current at end 1. | option | none |
@@ -115,7 +117,6 @@ ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end ref
 | --- | --- | --- |
 | `ic` (the vector `v1, i1, v2, i2`) | ltra | `ic-vector`: the four params `v1`, `i1`, `v2`, `i2` |
 | `lininterp`, `quadinterp`, `mixedinterp`, `steplimit`, `nosteplimit` | ltra | `ltra-flags`: the enum params `interpolation` and `step_control` |
-| `rel`, `abs` (read-only breakpoint tolerances) | ltra | `read-only` |
 | `pos_node1`, `neg_node1`, `pos_node2`, `neg_node2` | ltra | ports |
 | `ltra`, `txl`, `cpl` (model keywords) | all | `model-keyword`: the module |
 | `pos_node`, `neg_node` | txl | ports |
@@ -130,3 +131,4 @@ ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end ref
 4. **`length` is one param** for `txl` and `cpl` (ngspice has it on the model and on the instance, the instance's winning); the instance value is the netlist's per-element override and the translation writes it to the one param.
 5. **`compactrel` and `compactabs` are `Option`**: ngspice treats zero as "use the run's `reltol` and `abstol`", and zero is a legal value of nothing else, so `Option` states it.
 6. **The LTRA kernels are chosen by case in the body** (table above); the closed forms of `ltramisc.c` are the `second_integral` of each kernel that has one (`h1'` twice integrated, `h3'` once; the RLC case's `h2` and `h3'` have none: SC20 in `tasks.md`), the steady values the `steady`, and the Laplace-domain forms of the same kernels the `response` read by AC.
+7. **`rel` and `abs` of `ltra` are params** (fix round 1, 2026-12-22). The extraction classes them read-only (`ltra.c` 37-38 mark them `OP`), but `inpgmod.c` 135-148 sets any model parameter it finds by name, `ltrampar.c` 25-32 stores them and `ltratrun.c` 75-78, `ltraacct.c` 228-235 read them; ngspice's own `tests/transmission/ltra1_1_line.cir` sets `rel=1`. Measured: `rlc_step` with `nosteplimit rel=3 abs=5` moves up to 16 mV from `nosteplimit` alone. This overrides the extractor's class; `models/line.md` stays the extractor's rendering.

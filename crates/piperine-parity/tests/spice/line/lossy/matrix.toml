@@ -8,6 +8,13 @@ quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
+condition = "the RLC line of rlc_step with nosteplimit and rel = 3, abs = 5: the tolerances of the test of a changing slope that places a step one delay later (measured: up to 16 mV from nosteplimit alone)"
+analysis = "tran"
+case = "rlc_slope_tolerance"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
 condition = "an LC line, matched: the pulse arrives after one delay"
 analysis = "tran"
 case = "lc_step"
