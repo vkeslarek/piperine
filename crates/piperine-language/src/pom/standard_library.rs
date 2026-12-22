@@ -51,6 +51,10 @@ pub(crate) const EMBEDDED: [(&str, &str); 55] = [
     ("std/spice/switch/mod.msl", include_str!("../../std/spice/switch/mod.msl")),
     ("std/spice/line/mod.msl", include_str!("../../std/spice/line/mod.msl")),
     ("std/spice/line/lossless.msl", include_str!("../../std/spice/line/lossless.msl")),
+    ("std/spice/line/lossy.msl", include_str!("../../std/spice/line/lossy.msl")),
+    ("std/spice/line/pade.msl", include_str!("../../std/spice/line/pade.msl")),
+    ("std/spice/line/single_lossy.msl", include_str!("../../std/spice/line/single_lossy.msl")),
+    ("std/spice/line/coupled.msl", include_str!("../../std/spice/line/coupled.msl")),
     ("std/spice/diode/mod.msl", include_str!("../../std/spice/diode/mod.msl")),
     ("std/spice/diode/diode.msl", include_str!("../../std/spice/diode/diode.msl")),
     ("std/spice/bipolar/mod.msl", include_str!("../../std/spice/bipolar/mod.msl")),
@@ -60,15 +64,11 @@ pub(crate) const EMBEDDED: [(&str, &str); 55] = [
     ("std/spice/mosfet/mod.msl", include_str!("../../std/spice/mosfet/mod.msl")),
     ("std/spice/mosfet/meyer.msl", include_str!("../../std/spice/mosfet/meyer.msl")),
     ("std/spice/bsim/mod.msl", include_str!("../../std/spice/bsim/mod.msl")),
-    ("std/spice/soi/mod.msl", include_str!("../../std/spice/soi/mod.msl")),
-    ("std/spice/hisim/mod.msl", include_str!("../../std/spice/hisim/mod.msl")),
-    ("std/spice/line/pade.msl", include_str!("../../std/spice/line/pade.msl")),
-    ("std/spice/line/single_lossy.msl", include_str!("../../std/spice/line/single_lossy.msl")),
-    ("std/spice/line/coupled.msl", include_str!("../../std/spice/line/coupled.msl")),
-    ("std/spice/line/lossy.msl", include_str!("../../std/spice/line/lossy.msl")),
     ("std/spice/bsim/bulk.msl", include_str!("../../std/spice/bsim/bulk.msl")),
     ("std/spice/bsim/bsim1.msl", include_str!("../../std/spice/bsim/bsim1.msl")),
     ("std/spice/bsim/bsim2.msl", include_str!("../../std/spice/bsim/bsim2.msl")),
+    ("std/spice/soi/mod.msl", include_str!("../../std/spice/soi/mod.msl")),
+    ("std/spice/hisim/mod.msl", include_str!("../../std/spice/hisim/mod.msl")),
 ];
 
 /// The embedded standard library as a host or a test reads it: a design that builds its own `std` from some of these
