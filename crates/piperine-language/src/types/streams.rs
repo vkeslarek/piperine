@@ -13,9 +13,13 @@ use super::CheckedType;
 
 /// The first site that gave a field of a stream its type: what a later site is held to.
 struct FirstSite {
+    /// The field's type there.
     value_type: CheckedType,
+    /// The module or function the site is written in.
     owner: DeclarationId,
+    /// The file of the site.
     file: FileId,
+    /// Where the field is written.
     span: Span,
 }
 

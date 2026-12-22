@@ -13,14 +13,18 @@ use super::DigitalLowering;
 
 /// The first site that gave a field of a stream its type.
 struct FieldSite {
+    /// The field's type there.
     value_type: ValueType,
+    /// The file of the site.
     file: FileId,
+    /// Where the site is written.
     span: Span,
 }
 
 /// Per stream and field name, the site that fixed the field's type.
 #[derive(Default)]
 pub(in crate::elaboration) struct StreamFieldTypes {
+    /// The first site of each (stream, field).
     first: BTreeMap<(String, String), FieldSite>,
 }
 
