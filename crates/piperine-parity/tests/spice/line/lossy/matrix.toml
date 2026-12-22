@@ -41,3 +41,93 @@ analysis = "ac"
 case = "rlc_ac"
 quantities = ["v(b)"]
 contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the RLC line with its far end open: the reflection doubles the step"
+analysis = "tran"
+case = "rlc_open"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the RLC line with its far end shorted through 1 ohm"
+analysis = "tran"
+case = "rlc_short"
+quantities = ["v(a)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the RLC line, 1 m long, matched at both ends"
+analysis = "tran"
+case = "rlc_length_one"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the RLC line, 50 m long, matched at both ends"
+analysis = "tran"
+case = "rlc_length_fifty"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a 50 MHz sine into the RLC line, a 50 ohm load"
+analysis = "tran"
+case = "rlc_sine"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the RLC line with the flags nocontrol and truncnr, which ngspice-47 reads nowhere: the run is the plain RLC step"
+analysis = "tran"
+case = "rlc_controls"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "an LC line started from initial conditions with uic: 0.2 V at end 1, 0.3 V at end 2, no current; compared before the first reflection"
+analysis = "tran"
+case = "lc_initial_conditions"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "AC of the LC line, matched: the transfer is exp(-j w td)"
+analysis = "ac"
+case = "lc_ac"
+quantities = ["v(b)", "v(a)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "AC of the RC line into 1 kohm"
+analysis = "ac"
+case = "rc_ac"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "AC of the RG line: the resistive two-port at every frequency"
+analysis = "ac"
+case = "rg_ac"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "ngspice's ltra1_1_line and ltra2_2_line decks"
+analysis = "tran"
+reason = "their drivers are level-1 MOSFETs (m5, m6), and Mos1 is not delivered on this branch (spice-models T69); the line of ltra1_1_line is the line of the rlc_step cell, driven by a pulse source"
+
+[[cell]]
+condition = "three temperatures and a nominal temperature other than 27 C"
+analysis = "op"
+reason = "the LTRA line has no temperature parameter: ltratemp.c reads no temperature"
+
+[[cell]]
+condition = "noise"
+analysis = "noise"
+reason = "the LTRA line has no noise source (ltra/ has no noise routine)"
+
+[[cell]]
+condition = "the RLC h2 and h3' kernels against ngspice's grid integral"
+analysis = "tran"
+reason = "ngspice integrates a linear interpolation of h2 and of the first integral of h3' between its own accepted points (ltramisc.c, twiceintlinfunc and intlinfunc in LTRArlcCoeffsSetup); the library integrates them by quadrature (SC20, the user's decision); the RLC cells above compare the whole line"

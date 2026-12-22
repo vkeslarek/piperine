@@ -1,0 +1,14 @@
+//! Twin of `lc_initial_conditions.cir`: an LC line started from initial conditions with uic: 0.2 V at end 1, 0.3 V at end 2, no current; compared before the first reflection.
+mod devices;
+use devices::*;
+use std::spice::line::LossyTransmissionLine;
+
+module LcInitialConditions() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 1.0 }(s, gnd);
+    let rs = Resistor { r: 50.0 }(s, a);
+    let o1 = LossyTransmissionLine { l: 2.5e-7, c: 1e-10, len: 1.0, v1: Some(0.2), i1: Some(0.0), v2: Some(0.3), i2: Some(0.0) }(a, gnd, b, gnd);
+    let rl = Resistor { r: 50.0 }(b, gnd);
+}

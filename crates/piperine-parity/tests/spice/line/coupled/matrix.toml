@@ -20,3 +20,39 @@ analysis = "tran"
 case = "one_line"
 quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "ngspice's cpl_ibm2 deck: a coupled pair, a pulse into line 1 through 50 ohms, line 2 held by 10 ohms, 100 ohm loads"
+analysis = "tran"
+case = "ibm_pair"
+quantities = ["v(v1)", "v(v3)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the coupled pair of pair_crosstalk with both far ends open"
+analysis = "tran"
+case = "pair_open"
+quantities = ["v(b1)", "v(b2)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the coupled pair of pair_crosstalk with both far ends shorted through 1 ohm"
+analysis = "tran"
+case = "pair_shorted"
+quantities = ["v(a1)", "v(a2)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "AC of the coupled lines"
+analysis = "ac"
+reason = "ngspice-47's cpl has no AC routine (cplinit.c, DEVacLoad = NULL): there is no ngspice value to compare; the library's AC is the modal rational approximation"
+
+[[cell]]
+condition = "three temperatures and a nominal temperature other than 27 C"
+analysis = "op"
+reason = "the cpl lines have no temperature parameter: cpl/ has no temperature routine"
+
+[[cell]]
+condition = "noise"
+analysis = "noise"
+reason = "the cpl lines have no noise source"

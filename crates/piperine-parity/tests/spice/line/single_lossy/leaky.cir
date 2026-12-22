@@ -1,0 +1,9 @@
+* a line with shunt conductance: R=100, L=3e-7, G=1e-4, C=1e-10, 0.5 m, a 50 ohm load
+V1 s 0 PULSE(0 1 1n 0.2n 0.2n 10n 40n)
+Rs s a 50
+Y1 a 0 b 0 ymod
+Rl b 0 50
+.model ymod txl R=100 L=3e-7 G=1e-4 C=1e-10 length=0.5
+.options interp
+.tran 0.1n 60n 0 0.1n
+.end

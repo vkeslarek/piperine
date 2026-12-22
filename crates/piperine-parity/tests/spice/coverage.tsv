@@ -9,7 +9,7 @@ controlled/linear	VoltageControlledVoltageSource,VoltageControlledCurrentSource,
 line/lossless	LosslessTransmissionLine	0
 line/single_lossy	SingleLossyTransmissionLine	0
 line/coupled	CoupledTransmissionLines	0
-line/lossy	LossyTransmissionLine	6
+line/lossy	LossyTransmissionLine	0
 diode/currents	Diode	0
 bipolar/currents	Bjt	44
 mosfet/gate_charging		0

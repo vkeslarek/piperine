@@ -6,3 +6,65 @@ analysis = "tran"
 case = "step_matched"
 quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the lossy line of txl1_1_line with its far end open"
+analysis = "tran"
+case = "open_end"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the lossy line of txl1_1_line with its far end shorted through 1 ohm"
+analysis = "tran"
+case = "shorted_end"
+quantities = ["v(a)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the lossy line 1 m long, a 50 ohm load"
+analysis = "tran"
+case = "length_one"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the lossy line 50 m long, a 50 ohm load"
+analysis = "tran"
+case = "length_fifty"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a 50 MHz sine into the lossy line, a 50 ohm load"
+analysis = "tran"
+case = "sine"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a line with shunt conductance: R=100, L=3e-7, G=1e-4, C=1e-10, 0.5 m, a 50 ohm load"
+analysis = "tran"
+case = "leaky"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "AC of the line"
+analysis = "ac"
+reason = "a recorded deviation: ngspice-47's txl has no AC routine of its own (txlinit.c, DEVacLoad = TXLload, the transient load), so its AC is not the line's; the library's AC is the rational approximation of the line, read by the deviation ledger with txlinit.c line 48"
+
+[[cell]]
+condition = "ngspice's txl1_1_line and txl2_3_line decks"
+analysis = "tran"
+reason = "their drivers are level-1 MOSFETs, and Mos1 is not delivered on this branch (spice-models T69); the line of txl1_1_line is the line of the step_matched cell"
+
+[[cell]]
+condition = "three temperatures and a nominal temperature other than 27 C"
+analysis = "op"
+reason = "the txl line has no temperature parameter: txl/ has no temperature routine"
+
+[[cell]]
+condition = "noise"
+analysis = "noise"
+reason = "the txl line has no noise source"

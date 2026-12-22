@@ -1,0 +1,15 @@
+//! Twin of `shorted_end.cir`: the lossy line of txl1_1_line with its far end shorted through 1 ohm.
+mod devices;
+use devices::*;
+use std::spice::line::SingleLossyTransmissionLine;
+use std::spice::source::{VoltageSource, pulse};
+
+module ShortedEnd() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.2n, tf: 0.2n, pw: Some(10n), per: Some(40n) } };
+    let rs = Resistor { r: 50.0 }(s, a);
+    let y1 = SingleLossyTransmissionLine { r: 12.45, l: 8.972e-9, g: 0.0, c: 0.468e-12, length: 16.0 }(a, b);
+    let rl = Resistor { r: 1.0 }(b, gnd);
+}

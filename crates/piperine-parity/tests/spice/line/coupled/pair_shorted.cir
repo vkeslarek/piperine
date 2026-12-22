@@ -1,0 +1,16 @@
+* the coupled pair of pair_crosstalk with both far ends shorted through 1 ohm
+V1 s 0 PULSE(0 1 1n 0.2n 0.2n 10n 40n)
+Rs s a1 50
+R2 a2 0 50
+Rl1 b1 0 1
+Rl2 b2 0 1
+P1 a1 a2 0 b1 b2 0 pairmod
+.model pairmod cpl
++R=2.0 0.5 2.0
++L=3e-7 6e-8 3e-7
++G=1e-5 1e-6 1e-5
++C=1e-10 -1e-11 1e-10
++length=0.3
+.options interp
+.tran 0.02n 20n 0 0.02n
+.end

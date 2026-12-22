@@ -2609,6 +2609,8 @@ Between this task and T85 the ABI's layout and constant tests, which read these 
 **Gate**: Build; Run parity-line; Run gates
 **Commit**: `test(parity): spice the lossy and coupled lines matrix`
 
+**Written, untested (2026-12-22)**: the matrices of `tests/spice/line/{lossy,single_lossy,coupled}/` (open, shorted, three lengths, step and sine, each LTRA case, AC of LC, RLC, RC and RG, `uic` initial conditions, `nocontrol` and `truncnr`, `cpl_ibm2` and `cpl3_4_line`, crosstalk; reasons for the MOSFET-driven decks (Mos1, T69), temperatures, noise, the txl and cpl AC (ngspice has none of its own: `txlinit.c` 48, `cplinit.c` 43), SC20), `coverage.tsv` ceilings 0; no `contract.rs` change; needs SC4, SC20 as T90 to T92
+
 #### T94: Book and close: phase 10
 
 **What**: Write the Book sections of this phase: "Transmission lines": lossy and coupled lines, which model for which problem; a mismatched line's ringing, crosstalk on a coupled pair. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `ROADMAP.md` for the phase; `GAPS.md` changes only by a row the phase closes and gains none. Replace the twin-local stand-ins of the phase by the library's devices. The phase merges after its verification by Opus; the Book, Specification and ABI artifacts are republished at the merge.

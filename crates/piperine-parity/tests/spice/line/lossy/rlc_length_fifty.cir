@@ -1,0 +1,9 @@
+* the RLC line, 50 m long, matched at both ends
+V1 s 0 PULSE(0 1 1n 0.2n 0.2n 10n 40n)
+Rs s a 50
+O1 a 0 b 0 lline
+Rl b 0 138.5
+.model lline ltra r=12.45 l=8.972e-9 c=0.468e-12 len=50
+.options interp
+.tran 0.2n 150n 0 0.2n
+.end

@@ -1,0 +1,15 @@
+//! Twin of `leaky.cir`: a line with shunt conductance: R=100, L=3e-7, G=1e-4, C=1e-10, 0.5 m, a 50 ohm load.
+mod devices;
+use devices::*;
+use std::spice::line::SingleLossyTransmissionLine;
+use std::spice::source::{VoltageSource, pulse};
+
+module Leaky() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.2n, tf: 0.2n, pw: Some(10n), per: Some(40n) } };
+    let rs = Resistor { r: 50.0 }(s, a);
+    let y1 = SingleLossyTransmissionLine { r: 100.0, l: 3e-7, g: 1e-4, c: 1e-10, length: 0.5 }(a, b);
+    let rl = Resistor { r: 50.0 }(b, gnd);
+}
