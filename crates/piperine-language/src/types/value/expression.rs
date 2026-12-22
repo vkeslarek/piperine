@@ -570,9 +570,13 @@ impl ExpressionTyping<'_, '_> {
             let (found, wanted) = (source.name(self.state.design), target.name(self.state.design));
             self.coded(file, "E0182", span, format!("no `as` conversion from `{found}` to `{wanted}`"), &format!("`{found}` does not convert `as` `{wanted}`"));
         }
-        // a cast to the same type is a conversion like any other: a value that may be a closure that captures does not become
-        // a written function pointer through it (§1.2.10, §1.2.11)
+        // a cast to the same type is the value, with the warning `W0101` (§1.4.5), and a conversion like any other: a value
+        // that may be a closure that captures does not become a written function pointer through it (§1.2.10, §1.2.11)
         if let Some(source) = source.filter(|found| *found == target) {
+            let file = self.file_of_expression(operand);
+            let span = self.state.design.expression_node(operand).span;
+            let name = target.name(self.state.design);
+            self.checker.warn(file, "W0101", span, format!("`as {name}` casts a `{name}` to its own type: the value is unchanged"), &format!("already a `{name}`"));
             self.convert_capture(operand, &source, &target);
         }
         Some(target)
