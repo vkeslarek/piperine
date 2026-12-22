@@ -8974,7 +8974,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C149 (EVAL-02 AC 1): `evaluation::eval02_ac1_give_expression_residual_ir_expression_known_value` passes (`lang-elab-values`)
+- [x] C149 (EVAL-02 AC 1): `evaluation::eval02_ac1_give_expression_residual_ir_expression_known_value` passes (`lang-elab-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/elab_values/evaluation.rs`
 **Gate**: Build; Run lang-elab-values

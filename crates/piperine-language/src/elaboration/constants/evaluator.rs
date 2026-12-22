@@ -106,7 +106,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// Reads the generic parameters as `substitution` replaces them from here on; the previous one comes back.
-    pub(in crate::elaboration) fn set_substitution(&mut self, substitution: crate::types::Substitution) -> crate::types::Substitution {
+    pub(crate) fn set_substitution(&mut self, substitution: crate::types::Substitution) -> crate::types::Substitution {
         std::mem::replace(&mut self.substitution, substitution)
     }
 

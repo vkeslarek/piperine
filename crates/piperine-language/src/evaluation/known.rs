@@ -1,0 +1,88 @@
+//! The required mode (P3.2): [`Evaluator::known`] evaluates an expression of the value language (expressions,
+//! statements, patterns, calls, the methods of Appendix H) to the value a run would give it, and builds no IR.
+//!
+//! A value is known or the evaluation fails: a read of something only a run gives, a panic (§1 rule 11) or a form not
+//! supported yet is the [`ConstFault`] that says so, once, at the expression it sits on. The position that asked for the
+//! value names the code (its row of T1): the evaluator never guesses one.
+
+use piperine_ir::TypeConstant;
+
+use crate::elaboration::{Bindings, ConstEval, ConstFault, ConstTree};
+use crate::pom::{BodyExpressionId, Design};
+use crate::types::{Substitution, Types};
+
+/// A value the evaluator computed: a scalar, or a composite taken apart down to its scalars (§1.2, §1.3).
+#[derive(Debug, Clone, PartialEq)]
+pub struct KnownValue {
+    /// The value, its composites taken apart.
+    tree: ConstTree,
+}
+
+impl KnownValue {
+    /// The value as a tree of scalars.
+    pub fn tree(&self) -> &ConstTree {
+        &self.tree
+    }
+
+    /// The scalar the value is; `None` for a composite.
+    pub fn scalar(&self) -> Option<TypeConstant> {
+        match self.tree {
+            ConstTree::Scalar(value) => Some(value),
+            ConstTree::Composite { .. } => None,
+        }
+    }
+}
+
+/// What the names an expression reads from outside it are bound to: the params of the frame it stands in and the arguments
+/// of the generic parameters of the instance it belongs to. An expression's own locals are the evaluation's.
+#[derive(Debug, Clone, Default)]
+pub struct Environment {
+    /// The value of each param the expression may read.
+    bindings: Bindings,
+    /// What each generic parameter of the enclosing instance stands for.
+    substitution: Substitution,
+}
+
+impl Environment {
+    /// No param bound and no generic argument: the environment of a `const` item.
+    pub fn new() -> Self {
+        Environment::default()
+    }
+
+    /// The environment that reads the params of `bindings`.
+    pub fn with_bindings(bindings: Bindings) -> Self {
+        Environment { bindings, substitution: Substitution::new() }
+    }
+
+    /// This environment, its generic parameters read as `substitution` gives them.
+    pub fn substituted(self, substitution: Substitution) -> Self {
+        Environment { substitution, ..self }
+    }
+}
+
+/// The evaluator of the value language over one checked design.
+pub struct Evaluator<'e, 'd, 't> {
+    /// The engine that runs the value language: one per run, so a `const` item is evaluated once.
+    engine: &'e mut ConstEval<'d, 't>,
+}
+
+impl<'e, 'd, 't> Evaluator<'e, 'd, 't> {
+    /// The evaluator that runs on `engine`, whose design and types it reads.
+    pub fn over(engine: &'e mut ConstEval<'d, 't>) -> Self {
+        Evaluator { engine }
+    }
+
+    /// A fresh engine for `design` checked as `types`, with no value cached: what [`Evaluator::over`] runs on.
+    pub fn engine(design: &'d Design, types: &'t Types<'d>) -> ConstEval<'d, 't> {
+        ConstEval::new(design, types)
+    }
+
+    /// The required mode: the value `expression` has in `environment`, or the fault that keeps it from one. No IR is built
+    /// and neither the POM nor the types are written.
+    pub fn known(&mut self, expression: BodyExpressionId, environment: &Environment) -> Result<KnownValue, ConstFault> {
+        let outer = self.engine.set_substitution(environment.substitution.clone());
+        let tree = self.engine.tree(expression, &environment.bindings);
+        self.engine.set_substitution(outer);
+        tree.map(|tree| KnownValue { tree })
+    }
+}
