@@ -320,9 +320,9 @@ fn the_array_iterator_and_range_rows_type_check() {
     CheckedSource::assert_refused(&CheckedSource::source("", "let r = [1u8, 2].iter().filter(|x| x > 1).rev();"), "E0161", "rev");
     CheckedSource::assert_refused(&CheckedSource::source("", "let s = [true, false].iter().sum();"), "E0187", "`Add`");
     // H.6 rule 3: a float range or a range without a bound is no iterator
-    // re-pinned by T680: the iterator methods of a range are declared in `impl<T: Ord> Range<T>`, so a float range, which has no total
-    // order, is refused by the bound as `sum` is (`E0187`, like every bound), where the fallback of the method call said no method
-    CheckedSource::assert_refused(&CheckedSource::source("", "let m = (0.0..1.0).count();"), "E0187", "`Ord`");
+    // a float range has no `Ord`, and with the rule of the ten rows above (a range with no integer bound is no iterator, H.6 rule 3) it
+    // is `E0161` again, as it was before T680: re-pinned back from the `E0187` T680 gave it, which the open-range rule replaces
+    CheckedSource::assert_refused(&CheckedSource::source("", "let m = (0.0..1.0).count();"), "E0161", "`count`");
     // a closure takes the element by value: a wrong parameter use is the plain mismatch
     CheckedSource::assert_refused(&CheckedSource::source("", "let m = [1u8, 2].iter().map(|x| x && true);"), "E0180", "bool");
     // `contains` is a method of `impl<T: PartialEq, const N: usize> [T; N]` (H.5): an element without `PartialEq` breaks that
