@@ -2088,6 +2088,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos3`
 
+**Written, untested (2026-12-22)**: `std/spice/mosfet/mos3.msl` (`Mos3` and the channel functions `Mos9` shares), the matrix `tests/spice/mosfet/mos3/` (3 twins and an SC3 reason cell for `vdsat`); needs SC1 (the noise densities), SC2 (`gm`, `gds`, `gmb`, `gbd`, `gbs`, `cbd`, `cbs`), SC3, SC21 (the Meyer charges; the evaluation is body `let`s). `xd`, `alpha`, `input_delta` have `where x.is_none()`: `mos3mpar.c` has no case for them, so ngspice refuses the card.
+
 #### T72: `Mos6`
 
 **What**: Sakurai-Newton. ngspice has no noise entry for it: the module places none; AC follows from the block. The model's `ps` is `ps_sat`. Written from `mos6/*`; the file's header names those files and carries the notice reference.
