@@ -839,7 +839,11 @@ analog for Vdmos {
         v(recovery_charge) +> 0.0;
     }
 
-    // the quantities of `vdmosask.c` (`is`, `cgs`, `rs` and `rd` share their names with params)
+    // the quantities of `vdmosask.c`; the names that are also params (`cgs`, `is`, `rd`, `rs`) come last, since a local
+    // shadows the param from its `let` on (§3.4.15)
+    let has_drain_node = rd > 0.0;
+    let has_source_node = rs > 0.0;
+    let gate_source_capacitance = multiplier * cgs;
     let id = drain_current;
     let ig = gate_drain_current + gate_source_current;
     let vgs = gate_source_voltage;
@@ -856,6 +860,18 @@ analog for Vdmos {
     let qgs = gate_source_charge;
     let qgd = gate_drain_charge_reported;
     let p = (drain_current * v(d, s)).abs() + (gate_drain_current * v(g, d)).abs() + (gate_source_current * v(g, s)).abs() + (diode_current * v(d, s)).abs();
+    let cgs = gate_source_capacitance;
+    let is = -drain_current - gate_drain_current - gate_source_current;
+    let rd = if has_drain_node {
+        1.0 / drain_conductance
+    } else {
+        0.0
+    };
+    let rs = if has_source_node {
+        1.0 / source_conductance
+    } else {
+        0.0
+    };
 }
 
 digital for Vdmos {
@@ -1332,7 +1348,11 @@ analog for VdmosSelfHeating {
         v(recovery_charge) +> 0.0;
     }
 
-    // the quantities of `vdmosask.c` (`is`, `cgs`, `rs` and `rd` share their names with params)
+    // the quantities of `vdmosask.c`; the names that are also params (`cgs`, `is`, `rd`, `rs`) come last, since a local
+    // shadows the param from its `let` on (§3.4.15)
+    let has_drain_node = rd > 0.0;
+    let has_source_node = rs > 0.0;
+    let gate_source_capacitance = multiplier * cgs;
     let id = drain_current;
     let ig = gate_drain_current + gate_source_current;
     let vgs = gate_source_voltage;
@@ -1349,6 +1369,18 @@ analog for VdmosSelfHeating {
     let qgs = gate_source_charge;
     let qgd = gate_drain_charge_reported;
     let p = (drain_current * v(d, s)).abs() + (gate_drain_current * v(g, d)).abs() + (gate_source_current * v(g, s)).abs() + (diode_current * v(d, s)).abs();
+    let cgs = gate_source_capacitance;
+    let is = -drain_current - gate_drain_current - gate_source_current;
+    let rd = if has_drain_node {
+        1.0 / drain_conductance
+    } else {
+        0.0
+    };
+    let rs = if has_source_node {
+        1.0 / source_conductance
+    } else {
+        0.0
+    };
 }
 
 digital for VdmosSelfHeating {

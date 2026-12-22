@@ -228,7 +228,7 @@ analysis = "dc"
 reason = "not a twin of the same circuit: ngspice's thermal nodes carry the absolute temperature in degrees Celsius, so its electrical resistor rthk from tc to node 0 pins the case near 0 C; the library's thermal nodes carry the rise above the ambient (design 3.7 rule 3) and the twins have no thermal resistor to place. The network itself is held by self_heating and self_heating_transient"
 
 [[cell]]
-condition = "the reported quantities id, ig, vgs, vds, cgd, cds, idio, qdio, von, sourceconductance, drainconductance, gm, gds, cqgs, cqgd, qgs, qgd, p compared with ngspice's @m1[...]"
+condition = "the reported quantities id, ig, vgs, vds, cgd, cds, idio, qdio, von, sourceconductance, drainconductance, gm, gds, cqgs, cqgd, qgs, qgd, p, cgs, is, rd, rs compared with ngspice's @m1[...]"
 analysis = "op"
 reason = "need SC3: the walker and the host read no operating-point variable of an instance yet"
 
