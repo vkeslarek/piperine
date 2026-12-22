@@ -3344,6 +3344,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run stdlib
 **Commit**: `feat(std): spice Soi3`
 
+**Written, untested (2026-12-22)**: `std/spice/soi/soi3.msl` (`Soi3Device` and the variants `Soi3`, `Soi3Body`, `Soi3BodySelfHeating` written by `tools/variants.py`), `std/spice/soi/{mod,terminals}.msl`, smoke twins `crates/piperine-parity/tests/spice/soi/smoke_soi3/`; needs F2, SC1, SC2, SC3, SC5 (the `mexp` smoothing iterates).
+
 #### T130: `Bsim3SoiPd`
 
 **What**: Partially depleted BSIM3SOI with body, gate current and self-heating; its terminal variants. Written from `bsim3soi_pd/*`; the file's header names those files and carries the notice reference.

@@ -647,7 +647,7 @@ MODULES.update({"bsim3soi_pd": "Bsim3SoiPd", "bsim3soi_fd": "Bsim3SoiFd", "bsim3
 
 COMPACT_PORTS = {
     **{key: "d: Electrical, g: Electrical, s: Electrical, e: Electrical" for key in ("bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi")},
-    "soi3": "d: Electrical, gf: Electrical, s: Electrical, gb: Electrical, b: Electrical",
+    "soi3": "d: Electrical, gf: Electrical, s: Electrical, gb: Electrical",
     "hisim2": PORTS["mos"], "hisimhv1": PORTS["mos"], "hisimhv2": PORTS["mos"],
 }
 
@@ -658,7 +658,7 @@ SOI_STRUCTURAL = (
 )
 STRUCTURAL_ROWS = {key: SOI_STRUCTURAL for key in ("bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi")}
 STRUCTURAL_ROWS["soi3"] = (
-    "| `body_port` | — | `bool = true` | — | Whether the body `b` is a terminal, bound by the variant module (a param of the private `Soi3Device` only); the terminal lists are those the model task reads from `soi3set.c`. | structural | none |",
+    "| `body_port` | — | `bool = false` | — | Whether the body `b` is a terminal, bound by the variant module (a param of the private `Soi3Device` only); the terminal lists are those the model task reads from `soi3set.c`. | structural | none |",
     "| `thermal_port` | — | `bool = false` | — | Whether the temperature node `t` is a terminal or the module's own node, bound by the variant module (a param of the private `Soi3Device` only). | structural | none |",
 )
 HV_STRUCTURAL = (
@@ -698,8 +698,9 @@ def soi_variants(module):
 
 VARIANTS = {key: soi_variants(MODULES[key]) for key in ("bsim3soi_pd", "bsim3soi_fd", "bsim3soi_dd", "bsimsoi")}
 VARIANTS["soi3"] = [
-    ("Soi3", "d, gf, s, gb, b", "five nodes: the body `b` a terminal, the temperature node the module's own"),
-    ("Soi3SelfHeating", "d, gf, s, gb, b, t", "six nodes: the temperature node `t` a terminal"),
+    ("Soi3", "d, gf, s, gb", "four nodes: the body floats; the thermal network ends in the module's own temperature node"),
+    ("Soi3Body", "d, gf, s, gb, b", "five nodes: the body `b` a terminal"),
+    ("Soi3BodySelfHeating", "d, gf, s, gb, b, t", "six nodes: the body and the temperature node `t`; the one list ngspice-47 runs (with four or five nodes `soi3set.c` passes the node -1 to the matrix and ngspice asserts)"),
 ]
 for key in ("hisimhv1", "hisimhv2"):
     VARIANTS[key] = [

@@ -1,1 +1,9 @@
-//! The SPICE soi: the silicon-on-insulator transistors (M). No module is delivered yet.
+//! The SPICE soi: the silicon-on-insulator transistors (M). STAG (`Soi3`) is written; the BSIMSOI models follow.
+
+pub mod terminals;
+
+pub mod soi3;
+
+pub use terminals::SoiBody;
+
+pub use soi3::{Soi3, Soi3Body, Soi3BodySelfHeating, Soi3Polarity};

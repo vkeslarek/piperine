@@ -1,0 +1,10 @@
+* a psoi with four terminals: the body floats and the device heats itself through its default thermal resistance
+* ngspice takes all six nodes (a shorter list reaches no node of its own): the body nb and the temperature node nt are left unconnected, as the twin's own signals
+V1 vdd 0 DC -3.0
+V2 g 0 DC -1.5
+V3 bg 0 DC 0.0
+R1 vdd d 1000.0
+M1 d g 0 bg nb nt ps l=1e-6 w=1e-5
+.model ps psoi level=60 (tof=1e-8 tob=4e-7 tb=2e-7 nsub=1e17 u0=200.0 vto=-0.6 theta=0.05 lambda=0.02 rd=10.0 rs=10.0 js=1e-10)
+.op
+.end

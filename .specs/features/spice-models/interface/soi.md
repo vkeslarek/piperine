@@ -2,7 +2,7 @@
 
 The page of the family `soi`: one section per module, one row per param. Written by T128 from design 3, `interface-review.md`, `models/soi.md` and `models/parameters.tsv`, and the ngspice-47 setup, temperature and parameter files of each device, by `tools/interface.py` (the rules it applies are the list under "Decisions taken"). Columns as in `passive.md`: *Param* is the MSL name, *ngspice* the ngspice name, *Unit* is `—` for a pure number.
 
-## `Soi3(d, gf, s, gb, b)`
+## `Soi3(d, gf, s, gb)`
 
 ngspice: element `M`, `.model ... nsoi|psoi level=60` (`soi3/`). STAG, the thick-film SOI model of Southampton: front gate `gf`, back gate `gb`, the body `b`, and the thermal network of up to five stages (`rt`, `ct`, `rt1`..`rt4`, `ct1`..`ct4`) behind the temperature node. The equations are written once in the private module `Soi3Device(d, gf, s, gb, b, t)`; the terminal lists ngspice accepts are the public modules below.
 
@@ -116,7 +116,7 @@ ngspice: element `M`, `.model ... nsoi|psoi level=60` (`soi3/`). STAG, the thick
 | `rta` | `rta` | `Option<f64>` | K m^2/W | Thermal resistance area scaling factor. | option | none |
 | `cta` | `cta` | `Option<f64>` | J/(K m^2) | Thermal capacitance area scaling factor. | option | none |
 | `mexp` | `mexp` | `f64 = 0.0` | — | Exponent for CLM smoothing. | default | none |
-| `body_port` | — | `bool = true` | — | Whether the body `b` is a terminal, bound by the variant module (a param of the private `Soi3Device` only); the terminal lists are those the model task reads from `soi3set.c`. | structural | none |
+| `body_port` | — | `bool = false` | — | Whether the body `b` is a terminal, bound by the variant module (a param of the private `Soi3Device` only); the terminal lists are those the model task reads from `soi3set.c`. | structural | none |
 | `thermal_port` | — | `bool = false` | — | Whether the temperature node `t` is a terminal or the module's own node, bound by the variant module (a param of the private `Soi3Device` only). | structural | none |
 
 ### The terminal lists of `Soi3`
@@ -125,8 +125,9 @@ Each list of terminals ngspice accepts is a module (design 3.1 rule 4). Every mo
 
 | Module | Terminals | ngspice's node list |
 | --- | --- | --- |
-| `Soi3` | `d, gf, s, gb, b` | five nodes: the body `b` a terminal, the temperature node the module's own |
-| `Soi3SelfHeating` | `d, gf, s, gb, b, t` | six nodes: the temperature node `t` a terminal |
+| `Soi3` | `d, gf, s, gb` | four nodes: the body floats; the thermal network ends in the module's own temperature node |
+| `Soi3Body` | `d, gf, s, gb, b` | five nodes: the body `b` a terminal |
+| `Soi3BodySelfHeating` | `d, gf, s, gb, b, t` | six nodes: the body and the temperature node `t`; the one list ngspice-47 runs (with four or five nodes `soi3set.c` passes the node -1 to the matrix and ngspice asserts) |
 
 ## `Bsim3SoiPd(d, g, s, e)`
 

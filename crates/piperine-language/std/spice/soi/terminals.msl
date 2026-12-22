@@ -1,0 +1,19 @@
+// Derived from ngspice-47: src/spicelib/devices/bsimsoi/b4soiset.c, src/spicelib/devices/bsim3soi_pd/b3soipdset.c, src/spicelib/parser/inp2m.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The terminal lists of the BSIMSOI transistors. ngspice accepts four to seven nodes on an SOI instance (`inp2m.c`,
+//! `model_numnodes`): drain, gate, source and back gate, then the body contact `p`, the body `b` and the temperature node
+//! `t`. Each list is a module of its own (§22.13 rule 7); the equations of a device are written once, in a module with every
+//! terminal, and the variants place it with the terminals they lack held as `b4soiset.c` holds them.
+
+/// How the body of an SOI transistor is reached: ngspice's `bodyMod` as the node count sets it (`b4soiset.c`).
+pub enum SoiBody {
+    /// Four nodes: the body is an internal node and floats; the body contact `p` is not used (`bodyMod` 0).
+    Floating,
+    /// Five nodes: the body is reached through the contact `p`; with `rbody` and `rbsh` both zero the body is the contact
+    /// itself (`bodyMod` 2), otherwise an internal body node behind the body resistance (`bodyMod` 1).
+    Contact,
+    /// Six nodes: the contact `p` and the body `b` are both terminals, joined by the body resistance (`bodyMod` 1); with
+    /// `rbody` and `rbsh` both zero ngspice takes `rbody` as 1 Ω and warns.
+    Node,
+}
