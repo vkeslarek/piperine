@@ -1,0 +1,9 @@
+* the gate-source, gate-drain and body-diode capacitances in AC: a transistor held off, its gate driven through 1 kOhm and its drain fed from 10 V through 1 kOhm
+V1 vdd 0 DC 10
+R1 vdd d 1000
+V2 vin 0 DC 2 AC 1
+R2 vin g 1000
+M1 d g 0 mn
+.model mn vdmos (vto=4 kp=25 cgdmax=2.1n cgdmin=0.05n a=0.5 cgs=1.8n cjo=0.55n m=0.4 vj=0.7 fc=0.5 is=2.5p)
+.ac dec 10 1k 100Meg
+.end

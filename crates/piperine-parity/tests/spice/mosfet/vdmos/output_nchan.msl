@@ -1,0 +1,12 @@
+//! Twin of `output_nchan.cir`: the output curve of an n-channel VDMOS: the drain swept through the triode region into saturation, the gate at 5 V.
+mod devices;
+use devices::*;
+use std::spice::mosfet::Vdmos;
+
+module OutputNchan() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let v1 = Source { dc: 0.0 }(d, gnd);
+    let v2 = Source { dc: 5.0 }(g, gnd);
+    let m1 = Vdmos { vto: Some(4.0), kp: Some(25.0), lambda: 0.01, theta: 0.05, mtriode: 0.8, ksubthres: 0.1, rd: 0.01, rs: 0.005, rg: 1.77, rb: 0.00375, rds: Some(1e6) }(d, g, gnd);
+}

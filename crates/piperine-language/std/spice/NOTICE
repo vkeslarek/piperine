@@ -149,6 +149,13 @@ Files this library derives from:
 - src/spicelib/devices/vcvs/vcvspar.c
 - src/spicelib/devices/vcvs/vcvssacl.c
 - src/spicelib/devices/vcvs/vcvsset.c
+- src/spicelib/devices/vdmos/vdmosacld.c
+- src/spicelib/devices/vdmos/vdmosask.c
+- src/spicelib/devices/vdmos/vdmosload.c
+- src/spicelib/devices/vdmos/vdmosnoi.c
+- src/spicelib/devices/vdmos/vdmosset.c
+- src/spicelib/devices/vdmos/vdmossoachk.c
+- src/spicelib/devices/vdmos/vdmostemp.c
 - src/spicelib/devices/vsrc/vsrcacct.c
 - src/spicelib/devices/vsrc/vsrcacld.c
 - src/spicelib/devices/vsrc/vsrcload.c

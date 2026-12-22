@@ -2237,6 +2237,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Vdmos and VdmosSelfHeating`
 
+**Written, untested (2026-12-22)**: `std/spice/mosfet/vdmos.msl` (`Vdmos`, `VdmosSelfHeating`, `VdmosPolarity`), the matrix `tests/spice/mosfet/vdmos/` (8 cells: output of both polarities, AC capacitances, the body diode into breakdown, the self-heating module held and free); needs SC1 (the noise densities), SC2 (`gm`, `gds`, `cds`), SC3, SC5 (the self-heating breakdown voltage through the iterating `matched_breakdown_voltage`), SC21 (the averaged gate-drain charge).
+
 #### T79: `Mesa`
 
 **What**: The three levels selected by `level: MesaLevel`; ngspice has no noise entry: none placed. Written from `mesa/{mesasetup,mesatemp,mesaload}.c`; the file's header names those files and carries the notice reference.

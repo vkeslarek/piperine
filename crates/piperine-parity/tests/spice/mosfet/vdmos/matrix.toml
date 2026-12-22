@@ -1,0 +1,57 @@
+# The parity matrix of the power MOSFET (design §6.2): the library's Vdmos and VdmosSelfHeating against ngspice-47.
+
+[[cell]]
+condition = "the output curve of an n-channel device through the triode region into saturation, with the four resistances and the shunt"
+analysis = "dc"
+case = "output_nchan"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve of a p-channel device with its quasi-saturation"
+analysis = "dc"
+case = "output_pchan"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate-source, nonlinear gate-drain and body-diode capacitances of a device held off: the magnitude at the gate and the drain"
+analysis = "ac"
+case = "capacitances_ac"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the gate-source, nonlinear gate-drain and body-diode capacitances of a device held off: the phase at the gate and the drain"
+analysis = "ac"
+case = "capacitances_ac"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the body diode forward through its resistance and reverse into its breakdown: the current"
+analysis = "dc"
+case = "body_diode"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the body diode forward through its resistance and reverse into its breakdown: the drain voltage"
+analysis = "dc"
+case = "body_diode"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the self-heating module with its junction and case held at the ambient equals the plain device"
+analysis = "dc"
+case = "self_heating_held"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the self-heating network heating the junction through rthjc and rthca"
+analysis = "dc"
+case = "self_heating"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"

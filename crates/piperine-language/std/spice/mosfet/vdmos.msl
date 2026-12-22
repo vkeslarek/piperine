@@ -1,0 +1,1333 @@
+// Derived from ngspice-47: src/spicelib/devices/vdmos/vdmosset.c, src/spicelib/devices/vdmos/vdmostemp.c, src/spicelib/devices/vdmos/vdmosload.c, src/spicelib/devices/vdmos/vdmosacld.c, src/spicelib/devices/vdmos/vdmosnoi.c, src/spicelib/devices/vdmos/vdmosask.c, src/spicelib/devices/vdmos/vdmossoachk.c, src/spicelib/devices/devsup.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! The power MOSFET of ngspice (`M` with a `vdmos` model): the square-law channel with its subthreshold, mobility and
+//! triode corrections, the quasi-saturation of the drift region, the nonlinear gate-drain capacitance and the constant
+//! gate-source one, the body diode with its breakdown and its soft reverse recovery, the drain, source, gate and body
+//! resistances, the temperature update, the noise, the reported quantities and the safe-operating-area checks. `Vdmos`
+//! takes its temperature from the instance; `VdmosSelfHeating` adds the junction and case nodes of the thermal network and
+//! reads its temperature from the junction node. The two share their equations through the functions of this file, each of
+//! which restates lines of `vdmostemp.c`, `vdmosload.c`, `vdmosnoi.c` or `vdmossoachk.c` in their order.
+
+use std::spice::constants::BOLTZMANN;
+
+use std::spice::junction::{band_gap_energy, capacitance_at_temperature, critical_voltage, limitlog, matched_breakdown_voltage, potential_at_temperature, saturation_factor_linear, thermal_voltage};
+
+use std::spice::temperature::device_kelvin;
+
+/// The type of a power MOSFET: the sign of its channel and junction voltages (ngspice: `vdmosn` and `vdmosp`, the `nchan`
+/// and `pchan` of a model card).
+pub enum VdmosPolarity {
+    /// `vdmosn`: an n-channel device; the voltages are the node differences.
+    Vdmosn,
+    /// `vdmosp`: a p-channel device; the voltages are the node differences with their sign changed.
+    Vdmosp,
+}
+
+/// The least saturation current ngspice takes for the body diode (`CKTepsmin`, 1e-28 A; `vdmosset.c`).
+const MINIMUM_CURRENT: f64 = 1e-28;
+
+/// The drain-source shunt conductance when `rds` is left out or not positive, 1e-15 S (`vdmosset.c`).
+const MINIMUM_SHUNT_CONDUCTANCE: f64 = 1e-15;
+
+/// The oxide capacitance per area ngspice gives every VDMOS, from a fixed oxide thickness of 100 nm, F/m²
+/// (`VDMOSoxideCapFactor` of `vdmosset.c`, with ngspice's digits of the vacuum permittivity written there).
+const OXIDE_CAPACITANCE: f64 = 3.9 * 8.854214871e-12 / 1e-07;
+
+/// The smallest current whose logarithm the flicker noise takes, A (`N_MINLOG` of `noisedef.h`).
+const MINIMUM_NOISE_CURRENT: f64 = 1e-38;
+
+/// The step beyond which `limitlog` damps the junction temperature per iteration, K (`LIM_TOL` of the call in `vdmosload.c`).
+const THERMAL_LIMIT_TOLERANCE: f64 = 10.0;
+
+/// The bound ngspice puts on the forward-bias depletion coefficient `fc` (`vdmosset.c`).
+const MAXIMUM_DEPLETION_COEFFICIENT: f64 = 0.95;
+
+/// The least activation energy ngspice takes for the body diode, eV (`vdmosset.c`).
+const MINIMUM_ACTIVATION_ENERGY: f64 = 0.1;
+
+/// The bound of the depletion edge `fc * vj` above which ngspice replaces the junction potential (`vdmostemp.c`).
+const MAXIMUM_DEPLETION_EDGE: f64 = 2.5;
+
+/// The value of a power limit, a current limit or a temperature limit left out, the "no limit" of `vdmosset.c`.
+const NO_LIMIT: f64 = 1e99;
+
+/// The sign of the voltages of a device of `polarity`: 1 for `Vdmosn`, -1 for `Vdmosp` (`VDMOStype`).
+fn sign_of(polarity: VdmosPolarity) -> f64 {
+    match polarity {
+        VdmosPolarity::Vdmosn => 1.0,
+        VdmosPolarity::Vdmosp => -1.0,
+    }
+}
+
+/// `1 + first * delta + second * delta^2`: the factor of a temperature coefficient pair. From ngspice-47 `vdmostemp.c`.
+fn quadratic_factor(first: f64, second: f64, delta: f64) -> f64 {
+    1.0 + first * delta + second * delta * delta
+}
+
+/// The band gap of silicon at `kelvin` by ngspice's law, `1.16 - 7.02e-4 T^2 / (T + 1108)` [eV]. From ngspice-47 `vdmostemp.c`.
+fn silicon_band_gap(kelvin: f64) -> f64 {
+    band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin)
+}
+
+/// The drain resistance at the device's temperature, divided by the multiplier: the power law of exponent `texp0` when it
+/// is given, else the quadratic law of `trd1` and `trd2`. From ngspice-47 `vdmostemp.c`.
+fn temperature_drain_resistance(
+    resistance: f64,
+    multiplier: f64,
+    ratio: f64,
+    delta: f64,
+    exponent: Option<f64>,
+    first: f64,
+    second: f64,
+) -> f64 {
+    match exponent {
+        Some(power) => resistance / multiplier * ratio.powf(power),
+        None => resistance / multiplier * quadratic_factor(first, second, delta),
+    }
+}
+
+/// The conductance of a series resistance of the device: the multiplier over the resistance and over its temperature
+/// factor, zero when the resistance is not positive (the gate, the source and the body diode). From ngspice-47
+/// `vdmosset.c`, `vdmostemp.c`.
+fn series_conductance(resistance: f64, multiplier: f64, factor: f64) -> f64 {
+    if resistance > 0.0 {
+        multiplier / resistance / factor
+    } else {
+        0.0
+    }
+}
+
+/// The conductance of the drain resistance: in the forward mode with the quasi-saturation given, the inverse of
+/// `rd0 + rd1 vds / (vds + |vq|)` over the external drain-source voltage `external` plus `gmin`; otherwise the inverse of
+/// `rd0`, or `fallback` (the value of the setup) when `rd0` is not positive. From ngspice-47 `vdmosload.c`.
+fn drain_conductance_at(
+    external: f64,
+    forward: bool,
+    quasi_saturation: bool,
+    base: f64,
+    quasi: f64,
+    quasi_voltage: f64,
+    fallback: f64,
+    gmin: f64,
+) -> f64 {
+    if quasi_saturation && forward {
+        let resistance = base + quasi * (external / (external + quasi_voltage.abs()));
+        if resistance > 0.0 {
+            1.0 / resistance + gmin
+        } else {
+            1.0 / base
+        }
+    } else if base > 0.0 {
+        1.0 / base
+    } else {
+        fallback
+    }
+}
+
+/// The drain current of the channel in the frame of an n-channel device, `mode * cdrain` (`VDMOScd`): the overdrive of
+/// the gate over the threshold `threshold` (against the source in the forward mode, against the drain in the reverse
+/// one), made smooth in weak inversion by `slope ln(1 + exp((vgst - shift) / slope))`; the square law with the channel
+/// length modulation `lambda`, the mobility degradation `theta` and the triode multiplier `mtriode`. From ngspice-47
+/// `vdmosload.c`.
+fn channel_current(
+    vgs: f64,
+    vds: f64,
+    threshold: f64,
+    beta: f64,
+    lambda: f64,
+    theta: f64,
+    slope: f64,
+    shift: f64,
+    mtriode: f64,
+) -> f64 {
+    let mode = if vds >= 0.0 {
+        1.0
+    } else {
+        -1.0
+    };
+    let overdrive = (if mode > 0.0 {
+        vgs
+    } else {
+        vgs - vds
+    }) - threshold;
+    let saturation_voltage = overdrive.max(0.0);
+    let scaled_drain_source = vds * mtriode * mode;
+    let length_modulation = 1.0 + lambda * vds;
+    let mobility_degradation = 1.0 + theta * saturation_voltage;
+    let gain = beta * length_modulation / mobility_degradation;
+    let weak_inversion = ((overdrive - shift) / slope).exp();
+    let effective_overdrive = slope * (1.0 + weak_inversion).ln();
+    let current = if effective_overdrive <= scaled_drain_source {
+        gain * effective_overdrive * effective_overdrive * 0.5
+    } else {
+        gain * scaled_drain_source * (effective_overdrive - 0.5 * scaled_drain_source)
+    };
+    mode * current
+}
+
+/// The gate-drain capacitance at the gate-drain voltage `vgd`: `s tanh(a vgd) + y` above zero and `s atan(a vgd) + y`
+/// below, with `s = (cgdmax - cgdmin) / (1 + pi / 2)` and `y = cgdmax - s`; twice the half `DevCapVDMOS` returns.
+/// From ngspice-47 `src/spicelib/devices/devsup.c` (`DevCapVDMOS`); see `std/spice/NOTICE`.
+fn nonlinear_gate_drain_capacitance(vgd: f64, minimum: f64, maximum: f64, a: f64) -> f64 {
+    let swing = (maximum - minimum) / (1.0 + PI / 2.0);
+    let offset = maximum - swing;
+    if vgd > 0.0 {
+        swing * (a * vgd).tanh() + offset
+    } else {
+        swing * (a * vgd).atan() + offset
+    }
+}
+
+/// The charge whose derivative is `nonlinear_gate_drain_capacitance`, zero at `vgd = 0`: `s ln(cosh(a vgd)) / a + y vgd`
+/// above zero and `s (vgd atan(a vgd) - ln(1 + a^2 vgd^2) / (2 a)) + y vgd` below, `y vgd` when `a` is zero. It is the
+/// charge of the operating point and of a small-signal sweep, so that the capacitance there is the one ngspice stamps
+/// (`vdmosacld.c`); in a transient the charge steps by the average capacitance (`averaged_charge`), as ngspice's does, and
+/// the value it starts from is not read. From ngspice-47 `src/spicelib/devices/devsup.c` (`DevCapVDMOS`), `vdmosacld.c`.
+fn nonlinear_gate_drain_charge(vgd: f64, minimum: f64, maximum: f64, a: f64) -> f64 {
+    let swing = (maximum - minimum) / (1.0 + PI / 2.0);
+    let offset = maximum - swing;
+    if a == 0.0 {
+        offset * vgd
+    } else if vgd > 0.0 {
+        swing * (a * vgd).cosh().ln() / a + offset * vgd
+    } else {
+        swing * (vgd * (a * vgd).atan() - (1.0 + a * a * vgd * vgd).ln() / (2.0 * a)) + offset * vgd
+    }
+}
+
+/// A charge stepped as ngspice steps the charge of a capacitance it knows by value: at a time point after the first, the
+/// charge of the last accepted point plus the voltage step times the average of the capacitance now and at that point;
+/// with no accepted point (the operating point, a small-signal sweep), `initial`. From ngspice-47 `vdmosload.c` (the
+/// states `qgs`, `qgd`, `qth` with the halves `capgs`, `capgd`, `capth` of two points).
+fn averaged_charge(
+    previous_charge: Option<f64>,
+    previous_voltage: Option<f64>,
+    previous_capacitance: Option<f64>,
+    voltage: f64,
+    capacitance: f64,
+    initial: f64,
+) -> f64 {
+    match (previous_charge, previous_voltage, previous_capacitance) {
+        (Some(charge), Some(last_voltage), Some(last_capacitance)) => charge + (voltage - last_voltage) * (capacitance + last_capacitance) / 2.0,
+        _ => initial,
+    }
+}
+
+/// The per-iteration limiting of the body diode's voltage: `pnjlim` of the breakdown exponential, mirrored about the
+/// breakdown voltage, below `min(0, -bv + 10 vtebrk)` when a breakdown is given; `pnjlim` of the forward exponential
+/// otherwise. From ngspice-47 `vdmosload.c`.
+fn body_diode_limit(
+    new: f64,
+    old: f64,
+    emission_voltage: f64,
+    breakdown_emission_voltage: f64,
+    critical: f64,
+    has_breakdown: bool,
+    breakdown: f64,
+) -> f64 {
+    if has_breakdown && new < (-breakdown + 10.0 * breakdown_emission_voltage).min(0.0) {
+        -(pnjlim(-(new + breakdown), -(old + breakdown), breakdown_emission_voltage, critical) + breakdown)
+    } else {
+        pnjlim(new, old, emission_voltage, critical)
+    }
+}
+
+/// The current of the body diode without `gmin` (`cdb`): the exponential above `-3 vte`, the cubic reverse form down to
+/// the breakdown, and the breakdown exponential below it. From ngspice-47 `vdmosload.c`.
+fn body_diode_current(
+    voltage: f64,
+    saturation: f64,
+    emission_voltage: f64,
+    breakdown_emission_voltage: f64,
+    has_breakdown: bool,
+    breakdown: f64,
+) -> f64 {
+    if voltage >= -3.0 * emission_voltage {
+        saturation * ((voltage / emission_voltage).exp() - 1.0)
+    } else if !has_breakdown || voltage >= -breakdown {
+        let ratio = 3.0 * emission_voltage / (voltage * EULER_NUMBER);
+        -saturation * (1.0 + ratio * ratio * ratio)
+    } else {
+        -saturation * (-(breakdown + voltage) / breakdown_emission_voltage).exp()
+    }
+}
+
+/// The depletion charge of the body diode: `czero pot (1 - arg^(1 - m)) / (1 - m)` below the depletion edge `edge`, and
+/// its linearization `czero f1 + czero / f2 (f3 (v - edge) + m / (2 pot) (v^2 - edge^2))` above. `first`, `second` and
+/// `third` are ngspice's `tF1`, `tF2`, `tF3`, which `vdmostemp.c` computes before it bounds the potential, so they are
+/// passed and not recomputed. From ngspice-47 `vdmosload.c`, `vdmostemp.c`.
+fn body_diode_depletion_charge(
+    voltage: f64,
+    capacitance: f64,
+    potential: f64,
+    grading: f64,
+    edge: f64,
+    first: f64,
+    second: f64,
+    third: f64,
+) -> f64 {
+    if voltage < edge {
+        let distance = 1.0 - voltage / potential;
+        let power = (-grading * distance.ln()).exp();
+        potential * capacitance * (1.0 - distance * power) / (1.0 - grading)
+    } else {
+        let reduced = capacitance / second;
+        capacitance * first + reduced * (third * (voltage - edge) + (grading / (potential + potential)) * (voltage * voltage - edge * edge))
+    }
+}
+
+/// The power a conductance dissipates under `voltage`, `g v^2`. From ngspice-47 `vdmosload.c` (the thermal source `cth`).
+fn resistive_power(conductance: f64, voltage: f64) -> f64 {
+    conductance * voltage * voltage
+}
+
+/// The coefficient of the flicker noise of the channel over `1 / f`: `kf |id|^af / cox^2`, with the oxide capacitance of
+/// a fixed 100 nm oxide. From ngspice-47 `vdmosnoi.c`.
+fn flicker_coefficient(kf: f64, af: f64, current: f64) -> f64 {
+    kf * (af * current.abs().max(MINIMUM_NOISE_CURRENT).ln()).exp() / (OXIDE_CAPACITANCE * OXIDE_CAPACITANCE)
+}
+
+/// The largest power the safe-operating-area check allows before any derating: `pd_max` when both `pd_max` and `id_max`
+/// are given, else no limit. ngspice's setup resets `pd_max` when `id_max` is left out (`vdmosset.c` 196-197), and the
+/// check reads that value. From ngspice-47 `vdmosset.c`.
+fn maximum_power(pd_max: Option<f64>, id_max: Option<f64>) -> f64 {
+    if id_max.is_some() {
+        pd_max.unwrap_or(NO_LIMIT)
+    } else {
+        NO_LIMIT
+    }
+}
+
+/// The power limit derated above `nominal`: `maximum` up to it, then reduced by `derating` per kelvin, never below zero.
+/// From ngspice-47 `vdmossoachk.c`.
+fn derated_power(maximum: f64, temperature: f64, nominal: f64, derating: f64) -> f64 {
+    if temperature < nominal {
+        maximum
+    } else {
+        (maximum - (temperature - nominal) * derating).max(0.0)
+    }
+}
+
+/// The power the safe-operating-area check compares: `|(|id| + |id - idio|) vds| + |cqgd vgd| + |cqgs vgs|` over the
+/// external voltages. From ngspice-47 `vdmossoachk.c`.
+fn safe_operating_power(
+    drain_current: f64,
+    diode_current: f64,
+    vds: f64,
+    gate_drain_current: f64,
+    vgd: f64,
+    gate_source_current: f64,
+    vgs: f64,
+) -> f64 {
+    let forward = drain_current.abs();
+    let reverse = (-diode_current + drain_current).abs();
+    ((forward + reverse) * vds).abs() + (gate_drain_current * vgd).abs() + (gate_source_current * vgs).abs()
+}
+
+/// The check of the gate-source voltage: against `vgs_max` in both directions when `vgsr_max` is left out, else against
+/// `vgs_max` in the conducting direction of the polarity and `vgsr_max` in the other. From ngspice-47 `vdmossoachk.c`.
+fn check_gate_source_voltage(voltage: f64, maximum: f64, reverse_maximum: Option<f64>, polarity_sign: f64) {
+    match reverse_maximum {
+        None => {
+            if voltage.abs() > maximum {
+                emit("gate_source_over_voltage", voltage: voltage, limit: maximum);
+            }
+        }
+        Some(reverse) => {
+            let (upper, lower) = if polarity_sign > 0.0 {
+                (maximum, reverse)
+            } else {
+                (reverse, maximum)
+            };
+            if voltage > upper {
+                emit("gate_source_over_voltage", voltage: voltage, limit: upper);
+            }
+            if -voltage > lower {
+                emit("gate_source_over_voltage", voltage: voltage, limit: lower);
+            }
+        }
+    }
+}
+
+/// The check of the gate-drain voltage, by the rule of `check_gate_source_voltage` with `vgd_max` and `vgdr_max`.
+/// From ngspice-47 `vdmossoachk.c`.
+fn check_gate_drain_voltage(voltage: f64, maximum: f64, reverse_maximum: Option<f64>, polarity_sign: f64) {
+    match reverse_maximum {
+        None => {
+            if voltage.abs() > maximum {
+                emit("gate_drain_over_voltage", voltage: voltage, limit: maximum);
+            }
+        }
+        Some(reverse) => {
+            let (upper, lower) = if polarity_sign > 0.0 {
+                (maximum, reverse)
+            } else {
+                (reverse, maximum)
+            };
+            if voltage > upper {
+                emit("gate_drain_over_voltage", voltage: voltage, limit: upper);
+            }
+            if -voltage > lower {
+                emit("gate_drain_over_voltage", voltage: voltage, limit: lower);
+            }
+        }
+    }
+}
+
+/// The checks of the drain-source voltage and of the forward and reverse currents: `|vds|` against `vds_max`, `|id|`
+/// against `|id_max|` and `|id - idio|` against `|idr_max|`, each current only when its limit is given.
+/// From ngspice-47 `vdmossoachk.c`.
+fn check_drain_source(
+    vds: f64,
+    maximum: f64,
+    drain_current: f64,
+    diode_current: f64,
+    id_max: Option<f64>,
+    idr_max: Option<f64>,
+) {
+    if vds.abs() > maximum {
+        emit("drain_source_over_voltage", voltage: vds, limit: maximum);
+    }
+    let forward = drain_current.abs();
+    if let Some(limit_forward) = id_max {
+        if forward > limit_forward.abs() {
+            emit("drain_over_current", current: forward, voltage: vds, limit: limit_forward);
+        }
+    }
+    let reverse = (-diode_current + drain_current).abs();
+    if let Some(limit_reverse) = idr_max {
+        if reverse > limit_reverse.abs() {
+            emit("reverse_over_current", current: reverse, voltage: vds, limit: limit_reverse);
+        }
+    }
+}
+
+/// The check of the power against a fixed limit. From ngspice-47 `vdmossoachk.c`.
+fn check_power(power: f64, vds: f64, maximum: f64) {
+    if power > maximum {
+        emit("over_power", power: power, voltage: vds, limit: maximum);
+    }
+}
+
+/// The check of the power against a limit derated at `celsius`, the temperature in degrees Celsius it was derated at.
+/// From ngspice-47 `vdmossoachk.c`.
+fn check_derated_power(power: f64, vds: f64, celsius: f64, maximum: f64) {
+    if power > maximum {
+        emit("over_power_derated", power: power, voltage: vds, temperature: celsius, limit: maximum);
+    }
+}
+
+/// The check of the case temperature, degrees Celsius, against `te_max`. From ngspice-47 `vdmossoachk.c`.
+fn check_case_temperature(celsius: f64, vds: f64, maximum: f64) {
+    if celsius > maximum {
+        emit("over_temperature", temperature: celsius, voltage: vds, limit: maximum);
+    }
+}
+
+/// A power MOSFET with drain `d`, gate `g` and source `s` (ngspice `vdmos`): the channel of `vdmosload.c` with its
+/// subthreshold, mobility and triode corrections and the quasi-saturation of the drift region, the nonlinear gate-drain and
+/// the constant gate-source capacitance, the body diode from the source to the drain with its breakdown, its transit-time
+/// charge and its soft reverse recovery, the resistances of the four terminals with their internal nodes, the drain-source
+/// shunt, the temperature update of `vdmostemp.c` at the instance's temperature, the noise of `vdmosnoi.c`, the quantities
+/// of `vdmosask.c` and the checks of `vdmossoachk.c`. An internal node exists when its resistance is positive, as in
+/// `vdmosset.c`. Given `icvds` or `icvgs`, that branch is held at it in the operating point of a transient (§16 H7).
+/// From ngspice-47 `src/spicelib/devices/vdmos/vdmosset.c, src/spicelib/devices/vdmos/vdmostemp.c, src/spicelib/devices/vdmos/vdmosload.c, src/spicelib/devices/vdmos/vdmosacld.c, src/spicelib/devices/vdmos/vdmosnoi.c, src/spicelib/devices/vdmos/vdmosask.c, src/spicelib/devices/vdmos/vdmossoachk.c, src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
+pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
+    /// The type of the transistor: `Vdmosn` or `Vdmosp` (ngspice: the `vdmosn`, `vdmosp`, `nchan` or `pchan` of the model card).
+    polarity: VdmosPolarity = VdmosPolarity::Vdmosn;
+    /// Multiplier: the number of devices in parallel.
+    m: Option<f64>;
+    /// Device initially off: the Newton iteration starts with the channel and the gate at 0 V.
+    off: bool = false;
+    /// Initial D-S voltage [V]: given, the drain-source branch is held at it in the operating point of a transient.
+    icvds: Option<f64>;
+    /// Initial G-S voltage [V]: given, the gate-source branch is held at it in the operating point of a transient.
+    icvgs: Option<f64>;
+    /// Instance temperature [°C].
+    temp: Option<f64>;
+    /// Instance temperature difference [K].
+    dtemp: f64 = 0.0;
+    /// Threshold voltage [V]; left out, 3 V for a `Vdmosn` and -3 V for a `Vdmosp`.
+    vto: Option<f64>;
+    /// Transconductance parameter [A/V^2]; left out, 20 for a `Vdmosn` and 10 for a `Vdmosp`.
+    kp: Option<f64>;
+    /// Surface potential [V]; read by ngspice's distortion analysis only.
+    phi: f64 = 0.6 where phi > 0.0;
+    /// Channel length modulation [1/V].
+    lambda: f64 = 0.0;
+    /// Vgs dependence on mobility [1/V].
+    theta: f64 = 0.0;
+    /// Drain ohmic resistance [Ω].
+    rd: f64 = 0.0;
+    /// Source ohmic resistance [Ω].
+    rs: f64 = 0.0;
+    /// Gate ohmic resistance [Ω].
+    rg: f64 = 0.0;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Flicker noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker noise exponent.
+    af: f64 = 1.0;
+    /// Quasi saturation resistance fitting parameter [Ω]; with `vq`, the drift resistance grows with the drain voltage.
+    rq: Option<f64>;
+    /// Quasi saturation voltage fitting parameter [V]; with `rq`.
+    vq: Option<f64>;
+    /// Conductance multiplier in triode region.
+    mtriode: f64 = 1.0;
+    /// Linear Vth0 temperature coefficient [V/K].
+    tcvth: f64 = 0.0;
+    /// Exponent of gain temperature dependency.
+    mu: f64 = -1.5;
+    /// Drain resistance rd0 temperature exponent; given, it replaces the law of `trd1` and `trd2`.
+    texp0: Option<f64>;
+    /// Drain resistance rd1 temperature exponent (the quasi-saturation resistance `rq`).
+    texp1: f64 = 0.3;
+    /// Drain resistance linear temperature coefficient [1/K].
+    trd1: f64 = 0.0;
+    /// Drain resistance quadratic temperature coefficient [1/K^2].
+    trd2: f64 = 0.0;
+    /// Gate resistance linear temperature coefficient [1/K].
+    trg1: f64 = 0.0;
+    /// Gate resistance quadratic temperature coefficient [1/K^2].
+    trg2: f64 = 0.0;
+    /// Source resistance linear temperature coefficient [1/K].
+    trs1: f64 = 0.0;
+    /// Source resistance quadratic temperature coefficient [1/K^2].
+    trs2: f64 = 0.0;
+    /// Body resistance linear temperature coefficient [1/K].
+    trb1: f64 = 0.0;
+    /// Body resistance quadratic temperature coefficient [1/K^2].
+    trb2: f64 = 0.0;
+    /// Shift of weak inversion plot on the vgs axis [V].
+    subshift: f64 = 0.0;
+    /// Slope of weak inversion log current versus vgs [V].
+    ksubthres: f64 = 0.1;
+    /// Linear temperature coefficient of ksubthres [1/K].
+    tksubthres1: f64 = 0.0;
+    /// Quadratic temperature coefficient of ksubthres [1/K^2].
+    tksubthres2: f64 = 0.0;
+    /// Vds breakdown voltage [V]: given, the body diode breaks down at its magnitude.
+    bv: Option<f64>;
+    /// Current at Vds=bv [A].
+    ibv: f64 = 1e-10;
+    /// Vds breakdown emission coefficient.
+    nbv: f64 = 1.0;
+    /// Drain-source shunt resistance [Ω]; left out or not positive, a shunt of 1e-15 S.
+    rds: Option<f64>;
+    /// Body diode ohmic resistance [Ω].
+    rb: f64 = 0.0;
+    /// Body diode emission coefficient.
+    n: f64 = 1.0;
+    /// Body diode transit time [s].
+    tt: f64 = 0.0;
+    /// Body diode activation energy for temperature effect on Is [eV]; below 0.1 it is taken as 0.1.
+    eg: f64 = 1.11;
+    /// Body diode saturation current temperature exponent.
+    xti: f64 = 3.0;
+    /// Body diode saturation current [A].
+    is: f64 = 1e-14;
+    /// Body diode junction potential [V].
+    vj: f64 = 0.8;
+    /// Soft reverse recovery parameter; given and not zero, with `tt` not zero, the stored charge of the body diode
+    /// recovers through its own node.
+    vp: Option<f64>;
+    /// Zero-bias body diode junction capacitance [F].
+    cjo: f64 = 5e-10;
+    /// Body diode grading coefficient (ngspice: `m`).
+    mj: f64 = 0.5;
+    /// Body diode coefficient for forward-bias depletion capacitance formula; above 0.95 it is taken as 0.95.
+    fc: f64 = 0.5;
+    /// Minimum non-linear G-D capacitance [F].
+    cgdmin: f64 = 2e-11;
+    /// Maximum non-linear G-D capacitance [F].
+    cgdmax: f64 = 2e-09;
+    /// Non-linear Cgd capacitance parameter [1/V].
+    a: f64 = 1.0;
+    /// Gate-source capacitance [F].
+    cgs: f64 = 1.4e-09;
+    /// Self-heating thermal resistance, junction-to-case [K/W]; read by `VdmosSelfHeating` only.
+    rthjc: Option<f64>;
+    /// Self-heating thermal resistance, case-to-ambient [K/W]; read by `VdmosSelfHeating` only.
+    rthca: f64 = 23.0;
+    /// Self-heating thermal capacitance [J/K]; read by `VdmosSelfHeating` only.
+    cthj: f64 = 1e-05;
+    /// Maximum voltage G-S branch [V]: the safe-operating-area limit of the gate-source voltage.
+    vgs_max: f64 = 1e99;
+    /// Maximum voltage G-D branch [V]: the safe-operating-area limit of the gate-drain voltage.
+    vgd_max: f64 = 1e99;
+    /// Maximum voltage D-S branch [V]: the safe-operating-area limit of the drain-source voltage.
+    vds_max: f64 = 1e99;
+    /// Maximum reverse voltage G-S branch [V]: given, `vgs_max` limits the conducting direction and this the other.
+    vgsr_max: Option<f64>;
+    /// Maximum reverse voltage G-D branch [V]: given, `vgd_max` limits the conducting direction and this the other.
+    vgdr_max: Option<f64>;
+    /// Maximum device power dissipation [W]; read only when `id_max` is given too, as ngspice's setup does.
+    pd_max: Option<f64>;
+    /// Maximum drain/source current [A].
+    id_max: Option<f64>;
+    /// Maximum drain/source reverse current [A].
+    idr_max: Option<f64>;
+    /// Maximum temperature [°C]: the limit of the case temperature of `VdmosSelfHeating`.
+    te_max: Option<f64>;
+    /// Thermal resistance case to ambient, incl. heat sink [K/W]; ngspice-47 reads it in no equation and no check.
+    rth_ext: Option<f64>;
+    /// Thermal derating for power [W/K]: with `pd_max`, the power limit falls by it per kelvin above `tnom`.
+    derating: Option<f64>;
+    /// The drain behind its resistance `rd` (ngspice: `drain`).
+    signal drain: Electrical;
+    /// The gate behind its resistance `rg` (ngspice: `gate`).
+    signal gate: Electrical;
+    /// The source behind its resistance `rs` (ngspice: `source`).
+    signal source: Electrical;
+    /// The anode of the body diode behind its resistance `rb` (ngspice: `body_diode`).
+    signal body_diode: Electrical;
+    /// The stored charge of the body diode in its soft reverse recovery, `tt` times its potential (ngspice: `qp`).
+    signal recovery_charge: Electrical;
+
+    let polarity_sign = sign_of(polarity);
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let kelvin = device_kelvin(temp, dtemp);
+    // the thermal noise of `NevalSrc` is at the circuit's temperature, not the instance's
+    let noise_kelvin = device_kelvin(None, 0.0);
+
+    // the temperature update of `vdmostemp.c`
+    let nominal = tnom + CELSIUS_TO_KELVIN;
+    let delta = kelvin - nominal;
+    let ratio = kelvin / nominal;
+    let threshold_nominal = vto.unwrap_or(3.0 * polarity_sign);
+    let beta = kp.unwrap_or(15.0 + 5.0 * polarity_sign) * multiplier * ratio.powf(mu);
+    let threshold = threshold_nominal + tcvth * delta;
+    let slope = ksubthres * quadratic_factor(tksubthres1, tksubthres2, delta);
+    let drain_resistance = temperature_drain_resistance(rd, multiplier, ratio, delta, texp0, trd1, trd2);
+    let gate_conductance = series_conductance(rg, multiplier, quadratic_factor(trg1, trg2, delta));
+    let source_conductance = series_conductance(rs, multiplier, quadratic_factor(trs1, trs2, delta));
+    let quasi_saturation = rq.is_some() && vq.is_some();
+    let quasi_resistance = if quasi_saturation {
+        rq.unwrap_or(0.0) / multiplier * ratio.powf(texp1)
+    } else {
+        0.0
+    };
+    let thermal = thermal_voltage(kelvin);
+    let activation = eg.max(MINIMUM_ACTIVATION_ENERGY);
+    let depletion_coefficient = fc.min(MAXIMUM_DEPLETION_COEFFICIENT);
+    let nominal_gap = silicon_band_gap(nominal);
+    let gap = silicon_band_gap(kelvin);
+    let diode_capacitance = capacitance_at_temperature(multiplier * cjo, mj, vj, nominal, kelvin, nominal_gap, gap);
+    let diode_potential_unbounded = potential_at_temperature(vj, nominal, kelvin, nominal_gap, gap);
+    let emission_voltage = n * thermal;
+    let breakdown_emission_voltage = nbv * thermal;
+    let diode_saturation = multiplier * is.max(MINIMUM_CURRENT) * saturation_factor_linear(kelvin, nominal, activation, n, xti);
+    let depletion_logarithm = (1.0 - depletion_coefficient).ln();
+    let diode_first = diode_potential_unbounded * (1.0 - ((1.0 - mj) * depletion_logarithm).exp()) / (1.0 - mj);
+    let edge_unbounded = depletion_coefficient * diode_potential_unbounded;
+    let diode_critical = critical_voltage(emission_voltage, diode_saturation);
+    let diode_potential = if edge_unbounded > MAXIMUM_DEPLETION_EDGE {
+        MAXIMUM_DEPLETION_EDGE / n
+    } else {
+        diode_potential_unbounded
+    };
+    let diode_edge = if edge_unbounded > MAXIMUM_DEPLETION_EDGE {
+        n * diode_potential
+    } else {
+        edge_unbounded
+    };
+    let has_breakdown = bv.is_some();
+    let breakdown = if has_breakdown {
+        matched_breakdown_voltage(bv.unwrap_or(0.0).abs(), ibv, diode_saturation, thermal, nbv)
+    } else {
+        0.0
+    };
+    let body_conductance = series_conductance(rb, multiplier, quadratic_factor(trb1, trb2, delta));
+    let diode_second = ((1.0 + mj) * depletion_logarithm).exp();
+    let diode_third = 1.0 - depletion_coefficient * (1.0 + mj);
+    let drain_source_conductance = if rds.unwrap_or(0.0) > 0.0 {
+        multiplier / rds.unwrap_or(1.0)
+    } else {
+        MINIMUM_SHUNT_CONDUCTANCE
+    };
+    let reverse_recovery = vp.unwrap_or(0.0) != 0.0 && tt != 0.0;
+    let recovery_gain = if reverse_recovery {
+        (1.0 - vp.unwrap_or(0.0)) / tt
+    } else {
+        0.0
+    };
+
+    // the starting point of `MODEINITJCT`: `off` at zero, else the initial conditions, else just above the threshold
+    let initial_given = icvds.unwrap_or(0.0) != 0.0 || icvgs.unwrap_or(0.0) != 0.0;
+    let seed_gate_source = if off {
+        0.0
+    } else if initial_given {
+        polarity_sign * icvgs.unwrap_or(0.0)
+    } else {
+        polarity_sign * threshold_nominal + 0.1
+    };
+    let seed_drain_source = if off || !initial_given {
+        0.0
+    } else {
+        polarity_sign * icvds.unwrap_or(0.0)
+    };
+
+    // the limiting of `vdmosload.c`: the gate against the source in the forward mode and against the drain in the
+    // reverse one, then the drain-source voltage (ngspice tests the sign of the previous iterate; the step is a path)
+    let raw_gate_source = polarity_sign * v(gate, source);
+    let raw_drain_source = polarity_sign * v(drain, source);
+    let raw_gate_drain = raw_gate_source - raw_drain_source;
+    let limiting_threshold = polarity_sign * threshold;
+    let (gate_source_voltage, drain_source_voltage) = if raw_drain_source >= 0.0 {
+        let limited_gate_source = limit(raw_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source);
+        let limited_drain_source = limit(limited_gate_source - raw_gate_drain, limvds, seed_drain_source);
+        (limited_gate_source, limited_drain_source)
+    } else {
+        let limited_gate_drain = limit(raw_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source - seed_drain_source);
+        let limited_drain_source = limit(raw_gate_source - limited_gate_drain, |new, old| -limvds(-new, -old), seed_drain_source);
+        (limited_gate_drain + limited_drain_source, limited_drain_source)
+    };
+    let gate_drain_voltage = gate_source_voltage - drain_source_voltage;
+    let forward = drain_source_voltage >= 0.0;
+
+    // the channel and the quasi-saturation of the drift region
+    let drain_current = channel_current(
+        gate_source_voltage,
+        drain_source_voltage,
+        polarity_sign * threshold,
+        beta,
+        lambda,
+        theta,
+        slope,
+        subshift,
+        mtriode,
+    );
+    let drain_conductance = drain_conductance_at(
+        polarity_sign * v(d, s),
+        forward,
+        quasi_saturation,
+        drain_resistance,
+        quasi_resistance,
+        vq.unwrap_or(0.0),
+        series_conductance(rd, multiplier, 1.0),
+        gmin(),
+    );
+
+    // the gate capacitances: the gate-drain charge steps by the average capacitance of two points; the gate-source one is
+    // constant, so its averaged step is its value times the voltage
+    let gate_drain_capacitance = nonlinear_gate_drain_capacitance(gate_drain_voltage, multiplier * cgdmin, multiplier * cgdmax, a);
+    let gate_drain_charge = averaged_charge(
+        last_accepted(gate_drain_charge),
+        last_accepted(gate_drain_voltage),
+        last_accepted(gate_drain_capacitance),
+        gate_drain_voltage,
+        gate_drain_capacitance,
+        nonlinear_gate_drain_charge(gate_drain_voltage, multiplier * cgdmin, multiplier * cgdmax, a),
+    );
+    // ngspice's own state `qgd`, which starts from `vgd cgd`: reported, not integrated
+    let gate_drain_charge_reported = averaged_charge(
+        last_accepted(gate_drain_charge_reported),
+        last_accepted(gate_drain_voltage),
+        last_accepted(gate_drain_capacitance),
+        gate_drain_voltage,
+        gate_drain_capacitance,
+        gate_drain_capacitance * gate_drain_voltage,
+    );
+    let gate_source_charge = multiplier * cgs * gate_source_voltage;
+    let gate_drain_current = ddt(gate_drain_charge);
+    let gate_source_current = ddt(gate_source_charge);
+
+    // the body diode, from `body_diode` to the drain
+    let diode_voltage = limit(
+        polarity_sign * v(body_diode, d),
+        |new, old| body_diode_limit(new, old, emission_voltage, breakdown_emission_voltage, diode_critical, has_breakdown, breakdown),
+        diode_critical,
+    );
+    let diode_static_current = body_diode_current(
+        diode_voltage,
+        diode_saturation,
+        emission_voltage,
+        breakdown_emission_voltage,
+        has_breakdown,
+        breakdown,
+    );
+    let diode_resistive_current = diode_static_current + gmin() * diode_voltage;
+    let depletion_charge = body_diode_depletion_charge(
+        diode_voltage,
+        diode_capacitance,
+        diode_potential,
+        mj,
+        diode_edge,
+        diode_first,
+        diode_second,
+        diode_third,
+    );
+    let diode_charge = if reverse_recovery {
+        depletion_charge
+    } else {
+        tt * diode_static_current + depletion_charge
+    };
+    let diode_current = diode_resistive_current + ddt(diode_charge);
+    let recovery_voltage = polarity_sign * v(recovery_charge);
+    let recovery_current = ddt(tt * recovery_voltage);
+}
+
+analog for Vdmos {
+    // the series resistances: a node exists when its resistance is positive (`vdmosset.c`)
+    if rg > 0.0 {
+        i(g, gate) +> gate_conductance * v(g, gate);
+    } else {
+        v(g, gate) +> 0.0;
+    }
+    if rd > 0.0 {
+        i(d, drain) +> drain_conductance * v(d, drain) + white_noise(4.0 * BOLTZMANN * noise_kelvin * drain_conductance, "rd");
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if rs > 0.0 {
+        i(s, source) +> source_conductance * v(s, source) + white_noise(4.0 * BOLTZMANN * noise_kelvin * source_conductance, "rs");
+    } else {
+        v(s, source) +> 0.0;
+    }
+    if rb > 0.0 {
+        i(s, body_diode) +> body_conductance * v(s, body_diode);
+    } else {
+        v(s, body_diode) +> 0.0;
+    }
+    i(d, s) +> drain_source_conductance * v(d, s);
+
+    let gm = ddx(polarity_sign * drain_current, v(gate, source));
+    let gds = ddx(polarity_sign * drain_current, v(drain, source));
+
+    let held = analysis(Analysis::Transient) && is_static();
+    if icvds.is_some() && held {
+        v(drain, source) +> icvds.unwrap();
+    } else {
+        i(drain, source) +> polarity_sign * drain_current + white_noise(4.0 * BOLTZMANN * noise_kelvin * (2.0 / 3.0 * gm.abs()), "id") + flicker_noise(flicker_coefficient(kf, af, drain_current), 1.0, "1overf");
+    }
+    if icvgs.is_some() && held {
+        v(gate, source) +> icvgs.unwrap();
+    } else {
+        i(gate, source) +> polarity_sign * gate_source_current;
+    }
+    i(gate, drain) +> polarity_sign * gate_drain_current;
+
+    i(body_diode, d) +> polarity_sign * (diode_current + recovery_gain * recovery_current);
+    if reverse_recovery {
+        i(recovery_charge) +> polarity_sign * (recovery_voltage / vp.unwrap_or(1.0) + recovery_current - tt / vp.unwrap_or(1.0) * diode_resistive_current);
+    } else {
+        v(recovery_charge) +> 0.0;
+    }
+
+    // the quantities of `vdmosask.c` (`is`, `cgs`, `rs` and `rd` share their names with params)
+    let id = drain_current;
+    let ig = gate_drain_current + gate_source_current;
+    let vgs = gate_source_voltage;
+    let vds = drain_source_voltage;
+    let cgd = gate_drain_capacitance;
+    let cds = polarity_sign * ddx(diode_charge, v(body_diode, d));
+    let idio = diode_current + recovery_gain * recovery_current;
+    let qdio = diode_charge + recovery_gain * tt * recovery_voltage;
+    let von = threshold;
+    let sourceconductance = source_conductance;
+    let drainconductance = drain_conductance;
+    let cqgs = gate_source_current;
+    let cqgd = gate_drain_current;
+    let qgs = gate_source_charge;
+    let qgd = gate_drain_charge_reported;
+    let p = (drain_current * v(d, s)).abs() + (gate_drain_current * v(g, d)).abs() + (gate_source_current * v(g, s)).abs() + (diode_current * v(d, s)).abs();
+}
+
+digital for Vdmos {
+    on settle() {
+        check_gate_source_voltage(v(g, s), vgs_max, vgsr_max, polarity_sign);
+        check_gate_drain_voltage(v(g, d), vgd_max, vgdr_max, polarity_sign);
+        check_drain_source(v(d, s), vds_max, drain_current, diode_current, id_max, idr_max);
+        let power = safe_operating_power(
+            drain_current,
+            diode_current,
+            v(d, s),
+            gate_drain_current,
+            v(g, d),
+            gate_source_current,
+            v(g, s),
+        );
+        let maximum = maximum_power(pd_max, id_max);
+        // without self-heating the power is derated at the instance's temperature (ngspice also asks that `tnom` was given)
+        if derating.is_some() && pd_max.is_some() {
+            let derated = derated_power(maximum, kelvin, nominal, derating.unwrap_or(0.0));
+            check_derated_power(power, v(d, s), kelvin - CELSIUS_TO_KELVIN, derated);
+        } else {
+            check_power(power, v(d, s), maximum);
+        }
+    }
+}
+
+/// A power MOSFET with drain `d`, gate `g`, source `s`, junction `tj` and case `tcase` (ngspice `vdmos` with `thermal`):
+/// `Vdmos` whose temperature is the ambient plus the potential of `tj`, the rise of the junction. The device's dissipated
+/// power flows into `tj`; `rthjc` joins `tj` to `tcase`, `rthca` joins `tcase` to the ambient (the reference of the thermal
+/// nodes) and `cthj` holds the heat of `tj`, each scaled by the multiplier. The ambient is the instance's `temp`, else the
+/// run's temperature; `dtemp` is not added to it, as in ngspice. With `rthjc` left out there is no self-heating and no
+/// thermal network: the device is `Vdmos`, as ngspice's `thermal` flag without `rthjc` is.
+/// From ngspice-47 `src/spicelib/devices/vdmos/vdmosset.c, src/spicelib/devices/vdmos/vdmostemp.c, src/spicelib/devices/vdmos/vdmosload.c, src/spicelib/devices/vdmos/vdmosacld.c, src/spicelib/devices/vdmos/vdmosnoi.c, src/spicelib/devices/vdmos/vdmosask.c, src/spicelib/devices/vdmos/vdmossoachk.c, src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
+pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: Thermal, tcase: Thermal) {
+    /// The type of the transistor: `Vdmosn` or `Vdmosp` (ngspice: the `vdmosn`, `vdmosp`, `nchan` or `pchan` of the model card).
+    polarity: VdmosPolarity = VdmosPolarity::Vdmosn;
+    /// Multiplier: the number of devices in parallel.
+    m: Option<f64>;
+    /// Device initially off: the Newton iteration starts with the channel and the gate at 0 V.
+    off: bool = false;
+    /// Initial D-S voltage [V]: given, the drain-source branch is held at it in the operating point of a transient.
+    icvds: Option<f64>;
+    /// Initial G-S voltage [V]: given, the gate-source branch is held at it in the operating point of a transient.
+    icvgs: Option<f64>;
+    /// Instance temperature [°C]: the ambient of the thermal network.
+    temp: Option<f64>;
+    /// Instance temperature difference [K]; with self-heating ngspice does not add it to the ambient.
+    dtemp: f64 = 0.0;
+    /// Threshold voltage [V]; left out, 3 V for a `Vdmosn` and -3 V for a `Vdmosp`.
+    vto: Option<f64>;
+    /// Transconductance parameter [A/V^2]; left out, 20 for a `Vdmosn` and 10 for a `Vdmosp`.
+    kp: Option<f64>;
+    /// Surface potential [V]; read by ngspice's distortion analysis only.
+    phi: f64 = 0.6 where phi > 0.0;
+    /// Channel length modulation [1/V].
+    lambda: f64 = 0.0;
+    /// Vgs dependence on mobility [1/V].
+    theta: f64 = 0.0;
+    /// Drain ohmic resistance [Ω].
+    rd: f64 = 0.0;
+    /// Source ohmic resistance [Ω].
+    rs: f64 = 0.0;
+    /// Gate ohmic resistance [Ω].
+    rg: f64 = 0.0;
+    /// Parameter measurement temperature [°C].
+    tnom: f64 = 27.0;
+    /// Flicker noise coefficient.
+    kf: f64 = 0.0;
+    /// Flicker noise exponent.
+    af: f64 = 1.0;
+    /// Quasi saturation resistance fitting parameter [Ω]; with `vq`, the drift resistance grows with the drain voltage.
+    rq: Option<f64>;
+    /// Quasi saturation voltage fitting parameter [V]; with `rq`.
+    vq: Option<f64>;
+    /// Conductance multiplier in triode region.
+    mtriode: f64 = 1.0;
+    /// Linear Vth0 temperature coefficient [V/K].
+    tcvth: f64 = 0.0;
+    /// Exponent of gain temperature dependency.
+    mu: f64 = -1.5;
+    /// Drain resistance rd0 temperature exponent; given, it replaces the law of `trd1` and `trd2`.
+    texp0: Option<f64>;
+    /// Drain resistance rd1 temperature exponent (the quasi-saturation resistance `rq`).
+    texp1: f64 = 0.3;
+    /// Drain resistance linear temperature coefficient [1/K].
+    trd1: f64 = 0.0;
+    /// Drain resistance quadratic temperature coefficient [1/K^2].
+    trd2: f64 = 0.0;
+    /// Gate resistance linear temperature coefficient [1/K].
+    trg1: f64 = 0.0;
+    /// Gate resistance quadratic temperature coefficient [1/K^2].
+    trg2: f64 = 0.0;
+    /// Source resistance linear temperature coefficient [1/K].
+    trs1: f64 = 0.0;
+    /// Source resistance quadratic temperature coefficient [1/K^2].
+    trs2: f64 = 0.0;
+    /// Body resistance linear temperature coefficient [1/K].
+    trb1: f64 = 0.0;
+    /// Body resistance quadratic temperature coefficient [1/K^2].
+    trb2: f64 = 0.0;
+    /// Shift of weak inversion plot on the vgs axis [V].
+    subshift: f64 = 0.0;
+    /// Slope of weak inversion log current versus vgs [V].
+    ksubthres: f64 = 0.1;
+    /// Linear temperature coefficient of ksubthres [1/K].
+    tksubthres1: f64 = 0.0;
+    /// Quadratic temperature coefficient of ksubthres [1/K^2].
+    tksubthres2: f64 = 0.0;
+    /// Vds breakdown voltage [V]: given, the body diode breaks down at its magnitude.
+    bv: Option<f64>;
+    /// Current at Vds=bv [A].
+    ibv: f64 = 1e-10;
+    /// Vds breakdown emission coefficient.
+    nbv: f64 = 1.0;
+    /// Drain-source shunt resistance [Ω]; left out or not positive, a shunt of 1e-15 S.
+    rds: Option<f64>;
+    /// Body diode ohmic resistance [Ω].
+    rb: f64 = 0.0;
+    /// Body diode emission coefficient.
+    n: f64 = 1.0;
+    /// Body diode transit time [s].
+    tt: f64 = 0.0;
+    /// Body diode activation energy for temperature effect on Is [eV]; below 0.1 it is taken as 0.1.
+    eg: f64 = 1.11;
+    /// Body diode saturation current temperature exponent.
+    xti: f64 = 3.0;
+    /// Body diode saturation current [A].
+    is: f64 = 1e-14;
+    /// Body diode junction potential [V].
+    vj: f64 = 0.8;
+    /// Soft reverse recovery parameter; given and not zero, with `tt` not zero, the stored charge of the body diode
+    /// recovers through its own node.
+    vp: Option<f64>;
+    /// Zero-bias body diode junction capacitance [F].
+    cjo: f64 = 5e-10;
+    /// Body diode grading coefficient (ngspice: `m`).
+    mj: f64 = 0.5;
+    /// Body diode coefficient for forward-bias depletion capacitance formula; above 0.95 it is taken as 0.95.
+    fc: f64 = 0.5;
+    /// Minimum non-linear G-D capacitance [F].
+    cgdmin: f64 = 2e-11;
+    /// Maximum non-linear G-D capacitance [F].
+    cgdmax: f64 = 2e-09;
+    /// Non-linear Cgd capacitance parameter [1/V].
+    a: f64 = 1.0;
+    /// Gate-source capacitance [F].
+    cgs: f64 = 1.4e-09;
+    /// Self-heating thermal resistance, junction-to-case [K/W]: given, the device heats itself; left out, it does not.
+    rthjc: Option<f64>;
+    /// Self-heating thermal resistance, case-to-ambient [K/W].
+    rthca: f64 = 23.0;
+    /// Self-heating thermal capacitance [J/K].
+    cthj: f64 = 1e-05;
+    /// Maximum voltage G-S branch [V]: the safe-operating-area limit of the gate-source voltage.
+    vgs_max: f64 = 1e99;
+    /// Maximum voltage G-D branch [V]: the safe-operating-area limit of the gate-drain voltage.
+    vgd_max: f64 = 1e99;
+    /// Maximum voltage D-S branch [V]: the safe-operating-area limit of the drain-source voltage.
+    vds_max: f64 = 1e99;
+    /// Maximum reverse voltage G-S branch [V]: given, `vgs_max` limits the conducting direction and this the other.
+    vgsr_max: Option<f64>;
+    /// Maximum reverse voltage G-D branch [V]: given, `vgd_max` limits the conducting direction and this the other.
+    vgdr_max: Option<f64>;
+    /// Maximum device power dissipation [W]; read only when `id_max` is given too, as ngspice's setup does.
+    pd_max: Option<f64>;
+    /// Maximum drain/source current [A].
+    id_max: Option<f64>;
+    /// Maximum drain/source reverse current [A].
+    idr_max: Option<f64>;
+    /// Maximum temperature [°C]: the limit of the case temperature; with `derating` and `pd_max`, the power is derated at
+    /// the case temperature.
+    te_max: Option<f64>;
+    /// Thermal resistance case to ambient, incl. heat sink [K/W]; ngspice-47 reads it in no equation and no check.
+    rth_ext: Option<f64>;
+    /// Thermal derating for power [W/K]: with `pd_max` and `te_max`, the power limit falls by it per kelvin of the case
+    /// above `tnom`.
+    derating: Option<f64>;
+    /// The drain behind its resistance `rd` (ngspice: `drain`).
+    signal drain: Electrical;
+    /// The gate behind its resistance `rg` (ngspice: `gate`).
+    signal gate: Electrical;
+    /// The source behind its resistance `rs` (ngspice: `source`).
+    signal source: Electrical;
+    /// The anode of the body diode behind its resistance `rb` (ngspice: `body_diode`).
+    signal body_diode: Electrical;
+    /// The stored charge of the body diode in its soft reverse recovery, `tt` times its potential (ngspice: `qp`).
+    signal recovery_charge: Electrical;
+
+    let polarity_sign = sign_of(polarity);
+    let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
+    let self_heating = rthjc.is_some();
+    // the ambient of `vdmosload.c`'s source `VdevTemp`: the instance's `temp`, else the circuit's temperature, no `dtemp`
+    let ambient = device_kelvin(temp, 0.0);
+    // the junction's rise, damped by `limitlog`; ngspice starts the junction at 0 degrees Celsius (`MODEINITJCT`)
+    let rise = if self_heating {
+        limit(potential(tj), |new, old| limitlog(new, old, THERMAL_LIMIT_TOLERANCE), CELSIUS_TO_KELVIN - ambient)
+    } else {
+        0.0
+    };
+    let kelvin = if self_heating {
+        ambient + rise
+    } else {
+        device_kelvin(temp, dtemp)
+    };
+    // `vdmosnoi.c`: the thermal noise is at the junction's temperature with self-heating, else at the circuit's
+    let noise_kelvin = if self_heating {
+        kelvin
+    } else {
+        device_kelvin(None, 0.0)
+    };
+
+    // the temperature update of `vdmostemp.c`, at the junction's temperature
+    let nominal = tnom + CELSIUS_TO_KELVIN;
+    let delta = kelvin - nominal;
+    let ratio = kelvin / nominal;
+    let threshold_nominal = vto.unwrap_or(3.0 * polarity_sign);
+    let beta = kp.unwrap_or(15.0 + 5.0 * polarity_sign) * multiplier * ratio.powf(mu);
+    let threshold = threshold_nominal + tcvth * delta;
+    let slope = ksubthres * quadratic_factor(tksubthres1, tksubthres2, delta);
+    let drain_resistance = temperature_drain_resistance(rd, multiplier, ratio, delta, texp0, trd1, trd2);
+    let gate_conductance = series_conductance(rg, multiplier, quadratic_factor(trg1, trg2, delta));
+    let source_conductance = series_conductance(rs, multiplier, quadratic_factor(trs1, trs2, delta));
+    let quasi_saturation = rq.is_some() && vq.is_some();
+    let quasi_resistance = if quasi_saturation {
+        rq.unwrap_or(0.0) / multiplier * ratio.powf(texp1)
+    } else {
+        0.0
+    };
+    let thermal = thermal_voltage(kelvin);
+    let activation = eg.max(MINIMUM_ACTIVATION_ENERGY);
+    let depletion_coefficient = fc.min(MAXIMUM_DEPLETION_COEFFICIENT);
+    let nominal_gap = silicon_band_gap(nominal);
+    let gap = silicon_band_gap(kelvin);
+    let diode_capacitance = capacitance_at_temperature(multiplier * cjo, mj, vj, nominal, kelvin, nominal_gap, gap);
+    let diode_potential_unbounded = potential_at_temperature(vj, nominal, kelvin, nominal_gap, gap);
+    let emission_voltage = n * thermal;
+    let breakdown_emission_voltage = nbv * thermal;
+    let diode_saturation = multiplier * is.max(MINIMUM_CURRENT) * saturation_factor_linear(kelvin, nominal, activation, n, xti);
+    let depletion_logarithm = (1.0 - depletion_coefficient).ln();
+    let diode_first = diode_potential_unbounded * (1.0 - ((1.0 - mj) * depletion_logarithm).exp()) / (1.0 - mj);
+    let edge_unbounded = depletion_coefficient * diode_potential_unbounded;
+    let diode_critical = critical_voltage(emission_voltage, diode_saturation);
+    let diode_potential = if edge_unbounded > MAXIMUM_DEPLETION_EDGE {
+        MAXIMUM_DEPLETION_EDGE / n
+    } else {
+        diode_potential_unbounded
+    };
+    let diode_edge = if edge_unbounded > MAXIMUM_DEPLETION_EDGE {
+        n * diode_potential
+    } else {
+        edge_unbounded
+    };
+    let has_breakdown = bv.is_some();
+    let breakdown = if has_breakdown {
+        matched_breakdown_voltage(bv.unwrap_or(0.0).abs(), ibv, diode_saturation, thermal, nbv)
+    } else {
+        0.0
+    };
+    let body_conductance = series_conductance(rb, multiplier, quadratic_factor(trb1, trb2, delta));
+    let diode_second = ((1.0 + mj) * depletion_logarithm).exp();
+    let diode_third = 1.0 - depletion_coefficient * (1.0 + mj);
+    let drain_source_conductance = if rds.unwrap_or(0.0) > 0.0 {
+        multiplier / rds.unwrap_or(1.0)
+    } else {
+        MINIMUM_SHUNT_CONDUCTANCE
+    };
+    let reverse_recovery = vp.unwrap_or(0.0) != 0.0 && tt != 0.0;
+    let recovery_gain = if reverse_recovery {
+        (1.0 - vp.unwrap_or(0.0)) / tt
+    } else {
+        0.0
+    };
+
+    // the starting point of `MODEINITJCT`: `off` at zero, else the initial conditions, else just above the threshold
+    let initial_given = icvds.unwrap_or(0.0) != 0.0 || icvgs.unwrap_or(0.0) != 0.0;
+    let seed_gate_source = if off {
+        0.0
+    } else if initial_given {
+        polarity_sign * icvgs.unwrap_or(0.0)
+    } else {
+        polarity_sign * threshold_nominal + 0.1
+    };
+    let seed_drain_source = if off || !initial_given {
+        0.0
+    } else {
+        polarity_sign * icvds.unwrap_or(0.0)
+    };
+
+    // the limiting of `vdmosload.c`: the gate against the source in the forward mode and against the drain in the
+    // reverse one, then the drain-source voltage (ngspice tests the sign of the previous iterate; the step is a path)
+    let raw_gate_source = polarity_sign * v(gate, source);
+    let raw_drain_source = polarity_sign * v(drain, source);
+    let raw_gate_drain = raw_gate_source - raw_drain_source;
+    let limiting_threshold = polarity_sign * threshold;
+    let (gate_source_voltage, drain_source_voltage) = if raw_drain_source >= 0.0 {
+        let limited_gate_source = limit(raw_gate_source, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source);
+        let limited_drain_source = limit(limited_gate_source - raw_gate_drain, limvds, seed_drain_source);
+        (limited_gate_source, limited_drain_source)
+    } else {
+        let limited_gate_drain = limit(raw_gate_drain, |new, old| fetlim(new, old, limiting_threshold), seed_gate_source - seed_drain_source);
+        let limited_drain_source = limit(raw_gate_source - limited_gate_drain, |new, old| -limvds(-new, -old), seed_drain_source);
+        (limited_gate_drain + limited_drain_source, limited_drain_source)
+    };
+    let gate_drain_voltage = gate_source_voltage - drain_source_voltage;
+    let forward = drain_source_voltage >= 0.0;
+
+    // the channel and the quasi-saturation of the drift region
+    let drain_current = channel_current(
+        gate_source_voltage,
+        drain_source_voltage,
+        polarity_sign * threshold,
+        beta,
+        lambda,
+        theta,
+        slope,
+        subshift,
+        mtriode,
+    );
+    let drain_conductance = drain_conductance_at(
+        polarity_sign * v(d, s),
+        forward,
+        quasi_saturation,
+        drain_resistance,
+        quasi_resistance,
+        vq.unwrap_or(0.0),
+        series_conductance(rd, multiplier, 1.0),
+        gmin(),
+    );
+
+    // the gate capacitances: the gate-drain charge steps by the average capacitance of two points; the gate-source one is
+    // constant, so its averaged step is its value times the voltage
+    let gate_drain_capacitance = nonlinear_gate_drain_capacitance(gate_drain_voltage, multiplier * cgdmin, multiplier * cgdmax, a);
+    let gate_drain_charge = averaged_charge(
+        last_accepted(gate_drain_charge),
+        last_accepted(gate_drain_voltage),
+        last_accepted(gate_drain_capacitance),
+        gate_drain_voltage,
+        gate_drain_capacitance,
+        nonlinear_gate_drain_charge(gate_drain_voltage, multiplier * cgdmin, multiplier * cgdmax, a),
+    );
+    // ngspice's own state `qgd`, which starts from `vgd cgd`: reported, not integrated
+    let gate_drain_charge_reported = averaged_charge(
+        last_accepted(gate_drain_charge_reported),
+        last_accepted(gate_drain_voltage),
+        last_accepted(gate_drain_capacitance),
+        gate_drain_voltage,
+        gate_drain_capacitance,
+        gate_drain_capacitance * gate_drain_voltage,
+    );
+    let gate_source_charge = multiplier * cgs * gate_source_voltage;
+    let gate_drain_current = ddt(gate_drain_charge);
+    let gate_source_current = ddt(gate_source_charge);
+
+    // the body diode, from `body_diode` to the drain
+    let diode_voltage = limit(
+        polarity_sign * v(body_diode, d),
+        |new, old| body_diode_limit(new, old, emission_voltage, breakdown_emission_voltage, diode_critical, has_breakdown, breakdown),
+        diode_critical,
+    );
+    let diode_static_current = body_diode_current(
+        diode_voltage,
+        diode_saturation,
+        emission_voltage,
+        breakdown_emission_voltage,
+        has_breakdown,
+        breakdown,
+    );
+    let diode_resistive_current = diode_static_current + gmin() * diode_voltage;
+    let depletion_charge = body_diode_depletion_charge(
+        diode_voltage,
+        diode_capacitance,
+        diode_potential,
+        mj,
+        diode_edge,
+        diode_first,
+        diode_second,
+        diode_third,
+    );
+    let diode_charge = if reverse_recovery {
+        depletion_charge
+    } else {
+        tt * diode_static_current + depletion_charge
+    };
+    let diode_current = diode_resistive_current + ddt(diode_charge);
+    let recovery_voltage = polarity_sign * v(recovery_charge);
+    let recovery_current = ddt(tt * recovery_voltage);
+
+    // the power `vdmosload.c` gives the junction node (`cth`, `Ith`): the channel, the drain and source resistances, the
+    // body diode with its charge current and its resistance; not the gate resistance, the shunt or the gate capacitances
+    let dissipated_power = drain_current * drain_source_voltage + resistive_power(drain_conductance, v(d, drain)) + resistive_power(source_conductance, v(s, source)) + diode_voltage * diode_current + resistive_power(body_conductance, v(s, body_diode));
+    // the case temperature in degrees Celsius the check reads (`CKTrhsOld[tcaseNode]`, the ground when there is no network)
+    let case_celsius = if self_heating {
+        ambient + potential(tcase) - CELSIUS_TO_KELVIN
+    } else {
+        0.0
+    };
+}
+
+analog for VdmosSelfHeating {
+    // the series resistances: a node exists when its resistance is positive (`vdmosset.c`)
+    if rg > 0.0 {
+        i(g, gate) +> gate_conductance * v(g, gate);
+    } else {
+        v(g, gate) +> 0.0;
+    }
+    if rd > 0.0 {
+        i(d, drain) +> drain_conductance * v(d, drain) + white_noise(4.0 * BOLTZMANN * noise_kelvin * drain_conductance, "rd");
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if rs > 0.0 {
+        i(s, source) +> source_conductance * v(s, source) + white_noise(4.0 * BOLTZMANN * noise_kelvin * source_conductance, "rs");
+    } else {
+        v(s, source) +> 0.0;
+    }
+    if rb > 0.0 {
+        i(s, body_diode) +> body_conductance * v(s, body_diode);
+    } else {
+        v(s, body_diode) +> 0.0;
+    }
+    i(d, s) +> drain_source_conductance * v(d, s);
+
+    let gm = ddx(polarity_sign * drain_current, v(gate, source));
+    let gds = ddx(polarity_sign * drain_current, v(drain, source));
+
+    let held = analysis(Analysis::Transient) && is_static();
+    if icvds.is_some() && held {
+        v(drain, source) +> icvds.unwrap();
+    } else {
+        i(drain, source) +> polarity_sign * drain_current + white_noise(4.0 * BOLTZMANN * noise_kelvin * (2.0 / 3.0 * gm.abs()), "id") + flicker_noise(flicker_coefficient(kf, af, drain_current), 1.0, "1overf");
+    }
+    if icvgs.is_some() && held {
+        v(gate, source) +> icvgs.unwrap();
+    } else {
+        i(gate, source) +> polarity_sign * gate_source_current;
+    }
+    i(gate, drain) +> polarity_sign * gate_drain_current;
+
+    // the thermal network: junction to case, case to the ambient, the heat of the junction, and the device's power
+    if self_heating {
+        pwr(tj, tcase) +> multiplier / rthjc.unwrap_or(1.0) * potential(tj, tcase);
+        pwr(tcase) +> multiplier / rthca * potential(tcase);
+        pwr(tj) +> ddt(multiplier * cthj * rise) - dissipated_power;
+    }
+
+    i(body_diode, d) +> polarity_sign * (diode_current + recovery_gain * recovery_current);
+    if reverse_recovery {
+        i(recovery_charge) +> polarity_sign * (recovery_voltage / vp.unwrap_or(1.0) + recovery_current - tt / vp.unwrap_or(1.0) * diode_resistive_current);
+    } else {
+        v(recovery_charge) +> 0.0;
+    }
+
+    // the quantities of `vdmosask.c` (`is`, `cgs`, `rs` and `rd` share their names with params)
+    let id = drain_current;
+    let ig = gate_drain_current + gate_source_current;
+    let vgs = gate_source_voltage;
+    let vds = drain_source_voltage;
+    let cgd = gate_drain_capacitance;
+    let cds = polarity_sign * ddx(diode_charge, v(body_diode, d));
+    let idio = diode_current + recovery_gain * recovery_current;
+    let qdio = diode_charge + recovery_gain * tt * recovery_voltage;
+    let von = threshold;
+    let sourceconductance = source_conductance;
+    let drainconductance = drain_conductance;
+    let cqgs = gate_source_current;
+    let cqgd = gate_drain_current;
+    let qgs = gate_source_charge;
+    let qgd = gate_drain_charge_reported;
+    let p = (drain_current * v(d, s)).abs() + (gate_drain_current * v(g, d)).abs() + (gate_source_current * v(g, s)).abs() + (diode_current * v(d, s)).abs();
+}
+
+digital for VdmosSelfHeating {
+    on settle() {
+        check_gate_source_voltage(v(g, s), vgs_max, vgsr_max, polarity_sign);
+        check_gate_drain_voltage(v(g, d), vgd_max, vgdr_max, polarity_sign);
+        check_drain_source(v(d, s), vds_max, drain_current, diode_current, id_max, idr_max);
+        let power = safe_operating_power(
+            drain_current,
+            diode_current,
+            v(d, s),
+            gate_drain_current,
+            v(g, d),
+            gate_source_current,
+            v(g, s),
+        );
+        let maximum = maximum_power(pd_max, id_max);
+        // with the thermal flag the power is derated at the case temperature, and only when `te_max` is given (ngspice
+        // also asks that `tnom` was given); otherwise the limit is fixed
+        if derating.is_some() && pd_max.is_some() && te_max.is_some() {
+            let derated = derated_power(maximum, case_celsius, tnom, derating.unwrap_or(0.0));
+            check_derated_power(power, v(d, s), case_celsius, derated);
+            check_case_temperature(case_celsius, v(d, s), te_max.unwrap_or(NO_LIMIT));
+        } else {
+            check_power(power, v(d, s), maximum);
+        }
+    }
+}

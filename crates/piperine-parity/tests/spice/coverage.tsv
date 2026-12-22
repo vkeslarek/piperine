@@ -20,3 +20,4 @@ mosfet/mos2	Mos2	34
 bipolar/charges	Bjt	105
 mesfet/hfet1	Hfet1	54
 mesfet/hfet2	Hfet2	28
+mosfet/vdmos	Vdmos,VdmosSelfHeating	37
