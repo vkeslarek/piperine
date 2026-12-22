@@ -18,7 +18,7 @@ module Inverter(supply: Electrical, input: Electrical, output: Electrical) {
     let rdl = Resistor { r: 20.0 }(supply, top);
     let bl1 = BehavioralCurrentSource(top, bottom, [top, bottom]) { value: ungated_load_half };
     let rsl = Resistor { r: 20.0 }(bottom, output);
-    let zd = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, n: 1.44, rd: 20.0, rs: 20.0, vs: 190000.0, mu: 0.25, d_: 1e-07, vto: 0.15, m_knee: 2.0, lambda: 0.15, sigma0: 0.02, vsigmat: 0.5, l: 7e-07, w: 2e-05 }(output, input, gnd);
+    let zd = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, n: 1.44, rd: 20.0, rs: 20.0, vs: 190000.0, mu: 0.25, d_active: 1e-07, vto: 0.15, m_knee: 2.0, lambda: 0.15, sigma0: 0.02, vsigmat: 0.5, l: 7e-07, w: 2e-05 }(output, input, gnd);
     let ci = Capacitor { c: 20e-15 }(output, gnd);
 }
 

@@ -822,7 +822,7 @@ mesa	model	mu	mu	real
 mesa	model	theta	theta	real	
 mesa	model	mu1	mu1	real	
 mesa	model	mu2	mu2	real	
-mesa	model	d	d_	real	
+mesa	model	d	d_active	real	
 mesa	model	nd	nd	real	
 mesa	model	du	du	real	
 mesa	model	ndu	ndu	real	

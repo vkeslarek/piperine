@@ -482,7 +482,7 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
     /// Third mobility parameter [m^2/(V s)].
     mu2: f64 = 0.0;
     /// Depth of device [m] (ngspice: the model's `d`; renamed because the port `d` takes the name, spec §8.2.11).
-    d_: f64 = 1.2e-07;
+    d_active: f64 = 1.2e-07;
     /// Doping density [1/m^3].
     nd: f64 = 2e23;
     /// Depth of the upper layer of level 3 [m].
@@ -574,7 +574,7 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
     let upper_pinch_off = CHARGE * ndu * du * du / 2.0 / GALLIUM_ARSENIDE_PERMITTIVITY;
     let delta_pinch_off = CHARGE * ndelta * th * (2.0 * du + th) / 2.0 / GALLIUM_ARSENIDE_PERMITTIVITY;
     let pinch_off = match level {
-        MesaLevel::Level2 => CHARGE * nd * d_ * d_ / 2.0 / GALLIUM_ARSENIDE_PERMITTIVITY,
+        MesaLevel::Level2 => CHARGE * nd * d_active * d_active / 2.0 / GALLIUM_ARSENIDE_PERMITTIVITY,
         _ => upper_pinch_off + delta_pinch_off,
     };
     let delta_squared = delta * delta;
@@ -587,13 +587,13 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
         MesaLevel::Level2 => CHARGE * w / l,
         _ => CHARGE * w / l * mobility,
     };
-    let width_beta = 2.0 * GALLIUM_ARSENIDE_PERMITTIVITY * vs * zeta * w / d_;
+    let width_beta = 2.0 * GALLIUM_ARSENIDE_PERMITTIVITY * vs * zeta * w / d_active;
     let eta_at_temperature = eta * (1.0 + source_kelvin / match teta0 { Some(celsius) => celsius + CELSIUS_TO_KELVIN, None => LARGEST_VALUE }) + (teta1 + CELSIUS_TO_KELVIN) / source_kelvin;
     let lambda_at_temperature = lambda * (1.0 - source_kelvin / match tlambda { Some(celsius) => celsius + CELSIUS_TO_KELVIN, None => LARGEST_VALUE });
     let lambda_high_frequency_at_temperature = lambda_high_frequency * (1.0 - source_kelvin / match tlambda { Some(celsius) => celsius + CELSIUS_TO_KELVIN, None => LARGEST_VALUE });
     let density_depth = match level {
         MesaLevel::Level3 => du,
-        _ => d_,
+        _ => d_active,
     };
     let density = match level {
         MesaLevel::Level4 => epsi * eta_at_temperature * source_thermal_voltage / 2.0 / CHARGE / density_depth,
@@ -705,7 +705,7 @@ pub module Mesa(d: Electrical, g: Electrical, s: Electrical) {
         vsigma,
         vs,
         nd,
-        d: d_,
+        d: d_active,
         tc,
         mc,
         m_knee,

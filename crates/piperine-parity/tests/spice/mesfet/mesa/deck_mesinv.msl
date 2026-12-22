@@ -22,8 +22,8 @@ module DeckMesinv() {
     signal supply: Electrical;
     let bl1 = BehavioralCurrentSource(load_top_1, load_bottom_1, [load_top_1, load_bottom_1]) { value: ungated_load };
     let bl2 = BehavioralCurrentSource(load_top_2, load_bottom_2, [load_top_2, load_bottom_2]) { value: ungated_load };
-    let zd1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, n: 1.44, rd: 20.0, rs: 20.0, ri: 10.0, rf: 10.0, vs: 190000.0, mu: 0.25, d_: 1e-07, vto: 0.15, m_knee: 2.0, lambda: 0.15, sigma0: 0.02, vsigmat: 0.5, l: 7e-07, w: 2e-05 }(r#out, g, gnd);
-    let zd2 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, n: 1.44, rd: 20.0, rs: 20.0, ri: 10.0, rf: 10.0, vs: 190000.0, mu: 0.25, d_: 1e-07, vto: 0.15, m_knee: 2.0, lambda: 0.15, sigma0: 0.02, vsigmat: 0.5, l: 7e-07, w: 2e-05 }(stage, r#out, gnd);
+    let zd1 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, n: 1.44, rd: 20.0, rs: 20.0, ri: 10.0, rf: 10.0, vs: 190000.0, mu: 0.25, d_active: 1e-07, vto: 0.15, m_knee: 2.0, lambda: 0.15, sigma0: 0.02, vsigmat: 0.5, l: 7e-07, w: 2e-05 }(r#out, g, gnd);
+    let zd2 = Mesa { polarity: MesfetPolarity::Nmf, level: MesaLevel::Level2, n: 1.44, rd: 20.0, rs: 20.0, ri: 10.0, rf: 10.0, vs: 190000.0, mu: 0.25, d_active: 1e-07, vto: 0.15, m_knee: 2.0, lambda: 0.15, sigma0: 0.02, vsigmat: 0.5, l: 7e-07, w: 2e-05 }(stage, r#out, gnd);
     let rdl1 = Resistor { r: 20.0 }(rail, load_top_1);
     let rdl2 = Resistor { r: 20.0 }(rail, load_top_2);
     let rsl1 = Resistor { r: 20.0 }(load_bottom_1, r#out);

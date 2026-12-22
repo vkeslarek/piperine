@@ -31,7 +31,7 @@ ngspice: element `Z`, `.model ... nmf|pmf level=1` (`mes/`). The Statz GaAs MESF
 
 ## `Mesa(d, g, s)`
 
-ngspice: element `Z`, `.model ... nmf|pmf level=2|3|4` (`mesa/`). The Ytterdal MESA model: one table for the three levels, so `level` is the enum param `MesaLevel` (design 3.1 rule 2); its nodes: the primes of drain, source and gate and the two gate-junction nodes. Its ports are `d`, `g`, `s` (design 3.2 rule 5); the model's `d` (the depth) would clash with the port `d` (spec §8.2.11), so its param is `d_` (design 3.2 rule 2).
+ngspice: element `Z`, `.model ... nmf|pmf level=2|3|4` (`mesa/`). The Ytterdal MESA model: one table for the three levels, so `level` is the enum param `MesaLevel` (design 3.1 rule 2); its nodes: the primes of drain, source and gate and the two gate-junction nodes. Its ports are `d`, `g`, `s` (design 3.2 rule 5); the model's `d` (the depth) would clash with the port `d` (spec §8.2.11), so its param is `d_active` (design 3.2 rule 2; *PARA REVISÃO*).
 
 | Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -77,7 +77,7 @@ ngspice: element `Z`, `.model ... nmf|pmf level=2|3|4` (`mesa/`). The Ytterdal M
 | `theta` | `theta` | `f64 = 0.0` | m^2/(V^2 s) | No description in ngspice's parameter table: the slope of the mobility of level 2 with the gate overdrive, `mu + theta vgt` (`mesaload.c` 578). | default | none |
 | `mu1` | `mu1` | `f64 = 0.0` | m^2/(V s) | Second mobility parameter: summed with `mu` in the same unit (`mesatemp.c` 53). | default | none |
 | `mu2` | `mu2` | `f64 = 0.0` | m^2/(V s) | Third mobility parameter: summed with `mu` in the same unit (`mesatemp.c` 53). | default | none |
-| `d_` | `d` | `f64 = 1.2e-07` | m | Depth of device. | default | none |
+| `d_active` | `d` | `f64 = 1.2e-07` | m | Depth of device. | default | none |
 | `nd` | `nd` | `f64 = 2e23` | 1/m^3 | Doping density. | default | none |
 | `du` | `du` | `f64 = 3.5e-08` | m | Depth of device. | default | none |
 | `ndu` | `ndu` | `f64 = 1e22` | 1/m^3 | Doping density. | default | none |
@@ -271,4 +271,4 @@ ngspice: element `Z`, `.model ... nhfet|phfet level=6` (`hfet2/`). The HFET with
 11. **`Hfet1` and `Hfet2` are modules of their own**: ngspice's levels 5 and 6 have different tables. `Hfet1`'s `gatemod` is an `i32` selector, 0 when the card does not give it (ngspice zero-allocates the model and `hfetload.c` 275 tests `gatemod == 0`).
 12. **The defaults the setup sets** (`messetup.c`, `mesasetup.c`, `hfetsetup.c`, `hfet2setup.c`) are read from the C files by the tool (`setup_defaults`): a constant is the param's default and the param is `f64 = value` (design 3.4 rule 1; the table lists each, e.g. `klambda`, `kmu`, `kvto`, `kappa` 0, `eta1` 2); a param whose given-ness the temperature or load function reads keeps the `Option<f64>` though the setup gives it a constant (`eta2` and `d2` of `Hfet1` and `Hfet2`, `hfetload.c` 601, `hfet2load.c` 402); a default that depends on the polarity (`vt0` 0.15 or -0.15, `eta` 1.28 or 1.4, `mu`, `vs` of `Hfet1` and `Hfet2`) or on the run (`tf` the temperature of the run, `tlambda` and `teta0` the sentinel `DBL_MAX` that `mesatemp.c` replaces, `phib` 0.5 q) keeps the `Option<f64>` and the table's given-ness column states the setup's text.
 13. **A temperature a model card gives is in °C wherever ngspice adds 273.15 when it reads it**: `td`, `ts`, `tf`, `tlambda`, `teta0`, `teta1`, `tmu` of `Mesa` (`mesaparam.c` 64, 68; `mesamparam.c` 184-196, 224) and `tf` of `Hfet1` (`hfetmpar.c` 182). A default ngspice writes in kelvin is stated in °C (`tmu` 300.15 K is 27 °C; `teta1` 0 K is -273.15 °C).
-14. **`Mesa`'s ports are `d`, `g`, `s`** (design 3.2 rule 5): the model's `d` (the depth of the device) would clash with the port `d` (spec §8.2.11), so the param is `d_`, a row of the rename table of design 3.2 rule 2 (`d` to `d_`, MESA).
+14. **`Mesa`'s ports are `d`, `g`, `s`** (design 3.2 rule 5): the model's `d` (the depth of the device) would clash with the port `d` (spec §8.2.11), so the param is `d_active` (a word, like `m_knee` and `ps_sat`; a trailing `_` is only for a keyword), a row of the rename table of design 3.2 rule 2 and spec §22.13 rule 6 (`d` to `d_active`, MESA; *PARA REVISÃO*, pending user review).
