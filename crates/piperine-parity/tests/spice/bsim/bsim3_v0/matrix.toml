@@ -363,3 +363,8 @@ analysis = "op"
 case = "latch_off"
 quantities = ["v(d1)", "v(d2)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the reported quantities of b3v0ask.c (gm, gds, gmbs, vth, vdsat, id, vbs, vgs, vds, gbd, gbs, ibd, ibs) against ngspice's @m1[...]"
+analysis = "op"
+reason = "needs SC3 of tasks.md: the host reads no operating-point variable of an instance (E0801); the DC cells hold the currents and the AC cells the conductances and capacitances through the response meanwhile"
