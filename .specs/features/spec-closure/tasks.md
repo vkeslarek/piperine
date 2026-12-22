@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**627 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**628 tasks in fifteen phase numbers** (462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655; the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`; the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -147,7 +147,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 5c | Structural params, the content stage, deletions | T224–T230, T602–T605 | 11 |
 | 6a | Phase 6 opens; text and the evaluator's core | T231–T246, T609, T643, T644, T646, T648–T656 | 29 |
 | 6b | Elaboration values and their IR form | T247–T252, T577, T582, T588, T611, T640, T641 | 12 |
-| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620 | 22 |
+| 6c | Const contexts through the evaluator | T253–T265, T505, T578, T584, T594–T597, T607, T620, T680 | 23 |
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599 | 19 |
@@ -1339,6 +1339,7 @@ T258 -> T264
 T259 -> T264
 T260 -> T264
 T255 -> T264
+T255 -> T680
 T264 -> T265
 T263 -> T265
 T253 -> T505
@@ -1361,7 +1362,7 @@ T253 -> T607
 | --- | --- | --- |
 | front end: evaluator | T253, T256, T258, T259, T260, T261, T262, T505, T584, T595, T597, T578, T620, T607 | — |
 | front end: syntax | T254 | T253 |
-| std | T255 | T254 |
+| std | T255, T680 | T254 |
 | front end: checker | T257, T594, T596 | T253 |
 | piperine-parity | T263 | T262 |
 | front end: refusal table | T264 | T255, T256, T257, T258, T259, T260 |
@@ -8884,7 +8885,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T237: Phase 6's sections of `appendix_b_grammar.md`
 
-**What**: Move from the reviewed amendment into `docs/spec/appendix_b_grammar.md` the sections phase 6 implements: (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) the `const fn` of `fn_decl` (B.3.2), B.3.3 item 6 and the `const fn` row of B.3.6 (P3.5); B.2.3 is T206's. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
+**What**: Move from the reviewed amendment into `docs/spec/appendix_b_grammar.md` the sections phase 6 implements: (receiver named by the phase 0 fix, round 3; the one list is `compat/draft-receivers.md`) the `const fn` of `fn_decl` (B.3.2) and B.3.3 item 6 (P3.5); the `const fn` row of B.3.6 lands with T254, the code accepting `const fn` until then; B.2.3 is T206's. A code the text adds before its source is a row of `code_owners.tsv`; an example the phase makes runnable is marked complete.
 **Where**: `docs/spec/appendix_b_grammar.md`
 **Depends on**: T231
 **Requirement**: TEXT-01
@@ -9623,6 +9624,25 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T680: Range's iterator methods are declared in `std`
+
+**What**: `std/sequences.msl` declares the Iterator methods of `Range<T>` as `self.into_iter().f(..)`, with no rule of its own, as §1.5.11 and H.6 say; the `range_iterator()` fallback in `types/value/call.rs`, which finds them today, is removed, so a method of a range is found by the same lookup as any other (found by the verification of 6a round 1: `std/sequences.msl` declares only `contains` and `is_empty`, and the fallback stands in for the rest).
+**Where**: `crates/piperine-language/std/sequences.msl`
+**Depends on**: T255
+**Requirement**: NAME-09
+**Touches**: front end
+**Executor**: Sonnet
+
+**Done when**:
+
+- [ ] `library::every_iterator_method_of_a_range_is_declared_in_std` passes (`lang-std`)
+
+**Tests**: integration: `crates/piperine-language/tests/std/library.rs`
+**Gate**: Build; Run lang-std; Run lang-types-values
+**Commit**: `refactor(std): the iterator methods of a range are declared`
+
+---
+
 #### T256: A `const` item as a const generic argument
 
 **What**: A path that resolves to a `const` item is a const generic argument.
@@ -9940,7 +9960,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T620: A const `include_str` path is read by the evaluator
 
-**What**: T215 made `include_str` legal wherever an expression is, with the path at stage `const`: a `const` path (`include_str(PATH)`) passes the checker, and the evaluator reads only a literal path, so a non-literal const path is `P0001` by name at elaboration (found by the step that landed T215, pre-existing in the evaluator). The evaluator folds the path expression through the same evaluator as every const position (T253) and reads that file; the `text_is_const` / `require_constant_text` check of `text_readers.rs`, which is keyed by language item and not by `#[stage(const)]`, is replaced by the stage of the parameter in `std`. The call paragraph of Part VI §20 that still says "string literal" is reworded with the code.
+**What**: T215 made `include_str` legal wherever an expression is, with the path at stage `const`: a `const` path (`include_str(PATH)`) passes the checker, and the evaluator reads only a literal path, so a non-literal const path is `P0001` by name at elaboration (found by the step that landed T215, pre-existing in the evaluator). The evaluator folds the path expression through the same evaluator as every const position (T253) and reads that file; the `text_is_const` / `require_constant_text` check of `text_readers.rs`, which is keyed by language item and not by `#[stage(const)]`, is replaced by the stage of the parameter in `std`. The call paragraph of Part VI §20 was reworded by T236 (a non-literal `str` path); this task makes the code agree with it.
 **Where**: `crates/piperine-language/src/elaboration/`
 **Depends on**: T253
 **Requirement**: EVAL-04
@@ -11171,7 +11191,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 #### T310: Every placement is an instance
 
-**What**: `M(conns) { block }` as a statement, bound or inside an expression creates one instance with its own path, params and items; `hoist.rs`'s two refusals and its rules go; `children.rs:268`, `:485` and the flattening of a contribution to find `ddt` go. Lands the text held back from phase 0 and then from phase 1a by T56 and T57, once a placement whose value input reads the placer's state has an instance too: Part III §8.3's sentence that, whatever an implementation fuses, the path and the branch currents of the instance are kept in the metadata and the host is never answered `E0801` for them (draft `amendment/part_iii_structure.md`), and Appendix C.1.2's row of `let` and value inputs as "an instance with its own path whose result is a named value" with no status (draft `amendment/appendix_c_implementation.md`). Also lands the sentence that Part III §8.3 and Appendix C.1.2 hold back today (draft `amendment/part_iii_structure.md`): `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated, as a statement, bound by a `let`, inside an expression or inside a behavior block, whether `M` has a result or the placer has a result or a value input (the inlined cases `GAPS.md` L104 lists). A named body `let` whose value places a primitive (`let late = 2.0 * delay(v(d), 1n);`) is read by path too, through the instance its placement makes (`GAPS.md` L105). Closes `GAPS.md` L104: `a_placement_of_a_module_with_a_result_is_inlined_and_its_param_is_e0801` becomes the read of `l.r` (the placement of a device that lists a value type, whose test was `a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801`, is `E0324` since T522; its read of `i(b1)` returns with T481's sensing source). Closes `GAPS.md` L95 with the refusal `HoistedModuleThatHolds`: a module with neither a result nor a value input placed in a placer with a result (`module Placer(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }`) is an instance under the placer's own instance, and `a_plain_module_placed_in_a_placer_with_a_result_is_p0001_by_name` becomes the read of `i(x.r1)`. Closes the other refusal of L95, `PlacementInsideBlockOfModuleThatIsNotHoisted`: a module with neither a result nor a value input placed inside a behavior block (`analog for Placer { Resistor { r: 1k }(p, gnd); }`) is an anonymous instance (§10 rule 9), and `a_plain_module_placed_inside_an_analog_block_is_p0001_by_name` becomes the read of its branch current. T516 (phase 3b) taught the hoisting an array port of nodes on a module with a result; the instance that replaces the hoisting keeps T516's tests green.
+**What**: `M(conns) { block }` as a statement, bound or inside an expression creates one instance with its own path, params and items; `hoist.rs`'s two refusals and its rules go; `children.rs:268`, `:485` and the flattening of a contribution to find `ddt` go. Lands the text held back from phase 0 and then from phase 1a by T56 and T57, once a placement whose value input reads the placer's state has an instance too: Part III §8.3's sentence that, whatever an implementation fuses, the path and the branch currents of the instance are kept in the metadata and the host is never answered `E0801` for them (draft `amendment/part_iii_structure.md`), and Appendix C.1.2's row of `let` and value inputs as "an instance with its own path whose result is a named value" with no status (draft `amendment/appendix_c_implementation.md`); the C.1.1 row of value inputs, results and named expressions, which T238 landed as "an instance or inlined, as C.1.2 says" so that the two tables agree until now, then says what the C.1.2 row says: an instance placed where it is written, with its own path, params and streams, one that a fusion keeps the path and branch currents of (§8.3). Also lands the sentence that Part III §8.3 and Appendix C.1.2 hold back today (draft `amendment/part_iii_structure.md`): `M(conns) { block }` creates one instance of `M` wherever it is written and elaborated, as a statement, bound by a `let`, inside an expression or inside a behavior block, whether `M` has a result or the placer has a result or a value input (the inlined cases `GAPS.md` L104 lists). A named body `let` whose value places a primitive (`let late = 2.0 * delay(v(d), 1n);`) is read by path too, through the instance its placement makes (`GAPS.md` L105). Closes `GAPS.md` L104: `a_placement_of_a_module_with_a_result_is_inlined_and_its_param_is_e0801` becomes the read of `l.r` (the placement of a device that lists a value type, whose test was `a_value_input_that_reads_the_placer_is_inlined_and_its_current_is_e0801`, is `E0324` since T522; its read of `i(b1)` returns with T481's sensing source). Closes `GAPS.md` L95 with the refusal `HoistedModuleThatHolds`: a module with neither a result nor a value input placed in a placer with a result (`module Placer(p: Electrical) -> f64 { let r1 = Resistor { r: 1k }(p, gnd); v(p) }`) is an instance under the placer's own instance, and `a_plain_module_placed_in_a_placer_with_a_result_is_p0001_by_name` becomes the read of `i(x.r1)`. Closes the other refusal of L95, `PlacementInsideBlockOfModuleThatIsNotHoisted`: a module with neither a result nor a value input placed inside a behavior block (`analog for Placer { Resistor { r: 1k }(p, gnd); }`) is an anonymous instance (§10 rule 9), and `a_plain_module_placed_inside_an_analog_block_is_p0001_by_name` becomes the read of its branch current. T516 (phase 3b) taught the hoisting an array port of nodes on a module with a result; the instance that replaces the hoisting keeps T516's tests green.
 **Where**: `crates/piperine-language/src/elaboration/structure/hoist.rs`
 **Depends on**: T308, T309, T516
 **Requirement**: CALL-03
@@ -16212,7 +16232,7 @@ Proof: run parity-behavior | test behavioral_sources::sm19_ac5_closure_calls_ddt
 | NAME-06 | 7 | C63–C69 | T152, T153, T154, T155, T156, T157, T524, T531, T532, T535, T536, T537, T549, T555, T564, T568, T592, T581 | 4e, 4g, 4h, 5b |
 | NAME-07 | 8 | C70–C77 | T134, T139, T142, T177, T178, T179, T180, T533, T196, T197, T198, T199, T548, T556, T558, T561, T562, T563, T565, T566, T567, T569, T571, T572, T573, T574, T575, T583, T584, T559, T588, T577 | 4c, 4g, 4h, 5b, 6b, 6c, 6h |
 | NAME-08 | 4 | C78–C81 | T194, T195, T557, T582 | 4g, 4h, 6b |
-| NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508, T550 | 4c, 4g, 4h |
+| NAME-09 | 3 | C82–C84 | T140, T191, T192, T193, T508, T550, T680 | 4c, 4g, 4h, 6c |
 | NAME-10 | 3 | C85–C87 | T141, T190, T261, T368, T551 | 4c, 4g, 6c, 9a, 4h |
 | NAME-11 | 8 | C88–C95 | T135, T181, T182, T183, T184, T185, T541, T542, T576, T591 | 4c, 4g, 4h, 6f |
 | NAME-12 | 4 | C96–C99 | T136, T138, T186, T187, T540, T578, T580 | 4c, 4g, 4h |
