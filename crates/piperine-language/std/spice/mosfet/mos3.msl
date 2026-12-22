@@ -265,28 +265,36 @@ pub fn mos3_saturation_voltage(vgsx: f64, vth: f64, onfbdy: f64, us: f64, parame
 /// (`line700`). Below saturation it is the fourth power of `vds / vdsat` times its value at saturation, when the model has
 /// no maximum drift velocity and a depletion factor; above it, without a maximum drift velocity, the root of
 /// `kappa alpha (vds - vdsat + vdsat / 8)`, and with one the root of the field equation at the saturation current
-/// `cdrain` of the velocity factor `fdrain`. ngspice's option `badmos3` is off, as by default.
-/// From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
+/// `cdrain` of the velocity factor `fdrain`. Where `kappa alpha` is zero the shortening is zero with no tangent, as
+/// ngspice's root of zero and its guard `argb != 0` leave it (`dldvd` zero). ngspice's option `badmos3` is off, as by
+/// default. From ngspice-47 `src/spicelib/devices/mos3/mos3load.c`; see `std/spice/NOTICE`.
 pub fn mos3_channel_shortening(vds: f64, vdsat: f64, cdrain: f64, fdrain: f64, onvdsc: f64, parameters: Mos3ChannelParameters) -> Option<f64> {
+    let field_factor = parameters.kappa * parameters.alpha;
     if vds <= vdsat {
         if parameters.maximum_drift_velocity > 0.0 || parameters.alpha == 0.0 {
             None
+        } else if field_factor == 0.0 {
+            Some(0.0)
         } else {
             let arga = vds / vdsat;
-            let delxl = (parameters.kappa * parameters.alpha * vdsat / 8.0).sqrt();
+            let delxl = (field_factor * vdsat / 8.0).sqrt();
             let squared = arga * arga;
             Some(delxl * (squared * squared))
         }
+    } else if field_factor == 0.0 {
+        if parameters.maximum_drift_velocity > 0.0 && parameters.alpha == 0.0 {
+            None
+        } else {
+            Some(0.0)
+        }
     } else if parameters.maximum_drift_velocity <= 0.0 {
-        Some((parameters.kappa * parameters.alpha * (vds - vdsat + (vdsat / 8.0))).sqrt())
-    } else if parameters.alpha == 0.0 {
-        None
+        Some((field_factor * (vds - vdsat + (vdsat / 8.0))).sqrt())
     } else {
         let cdsat = cdrain;
         let gdsat = (cdsat * (1.0 - fdrain) * onvdsc).max(MINIMUM_SATURATION_CONDUCTANCE);
         let emax = parameters.kappa * cdsat * (1.0 / parameters.length) / gdsat;
         let arga = 0.5 * emax * parameters.alpha;
-        let argc = parameters.kappa * parameters.alpha;
+        let argc = field_factor;
         let argb = (arga * arga + argc * (vds - vdsat)).sqrt();
         Some(argb - arga)
     }
