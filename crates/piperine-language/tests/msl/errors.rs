@@ -6,7 +6,7 @@
 //! parse-phase row of the spec's error tables and the guard that keeps the
 //! fixtures complete; the last checks the miette graphical rendering.
 
-use piperine_language::msl::Span;
+use piperine_language::msl::{Diagnostic, Severity, Span};
 use piperine_language::msl::parser::{ExpressionGrammar, MAX_DEPTH, SourceParser};
 
 #[test]
@@ -1429,4 +1429,22 @@ fn extern_crate_is_a_removed_form() {
     // `extern "C" fn` and an `extern` block keep their own behaviour.
     assert!(ParsedFaults::faults("extern \"C\" fn f();").is_empty());
     assert_eq!(ParsedFaults::faults("extern \"C\" { fn f(); }").len(), 1);
+}
+
+#[test]
+fn diag03_ac1_give_diagnostic_severity_warning_have_code_wppnn() {
+    let warning = Diagnostic::warning("W0101", "`x` already has the type `u8`", Span::new(0, 1), "a cast to the same type");
+    assert_eq!(warning.severity, Severity::Warning);
+    assert!(warning.is_warning());
+    let digits = warning.code.strip_prefix('W').expect("a warning code starts with `W`");
+    assert!(digits.len() == 4 && digits.chars().all(|c| c.is_ascii_digit()), "{}", warning.code);
+    assert_eq!(miette::Diagnostic::severity(&warning), Some(miette::Severity::Warning));
+
+    let denied = warning.clone().denied();
+    assert_eq!(denied.severity, Severity::Error);
+    assert_eq!((&denied.code, &denied.message), (&warning.code, &warning.message));
+
+    let error = Diagnostic::new("E0180", "mismatched types", Span::new(0, 1), "here");
+    assert_eq!(error.severity, Severity::Error);
+    assert_eq!(miette::Diagnostic::severity(&error), None);
 }

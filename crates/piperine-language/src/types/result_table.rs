@@ -109,6 +109,8 @@ pub struct Types<'d> {
     pub(super) structural_params: BTreeSet<DeclarationId>,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
     pub(super) assigned: BTreeSet<DeclarationId>,
+    /// The warnings of the check (§0.2).
+    pub(super) warnings: Vec<DesignDiagnostic>,
 }
 
 /// The arguments a trait bound written on a type parameter gives its trait, read: what the elaborator asks of an `impl` the
@@ -290,6 +292,7 @@ impl<'d> Types<'d> {
             emits: BTreeMap::new(),
             structural_params: BTreeSet::new(),
             assigned: BTreeSet::new(),
+            warnings: Vec::new(),
         }
     }
 
@@ -312,10 +315,20 @@ impl<'d> Types<'d> {
     /// from a top or not, and give back only the diagnostics (S3): the table of a top is
     /// [`Types::check`]'s. A design that already holds diagnostics gives them back.
     pub fn check_model(design: &Design) -> Result<(), Vec<DesignDiagnostic>> {
+        Self::review_model(design).map(drop)
+    }
+
+    /// [`Types::check_model`] with the warnings it found: the warnings when the design has no error.
+    pub fn review_model(design: &Design) -> Result<Vec<DesignDiagnostic>, Vec<DesignDiagnostic>> {
         if !design.diagnostics().is_empty() {
             return Err(design.diagnostics().to_vec());
         }
         CrateCheck::new(design).run()
+    }
+
+    /// The warnings of the check of the top, in source order (§0.2).
+    pub fn warnings(&self) -> &[DesignDiagnostic] {
+        &self.warnings
     }
 
     /// The design the table was built over.
