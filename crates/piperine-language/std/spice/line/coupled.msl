@@ -347,7 +347,7 @@ fn complex_exponential<const N: usize>(matrix: [[Complex; N]; N]) -> [[Complex; 
 
 /// The diagonalization of a symmetric matrix by Jacobi rotations (`diag` and `rotate` of `cplsetup.c`): the rotated
 /// matrix (its upper triangle), the eigenvectors as columns and the eigenvalues.
-pub struct Diagonalization<const N: usize> {
+struct Diagonalization<const N: usize> {
     /// The rotated matrix, scaled back to the eigenvalues on its diagonal (`ZY` after `diag`); the upper triangle is read.
     pub rotated: [[f64; N]; N],
     /// The eigenvectors as columns (`Sv`).
@@ -358,7 +358,7 @@ pub struct Diagonalization<const N: usize> {
 
 /// The setup of `N` coupled lines: the voltage modes, per mode a single lossy line, and, where the loss couples the
 /// modes, the fitted terms that run the line instead.
-pub struct CoupledLineApproximation<const N: usize> {
+struct CoupledLineApproximation<const N: usize> {
     /// The delay of each mode [s].
     pub delays: [f64; N],
     /// `Tv`: column `m` is the line voltages of a unit voltage of mode `m` (`v = Tv vm`), each column of unit length.
@@ -393,7 +393,7 @@ pub struct CoupledLineApproximation<const N: usize> {
 /// Zs i_near` and `i_far = Ws v_near - F^T i_near`, with `X = l^2 R G`, `F = sum X^k / (2k)!`, `Zs = l (sum X^k /
 /// (2k + 1)!) R` and `Ws = l G sum X^k / (2k + 1)!`, the currents into the line at each end. With `G = 0` it is the
 /// series resistance, `F = I`, `Zs = R l`, `Ws = 0`.
-pub struct EquilibriumChain<const N: usize> {
+struct EquilibriumChain<const N: usize> {
     /// `F`, the far voltage per near voltage.
     pub voltage: [[f64; N]; N],
     /// `Zs`, the far voltage dropped per near current [Ω].
@@ -652,7 +652,7 @@ fn rotation<const N: usize>(matrix: [[f64; N]; N], vectors: [[f64; N]; N], p: us
 /// The eigenvalues and eigenvectors of the symmetric `matrix` by ngspice's Jacobi method (`diag` of `cplsetup.c`): the
 /// upper triangle scaled by `2 / (min + max)` of its magnitudes, the rotations taken at the head of the sorted row maxima
 /// until it is at most 1e-8, only the two rotated rows' maxima refreshed after each rotation, as ngspice does.
-pub fn jacobi_diagonalization<const N: usize>(matrix: [[f64; N]; N]) -> Diagonalization<N> {
+fn jacobi_diagonalization<const N: usize>(matrix: [[f64; N]; N]) -> Diagonalization<N> {
     let scaled = matrix;
     let smallest = scaled[0][0].abs();
     let largest = scaled[0][0].abs();
@@ -1108,7 +1108,7 @@ fn refuse_indefinite_conductance<const N: usize>(g: [[f64; N]; N]) {
 /// (deviation CPL-6). Where the modal `R` or `G` is not diagonal and some mode is lossy by
 /// `txlsetup.c`'s rule, the fitted terms of `fitted_terms` run the line (deviation CPL-1); else the modes are the lines.
 /// From ngspice-47 `src/spicelib/devices/cpl/cplsetup.c` and `src/spicelib/devices/txl/txlsetup.c`; see `std/spice/NOTICE`.
-pub fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N], g: [[f64; N]; N], c: [[f64; N]; N], length: f64) -> CoupledLineApproximation<N> {
+fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N], g: [[f64; N]; N], c: [[f64; N]; N], length: f64) -> CoupledLineApproximation<N> {
     let resistance = r;
     for i in 0..N {
         resistance[i][i] = r[i][i].max(LEAST_RESISTANCE);

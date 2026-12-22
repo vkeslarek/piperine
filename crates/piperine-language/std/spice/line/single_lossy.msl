@@ -397,8 +397,8 @@ pub module SingleLossyTransmissionLine(p1: Electrical, p2: Electrical) {
     /// (measured on `step_matched` with `C=0`), and the characteristic admittance `sqrt(C / L)` is then 0.
     c: f64 where c > 0.0;
     /// Length of the line [m] (ngspice: model `length`, or the instance's `length`, which wins); zero is fatal in
-    /// `txlsetup.c`.
-    length: f64 where length != 0.0;
+    /// `txlsetup.c`, and a negative length crashes ngspice-47 (measured: a segmentation fault), so it is refused too.
+    length: f64 where length > 0.0;
     /// The end of the line behind the sensing branch of `p1`: the current from `p1` into it is the line current at end 1.
     signal end_one: Electrical;
     /// The end of the line behind the sensing branch of `p2`.

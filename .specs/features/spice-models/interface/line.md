@@ -97,7 +97,7 @@ ngspice: element `Y`, `.model ... txl` (`txl/`). A lossy line with each end refe
 | `l` | `l` | `f64`, required | H/m | Inductance per length. | required | none: raised to 1e-12 (`txlsetup.c` 262) |
 | `c` | `c` | `f64`, required | F/m | Capacitance per length. | required | `c > 0.0`: ngspice-47 aborts the run at zero (measured) |
 | `g` | `g` | `f64`, required | S/m | Conductance per length. | required (ngspice: fatal if not given; zero is allowed) | none |
-| `length` | `length` | `f64`, required | m | Length of the line. | required: the model's `length`; ngspice lets the instance's override it, one param here | `length != 0.0`: zero is fatal (`txlsetup.c`) |
+| `length` | `length` | `f64`, required | m | Length of the line. | required: the model's `length`; ngspice lets the instance's override it, one param here | `length > 0.0`: zero is fatal (`txlsetup.c`) and a negative length crashes ngspice-47 (measured, fix round 4: a segmentation fault, lossy and lossless) |
 
 **Decision (fix round 3, TXL-2):** a distortionless lossy line (`g / c == r / l`, not lossless) is refused by name at elaboration; ngspice refuses it too, exiting at setup with "Gaussian elimination fails during setup of TXL" (fix round 4, finding 65).
 
@@ -115,7 +115,7 @@ ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end ref
 | `g` | `g` | `[[f64; N]; N]`, required | S/m | Conductance per length matrix. | required | `g[i][j] == g[j][i]` |
 | `length` | `length` | `f64`, required | m | Length of the lines. | required: the model's `length`; the instance's overrides it in ngspice, one param here | `length > 0.0` |
 
-**Decision (fix round 3, CPL-7): `N = 1` is `SingleLossyTransmissionLine`** in its transient equations, its step control (the step capped only when a mode is lossy) and its operating point (the series resistance of `r` as written). Three differences remain, exactly: a negative `length` runs as `txl` and is refused here (`length > 0.0` against `!= 0.0`); `c <= 0` is refused by both, by `txl`'s `where` and by ngspice's `cpl` message at setup; and where `r < 1e-4` the floor of `cpl` raises `r`, which changes the transient only where the line is lossy with the floored value (`l <= 2e-10`, or `g >= 1e-2`).
+**Decision (fix round 3, CPL-7): `N = 1` is `SingleLossyTransmissionLine`** in its transient equations, its step control (the step capped only when a mode is lossy) and its operating point (the series resistance of `r` as written). Three differences remain, exactly (a negative `length` is refused by both since fix round 4, finding 68: ngspice-47 crashes on it as `txl` and as `cpl`): `c <= 0` is refused by both, by `txl`'s `where` and by ngspice's `cpl` message at setup; and where `r < 1e-4` the floor of `cpl` raises `r`, which changes the transient only where the line is lossy with the floored value (`l <= 2e-10`, or `g >= 1e-2`).
 
 **The modal tolerance (fix round 3, finding 55).** A modal off-diagonal entry of `R` or `G` below `1e-6` of the largest entry (`MODAL_COUPLING_TOLERANCE`, the residue of the Jacobi rotations times 100) is read as zero, and where the loss is not diagonal but no mode is lossy by `txlsetup.c`'s rule, the modes run as lossless lines and the off-diagonal loss is not read in a transient (CPL-1).
 

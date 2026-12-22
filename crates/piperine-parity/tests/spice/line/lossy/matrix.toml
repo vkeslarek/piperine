@@ -1,7 +1,7 @@
 # The parity matrix of the lossy line (design §6.2): the library's LossyTransmissionLine against ngspice-47.
 
 [[cell]]
-condition = "the RLC line of ngspice's ltra1_1_line deck, a pulse through 50 ohms into it, a 50 ohm load"
+condition = "the RLC line of ngspice's ltra1_1_line deck, a pulse through 50 ohms into it, a 50 ohm load; the run stops at 32.6 ns, before the fall of the pulse reaches the far end (31.9 ns plus the 1.04 ns delay): after it both ends are near 0 V, where no step cap converges ngspice (its 1 ps run is 75 times the bound from its 0.5 ps run, 0.14 mV); up to 32.6 ns, at the deck's 1 ps cap, it is within 0.80 of TRAN_VOLTAGE of its 0.5 ps run (measured in the review of round 4)"
 analysis = "tran"
 case = "rlc_step"
 quantities = ["v(a)", "v(b)"]

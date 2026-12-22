@@ -544,6 +544,16 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
             "cpl: a distortionless lossy mode (G/C = R/L)",
         ),
         ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2.0, g: 2.0, c: 1.0, length: 1.0 }(a1, b1);".to_string(), "txl: a distortionless lossy line (G/C = R/L)"),
+        // ngspice's own two refusals of the modes (finding 68), the same messages measured on ngspice-47's cpl
+        (
+            "let p1 = CoupledTransmissionLines::<2> { r: [[1e-4, 0.0], [0.0, 1e-4]], l: [[3e-7, 6e-8], [6e-8, 3e-7]], g: [[0.0, 0.0], [0.0, 0.0]], c: [[1e-10, 2e-10], [2e-10, 1e-10]], length: 0.3 }([a1, a2], [b1, b2]);".to_string(),
+            "cpl: (Error) The capacitance matrix of the multiconductor system is not positive definite.",
+        ),
+        (
+            "let p1 = CoupledTransmissionLines::<2> { r: [[1e-4, 0.0], [0.0, 1e-4]], l: [[3e-7, 6e-7], [6e-7, 3e-7]], g: [[0.0, 0.0], [0.0, 0.0]], c: [[1e-10, -1e-11], [-1e-11, 1e-10]], length: 0.3 }([a1, a2], [b1, b2]);".to_string(),
+            "cpl: A mode frequency is not positive.  Abort!",
+        ),
+        ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2e-6, g: 0.0, c: 1e-10, length: -1.0 }(a1, b1);".to_string(), "length` is false for"),
         (
             "let p1 = CoupledTransmissionLines::<1> { r: [[4.0]], l: [[2e-6]], g: [[-2e-3]], c: [[1e-10]], length: 1.0 }([a1], [b1]);".to_string(),
             "cpl: a lossy mode with a negative R or G",

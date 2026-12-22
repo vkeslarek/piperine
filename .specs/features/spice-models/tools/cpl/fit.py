@@ -335,6 +335,7 @@ class CoupledFit:
         self.modal = m = Modal(r, l, g, c, length)
         n = m.n
         self.extra = extra
+        self.refuse_indefinite_conductance(np.array(g, float))
         self.scalars = [ScalarLine(m.r[k, k], m.inductance[k, k], m.g[k, k], m.capacitance[k, k], length) for k in range(n)]
         admittance_poles = [sc.admittance_poles for sc in self.scalars]
         propagation_poles = [sc.propagation_poles for sc in self.scalars]
@@ -351,6 +352,16 @@ class CoupledFit:
         self.fit_admittance()
         self.fit_propagation()
         self.fit_current_propagation()
+
+    def refuse_indefinite_conductance(self, g):
+        """coupled.msl `refuse_indefinite_conductance`, at the same place: where the modal G couples the modes, before any
+        mode is set up, the eigenvalues of the physical G below -DEFINITE_TOLERANCE of the largest refuse the line."""
+        m = self.modal
+        largest = np.abs(m.g).max()
+        coupled = any(abs(m.g[i, j]) > 1e-6 * largest for i in range(m.n) for j in range(m.n) if i != j)
+        values = np.linalg.eigvalsh(g)
+        if coupled and min(values) < -DEFINITE_TOLERANCE * max(abs(values)):
+            raise ValueError("cpl: the conductance matrix of the multiconductor system is not positive semidefinite")
 
     @staticmethod
     def extra_poles(poles):
@@ -381,9 +392,7 @@ class CoupledFit:
         if np.all(product == 0.0):   # coupled.msl skips the rotations of a zero matrix (`all_zero`)
             mu, us = np.zeros(n), np.eye(n)
         else:
-            mu, us = np.linalg.eigh(product)
-            if min(mu) < -DEFINITE_TOLERANCE * max(abs(mu)):
-                raise ValueError("cpl: the conductance matrix of the multiconductor system is not positive semidefinite")
+            mu, us = np.linalg.eigh(product)   # G was refused before when indefinite (refuse_indefinite_conductance)
         mu = np.maximum(mu, 0.0)
         sq = us @ np.diag(np.sqrt(mu)) @ us.T
         ex = us @ np.diag(np.exp(-le * np.sqrt(mu))) @ us.T
@@ -556,7 +565,9 @@ class FittedLine:
         plain = CoupledFit(r, l, g, c, length, extra=False)
         extended = CoupledFit(r, l, g, c, length, extra=True)
         errors = [ReferenceCircuit(plain).error(), ReferenceCircuit(extended).error()]
-        self.fit, self.reference_error = (plain, errors[0]) if errors[0] <= errors[1] else (extended, errors[1])
-        if self.reference_error > FIT_BOUND:
+        # coupled.msl: the plain fit is kept on a tie and wherever the extended fit's error is not a number
+        plain_kept = errors[0] <= errors[1] or not errors[1] == errors[1]
+        self.fit, self.reference_error = (plain, errors[0]) if plain_kept else (extended, errors[1])
+        if not self.reference_error <= FIT_BOUND:
             raise ValueError(f"cpl: the fitted line misses the exact line by {self.reference_error:.3e} V in the reference "
                              f"circuit, above the stated accuracy {FIT_BOUND:.0e} V, during setup of CPL")
