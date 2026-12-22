@@ -8,19 +8,10 @@
 # b3soiddld.c 1581: at the contact's -0.3 V t5_ve0's answer, measured within 0.26 of the bound).
 # rbody, rbsh and nrb (read by b3soiddtemp.c 85-86 and b3soiddld.c 2489-2530 when a tied body has rbody or rbsh: bodyMod
 # 1) move body_resistance_op; the card has neither, so its contact cases tie the body ideally.
-# Params no case moves (each taken back to its default on every deck that sets it moves no compared quantity above the
-# floor; measured on ngspice-47, fix round 3): off (seeds only the first iteration, b3soiddld.c 378); ladice0 wadice0
-# padice0 (the size block stores the binned adice0, which only b3soiddcheck.c 298 reads, as the model value). Terms of
-# the current that move it by less than the floor on every deck that gives them (the wide and narrow binned cases, the
-# full card): the binning terms (l, w, p) of the subthreshold-swing coefficients cdsc, cdscb, cdscd (b3soiddld.c 1320:
-# (cdsc + cdscb vbseff + cdscd vds) Theta0 / Cox, about 0.3 percent of the swing on the card), of the narrow-width
-# terms dvt0w, dvt2w (1036, 1222; dvt2w itself too), of the bias terms of the width dwg, dwb (1429), of b0, b1 (the
-# Abulk term b0 / (weff + b1), 1475; b0 itself too), of a1, a2 (Lambda, 1643; the cards' a1 0), of uc (the body-bias
-# mobility term, 817), of the tunnel current's ntun, istun and of the recombination current's isrec (lntun pntun
-# wntun pistun wistun pisrec wisrec; the card's istun 0), of the gate-induced leakage (pagidl pbgidl pngidl) and the
-# impact ionization (pcii), and pprwb; xtun (the tunnel current's temperature exponent, read away from tnom only);
-# delp (the limit of vbs below phi, 1183); pwr; cgeo (the gate to back-gate overlap of the transient load, cgeo leff:
-# 2.3e-19 F on the full card).
+# Params no case moves (each param of every deck taken back to its default, those the defaults hide scaled by 1.5; measured
+# on ngspice-47): off (seeds only the first iteration, b3soiddld.c 378); ladice0 wadice0 padice0 (the size block stores the
+# binned adice0, which only b3soiddcheck.c 298 reads, as the model value). The l, w and p terms the wide and narrow binned
+# cases leave under the bound are held by the cases binned_<mechanism>, each on a device where its mechanism acts.
 
 [[cell]]
 condition = "ngspice's tests/bsim3soidd/t3.cir, its second sweep taken at vgs 0.5 V (one case per gate voltage), its options left out: an n-channel floating-body output characteristic and its kink: the source and drain currents"
@@ -503,6 +494,83 @@ condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.
 analysis = "dc"
 case = "geometry_long_wide"
 quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the subthreshold swing of cdsc, cdscb, cdscd alone, the contact at -0.3 V, vds 1.5 V: the drain current from subthreshold to strong inversion"
+analysis = "dc"
+case = "binned_swing"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the narrow-width threshold of dvt0w, dvt1w, dvt2w alone, the contact at -0.3 V, vds 1.5 V: the drain current from subthreshold to strong inversion"
+analysis = "dc"
+case = "binned_narrow_width"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the bias-dependent width of dwg, dwb and the bulk-charge terms b0, b1 alone, the contact at -0.3 V, vgs 1.5 V: the drain current through the linear region into saturation"
+analysis = "dc"
+case = "binned_width_and_bulk"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the saturation terms a1, a2 below 1 alone, the contact at -0.3 V, vgs 1.5 V: the drain current through the linear region into saturation"
+analysis = "dc"
+case = "binned_saturation_voltage"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the body-bias mobility term uc in mobmod 1 alone, the contact at -0.3 V, vds 0.05 V: the drain current from subthreshold to strong inversion"
+analysis = "dc"
+case = "binned_mobility"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, w 3 um, l 0.25 um), the l, w and p binning terms of the series resistance rdsw 200 with its bias terms prwb, prwg and its width exponent wr alone, the contact at -0.3 V, vds 0.05 V: the drain current from subthreshold to strong inversion"
+analysis = "dc"
+case = "binned_series_resistance"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the limit delp of the body potential below phi alone, the contact at -0.3 V, vds 0.05 V: the drain current from subthreshold to strong inversion"
+analysis = "dc"
+case = "binned_body_potential"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the gate-induced leakage of agidl, bgidl, ngidl alone, the contact at 0 V, vds 3 V, the gate swept from -2 to 0 V: the drain and contact currents"
+analysis = "dc"
+case = "binned_leakage"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the junction tunnelling current of istun, ntun alone, the drain, source and gate at 0 V, the contact swept from -2 to 0 V: the drain and contact currents"
+analysis = "dc"
+case = "binned_tunnelling"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the junction recombination current of isrec alone, the drain, source and gate at 0 V, the contact swept from 0 to 0.6 V: the drain and contact currents"
+analysis = "dc"
+case = "binned_recombination"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel tied-body device (the card of tests/bsim3soidd/nmosdd.mod, w 1 um, l 0.25 um), the l, w and p binning terms of the impact ionization term cii alone, the contact at 0 V, vgs 1 V: the drain current through the linear region into saturation"
+analysis = "dc"
+case = "binned_ionization"
+quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]

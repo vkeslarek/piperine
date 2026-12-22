@@ -3410,7 +3410,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-soi; Run gates
 **Commit**: `test(parity): spice Soi3 and the BSIM3SOI models matrix`
 
-**Written, untested (2026-12-22)**: matrices `crates/piperine-parity/tests/spice/soi/{soi3,bsim3_soi_pd,bsim3_soi_fd,bsim3_soi_dd}/` (69, 121, 85 and 93 twins, the walker's floors), walker `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` rows of the four modules and their smoke twins; needs SC1, SC2, SC3, SC5, F2.
+**Written, untested (2026-12-22)**: matrices `crates/piperine-parity/tests/spice/soi/{soi3,bsim3_soi_pd,bsim3_soi_fd,bsim3_soi_dd}/` (69, 121, 92 and 104 twins, the walker's floors), walker `crates/piperine-parity/tests/parity/spice/soi.rs`, `coverage.tsv` rows of the four modules and their smoke twins; needs SC1, SC2, SC3, SC5, F2.
 
 #### T133: `Bsim4Soi`: setup, temperature, currents
 

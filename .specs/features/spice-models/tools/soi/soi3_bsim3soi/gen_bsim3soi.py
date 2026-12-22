@@ -576,6 +576,9 @@ class Bench:
         # noise per noimod
         for value in ('1', '2', '3', '4'):
             self.noise('noise_noimod%s' % value, 'the noise of an n-channel floating-body device (%s, kf 1e-26, af 1.2, ef 1.1, noimod %s) with the drain fed through 2 kOhm' % (nm, value), {'noimod': value})
+        if m.key == 'fd':
+            self.refusals.append(('the noise of noise_noimod1: the integrated output noise onoise_total', 'noise',
+                                  'a measured ngspice bug (ledger B3SOIFD-4): b3soifdnoi.c 250 sets the density of the floating-body source to 0 and never writes its logarithm, which the integration (290-295) reads, so ngspice prints onoise_total as not a number (0x7ff8000000000000) while every density is finite. The library has the integral of the densities; the noise cases compare the density onoise'))
         # mobmod
         # mobmod 3 has no case: the cards' mobmod 0 runs its law (the else branch of b3soi*ld.c), so it would ask t4_vbm03's
         # question (B3SOIPD) or t5_ve0's (B3SOIFD, B3SOIDD, whose body bias moves nothing here) (see the header)
@@ -875,8 +878,28 @@ class Bench:
             ('bipolar', 'the parasitic bipolar transistor of vabjt, aely, ahli and its share fbjtii of the impact ionization', 'bipolar', {}, {'vabjt': (1.0, 2.0), 'aely': (2e6, 1e7), 'ahli': (1e-9, 5e-10), 'fbjtii': (0.5, 0.5)}),
             ('ionization', 'the impact ionization terms sii2, siid', 'ionization', {}, {'sii2': (0.05, 0.05), 'siid': (0.05, 0.05)}),
         ],
-        'fd': [],
-        'dd': [],
+        'fd': [
+            ('swing', 'the subthreshold swing of cdsc, cdscb, cdscd', 'subthreshold', {}, {'cdsc': (2.4e-4, 5e-4), 'cdscb': (1e-4, -5e-4), 'cdscd': (1e-4, 5e-4)}),
+            ('narrow_width', 'the narrow-width threshold of dvt0w, dvt1w, dvt2w', 'subthreshold', {}, {'dvt0w': (0.5, 0.1), 'dvt1w': (2e5, 5e4), 'dvt2w': (-0.03, -0.1)}),
+            ('width_and_bulk', 'the bias-dependent width of dwg, dwb and the bulk-charge terms b0, b1', 'saturation', {}, {'dwg': (1e-8, 1e-8), 'dwb': (1e-8, 2e-8), 'b0': (3e-6, 1e-6), 'b1': (1e-7, 3e-7)}),
+            ('saturation_voltage', 'the saturation terms a1, a2 below 1', 'saturation', {}, {'a1': (0.05, 0.05), 'a2': (0.6, 0.05)}),
+            ('mobility', 'the body-bias mobility term uc in mobmod 1', 'linear', {'mobmod': '1'}, {'uc': (-4e-10, -1e-10)}),
+            ('series_resistance', 'the series resistance rdsw 200 with its bias terms prwb, prwg and its width exponent wr', 'linear', {'rdsw': '200.0'}, {'prwb': (-0.2, 0.3), 'prwg': (0.02, 0.05), 'wr': (1.0, 0.1)}, 3.0),
+            ('body_potential', 'the limit delp of the body potential below phi', 'linear', {}, {'delp': (0.02, 0.02)}),
+        ],
+        'dd': [
+            ('swing', 'the subthreshold swing of cdsc, cdscb, cdscd', 'subthreshold', {}, {'cdsc': (2.4e-4, 5e-4), 'cdscb': (1e-4, -5e-4), 'cdscd': (1e-4, 5e-4)}),
+            ('narrow_width', 'the narrow-width threshold of dvt0w, dvt1w, dvt2w', 'subthreshold', {}, {'dvt0w': (0.5, 0.1), 'dvt1w': (2e5, 5e4), 'dvt2w': (-0.03, -0.1)}),
+            ('width_and_bulk', 'the bias-dependent width of dwg, dwb and the bulk-charge terms b0, b1', 'saturation', {}, {'dwg': (1e-8, 1e-8), 'dwb': (1e-8, 2e-8), 'b0': (3e-6, 1e-6), 'b1': (1e-7, 3e-7)}),
+            ('saturation_voltage', 'the saturation terms a1, a2 below 1', 'saturation', {}, {'a1': (0.05, 0.05), 'a2': (0.6, 0.05)}),
+            ('mobility', 'the body-bias mobility term uc in mobmod 1', 'linear', {'mobmod': '1'}, {'uc': (-4e-10, -1e-10)}),
+            ('series_resistance', 'the series resistance rdsw 200 with its bias terms prwb, prwg and its width exponent wr', 'linear', {'rdsw': '200.0'}, {'prwb': (-0.2, 0.3), 'prwg': (0.02, 0.05), 'wr': (1.0, 0.1)}, 3.0),
+            ('body_potential', 'the limit delp of the body potential below phi', 'linear', {}, {'delp': (0.02, 0.02)}),
+            ('leakage', 'the gate-induced leakage of agidl, bgidl, ngidl', 'leakage', {}, {'agidl': (1e-10, 2e-11), 'bgidl': (1e9, 1e8), 'ngidl': (1.0, 0.1)}),
+            ('tunnelling', 'the junction tunnelling current of istun, ntun', 'tunnelling', {}, {'istun': (2e4, 2e3), 'ntun': (14.0, 2.0)}),
+            ('recombination', 'the junction recombination current of isrec', 'recombination', {}, {'isrec': (0.5, 0.2)}),
+            ('ionization', 'the impact ionization term cii', 'ionization', {}, {'cii': (0.8, 0.2)}),
+        ],
     }
 
     def mechanism(self, name, words, deck, changes, terms, width=1.0, length=0.25):
@@ -1005,21 +1028,16 @@ NO_CELL_MOVES = {
         'no answer. Left out for that reason: t4 (each sweep gives t5_ve0\'s answer), device_off (debug_op\'s), bjtoff',
         '(output_contact_vg10\'s), the junction cases and ac_saturation_capmod2 (capmod 2 and 3 agree to the last digit);',
         'mobmod 3 (the card\'s mobmod 0 runs its law, b3soifdld.c 1547: t5_ve0\'s answer, measured within 0.06 of the bound).',
-        'Params no case moves (each taken back to its default on every deck that sets it moves no compared quantity above the',
-        'floor; measured on ngspice-47, fix round 3). Each a term of the body current or charge b3soifdld.c computes and never',
-        'loads: the impact ionization aii bii cii dii alpha0 alpha1 beta0, the gate-induced leakage agidl bgidl ngidl, the',
-        'parasitic bipolar, diode, recombination and tunnel currents abp edl isbjt istun kbjt1 ndiode ntun xbjt xrec xtun,',
-        'their binning terms (l, w and p of each, lisdif pisdif wisdif lisrec pisrec wisrec), the body resistance rbody rbsh',
-        'nrb, the transit time tt and the gate-body sidewall cjswg mjswg pbswg; bjtoff (stored, never read); off (seeds only',
-        'the first iteration, b3soifdld.c 349); noif (b3soifdnoi.c has no body shot noise); ladice0 wadice0 padice0 (the',
-        'size block stores the binned adice0, which only b3soifdcheck.c 298 reads, as the model value). Terms of the current',
-        'that move it by less than the floor on every deck that gives them (the wide and narrow binned cases, the full card):',
-        'the binning terms (l, w, p) of the subthreshold-swing coefficients cdsc, cdscb, cdscd (b3soifdld.c 1286: (cdsc +',
-        'cdscb vbseff + cdscd vds) Theta0 / Cox, about 0.3 percent of the swing on the card), of the narrow-width terms',
-        'dvt0w, dvt2w (1007, 1188; dvt2w itself too, its product with vbseff), of the bias terms of the width dwg, dwb (1395),',
-        'of b0, b1 (the Abulk term b0 / (weff + b1), 1441; b0 itself too), of a1, a2 (Lambda, 1609; the cards\' a1 0) and of',
-        'uc (the body-bias mobility term, 788); delp and pdelp (the limit of vbs below phi, 1149); pwr; cgeo (the gate to',
-        'back-gate overlap of the transient load, cgeo leff: 2.3e-19 F on the full card).',
+        'Params no case moves (each param of every deck taken back to its default, those the defaults hide scaled by 1.5; measured',
+        'on ngspice-47). Terms of the body current or charge b3soifdld.c computes and never loads: the impact ionization aii bii',
+        'cii dii alpha0 alpha1 beta0, the gate-induced leakage agidl bgidl ngidl, the parasitic bipolar, diode, recombination and',
+        'tunnel currents edl isbjt istun kbjt1 ndiode ntun xbjt xrec xtun isdif isrec, the l, w and p terms of each, the body',
+        'resistance rbody rbsh nrb, the transit time tt and the gate-body sidewall cjswg mjswg pbswg. abp and labp wabp pabp: a',
+        'term of the channel, but of the ratio Vcs / (abp Vgst2Vtm) (1493-1494) with Vcs = Vbsdio - Vbs0eff (1119), which is 0',
+        'because 1090 sets Vbsdio to Vbs0eff. bjtoff (stored, never read); off (seeds only the first iteration, 349); noif',
+        '(b3soifdnoi.c has no body shot noise); ladice0 wadice0 padice0 (the size block stores the binned adice0, which only',
+        'b3soifdcheck.c 298 reads, as the model value). The other l, w and p terms the wide and narrow binned cases leave under',
+        'the bound are held by the cases binned_<mechanism>, each on a device where its mechanism acts.',
     ],
     'dd': [
         'Left out: t4 at a body bias of -0.3 V and 0 V (the answer of t5_ve0), junction_reverse (the',
@@ -1028,19 +1046,10 @@ NO_CELL_MOVES = {
         'b3soiddld.c 1581: at the contact\'s -0.3 V t5_ve0\'s answer, measured within 0.26 of the bound).',
         'rbody, rbsh and nrb (read by b3soiddtemp.c 85-86 and b3soiddld.c 2489-2530 when a tied body has rbody or rbsh: bodyMod',
         '1) move body_resistance_op; the card has neither, so its contact cases tie the body ideally.',
-        'Params no case moves (each taken back to its default on every deck that sets it moves no compared quantity above the',
-        'floor; measured on ngspice-47, fix round 3): off (seeds only the first iteration, b3soiddld.c 378); ladice0 wadice0',
-        'padice0 (the size block stores the binned adice0, which only b3soiddcheck.c 298 reads, as the model value). Terms of',
-        'the current that move it by less than the floor on every deck that gives them (the wide and narrow binned cases, the',
-        'full card): the binning terms (l, w, p) of the subthreshold-swing coefficients cdsc, cdscb, cdscd (b3soiddld.c 1320:',
-        '(cdsc + cdscb vbseff + cdscd vds) Theta0 / Cox, about 0.3 percent of the swing on the card), of the narrow-width',
-        'terms dvt0w, dvt2w (1036, 1222; dvt2w itself too), of the bias terms of the width dwg, dwb (1429), of b0, b1 (the',
-        'Abulk term b0 / (weff + b1), 1475; b0 itself too), of a1, a2 (Lambda, 1643; the cards\' a1 0), of uc (the body-bias',
-        'mobility term, 817), of the tunnel current\'s ntun, istun and of the recombination current\'s isrec (lntun pntun',
-        'wntun pistun wistun pisrec wisrec; the card\'s istun 0), of the gate-induced leakage (pagidl pbgidl pngidl) and the',
-        'impact ionization (pcii), and pprwb; xtun (the tunnel current\'s temperature exponent, read away from tnom only);',
-        'delp (the limit of vbs below phi, 1183); pwr; cgeo (the gate to back-gate overlap of the transient load, cgeo leff:',
-        '2.3e-19 F on the full card).',
+        'Params no case moves (each param of every deck taken back to its default, those the defaults hide scaled by 1.5; measured',
+        'on ngspice-47): off (seeds only the first iteration, b3soiddld.c 378); ladice0 wadice0 padice0 (the size block stores the',
+        'binned adice0, which only b3soiddcheck.c 298 reads, as the model value). The l, w and p terms the wide and narrow binned',
+        'cases leave under the bound are held by the cases binned_<mechanism>, each on a device where its mechanism acts.',
     ],
 }
 
