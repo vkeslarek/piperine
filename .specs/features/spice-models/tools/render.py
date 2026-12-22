@@ -283,6 +283,9 @@ LTRA_FLAGS = {"nocontrol", "steplimit", "nosteplimit", "lininterp", "quadinterp"
 WAVEFORM = {"pulse", "sin", "exp", "pwl", "sffm", "am", "trnoise", "trrandom", "r", "td"}
 PORT_ANALYSIS = {"portnum", "z0", "pwr", "freq", "phase"}
 SOURCES = {"vsrc", "isrc"}
+# The devices whose `ic` vector is the param `ic` (ruling 2026-12-22): ngspice's table has no scalar `icv…` for them, so
+# the vector's own name is the param, `ic: Option<[f64; 3]>`, and the row is no exclusion.
+IC_VECTOR_PARAMS = {"bsim3v32", "bsim3v1", "bsim3v0"}
 MOSFET_SELECTORS = {"bsim1", "bsim2", "bsim3", "bsim3v0", "bsim3v1", "bsim3v32", "bsim4", "bsim4v5", "bsim4v6", "bsim4v7", "bsim3soi_fd", "bsim3soi_dd", "bsim3soi_pd", "bsimsoi", "hisim2", "hisimhv1", "hisimhv2", "dio", "hicum2"}
 
 def exclusion(dev, key, row):
@@ -292,7 +295,7 @@ def exclusion(dev, key, row):
         return "level-version"
     if (dev == "hicum2" and n == "type") or (dev == "vdmos" and n == "vdmos"):
         return "type-keyword"
-    if n == "ic" and "vector" in t:
+    if n == "ic" and "vector" in t and dev not in IC_VECTOR_PARAMS:
         return "ic-vector"
     if dev in SOURCES:
         if n in WAVEFORM:

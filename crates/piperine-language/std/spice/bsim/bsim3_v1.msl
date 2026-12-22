@@ -621,15 +621,12 @@ pub module Bsim3V1(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     nrs: f64 = 1.0;
     /// Device is initially off.
     off: bool = false;
-    /// Initial drain-source voltage [V] (ngspice: `icvds`, the first element of the instance vector `ic`): with the other
-    /// two, the first iteration's voltages, and given, the branch is held at it in the operating point of a transient.
-    icvds: Option<f64>;
-    /// Initial gate-source voltage [V] (ngspice: `icvgs`, the second element of the instance vector `ic`): given, the
-    /// branch is held at it in the operating point of a transient.
-    icvgs: Option<f64>;
-    /// Initial bulk-source voltage [V] (ngspice: `icvbs`, the third element of the instance vector `ic`): given, the
-    /// branch is held at it in the operating point of a transient.
-    icvbs: Option<f64>;
+    /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
+    /// gate-source and bulk-source node differences (`BSIM3v1icVDS`, `BSIM3v1icVGS`, `BSIM3v1icVBS`). Given, they seed the first
+    /// iteration of an equilibrium solve times the polarity, and each branch is held at its element in the operating point
+    /// of a transient (§16 H7); left out, each is 0 (`b3v1set.c` 808-813). ngspice also accepts one or two elements
+    /// (`b3v1par.c` 88-106); the param takes all three.
+    ic: Option<[f64; 3]>;
     /// Non-quasi-static model selector: 0 off, 1 the charge node (an instance and a model parameter of ngspice).
     nqsmod: i32 = 0 where nqsmod == 0 || nqsmod == 1;
     /// Capacitance model selector: 0 the piecewise charges, 1 the charges of `Vgsteff`, 2 the smoothed charges.
@@ -1715,11 +1712,12 @@ analog for Bsim3V1 {
     // threshold, `vds` by `limvds`, `vbs` by `pnjlim`. ngspice limits around the previous iteration's `von` and, when the
     // previous `vds` is negative, limits `vgd` and `vbd` instead; here the threshold is `vth0` at this size, and the
     // limiting changes only the path to the solution. The first iteration (`MODEINITJCT`) starts at 0 when `off`, else at
-    // the initial voltages times the polarity, or, when all three are zero (each left out is zero), at `vgs = vth0 + 0.1`,
+    // the initial voltages times the polarity, or, when all three are zero (left out, each is zero), at `vgs = vth0 + 0.1`,
     // `vds = 0.1`, `vbs = 0`.
-    let initial_drain = polarity_sign * icvds.unwrap_or(0.0);
-    let initial_gate = polarity_sign * icvgs.unwrap_or(0.0);
-    let initial_bulk = polarity_sign * icvbs.unwrap_or(0.0);
+    let initial_voltages = ic.unwrap_or([0.0, 0.0, 0.0]); // icVDS, icVGS, icVBS (b3v1set.c 808-813: 0 when not given)
+    let initial_drain = polarity_sign * initial_voltages[0];
+    let initial_gate = polarity_sign * initial_voltages[1];
+    let initial_bulk = polarity_sign * initial_voltages[2];
     let initial_zero = initial_drain == 0.0 && initial_gate == 0.0 && initial_bulk == 0.0;
     let seed_drain = if off {
         0.0
@@ -2149,8 +2147,8 @@ analog for Bsim3V1 {
     // The three branches from the source: each held at its initial voltage in the operating point of a transient when
     // that voltage is given (§16 H7), else its current, and the channel's noise beside the drain's.
     let held = analysis(Analysis::Transient) && is_static();
-    if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap();
+    if ic.is_some() && held {
+        v(drain, source) +> initial_voltages[0];
     } else {
         i(drain, source) +> drain_flow + white_noise(thermal_density, "id") + noise(
             if noimod == 1 || noimod == 4 {
@@ -2161,13 +2159,13 @@ analog for Bsim3V1 {
             "1overf",
         );
     }
-    if icvgs.is_some() && held {
-        v(g, source) +> icvgs.unwrap();
+    if ic.is_some() && held {
+        v(g, source) +> initial_voltages[1];
     } else {
         i(g, source) +> gate_flow;
     }
-    if icvbs.is_some() && held {
-        v(b, source) +> icvbs.unwrap();
+    if ic.is_some() && held {
+        v(b, source) +> initial_voltages[2];
     } else {
         i(b, source) +> bulk_flow;
     }

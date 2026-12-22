@@ -525,12 +525,12 @@ pub module Bsim3V0(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
     nrs: f64 = 1.0;
     /// Device is initially off.
     off: bool = false;
-    /// Initial drain-source voltage [V] (ngspice: the first element of the instance vector `ic`); given, the branch is held at it in the operating point of a transient.
-    icvds: Option<f64>;
-    /// Initial gate-source voltage [V] (ngspice: the second element of the instance vector `ic`); given, the branch is held at it in the operating point of a transient.
-    icvgs: Option<f64>;
-    /// Initial bulk-source voltage [V] (ngspice: the third element of the instance vector `ic`); given, the branch is held at it in the operating point of a transient.
-    icvbs: Option<f64>;
+    /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
+    /// gate-source and bulk-source node differences (`BSIM3v0icVDS`, `BSIM3v0icVGS`, `BSIM3v0icVBS`). Given, they seed the first
+    /// iteration of an equilibrium solve times the polarity, and each branch is held at its element in the operating point
+    /// of a transient (§16 H7); left out, each is 0 (`b3v0set.c` 764-769). ngspice also accepts one or two elements
+    /// (`b3v0par.c` 82-100); the param takes all three.
+    ic: Option<[f64; 3]>;
     /// Non-quasi-static model selector: 0 none, any other value the charge node of the non-quasi-static model (ngspice: the instance's `nqsmod`, else the model's).
     nqsmod: i32 = 0;
     /// Capacitance model selector: 1 the piecewise charge model; any other value the smooth model of `capmod` 0 and 2 of the BSIM3v3.0 manual (ngspice tests `== 1` only).
@@ -1535,9 +1535,10 @@ analog for Bsim3V0 {
 
     // b3v0ld.c: the seeds of MODEINITJCT and the limiting of the terminal voltages, each written over the three probes
     // v(g, source), v(drain, source) and v(b, source), so that `ddx` sees every voltage the device reads
-    let initial_drain = polarity_sign * icvds.unwrap_or(0.0);
-    let initial_gate = polarity_sign * icvgs.unwrap_or(0.0);
-    let initial_bulk = polarity_sign * icvbs.unwrap_or(0.0);
+    let initial_voltages = ic.unwrap_or([0.0, 0.0, 0.0]); // icVDS, icVGS, icVBS (b3v0set.c 764-769: 0 when not given)
+    let initial_drain = polarity_sign * initial_voltages[0];
+    let initial_gate = polarity_sign * initial_voltages[1];
+    let initial_bulk = polarity_sign * initial_voltages[2];
     let initial_zero = initial_drain == 0.0 && initial_gate == 0.0 && initial_bulk == 0.0;
     let seed_drain = if off {
         0.0
@@ -2031,18 +2032,18 @@ analog for Bsim3V0 {
     let gate_flow = polarity_sign * ddt(qgate);
     let bulk_flow = polarity_sign * (cbs + gmin() * vbs + cbd + gmin() * vbd - isub + ddt(qb));
     let held = analysis(Analysis::Transient) && is_static();
-    if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap();
+    if ic.is_some() && held {
+        v(drain, source) +> initial_voltages[0];
     } else {
         i(drain, source) +> multiplier * (drain_flow + dxpart * qdef_flow) + channel_noise;
     }
-    if icvgs.is_some() && held {
-        v(g, source) +> icvgs.unwrap();
+    if ic.is_some() && held {
+        v(g, source) +> initial_voltages[1];
     } else {
         i(g, source) +> multiplier * (gate_flow - qdef_flow);
     }
-    if icvbs.is_some() && held {
-        v(b, source) +> icvbs.unwrap();
+    if ic.is_some() && held {
+        v(b, source) +> initial_voltages[2];
     } else {
         i(b, source) +> multiplier * bulk_flow;
     }

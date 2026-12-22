@@ -2756,7 +2756,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: none (document)
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, bsim3`
-**Written, untested (2026-12-22)**: `interface/bsim.md` (sections `Bsim3`, `Bsim3V32`, `Bsim3V1`, `Bsim3V0`; the merge joins T95's `Bsim1`, `Bsim2`), `tools/interface.py` (bsim3 block); needs none (document) (ruling 2026-12-22: no `temp`/`dtemp` rows, decision 12 rewritten: ngspice's BSIM3 tables have neither)
+**Written, untested (2026-12-22)**: `interface/bsim.md` (sections `Bsim3`, `Bsim3V32`, `Bsim3V1`, `Bsim3V0`; the merge joins T95's `Bsim1`, `Bsim2`), `tools/interface.py` (bsim3 block); needs none (document) (ruling 2026-12-22: no `temp`/`dtemp` rows, decision 12 rewritten: ngspice's BSIM3 tables have neither) (ruling 2026-12-22: decision 13, the variants' `ic` vector is the param `ic`)
 
 #### T101: `Bsim3`: setup and temperature
 
@@ -2858,7 +2858,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3V32`
-**Written, untested (2026-12-22)**: crates/piperine-language/std/spice/bsim/bsim3_v32.msl, crates/piperine-language/std/spice/bsim/mod.msl, crates/piperine-language/src/pom/standard_library.rs, crates/piperine-language/std/spice/NOTICE, crates/piperine-language/tests/std/spice_devices.tsv; needs F2, SC1, SC2, SC3 (ruling 2026-12-22: `temp`, `dtemp` removed, `device_kelvin(None, 0.0)`)
+**Written, untested (2026-12-22)**: crates/piperine-language/std/spice/bsim/bsim3_v32.msl, crates/piperine-language/std/spice/bsim/mod.msl, crates/piperine-language/src/pom/standard_library.rs, crates/piperine-language/std/spice/NOTICE, crates/piperine-language/tests/std/spice_devices.tsv; needs F2, SC1, SC2, SC3 (ruling 2026-12-22: `temp`, `dtemp` removed, `device_kelvin(None, 0.0)`) (ruling 2026-12-22: `icvds`, `icvgs`, `icvbs` replaced by ngspice's `ic: Option<[f64; 3]>`)
 
 #### T106: `Bsim3V1` and `Bsim3V0`
 
@@ -2878,8 +2878,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: smoke twins in `crates/piperine-parity/tests/spice/bsim/`
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim3V1 and Bsim3V0`
-**Written, untested (2026-12-22)**: crates/piperine-language/std/spice/bsim/bsim3_v1.msl; needs F2, SC1, SC2, SC3 (ruling 2026-12-22: `temp`, `dtemp` removed, `device_kelvin(None, 0.0)`)
-**Written, untested (2026-12-22)**: `crates/piperine-language/std/spice/bsim/bsim3_v0.msl`; needs F2, SC1, SC2, SC3
+**Written, untested (2026-12-22)**: crates/piperine-language/std/spice/bsim/bsim3_v1.msl; needs F2, SC1, SC2, SC3 (ruling 2026-12-22: `temp`, `dtemp` removed, `device_kelvin(None, 0.0)`) (ruling 2026-12-22: `icv*` replaced by ngspice's `ic: Option<[f64; 3]>`)
+**Written, untested (2026-12-22)**: `crates/piperine-language/std/spice/bsim/bsim3_v0.msl`; needs F2, SC1, SC2, SC3 (ruling 2026-12-22: `icv*` replaced by ngspice's `ic: Option<[f64; 3]>`)
 
 #### T107: Parity matrix: the earlier BSIM3 versions
 
@@ -2900,7 +2900,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice the earlier BSIM3 versions matrix`
-**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bsim/bsim3_v32/` (74 twins), `bsim3_v1/` (75 twins, 2 reason cells), `bsim3_v0/` (38 twins), each with `matrix.toml` and `devices.msl`; their three tests in `tests/parity/spice/bsim.rs`; their rows of `tests/spice/coverage.tsv` (ceilings 0, 2, 3: `temp`, `dtemp`, and the `icv*` of `Bsim3V0`); needs SC1, F2, ngspice on `PATH` (ruling 2026-12-22: the `bsim3_v32` cell `instance_temperature` removed with `temp`/`dtemp`, floor 73; `bsim3_v1` ceiling 0)
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bsim/bsim3_v32/` (74 twins), `bsim3_v1/` (75 twins, 2 reason cells), `bsim3_v0/` (38 twins), each with `matrix.toml` and `devices.msl`; their three tests in `tests/parity/spice/bsim.rs`; their rows of `tests/spice/coverage.tsv` (ceilings 0, 2, 3: `temp`, `dtemp`, and the `icv*` of `Bsim3V0`); needs SC1, F2, ngspice on `PATH` (ruling 2026-12-22: the `bsim3_v32` cell `instance_temperature` removed with `temp`/`dtemp`, floor 73; `bsim3_v1` ceiling 0) (ruling 2026-12-22: the `initial_conditions` twins of `bsim3_v32` and `bsim3_v1` set `ic: Some([..])`; `bsim3_v0` ceiling 1, `ic`)
 
 #### T108: Book and close: phase 12
 

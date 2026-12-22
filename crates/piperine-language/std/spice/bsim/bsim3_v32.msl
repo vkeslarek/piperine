@@ -550,12 +550,12 @@ pub module Bsim3V32(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     delvto: f64 = 0.0;
     /// Low-field mobility multiplier.
     mulu0: f64 = 1.0;
-    /// Initial drain-source voltage [V] (ngspice: the first value of `ic`).
-    icvds: Option<f64>;
-    /// Initial gate-source voltage [V] (ngspice: the second value of `ic`).
-    icvgs: Option<f64>;
-    /// Initial bulk-source voltage [V] (ngspice: the third value of `ic`).
-    icvbs: Option<f64>;
+    /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
+    /// gate-source and bulk-source node differences (`BSIM3v32icVDS`, `BSIM3v32icVGS`, `BSIM3v32icVBS`). Given, they seed the first
+    /// iteration of an equilibrium solve times the polarity, and each branch is held at its element in the operating point
+    /// of a transient (§16 H7); left out, each is 0 (`b3v32set.c` 962-967). ngspice also accepts one or two elements
+    /// (`b3v32par.c` 99-117); the param takes all three.
+    ic: Option<[f64; 3]>;
     /// The channel type (ngspice: the keywords `nmos`, `pmos`).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;
     /// Bin unit selector: 1 the length and width of the binning terms are in µm, 0 in m.
@@ -2105,25 +2105,26 @@ analog for Bsim3V32 {
     // b3v32ld.c: the limited terminal voltages, in the frame of an n-channel device. ngspice limits vgs or vgd against the
     // last threshold and vbs or vbd by the sign of the last vds; here each of vgs, vds, vbs is limited once, against the
     // zero-bias threshold, and the other three are formed from them.
-    let all_initial_zero = icvds.unwrap_or(0.0) == 0.0 && icvgs.unwrap_or(0.0) == 0.0 && icvbs.unwrap_or(0.0) == 0.0;
+    let initial_voltages = ic.unwrap_or([0.0, 0.0, 0.0]); // icVDS, icVGS, icVBS (b3v32set.c 962-967: 0 when not given)
+    let all_initial_zero = initial_voltages[0] == 0.0 && initial_voltages[1] == 0.0 && initial_voltages[2] == 0.0;
     let seed_gate = if off {
         0.0
     } else if all_initial_zero {
         polarity_sign * threshold + 0.1
     } else {
-        polarity_sign * icvgs.unwrap_or(0.0)
+        polarity_sign * initial_voltages[1]
     };
     let seed_drain = if off {
         0.0
     } else if all_initial_zero {
         0.1
     } else {
-        polarity_sign * icvds.unwrap_or(0.0)
+        polarity_sign * initial_voltages[0]
     };
     let seed_bulk = if off || all_initial_zero {
         0.0
     } else {
-        polarity_sign * icvbs.unwrap_or(0.0)
+        polarity_sign * initial_voltages[2]
     };
     let fet_threshold = polarity_sign * threshold;
     let gate_source = limit(polarity_sign * v(g, source), |new, old| fetlim(new, old, fet_threshold), seed_gate); // vgs
@@ -2745,18 +2746,18 @@ analog for Bsim3V32 {
     let bulk_current = ddt(bulk_state) + source_junction_current + drain_junction_current - substrate_current;
 
     let held = analysis(Analysis::Transient) && is_static();
-    if icvgs.is_some() && held {
-        v(g, source) +> polarity_sign * icvgs.unwrap();
+    if ic.is_some() && held {
+        v(g, source) +> polarity_sign * initial_voltages[1];
     } else {
         i(g, source) +> multiplier * polarity_sign * gate_current;
     }
-    if icvds.is_some() && held {
-        v(drain, source) +> polarity_sign * icvds.unwrap();
+    if ic.is_some() && held {
+        v(drain, source) +> polarity_sign * initial_voltages[0];
     } else {
         i(drain, source) +> multiplier * polarity_sign * drain_terminal_current;
     }
-    if icvbs.is_some() && held {
-        v(b, source) +> polarity_sign * icvbs.unwrap();
+    if ic.is_some() && held {
+        v(b, source) +> polarity_sign * initial_voltages[2];
     } else {
         i(b, source) +> multiplier * polarity_sign * bulk_current;
     }
@@ -2926,7 +2927,7 @@ analog for Bsim3V32 {
             }
         }
     };
-    if !(icvds.is_some() && held) {
+    if !(ic.is_some() && held) {
         i(drain, source) +> white_noise(4.0 * BOLTZMANN * kelvin * thermal_conductance, "id");
         i(drain, source) +> noise(flicker_density, "1overf");
     }
