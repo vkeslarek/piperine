@@ -1,4 +1,4 @@
-//! Twin of `deck_diffamp_tran.cir`: ngspice's tests/vbic/diffamp.cir: the differential pair with its pnp mirror loads, `.tran 1n 1u 0 0.1n` (the deck's cap of 10 ns moves ngspice's answer; at 0.1 ns it no longer moves); td on the npn card only, as ngspice-47 solves no pnp with td (deviations.md VBIC-2); qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4).
+//! Twin of `deck_diffamp_tran.cir`: ngspice's tests/vbic/diffamp.cir: the differential pair with its pnp mirror loads, `.tran 0.25n 1u 0 0.025n` (the deck's cap of 10 ns moves ngspice's answer, and so does 0.1 ns, by 0.38 of the contract against 0.025 ns; the cap of 0.025 ns, a tenth of the print step and so the twin's cap too, moves it by 0.03 against 0.00625 ns); a tenth more on cjc moves it by 770 times the contract, on tf by 9, and td 0 by 170; td on the npn card only, as ngspice-47 solves no pnp with td (deviations.md VBIC-2); qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4).
 mod devices;
 use devices::*;
 use std::spice::bipolar::{Vbic, BjtPolarity};

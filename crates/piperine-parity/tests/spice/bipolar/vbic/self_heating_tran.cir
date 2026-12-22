@@ -1,4 +1,4 @@
-* self-heating in a transient: a base ramp of 200 ns and the thermal time constant of rth and cth (300 ns), with ngspice's step capped at 0.05 ns, where its answer moves by 0.06 of the contract against a cap of 0.025 ns (by 0.67 between 0.2 ns and 0.1 ns); qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)
+* self-heating in a transient: a base ramp of 200 ns and the thermal time constant of rth and cth (300 ns), printed every 0.5 ns with ngspice's step capped at 0.05 ns, a tenth of the print step and so the twin's cap too, where ngspice's answer moves by 0.07 of the contract against a cap of 0.0125 ns (by 0.67 between 0.2 ns and 0.1 ns); a tenth more on rth moves v(dt) by 91 times the contract, on cth by 89; qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)
 V1 vin 0 PULSE(0 1 1e-07 2e-07 2e-07 1e-05)
 R1 vin b 1000
 V2 vcc 0 DC 5
@@ -10,5 +10,5 @@ Q1 c b 0 0 dt n1
 + tr=1e-10 td=0 rth=300 xre=1 xrbi=1.2 xrci=1.5 xrs=0.8 xvo=0.3 ea=1.1 eaie=1.08 eaic=1.09 eais=1.11
 + eane=1.05 eanc=1.06 eans=1.07 xis=3.5 xii=3.2 xin=2.8 tnf=0.0001 tavc=0.001 xikf=-0.5 xrcx=0.9
 + xrbx=0.7 xrbp=0.6 isrr=2 xisr=1.5 dear=0.05 eap=1.1 dtemp=3 cth=1e-09 selft=1)
-.tran 2n 5u 0 0.05n
+.tran 0.5n 5u 0 0.05n
 .end

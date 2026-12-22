@@ -21,7 +21,7 @@ quantities = ["v(e1_p)", "v(q1_e)", "v(q5_b)", "v(q9_b)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "ngspice's tests/vbic/diffamp.cir: the differential pair with its pnp mirror loads, `.tran 1n 1u 0 0.1n` (the deck's cap of 10 ns moves ngspice's answer; at 0.1 ns it no longer moves); td on the npn card only, as ngspice-47 solves no pnp with td (deviations.md VBIC-2); qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
+condition = "ngspice's tests/vbic/diffamp.cir: the differential pair with its pnp mirror loads, `.tran 0.25n 1u 0 0.025n` (the deck's cap of 10 ns moves ngspice's answer, and so does 0.1 ns, by 0.38 of the contract against 0.025 ns; the cap of 0.025 ns, a tenth of the print step and so the twin's cap too, moves it by 0.03 against 0.00625 ns); a tenth more on cjc moves it by 770 times the contract, on tf by 9, and td 0 by 170; td on the npn card only, as ngspice-47 solves no pnp with td (deviations.md VBIC-2); qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
 analysis = "tran"
 case = "deck_diffamp_tran"
 quantities = ["v(e1_p)"]
@@ -157,7 +157,7 @@ quantities = ["i(v2)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "an npn switch driven through 5 kOhm by a base pulse: the diffusion charges, the excess phase and the storage time, with ngspice's step capped at 1 ps, where its answer moves by 0.08 of the contract against a cap of 0.5 ps (by 1.0 between 5 ps and 2.5 ps, at the corner of the pulse on v(b)); qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
+condition = "an npn switch driven through 5 kOhm by a base pulse: the diffusion charges, the excess phase and the storage time, printed every 10 ps with ngspice's step capped at 1 ps, a tenth of the print step and so the twin's cap too, where ngspice's answer moves by 0.04 of the contract against a cap of 0.25 ps (by 1.0 between 5 ps and 2.5 ps, at the corner of the pulse on v(b)); a tenth more on tr moves it by 560 times the contract, on tf by 32, on td by 1.7, and td 0 by 16; qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
 analysis = "tran"
 case = "storage_time"
 quantities = ["v(out)", "v(b)"]
@@ -300,7 +300,7 @@ quantities = ["i(v2)", "v(dt)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "self-heating in a transient: a base ramp of 200 ns and the thermal time constant of rth and cth (300 ns), with ngspice's step capped at 0.05 ns, where its answer moves by 0.06 of the contract against a cap of 0.025 ns (by 0.67 between 0.2 ns and 0.1 ns); qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
+condition = "self-heating in a transient: a base ramp of 200 ns and the thermal time constant of rth and cth (300 ns), printed every 0.5 ns with ngspice's step capped at 0.05 ns, a tenth of the print step and so the twin's cap too, where ngspice's answer moves by 0.07 of the contract against a cap of 0.0125 ns (by 0.67 between 0.2 ns and 0.1 ns); a tenth more on rth moves v(dt) by 91 times the contract, on cth by 89; qco 0, as ngspice's transient with qco depends on the step (deviations.md VBIC-4)"
 analysis = "tran"
 case = "self_heating_tran"
 quantities = ["v(c)", "v(dt)"]
