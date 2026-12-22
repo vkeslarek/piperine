@@ -6090,10 +6090,11 @@ analog for Bsim4SoiDevice {
 
     // dcop.c 87 and 113 with b4soild.c 506-530: with vbsusr given, the values ngspice reports of an operating point
     // (b4soiask.c) are those of the load it makes after the solve at vbs = vbsusr with every other voltage of the operating
-    // point (MODEINITSMSIG), the evaluation vbsusr_load; a point of a DC sweep has no such load (dctrcurv.c), so there and
-    // in every other solve they are this load's
+    // point (MODEINITSMSIG), the evaluation vbsusr_load; a point of a DC sweep has no such load (dctrcurv.c), nor has the
+    // operating point that starts a transient (dctran.c: `@m1[vbs]` at t = 0 is the solved value), so there and in every
+    // other solve they are this load's
     if !vbsusr_evaluation && vbsusr.is_some() {
-        if is_operating_point() {
+        if is_operating_point() && !analysis(Analysis::Transient) {
             vbs = vbsusr_load.analog.vbs;
             vgs = vbsusr_load.analog.vgs;
             vds = vbsusr_load.analog.vds;
