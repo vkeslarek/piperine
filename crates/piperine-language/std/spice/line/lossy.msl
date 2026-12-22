@@ -446,7 +446,9 @@ pub module LossyTransmissionLine(p1: Electrical, n1: Electrical, p2: Electrical,
     /// Absolute tolerance of the same test [V/s or A/s] (ngspice: `abs`).
     abs: f64 = 1.0;
     /// Initial voltage at end 1 [V] (ngspice: `v1`, or the first of `ic`): given, any of the four, the far wave before one
-    /// delay is the one the initial conditions say, the held start of ngspice's `uic`.
+    /// delay is the one the initial conditions say, as ngspice's `uic` holds it (`ltraload.c` 711-721; a missing one is 0).
+    /// ngspice also uses them as the baseline of the RLC and RC convolutions; `convolve`'s baseline is the solved start
+    /// (deviation LTRA-2).
     v1: Option<f64>;
     /// Initial voltage at end 2 [V] (ngspice: `v2`, the third of `ic`).
     v2: Option<f64>;
