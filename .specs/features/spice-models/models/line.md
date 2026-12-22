@@ -64,7 +64,7 @@ Read-only quantities (7; each becomes an operating-point variable of the same na
 
 Read-only quantities (4; each becomes an operating-point variable of the same name unless it is a node number): `pos_node1`, `neg_node1`, `pos_node2`, `neg_node2`.
 
-**Model parameters: 15 settable.**
+**Model parameters: 17 settable.**
 
 | MSL name | ngspice name | Type | Default in ngspice | Given-ness | Meaning |
 | --- | --- | --- | --- | --- | --- |
@@ -73,6 +73,8 @@ Read-only quantities (4; each becomes an operating-point variable of the same na
 | `g` | `g` | real | `0.0` | default | Conductance per metre |
 | `c` | `c` | real | — | unresolved | Capacitance per metre |
 | `len` | `len` | real | — | unresolved | length of line |
+| `rel` | `rel` | real | `1` | default | Rel. rate of change of deriv. for bkpt |
+| `abs` | `abs` | real | `1` | default | Abs. rate of change of deriv. for bkpt |
 | `nocontrol` | `nocontrol` | flag | — | flag | No timestep control |
 | `steplimit` | `steplimit` | flag | — | flag | always limit timestep to 0.8*(delay of line) |
 | `nosteplimit` | `nosteplimit` | flag | — | flag | don't always limit timestep to 0.8*(delay of line) |
@@ -85,8 +87,6 @@ Read-only quantities (4; each becomes an operating-point variable of the same na
 | `compactabs` | `compactabs` | real | — | unresolved | special abstol for straight line checking |
 
 Type keywords of the model card (they become the polarity param, or select the module): `ltra`.
-
-Read-only quantities (2; each becomes an operating-point variable of the same name unless it is a node number): `rel`, `abs`.
 
 ## `txl`: Simple Lossy Transmission Line
 

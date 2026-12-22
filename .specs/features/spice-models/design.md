@@ -101,7 +101,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 ### 3.2 Names
 
 1. A param's name is the name of the first entry of the ngspice table for that quantity, in lower case. Aliases (the entries ngspice marks redundant) are not names.
-2. The rename table is closed: `as` to `as_`, `pub` to `pub_` (keywords); `ic-vds`, `ic-vgs` to `icvds`, `icvgs`; the model's `m` to `mj` (diode, VDMOS) and to `m_knee` (MESA, HFET1, HFET2); Mos6's model `ps` to `ps_sat`; `on` and `off` of the switches to `initial`; the type keywords and hicum's `type` to `polarity`. A guard compares every other param name with the ngspice table.
+2. The rename table is closed: `as` to `as_`, `pub` to `pub_` (keywords); `ic-vds`, `ic-vgs` to `icvds`, `icvgs`; the model's `m` to `mj` (diode, VDMOS) and to `m_knee` (MESA, HFET1, HFET2); Mos6's model `ps` to `ps_sat`; `on` and `off` of the switches to `initial`; the exclusive flag groups of `ltra` to `interpolation` (`lininterp`, `quadinterp`, `mixedinterp`) and `step_control` (`steplimit`, `nosteplimit`); the type keywords and hicum's `type` to `polarity`. A guard compares every other param name with the ngspice table.
 3. Where a name is in both the instance and the model table with one meaning (some 130 cases, most of them in BSIM4 and HiSIM_HV), the module has one param.
 4. Module names, port names, namespaces, enums, variants and functions are full words, or the device's established name written as a word.
 5. Ports: `p, n` for two-terminal elements; `a, k` for diodes; `c, b, e, s` for bipolar transistors; `d, g, s, b` for MOSFETs; `d, g, s` for JFETs and MESFETs; `cp, cn` for a controlling voltage; `sp, sn` for a current-sensing branch; `p1, n1, p2, n2` for a two-port line; `tj`, `dt`, `tcase` for thermal terminals, as their model names them.
@@ -114,7 +114,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 | integer that counts (`n` of URC, `np` of a pulse) | `u32` or `Option<u32>` |
 | integer that selects (`capmod`, `mobmod`, `tlev`, `nlev`, `noimod`) | `i32`, with a `where` listing the values the model accepts. An enum per selector would give 200 enums whose variants are numbers; the numbers are the documented vocabulary of each model. |
 | flag | `bool` |
-| a group of exclusive flags | one enum param |
+| a group of exclusive flags | one enum param, its variants the flags; ngspice has no name for the group, so the param's name is a row of the rename table (§3.2 rule 2) |
 | real vector that is a list of scalars (`ic`) | the scalar params that already exist |
 | real vector that is data (`pwl`, the matrices of `cpl`) | an array param with a const-generic length |
 | expression (`asrc`) | a value input |
@@ -185,7 +185,7 @@ The closed list. A guard fails when a settable ngspice parameter is neither a pa
 | `expression` | `i`, `v` of `asrc` | B | the module (`BehavioralCurrentSource`, `BehavioralVoltageSource`) and its value input |
 | `thermal-flag` | `thermal` flag | diode, VDMOS | the `…SelfHeating` module |
 | `switch-state` | `on`, `off` | switches | `initial` |
-| `ltra-flags` | the eight exclusive option flags of `ltra` | `ltra` | two enum params |
+| `ltra-flags` | the five exclusive option flags of `ltra` (`lininterp`, `quadinterp`, `mixedinterp`; `steplimit`, `nosteplimit`) | `ltra` | two enum params, `interpolation` and `step_control`; the independent flags `nocontrol`, `truncnr`, `truncdontcut` are `bool` params of their own names |
 
 ---
 

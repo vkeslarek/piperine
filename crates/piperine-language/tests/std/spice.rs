@@ -446,7 +446,7 @@ mod gates {
 
     impl SpiceGates {
         /// The names the rename table gives (design §3.2): a param may carry one though no ngspice table does.
-        const RENAMED: [&'static str; 9] = ["as_", "pub_", "icvds", "icvgs", "mj", "m_knee", "ps_sat", "initial", "polarity"];
+        const RENAMED: [&'static str; 11] = ["as_", "pub_", "icvds", "icvgs", "mj", "m_knee", "ps_sat", "initial", "polarity", "interpolation", "step_control"];
 
         /// Word parts a name must not use: the abbreviations of ngspice's own letters and the usual shortenings.
         const ABBREVIATIONS: [&'static str; 24] = ["res", "cap", "ind", "dio", "bjt", "mos", "sw", "csw", "tra", "txl", "cpl", "ltra", "urc", "tmp", "num", "val", "cfg", "cnt", "idx", "vol", "cur", "src", "dst", "ctrl"];
