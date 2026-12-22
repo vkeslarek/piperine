@@ -1,4 +1,4 @@
-//! Twin of `ac_multiplier.cir`: the capacitances of two parallel n-channel floating-body devices (the card of tests/bsim3soipd/nmospd.mod, m 2) in saturation.
+//! Twin of `ac_multiplier.cir`: the capacitances of two parallel n-channel floating-body devices (the card of tests/bsim3soipd/nmospd.mod, m 2) in the linear region, the drain at 3.7 mV.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -137,7 +137,7 @@ module AcMultiplier() {
     signal vgate: Electrical;
     let vin = Source { dc: 1.5, ac: 1.0 }(vgate, gnd);
     let rg = Resistor { r: 100000.0 }(vgate, g);
-    let vdd = Source { dc: 2.0 }(dd, gnd);
+    let vdd = Source { dc: 0.5 }(dd, gnd);
     let rd = Resistor { r: 10000.0 }(dd, d);
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);

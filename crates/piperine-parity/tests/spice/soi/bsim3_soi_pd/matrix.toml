@@ -603,9 +603,16 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod with rsh 10 and shmod 1) at vds 1.5 V and vgs 1.5 V with every instance param given: m 2, the areas, perimeters and squares, rth0 and cth0 of the instance, the body contact parasitics and vbsusr, which no operating point reads: the drain and contact currents"
+condition = "an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod with rsh 10 and shmod 1) at vds 1.5 V and vgs 1.5 V with every instance param given: m 2, the areas, perimeters and squares, rth0 and cth0 of the instance, the body contact parasitics and vbsusr, which no operating point reads: the drain current"
 analysis = "op"
 case = "instance_parameters"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the device of instance_parameters with m 1: the contact current: the drain and contact currents"
+analysis = "op"
+case = "instance_parameters_single"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
@@ -666,7 +673,7 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the capacitances of two parallel n-channel floating-body devices (the card of tests/bsim3soipd/nmospd.mod, m 2) in saturation: the gate and drain voltages, magnitude and phase"
+condition = "the capacitances of two parallel n-channel floating-body devices (the card of tests/bsim3soipd/nmospd.mod, m 2) in the linear region, the drain at 3.7 mV: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
 case = "ac_multiplier"
 quantities = ["v(g)", "v(d)"]
@@ -697,6 +704,11 @@ contract = "TRAN_VOLTAGE"
 condition = "ngspice's tests/bsim3soipd/RampVg2.cir: the body potential @m1[vbs] its print line reads"
 analysis = "tran"
 reason = "the floating body is a signal inside the device module; the walker reads a reported value (`@m1[name=device.name]`, SPM-17) at an operating point only, and RampVg2 is a transient, so the drain voltage of the case ramp_vg2 is compared instead (the case reported_quantities compares reported values at an operating point)"
+
+[[cell]]
+condition = "the device of instance_parameters (m 2, the body tied) at vds 1.5 V and vgs 1.5 V: the contact current i(vp)"
+analysis = "op"
+reason = "a measured ngspice bug (ledger B3SOIPD-1): b3soipdld.c 4056 stamps the drain-prime column of the body row without m, where the right side of the row (3993) has m, so the solution keeps (m - 1)(-gigd + gcbdb + gbbdp) times the voltage of the drain-prime node on the body row, a current that depends on the choice of the reference node. ngspice gives i(vp) 4.6314e-10 A at m 1 and -5.476e-9 A at m 2 (-2.717e-8 A with every source raised by 5 V, 1.622e-8 A with every source lowered by 5 V); two devices of m 1 in parallel give 9.263e-10 A, which is what the library gives at m 2"
 
 [[cell]]
 condition = "two n-channel floating-body devices of one size (the card of tests/bsim3soipd/nmospd.mod with wint -5e-7, so weff 11 um against w 10 um, and csdesw 1e-10; pd = ps = 0, below weff) at vgs 1.5 V and vds 2 V, the back gate of each driven by its own source with AC 1: the AC current of each back-gate source"

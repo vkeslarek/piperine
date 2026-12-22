@@ -681,7 +681,18 @@ class Bench:
             # B3SOIDD's contact at the source's potential carries 4e-13 A here, below the floor
             c.cell('op', ['i(vd)'], 'DC_CURRENT', 'the drain current')
         else:
-            c.cell('op', ['i(vd)', 'i(vp)'], 'DC_CURRENT', 'the drain and contact currents')
+            if m.key == 'pd':
+                # b3soipdld.c 4056 stamps BdpPtr without m: with m 2 ngspice's contact current is wrong (deviations.md B3SOIPD-1), so
+                # m 2 compares the drain current and m 1, with every other param as here, the contact current
+                c.cell('op', ['i(vd)'], 'DC_CURRENT', 'the drain current')
+                single = self.new('instance_parameters_single', 'the device of instance_parameters with m 1: the contact current')
+                self.bias(single, 'nmos', 'contact', 1.5, 1.5, changes={'rsh': '10.0', 'shmod': '1'}, instance=inst | {'m': '1.0'})
+                single.analysis = '.op'
+                single.cell('op', ['i(vd)', 'i(vp)'], 'DC_CURRENT', 'the drain and contact currents')
+                self.refusals.append(('the device of instance_parameters (m 2, the body tied) at vds 1.5 V and vgs 1.5 V: the contact current i(vp)', 'op',
+                                      'a measured ngspice bug (ledger B3SOIPD-1): b3soipdld.c 4056 stamps the drain-prime column of the body row without m, where the right side of the row (3993) has m, so the solution keeps (m - 1)(-gigd + gcbdb + gbbdp) times the voltage of the drain-prime node on the body row, a current that depends on the choice of the reference node. ngspice gives i(vp) 4.6314e-10 A at m 1 and -5.476e-9 A at m 2 (-2.717e-8 A with every source raised by 5 V, 1.622e-8 A with every source lowered by 5 V); two devices of m 1 in parallel give 9.263e-10 A, which is what the library gives at m 2'))
+            else:
+                c.cell('op', ['i(vd)', 'i(vp)'], 'DC_CURRENT', 'the drain and contact currents')
         if m.key == 'dd':
             # b3soiddset.c 1014-1027 and b3soiddld.c 2484-2540: a tied body with rbody or rbsh given is bodyMod 1, the body behind
             # rbody / sqrt(Vcs) in series with rbsh times the squares nrb (b3soiddtemp.c 85-86); the card has neither, so its
@@ -737,12 +748,13 @@ class Bench:
             self.bias(c, 'nmos', 'contact', 1.5, 0.0, changes=tunnel)
             c.analysis = '.dc vg -1.5 2 0.05'
             c.cell('dc', ['i(vd)', 'i(vg)', 'i(vp)'], 'DC_CURRENT', 'the drain, gate and contact currents')
-            # b3soipdacld.c 262 and 298 stamp the body row with m: the missing m of b3soipdld.c 4056 (deviations.md B3SOIPD-1) is of
-            # the DC and transient Jacobian only, so AC with m 2 is a twin
             # b3soipdld.c 305-316: with vbsusr the small-signal load evaluates the device at vbs = vbsusr
             self.ac('ac_vbsusr', 'the capacitances of an n-channel floating-body device (%s with capmod 3, vbsusr 0.5) in saturation: the small-signal load at vbs = vbsusr' % nm, 1.5, 2.0, changes={'capmod': '3'}, instance={'vbsusr': '0.5'})
             self.noise('noise_vbsusr', 'the noise of an n-channel floating-body device (%s, kf 1e-26, af 1.2, ef 1.1, vbsusr 0.5) in saturation, the drain fed through 2 kOhm: the noise load at vbs = vbsusr' % nm, instance={'vbsusr': '0.5'})
-            self.ac('ac_multiplier', 'the capacitances of two parallel n-channel floating-body devices (%s, m 2) in saturation' % nm, 1.5, 2.0, instance={'m': '2.0'})
+            # b3soipdacld.c 262 and 298 stamp the body row with m, but the operating point keeps the residue of b3soipdld.c 4056
+            # (deviations.md B3SOIPD-1), which is proportional to the drain voltage: the drain is held near 0 V (3.7 mV), where
+            # m 2 agrees with two devices of m 1 within 0.15 of the bound (measured)
+            self.ac('ac_multiplier', 'the capacitances of two parallel n-channel floating-body devices (%s, m 2) in the linear region, the drain at 3.7 mV' % nm, 1.5, 0.5, instance={'m': '2.0'})
             # b3soipdld.c 327-348 and 3779-3790: with vbsusr given, the first step integrates from the charges of a load at
             # vbs = vbsusr (ledger B3SOIPD-5: the module's evaluation vbsusr_load, its charges the ddt arguments at the
             # operating point)
