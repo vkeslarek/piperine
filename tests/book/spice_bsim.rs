@@ -380,8 +380,8 @@ fn the_selectors_choose_their_equations() {
 
 #[test]
 fn an_undefined_charge_model_is_refused_by_its_where() {
-    // spice-bsim#10 (refused): `capmod: 4`; spice-bsim~a691ecf4 "Where the model has none, the selector refuses the value by its
-    // where: capmod, noimod and acm, ..." and spice-bsim~aa56a6e6 "The run stops with E0317, the code of a param value that
+    // spice-bsim#10 (refused): `capmod: 4`; spice-bsim~0822492a "Where ngspice has no branch for a value and would compute with
+    // values it never set, the selector refuses the value by its where." and spice-bsim~aa56a6e6 "The run stops with E0317, the code of a param value that
     // fails its where, and names Top.m1.capmod and the value 4"
     let chapter = Chapter::read();
     let model = chapter.lone("refused.msl", &["spice-bsim#10"]);
