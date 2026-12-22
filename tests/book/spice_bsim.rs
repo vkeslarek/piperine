@@ -82,6 +82,30 @@ impl Stated {
     /// operating point of `first.msl` (spice-bsim#1) once it runs.
     const DEFAULT_DRAIN_CURRENT: f64 = f64::NAN;
 
+    /// The drain currents of `m1` and `m2` of `bench.msl` (spice-bsim#4), A. TODO(run): take from `m1.id` and `m2.id` of
+    /// its operating point once it runs.
+    const CARD_CURRENTS: [f64; 2] = [f64::NAN, f64::NAN];
+
+    /// The drain currents of the short `m1` and the long `m2` of `binning.msl` (spice-bsim#6), A. TODO(run): take from
+    /// `m1.id` and `m2.id` of its operating point once it runs.
+    const BIN_CURRENTS: [f64; 2] = [f64::NAN, f64::NAN];
+
+    /// The drain currents of `slow`, `typical` and `fast` of `corners.msl` (spice-bsim#7), A. TODO(run): take from their
+    /// `id` at its operating point once it runs.
+    const CORNER_CURRENTS: [f64; 3] = [f64::NAN, f64::NAN, f64::NAN];
+
+    /// The drain currents of `m1` and the offset `m2` of `mismatch.msl` (spice-bsim#8), A. TODO(run): take from `m1.id`
+    /// and `m2.id` of its operating point once it runs.
+    const MISMATCH_CURRENTS: [f64; 2] = [f64::NAN, f64::NAN];
+
+    /// The ring's period with its 10 fF loads and with 20 fF loads, s. TODO(run): take from the last spacing of the `rise`
+    /// records of `ring.msl` (spice-bsim#12) and of its 20 fF copy once they run.
+    const RING_PERIODS: [f64; 2] = [f64::NAN, f64::NAN];
+
+    /// `gm/id` of `gmid.msl` (spice-bsim#14) at a gate of 0 V and of 1.8 V, 1/V. TODO(run): take from the first and the
+    /// last row of its sweep once it runs.
+    const GM_OVER_ID_ENDS: [f64; 2] = [f64::NAN, f64::NAN];
+
     /// The relative closeness a value read from a run holds to the value the text states, to the digits the text prints.
     /// TODO(run): set to the precision of the numbers written in the text once they are written.
     const PRECISION: f64 = f64::NAN;
@@ -296,48 +320,54 @@ fn the_operating_point_values_are_read_back_by_the_instance_path() {
 #[test]
 fn the_card_places_through_its_alias_and_a_placement_replaces_its_threshold() {
     // spice-bsim#4 (run) with spice-bsim#3 (fragment: `cards.msl`, the `Nch` and `Pch` aliases of the test-suite card):
-    // `m1` binds the sizes the card left, `m2` also replaces `vth0` with 0.6; "With the lower threshold, m2 carries more
-    // current than m1 at the same bias" (the Run it box spice-bsim#5)
+    // `m1` binds the sizes the card left, `m2` also replaces `vth0` with 0.6; spice-bsim~4a2c5c16 "With the lower threshold,
+    // m2 carries more current than m1 at the same bias: TODO(run: ...)" (the Run it box spice-bsim#5)
     let chapter = Chapter::read();
     let ran = Bench::with_cards(&chapter, "bench.msl", "spice-bsim#4").run(Runs::operating_point(&["m1.id", "m2.id"])).unwrap_or_else(|failure| panic!("{failure}"));
     let card = Bench::value(&ran, "m1.id");
     let lowered = Bench::value(&ran, "m2.id");
     assert!(card > 0.0, "the card's transistor conducts at 0.9 V of gate: {card:e}");
     assert!(lowered > card, "the lower threshold carries more current: {lowered:e} against {card:e}");
+    assert!(Stated::close(card, Stated::CARD_CURRENTS[0]) && Stated::close(lowered, Stated::CARD_CURRENTS[1]), "the stated currents: {card:e}, {lowered:e}");
 }
 
 #[test]
 fn the_binning_function_places_the_short_and_the_long_bin() {
     // spice-bsim#6 (run): `nch(l, w)` returns the alias of the bin that holds `l` with the size bound, and the caller
-    // places it; "The shorter transistor, m1, carries more current than m2 at the same bias"
+    // places it; spice-bsim~b07e2104 "The shorter transistor, m1, carries more current than m2 at the same bias: TODO(run: ...)"
     let chapter = Chapter::read();
     let ran = Bench::with_cards(&chapter, "binning.msl", "spice-bsim#6").run(Runs::operating_point(&["m1.id", "m2.id"])).unwrap_or_else(|failure| panic!("{failure}"));
     let short = Bench::value(&ran, "m1.id");
     let long = Bench::value(&ran, "m2.id");
     assert!(long > 0.0, "the long bin conducts: {long:e}");
     assert!(short > long, "the short bin carries more current: {short:e} against {long:e}");
+    assert!(Stated::close(short, Stated::BIN_CURRENTS[0]) && Stated::close(long, Stated::BIN_CURRENTS[1]), "the stated currents: {short:e}, {long:e}");
 }
 
 #[test]
 fn the_slow_corner_carries_least_and_the_fast_corner_most() {
-    // spice-bsim#7 (run): two corners, each an alias of the typical alias; "At the same bias the slow transistor carries
-    // the least current and the fast one the most"
+    // spice-bsim#7 (run): two corners, each an alias of the typical alias; spice-bsim~d4e9fa5b "At the same bias the slow
+    // transistor carries the least current and the fast one the most: TODO(run: ...)"
     let chapter = Chapter::read();
     let ran = Bench::with_cards(&chapter, "corners.msl", "spice-bsim#7").run(Runs::operating_point(&["typical.id", "slow.id", "fast.id"])).unwrap_or_else(|failure| panic!("{failure}"));
     let typical = Bench::value(&ran, "typical.id");
     let slow = Bench::value(&ran, "slow.id");
     let fast = Bench::value(&ran, "fast.id");
     assert!(slow > 0.0 && slow < typical && typical < fast, "slow {slow:e} < typical {typical:e} < fast {fast:e}");
+    for (value, stated) in [slow, typical, fast].into_iter().zip(Stated::CORNER_CURRENTS) {
+        assert!(Stated::close(value, stated), "the stated corner current: {value:e}");
+    }
 }
 
 #[test]
 fn a_threshold_offset_and_a_lower_mobility_lower_the_current() {
-    // spice-bsim#8 (run): `m2` carries `delvto: 5m` and `mulu0: 0.98`; "m2 carries less current than m1"
+    // spice-bsim#8 (run): `m2` carries `delvto: 5m` and `mulu0: 0.98`; spice-bsim~88d9ce30 "... m2 carries less current than m1: TODO(run: ...)"
     let chapter = Chapter::read();
     let ran = Bench::with_cards(&chapter, "mismatch.msl", "spice-bsim#8").run(Runs::operating_point(&["m1.id", "m2.id"])).unwrap_or_else(|failure| panic!("{failure}"));
     let matched = Bench::value(&ran, "m1.id");
     let offset = Bench::value(&ran, "m2.id");
     assert!(offset > 0.0 && offset < matched, "the offset transistor carries less: {offset:e} against {matched:e}");
+    assert!(Stated::close(matched, Stated::MISMATCH_CURRENTS[0]) && Stated::close(offset, Stated::MISMATCH_CURRENTS[1]), "the stated currents: {matched:e}, {offset:e}");
 }
 
 #[test]
@@ -375,8 +405,8 @@ fn each_earlier_release_places_with_its_defaults() {
 #[test]
 fn the_ring_oscillates_with_a_steady_period() {
     // spice-bsim#12 (run): the ring of three inverters of the card (the Run it box spice-bsim#13); "The rise stream writes
-    // one record each time n1 rises through half the supply" and "After the first cycle the records come at a steady
-    // spacing: that spacing is the period"
+    // one record each time n1 rises through half the supply" and spice-bsim~ab2d504e "After the first cycle the records
+    // come at a steady spacing: that spacing is the period, TODO(run: ...)"
     let chapter = Chapter::read();
     let ran = Bench::with_cards(&chapter, "ring.msl", "spice-bsim#12").run(Runs::ring()).unwrap_or_else(|failure| panic!("{failure}"));
     let periods = Ring::periods(&ran);
@@ -384,12 +414,13 @@ fn the_ring_oscillates_with_a_steady_period() {
     let last = periods[periods.len() - 1];
     let before = periods[periods.len() - 2];
     assert!(((last - before) / last).abs() < Ring::STEADY_SPREAD, "a steady period: {before:e} then {last:e}");
+    assert!(Stated::close(last, Stated::RING_PERIODS[0]), "the stated period: {last:e}");
 }
 
 #[test]
 fn a_heavier_load_lengthens_the_period() {
-    // spice-bsim#12 with its three loads at 20 fF: spice-bsim~d7e64acf "Change the three loads to c: 20f and the period
-    // grows: each stage has more charge to move"
+    // spice-bsim#12 with its three loads at 20 fF: spice-bsim~d7d8704c "Change the three loads to c: 20f and the period
+    // grows, to TODO(run: ...): each stage has more charge to move"
     let chapter = Chapter::read();
     let listing = chapter.text("spice-bsim#12");
     let heavier = listing.replace("{ c: 10f }", "{ c: 20f }");
@@ -397,14 +428,15 @@ fn a_heavier_load_lengthens_the_period() {
     let light = Bench::with_cards(&chapter, "ring.msl", "spice-bsim#12").run(Runs::ring()).unwrap_or_else(|failure| panic!("{failure}"));
     let heavy = Bench::written_with_cards(&chapter, "ring.msl", &heavier).run(Runs::ring()).unwrap_or_else(|failure| panic!("{failure}"));
     assert!(Ring::last_period(&heavy) > Ring::last_period(&light), "20 fF loads oscillate slower than 10 fF ones");
+    assert!(Stated::close(Ring::last_period(&heavy), Stated::RING_PERIODS[1]), "the stated period with 20 fF loads");
 }
 
 #[test]
 fn the_gm_over_id_ratio_is_highest_in_weak_inversion() {
     // spice-bsim#14 (run), swept as spice-bsim#15 asks: spice-bsim~faa86979 "it is highest in weak inversion, where the
     // current is exponential in the gate voltage and gm/id reaches 1 / (n·Vt). As the gate voltage rises into strong
-    // inversion it falls"; and "The ratio is flat and high at the low gate voltages and falls once the gate passes the
-    // threshold". The slope factor n is at least 1, so the ratio never passes 1 / Vt at 27 °C
+    // inversion it falls"; and spice-bsim~9c1e8f48 "The ratio is flat and high at the low gate voltages, TODO(run: ...),
+    // and falls once the gate passes the threshold". The slope factor n is at least 1, so the ratio never passes 1 / Vt at 27 °C
     let chapter = Chapter::read();
     let ran = Bench::with_cards(&chapter, "gmid.msl", "spice-bsim#14").run(Runs::gate_sweep()).unwrap_or_else(|failure| panic!("{failure}"));
     assert!(ran.table.rows.len() >= 36, "one row per 50 mV from 0 to 1.8 V: {} rows", ran.table.rows.len());
@@ -414,6 +446,8 @@ fn the_gm_over_id_ratio_is_highest_in_weak_inversion() {
         assert!(*ratio > 0.0 && *ratio < 1.0 / thermal_voltage, "row {row}: gm/id {ratio} lies between 0 and 1/Vt");
     }
     assert!(ratios[6] > ratios[30], "gm/id at 0.3 V ({}) above gm/id at 1.5 V ({})", ratios[6], ratios[30]);
+    let ends = [ratios[0], ratios[ratios.len() - 1]];
+    assert!(Stated::close(ends[0], Stated::GM_OVER_ID_ENDS[0]) && Stated::close(ends[1], Stated::GM_OVER_ID_ENDS[1]), "the stated gm/id at 0 V and 1.8 V: {ends:?}");
     for row in GateSweep::strong_inversion_row()..ratios.len() - 1 {
         assert!(ratios[row + 1] < ratios[row], "gm/id falls in strong inversion: row {row} {} then {}", ratios[row], ratios[row + 1]);
     }

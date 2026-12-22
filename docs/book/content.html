@@ -13291,7 +13291,7 @@ module Heating() {
 
 <pre data-lang="sh">piperine run heating.msl --analysis op --print junction --print warm.p --print cool.ic --print warm.ic --print inside.dtsh --print inside.p</pre>
 
-<p>The node <code>junction</code> reads the rise of <code>warm</code> in kelvin, and it equals <code>warm.p</code> times the 10&nbsp;000&nbsp;K/W of <code>rth</code>. <code>warm</code> carries TODO(run: <code>warm.ic</code> over <code>cool.ic</code> of the operating point of <code>heating.msl</code>) times the collector current of <code>cool</code>, which has the same card at the same bias but no thermal node, so its <code>rth</code> changes nothing. <code>inside.dtsh</code> is the same product for the HICUM transistor, <code>inside.p</code> times its <code>rth</code>. With a thermal resistance of 10&nbsp;000&nbsp;K/W the loop of heating and current settles TODO(run: <code>junction</code> of the operating point of <code>heating.msl</code>, in K) up; give the same transistors a higher base voltage or a larger <code>rth</code>, and the rise and the current climb together.</p>
+<p>The node <code>junction</code> reads the rise of <code>warm</code> in kelvin, and it equals <code>warm.p</code> times the 10&nbsp;000&nbsp;K/W of <code>rth</code>. <code>warm</code> carries TODO(run: <code>warm.ic</code> over <code>cool.ic</code> of the operating point of <code>heating.msl</code>) times the collector current of <code>cool</code>, which has the same card at the same bias but no thermal node, so its <code>rth</code> changes nothing. <code>inside.dtsh</code>, TODO(run: <code>inside.dtsh</code> of the operating point of <code>heating.msl</code>, in K), is the same product for the HICUM transistor, <code>inside.p</code> times its <code>rth</code>. With a thermal resistance of 10&nbsp;000&nbsp;K/W the loop of heating and current settles TODO(run: <code>junction</code> of the operating point of <code>heating.msl</code>, in K) up; give the same transistors a higher base voltage or a larger <code>rth</code>, and the rise and the current climb together.</p>
 
 <p>Two settings switch the effect off without removing the port. <code>VbicSelfHeating</code> heats only when <code>rth</code> is above zero and <code>selft</code> is left out or 1; <code>Hicum2SelfHeating</code> only when <code>flsh</code> is 1 or 2 and <code>rth</code> is above zero. Switched off, the model puts nothing into its thermal port and reads no rise, and the port is a node with no branch of the model's, which the rest of the circuit must still hold at a defined potential.</p>
 </section>
@@ -13304,6 +13304,11 @@ module Heating() {
 <div class="callout goal">
   <p class="callout-label">Goal</p>
   <p>By the end of this chapter you can place a BSIM3 transistor from a foundry's model card, share the card as an <code>alias</code>, choose a bin, a corner and a mismatch offset, read what each group of parameters does, pick the selectors, run a ring oscillator and draw the <code>gm/id</code> curve of a transistor, and read the transistor's operating point back.</p>
+</div>
+
+<div class="callout status">
+  <p class="callout-label">Status</p>
+  <p>The four modules of this chapter, <code>Bsim3</code>, <code>Bsim3V32</code>, <code>Bsim3V1</code> and <code>Bsim3V0</code>, are written in the library and their listings are held by the Book's tests. They run when the forms they need are delivered: noise sources whose density is computed from the model's own values, the derivative of a value read back as a conductance or a capacitance, and the operating-point variables a run prints. Until then each value a run gives is marked in the text as still to be run.</p>
 </div>
 
 <p>BSIM is the family of MOSFET models of the BSIM group at the University of California, Berkeley. Its name says what it is: the Berkeley Short-channel IGFET Model. A foundry describes its transistors to designers with a <em>model card</em>, a list of a few hundred numbers extracted from measured silicon, and for the processes from the mid-1990s on that card is almost always a BSIM card. The library has the releases ngspice carries; ngspice is the open-source SPICE simulator that Piperine is compared with, and each model of <code>std::spice</code> is its C source restated in MSL, equation by equation, so a card written for ngspice gives the same transistor here.</p>
@@ -13402,7 +13407,7 @@ module Top() {
     let m2 = Nch(d, g, gnd, gnd) { w: 2u, l: 0.18u, vth0: 0.6 };
 }</pre>
 
-<p><code>m1</code> binds the two sizes the card left open. <code>m2</code> binds them and replaces the card's <code>vth0</code>: its params are the module's defaults, then the card's bindings, then the placement's block, each replacing the one before. With the lower threshold, <code>m2</code> carries more current than <code>m1</code> at the same bias.</p>
+<p><code>m1</code> binds the two sizes the card left open. <code>m2</code> binds them and replaces the card's <code>vth0</code>: its params are the module's defaults, then the card's bindings, then the placement's block, each replacing the one before. With the lower threshold, <code>m2</code> carries more current than <code>m1</code> at the same bias: TODO(run: <code>m2.id</code> of the operating point of <code>bench.msl</code>, in µA) against TODO(run: <code>m1.id</code>, in µA).</p>
 
 <div class="callout run">
   <p class="callout-label">Run it</p>
@@ -13441,7 +13446,7 @@ module Top() {
     let m2 = nch(2u, 2u)(d, g, gnd, gnd);       // the long bin
 }</pre>
 
-<p>The two bins here are made up to show the form; a real binned process gives every value of each bin. The function is ordinary MSL: it places nothing, and it runs while the design is elaborated, so the choice is fixed before the simulation starts. Its result type is the module, <code>Bsim3</code>, never an alias: an alias is a name for a module with bindings, not a type. <code>lmin</code> and the other three bounds are params of the module that record the bin's range; the module reads none of them, so the function is the only thing that chooses. The shorter transistor, <code>m1</code>, carries more current than <code>m2</code> at the same bias.</p>
+<p>The two bins here are made up to show the form; a real binned process gives every value of each bin. The function is ordinary MSL: it places nothing, and it runs while the design is elaborated, so the choice is fixed before the simulation starts. Its result type is the module, <code>Bsim3</code>, never an alias: an alias is a name for a module with bindings, not a type. <code>lmin</code> and the other three bounds are params of the module that record the bin's range; the module reads none of them, so the function is the only thing that chooses. The shorter transistor, <code>m1</code>, carries more current than <code>m2</code> at the same bias: TODO(run: <code>m1.id</code> of the operating point of <code>binning.msl</code>, in µA) against TODO(run: <code>m2.id</code>, in µA).</p>
 
 <h4>Corners</h4>
 
@@ -13466,7 +13471,7 @@ module Top() {
     let fast = NchFast(d, g, gnd, gnd) { w: 2u, l: 0.18u };
 }</pre>
 
-<p>The corner values here are illustrative, not a foundry's. At the same bias the slow transistor carries the least current and the fast one the most. To run a whole design at one corner, give the top a param that names the corner and let the binning function choose among the corner aliases by it, as it chooses among bins by length: the corner is then one value of the run.</p>
+<p>The corner values here are illustrative, not a foundry's. At the same bias the slow transistor carries the least current and the fast one the most: TODO(run: <code>slow.id</code>, <code>typical.id</code> and <code>fast.id</code> of the operating point of <code>corners.msl</code>, in µA). To run a whole design at one corner, give the top a param that names the corner and let the binning function choose among the corner aliases by it, as it chooses among bins by length: the corner is then one value of the run.</p>
 
 <h4>Mismatch</h4>
 
@@ -13486,7 +13491,7 @@ module Top() {
     let m2 = Nch(d, g, gnd, gnd) { w: 2u, l: 0.18u, delvto: 5m, mulu0: 0.98 };
 }</pre>
 
-<p>The offset is a value of the instance, not of the card, so every transistor can have its own. <code>m2</code> carries less current than <code>m1</code>. A fixed offset like this one answers "how much does 5&nbsp;mV move my circuit?". The other question, "how often does my circuit fail?", is a Monte Carlo run: the host draws a <code>delvto</code> for every transistor by its path, from the distribution Pelgrom's law gives its size, runs the design once per draw and counts the failures. Drawing belongs to the host, not to the model (chapter 23): the model only says what one draw does.</p>
+<p>The offset is a value of the instance, not of the card, so every transistor can have its own. <code>m2</code> carries less current than <code>m1</code>: TODO(run: <code>m2.id</code> of the operating point of <code>mismatch.msl</code>, in µA) against TODO(run: <code>m1.id</code>, in µA). A fixed offset like this one answers "how much does 5&nbsp;mV move my circuit?". The other question, "how often does my circuit fail?", is a Monte Carlo run: the host draws a <code>delvto</code> for every transistor by its path, from the distribution Pelgrom's law gives its size, runs the design once per draw and counts the failures. Drawing belongs to the host, not to the model (chapter 23): the model only says what one draw does.</p>
 
 <h3>The parameters, explained</h3>
 
@@ -14078,7 +14083,7 @@ digital for Ring {
 <div class="callout run">
   <p class="callout-label">Run it</p>
 <pre data-lang="sh">piperine run ring.msl --analysis transient --stop 5e-9 --stream rise</pre>
-  <p>After the first cycle the records come at a steady spacing: that spacing is the period. Change the three loads to <code>c: 20f</code> and the period grows: each stage has more charge to move.</p>
+  <p>After the first cycle the records come at a steady spacing: that spacing is the period, TODO(run: the last spacing of the <code>rise</code> records of <code>ring.msl</code>, in ns). Change the three loads to <code>c: 20f</code> and the period grows, to TODO(run: the same spacing with the 20&nbsp;fF loads, in ns): each stage has more charge to move.</p>
 </div>
 
 <h3>Use case: <code>gm/id</code> curves</h3>
@@ -14102,7 +14107,7 @@ module Top() {
   <p class="callout-label">Run it</p>
   <p>Sweep the gate source from 0 to 1.8&nbsp;V and print the current and the transconductance at each point:</p>
 <pre data-lang="sh">piperine run gmid.msl --analysis dc --sweep vg.dc --from 0 --to 1.8 --step 0.05 --print m1.id --print m1.gm</pre>
-  <p>Divide the two columns. The ratio is flat and high at the low gate voltages and falls once the gate passes the threshold. Plot it against <code>m1.id</code> divided by the width, and you have the curve a designer reads a size from: pick a <code>gm/id</code>, read the current density, divide the current the circuit needs by it, and the result is the width.</p>
+  <p>Divide the two columns. The ratio is flat and high at the low gate voltages, TODO(run: <code>m1.gm</code> over <code>m1.id</code> at a gate of 0&nbsp;V, in 1/V), and falls once the gate passes the threshold, to TODO(run: the same ratio at 1.8&nbsp;V, in 1/V). Plot it against <code>m1.id</code> divided by the width, and you have the curve a designer reads a size from: pick a <code>gm/id</code>, read the current density, divide the current the circuit needs by it, and the result is the width.</p>
 </div>
 
 <h3>Reading it back, and limits</h3>

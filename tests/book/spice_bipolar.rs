@@ -136,6 +136,10 @@ impl RunValues {
     /// `heating.msl` (bipolar#17) once it runs.
     const SELF_HEATING_RISE: f64 = f64::NAN;
 
+    /// The self-heating rise of the HICUM transistor `inside` of `Heating`, K. TODO(run): take from `inside.dtsh` of the
+    /// operating point of `heating.msl` (bipolar#17) once it runs.
+    const HICUM_SELF_HEATING_RISE: f64 = f64::NAN;
+
     /// The collector current of `warm` over that of `cool` in `Heating`. TODO(run): take from `warm.ic` over `cool.ic` of
     /// the operating point of `heating.msl` (bipolar#17) once it runs.
     const WARM_OVER_COOL: f64 = f64::NAN;
@@ -358,7 +362,7 @@ fn the_hicum_card_transit_frequency_rises_peaks_and_falls_against_the_bias() {
 fn self_heating_raises_the_junction_by_the_power_times_rth() {
     // bipolar#17 (run): `Heating`, a `Vbic`, a `VbicSelfHeating` on the thermal node `junction` and a `Hicum2` with
     // `flsh: 1`, all with `rth` 10 kK/W; the command of bipolar#18.
-    // bipolar~c7c06061 "The node junction reads the rise of warm in kelvin, and it equals warm.p times the 10 000 K/W of
+    // bipolar~fa27dbe2 "The node junction reads the rise of warm in kelvin, and it equals warm.p times the 10 000 K/W of
     // rth. warm carries TODO(run: ...) times the collector current of cool, ... inside.dtsh is the same product for the HICUM
     // transistor, inside.p times its rth."; bipolar~9ec04f6c "Hicum2 can also heat itself with its thermal node kept inside, when flsh
     // is 1 or 2 and rth is above zero, and reports the rise as dtsh."; bipolar~3b5f5052 "With a thermal resistance of
@@ -377,6 +381,7 @@ fn self_heating_raises_the_junction_by_the_power_times_rth() {
     assert!(HandValues::close(cool, HandValues::ideal_current(HandValues::VBIC_THERMAL_VOLTAGE), 1e-3), "the rth of `Vbic` changes nothing");
     let inside = Point::read(&ran, "Heating", "inside.dtsh");
     assert!(inside > 0.0, "the HICUM transistor heats itself: {inside}");
+    assert!(HandValues::close(inside, RunValues::HICUM_SELF_HEATING_RISE, RunValues::STATED_PRECISION), "the stated dtsh: {inside}");
     assert!(HandValues::close(inside, Point::read(&ran, "Heating", "inside.p") * thermal_resistance, 1e-2), "dtsh is p · rth: {inside}");
 }
 
