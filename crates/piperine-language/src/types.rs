@@ -21,6 +21,7 @@ mod traits;
 mod checked_type;
 mod value;
 mod streams;
+pub(crate) mod stream_names;
 mod crate_check;
 
 pub(crate) use self::carrier::coverage::ElementCoverage;

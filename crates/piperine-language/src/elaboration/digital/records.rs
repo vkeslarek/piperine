@@ -19,6 +19,7 @@ use crate::refusal::forms::ValueForm;
 use super::state::{BoundField, BoundValue};
 use crate::msl::{Diagnostic, Span};
 use crate::pom::{BinaryOperator, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
+use crate::types::stream_names::StreamName;
 use crate::types::{Callee, RecordArgument, CheckedType};
 
 /// One field of a record site, in the order written (§19): one the site writes, or one a forwarded named variadic was
@@ -159,6 +160,11 @@ impl DigitalLowering<'_, '_, '_> {
             self.report(scope.values.file, Diagnostic::new("E0602", message, span, "a stream named by no text"));
             return false;
         };
+        let spelled = StreamName::new(&name);
+        if !spelled.is_well_formed() {
+            self.report(scope.values.file, Diagnostic::new("E0607", spelled.refusal(), span, "not identifiers joined by `.`"));
+            return false;
+        }
         if ReservedStream::named(&name).is_some() {
             let message = format!("`emit` writes the stream `{name}`, which only `finish` and `check` write (§19 rule 4)");
             self.report(scope.values.file, Diagnostic::new("E0603", message, span, "a reserved stream written by `emit`"));

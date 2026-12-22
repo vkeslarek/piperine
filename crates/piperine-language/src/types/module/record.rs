@@ -14,6 +14,7 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 use crate::types::RecordArgument;
 
 use crate::types::check::TypeCheckContext;
+use crate::types::stream_names::StreamName;
 use super::ModuleTyping;
 use crate::types::CheckedType;
 
@@ -92,6 +93,11 @@ impl ModuleTyping<'_, '_> {
         let file = self.file_of_expression(expr);
         let span = self.state.design.expression_node(expr).span;
         let Some(name) = stream else { return };
+        let spelled = StreamName::new(&name);
+        if !spelled.is_well_formed() {
+            self.coded(file, "E0607", span, spelled.refusal(), "not identifiers joined by `.`");
+            return;
+        }
         // `sim` and `checks` are written by `finish` and `check` alone (§19 rule 4)
         if ReservedStream::named(&name).is_some() {
             self.emit_writes_reserved(file, span, &name);

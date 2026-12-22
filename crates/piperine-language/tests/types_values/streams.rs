@@ -28,3 +28,36 @@ fn strm01_ac2_two_sites_anywhere_design_write_one_stream() {
     let errors = SourceElaboration::run(given, "Top").expect_err("a field of two types");
     assert_eq!(SourceElaboration::codes(&errors), ["E0605"], "{errors:?}");
 }
+
+#[test]
+fn strm01_ac3_stream_name_identifiers_joined_mylib_trace_accept() {
+    // STRM-01 AC 3 (§19 rule 16): identifiers joined by `.` are one flat name; any other spelling is `E0607`, at the site
+    let module = |name: &str| format!("module Top(in clk: Bit) {{ }}\ndigital for Top {{ on clk.rise() {{ emit(\"{name}\", x: 1.0); }} }}");
+    for name in ["mylib.trace", "trace", "a.b_2._c"] {
+        CheckedSource::assert_standard_top_clean(&module(name), "Top");
+    }
+    for name in ["", "a-b", "a..b", ".a", "a.", "1st", "a b", "a[0]", "module"] {
+        let src = module(name);
+        let found = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&found), ["E0607"], "{name:?}: {found:?}");
+    }
+
+    // a name given by a parameter is judged where elaboration knows it
+    let given = "fn note(stream: str) { emit(stream, x: 1.0); }\n\
+                 module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { note(\"a-b\"); } }";
+    let errors = SourceElaboration::run(given, "Top").expect_err("no stream name");
+    assert_eq!(SourceElaboration::codes(&errors), ["E0607"], "{errors:?}");
+}
+
+#[test]
+fn pos01_ac3_stream_name_emit_later_than_const_report() {
+    // POS-01 AC 3 (B.2.1 row 5): a stream name chosen by a signal, written at the site or returned by a function, is `E0602`
+    let chosen = "module Top(in clk: Bit) { signal k: Bit<u8>; }\n\
+                  digital for Top { on clk.rise() { emit(if k > 3 { \"a\" } else { \"b\" }, x: 1.0); } }";
+    let returned = "fn pick(m: u8) -> str { if m > 3 { \"a\" } else { \"b\" } }\n\
+                    module Top(in clk: Bit) { signal k: Bit<u8>; }\ndigital for Top { on clk.rise() { emit(pick(k), x: 1.0); } }";
+    for src in [chosen, returned] {
+        let errors = SourceElaboration::run(src, "Top").expect_err("a stream name later than const");
+        assert_eq!(SourceElaboration::codes(&errors), ["E0602"], "{src}: {errors:?}");
+    }
+}
