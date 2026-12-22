@@ -568,9 +568,53 @@ quantities = ["v(d)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the small-signal response of the non-quasi-static charge node (nqsmod 1)"
+condition = "the non-quasi-static charge node (nqsmod 1) in saturation with the charges of capmod 1 partitioned by xpart 0.0: the relaxation of the channel charge through gtau and its 0.4/0.6 split: the magnitude"
 analysis = "ac"
-reason = "ngspice-47's b3v1acld.c line 165 stamps gtg where b3v1ld.c stamps gtb (SPb), so ngspice's AC matrix is not the linearization of its own large-signal charge node; the node is compared in DC by the cell nqs_operating_point"
+case = "nqs_capmod_one"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the non-quasi-static charge node (nqsmod 1) in saturation with the charges of capmod 1 partitioned by xpart 0.0: the relaxation of the channel charge through gtau and its 0.4/0.6 split: the phase"
+analysis = "ac"
+case = "nqs_capmod_one"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the non-quasi-static charge node (nqsmod 2, which ngspice reads as on) in saturation with the charges of capmod 2 partitioned by xpart 0.0, elm binned by length, width and area: the magnitude"
+analysis = "ac"
+case = "nqs_capmod_two"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the non-quasi-static charge node (nqsmod 2, which ngspice reads as on) in saturation with the charges of capmod 2 partitioned by xpart 0.0, elm binned by length, width and area: the phase"
+analysis = "ac"
+case = "nqs_capmod_two"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the non-quasi-static charge node (nqsmod 1) with the charges of capmod 0: ngspice keeps the quasi-static charges and the charge node stays at zero: the magnitude"
+analysis = "ac"
+case = "nqs_capmod_zero"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the non-quasi-static charge node (nqsmod 1) with the charges of capmod 0: ngspice keeps the quasi-static charges and the charge node stays at zero: the phase"
+analysis = "ac"
+case = "nqs_capmod_zero"
+quantities = ["v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the non-quasi-static charge node (nqsmod 1, capmod 2) in a transient from initial voltages that are not the operating point (uic), released through the load, a 5 kOhm gate and the bulk resistances"
+analysis = "tran"
+case = "nqs_transient"
+quantities = ["v(d)", "v(g)", "v(b)"]
+contract = "TRAN_VOLTAGE"
 
 [[cell]]
 condition = "the small-signal response with the substrate current (alpha0 above zero)"
