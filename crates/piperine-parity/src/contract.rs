@@ -275,6 +275,18 @@ impl ToleranceContract {
                     REVISÃO by the user",
     };
 
+    /// Agreement bound of the end voltages of `analytic/cpl_shared_return` (a singular `R`, a shared return) with the exact
+    /// line: its own measured error, rounded up.
+    pub const COUPLED_LINE_SHARED_RETURN: Self = Self {
+        reltol: 0.0,
+        abstol: 8e-4,
+        class: ContractClass::Point,
+        rationale: "the measured end-voltage error of the fitted terms on the asymmetric pair over a shared return (R = 5, 5, \
+                    5 ohm/m, singular, 0.3 m, 50 ohm ends, 1 V) over the 31 frequencies of the golden, 6.92e-4 V \
+                    (measure.py shared_return), rounded up; zeroed residues give 6.35e-3 V (deviations CPL-1, CPL-6); \
+                    decided by the orchestrator, PARA REVISÃO by the user",
+    };
+
     /// The number of standard errors two runs of one distribution may differ by under `STATISTICAL`.
     pub const STATISTICAL_STANDARD_ERRORS: f64 = 6.0;
 
@@ -410,7 +422,7 @@ mod tests {
     fn the_class_is_a_field_and_statistical_alone_is_of_the_statistical_class() {
         assert_eq!(ToleranceContract::STATISTICAL.class(), ContractClass::Statistical);
         assert!(ToleranceContract::STATISTICAL.is_statistical());
-        let points = [ToleranceContract::DC_VOLTAGE, ToleranceContract::DC_CURRENT, ToleranceContract::AC_MAGNITUDE, ToleranceContract::AC_PHASE, ToleranceContract::TRAN_VOLTAGE, ToleranceContract::TF_RATIO, ToleranceContract::PZ_ROOT, ToleranceContract::SENSITIVITY, ToleranceContract::NOISE, ToleranceContract::FLICKER_BANK, ToleranceContract::FUNCTION_GRID, ToleranceContract::COUPLED_LINE_FIT, ToleranceContract::COUPLED_LINE_ASYMMETRIC, ToleranceContract::COUPLED_LINE_LOSSY, ToleranceContract::COUPLED_LINE_LEAKY, ToleranceContract::COUPLED_LINE_TRANSIENT];
+        let points = [ToleranceContract::DC_VOLTAGE, ToleranceContract::DC_CURRENT, ToleranceContract::AC_MAGNITUDE, ToleranceContract::AC_PHASE, ToleranceContract::TRAN_VOLTAGE, ToleranceContract::TF_RATIO, ToleranceContract::PZ_ROOT, ToleranceContract::SENSITIVITY, ToleranceContract::NOISE, ToleranceContract::FLICKER_BANK, ToleranceContract::FUNCTION_GRID, ToleranceContract::COUPLED_LINE_FIT, ToleranceContract::COUPLED_LINE_ASYMMETRIC, ToleranceContract::COUPLED_LINE_LOSSY, ToleranceContract::COUPLED_LINE_LEAKY, ToleranceContract::COUPLED_LINE_TRANSIENT, ToleranceContract::COUPLED_LINE_SHARED_RETURN];
         assert!(points.iter().all(|contract| contract.class() == ContractClass::Point && !contract.is_statistical()));
         let same_prose = ToleranceContract { class: ContractClass::Point, ..ToleranceContract::STATISTICAL };
         assert!(!same_prose.is_statistical(), "the class, not the rationale, says what a contract compares");

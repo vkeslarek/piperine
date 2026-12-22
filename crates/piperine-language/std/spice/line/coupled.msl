@@ -14,7 +14,7 @@
 //! and one Padé form to each product of modal matrices; that is neither the line nor its series (deviation CPL-1).
 
 use std::spice::line::pade::{PoleTerm, first_section, pair_section, term_at_zero};
-use std::spice::line::single_lossy::{LossyLineApproximation, lossy_line_approximation, lossy_line_poles};
+use std::spice::line::single_lossy::{LineSetup, LossyLineApproximation, lossy_line_approximation, lossy_line_poles};
 
 /// The least series resistance per length ngspice takes for a line (`ReadCpL`) [Ω/m]: the diagonal of `R` is raised to
 /// it. ngspice raises every entry; an entry off the diagonal is a mutual resistance, which the floor would clip, so it is
@@ -72,6 +72,10 @@ const RANK_TOLERANCE: f64 = 1.0e-10;
 /// Two eigenvalues of `R G` closer than this (relative, or absolute under 1) take the derivative of the ratio in place of
 /// its divided difference.
 const EQUAL_EIGENVALUES: f64 = 1.0e-12;
+
+/// An eigenvalue of `R` (of a leaky line) at or below this fraction of the largest makes `R` singular; one of `R G` below
+/// minus this fraction of the largest makes `G` indefinite.
+const DEFINITE_TOLERANCE: f64 = 1.0e-12;
 
 /// Below this `sqrt(mu) l` the ratio `tanh(sqrt(mu) l / 2) / sqrt(mu)` and its derivative are read from their series.
 const SMALL_ATTENUATION: f64 = 1.0e-4;
@@ -1072,10 +1076,28 @@ impl ConstrainedLeastSquares {
     }
 }
 
+/// Refuses by name a conductance matrix `g` that is not positive semidefinite, an eigenvalue below `-DEFINITE_TOLERANCE`
+/// of the largest (deviation CPL-6): a line that leaks a negative conductance has no decaying equilibrium. Asked where
+/// the conductance couples the modes, before any mode is set up; a `g` the modes diagonalize runs as its modes, each a
+/// single lossy line, as `txl` runs it.
+fn refuse_indefinite_conductance<const N: usize>(g: [[f64; N]; N]) {
+    let leak = jacobi_diagonalization(g);
+    let widest = 0.0;
+    for i in 0..N {
+        widest = widest.max(leak.values[i].abs());
+    }
+    for i in 0..N {
+        if leak.values[i] < -DEFINITE_TOLERANCE * widest {
+            return panic("cpl: the conductance matrix of the multiconductor system is not positive semidefinite during setup of CPL");
+        }
+    }
+}
+
 /// The approximation of `N` coupled lines: the diagonal of `R` raised to 1e-4 Ω/m (`ReadCpL`, the diagonal only:
 /// deviation CPL-3); the voltage modes `Tv` of `L` and `C`; the per-length matrices of the modes, `Tv^-1 R Tv^-T`,
 /// `Tv^-1 L Tv^-T`, `Tv^T G Tv`, `Tv^T C Tv`; each mode set up as a single lossy line of its diagonal entries by
-/// `txlsetup.c` (`lossy_line_approximation`). Where the modal `R` or `G` is not diagonal and some mode is lossy by
+/// `txlsetup.c` (`lossy_line_approximation`), a `G` that couples the modes and is not positive semidefinite refused first
+/// (deviation CPL-6). Where the modal `R` or `G` is not diagonal and some mode is lossy by
 /// `txlsetup.c`'s rule, the fitted terms of `fitted_terms` run the line (deviation CPL-1); else the modes are the lines.
 /// From ngspice-47 `src/spicelib/devices/cpl/cplsetup.c` and `src/spicelib/devices/txl/txlsetup.c`; see `std/spice/NOTICE`.
 pub fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N], g: [[f64; N]; N], c: [[f64; N]; N], length: f64) -> CoupledLineApproximation<N> {
@@ -1091,12 +1113,15 @@ pub fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]
     let modal_inductance = matrix_product(inverse_modes, matrix_product(l, inverse_transposed));
     let modal_conductance = matrix_product(modes_transposed, matrix_product(g, modes));
     let modal_capacitance = matrix_product(modes_transposed, matrix_product(c, modes));
-    let first = lossy_line_approximation(modal_resistance[0][0], modal_inductance[0][0], modal_conductance[0][0], modal_capacitance[0][0], length);
+    if !diagonal(modal_conductance) {
+        refuse_indefinite_conductance(g);
+    }
+    let first = lossy_line_approximation(modal_resistance[0][0], modal_inductance[0][0], modal_conductance[0][0], modal_capacitance[0][0], length, LineSetup::Coupled);
     let lines = [first; N];
     let delays = [first.delay; N];
     let lossy = !first.lossless;
     for m in 1..N {
-        lines[m] = lossy_line_approximation(modal_resistance[m][m], modal_inductance[m][m], modal_conductance[m][m], modal_capacitance[m][m], length);
+        lines[m] = lossy_line_approximation(modal_resistance[m][m], modal_inductance[m][m], modal_conductance[m][m], modal_capacitance[m][m], length, LineSetup::Coupled);
         delays[m] = lines[m].delay;
         lossy = lossy || !lines[m].lossless;
     }
@@ -1140,6 +1165,8 @@ pub fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]
 /// fit of the smaller reference error is kept (`reference_errors`), and a line whose kept error is above `FIT_BOUND` is
 /// refused by name (`refused_fit`).
 fn fitted_terms<const N: usize>(approximation: CoupledLineApproximation<N>, line: ModalLine<N>) -> CoupledLineApproximation<N> {
+    // the equilibrium first: a line it refuses (deviation CPL-6) reaches no Padé form of a mode of negative conductance
+    let equilibrium = equilibrium_terms(line);
     let poles = fit_poles(line);
     let frequencies = band(poles.admittance, poles.propagation);
     let first_sample = exact_functions(line, Complex::new(0.0, frequencies[0]));
@@ -1148,10 +1175,10 @@ fn fitted_terms<const N: usize>(approximation: CoupledLineApproximation<N>, line
         samples[i] = exact_functions(line, Complex::new(0.0, frequencies[i]));
     }
     let sampled = SampledLine { line: line, frequencies: frequencies, samples: samples };
-    let plain = fitted_terms_at(sampled, poles);
+    let plain = fitted_terms_at(sampled, poles, equilibrium);
     let extended_poles = poles;
     extended_poles.with_extra = true;
-    let extended = fitted_terms_at(sampled, extended_poles);
+    let extended = fitted_terms_at(sampled, extended_poles, equilibrium);
     let errors = reference_errors(approximation.voltage_modes, line, check_samples(sampled), plain, extended);
     // the fit without the extra poles is kept on a tie, and wherever the other's error is not a number
     let plain_kept = errors[0] <= errors[1] || !(errors[1] == errors[1]);
@@ -1227,11 +1254,10 @@ fn extra_poles(term: PoleTerm) -> PoleTerm {
     }
 }
 
-/// The three functions of `sampled` fitted at `poles`: the admittance first, then the propagation, then the current
+/// The three functions of `sampled` fitted at `poles` under the equilibrium `equilibrium`: the admittance first, then the propagation, then the current
 /// propagation under the slope that makes the equilibrium two-port the line's.
-fn fitted_terms_at<const N: usize>(sampled: SampledLine<N>, poles: FitPoles<N>) -> FittedTerms<N> {
+fn fitted_terms_at<const N: usize>(sampled: SampledLine<N>, poles: FitPoles<N>, equilibrium: EquilibriumTerms<N>) -> FittedTerms<N> {
     let line = sampled.line;
-    let equilibrium = equilibrium_terms(line);
     let attenuation = infinite_frequency_attenuation(line);
     let admittance_constants = [[[0.0; N]; N]; N];
     let propagation_constants = [[[0.0; N]; N]; N];
@@ -1394,15 +1420,26 @@ fn tanh_ratio_derivative(mu: f64, length: f64) -> f64 {
 /// The equilibrium terms of `line`. With `Rh = R^(1/2)` and `S = Rh G Rh = U diag(mu) U^T` (Jacobi rotations): the
 /// admittance `Rh^-1 U sqrt(mu) U^T Rh^-1`, the propagation `Rh U exp(-sqrt(mu) l) U^T Rh^-1`, the current propagation
 /// `Rh^-1 U exp(-sqrt(mu) l) U^T Rh`; `Zd(0) = V g(mu) V^-1 R` and `Zd'(0) = V g(mu) V^-1 L + V (g[1] o V^-1 (R C + L G)
-/// V) V^-1 R` with `V = Rh U`, `g[1]` the divided differences of `g` (Daleckii and Krein). A modal `R` that is not
-/// positive definite has no equilibrium: refused by name.
+/// V) V^-1 R` with `V = Rh U`, `g[1]` the divided differences of `g` (Daleckii and Krein). A line with no shunt
+/// conductance takes `shunt_free_equilibrium`, which reads no root of `R`, so a singular `R` (a shared return) runs. A
+/// leaky line whose `R` is singular or indefinite has an infinite characteristic admittance at `s = 0` along the null
+/// space of `R`, and one whose `G` is not positive semidefinite has no decaying equilibrium: both refused by name
+/// (deviation CPL-6). An eigenvalue of `G` below zero by less than `DEFINITE_TOLERANCE` of the largest is rounding and
+/// read as zero.
 fn equilibrium_terms<const N: usize>(line: ModalLine<N>) -> EquilibriumTerms<N> {
+    if all_zero(line.conductance) {
+        return shunt_free_equilibrium(line);
+    }
     let resistance = jacobi_diagonalization(line.resistance);
+    let largest = 0.0;
+    for i in 0..N {
+        largest = largest.max(resistance.values[i].abs());
+    }
     let roots = [0.0; N];
     let inverse_roots = [0.0; N];
     for i in 0..N {
-        if resistance.values[i] <= 0.0 {
-            return panic("cpl: the resistance matrix of the multiconductor system is not positive definite.");
+        if !(resistance.values[i] > DEFINITE_TOLERANCE * largest) {
+            return panic("cpl: a leaky line needs a positive definite resistance matrix, and R is singular or indefinite, during setup of CPL");
         }
         roots[i] = resistance.values[i].sqrt();
         inverse_roots[i] = 1.0 / roots[i];
@@ -1419,7 +1456,14 @@ fn equilibrium_terms<const N: usize>(line: ModalLine<N>) -> EquilibriumTerms<N> 
     if !all_zero(product) {
         let leak = jacobi_diagonalization(product);
         unit = leak.vectors;
+        let widest = 0.0;
         for i in 0..N {
+            widest = widest.max(leak.values[i].abs());
+        }
+        for i in 0..N {
+            if leak.values[i] < -DEFINITE_TOLERANCE * widest {
+                return panic("cpl: the conductance matrix of the multiconductor system is not positive semidefinite during setup of CPL");
+            }
             mu[i] = leak.values[i].max(0.0);
         }
     }
@@ -1469,6 +1513,38 @@ fn equilibrium_terms<const N: usize>(line: ModalLine<N>) -> EquilibriumTerms<N> 
         admittance: matrix_product(inverse_half, matrix_product(spectral_product(unit, root_mu, unit_transposed), inverse_half)),
         propagation: matrix_product(half, matrix_product(spectral_product(unit, decay, unit_transposed), inverse_half)),
         current_propagation: matrix_product(inverse_half, matrix_product(spectral_product(unit, decay, unit_transposed), half)),
+        difference_impedance: difference_impedance,
+        difference_impedance_slope: difference_impedance_slope,
+    }
+}
+
+/// The equilibrium terms of a line with no shunt conductance, read without a root of `R`: the admittance `0`, the
+/// propagations `I`, `Zd(0) = (l / 2) R` and `Zd'(0) = (l / 2) L - (l^3 / 24) R C R`, the terms of `equilibrium_terms`
+/// with every `mu` zero (`g(0) = l / 2`, `g'(0) = -l^3 / 24`).
+fn shunt_free_equilibrium<const N: usize>(line: ModalLine<N>) -> EquilibriumTerms<N> {
+    let length = line.length;
+    let identity = [[0.0; N]; N];
+    let difference_impedance = [[0.0; N]; N];
+    let coupling = [[0.0; N]; N];
+    for i in 0..N {
+        identity[i][i] = 1.0;
+        for j in 0..N {
+            difference_impedance[i][j] = length / 2.0 * line.resistance[i][j];
+            coupling[i][j] = line.resistance[i][j] * line.capacitance[j];
+        }
+    }
+    let second = matrix_product(coupling, line.resistance);
+    let difference_impedance_slope = [[0.0; N]; N];
+    for i in 0..N {
+        for j in 0..N {
+            difference_impedance_slope[i][j] = -length * length * length / 24.0 * second[i][j];
+        }
+        difference_impedance_slope[i][i] = difference_impedance_slope[i][i] + length / 2.0 * line.inductance[i];
+    }
+    EquilibriumTerms {
+        admittance: [[0.0; N]; N],
+        propagation: identity,
+        current_propagation: identity,
         difference_impedance: difference_impedance,
         difference_impedance_slope: difference_impedance_slope,
     }

@@ -33,6 +33,7 @@ FIT_BOUND = 1.0e-2                     # coupled.msl: the largest end-voltage er
 SINGULAR_PIVOT = 1.0e-300   # coupled.msl: below it a complex matrix is singular
 ROOT_STEPS = 100            # coupled.msl: the most Denman-Beavers steps
 ROOT_TOLERANCE = 1.0e-14    # coupled.msl: the relative change that ends them
+DEFINITE_TOLERANCE = 1.0e-12 # coupled.msl: R singular below it (a leaky line), G indefinite below minus it
 SMALL_ATTENUATION = 1.0e-4  # coupled.msl: below this sqrt(mu) l the ratio is read from its series
 
 
@@ -364,15 +365,25 @@ class CoupledFit:
 
     def limits(self):
         m = self.modal; n = m.n; le = m.length
+        if np.all(m.g == 0.0):
+            # coupled.msl `shunt_free_equilibrium`: no root of R, so a singular R (a shared return) runs
+            self.admittance_zero = np.zeros((n, n))
+            self.propagation_zero = np.eye(n)
+            self.current_zero = np.eye(n)
+            self.difference_impedance = le / 2 * m.r
+            self.difference_impedance_slope = le / 2 * m.inductance - le ** 3 / 24 * (m.r @ m.capacitance) @ m.r
+            return
         w, u = np.linalg.eigh(m.r)
-        if min(w) <= 0.0:
-            raise ValueError("cpl: R is not positive definite")
+        if not min(w) > DEFINITE_TOLERANCE * max(abs(w)):
+            raise ValueError("cpl: a leaky line needs a positive definite resistance matrix, and R is singular or indefinite")
         rh = u @ np.diag(np.sqrt(w)) @ u.T; rhi = u @ np.diag(1 / np.sqrt(w)) @ u.T
         product = rh @ m.g @ rh
         if np.all(product == 0.0):   # coupled.msl skips the rotations of a zero matrix (`all_zero`)
             mu, us = np.zeros(n), np.eye(n)
         else:
             mu, us = np.linalg.eigh(product)
+            if min(mu) < -DEFINITE_TOLERANCE * max(abs(mu)):
+                raise ValueError("cpl: the conductance matrix of the multiconductor system is not positive semidefinite")
         mu = np.maximum(mu, 0.0)
         sq = us @ np.diag(np.sqrt(mu)) @ us.T
         ex = us @ np.diag(np.exp(-le * np.sqrt(mu))) @ us.T

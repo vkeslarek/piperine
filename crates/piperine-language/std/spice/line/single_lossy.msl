@@ -22,6 +22,42 @@ const ADMITTANCE_PIVOT: f64 = 1.0e-16;
 /// The least pivot of the elimination of the propagation's Padé form (`epsi2` of `txlsetup.c`).
 const PROPAGATION_PIVOT: f64 = 1.0e-28;
 
+/// Which device sets a line up, and so which device its refusals name: `txl` for `SingleLossyTransmissionLine`, `cpl`
+/// for a mode of `CoupledTransmissionLines`.
+pub enum LineSetup {
+    /// `SingleLossyTransmissionLine` (`txlsetup.c`).
+    Single,
+    /// A mode of `CoupledTransmissionLines`, set up by the same functions.
+    Coupled,
+}
+
+impl LineSetup {
+    /// ngspice's refusal when the elimination of a Padé form meets a pivot below its `epsilon`.
+    pub fn elimination_message(self) -> str {
+        match self {
+            LineSetup::Single => "txl: Gaussian elimination fails during setup of TXL",
+            LineSetup::Coupled => "cpl: Gaussian elimination fails during setup of CPL",
+        }
+    }
+
+    /// ngspice's refusal when the admittance's cubic has two complex roots.
+    pub fn imaginary_roots_message(self) -> str {
+        match self {
+            LineSetup::Single => "txl: Two Imaginary Roots in Characteristic Admittance",
+            LineSetup::Coupled => "cpl: Two Imaginary Roots in Characteristic Admittance",
+        }
+    }
+
+    /// The refusal of a distortionless lossy line (`G / C = R / L`), whose admittance is the constant `sqrt(C / L)` and has
+    /// no Padé form: `mac` of `txlsetup.c` divides by `G / C - R / L` (deviation TXL-2).
+    pub fn distortionless_message(self) -> str {
+        match self {
+            LineSetup::Single => "txl: a distortionless lossy line (G/C = R/L) has no Pade form of its admittance during setup of TXL",
+            LineSetup::Coupled => "cpl: a distortionless lossy mode (G/C = R/L) has no Pade form of its admittance during setup of CPL",
+        }
+    }
+}
+
 /// The rational approximation of a lossy line (`TXLine` of ngspice after `ReadTxL`): the admittance `Y(s)`, the propagation
 /// `H2(s)` without its delay, their product `H3(s) = Y(s) H2(s)` split into the three poles of `Y` (`coupled_admittance`)
 /// and the three of `H2` (`coupled_propagation`), and the delay.
@@ -68,14 +104,14 @@ fn polished_first_root(a1: f64, a2: f64, a3: f64) -> f64 {
 
 /// The three real roots of the admittance's cubic (`find_roots` of `txlsetup.c`): the polished first root, then the two
 /// roots of the quotient, its discriminant scaled by 1e-18 under the square root. A negative discriminant is ngspice's
-/// fatal error "Two Imaginary Roots in Characteristic Admittance".
-fn admittance_roots(a1: f64, a2: f64, a3: f64) -> [f64; 3] {
+/// fatal error "Two Imaginary Roots in Characteristic Admittance", named for `setup`'s device.
+fn admittance_roots(a1: f64, a2: f64, a3: f64, setup: LineSetup) -> [f64; 3] {
     let x1 = polished_first_root(a1, a2, a3);
     let b1 = a1 + x1;
     let b2 = -a3 / x1;
     let discriminant = b1 * b1 - 4.0 * b2;
     if discriminant < 0.0 {
-        return panic("txl: Two Imaginary Roots in Characteristic Admittance");
+        return panic(setup.imaginary_roots_message());
     }
     let root = (discriminant * 1.0e-18).sqrt() * 1.0e9;
     let x2 = if b1 >= 0.0 {
@@ -122,13 +158,17 @@ fn admittance_series(a: f64, b: f64) -> [f64; 6] {
     [1.0, y1, y2 / 2.0, y3 / 6.0, y4 / 24.0, y5 / 120.0]
 }
 
-/// The admittance's Padé form, its poles and residues (`y_pade` of `txlsetup.c`), the residues not yet scaled by `sqrt(C/L)`.
-fn admittance_term(r: f64, l: f64, g: f64, c: f64) -> PoleTerm {
+/// The admittance's Padé form, its poles and residues (`y_pade` of `txlsetup.c`), the residues not yet scaled by `sqrt(C/L)`;
+/// a distortionless line, whose series divides by zero in `mac`, is refused by name (deviation TXL-2).
+fn admittance_term(r: f64, l: f64, g: f64, c: f64, setup: LineSetup) -> PoleTerm {
     let rate = r / l;
     let leak = g / c;
+    if leak == rate {
+        return panic(setup.distortionless_message());
+    }
     let limit = (leak / rate).sqrt();
-    let form = pade_cubic(limit, admittance_series(leak, rate), ADMITTANCE_PIVOT, "txl: Gaussian elimination fails during setup of TXL");
-    let poles = admittance_roots(form.p1, form.p2, form.p3);
+    let form = pade_cubic(limit, admittance_series(leak, rate), ADMITTANCE_PIVOT, setup.elimination_message());
+    let poles = admittance_roots(form.p1, form.p2, form.p3, setup);
     PoleTerm {
         constant: 1.0,
         residues: [real_residue(form, poles[0]), real_residue(form, poles[1]), real_residue(form, poles[2])],
@@ -175,11 +215,11 @@ fn exponential_series(exponent: [f64; 6]) -> [f64; 6] {
 
 /// The propagation's Padé form in `s`, its poles and residues (`exp_pade` and `pade` of `txlsetup.c`): the form found in
 /// `1 / (s tau)` and its coefficients divided by the powers of `tau`. The residues are not yet scaled by `exp(-a0)`.
-fn propagation_term(r: f64, l: f64, g: f64, c: f64, length: f64) -> PoleTerm {
+fn propagation_term(r: f64, l: f64, g: f64, c: f64, length: f64, setup: LineSetup) -> PoleTerm {
     let tau = (l * c).sqrt();
     let exponent = propagation_exponent(r, l, g, c, length);
     let limit = (exponent[0] - length * (r * g).sqrt()).exp();
-    let form = pade_cubic(limit, exponential_series(exponent), PROPAGATION_PIVOT, "txl: Gaussian elimination fails during setup of TXL");
+    let form = pade_cubic(limit, exponential_series(exponent), PROPAGATION_PIVOT, setup.elimination_message());
     let scaled = PadeCubic {
         p1: form.p1 / tau,
         p2: form.p2 / (tau * tau),
@@ -277,13 +317,14 @@ fn scaled_term(term: PoleTerm, constant: f64, scale: f64) -> PoleTerm {
 /// fixed poles of the terms it fits where the loss couples its modes (std::spice::line::coupled).
 pub fn lossy_line_poles(r: f64, l: f64, g: f64, c: f64, length: f64) -> (PoleTerm, PoleTerm) {
     let inductance = l.max(LEAST_INDUCTANCE);
-    (admittance_term(r, inductance, g, c), propagation_term(r, inductance, g, c, length))
+    (admittance_term(r, inductance, g, c, LineSetup::Coupled), propagation_term(r, inductance, g, c, length, LineSetup::Coupled))
 }
 
 /// The approximation of a line as `ReadTxL` and `main_pade` of `txlsetup.c` set it up: `L` raised to 1e-12 H/m; a line
-/// with `R/L` below 5e5 and `G` below 1e-2 is lossless; else the Padé forms of `Y` and `H2` and their product `H3`.
+/// with `R/L` below 5e5 and `G` below 1e-2 is lossless; else the Padé forms of `Y` and `H2` and their product `H3`. A
+/// refusal names `setup`'s device.
 /// From ngspice-47 `src/spicelib/devices/txl/txlsetup.c`; see `std/spice/NOTICE`.
-pub fn lossy_line_approximation(r: f64, l: f64, g: f64, c: f64, length: f64) -> LossyLineApproximation {
+pub fn lossy_line_approximation(r: f64, l: f64, g: f64, c: f64, length: f64, setup: LineSetup) -> LossyLineApproximation {
     let inductance = l.max(LEAST_INDUCTANCE);
     let root = (c / inductance).sqrt();
     if r / inductance < LOSSLESS_RATE && g < LOSSLESS_CONDUCTANCE {
@@ -296,8 +337,8 @@ pub fn lossy_line_approximation(r: f64, l: f64, g: f64, c: f64, length: f64) -> 
             coupled_propagation: no_poles(0.0),
         }
     } else {
-        let admittance = admittance_term(r, inductance, g, c);
-        let propagation = propagation_term(r, inductance, g, c, length);
+        let admittance = admittance_term(r, inductance, g, c, setup);
+        let propagation = propagation_term(r, inductance, g, c, length, setup);
         let attenuation = (-propagation_exponent(r, inductance, g, c, length)[0]).exp();
         let coupled_admittance = PoleTerm {
             constant: 1.0,
@@ -350,7 +391,7 @@ pub module SingleLossyTransmissionLine(p1: Electrical, p2: Electrical) {
     signal end_two: Electrical;
 
     // txlsetup.c, once per instance: the delay and the Padé terms
-    let approximation = lossy_line_approximation(r, l, g, c, length);
+    let approximation = lossy_line_approximation(r, l, g, c, length, LineSetup::Single);
     let delay_time = approximation.delay;
     let admittance = approximation.admittance;
     let propagation = approximation.propagation;
@@ -433,38 +474,38 @@ fn approximation_term(approximation: LossyLineApproximation, which: usize) -> Po
 
 /// The pole `index` (0 to 2) of the admittance `Y(s)` of a line [1/s], as `txlsetup.c` leaves `h1_term[index].x`.
 pub fn single_lossy_admittance_pole(r: f64, l: f64, g: f64, c: f64, length: f64, index: f64) -> f64 {
-    lossy_line_approximation(r, l, g, c, length).admittance.poles[index as usize]
+    lossy_line_approximation(r, l, g, c, length, LineSetup::Single).admittance.poles[index as usize]
 }
 
 /// The residue `index` of the admittance `Y(s)` of a line, scaled as `txlsetup.c` leaves `h1_term[index].c`.
 pub fn single_lossy_admittance_residue(r: f64, l: f64, g: f64, c: f64, length: f64, index: f64) -> f64 {
-    lossy_line_approximation(r, l, g, c, length).admittance.residues[index as usize]
+    lossy_line_approximation(r, l, g, c, length, LineSetup::Single).admittance.residues[index as usize]
 }
 
 /// The pole `index` of the propagation `H2(s)` of a line, as `txlsetup.c` leaves `h2_term[index].x` (for a complex pair,
 /// index 1 the real part and 2 the imaginary part).
 pub fn single_lossy_propagation_pole(r: f64, l: f64, g: f64, c: f64, length: f64, index: f64) -> f64 {
-    lossy_line_approximation(r, l, g, c, length).propagation.poles[index as usize]
+    lossy_line_approximation(r, l, g, c, length, LineSetup::Single).propagation.poles[index as usize]
 }
 
 /// The residue `index` of the propagation `H2(s)` of a line, as `txlsetup.c` leaves `h2_term[index].c`.
 pub fn single_lossy_propagation_residue(r: f64, l: f64, g: f64, c: f64, length: f64, index: f64) -> f64 {
-    lossy_line_approximation(r, l, g, c, length).propagation.residues[index as usize]
+    lossy_line_approximation(r, l, g, c, length, LineSetup::Single).propagation.residues[index as usize]
 }
 
 /// The pole `index` (0 to 5) of `H3(s)` of a line, as `txlsetup.c` leaves `h3_term[index].x`.
 pub fn single_lossy_coupled_pole(r: f64, l: f64, g: f64, c: f64, length: f64, index: f64) -> f64 {
     let position = index as usize;
-    approximation_term(lossy_line_approximation(r, l, g, c, length), 2 + position / 3).poles[position % 3]
+    approximation_term(lossy_line_approximation(r, l, g, c, length, LineSetup::Single), 2 + position / 3).poles[position % 3]
 }
 
 /// The residue `index` (0 to 5) of `H3(s)` of a line, as `txlsetup.c` leaves `h3_term[index].c`.
 pub fn single_lossy_coupled_residue(r: f64, l: f64, g: f64, c: f64, length: f64, index: f64) -> f64 {
     let position = index as usize;
-    approximation_term(lossy_line_approximation(r, l, g, c, length), 2 + position / 3).residues[position % 3]
+    approximation_term(lossy_line_approximation(r, l, g, c, length, LineSetup::Single), 2 + position / 3).residues[position % 3]
 }
 
 /// The delay of a line [s], `taul` of `txlsetup.c` back in seconds.
 pub fn single_lossy_delay(r: f64, l: f64, g: f64, c: f64, length: f64) -> f64 {
-    lossy_line_approximation(r, l, g, c, length).delay
+    lossy_line_approximation(r, l, g, c, length, LineSetup::Single).delay
 }
