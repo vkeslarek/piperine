@@ -312,3 +312,10 @@ analysis = "tran"
 case = "initial_conditions_pmos"
 quantities = ["v(g)", "v(d)", "v(b)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a common-source stage of multiplier m=3 with its gate pulsed from 0 V to 5 V through 1 kOhm: the Meyer gate charges, the overlaps and the bulk junction charges scaled by m in transient"
+analysis = "tran"
+case = "multiplier_transient"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"

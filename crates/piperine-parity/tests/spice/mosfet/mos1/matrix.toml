@@ -472,3 +472,17 @@ analysis = "dc"
 case = "derived_gate_type_two"
 quantities = ["i(v2)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a common-source stage of multiplier m=3 with its gate pulsed through 1 kOhm: the Meyer charges, the three overlaps and the junction charges of cj and cjsw scaled by m in transient"
+analysis = "tran"
+case = "multiplier_transient"
+quantities = ["v(out)", "v(g)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the noise of an n-channel transistor of multiplier m=2 in saturation with nlev=0: the thermal noise of rd and rs, the channel noise and the flicker noise of the drain current per device (mos1noi.c divides the current by m and scales the density by m)"
+analysis = "noise"
+case = "multiplier_noise"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
