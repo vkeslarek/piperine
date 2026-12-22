@@ -173,23 +173,7 @@ impl ElmoreConstant {
     /// The `elmore_constant` of `m1` of the twin `case` (top `top`) of the `bsim3` matrix, read by the host at the
     /// operating point (an operating-point variable, spec §11 rule 6).
     fn read(case: &str, top: &str) -> f64 {
-        let path = BsimMatrix::directory("bsim3").join(format!("{case}.msl"));
-        let project = ApiProject::file(&path).unwrap_or_else(|failure| panic!("{case}: {failure}"));
-        let overrides = RequestOverrides {
-            analysis: Some("op".to_string()),
-            top: Some(top.to_string()),
-            print: vec!["m1.elmore_constant".to_string()],
-            ..RequestOverrides::default()
-        };
-        let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{case}: {failure}"));
-        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
-        let table: Table = session.run(Rc::new(RefCell::new(Kept::default()))).unwrap_or_else(|failure| panic!("{case}: {failure}"));
-        table
-            .rows
-            .iter()
-            .rev()
-            .find_map(|row| row.iter().rev().find_map(|cell| if let TableCell::Real(value) = cell { Some(*value) } else { None }))
-            .unwrap_or_else(|| panic!("{case}: no value of m1.elmore_constant"))
+        HostOperatingPoint::run("bsim3", case, top, &["m1.elmore_constant"]).value(&format!("{top}.m1.elmore_constant"))
     }
 
     /// Holds the `elmore_constant` of the twin `case` to the intended `tconst` of the sized `elm`.
@@ -277,9 +261,9 @@ impl HostOperatingPoint {
 /// The safe-operating-area records of `Bsim3V32` (`b3v32soachk.c` 36-341) on the twins `safe_operating_area` (n-channel)
 /// and `safe_operating_area_pmos` (the same cards at the mirrored bias): four cards, one per way of giving the bounds,
 /// at drain 3 V, gate 2 V, bulk 0.5 V (m4 with its source on the gate node), every voltage negated for the p-channel.
-struct SafeOperatingArea;
+struct Bsim3V32SafeOperatingArea;
 
-impl SafeOperatingArea {
+impl Bsim3V32SafeOperatingArea {
     /// The warnings ngspice-47 prints for `safe_operating_area.cir` under `.options warn=1`, as records: the instance,
     /// the stream of the module, the voltage and the bound of the message `<V>=<voltage> has exceeded <bound>=<limit>`,
     /// for the n-channel twin. A message ngspice prints twice (m2's `Vgb`, from the blocks of `vgsr_max` and of
@@ -325,8 +309,8 @@ impl SafeOperatingArea {
 
 #[test]
 fn the_bsim3_v32_writes_a_record_for_each_bound_ngspice_warns_of() {
-    SafeOperatingArea::hold("safe_operating_area", "SafeOperatingArea", 1.0);
-    SafeOperatingArea::hold("safe_operating_area_pmos", "SafeOperatingAreaPmos", -1.0);
+    Bsim3V32SafeOperatingArea::hold("safe_operating_area", "SafeOperatingArea", 1.0);
+    Bsim3V32SafeOperatingArea::hold("safe_operating_area_pmos", "SafeOperatingAreaPmos", -1.0);
 }
 
 /// The relaxation constant of the non-quasi-static charge node of `Bsim3V32`, `tconst` (the operating-point variable
