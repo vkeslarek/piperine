@@ -552,7 +552,9 @@ pub module Bsim3V32(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     nrd: Option<f64>;
     /// Number of squares in the source; left out, 1 when `acm` is 0, else the source resistance is from `hdif`.
     nrs: Option<f64>;
-    /// The device starts off: every limited voltage starts at zero.
+    /// The device starts off: the first Newton iterate of an equilibrium solve has every limited voltage at zero (ngspice's
+    /// `MODEINITJCT` with `off`, `b3v32ld.c` 208-210). A path-only param: it changes the path to the operating point, never
+    /// the answer (spec §22.13 rule 12); in a circuit with several operating points no run is held to the one it reaches.
     off: bool = false;
     /// Non-quasi-static model selector: 1 adds the charge node and its relaxation; ngspice replaces any other value by 0 (instance and model parameter of ngspice, one param here).
     nqsmod: i32 = 0;
@@ -565,8 +567,9 @@ pub module Bsim3V32(d: Electrical, g: Electrical, s: Electrical, b: Electrical) 
     /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
     /// gate-source and bulk-source node differences (`BSIM3v32icVDS`, `BSIM3v32icVGS`, `BSIM3v32icVBS`). A card that gives
     /// k values gives the first k (`b3v32par.c` 99-117: one, two or three). A given element seeds the first iteration of
-    /// an equilibrium solve times the polarity and holds its branch in the operating point of a transient (§16 H7); an
-    /// element left out seeds 0 (`b3v32set.c` 962-967) and holds nothing.
+    /// an equilibrium solve times the polarity (`b3v32ld.c` 194-206: the path, never the answer, as `off`) and holds its
+    /// branch in the operating point of a transient (§16 H7); an element left out seeds 0 (`b3v32set.c` 962-967) and holds
+    /// nothing.
     ic: [Option<f64>; 3] = [None, None, None];
     /// The channel type (ngspice: the keywords `nmos`, `pmos`).
     polarity: MosfetPolarity = MosfetPolarity::Nmos;

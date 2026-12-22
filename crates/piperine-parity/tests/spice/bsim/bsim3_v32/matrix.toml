@@ -234,18 +234,19 @@ quantities = ["v(d)", "v(g)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "off picks the operating point of a latch of two cross-coupled transistors: M1 starts with every voltage at 0"
+condition = "off on one transistor of a latch of two cross-coupled transistors (10 kOhm loads, 1.8 V): which of its operating points the run lands on"
 analysis = "op"
-case = "latch_off"
-quantities = ["v(d1)", "v(d2)"]
-contract = "DC_VOLTAGE"
+reason = "off is path-only (spec 22.13 rule 12, 18 rule 5): it seeds the first Newton iterate and never selects an answer. The latch has three operating points and ngspice-47 lands by its MODEINITJCT path (b3v32ld.c 194-208): off on M1 gives v(d1) 1.8000 V, v(d2) 0.0591 V; off on M2 the mirror; neither or both the saddle 0.9330 V on both. A correct module may land on another of the three, so no cell compares it; off is set by the twin safe_operating_area, where the circuit has one operating point and off moves no current (measured 0.0)"
 
 [[cell]]
-condition = "the initial voltages seed the operating point of the latch, without off: M1 starts at vds 1.8 V and vgs 0 V"
+condition = "off on M1 of the latch together with a .nodeset of the other state"
 analysis = "op"
-case = "latch_initial_voltages"
-quantities = ["v(d1)", "v(d2)"]
-contract = "DC_VOLTAGE"
+reason = "ngspice-47's .nodeset v(d1)=0 v(d2)=1.8 overrides M1's off: the run lands on v(d1) 0.0591 V, v(d2) 1.8000 V, the state off on M2 gives. The seed of a device and a nodeset are both paths to one of several operating points (spec 22.13 rule 12), not a model value, so no cell compares the state chosen"
+
+[[cell]]
+condition = "the initial voltages ic=1.8,0,0 of M1 of the latch in an operating point that is not a transient's"
+analysis = "op"
+reason = "outside a transient's operating point a given ic only seeds the first Newton iterate (b3v32ld.c 194-208, spec 22.13 rule 12 and 16 H7): ngspice-47 lands on v(d1) 1.8000 V, v(d2) 0.0591 V, the M2 seed on the mirror, no seed on the saddle 0.9330 V. Which of the three a solver reaches is its path; the hold of ic is compared by the transient cells initial_conditions, initial_conditions_pmos and initial_conditions_drain_only"
 
 [[cell]]
 condition = "the safe-operating-area bounds of b3v32soachk.c on four n-channel cards at one bias: no voltage or current moves, every bound in both directions given or left out; m2 starts off"
