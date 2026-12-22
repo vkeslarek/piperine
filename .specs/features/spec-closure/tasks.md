@@ -9910,7 +9910,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `bound_dispatch::comparing_two_function_values_is_e0180` passes: `h1 == h2`, `(h1, 1.0) == (h2, 1.0)` and `S { g: h1 } == S { g: h1 }` are each `E0180` in a param value, an analog body and a reaction, in both orders of the items (`api-session`)
+- [x] `bound_dispatch::comparing_two_function_values_is_e0180` passes: `h1 == h2`, `(h1, 1.0) == (h2, 1.0)` and `S { g: h1 } == S { g: h1 }` are each `E0180` in a param value, an analog body and a reaction, in both orders of the items (`api-session`)
 
 **Tests**: integration: `crates/piperine-api/tests/session/bound_dispatch.rs`
 **Gate**: Build; Run api-session
