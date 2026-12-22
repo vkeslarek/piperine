@@ -2753,6 +2753,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run book; Run parity-bsim; Run gates; Run spec
 **Commit**: `docs(book): spice phase 11`
 
+**Not written (2026-12-22, lane c)**: every listing of the sections is a run listing and states values a run gives (the transfer curves of the deck cards, what the size dependence moves), and this round runs no simulation; the Book is rewritten by Fable and reviewed by the user before merge (the Book review gate); Appendix I is generated from the library's sources, so it is regenerated after the merge with lane e's BSIM4. Written when F2, SC1, SC2 and SC3 are met and the matrices of T98 run.
+
 ---
 
 ### Phase 12: BSIM3
