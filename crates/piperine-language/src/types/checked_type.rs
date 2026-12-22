@@ -273,6 +273,12 @@ impl Nominal {
 }
 
 impl CheckedType {
+    /// Whether a value of this type is one of the elaboration alone, which no carrier holds (§1 rule 9, §13 rule 8): a
+    /// text, a range, an iterator, a module template or an `Event`.
+    pub fn is_elaboration_value(&self) -> bool {
+        matches!(self, CheckedType::Str | CheckedType::Range { .. } | CheckedType::Iterator { .. } | CheckedType::Module(_) | CheckedType::Event)
+    }
+
     /// Whether a value of this type may stand where `expected` is wanted: equal types, where an array
     /// length built from const parameters agrees with any other length until the item is instantiated
     /// ([`Length::fits`]); the arguments of a generic type are compared the same way.
