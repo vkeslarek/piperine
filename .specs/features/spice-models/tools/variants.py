@@ -9,14 +9,17 @@ internal nodes.
     python3 tools/variants.py --check    # exits 1 when a file is not what this tool writes
     python3 tools/variants.py soi/soi3.msl   # only the files named (paths below `std/spice/`)
 
-The text it writes follows the marker line `MARKER` to the end of the file.
+The text it writes follows the marker line `MARKER` to the end of the file. The repository test
+`crates/piperine-repository-guards/tests/documentation/spice.rs` (module `variants`) runs `--check`.
 """
+import os
 import re
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[4]
-STD = ROOT / "crates/piperine-language/std/spice"
+# the `std/spice` directory it reads; `VARIANTS_STD` names another (the repository test checks a changed copy with it)
+STD = Path(os.environ.get("VARIANTS_STD", ROOT / "crates/piperine-language/std/spice"))
 
 MARKER = "// The terminal lists of the device, each a module (written by `.specs/features/spice-models/tools/variants.py`; do not edit)."
 

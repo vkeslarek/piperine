@@ -1,4 +1,5 @@
-//! The guards of the SPICE model library `std::spice`: the notice, its header and its sentence. Each guard is shown on a
+//! The guards of the SPICE model library `std::spice`: the notice, its header and its sentence, the map of ngspice's
+//! parameters, the interface pages, the excluded devices and the generated terminal-list modules. Each guard is shown on a
 //! violating input and a clean one, and then run over the library as it is.
 
 /// The notice of ngspice-47's `COPYING`, the 'Modified BSD' section, as ngspice gives it.
@@ -512,5 +513,55 @@ mod excluded {
         assert_eq!(code_models.iter().collect::<BTreeSet<_>>().len(), 81, "no name twice");
         let listed: Vec<String> = devices.into_iter().chain(code_models).collect();
         assert_eq!(ExcludedNames::missing(&listed, &gaps), Vec::<String>::new(), "a row of GAPS.md says `not provided` for each name");
+    }
+}
+
+mod variants {
+    use std::path::{Path, PathBuf};
+    use std::process::{Command, Output};
+
+    use piperine_repository_guards::SourceTree;
+
+    /// The generator of the terminal-list modules of the SOI and HiSIM_HV devices: `tools/variants.py` of the feature
+    /// `spice-models`, which writes each public module's param block from its private `<Device>Device` module.
+    struct VariantsTool;
+
+    impl VariantsTool {
+        /// The library's `std/spice` directory.
+        fn library() -> PathBuf {
+            SourceTree::workspace_root().join("crates/piperine-language/std/spice")
+        }
+
+        /// The run of `variants.py --check` over the `std/spice` directory `library`.
+        fn check(library: &Path) -> Output {
+            let tool = SourceTree::workspace_root().join(".specs/features/spice-models/tools/variants.py");
+            Command::new("python3").arg("-I").arg(tool).arg("--check").env("VARIANTS_STD", library).output().expect("python3 is installed: the variants check never skips")
+        }
+
+        /// A copy of `relative` (a path below `std/spice`) in `directory`, with the last line of its text that holds
+        /// `from` changed to hold `to`: a hand edit of a generated module.
+        fn edited_copy(directory: &Path, relative: &str, from: &str, to: &str) {
+            let text = std::fs::read_to_string(VariantsTool::library().join(relative)).expect("the device file");
+            let at = text.rfind(from).expect("the text to edit is in the file");
+            let edited = format!("{}{}{}", &text[..at], to, &text[at + from.len()..]);
+            let target = directory.join(relative);
+            std::fs::create_dir_all(target.parent().expect("a file below std/spice")).expect("the copy's directory");
+            std::fs::write(target, edited).expect("the edited copy");
+        }
+    }
+
+    #[test]
+    fn a_hand_edit_of_a_generated_terminal_list_module_is_refused() {
+        let copy = tempfile::tempdir().expect("a scratch directory");
+        VariantsTool::edited_copy(copy.path(), "soi/bsim3_soi_pd.msl", "    tox: f64", "    tox_hand_edited: f64");
+        let output = VariantsTool::check(copy.path());
+        assert!(!output.status.success(), "variants.py --check refuses the edited copy");
+        assert!(String::from_utf8_lossy(&output.stdout).contains("soi/bsim3_soi_pd.msl"), "it names the file: {}", String::from_utf8_lossy(&output.stdout));
+    }
+
+    #[test]
+    fn every_generated_terminal_list_module_of_the_library_is_as_the_generator_writes_it() {
+        let output = VariantsTool::check(&VariantsTool::library());
+        assert!(output.status.success(), "variants.py --check: {}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
     }
 }
