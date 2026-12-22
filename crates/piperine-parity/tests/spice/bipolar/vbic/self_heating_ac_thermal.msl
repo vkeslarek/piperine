@@ -1,0 +1,13 @@
+//! Twin of `self_heating_ac_thermal.cir`: self-heating in AC below the thermal corner: an npn at a base of 0.8 V and a collector of 3 V, rth = 300 K/W, cth = 1e-9 J/K (corner near 530 kHz), at 1 Hz to 10 Hz, where the rise follows the bias.
+mod devices;
+use devices::*;
+use std::spice::bipolar::VbicSelfHeating;
+
+module SelfHeatingAcThermal() {
+    signal b: Electrical;
+    signal c: Electrical;
+    signal dt: Thermal;
+    let v1 = Source { dc: 0.8, ac: 1.0 }(b, gnd);
+    let v2 = Source { dc: 3.0 }(c, gnd);
+    let q1 = VbicSelfHeating { is: 1e-16, ibei: 1e-18, iben: 5e-15, rcx: Some(10.0), rci: 60.0, rbx: Some(10.0), rbi: 40.0, re: Some(2.0), rbp: 40.0, vef: 10.0, ver: 4.0, ikf: 0.002, cje: 1e-13, cjc: 2e-14, tf: 1e-11, rth: 300.0, cth: 1e-09 }(c, b, gnd, gnd, dt);
+}
