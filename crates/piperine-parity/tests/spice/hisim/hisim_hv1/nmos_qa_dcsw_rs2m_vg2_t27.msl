@@ -12,5 +12,5 @@ module NmosQaDcswRs2mVg2T27() {
     let vg = Source { dc: 2.0 }(g, gnd);
     let vs = Source { dc: 0.0 }(s, gnd);
     let vb = Source { dc: 0.0 }(b, gnd);
-    let m1 = HisimHv1 { l: 1e-05, w: 5e-05, ad: 2.5e-11, as_: 2.5e-11, pd: 1e-05, ps: 1e-05, coovlps: Some(0), cosym: 1, tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.002), rd: 0.1, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(d, g, s, b);
+    let m1 = HisimHv1 { l: 1e-05, w: 5e-05, ad: 2.5e-11, as_: 2.5e-11, pd: 1e-05, ps: 1e-05, coovlps: Some(0), cosubnode: 0, cosym: 1, tox: 7e-09, rdslp1: 0.0, nover: 1e+17, novers: Some(0.0), xqy2: 2.0, rs: Some(0.002), rd: 0.1, nsubc: 3e+17, lp: 1.5e-08, mueph1: Some(20000.0), muesr1: 600000000000000.0, bb: Some(2.0), fn1: 0.0, npext: 5e+17, clm1: 0.05, qme2: 1.0, glksd2: 1000.0, glksd3: -1000.0 }(d, g, s, b);
 }

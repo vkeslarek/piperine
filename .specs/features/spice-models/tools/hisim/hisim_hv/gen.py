@@ -407,7 +407,9 @@ def device(case, pol, name='m1', nodes=None, msl_nodes=None, width=None, length=
         fields.append('ic: Some([' + ', '.join(number(float(x) * sign) for x in case.ic) + '])')
     for n, v in model_values(case, pol):
         msl = NG_TO_MSL[n]
-        if not is_default(msl, v):
+        # `cosubnode` is written even at its default: the Substrate lists fix it to 1 as their default, so the twins that
+        # write 0 are what set it to a value other than a default of the matrix's modules (the coverage gate)
+        if not is_default(msl, v) or msl == 'cosubnode':
             fields.append(f'{msl}: {msl_literal(msl, v)}')
     placement = f'let {name} = {module} {{ ' + ', '.join(fields) + f' }}({msl_nodes});'
     return cir, placement
