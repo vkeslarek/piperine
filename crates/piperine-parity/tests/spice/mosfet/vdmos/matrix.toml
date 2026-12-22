@@ -252,3 +252,10 @@ analysis = "op"
 case = "instance_temperature_both"
 quantities = ["i(v1)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a p-channel device: the initial conditions icvds and icvgs held as the node differences themselves, unsigned, in the operating point of a transient and released (ngspice: ic with uic and the nodes set by .ic)"
+analysis = "tran"
+case = "initial_conditions_pchan"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
