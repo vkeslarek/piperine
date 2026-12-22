@@ -113,6 +113,8 @@ ngspice: element `P`, `.model ... cpl` (`cpl/`). `N` coupled lines, each end ref
 | `g` | `g` | `[[f64; N]; N]`, required | S/m | Conductance per length matrix. | required | `g[i][j] == g[j][i]` |
 | `length` | `length` | `f64`, required | m | Length of the lines. | required: the model's `length`; the instance's overrides it in ngspice, one param here | `length > 0.0` |
 
+**Decision (fix round 3, CPL-7): `N = 1` is `SingleLossyTransmissionLine`** in its transient equations, its step control (the step capped only when a mode is lossy) and its operating point (the series resistance of `r` as written). Three differences remain, exactly: a negative `length` runs as `txl` and is refused here (`length > 0.0` against `!= 0.0`); `c <= 0` is refused by both, by `txl`'s `where` and by ngspice's `cpl` message at setup; and where `r < 1e-4` the floor of `cpl` raises `r`, which changes the transient only where the line is lossy with the floored value (`l <= 2e-10`, or `g >= 1e-2`).
+
 ## Ngspice parameters with no param (lossy lines)
 
 | ngspice | Device | Row of design 3.9 |

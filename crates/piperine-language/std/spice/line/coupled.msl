@@ -1132,11 +1132,11 @@ pub fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]
         voltage_modes: modes,
         inverse_voltage_modes: inverse_modes,
         lines: lines,
-        equilibrium: equilibrium_chain(resistance, if coupled {
-            g
+        equilibrium: if coupled {
+            equilibrium_chain(resistance, g, length)
         } else {
-            [[0.0; N]; N]
-        }, length),
+            equilibrium_chain(r, [[0.0; N]; N], length)
+        },
         coupled: coupled,
         admittance: [[[unused; N]; N]; N],
         propagation: [[[unused; N]; N]; N],
@@ -1976,9 +1976,11 @@ fn least_delay<const N: usize>(delays: [f64; N]) -> f64 {
 /// accuracy refused at setup (deviation CPL-5). Before `T_m` the delayed
 /// voltages are the operating point's and the delayed currents are zero, as `cplload.c` holds them. In an equilibrium
 /// solve the lines are their chain matrix at `s = 0` with the whole matrix `R` (deviation CPL-4; `cplload.c`, `MODEDC`,
-/// takes the diagonal alone): with `G` where the loss couples the modes, the series resistance `v_far = v_near - R length
-/// i_near` where the modes are the lines (`G` dropped, as `cplload.c` and `txlload.c` drop it). Each end carries ngspice's `0.1 gmin` stamp on both of its
-/// node rows. The step is capped at 0.9 of the least modal delay, the cap `cplload.c` sets once a step passes it.
+/// takes the diagonal alone): with `G` and the floored `R` of the fitted terms where the loss couples the modes, the series
+/// resistance `v_far = v_near - R length i_near` of `R` as written where the modes are the lines (`G` dropped, as
+/// `cplload.c` and `txlload.c` drop it; `R` unfloored, as `txlload.c` reads `r`: deviation CPL-7). Each end carries ngspice's `0.1 gmin` stamp on both of its
+/// node rows. Where some mode is lossy, the step is capped at 0.9 of the least modal delay, the cap `cplload.c` sets
+/// once a step passes it (`txlload.c` caps a lossy line only, and so does this module: deviation CPL-7).
 /// From ngspice-47 `src/spicelib/devices/cpl/cplload.c, src/spicelib/devices/cpl/cplsetup.c`; see `std/spice/NOTICE`.
 pub module CoupledTransmissionLines<const N: usize>(near: [Electrical; N], far: [Electrical; N]) where N >= 1 && N <= 8 {
     /// Resistance per length matrix [Ω/m] (ngspice: model `r`, the upper triangle by rows); the diagonal is raised to 1e-4.
@@ -2220,7 +2222,15 @@ analog<N> for CoupledTransmissionLines<N> {
             v(far_end[m]) +> far_voltage;
         }
     } else {
-        bound_step(0.9 * least_delay(approximation.delays));
+        // as `txlload.c` caps a lossy line only (a lossless one, `tx->lsl`, is not capped), so that `N = 1` is
+        // `SingleLossyTransmissionLine`; `cplload.c` caps every line (step control only, no value: deviation CPL-7)
+        let lossy = false;
+        for m in 0..N {
+            lossy = lossy || !approximation.lines[m].lossless;
+        }
+        if lossy {
+            bound_step(0.9 * least_delay(approximation.delays));
+        }
         for m in 0..N {
             i(near_end[m]) +> near_drawn[m];
             i(far_end[m]) +> far_drawn[m];
