@@ -2677,7 +2677,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **What**: First, on the tree that holds F2: the scale test at 30 chains (`PIPERINE_SCALE_SPIKE_CHAINS=30 cargo test --release -p piperine-parity --test source_execution scale -- --nocapture`, inside the memory scope), its figures written to `baseline.md`; a stage outside the gates of `front-end-scaling` stops the phase and is reported. Then: The size-dependent parameters as body `let`s; `b1eval.c`'s current; `b1moscap.c`'s charges for each `xpart`; junctions; noise. Written from `bsim1/{b1set,b1temp,b1eval,b1ld,b1moscap,b1noi}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim1.msl`
 **Depends on**: T95, T76
-**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC2 (the reported conductances and capacitances); SC3 (their values compared with ngspice's). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC2 (the channel noise's `gm`, a `ddx` through the gate `limit`). Not SC3: ngspice-47 reports no operating-point quantity of BSIM1 or BSIM2 by name (`b1.c`, `b2.c` hold input rows only; review ruling R2), so nothing is compared by name. The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-08 to SPM-12, SPM-15 to SPM-26
 **Executor**: Opus
 
@@ -2698,7 +2698,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **What**: The same structure with BSIM2's equations and 135 params. Written from `bsim2/{b2set,b2temp,b2eval,b2ld,b2moscap,b2noi}.c`; the file's header names those files and carries the notice reference.
 **Where**: `crates/piperine-language/std/spice/bsim/bsim2.msl`
 **Depends on**: T96
-**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC2 (the reported conductances and capacitances); SC3 (their values compared with ngspice's). The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
+**Needs**: F2 (`front-end-scaling` phase 7 merged, its gates `PASS`); SC1 (its noise sources); SC2 (the channel noise's `gm`, a `ddx` through the gate `limit`). Not SC3: ngspice-47 reports no operating-point quantity of BSIM1 or BSIM2 by name (`b1.c`, `b2.c` hold input rows only; review ruling R2), so nothing is compared by name. The task starts when these rows are on `main` (`## Needs from spec-closure`); nothing half-written is committed, and nothing is written around a missing form.
 **Requirement**: SPM-08 to SPM-12, SPM-15 to SPM-26
 **Executor**: Opus
 
