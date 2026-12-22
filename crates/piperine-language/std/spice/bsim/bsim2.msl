@@ -238,7 +238,9 @@ pub fn bsim2_bias(drain_source: f64, bulk_source: f64, gate_source: f64, p: Bsim
         return Bsim2Bias { vds: vds, vbs: vbs, vgs: vgs, phisb: phisb, root: root, vth: vth, vgst: vgst, aa: aa, vgeff: vgeff, exp0: exp0, exp1: exp1 };
     }
     let exp0 = (0.5 * vof + (p.vglow * half_slope).max(-EXPONENT_BOUND)).exp();
-    let vgeff_low = (2.0 * aa * (1.0 - exp1)).sqrt() * p.thermal * exp0;
+    // b2eval.c 138 takes the root of `1 - Exp1` unbounded, 0 at `vds = 0`, where its derivative 167-171 is finite (`Con3 = 0`);
+    // the root's own derivative is not, so the end point is its value alone
+    let vgeff_low = if exp1 >= 1.0 { 0.0 } else { (2.0 * aa * (1.0 - exp1)).sqrt() * p.thermal * exp0 };
     let vgeff = spline(vgst, p.vghigh, p.vglow, vgeff_low, vgeff_low * half_slope);
     Bsim2Bias { vds: vds, vbs: vbs, vgs: vgs, phisb: phisb, root: root, vth: vth, vgst: vgst, aa: aa, vgeff: vgeff, exp0: exp0, exp1: exp1 }
 }
