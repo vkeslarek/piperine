@@ -5,7 +5,7 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{ApiProject, ApiRecordField, Record, RequestOverrides, Session};
+use piperine_api::{ApiProject, ApiRecordField, Record, RequestOverrides, Session, Table, TableCell};
 use piperine_parity::bench::Bench;
 use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
@@ -71,28 +71,42 @@ fn the_bsim3_v32_matches_ngspice_in_every_cell_of_its_matrix() {
     assert!(cells >= 113 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
-/// The operating point of a twin of a matrix run as the host runs it: the records its reactions wrote.
+/// The operating point of a twin of a matrix run as the host runs it: its table and the records its reactions wrote.
 struct HostOperatingPoint {
+    /// The table of the run: a row per printed value.
+    table: Table,
     /// Every record the run delivered, in order.
     records: Vec<Record>,
 }
 
 impl HostOperatingPoint {
-    /// The operating point of the top `top` of the twin `case` of the matrix `matrix`.
-    fn run(matrix: &str, case: &str, top: &str) -> HostOperatingPoint {
+    /// The operating point of the top `top` of the twin `case` of the matrix `matrix`, printing `values` (paths below
+    /// the top, an instance's operating-point variable as `m1.<let>`).
+    fn run(matrix: &str, case: &str, top: &str, values: &[&str]) -> HostOperatingPoint {
         let path = BsimMatrix::directory(matrix).join(format!("{case}.msl"));
         let project = ApiProject::file(&path).unwrap_or_else(|failure| panic!("{case}: {failure}"));
         let overrides = RequestOverrides {
             analysis: Some("op".to_string()),
             top: Some(top.to_string()),
+            print: values.iter().map(|value| value.to_string()).collect(),
             ..RequestOverrides::default()
         };
         let spec = project.request(None, &overrides).unwrap_or_else(|failure| panic!("{case}: {failure}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
         let kept = Rc::new(RefCell::new(Kept::default()));
-        session.run(kept.clone()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
+        let table = session.run(kept.clone()).unwrap_or_else(|failure| panic!("{case}: {failure}"));
         let records = kept.borrow().0.clone();
-        HostOperatingPoint { records }
+        HostOperatingPoint { table, records }
+    }
+
+    /// The value of the row `name` (a path from the top, `Top.m1.vth`) of the table.
+    fn value(&self, name: &str) -> f64 {
+        let row = self.table.rows.iter().find(|row| row[0] == TableCell::Text(name.to_string())).unwrap_or_else(|| panic!("no row `{name}` in {:?}", self.table.rows));
+        let column = self.table.columns.iter().position(|column| column == "value").expect("a column `value`");
+        match &row[column] {
+            TableCell::Real(value) => *value,
+            other => panic!("`{name}` is no real: {other:?}"),
+        }
     }
 
     /// The real field `field` of `record`.
@@ -156,7 +170,7 @@ impl SafeOperatingArea {
     /// Holds the records of the twin `case` (top `top`) to ngspice's warnings, each voltage times `sign` (1 for the
     /// n-channel twin, -1 for the p-channel one: ngspice prints the same messages with the voltages negated).
     fn hold(case: &str, top: &str, sign: f64) {
-        let written = HostOperatingPoint::run("bsim3_v32", case, top).distinct_records(top);
+        let written = HostOperatingPoint::run("bsim3_v32", case, top, &[]).distinct_records(top);
         let wanted: Vec<(&str, &str)> = Self::NMOS.iter().map(|(instance, stream, _, _)| (*instance, *stream)).collect();
         let found: Vec<(&str, &str)> = written.iter().map(|(instance, stream, _, _)| (instance.as_str(), stream.as_str())).collect();
         assert_eq!(found, wanted, "{case}: the records are those of ngspice's warnings: {written:?}");
@@ -172,6 +186,59 @@ impl SafeOperatingArea {
 fn the_bsim3_v32_writes_a_record_for_each_bound_ngspice_warns_of() {
     SafeOperatingArea::hold("safe_operating_area", "SafeOperatingArea", 1.0);
     SafeOperatingArea::hold("safe_operating_area_pmos", "SafeOperatingAreaPmos", -1.0);
+}
+
+/// The relaxation constant of the non-quasi-static charge node of `Bsim3V32`, `tconst` (the operating-point variable
+/// `relaxation_constant`), against the formula of `b3v32temp.c` 689-690 as the model defines it (deviation BSIM3V32-2):
+/// `u0temp mulu0 elm / (cox weffCV leffCV^3)`. ngspice's instance copy (873) divides by a stale `sqrt(1 + nlx/leff)`
+/// where `leffCV^2` is meant, so ngspice is no oracle of it; the cells compare it only through cards that compensate.
+struct RelaxationConstant;
+
+impl RelaxationConstant {
+    /// `u0` of the cards, cm^2/(V s): above 1, so the model reads it divided by 1e4 (`b3v32set.c`).
+    const U0: f64 = 670.0;
+    /// `ute` of the cards.
+    const UTE: f64 = -1.48;
+    /// `tnom` of the cards, °C; the run is at its default 27 °C, so `(T / Tnom)^ute` is 1.
+    const TNOM: f64 = 27.0;
+    /// The run's temperature, K: the default of a run, 27 °C (`REFERENCE_TEMPERATURE` of `std::spice`).
+    const RUN_KELVIN: f64 = 27.0 + 273.15;
+    /// `tox` of the cards, m.
+    const TOX: f64 = 1.5e-8;
+    /// The drawn length of the instances, m. `xw`, `lint`, `dlc`, `wint`, `dwc` and every length and width term of the
+    /// cards are 0 or left out, and `lmlt` is 1, so `leffCV = l + xl` and `weffCV = w`.
+    const L: f64 = 3.5e-7;
+    /// The drawn width of the instances, m.
+    const W: f64 = 1.0e-5;
+    /// `xl` of the cards, m.
+    const XL: f64 = -3.0e-8;
+    /// The permittivity of the oxide over the model's digits, F/m (`EPSOX`).
+    const OXIDE_PERMITTIVITY: f64 = 3.453133e-11;
+
+    /// The intended `tconst` of an instance of the cards with `elm` and `mulu0`.
+    fn formula(elm: f64, mulu0: f64) -> f64 {
+        let ratio = Self::RUN_KELVIN / (Self::TNOM + 273.15); // TRatio, 1 here
+        let mobility = Self::U0 / 1.0e4 * ratio.powf(Self::UTE) * mulu0;
+        let oxide_capacitance = Self::OXIDE_PERMITTIVITY / Self::TOX;
+        let capacitance_length = Self::L + Self::XL;
+        mobility * elm / (oxide_capacitance * Self::W * capacitance_length * capacitance_length * capacitance_length)
+    }
+
+    /// Holds `m1.relaxation_constant` of the twin `case` (top `top`) to the formula at `elm`.
+    fn hold(case: &str, top: &str, elm: f64) {
+        let ran = HostOperatingPoint::run("bsim3_v32", case, top, &["m1.relaxation_constant"]);
+        let read = ran.value(&format!("{top}.m1.relaxation_constant"));
+        let point = Point::new(case, "m1.relaxation_constant", Coordinate::OperatingPoint);
+        ToleranceContract::FUNCTION_GRID.assert(&point, Self::formula(elm, 1.0), read);
+    }
+}
+
+#[test]
+fn the_bsim3_v32_relaxation_constant_is_the_intended_tconst() {
+    // deviation BSIM3V32-2: the twins write elm unscaled (5 by default for capmod 0, 2 for capmod 3); the library's tconst
+    // is the formula of b3v32temp.c 689-690, the same operations in another order (FUNCTION_GRID)
+    RelaxationConstant::hold("amplifier_non_quasi_static_capmod0", "AmplifierNonQuasiStaticCapmod0", 5.0);
+    RelaxationConstant::hold("amplifier_non_quasi_static_capmod3", "AmplifierNonQuasiStaticCapmod3", 2.0);
 }
 
 #[test]
