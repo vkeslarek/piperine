@@ -189,6 +189,13 @@ quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "flcomp under 2.3 at 100 C in saturation (V(base) = 0.8 V, the collector swept 0 to 6 V): the HICUM 2.1 temperature laws with alb, and the substrate transistor, whose legacy itss_t is the temperature derivative ngspice writes (hicumL2temp.cpp 258-259)"
+analysis = "dc"
+case = "legacy_saturation"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "the B-E tunnelling current on the internal junction (tunode 0), the base reverse biased to -1.5 V"
 analysis = "dc"
 case = "tunnelling_internal"
