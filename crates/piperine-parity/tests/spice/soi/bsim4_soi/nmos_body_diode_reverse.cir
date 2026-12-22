@@ -1,4 +1,4 @@
-* nmos, the body junctions reverse (recombination and tunnelling): vbs from 0 to -1.0 V: body and drain currents
+* nmos, the body junctions reverse (recombination): vbs from 0 to -1.0 V: body and drain currents
 VD d 0 DC 0.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0

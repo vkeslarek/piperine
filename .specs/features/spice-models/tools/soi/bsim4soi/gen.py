@@ -197,7 +197,7 @@ add('iiimod0_bjtoff', 'iiimod 0 with fbjtii = 1, alpha0 = 5e-7 and the bipolar c
 JUNCTION_D = {'ndioded': 1.05, 'xdifd': 1.5, 'xrecd': 3.0, 'xtund': 26.0, 'ntund': 1.1, 'nrecf0d': 1.6, 'nrecr0d': 2.1, 'idbjt': 1.1e-6, 'iddif': 1.1e-4, 'idrec': 1.1e-2,
               'idtun': 5.5e-5, 'vrec0d': 1.1, 'vtun0d': 0.1, 'ahli': 2e-15, 'ln': 3e-6, 'vtun0': 0.05}
 add('body_diode_forward', 'the body junctions forward: vbs from 0 to 0.8 V, drain and source at 0 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, 0.8, 0.02), cells=DC_I('i(vp)', 'i(vd)'))
-add('body_diode_reverse', 'the body junctions reverse (recombination and tunnelling): vbs from 0 to -1.0 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, -1.0, -0.02), cells=DC_I('i(vp)', 'i(vd)'))
+add('body_diode_reverse', 'the body junctions reverse (recombination): vbs from 0 to -1.0 V: body and drain currents', variant='contact', analysis=dc('vp', 0.0, -1.0, -0.02), cells=DC_I('i(vp)', 'i(vd)'))
 add('body_diode_asymmetric', 'the drain junction with its own parameters (idbjt, ahli, ln; the rest of the *d set is held by the hot and drain cells): vbs from -0.6 to 0.8 V at vds = 0.3 V: body and drain currents', variant='contact', bias=dict(vd=0.3), analysis=dc('vp', -0.6, 0.8, 0.02), overrides=JUNCTION_D, cells=DC_I('i(vp)', 'i(vd)'))
 add('body_diode_asymmetric_hot', 'the drain junction with its own parameters at 150 C: body and drain currents', variant='contact', bias=dict(vd=0.3), analysis=dc('vp', -0.6, 0.8, 0.02), overrides=JUNCTION_D, temp=150.0, cells=DC_I('i(vp)', 'i(vd)'))
 # The drain diode's own currents (b4soild.c 4406-4880: diffusion iddif, ndioded; recombination idrec, nrecf0d, nrecr0d, vrec0d;
@@ -381,8 +381,6 @@ NOISE_CASES = [
     ('fnoimod1', 'fnoimod 1 (noia, noib, noic, noif, em = 1e6)', {'fnoimod': 1, 'noia': 5e41, 'noib': 2e26, 'noic': 9e9, 'em': 1e6, 'noif': 1.1}),
     ('fnoimod0_bf', 'fnoimod 0 with bf = 1.8 and w0flk', {'bf': 1.8}),
     ('fnoimod0_no_w0flk', 'fnoimod 0 with w0flk = 0 (the plain kf form)', {'w0flk': 0.0}),
-    # the thermal noise of rbdb and rbsb (rbodymod 1, b4soinoi.c 290-298) moves onoise by under 0.02 of the bound at every
-    # rbdb = rbsb from 50 ohm to 1e7 ohm (measured, 2026-12-22): the noise source sits across the resistor that carries it
     ('networks', 'the noise of rd, rs (rsh = 50, nrd = nrs = 2) and rg (rgatemod 1, rshg = 1000)', {'rgatemod': 1, 'rshg': 1000.0, 'rsh': 50.0}),
     ('hot', 'at 150 C', {}),
 ]
@@ -393,6 +391,9 @@ for tag, desc, ov in NOISE_CASES:
 # rhalo = 0 it is rbsh alone, and 100 ohm puts its noise under the bound. rbody = 1e5 and rhalo = 1e13 make the first term about
 # 1e5 ohm, rbsh = 3e5 the second
 add('noise_body_contact_resistive', 'the output noise with the body behind rbody = 1e5, rhalo = 1e13, rbsh = 3e5 (the rbody source of b4soinoi.c 308-314), vgs = 0.8 V', kind='noise', variant='contact', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides={'rbody': 1e5, 'rbsh': 3e5, 'rhalo': 1e13}, cells=NOISE)
+# the thermal noise of rbdb and rbsb (b4soinoi.c 288-298) reaches the drain through the junction capacitances, above 1e9 Hz on a
+# wide device; that of rbsb needs the inner source off the ground (rsh nrs = 400 ohm)
+add('noise_rbodymod1', 'the output noise of the body network (rbodymod 1, rbdb = rbsb = 1e3) to 1e11 Hz, w = 10 um, the source behind rsh nrs = 400 ohm, vgs = 0.8 V', kind='noise', variant='contact', bias=dict(vg=0.8, vd=1.0), analysis=('noise', 'dec 5 1e3 1e11'), w=1e-5, overrides={'rbodymod': 1, 'rbdb': 1e3, 'rbsb': 1e3, 'rsh': 200.0}, instance={'nrs': 2.0}, cells=NOISE)
 add('noise_self_heating', 'the output noise under self-heating, vgs = 0.8 V', kind='noise', variant='heating', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, overrides={'shmod': 1}, cells=NOISE)
 add('noise_vbsusr', 'the output noise with vbsusr = 0.1 V (ngspice evaluates the small-signal load of the noise analysis at it, noisean.c 217, b4soild.c 506-517), vgs = 0.8 V', kind='noise', bias=dict(vg=0.8, vd=1.0), analysis=NOISE_GRID, instance={'vbsusr': 0.1}, cells=NOISE)
 add('noise_gate_current', 'the shot noise of the gate currents (igs, igd, igb) at vgs = 1.4 V', kind='noise', bias=dict(vg=1.4, vd=1.0), analysis=NOISE_GRID, cells=NOISE)
@@ -792,8 +793,6 @@ def main():
             '# a row says otherwise). The MOS rows, each soimod, the body contact and node, self-heating, every model selector, stress, the',
             '# geometry grid, binned cards, three temperatures and tnom = 50 C, and the decks of ngspice\'s tests/bsimsoi translated. Written by',
             '# a generator from one table of cases; the pmos twins negate every bias.',
-            '# For the build lane: `MatrixWalker::walk_case` splits the case ring_oscillator out of this matrix\'s test, a test of its own,',
-            '# because it is heavy (a transient of six Bsim4Soi instances) and may need its own memory scope.',
             '# Every parameter the cells set, the l, w and p terms included, moves a compared quantity of at least one cell above its',
             '# contract in ngspice-47 on both polarities: measured by putting each value back to the card\'s, one at a time. A cell names in',
             '# its condition what it is there for; what else it sets is held by another cell. One parameter moves no cell: toxp is',
