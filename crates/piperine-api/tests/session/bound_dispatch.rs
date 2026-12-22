@@ -1102,3 +1102,41 @@ fn a_field_bounded_by_fn_is_called() {
     let items = "struct W<F> { g: F }\nfn ap<F: Fn(f64) -> f64>(w: W<F>, x: f64) -> f64 { (w.g)(x) }";
     BoundDispatchDesign::assert_in_every_position(items, "ap(W { g: |a: f64| a * 3.0 }, 2.0)", 6.0);
 }
+
+/// The designs of a recursion through two functions that emits: `a` and `b` call each other, `note` writes the stream `note`, and an
+/// `analog` body calls `b(2.0)`.
+struct EmittingRecursion;
+
+impl EmittingRecursion {
+    /// The source of `functions` (`a` and `b`), written before the modules or after them.
+    fn design(functions: &str, functions_first: bool) -> String {
+        let items = format!("fn note(x: f64) -> f64 {{ emit(\"note\", x: x); x }}\n{functions}\n");
+        let modules = "pub module Body(o: Electrical) {}\nanalog for Body { v(o) +> b(2.0); }\nmodule Top() {\n    signal o: Electrical;\n    let body = Body(o);\n}\n";
+        if functions_first { format!("{items}{modules}") } else { format!("{modules}{items}") }
+    }
+}
+
+#[test]
+fn a_recursion_that_emits_in_analog_is_unrolled_or_e0126() {
+    // §3 rule 12 (T659): a recursion whose depth constants decide is unrolled where it is called, emitting or not, and records
+    // `note` once; one with no base case is `E0126` at the call, never an abort of the process
+    let ended = "fn a(n: f64) -> f64 { if n == 0.0 { note(1.0) } else { b(n - 1.0) } }\nfn b(n: f64) -> f64 { a(n) }";
+    let endless = "fn a(n: f64) -> f64 { note(b(n - 1.0)) }\nfn b(n: f64) -> f64 { a(n) }";
+    for functions_first in [true, false] {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("recursion.msl");
+        std::fs::write(&file, EmittingRecursion::design(ended, functions_first)).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
+        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
+        assert_eq!(kept.borrow().0.len(), 1, "{:?}", kept.borrow().0);
+
+        let failure = BoundDispatchDesign::failure(&EmittingRecursion::design(endless, functions_first), "op");
+        let Failure::Diagnostics { found, .. } = &failure else { panic!("an endless recursion failed as {failure}") };
+        let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
+        assert_eq!(codes, ["E0126"], "{found:?}");
+    }
+}
