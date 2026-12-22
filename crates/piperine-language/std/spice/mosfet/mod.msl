@@ -1,4 +1,4 @@
-//! The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). The parts they share are delivered, and `Mos1`, `Mos2`, `Mos3`, `Mos6`, `Vdmos`.
+//! The SPICE mosfet: the MOS transistors of levels 1, 2, 3, 6 and 9 and the power MOSFET (M). The parts they share are delivered, and `Mos1`, `Mos2`, `Mos3`, `Mos6`, `Mos9`, `Vdmos`.
 
 pub mod meyer;
 
@@ -19,6 +19,10 @@ pub use mos3::Mos3;
 pub mod mos6;
 
 pub use mos6::Mos6;
+
+pub mod mos9;
+
+pub use mos9::Mos9;
 
 pub mod vdmos;
 

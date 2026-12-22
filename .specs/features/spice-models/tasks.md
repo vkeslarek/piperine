@@ -2131,6 +2131,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mosfet; Run stdlib
 **Commit**: `feat(std): spice Mos9`
 
+**Written, untested (2026-12-22)**: `std/spice/mosfet/mos9.msl` (`Mos9`, over the channel functions of `mos3.msl` where `mos9load.c` equals `mos3load.c` line for line), the matrix `tests/spice/mosfet/mos9/` (3 twins and an SC3 reason cell); needs SC1, SC2, SC3, SC21.
+
 #### T74: Parity matrix: `Mos1`, `Mos2`, `Mos3`
 
 **What**: Fill the parity matrix of `Mos1`, `Mos2`, `Mos3` (design §6.2): per model: `id`–`vgs` at low and high `vds`, `id`–`vds` at four `vgs`, each at three body biases; subthreshold, linear, saturation, reverse mode; both polarities; derived against given parameters; junction diodes; AC at five biases; an inverter and a ring oscillator; noise per `nlev`; three temperatures. Each cell a `.cir`/`.msl` twin and a row of `matrix.toml`, compared under an existing `ToleranceContract`, the compiled design against ngspice-47. Reuse the fifteen `nmos*` and `noise_mos*` netlists and `uic_mos`. A cell that fails is a defect to fix in the model, or a deviation written to the ledger with the ngspice source lines and reported to the user in the phase report (informed, not asked); no contract is edited.

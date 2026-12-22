@@ -1,0 +1,28 @@
+# The parity matrix of the level-9 MOS transistor (design §6.2), phase A: the smoke twins of each polarity and the drain
+# current on a grid of T73, the library's Mos9 against ngspice-47. The rest of the rows of T75 follow.
+
+[[cell]]
+condition = "an n-channel transistor with eta, theta, kappa, delta, vmax, xj, nfs and nsub, the drain swept through the linear region into saturation"
+analysis = "dc"
+case = "smoke_nmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a p-channel transistor with the same card, the drain swept through the linear region into saturation"
+analysis = "dc"
+case = "smoke_pmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the gate swept through weak inversion (nfs) into strong inversion, at a body bias of -1 V and a drain in saturation"
+analysis = "dc"
+case = "gate_sweep"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the saturation voltage vdsat on the grid of the drain and gate sweeps"
+analysis = "dc"
+reason = "needs SC3 of tasks.md: the walker and the host read no operating-point variable, so `@m1[vdsat]` of ngspice cannot be compared with the `let vdsat` of Mos9"

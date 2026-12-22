@@ -144,6 +144,14 @@ Files this library derives from:
 - src/spicelib/devices/mos6/mos6load.c
 - src/spicelib/devices/mos6/mos6set.c
 - src/spicelib/devices/mos6/mos6temp.c
+- src/spicelib/devices/mos9/mos9.c
+- src/spicelib/devices/mos9/mos9acld.c
+- src/spicelib/devices/mos9/mos9ask.c
+- src/spicelib/devices/mos9/mos9load.c
+- src/spicelib/devices/mos9/mos9mpar.c
+- src/spicelib/devices/mos9/mos9noi.c
+- src/spicelib/devices/mos9/mos9set.c
+- src/spicelib/devices/mos9/mos9temp.c
 - src/spicelib/devices/res/restemp.c
 - src/spicelib/devices/tra/traacld.c
 - src/spicelib/devices/tra/traload.c
