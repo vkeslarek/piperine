@@ -379,7 +379,7 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     rco: Option<f64>;
     /// Epi drift saturation voltage [V].
     vo: f64 = 10.0;
-    /// Epi doping parameter [V^0.5].
+    /// Epi doping parameter, a pure number (`bjtload.c` 513: `sqrt(1 + gamma exp(vbc / vt))`).
     gamma: f64 = 1e-11;
     /// Epi Charge parameter [C].
     qco: f64 = 0.0;
@@ -387,41 +387,41 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     tlev: i32 = 0 where tlev == 0 || tlev == 1 || tlev == 3;
     /// Temperature law of the capacitances and potentials: 0 the SPICE law, 1 the linear law with `cte`, `ctc`, `cts`, `tvje`, `tvjc`, `tvjs`.
     tlevc: i32 = 0 where tlevc == 0 || tlevc == 1;
-    /// BF 1. temperature coefficient.
+    /// BF 1. temperature coefficient [1/K].
     tbf1: Option<f64>;
-    /// BF 2. temperature coefficient.
+    /// BF 2. temperature coefficient [1/K^2].
     tbf2: Option<f64>;
-    /// BR 1. temperature coefficient.
+    /// BR 1. temperature coefficient [1/K].
     tbr1: Option<f64>;
-    /// BR 2. temperature coefficient.
+    /// BR 2. temperature coefficient [1/K^2].
     tbr2: Option<f64>;
-    /// IKF 1. temperature coefficient.
+    /// IKF 1. temperature coefficient [1/K].
     tikf1: f64 = 0.0;
-    /// IKF 2. temperature coefficient.
+    /// IKF 2. temperature coefficient [1/K^2].
     tikf2: f64 = 0.0;
-    /// IKR 1. temperature coefficient.
+    /// IKR 1. temperature coefficient [1/K].
     tikr1: f64 = 0.0;
-    /// IKR 2. temperature coefficient.
+    /// IKR 2. temperature coefficient [1/K^2].
     tikr2: f64 = 0.0;
-    /// IRB 1. temperature coefficient.
+    /// IRB 1. temperature coefficient [1/K].
     tirb1: f64 = 0.0;
-    /// IRB 2. temperature coefficient.
+    /// IRB 2. temperature coefficient [1/K^2].
     tirb2: f64 = 0.0;
-    /// NC 1. temperature coefficient.
+    /// NC 1. temperature coefficient [1/K].
     tnc1: f64 = 0.0;
-    /// NC 2. temperature coefficient.
+    /// NC 2. temperature coefficient [1/K^2].
     tnc2: f64 = 0.0;
-    /// NE 1. temperature coefficient.
+    /// NE 1. temperature coefficient [1/K].
     tne1: f64 = 0.0;
-    /// NE 2. temperature coefficient.
+    /// NE 2. temperature coefficient [1/K^2].
     tne2: f64 = 0.0;
-    /// NF 1. temperature coefficient.
+    /// NF 1. temperature coefficient [1/K].
     tnf1: f64 = 0.0;
-    /// NF 2. temperature coefficient.
+    /// NF 2. temperature coefficient [1/K^2].
     tnf2: f64 = 0.0;
-    /// NR 1. temperature coefficient.
+    /// NR 1. temperature coefficient [1/K].
     tnr1: f64 = 0.0;
-    /// NR 2. temperature coefficient.
+    /// NR 2. temperature coefficient [1/K^2].
     tnr2: f64 = 0.0;
     /// RB 1. temperature coefficient [1/K].
     trb1: f64 = 0.0;
@@ -439,13 +439,13 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     trm1: f64 = 0.0;
     /// RBM 2. temperature coefficient [1/K^2].
     trm2: f64 = 0.0;
-    /// VAF 1. temperature coefficient.
+    /// VAF 1. temperature coefficient [1/K].
     tvaf1: f64 = 0.0;
-    /// VAF 2. temperature coefficient.
+    /// VAF 2. temperature coefficient [1/K^2].
     tvaf2: f64 = 0.0;
-    /// VAR 1. temperature coefficient.
+    /// VAR 1. temperature coefficient [1/K].
     tvar1: f64 = 0.0;
-    /// VAR 2. temperature coefficient.
+    /// VAR 2. temperature coefficient [1/K^2].
     tvar2: f64 = 0.0;
     /// CJC temperature coefficient [1/K].
     ctc: f64 = 0.0;
@@ -453,65 +453,65 @@ pub module Bjt(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     cte: f64 = 0.0;
     /// CJS temperature coefficient [1/K].
     cts: f64 = 0.0;
-    /// VJC temperature coefficient.
+    /// VJC temperature coefficient [V/K].
     tvjc: f64 = 0.0;
-    /// VJE temperature coefficient.
+    /// VJE temperature coefficient [V/K].
     tvje: f64 = 0.0;
-    /// VJS temperature coefficient.
+    /// VJS temperature coefficient [V/K].
     tvjs: f64 = 0.0;
-    /// ITF 1. temperature coefficient.
+    /// ITF 1. temperature coefficient [1/K].
     titf1: f64 = 0.0;
-    /// ITF 2. temperature coefficient.
+    /// ITF 2. temperature coefficient [1/K^2].
     titf2: f64 = 0.0;
-    /// TF 1. temperature coefficient.
+    /// TF 1. temperature coefficient [1/K].
     ttf1: f64 = 0.0;
-    /// TF 2. temperature coefficient.
+    /// TF 2. temperature coefficient [1/K^2].
     ttf2: f64 = 0.0;
-    /// TR 1. temperature coefficient.
+    /// TR 1. temperature coefficient [1/K].
     ttr1: f64 = 0.0;
-    /// TR 2. temperature coefficient.
+    /// TR 2. temperature coefficient [1/K^2].
     ttr2: f64 = 0.0;
-    /// MJE 1. temperature coefficient.
+    /// MJE 1. temperature coefficient [1/K].
     tmje1: f64 = 0.0;
-    /// MJE 2. temperature coefficient.
+    /// MJE 2. temperature coefficient [1/K^2].
     tmje2: f64 = 0.0;
-    /// MJC 1. temperature coefficient.
+    /// MJC 1. temperature coefficient [1/K].
     tmjc1: f64 = 0.0;
-    /// MJC 2. temperature coefficient.
+    /// MJC 2. temperature coefficient [1/K^2].
     tmjc2: f64 = 0.0;
-    /// MJS 1. temperature coefficient.
+    /// MJS 1. temperature coefficient [1/K].
     tmjs1: f64 = 0.0;
-    /// MJS 2. temperature coefficient.
+    /// MJS 2. temperature coefficient [1/K^2].
     tmjs2: f64 = 0.0;
-    /// NS 1. temperature coefficient.
+    /// NS 1. temperature coefficient [1/K].
     tns1: f64 = 0.0;
-    /// NS 2. temperature coefficient.
+    /// NS 2. temperature coefficient [1/K^2].
     tns2: f64 = 0.0;
     /// NKF High current beta rolloff exponent.
     nkf: Option<f64>;
-    /// IS 1. temperature coefficient.
+    /// IS 1. temperature coefficient [1/K].
     tis1: f64 = 0.0;
-    /// IS 2. temperature coefficient.
+    /// IS 2. temperature coefficient [1/K^2].
     tis2: f64 = 0.0;
-    /// ISE 1. temperature coefficient.
+    /// ISE 1. temperature coefficient [1/K].
     tise1: f64 = 0.0;
-    /// ISE 2. temperature coefficient.
+    /// ISE 2. temperature coefficient [1/K^2].
     tise2: f64 = 0.0;
-    /// ISC 1. temperature coefficient.
+    /// ISC 1. temperature coefficient [1/K].
     tisc1: f64 = 0.0;
-    /// ISC 2. temperature coefficient.
+    /// ISC 2. temperature coefficient [1/K^2].
     tisc2: f64 = 0.0;
-    /// ISS 1. temperature coefficient.
+    /// ISS 1. temperature coefficient [1/K].
     tiss1: f64 = 0.0;
-    /// ISS 2. temperature coefficient.
+    /// ISS 2. temperature coefficient [1/K^2].
     tiss2: f64 = 0.0;
-    /// Quasi-saturation temperature law: 0 none, 1 the laws of `cn`, `d` and `vg`.
-    quasimod: i32 = 0 where quasimod == 0 || quasimod == 1;
+    /// Quasi-saturation temperature law: 1 the laws of `cn`, `d` and `vg`; any other value none (`bjttemp.c` 216, no error).
+    quasimod: i32 = 0;
     /// Energy gap for QS temp. dependency [V].
     vg: f64 = 1.206;
     /// Temperature exponent of RCI.
     cn: Option<f64>;
-    /// Temperature exponent of VO [m].
+    /// Temperature exponent of VO, a pure number (`bjttemp.c` 219).
     d: Option<f64>;
     /// Maximum voltage B-E junction [V].
     vbe_max: f64 = 1e99;
