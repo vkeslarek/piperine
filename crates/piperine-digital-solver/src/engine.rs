@@ -377,6 +377,11 @@ impl EngineDigital {
         self.now = at;
     }
 
+    /// Whether an analysis has started this engine: its store holds the state its instants left.
+    pub fn is_running(&self) -> bool {
+        self.running
+    }
+
     /// Gives the param pin `net` the value `bytes` as the value it holds from the start of the run,
     /// which a `set` before the run is (§5.3.1): no change, `PREVIOUS` the same bytes. Only for a
     /// param net, before the first instant.

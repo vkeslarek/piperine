@@ -20,6 +20,8 @@ use piperine_solver::protocol::{
 pub enum Call {
     /// The discrete side started.
     Start,
+    /// The discrete side went on to the next point of a sweep, at a tick.
+    ContinuePoint(Tick),
     /// The discrete side settled its definitions before a first solve, at a tick.
     SettleDefinitions(Tick),
     /// The discrete side advanced to a tick.
@@ -190,6 +192,10 @@ impl DigitalSide for ScriptedDiscrete {
 
     fn start(&mut self, _at: Tick) -> Result<()> {
         self.record(Call::Start);
+        Ok(())
+    }
+    fn continue_point(&mut self, at: Tick) -> Result<()> {
+        self.record(Call::ContinuePoint(at));
         Ok(())
     }
     fn settle_definitions(&mut self, at: Tick, _limit: SideHorizon) -> Result<Vec<DeliveredChange>> {

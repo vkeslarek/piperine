@@ -31,7 +31,7 @@ impl<'s> DcSweepRunner<'s> {
             let result = circuit
                 .dc(session.context.clone())
                 // the settle commits of a point land at the next one (§15 S6)
-                .and_then(|dc| dc.followed_by_another_point(k + 1 < count).solve())
+                .and_then(|dc| dc.followed_by_another_point(k + 1 < count).after_another_point(k > 0).solve())
                 .map_err(|error| Failure::from_fault("dc", error, None, &design))?;
             let held = session.held_params(&circuit, &[]);
             let net = |path: &str| Session::discrete(&circuit, path).or_else(|| Session::held_bytes(&held, path));
