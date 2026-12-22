@@ -26,11 +26,11 @@ impl JfetMatrix {
 #[test]
 fn the_shichman_hodges_jfet_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = JfetMatrix::walk("jfet");
-    assert!(cells >= 28 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 31 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_parker_skellern_jfet_matches_ngspice_in_every_cell_of_its_matrix() {
     let (cells, comparisons) = JfetMatrix::walk("jfet2");
-    assert!(cells >= 29 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells >= 32 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
