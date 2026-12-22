@@ -317,7 +317,7 @@ fn the_vbic_card_amplifies_by_nearly_gm_times_its_load_and_feeds_the_substrate_i
 }
 
 #[test]
-fn hicum_at_its_defaults_gives_the_same_current_and_gain_as_vbic() {
+fn hicum_at_its_defaults_gives_a_current_and_gain_close_to_vbic() {
     // bipolar#11 (run): `HicumBias`, a `Hicum2` with every param at its default, biased as `VbicBias`; the commands of
     // bipolar#12 and bipolar#15.
     // bipolar~28510001 "The answer is TODO(run: ...) of collector current and a current gain of TODO(run: ...), close to
@@ -343,7 +343,7 @@ fn hicum_at_its_defaults_gives_the_same_current_and_gain_as_vbic() {
 }
 
 #[test]
-fn the_hicum_card_transit_frequency_rises_peaks_and_falls_against_the_bias() {
+fn the_hicum_card_transit_frequency_peaks_at_the_stated_bias() {
     // bipolar#13 (run): `hicum_card.msl`, the alias `QaNpn` and the top `TransitFrequency`, swept as bipolar#14 does.
     // bipolar~afb5ca5a "For a small signal it is the transconductance over 2π times the capacitance the base must charge,
     // gmi / (2π · (cpii + cpix + cmui + cmux)), ..."; bipolar~4fe86334 "On this card the run gives TODO(run: ...)."
