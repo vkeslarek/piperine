@@ -1,0 +1,9 @@
+* the output characteristic of a bare n-channel card (tox only): every default of b3v32set.c, the given-dependent ones included
+VD d 0 DC 0.0
+VG g 0 DC 1.5
+VB b 0 DC -0.5
+M1 d g 0 b bare_nmos l=3.5e-07 w=1.0e-05
+.model bare_nmos nmos level=8 version=3.2.4
++ tox=1.5e-08
+.dc vd 0.0 1.8 0.05
+.end

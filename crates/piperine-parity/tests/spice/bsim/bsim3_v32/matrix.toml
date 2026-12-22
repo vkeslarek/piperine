@@ -674,3 +674,59 @@ contract = "AC_MAGNITUDE"
 condition = "the small-signal gain with nqsmod 1 against ngspice's own tconst, the card's elm as written"
 analysis = "ac"
 reason = "ngspice's instance tconst (b3v32temp.c 873) divides by the stale T0 sqrt(1 + nlx/leff) where leffCV^2 is meant (689-690), so its relaxation rate drops the drift term and elm moves nothing (deviation BSIM3V32-2); the library computes the intended tconst, and the cells amplifier_non_quasi_static_capmod0, amplifier_non_quasi_static_capmod3 and binned_amplifier_nqs compare it against cards whose elm terms make ngspice's tconst the intended one"
+
+[[cell]]
+condition = "the transfer characteristic at vbs -1.5 V of a card that gives the doping profile and vfb, not k1, k2 or vth0: k1 and k2 from gamma1, gamma2, vbx, vbm (b3v32temp.c 747-773), vth0 from vfb (801-806)"
+analysis = "dc"
+case = "transfer_doping_profile"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer characteristic at vbs -1.5 V of a card that gives gamma1, nsub and xt, not nch, gamma2, vbx, k1, k2 or vth0: nch from gamma1, gamma2 from nsub, vbx from xt (b3v32temp.c 720-770)"
+analysis = "dc"
+case = "transfer_doping_derived"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the small-signal gain, capmod 0, of a card with poly depletion (ngate 3e19) that gives vth0 and not vfb: vfb from vth0 (b3v32temp.c 791-800) sets the poly depletion, and the card has its own vfbcv"
+analysis = "ac"
+case = "transfer_threshold_only"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the output characteristic of a bare n-channel card (tox only): every default of b3v32set.c, the given-dependent ones included"
+analysis = "dc"
+case = "bare_nmos_output"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output characteristic of a bare p-channel card (tox only): the p-channel defaults of vth0, u0, noia and the like"
+analysis = "dc"
+case = "bare_pmos_output"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the small-signal gain of a bare n-channel card (tox only), the gate driven through 10 kOhm: the default cgbo, toxm, dsub, pbswg in the charges"
+analysis = "ac"
+case = "bare_amplifier"
+quantities = ["v(vout)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the output noise of a bare p-channel card (tox only), noimod 2: the p-channel defaults of noia, noib, noic"
+analysis = "noise"
+case = "bare_noise_pmos"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "mobmod 3 without uc and uc1: their mobmod-3 defaults -0.0465 and -0.056 (b3v32set.c)"
+analysis = "dc"
+case = "mobility_model_three_default"
+quantities = ["i(vd)"]
+contract = "DC_CURRENT"
