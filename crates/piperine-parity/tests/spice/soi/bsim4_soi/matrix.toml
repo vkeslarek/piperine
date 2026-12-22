@@ -2811,14 +2811,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the l, w and p terms of rdw, rsw on this cell: rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V"
+condition = "nmos, the l, w and p terms of a0, rdw, rsw, ub on this cell: rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V"
 analysis = "dc"
 case = "nmos_binned_rdsmod1"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the l, w and p terms of rdw, rsw on this cell: rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V"
+condition = "pmos, the l, w and p terms of a0, rdw, rsw, ub on this cell: rdsmod 1, the bias-dependent source and drain resistances (rsw = 200, rdw = 250, rswmin, rdwmin, the width exponent wr = 0.8) behind rsh = 100: id-vds at vgs = 1.2 V"
 analysis = "dc"
 case = "pmos_binned_rdsmod1"
 quantities = ["i(vd)"]
@@ -4028,4 +4028,4 @@ reason = "ngspice-47 stamps a current that leaves the device through no terminal
 [[cell]]
 condition = "the initial conditions `ic` in a transient with uic"
 analysis = "tran"
-reason = "the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the param ic is set in the operating-point twin `instance_flags_op`, where both sides ignore them"
+reason = "the two runs start from different states: a uic run of ngspice-47 starts the drain, gate, body and back gate at 0 V to the source whatever ic says, for of a five-element ic it keeps the body contact-source element alone (each case of b4soipar.c 218-239 ends in break) and the contact holds no charge, so that element only seeds the first iteration (b4soild.c 583-587; measured on a tied nmos with rbody 1000: ic = 0,0,0,0,0.5 and 0.7,0.6,0.3,0.2,0.5 and 0,0,0,0,0 give the same waveforms to the last digit), while the twin starts from its operating point; the param ic is set in the operating-point twin `instance_flags_op`, where both sides ignore it"

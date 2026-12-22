@@ -486,7 +486,7 @@ add('binned_rgatemod3_agbcp2', 'the binned card with rgatemod 3 and agbcp2: the 
 BINNED_SHIFTS = {
     'soimod1_full_depletion_params': {'nsub': 3.9e+17},
     'mobmod4': {'eu': 0.26, 'ucs': 1.7, 'ucste': -2.0, 'ud': 0.01, 'ud1': 1.1},
-    'rdsmod1': {'rdw': 50.0, 'rsw': 110.0},
+    'rdsmod1': {'a0': 0.06, 'rdw': 50.0, 'rsw': 110.0, 'ub': 4e-20},
     'given_threshold': {'vfb': -0.16, 'vth0': 0.00078},
     'gate_body_contact_overlap': {'aigbcp2': 8.5e-06, 'bigbcp2': 6e-06, 'cigbcp2': 0.0004},
     'gisl_gidlmod0': {'cgidl': 0.017, 'cgisl': 0.016, 'ngidl': 0.006},
@@ -774,7 +774,7 @@ REFUSED = [
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'b4soi.c names no `lmin`/`lmax`/`wmin`/`wmax`, so ngspice selects no bin by size for level 10; the binned rows are the l, w, p parameters of one card at two geometries and both binunits'),
     ('rbodymod 1 with the body floating (four terminals)', 'dc', 'ngspice-47 finds no DC solution: gmin and source stepping fail and only the `Transient op` fallback ends (at rbdb = 50 ohm the log also has `Warning: singular matrix:  check node m1#Body`) (b4soild.c 6287-6289, 6310-6311; ledger B4SOI-2), so the rbodymod 1 cells tie the body to the contact at the source'),
     ('rbodymod 1 with the body tied, DC: the body current i(vp)', 'dc', 'ngspice-47 stamps a current that leaves the device through no terminal (b4soild.c 6289, 9582, 9867, 10550-10558; ledger B4SOI-2): at vgs = 1.0 V the five terminal currents of the nmos card add up to -2.0765e-12 A at vds = 0.6 V and -5.8258e-11 A at 1.2 V in .op, to half of each in a transient at the same bias, and to under 1e-19 A with rbodymod 0; i(vp) is off by the same amount. The library stamps the junction currents alone; the AC twins ac_rbodymod1 and ac_rbodymod1_reverse hold the network'),
-    ('the initial conditions `ic` in a transient with uic', 'tran', 'the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the param ic is set in the operating-point twin `instance_flags_op`, where both sides ignore them'),
+    ('the initial conditions `ic` in a transient with uic', 'tran', 'the two runs start from different states: a uic run of ngspice-47 starts the drain, gate, body and back gate at 0 V to the source whatever ic says, for of a five-element ic it keeps the body contact-source element alone (each case of b4soipar.c 218-239 ends in break) and the contact holds no charge, so that element only seeds the first iteration (b4soild.c 583-587; measured on a tied nmos with rbody 1000: ic = 0,0,0,0,0.5 and 0.7,0.6,0.3,0.2,0.5 and 0,0,0,0,0 give the same waveforms to the last digit), while the twin starts from its operating point; the param ic is set in the operating-point twin `instance_flags_op`, where both sides ignore it'),
 ]
 
 
