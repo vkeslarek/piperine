@@ -897,7 +897,9 @@ pub module Vbic(c: Electrical, b: Electrical, e: Electrical, s: Electrical) {
     polarity: BjtPolarity = BjtPolarity::Npn;
     /// Area factor.
     area: f64 = 1.0;
-    /// Device initially off.
+    /// Device initially off: the first Newton iterate of the operating point starts with the junctions at 0 V instead of
+    /// at their critical voltage (`vbicload.c` 250-268). It changes the path to the operating point, never the answer
+    /// (spec 22.13 rule 12): a circuit with one operating point solves to it either way.
     off: bool = false;
     /// Initial B-E voltage [V].
     icvbe: Option<f64>;
@@ -1569,7 +1571,9 @@ pub module VbicSelfHeating(c: Electrical, b: Electrical, e: Electrical, s: Elect
     polarity: BjtPolarity = BjtPolarity::Npn;
     /// Area factor.
     area: f64 = 1.0;
-    /// Device initially off.
+    /// Device initially off: the first Newton iterate of the operating point starts with the junctions at 0 V instead of
+    /// at their critical voltage (`vbicload.c` 250-268). It changes the path to the operating point, never the answer
+    /// (spec 22.13 rule 12): a circuit with one operating point solves to it either way.
     off: bool = false;
     /// Initial B-E voltage [V].
     icvbe: Option<f64>;

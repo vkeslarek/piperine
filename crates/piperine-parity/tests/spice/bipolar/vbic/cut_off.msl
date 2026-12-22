@@ -1,4 +1,4 @@
-//! Twin of `cut_off.cir`: an npn off: both junctions reverse biased, the instance flag off.
+//! Twin of `cut_off.cir`: an npn off: both junctions reverse biased, the instance flag off, which changes only the path of the operating point (spec 22.13 rule 12): the circuit has one operating point, so the answer is the one without it.
 mod devices;
 use devices::*;
 use std::spice::bipolar::Vbic;

@@ -108,7 +108,7 @@ quantities = ["i(vs)", "i(vc)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "an npn off: both junctions reverse biased, the instance flag off"
+condition = "an npn off: both junctions reverse biased, the instance flag off, which changes only the path of the operating point (spec 22.13 rule 12): the circuit has one operating point, so the answer is the one without it"
 analysis = "op"
 case = "cut_off"
 quantities = ["v(c)", "v(b)"]

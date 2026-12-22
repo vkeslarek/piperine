@@ -1,4 +1,4 @@
-* an npn off: both junctions reverse biased, the instance flag off
+* an npn off: both junctions reverse biased, the instance flag off, which changes only the path of the operating point (spec 22.13 rule 12): the circuit has one operating point, so the answer is the one without it
 V1 vcc 0 DC 5
 V2 vb 0 DC -1
 R1 vcc c 1000
