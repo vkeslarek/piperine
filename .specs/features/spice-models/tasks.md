@@ -2838,7 +2838,9 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice Bsim3 matrix`
-**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bsim/bsim3/` (87 twins, `.cir` + `.msl`, and 1 recorded reason in `matrix.toml`: the MOS rows of §6.2, the geometry grid, each selector value, NQS in AC and transient, `acnqsmod` 1 in AC, binned cards, three temperatures and `tnom` 50, the `tests/bsim3` regression decks, smoke twins `smoke_nmos`, `smoke_pmos`; `devices.msl`), `tests/parity/spice/bsim.rs` (`BsimMatrix`, one test) declared in `tests/parity/spice.rs`, the `bsim/bsim3` row of `coverage.tsv` (ceiling 2: `temp`, `dtemp`), the generator `tools/bsim3_twins.py`; needs SC1, SC2, SC3, SC13, SC14, F2, and the Mos1 lane's `MosfetPolarity` (T69) (ruling 2026-12-22: `temp`, `dtemp` removed from `Bsim3`, ceiling 0)
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bsim/bsim3/` (87 twin cells, `.cir` + `.msl`, and 1 recorded reason in `matrix.toml`: the MOS rows of §6.2, the geometry grid, each selector value, NQS in AC and transient, `acnqsmod` 1 in AC, binned cards, three temperatures and `tnom` 50, the `tests/bsim3` regression decks, smoke twins `smoke_nmos`, `smoke_pmos`; `devices.msl`), `tests/parity/spice/bsim.rs` (`BsimMatrix`, one test) declared in `tests/parity/spice.rs`, the `bsim/bsim3` row of `coverage.tsv` (ceiling 2: `temp`, `dtemp`), the generator `tools/bsim3_twins.py`; needs SC1, SC2, SC3, SC13, SC14, F2, and the Mos1 lane's `MosfetPolarity` (T69) (ruling 2026-12-22: `temp`, `dtemp` removed from `Bsim3`, ceiling 0)
+
+**Counts after fix round 1 (2026-12-22, review X22)**: `bsim3/` has 149 decks (`.cir` + `.msl`), 151 cells in `matrix.toml`: 148 twin cells and 3 reason cells; the walker floor in `tests/parity/spice/bsim.rs` is the twin cells (`cells >= 148`); the ceiling of `bsim/bsim3` in `coverage.tsv` is 15 (inert by effect: `lmin`, `lmax`, `wmin`, `wmax` and the 11 safe-operating-area bounds).
 
 #### T105: `Bsim3V32`
 
@@ -2900,7 +2902,9 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice the earlier BSIM3 versions matrix`
-**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bsim/bsim3_v32/` (74 twins), `bsim3_v1/` (75 twins, 2 reason cells), `bsim3_v0/` (38 twins), each with `matrix.toml` and `devices.msl`; their three tests in `tests/parity/spice/bsim.rs`; their rows of `tests/spice/coverage.tsv` (ceilings 0, 2, 3: `temp`, `dtemp`, and the `icv*` of `Bsim3V0`); needs SC1, F2, ngspice on `PATH` (ruling 2026-12-22: the `bsim3_v32` cell `instance_temperature` removed with `temp`/`dtemp`, floor 73; `bsim3_v1` ceiling 0) (ruling 2026-12-22: the `initial_conditions` twins of `bsim3_v32` and `bsim3_v1` set `ic: Some([..])`; `bsim3_v0` ceiling 1, `ic`)
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bsim/bsim3_v32/` (74 twin cells), `bsim3_v1/` (75 twin cells, 2 reason cells), `bsim3_v0/` (38 twin cells), each with `matrix.toml` and `devices.msl`; their three tests in `tests/parity/spice/bsim.rs`; their rows of `tests/spice/coverage.tsv` (ceilings 0, 2, 3: `temp`, `dtemp`, and the `icv*` of `Bsim3V0`); needs SC1, F2, ngspice on `PATH` (ruling 2026-12-22: the `bsim3_v32` cell `instance_temperature` removed with `temp`/`dtemp`, floor 73; `bsim3_v1` ceiling 0) (ruling 2026-12-22: the `initial_conditions` twins of `bsim3_v32` and `bsim3_v1` set `ic: Some([..])`; `bsim3_v0` ceiling 1, `ic`)
+
+**Counts after fix round 1 (2026-12-22, review X22)**: `bsim3_v32/` 113 decks, 116 cells (113 twin, 3 reason), ceiling 15; `bsim3_v1/` 72 decks, 99 cells (97 twin, 2 reason), ceiling 5; `bsim3_v0/` 58 decks, 59 cells (58 twin, 1 reason), ceiling 7. Each walker floor in `tests/parity/spice/bsim.rs` is its twin cells (113, 97, 58); a deck may serve several cells, so decks and cells differ.
 
 #### T108: Book and close: phase 12
 
@@ -3010,7 +3014,9 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bipolar; Run gates
 **Commit**: `test(parity): spice Vbic matrix`
-**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bipolar/vbic/` (`matrix.toml`: 42 twins and one reason cell, the CEamp pole-zero; `devices.msl` with a `ThermalResistor`; the six ngspice `tests/vbic` decks, one analysis card each; the smoke twins of both modules and polarities), the test in `tests/parity/spice/bipolar.rs`, the row of `tests/spice/coverage.tsv` (ceiling 0); needs SC1, SC2, SC3, F2 and ngspice on `PATH`
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bipolar/vbic/` (`matrix.toml`: 42 twin cells and one reason cell, the CEamp pole-zero; `devices.msl` with a `ThermalResistor`; the six ngspice `tests/vbic` decks, one analysis card each; the smoke twins of both modules and polarities), the test in `tests/parity/spice/bipolar.rs`, the row of `tests/spice/coverage.tsv` (ceiling 0); needs SC1, SC2, SC3, F2 and ngspice on `PATH`
+
+**Counts after fix round 1 (2026-12-22, review X22)**: `vbic/` has 53 decks, 58 cells in `matrix.toml`: 51 twin cells and 7 reason cells; the walker floor in `tests/parity/spice/bipolar.rs` is `cells >= 51`; the ceiling of `bipolar/vbic` is 11 (the 7 safe-operating-area bounds, `ebbe`, `off`, `icvbe`, `icvce`).
 
 #### T113: Interface page: `Hicum2`, `Hicum2SelfHeating`
 
@@ -3090,7 +3096,9 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bipolar; Run gates
 **Commit**: `test(parity): spice Hicum2 matrix`
-**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bipolar/hicum2/` (45 twins: the 13 QA cards of ngspice's `tests/hicum2/npn`, pnp, output and reverse characteristics, high-current fall-off, self-heating inside and on the port, three temperatures, `tnom` 60, `flcomp` 2.1, AC, transient and noise; one reason row, SOA), `tests/parity/spice/bipolar.rs` (one `#[test]`), `tests/spice/coverage.tsv` (ceiling 0); needs F2, SC1, SC2, SC3, SC5 (ruling 2026-12-22: the twins set `dt` and `ic`.) (fix round 1: 61 twin cells and 3 reason cells; `gummel_pnp` a reason, the pnp held to `gummel_npn_mirror` by `a_hicum2_pnp_is_the_npn_mirrored`; every param set where it moves the answer, by ngspice-47 runs on scratch decks; per-source noise by `onoise_source`; the ceiling 12, six inert params per module.)
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bipolar/hicum2/` (45 twin cells: the 13 QA cards of ngspice's `tests/hicum2/npn`, pnp, output and reverse characteristics, high-current fall-off, self-heating inside and on the port, three temperatures, `tnom` 60, `flcomp` 2.1, AC, transient and noise; one reason row, SOA), `tests/parity/spice/bipolar.rs` (one `#[test]`), `tests/spice/coverage.tsv` (ceiling 0); needs F2, SC1, SC2, SC3, SC5 (ruling 2026-12-22: the twins set `dt` and `ic`.) (fix round 1: 61 twin cells and 3 reason cells; `gummel_pnp` a reason, the pnp held to `gummel_npn_mirror` by `a_hicum2_pnp_is_the_npn_mirrored`; every param set where it moves the answer, by ngspice-47 runs on scratch decks; per-source noise by `onoise_source`; the ceiling 12, six inert params per module.)
+
+**Counts after fix round 1 (2026-12-22, review X22)**: `hicum2/` has 49 decks, 64 cells in `matrix.toml`: 61 twin cells and 3 reason cells; the walker floor in `tests/parity/spice/bipolar.rs` is `cells >= 61`; the ceiling of `bipolar/hicum2` is 12.
 
 #### T117: Book and close: phase 13
 
