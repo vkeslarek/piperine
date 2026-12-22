@@ -212,7 +212,11 @@ fn drain_current(overdrive: f64, drain: f64, bulk: f64, beta: f64, kv: f64, nv: 
 /// A MOS transistor of ngspice's level 6 with drain `d`, gate `g`, source `s` and bulk `b`: Sakurai and Newton's n-th power
 /// law with the process-derived parameters and the temperature update of `mos6temp.c`, the interchange of source and drain,
 /// the bulk junctions and their depletion charges, the overlap capacitances and the Meyer gate charges of `mos6load.c`, and
-/// the internal drain and source nodes that `mos6set.c` makes. No noise source: ngspice-47 has none for level 6.
+/// the internal drain and source nodes that `mos6set.c` makes; and the quantities of `mos6ask.c`, as named `let`s of the
+/// `analog` block. No noise source: ngspice-47 has none for level 6. ngspice-47 has no AC load for level 6 either
+/// (`DEVacLoad` is `NULL` in `mos6init.c`), so its small-signal sweep holds no contribution of the device; this module's
+/// small-signal behaviour is what its `analog` block gives by construction (design §5.2): the linearization of its
+/// currents and of the Meyer and junction charges at the operating point.
 /// From ngspice-47 `src/spicelib/devices/mos6/mos6set.c, src/spicelib/devices/mos6/mos6temp.c, src/spicelib/devices/mos6/mos6load.c, src/spicelib/devices/mos6/mos6ask.c, src/spicelib/devices/devsup.c`; see `std/spice/NOTICE`.
 pub module Mos6(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     /// The type keyword of the model card: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
@@ -325,9 +329,9 @@ pub module Mos6(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     signal drain: Electrical;
     /// The source behind its resistance (ngspice's node `source`).
     signal source: Electrical;
-}
 
-analog for Mos6 {
+    // mos6set.c and mos6temp.c: the defaults of the instance and the model at `tnom`, the process-derived quantities when
+    // `tox` and `nsub` are given
     let polarity_sign = match polarity {
         MosfetPolarity::Nmos => 1.0,
         MosfetPolarity::Pmos => -1.0,
@@ -335,8 +339,6 @@ analog for Mos6 {
     let multiplier = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);
     let kelvin = device_kelvin(temp, dtemp);
     let nominal = tnom + CELSIUS_TO_KELVIN;
-
-    // mos6temp.c: the model's quantities at `tnom`, the process-derived ones when `tox` and `nsub` are given
     let nominal_thermal = thermal_voltage(nominal);
     let nominal_gap = band_gap_energy(1.16, 7.02e-4, 1108.0, nominal);
     let cox = oxide_capacitance(tox);
@@ -370,7 +372,7 @@ analog for Mos6 {
     };
     let lambda0_model = lambda0.or(lambda).unwrap_or(0.0);
 
-    // mos6temp.c: the instance's quantities at its temperature
+    // mos6temp.c: the instance at its temperature
     let vt = thermal_voltage(kelvin);
     let ratio = kelvin / nominal;
     let gap = band_gap_energy(1.16, 7.02e-4, 1108.0, kelvin);
@@ -426,19 +428,7 @@ analog for Mos6 {
     let beta = kc_temperature * width / effective_length;
     let oxide = cox * effective_length * width;
 
-    // the internal nodes: each terminal whose resistance makes a node in mos6set.c has it, the others are short
-    if drain_node {
-        i(d, drain) +> multiplier * drain_conductance * v(d, drain);
-    } else {
-        v(d, drain) +> 0.0;
-    }
-    if source_node {
-        i(s, source) +> multiplier * source_conductance * v(s, source);
-    } else {
-        v(s, source) +> 0.0;
-    }
-
-    // MODEINITJCT: the `ic…` values in the n-channel frame, the threshold and -1 V when all are zero, zero when `off`
+    // mos6load.c, MODEINITJCT: the `ic…` values in the n-channel frame, the threshold and -1 V when all are zero, zero when `off`
     let initial_drain_source = polarity_sign * icvds.unwrap_or(0.0);
     let initial_gate_source = polarity_sign * icvgs.unwrap_or(0.0);
     let initial_bulk_source = polarity_sign * icvbs.unwrap_or(0.0);
@@ -462,57 +452,58 @@ analog for Mos6 {
     } else {
         initial_bulk_source
     };
-
-    // mos6load.c 353-376: the limiting, of the gate-source voltage in the normal mode and the gate-drain one in the inverse,
-    // in the n-channel frame; the threshold of `DEVfetlim` is the zero-bias one at the device's temperature
     let limiting_threshold = polarity_sign * threshold_temperature;
-    let gate_source_probe = polarity_sign * v(g, source);
-    let drain_source_probe = polarity_sign * v(drain, source);
-    let bulk_source_probe = polarity_sign * v(b, source);
-    let (gate_source, drain_source, bulk_source) = if drain_source_probe >= 0.0 {
-        let gate_source = limit(
-            gate_source_probe,
-            |new, old| limit_gate_source_voltage(new, old, limiting_threshold),
-            seed_gate_source,
-        );
-        let drain_source = limit(
-            gate_source - (gate_source_probe - drain_source_probe),
+
+    // mos6load.c 353-376: the three voltages of the iteration in the n-channel frame and their limiting: the gate voltage of
+    // the source side against the threshold (`DEVfetlim`; its threshold is the zero-bias one at the device's temperature),
+    // then the drain-source voltage (`DEVlimvds`), then the bulk junction of the source side (`DEVpnjlim`)
+    let raw_gate_source = polarity_sign * v(g, source);
+    let raw_drain_source = polarity_sign * v(drain, source);
+    let raw_bulk_source = polarity_sign * v(b, source);
+    let raw_gate_drain = raw_gate_source - raw_drain_source;
+    let limited_gate_source = limit(
+        raw_gate_source,
+        |new, old| limit_gate_source_voltage(new, old, limiting_threshold),
+        seed_gate_source,
+    );
+    let limited_gate_drain = limit(
+        raw_gate_drain,
+        |new, old| limit_gate_source_voltage(new, old, limiting_threshold),
+        seed_gate_source - seed_drain_source,
+    );
+    let drain_source = if raw_drain_source >= 0.0 {
+        limit(
+            limited_gate_source - raw_gate_drain,
             |new, old| limit_drain_source_voltage(new, old),
             seed_drain_source,
-        );
-        let bulk_source = limit(
-            bulk_source_probe,
-            |new, old| pnjlim(new, old, vt, source_critical),
-            seed_bulk_source,
-        );
-        (gate_source, drain_source, bulk_source)
+        )
     } else {
-        let gate_drain = limit(
-            gate_source_probe - drain_source_probe,
-            |new, old| limit_gate_source_voltage(new, old, limiting_threshold),
-            seed_gate_source - seed_drain_source,
-        );
-        let drain_source = limit(
-            gate_source_probe - gate_drain,
-            |new, old| -limit_drain_source_voltage(-new, -old),
-            seed_drain_source,
-        );
-        let bulk_drain = limit(
-            bulk_source_probe - drain_source_probe,
+        -limit(
+            limited_gate_drain - raw_gate_source,
+            |new, old| limit_drain_source_voltage(new, old),
+            -seed_drain_source,
+        )
+    };
+    let gate_source = if raw_drain_source >= 0.0 {
+        limited_gate_source
+    } else {
+        limited_gate_drain + drain_source
+    };
+    let bulk_source = if drain_source >= 0.0 {
+        limit(raw_bulk_source, |new, old| pnjlim(new, old, vt, source_critical), seed_bulk_source)
+    } else {
+        limit(
+            raw_bulk_source - raw_drain_source,
             |new, old| pnjlim(new, old, vt, drain_critical),
             seed_bulk_source - seed_drain_source,
-        );
-        (gate_drain + drain_source, drain_source, bulk_drain + drain_source)
+        ) + drain_source
     };
     let bulk_drain = bulk_source - drain_source;
     let gate_drain = gate_source - drain_source;
     let gate_bulk = gate_source - bulk_source;
 
-    // the bulk-source and bulk-drain diodes
-    let bulk_source_current = bulk_junction_current(bulk_source, source_saturation, vt, gmin());
-    let bulk_drain_current = bulk_junction_current(bulk_drain, drain_saturation, vt, gmin());
-
-    // the mode: source and drain change places when the drain-source voltage is negative
+    // mos6load.c 444-511: the mode (source and drain change places when the drain-source voltage is negative), the
+    // turn-on voltage and the saturation voltage of the n-th power law, in the frame of the mode
     let mode = if drain_source >= 0.0 {
         1.0
     } else {
@@ -529,27 +520,12 @@ analog for Mos6 {
         gate_drain
     };
     let mode_drain = drain_source * mode;
-
-    // the n-th power law
     let root = surface_root(mode_bulk, phi_temperature);
     let turn_on = turn_on_voltage(built_in * polarity_sign, gamma_model, gamma1_model, sigma, root, mode_bulk, mode_drain);
     let overdrive = mode_gate - turn_on;
     let saturation = saturation_voltage(overdrive, kv, nv);
-    let cdrain = drain_current(overdrive, mode_drain, mode_bulk, beta, kv, nv, nc, lambda0_model, lambda1);
 
-    // the depletion charges of the bulk junctions (mos6load.c 579-685)
-    let bulk_source_charge = if source_bottom != 0.0 || source_sidewall != 0.0 {
-        bulk_junction_charge(bulk_source, source_bottom, source_sidewall, bulk_potential, mj, mjsw, fc)
-    } else {
-        0.0
-    };
-    let bulk_drain_charge = if drain_bottom != 0.0 || drain_sidewall != 0.0 {
-        bulk_junction_charge(bulk_drain, drain_bottom, drain_sidewall, bulk_potential, mj, mjsw, fc)
-    } else {
-        0.0
-    };
-
-    // the Meyer capacitances: the halves `DEVqmeyer` returns, its source and drain exchanged in the inverse mode (mos6load.c 766-778)
+    // mos6load.c 766-778, DEVqmeyer: the halves of the Meyer capacitances, its source and drain exchanged in the inverse mode
     let gate_source_half = if mode > 0.0 {
         meyer_gate_source_capacitance(gate_source, gate_drain, turn_on, saturation, phi_temperature, oxide)
     } else {
@@ -562,9 +538,9 @@ analog for Mos6 {
     };
     let gate_bulk_half = meyer_gate_bulk_capacitance(mode_gate, turn_on, phi_temperature, oxide);
 
-    // the Meyer gate charges as mos6load.c 779-848 steps them: at a later time point the charge moves by the voltage step
-    // times the two halves of the last accepted point and of this one plus the overlap; at the operating point it is the
-    // voltage times twice the half plus the overlap (§14.15)
+    // mos6load.c 779-848: the Meyer gate charges move by the voltage step times the two halves of the last accepted point
+    // and of this one plus the overlap; at the operating point the charge is the voltage times twice the half plus the
+    // overlap (§14.15.3: a body `let` reads itself through `last_accepted`)
     let gate_source_charge = match (last_accepted(gate_source_charge), last_accepted(gate_source), last_accepted(gate_source_half)) {
         (Some(charge), Some(voltage), Some(half)) => charge + (gate_source - voltage) * (gate_source_half + half + gate_source_overlap),
         _ => gate_source * (2.0 * gate_source_half + gate_source_overlap),
@@ -576,6 +552,39 @@ analog for Mos6 {
     let gate_bulk_charge = match (last_accepted(gate_bulk_charge), last_accepted(gate_bulk), last_accepted(gate_bulk_half)) {
         (Some(charge), Some(voltage), Some(half)) => charge + (gate_bulk - voltage) * (gate_bulk_half + half + gate_bulk_overlap),
         _ => gate_bulk * (2.0 * gate_bulk_half + gate_bulk_overlap),
+    };
+}
+
+analog for Mos6 {
+    // the internal nodes: each terminal whose resistance makes a node in mos6set.c has it, the others are short
+    if drain_node {
+        i(d, drain) +> multiplier * drain_conductance * v(d, drain);
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if source_node {
+        i(s, source) +> multiplier * source_conductance * v(s, source);
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // the bulk-source and bulk-drain diodes (mos6load.c 424-439)
+    let bulk_source_current = bulk_junction_current(bulk_source, source_saturation, vt, gmin());
+    let bulk_drain_current = bulk_junction_current(bulk_drain, drain_saturation, vt, gmin());
+
+    // the drain current of the n-th power law, in the frame of the mode (mos6load.c 488-537)
+    let cdrain = drain_current(overdrive, mode_drain, mode_bulk, beta, kv, nv, nc, lambda0_model, lambda1);
+
+    // the depletion charges of the bulk junctions (mos6load.c 579-685)
+    let bulk_source_charge = if source_bottom != 0.0 || source_sidewall != 0.0 {
+        bulk_junction_charge(bulk_source, source_bottom, source_sidewall, bulk_potential, mj, mjsw, fc)
+    } else {
+        0.0
+    };
+    let bulk_drain_charge = if drain_bottom != 0.0 || drain_sidewall != 0.0 {
+        bulk_junction_charge(bulk_drain, drain_bottom, drain_sidewall, bulk_potential, mj, mjsw, fc)
+    } else {
+        0.0
     };
     let gate_source_charge_current = ddt(gate_source_charge);
     let gate_drain_charge_current = ddt(gate_drain_charge);
@@ -639,8 +648,9 @@ analog for Mos6 {
     });
     let gbd = multiplier * polarity_sign * ddx(bulk_drain_current, v(b, source));
     let gbs = multiplier * polarity_sign * ddx(bulk_source_current, v(b, source));
-    // the Meyer capacitances as mos6ask.c reports them: twice the present half plus the overlap; its `cgd` adds the
-    // gate-source overlap `cgso * w` (mos6ask.c, case MOS6_CAPGD), as written there
+    // the Meyer capacitances as mos6ask.c reports them: twice the present half plus the overlap. Its `cgd` adds the
+    // gate-source overlap `cgso * w` where the gate-drain one `cgdo * w` is meant (mos6ask.c, case MOS6_CAPGD): an ngspice
+    // defect, kept as ngspice computes it so that the reported value is ngspice's
     let cgs = multiplier * (2.0 * gate_source_half + gate_source_overlap);
     let cgd = multiplier * (2.0 * gate_drain_half + overlap_capacitance(cgso, width, 1.0));
     let cgb = multiplier * (2.0 * gate_bulk_half + gate_bulk_overlap);
