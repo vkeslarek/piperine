@@ -75,3 +75,16 @@ Inconsistencies of ngspice that no cell meets today (no ledger entry; an entry i
 - Vdmos reverse-mode `gds` carries the `lambda` term with the raw `vds` (`vdmosload.c` 365-367, 379-384); every `lambda` twin is forward.
 - Bjt reported `is` is 0 in an equilibrium solve (`bjtask.c` 248-252) though `ie` holds `cdsub`; an SC3 reason cell today.
 - Bjt `bfactor` declared once per `BJTtemp` call (`bjttemp.c` 31): an unknown `tlev` inherits the previous instance's factor.
+
+### The library's differences with no failing cell (ledger BJT-2, VDMOS-1, BJT-3)
+
+- **BJT-2.** `bjtask.c` 248-252: `@q1[is]` in an operating point is 0 (the field is filled only in a transient), while
+  `@q1[ie]` includes `cdsub`; read off the source, not run: the value has no cell until SC3.
+- **VDMOS-1.** `vdmosload.c` 638-643: `VdevTemp` takes the thermal nodes as absolute degrees Celsius, so a resistor
+  from `tcase` to ground pins the case near 0 °C (`examples/vdmos/self-heating.sp`); the library's nodes carry the rise
+  over the ambient, so the same circuit holds the case at the ambient. Every electrical value agrees for a network
+  that refers its thermal nodes to the ambient; the node values differ by the ambient in degrees Celsius.
+- **BJT-3.** Run with the installed ngspice-47 (fix round 1): a card with `tlev=2` gives at `.op` only the `gmin`
+  currents (`v(c)` = 5.0 in `temperature_law_outside`), and `tlevc=2` an operating point of the currents alone
+  (`capacitance_law_outside`). The `tlevc=2` card run in `.ac dec 2 1k 1meg` prints `vm(c)` = nan at every point, and in
+  `.tran 1n 20n` stops: "Timestep too small; initial timepoint: trouble with qm-instance q1" (checked 2026-12-22).
