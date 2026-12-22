@@ -352,7 +352,7 @@ def full_card(N):
                      etab=-0.09, pclm=1.6, pdiblc1=0.45, pdiblc2=0.012, pdiblcb=-0.05, pscbe1=1e8, pscbe2=5e-5, pvag=0.5, wr=0.9,
                      dwg=-5e-9, dwb=5e-9, b0=2e-7, b1=3e-7, alpha0=4e-7, alpha1=2.0, beta0=8.0, rdsw=500.0, vfb=-0.5)
 
-TEMPERATURE_CHANGES = dict(kt1=-0.15, kt1l=1e-8, kt2=-0.03, ua1=5e-9, ub1=-9e-18, uc1=-2e-10, at=4e4, ute=-1.7, prt=500.0)
+TEMPERATURE_CHANGES = dict(kt1=-0.15, kt1l=1e-8, kt2=-0.03, ua1=5e-9, ub1=-9e-18, uc1=-4e-10, at=4e4, ute=-1.7, prt=500.0)
 
 DC_BASES = ['cdsc', 'cdscb', 'cdscd', 'cit', 'nfactor', 'xj', 'vsat', 'a0', 'ags', 'a1', 'a2', 'keta', 'nsub', 'nch', 'ngate', 'k1', 'k2',
             'k3', 'k3b', 'w0', 'nlx', 'dvt0', 'dvt1', 'dvt2', 'dvt0w', 'dvt1w', 'dvt2w', 'drout', 'dsub', 'vth0', 'ua', 'ub', 'uc', 'u0',
@@ -361,8 +361,8 @@ DC_BASES = ['cdsc', 'cdscb', 'cdscd', 'cit', 'nfactor', 'xj', 'vsat', 'a0', 'ags
 TEMPERATURE_BASES = ['kt1', 'kt1l', 'kt2', 'ua1', 'ub1', 'uc1', 'at', 'ute', 'prt']
 CHARGE_BASES = ['cgsl', 'cgdl', 'ckappa', 'cf', 'clc', 'cle', 'acde', 'moin', 'noff', 'voffcv']
 # The shares of the binned terms: a tenth moves most sized values enough; these need more to move the answer
-SHARES = {'*': 0.2, 'cdscb': 0.5, 'ags': 0.5, 'a1': 1.0, 'dvt0w': 0.5, 'dvt2w': 0.5, 'ub': 0.5, 'uc': 0.5, 'delta': 0.5, 'prwg': 0.5,
-          'prwb': 0.5, 'pdiblcb': 0.5, 'dwg': 0.5, 'dwb': 0.5, 'b0': 0.5, 'b1': 0.5, 'dvt1w': 0.5, 'pdiblc2': 0.5, 'uc1': 0.5, 'prt': 0.5,
+SHARES = {'*': 0.2, 'cdscb': 0.5, 'ags': 1.5, 'a1': 2.5, 'dvt0w': 0.5, 'dvt2w': 0.5, 'ub': 0.5, 'uc': 1.5, 'delta': 0.5, 'prwg': 0.5,
+          'prwb': 0.5, 'pdiblcb': 0.5, 'dwg': 0.5, 'dwb': 0.5, 'b0': 0.5, 'b1': 0.5, 'dvt1w': 0.5, 'pdiblc2': 0.5, 'uc1': 1.0, 'prt': 0.5,
           'ckappa': 0.5, 'clc': 0.5, 'cle': 0.5, 'voffcv': 1.0, 'pscbe1': 0.5, 'pscbe2': 0.5, 'alpha0': 1.0, 'alpha1': 2.0, 'beta0': 0.5,
           'vfbcv': 0.5, 'acde': 2.0, 'moin': 3.0, 'vfb': 0.5, 'noff': 1.0}
 BODY_BASES = ['gamma1', 'gamma2', 'vbx', 'vbm', 'xt']
@@ -439,6 +439,10 @@ def binned_cells(N):
     for label, (vg, vd) in dict(accumulation=(-1.0, 0.05), depletion=(0.4, 0.05), linear=(1.8, 0.5)).items():
         ac_cell(f'binned_charge_{label}', f'the length, width and cross terms of every charge param, capmod 3, {label} (vgs = {vg} V)', with_card(charge, **charge_terms), vg, vd, instance=cv)
     ac_cell('binned_charge_capmod1', 'the length, width and cross terms of every charge param, capmod 1', with_card(charge, capmod=1, **binned_shares(charge, CHARGE_BASES, SHARES, 0.5e-6 - 30e-9, 2e-6)), 0.6, 0.5, instance=cv)
+    # the terms of moin (capmod 3) and voffcv (capmod 1) act most in moderate inversion, where the gate-bias dependent delta
+    # phi of b3ld.c 2040-2052 and the offset of VgsteffCV (1597-1610) shape the gate charge (R2-B5)
+    ac_cell('binned_charge_moderate', 'the length, width and cross terms of every charge param, capmod 3, moderate inversion (vgs = 1.1 V, vds about 0.05 V)', with_card(charge, **charge_terms), 1.1, 0.05, instance=cv)
+    ac_cell('binned_charge_capmod1_inversion', 'the length, width and cross terms of every charge param, capmod 1, in inversion (vgs = 1.0 V, vds about 0.5 V)', with_card(charge, capmod=1, **binned_shares(charge, CHARGE_BASES, SHARES, 0.5e-6 - 30e-9, 2e-6)), 1.0, 0.5, instance=cv)
     ac_cell('binned_charge_capmod0', 'the length, width and cross terms of vfbcv, capmod 0 in depletion', with_card(charge, capmod=0, vfbcv=-0.8, **binned_shares(with_card(charge, vfbcv=-0.8), ['vfbcv'], SHARES, 0.5e-6 - 30e-9, 2e-6)), 0.0, 0.5, instance=cv)
     tran_cell('binned_nqs', 'the length, width and cross terms of elm under nqsmod = 1, a gate step', with_card(N, elm=2.0, **binned_shares(with_card(N, elm=2.0), ['elm'], 0.1, 5e-6 - 30e-9, 10e-6)), instance=dict(w=10e-6, l=5e-6, nqsmod=1))
 
@@ -591,7 +595,7 @@ def main():
     del body['k2']
     body.update({name: value for name, value in binned_terms(body).items() if name[1:] in ('gamma1', 'gamma2', 'vbx')})
     gate_sweep('body_effect_gamma', 'k1 and k2 left out: the body effect from gamma1, gamma2, vbx, xt and vbm', body, 0.1, -1.0, 0.0, 1.8, 0.05)
-    drain_sweep('area_calculation_resistance', 'acm = 2: the series resistances of ld, ldif, rdc, rsc, the width multiplier wmlt and xw', with_card(N, acm=2, hdif=1e-6, ld=5e-8, ldif=1e-7, rd=2000.0, rs=2000.0, rdc=5.0, rsc=5.0, wmlt=0.95, xw=1e-8, rsh=20.0), 1.2, 0.0, 0.0, 1.8, 0.05)
+    drain_sweep('area_calculation_resistance', 'acm = 2: the series resistances of ld, ldif, rdc, rsc, the width multiplier wmlt and xw', with_card(N, acm=2, hdif=1e-6, ld=5e-8, ldif=1e-7, rd=2000.0, rs=2000.0, rdc=20.0, rsc=5.0, wmlt=0.85, xw=1e-8, rsh=20.0), 1.2, 0.0, 0.0, 1.8, 0.05)
     # the drain through 100 kOhm, so it leaves its initial 1 V in a few hundred picoseconds and not in one (R2-B1)
     cell('initial_conditions', 'the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point, the drain through 100 kOhm', 'tran', ['v(d)', 'v(g)'], 'TRAN_VOLTAGE',
          [V('v1', 'vg', '0', 1.2), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 100000.0), V('v3', 'b', '0', -0.2)],

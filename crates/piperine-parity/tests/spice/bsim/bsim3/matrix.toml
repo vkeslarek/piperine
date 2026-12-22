@@ -1032,6 +1032,20 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "the length, width and cross terms of every charge param, capmod 3, moderate inversion (vgs = 1.1 V, vds about 0.05 V)"
+analysis = "ac"
+case = "binned_charge_moderate"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the length, width and cross terms of every charge param, capmod 1, in inversion (vgs = 1.0 V, vds about 0.5 V)"
+analysis = "ac"
+case = "binned_charge_capmod1_inversion"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "the length, width and cross terms of vfbcv, capmod 0 in depletion"
 analysis = "ac"
 case = "binned_charge_capmod0"
