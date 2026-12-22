@@ -267,7 +267,7 @@ pub module Mos6(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     ps_sat: f64 = 0.0;
     /// Bulk threshold parameter [V^0.5]; left out, derived from `nsub` when `tox` and `nsub` are given, else 0.
     gamma: Option<f64>;
-    /// Bulk threshold parameter 1 [V^0.5]; left out, 0.
+    /// Bulk threshold parameter 1, a pure number: it multiplies `vbs` itself (`mos6load.c` 483-485); left out, 0.
     gamma1: Option<f64>;
     /// Static feedback effect par.
     sigma: f64 = 0.0;
