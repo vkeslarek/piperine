@@ -33,8 +33,8 @@ behaves-otherwise	10b		A single root file named by a keyword (`module.msl`): `E0
 legal-after	4e	crates/piperine-language/tests/types_carriers/carrier_methods.rs::name06_ac5_function_named_changed_prev_others_inflow_declared	A function named `changed`, `prev`, `others` or `inflow` in any `impl`, of a value type too (`E0131` today, probe `o3`); on a nature it hides the carrier method, still called by path
 legal-after	6b		A literal index past the end of a commit target, `xs[7] <- 7;` (`E0104` today, probe `c3`): a panic in the run if reached
 legal-after	4g	crates/piperine-language/tests/elab_digital/zero_width.rs::name08_ac3_a_unit_field_is_a_record_field	`()` as a record field (`E0606` today), as a carried type (`E0112`) and as a field of a `#[derive(Repr)]` struct (`E0110`)
-legal-after	6f		A reference to a discrete carrier bound, passed or returned where the type is written: `let c: Bit<u8> = a;`, `fn pass(c: Bit<u8>) -> Bit<u8>` (`E0133` today, probe `l3`)
-legal-after	6f		A `cross` or an `at` placed in an `analog` block (`E0443` today, probe `ca`)
+legal-after	6f	crates/piperine-language/tests/types_carriers/handles.rs::elab07_ac2_position_names_reference_type_let_parameter_result	A reference to a discrete carrier bound, passed or returned where the type is written: `let c: Bit<u8> = a;`, `fn pass(c: Bit<u8>) -> Bit<u8>` (`E0133` today, probe `l3`)
+legal-after	6f	crates/piperine-language/tests/elab_digital/event_values.rs::elab06_ac4_cross_placed_analog_block_accept_e0443_retired	A `cross` or an `at` placed in an `analog` block (`E0443` today, probe `ca`)
 legal-after	4e	crates/piperine-language/tests/types_generics/traits.rs::a_non_function_item_in_an_impl_on_a_nature_is_e0132	A constant or a trait `impl` on a nature or a bundle (`E0132`, `E0134` today)
 legal-after	4g	crates/piperine-language/tests/msl/parser.rs::an_optional_type_parses_in_every_type_position	`T?` as a type in any type position (a parse error today); a model's own impl of `LogicalOr`, `LogicalAnd`, `Try`, `Omittable` or `Lift`
 not-a-change	6b		`ddx`, `ac_stim` and `bound_step` in a body `let`, an operand or a `fn` are refused today and stay refused (CD-64).

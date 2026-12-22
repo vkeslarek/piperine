@@ -256,7 +256,7 @@ impl ExpressionTyping<'_, '_> {
         Stack::deep(|| {
             let in_event_position = self.state.values.event_slot == Some(expr);
             let mut ty = self.infer_kind(expr).map(|ty| self.resolved(&ty));
-            if ty == Some(CheckedType::Event) && !in_event_position {
+            if ty == Some(CheckedType::Event) && !in_event_position && !self.carriers().is_analog_event_placement(expr) {
                 ty = Some(self.carriers().event_out_of_place(expr));
             }
             self.modules().record_node_choice(expr, ty.as_ref());
