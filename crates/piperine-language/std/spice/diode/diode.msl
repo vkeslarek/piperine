@@ -904,7 +904,13 @@ analog for Diode {
     }
     let id = current + capcur + recovery_current;
     let gd = ddx(current, v(ai, k));
-    let cd = ddx(junction, v(ai, k)) + if recovery {
+    // with soft recovery the junction charge holds the separate sidewall's depletion charge, which reads `v(asw, k)`
+    // (`dioload.c` line 572 adds its capacitance to `DIOcap`)
+    let cd = ddx(junction, v(ai, k)) + if recovery && separate {
+        ddx(junction, v(asw, k))
+    } else {
+        0.0
+    } + if recovery {
         state.transit_time * gd
     } else {
         0.0
@@ -1251,7 +1257,13 @@ analog for GeometricDiode {
     }
     let id = current + capcur + recovery_current;
     let gd = ddx(current, v(ai, k));
-    let cd = ddx(junction, v(ai, k)) + if recovery {
+    // with soft recovery the junction charge holds the separate sidewall's depletion charge, which reads `v(asw, k)`
+    // (`dioload.c` line 572 adds its capacitance to `DIOcap`)
+    let cd = ddx(junction, v(ai, k)) + if recovery && separate {
+        ddx(junction, v(asw, k))
+    } else {
+        0.0
+    } + if recovery {
         state.transit_time * gd
     } else {
         0.0
@@ -1581,7 +1593,13 @@ analog for DiodeSelfHeating {
     }
     let id = current + capcur + recovery_current;
     let gd = ddx(current, v(ai, k));
-    let cd = ddx(junction, v(ai, k)) + if recovery {
+    // with soft recovery the junction charge holds the separate sidewall's depletion charge, which reads `v(asw, k)`
+    // (`dioload.c` line 572 adds its capacitance to `DIOcap`)
+    let cd = ddx(junction, v(ai, k)) + if recovery && separate {
+        ddx(junction, v(asw, k))
+    } else {
+        0.0
+    } + if recovery {
         state.transit_time * gd
     } else {
         0.0
@@ -1950,7 +1968,13 @@ analog for GeometricDiodeSelfHeating {
     }
     let id = current + capcur + recovery_current;
     let gd = ddx(current, v(ai, k));
-    let cd = ddx(junction, v(ai, k)) + if recovery {
+    // with soft recovery the junction charge holds the separate sidewall's depletion charge, which reads `v(asw, k)`
+    // (`dioload.c` line 572 adds its capacitance to `DIOcap`)
+    let cd = ddx(junction, v(ai, k)) + if recovery && separate {
+        ddx(junction, v(asw, k))
+    } else {
+        0.0
+    } + if recovery {
         state.transit_time * gd
     } else {
         0.0

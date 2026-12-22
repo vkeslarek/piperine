@@ -155,6 +155,13 @@ quantities = ["@d1[cd]", "@d1[charge]"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "the reported capacitance with soft recovery and a separate sidewall: cd holds the sidewall capacitance (dioload.c line 572)"
+analysis = "op"
+case = "reported_recovery_sidewall"
+quantities = ["@d1[cd]", "@d1[charge]"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "the reported quantities in forward bias"
 analysis = "op"
 case = "reported"
