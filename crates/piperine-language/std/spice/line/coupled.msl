@@ -564,11 +564,12 @@ fn mode_series(w: [f64; 8], length: f64, scaling: f64) -> ([f64; 8], f64) {
 /// it, and its Padé form with the limit `limit / C_0` (`generate_out` of `cplsetup.c`); the residues multiplied by `C_0`
 /// as `ReadCpL` multiplies them. An entry whose constant term is zero has no term in ngspice, which refuses the line at
 /// its first transient load ("Forbidden combination of model parameters!", `cplload.c` 204-207, 229-232, 240-243): here
-/// the empty term, zero for every input, and the approximation's `forbidden` the refusal reads.
+/// the empty term, zero for every input, its poles at -1 as the `unit` term has them so that an AC sweep of a forbidden line
+/// places no right-half-plane section, and the approximation's `forbidden` the refusal reads.
 fn transfer_term(poly: [f64; 8], limit: f64) -> PoleTerm {
     let constant = poly[0];
     if constant == 0.0 {
-        return PoleTerm { constant: 0.0, residues: [0.0, 0.0, 0.0], poles: [1.0, 1.0, 1.0], complex: false };
+        return PoleTerm { constant: 0.0, residues: [0.0, 0.0, 0.0], poles: [-1.0, -1.0, -1.0], complex: false };
     }
     let normalized = [0.0; 8];
     for k in 0..DEGREE + 1 {
