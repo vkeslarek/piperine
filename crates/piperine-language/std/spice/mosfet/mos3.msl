@@ -950,10 +950,10 @@ analog for Mos3 {
     let flicker = mos3_flicker_coefficient(nlev, kf, af, id, gm, multiplier, (length - 2.0 * ld, width - 2.0 * wd, oxide_capacitance_per_area));
 
     // the branches: each initial voltage holds its branch in the operating point of a transient (section 16 H7); the gate
-    // charges move in a transient, and in the small-signal analyses the Meyer capacitances at the operating point are
-    // linear capacitors (mos3acld.c)
-    let transient = analysis(Analysis::Transient);
-    let held = transient && is_static();
+    // charges move in a transient, and outside one the Meyer capacitances at the operating point are linear capacitors, so
+    // that a small-signal sweep reads them (mos3acld.c; in a `Dc` solve `ddt` is 0 either way)
+    let small_signal = !analysis(Analysis::Transient);
+    let held = analysis(Analysis::Transient) && is_static();
     if icvds.is_some() && held {
         v(drain, source) +> icvds.unwrap();
     } else {
@@ -967,17 +967,17 @@ analog for Mos3 {
     i(b, drain) +> polarity_sign * ibd;
     if icvgs.is_some() && held {
         v(g, source) +> icvgs.unwrap();
-    } else if transient {
-        i(g, source) +> polarity_sign * cqgs;
-    } else {
+    } else if small_signal {
         i(g, source) +> cgs * ddt(v(g, source));
-    }
-    if transient {
-        i(g, drain) +> polarity_sign * cqgd;
-        i(g, b) +> polarity_sign * cqgb;
     } else {
+        i(g, source) +> polarity_sign * cqgs;
+    }
+    if small_signal {
         i(g, drain) +> cgd * ddt(v(g, drain));
         i(g, b) +> cgb * ddt(v(g, b));
+    } else {
+        i(g, drain) +> polarity_sign * cqgd;
+        i(g, b) +> polarity_sign * cqgb;
     }
 
     // the currents and the power of mos3ask.c (zero gate current where no charge moves)
