@@ -516,6 +516,9 @@ class Bench:
         self.transfer('tnom_50', 'an n-channel tied-body device (%s with tnom 50 °C) at 27 °C, vds 1.5 V' % nm, changes={'tnom': '50.0'})
         self.transfer('instance_temperature', 'an n-channel tied-body device (%s) in a run at 75 °C, the twin naming its instance temperature 75 °C and a dtemp of 10 K, which the given temp overrides (ngspice has no instance temperature)' % nm,
                       options=['.options temp=75'], instance={'temp': '75.0', 'dtemp': '10.0'})
+        # the setter's rescale of a doping given in 1/m^3 (b3soi*mpar.c: nch above 1e20 and ngate above 1e23 times 1e-6)
+        self.transfer('doping_per_cubic_metre', 'an n-channel tied-body device (%s with nch 4e23 and ngate 5e25, which the setter takes in 1/m^3: 4e17 and 5e19 per cm^3), vds 1.5 V' % nm,
+                      changes={'nch': '4e+23', 'ngate': '5e+25'})
         # the geometry grid
         for l, w, tag in (('2.5e-07', '1e-06', 'short_narrow'), ('2.5e-07', '2e-05', 'short_wide'), ('2e-06', '1e-06', 'long_narrow'), ('2e-06', '2e-05', 'long_wide')):
             self.transfer('geometry_%s' % tag, 'an n-channel tied-body device (%s), l %s m and w %s m, vds 1.5 V' % (nm, l, w), instance={'l': l, 'w': w})

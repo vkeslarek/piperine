@@ -636,6 +636,29 @@ fn seed_voltages(off: bool, sign: f64, threshold_parameter: f64, initial_voltage
     }
 }
 
+/// The channel doping as the model keeps it: given above 1e20 it is taken in 1/m^3 and scaled to 1/cm^3, left out
+/// 1.7e17. From ngspice-47 `b3soifdmpar.c` 118-123 and `b3soifdset.c` 100-101.
+fn model_npeak(nch: Option<f64>) -> f64 {
+    match nch {
+        Some(value) => if value > 1.0e20 {
+            value * 1.0e-6
+        } else {
+            value
+        },
+        None => 1.7e17,
+    }
+}
+
+/// The poly-gate doping as the model keeps it: above 1e23 it is taken in 1/m^3 and scaled to 1/cm^3. From ngspice-47
+/// `b3soifdmpar.c` 124-129.
+fn ngate_scaled(ngate: f64) -> f64 {
+    if ngate > 1.0e23 {
+        ngate * 1.0e-6
+    } else {
+        ngate
+    }
+}
+
 /// The fully depleted BSIM3SOI transistor (ngspice level 55, BSIMFD 2.1) with drain `d`, gate `g`, source `s`, back gate
 /// `e`, body contact `p`, body `b` and temperature node `t`: every equation of the model; the public modules of each
 /// terminal list ngspice accepts place it, holding the terminals the list lacks as `b3soifdset.c` holds its nodes
@@ -715,9 +738,11 @@ module Bsim3SoiFdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     keta: f64 = -0.6;
     /// Substrate doping concentration with polarity [1/cm^3].
     nsub: f64 = 6.0e16;
-    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`) [1/cm^3].
+    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`); a value above 1e20 is
+    /// taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 118-123) [1/cm^3].
     nch: Option<f64>;
-    /// Poly-gate doping concentration [1/cm^3].
+    /// Poly-gate doping concentration; a value above 1e23 is taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 124-129)
+    /// [1/cm^3].
     ngate: f64 = 0.0;
     /// Vth body coefficient; left out, from `nch` [V^0.5].
     gamma1: Option<f64>;
@@ -1489,7 +1514,7 @@ analog for Bsim3SoiFdDevice {
     let is_nmos = sign > 0.0;
     let multiplier = m.or(multiplicity()).unwrap_or(1.0);
     let cox = OXIDE_PERMITTIVITY / tox;
-    let npeak_model = nch.unwrap_or(1.7e17);
+    let npeak_model = model_npeak(nch);
     let dsub_model = dsub.unwrap_or(drout);
     let vth0_model = vth0.unwrap_or(if is_nmos {
         0.7
@@ -1597,7 +1622,7 @@ analog for Bsim3SoiFdDevice {
     };
     let npeak_size = binned(npeak_model, lnch, wnch, pnch, inverse_length, inverse_width, inverse_area);
     let nsub_size = binned(nsub, lnsub, wnsub, pnsub, inverse_length, inverse_width, inverse_area);
-    let ngate_size = binned(ngate, lngate, wngate, pngate, inverse_length, inverse_width, inverse_area);
+    let ngate_size = binned(ngate_scaled(ngate), lngate, wngate, pngate, inverse_length, inverse_width, inverse_area);
     let vth0_size = binned(vth0_model, lvth0, wvth0, pvth0, inverse_length, inverse_width, inverse_area);
     let k1_size = binned(k1.unwrap_or(0.0), lk1, wk1, pk1, inverse_length, inverse_width, inverse_area);
     let k2_size = binned(k2.unwrap_or(0.0), lk2, wk2, pk2, inverse_length, inverse_width, inverse_area);
@@ -2310,9 +2335,11 @@ pub module Bsim3SoiFd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     keta: f64 = -0.6;
     /// Substrate doping concentration with polarity [1/cm^3].
     nsub: f64 = 6.0e16;
-    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`) [1/cm^3].
+    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`); a value above 1e20 is
+    /// taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 118-123) [1/cm^3].
     nch: Option<f64>;
-    /// Poly-gate doping concentration [1/cm^3].
+    /// Poly-gate doping concentration; a value above 1e23 is taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 124-129)
+    /// [1/cm^3].
     ngate: f64 = 0.0;
     /// Vth body coefficient; left out, from `nch` [V^0.5].
     gamma1: Option<f64>;
@@ -3139,9 +3166,11 @@ pub module Bsim3SoiFdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     keta: f64 = -0.6;
     /// Substrate doping concentration with polarity [1/cm^3].
     nsub: f64 = 6.0e16;
-    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`) [1/cm^3].
+    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`); a value above 1e20 is
+    /// taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 118-123) [1/cm^3].
     nch: Option<f64>;
-    /// Poly-gate doping concentration [1/cm^3].
+    /// Poly-gate doping concentration; a value above 1e23 is taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 124-129)
+    /// [1/cm^3].
     ngate: f64 = 0.0;
     /// Vth body coefficient; left out, from `nch` [V^0.5].
     gamma1: Option<f64>;
@@ -3968,9 +3997,11 @@ pub module Bsim3SoiFdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     keta: f64 = -0.6;
     /// Substrate doping concentration with polarity [1/cm^3].
     nsub: f64 = 6.0e16;
-    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`) [1/cm^3].
+    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`); a value above 1e20 is
+    /// taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 118-123) [1/cm^3].
     nch: Option<f64>;
-    /// Poly-gate doping concentration [1/cm^3].
+    /// Poly-gate doping concentration; a value above 1e23 is taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 124-129)
+    /// [1/cm^3].
     ngate: f64 = 0.0;
     /// Vth body coefficient; left out, from `nch` [V^0.5].
     gamma1: Option<f64>;
@@ -4795,9 +4826,11 @@ pub module Bsim3SoiFdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     keta: f64 = -0.6;
     /// Substrate doping concentration with polarity [1/cm^3].
     nsub: f64 = 6.0e16;
-    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`) [1/cm^3].
+    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`); a value above 1e20 is
+    /// taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 118-123) [1/cm^3].
     nch: Option<f64>;
-    /// Poly-gate doping concentration [1/cm^3].
+    /// Poly-gate doping concentration; a value above 1e23 is taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 124-129)
+    /// [1/cm^3].
     ngate: f64 = 0.0;
     /// Vth body coefficient; left out, from `nch` [V^0.5].
     gamma1: Option<f64>;
@@ -5622,9 +5655,11 @@ pub module Bsim3SoiFdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     keta: f64 = -0.6;
     /// Substrate doping concentration with polarity [1/cm^3].
     nsub: f64 = 6.0e16;
-    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`) [1/cm^3].
+    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`); a value above 1e20 is
+    /// taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 118-123) [1/cm^3].
     nch: Option<f64>;
-    /// Poly-gate doping concentration [1/cm^3].
+    /// Poly-gate doping concentration; a value above 1e23 is taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 124-129)
+    /// [1/cm^3].
     ngate: f64 = 0.0;
     /// Vth body coefficient; left out, from `nch` [V^0.5].
     gamma1: Option<f64>;
@@ -6449,9 +6484,11 @@ pub module Bsim3SoiFdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     keta: f64 = -0.6;
     /// Substrate doping concentration with polarity [1/cm^3].
     nsub: f64 = 6.0e16;
-    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`) [1/cm^3].
+    /// Channel doping concentration; left out, 1.7e17 unless `gamma1` is given (then from `gamma1`); a value above 1e20 is
+    /// taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 118-123) [1/cm^3].
     nch: Option<f64>;
-    /// Poly-gate doping concentration [1/cm^3].
+    /// Poly-gate doping concentration; a value above 1e23 is taken in 1/m^3 and scaled by 1e-6 (`b3soifdmpar.c` 124-129)
+    /// [1/cm^3].
     ngate: f64 = 0.0;
     /// Vth body coefficient; left out, from `nch` [V^0.5].
     gamma1: Option<f64>;
