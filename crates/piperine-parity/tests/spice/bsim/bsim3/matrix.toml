@@ -352,24 +352,24 @@ quantities = ["i(v1)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "acm = 3 with the shared diffusion geo = 1"
+condition = "acm = 3 with the shared diffusion geo = 1: the bulk current and the drain junction alone, to 0.7 V forward (ngspice-47 does not finish at 0.8 V)"
 analysis = "dc"
 case = "geo1"
-quantities = ["i(v1)"]
+quantities = ["i(v1)", "i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "acm = 3 with the shared diffusion geo = 2"
+condition = "acm = 3 with the shared diffusion geo = 2: the bulk current and the drain junction alone, to 0.7 V forward (ngspice-47 does not finish at 0.8 V)"
 analysis = "dc"
 case = "geo2"
-quantities = ["i(v1)"]
+quantities = ["i(v1)", "i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "acm = 3 with the shared diffusion geo = 3"
+condition = "acm = 3 with the shared diffusion geo = 3: the bulk current and the drain junction alone, to 0.7 V forward (ngspice-47 does not finish at 0.8 V)"
 analysis = "dc"
 case = "geo3"
-quantities = ["i(v1)"]
+quantities = ["i(v1)", "i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]

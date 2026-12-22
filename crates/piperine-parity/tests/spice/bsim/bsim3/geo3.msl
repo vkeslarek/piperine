@@ -1,4 +1,4 @@
-//! Twin of `geo3.cir`: acm = 3 with the shared diffusion geo = 3.
+//! Twin of `geo3.cir`: acm = 3 with the shared diffusion geo = 3: the bulk current and the drain junction alone, to 0.7 V forward (ngspice-47 does not finish at 0.8 V).
 mod devices;
 use devices::*;
 use std::spice::bsim::Bsim3;
