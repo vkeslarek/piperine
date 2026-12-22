@@ -265,3 +265,10 @@ analysis = "noise"
 case = "noise_pmos"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
+
+[[cell]]
+condition = "the dopings given per cubic metre: nch above 1e20, ngate above 1e23 and their length, width and cross-term dependences, each scaled by 1e-6 on its own value, with the poly depletion of the gate"
+analysis = "dc"
+case = "doping_per_cubic_metre"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
