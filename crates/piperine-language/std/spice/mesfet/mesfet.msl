@@ -204,9 +204,7 @@ pub module Mesfet(d: Electrical, g: Electrical, s: Electrical) {
     signal drain: Electrical;
     /// The source behind its resistance `rs`.
     signal source: Electrical;
-}
 
-analog for Mesfet {
     let polarity_sign = match polarity {
         MesfetPolarity::Nmf => 1.0,
         MesfetPolarity::Pmf => -1.0,
@@ -225,18 +223,6 @@ analog for Mesfet {
     } else {
         -1.0
     };
-
-    // the internal nodes: each resistance that is not zero has its node, the others are short (messetup.c)
-    if rd != 0.0 {
-        i(d, drain) +> multiplier * drain_conductance * v(d, drain) + white_noise(thermal_density(kelvin, multiplier * drain_conductance), "rd");
-    } else {
-        v(d, drain) +> 0.0;
-    }
-    if rs != 0.0 {
-        i(s, source) +> multiplier * source_conductance * v(s, source) + white_noise(thermal_density(kelvin, multiplier * source_conductance), "rs");
-    } else {
-        v(s, source) +> 0.0;
-    }
 
     // the gate voltages, limited as a junction and then against the pinch-off voltage
     let vgs = limit(
@@ -273,12 +259,27 @@ analog for Mesfet {
     // the charge both start from: its change, not its value, is integrated, so that at the operating point the
     // integrated charge does not move with the gate voltages and the small-signal capacitances are those of mesacl.c
     let charge_origin = last_accepted(charge_origin).unwrap_or(total_charge);
+    let at_operating_point = last_accepted(vgs).is_none();
+}
+
+analog for Mesfet {
+    // the internal nodes: each resistance that is not zero has its node, the others are short (messetup.c)
+    if rd != 0.0 {
+        i(d, drain) +> multiplier * drain_conductance * v(d, drain) + white_noise(thermal_density(kelvin, multiplier * drain_conductance), "rd");
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if rs != 0.0 {
+        i(s, source) +> multiplier * source_conductance * v(s, source) + white_noise(thermal_density(kelvin, multiplier * source_conductance), "rs");
+    } else {
+        v(s, source) +> 0.0;
+    }
+
     let cqgs = multiplier * ddt(qgs - charge_origin);
     let cqgd = multiplier * ddt(qgd - charge_origin);
 
     // the small-signal capacitances of mesacl.c: at the operating point, the partial derivatives of the gate charge
     // (capgs = cgsna, capgd = cgdna of mesload.c), each across its own branch
-    let at_operating_point = last_accepted(vgs).is_none();
     let gate_source_capacitance = if at_operating_point {
         polarity_sign * ddx(total_charge, v(g, source))
     } else {
@@ -301,13 +302,13 @@ analog for Mesfet {
 
     let held = analysis(Analysis::Transient) && is_static();
     if icvgs.is_some() && held {
-        v(g, source) +> polarity_sign * icvgs.unwrap();
+        v(g, source) +> icvgs.unwrap();
     } else {
         i(g, source) +> polarity_sign * (multiplier * gate_source_current + cqgs) + gate_source_small_signal;
     }
     i(g, drain) +> polarity_sign * (multiplier * gate_drain_current + cqgd) + gate_drain_small_signal;
     if icvds.is_some() && held {
-        v(drain, source) +> polarity_sign * icvds.unwrap();
+        v(drain, source) +> icvds.unwrap();
     } else {
         // the channel noise is thermal in two thirds of gm, the flicker noise reads the drain current of the operating
         // point, cdrain - cgd, where no charge moves (mesnoise.c)
