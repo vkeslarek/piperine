@@ -457,7 +457,12 @@ impl ConstEval<'_, '_> {
                 _ => {}
             }
         }
-        let left = self.fold(lhs, bindings)?;
+        let left = match self.fold(lhs, bindings) {
+            Ok(left) => left,
+            // a left operand of `&&` or `||` the probe does not know: either side may be the value (`open_branches.rs`)
+            Err(fault) if matches!(op, BinaryOperator::And | BinaryOperator::Or) && self.opens_branch(&fault) => return self.either_side(expr, op, fault, rhs, bindings),
+            Err(fault) => return Err(fault),
+        };
         // `&&` and `||` short-circuit on the left operand, as in the source: the right side is not read.
         match op {
             BinaryOperator::And if !Self::boolean(lhs, left)? => return Ok(TypeConstant::Bool(false)),
@@ -482,6 +487,23 @@ impl ConstEval<'_, '_> {
             return self.composite_binary(expr, op, lhs, left, right);
         }
         self.known_binary(expr, op, (lhs, left), (rhs, right))
+    }
+
+    /// `lhs || rhs` or `lhs && rhs` whose left operand the probe does not know (`cause`): the param it reads decides, and the
+    /// right operand runs as on the path where the left does not decide; the value is the one both sides give, else unknown.
+    fn either_side(&mut self, expr: BodyExpressionId, op: BinaryOperator, cause: ConstFault, rhs: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        self.decided_by(&cause);
+        let decided = TypeConstant::Bool(op == BinaryOperator::Or);
+        let closure = FnValue::Closure { params: Vec::new(), body: rhs, captured: self.locals.clone() };
+        match self.apply_value(expr, closure, Vec::new(), bindings) {
+            Ok(right) if right == decided => Ok(decided),
+            Ok(_) => Ok(self.unknown_from(cause)),
+            Err(fault) if self.opens_branch(&fault) => {
+                self.decided_by(&fault);
+                Ok(self.unknown_from(cause))
+            }
+            Err(fault) => Err(fault),
+        }
     }
 
     /// `lhs || rhs` or `lhs && rhs` of the `impl` function `function`: its body over the left operand and the closure `|| rhs`, which

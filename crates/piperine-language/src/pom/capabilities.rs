@@ -192,6 +192,27 @@ impl Design {
         below.into_iter().filter_map(|at| self.input_it_forwards(at)).collect()
     }
 
+    /// The names the pattern `pattern` binds.
+    pub fn pattern_bindings(&self, pattern: PatternId) -> Vec<DeclarationId> {
+        let mut bound = Vec::new();
+        let mut open = vec![pattern];
+        while let Some(at) = open.pop() {
+            match &self.pattern_node(at).kind {
+                BodyPatternKind::Identifier { sub, binding, .. } => {
+                    bound.push(*binding);
+                    open.extend(sub);
+                }
+                BodyPatternKind::Tuple(items) | BodyPatternKind::Or(items) | BodyPatternKind::Array(items) | BodyPatternKind::TupleStruct { patterns: items, .. } => open.extend(items),
+                BodyPatternKind::Struct { fields, .. } => {
+                    bound.extend(fields.iter().filter_map(|field| field.binding));
+                    open.extend(fields.iter().filter_map(|field| field.pattern));
+                }
+                BodyPatternKind::Wild | BodyPatternKind::Rest | BodyPatternKind::Literal(_) | BodyPatternKind::Path(_) | BodyPatternKind::Range { .. } => {}
+            }
+        }
+        bound
+    }
+
     /// What the last segment of `path` resolved to.
     fn last_resolution(&self, path: PathId) -> PomResolution {
         self.path_node(path).segments.last().map_or(PomResolution::Unresolved, |segment| segment.resolution)

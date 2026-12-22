@@ -1063,6 +1063,13 @@ mod input_positions {
             }
         }
 
+        /// For each param named in `names` of `src` (checked over the embedded library), whether the checker marks it structural.
+        fn structural(src: &str, names: &[&str]) -> Vec<bool> {
+            let design = CheckedSource::standard_design_of(src);
+            let types = CheckedSource::checked(&design, src);
+            names.iter().map(|name| types.is_structural_param(CheckedSource::declaration(&design, name, |kind| matches!(kind, piperine_language::pom::DeclarationKind::Param(_))))).collect()
+        }
+
         /// Asserts the argument `at` of `src` is refused with `code` at `row`, its message naming the input `input` and each of
         /// `names`.
         fn assert_refused(src: &str, code: &str, at: &str, input: &str, row: u8, names: &[&str]) {
@@ -1362,6 +1369,47 @@ mod input_positions {
         assert_eq!(CallerSource::delay_sites(&top("true", held)).map(|sites| sites.len()), Ok(1));
         assert_eq!(CallerSource::delay_sites(&top("false", held)), Err(vec!["E0452".to_string()]));
         assert_eq!(CallerSource::delay_sites_with(&top("true", held), &[("Top.k", "false")]), Err(vec!["E0452".to_string()]));
+    }
+
+    #[test]
+    fn a_param_that_decides_a_max_on_some_path_is_structural() {
+        // v6a-check round 6, R6-1 (§8.1.2, row 15 †): a param is structural when the tag of the `max` reads it as a value on
+        // some path, every arm past an unknown explored, not only the arm the defaults pick: `j` decides where `k` is `false`,
+        // so the host binding `Top.k = false` leaves the `max` to `j` (given `2u` when `j = true`, `E0452` when `false`, the
+        // `td` reading the run); the same one module down, `j2` of `Lag` deciding where its caller gives `None`
+        let top = |k: &str, j: &str, max: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = {k}; j: bool = {j}; w: f64 = 1.0; }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}");
+        // the given `max` is lowered as the expression over the params the instance holds, which reaches `2e-6`
+        let gives_two = |sites: Result<Vec<String>, Vec<String>>| sites.is_ok_and(|sites| sites.len() == 1 && sites[0].contains("2e-6"));
+        for max in ["if k { Some(1u) } else if j { Some(2u) } else { None }", "if k || j { Some(2u) } else { None }"] {
+            assert_eq!(CallerSource::structural(&top("true", "true", max), &["k", "j", "w"]), [true, true, false], "{max}");
+            assert!(gives_two(CallerSource::delay_sites_with(&top("true", "true", max), &[("Top.k", "false")])), "{max}");
+            assert_eq!(CallerSource::delay_sites_with(&top("true", "false", max), &[("Top.k", "false")]), Err(vec!["E0452".to_string()]), "{max}");
+        }
+        // `b || w > 0.0`: `w` decides on the path where `b` is `false`
+        let either = format!("fn either(b: bool, w: f64) -> Option<f64> {{ if b || w > 0.0 {{ Some(1u) }} else {{ None }} }}\n{}", top("true", "true", "either(k, w)"));
+        assert_eq!(CallerSource::structural(&either, &["k", "j", "w"]), [true, false, true]);
+        let lag = "module Lag(x: f64, t: f64, m: Option<f64>) -> f64 { j2: bool = true; delay(x, t, if m.is_some() { m } else if j2 { Some(2u) } else { None }) }";
+        let down = |template: &str| format!("{lag}\nmodule Top(a: Electrical, o: Electrical) {{ k: bool = true; }}\nanalog for Top {{ v(o) +> {template}(v(a), v(a) * 1n, if k {{ Some(1u) }} else {{ None }}); }}");
+        assert_eq!(CallerSource::structural(&down("Lag"), &["k", "j2"]), [true, true]);
+        assert!(gives_two(CallerSource::delay_sites_with(&down("Lag"), &[("Top.k", "false")])));
+        assert_eq!(CallerSource::delay_sites_with(&down("(Lag { j2: false })"), &[("Top.k", "false")]), Err(vec!["E0452".to_string()]));
+    }
+
+    #[test]
+    fn a_max_held_in_a_destructuring_let_is_read_and_a_local_the_probe_does_not_follow_is_refused_by_name() {
+        // v6a-check round 6, R6-2 (§8.1.2, GAPS L111): `E0452` is said only of a tag that reads the run; a `let` destructured by
+        // a tuple pattern is read through the part it binds, so `if a1 { .. }` with `k = true` is clean and given, and with
+        // `k = false` left out over a constant `td`; a local whose values differ by the flow is the `P0001` of a form the probe
+        // does not follow, by its name, never `E0452`
+        let held = |k: &str| format!("module Top(a: Electrical, o: Electrical) {{ k: bool = {k}; }}\nanalog for Top {{ let (a1, b1) = (k, 1); v(o) +> delay(v(a), 1n, if a1 {{ Some(1u) }} else {{ None }}); }}");
+        CheckedSource::assert_standard_top_clean(&held("true"), "Top");
+        assert!(CallerSource::delay_sites(&held("true")).is_ok_and(|sites| sites.len() == 1 && sites[0].contains("1e-6")));
+        assert_eq!(CallerSource::delay_sites(&held("false")).map(|sites| sites.len()), Ok(1));
+        let flow = "module Top(a: Electrical, o: Electrical) { k: bool = true; }\nanalog for Top { let lm = Some(1u); if k { lm = None; } v(o) +> delay(v(a), 1n, lm); }";
+        use piperine_language_fixtures::elaboration::SourceElaboration;
+        let found = SourceElaboration::run(flow, "Top").err().unwrap_or_default();
+        assert!(found.iter().all(|found| found.diagnostic.code == "P0001"), "{found:?}");
+        assert!(found.iter().any(|found| found.diagnostic.message.contains("whether an `Option` is given, read through a local whose values differ by the flow")), "{found:?}");
     }
 
     #[test]

@@ -26,5 +26,5 @@ pub use classes::{PositionClass, PositionContent};
 pub use demand::DemandChain;
 pub use limits::{EvaluationLimits, StepCounter};
 pub use known::{EvaluationEnvironment, Evaluator, KnownValue};
-pub use presence::Presence;
+pub use presence::{Deciding, InputTags, Presence};
 pub use residual::{Evaluated, ResidualLowering};

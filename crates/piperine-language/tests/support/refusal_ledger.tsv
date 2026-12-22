@@ -432,6 +432,7 @@ Constant	PatternInConstExpression	all	implemented; type errors E0180, failures E
 Constant	PatternThatNamesNoStructOrVariant	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	PowByNonConstantExponent	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	PowiByNonConstantExponent	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
+Constant	PresenceReadThroughFormProbeDoesNotFollow	all	unimplemented; L111 (T660)	6
 Constant	RangeIndexBoundThatIsNotNon	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	RangePatternOverValuesThatAreNot	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6
 Constant	RangeWhoseBoundsAreNotIntegers	all	implemented; type errors E0180, failures E0104, past the bound E0106; table deleted	6

@@ -85,7 +85,7 @@ impl ConstEval<'_, '_> {
             },
             Some(value) => Ok(value),
             // a probe reads an unbound param as an unknown, and reports it (`presence.rs`)
-            None if self.probing() => Ok(self.unknown(Some(decl))),
+            None if self.probing() => Ok(self.unknown_from(ConstFault::UnboundParam { expression: expr, param: decl })),
             None => Err(ConstFault::UnboundParam { expression: expr, param: decl }),
         }
     }
@@ -111,7 +111,7 @@ impl ConstEval<'_, '_> {
             Some(TypeConstant::Aggregate(_)) if is_port => Err(ConstFault::refused(expr, ConstantForm::CompositeValueInputInConstExpression)),
             Some(value) if is_port => Ok(value),
             // a value input no caller bound is an unknown of a probe (`presence.rs`)
-            None if is_port && self.probing() && self.types.carrier(decl).is_none() => Ok(self.unknown_input(decl)),
+            None if is_port && self.probing() && self.types.carrier(decl).is_none() => Ok(self.unknown_input(expr, decl)),
             _ if self.types.carrier(decl).is_some() => Err(ConstFault::Dynamic { expression: expr, what: "a carrier".to_string() }),
             _ => Err(ConstFault::Dynamic { expression: expr, what: "a node".to_string() }),
         }

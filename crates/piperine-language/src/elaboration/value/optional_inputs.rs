@@ -4,13 +4,13 @@
 //! frame. Whatever value the checker let stand is lowered as any expression, a function of params included: no form is
 //! refused here, and a value later than the position admits never reaches elaboration.
 
-use std::collections::BTreeMap;
-
 use piperine_ir::ExpressionId as LoweredExpr;
 
 use super::ValueLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId};
+use crate::elaboration::ConstFault;
+use crate::evaluation::InputTags;
+use crate::pom::{BodyExpressionId, BodyExpressionKind};
 
 /// How the value of an optional input is lowered once it is unwrapped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -22,7 +22,7 @@ pub(in crate::elaboration) enum OptionalInputRead {
 }
 
 /// An optional input of a core module once elaboration has read whether it is given.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(in crate::elaboration) enum OptionalInput {
     /// Left out, or `None` in this instance: the solver's default.
     Left,
@@ -31,6 +31,9 @@ pub(in crate::elaboration) enum OptionalInput {
     /// An `Option` whose presence no fold settles before the run: an `if` whose condition, or a `match` whose scrutinee, reads
     /// what the run gives (`temperature()`, a probe).
     Unsettled(BodyExpressionId),
+    /// An `Option` whose presence the evaluator does not settle for a reason of its own (a form it does not follow, a param the
+    /// instance does not bind): the fault, which names it.
+    Refused(BodyExpressionId, ConstFault),
 }
 
 impl ValueLowering<'_, '_, '_> {
@@ -40,7 +43,7 @@ impl ValueLowering<'_, '_, '_> {
         match self.optional_presence(scope, arg, read)? {
             OptionalInput::Left => Some(None),
             OptionalInput::Given(value) => Some(Some(value)),
-            OptionalInput::Unsettled(arg) => Some(Some(self.lower_optional_value(scope, arg, read)?)),
+            OptionalInput::Unsettled(arg) | OptionalInput::Refused(arg, _) => Some(Some(self.lower_optional_value(scope, arg, read)?)),
         }
     }
 
@@ -62,17 +65,19 @@ impl ValueLowering<'_, '_, '_> {
             };
         }
         match self.presence_tag(scope, arg) {
-            Some(false) => Some(OptionalInput::Left),
-            Some(true) => Some(OptionalInput::Given(self.given_value(scope, arg, read)?)),
-            None => Some(OptionalInput::Unsettled(arg)),
+            Ok(false) => Some(OptionalInput::Left),
+            Ok(true) => Some(OptionalInput::Given(self.given_value(scope, arg, read)?)),
+            Err(ConstFault::Dynamic { .. }) => Some(OptionalInput::Unsettled(arg)),
+            Err(fault) => Some(OptionalInput::Refused(arg, fault)),
         }
     }
 
     /// Whether the `Option` `arg` is given in this instance, settled by the evaluator over the params of the frame, each value
-    /// input it reads standing for its caller's argument; `None` when the tag reads what the run gives.
-    fn presence_tag(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<bool> {
+    /// input it reads standing for its caller's argument; the fault that leaves it unsettled otherwise (`Dynamic` for one
+    /// that reads what the run gives).
+    fn presence_tag(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Result<bool, ConstFault> {
         if self.state.types.implicit_some(arg) {
-            return Some(true);
+            return Ok(true);
         }
         let inputs = self.input_tags(scope, arg);
         let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
@@ -80,13 +85,13 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The tag of each value input read in `arg` whose caller's argument is settled, read in the caller's frame (the argument
-    /// map); one left out is its omitted value, `None`.
-    fn input_tags(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> BTreeMap<DeclarationId, bool> {
-        let mut tags = BTreeMap::new();
+    /// map), or why it is not settled; one left out is its omitted value, `None`.
+    fn input_tags(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> InputTags {
+        let mut tags = InputTags::new();
         for input in self.state.design.inputs_read_in(arg) {
             let tag = match self.structure().input_of(scope, input) {
-                Some(None) => Some(false),
-                Some(Some(given)) => self.structure().in_caller(scope, |this, scope| this.values().presence_tag(scope, given)),
+                Some(None) => Some(Ok(false)),
+                Some(Some(given)) => self.structure().in_caller(scope, |this, scope| Some(this.values().presence_tag(scope, given))),
                 None => None,
             };
             tags.extend(tag.map(|tag| (input, tag)));

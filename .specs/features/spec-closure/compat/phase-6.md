@@ -102,7 +102,14 @@ no new code. The `E0452` row of Part IV names it. Round 5 (R5-1, R5-2): one rule
 binder) and any read of it faults naming its param, so `pm == None`, `pm != None` and `pm > None` need `pm`, which is then
 structural. A value input read below the top of the `max` (`m.or(None)`, `if m.is_some() { m } else { None }`) stands for its
 caller's argument: elaboration settles that argument's tag in the caller's frame and the probe reads the input as an `Option` of
-that tag, and the checker reads every caller's argument the same way and marks the caller's params that decide it.
+that tag, and the checker reads every caller's argument the same way and marks the caller's params that decide it. Round 6
+(R6-1, R6-2): no default is bound. A param is structural when the tag reads it as a value on some path: a condition, a scrutinee,
+an arm's test or the left operand of `&&` and `||` that reads an unknown records the param and runs every arm it may take
+(`evaluator/open_branches.rs`), the values and locals of the arms joined; a payload records nothing. So `if k { .. } else if j { .. }`,
+`k || j` and `b || w > 0.0` mark `j` and `w` (the round 4 note that `w` there is not structural is withdrawn). Elaboration settles
+the tag with the instance's params; `E0452` is said only of a tag that reads the run, and a form the probe does not follow (a
+local whose values differ by the flow, one changed by a compound assignment) is the `P0001` of GAPS L111, owner T660; a `let`
+destructured by a pattern is read through the part it binds.
 
 ## R2-1, R2-2: a `max` the check cannot settle is decided per instance
 

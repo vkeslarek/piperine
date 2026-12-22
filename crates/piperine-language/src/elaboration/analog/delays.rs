@@ -35,6 +35,11 @@ impl AnalogLowering<'_, '_, '_> {
             OptionalInput::Left => None,
             OptionalInput::Given(value) => Some(value),
             OptionalInput::Unsettled(max) => return self.refuse_unsettled_max(scope, *time_expression, max),
+            // a form the evaluator does not follow is refused by its name, never said to read the run
+            OptionalInput::Refused(_, fault) => {
+                self.const_fault(&fault, "whether the `max` of this `delay` is given");
+                return None;
+            }
         };
         scope.adopt_standalone(&mut standalone);
         if maximum.is_none() {
