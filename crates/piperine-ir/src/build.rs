@@ -534,6 +534,19 @@ impl IrBuilder {
         self.types[value_type.index()].repr = repr;
     }
 
+    /// Drops each derive of an instance of a generic struct or enum that does not hold at the instance's arguments, until every
+    /// one holds: a derive of a generic item states the trait where its parts have it (H.8 rule 6), so `Option<f64>`, an
+    /// instance of `#[derive(Eq, ..)] enum Option<T>`, has no `Eq`; and `Option<P>` has no `Repr` when `P` has none. Called
+    /// once every arena entry exists.
+    pub fn settle_instance_derives(&mut self) {
+        while let Some((index, which)) = crate::model::check::traits::TraitReach::new(&self.types).unheld_instance_derive() {
+            which.clear(&mut self.types[index].derives);
+        }
+        while let Some(index) = crate::model::check::traits::TraitReach::new(&self.types).unheld_instance_repr() {
+            self.types[index].derives.repr = false;
+        }
+    }
+
     /// The function already added under `name`, if any.
     /// Kept for the IR builders of the test support, which look a function up by name.
     pub fn find_function(&self, name: &str) -> Option<FunctionId> {

@@ -4,9 +4,10 @@
 use crate::pom::{BodyExpressionId, DeclarationId, LanguageItem};
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::Inference;
-use crate::types::{Callee, GenericValue};
+use crate::types::{Callee, GenericValue, Instantiation};
 
 use super::ExpressionTyping;
+use super::flow::PendingTry;
 use crate::types::CheckedType;
 use super::literal_variables::WidthChoice;
 
@@ -74,16 +75,23 @@ impl ExpressionTyping<'_, '_> {
             return None;
         };
         let (Some(GenericValue::Type(payload)), Some(GenericValue::Type(result))) = (arguments.first(), arguments.get(1)) else { return None };
-        // a model's own `impl` is the call `?` makes; the `Option`'s is the lowering's own pair
-        if !operand_ty.is_optional(design) && let Some(function) = impls.first() {
-            self.state.result.callees.insert(expr, Callee::Method(*function));
-            self.reach(*function);
-        }
         let signature = self.generics().generic_signature(owner);
         let mut inference = Inference::new(&signature);
         inference.unify(&self_type, &operand_ty);
         if let Some(Some(returned)) = &enclosing {
             inference.unify(result, returned);
+        }
+        // `?` is the call of the `branch` of the `impl` that takes the operand, for the arguments the operand and the result give it
+        if let Some(function) = impls.first() {
+            self.state.result.callees.insert(expr, Callee::Method(*function));
+            self.reach(*function);
+            let pending = PendingTry { expression: expr, owner, self_type: self_type.clone(), operand: operand_ty.clone(), result: result.clone() };
+            let returned = enclosing.as_ref().and_then(Option::as_ref);
+            if !self.record_try(&pending, returned)
+                && let Some(frame) = self.state.values.flow.exit.as_mut().filter(|frame| frame.inferred)
+            {
+                frame.tries.push(pending);
+            }
         }
         let (payload, result) = (inference.found().apply(payload), inference.found().apply(result));
         if let Some(Some(returned)) = &enclosing
@@ -93,5 +101,23 @@ impl ExpressionTyping<'_, '_> {
             self.coded(file, "E0180", span, message, "the result is not the one `Try` gives");
         }
         Some(payload)
+    }
+
+    /// Records the arguments of the `impl` of `Try` the `?` of `pending` calls, found from its operand and from `returned`, the
+    /// result of the function or closure it leaves. Whether every argument was found: a closure still inferring its result
+    /// settles the `?` once it has one (`settle_frame`).
+    pub(in crate::types) fn record_try(&mut self, pending: &PendingTry, returned: Option<&CheckedType>) -> bool {
+        let signature = self.generics().generic_signature(pending.owner);
+        let mut inference = Inference::new(&signature);
+        inference.unify(&pending.self_type, &pending.operand);
+        if let Some(returned) = returned {
+            inference.unify(&pending.result, returned);
+        }
+        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| inference.found().get(parameter.declaration).cloned()).collect();
+        if arguments.len() != signature.parameters().len() {
+            return false;
+        }
+        self.state.result.instantiations.insert(pending.expression, Instantiation { item: pending.owner, arguments });
+        true
     }
 }

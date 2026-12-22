@@ -111,7 +111,7 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.value_input = true;
         let state = self.values().lower_expression(&mut standalone, *state)?;
         let abstol = match rest {
-            [tolerance] => Some(self.values().lower_expression(&mut standalone, *tolerance)?),
+            [tolerance] => Some(self.values().lower_payload(&mut standalone, *tolerance)?),
             _ => None,
         };
         scope.adopt_standalone(&mut standalone);
@@ -147,7 +147,6 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.limit_results = scope.analog.limit_results.clone();
         standalone.analog.limit_calls = scope.analog.limit_calls.clone();
         standalone.analog.read_limit_sites = scope.analog.read_limit_sites;
-        standalone.analog.option_values = scope.analog.option_values.clone();
         standalone.digital.texts = scope.digital.texts.clone();
         standalone.digital.handles = scope.digital.handles.clone();
         standalone.values.unrolled = scope.values.unrolled.clone();

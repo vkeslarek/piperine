@@ -1,6 +1,7 @@
 nature Electrical
   potential Voltage v "V" abstol 1e-6
   flow Current i "A" abstol 1e-12
+type t0 = enum "Option<f64>" [tag 1] { None = 0, Some(f64) = 1 }  path "std::option::Option<f64>"  derive Clone, Copy, PartialEq, PartialOrd, Debug, Repr  instance of Option
 body Diode
   param is: f64 = 1e-14 where (is > 0.0)
   param n: f64 = 1.0 where (n > 0.0)
@@ -16,11 +17,16 @@ body Diode
   local vcrit: f64
   local vd: f64
   analog
-    let nvt = (n * vt(if temperature_given() { temperature() } else { 300.15 }))
+    let nvt = (n * vt("std::option::Option<T>.unwrap_or::<f64>"(if temperature_given() { ("Option<f64>"::Some(temperature()) : t0) } else { ("Option<f64>"::None() : t0) }, 300.15)))
     let vcrit = (nvt * ln((nvt / (sqrt(2.0) * is))))
     let vd = limit L0 (probe(a, k), |new, old| pnjlim(new, old, nvt, vcrit), seed vcrit)
     let id = (is * (exp((vd / nvt)) - 1.0))
     b0.flow +> direct (id + (gmin() * vd)), ddt (cj0 * vd)
+fn "std::option::Option<T>.unwrap_or::<f64>"(self: t0, d: f64) -> f64  // instance of std::option::Option<T>.unwrap_or
+  local d: f64
+  local self: t0
+  local v: f64
+  if matches!(self, "Option<f64>"::Some) { let v = (self as variant 1 .0 : f64); v } else { d }
 fn pnjlim(new: f64, old: f64, nvt: f64, vcrit: f64) -> f64
   local arg: f64
   local arg: f64

@@ -92,16 +92,23 @@ impl ValueLowering<'_, '_, '_> {
         self.state.values.leaf_values.groups(self.state.design, self.state.types)
     }
 
-    /// The enum type of the expression `expr` when it holds a value of a group lowered as one.
-    pub(super) fn leaf_type_of_expression(&mut self, expr: BodyExpressionId) -> Option<ValueType> {
-        let group = self.leaf_groups().of_expression(expr)?;
+    /// The enum type of the expression `expr` when it holds a value of a group lowered as one, in `scope`.
+    pub(super) fn leaf_type_of_expression(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<ValueType> {
+        let group = self.leaf_groups().of_expression(expr).filter(|_| Self::holds_leaf_enums(scope))?;
         self.leaf_enum(group).map(ValueType::Enum)
     }
 
-    /// The enum type of the local `binding` when it holds a value of a group lowered as one.
-    pub(super) fn leaf_type_of_binding(&mut self, binding: DeclarationId) -> Option<ValueType> {
-        let group = self.leaf_groups().of_binding(binding)?;
+    /// The enum type of the local `binding` when it holds a value of a group lowered as one, in `scope`.
+    pub(super) fn leaf_type_of_binding(&mut self, scope: &ElaboratorScope, binding: DeclarationId) -> Option<ValueType> {
+        let group = self.leaf_groups().of_binding(binding).filter(|_| Self::holds_leaf_enums(scope))?;
         self.leaf_enum(group).map(ValueType::Enum)
+    }
+
+    /// Whether code lowered in `scope` holds the enum of a group: an arm of its dispatch binds the environment of its leaf to
+    /// locals, so code that holds no local (a value lowered standalone, where a `ddx` runs the functions it calls
+    /// symbolically, `analog/expansion.rs`) keeps each closure a function value, whose tangent the differentiator carries.
+    fn holds_leaf_enums(scope: &ElaboratorScope) -> bool {
+        !scope.digital.no_locals
     }
 
     /// The arena entry of the enum of `group` under the substitution being lowered, added on its first use.

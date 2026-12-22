@@ -44,7 +44,6 @@ impl<'a> DependencyWalk<'a> {
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => next.push(Task::Expression(*expression)),
             Expression::Same { first: a, second: b } => next.extend([Task::Expression(*a), Task::Expression(*b)]),
             Expression::LevelCast { expression, .. } => next.push(Task::Expression(*expression)),
-            Expression::Unwrap { is, value, .. } => next.extend([Task::Expression(*is), Task::Expression(*value)]),
             Expression::Method { receiver, arguments: args, .. } => {
                 next.push(Task::Expression(*receiver));
                 next.extend(args.iter().map(|&a| Task::Expression(a)));
@@ -68,7 +67,7 @@ impl<'a> DependencyWalk<'a> {
             }
             Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => next.extend(args.iter().map(|&a| Task::Expression(a))),
             // An aggregate is one abstract value: what its parts read (`finish`).
-            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
+            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
                 next.extend(ir.expressions[id.index()].kind.operands().into_iter().map(Task::Expression));
             }
             Expression::CallValue { callee, arguments: args } => next.extend([Task::Expression(*callee)].into_iter().chain(args.iter().map(|&a| Task::Expression(a)))),
@@ -180,7 +179,7 @@ impl<'a> DependencyWalk<'a> {
                 sources.convolutions.insert(*k);
             }),
             // constant during an analysis: the sum sees a constant
-            Expression::SessionParameter { parameter } => self.body_read(id, in_body, "session parameter read outside a body", Class::Constant, |sources| {
+            Expression::SessionParameter { parameter, .. } => self.body_read(id, in_body, "session parameter read outside a body", Class::Constant, |sources| {
                 sources.session_parameters.insert(*parameter);
             }),
             // The value of a source is an input that no node potential moves: it is a constant of the sum.

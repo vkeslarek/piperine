@@ -58,14 +58,15 @@ fn loops_lower_to_the_loops_of_the_ir() {
 }
 
 #[test]
-fn a_function_returning_an_option_is_two_ir_functions() {
-    // MD-67 item 2 (CV-03): an `Option` is the pair `(is, val)`; a function that returns one is
-    // the IR function of each half, and a call reads both.
+fn a_function_returning_an_option_is_one_ir_function() {
+    // MD-67 item 2 (CV-03) as C148 amends it (T250, renamed from `..._is_two_ir_functions`): an `Option` is the arena enum,
+    // so a function that returns one is one IR function, as any function is; its `?` is the call of `Try::branch` and its
+    // `unwrap_or` the call of the `std` method, each an instance of its own.
     let items = "fn halved(x: Option<u8>) -> Option<u8> { let v = x?; Some(v / 2) }";
     let src = ElaborationForms::reacting(items, "q <- halved(Some(8)).unwrap_or(99);");
     let ir = SourceElaboration::ir(&src, "Top");
     let names: Vec<String> = ir.functions().map(|f| f.name().to_string()).collect();
-    assert_eq!(names, vec!["halved.is".to_string(), "halved.val".to_string()]);
+    assert_eq!(names, ["halved", "std::option::Option<T>.std::traits::Try.branch::<T, std::option::Option<U>>::<u8, u8>", "std::option::Option<T>.unwrap_or::<u8>"]);
 }
 
 /// The `Lag` case: a result that reads its own node, hoisted into each body that places it.
@@ -459,9 +460,13 @@ fn a_try_in_the_right_operand_of_a_logical_operator_leaves_its_closure() {
             assert_eq!(values, ["12099106.0"], "{position}");
             continue;
         }
-        // the `?` returns the closure's packed `None`, so `pick` is always `Some`; the `return` of `b` is the closure's `false`
-        let pick = IrReading::function_text(&ir, "pick.is");
-        assert!(pick.contains("|| (option(true, (if x.is { x.val } else { (return (option(false, 0.0) : Option<f64>) : f64) } * 2.0)) : Option<f64>))") && pick.trim_end().ends_with("\n  true"), "{position}: {pick}");
+        // the `?` returns the closure's `None`, so `pick` is always `Some`; the `return` of `b` is the closure's `false`. Re-pinned by
+        // T250 (C148): the `?` is the call of `Option`'s `Try::branch`, its `Break` the closure's `return`, and `pick` one function
+        let option = format!("t{}", ir.types().iter().position(|ty| ty.path == "std::option::Option<f64>").expect("`Option<f64>` is in the arena"));
+        let pick = IrReading::function_text(&ir, "pick");
+        let branch = "let branch = \"std::option::Option<T>.std::traits::Try.branch::<T, std::option::Option<U>>::<f64, f64>\"(x); if matches!(branch, \"ControlFlow<f64, std::option::Option<f64>>\"::Continue)";
+        let closure = format!("|| (\"Option<f64>\"::Some(({{ {branch} {{ (^12 as variant 0 .0 : f64) }} else {{ (return (^12 as variant 1 .0 : {option}) : f64) }} }} * 2.0)) : {option}))");
+        assert!(pick.contains(&closure) && pick.trim_end().ends_with(&format!("\n  (\"Option<f64>\"::Some((w + 100.0)) : {option})")), "{position}: {pick}");
         assert!(IrReading::function_text(&ir, "b").contains("let r = (c || || { (return false : bool) }())"), "{position}: {}", ir.print_structural());
     }
     // the closure of a `bool` operator returns a `bool`, so a `?` of an `Option` in it is the `E0180` of a result `Try` does not give

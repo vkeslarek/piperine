@@ -44,6 +44,7 @@ use small_signal::SmallSignalRunner;
 use sweep::DcSweepRunner;
 use transient::TransientRunner;
 
+use crate::composite::OptionType;
 use crate::failure::Failure;
 use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::{NoiseProbe, NoiseReport};
@@ -306,16 +307,13 @@ impl Session {
                 Some(value) => Session::set_param(table, derive, circuit, path, value),
                 None => Session::set_exact_integer(table, derive, circuit, path, scalar),
             },
-            ParamText::Option { .. } => {
-                let leaves = read.leaves().ok_or_else(|| Failure::Host { code: "E0802", message: format!("`{}` has no leaf to write", path.label()) })?;
-                Session::write_option(table, derive, circuit, path, &leaves, text)
-            }
+            ParamText::Option { leaves } => Session::write_option(table, derive, circuit, path, &leaves, text),
         }
     }
 
-    /// Writes the `some` and `value` leaves of the `Option` param `path` names (`text` is what the host gave): both on a copy of
-    /// the table, so the param changes once, whole.
-    fn write_option(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, leaves: &[(&'static str, LeafInput); 2], text: &str) -> Result<(), Failure> {
+    /// Writes the leaves of the `Option` param `path` names, each tag down to the payload (`text` is what the host gave): all on
+    /// a copy of the table, so the param changes once, whole.
+    fn write_option(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, leaves: &[(String, LeafInput)], text: &str) -> Result<(), Failure> {
         let mut working = table.clone();
         let mut bytes = Vec::new();
         for (leaf, input) in leaves {
@@ -330,12 +328,16 @@ impl Session {
     /// it (§3.2.3: a value of `T` given where an `Option<T>` is expected is `Some` of it), so a source's `dc: Option<f64>` is
     /// swept as a real one is (§8.3).
     pub(crate) fn set_swept(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, value: f64) -> Result<(), Failure> {
-        let optional = ir.instance_at(&path.instance).and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| matches!(param.value_type, piperine_ir::ValueType::Option(_))));
-        if optional != Some(true) {
-            return Session::set_param(table, derive, circuit, path, value);
+        let leaves = Session::param_type(ir, path).and_then(|ty| OptionType::some_leaves(ir, &ty, "", LeafInput::Number(value)));
+        match leaves {
+            Some(leaves) => Session::write_option(table, derive, circuit, path, &leaves, &format!("Some({value})")),
+            None => Session::set_param(table, derive, circuit, path, value),
         }
-        let leaves = [("some", LeafInput::Number(1.0)), ("value", LeafInput::Number(value))];
-        Session::write_option(table, derive, circuit, path, &leaves, &format!("Some({value})"))
+    }
+
+    /// The type of the param `path` names in `ir`; `None` when it names none.
+    fn param_type(ir: &Ir, path: &ParamPath) -> Option<piperine_ir::ValueType> {
+        ir.instance_at(&path.instance).and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| param.value_type.clone()))
     }
 
     /// Writes the exact `bytes` of a param of a number width to its pin and into the table (`text` is what the host gave).

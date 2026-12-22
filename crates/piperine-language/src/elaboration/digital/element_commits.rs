@@ -22,8 +22,6 @@ pub(in crate::elaboration) struct PlaceTarget {
     pub(in crate::elaboration) constant: Option<u64>,
     /// The steps into the element's value.
     pub(in crate::elaboration) path: Vec<Projection>,
-    /// The type of the levels the place names: what the written value has.
-    pub(in crate::elaboration) value_type: ValueType,
 }
 
 impl PlaceTarget {
@@ -109,7 +107,7 @@ impl DigitalLowering<'_, '_, '_> {
                 }
             }
         }
-        Some(PlaceTarget { carrier, element, constant, path, value_type: ty })
+        Some(PlaceTarget { carrier, element, constant, path })
     }
 
     /// The root expression of a place and the steps from it, outermost last.

@@ -8,6 +8,7 @@
 
 
 use piperine_ir::{Body, CarrierRole, ValueEnvironment, EventSource, Expression, ExpressionId, Ir, Statement, ValueType};
+use piperine_language_fixtures::arena_paths::ArenaPaths;
 use piperine_language_fixtures::buck::BuckSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
@@ -151,22 +152,18 @@ fn value_inputs_are_substituted_at_each_read() {
 
 #[test]
 fn an_omitted_option_input_reads_as_none() {
-    // DIG-10 AC 3, C92: `transition(x)` leaves `td`, `tr`, `tf` out: `td.unwrap_or(0.0)` is the
-    // literal `0.0`, the delay of `xd = x after td.unwrap_or(0.0)`.
+    // DIG-10 AC 3, C92, re-pinned by T250 (C148): `transition(x)` leaves `td`, `tr`, `tf` out, so `td` is `None` and the delay of
+    // `xd = x after td.unwrap_or(0.0)` is the call of the `std` method on that `None`, the `omitted()` of `Option`'s `Omittable`
+    // impl (§3.2.2): value code is lowered as written (`Evaluator::residual`), and the `Option` pair that folded its known flag
+    // is gone.
     let src = "module Top(in g: Bit) { let y = transition(if g { 1.0 } else { 0.0 }); }";
-    let ir = SourceElaboration::ir(src, "Top");
-    let top = ResultReading::body(&ir, "Top");
-    let xd = ResultReading::index_of(&top, "y.xd");
-    let drive = top.drives().iter().find(|d| d.carrier == xd).expect("the drive of `y.xd`");
-    let after = drive.after.expect("`after td.unwrap_or(0.0)`");
-    assert_eq!(ir.expression(after), &Expression::Real(piperine_ir::IrReal::new(0.0)));
-    // Given, an `f64` for `Option<f64>` is `Some` of it (§3.2.3): the delay is the value given.
+    let printed = ArenaPaths::named(&SourceElaboration::ir(src, "Top").print_structural());
+    let unwrap_or = "\"std::option::Option<T>.unwrap_or::<f64>\"";
+    assert!(printed.contains(&format!("drive y.xd = y.x after {unwrap_or}(\"std::option::Option<T>.std::traits::Omittable.omitted::<f64>\"(), 0.0)")), "{printed}");
+    // Given, an `f64` for `Option<f64>` is `Some` of it, the `lift` of its `Lift` impl (§3.2.3): the method reads the value given.
     let src = "module Top(in g: Bit) { let y = transition(if g { 1.0 } else { 0.0 }, 2n); }";
-    let ir = SourceElaboration::ir(src, "Top");
-    let top = ResultReading::body(&ir, "Top");
-    let xd = ResultReading::index_of(&top, "y.xd");
-    let after = top.drives().iter().find(|d| d.carrier == xd).and_then(|d| d.after).expect("the delay");
-    assert_eq!(ir.expression(after), &Expression::Real(piperine_ir::IrReal::new(2e-9)));
+    let printed = ArenaPaths::named(&SourceElaboration::ir(src, "Top").print_structural());
+    assert!(printed.contains(&format!("drive y.xd = y.x after {unwrap_or}(\"std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>\"(2e-9), 0.0)")), "{printed}");
 }
 
 #[test]
@@ -230,13 +227,17 @@ fn the_standard_library_digital_to_analog_gives_transition_the_level_of_its_inpu
     assert_eq!(reached.iter().filter(|e| ir.expression(**e) == &Expression::Carrier(d)).count(), 1, "`d` is read once");
     let text = ir.print_structural();
     assert!(text.contains("drive ramp.x = if d { 1.0 } else { 0.0 }"), "{text}");
-    // A binding inside `Some` would need a local: `P0001` by name.
+    // A binding inside `Some` reads `Some`'s field where the name is read, as any pattern's binding in a definition does: T250
+    // (C148) deleted the refusal `a binding inside \`Some\` in a definition` with the `Option` pair, so it lowers with no local.
     let src = "module M(in d: Bit, a: Electrical) { let r = transition(match Some(d) { Some(b) => if b { 1.0 } else { 0.0 }, None => 0.5 }, 0.0, 1n, 1n); }\n\
                analog for M { i(a) +> v(a) * r; }\n\
                module Top() { signal d: Bit = false; signal a: Electrical; let m = M(d, a); }";
-    let diagnostics = SourceElaboration::run(src, "Top").expect_err("a binding in a drive is refused");
-    assert_eq!(SourceElaboration::codes(&diagnostics), ["P0001"]);
-    assert!(diagnostics[0].diagnostic.message.contains("a binding inside `Some` in a definition"), "{:?}", diagnostics[0].diagnostic.message);
+    let ir = SourceElaboration::run(src, "Top").unwrap_or_else(|diagnostics| panic!("a binding in a drive lowers: {:?}", SourceElaboration::codes(&diagnostics)));
+    assert_eq!(ir.check(), vec![]);
+    let m = ResultReading::body(&ir, "M");
+    let x = ResultReading::index_of(&m, "r.x");
+    let drive = m.drives().iter().find(|v| v.carrier == x).expect("the drive of `r.x`");
+    assert!(!ResultReading::reach(&ir, drive.value).iter().any(|e| matches!(ir.expression(*e), Expression::Local(_))), "no local in the drive:\n{}", ir.print_structural());
 }
 
 #[test]
@@ -383,36 +384,41 @@ fn a_composite_param_of_a_hoisted_placement_is_bound_to_its_constant() {
 }
 
 #[test]
-fn an_option_result_of_a_hoisted_module_is_read_as_the_pair_of_its_halves() {
-    // §3.2.10 with §8.3.12 (GAPS L89): a module whose result is an `Option<u8>` read in a reaction (`.is_some()`, `.unwrap_or`)
-    // lowers to the two halves of its result expression, read in the callee's frame
+fn an_option_result_of_a_hoisted_module_is_read_as_its_enum() {
+    // §3.2.10 with §8.3.12 (GAPS L89), re-pinned by T250 (C148, renamed from `..._read_as_the_pair_of_its_halves`): a module whose
+    // result is an `Option<u8>` read in a reaction (`.is_some()`, `.unwrap_or`) reads its result expression, the carrier of the
+    // callee's frame, as the one enum value the `std` methods take
     let src = "module Hold(in x: Bit<Option<u8>>) -> Option<u8> { x }\nmodule Top() {\n  signal x: Bit<Option<u8>> = None;\n  signal some: Bit = false;\n  signal n: Bit<u8> = 0;\n  let h = Hold(x);\n}\ndigital for Top { on at(1n) { some <- h.is_some(); n <- h.unwrap_or(7); } }\n";
     let ir = SourceElaboration::ir(&src, "Top");
     let top = ResultReading::body(&ir, "Top");
     let printed = ir.print_structural();
-    assert!(!ResultReading::reaction_expressions(&ir, &top, 0).is_empty() && printed.contains("some <- h.x.is") && printed.contains("n <- if h.x.is"), "the reaction reads the two halves of the result:\n{printed}");
+    let read = ["some <- \"std::option::Option<T>.is_some::<u8>\"(h.x)", "n <- \"std::option::Option<T>.unwrap_or::<u8>\"(h.x, 7u8)"];
+    assert!(!ResultReading::reaction_expressions(&ir, &top, 0).is_empty() && read.iter().all(|line| printed.contains(line)), "the reaction reads the result:\n{printed}");
 }
 
 #[test]
 fn an_option_param_of_a_hoisted_placement_is_bound_to_its_constant() {
-    // §3.2.10, §8.3.12: an `Option` param, an array of them, one inside a tuple or a struct, by default and given, binds to its pair
-    // `(is, value)`: `Some(2.0)` is `option(true, 2.0)` and `None` is `option(false, 0.0)`; no refusal, no abort
+    // §3.2.10, §8.3.12: an `Option` param, an array of them, one inside a tuple or a struct, by default and given, binds to its
+    // constant; no refusal, no abort. Re-pinned by T250 (C148): the constant is the `Option<f64>` enum's variant, `Some(2.0)` or
+    // `None`, where the pair `option(true, 2.0)` / `option(false, 0.0)` was
+    let some = |value: &str| format!("(\"Option<f64>\"::Some({value}) : type \"std::option::Option<f64>\")");
+    let none = "(\"Option<f64>\"::None() : type \"std::option::Option<f64>\")".to_string();
     let cases = [
-        ("c: Option<f64> = Some(2.0);", "c.unwrap_or(5.0)", "", "option(true, 2.0)"),
-        ("c: Option<f64> = Some(2.0);", "c.unwrap_or(5.0)", " { c: Some(3.0) }", "option(true, 3.0)"),
-        ("c: Option<f64> = Some(2.0);", "c.unwrap_or(5.0)", " { c: None }", "option(false, 0.0)"),
-        ("c: [Option<f64>; 2] = [Some(1.0), None];", "c[0].unwrap_or(5.0)", "", "[(option(true, 1.0) : Option<f64>), (option(false, 0.0) : Option<f64>)]"),
-        ("c: [Option<f64>; 2] = [Some(1.0), None];", "c[0].unwrap_or(5.0)", " { c: [None, Some(2.0)] }", "[(option(false, 0.0) : Option<f64>), (option(true, 2.0) : Option<f64>)]"),
-        ("c: (f64, Option<f64>) = (1.0, Some(2.0));", "c.1.unwrap_or(5.0)", "", "(1.0, (option(true, 2.0) : Option<f64>))"),
+        ("c: Option<f64> = Some(2.0);", "c.unwrap_or(5.0)", "", some("2.0")),
+        ("c: Option<f64> = Some(2.0);", "c.unwrap_or(5.0)", " { c: Some(3.0) }", some("3.0")),
+        ("c: Option<f64> = Some(2.0);", "c.unwrap_or(5.0)", " { c: None }", none.clone()),
+        ("c: [Option<f64>; 2] = [Some(1.0), None];", "c[0].unwrap_or(5.0)", "", format!("[{}, {none}]", some("1.0"))),
+        ("c: [Option<f64>; 2] = [Some(1.0), None];", "c[0].unwrap_or(5.0)", " { c: [None, Some(2.0)] }", format!("[{none}, {}]", some("2.0"))),
+        ("c: (f64, Option<f64>) = (1.0, Some(2.0));", "c.1.unwrap_or(5.0)", "", format!("(1.0, {})", some("2.0"))),
     ];
     for (declaration, read, given, wanted) in cases {
-        let printed = SourceElaboration::ir(&ResultSources::option_param_module(declaration, read, given), "Top").print_structural();
-        assert!(printed.contains(wanted), "{declaration} {given}: the read goes through {wanted}:\n{printed}");
+        let printed = ArenaPaths::named(&SourceElaboration::ir(&ResultSources::option_param_module(declaration, read, given), "Top").print_structural());
+        assert!(printed.contains(&wanted), "{declaration} {given}: the read goes through {wanted}:\n{printed}");
     }
     let record = "struct P { a: Option<f64>, b: f64 }\nmodule Inner(x: f64) -> f64 { p: P = P { a: Some(1.0), b: 2.0 }; x * p.a.unwrap_or(3.0) + p.b }\nmodule Top() { signal y: Bit<f64>; let b = Inner(1.0); y = b; }";
-    assert!(SourceElaboration::ir(record, "Top").print_structural().contains("option(true, 1.0)"));
+    assert!(ArenaPaths::named(&SourceElaboration::ir(record, "Top").print_structural()).contains(&some("1.0")));
     let whole = "fn sum(a: [Option<f64>; 2]) -> f64 { a[0].unwrap_or(1.0) + a[1].unwrap_or(2.0) }\nmodule Inner(x: f64) -> f64 { c: [Option<f64>; 2] = [Some(1.0), None]; x * sum(c) }\nmodule Top() { signal y: Bit<f64>; let b = Inner(1.0); y = b; }";
-    assert!(SourceElaboration::ir(whole, "Top").print_structural().contains("sum(([(option(true, 1.0)"), "the array is passed whole to the fn");
+    assert!(ArenaPaths::named(&SourceElaboration::ir(whole, "Top").print_structural()).contains(&format!("sum(([{}", some("1.0"))), "the array is passed whole to the fn");
 }
 
 #[test]

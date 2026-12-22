@@ -80,7 +80,7 @@ pub use array::{CarrierArray, ElementIndex};
 pub use commits::{Commits, SharedCommits};
 pub use control::{ControlDepth, ControlIndex, Panic, Trips};
 pub use pin::{Carried, LevelWords};
-pub use integer::{Integer, UnsignedInteger, Unwrap};
+pub use integer::{Integer, UnsignedInteger};
 pub use real::{RealDual, RuntimeReal};
 pub use table::TableModel;
 ";
@@ -131,7 +131,7 @@ pub struct Runtime;
 impl Runtime {
     /// The runtime files of every design, `(path under the entry, text)`, the root `runtime.rs` first: the whole runtime,
     /// whatever forms the design holds, so no printed form can name a part of it the design was not given (an enum payload's
-    /// `runtime::Panic`, an `Option`'s `runtime::Unwrap`). The same files for every design, so they cost one cache key.
+    /// `runtime::Panic`). The same files for every design, so they cost one cache key.
     pub fn files() -> Vec<(&'static str, &'static str)> {
         let mut files = vec![("runtime.rs", Self::root())];
         files.extend([("runtime/real.rs", REAL), ("runtime/integer.rs", INT), ("runtime/pin.rs", PIN), ("runtime/control.rs", CONTROL), ("runtime/commits.rs", COMMITS), ("runtime/array.rs", ARRAY), ("runtime/table.rs", TABLE)]);

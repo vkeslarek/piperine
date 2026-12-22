@@ -111,11 +111,11 @@ impl Leaves {
 }
 
 /// The derived two-variant enum `enum Maybe { None, Some(payload) }`, the shape `std` declares `Option<T>` as.
-struct DerivedOption;
+pub(super) struct DerivedOption;
 
 impl DerivedOption {
     /// The arena entry of `enum Maybe<name> { None = 0, Some(payload) = 1 }` with the two tag levels the derive gives it.
-    fn add(b: &mut IrBuilder, name: &str, payload: ValueType) -> IrTypeId {
+    pub(super) fn add(b: &mut IrBuilder, name: &str, payload: ValueType) -> IrTypeId {
         let variants = vec![
             TypeVariantData { name: "None".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] },
             TypeVariantData { name: "Some".into(), discriminant: 1, form: TypeFieldsForm::Tuple, fields: vec![("0".into(), payload)] },
@@ -131,40 +131,44 @@ impl DerivedOption {
         })
     }
 
-    /// The leaves of `ty` after its tag as `(leaf, offset)`, the offset of the tag, and the width of the whole.
-    fn shape(ir: &Ir, ty: &ValueType) -> (Vec<(u32, u32)>, u32, u32) {
-        let layout = CompositeLayout::of(ir, ty).expect("a layout");
-        let leaves = layout.leaves();
-        (leaves[1..].iter().map(|l| (l.leaf, l.offset)).collect(), leaves[0].offset, layout.width())
-    }
 }
 
 #[test]
 fn name13_ac2_lay_option_t_out_derived_enum_rule() {
-    // NAME-13 AC 2, §2: `Option<T>` is laid out by the rule of every derived enum, one tag then the payload of `Some`: the same
-    // offsets and width as the two-variant enum written out, for a scalar, a narrow integer, a tuple, a struct and an option of one
-    let mut maybes = Vec::new();
+    // NAME-13 AC 2, §2, H.4: `Option<T>` is the enum `std` declares, `enum Option<T> { None, Some(T) }`, laid out by the rule of every
+    // derived enum: its one tag byte first, then the payload of `Some` from offset 1, for a scalar, a narrow integer, a tuple, a
+    // struct and an option of one; the width is the tag's byte and the payload's
+    let mut options = Vec::new();
     let (ir, _) = Design::of(|b, types| {
-        let payloads = [ValueType::F64, ValueType::UnsignedInteger(3), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), ValueType::Struct(types.pair), ValueType::Option(Box::new(ValueType::Bool))];
+        let nested = ValueType::Enum(DerivedOption::add(b, "Option_bool", ValueType::Bool));
+        let payloads = [ValueType::F64, ValueType::UnsignedInteger(3), ValueType::Tuple(vec![ValueType::F64, ValueType::Bool]), ValueType::Struct(types.pair), nested];
         for (k, payload) in payloads.into_iter().enumerate() {
-            maybes.push((payload.clone(), DerivedOption::add(b, &format!("Maybe{k}"), payload)));
+            options.push((payload.clone(), DerivedOption::add(b, &format!("Option{k}"), payload)));
         }
     });
-    for (payload, enumeration) in maybes {
-        let option = ValueType::Option(Box::new(payload.clone()));
-        let derived = ValueType::Enum(enumeration);
-        assert_eq!(DerivedOption::shape(&ir, &option), DerivedOption::shape(&ir, &derived), "Option<{payload:?}> lays out as the derived enum");
+    for (payload, enumeration) in options {
+        let (leaves, width) = Leaves::of(&ir, &ValueType::Enum(enumeration));
+        let (tag, rest) = leaves.split_first().expect("a tag leaf");
+        assert_eq!(*tag, ("tag".to_string(), leaf::U8, 0), "Option<{payload:?}>: the tag byte first");
+        assert_eq!(rest.first().map(|leaf| leaf.2), Some(1), "Option<{payload:?}>: the payload of `Some` starts after the tag");
+        assert!(rest.iter().all(|leaf| leaf.0.starts_with("Some.")), "Option<{payload:?}>: every other leaf is of `Some`: {rest:?}");
+        let payload_width = width - 1;
+        assert!(rest.iter().all(|leaf| leaf.2 < 1 + payload_width), "Option<{payload:?}>: the payload fills the bytes after the tag");
     }
-    // the host's names and the tag's leaf are the host's reading of the same layout: `some` is a `BOOL`, `value` follows it
-    let option = ValueType::Option(Box::new(ValueType::F64));
-    assert_eq!(Leaves::of(&ir, &option), (Leaves::named(&[("some", leaf::BOOL, 0), ("value", leaf::F64, 1)]), 9));
+    // `Option<f64>`: the tag at 0 and the real at 1, nine bytes, as every derived enum of one `f64` field is
+    let (ir, option) = {
+        let mut id = None;
+        let (ir, _) = Design::of(|b, _| id = Some(DerivedOption::add(b, "Option_f64", ValueType::F64)));
+        (ir, ValueType::Enum(id.expect("the entry")))
+    };
+    assert_eq!(Leaves::of(&ir, &option), (Leaves::named(&[("tag", leaf::U8, 0), ("Some.0", leaf::F64, 1)]), 9));
 }
 
 #[test]
 fn composite_layouts_list_their_leaves() {
     // §2: a struct's fields first-lowest, nested fields dotted, a tuple's items numbered, an
-    // array's elements indexed, an enum's tag then the widest payload, an option's presence byte
-    // then the payload (CV-17 AC 1)
+    // array's elements indexed, an enum's tag then the widest payload (CV-17 AC 1); an `Option` is such an enum
+    // (`name13_ac2_lay_option_t_out_derived_enum_rule`)
     let (ir, t) = Design::of(|_, _| {});
     let pair = ValueType::Struct(t.pair);
     assert_eq!(Leaves::of(&ir, &pair), (Leaves::named(&[("a", leaf::F64, 0), ("b", leaf::BOOL, 8)]), 9), "struct Pair: a at 0, b at 8, nine bytes");
@@ -176,8 +180,6 @@ fn composite_layouts_list_their_leaves() {
     );
     let array = ValueType::Array(Box::new(ValueType::Integer(16)), 3);
     assert_eq!(Leaves::of(&ir, &array), (Leaves::named(&[("[0]", leaf::I16, 0), ("[1]", leaf::I16, 2), ("[2]", leaf::I16, 4)]), 6), "an array has one field per element");
-    let option = ValueType::Option(Box::new(ValueType::F64));
-    assert_eq!(Leaves::of(&ir, &option), (Leaves::named(&[("some", leaf::BOOL, 0), ("value", leaf::F64, 1)]), 9), "an option is its presence byte then its payload");
     let tx = ValueType::Enum(t.tagged_type);
     assert_eq!(
         Leaves::of(&ir, &tx),
@@ -264,8 +266,9 @@ impl Written {
             let body = b.expression(Expression::Bool(false), ValueType::Bool, Types::origin());
             let (x, l) = (Local { name: "x".into(), value_type: ValueType::Enum(one_hot), mutable: false }, Local { name: "l".into(), value_type: levels.clone(), mutable: false });
             let encode = b.function(BuildFunctionSpec { name: "OneHot::encode".into(), origin: Types::origin(), params: vec![x.clone()], return_type: levels.clone(), locals: vec![x], body });
-            let decode = b.function(BuildFunctionSpec { name: "OneHot::decode".into(), origin: Types::origin(), params: vec![l.clone()], return_type: ValueType::Option(Box::new(ValueType::Enum(one_hot))), locals: vec![l], body });
-            b.set_repr(one_hot, ReprForm::HandWritten { width, encode, decode });
+            let decoded = DerivedOption::add(b, "Option_OneHot", ValueType::Enum(one_hot));
+            let decode = b.function(BuildFunctionSpec { name: "OneHot::decode".into(), origin: Types::origin(), params: vec![l.clone()], return_type: ValueType::Enum(decoded), locals: vec![l], body });
+            b.set_repr(one_hot, ReprForm::HandWritten { width, encode, decode, present: 1 });
             let fields = vec![("h".to_string(), ValueType::Enum(one_hot)), ("n".to_string(), ValueType::Bool)];
             let cell = b.type_data(TypeData { name: "Cell".into(), path: "Cell".into(), origin: Types::origin(), kind: ModelTypeKind::Struct { form: TypeFieldsForm::Named, fields }, derives: Types::derives(), instance: None, repr: ReprForm::Derived });
             ids.set((one_hot, cell));

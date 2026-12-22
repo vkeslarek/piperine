@@ -296,9 +296,11 @@ impl RefusalLedger {
     /// arguments (a function bound by a pattern that is no name, an argument with neither a value nor a function) and the two
     /// `Option` forms of the values. Less the tolerance that is not a constant or a param, which lane 5e emptied when the
     /// checker came to judge every tolerance and `max` by its stage, through a value input at the caller's argument (rows 15,
-    /// 17 and 19).
+    /// 17 and 19). Less the twenty-three forms of the `Option` pair, which T250 emptied when `Option` became the arena enum
+    /// (C148): fifteen of the values, six of the patterns, one of the structure (a recursion reached from `analog` with an
+    /// `Option` parameter) and one of the constants (an `Option` row in a const expression, now its body).
     fn family_sums() -> [(&'static str, usize); 8] {
-        [("Value", 205), ("Constant", 96), ("Analog", 53), ("Structure", 41), ("Digital", 28), ("Pattern", 24), ("Item", 23), ("EventFunction", 11)]
+        [("Value", 190), ("Constant", 95), ("Analog", 53), ("Structure", 40), ("Digital", 28), ("Pattern", 18), ("Item", 23), ("EventFunction", 11)]
     }
 }
 
@@ -315,7 +317,7 @@ fn the_ledger_names_every_row_of_the_table_once() {
     assert!(missing.is_empty(), "the table has rows the ledger does not name: {missing:?}");
     let unknown: Vec<&String> = ledgered.iter().filter(|key| table.binary_search(key).is_err()).collect();
     assert!(unknown.is_empty(), "the ledger names rows the table has not: {unknown:?}");
-    assert_eq!(ledger.rows.len(), 481, "the table of spec-closure has 510 rows, less the two T474 deleted with the nature body, the one 3b deleted, the one T152 emptied, the three T161 emptied, the two T170 emptied (a value input and a `ddx` argument left out), the one T172 emptied (a named argument of a constructor) and the one T173 emptied (a trait function with no `self`), and the one the 4f merge emptied (the default of a type the evaluator could not build), plus the one the 4e merge gave T279 (an `Event` passed as `self`), less the one T192 deleted (a call of a primitive's name, which is `E0180` as the call of any value that is no function) and the two T192 emptied (`logic` of a pattern that is no literal where no `Logic<N>` is expected and a parser whose array type is not written, both the `E0181` of any generic call whose parameter nothing gives), less the one T195 deleted (a carrier of a one-variant enum, which is a carrier like any other), plus the one round 2 of 4g added (`?` of a model's own `Try` inside a closure), less that one, which T540 deleted (a closure has its own exit), less the nine of the `Generics` family T200 emptied, less the four outside it nothing raised, which round 5 of the elaboration lane of 4h deleted, less the one lane 5e emptied (a tolerance that is not a constant or a param, judged by its stage)");
+    assert_eq!(ledger.rows.len(), 458, "the table of spec-closure has 510 rows, less the two T474 deleted with the nature body, the one 3b deleted, the one T152 emptied, the three T161 emptied, the two T170 emptied (a value input and a `ddx` argument left out), the one T172 emptied (a named argument of a constructor) and the one T173 emptied (a trait function with no `self`), and the one the 4f merge emptied (the default of a type the evaluator could not build), plus the one the 4e merge gave T279 (an `Event` passed as `self`), less the one T192 deleted (a call of a primitive's name, which is `E0180` as the call of any value that is no function) and the two T192 emptied (`logic` of a pattern that is no literal where no `Logic<N>` is expected and a parser whose array type is not written, both the `E0181` of any generic call whose parameter nothing gives), less the one T195 deleted (a carrier of a one-variant enum, which is a carrier like any other), plus the one round 2 of 4g added (`?` of a model's own `Try` inside a closure), less that one, which T540 deleted (a closure has its own exit), less the nine of the `Generics` family T200 emptied, less the four outside it nothing raised, which round 5 of the elaboration lane of 4h deleted, less the one lane 5e emptied (a tolerance that is not a constant or a param, judged by its stage), less the twenty-three of the `Option` pair T250 emptied");
 }
 
 #[test]
@@ -327,7 +329,7 @@ fn the_ledger_sums_match_the_families() {
         assert_eq!(counted, expected, "the family {family} has {counted} ledger rows, the design's sum is {expected}");
         total += counted;
     }
-    assert_eq!(total, 481, "the eight sums add up to 481 = 205 + 96 + 53 + 41 + 28 + 24 + 23 + 11 (510 less the three rows of T192, the two rows of T474, the one of 3b, the one of T152, the three of T161, the two of T170, the one of T172, the one of T173, the one of T195 and the one of the 4f merge, plus the one of T279 the 4e merge added and the one of round 2 of 4g, less the one of T540, less the nine of the `Generics` family T200 emptied, less the four outside it round 5 of the elaboration lane of 4h deleted, less the one lane 5e emptied)");
+    assert_eq!(total, 458, "the eight sums add up to 458 = 190 + 95 + 53 + 40 + 28 + 18 + 23 + 11 (510 less the three rows of T192, the two rows of T474, the one of 3b, the one of T152, the three of T161, the two of T170, the one of T172, the one of T173, the one of T195 and the one of the 4f merge, plus the one of T279 the 4e merge added and the one of round 2 of 4g, less the one of T540, less the nine of the `Generics` family T200 emptied, less the four outside it round 5 of the elaboration lane of 4h deleted, less the one lane 5e emptied, less the twenty-three of the `Option` pair T250 emptied)");
 }
 
 /// The eighteen rows (twenty-one before `MethodOnThisReceiver`, `PrimitiveWithNoSignatureRow` and `ThatIsNotConstantOrParam` were emptied) no sub-family of the design's refusal map names (design item D-1), each with the outcome and the task that

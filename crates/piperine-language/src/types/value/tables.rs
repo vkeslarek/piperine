@@ -255,10 +255,10 @@ impl ValueTables {
         self.flow.enter_body(ExitFrame::new(result, inferred))
     }
 
-    /// The right operand of `||` or `&&` is checked: the enclosing flow back, and the type of the first `return` its closure met
-    /// while its result was found from the operand.
-    pub(in crate::types) fn leave_operand_closure(&mut self, outer: ValueFlow) -> Option<CheckedType> {
-        self.flow.leave_body(outer).and_then(|frame| frame.returned)
+    /// The right operand of `||` or `&&` is checked: the enclosing flow back, and the exit frame of its closure, with the first
+    /// `return` and the `?`s it met while its result was found from the operand.
+    pub(in crate::types) fn leave_operand_closure(&mut self, outer: ValueFlow) -> Option<ExitFrame> {
+        self.flow.leave_body(outer)
     }
 
     /// Set whether the guard of an event is being typed, and give what it was.

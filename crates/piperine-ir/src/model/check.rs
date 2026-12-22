@@ -42,7 +42,7 @@ mod expressions;
 mod ids;
 mod resolved;
 mod statements;
-mod traits;
+pub(crate) mod traits;
 mod types;
 mod walk;
 mod widths;

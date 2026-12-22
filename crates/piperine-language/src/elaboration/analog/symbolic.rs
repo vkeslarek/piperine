@@ -141,10 +141,6 @@ impl AnalogLowering<'_, '_, '_> {
                 let text = self.digital().text_of(scope, init)?;
                 scope.digital.texts.insert(binding, text);
             }
-            Some(ty) if ty.is_optional(self.state.design) => {
-                let pair = self.values().lower_option(scope, init)?;
-                scope.analog.option_values.insert(binding, (pair.is, pair.value));
-            }
             _ => self.set_expanded_name(scope, binding, init)?,
         }
         Some(())

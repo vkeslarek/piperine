@@ -53,7 +53,7 @@ impl ObservablePath {
             return Some(Err(Failure::Host { code: "P0001", message }));
         }
         let value_type = ir.expression_type(body.observables()[k].expression).clone();
-        let composite = matches!(value_type, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Option(_) | ValueType::Struct(_) | ValueType::Enum(_));
+        let composite = matches!(value_type, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_));
         let shape = if composite { CellShape::of(ir, &value_type) } else { None };
         Some(Ok(Probe::Variable { path: label, instance: instance.path().to_string(), name: name.to_string(), value_type, shape }))
     }

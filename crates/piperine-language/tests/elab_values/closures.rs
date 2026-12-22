@@ -38,7 +38,13 @@ fn a_return_and_a_try_leave_the_closure_alone() {
         let lines: Vec<&str> = text.lines().skip_while(|line| !line.starts_with("fn pick(")).take_while(|line| !line.starts_with("instance ")).collect();
         let bound = |name: &str| lines.iter().find(|line| line.starts_with(&format!("  let {name} = |"))).copied().unwrap_or_else(|| panic!("{position}: no closure {name}: {text}"));
         assert_eq!(bound("r"), "  let r = |y| { if (y > 1.0) { (return 10.0 : ()) } else { () }; (y * 2.0) }", "{position}");
-        assert!(bound("o").contains("let w = if q.is { q.val } else { (return (option(false, 0.0) : Option<f64>) : f64) }; (option(true, (w + 1.0)) : Option<f64>)"), "{position}: {text}");
+        // re-pinned by T250 (C148): the `?` of an `Option` is the call of its `Try::branch`, as the `?` of `Reading` is, and the
+        // closure's `return` gives the `Break`'s `Option<f64>`; `Some` builds the enum
+        let option = format!("t{}", ir.types().iter().position(|ty| ty.path == "std::option::Option<f64>").expect("`Option<f64>` is in the arena"));
+        let branch = "\"std::option::Option<T>.std::traits::Try.branch::<T, std::option::Option<U>>::<f64, f64>\"(q)";
+        let tested = "if matches!(branch, \"ControlFlow<f64, std::option::Option<f64>>\"::Continue)";
+        let exits = format!("{{ (^7 as variant 0 .0 : f64) }} else {{ (return (^7 as variant 1 .0 : {option}) : f64) }} }}; (\"Option<f64>\"::Some((w + 1.0)) : {option})");
+        assert!(bound("o").contains(&format!("let w = {{ let branch = {branch}; {tested} {exits}")), "{position}: {text}");
         assert!(bound("t").contains("\"Reading.std::traits::Try.branch::<f64, f64>\"(m)") && bound("t").contains("as variant 1 .0 : f64) : f64) } } + 0.25)"), "{position}: {text}");
         // the function returns its tail: every `return` is a closure's
         let tail = lines.iter().rev().find(|line| !line.trim().is_empty()).expect("the tail");

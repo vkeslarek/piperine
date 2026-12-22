@@ -39,10 +39,22 @@ impl ValueLowering<'_, '_, '_> {
             BodyExpressionKind::Call { arguments, .. } if self.is_some_call(arg) => return self.optional_input(scope, arguments.first().map(|argument| argument.value), read),
             _ => {}
         }
+        let outer = scope.values.payload.replace(arg);
         let lowered = match read {
             OptionalInputRead::EventArgument => self.digital().event_argument(scope, arg),
             OptionalInputRead::Expression => self.lower_expression(scope, arg),
         };
+        scope.values.payload = outer;
         Some(Some(lowered?))
+    }
+
+    /// `arg`, a value given to the `Option` input of an intrinsic, lowered as the value written: the checker lifted it into the
+    /// `Some` the input's type asks (§3.2.3), and the intrinsic reads the payload. An argument the checker did not lift is
+    /// lowered as it is.
+    pub(in crate::elaboration) fn lower_payload(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
+        let outer = scope.values.payload.replace(arg);
+        let lowered = self.lower_expression(scope, arg);
+        scope.values.payload = outer;
+        lowered
     }
 }

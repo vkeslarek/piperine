@@ -11,6 +11,7 @@ use std::path::PathBuf;
 use piperine_language::elaboration::Elaborator;
 use piperine_language::pom::Design;
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::arena_paths::ArenaPaths;
 use piperine_language_fixtures::observable_lines::ObservableLines;
 
 /// The six twins of `tests/e2e/twins/` and the module each places.
@@ -122,6 +123,9 @@ fn device_bodies_match_the_ir_goldens() {
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let (text, observables) = ObservableLines::split(&ir.print_structural());
     assert_eq!(observables, ObservableLines::diode(), "the named `let`s of the diode");
+    // a reference to the type arena is compared by the path of its type: the design holds the types of `std` its nets read
+    // before the `Option<f64>` of the diode, the hand-built golden only that one (T250, C148)
+    let text = ArenaPaths::named(&text);
     let blocks = |text: &str| -> std::collections::BTreeMap<String, String> {
         let mut out = std::collections::BTreeMap::new();
         let mut head = String::new();
@@ -141,7 +145,7 @@ fn device_bodies_match_the_ir_goldens() {
     };
     let ours = blocks(&text);
     for file in ["resistor", "capacitor", "vsource", "isource", "diode"] {
-        let golden = Disk::read(&["..", "piperine-ir", "tests", "golden", &format!("{file}.txt")]);
+        let golden = ArenaPaths::named(&Disk::read(&["..", "piperine-ir", "tests", "golden", &format!("{file}.txt")]));
         let theirs = blocks(&golden);
         assert!(!theirs.is_empty(), "{file}");
         for (head, block) in &theirs {

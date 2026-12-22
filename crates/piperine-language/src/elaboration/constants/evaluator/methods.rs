@@ -49,7 +49,7 @@ impl ConstEval<'_, '_> {
             if let Some(result) = self.sequence_row(expr, method, recv, args, bindings) {
                 return result;
             }
-            if let Some(result) = self.option_row(expr, method, recv, args, bindings) {
+            if let Some(result) = self.option_row(expr, method, recv, bindings) {
                 return result;
             }
         }

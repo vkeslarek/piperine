@@ -13,6 +13,7 @@ mod implicit;
 mod named_values;
 mod number_widths;
 mod operators;
+mod options;
 mod params;
 mod refusals;
 mod values;
