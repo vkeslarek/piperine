@@ -212,6 +212,13 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
+condition = "the thermal noise of the drain and the source resistances of an n-channel BSIM1 transistor (rsh nrd = 70 ohm, rsh nrs = 105 ohm), the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V: each source at the output, which ngspice computes from real conductances (b1noi.c); the channel and flicker sources are the reason cell below"
+analysis = "noise"
+case = "noise_resistances"
+quantities = ["onoise(m1.rd)", "onoise(m1.rs)"]
+contract = "NOISE"
+
+[[cell]]
 condition = "a CMOS inverter of BSIM1 transistors of the card driving 1 pF, its input a 0 to 5 V pulse of 2 ns edges: the output"
 analysis = "tran"
 case = "inverter"
@@ -240,9 +247,9 @@ quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "the noise of the drain resistance, the source resistance, the channel and the flicker noise"
+condition = "the channel and the flicker noise"
 analysis = "noise"
-reason = "ngspice-47 reads inst->B1gm and inst->B1cd in b1noi.c 91 and 98, which bsim1def.h defines as indices of the state vector (B1states+ 7, B1states+ 4): its channel and flicker noise are of an integer index, so it gives no reference; deviation BSIM-1 of deviations.md (interface page decision 8)"
+reason = "ngspice-47 reads inst->B1gm and inst->B1cd in b1noi.c 91 and 98, which bsim1def.h defines as indices of the state vector (B1states+ 7, B1states+ 4): its channel and flicker noise are of an integer index, so it gives no reference; deviation BSIM-1 of deviations.md (interface page decision 8). The library holds 8/3 k T |gm| m and kf m |cd|^af / (f weff leff cox^2) in the_bsim1_channel_and_flicker_noise_equal_their_closed_forms; the resistances are the cell noise_resistances"
 
 [[cell]]
 condition = "a sensitivity analysis"

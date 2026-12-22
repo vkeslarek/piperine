@@ -1,9 +1,10 @@
-//! A twin run alone, with no oracle: its transient read as a waveform of one node, or its small-signal response. The tests that hold a value of the
+//! A twin run alone, with no oracle: its transient read as a waveform of one node, its small-signal response, the currents
+//! of its sources at the operating point, or the output density of one noise source. The tests that hold a value of the
 //! twin against an exact answer, where ngspice-47 is itself inaccurate (design §6.5), and the statistics tests read it.
 
 use std::path::Path;
 
-use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, Reentry, TransientAnalysisOptions};
+use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext, NodeIdentifier, NoiseAnalysisOptions, Reentry, TransientAnalysisOptions};
 
 use crate::bench::Bench;
 use crate::waveform::Waveform;
@@ -54,6 +55,28 @@ impl TwinTrace {
                 (step.frequency, value.norm(), value.arg())
             })
             .collect()
+    }
+
+    /// The currents of the source instances `sources` of the top module at the operating point, in their order.
+    pub fn source_currents(&mut self, sources: &[&str]) -> Vec<f64> {
+        let solved = self.bench.circuit().dc(AnalysisContext::default()).expect("dc").solve().expect("the operating point of the twin solves");
+        sources.iter().map(|source| solved.get_branch(self.bench.source(source)).expect("the source has a current")).collect()
+    }
+
+    /// The output power density at the node `output` of the noise source `source` of the instance `instance`, over a
+    /// logarithmic sweep of `steps` points from `start` to `stop` hertz whose input is the source `input`, as
+    /// `(frequency, density)` in V^2/Hz.
+    pub fn noise_density(&mut self, output: &str, input: &str, instance: &str, source: &str, start: f64, stop: f64, steps: usize) -> Vec<(f64, f64)> {
+        let sweep_options = AcSweepAnalysisOptions { start_frequency: start, stop_frequency: stop, steps, logarithmic: true };
+        let options = NoiseAnalysisOptions { sweep_options, output_node: self.bench.node(output), reference_node: NodeIdentifier::Gnd, input_source_name: Some(self.bench.path(input)), output_flow: None };
+        let result = self.bench.circuit().noise(options, AnalysisContext::default()).expect("noise").solve().expect("the noise sweep of the twin solves");
+        let element = self.bench.path(instance);
+        let contribution = result
+            .contributions()
+            .iter()
+            .find(|contribution| contribution.element == element && contribution.source == source)
+            .unwrap_or_else(|| panic!("no noise source `{source}` of `{element}`"));
+        result.frequencies.iter().copied().zip(contribution.psd.iter().copied()).collect()
     }
 
     /// The values of `waveform` at `count` points `(index + offset) * step`.
