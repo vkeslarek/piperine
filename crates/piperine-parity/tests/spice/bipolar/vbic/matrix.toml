@@ -216,6 +216,13 @@ analysis = "noise"
 reason = "deviations.md VBIC-1: vbicnoise.c 168-178 sums 11 of the 13 sources into the density, leaving out rs (line 126) and iccp (line 142); the library's density has all 13 and is held to their sum by the cell noise_parasitic"
 
 [[cell]]
+condition = "the thermal noise of rs, read at the substrate: rs of 2 kOhm in series with a noiseless load of 10 kOhm from the substrate terminal to ground, the output v(s), where rs gives 4.55e-9 of the 4.76e-9 V/sqrt(Hz) of the 13 sources; ngspice leaves rs and iccp out of its output density (deviations.md VBIC-1), so the twin is held to the per-source density of rs, the sum of the 13 per-source densities and the band total"
+analysis = "noise"
+case = "noise_substrate_resistance"
+quantities = ["onoise_source(onoise_q1_rs rs)", "onoise_sum(onoise_q1_rc onoise_q1_rci onoise_q1_rb onoise_q1_rbi onoise_q1_re onoise_q1_rbp onoise_q1_rs onoise_q1_ic onoise_q1_ib onoise_q1_ibep onoise_q1_iccp onoise_q1_1overfbe onoise_q1_1overfbep)", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
 condition = "the thermal noise of rc, rb, re, rbp, rci and rbi of an instance at temp = 85 degrees Celsius with dtemp = 5: the device and its thermal noise at 90 degrees (vbictemp.c 39-41 store temp + dtemp in VBICtemp, which vbicnoise.c 97-101 read), the base resistance large enough that the noise temperature moves the density beyond the contract"
 analysis = "noise"
 case = "noise_instance_temperature"
