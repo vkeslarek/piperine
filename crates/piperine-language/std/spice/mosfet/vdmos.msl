@@ -179,26 +179,9 @@ fn nonlinear_gate_drain_capacitance(vgd: f64, minimum: f64, maximum: f64, a: f64
     }
 }
 
-/// The charge whose derivative is `nonlinear_gate_drain_capacitance`, zero at `vgd = 0`: `s ln(cosh(a vgd)) / a + y vgd`
-/// above zero and `s (vgd atan(a vgd) - ln(1 + a^2 vgd^2) / (2 a)) + y vgd` below, `y vgd` when `a` is zero. It is the
-/// charge of the operating point and of a small-signal sweep, so that the capacitance there is the one ngspice stamps
-/// (`vdmosacld.c`); in a transient the charge steps by the average capacitance (`averaged_charge`), as ngspice's does, and
-/// the value it starts from is not read. From ngspice-47 `src/spicelib/devices/devsup.c` (`DevCapVDMOS`), `vdmosacld.c`.
-fn nonlinear_gate_drain_charge(vgd: f64, minimum: f64, maximum: f64, a: f64) -> f64 {
-    let swing = (maximum - minimum) / (1.0 + PI / 2.0);
-    let offset = maximum - swing;
-    if a == 0.0 {
-        offset * vgd
-    } else if vgd > 0.0 {
-        swing * (a * vgd).cosh().ln() / a + offset * vgd
-    } else {
-        swing * (vgd * (a * vgd).atan() - (1.0 + a * a * vgd * vgd).ln() / (2.0 * a)) + offset * vgd
-    }
-}
-
 /// A charge stepped as ngspice steps the charge of a capacitance it knows by value: at a time point after the first, the
 /// charge of the last accepted point plus the voltage step times the average of the capacitance now and at that point;
-/// with no accepted point (the operating point, a small-signal sweep), `initial`. From ngspice-47 `vdmosload.c` (the
+/// with no accepted point (the operating point of a transient), `initial`. From ngspice-47 `vdmosload.c` (the
 /// states `qgs`, `qgd`, `qth` with the halves `capgs`, `capgd`, `capth` of two points).
 fn averaged_charge(
     previous_charge: Option<f64>,
@@ -716,8 +699,10 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
         gmin(),
     );
 
-    // the gate capacitances: the gate-drain charge steps by the average capacitance of two points; the gate-source one is
-    // constant, so its averaged step is its value times the voltage
+    // the gate capacitances: in a transient the gate-drain charge is ngspice's state `qgd`, which starts from `vgd cgd` and
+    // steps by the average capacitance of two points; outside a transient its current is the capacitance of the operating
+    // point times the rate of its voltage, so that a small-signal sweep reads that capacitance (`vdmosacld.c`; in a `Dc`
+    // solve `ddt` is 0 either way); the gate-source one is constant, so its averaged step is its value times the voltage
     let gate_drain_capacitance = nonlinear_gate_drain_capacitance(gate_drain_voltage, multiplier * cgdmin, multiplier * cgdmax, a);
     let gate_drain_charge = averaged_charge(
         last_accepted(gate_drain_charge),
@@ -725,19 +710,14 @@ pub module Vdmos(d: Electrical, g: Electrical, s: Electrical) {
         last_accepted(gate_drain_capacitance),
         gate_drain_voltage,
         gate_drain_capacitance,
-        nonlinear_gate_drain_charge(gate_drain_voltage, multiplier * cgdmin, multiplier * cgdmax, a),
-    );
-    // ngspice's own state `qgd`, which starts from `vgd cgd`: reported, not integrated
-    let gate_drain_charge_reported = averaged_charge(
-        last_accepted(gate_drain_charge_reported),
-        last_accepted(gate_drain_voltage),
-        last_accepted(gate_drain_capacitance),
-        gate_drain_voltage,
-        gate_drain_capacitance,
         gate_drain_capacitance * gate_drain_voltage,
     );
     let gate_source_charge = multiplier * cgs * gate_source_voltage;
-    let gate_drain_current = ddt(gate_drain_charge);
+    let gate_drain_current = if !analysis(Analysis::Transient) {
+        gate_drain_capacitance * ddt(gate_drain_voltage)
+    } else {
+        ddt(gate_drain_charge)
+    };
     let gate_source_current = ddt(gate_source_charge);
 
     // the body diode, from `body_diode` to the drain
@@ -864,7 +844,7 @@ analog for Vdmos {
     let cqgs = gate_source_current;
     let cqgd = gate_drain_current;
     let qgs = gate_source_charge;
-    let qgd = gate_drain_charge_reported;
+    let qgd = gate_drain_charge;
     let p = (drain_current * v(d, s)).abs() + (gate_drain_current * v(g, d)).abs() + (gate_source_current * v(g, s)).abs() + (diode_current * v(d, s)).abs();
     let cgs = gate_source_capacitance;
     let is = -drain_current - gate_drain_current - gate_source_current;
@@ -1216,8 +1196,10 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
         gmin(),
     );
 
-    // the gate capacitances: the gate-drain charge steps by the average capacitance of two points; the gate-source one is
-    // constant, so its averaged step is its value times the voltage
+    // the gate capacitances: in a transient the gate-drain charge is ngspice's state `qgd`, which starts from `vgd cgd` and
+    // steps by the average capacitance of two points; outside a transient its current is the capacitance of the operating
+    // point times the rate of its voltage, so that a small-signal sweep reads that capacitance (`vdmosacld.c`; in a `Dc`
+    // solve `ddt` is 0 either way); the gate-source one is constant, so its averaged step is its value times the voltage
     let gate_drain_capacitance = nonlinear_gate_drain_capacitance(gate_drain_voltage, multiplier * cgdmin, multiplier * cgdmax, a);
     let gate_drain_charge = averaged_charge(
         last_accepted(gate_drain_charge),
@@ -1225,19 +1207,14 @@ pub module VdmosSelfHeating(d: Electrical, g: Electrical, s: Electrical, tj: The
         last_accepted(gate_drain_capacitance),
         gate_drain_voltage,
         gate_drain_capacitance,
-        nonlinear_gate_drain_charge(gate_drain_voltage, multiplier * cgdmin, multiplier * cgdmax, a),
-    );
-    // ngspice's own state `qgd`, which starts from `vgd cgd`: reported, not integrated
-    let gate_drain_charge_reported = averaged_charge(
-        last_accepted(gate_drain_charge_reported),
-        last_accepted(gate_drain_voltage),
-        last_accepted(gate_drain_capacitance),
-        gate_drain_voltage,
-        gate_drain_capacitance,
         gate_drain_capacitance * gate_drain_voltage,
     );
     let gate_source_charge = multiplier * cgs * gate_source_voltage;
-    let gate_drain_current = ddt(gate_drain_charge);
+    let gate_drain_current = if !analysis(Analysis::Transient) {
+        gate_drain_capacitance * ddt(gate_drain_voltage)
+    } else {
+        ddt(gate_drain_charge)
+    };
     let gate_source_current = ddt(gate_source_charge);
 
     // the body diode, from `body_diode` to the drain
@@ -1381,7 +1358,7 @@ analog for VdmosSelfHeating {
     let cqgs = gate_source_current;
     let cqgd = gate_drain_current;
     let qgs = gate_source_charge;
-    let qgd = gate_drain_charge_reported;
+    let qgd = gate_drain_charge;
     let p = (drain_current * v(d, s)).abs() + (gate_drain_current * v(g, d)).abs() + (gate_source_current * v(g, s)).abs() + (diode_current * v(d, s)).abs();
     let cgs = gate_source_capacitance;
     let is = -drain_current - gate_drain_current - gate_source_current;
