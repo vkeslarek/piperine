@@ -574,7 +574,9 @@ pub fn end_resistance(weff_cj: f64, rsh: f64, spacing: DiffusionSpacing, end_cou
         if end_count == 0.0 { 0.0 } else { rsh * spacing.contact_gate / (weff_cj * end_count) }
     } else if across {
         let depth = if isolated { 3.0 * (spacing.contact_gate + spacing.contact_isolation) } else { 6.0 * spacing.contact_gate };
-        if end_count == 0.0 || depth == 0.0 { 0.0 } else { rsh * weff_cj / (end_count * depth) }
+        // the isolated end is guarded against dmcg + dmci = 0 (BSIM4RdsEndIso); the shared end divides by 6 dmcg unguarded
+        // (BSIM4RdsEndSha, b4geo.c 354-359, 378-383): with dmcg 0 its resistance is infinite and the diffusion open
+        if end_count == 0.0 || (isolated && depth == 0.0) { 0.0 } else { rsh * weff_cj / (end_count * depth) }
     } else {
         0.0
     }

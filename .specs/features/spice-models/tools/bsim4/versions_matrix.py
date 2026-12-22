@@ -18,6 +18,9 @@ from pathlib import Path
 
 from matrix import Cell, Matrix, Page, Param, SELECTORS, Values, Writer
 
+# the cells of `matrix.py` that hold a branch of 4.8 alone: the versions hold the instance `rgeomod` to 0 or 1
+BSIM4_ONLY = {"shared_end_open"}
+
 # each version: its module, the file it lives in, the `version=` of the card and the values of the selectors it takes
 VERSIONS = {
     "bsim4_v7": ("Bsim4V7", "bsim4_v7.msl", "4.7", {"mobmod": [0, 1, 2, 3], "tnoimod": [0, 1, 2], "tempmod": [0, 1, 2, 3]}),
@@ -105,6 +108,8 @@ class VersionMatrix(Matrix):
     def special(self):
         cells = []
         for cell in super().special():
+            if cell.case in BSIM4_ONLY:
+                continue
             cell.card = {name: value for name, value in cell.card.items() if name in self.page.by_name}
             cells.append(cell)
         return cells

@@ -597,6 +597,13 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
+condition = "geomod 3, rgeomod 3, rsh 50 and dmcg 0: the shared ends open"
+analysis = "op"
+case = "shared_end_open"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
 condition = "ndep = 2e23, given in 1/m^3: read as 2e17 1/cm^3"
 analysis = "op"
 case = "doping_ndep_per_cubic_metre"
