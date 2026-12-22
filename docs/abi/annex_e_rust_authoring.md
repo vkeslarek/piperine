@@ -88,7 +88,7 @@ by value because a frame gives no alignment (ABI §8.1.3). The shipped layouts a
 `DeviceImplementation` is a device that has its own type: `default_shape()` is the shape at default
 values, frozen once; `create(values)` makes an instance and its shape for the `ParameterValues` the
 caller gave (ABI §8.2); `evaluate(function, frame)` runs the function at an index (ABI §8.4);
-`react(reaction, frame)` runs a reaction (ABI §8.5) and, by default, continues. `DeviceFactory` is
+`react(reaction, frame)` runs a reaction (ABI §8.5) and, by default, returns `FAULT`. `DeviceFactory` is
 the same contract over a `&'static` value instead of a type, so that one Rust type serves many
 device types: its `create`, `evaluate` and `react` take the factory or the instance it made.
 `Thunk::implemented::<D>(name)` and `Thunk::made(name, &factory)` turn either into the

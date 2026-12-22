@@ -276,7 +276,7 @@ fn an_unreadable_value_list_is_a_fault() {
     assert!(ProbeCalls::note_text(&note).contains("value list"), "{}", ProbeCalls::note_text(&note));
 }
 
-/// A device that only evaluates: it writes no `react`, so the trait's default answers for it.
+/// A device that writes no `react` for the reaction its shape declares, so the trait's default answers for it.
 struct EvalOnly;
 
 impl EvalOnly {
@@ -308,12 +308,13 @@ impl DeviceImplementation for EvalOnly {
 
 #[test]
 fn a_device_that_only_evaluates_reacts_and_continues() {
+    // the name is what the proofs cite; CORE-04 AC 3: the default is now a `FAULT`
     let m = RawDeviceType::implemented_by::<EvalOnly>("eval_only");
     let mut note = ProbeCalls::empty_note();
     let inst = ProbeCalls::create_with(&m, &[], &mut note);
     assert_eq!(inst.status, status::OK, "{}", ProbeCalls::note_text(&note));
     let (s, seen) = ProbeCalls::react_with(&m, &inst, 0, &[], status::OK, &mut note);
-    assert_eq!(s, status::OK, "the default reaction is Continue");
+    assert_eq!(s, status::FAULT, "the default reaction is a fault");
     assert!(seen.is_empty(), "and commits nothing");
     ProbeCalls::destroy(&m, &inst);
 }

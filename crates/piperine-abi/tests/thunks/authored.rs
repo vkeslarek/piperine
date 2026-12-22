@@ -300,3 +300,48 @@ fn an_element_given_for_a_single_value_is_refused_by_name_and_reaches_no_commit_
     assert_eq!((refused.status, refused.message.as_str()), (status::FAULT, "commit site 0 targets a single value, and element 1 was given"));
     assert_eq!(seen, 0, "the commit queue was not called");
 }
+
+/// A device that declares a reaction and writes no `react`.
+struct Unwritten;
+
+impl Unwritten {
+    /// One reaction, on one event pin.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        let event = builder.event_pin(EventPinSpecification::new("e", Linkage::private()));
+        let mut reaction = ReactionSpecification::new("edge");
+        reaction.triggered_by(event);
+        builder.reaction(reaction);
+        builder.freeze().expect("the shape freezes")
+    }
+
+    /// The device type.
+    fn device_type() -> &'static RawDeviceType {
+        static DEVICE_TYPE: OnceLock<RawDeviceType> = OnceLock::new();
+        DEVICE_TYPE.get_or_init(|| RawDeviceType::implemented_by::<Unwritten>("unwritten"))
+    }
+}
+
+impl DeviceImplementation for Unwritten {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        SHAPE.get_or_init(Unwritten::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Unwritten, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+}
+
+#[test]
+fn core04_ac3_device_has_no_reactions_default_react_trait() {
+    // CORE-04 AC 3: the default `react` of the trait returns `FAULT`, naming the position
+    let mut handle = DeviceHandle::create(Unwritten::device_type(), &[]).expect("created");
+    let refused = handle.react(0, &[], &mut |_: RequestedCommit<'_>| status::OK).expect_err("the default faults");
+    assert_eq!(refused.status, status::FAULT);
+    assert!(refused.message.contains("the device has no reaction at position 0"), "{}", refused.message);
+}
