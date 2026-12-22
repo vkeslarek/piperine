@@ -4,7 +4,7 @@ use devices::*;
 use std::spice::bsim::Bsim3;
 
 /// The card `ncard` of `body_effect_gamma.cir`.
-alias Card = Bsim3 { paramchk: 1, nch: Some(1.7e17), toxm: Some(1.5e-08), xl: -3e-08, vth0: Some(0.7), dsub: Some(0.56), vfb: Some(-0.55), u0: Some(670.0), uc: Some(-4.65e-11), rsh: 10.0, rdsw: 100.0, cgbo: Some(0.0), cgdl: 2e-10, cgsl: 2e-10, noff: 0.9, voffcv: 0.02, kt2: -0.022, ute: -1.48, uc1: Some(-5.6e-11), pbswg: Some(1.0), cjswg: Some(5e-10), mjswg: Some(0.33), tpb: 0.005, tcj: 0.001, tpbsw: 0.005, tcjsw: 0.001, tpbswg: 0.005, tcjswg: 0.001, gamma1: Some(0.6), gamma2: Some(0.5), vbx: Some(-1.0), xt: 1.6e-07, vbm: -2.5, lgamma1: 0.006, lgamma2: 0.005, lvbx: -0.01, wgamma1: 0.006, wgamma2: 0.005, wvbx: -0.01, pgamma1: 0.0006, pgamma2: 0.0005, pvbx: -0.001 };
+alias Card = Bsim3 { paramchk: 1, nch: Some(1.7e17), toxm: Some(1.5e-08), xl: -3e-08, vth0: Some(0.7), dsub: Some(0.56), vfb: Some(-0.55), u0: Some(670.0), uc: Some(-4.65e-11), rsh: 10.0, rdsw: 100.0, cgbo: Some(0.0), cgdl: 2e-10, cgsl: 2e-10, noff: 0.9, voffcv: 0.02, kt2: -0.022, ute: -1.48, uc1: Some(-5.6e-11), pbswg: Some(1.0), cjswg: Some(5e-10), mjswg: Some(0.33), tpb: 0.005, tcj: 0.001, tpbsw: 0.005, tcjsw: 0.001, tpbswg: 0.005, tcjswg: 0.001, gamma1: Some(0.6), gamma2: Some(0.5), vbx: Some(-1.0), xt: 3e-07, vbm: -2.5, lgamma1: 0.006, lgamma2: 0.005, lvbx: -0.01, wgamma1: 0.006, wgamma2: 0.005, wvbx: -0.01, pgamma1: 0.0006, pgamma2: 0.0005, pvbx: -0.001 };
 
 module BodyEffectGamma() {
     signal b: Electrical;

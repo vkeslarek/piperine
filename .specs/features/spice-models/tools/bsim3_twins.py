@@ -279,6 +279,20 @@ def tran_cell(case, condition, card, instance=WIDE):
          [V('v1', 'vg', '0', pulse=(0.0, 1.8, '0.2n', '0.1n', '0.1n', '1n', '2n')), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 1000.0)],
          [Device('m1', ['d', 'g', '0', '0'], card, instance)], '.tran 5p 3n')
 
+SMALL = dict(w=0.6e-6, l=0.25e-6)
+SMALL_LENGTH, SMALL_WIDTH = 0.25e-6 - 30e-9, 0.6e-6
+
+def full_card(N):
+    """The card of the coverage cells (B12): every threshold, mobility, saturation, output-resistance and substrate param
+    of the drain current moved off its default, on a short narrow device where each one shows."""
+    return with_card(N, cdsc=3e-4, cdscb=-5e-5, cdscd=1e-4, cit=1e-4, nfactor=1.3, xj=2e-7, vsat=9e4, a0=1.3, ags=0.5, a1=0.02, a2=0.6,
+                     keta=-0.03, nsub=8e16, ngate=5e19, k2=-0.02, k3=60.0, k3b=2.0, w0=3e-6, nlx=2e-7, dvt0=2.8, dvt1=0.6, dvt2=-0.05, dvt0w=0.5,
+                     dvt1w=4e6, dvt2w=-0.2, drout=0.7, ua=2.8e-9, ub=7e-19, voff=-0.1, delta=0.015, prwg=0.2, prwb=-0.5, eta0=0.1,
+                     etab=-0.09, pclm=1.6, pdiblc1=0.45, pdiblc2=0.012, pdiblcb=-0.05, pscbe1=1e8, pscbe2=5e-5, pvag=0.5, wr=0.9,
+                     dwg=-5e-9, dwb=5e-9, b0=2e-7, b1=3e-7, alpha0=4e-7, alpha1=2.0, beta0=8.0, rdsw=500.0, vfb=-0.5)
+
+TEMPERATURE_CHANGES = dict(kt1=-0.15, kt1l=1e-8, kt2=-0.03, ua1=5e-9, ub1=-9e-18, uc1=-2e-10, at=4e4, ute=-1.7, prt=500.0)
+
 def charge_card(N):
     """The card of the charge coverage cells (B13): overlaps, the CV offsets of length and width and every charge param off its
     default."""
@@ -290,6 +304,17 @@ def junction_card(N):
     """The card of the junction-capacitance cells (B13): the bottom, sidewall and gate-edge capacitances, potentials and
     gradings off their defaults."""
     return with_card(N, cj=6e-4, mj=0.45, pb=0.9, cjsw=6e-10, mjsw=0.3, pbsw=0.85, cjswg=4e-10, mjswg=0.35, pbswg=0.95)
+
+def full_card_cells(N, P):
+    """The cells of the drain-current card (B12): every threshold, mobility, saturation, output-resistance, substrate and
+    temperature param off its default, and the latch whose operating point `off` decides."""
+    full = full_card(N)
+    gate_sweep('full_card_saturation', 'every drain-current param off its default, a short narrow device: id against vgs at vds = 1.8 V, vbs = -0.5 V', full, 1.8, -0.5, 0.0, 1.8, 0.1, instance=SMALL)
+    gate_sweep('full_card_linear', 'every drain-current param off its default, a short narrow device: id against vgs at vds = 0.05 V, vbs = -0.5 V', full, 0.05, -0.5, 0.0, 1.8, 0.1, instance=SMALL)
+    drain_sweep('full_card_output', 'every drain-current param off its default, a short narrow device: id against vds at vgs = 1.2 V, vbs = -0.5 V', full, 1.2, -0.5, 0.0, 1.8, 0.1, instance=SMALL)
+    hot = with_card(full, **TEMPERATURE_CHANGES)
+    gate_sweep('full_card_temperature', 'the temperature coefficients off their defaults at 100 C: id against vgs at vds = 1.8 V, vbs = -0.5 V', hot, 1.8, -0.5, 0.0, 1.8, 0.1, instance=SMALL, options=('.options temp=100.0',))
+    latch(N, P)
 
 def charge_coverage_cells(N):
     """The cells that see the junction and charge params (B13): the junction currents at a temperature, the junction
@@ -317,6 +342,13 @@ def default_noise_cells(N, P):
     """The noise of each polarity with `noia`, `noib`, `noic` left out (B15): the defaults that depend on the polarity."""
     noise_cell('noise_pmos_defaults', 'a pmos with noimod = 2 and noia, noib, noic left out: the defaults of a pmos', with_card(P, noimod=2, ef=1.1))
     noise_cell('noise_nmos_defaults', 'an nmos with noimod = 2 and noia, noib, noic left out: the defaults of an nmos', with_card(N, noimod=2, ef=1.1))
+
+def latch(N, P):
+    """Two cross-coupled inverters: the operating point has two stable states, and `off` on one transistor picks one."""
+    devices = [Device('mn1', ['q', 'qb', '0', '0'], N, dict(w=2e-6, l=0.18e-6, off=True)), Device('mp1', ['q', 'qb', 'vdd', 'vdd'], P, dict(w=4e-6, l=0.18e-6)),
+               Device('mn2', ['qb', 'q', '0', '0'], N, dict(w=2e-6, l=0.18e-6)), Device('mp2', ['qb', 'q', 'vdd', 'vdd'], P, dict(w=4e-6, l=0.18e-6))]
+    cell('latch_off', 'a latch of two cross-coupled inverters: off on one nmos picks the state of the operating point', 'op', ['v(q)', 'v(qb)'], 'DC_VOLTAGE',
+         [V('v1', 'vdd', '0', 1.8)], devices, '.op')
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
@@ -348,7 +380,7 @@ def main():
     # junction diodes forward and reverse
     bulk_sweep('junctions', 'the source and drain junctions from -2 V to 0.8 V on the bulk, past ijth', with_card(N, js=2e-4, jsw=1e-10, nj=1.1, xti=2.0, mj=0.45, mjsw=0.3, ijth=0.2), dict(w=10e-6, l=1e-6, ad=2e-11, as_=2e-11, pd=24e-6, ps=24e-6))
     # substrate current and output-resistance terms
-    drain_sweep('substrate_current', 'the impact-ionization current alpha0, alpha1, beta0 and the DIBL output terms', with_card(N, alpha0=1e-6, alpha1=0.5, beta0=20.0, pdiblcb=-0.05, pvag=0.5), 1.4, 0.0, 0.0, 1.8, 0.05)
+    drain_sweep('substrate_current', 'the impact-ionization current alpha0, alpha1, beta0 and the DIBL output terms', with_card(N, alpha0=1e-6, alpha1=0.5, beta0=8.0, pdiblcb=-0.05, pvag=0.5), 1.4, 0.0, 0.0, 1.8, 0.05)
     # geometry grid
     geometry = dict(short=(0.18e-6, 10e-6), long=(10e-6, 10e-6), narrow=(1e-6, 0.5e-6), wide=(1e-6, 50e-6),
                     short_narrow=(0.18e-6, 0.5e-6), short_wide=(0.18e-6, 50e-6), long_narrow=(10e-6, 0.5e-6), long_wide=(10e-6, 50e-6))
@@ -388,7 +420,7 @@ def main():
     drain_ac_cell('channel_ac_zero_drain_capmod2', 'capmod 2 at exactly vds = 0 in AC (b3ld.c 1846-1851: VdseffCV is 0 with its drain derivative kept), the gate at 1.8 V', with_card(N, capmod=2), 1.8, instance=dict(w=10e-6, l=5e-6))
     # NQS in AC and transient
     ac_cell('nqs_ac', 'the non-quasi-static charge nqsmod = 1 in AC', N, 1.0, 1.8, instance=dict(w=10e-6, l=5e-6, nqsmod=1))
-    tran_cell('nqs_tran', 'the non-quasi-static charge nqsmod = 1 under a gate step', N, instance=dict(w=10e-6, l=5e-6, nqsmod=1))
+    tran_cell('nqs_tran', 'the non-quasi-static charge nqsmod = 1 under a gate step, the Elmore constant elm = 2', with_card(N, elm=2.0), instance=dict(w=10e-6, l=5e-6, nqsmod=1))
     ac_cell('acnqs_ac', 'the AC non-quasi-static model acnqsmod = 1 (ngspice regression acFreq_acnqsmod) at vgs = vds = 1.8 V', with_card(N, acnqsmod=1), 1.8, 1.8, instance=dict(w=10e-6, l=5e-6))
     ac_cell('acnqs_with_nqs', 'acnqsmod = 1 with nqsmod = 1: the small-signal relaxation replaces the deficit node in AC', with_card(N, acnqsmod=1), 1.0, 1.8, instance=dict(w=10e-6, l=5e-6, nqsmod=1))
     closed_form('acnqs_common_mode', 'acnqsmod = 1 with the four terminals driven by one AC source at vgs = vds = 1.8 V: no terminal current', 'ac',
@@ -419,17 +451,17 @@ def main():
     gate_sweep('binned', 'a binned card: length, width and cross terms of vth0, k1, u0, vsat, rdsw', with_card(N, lvth0=0.01, wvth0=-0.005, pvth0=0.001, lk1=0.02, wk1=0.01, lu0=5.0, wu0=-2.0, pu0=0.5, lvsat=1000.0, wrdsw=-5.0), 1.8, 0.0, 0.0, 1.8, 0.1, instance=dict(w=2e-6, l=0.5e-6))
     gate_sweep('binunit_meters', 'binunit = 0: the binned terms read in meters', with_card(N, binunit=0, lvth0=1e-8, wvth0=-5e-9), 1.8, 0.0, 0.0, 1.8, 0.1, instance=dict(w=2e-6, l=0.5e-6))
     gate_sweep('binned_every_term', 'every length, width and cross term of the binned parameters set to a small share of its base', with_card(N, **binned_terms(N)), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6))
-    gate_sweep('process_terms', 'the remaining process terms: cdscb, cdscd, cit, ags, poly depletion (ngate), k3b, dvt0w, prwg, prwb, prt, kt1l, b0, b1, dwg, dwb, the offsets of length and width and their exponents, the CV offsets, tox and the bin limits', with_card(N, cdscb=1e-5, cdscd=1e-5, cit=1e-5, ags=0.02, ngate=5e20, k3b=1.0, dvt0w=0.1, prwg=0.05, prwb=-0.05, prt=10.0, kt1l=1e-9, b0=1e-8, b1=1e-7, dwg=-1e-9, dwb=1e-9, cf=1e-10, cgso=1e-10, cgdo=1e-10, tox=1.4e-8, lint=1e-8, wint=5e-8, ll=1e-15, lw=1e-15, lwl=1e-22, wl=1e-15, ww=1e-15, wwl=1e-22, lln=1.1, wln=1.1, lwn=1.1, wwn=1.1, llc=1e-15, lwc=1e-15, lwlc=1e-22, wlc=1e-15, wwc=1e-15, wwlc=1e-22, dlc=2e-8, dwc=3e-8, lintnoi=1e-9, xw=1e-8, lmin=1e-8, lmax=1e-3, wmin=1e-8, wmax=1e-3), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6))
+    gate_sweep('process_terms', 'the remaining process terms: cdscb, cdscd, cit, ags, poly depletion (ngate), k3b, dvt0w, prwg, prwb, prt, kt1l, b0, b1, dwg, dwb, the offsets of length and width and their exponents, the CV offsets, tox and the bin limits', with_card(N, cdscb=1e-5, cdscd=1e-5, cit=1e-5, ags=0.02, ngate=5e20, k3b=1.0, dvt0w=0.1, prwg=0.05, prwb=-0.05, prt=10.0, kt1l=1e-9, b0=1e-8, b1=1e-7, dwg=-1e-9, dwb=1e-9, cf=1e-10, cgso=1e-10, cgdo=1e-10, tox=1.4e-8, lint=1e-8, wint=5e-8, ll=1e-15, lw=1e-15, lwl=1e-22, wl=1e-15, ww=1e-15, wwl=1e-22, lln=1.1, wln=1.1, lwn=1.1, wwn=1.1, llc=1e-15, lwc=1e-15, lwlc=1e-22, wlc=1e-15, wwc=1e-15, wwlc=1e-22, dlc=2e-8, dwc=3e-8, lintnoi=1e-9, xw=1e-8, lmin=1e-8, lmax=1e-3, wmin=1e-8, wmax=1e-3), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=0.6e-6, l=0.25e-6))
     process = with_card(N, cdscb=1e-5, cdscd=1e-5, cit=1e-5, ags=0.02, ngate=5e20, k3b=1.0, dvt0w=0.1, prwg=0.05, prwb=-0.05, prt=10.0, kt1l=1e-9, b0=1e-8, b1=1e-7, dwg=-1e-9, dwb=1e-9, cf=1e-10, cgso=1e-10, cgdo=1e-10, tox=1.4e-8, lint=1e-8, wint=5e-8, ll=1e-15, lw=1e-15, lwl=1e-22, wl=1e-15, ww=1e-15, wwl=1e-22, lln=1.1, wln=1.1, lwn=1.1, wwn=1.1, llc=1e-15, lwc=1e-15, lwlc=1e-22, wlc=1e-15, wwc=1e-15, wwlc=1e-22, dlc=2e-8, dwc=3e-8, lintnoi=1e-9, xw=1e-8, lmin=1e-8, lmax=1e-3, wmin=1e-8, wmax=1e-3)
     process_binned = with_card(process, k2=0.01, a1=0.1, pdiblcb=-0.05, pvag=0.5, alpha0=1e-6, alpha1=0.5)
     gate_sweep('binned_process_terms', 'the length, width and cross terms of the process terms above, of k2, a1, pdiblcb, pvag, alpha0 and alpha1', with_card(process_binned, **binned_terms(process_binned)), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=1e-6))
     gate_sweep('doping_per_cubic_metre', 'nch, lnch, ngate and lngate given in m^-3 (above the thresholds of b3mpar.c): ngspice reads each times 1e-6', with_card(N, nch=2.4e23, lnch=1e22, ngate=5e25, lngate=2e24), 1.8, -0.5, 0.0, 1.8, 0.1, instance=dict(w=10e-6, l=0.5e-6))
-    body = with_card(N, gamma1=0.6, gamma2=0.5, vbx=-1.0, xt=1.6e-7, vbm=-2.5)
+    body = with_card(N, gamma1=0.6, gamma2=0.5, vbx=-1.0, xt=3e-7, vbm=-2.5)
     del body['k1']
     del body['k2']
     body.update({name: value for name, value in binned_terms(body).items() if name[1:] in ('gamma1', 'gamma2', 'vbx')})
     gate_sweep('body_effect_gamma', 'k1 and k2 left out: the body effect from gamma1, gamma2, vbx, xt and vbm', body, 0.1, -1.0, 0.0, 1.8, 0.05)
-    drain_sweep('area_calculation_resistance', 'acm = 2: the series resistances of ld, ldif, rdc, rsc, the width multiplier wmlt and xw', with_card(N, acm=2, hdif=1e-6, ld=5e-8, ldif=1e-7, rdc=5.0, rsc=5.0, wmlt=0.95, xw=1e-8, rsh=20.0), 1.2, 0.0, 0.0, 1.8, 0.05)
+    drain_sweep('area_calculation_resistance', 'acm = 2: the series resistances of ld, ldif, rdc, rsc, the width multiplier wmlt and xw', with_card(N, acm=2, hdif=1e-6, ld=5e-8, ldif=1e-7, rd=2000.0, rs=2000.0, rdc=5.0, rsc=5.0, wmlt=0.95, xw=1e-8, rsh=20.0), 1.2, 0.0, 0.0, 1.8, 0.05)
     cell('initial_conditions', 'the initial conditions icvds, icvgs, icvbs of a transient that starts without an operating point', 'tran', ['v(d)', 'v(g)'], 'TRAN_VOLTAGE',
          [V('v1', 'vg', '0', 1.2), R('rg', 'vg', 'g', 10000.0), V('v2', 'vdd', '0', 1.8), R('rd', 'vdd', 'd', 1000.0), V('v3', 'b', '0', -0.2)],
          [Device('m1', ['d', 'g', '0', 'b'], N, dict(w=10e-6, l=1e-6, icvds=1.0, icvgs=1.2, icvbs=-0.2))], '.tran 5p 2n uic')
@@ -443,6 +475,7 @@ def main():
     ac_cell('regression_ac_mobmod', 'ngspice tests/bsim3 acFreq_mobmod: mobmod = 2 at vgs = vds = 1.8 V', with_card(N, mobmod=2), 1.8, 1.8)
     noise_cell('regression_noise1', 'ngspice tests/bsim3 noise1 at vgs = 1.4 V', with_card(N, noimod=1, kf=1e-30, af=1.2, ef=1.1), vg=1.4)
     noise_cell('regression_noise2', 'ngspice tests/bsim3 noise2 at vgs = 1.4 V', with_card(N, noimod=2, noia=1e20, noib=5e4, noic=-1.4e-12, em=4.1e7, ef=1.1), vg=1.4)
+    full_card_cells(N, P)
     charge_coverage_cells(N)
     default_noise_cells(N, P)
     refused('the safe-operating-area records of b3soachk.c', 'tran',

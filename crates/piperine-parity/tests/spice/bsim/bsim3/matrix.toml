@@ -569,7 +569,7 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the non-quasi-static charge nqsmod = 1 under a gate step"
+condition = "the non-quasi-static charge nqsmod = 1 under a gate step, the Elmore constant elm = 2"
 analysis = "tran"
 case = "nqs_tran"
 quantities = ["v(g)", "v(d)"]
@@ -810,6 +810,41 @@ analysis = "noise"
 case = "regression_noise2"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
+
+[[cell]]
+condition = "every drain-current param off its default, a short narrow device: id against vgs at vds = 1.8 V, vbs = -0.5 V"
+analysis = "dc"
+case = "full_card_saturation"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "every drain-current param off its default, a short narrow device: id against vgs at vds = 0.05 V, vbs = -0.5 V"
+analysis = "dc"
+case = "full_card_linear"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "every drain-current param off its default, a short narrow device: id against vds at vgs = 1.2 V, vbs = -0.5 V"
+analysis = "dc"
+case = "full_card_output"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the temperature coefficients off their defaults at 100 C: id against vgs at vds = 1.8 V, vbs = -0.5 V"
+analysis = "dc"
+case = "full_card_temperature"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a latch of two cross-coupled inverters: off on one nmos picks the state of the operating point"
+analysis = "op"
+case = "latch_off"
+quantities = ["v(q)", "v(qb)"]
+contract = "DC_VOLTAGE"
 
 [[cell]]
 condition = "the junction currents at 100 C: xti, nj, js, jsw and ijth, the bulk from -2 V to 0.7 V"
