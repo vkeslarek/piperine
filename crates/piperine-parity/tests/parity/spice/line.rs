@@ -533,7 +533,8 @@ impl LineRefusal {
 
 #[test]
 fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
-    // deviations CPL-6 and TXL-2: each refusal ngspice does not make, reached and named
+    // deviations CPL-6 and TXL-2, each refusal reached and named: the cpl ones and the negative loss of a txl ngspice does not
+    // make (it runs, or stops in the transient), the distortionless txl ngspice also refuses, by the step that fails
     let cases = [
         (LineRefusal::pair("[[5.0, 5.0], [5.0, 5.0]]", "[[2e-3, -5e-4], [-5e-4, 1e-3]]", "0.3"), "cpl: a leaky line needs a positive definite resistance matrix"),
         (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 5e-3], [5e-3, 1e-3]]", "0.3"), "cpl: the conductance matrix of the multiconductor system is not positive semidefinite"),

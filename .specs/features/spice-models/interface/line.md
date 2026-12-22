@@ -99,7 +99,7 @@ ngspice: element `Y`, `.model ... txl` (`txl/`). A lossy line with each end refe
 | `g` | `g` | `f64`, required | S/m | Conductance per length. | required (ngspice: fatal if not given; zero is allowed) | none |
 | `length` | `length` | `f64`, required | m | Length of the line. | required: the model's `length`; ngspice lets the instance's override it, one param here | `length != 0.0`: zero is fatal (`txlsetup.c`) |
 
-**Decision (fix round 3, TXL-2):** a distortionless lossy line (`g / c == r / l`, not lossless) is refused by name at elaboration; `txlsetup.c` runs it as NaN.
+**Decision (fix round 3, TXL-2):** a distortionless lossy line (`g / c == r / l`, not lossless) is refused by name at elaboration; ngspice refuses it too, exiting at setup with "Gaussian elimination fails during setup of TXL" (fix round 4, finding 65).
 
 ## `CoupledTransmissionLines<const N: usize>(near, far)`
 
