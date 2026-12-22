@@ -12,5 +12,5 @@ P1 a1 a2 0 b1 b2 0 pairmod
 +C=1e-10 -1e-11 1e-10
 +length=0.3
 .options interp
-.tran 0.02n 20n 0 0.02n
+.tran 0.02n 20n 0 1p
 .end

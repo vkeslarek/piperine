@@ -6,12 +6,11 @@ analysis = "tran"
 reason = "ngspice-47's cpl setup is neither the line nor its series at its loss (deviation CPL-1: cplsetup.c 1211, the polynomials in y = Scaling_F / s read as if in 1/s and fitted through samples 8 length apart): the loss of these lines (R length / 2 Z0 near 6e-3) is dropped by ngspice; the library runs each mode as the txl line (the loss here is diagonal in the modes of L and C, equal lines with equal couplings); the twin is kept for an ngspice that computes the series"
 
 [[cell]]
-condition = "a nearly lossless coupled pair (R at the 1e-4 ohm/m floor of cpl, G = 0, where deviation CPL-1 moves nothing), a pulse into line 1, 50 ohm terminations: the near- and far-end crosstalk on line 2; compared off the arrivals of the edges, the windows where ngspice-47's own run is converged (its run at the deck's 0.02 ns cap within 0.3 of TRAN_VOLTAGE of its run at 1 ps): on the arrivals it is up to 6.7 mV from that run, 2.9 to 6.8 % of its samples outside the bound (measured, fix round 3), and its step error there falls with neither a 1 ps cap nor 2 ns edges"
+condition = "a nearly lossless coupled pair (R at the 1e-4 ohm/m floor of cpl, G = 0, where deviation CPL-1 moves nothing), a pulse into line 1, 50 ohm terminations: the near- and far-end crosstalk on line 2; at the deck's 1 ps step cap ngspice-47 is within 0.43 of TRAN_VOLTAGE of the exact lossless modal solution on every row, where at 0.02 ns it is 825 times the bound off at the arrivals of the edges (measured in the review of round 4; the error is not monotone in the cap)"
 analysis = "tran"
 case = "pair_crosstalk"
 quantities = ["v(a1)", "v(b1)", "v(a2)", "v(b2)"]
 contract = "TRAN_VOLTAGE"
-compared = [["0", "2.39n"], ["3.06n", "3.93n"], ["4.77n", "5.47n"], ["6.47n", "7.01n"], ["8.18n", "8.56n"], ["9.89n", "10.10n"]]
 
 [[cell]]
 condition = "one line of the cpl model, the line of the single_lossy step"
@@ -24,20 +23,18 @@ analysis = "tran"
 reason = "ngspice-47's cpl setup is neither the line nor its series at its loss (deviation CPL-1: cplsetup.c 1211, the polynomials in y = Scaling_F / s read as if in 1/s and fitted through samples 8 length apart): the loss of this pair (R length / 2 Z0 near 1e-3) is dropped by ngspice; the library runs its even and odd modes as txl lines, which a_symmetric_lossy_pair_equals_its_even_and_odd_lines holds; the twin is kept for an ngspice that computes the series"
 
 [[cell]]
-condition = "the coupled pair of pair_crosstalk with both far ends open; compared off the arrivals of the edges, the windows where ngspice-47's own run is converged (its run at the deck's 0.02 ns cap within 0.3 of TRAN_VOLTAGE of its run at 1 ps): on the arrivals it is up to 6.7 mV from that run, 2.9 to 6.8 % of its samples outside the bound (measured, fix round 3), and its step error there falls with neither a 1 ps cap nor 2 ns edges"
+condition = "the coupled pair of pair_crosstalk with both far ends open; at the deck's 1 ps step cap ngspice-47 is within 0.80 of TRAN_VOLTAGE of the exact lossless modal solution on every row, where at 0.02 ns it is 901 times the bound off at the arrivals of the edges (measured in the review of round 4; the error is not monotone in the cap)"
 analysis = "tran"
 case = "pair_open"
 quantities = ["v(b1)", "v(b2)"]
 contract = "TRAN_VOLTAGE"
-compared = [["0", "2.39n"], ["3.06n", "3.93n"], ["4.77n", "5.47n"], ["6.47n", "7.01n"], ["8.18n", "8.56n"], ["9.89n", "10.10n"]]
 
 [[cell]]
-condition = "the coupled pair of pair_crosstalk with both far ends shorted through 1 ohm; compared off the arrivals of the edges, the windows where ngspice-47's own run is converged (its run at the deck's 0.02 ns cap within 0.3 of TRAN_VOLTAGE of its run at 1 ps): on the arrivals it is up to 6.7 mV from that run, 2.9 to 6.8 % of its samples outside the bound (measured, fix round 3), and its step error there falls with neither a 1 ps cap nor 2 ns edges"
+condition = "the coupled pair of pair_crosstalk with both far ends shorted through 1 ohm; at the deck's 1 ps step cap ngspice-47 is within 0.20 of TRAN_VOLTAGE of the exact lossless modal solution on every row, where at 0.02 ns it is 144 times the bound off at the arrivals of the edges (measured in the review of round 4; the error is not monotone in the cap)"
 analysis = "tran"
 case = "pair_shorted"
 quantities = ["v(a1)", "v(a2)"]
 contract = "TRAN_VOLTAGE"
-compared = [["0", "2.39n"], ["3.06n", "3.93n"], ["4.77n", "5.47n"], ["6.47n", "7.01n"], ["8.18n", "8.56n"], ["9.89n", "10.10n"]]
 
 [[cell]]
 condition = "AC of the coupled lines"
