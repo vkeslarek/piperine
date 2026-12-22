@@ -1,4 +1,4 @@
-//! Twin of `rlc_sine.cir`: a 50 MHz sine into the RLC line, a 50 ohm load.
+//! Twin of `rlc_sine.cir`: a 50 MHz sine into the RLC line, a 50 ohm load (step cap 0.02 ns: at 0.1 ns ngspice-47 is 4.4 mV from its own 5 ps run, at 0.02 ns 1.9 mV).
 mod devices;
 use devices::*;
 use std::spice::line::LossyTransmissionLine;

@@ -1,4 +1,4 @@
-//! Twin of `rlc_step.cir`: the RLC line of ngspice's ltra1_1_line deck, a pulse through 50 ohms into it, a 50 ohm load.
+//! Twin of `rlc_step.cir`: the RLC line of ngspice's ltra1_1_line deck, a pulse through 50 ohms into it, a 50 ohm load (step cap 0.02 ns: at 0.1 ns ngspice-47 is 16 mV from its own 1 ps run, at 0.02 ns 4.8 mV).
 mod devices;
 use devices::*;
 use std::spice::line::{LineStepControl, LossyTransmissionLine};

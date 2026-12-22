@@ -1,4 +1,4 @@
-//! Twin of `rlc_slope_tolerance.cir`: the RLC line of rlc_step with nosteplimit and the slope tolerances rel=3 abs=5 of the step one delay after a changing slope.
+//! Twin of `rlc_slope_tolerance.cir`, which no cell compares (it holds `rel`, `abs` set for the step-only reason cell): the RLC line of rlc_step with nosteplimit and the slope tolerances rel=3 abs=5 of the step one delay after a changing slope.
 mod devices;
 use devices::*;
 use std::spice::line::{LineStepControl, LossyTransmissionLine};
