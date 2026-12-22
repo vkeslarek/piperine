@@ -3,14 +3,14 @@ V1 vdd 0 DC 1.0
 V2 g 0 DC 1.0 AC 1
 V3 b 0 DC -0.5
 R1 vdd d 1k
-M1 d g 0 b card rbodymod=2 rgatemod=1 l=1e-6 w=2e-6 as=1e-11 ad=1e-11 ps=1e-5 pd=1e-5 nrs=1.0 nrd=1.0
+M1 d g 0 b card rbodymod=2 rgatemod=1 l=1.5e-6 w=2e-6 as=1e-11 ad=1e-11 ps=1e-5 pd=1e-5 nrs=1.0 nrd=1.0
 .model card nmos (level=14
 + igcmod=1 igbmod=1 toxe=1.5e-9 agidl=1e-6 rdsmod=1 tnoimod=2
 + jtss=100.0 jtsd=100.0 jtssws=0.0001 jtsswd=0.0001 jtsswgs=0.0001 jtsswgd=0.0001
-+ rsh=10.0 pacde=0.0105 pmoin=0.1575 pnoff=0.0105 pvoffcv=0.0001 pxrcrg1=0.126
-+ pxrcrg2=0.0105 plambda=0.002 pvtl=2100.0 pxn=0.0315 peu=0.017535 pucs=0.017535
-+ pvfbsdoff=0.0001 ptvfbsdoff=0.0001 ptvoff=0.0001 ptnfactor=0.0001 pteta0=0.0001 ptvoffcv=0.0001
-+ lku0we=0.0001 wku0we=0.0001 pk2we=0.0001 pku0we=0.0001 tnoia=1.575 tnoib=3.675
++ rsh=10.0 pacde=0.105 pmoin=1.575 pnoff=0.105 pvoffcv=0.001 pxrcrg1=1.26
++ pxrcrg2=0.105 plambda=0.02 pvtl=21000.0 pxn=0.315 peu=0.17535 pucs=0.17535
++ pvfbsdoff=0.001 ptvfbsdoff=0.001 ptvoff=0.001 ptnfactor=0.001 pteta0=0.001 ptvoffcv=0.001
++ lku0we=0.001 wku0we=0.001 pk2we=0.001 pku0we=0.001 tnoia=1.575 tnoib=3.675
 + tnoic=0.01 rnoia=0.60585 rnoib=0.54222 rnoic=0.41475 gidlclamp=-1.05e-5 idovvds=1.05e-9
 + ntnoi=1.05 em=4.305e7 vgs_max=1.05e99 vgd_max=1.05e99 vgb_max=10.0 vds_max=1.05e99
 + vbs_max=10.0 vbd_max=1.05e99 vgsr_max=10.0 vgdr_max=10.0 vgbr_max=10.0

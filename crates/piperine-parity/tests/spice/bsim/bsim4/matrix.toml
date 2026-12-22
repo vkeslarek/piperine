@@ -324,9 +324,16 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "mobmod = 6 on a deck where it acts"
+condition = "mobmod = 2, coulomb on a deck where it acts"
 analysis = "op"
-case = "mobmod_6"
+case = "mobmod_coulomb_2"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "mobmod = 6, coulomb on a deck where it acts"
+analysis = "op"
+case = "mobmod_coulomb_6"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
@@ -1302,3 +1309,136 @@ analysis = "noise"
 case = "coverage_18"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
+
+[[cell]]
+condition = "the deck of the coverage cells with its own values: the gate and body currents, the resistance networks and the noise on: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_reference_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params m to xt moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_01_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params kt1 to lc moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_02_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params xn to cgisl moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_03_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params rgisl to tnjtsd moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_04_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params tnjtsswd to lxj moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_05_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params lvsat to ldrout moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_06_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params ldsub to lb1 moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_07_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params lcgsl to laigbinv moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_08_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params lbigbinv to wa2 moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_09_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params wketa to wuc moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_10_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params wuc1 to wclc moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_11_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params wcle to wntox moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_12_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params weigbinv to pphin moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_13_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params pngate to plp moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_14_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params pute to pagidl moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_15_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params pbgidl to pvfb moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_16_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params pacde to vgbr_max moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_17_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the params vbsr_max to vbdr_max moved off their defaults, on the deck of coverage_reference: the drain, gate and body currents of the operating point"
+analysis = "op"
+case = "coverage_18_currents"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
+contract = "DC_CURRENT"

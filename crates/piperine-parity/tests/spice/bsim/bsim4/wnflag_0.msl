@@ -3,6 +3,14 @@ mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim4, MosfetPolarity};
 
+/// The bins `card.1` and `card.2` of the deck, chosen by `w / nf` when `wnflag` is not 0, else by `w` (ngspice-47
+/// `inpgmod.c` 281-300).
+fn binned_card(w: f64, nf: f64, wnflag: i32) -> Bsim4 {
+    let width = if wnflag != 0 { w / nf } else { w };
+    if width >= 1e-6 && width < 3e-6 { Bsim4 { polarity: MosfetPolarity::Nmos, nf: 2.0, w: 4e-6, l: 1e-6, wnflag: 0, lmin: 1e-7, lmax: 1e-5, wmin: 1e-6, wmax: 3e-6, vth0: 0.5 } }
+    else { Bsim4 { polarity: MosfetPolarity::Nmos, nf: 2.0, w: 4e-6, l: 1e-6, wnflag: 0, lmin: 1e-7, lmax: 1e-5, wmin: 3e-6, wmax: 1e-5, vth0: 0.4 } }
+}
+
 module Wnflag0() {
     signal vdd: Electrical;
     signal d: Electrical;
@@ -12,9 +20,5 @@ module Wnflag0() {
     let v2 = Source { dc: 1.0 }(g, gnd);
     let v3 = Source { dc: 0.0 }(b, gnd);
     let r1 = Resistor { r: 1000.0 }(vdd, d);
-    let m1 = Bsim4 {
-        polarity: MosfetPolarity::Nmos,
-        nf: 2.0,
-        wnflag: 0,
-    }(d, g, gnd, b);
+    let m1 = binned_card(4e-6, 2.0, 0)(d, g, gnd, b);
 }

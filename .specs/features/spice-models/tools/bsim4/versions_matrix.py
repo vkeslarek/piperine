@@ -76,11 +76,12 @@ class VersionWriter(Writer):
 
     def netlist(self, cell, instance, model):
         text = super().netlist(cell, instance, model)
-        return text.replace(f".model card {cell.polarity} (level=14", f".model card {cell.polarity} (level=14 version={self.release}")
+        return re.sub(rf"(\.model card(?:\.\d+)? {cell.polarity} \(level=14)", rf"\1 version={self.release}", text)
 
     def model(self, cell, msl):
         text = super().model(cell, msl)
         text = text.replace("use std::spice::bsim::{Bsim4, MosfetPolarity};", f"use std::spice::bsim::{{{self.module}, MosfetPolarity}};")
+        text = text.replace("-> Bsim4 {", f"-> {self.module} {{").replace("{ Bsim4 { ", f"{{ {self.module} {{ ")
         return text.replace("    let m1 = Bsim4 {", f"    let m1 = {self.module} {{")
 
     def write(self, cells):

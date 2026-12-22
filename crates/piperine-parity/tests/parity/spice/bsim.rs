@@ -32,23 +32,23 @@ fn the_bsim4_smoke_twins_answer_as_ngspice_does() {
 #[test]
 fn the_bsim4_matrix_answers_as_ngspice_does() {
     let (cells, comparisons) = BsimMatrix::walk("bsim4");
-    assert!(cells == 186 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells == 206 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_bsim4_version_4_7_matrix_answers_as_ngspice_does() {
     let (cells, comparisons) = BsimMatrix::walk("bsim4_v7");
-    assert!(cells == 124 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells == 147 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_bsim4_version_4_6_matrix_answers_as_ngspice_does() {
     let (cells, comparisons) = BsimMatrix::walk("bsim4_v6");
-    assert!(cells == 116 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells == 138 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }
 
 #[test]
 fn the_bsim4_version_4_5_matrix_answers_as_ngspice_does() {
     let (cells, comparisons) = BsimMatrix::walk("bsim4_v5");
-    assert!(cells == 108 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+    assert!(cells == 128 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
 }

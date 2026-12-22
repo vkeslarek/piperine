@@ -10,13 +10,15 @@ module Rdsmod1() {
     signal b: Electrical;
     let v1 = Source { dc: 1.0 }(vdd, gnd);
     let v2 = Source { dc: 1.0 }(g, gnd);
-    let v3 = Source { dc: 0.0 }(b, gnd);
+    let v3 = Source { dc: -1.0 }(b, gnd);
     let r1 = Resistor { r: 1000.0 }(vdd, d);
     let m1 = Bsim4V6 {
         polarity: MosfetPolarity::Nmos,
         rsh: 10.0,
         nrs: Some(1.0),
         nrd: Some(1.0),
+        rsw: 2000.0,
+        rdw: 2000.0,
         rdsmod: 1,
     }(d, g, gnd, b);
 }

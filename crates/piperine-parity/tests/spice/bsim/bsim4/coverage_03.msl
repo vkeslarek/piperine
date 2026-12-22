@@ -28,7 +28,7 @@ module Coverage03() {
         jtsswd: Some(0.0001),
         jtsswgs: 0.0001,
         jtsswgd: Some(0.0001),
-        l: 1e-6,
+        l: 1.5e-6,
         w: 2e-6,
         as_: Some(1e-11),
         ad: Some(1e-11),

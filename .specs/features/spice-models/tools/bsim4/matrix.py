@@ -42,7 +42,8 @@ LAYOUT = {"l": "1e-7", "w": "4e-6", "nf": "4.0", "rsh": "50.0", "dmcg": "1e-7", 
 FORWARD = {"body": 0.6, "quantities": (["i(v1)", "i(v3)"], "DC_CURRENT")}
 SELECTOR_DECKS = {
     "min": [("", dict(LAYOUT), FORWARD)],
-    "geomod": [("", {**LAYOUT, "nf": "3.0"}, {**FORWARD, "choices": list(range(9))}),
+    # dmdg far from dmcg and dmci, so a merged end differs from a shared or isolated one
+    "geomod": [("", {**LAYOUT, "nf": "3.0", "dmdg": "2e-6", "dmcg": "1e-8", "dmci": "2e-7"}, {**FORWARD, "body": 0.7, "choices": list(range(9))}),
                ("wide", dict(LAYOUT), {**FORWARD, "choices": [9, 10]})],
     "rgeomod": [("", {**LAYOUT, "nf": "3.0"}, FORWARD)],
     "permod": [("", {**LAYOUT, "nf": "3.0", "ps": "1e-5", "pd": "1.2e-5"}, FORWARD)],
@@ -57,21 +58,27 @@ SELECTOR_DECKS = {
     "paramchk": [("", {"a2": "0.005", "a1": "0.1"}, {})],
     "binunit": [("", {"lmin": "5e-7", "lmax": "2e-5", "wmin": "5e-7", "wmax": "2e-5", "lvth0": "0.01", "wvth0": "0.02", "pvth0": "0.001",
                       "lu0": "0.001", "wu0": "0.002"}, {})],
-    "mobmod": [("", {"ud": "1e14", "eu": "1.0"}, {"body": -0.5})],
+    # uc of the size the mobmod 0, 2, 4 forms read (m/V^2) and a body bias, so uc enters each form apart; ud 10 keeps mobmod 3
+    # on, the coulomb ud of mobmod 6 needs 1e17 (b4ld.c 1456-1565): measured apart by 2.7e-3 or more
+    "mobmod": [("", {"uc": "2e-10", "eu": "1.0", "ud": "10.0"}, {"body": -1.0, "choices": [0, 1, 2, 3, 4, 5]}),
+               ("coulomb", {"uc": "2e-10", "eu": "1.0", "ud": "1e17"}, {"body": -1.0, "choices": [2, 6]})],
     "gidlmod": [("", {"agidl": "1e-6", "bgidl": "1e9", "egidl": "0.2", "toxe": "1.2e-9", "rgidl": "1.0", "kgidl": "0.1", "fgidl": "0.5"},
                  {"drain": 1.5, "gate": -0.5, "quantities": (["i(v3)"], "DC_CURRENT")})],
     # a source and drain resistance of their own (rsh times the squares): without one ngspice resets the conductance to 1e3
-    "rdsmod": [("", {"rsh": "10.0", "nrs": "1.0", "nrd": "1.0"}, {})],
+    "rdsmod": [("", {"rsh": "10.0", "nrs": "1.0", "nrd": "1.0", "rsw": "2000.0", "rdw": "2000.0"}, {"body": -1.0})],
     "tnoimod": [("", {"rsh": "10.0", "nrs": "1.0", "nrd": "1.0"}, {})],
     "cvchargemod": [("", {"minvcv": "2.0", "voffcvl": "1e-8"}, {"analysis": "ac", "gate": 0.3, "frequency": "dec 2 1Meg 100G"})],
-    "wnflag": [("", {"nf": "2.0"}, {})],
+    # two binned cards: w / nf = 2u falls in card.1, w = 4u in card.2 (wnflag chooses the bin, inpgmod.c 281-300)
+    "wnflag": [("", {"nf": "2.0", "w": "4e-6", "l": "1e-6"},
+                {"bins": [{"lmin": "1e-7", "lmax": "1e-5", "wmin": "1e-6", "wmax": "3e-6", "vth0": "0.5"},
+                          {"lmin": "1e-7", "lmax": "1e-5", "wmin": "3e-6", "wmax": "1e-5", "vth0": "0.4"}]})],
 }
 
 # the deck of the coverage cells: gate tunnelling, GIDL, the gate, body and bias-dependent resistances, the holistic thermal
 # noise and a reverse body bias (for the trap-assisted tunnelling), under a noise analysis, so most params move the answer
 COVERAGE_DECK = {"igcmod": "1", "igbmod": "1", "toxe": "1.5e-9", "agidl": "1e-6", "rbodymod": "2", "rgatemod": "1", "rdsmod": "1",
                  "tnoimod": "2", "jtss": "100.0", "jtsd": "100.0", "jtssws": "1e-4", "jtsswd": "1e-4", "jtsswgs": "1e-4", "jtsswgd": "1e-4",
-                 "l": "1e-6", "w": "2e-6", "as_": "1e-11", "ad": "1e-11", "ps": "1e-5", "pd": "1e-5", "rsh": "10.0", "nrs": "1.0",
+                 "l": "1.5e-6", "w": "2e-6", "as_": "1e-11", "ad": "1e-11", "ps": "1e-5", "pd": "1e-5", "rsh": "10.0", "nrs": "1.0",
                  "nrd": "1.0"}
 COVERAGE_FREQUENCY = "dec 5 1k 100G"
 
@@ -207,7 +214,7 @@ class Values:
         if base is not None and base in self.page.by_name:
             base_value = self.value(self.page.by_name[base])
             magnitude = abs(self.number(base_value)) if base_value is not None else 0.0
-            return self.literal(0.01 * magnitude) if magnitude > 0.0 else "0.001"
+            return self.literal(0.1 * magnitude) if magnitude > 0.0 else "0.001"
         if param.unit.strip() == "m":
             return "1e-8"
         return "0.01"
@@ -256,6 +263,8 @@ class Cell:
         self.quantities = None
         self.contract = None
         self.gate_resistor = None
+        # a set of binned cards `card.1`, `card.2`, ...: the model entries of each bin beside the card's own
+        self.bins = None
 
     def sign(self):
         return 1.0 if self.polarity == "nmos" else -1.0
@@ -385,10 +394,11 @@ class Writer:
         if cell.gate_resistor:
             lines.append(f"R2 gin g {cell.gate_resistor}")
         lines.append(f"M1 {drain_node} g 0 b card {' '.join(instance)}".rstrip())
-        lines.append(f".model card {cell.polarity} (level=14")
-        for start in range(0, len(model), 6):
-            lines.append("+ " + " ".join(model[start:start + 6]))
-        lines.append("+ )")
+        for name, bin_model in self.cards(cell, model):
+            lines.append(f".model {name} {cell.polarity} (level=14")
+            for start in range(0, len(bin_model), 6):
+                lines.append("+ " + " ".join(bin_model[start:start + 6]))
+            lines.append("+ )")
         if cell.analysis == "op":
             lines.append(".op")
         elif cell.analysis == "dc":
@@ -430,6 +440,11 @@ class Writer:
             lines.append(f"    let r1 = {resistor} {{ r: 1000.0 }}(vdd, d);")
         if cell.gate_resistor:
             lines.append(f"    let r2 = Resistor {{ r: {Values.literal(float(cell.gate_resistor.replace('Meg', 'e6').replace('k', 'e3')))} }}(gin, g);")
+        if cell.bins:
+            card = cell.card
+            lines.append(f"    let m1 = binned_card({Values.literal(card['w'])}, {Values.literal(card['nf'])}, {card['wnflag']})(d, g, gnd, b);")
+            lines.append("}")
+            return "\n".join(lines[:5] + self.bin_function(cell, polarity, msl) + lines[5:]) + "\n"
         lines.append("    let m1 = Bsim4 {")
         lines.append(f"        polarity: MosfetPolarity::{polarity},")
         for entry in msl:
@@ -437,6 +452,29 @@ class Writer:
         lines.append("    }(d, g, gnd, b);")
         lines.append("}")
         return "\n".join(lines) + "\n"
+
+    def cards(self, cell, model):
+        """The model cards of the deck: `card`, or `card.1`, `card.2`, ... with the entries of each bin."""
+        if not cell.bins:
+            return [("card", model)]
+        return [(f"card.{index + 1}", model + [f"{name}={value}" for name, value in bin_card.items()])
+                for index, bin_card in enumerate(cell.bins)]
+
+    def bin_function(self, cell, polarity, msl):
+        """The binning function of the twin (design 3.6 rule 4): the bin whose width range holds `w / nf` when `wnflag` is not
+        0, else `w`, as ngspice's `inpgmod.c` 281-300 chooses among `card.1`, `card.2`."""
+        lines = ["/// The bins `card.1` and `card.2` of the deck, chosen by `w / nf` when `wnflag` is not 0, else by `w` (ngspice-47",
+                 "/// `inpgmod.c` 281-300).", "fn binned_card(w: f64, nf: f64, wnflag: i32) -> Bsim4 {",
+                 "    let width = if wnflag != 0 { w / nf } else { w };"]
+        for index, bin_card in enumerate(cell.bins):
+            entries = [f"polarity: MosfetPolarity::{polarity}"] + msl + [f"{name}: {Values.literal(value)}" for name, value in bin_card.items()]
+            body = "Bsim4 { " + ", ".join(entries) + " }"
+            if index == 0:
+                lines.append(f"    if width >= {Values.literal(bin_card['wmin'])} && width < {Values.literal(bin_card['wmax'])} {{ {body} }}")
+            else:
+                lines.append(f"    else {{ {body} }}")
+        lines += ["}", ""]
+        return lines
 
     def quantities(self, cell):
         if cell.quantities is not None:
@@ -593,7 +631,7 @@ class Matrix:
                     condition = f"{name} = {choice}" + (f", {suffix}" if suffix else "") + (" on a deck where it acts" if deck else "")
                     cell = Cell(case, condition, analysis, card, temperature=settings.get("temperature"))
                     cell.selector, cell.choice = name, choice
-                    for attribute in ("body", "gate", "drain", "frequency"):
+                    for attribute in ("body", "gate", "drain", "frequency", "bins"):
                         if attribute in settings:
                             setattr(cell, attribute, settings[attribute])
                     if "quantities" in settings:
@@ -695,7 +733,17 @@ class Matrix:
                         "coverage_reference", "noise", {**deck, **chunk})
             cell.body, cell.frequency = -0.5, COVERAGE_FREQUENCY
             cells.append(cell)
-        return cells
+        return cells + [self.currents(cell) for cell in cells]
+
+    @staticmethod
+    def currents(noise):
+        """The operating point of a coverage cell's card: the drain, gate and body currents, where the gate tunnelling and GIDL
+        params move the answer that the noise spectrum hardly sees."""
+        cell = Cell(f"{noise.case}_currents", f"{noise.condition}: the drain, gate and body currents of the operating point", "op",
+                    noise.card)
+        cell.body = noise.body
+        cell.quantities, cell.contract = ["i(v1)", "i(v2)", "i(v3)"], "DC_CURRENT"
+        return cell
 
     def coverage_deck(self):
         """The card every coverage cell adds its params to: one where most mechanisms act, so a moved param moves the answer."""
