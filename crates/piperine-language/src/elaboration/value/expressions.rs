@@ -21,8 +21,10 @@ use crate::refusal::forms::{StructureForm, ValueForm};
 use crate::elaboration::constants::OperatorImplementation;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
-use crate::pom::{BinaryOperator, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOperator};
+use crate::pom::{BinaryOperator, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, SyntaxUnaryOperator};
 use crate::types::{Callee, CalleeMethod, CheckedType};
+use crate::evaluation::Evaluator;
+use super::residual_lowering::ResidualValueLowering;
 
 /// The IR type of a type of the subset.
 pub(in crate::elaboration) struct ValueTypes<'a> {
@@ -128,20 +130,26 @@ impl ValueLowering<'_, '_, '_> {
         })
     }
 
-    /// `expr` lowered, or `None` after the diagnostics of what could not be. An expression that fails while nothing
-    /// has been reported is refused by name here, so no position (a statement, a definition, an event expression, a
-    /// value input) can drop it silently.
+    /// `expr` lowered, or `None` after the diagnostics of what could not be: the residual the evaluator gives it at the
+    /// position the scope stands in (`residual_lowering.rs`). An expression that fails while nothing has been reported is refused
+    /// by name here, so no position (a statement, a definition, an event expression, a value input) can drop it silently.
     pub(in crate::elaboration) fn lower_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
-        let lowered = match self.state.types.lifted(expr).filter(|_| !self.state.types.implicit_some(expr)).cloned() {
-            // an argument the checker lifted by a model's own `Lift` impl is that impl's `lift` of it (§3.2.3); the `Some` of
-            // an `Option` is its pair, read where the argument is
-            Some(lift) => self.lower_expression_unchecked(scope, expr).and_then(|written| self.lower_lift(scope, expr, &lift, written)),
-            None => self.lower_expression_unchecked(scope, expr),
-        };
+        let position = scope.values.position;
+        let lowered = Evaluator::residual(expr, position, &mut ResidualValueLowering::new(self, scope)).map(|evaluated| evaluated.residual);
         if lowered.is_none() && self.state.diagnostics.is_empty() {
             self.elaboration.refuse_silent_failure(scope.values.file, self.state.design.expression_node(expr).span, ValueForm::ThisExpression);
         }
         lowered
+    }
+
+    /// `expr` lowered as written, form by form: the residual of a position that asks no known value.
+    pub(super) fn lower_expression_as_written(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<LoweredExpr> {
+        match self.state.types.lifted(expr).filter(|_| !self.state.types.implicit_some(expr)).cloned() {
+            // an argument the checker lifted by a model's own `Lift` impl is that impl's `lift` of it (§3.2.3); the `Some` of
+            // an `Option` is its pair, read where the argument is
+            Some(lift) => self.lower_expression_unchecked(scope, expr).and_then(|written| self.lower_lift(scope, expr, &lift, written)),
+            None => self.lower_expression_unchecked(scope, expr),
+        }
     }
 
     /// Lowers an expression to IR, returning `None` on failure without the caller's fallback diagnostic.
@@ -263,10 +271,11 @@ impl ValueLowering<'_, '_, '_> {
         expressions.iter().any(|expression| matches!(self.state.design.expression_node(*expression).kind, BodyExpressionKind::Assign { .. }))
     }
 
-    /// A constant integer expression, or a method of a module type run on the template its param holds (§3.1.4, §8.4.5),
-    /// folded at elaboration: the fold's result (`None` after a diagnostic), or `None` when `expr` is neither.
+    /// The read of an integer name whose value is known (`names_known_value`), or a method of a module type run on the
+    /// template its param holds (§3.1.4, §8.4.5), folded at elaboration: the fold's result (`None` after a diagnostic), or
+    /// `None` when `expr` is neither.
     fn lower_folded_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId, ty: &ValueType, origin: &IrOrigin) -> Option<Option<LoweredExpr>> {
-        if ty.is_integer() && self.constant_form(expr) {
+        if ty.is_integer() && self.names_known_value(expr) {
             // the value as written: the caller lifts what it lowered, so a lifted argument is not folded through its `lift` twice
             return Some(match self.state.constants.written_value(expr, &Bindings::new()) {
                 Ok(value) => Some(self.constant_expression(value, ty.clone(), origin.clone())),
@@ -1013,18 +1022,14 @@ impl ValueLowering<'_, '_, '_> {
         matches!(&self.state.design.expression_node(expr).kind, BodyExpressionKind::MethodCall { receiver: recv, .. } if matches!(self.typed(*recv), Some(CheckedType::Module(_))))
     }
 
-    /// Whether `expr` reads only literals and constants through operators, casts and the
-    /// catalogue's methods: an expression `ConstEval` folds. A call, a block or an
-    /// `if` is kept as written.
-    fn constant_form(&self, expr: BodyExpressionId) -> bool {
+    /// Whether `expr` is the read of a name whose value a required position fixed: a `const` item (its initializer, T1 row 1),
+    /// a unit variant, or the `WIDTH` of a type (§2). A use of such a name is a copy of its value (§3.9.6). An operator, a cast
+    /// or a method over such reads is lowered as written: a run computes it, and a panic there is the run's (`E0105`), never
+    /// a value substituted at elaboration (P3.3).
+    fn names_known_value(&self, expr: BodyExpressionId) -> bool {
         match &self.state.design.expression_node(expr).kind {
-            BodyExpressionKind::Literal(lit) => matches!(lit.kind, LiteralKind::Integer(_) | LiteralKind::Float { .. } | LiteralKind::Bool(_)),
-            BodyExpressionKind::Parenthesized(inner) => self.constant_form(*inner),
+            BodyExpressionKind::Parenthesized(inner) => self.names_known_value(*inner),
             BodyExpressionKind::Path(path) => self.state.types.width(expr).is_some() || matches!(self.state.design.path_node(*path).segments.last().map(|s| s.resolution), Some(PomResolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Const(_) | DeclarationKind::Variant(_))),
-            BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg | SyntaxUnaryOperator::Not, expression: operand } => self.constant_form(*operand),
-            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.constant_form(*lhs) && self.constant_form(*rhs),
-            BodyExpressionKind::Cast { expression: operand, .. } => self.constant_form(*operand),
-            BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } => self.state.types.method(expr).is_some() && self.constant_form(*recv) && args.iter().all(|a| self.constant_form(a.value)),
             _ => false,
         }
     }

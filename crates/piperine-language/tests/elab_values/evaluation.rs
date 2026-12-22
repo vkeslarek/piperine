@@ -4,10 +4,11 @@
 
 use piperine_ir::TypeConstant;
 use piperine_language::elaboration::{Bindings, CompositeKind, ConstFault, ConstTree};
-use piperine_language::evaluation::{Environment, Evaluator};
+use piperine_language::evaluation::{EvaluationEnvironment, Evaluator};
 use piperine_language::pom::{BodyExpressionId, Design, Reflect};
 use piperine_language::types::Types;
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::elaboration_forms::ElaborationForms;
 
 /// A checked source whose `Top` holds the params each test evaluates the defaults of.
 struct EvaluatedSource {
@@ -52,20 +53,20 @@ fn eval02_ac1_give_expression_residual_ir_expression_known_value() {
     let mut evaluator = Evaluator::over(&mut engine);
 
     // 12 + (0 + 2 + 4) + 8 + 3 + 2
-    let a = evaluator.known(source.default_of("a"), &Environment::new()).expect("a known value");
+    let a = evaluator.known(source.default_of("a"), &EvaluationEnvironment::new()).expect("a known value");
     assert_eq!(a.scalar(), Some(TypeConstant::Integer(31)));
 
     // a composite is given taken apart, never as a handle of the evaluator
-    let t = evaluator.known(source.default_of("t"), &Environment::new()).expect("a known value");
+    let t = evaluator.known(source.default_of("t"), &EvaluationEnvironment::new()).expect("a known value");
     assert_eq!(t.scalar(), None);
     assert_eq!(t.tree(), &ConstTree::Composite { kind: CompositeKind::Tuple, parts: vec![ConstTree::Scalar(TypeConstant::Integer(0)), ConstTree::Scalar(TypeConstant::Bool(true))] });
 
     // the names the expression reads from outside are the environment's: a param with no value there is no known value
     let mut bindings = Bindings::new();
     bindings.bind(source.param("a"), TypeConstant::Integer(31));
-    let q = evaluator.known(source.default_of("q"), &Environment::with_bindings(bindings)).expect("a known value");
+    let q = evaluator.known(source.default_of("q"), &EvaluationEnvironment::with_bindings(bindings)).expect("a known value");
     assert_eq!(q.scalar(), Some(TypeConstant::Integer(32)));
-    match evaluator.known(source.default_of("q"), &Environment::new()) {
+    match evaluator.known(source.default_of("q"), &EvaluationEnvironment::new()) {
         Err(ConstFault::UnboundParam { param, .. }) => assert_eq!(param, source.param("a")),
         other => panic!("a read of an unbound param is said, got {other:?}"),
     }
@@ -73,8 +74,35 @@ fn eval02_ac1_give_expression_residual_ir_expression_known_value() {
     // a panic (§1 rule 11) is the fault that says so, at the expression it sits on
     let mut bindings = Bindings::new();
     bindings.bind(source.param("a"), TypeConstant::Integer(31));
-    match evaluator.known(source.default_of("z"), &Environment::with_bindings(bindings)) {
+    match evaluator.known(source.default_of("z"), &EvaluationEnvironment::with_bindings(bindings)) {
         Err(ConstFault::Panic { expression, .. }) => assert_eq!(expression, source.default_of("z")),
         other => panic!("a division by zero panics, got {other:?}"),
     }
+
+    // The residual half: in a reaction, which asks no known value, the same call is the IR's call, never the 12 it gives.
+    let ir = SourceElaboration::ir(&ElaborationForms::reacting(items, "q <- area(Shape::Box(3, 4));"), "Top");
+    let text = ir.print_structural();
+    assert!(text.contains("q <- area(") && !text.contains("q <- 12"), "{text}");
+}
+
+#[test]
+fn eval03_ac4_expression_no_required_position_lower_written_not() {
+    // EVAL-03 AC 4: a reaction body admits more than `const` (T1 row 22), so nothing there is a required position: the
+    // division by zero is lowered as written in its arm and panics in the run (`E0105`) only if the run reaches it; it is no
+    // `E0104` at elaboration.
+    let source = ElaborationForms::reacting("", "let r = if clk { 1u8 / 0u8 } else { 2u8 }; q <- r;");
+    let ir = SourceElaboration::run(&source, "Top").unwrap_or_else(|found| panic!("no diagnostic, got {:?}", SourceElaboration::codes(&found)));
+    let text = ir.print_structural();
+    assert!(text.contains("(1u8 / 0u8)"), "the division stays as written:\n{text}");
+
+    // An operator over literals that cannot fail is lowered as written too: no value the elaborator could compute takes its
+    // place outside a required position.
+    let ir = SourceElaboration::ir(&ElaborationForms::reacting("", "q <- 3u8 * 4u8 - 1u8;"), "Top");
+    let text = ir.print_structural();
+    assert!(text.contains("q <- ((3u8 * 4u8) - 1u8)"), "{text}");
+
+    // The read of a `const` is a copy of the value its required position fixed (§3.9.6): that value, not the initializer.
+    let ir = SourceElaboration::ir(&ElaborationForms::reacting("const K: u8 = 3u8 * 4u8;", "q <- K;"), "Top");
+    let text = ir.print_structural();
+    assert!(text.contains("q <- 12u8"), "{text}");
 }

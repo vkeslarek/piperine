@@ -66,6 +66,12 @@ pub struct PositionRow {
 }
 
 impl PositionRow {
+    /// The row numbered `number` in B.2.1, from 1. The numbers are the table's own, written where a position is lowered; one
+    /// outside the table is a bug of the caller, never of a model.
+    pub fn numbered(number: u8) -> &'static PositionRow {
+        &POSITIONS[usize::from(number) - 1]
+    }
+
     /// The code that reports an expression exceeding the row; `None` for a row that reports none (the `analog` block).
     pub fn code(&self) -> Option<&'static str> {
         self.codes.first().copied()

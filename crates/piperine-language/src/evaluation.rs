@@ -4,10 +4,14 @@
 //! It reads the POM and the check's [`Types`](crate::types::Types) and writes neither. Its modes are files of their own:
 //!
 //! * `known.rs`: [`Evaluator::known`], the required mode (P3.2): an expression to its [`KnownValue`], building no IR.
+//! * `residual.rs`: [`Evaluator::residual`], every expression to the IR a run evaluates ([`Evaluated`]), with its known value
+//!   only where its position asks one (P3.3).
 //!
-//! The engine under it is the constant evaluator of `elaboration/constants`, which the evaluator replaces piece by piece
-//! (the family table of the landing says which positions call it); every position that asks for a known value asks it here.
+//! The engine under it is the constant evaluator of `elaboration/constants`, which the evaluator replaces piece by piece.
+//! The value lowering of the elaborator writes every expression through the residual mode (`elaboration/value/residual_lowering.rs`).
 
 mod known;
+mod residual;
 
-pub use known::{Environment, Evaluator, KnownValue};
+pub use known::{EvaluationEnvironment, Evaluator, KnownValue};
+pub use residual::{Evaluated, ResidualLowering};

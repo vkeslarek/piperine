@@ -47,13 +47,11 @@ spec-closure	C145	run lang-elab-values names no test number_widths::eval01_ac3_i
 spec-closure	C146	run lang-elab-values names no test number_widths::eval01_ac4_match_over_integer_any_width_covers_value
 spec-closure	C147	run lang-elab-values names no test number_widths::eval01_ac5_parse_hex_fills_array_integers_wider_than
 spec-closure	C148	run lang-elab-values names no test options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload
-spec-closure	C149	run lang-elab-values names no test evaluation::eval02_ac1_give_expression_residual_ir_expression_known_value
 spec-closure	C150	run lang-types-generics names no test generics::eval02_ac2_checker_needs_array_length_const_argument_call
 spec-closure	C151	run lang-elab-values names no test evaluation::eval02_ac3_required_evaluation_reaches_itself_const_usize_b
 spec-closure	C152	run lang-elab-values names no test evaluation::eval03_ac1_position_admits_only_const_const_row_t1
 spec-closure	C153	run lang-elab-structure names no test structure::eval03_ac2_condition_match_whose_arm_makes_structure_has
 spec-closure	C154	run lang-elab-values names no test elaboration_values::eval03_ac3_function_has_elaboration_value_type_signature_specialise
-spec-closure	C155	run lang-elab-values names no test evaluation::eval03_ac4_expression_no_required_position_lower_written_not
 spec-closure	C156	run lang-elab-values names no test evaluation::eval03_ac5_f64_d_1_declared_under_d_0
 spec-closure	C157	run lang-elab-values names no test recursion::eval03_ac6_recursion_passes_one_closure_down_apply_f
 spec-closure	C158	run lang-elab-values names no test constants::eval04_ac1_form_appendix_h_method_legal_reaction_written

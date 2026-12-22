@@ -1,4 +1,4 @@
-//! The required mode (P3.2): [`Evaluator::known`] evaluates an expression of the value language (expressions,
+//! The evaluator and its two modes. The required mode (P3.2): [`Evaluator::known`] evaluates an expression of the value language (expressions,
 //! statements, patterns, calls, the methods of Appendix H) to the value a run would give it, and builds no IR.
 //!
 //! A value is known or the evaluation fails: a read of something only a run gives, a panic (§1 rule 11) or a form not
@@ -9,7 +9,9 @@ use piperine_ir::TypeConstant;
 
 use crate::elaboration::{Bindings, ConstEval, ConstFault, ConstTree};
 use crate::pom::{BodyExpressionId, Design};
-use crate::types::{Substitution, Types};
+use crate::types::{Admits, PositionRow, Stage, Substitution, Types};
+
+use super::{Evaluated, ResidualLowering};
 
 /// A value the evaluator computed: a scalar, or a composite taken apart down to its scalars (§1.2, §1.3).
 #[derive(Debug, Clone, PartialEq)]
@@ -36,27 +38,27 @@ impl KnownValue {
 /// What the names an expression reads from outside it are bound to: the params of the frame it stands in and the arguments
 /// of the generic parameters of the instance it belongs to. An expression's own locals are the evaluation's.
 #[derive(Debug, Clone, Default)]
-pub struct Environment {
+pub struct EvaluationEnvironment {
     /// The value of each param the expression may read.
     bindings: Bindings,
     /// What each generic parameter of the enclosing instance stands for.
     substitution: Substitution,
 }
 
-impl Environment {
+impl EvaluationEnvironment {
     /// No param bound and no generic argument: the environment of a `const` item.
     pub fn new() -> Self {
-        Environment::default()
+        EvaluationEnvironment::default()
     }
 
     /// The environment that reads the params of `bindings`.
     pub fn with_bindings(bindings: Bindings) -> Self {
-        Environment { bindings, substitution: Substitution::new() }
+        EvaluationEnvironment { bindings, substitution: Substitution::new() }
     }
 
     /// This environment, its generic parameters read as `substitution` gives them.
     pub fn substituted(self, substitution: Substitution) -> Self {
-        Environment { substitution, ..self }
+        EvaluationEnvironment { substitution, ..self }
     }
 }
 
@@ -79,10 +81,31 @@ impl<'e, 'd, 't> Evaluator<'e, 'd, 't> {
 
     /// The required mode: the value `expression` has in `environment`, or the fault that keeps it from one. No IR is built
     /// and neither the POM nor the types are written.
-    pub fn known(&mut self, expression: BodyExpressionId, environment: &Environment) -> Result<KnownValue, ConstFault> {
+    pub fn known(&mut self, expression: BodyExpressionId, environment: &EvaluationEnvironment) -> Result<KnownValue, ConstFault> {
         let outer = self.engine.set_substitution(environment.substitution.clone());
         let tree = self.engine.tree(expression, &environment.bindings);
         self.engine.set_substitution(outer);
         tree.map(|tree| KnownValue { tree })
+    }
+
+    /// The residual of `expression` standing at `position`, written by `lowering`: the known value where the position asks
+    /// one, the expression as written everywhere else. `None` after the diagnostic of what kept it from either.
+    pub fn residual(expression: BodyExpressionId, position: &PositionRow, lowering: &mut dyn ResidualLowering<'d, 't>) -> Option<Evaluated> {
+        if !Self::asks_known(position) {
+            return lowering.as_written(expression).map(|residual| Evaluated { residual, known: None });
+        }
+        let environment = lowering.environment();
+        match Evaluator::over(lowering.engine()).known(expression, &environment) {
+            Ok(known) => lowering.known(expression, &known).map(|residual| Evaluated { residual, known: Some(known) }),
+            Err(fault) => {
+                lowering.fault(&fault, position);
+                None
+            }
+        }
+    }
+
+    /// Whether `position` asks a known value: its row admits nothing later than `const`.
+    fn asks_known(position: &PositionRow) -> bool {
+        position.admits == Admits::Stage(Stage::Const)
     }
 }

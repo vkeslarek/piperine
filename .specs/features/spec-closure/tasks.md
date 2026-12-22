@@ -8993,7 +8993,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] C155 (EVAL-03 AC 4): `evaluation::eval03_ac4_expression_no_required_position_lower_written_not` passes (`lang-elab-values`)
+- [x] C155 (EVAL-03 AC 4): `evaluation::eval03_ac4_expression_no_required_position_lower_written_not` passes (`lang-elab-values`)
 
 **Tests**: unit: `crates/piperine-language/tests/elab_values/evaluation.rs`
 **Gate**: Build; Run lang-elab-values
