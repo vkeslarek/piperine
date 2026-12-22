@@ -1,6 +1,0 @@
-//! The analytic twins' own source: the library's `VoltageSource` is not placed here until its phase closes.
-/// An independent voltage source: a DC value scaled by source stepping.
-pub module Source(p: Electrical, n: Electrical) {
-    dc: f64 = 0.0;
-}
-analog for Source { v(p, n) +> dc * source_scale(); }

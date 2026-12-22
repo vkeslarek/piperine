@@ -281,7 +281,7 @@ impl MirroredGummel {
 
 #[test]
 fn a_hicum2_pnp_is_the_npn_mirrored() {
-    let mut pnp = MirroredGummel::load("hicum2 pnp", "analytic/hicum2_gummel_pnp.msl");
+    let mut pnp = MirroredGummel::load("hicum2 pnp", "hicum2/gummel_pnp.msl");
     let mut npn = MirroredGummel::load("hicum2 npn mirror", "hicum2/gummel_npn_mirror.msl");
     // the sweep of the cell gummel_npn_mirror, 0.3 V to 1.04 V by 20 mV; the pnp's base and collector at the opposite bias
     for index in 0..=37 {

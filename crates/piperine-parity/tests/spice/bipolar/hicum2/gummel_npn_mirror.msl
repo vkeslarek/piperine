@@ -1,5 +1,5 @@
 //! Twin of `gummel_npn_mirror.cir`: the forward Gummel plot of the full card as an npn, the mirror of the pnp twin
-//! `tests/spice/bipolar/analytic/hicum2_gummel_pnp.msl`, which `a_hicum2_pnp_is_the_npn_mirrored` holds to this one
+//! `gummel_pnp.msl` of this directory, which `a_hicum2_pnp_is_the_npn_mirrored` holds to this one
 //! (deviation HICUM-1).
 mod devices;
 use devices::*;
