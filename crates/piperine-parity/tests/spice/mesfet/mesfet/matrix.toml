@@ -136,3 +136,10 @@ reason = "blocked on need SC3 of tasks.md, and their ngspice names are the param
 condition = "the reported charges and charge currents: qgs, qgd, cqgs, cqgd"
 analysis = "tran"
 reason = "blocked on need SC3 of tasks.md, and a `let` whose value places a `ddt` is not read by the host (GAPS.md L105); besides, ngspice's `qgs`, `qgd` hold the small-signal capacitances after an `ac` and are never written by an `op` (mesload.c 369-374), so only a transient compares charges"
+
+[[cell]]
+condition = "a pmf with its gate and drain held at icvgs 1 V and icvds -1 V in the operating point of a transient, then released: the node differences held are the ic values themselves (mesload.c 116-117 sets the device frame to type * ic)"
+analysis = "tran"
+case = "initial_conditions_pmf"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"

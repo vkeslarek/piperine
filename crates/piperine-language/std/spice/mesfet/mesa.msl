@@ -825,16 +825,18 @@ analog for Mesa {
         v(drain_double_prime, drain_prime) +> 0.0;
     }
 
-    // the gate junctions and the channel; `icvgs`, `icvds` hold their branch in a transient's operating point (§16 H7)
+    // the gate junctions and the channel; `icvgs`, `icvds` hold their branch in a transient's operating point (§16 H7):
+    // `mesaload.c` 127-133 takes the ic itself as the device's voltage, and ngspice runs every model as `nmf`, so the node
+    // difference held is the ic itself
     let held = analysis(Analysis::Transient) && is_static();
     if icvgs.is_some() && held {
-        v(gate_prime, source_prime) +> polarity_sign * icvgs.unwrap();
+        v(gate_prime, source_prime) +> icvgs.unwrap();
     } else {
         i(gate_prime, source_prime) +> multiplier * polarity_sign * gate_source_current;
     }
     i(gate_prime, drain_prime) +> multiplier * polarity_sign * gate_drain_current;
     if icvds.is_some() && held {
-        v(drain_prime, source_prime) +> polarity_sign * icvds.unwrap();
+        v(drain_prime, source_prime) +> icvds.unwrap();
     } else {
         i(drain_prime, source_prime) +> multiplier * polarity_sign * (drain_current - gate_correction_current);
     }

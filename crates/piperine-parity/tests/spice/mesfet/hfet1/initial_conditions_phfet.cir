@@ -1,0 +1,11 @@
+* a phfet started from icvds = -1 V and icvgs = -0.2 V (the nodes set to the same values) with uic and released: the node differences held are the ic values themselves (hfetload.c 109-110 sets the device frame to type * ic)
+V1 vin 0 DC 0.0
+R1 vin g 10000.0
+V2 vdd 0 DC -1.5
+R2 vdd d 2000.0
+Z1 d g 0 hm l=1e-6 w=10e-6 icvds=-1.0 icvgs=-0.2
+.model hm phfet level=5 vt0=0.13 lambda=0.17 m=2.57 vs=150000.0 mu=0.385 eta=1.32 sigma0=0.04 nmax=6000000000000000.0
+.ic v(g)=-0.2 v(d)=-1.0
+.options interp
+.tran 2p 1n 0 2p uic
+.end

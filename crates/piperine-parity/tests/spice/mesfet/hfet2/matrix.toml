@@ -144,3 +144,10 @@ contract = "DC_CURRENT"
 condition = "the reported quantities (vgs, vgd, cg, cd, cgd, gm, gds, ggs, ggd, qgs, cqgs, qgd, cqgd, cs, p) against ngspice's @z1[...]"
 analysis = "op"
 reason = "the walker and the host read no operating-point variable yet: need SC3 of .specs/features/spice-models/tasks.md"
+
+[[cell]]
+condition = "a phfet started from icvds = -1 V and icvgs = -0.2 V (the nodes set to the same values) with uic and released: the node differences held are the ic values themselves (hfet2load.c 85-86 sets the device frame to type * ic)"
+analysis = "tran"
+case = "initial_conditions_phfet"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
