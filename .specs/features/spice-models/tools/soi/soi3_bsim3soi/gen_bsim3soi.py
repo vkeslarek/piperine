@@ -616,6 +616,12 @@ class Bench:
             self.back_gate_transient(full, 'back_gate_transient_sidewall', 'ad, as 2e-11, pd, ps 2e-4 and the binning terms lvsdfb, lvsdth 0.02, wvsdfb, wvsdth 0.5 and pvsdfb, pvsdth 0.2',
                                      instance={'pd': '0.0002', 'ps': '0.0002'},
                                      binned=[('lvsdfb', '0.02'), ('wvsdfb', '0.5'), ('pvsdfb', '0.2'), ('lvsdth', '0.02'), ('wvsdth', '0.5'), ('pvsdth', '0.2')])
+            # b3soi{fd,dd}temp.c compute the sidewall csesw, cdesw inside the size block, from the perimeters of the first instance
+            # of a size, and every instance of the size reads it (deviations.md B3SOIFD-3, B3SOIDD-3, a measured ngspice bug)
+            led = m.spec['sub'].upper().replace('BSIM3SOI', 'B3SOI')
+            moved, alone, at = {'fd': ('1.751844', '2.085937', '0.965 ns'), 'dd': ('1.645639', '2.262104', '0.665 ns')}[m.key]
+            self.refusals.append(('two n-channel floating-body devices of one size (the card of full_card_back_gate_transient with wint -5e-7, so weff 11 um against w 10 um, csdesw 1e-10, no rth0, cth0 on the card): m1 with pd = ps = 0, m2 with pd = ps = 3e-5, the deck writing m1 first, each with vds 1 V, vgs 1 V and its back gate pulsed from 0 to 3 V through 100 kOhm: the back-gate voltage of each', 'tran',
+                                  'a measured ngspice bug (ledger %s-3): %stemp.c computes the sidewall csesw, cdesw (the perimeter beyond weff) inside the size block, from the perimeters of the first instance of a size it reaches (ngspice takes instances in reverse, so m2), and every instance of the size reads it, so m1 runs with the sidewall of m2. Its back-gate voltage is %s V at %s, where m1 alone gives %s V (m2 agrees with m2 alone). The library gives each instance its own sidewall, so m1 gives %s V' % (led, 'b3soi' + m.key, moved, at, alone, alone)))
         else:
             self.ac('full_card_ac', 'the capacitances of an n-channel floating-body device of %s in saturation' % full, 1.5, 2.0, full=True)
         self.noise('full_card_noise', 'the noise of an n-channel floating-body device of %s in saturation' % full, full=True)

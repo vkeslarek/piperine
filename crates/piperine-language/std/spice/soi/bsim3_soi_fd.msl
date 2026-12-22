@@ -1801,6 +1801,12 @@ analog for Bsim3SoiFdDevice {
     let substrate_depletion = (2.0 * SILICON_PERMITTIVITY * substrate_phi / (DEVICE_CHARGE * nsub_size.abs() * 1.0e6)).sqrt();
     let substrate_capacitance = SILICON_PERMITTIVITY / substrate_depletion;
     let csdmin_value = csdmin.unwrap_or(substrate_capacitance * cbox / (substrate_capacitance + cbox));
+    // b3soifdtemp.c 627-638: the sidewall to the back gate, of the perimeter beyond weff. b3soifdcheck.c 153-167 (called at
+    // b3soifdtemp.c 553) raises a perimeter below weff to weff when cjswg > 0; that changes no sidewall, since a perimeter at or
+    // below weff gives 0 either way, so the module leaves the perimeter as given (measured: two instances of one size with
+    // weff > w and pd = ps = 0 agree with one alone). ngspice computes the sidewall inside the size block (102-745), from the
+    // perimeters of the first instance of a size, and every instance of the size reads it; this computes each instance's own
+    // (a measured ngspice bug, deviations.md B3SOIFD-3)
     let sidewall = csdesw * (1.0 + tsi / tbox).ln();
     let csesw = if ps - weff > 0.0 {
         sidewall * (ps - weff)

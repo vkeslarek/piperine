@@ -602,6 +602,11 @@ analysis = "dc"
 reason = "the deck comments its `.dc vdd 0 2 0.01` out (`*.dc`), so ngspice's own regression has no DC run of this model's ring; the transient is the case ring51_transient"
 
 [[cell]]
+condition = "two n-channel floating-body devices of one size (the card of full_card_back_gate_transient with wint -5e-7, so weff 11 um against w 10 um, csdesw 1e-10, no rth0, cth0 on the card): m1 with pd = ps = 0, m2 with pd = ps = 3e-5, the deck writing m1 first, each with vds 1 V, vgs 1 V and its back gate pulsed from 0 to 3 V through 100 kOhm: the back-gate voltage of each"
+analysis = "tran"
+reason = "a measured ngspice bug (ledger B3SOIDD-3): b3soiddtemp.c computes the sidewall csesw, cdesw (the perimeter beyond weff) inside the size block, from the perimeters of the first instance of a size it reaches (ngspice takes instances in reverse, so m2), and every instance of the size reads it, so m1 runs with the sidewall of m2. Its back-gate voltage is 1.645639 V at 0.665 ns, where m1 alone gives 2.262104 V (m2 agrees with m2 alone). The library gives each instance its own sidewall, so m1 gives 2.262104 V"
+
+[[cell]]
 condition = "a temperature terminal tied to an outside thermal network"
 analysis = "dc"
 reason = "ngspice-47 keeps the temperature node of B3SOIDD inside the device and never connects an outside node to it (b3soiddset.c), so a network on the terminal t has no ngspice deck; the cases self_heating_* leave the terminal to the device"

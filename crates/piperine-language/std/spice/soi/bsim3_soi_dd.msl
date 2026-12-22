@@ -2297,7 +2297,10 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
         rds0_unchecked
     };
 
-    // b3soiddcheck.c 153-167: with a sidewall capacitance, a perimeter below the width is taken as the width
+    // b3soiddcheck.c 153-167: with a sidewall capacitance, a perimeter below the width is taken as the width. ngspice does it
+    // inside the size block (b3soiddtemp.c 103-746, the call at 554), for the first instance of a size only; it changes no sidewall,
+    // since the sidewall reads the perimeter beyond weff and a perimeter at or below weff gives 0 either way (measured: two
+    // instances of one size with weff > w and pd = ps = 0 agree with one alone)
     let drain_perimeter = if cjswg > 0.0 && pd < weff {
         weff
     } else {
@@ -2371,6 +2374,9 @@ module Bsim3SoiDdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
         let tmp1 = SILICON_PERMITTIVITY / tmp;
         tmp1 * cbox / (tmp1 + cbox)
     });
+    // b3soiddtemp.c 628-639: ngspice computes the sidewall inside the size block (103-746), from the perimeters of the first instance of
+    // a size, and every instance of the size reads it; this computes each instance's own (a measured ngspice bug,
+    // deviations.md B3SOIDD-3)
     let sidewall_fringe = csdesw * (1.0 + tsi / tbox).ln();
     let csesw = if source_perimeter - weff > 0.0 {
         sidewall_fringe * (source_perimeter - weff)
