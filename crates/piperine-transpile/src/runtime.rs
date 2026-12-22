@@ -93,7 +93,7 @@ pub mod widths;
 pub use numbers::half::Float16;
 pub use numbers::quad::Float128;
 pub use numbers::wide::{WideInteger, WideUnsignedInteger};
-pub use widths::{Convert, FloatRepr, IntegerRepr};
+pub use widths::{Convert, FloatRepr, IndexPosition, IntegerRepr};
 ";
 
 /// The lines of the root `runtime.rs` that re-export the fused units' state.

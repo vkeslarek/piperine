@@ -148,11 +148,12 @@ impl ExpressionPrinter<'_> {
         }
     }
 
-    /// An index as a Rust `i128`: the integer's value, whatever its sign; an integer wider than 64 bits has no `get` and is
-    /// refused by name until the run-time wide index is supported.
+    /// An index as a Rust `i128`: the integer's value, whatever its sign; an integer wider than 64 bits is read saturated
+    /// (`runtime::IndexPosition`), so a value past the `i128` range is still past every length and panics as a narrow one does
+    /// (§1.5.25).
     pub(crate) fn index_value(&self, index: ExpressionId) -> Result<String, TranspileError> {
-        if matches!(self.ir.expression_type(index), ValueType::UnsignedInteger(width) | ValueType::Integer(width) if *width > 64) {
-            return Err(self.unsupported(index, "an index of an integer wider than 64 bits at run time"));
+        if self.ir.expression_type(index).is_wide_integer() {
+            return Ok(format!("runtime::IndexPosition::position({})", self.operand(index)?));
         }
         Ok(format!("{}.get() as i128", self.operand(index)?))
     }

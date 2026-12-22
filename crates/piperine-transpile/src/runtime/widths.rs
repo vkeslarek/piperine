@@ -211,6 +211,31 @@ impl<const N: u32, const L: usize> Rem for WideInteger<N, L> {
     }
 }
 
+/// An integer wider than 64 bits as the position of an element (§1.5.25): its value saturated to the `i128`
+/// range, so a value past it is still past every length and `ControlIndex` panics on it as on a narrow index out of range.
+pub trait IndexPosition: Copy {
+    /// The value, or the nearest end of the `i128` range when it lies past one.
+    fn position(self) -> i128;
+}
+
+impl<const N: u32, const L: usize> IndexPosition for WideUnsignedInteger<N, L> {
+    fn position(self) -> i128 {
+        self.to_u128().and_then(|value| i128::try_from(value).ok()).unwrap_or(i128::MAX)
+    }
+}
+
+impl<const N: u32, const L: usize> IndexPosition for WideInteger<N, L> {
+    fn position(self) -> i128 {
+        let magnitude = WideInteger::<N, L>::magnitude(&self).to_u128();
+        match (self.is_negative(), magnitude) {
+            (false, Some(value)) => i128::try_from(value).unwrap_or(i128::MAX),
+            (false, None) => i128::MAX,
+            (true, Some(value)) if value <= i128::MIN.unsigned_abs() => 0i128.wrapping_sub_unsigned(value),
+            (true, _) => i128::MIN,
+        }
+    }
+}
+
 /// The amount of a shift, read from any integer type (§1.4.3): a negative amount panics naming
 /// the operation, an amount past 64 bits saturates (it shifts every bit out all the same).
 pub trait ShiftAmount: Copy {
