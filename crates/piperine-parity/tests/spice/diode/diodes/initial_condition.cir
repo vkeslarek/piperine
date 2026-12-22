@@ -1,0 +1,8 @@
+* a junction started at its initial condition
+V1 vin 0 DC 1
+R1 vin out 1k
+D1 out 0 dm ic=0.3
+.model dm D is=1e-14 cjo=10p tt=10n
+.options interp
+.tran 1n 200n uic
+.end

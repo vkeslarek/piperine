@@ -1,0 +1,12 @@
+//! Twin of `noise_shot_and_flicker.cir`: the shot and flicker noise of the junction (noise_diode).
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module NoiseShotAndFlicker() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(2.0), acmag: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k, noisy: false };
+    let d1 = Diode(r#out, gnd) { kf: 1e-15, af: 1.2 };
+}

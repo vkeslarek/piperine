@@ -1,0 +1,13 @@
+//! Twin of `tran_dq.cir`: tran_dq: an RC charged through a diode with transit time, from uic.
+use std::spice::diode::Diode;
+use std::spice::passive::{Resistor, Capacitor};
+use std::spice::source::VoltageSource;
+
+module TranDq() {
+    signal vin: Electrical;
+    signal a: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(1.0) };
+    let r1 = Resistor(vin, a) { r: 1000.0 };
+    let c1 = Capacitor(a, gnd) { c: 1.5915494309189535e-9 };
+    let d1 = Diode(a, gnd) { is: 1e-14, tt: 1e-6 };
+}

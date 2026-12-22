@@ -1,0 +1,12 @@
+//! Twin of `initial_condition.cir`: a junction started at its initial condition.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::{VoltageSource, pulse};
+
+module InitialCondition() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k };
+    let d1 = Diode(r#out, gnd) { cjo: 10p, tt: 10n, ic: Some(0.3) };
+}

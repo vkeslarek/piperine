@@ -1,0 +1,356 @@
+# The parity matrix of the diodes (design §6.2): the library's Diode, GeometricDiode, DiodeSelfHeating and GeometricDiodeSelfHeating against ngspice-47, region by region, in temperature, in AC, in transient and in noise.
+
+[[cell]]
+condition = "forward at low injection"
+analysis = "op"
+case = "forward_low"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "forward at high injection, above the knee ikf"
+analysis = "op"
+case = "forward_knee"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "forward limited by the series resistance"
+analysis = "op"
+case = "forward_resistance"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a multiplier of three with series resistance and a knee"
+analysis = "op"
+case = "forward_multiplier"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a diode given off converges to the same operating point"
+analysis = "op"
+case = "forward_off"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "reverse leakage with the reverse knee"
+analysis = "op"
+case = "reverse_leakage"
+quantities = ["@d1[id]", "@d1[vd]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "breakdown matched to ibv, with nbv and a breakdown coefficient"
+analysis = "op"
+case = "breakdown"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "reverse tunnelling of the bottom and the sidewall"
+analysis = "op"
+case = "tunnelling"
+quantities = ["@d1[id]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "forward with the recombination current"
+analysis = "op"
+case = "recombination"
+quantities = ["@d1[id]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "area and perimeter with a sidewall of its own characteristic and its knee"
+analysis = "op"
+case = "area_and_perimeter"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a separate sidewall diode behind its own resistance"
+analysis = "op"
+case = "sidewall_separate"
+quantities = ["v(out)", "@d1[id]"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the SPICE law of the currents at -40 C"
+analysis = "op"
+case = "temperature_cold"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the SPICE law of the currents at 125 C, tlev 1"
+analysis = "op"
+case = "temperature_hot"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the band-gap law, tlev 2, at 75 C"
+analysis = "op"
+case = "temperature_band_gap"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "temp_diode at 0 C"
+analysis = "op"
+case = "temperature_zero"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "temp_diode at 75 C"
+analysis = "op"
+case = "temperature_seventy_five"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a nominal temperature of 50 C"
+analysis = "op"
+case = "nominal_temperature"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an instance temperature of 60 C"
+analysis = "op"
+case = "instance_temperature"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an instance 10 K above a run at 50 C"
+analysis = "op"
+case = "delta_temperature"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "the SPICE law of the capacitances at 0 C with a graded mj"
+analysis = "op"
+case = "capacitance_spice_law"
+quantities = ["@d1[cd]", "@d1[charge]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the linear law of the capacitances and potentials, tlevc 1, at 80 C"
+analysis = "op"
+case = "capacitance_linear_law"
+quantities = ["@d1[cd]", "@d1[charge]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the linearized depletion charge above fc and fcs"
+analysis = "op"
+case = "capacitance_forward"
+quantities = ["@d1[cd]", "@d1[charge]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the reported quantities in forward bias"
+analysis = "op"
+case = "reported"
+quantities = ["@d1[vd]", "@d1[id]", "@d1[gd]", "@d1[cd]", "@d1[charge]", "@d1[capcur]", "@d1[p]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the safe-operating-area limits exceeded write records and change no result"
+analysis = "op"
+case = "safe_operating_area"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "rdiode: an R-diode clamp"
+analysis = "op"
+case = "rdiode"
+quantities = ["v(out)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "diode_rs: a diode with 100 ohm of series resistance"
+analysis = "op"
+case = "diode_rs"
+quantities = ["v(out)", "v(vin)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "diode_series: two diodes in series"
+analysis = "op"
+case = "diode_series"
+quantities = ["v(a)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "diode_iv: forward and reverse through 1 ohm, swept"
+analysis = "dc"
+case = "diode_iv"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "diode_rev: reverse through 1 ohm down to -20 V, swept"
+analysis = "dc"
+case = "diode_rev"
+quantities = ["i(v1)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "AC in reverse bias: the depletion capacitance"
+analysis = "ac"
+case = "ac_reverse"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "AC at zero bias"
+analysis = "ac"
+case = "ac_zero"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "AC at a weak forward bias"
+analysis = "ac"
+case = "ac_weak_forward"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "AC in forward bias: the diffusion capacitance"
+analysis = "ac"
+case = "ac_forward"
+quantities = ["v(out)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the phase of AC in forward bias"
+analysis = "ac"
+case = "ac_forward_phase"
+quantities = ["v(out)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "reverse recovery with tt and its temperature coefficients"
+analysis = "tran"
+case = "reverse_recovery"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "soft reverse recovery through the node qp"
+analysis = "tran"
+case = "soft_recovery"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the charge of a separate sidewall diode in transient"
+analysis = "tran"
+case = "sidewall_charge"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a junction started at its initial condition"
+analysis = "tran"
+case = "initial_condition"
+quantities = ["v(out)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "tran_clipper: two antiparallel diodes clip a sine"
+analysis = "tran"
+case = "tran_clipper"
+quantities = ["v(vout)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "tran_dq: an RC charged through a diode with transit time, from uic"
+analysis = "tran"
+case = "tran_dq"
+quantities = ["v(a)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "four_diode: the harmonics of a hard-driven diode"
+analysis = "distortion"
+case = "four_diode"
+quantities = ["harmonic(1)", "harmonic(2)", "harmonic(3)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the shot and flicker noise of the junction (noise_diode)"
+analysis = "noise"
+case = "noise_shot_and_flicker"
+quantities = ["onoise", "inoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the thermal noise of rs at 100 C"
+analysis = "noise"
+case = "noise_thermal"
+quantities = ["onoise", "inoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the six noise sources of a diode with a separate sidewall"
+analysis = "noise"
+case = "noise_sidewall"
+quantities = ["onoise", "inoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the noise of a reverse diode: shot noise of its leakage"
+analysis = "noise"
+case = "noise_reverse"
+quantities = ["onoise", "inoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "self-heating in DC with the SOA limits of temperature and derated power"
+analysis = "op"
+case = "self_heating"
+quantities = ["v(out)", "v(tj)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "self-heating in transient through the thermal capacitance"
+analysis = "tran"
+case = "self_heating_transient"
+quantities = ["v(out)", "v(tj)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "a level-3 diode drawn by w, l and xw with its plates"
+analysis = "op"
+case = "geometric"
+quantities = ["@d1[id]", "@d1[cd]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a level-3 diode whose ikf zeroes the metal mask offset (diosetup.c)"
+analysis = "op"
+case = "geometric_knee_offset"
+quantities = ["@d1[cd]"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a level-3 self-heating diode"
+analysis = "op"
+case = "geometric_self_heating"
+quantities = ["v(out)", "v(tj)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "disto_diode: the small-signal distortion analysis (.disto)"
+analysis = "distortion"
+reason = "ngspice .disto is a Volterra small-signal analysis the walker has no card for; its matrix analysis `distortion` is the .four of a transient, which four_diode covers"

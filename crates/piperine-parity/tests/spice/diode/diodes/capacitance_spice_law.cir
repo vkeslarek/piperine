@@ -1,0 +1,8 @@
+* the SPICE law of the capacitances at 0 C with a graded mj
+V1 vin 0 DC -1
+R1 vin out 1k
+D1 out 0 dm pj=2
+.model dm D is=1e-14 cjo=2p vj=0.8 m=0.4 tm1=1m tm2=2u cjp=1p php=0.9 mjsw=0.3 tt=1n
+.options temp=0
+.op
+.end

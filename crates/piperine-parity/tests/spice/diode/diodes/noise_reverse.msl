@@ -1,0 +1,12 @@
+//! Twin of `noise_reverse.cir`: the noise of a reverse diode: shot noise of its leakage.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module NoiseReverse() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(-2.0), acmag: Some(1.0) };
+    let r1 = Resistor(vin, r#out) { r: 1k, noisy: false };
+    let d1 = Diode(r#out, gnd) { is: 1e-9, rs: 5.0 };
+}

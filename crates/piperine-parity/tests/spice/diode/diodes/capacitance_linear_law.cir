@@ -1,0 +1,8 @@
+* the linear law of the capacitances and potentials, tlevc 1, at 80 C
+V1 vin 0 DC -1
+R1 vin out 1k
+D1 out 0 dm pj=2
+.model dm D is=1e-14 cjo=2p cjp=1p tlevc=1 cta=1m ctp=2m tpb=1m tphp=2m
+.options temp=80
+.op
+.end

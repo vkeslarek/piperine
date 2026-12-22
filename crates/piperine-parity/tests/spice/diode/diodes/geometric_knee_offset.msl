@@ -1,0 +1,12 @@
+//! Twin of `geometric_knee_offset.cir`: a level-3 diode whose ikf zeroes the metal mask offset (diosetup.c).
+use std::spice::diode::GeometricDiode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module GeometricKneeOffset() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(-1.0) };
+    let r1 = Resistor(vin, r#out) { r: 10.0 };
+    let d1 = GeometricDiode(r#out, gnd) { w: Some(10u), l: Some(10u), wm: 20u, lm: 30u, is: 1e-4, cjo: 1e-4, ikf: Some(1.0), xom: 1u, xm: 0.5u };
+}

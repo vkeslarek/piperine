@@ -11,6 +11,7 @@ switch/switches	VoltageControlledSwitch,CurrentControlledSwitch	0
 line/lossless	LosslessTransmissionLine	0
 diode/currents	Diode	19
 diode/charge	Diode	47
+diode/diodes	Diode,GeometricDiode,DiodeSelfHeating,GeometricDiodeSelfHeating	0
 diode/variants	GeometricDiode,DiodeSelfHeating,GeometricDiodeSelfHeating	143
 bipolar/currents	Bjt	44
 mosfet/gate_charging		0

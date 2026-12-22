@@ -1,0 +1,7 @@
+* the linearized depletion charge above fc and fcs
+V1 vin 0 DC 0.7
+R1 vin out 1k
+D1 out 0 dm pj=2
+.model dm D is=1e-14 cjo=2p cjp=1p fc=0.3 fcs=0.4
+.op
+.end

@@ -1,0 +1,7 @@
+* a level-3 diode whose ikf zeroes the metal mask offset (diosetup.c)
+V1 vin 0 DC -1
+R1 vin out 10
+D1 out 0 dm w=10u l=10u wm=20u lm=30u
+.model dm D level=3 is=1e-4 cjo=1e-4 ikf=1 xom=1u xm=0.5u
+.op
+.end

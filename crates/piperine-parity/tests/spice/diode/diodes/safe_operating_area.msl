@@ -1,0 +1,12 @@
+//! Twin of `safe_operating_area.cir`: the safe-operating-area limits exceeded write records and change no result.
+use std::spice::diode::Diode;
+use std::spice::passive::Resistor;
+use std::spice::source::VoltageSource;
+
+module SafeOperatingArea() {
+    signal vin: Electrical;
+    signal r#out: Electrical;
+    let v1 = VoltageSource(vin, gnd) { dc: Some(5.0) };
+    let r1 = Resistor(vin, r#out) { r: 10.0 };
+    let d1 = Diode(r#out, gnd) { rs: 1.0, fv_max: 0.5, bv_max: 3.0, id_max: 1m, pd_max: 1m };
+}

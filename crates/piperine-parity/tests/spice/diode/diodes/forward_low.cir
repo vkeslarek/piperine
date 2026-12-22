@@ -1,0 +1,7 @@
+* forward at low injection
+V1 vin 0 DC 0.6
+R1 vin out 10k
+D1 out 0 dm 
+.model dm D is=5e-15 n=1.05
+.op
+.end
