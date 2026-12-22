@@ -225,6 +225,11 @@ pub fn bsim1_charges(vds: f64, vbs: f64, vgs: f64, p: Bsim1Size, partition: bool
         return (gate, -gate, 0.0);
     }
     if vgs < vth0 {
+        // b1eval.c 401: `0.5 K1^2 (-1 + sqrt(1 + 4 Vgb_Vfb / K1^2))` is `0 * inf` at `K1 = 0`, a NaN that aborts ngspice's
+        // transient (deviation BSIM-2); its limit as `K1` goes to 0 is `K1 sqrt(Vgb_Vfb)`, 0
+        if p.k1 == 0.0 {
+            return (0.0, 0.0, 0.0);
+        }
         let gate = 0.5 * wlcox * p.k1 * p.k1 * (-1.0 + (1.0 + 4.0 * gate_flat / (p.k1 * p.k1)).sqrt());
         return (gate, -gate, 0.0);
     }
