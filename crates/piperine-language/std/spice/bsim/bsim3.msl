@@ -2312,11 +2312,9 @@ analog for Bsim3 {
     let two_saturation_voltage = vgsteff_cv / abulk_cv;
     let two_saturation_offset = two_saturation_voltage - drain_source_frame - DRAIN_SMOOTHING;
     let two_saturation_root = (two_saturation_offset * two_saturation_offset + 4.0 * DRAIN_SMOOTHING * two_saturation_voltage).sqrt();
-    let two_drain_voltage = if drain_source_frame == 0.0 {
-        0.0
-    } else {
-        two_saturation_voltage - 0.5 * (two_saturation_offset + two_saturation_root)
-    };
+    // b3ld.c 1846-1851 zero `VdseffCV` and its gate and bulk derivatives at `Vds == 0` and keep `dVdseffCV_dVd`: the
+    // smooth expression is analytically that (`V4 + T0 = 2 VdsatCV` there), so it has no arm at zero
+    let two_drain_voltage = two_saturation_voltage - 0.5 * (two_saturation_offset + two_saturation_root);
     let two_bulk_drop = abulk_cv * two_drain_voltage;
     let two_denominator = 12.0 * (vgsteff_cv - 0.5 * two_bulk_drop + 1e-20);
     let two_correction = two_bulk_drop * (two_drain_voltage / two_denominator);
@@ -2380,9 +2378,9 @@ analog for Bsim3 {
     let three_saturation_voltage = shifted_overdrive / abulk_cv;
     let three_saturation_offset = three_saturation_voltage - drain_source_frame - DRAIN_SMOOTHING;
     let three_saturation_root = (three_saturation_offset * three_saturation_offset + 4.0 * DRAIN_SMOOTHING * three_saturation_voltage).sqrt();
-    let three_drain_voltage = if drain_source_frame == 0.0 {
-        0.0
-    } else if three_saturation_offset >= 0.0 {
+    // b3ld.c 2122-2127 zero `VdseffCV` and its gate and bulk derivatives at `Vds == 0` and keep `dVdseffCV_dVd`: both
+    // arms are analytically that (`T1 - T0 = 2 DELTA_4` in the second), so there is no arm at zero
+    let three_drain_voltage = if three_saturation_offset >= 0.0 {
         three_saturation_voltage - 0.5 * (three_saturation_offset + three_saturation_root)
     } else {
         three_saturation_voltage * (1.0 - (DRAIN_SMOOTHING + DRAIN_SMOOTHING) / (three_saturation_root - three_saturation_offset))

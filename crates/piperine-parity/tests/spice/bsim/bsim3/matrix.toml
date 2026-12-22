@@ -394,6 +394,13 @@ quantities = ["v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
+condition = "capmod 2 at exactly vds = 0 in AC (b3ld.c 1846-1851: VdseffCV is 0 with its drain derivative kept), the gate at 1.8 V"
+analysis = "ac"
+case = "channel_ac_zero_drain_capmod2"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
 condition = "the non-quasi-static charge nqsmod = 1 in AC"
 analysis = "ac"
 case = "nqs_ac"
