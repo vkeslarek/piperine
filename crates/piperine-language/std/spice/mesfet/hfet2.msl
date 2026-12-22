@@ -141,9 +141,7 @@ pub module Hfet2(d: Electrical, g: Electrical, s: Electrical) {
     signal drain: Electrical;
     /// The source behind its resistance `rs`.
     signal source: Electrical;
-}
 
-analog for Hfet2 {
     let polarity_sign = match polarity {
         HfetPolarity::Nhfet => 1.0,
         HfetPolarity::Phfet => -1.0,
@@ -219,18 +217,6 @@ analog for Hfet2 {
     let conductance_scale = CHARGE * width * mobility_at_temperature / length;
     let maximum_current = CHARGE * nmax_at_temperature * saturation_velocity * width;
     let critical = vt * (vt / (SQUARE_ROOT_OF_TWO * CRITICAL_SATURATION_CURRENT)).ln();
-
-    // the internal nodes: each resistance that is not zero has its node, the other is short
-    if drain_conductance != 0.0 {
-        i(d, drain) +> multiplier * drain_conductance * v(d, drain);
-    } else {
-        v(d, drain) +> 0.0;
-    }
-    if source_conductance != 0.0 {
-        i(s, source) +> multiplier * source_conductance * v(s, source);
-    } else {
-        v(s, source) +> 0.0;
-    }
 
     // the gate voltages, limited by `pnjlim` at ngspice's fixed thermal voltage and then by `fetlim`, from the seeds of
     // `MODEINITJCT`; the gate-drain voltage is written over the gate-source and the drain-source probes, so that `gm` is
@@ -368,8 +354,36 @@ analog for Hfet2 {
         }
         _ => gate_drain_capacitance_value * vgd,
     };
-    let cqgs = multiplier * ddt(gate_source_charge);
-    let cqgd = multiplier * ddt(gate_drain_charge);
+}
+
+analog for Hfet2 {
+    // the internal nodes: each resistance that is not zero has its node, the other is short
+    if drain_conductance != 0.0 {
+        i(d, drain) +> multiplier * drain_conductance * v(d, drain);
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if source_conductance != 0.0 {
+        i(s, source) +> multiplier * source_conductance * v(s, source);
+    } else {
+        v(s, source) +> 0.0;
+    }
+
+    // the charge currents; a small-signal sweep reads the capacitance of the operating point, as ngspice stores it at
+    // `MODEINITSMSIG`
+    let small_signal = analysis(Analysis::Ac) || analysis(Analysis::Noise);
+    let cqgs = multiplier
+        * if small_signal {
+            gate_source_capacitance_value * ddt(vgs)
+        } else {
+            ddt(gate_source_charge)
+        };
+    let cqgd = multiplier
+        * if small_signal {
+            gate_drain_capacitance_value * ddt(vgd)
+        } else {
+            ddt(gate_drain_charge)
+        };
 
     // the currents, with the `ic` holds of the transient's operating point: `hfet2load.c` takes `type * ic` as the voltage in
     // the polarity's signs, so the node difference held is `ic` itself
