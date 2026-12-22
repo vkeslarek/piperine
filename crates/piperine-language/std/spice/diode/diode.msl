@@ -357,11 +357,11 @@ fn knee_current(given: Option<f64>, scale: f64) -> f64 {
 
 /// The quantities of a diode at `kelvin`, in the order of `DIOtempUpdate` (`diotemp.c`): the grading coefficient, the band
 /// gap, the potentials and capacitances by the law `tlevc` selects, the saturation currents by the law `tlev` selects, the
-/// critical voltages, the breakdown voltage matched to `breakdown_current`, the transit time and the series conductances.
-/// `ambient` is the temperature of the instance without a self-heating rise (the temperature of `vtesw` and `vterec` in
+/// critical voltages, the breakdown voltage matched to `matched_current` (`ibv` times its scale), the transit time and the
+/// series conductances. `ambient` is the temperature of the instance without a self-heating rise (the temperature of `vtesw` and `vterec` in
 /// `dioload.c`); `scale` is the area times the multiplier and `sidewall_scale` the perimeter times it.
 /// From ngspice-47 `src/spicelib/devices/dio/diotemp.c`, `src/spicelib/devices/dio/dioload.c`.
-fn diode_temperature(card: DiodeCard, kelvin: f64, ambient: f64, scale: f64, sidewall_scale: f64, breakdown_current: f64) -> DiodeTemperature {
+fn diode_temperature(card: DiodeCard, kelvin: f64, ambient: f64, scale: f64, sidewall_scale: f64, matched_current: f64) -> DiodeTemperature {
     let nominal = card.tnom + CELSIUS_TO_KELVIN;
     let delta = kelvin - nominal;
     let thermal = thermal_voltage(kelvin);
@@ -434,7 +434,7 @@ fn diode_temperature(card: DiodeCard, kelvin: f64, ambient: f64, scale: f64, sid
         card.bv.unwrap_or(0.0) * (1.0 - card.tcv * delta)
     };
     let breakdown = if card.bv.is_some() {
-        matched_breakdown_voltage(breakdown_temperature, breakdown_current, csat + csatsw, thermal, card.nbv.unwrap_or(card.n))
+        matched_breakdown_voltage(breakdown_temperature, matched_current, csat + csatsw, thermal, card.nbv.unwrap_or(card.n))
     } else {
         0.0
     };
