@@ -83,7 +83,12 @@ struct McuIo {
 
     /// The report of the failure the transient to `stop` ends with; a run that succeeds panics.
     fn run_failure(&self, stop: f64) -> String {
-        let mut session = self.open_to(stop).unwrap_or_else(|f| panic!("{}", f.report()));
+        self.run_failure_with(RequestOverrides { analysis: Some("transient".into()), stop: Some(stop), ..RequestOverrides::default() })
+    }
+
+    /// The report of the failure the run of the request `overrides` ends with; a run that succeeds panics.
+    fn run_failure_with(&self, overrides: RequestOverrides) -> String {
+        let mut session = self.open_with(overrides).unwrap_or_else(|f| panic!("{}", f.report()));
         session.run(Rc::new(RefCell::new(Ignore))).err().expect("the firmware fails the run").report()
     }
 
@@ -142,16 +147,26 @@ fn firmware_panic_fails_with_path_time_and_message() {
 #[test]
 fn spinning_firmware_trips_the_watchdog() {
     // `Spinner` loops with no HAL call after its setup: a 0.2 s watchdog fails the run naming the instance and the firmware
-    // time of its last call, and the run returns (the thread is detached)
-    let started = std::time::Instant::now();
-    let report = CosimDesign::firmware(McuFixtureLibrary::SPIN, 0.2).run_failure(3e-3);
-    assert!(report.contains("`Top.core`"), "the instance path: {report}");
-    // the one hang of this process in `mcu_spin`: its thread cannot be stopped, so the fault says it is detached
-    assert!(
-        report.contains("the firmware made no HAL call for 0.2 s of real time after t = 1e-6 s (a loop with no HAL call?); its thread is detached and holds one core until the process exits (1 detached in this firmware library)"),
-        "the watchdog, the last firmware time and the detached thread: {report}"
-    );
-    assert!(started.elapsed() < std::time::Duration::from_secs(10), "the run ends at the watchdog, not the default 10 s");
+    // time of its last call, and the run returns (the thread is detached). The watchdog is given three ways, each the
+    // value the core is created with: the module's default, a numeric request param and a text one (`--param`); the
+    // descriptor marks it STRUCTURAL, and a request value is written before the run all the same
+    let source = CosimDesign::firmware(McuFixtureLibrary::SPIN, 0.2);
+    let requested = CosimDesign::firmware(McuFixtureLibrary::SPIN, 10.0);
+    let transient = || RequestOverrides { analysis: Some("transient".into()), stop: Some(3e-3), ..RequestOverrides::default() };
+    let runs = [
+        (&source, transient()),
+        (&requested, RequestOverrides { params: vec![("core.watchdog".into(), 0.2)], ..transient() }),
+        (&requested, RequestOverrides { param_texts: vec![("core.watchdog".into(), "0.2".into())], ..transient() }),
+    ];
+    for (detached, (design, overrides)) in (1..).zip(runs) {
+        let started = std::time::Instant::now();
+        let report = design.run_failure_with(overrides);
+        assert!(report.contains("`Top.core`"), "the instance path: {report}");
+        // the hangs of this process in `mcu_spin`, counted: a thread cannot be stopped, so the fault says it is detached
+        let fault = format!("the firmware made no HAL call for 0.2 s of real time after t = 1e-6 s (a loop with no HAL call?); its thread is detached and holds one core until the process exits ({detached} detached in this firmware library)");
+        assert!(report.contains(&fault), "the watchdog, the last firmware time and the detached thread: {report}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(10), "the run ends at the watchdog, not the default 10 s");
+    }
 }
 
 #[test]

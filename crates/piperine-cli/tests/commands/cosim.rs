@@ -80,3 +80,23 @@ fn run_prints_serial_time_and_text() {
     ];
     assert_eq!(lines, expected);
 }
+
+#[test]
+fn a_request_param_reaches_the_core() {
+    // the descriptor marks `watchdog` STRUCTURAL: `--param core.watchdog=0.2` is the value the core is created with, so the
+    // spinning firmware trips the 0.2 s watchdog, not the module's 10 s
+    let source = format!(
+        "{}#[link(\"{}\")]\nextern \"cosim\" module Core(io: McuIo) {{ watchdog: f64 = 10.0; }}\nmodule Top() {{ signal io: McuIo; let core = Core(io); }}\n",
+        CosimRun::MCU_IO,
+        McuFixtureLibrary::path(McuFixtureLibrary::SPIN).display()
+    );
+    let directory = tempfile::tempdir().expect("a directory for the design");
+    std::fs::write(directory.path().join("top.msl"), source).expect("the design is written");
+    let args = ["run", "top.msl", "--top", "Top", "--analysis", "transient", "--stop", "3e-3", "--param", "core.watchdog=0.2"];
+    let started = std::time::Instant::now();
+    let out = PiperineProcess::piperine_cached(directory.path(), CompileCache::shared().path(), &args);
+    let stderr = PiperineProcess::text(&out.stderr);
+    assert_ne!(out.status.code(), Some(0), "the watchdog fails the run: {stderr}");
+    assert!(stderr.contains("the firmware made no HAL call for 0.2 s of real time"), "the requested watchdog: {stderr}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "the run ends at the watchdog, not the default 10 s");
+}

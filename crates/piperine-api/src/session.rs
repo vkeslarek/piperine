@@ -176,9 +176,15 @@ impl ParamPath {
     /// is created (`external`, recorded when the descriptor was held to its module; [`ExternalStructure::NONE`] before
     /// the design is compiled).
     pub fn is_structural(&self, ir: &Ir, external: &ExternalStructure) -> bool {
-        let Some(instance) = ir.instance_at(&self.instance) else { return false };
-        let body = instance.body();
-        body.params().iter().any(|p| p.name == self.param && p.structural) || external.marks(body.id(), &self.param)
+        self.selects_body(ir) || ir.instance_at(&self.instance).is_some_and(|instance| external.marks(instance.body().id(), &self.param))
+    }
+
+    /// Whether this param's value selects the body at elaboration (the IR marks it a key param): the elaborator takes a
+    /// request value of it (`StructuralOverrides`), so that value is used before any device exists. A param an extern
+    /// descriptor marks `STRUCTURAL` is not one: its request value reaches the device as a write before the run, as every
+    /// other param's does.
+    pub fn selects_body(&self, ir: &Ir) -> bool {
+        ir.instance_at(&self.instance).is_some_and(|instance| instance.body().params().iter().any(|p| p.name == self.param && p.structural))
     }
 
     /// `E0803` when this param is structural ([`ParamPath::is_structural`]): its value is read once, when the body is
@@ -378,13 +384,15 @@ impl Session {
     }
 
     /// Writes the `--param` entry `text` of `target`: a leaf of a composite takes a number or a flag, a whole param is read
-    /// by its type. A structural param is an elaboration input already used, so the text is only checked against its type.
-    pub(crate) fn set_target_text(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, (ir, external): (&Ir, &ExternalStructure), target: &ParamTarget, text: &str) -> Result<(), Failure> {
+    /// by its type. A key param ([`ParamPath::selects_body`]) is an elaboration input already used, so its text is only
+    /// checked against its type; every other param, one an extern descriptor marks `STRUCTURAL` included, is written, as
+    /// the numeric request path writes it.
+    pub(crate) fn set_target_text(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, target: &ParamTarget, text: &str) -> Result<(), Failure> {
         match &target.leaf {
             Some(leaf) => {
                 Session::set_leaf(table, derive, circuit, &target.param, leaf, &LeafInput::Text(text.to_string()))
             }
-            None if target.param.is_structural(ir, external) => ParamText::read(ir, &target.param, text).map(|_| ()),
+            None if target.param.selects_body(ir) => ParamText::read(ir, &target.param, text).map(|_| ()),
             None => Session::set_text_param(table, derive, circuit, ir, &target.param, text),
         }
     }
@@ -537,7 +545,7 @@ impl Session {
             }
         }
         for (target, text) in texts {
-            Session::set_target_text(&mut table, derive, circuit, (ir, compiled.external_structure()), target, text)?;
+            Session::set_target_text(&mut table, derive, circuit, ir, target, text)?;
         }
         Ok(table)
     }
@@ -1039,7 +1047,7 @@ impl Session {
         }
         for (entry, text) in &spec.param_texts {
             let target = ParamTarget::resolve_text(&ir, ir.top().path(), entry)?;
-            Session::set_target_text(&mut table, derive, &mut unbound, (&ir, compiled.as_ref().map_or(&ExternalStructure::NONE, Compiled::external_structure)), &target, text)?;
+            Session::set_target_text(&mut table, derive, &mut unbound, &ir, &target, text)?;
         }
         Ok((top, Metadata::of(&ir, &table, &aliases)))
     }
