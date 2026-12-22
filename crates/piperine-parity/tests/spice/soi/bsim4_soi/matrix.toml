@@ -1155,56 +1155,56 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the operating point at vgs = vds = 1.0 V, the body floating: the quantities ngspice reports, by value"
+condition = "nmos, the operating point at vgs = vds = 1.0 V, the body floating, m = 1e6: the quantities ngspice reports, by value"
 analysis = "op"
 case = "nmos_reported_op"
-quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[isub=device.isub]", "@m1[ibs=device.ibs]"]
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[isub=device.isub]", "@m1[ibs=device.ibs]", "@m1[ibd=device.ibd]"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the operating point at vgs = vds = 1.0 V, the body floating: the quantities ngspice reports, by value"
+condition = "nmos, the operating point at vgs = vds = 1.0 V, the body floating, m = 1e6: the quantities ngspice reports, by value"
 analysis = "op"
 case = "nmos_reported_op"
 quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]", "@m1[vbs=device.vbs]", "@m1[vgs=device.vgs]", "@m1[vds=device.vds]"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, the operating point at vgs = vds = 1.0 V, the body floating: the quantities ngspice reports, by value"
+condition = "pmos, the operating point at vgs = vds = 1.0 V, the body floating, m = 1e6: the quantities ngspice reports, by value"
 analysis = "op"
 case = "pmos_reported_op"
-quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[isub=device.isub]", "@m1[ibs=device.ibs]"]
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[isub=device.isub]", "@m1[ibs=device.ibs]", "@m1[ibd=device.ibd]"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the operating point at vgs = vds = 1.0 V, the body floating: the quantities ngspice reports, by value"
+condition = "pmos, the operating point at vgs = vds = 1.0 V, the body floating, m = 1e6: the quantities ngspice reports, by value"
 analysis = "op"
 case = "pmos_reported_op"
 quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]", "@m1[vbs=device.vbs]", "@m1[vgs=device.vgs]", "@m1[vds=device.vds]"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "nmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve"
+condition = "nmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V, m = 1e6: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve"
 analysis = "op"
 case = "nmos_reported_op_vbsusr"
-quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[isub=device.isub]"]
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[isub=device.isub]", "@m1[ibs=device.ibs]", "@m1[ibd=device.ibd]"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve"
+condition = "nmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V, m = 1e6: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve"
 analysis = "op"
 case = "nmos_reported_op_vbsusr"
 quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]", "@m1[vbs=device.vbs]", "@m1[vgs=device.vgs]", "@m1[vds=device.vds]"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "pmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve"
+condition = "pmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V, m = 1e6: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve"
 analysis = "op"
 case = "pmos_reported_op_vbsusr"
-quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[isub=device.isub]"]
+quantities = ["@m1[ids=device.ids]", "@m1[gm=device.gm]", "@m1[gds=device.gds]", "@m1[gmbs=device.gmbs]", "@m1[isub=device.isub]", "@m1[ibs=device.ibs]", "@m1[ibd=device.ibd]"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve"
+condition = "pmos, the operating point at vgs = vds = 1.0 V, the body floating, vbsusr = 0.1 V, m = 1e6: the quantities ngspice reports, by value, those of its load at vbs = vbsusr after the solve"
 analysis = "op"
 case = "pmos_reported_op_vbsusr"
 quantities = ["@m1[vth=device.vth]", "@m1[vdsat=device.vdsat]", "@m1[vbs=device.vbs]", "@m1[vgs=device.vgs]", "@m1[vds=device.vds]"]
