@@ -141,6 +141,8 @@ rule on.
 | `crates/piperine-parity/tests/source_host/implicit.rs::multiplicity_in_a_param_default_is_e0323` (was `…_is_e0321`), `tests/book/modules.rs` (`modules~b26ce4bf`) | 5a fix round | `multiplicity()` in a param default is `E0323` (an `analysis`-stage read, row 7), no longer `E0321`; the test is renamed with its code |
 | `tests/book/core_std.rs`, `tests/book/digital.rs`, `tests/book/errors.rs`, `tests/book/values.rs` (the `E0350` and `E0458` listings) | T221, T223, T227 | Same codes; the messages are the judge's, naming the row |
 | `elab_structure/generation.rs::sm09_ac2_initial_value_written_generation_reads_both_loop` | T217 | Named in the census above; the snippet is `temperature().unwrap_or(1.0)`, since the bare `Option` was also a type mismatch at the same span |
+| `elab_analog/ground.rs::a_none_second_node_in_parentheses_or_a_block_is_the_reference` (new; no test of the base pinned the form) | lane 5e, F2 (`names_none`) | A probe whose second node is written `(None)` or `{ None }`, in place or in a `fn`, was `E0181`; it is now **accepted** as the branch to ground (§14.1), the same IR as `v(a, None)` (probe `n0 gnd`; the verification ran `op`: `Top.o` = 3.0 for both) |
 
-The three **accepted** cases (a tolerance or a `max` constant during the analysis, and `include_str` outside a `const`) are the
-"refused today, legal after" direction; Part IV §14.14.2, §14.6.2 and Part VI §20 rule 1 as amended say so.
+The four **accepted** cases (a tolerance or a `max` constant during the analysis, `include_str` outside a `const`, and `None`
+in parentheses or a block as a probe's second node) are the "refused today, legal after" direction; Part IV §14.14.2,
+§14.6.2, §14.1 and Part VI §20 rule 1 as amended say so.
