@@ -1,0 +1,12 @@
+//! Twin of `jfet_id_vds.cir`: N-JFET Id-Vds sweep at vgs = -0.5 V with rd = rs = 100 Ohm, linear to saturation (tests/e2e/twins/jfet_id_vds.cir).
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet;
+
+module JfetIdVds() {
+    signal d: Electrical;
+    signal g: Electrical;
+    let vd = Source { dc: 0.0 }(d, gnd);
+    let vg = Source { dc: -0.5 }(g, gnd);
+    let j1 = Jfet { vt0: -2.0, beta: 1e-3, lambda: 0.02, rd: 100.0, rs: 100.0 }(d, g, gnd);
+}

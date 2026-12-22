@@ -1,0 +1,8 @@
+* an n-channel transistor with area = 2 and m = 3, started off: off changes the path to the operating point, never the answer
+V1 vdd 0 DC 10
+R1 vdd d 500
+V2 g 0 DC -2
+J1 d g 0 mj off area=2 m=3
+.model mj njf level=2 beta=0.00041 vt0=-3.5 lambda=0.002 rd=200 rs=50
+.op
+.end

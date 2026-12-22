@@ -10,12 +10,12 @@ line/lossless	LosslessTransmissionLine	0
 diode/currents	Diode	0
 bipolar/currents	Bjt	44
 mosfet/gate_charging		0
-jfet/jfet	Jfet	15
+jfet/jfet	Jfet	0
 mesfet/mesfet	Mesfet	0
 mesfet/mesa	Mesa	53
 mosfet/mos1	Mos1	25
 mosfet/mos6	Mos6	29
-jfet/jfet2	Jfet2	21
+jfet/jfet2	Jfet2	0
 mosfet/mos2	Mos2	34
 bipolar/charges	Bjt	105
 mesfet/hfet1	Hfet1	54

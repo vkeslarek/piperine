@@ -1,0 +1,15 @@
+//! Twin of `instance_temperature.cir`: two n-channel jfets in one circuit, one at temp = 60 C and one 30 K above the run with dtemp: the drain currents at vgs = -1 V.
+mod devices;
+use devices::*;
+use std::spice::jfet::Jfet;
+
+module InstanceTemperature() {
+    signal g: Electrical;
+    signal d: Electrical;
+    signal e: Electrical;
+    let v1 = Source { dc: -1.0 }(g, gnd);
+    let v2 = Source { dc: 3.0 }(d, gnd);
+    let v3 = Source { dc: 3.0 }(e, gnd);
+    let j1 = Jfet { temp: Some(60.0), vt0: -2.0, beta: 1e-3, lambda: 0.02, b: 0.8, tcv: 2e-3, bex: -1.5 }(d, g, gnd);
+    let j2 = Jfet { dtemp: 30.0, vt0: -2.0, beta: 1e-3, lambda: 0.02, b: 0.8, tcv: 2e-3, bex: -1.5 }(e, g, gnd);
+}

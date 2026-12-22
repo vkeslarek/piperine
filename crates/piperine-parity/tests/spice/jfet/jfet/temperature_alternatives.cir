@@ -1,0 +1,8 @@
+* at 100 C with tnom = 50 C, the alternative coefficients vtotc and betatce, xti left out
+V1 g 0 DC 0
+V2 d 0 DC 3
+J1 d g 0 jm
+.model jm njf (vt0=-2 beta=1e-3 lambda=0.02 b=0.8 is=1e-12 tnom=50 vtotc=-2.5e-3 betatce=-0.6)
+.options temp=100
+.dc v1 -3 0.6 0.05
+.end
