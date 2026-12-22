@@ -163,21 +163,21 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "at -40 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor, which reads no run temperature in its current (only the noise does)"
+condition = "at -40 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor; measured, the output of ngspice-47 is that of transfer_saturation: neither it nor the model reads the run temperature in the current (only the noise does)"
 analysis = "dc"
 case = "temperature_cold"
 quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "at 125 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor, which reads no run temperature in its current (only the noise does)"
+condition = "at 125 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor; measured, the output of ngspice-47 is that of transfer_saturation: neither it nor the model reads the run temperature in the current (only the noise does)"
 analysis = "dc"
 case = "temperature_hot"
 quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "with tnom = 50 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor, which has no tnom"
+condition = "with tnom = 50 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor, which has no tnom: the output is that of transfer_saturation"
 analysis = "dc"
 case = "temperature_tnom"
 quantities = ["i(v2)"]

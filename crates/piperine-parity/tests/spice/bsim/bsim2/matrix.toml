@@ -163,21 +163,21 @@ quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "at -40 C: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor, which reads no run temperature in its current (only the noise does)"
+condition = "at -40 C: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor; measured, the output of ngspice-47 is that of transfer_saturation: neither it nor the model reads the run temperature in the current (only the noise does)"
 analysis = "dc"
 case = "temperature_cold"
 quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "at 125 C: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor, which reads no run temperature in its current (only the noise does)"
+condition = "at 125 C: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor; measured, the output of ngspice-47 is that of transfer_saturation: neither it nor the model reads the run temperature in the current (only the noise does)"
 analysis = "dc"
 case = "temperature_hot"
 quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "with tnom = 50 C: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor, which has no tnom"
+condition = "with tnom = 50 C: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor, which has no tnom: the output is that of transfer_saturation"
 analysis = "dc"
 case = "temperature_tnom"
 quantities = ["i(v2)"]
@@ -285,6 +285,13 @@ contract = "TRAN_VOLTAGE"
 condition = "the card of the deck with the params it leaves at their defaults given (af, dell, dw, kf, rsh, temp, wai0, waib, wbi0, wbib, wdf, weta0, wetab, wk1, wk2, wmu0b, wmu20, wmu2b, wmu2g, wmu30, wmu3b, wmu3g, wmu40, wmu4b, wmu4g, wmus0, wmusb, wn0, wnb, wnd, wphi, wu10, wu1b, wu1d, wua0, wuab, wub0, wubb, wvfb, wvghigh, wvglow, wvof0, wvofb, wvofd, xpart): the subthreshold and strong-inversion transfer curve at vds = 0.1 V"
 analysis = "dc"
 case = "card_completed"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the completed card of card_completed at w = 2 um and vds = 3 V, where the width sensitivities w* weigh 25 times more than at 50 um"
+analysis = "dc"
+case = "card_completed_narrow"
 quantities = ["i(v2)"]
 contract = "DC_CURRENT"
 

@@ -1,9 +1,9 @@
-* an LC line started from initial conditions with uic: 0.2 V at end 1, 0.3 V at end 2, no current; compared before the first reflection
+* an LC line started from initial conditions with uic: 0.2 V and 2 mA at end 1, 0.3 V and -1 mA at end 2; compared before one delay (5 ns), where the far waves are the ones the initial conditions say
 V1 s 0 DC 1
 Rs s a 50
-O1 a 0 b 0 lline v1=0.2 i1=0 v2=0.3 i2=0
+O1 a 0 b 0 lline v1=0.2 i1=0.002 v2=0.3 i2=-0.001
 Rl b 0 50
 .model lline ltra l=2.5e-7 c=1e-10 len=1
 .options interp
-.tran 0.05n 9n 0 0.05n uic
+.tran 0.03n 4.8n 0 0.03n uic
 .end

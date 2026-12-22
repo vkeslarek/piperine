@@ -92,7 +92,7 @@ quantities = ["v(a)", "v(b)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "an LC line started from initial conditions with uic: 0.2 V at end 1, 0.3 V at end 2, no current; compared before the first reflection"
+condition = "an LC line started from initial conditions with uic: 0.2 V and 2 mA at end 1, 0.3 V and -1 mA at end 2; compared before one delay (5 ns), where the far waves are the ones the initial conditions say (measured: 25 mV and 50 mV from the run with no initial current; the grid stops at 4.8 ns, off the jump at td)"
 analysis = "tran"
 case = "lc_initial_conditions"
 quantities = ["v(a)", "v(b)"]
@@ -145,3 +145,8 @@ analysis = "tran"
 case = "rlc_sine_linear"
 quantities = ["v(b)"]
 contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "compactrel, compactabs, steplimit, nosteplimit and truncdontcut, which change only the step ngspice takes"
+analysis = "tran"
+reason = "measured on rlc_step (which carries steplimit, compactrel and compactabs, and truncdontcut moved from rg_divider, where nothing reads it, ltratrun.c 125-128): at its 0.1 ns step cap none of them changes ngspice-47's output; at a 0.2 ns cap compactrel = 1e-2 or truncdontcut moves v(a) by 24 mV, the error of the larger step; at a 1 ns cap ngspice diverges (v(a) to 127 V from a 5 V pulse). What they change is the error of ngspice's own step, which a parity cell cannot compare against the library's step control (spec §16); the library reads them as ngspice does (lossy.msl: the safe step, the compaction tolerances of convolve, bound_step)"

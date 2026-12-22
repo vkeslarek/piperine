@@ -9,6 +9,6 @@ module RgDivider() {
     signal b: Electrical;
     let v1 = Source { dc: 1.0 }(s, gnd);
     let rs = Resistor { r: 10.0 }(s, a);
-    let o1 = LossyTransmissionLine { r: 5.0, g: 1e-3, len: 10.0, truncdontcut: true }(a, gnd, b, gnd);
+    let o1 = LossyTransmissionLine { r: 5.0, g: 1e-3, len: 10.0 }(a, gnd, b, gnd);
     let rl = Resistor { r: 1k }(b, gnd);
 }

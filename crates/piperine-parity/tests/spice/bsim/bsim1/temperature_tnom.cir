@@ -1,4 +1,4 @@
-* with tnom = 50 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor, which has no tnom
+* with tnom = 50 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor, which has no tnom: the output is that of transfer_saturation
 V1 g 0 DC 0.0
 V2 d 0 DC 3.0
 V3 b 0 DC 0.0

@@ -1,4 +1,4 @@
-* at -40 C: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor, which reads no run temperature in its current (only the noise does)
+* at -40 C: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor; measured, the output of ngspice-47 is that of transfer_saturation: neither it nor the model reads the run temperature in the current (only the noise does)
 V1 g 0 DC 0.0
 V2 d 0 DC 3.0
 V3 b 0 DC 0.0

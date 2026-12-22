@@ -10,6 +10,6 @@ module RlcStep() {
     signal b: Electrical;
     let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 5.0, td: 15.9n, tr: 0.2n, tf: 0.2n, pw: Some(15.8n), per: Some(32n) } };
     let rs = Resistor { r: 50.0 }(s, a);
-    let o1 = LossyTransmissionLine { r: 12.45, g: 0.0, l: 8.972e-9, c: 0.468e-12, len: 16.0, step_control: LineStepControl::StepLimit, compactrel: Some(1.0e-3), compactabs: Some(1.0e-14) }(a, gnd, b, gnd);
+    let o1 = LossyTransmissionLine { r: 12.45, g: 0.0, l: 8.972e-9, c: 0.468e-12, len: 16.0, step_control: LineStepControl::StepLimit, truncdontcut: true, compactrel: Some(1.0e-3), compactabs: Some(1.0e-14) }(a, gnd, b, gnd);
     let rl = Resistor { r: 50.0 }(b, gnd);
 }

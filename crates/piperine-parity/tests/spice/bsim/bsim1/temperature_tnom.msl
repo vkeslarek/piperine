@@ -1,4 +1,4 @@
-//! Twin of `temperature_tnom.cir`: with tnom = 50 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor, which has no tnom.
+//! Twin of `temperature_tnom.cir`: with tnom = 50 C: the transfer curve at vds = 3 V of an n-channel BSIM1 transistor, which has no tnom: the output is that of transfer_saturation.
 mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim1, MosfetPolarity};
