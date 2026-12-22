@@ -9,18 +9,20 @@ Where the reference implementation does not yet meet a guarantee, the row says s
 
 ## C.1 Lowering to AIR
 
-Structure is resolved at elaboration, and every function is inlined. AIR v2 therefore sees flat instances and core primitives only.
+Structure is resolved at elaboration. A call is a residual call, lowered as written, unless its signature has an elaboration-value type, and then it is specialised (C.1.1). AIR v2 therefore sees flat instances, core primitives, and the functions the program calls.
 
 ### C.1.1 What elaboration removes
 
 | Language construct | Resolved by | Section |
 | --- | --- | --- |
 | bundles | expansion into their carriers | §7 |
-| templates, binning functions | evaluation: a template is a value | §8.4 |
-| generics, const generics | monomorphization | §8.1 |
+| templates, aliases, binning functions | evaluation: a template is a module with some params bound (§8.4); an alias is a named template stored as written, its chain to its module a derived walk | §8.4, §8.6 |
+| generics, const generics | one specialisation per tuple of type and const arguments (P3.3, third class); a length is the value an expression evaluates to at an instantiation | §8.1, §3.8 |
 | generation `for` / `if` | unrolling over params and constants | §8.2 |
-| value inputs, results, named expressions | inlining at each read; a body `let` read twice or more by an `analog` block whose value cannot fault, holds no site and reads no continuous value is computed once at the top of the block and read from there; their instances are hoisted to the module | §8.2, §8.3 |
-| functions and closures | inlining | §3 |
+| value inputs, results, named expressions | an instance is placed where it is written, with its own path, params and streams; its result is a named value that the placer may read any number of times, each read the same value (P5.4); an instance fused into its placer keeps its path and branch currents | §8.2, §8.3 |
+| functions and closures | the partial evaluator of P3: a call whose signature has an elaboration-value type is specialised once per tuple of its type and const arguments and the leaf sets of its elaboration-value arguments, and the specialisation is memoised and called; every other call is a residual call | §3, §3.9 |
+
+> **Note (informative).** An implementation may inline a call, a value input or an instance into its placer. Inlining is a choice of the plan, not a fact of the language: no rule of the specification depends on it, and a known value is never substituted outside a required evaluation (P3.3, P3.10).
 | the standard library | it is ordinary source: lowered like user code | §22 |
 
 ### C.1.2 The lowering table
@@ -85,6 +87,7 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | analyses the host builds (§16.3, §16.4) | continuation keeps the checkpoint of the last accepted step; periodic steady state by shooting over continued transients | the periodic small-signal and noise linearization is not implemented (G.6, G.37) |
 | temperature | none: the model reads `None` and chooses; the recommended fallback is `AMBIENT_TEMPERATURE` (300.15 K, 27 degrees C), `temperature().unwrap_or(AMBIENT_TEMPERATURE)` | |
 | integer width limit (§1 rule 5) | the width of `UInt<N>` and `Int<N>` is any const expression `1 <= N <= 2^32 - 1`: the width is held in 32 bits by the IR and the ABI (`count` of a `U64` field, `ceil(N/64)`). A wider integer is `E0103` naming this limit. The limit bounds the representation, not the stack: an `Int<1000000>` value is 125 KiB | |
+| a required evaluation ends (§1.2, P3.8) | three limits, held in one `EvaluationLimits { steps, specialisations, instance_depth }`. A **step** is one call of a function or one iteration of a loop inside a required evaluation; the **step limit** bounds the steps of one required evaluation, and the **specialisation limit** bounds the specialisations of one function; passing either is `E0106`, naming the evaluation or the function. The **instance depth** bounds the nesting of instances; passing it is `E0341`. A recursion that makes no structure (in `analog` or elsewhere) is a residual recursive function and is not bounded by these limits; one that makes structure and whose depth is not `const` is `E0126`. The call depth of C.2.1 bounds a chain of environments (P2.2). A panic in a required evaluation is `E0104`, in a run `E0105` | |
 | `table_model` splines (§22.2.15 rule 8, G.64) | the coefficients are computed once per table. Control `3`: a cubic spline with the not-a-knot end conditions (the third derivative is continuous at the second and the last-but-one sample, so the first two segments, and the last two, are one cubic). Control `2`: a quadratic spline whose first segment is the parabola through the first three samples, each later segment taking the value and the slope of the one before at their shared sample. The derivative at a sample is the slope of the segment on its right; at the last sample, the slope of the segment on its left | |
 
 ### C.2.1 Defaults in one place
@@ -95,6 +98,9 @@ The device contract the solver runs against is the device ABI of [`docs/abi/`](.
 | microsteps per instant | 1000 | §15: a loop that never goes quiet is an error |
 | iterations of one loop in one evaluation | 2^24 (16 777 216); the next iteration is a panic | §1 rule 11 |
 | call depth | 1 024; the next nested call is a panic | §1 rule 11 |
+| steps in one required evaluation | 2^24 (16 777 216); the next step is `E0106` | §1.2, P3.8 |
+| specialisations of one function | 1 024; the next is `E0106` | P3.8 |
+| instance depth | 1 024; the next nesting is `E0341` | §8.2, P3.8 |
 | relaxation passes per loop | drive count + 1 | §8.2.3 |
 | mixed rounds of an operating point | 20 | §16 step 4 |
 | `reltol` | 1e-3 | §17.1 |
@@ -135,3 +141,11 @@ The first compiler pass **SHOULD** run the following as its conformance set:
 | `inertial` (§22.5.8) | `at` re-armed by a carrier, generic results |
 | `Tran` on nets of a `Resolve<Driven>` nature (§22.3.7) | relaxation of loops among resolved drives (§8.2.3). **Runs:** the compiler elaborates and runs it, and `piperine-parity`'s `source_nets` holds it |
 | the trace of §15.1 | microstep order: commits, definitions, reactions |
+
+### C.2.4 Where elaboration and a run may differ in the last bit
+
+A result at elaboration must equal the result of the same expression in a run, bit for bit (P3.10). `f64` goes through the `float_row` path of the other float formats, which calls the platform's routines, the same ones the generated code calls, so on one machine equality is the expected case. Only `f16` and `f128` are correctly rounded. A known `f64` is never substituted outside a required evaluation, so a mismatch can touch only const contexts. Three exposures remain, named here:
+
+1. **`powi`**: the specification gives its result within one unit in the last place (H.2 rule 6), and the precision of the routine is unspecified, so two builds of the platform library may differ.
+2. **A cached device library reused under another `libm`**: the cache of C.2 is keyed by the hash of the generated source, the runtime, the ABI and the compiler, not by the system's math library, so a library built under one `libm` and loaded under another gives the run the other's last bit, while a const context computed now gives this one's.
+3. **The compiler folding a literal argument**: `rustc` may compute `x.sin()` of a literal at compile time with its own routine, which can differ from the platform's.
