@@ -150,6 +150,8 @@ impl<'a, 'd> StructuralParamReads<'a, 'd> {
     /// Adds the params `expr` reads to `params`; `false` when it reads anything else. `depth` is how
     /// many of the placements the expression is written beneath.
     fn collect(&self, expr: BodyExpressionId, depth: usize, params: &mut BTreeSet<DeclarationId>) -> bool {
+        // a block that only yields its value (`{ m }`) reads what the value reads
+        let expr = self.design.same_value(expr);
         match &self.design.expression_node(expr).kind {
             BodyExpressionKind::Literal(_) => true,
             // the bounds of a generation range, or of the range an array length is

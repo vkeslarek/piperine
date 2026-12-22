@@ -1044,6 +1044,19 @@ mod input_positions {
     }
 
     #[test]
+    fn a_block_max_that_is_some_is_typed() {
+        // T650 (merge-5 verification, later item 3): a `max` written as a block, `{ m }` over a `Some` or `{ Some(1u) }`, is typed
+        // like any optional value: it builds, and the `td` is free beside it
+        use piperine_language_fixtures::elaboration::SourceElaboration;
+        for (setup, max) in [("let m = Some(1u);", "{ m }"), ("", "{ Some(1u) }"), ("m: Option<f64> = Some(1u);", "{ m }")] {
+            let src = format!("module Top(a: Electrical, o: Electrical) {{ {setup} }}\nanalog for Top {{ v(o) +> delay(v(a), v(a) * 1n, {max}); }}\n");
+            CheckedSource::assert_standard_top_clean(&src, "Top");
+            let found = SourceElaboration::run(&src, "Top").err().map(|found| found.iter().map(|d| (d.diagnostic.code.to_string(), CheckedSource::snippet(&src, d).to_string())).collect::<Vec<_>>());
+            assert_eq!(found, None, "{src}");
+        }
+    }
+
+    #[test]
     fn a_convolve_input_through_a_value_input_is_e0458_at_the_argument() {
         // row 19 (§14.14): a tolerance of `convolve` and a kernel closure that read a value input: a probe given there is `E0458`
         // at the argument; the temperature and a param stand there
