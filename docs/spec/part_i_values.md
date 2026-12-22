@@ -1230,7 +1230,7 @@ A **reference** is described by [§3 rule 7](#3-functions): a parameter of a nat
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0133` | structure chosen by a value later than `const`: an `if`, `match` or block whose result is a node chosen by what the run computes, or one that makes structure from more than one leaf (§1.4.7, P2.4); a reference carried or committed where a `Repr` value stands (§3.1.5) | elaboration |
+| `E0133` | structure chosen by a value later than `const`: an `if`, `match` or block whose result is a node chosen by what the run computes, or one that makes structure from more than one leaf (§1.4.7, P2.4) | elaboration |
 
 **Examples**
 
