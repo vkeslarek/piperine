@@ -150,9 +150,7 @@ contract = "AC_PHASE"
 [[cell]]
 condition = "the frequency dispersion in inverse mode: the module swaps the gate voltages of the trap and the power as PSids does; ngspice's PSacload reads them unswapped with the mode-folded gm and gds (jfet2load.c 202-206, jfet2acld.c 50-53), a recorded deviation"
 analysis = "ac"
-case = "dispersion_ac_inverse"
-quantities = ["v(g)", "v(s)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case dispersion_ac_inverse, kept as written): jfet2load.c 202-206 fold gm and gds for the inverse mode, but jfet2acld.c 50-53 pass PSacload the unswapped vgs and vgd; against ngspice with the device's drain and source swapped (an exact mirror: rd = rs, cgs = cgd, acgam = 0) the stock magnitude differs by up to 1.30 percent on v(g) at 100 MHz and 0.98 percent on v(s) at 25 MHz (phase 0.0065 and 0.0109 rad); the module swaps as PSids does; the measurements are in .specs/features/spice-models/oracle.md"
 
 [[cell]]
 condition = "the trapped gate voltages (taug) and the averaged power (taud) relaxing after a gate pulse, with the drain feedback and thermal parameters of dispersion_ac: the gate driven through 1 kOhm, the drain loaded by 1 kOhm"

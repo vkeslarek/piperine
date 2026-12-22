@@ -55,3 +55,23 @@ The library follows the closed form (`flicker_deviation` in `std/spice/source/wa
 ## The oracle's Meyer gate charge (T68, recorded 2026-12-11)
 
 `mos1load.c` 778-822 (`DEVqmeyer` and `CKTstate1`) integrates the gate charge as `q_n = q_{n-1} + (v_n - v_{n-1})(c_n + c_{n-1})/2`, the average of the Meyer capacitance at two accepted time points. The gate-charging cell therefore waits for need SC21 (tasks.md) or a recorded deviation, and is held as a recorded reason in `tests/spice/mosfet/gate_charging/matrix.toml`. When the cell returns, its comparison starts at about 4 ns: ngspice's first steps differ from the analytic charge by 4 to 8 percent, an RC effect of the roughly 4 ns time constant (100 Ohm against the gate capacitance), gone by about 4 ns. That start is derived from the time constant, not fitted: the earlier 20 ns start hid the disagreement of 19 to 20 ns (`v(g)` 0.41 to 0.44 V, 1.2 to 1.8 times `TRAN_VOLTAGE`). The twin, with `.tran 1n 400n 4n 1n`, is in `tests/spice/pending/mosfet_gate_charging`, which no test runs.
+
+## Defects of ngspice-47 met by lane b's matrices (recorded 2026-12-22, fix round 1)
+
+Each is a recorded deviation (design §6.5, spec SPM-28): the cell is a reason cell that cites the lines, the case is kept
+as written, and the library computes the consistent value. The user is informed in the phase report.
+
+| Cell | ngspice-47 source | What ngspice computes | Size, measured with the installed ngspice-47 |
+| --- | --- | --- | --- |
+| `bipolar/characteristics/quasi_saturation_transient` (`TRAN_VOLTAGE`) | `bjt/bjtload.c` 956-957 (the charge integrated at 813-816) | the right-hand side of the external epitaxial charge `Qbcx` is `-m cbcx`, without `-gbcx vbcx` and without the type factor | against a copy of the build patched to `type (cbcx - gbcx vbcx)` (kept at `/var/tmp/sm-b-fix1-ngspice/`): `v(out)` up to 0.308 V at 300 ns (0.4326 stock, 0.1246 patched), `v(b)` up to 2.15 mV; the stock error grows as the step shrinks (`gbcx = ag0 C`); with `pw` 100 ns the stock build stops at the falling edge (112 ns), the patched one does not |
+| `mesfet/mesa/ac_level4` (`AC_MAGNITUDE`, `AC_PHASE`) | `mesa/mesaacl.c` 46-50; `mesa/mesaload.c` ~900-990 (`mesa3`) | the small-signal `gm`, `gds` are rebuilt from fields `mesa3` never stores (zero-allocated), so the level-4 AC has `gm = gds = 0` | `vm(d)` = 1.77e-5 at 1 kHz, where ngspice's own `@z1[gm]` = 2.93e-3 S and `@z1[gds]` = 3.63e-4 S give about 2.1 V/V: five orders |
+| `jfet/jfet2/dispersion_ac_inverse` (`AC_MAGNITUDE`) | `jfet2/jfet2load.c` 202-206; `jfet2/jfet2acld.c` 50-53 | the operating point folds `gm`, `gds` for the inverse mode, but `PSacload` reads the unswapped `vgs`, `vgd` | against ngspice with drain and source swapped (an exact mirror: `rd = rs`, `cgs = cgd`, `acgam = 0`): up to 1.30 % on `v(g)` at 100 MHz, 0.98 % on `v(s)` at 25 MHz; phase 0.0065 and 0.0109 rad |
+
+Inconsistencies of ngspice that no cell meets today (no ledger entry; an entry is due when a cell reaches them):
+- Mesa level 2 with `alpha != 0`: `mesaacl.c` 51 drops `gmmadd dvgtvgs` from `gm` (`mesaload.c` 668-682); only DC twins set `alpha`.
+- `ggs`/`ggd` of Mesa and the HFETs use `(1 - arg)` where the derivative is `(1 + arg)` (`mesaload.c` 304, 311; `hfetload.c` 286, 295; `hfet2load.c` 193, 197): measured below the contracts (`mesa/ac_level2` `AC_PHASE` 9.2e-5 rad against the 1e-4 abstol: at risk; the others 1e-5 relative or less).
+- HFET inverse-mode `gm` not negated (`hfetload.c` 302-305): every AC cell is forward.
+- Vdmos `dbetapdvgs` below threshold (`vdmosload.c` 373, 383): about `-0.5 theta ksubthres` relative on `gm` in weak inversion; no AC/noise twin sets `theta` there.
+- Vdmos reverse-mode `gds` carries the `lambda` term with the raw `vds` (`vdmosload.c` 365-367, 379-384); every `lambda` twin is forward.
+- Bjt reported `is` is 0 in an equilibrium solve (`bjtask.c` 248-252) though `ie` holds `cdsub`; an SC3 reason cell today.
+- Bjt `bfactor` declared once per `BJTtemp` call (`bjttemp.c` 31): an unknown `tlev` inherits the previous instance's factor.

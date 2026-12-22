@@ -205,16 +205,12 @@ contract = "AC_PHASE"
 [[cell]]
 condition = "level 4 amplifier with ri and rf: its gate charges with cas, cbs and epsi, and lambdahf around flo at the trap temperature tf: the magnitude"
 analysis = "ac"
-case = "ac_level4"
-quantities = ["v(d)", "v(g)"]
-contract = "AC_MAGNITUDE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_MAGNITUDE of the case ac_level4, kept as written): mesaacl.c 46-50 rebuild gm and gds from MESAdelidgch0, gm0, gm1, gm2, gds0, delidvds0, delidvds1, which mesa3 (mesaload.c ~900-990) never stores, so ngspice's level-4 small-signal model has gm = gds = 0: vm(d) is 1.77e-5 at 1 kHz where its own @z1[gm] = 2.93e-3 S and @z1[gds] = 3.63e-4 S give about 2.1 V/V; the measurements are in .specs/features/spice-models/oracle.md"
 
 [[cell]]
 condition = "level 4 amplifier with ri and rf: its gate charges with cas, cbs and epsi, and lambdahf around flo at the trap temperature tf: the phase"
 analysis = "ac"
-case = "ac_level4"
-quantities = ["v(d)", "v(g)"]
-contract = "AC_PHASE"
+reason = "recorded deviation of ngspice-47, not of the library (AC_PHASE of the case ac_level4, kept as written): mesaacl.c 46-50 rebuild gm and gds from MESAdelidgch0, gm0, gm1, gm2, gds0, delidvds0, delidvds1, which mesa3 (mesaload.c ~900-990) never stores, so ngspice's level-4 small-signal model has gm = gds = 0: vm(d) is 1.77e-5 at 1 kHz where its own @z1[gm] = 2.93e-3 S and @z1[gds] = 3.63e-4 S give about 2.1 V/V; the measurements are in .specs/features/spice-models/oracle.md"
 
 [[cell]]
 condition = "level 2 switched by a gate pulse through 10 kOhm: the gate charges stepped from the last accepted point, behind ri and rf"
