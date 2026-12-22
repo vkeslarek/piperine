@@ -772,14 +772,20 @@ fn eval01_ac2_i_x_evaluated_index_evaluated_once_printer() {
     // computes it once, whatever the index is (a call, a read of the array itself)
     let items = "fn pick(k: u8) -> u8 { k % 3 }\n\
                  fn bump(a: [u8; 3], k: u8) -> [u8; 3] { let b = a; b[pick(k)] += 1; b }\n\
-                 fn through(a: [u8; 3]) -> [u8; 3] { let b = a; b[b[0] as u8 % 3] += b[1]; b }";
-    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["bump([1, 2, 3], 4)", "through([1, 2, 3])"]), "Top");
+                 fn through(a: [u8; 3]) -> [u8; 3] { let b = a; b[b[0] as u8 % 3] += b[1]; b }\n\
+                 fn deep(a: [[u8; 3]; 3], k: u8, j: u8) -> [[u8; 3]; 3] { let b = a; b[pick(k)][j % 3] *= 3; b }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["bump([1, 2, 3], 4)", "through([1, 2, 3])", "deep([[1, 2, 3], [4, 5, 6], [7, 8, 9]], 4, 1)"]), "Top");
     let text = ir.print_structural();
-    assert_eq!(text.matches("pick(").count(), 1 + 1, "the IR calls `pick` once in `bump` and the definition: {text}");
+    assert_eq!(text.matches("pick(").count(), 1 + 1 + 1, "the IR calls `pick` once in `bump`, once in `deep` and the definition: {text}");
     let rust = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).expect("a transpiler").source().expect("the printed Rust");
     for function in ["bump", "through"] {
         let at = rust.find(&format!("fn {function}(")).unwrap_or_else(|| panic!("no `{function}` in the Rust:\n{rust}"));
         let end = rust[at + 1..].find("\nfn ").map_or(rust.len(), |end| at + 1 + end);
         assert_eq!(rust[at..end].matches("ControlIndex::of(").count(), 1, "the index of `{function}` is printed once:\n{}", &rust[at..end]);
     }
+    // a two-level place: each level is one index, and `pick` runs once in the place, not again in the bound of the inner level
+    let at = rust.find("fn deep(").unwrap_or_else(|| panic!("no `deep` in the Rust:\n{rust}"));
+    let end = rust[at + 1..].find("\nfn ").map_or(rust.len(), |end| at + 1 + end);
+    assert_eq!(rust[at..end].matches("ControlIndex::of(").count(), 2, "one per level:\n{}", &rust[at..end]);
+    assert_eq!(rust[at..end].matches("pick").count(), 1, "`pick` is printed once in `deep`:\n{}", &rust[at..end]);
 }
