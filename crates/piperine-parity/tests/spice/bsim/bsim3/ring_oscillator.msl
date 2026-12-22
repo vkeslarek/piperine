@@ -1,4 +1,4 @@
-//! Twin of `ring_oscillator.cir`: a three-stage ring oscillator with 100 fF a stage started from n1 at 0 V: the first two periods.
+//! Twin of `ring_oscillator.cir`: a three-stage ring oscillator with 100 fF a stage started from n1 at 0 V: the first nanosecond.
 mod devices;
 use devices::*;
 use std::spice::bsim::Bsim3;

@@ -649,7 +649,7 @@ quantities = ["v(out)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "a three-stage ring oscillator with 100 fF a stage started from n1 at 0 V: the first two periods"
+condition = "a three-stage ring oscillator with 100 fF a stage started from n1 at 0 V: the first nanosecond"
 analysis = "tran"
 case = "ring_oscillator"
 quantities = ["v(n1)", "v(n2)"]

@@ -577,10 +577,11 @@ def main():
         node_out = stages[(index + 1) % 3]
         devices.append(Device(f'mn{index + 1}', [node_out, node_in, '0', '0'], N, dict(w=2e-6, l=0.18e-6)))
         devices.append(Device(f'mp{index + 1}', [node_out, node_in, 'vdd', 'vdd'], P, dict(w=4e-6, l=0.18e-6)))
-    # 100 fF a stage: a period of about 2 ns, two of them compared, each sampled finely enough that ngspice's phase does not
-    # depend on its step (R2-B1)
-    cell('ring_oscillator', 'a three-stage ring oscillator with 100 fF a stage started from n1 at 0 V: the first two periods', 'tran', ['v(n1)', 'v(n2)'], 'TRAN_VOLTAGE',
-         [V('v1', 'vdd', '0', 1.8), C('c1', 'n1', '0', 1e-13), C('c2', 'n2', '0', 1e-13), C('c3', 'n3', '0', 1e-13)], devices, f'.tran 5p 4n 0 {TRANSIENT_STEP_CAP}', options=('.ic v(n1)=0',), held=('n1',))
+    # 100 fF a stage: a period of about 2 ns, sampled finely enough that ngspice's phase does not depend on its step (R2-B1);
+    # the first nanosecond compared, not two periods, since the phase error of a ring grows with every period and over 4 ns
+    # 0.1 % of u0 moved the cell 37 times the contract, where it moves the other cells about once (R3-B1)
+    cell('ring_oscillator', 'a three-stage ring oscillator with 100 fF a stage started from n1 at 0 V: the first nanosecond', 'tran', ['v(n1)', 'v(n2)'], 'TRAN_VOLTAGE',
+         [V('v1', 'vdd', '0', 1.8), C('c1', 'n1', '0', 1e-13), C('c2', 'n2', '0', 1e-13), C('c3', 'n3', '0', 1e-13)], devices, f'.tran 5p 1n 0 {TRANSIENT_STEP_CAP}', options=('.ic v(n1)=0',), held=('n1',))
     # temperatures and tnom
     for temperature in (-50.0, 150.0):
         gate_sweep(f'temperature{int(temperature)}'.replace('-', 'minus'), f'the temperature {temperature} C: kt1, kt2, ute, ua1, ub1, uc1, at and the junctions', N, 1.8, 0.0, 0.0, 1.8, 0.1, options=(f'.options temp={temperature}',))
