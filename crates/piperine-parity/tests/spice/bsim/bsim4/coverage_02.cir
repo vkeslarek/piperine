@@ -3,17 +3,17 @@ V1 vdd 0 DC 1.0
 V2 g 0 DC 1.0 AC 1
 V3 b 0 DC -0.5
 R1 vdd d 1k
-M1 d g 0 b card rbodymod=2 rgatemod=1 l=1e-6 w=2e-6 as=1e-11 ad=1e-11 ps=1e-5 pd=1e-5
+M1 d g 0 b card rbodymod=2 rgatemod=1 l=1e-6 w=2e-6 as=1e-11 ad=1e-11 ps=1e-5 pd=1e-5 nrs=1.0 nrd=1.0
 .model card nmos (level=14
 + igcmod=1 igbmod=1 toxe=1.5e-9 agidl=1e-6 rdsmod=1 tnoimod=2
 + jtss=100.0 jtsd=100.0 jtssws=0.0001 jtsswd=0.0001 jtsswgs=0.0001 jtsswgd=0.0001
-+ kt1=-0.1155 kt1l=0.01 kt2=0.0231 k3b=0.01 w0=2.625e-6 dvtp2=0.01
-+ dvtp3=0.01 dvtp4=0.01 dvtp5=0.01 lpeb=1e-8 dvt2=-0.0336 dvt0w=0.01
-+ ud1=0.01 up=0.01 lp=1.05e-8 ucs=1.7535 ute=-1.575 ucste=-0.00501375
-+ voffl=0.01 delta=0.0105 rdswmin=0.01 rdwmin=0.01 rswmin=0.01 pbs=1.05
-+ njs=1.05 xtis=3.15 mjs=0.525 pbsws=1.05 mjsws=0.3465 cjs=0.000525
-+ cjsws=5.25e-10 vfbcv=-1.05 acde=1.05 moin=15.75 dmcgt=1e-8 xgl=1e-8
-+ xrcrg1=12.6 lambda=0.2 vtl=210000.0 lc=5.25e-9
++ rsh=10.0 kt1=-0.1155 kt1l=0.01 kt2=0.0231 k3b=0.01 w0=2.625e-6
++ dvtp2=0.01 dvtp3=0.01 dvtp4=0.01 dvtp5=0.01 lpeb=1e-8 dvt2=-0.0336
++ dvt0w=0.01 ud1=0.01 up=0.01 lp=1.05e-8 ucs=1.7535 ute=-1.575
++ ucste=-0.00501375 voffl=0.01 delta=0.0105 rdswmin=0.01 rdwmin=0.01 rswmin=0.01
++ pbs=1.05 njs=1.05 xtis=3.15 mjs=0.525 pbsws=1.05 mjsws=0.3465
++ cjs=0.000525 cjsws=5.25e-10 vfbcv=-1.05 acde=1.05 moin=15.75 dmcgt=1e-8
++ xgl=1e-8 xrcrg1=12.6 lambda=0.2 vtl=210000.0 lc=5.25e-9
 + )
 .noise v(d) V2 dec 5 1k 100G
 .end

@@ -255,14 +255,14 @@ quantities = ["i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "rdsmod = 0"
+condition = "rdsmod = 0 on a deck where it acts"
 analysis = "op"
 case = "rdsmod_0"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "rdsmod = 1"
+condition = "rdsmod = 1 on a deck where it acts"
 analysis = "op"
 case = "rdsmod_1"
 quantities = ["v(d)"]
@@ -325,14 +325,14 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "tnoimod = 0"
+condition = "tnoimod = 0 on a deck where it acts"
 analysis = "noise"
 case = "tnoimod_0"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "tnoimod = 1"
+condition = "tnoimod = 1 on a deck where it acts"
 analysis = "noise"
 case = "tnoimod_1"
 quantities = ["onoise", "onoise_total"]
@@ -654,133 +654,140 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params m to tbgasub moved off their defaults, on the deck of coverage_reference"
+condition = "k1 and k2 given, which makes ngspice ignore nsub, xt, vbx, gamma1 and gamma2: on their own, on the deck of coverage_reference"
+analysis = "noise"
+case = "coverage_threshold_coefficients"
+quantities = ["onoise", "onoise_total"]
+contract = "NOISE"
+
+[[cell]]
+condition = "the params m to nsub moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_01"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params tbgbsub to ucste moved off their defaults, on the deck of coverage_reference"
+condition = "the params phin to cgso moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_02"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params voff to cjswgs moved off their defaults, on the deck of coverage_reference"
+condition = "the params cgdo to pbd moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_03"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params jsd to ll moved off their defaults, on the deck of coverage_reference"
+condition = "the params njd to lwc moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_04"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params llc to cgidl moved off their defaults, on the deck of coverage_reference"
+condition = "the params lwn to cgisl moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_05"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params egidl to njtssw moved off their defaults, on the deck of coverage_reference"
+condition = "the params egisl to njtsswgd moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_06"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params njtsswg to rbsbx0 moved off their defaults, on the deck of coverage_reference"
+condition = "the params xtss to rbsdbxl moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_07"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params rbsby0 to ldvtp0 moved off their defaults, on the deck of coverage_reference"
+condition = "the params rbsdbxw to ldvt0 moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_08"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params ldvtp1 to lfprout moved off their defaults, on the deck of coverage_reference"
+condition = "the params ldvt1 to lpscbe2 moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_09"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params lpdits to lcigd moved off their defaults, on the deck of coverage_reference"
+condition = "the params lpvag to laigbinv moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_10"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params laigbacc to wa1 moved off their defaults, on the deck of coverage_reference"
+condition = "the params lbigbinv to wndep moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_11"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params wa2 to wup moved off their defaults, on the deck of coverage_reference"
+condition = "the params wnsd to wvoff moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_12"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params wlp to wbeta0 moved off their defaults, on the deck of coverage_reference"
+condition = "the params wminv to wegidl moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_13"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params wagidl to wxrcrg1 moved off their defaults, on the deck of coverage_reference"
+condition = "the params wagisl to wxn moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_14"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params wxrcrg2 to pw0 moved off their defaults, on the deck of coverage_reference"
+condition = "the params weu to plpeb moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_15"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params pdvtp0 to ppdiblcb moved off their defaults, on the deck of coverage_reference"
+condition = "the params pdvt0 to ppscbe1 moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_16"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params pfprout to pbigd moved off their defaults, on the deck of coverage_reference"
+condition = "the params ppscbe2 to pcigbacc moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_17"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params pcigd to noia moved off their defaults, on the deck of coverage_reference"
+condition = "the params paigbinv to tnoib moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_18"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "the params noib to vbdr_max moved off their defaults, on the deck of coverage_reference"
+condition = "the params rnoia to vbdr_max moved off their defaults, on the deck of coverage_reference"
 analysis = "noise"
 case = "coverage_19"
 quantities = ["onoise", "onoise_total"]

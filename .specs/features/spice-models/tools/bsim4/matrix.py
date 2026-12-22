@@ -60,6 +60,9 @@ SELECTOR_DECKS = {
     "mobmod": [("", {"ud": "1e14", "eu": "1.0"}, {"body": -0.5})],
     "gidlmod": [("", {"agidl": "1e-6", "bgidl": "1e9", "egidl": "0.2", "toxe": "1.2e-9", "rgidl": "1.0", "kgidl": "0.1", "fgidl": "0.5"},
                  {"drain": 1.5, "gate": -0.5, "quantities": (["i(v3)"], "DC_CURRENT")})],
+    # a source and drain resistance of their own (rsh times the squares): without one ngspice resets the conductance to 1e3
+    "rdsmod": [("", {"rsh": "10.0", "nrs": "1.0", "nrd": "1.0"}, {})],
+    "tnoimod": [("", {"rsh": "10.0", "nrs": "1.0", "nrd": "1.0"}, {})],
     "cvchargemod": [("", {"minvcv": "2.0", "voffcvl": "1e-8"}, {"analysis": "ac", "gate": 0.3, "frequency": "dec 2 1Meg 100G"})],
     "wnflag": [("", {"nf": "2.0"}, {})],
 }
@@ -68,7 +71,8 @@ SELECTOR_DECKS = {
 # noise and a reverse body bias (for the trap-assisted tunnelling), under a noise analysis, so most params move the answer
 COVERAGE_DECK = {"igcmod": "1", "igbmod": "1", "toxe": "1.5e-9", "agidl": "1e-6", "rbodymod": "2", "rgatemod": "1", "rdsmod": "1",
                  "tnoimod": "2", "jtss": "100.0", "jtsd": "100.0", "jtssws": "1e-4", "jtsswd": "1e-4", "jtsswgs": "1e-4", "jtsswgd": "1e-4",
-                 "l": "1e-6", "w": "2e-6", "as_": "1e-11", "ad": "1e-11", "ps": "1e-5", "pd": "1e-5"}
+                 "l": "1e-6", "w": "2e-6", "as_": "1e-11", "ad": "1e-11", "ps": "1e-5", "pd": "1e-5", "rsh": "10.0", "nrs": "1.0",
+                 "nrd": "1.0"}
 COVERAGE_FREQUENCY = "dec 5 1k 100G"
 
 # values for params whose default is zero or computed, where a generic nudge would mean nothing
@@ -80,14 +84,24 @@ CHOSEN = {
     "aigsd": "0.0137", "bigsd": "0.0018", "cigsd": "0.08", "njtsd": "21.0", "njtsswd": "21.0", "njtsswgd": "21.0",
     "tnjtsd": "0.01", "tnjtsswd": "0.01", "tnjtsswgd": "0.01", "dlcigd": "2e-8", "gamma1": "0.5", "gamma2": "0.4",
     "vbx": "-1.0", "lambda": "0.2", "tpb": "0.001", "tcj": "0.0005", "tpbsw": "0.001", "tcjsw": "0.0003",
-    "tpbswg": "0.001", "tcjswg": "0.0003", "xpart": "0.5", "wpemod": "1.0", "dtox": "1e-10", "lint": "1e-8",
+    "tpbswg": "0.001", "tcjswg": "0.0003", "xpart": "0.5", "wpemod": "1.0", "dtox": "2.5e-10", "lint": "1e-8",
     "wint": "1e-8", "xl": "1e-8", "xw": "1e-8", "dwg": "1e-9", "dwb": "1e-9", "vfbsdoff": "0.01",
     "vgb_max": "10.0", "vbs_max": "10.0", "vgsr_max": "10.0", "vgdr_max": "10.0", "vgbr_max": "10.0",
     "vbsr_max": "10.0", "vbdr_max": "10.0",
     # the length and width dependences are lengths to a power: a value of their order keeps leff and weff positive
     "ll": "1e-14", "lw": "1e-14", "wl": "1e-14", "ww": "1e-14", "llc": "1e-14", "lwc": "1e-14", "wlc": "1e-14",
     "wwc": "1e-14", "a2": "0.9", "ku0": "1e-7", "lwl": "1e-20", "wwl": "1e-20", "lwlc": "1e-20", "wwlc": "1e-20",
+    # values the check or the setup would replace otherwise (review sm-e finding 20): a2 above 1 is made 1 (b4check.c), an
+    # ngate below 1e18 1/cm^3 warns, ngcon is 1 or 2, and toxe = toxp + dtox on the coverage deck (toxe 1.5e-9), else dtox is
+    # ignored (b4temp.c 129-131; ngspice's parser reads 1.4e-9 + 1e-10 as unequal, 1.25e-9 + 2.5e-10 as equal); cgsl and cgdl
+    # small enough that the cgso and cgdo derived from dlc stay positive (b4v7check.c 650-658)
+    "la2": "-0.009", "wa2": "-0.009", "pa2": "-0.009", "lngate": "2e20", "wngate": "2e20", "pngate": "2e20", "ngcon": "2.0",
+    "toxp": "1.25e-9", "cgsl": "1e-11", "cgdl": "1e-11",
 }
+
+# params a coverage cell does not mix with the others: k1 or k2 given makes ngspice ignore nsub, xt, vbx, gamma1, gamma2
+# (b4temp.c 1429-1440)
+SEPARATE = ("k1", "k2")
 
 # the internal ngspice fields the page names as computed defaults, by the param that sets them
 FIELDS = {
@@ -661,6 +675,14 @@ class Matrix:
                          "resistance networks and the noise on", "noise", deck)
         reference.body, reference.frequency = -0.5, COVERAGE_FREQUENCY
         cells = [reference]
+        separate = [(name, value) for name, value in remaining if name in SEPARATE]
+        remaining = [(name, value) for name, value in remaining if name not in SEPARATE]
+        if separate:
+            cell = Cell("coverage_threshold_coefficients", f"{' and '.join(name for name, _ in separate)} given, which makes ngspice "
+                        "ignore nsub, xt, vbx, gamma1 and gamma2: on their own, on the deck of coverage_reference", "noise",
+                        {**deck, **dict(separate)})
+            cell.body, cell.frequency = -0.5, COVERAGE_FREQUENCY
+            cells.append(cell)
         for index in range(0, len(remaining), 40):
             chunk = dict(remaining[index:index + 40])
             names = list(chunk)

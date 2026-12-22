@@ -34,6 +34,9 @@ module Coverage09() {
         ad: Some(1e-11),
         ps: Some(1e-5),
         pd: Some(1e-5),
+        rsh: 10.0,
+        nrs: Some(1.0),
+        nrd: Some(1.0),
         lbigbinv: 9.9645e-6,
         lcigbinv: 6.3e-5,
         lnigc: 0.0105,
@@ -73,6 +76,6 @@ module Coverage09() {
         wa0: 0.0105,
         wags: 0.0001,
         wa1: 0.0001,
-        wa2: 0.009,
+        wa2: -0.009,
     }(d, g, gnd, b);
 }

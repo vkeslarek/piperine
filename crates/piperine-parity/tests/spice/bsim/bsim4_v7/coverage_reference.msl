@@ -34,5 +34,8 @@ module CoverageReference() {
         ad: Some(1e-11),
         ps: Some(1e-5),
         pd: Some(1e-5),
+        rsh: 10.0,
+        nrs: Some(1.0),
+        nrd: Some(1.0),
     }(d, g, gnd, b);
 }

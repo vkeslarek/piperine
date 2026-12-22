@@ -3,17 +3,17 @@ V1 vdd 0 DC 1.0
 V2 g 0 DC 1.0 AC 1
 V3 b 0 DC -0.5
 R1 vdd d 1k
-M1 d g 0 b card rbodymod=2 rgatemod=1 l=1e-6 w=2e-6 as=1e-11 ad=1e-11 ps=1e-5 pd=1e-5
+M1 d g 0 b card rbodymod=2 rgatemod=1 l=1e-6 w=2e-6 as=1e-11 ad=1e-11 ps=1e-5 pd=1e-5 nrs=1.0 nrd=1.0
 .model card nmos (level=14
 + igcmod=1 igbmod=1 toxe=1.5e-9 agidl=1e-6 rdsmod=1 tnoimod=2
 + jtss=100.0 jtsd=100.0 jtssws=0.0001 jtsswd=0.0001 jtsswgs=0.0001 jtsswgd=0.0001
-+ xn=3.15 vfbsdoff=0.01 tvfbsdoff=0.01 tvoff=0.01 tnfactor=0.01 teta0=0.01
-+ tvoffcv=0.01 lintnoi=1e-8 ll=1e-14 llc=1e-14 lln=1.05 lw=1e-14
-+ lwc=1e-14 lwn=1.05 lwl=1e-20 lwlc=1e-20 wr=1.05 dwg=1e-9
-+ dwb=1e-9 wl=1e-14 wlc=1e-14 wln=1.05 ww=1e-14 wwc=1e-14
-+ wwn=1.05 wwl=1e-20 wwlc=1e-20 b1=1e-8 cf=0.01 clc=1.05e-7
-+ cle=0.63 dwc=1.1e-8 dlc=1.1e-8 xw=1e-8 dlcig=1.1e-8 dlcigd=2e-8
-+ rgidl=1.05 agisl=0.011 bgisl=2.6565e9 cgisl=0.5775
++ rsh=10.0 xn=3.15 vfbsdoff=0.01 tvfbsdoff=0.01 tvoff=0.01 tnfactor=0.01
++ teta0=0.01 tvoffcv=0.01 lintnoi=1e-8 ll=1e-14 llc=1e-14 lln=1.05
++ lw=1e-14 lwc=1e-14 lwn=1.05 lwl=1e-20 lwlc=1e-20 wr=1.05
++ dwg=1e-9 dwb=1e-9 wl=1e-14 wlc=1e-14 wln=1.05 ww=1e-14
++ wwc=1e-14 wwn=1.05 wwl=1e-20 wwlc=1e-20 b1=1e-8 cf=0.01
++ clc=1.05e-7 cle=0.63 dwc=1.1e-8 dlc=1.1e-8 xw=1e-8 dlcig=1.1e-8
++ dlcigd=2e-8 rgidl=1.05 agisl=0.011 bgisl=2.6565e9 cgisl=0.5775
 + )
 .noise v(d) V2 dec 5 1k 100G
 .end

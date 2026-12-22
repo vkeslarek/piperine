@@ -268,14 +268,14 @@ quantities = ["i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "rdsmod = 0"
+condition = "rdsmod = 0 on a deck where it acts"
 analysis = "op"
 case = "rdsmod_0"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
 
 [[cell]]
-condition = "rdsmod = 1"
+condition = "rdsmod = 1 on a deck where it acts"
 analysis = "op"
 case = "rdsmod_1"
 quantities = ["v(d)"]
@@ -359,21 +359,21 @@ quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "tnoimod = 0"
+condition = "tnoimod = 0 on a deck where it acts"
 analysis = "noise"
 case = "tnoimod_0"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "tnoimod = 1"
+condition = "tnoimod = 1 on a deck where it acts"
 analysis = "noise"
 case = "tnoimod_1"
 quantities = ["onoise", "onoise_total"]
 contract = "NOISE"
 
 [[cell]]
-condition = "tnoimod = 2"
+condition = "tnoimod = 2 on a deck where it acts"
 analysis = "noise"
 case = "tnoimod_2"
 quantities = ["onoise", "onoise_total"]
