@@ -1,0 +1,8 @@
+# The parity matrix of the single lossy line (design §6.2): the library's SingleLossyTransmissionLine against ngspice-47.
+
+[[cell]]
+condition = "a pulse into the lossy line of ngspice's txl1_1_line deck, matched source, a 50 ohm load"
+analysis = "tran"
+case = "step_matched"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"

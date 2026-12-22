@@ -1,0 +1,9 @@
+* a pulse into the lossy line of ngspice's txl1_1_line deck, matched source, a 50 ohm load
+V1 s 0 PULSE(0 1 1n 0.2n 0.2n 20n 50n)
+Rs s a 50
+Y1 a 0 b 0 ymod
+Rl b 0 50
+.model ymod txl R=12.45 L=8.972e-9 G=0 C=0.468e-12 length=16
+.options interp
+.tran 0.05n 40n 0 0.05n
+.end

@@ -1,4 +1,4 @@
-//! Scope: the parity of the lossless line of `std::spice::line` with ngspice-47 (design §6.2): the matrix of each device
+//! Scope: the parity of the lines of `std::spice::line` with ngspice-47 (design §6.2): the matrix of each device
 //! walked against the real oracle, every cell compared under its contract.
 
 use std::path::{Path, PathBuf};
@@ -7,6 +7,8 @@ use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::Ngspice;
 use piperine_parity::spice::twin_trace::TwinTrace;
 use piperine_parity::spice::walker::MatrixWalker;
+
+use super::function_grid::FunctionGrid;
 
 /// The matrices of the lines: `tests/spice/line/<device>`.
 struct LineMatrix;
@@ -75,4 +77,21 @@ fn the_line_step_and_short_equal_their_exact_answers() {
         let returned = if time < 2.0 * ExactLine::DELAY { initial_backward } else { reflection * cosine(time - 2.0 * ExactLine::DELAY) / 2.0 };
         ExactLine::hold("short_cosine", "v(a)", time, cosine(time) / 2.0 + returned, short.at(time).expect("inside"));
     }
+}
+
+#[test]
+fn the_single_lossy_line_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = LineMatrix::walk("single_lossy");
+    assert!(cells >= 1 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn the_poles_and_residues_of_the_single_lossy_line_equal_the_setup_of_ngspice() {
+    let grid = FunctionGrid::read("line", "std::spice::line::single_lossy");
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let values = grid.evaluate(scratch.path());
+    let differences = grid.differences(&values);
+    assert!(differences.is_empty(), "{} of {} rows differ:\n{}", differences.len(), grid.rows.len(), differences.join("\n"));
+    let lines: Vec<&[f64]> = grid.rows.iter().filter(|row| row.function == "single_lossy_delay").map(|row| row.arguments.as_slice()).collect();
+    assert_eq!(lines.len(), 3, "the grid holds three lines");
 }

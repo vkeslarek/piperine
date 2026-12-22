@@ -7,6 +7,7 @@ source/statistics	transient_noise,transient_random	0
 source/behavioral	BehavioralVoltageSource,BehavioralCurrentSource	0
 controlled/linear	VoltageControlledVoltageSource,VoltageControlledCurrentSource,CurrentControlledCurrentSource,CurrentControlledVoltageSource	0
 line/lossless	LosslessTransmissionLine	0
+line/single_lossy	SingleLossyTransmissionLine	0
 diode/currents	Diode	0
 bipolar/currents	Bjt	44
 mosfet/gate_charging		0
