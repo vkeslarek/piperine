@@ -3110,7 +3110,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 
 **Counts after fix round 1 (2026-12-22, review X22)**: `hicum2/` has 49 decks, 64 cells in `matrix.toml`: 61 twin cells and 3 reason cells; the walker floor in `tests/parity/spice/bipolar.rs` is `cells >= 61`; the ceiling of `bipolar/hicum2` is 12.
 
-**Counts after fix round 2 (2026-12-22)**: `hicum2/` has 49 decks and 52 twin sources (`gummel_pnp.msl` and `soa_records.msl` have no `.cir`), 64 cells: 61 twin cells and 3 reason cells; walker floor `cells >= 61`; the ceiling of `bipolar/hicum2` is 0 (by-name count); the params with no effect on any answer are listed in `interface/bipolar.md`.
+**Counts after fix round 2 (2026-12-22)**: `hicum2/` has 49 decks and 51 twin sources besides `devices.msl` (`gummel_pnp.msl` and `soa_records.msl` have no `.cir`), 64 cells: 61 twin cells and 3 reason cells; walker floor `cells >= 61`; the ceiling of `bipolar/hicum2` is 0 (by-name count); the params with no effect on any answer are listed in `interface/bipolar.md`.
 
 #### T117: Book and close: phase 13
 
