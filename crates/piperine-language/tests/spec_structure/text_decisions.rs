@@ -202,3 +202,19 @@ fn a_row_finds_its_sentence_and_refuses_a_contradiction() {
     assert!(held("A bird sings.", "T8").fault_in(page, ticked).is_some_and(|fault| fault.contains("is ticked")), "a held row whose receiving task is ticked is a fault");
     assert_eq!(TextDecision::undecided(&[]).len(), TextDecision::required().len());
 }
+
+#[test]
+fn eval09_ac2_name_three_exposures_remain_powi_cached_device() {
+    // EVAL-09 AC 2 (P3.10): Appendix C.2.4 names the three exposures that remain between elaboration and a run, and only them: `powi`,
+    // a cached device library under another `libm`, and a literal argument the compiler folds; it says `f64` goes through the
+    // `float_row` path the other formats take
+    let page = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/appendix_c_implementation.md")).expect("Appendix C is readable");
+    let section = TextDecision::flat(&SpecTables::section(&page, "### C.2.4 Where elaboration and a run may differ in the last bit"));
+    assert!(section.contains("`f64` goes through the `float_row` path of the other float formats"), "{section}");
+    assert!(section.contains("Three exposures remain, named here:"), "{section}");
+    let exposures: Vec<&str> = ["1. **`powi`**", "2. **A cached device library reused under another `libm`**", "3. **The compiler folding a literal argument**"].into();
+    for exposure in &exposures {
+        assert!(section.contains(exposure), "C.2.4 names {exposure}: {section}");
+    }
+    assert!(!section.contains("4. **"), "C.2.4 names three exposures, no fourth: {section}");
+}
