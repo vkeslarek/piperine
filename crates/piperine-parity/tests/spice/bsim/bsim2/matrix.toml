@@ -1,5 +1,5 @@
 # The parity matrix of the BSIM2 transistor (design §6.2): the library's Bsim2 against ngspice-47's level 5
-# with the card of ngspice's `tests/bsim2/test.cir`. The smoke twins of T97, one operating point per polarity.
+# with the card of ngspice's `tests/bsim2/test.cir`: the smoke twins of T97, then the matrix of T98.
 
 [[cell]]
 condition = "an n-channel BSIM2 transistor of ngspice-47's test card, l = 10 um and w = 50 um, its drain through 1 kOhm from 5 V and its gate at 3 V"
@@ -14,3 +14,244 @@ analysis = "op"
 case = "smoke_pmos"
 quantities = ["v(d)"]
 contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "ngspice-47's tests/bsim2/test.cir: the transfer curves of five n-channel transistors at vds = 0.05 V and vbs = 0, -1, -2, -3, -4 V"
+analysis = "dc"
+case = "deck_transfer"
+quantities = ["i(v1)", "i(v2)", "i(v3)", "i(v4)", "i(v5)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an n-channel BSIM2 transistor in saturation at vds = 3 V and vbs = 0 V"
+analysis = "dc"
+case = "transfer_saturation"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an n-channel BSIM2 transistor in the linear region at vds = 0.1 V and vbs = -1 V"
+analysis = "dc"
+case = "transfer_linear"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the subthreshold current of an n-channel BSIM2 transistor at vds = 0.1 V and vbs = 0 V, the gate from 0 to 1.5 V"
+analysis = "dc"
+case = "subthreshold"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an n-channel BSIM2 transistor at vds = 3 V with the bulk junction forward biased at vbs = 0.3 V"
+analysis = "dc"
+case = "body_forward"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve of an n-channel BSIM2 transistor at vgs = 2 V"
+analysis = "dc"
+case = "output_low"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve of an n-channel BSIM2 transistor at vgs = 4 V and vbs = -2 V"
+analysis = "dc"
+case = "output_high"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the drain and the source exchanged: the output curve of an n-channel BSIM2 transistor at vgs = 3 V and vbs = -4 V from vds = -3 V to 3 V, both junctions in reverse"
+analysis = "dc"
+case = "reverse_mode"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of a p-channel BSIM2 transistor of the same card in saturation at vds = -3 V"
+analysis = "dc"
+case = "transfer_pmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the output curve of a p-channel BSIM2 transistor at vgs = -3 V"
+analysis = "dc"
+case = "output_pmos"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor of l = 2 um and w = 50 um"
+analysis = "dc"
+case = "geometry_short"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor of l = 50 um and w = 50 um"
+analysis = "dc"
+case = "geometry_long"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor of l = 10 um and w = 2 um"
+analysis = "dc"
+case = "geometry_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor of l = 10 um and w = 200 um"
+analysis = "dc"
+case = "geometry_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor of l = 2 um and w = 2 um"
+analysis = "dc"
+case = "geometry_short_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor of l = 2 um and w = 200 um"
+analysis = "dc"
+case = "geometry_short_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor of l = 50 um and w = 2 um"
+analysis = "dc"
+case = "geometry_long_narrow"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the geometry grid: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor of l = 50 um and w = 200 um"
+analysis = "dc"
+case = "geometry_long_wide"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve at vds = 3 V of two n-channel BSIM2 transistors in parallel (m = 2)"
+analysis = "dc"
+case = "multiplier"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the bulk junction of an n-channel BSIM2 transistor swept forward from 0 to 0.8 V, drain and source grounded through their resistances"
+analysis = "dc"
+case = "junction_forward"
+quantities = ["i(v3)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "an n-channel BSIM2 transistor with off, its drain through 1 kOhm from 5 V and its gate at 3 V: the operating point"
+analysis = "op"
+case = "smoke_off"
+quantities = ["v(d)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "at -40 C: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor, which reads no run temperature in its current (only the noise does)"
+analysis = "dc"
+case = "temperature_cold"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "at 125 C: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor, which reads no run temperature in its current (only the noise does)"
+analysis = "dc"
+case = "temperature_hot"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "with tnom = 50 C: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor, which has no tnom"
+analysis = "dc"
+case = "temperature_tnom"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the charges and overlaps of an n-channel BSIM2 transistor in AC, the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V, with the partition of the card: the magnitude"
+analysis = "ac"
+case = "gate_ac"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the charges and overlaps of an n-channel BSIM2 transistor in AC, the gate driven through 100 kOhm at 2 V and the drain through 10 kOhm from 5 V, with the partition of the card: the phase"
+analysis = "ac"
+case = "gate_ac"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "the same with xpart = 2: no intrinsic charge, the overlaps and the junctions alone: the magnitude"
+analysis = "ac"
+case = "gate_ac_partition"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "the same with xpart = 2: no intrinsic charge, the overlaps and the junctions alone: the phase"
+analysis = "ac"
+case = "gate_ac_partition"
+quantities = ["v(g)", "v(d)"]
+contract = "AC_PHASE"
+
+[[cell]]
+condition = "a CMOS inverter of BSIM2 transistors of the card driving 1 pF, its input a 0 to 5 V pulse of 2 ns edges: the output"
+analysis = "tran"
+case = "inverter"
+quantities = ["v(output)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "icvds = 2 V and icvgs = 5 V of an n-channel BSIM2 transistor with its drain and source resistances held in the operating point of a transient and released: a 100 nF drain capacitor at 2 V discharged through the channel (ngspice: ic with uic)"
+analysis = "tran"
+case = "initial_conditions"
+quantities = ["v(output)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "icvds, icvgs and icvbs of an n-channel BSIM2 transistor held in the operating point of a transient and released: the gate charges through 100 kOhm from 5 V, the bulk through 100 kOhm from -1 V into its junction capacitance (ngspice: ic with uic)"
+analysis = "tran"
+case = "initial_conditions_bulk"
+quantities = ["v(g)", "v(b)", "v(output)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "the card of the deck with the params it leaves at their defaults given (af, dell, dw, kf, rsh, temp, wai0, waib, wbi0, wbib, wdf, weta0, wetab, wk1, wk2, wmu0b, wmu20, wmu2b, wmu2g, wmu30, wmu3b, wmu3g, wmu40, wmu4b, wmu4g, wmus0, wmusb, wn0, wnb, wnd, wphi, wu10, wu1b, wu1d, wua0, wuab, wub0, wubb, wvfb, wvghigh, wvglow, wvof0, wvofb, wvofd, xpart): the subthreshold and strong-inversion transfer curve at vds = 0.1 V"
+analysis = "dc"
+case = "card_completed"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the default vbb = 5: b2eval.c evaluates every bulk-source voltage at 2 vbb = 10 V; the transfer curve at vds = 3 V and vbs = -1 V"
+analysis = "dc"
+case = "bias_bounds"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the noise of the drain resistance, the source resistance, the channel and the flicker noise"
+analysis = "noise"
+reason = "ngspice-47 reads inst->B2gm and inst->B2cd in b2noi.c 91 and 98, which bsim2def.h defines as indices of the state vector (B2states+ 7, B2states+ 4): its channel and flicker noise are of an integer index, so it gives no reference; a deviation of the ledger (interface page decision 8)"
+
+[[cell]]
+condition = "a sensitivity analysis"
+analysis = "sens"
+reason = "the sens_* parameters are a design 3.9 sens row: no param"

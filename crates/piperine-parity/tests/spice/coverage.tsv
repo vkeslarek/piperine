@@ -13,3 +13,5 @@ line/lossy	LossyTransmissionLine	0
 diode/currents	Diode	0
 bipolar/currents	Bjt	44
 mosfet/gate_charging		0
+bsim/bsim1	Bsim1	0
+bsim/bsim2	Bsim2	0

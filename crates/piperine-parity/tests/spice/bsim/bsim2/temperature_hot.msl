@@ -1,0 +1,18 @@
+//! Twin of `temperature_hot.cir`: at 125 C: the transfer curve at vds = 3 V of an n-channel BSIM2 transistor, which reads no run temperature in its current (only the noise does).
+mod devices;
+use devices::*;
+use std::spice::bsim::{Bsim2, MosfetPolarity};
+
+/// The card `test_nmos` of the twins: ngspice-47's `tests/bsim2/test.cir`, nmos.
+alias TestNmos = Bsim2 { polarity: MosfetPolarity::Nmos, vfb: -0.7919, lvfb: -0.0266, wvfb: 0.0, phi: 0.8039, lphi: 0.0042, wphi: 0.0, k1: 0.7286, lk1: 0.0309, wk1: 0.0, k2: -0.0506, lk2: 0.0786, wk2: 0.0, mu0: 453.2926, dl: 0.1553, dw: 0.0, mu0b: -5.4925, lmu0b: -1.9192, wmu0b: 0.0, mus0: 781.7117, lmus0: 25.2769, wmus0: 0.0, musb: 25.5724, lmusb: -10.006, wmusb: 0.0, mu20: 0.939, lmu20: -0.084, wmu20: 0.0, mu2b: 0.0753, lmu2b: -0.0148, wmu2b: 0.0, mu2g: 0.1804, lmu2g: 0.0181, wmu2g: 0.0, mu30: 44.9689, lmu30: -0.0933, wmu30: 0.0, mu3b: 0.5871, lmu3b: 1.0793, wmu3b: 0.0, mu3g: -11.6723, lmu3g: 0.6804, wmu3g: 0.0, mu40: 0.2682, lmu40: 2.3969, wmu40: 0.0, mu4b: -0.3179, lmu4b: 0.1264, wmu4b: 0.0, mu4g: -0.2654, lmu4g: -0.5702, wmu4g: 0.0, ua0: 0.0441, lua0: 0.2283, wua0: 0.0, uab: -0.0045, luab: -0.0105, wuab: 0.0, ub0: 0.0125, lub0: -0.0051, wub0: 0.0, ubb: -0.0015, lubb: 0.001, wubb: 0.0, u10: 0.1262, lu10: 0.5563, wu10: 0.0, u1d: -0.2967, lu1d: -0.0062, wu1d: 0.0, u1b: 0.096, lu1b: -0.0345, wu1b: 0.0, eta0: -0.0373, leta0: 0.0271, weta0: 0.0, etab: 0.0004, letab: -0.0041, wetab: 0.0, n0: 0.8032, ln0: 0.1734, wn0: 0.0, nd: 0.0105, lnd: -0.0091, wnd: 0.0, nb: 0.5978, lnb: -0.1638, wnb: 0.0, vof0: 1.4977, lvof0: -0.1766, wvof0: 0.0, vofd: 0.1795, lvofd: -0.1247, wvofd: 0.0, vofb: 0.8368, lvofb: -0.3432, wvofb: 0.0, ai0: 32.015, lai0: 8.2816, wai0: 0.0, aib: -19.5396, laib: 4.9347, waib: 0.0, bi0: 37.6044, lbi0: -1.8713, wbi0: 0.0, bib: -2.5109, lbib: 0.7903, wbib: 0.0, vghigh: 0.2342, lvghigh: -0.0007, wvghigh: 0.0, vglow: -0.1023, lvglow: 0.0038, wvglow: 0.0, tox: 0.015, temp: 27.0, vdd: 5.0, vgg: 5.0, vbb: -3.0, cgdo: 1e-10, cgso: 1e-10, cgbo: 2.5e-11, xpart: 0.0, rsh: 0.0, cj: 0.0002, cjsw: 1e-10, js: 5e-05, pb: 0.7, pbsw: 0.8, mj: 0.5, mjsw: 0.33, wdf: 0.0, dell: 0.0 };
+
+/// The twin.
+module TemperatureHot() {
+    signal g: Electrical;
+    signal d: Electrical;
+    signal b: Electrical;
+    let v1 = Source { dc: 0.0 }(g, gnd);
+    let v2 = Source { dc: 3.0 }(d, gnd);
+    let v3 = Source { dc: 0.0 }(b, gnd);
+    let m1 = TestNmos { l: 1e-05, w: 5e-05, ad: 1e-10, as_: 1e-10, pd: 4e-05, ps: 4e-05 }(d, g, gnd, b);
+}

@@ -2727,6 +2727,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run gates
 **Commit**: `test(parity): spice Bsim1, Bsim2 matrix`
 
+**Written, untested (2026-12-22)**: `tests/spice/bsim/bsim1/` (36 cells) and `tests/spice/bsim/bsim2/` (37 cells): ngspice's `tests/bsim1` and `tests/bsim2` decks, transfer, output, subthreshold, reverse mode, pmos, the geometry grid (short, long, narrow, wide, four corners), `m`, the junction, `off`, three temperatures and a `tnom`, AC of each partition, an inverter, `ic` with `uic`, a card giving every param the deck leaves at its default, BSIM2's bias bounds; the noise cells are reasons (ngspice-47 reads state indices as `gm` and `cd`, interface decision 8); `tests/parity/spice/bsim.rs` (lane e's `BsimMatrix` with the two walks; `mod bsim;` in `spice.rs`), coverage rows with ceiling 0; needs SC1
+
 #### T99: Book and close: phase 11
 
 **What**: Write the Book sections of this phase: "MOSFETs: BSIM": what a BSIM model is, size-dependent parameters, BSIM1 and BSIM2. Each device section has the seven parts of design §7 (what it is, choosing it, placing it, a model card as an `alias`, the parameters explained by group, use cases, reading it back and limits); every listing is a run listing; the reference tables are generated from the `///` texts. Regenerate Appendix I. Update `ROADMAP.md` for the phase; `GAPS.md` changes only by a row the phase closes and gains none. Replace the twin-local stand-ins of the phase by the library's devices. The phase merges after its verification by Opus; the Book, Specification and ABI artifacts are republished at the merge.
