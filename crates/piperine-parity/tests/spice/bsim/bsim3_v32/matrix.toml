@@ -538,3 +538,17 @@ analysis = "dc"
 case = "mobility_model_four"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a bottom junction capacitance that is not positive with tcj (T - tnom) below -1 at 150 C, release 3.2.2: kept in place (b3v32temp.c 104-131), the drain junction at zero bias"
+analysis = "ac"
+case = "junction_negative_capacitance_v322"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "a bottom junction capacitance that is not positive with tcj (T - tnom) below -1 at 150 C, release 3.2.3: read as 0 (b3v32temp.c 104-131), the drain junction at zero bias"
+analysis = "ac"
+case = "junction_negative_capacitance_v323"
+quantities = ["v(d)"]
+contract = "AC_MAGNITUDE"

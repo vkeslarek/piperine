@@ -168,13 +168,15 @@ fn binned(base: f64, length: f64, width: f64, cross: f64, channel_length: f64, c
 }
 
 /// A junction capacitance per unit at the device temperature: `capacitance (1 + coefficient difference)`, zero where that
-/// factor would be negative. The releases 3.2 and 3.2.2 scale the model's value in place, the others write a separate value;
-/// for one temperature update both are this value. From ngspice-47 `b3v32temp.c`.
-fn junction_capacitance_at_temperature(capacitance: f64, coefficient: f64, difference: f64) -> f64 {
+/// factor would be negative and the capacitance is positive. The releases 3.2 and 3.2.2 (`in_place`) scale the model's
+/// value in place, so a capacitance that is not positive keeps its value when the factor is negative; the releases 3.2.3
+/// and 3.2.4 write a separate value only in the two branches, so there it stays 0, ngspice's zero-allocated field. For
+/// one temperature update the two agree everywhere else. From ngspice-47 `b3v32temp.c` 104-131.
+fn junction_capacitance_at_temperature(capacitance: f64, coefficient: f64, difference: f64, in_place: bool) -> f64 {
     let factor = coefficient * difference;
     if factor >= -1.0 {
         capacitance * (1.0 + factor)
-    } else if capacitance > 0.0 {
+    } else if capacitance > 0.0 || !in_place {
         0.0
     } else {
         capacitance
@@ -1694,9 +1696,11 @@ analog for Bsim3V32 {
         sidewall_saturation_density_scaled
     }; // jctSidewallTempSatCurDensity
     let temperature_difference = kelvin - nominal; // delTemp
-    let bottom_capacitance = junction_capacitance_at_temperature(cj, tcj, temperature_difference);
-    let sidewall_capacitance = junction_capacitance_at_temperature(cjsw, tcjsw, temperature_difference);
-    let gate_sidewall_capacitance = junction_capacitance_at_temperature(cjswg.unwrap_or(cjsw), tcjswg, temperature_difference);
+    let capacitance_in_place = release == 32 || release == 322; // b3v32temp.c 107-115: the releases that scale in place
+    let bottom_capacitance = junction_capacitance_at_temperature(cj, tcj, temperature_difference, capacitance_in_place);
+    let sidewall_capacitance = junction_capacitance_at_temperature(cjsw, tcjsw, temperature_difference, capacitance_in_place);
+    let gate_sidewall_capacitance =
+        junction_capacitance_at_temperature(cjswg.unwrap_or(cjsw), tcjswg, temperature_difference, capacitance_in_place);
     let bottom_potential_given = if pb < 0.1 {
         0.1
     } else {
