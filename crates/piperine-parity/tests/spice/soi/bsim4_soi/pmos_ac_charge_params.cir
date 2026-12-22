@@ -1,4 +1,4 @@
-* pmos, the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg, asd with csdmin): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V
+* pmos, the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V
 VD d 0 DC -0.6
 VG g 0 DC -0.6 AC 1
 VS s 0 DC 0.0
@@ -146,8 +146,8 @@ M1 d g s e mch l=4e-08 w=2e-07
 + clc=2e-08
 + cle=0.6
 + cf=0
-+ csdmin=5e-05
-+ asd=0.4
++ csdmin=0
++ asd=0.3
 + csdesw=8.73e-011
 + delvt=-0.031456
 + acde=1

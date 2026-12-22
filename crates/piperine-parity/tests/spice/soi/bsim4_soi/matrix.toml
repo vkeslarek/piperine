@@ -847,17 +847,45 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, gidlmod 1: GIDL and GISL by their own parameters (rgidl, kgidl, fgidl, the *gisl set): drain and body currents"
+condition = "nmos, gidlmod 1: GIDL by its own parameters (rgidl, kgidl, fgidl) at vds = 1.2 V, the body tied to the source: drain and body currents"
 analysis = "dc"
 case = "nmos_gidlmod1"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, gidlmod 1: GIDL and GISL by their own parameters (rgidl, kgidl, fgidl, the *gisl set): drain and body currents"
+condition = "pmos, gidlmod 1: GIDL by its own parameters (rgidl, kgidl, fgidl) at vds = 1.2 V, the body tied to the source: drain and body currents"
 analysis = "dc"
 case = "pmos_gidlmod1"
 quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, gidlmod 0: GISL by agisl, bgisl, cgisl, egisl and GIDL with ngidl = 0.6 in place of egidl, w = 10 um, vds = 0.1 V, the body contact 0.4 V reverse: drain, source and body currents"
+analysis = "dc"
+case = "nmos_gisl_gidlmod0"
+quantities = ["i(vd)", "i(vs)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, gidlmod 0: GISL by agisl, bgisl, cgisl, egisl and GIDL with ngidl = 0.6 in place of egidl, w = 10 um, vds = 0.1 V, the body contact 0.4 V reverse: drain, source and body currents"
+analysis = "dc"
+case = "pmos_gisl_gidlmod0"
+quantities = ["i(vd)", "i(vs)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, gidlmod 1: GISL by agisl, bgisl, egisl, rgisl, kgisl, fgisl beside GIDL, w = 10 um, vds = 0.1 V, the body contact 0.4 V reverse: drain, source and body currents"
+analysis = "dc"
+case = "nmos_gisl_gidlmod1"
+quantities = ["i(vd)", "i(vs)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, gidlmod 1: GISL by agisl, bgisl, egisl, rgisl, kgisl, fgisl beside GIDL, w = 10 um, vds = 0.1 V, the body contact 0.4 V reverse: drain, source and body currents"
+analysis = "dc"
+case = "pmos_gisl_gidlmod1"
+quantities = ["i(vd)", "i(vs)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
@@ -875,16 +903,30 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, iiimod 1: impact ionization with the BJT part (ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, fbjtii), the body 0.45 V forward: drain and body currents"
+condition = "nmos, iiimod 1 at 150 C: impact ionization with the BJT part (ebjtii = 20, cbjtii, vbci, abjtii = 0.5, mbjtii, tvbci = 0.5), the body 0.45 V forward: drain and body currents"
 analysis = "dc"
 case = "nmos_iiimod1"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, iiimod 1: impact ionization with the BJT part (ebjtii, cbjtii, vbci, abjtii, mbjtii, tvbci, fbjtii), the body 0.45 V forward: drain and body currents"
+condition = "pmos, iiimod 1 at 150 C: impact ionization with the BJT part (ebjtii = 20, cbjtii, vbci, abjtii = 0.5, mbjtii, tvbci = 0.5), the body 0.45 V forward: drain and body currents"
 analysis = "dc"
 case = "pmos_iiimod1"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7): vgs = 0 V, the body 0.7 V forward: drain and body currents"
+analysis = "dc"
+case = "nmos_iiimod0_bjt"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, iiimod 0 with the bipolar current in the impact ionization (fbjtii = 1, alpha0 = 5e-7): vgs = 0 V, the body 0.7 V forward: drain and body currents"
+analysis = "dc"
+case = "pmos_iiimod0_bjt"
 quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
@@ -943,6 +985,62 @@ analysis = "dc"
 case = "pmos_body_diode_asymmetric_hot"
 quantities = ["i(vp)", "i(vd)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the drain diode by its own parameters (iddif, ndioded, idrec, nrecf0d and the rest set well off the source values), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents"
+analysis = "dc"
+case = "nmos_body_diode_drain_forward"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the drain diode by its own parameters (iddif, ndioded, idrec, nrecf0d and the rest set well off the source values), w = 10 um: vbs from 0 to 0.8 V at vds = 0: drain and body currents"
+analysis = "dc"
+case = "pmos_body_diode_drain_forward"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents"
+analysis = "dc"
+case = "nmos_body_diode_drain_reverse"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the drain diode by its own parameters, reverse (recombination nrecr0d, vrec0d, idrec; tunnelling ntund), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents"
+analysis = "dc"
+case = "pmos_body_diode_drain_reverse"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the drain diode by its own parameters, reverse at 150 C (tunnelling idtun, ntund, vtun0d, xtund; diffusion xdifd), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents"
+analysis = "dc"
+case = "nmos_body_diode_drain_reverse_hot"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the drain diode by its own parameters, reverse at 150 C (tunnelling idtun, ntund, vtun0d, xtund; diffusion xdifd), w = 10 um: vbs from 0 to -2 V at vds = 0: drain and body currents"
+analysis = "dc"
+case = "pmos_body_diode_drain_reverse_hot"
+quantities = ["i(vd)", "i(vp)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V"
+analysis = "ac"
+case = "nmos_ac_junction_drain_hot"
+quantities = ["i(vd)", "i(vp)"]
+contract = "AC_MAGNITUDE"
+
+[[cell]]
+condition = "pmos, the drain sidewall junction capacitance with its own parameters (cjswgd, mjswgd, pbswgd, tcjswgd, tpbswgd) at 150 C, the body tied to the source: the admittances from the drain at vgs = 0, vds = 0.6 V"
+analysis = "ac"
+case = "pmos_ac_junction_drain_hot"
+quantities = ["i(vd)", "i(vp)"]
+contract = "AC_MAGNITUDE"
 
 [[cell]]
 condition = "nmos, the body behind the body resistance (rbody = 50, rhalo = 1e9, frbody = 1.5, rbsh = 100, bodyMod 1): the junctions forward, vbs from 0 to 0.8 V at vgs = 1.0 V, vds = 0.1 V: drain and body currents"
@@ -1043,30 +1141,30 @@ quantities = ["i(vd)", "i(vp)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, stress: sa = sb = 0.5 um, sd = 0.3 um with the LOD parameters: id-vgs at vds = 1.2 V"
+condition = "nmos, stress: sa = sb = 0.5 um, sd = 0.3 um with the LOD parameters (the l, w, p scalings of ku0 and kvth0): id-vgs at vds = 1.2 V"
 analysis = "dc"
 case = "nmos_stress"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, stress: sa = sb = 0.5 um, sd = 0.3 um with the LOD parameters: id-vgs at vds = 1.2 V"
+condition = "pmos, stress: sa = sb = 0.5 um, sd = 0.3 um with the LOD parameters (the l, w, p scalings of ku0 and kvth0): id-vgs at vds = 1.2 V"
 analysis = "dc"
 case = "pmos_stress"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, stress with two fingers (nf = 2, sa, sb, sd): id-vds at vgs = 1.0 V"
+condition = "nmos, stress with two fingers (nf = 2, sa, sb, sd) at 150 C (tku0 = 1): id-vds at vgs = 1.0 V"
 analysis = "dc"
-case = "nmos_stress_fingers"
+case = "nmos_stress_fingers_hot"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, stress with two fingers (nf = 2, sa, sb, sd): id-vds at vgs = 1.0 V"
+condition = "pmos, stress with two fingers (nf = 2, sa, sb, sd) at 150 C (tku0 = 1): id-vds at vgs = 1.0 V"
 analysis = "dc"
-case = "pmos_stress_fingers"
+case = "pmos_stress_fingers_hot"
 quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
@@ -2135,14 +2233,14 @@ quantities = ["i(vg)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg, asd with csdmin): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V"
+condition = "nmos, the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V"
 analysis = "ac"
 case = "nmos_ac_charge_params"
 quantities = ["i(vg)", "i(vd)", "i(ve)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "pmos, the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg, asd with csdmin): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V"
+condition = "pmos, the charge parameters moved from the card (dtoxcv, clc, cle, dlcb, fbody, dlbg): the admittances from the gate at vgs = 0.6 V, vds = 0.6 V"
 analysis = "ac"
 case = "pmos_ac_charge_params"
 quantities = ["i(vg)", "i(vd)", "i(ve)"]
