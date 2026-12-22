@@ -430,3 +430,56 @@ impl ProbeCalls {
         RawParameterValue { discrete_pin: 0, bytes: Bytes::from_static(bytes) }
     }
 }
+
+/// A device with one array parameter of three reals, which keeps the bytes `create` gave it.
+struct Weights;
+
+thread_local! {
+    static GIVEN_WEIGHTS: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+}
+
+impl Weights {
+    /// One `PARAMETER` pin `w` of three reals.
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.discrete_pin(DiscretePinSpecification::new("w", &F64, Linkage::parameter()).element_count(3));
+        builder.freeze().expect("the weights shape freezes")
+    }
+}
+
+impl DeviceImplementation for Weights {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        ShapeParts::shape_of(&SHAPE, Weights::shape)
+    }
+
+    fn create(values: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        GIVEN_WEIGHTS.with(|given| *given.borrow_mut() = values.get(DiscretePinIndex::at(0)).map_or_else(Vec::new, <[u8]>::to_vec));
+        Ok((Weights, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+}
+
+#[test]
+fn core04_ac2_device_gives_array_parameter_one_value_per() {
+    // CORE-04 AC 2, ABI §2.5: an array parameter takes one element's bytes or every element's, and nothing else
+    let m = RawDeviceType::implemented_by::<Weights>("weights");
+    let every: Vec<u8> = [1.0f64, 2.0, 3.0].iter().flat_map(|weight| weight.to_le_bytes()).collect();
+    for bytes in [&every[..8], &every[..]] {
+        let mut note = ProbeCalls::empty_note();
+        let value = RawParameterValue { discrete_pin: 0, bytes: Bytes::from_slice(bytes) };
+        let created = ProbeCalls::create_with(&m, &[value], &mut note);
+        assert_eq!(created.status, status::OK, "{}", ProbeCalls::note_text(&note));
+        assert_eq!(GIVEN_WEIGHTS.with(|given| given.borrow().clone()), bytes, "the device receives the bytes as given");
+        ProbeCalls::destroy(&m, &created);
+    }
+    let mut note = ProbeCalls::empty_note();
+    let value = RawParameterValue { discrete_pin: 0, bytes: Bytes::from_slice(&every[..16]) };
+    let created = ProbeCalls::create_with(&m, &[value], &mut note);
+    assert_eq!(created.status, status::FAULT, "two elements' bytes are neither form");
+    let text = ProbeCalls::note_text(&note);
+    assert!(text.contains("(w) has 16 bytes, its layout 8 or, for every element, 24"), "{text}");
+}

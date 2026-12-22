@@ -99,6 +99,7 @@ thread of that call.
 | A status that the entry or the context does not allow | a fault that names the instance, the entry and the status |
 | A refused commit | the reaction fails with the instance path, the commit site and the reason |
 | A non-finite value | error `E0507`, with the instance path, the entry and its origin |
+| A `ParameterValue` of a size 2.5 does not allow | the instance path, the parameter's name and the two sizes it accepts |
 | A refused host write | the instance path and the name of the where condition that does not hold; or the instance that would need another shape |
 
 A device written in Rust with the crate's helpers meets 8.1.1 without effort: the generated entry

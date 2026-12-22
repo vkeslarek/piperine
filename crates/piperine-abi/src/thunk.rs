@@ -16,7 +16,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use crate::device::{DeviceFactory, DeviceImplementation, Fault, ParameterValues, ReactionOutcome};
 use crate::lens::{CommitTargets, FunctionFrameLens, ReactionFrameLens};
 use crate::raw::{
-    List, RawCommitQueue, RawCreated, RawDeviceType, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue, RawReactionFrame,
+    List, RawCommitQueue, RawCreated, RawDeviceType, RawDiscretePin, RawFailureMessage, RawFunctionFrame, RawInstance, RawParameterValue, RawReactionFrame,
     RawShape, Str, linkage_kind, status,
 };
 use crate::shape::builder::SharedShape;
@@ -223,7 +223,7 @@ impl<T> Thunk<T> {
     }
 
     /// The values `create` received, each checked against the parameters of the default shape: a value names a
-    /// `PARAMETER` discrete pin and has the byte length of its layout (ABI §8.2).
+    /// `PARAMETER` discrete pin and has a length ABI §2.5 allows (ABI §8.2).
     fn parameter_values<'v>(default_shape: &RawShape<'_>, values: List<'v, RawParameterValue<'v>>) -> Result<ParameterValues<'v>, Fault> {
         if !values.is_readable() {
             return Err(Fault::new(0, format!(
@@ -239,18 +239,22 @@ impl<T> Thunk<T> {
                 return Err(Fault::new(0, format!("value for discrete pin {}, which is not a PARAMETER discrete pin of the default shape", value.discrete_pin)));
             };
             let bytes = value.bytes.as_slice();
-            if bytes.len() != pin.layout.size as usize {
-                return Err(Fault::new(0, format!(
-                    "value for discrete pin {} ({}) has {} bytes, its layout {}",
-                    value.discrete_pin,
-                    pin.name.as_str(),
-                    bytes.len(),
-                    pin.layout.size
-                )));
-            }
+            Self::check_length(value.discrete_pin, pin, bytes.len())?;
             given.push((DiscretePinIndex::at(value.discrete_pin), bytes));
         }
         Ok(ParameterValues::new(given))
+    }
+
+    /// A value of `length` bytes for `pin` has the size of its layout, or, on an array parameter, of every element
+    /// in turn: the long form (ABI §2.5).
+    fn check_length(index: u32, pin: &RawDiscretePin<'_>, length: usize) -> Result<(), Fault> {
+        let element = pin.layout.size as usize;
+        let every = (pin.present & 2 != 0).then(|| element.saturating_mul(pin.element_count as usize));
+        if length == element || every == Some(length) {
+            return Ok(());
+        }
+        let long = every.map_or_else(String::new, |every| format!(" or, for every element, {every}"));
+        Err(Fault::new(0, format!("value for discrete pin {index} ({}) has {length} bytes, its layout {element}{long}", pin.name.as_str())))
     }
 
     /// The instance of `device`, created with `shape`: the shape validated, and the lengths and commit targets of its
