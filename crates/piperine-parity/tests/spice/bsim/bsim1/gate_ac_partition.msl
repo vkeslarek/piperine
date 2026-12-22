@@ -1,4 +1,4 @@
-//! Twin of `gate_ac_partition.cir`: the same with xpart off: the 40/60 partition of the drain and source charges in saturation.
+//! Twin of `gate_ac_partition.cir`: the same with xpart off (no xpart token on the card: ngspice sets the flag on sight of its name, inpgval.c 86-87): the 40/60 partition of the drain and source charges in saturation.
 mod devices;
 use devices::*;
 use std::spice::bsim::{Bsim1, MosfetPolarity};

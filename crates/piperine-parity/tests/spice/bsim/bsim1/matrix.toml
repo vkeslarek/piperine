@@ -198,14 +198,14 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "the same with xpart off: the 40/60 partition of the drain and source charges in saturation: the magnitude"
+condition = "the same with xpart off (no xpart token on the card: ngspice sets the flag on sight of its name, inpgval.c 86-87): the 40/60 partition of the drain and source charges in saturation: the magnitude"
 analysis = "ac"
 case = "gate_ac_partition"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the same with xpart off: the 40/60 partition of the drain and source charges in saturation: the phase"
+condition = "the same with xpart off (no xpart token on the card: ngspice sets the flag on sight of its name, inpgval.c 86-87): the 40/60 partition of the drain and source charges in saturation: the phase"
 analysis = "ac"
 case = "gate_ac_partition"
 quantities = ["v(g)", "v(d)"]

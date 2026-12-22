@@ -2708,7 +2708,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-bsim; Run stdlib
 **Commit**: `feat(std): spice Bsim2`
 
-**Written, untested (2026-12-22)**: `std/spice/bsim/bsim2.msl` (the load, junctions, overlaps and noise from `std/spice/bsim/bulk.msl`: `b2ld.c`, `b2moscap.c` and `b2noi.c` equal BSIM1's but for the prefix), `std/spice/bsim/mod.msl`; smoke twins `tests/spice/bsim/bsim2/{matrix.toml, devices.msl, smoke_nmos, smoke_pmos}` on the card of ngspice's `tests/bsim2/test.cir`; decisions 10 to 12 of the interface page (`kf`, `af` default 0; `xpart` debug outputs refused; the bias bounds of `2 vbb`, `2 vgg`, `2 vdd` kept); needs F2, SC1, SC2, SC3
+**Written, untested (2026-12-22)**: `std/spice/bsim/bsim2.msl` (the load, junctions, overlaps and noise from `std/spice/bsim/bulk.msl`: `b2ld.c`, `b2moscap.c` and `b2noi.c` equal BSIM1's but for the prefix), `std/spice/bsim/mod.msl`; smoke twins `tests/spice/bsim/bsim2/{matrix.toml, devices.msl, smoke_nmos, smoke_pmos}` on the card of ngspice's `tests/bsim2/test.cir`; decisions 10 to 12 of the interface page (`kf`, `af` default 0; `xpart` read by no reachable equation, as `b2mpar.c` stores it; the bias bounds of `2 vbb`, `2 vgg`, `2 vdd` kept); needs F2, SC1, SC2, SC3
 
 #### T98: Parity matrix: `Bsim1`, `Bsim2`
 

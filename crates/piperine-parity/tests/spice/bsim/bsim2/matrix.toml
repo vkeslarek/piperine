@@ -198,14 +198,14 @@ quantities = ["v(g)", "v(d)"]
 contract = "AC_PHASE"
 
 [[cell]]
-condition = "the same with xpart = 2: no intrinsic charge, the overlaps and the junctions alone: the magnitude"
+condition = "the same with xpart = 1, which changes nothing: b2mpar.c 509 stores it as a flag read by no reachable branch: the magnitude"
 analysis = "ac"
 case = "gate_ac_partition"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "the same with xpart = 2: no intrinsic charge, the overlaps and the junctions alone: the phase"
+condition = "the same with xpart = 1, which changes nothing: b2mpar.c 509 stores it as a flag read by no reachable branch: the phase"
 analysis = "ac"
 case = "gate_ac_partition"
 quantities = ["v(g)", "v(d)"]

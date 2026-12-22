@@ -319,12 +319,10 @@ pub fn bsim2_drain_current(vds: f64, vbs: f64, vgs: f64, p: Bsim2Size) -> (f64, 
 }
 
 /// The intrinsic charges of an oriented transistor (`b2eval.c`): accumulation, depletion, and the strong-inversion
-/// charges of the saturation and the linear region with the 40/60 partition of the drain charge; none when `partition`
-/// is above 1. `gate_capacitance` is `cox weff leff` [F].
-pub fn bsim2_charges(vds: f64, vbs: f64, vgs: f64, p: Bsim2Size, partition: f64, gate_capacitance: f64) -> (f64, f64, f64) {
-    if partition > 1.0 {
-        return (0.0, 0.0, 0.0);
-    }
+/// charges of the saturation and the linear region with the 40/60 partition of the drain charge. `gate_capacitance` is
+/// `cox weff leff` [F]. `b2eval.c` 389 skips the charges for a partition flag above 1, which no card reaches: `b2mpar.c` 509
+/// stores `xpart` as `value != 0`, 0 or 1.
+pub fn bsim2_charges(vds: f64, vbs: f64, vgs: f64, p: Bsim2Size, gate_capacitance: f64) -> (f64, f64, f64) {
     let b = bsim2_bias(vds, vbs, vgs, p);
     let third = gate_capacitance / 3.0;
     let two_thirds = 2.0 * third;
@@ -642,9 +640,10 @@ pub module Bsim2(d: Electrical, g: Electrical, s: Electrical, b: Electrical) {
     cgdo: f64 = 0.0;
     /// Gate bulk overlap capacitance per unit channel length(m) [F/m].
     cgbo: f64 = 0.0;
-    /// Flag for channel charge partitioning: above 1 no charge is computed (`b2eval.c`); the debug outputs of -2 to -24 are
-    /// not a device and are refused.
-    xpart: f64 = 0.0 where xpart > -2.0;
+    /// Flag for channel charge partitioning: read by no reachable equation of ngspice-47 (`b2mpar.c` 509 stores it as
+    /// `value != 0`, so the charge cut of `b2eval.c` 389 above 1 and the debug outputs of 562-620 below -1 are never reached);
+    /// kept for the cards that carry it, it changes nothing.
+    xpart: f64 = 0.0;
     /// Source drain diffusion sheet resistance in ohm per square [Ω/sq].
     rsh: f64 = 0.0;
     /// Source drain junction saturation current per unit area [A/m^2].
@@ -843,9 +842,9 @@ analog for Bsim2 {
         bsim2_drain_current(-drain_source, bulk_drain, gate_drain, size)
     };
     let (intrinsic_gate, intrinsic_bulk, intrinsic_channel) = if forward {
-        bsim2_charges(drain_source, bulk_source, gate_source, size, xpart, gate_capacitance)
+        bsim2_charges(drain_source, bulk_source, gate_source, size, gate_capacitance)
     } else {
-        bsim2_charges(-drain_source, bulk_drain, gate_drain, size, xpart, gate_capacitance)
+        bsim2_charges(-drain_source, bulk_drain, gate_drain, size, gate_capacitance)
     };
 
     // b2ld.c and b2moscap.c: the junction charges and the terminal charges with the overlaps; the states are
