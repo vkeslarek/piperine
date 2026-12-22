@@ -831,7 +831,7 @@ impl<'a> ExpressionPrinter<'a> {
                     MathFn::Sqrt => "sqrt",
                     MathFn::Abs => "abs",
                 };
-                atom(format!("{}.{name}()", self.piece(*arg)?.at(Precedence::Atom)))
+                atom(format!("{}.{name}()", self.receiver_text(*arg)?))
             }
             Expression::Table { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Value),
             Expression::TableSlope { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Slope),
@@ -1038,11 +1038,16 @@ impl<'a> ExpressionPrinter<'a> {
         Ok(ExpressionPiece::new(format!("{}.{name}({})", self.receiver_text(receiver)?, printed.join(", ")), Precedence::Atom))
     }
 
-    /// The receiver of a method as an atom. A real literal in plain code is written with its width, `0.5f64`: rustc cannot pick the
-    /// float type of a method called on a bare literal (`E0689`), and the width is the one the check settled.
+    /// The receiver of a method or of `exp`, `ln`, `sqrt` and `abs` as an atom. A real literal in plain code, negated or not, is
+    /// written with its width, `0.5f64`: rustc cannot pick the float type of a method called on a bare literal (`E0689`), and
+    /// the width is the one the check settled, whether the source wrote it as a suffix or not.
     fn receiver_text(&self, receiver: ExpressionId) -> Result<String, TranspileError> {
         let piece = self.piece(receiver)?;
-        if self.plain && matches!(self.ir.expression(receiver), Expression::Real(r) if r.get().is_finite()) {
+        let literal = match self.ir.expression(receiver) {
+            Expression::Unary { operator: UnaryOp::Neg, expression } => self.ir.expression(*expression),
+            written => written,
+        };
+        if self.plain && matches!(literal, Expression::Real(r) if r.get().is_finite()) {
             let text = format!("{}f64", piece.at(Precedence::Low));
             let precedence = if text.starts_with('-') { Precedence::Unary } else { Precedence::Atom };
             return Ok(ExpressionPiece::new(text, precedence).at(Precedence::Atom));
