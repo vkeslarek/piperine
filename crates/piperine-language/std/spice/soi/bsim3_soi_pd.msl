@@ -756,7 +756,10 @@ module Bsim3SoiPdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     mobmod: i32 = 1;
     /// Noise model selector: 1 to 4, the thermal and flicker noise of SPICE2 or of the BSIM model.
     noimod: i32 = 1;
-    /// Model parameter checking selector: stored and never read by ngspice-47, so it changes no equation.
+    /// Model parameter checking selector: with 1, `b3soipdcheck.c` 212-733 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0, and refuses a negative `toxref` and a `toxqm` not above 0; any other value
+    /// checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 takes the binning lengths in µm, any other value in m.
     binunit: i32 = 1;
@@ -1910,9 +1913,29 @@ analog for Bsim3SoiPdDevice {
     let b1_size = binned(b1, lb1, wb1, pb1, inverse_length, inverse_width, inverse_product);
     let keta_size = binned(keta, lketa, wketa, pketa, inverse_length, inverse_width, inverse_product);
     let ketas_size = binned(ketas, lketas, wketas, pketas, inverse_length, inverse_width, inverse_product);
-    let a1_size = binned(a1, la1, wa1, pa1, inverse_length, inverse_width, inverse_product);
-    let a2_size = binned(a2, la2, wa2, pa2, inverse_length, inverse_width, inverse_product);
-    let rdsw_size = binned(rdsw, lrdsw, wrdsw, prdsw, inverse_length, inverse_width, inverse_product);
+    let a1_binned = binned(a1, la1, wa1, pa1, inverse_length, inverse_width, inverse_product);
+    let a2_binned = binned(a2, la2, wa2, pa2, inverse_length, inverse_width, inverse_product);
+    let rdsw_binned = binned(rdsw, lrdsw, wrdsw, prdsw, inverse_length, inverse_width, inverse_product);
+    // b3soipdcheck.c 212, 323-345: with paramchk 1 the check replaces a2 below 0.01 by 0.01, a2 above 1 by 1 (and a1 by
+    // 0), and a negative rdsw by 0 (and rds0 with it)
+    let checked = paramchk == 1;
+    let a2_size = if checked && a2_binned < 0.01 {
+        0.01
+    } else if checked && a2_binned > 1.0 {
+        1.0
+    } else {
+        a2_binned
+    };
+    let a1_size = if checked && a2_binned > 1.0 {
+        0.0
+    } else {
+        a1_binned
+    };
+    let rdsw_size = if checked && rdsw_binned < 0.0 {
+        0.0
+    } else {
+        rdsw_binned
+    };
     let prwb_size = binned(prwb, lprwb, wprwb, pprwb, inverse_length, inverse_width, inverse_product);
     let prwg_size = binned(prwg, lprwg, wprwg, pprwg, inverse_length, inverse_width, inverse_product);
     let wr_size = binned(wr, lwr, wwr, pwr, inverse_length, inverse_width, inverse_product);
@@ -2012,12 +2035,34 @@ analog for Bsim3SoiPdDevice {
     check_fatal(vsattemp_nominal <= 0.0, "Vsat at current temperature is not positive");
     check_fatal(pclm_size <= 0.0, "Pclm is not positive");
     check_fatal(drout_size < 0.0, "Drout is negative");
-    let rds0_nominal = (rdsw_size + prt * temperature_step) / (weff * 1e6).powf(wr_size);
+    // b3soipdcheck.c 339-353: with paramchk 1 an rds0 of a negative rdsw, or above 0 and below 0.001 ohm, is 0
+    let rds0_unchecked = (rdsw_binned + prt * temperature_step) / (weff * 1e6).powf(wr_size);
+    let rds0_nominal = if checked && (rdsw_binned < 0.0 || (rds0_unchecked > 0.0 && rds0_unchecked < 0.001)) {
+        0.0
+    } else {
+        rds0_unchecked
+    };
 
     // b3soipdtemp.c 666-674: the overlap capacitances
-    let cgdo_size = (cgdo_model + cf_model) * wdiod_cv;
-    let cgso_size = (cgso_model + cf_model) * wdios_cv;
-    let cgeo_size = cgeo * leff_cv;
+    // b3soipdcheck.c 370-384: with paramchk 1 a negative cgdo, cgso or cgeo of the model is 0
+    let cgdo_checked = if checked && cgdo_model < 0.0 {
+        0.0
+    } else {
+        cgdo_model
+    };
+    let cgso_checked = if checked && cgso_model < 0.0 {
+        0.0
+    } else {
+        cgso_model
+    };
+    let cgeo_checked = if checked && cgeo < 0.0 {
+        0.0
+    } else {
+        cgeo
+    };
+    let cgdo_size = (cgdo_checked + cf_model) * wdiod_cv;
+    let cgso_size = (cgso_checked + cf_model) * wdios_cv;
+    let cgeo_size = cgeo_checked * leff_cv;
 
     // b3soipdtemp.c 677-699: the channel doping from gamma1, the saturation currents
     let npeak = if nch.is_none() && gamma1.is_some() {
@@ -3244,7 +3289,10 @@ pub module Bsim3SoiPd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     mobmod: i32 = 1;
     /// Noise model selector: 1 to 4, the thermal and flicker noise of SPICE2 or of the BSIM model.
     noimod: i32 = 1;
-    /// Model parameter checking selector: stored and never read by ngspice-47, so it changes no equation.
+    /// Model parameter checking selector: with 1, `b3soipdcheck.c` 212-733 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0, and refuses a negative `toxref` and a `toxqm` not above 0; any other value
+    /// checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 takes the binning lengths in µm, any other value in m.
     binunit: i32 = 1;
@@ -4243,7 +4291,10 @@ pub module Bsim3SoiPdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     mobmod: i32 = 1;
     /// Noise model selector: 1 to 4, the thermal and flicker noise of SPICE2 or of the BSIM model.
     noimod: i32 = 1;
-    /// Model parameter checking selector: stored and never read by ngspice-47, so it changes no equation.
+    /// Model parameter checking selector: with 1, `b3soipdcheck.c` 212-733 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0, and refuses a negative `toxref` and a `toxqm` not above 0; any other value
+    /// checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 takes the binning lengths in µm, any other value in m.
     binunit: i32 = 1;
@@ -5242,7 +5293,10 @@ pub module Bsim3SoiPdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     mobmod: i32 = 1;
     /// Noise model selector: 1 to 4, the thermal and flicker noise of SPICE2 or of the BSIM model.
     noimod: i32 = 1;
-    /// Model parameter checking selector: stored and never read by ngspice-47, so it changes no equation.
+    /// Model parameter checking selector: with 1, `b3soipdcheck.c` 212-733 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0, and refuses a negative `toxref` and a `toxqm` not above 0; any other value
+    /// checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 takes the binning lengths in µm, any other value in m.
     binunit: i32 = 1;
@@ -6239,7 +6293,10 @@ pub module Bsim3SoiPdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     mobmod: i32 = 1;
     /// Noise model selector: 1 to 4, the thermal and flicker noise of SPICE2 or of the BSIM model.
     noimod: i32 = 1;
-    /// Model parameter checking selector: stored and never read by ngspice-47, so it changes no equation.
+    /// Model parameter checking selector: with 1, `b3soipdcheck.c` 212-733 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0, and refuses a negative `toxref` and a `toxqm` not above 0; any other value
+    /// checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 takes the binning lengths in µm, any other value in m.
     binunit: i32 = 1;
@@ -7236,7 +7293,10 @@ pub module Bsim3SoiPdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     mobmod: i32 = 1;
     /// Noise model selector: 1 to 4, the thermal and flicker noise of SPICE2 or of the BSIM model.
     noimod: i32 = 1;
-    /// Model parameter checking selector: stored and never read by ngspice-47, so it changes no equation.
+    /// Model parameter checking selector: with 1, `b3soipdcheck.c` 212-733 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0, and refuses a negative `toxref` and a `toxqm` not above 0; any other value
+    /// checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 takes the binning lengths in µm, any other value in m.
     binunit: i32 = 1;
@@ -8233,7 +8293,10 @@ pub module Bsim3SoiPdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     mobmod: i32 = 1;
     /// Noise model selector: 1 to 4, the thermal and flicker noise of SPICE2 or of the BSIM model.
     noimod: i32 = 1;
-    /// Model parameter checking selector: stored and never read by ngspice-47, so it changes no equation.
+    /// Model parameter checking selector: with 1, `b3soipdcheck.c` 212-733 replaces an `a2` below 0.01 by 0.01 and one
+    /// above 1 by 1 (and `a1` by 0), a negative `rdsw` by 0 (and `rds0` with it), an `rds0` in (0, 0.001) ohm by 0, and a
+    /// negative `cgdo`, `cgso` or `cgeo` by 0, and refuses a negative `toxref` and a `toxqm` not above 0; any other value
+    /// checks nothing.
     paramchk: i32 = 0;
     /// Bin unit selector: 1 takes the binning lengths in µm, any other value in m.
     binunit: i32 = 1;

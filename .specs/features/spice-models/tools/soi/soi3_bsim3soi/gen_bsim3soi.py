@@ -517,10 +517,10 @@ class Bench:
         self.transfer('tnom_50', 'an n-channel tied-body device (%s with tnom 50 °C) at 27 °C, vds 1.5 V' % nm, changes={'tnom': '50.0'})
         self.transfer('instance_temperature', 'an n-channel tied-body device (%s) in a run at 75 °C, the twin naming its instance temperature 75 °C and a dtemp of 10 K, which the given temp overrides (ngspice has no instance temperature)' % nm,
                       options=['.options temp=75'], instance={'temp': '75.0', 'dtemp': '10.0'})
-        if m.key in ('fd', 'dd'):
-            # b3soi*check.c 176, 317-348: paramchk 1 replaces a2 above 1 by 1 and a1 by 0, and a negative rdsw by 0
-            self.output('paramchk_clamps', 'an n-channel floating-body device (%s with paramchk 1, a2 1.5, a1 0.5 and rdsw -100, which the check replaces by a2 1, a1 0 and rdsw 0), vgs 1.5 V' % nm,
-                        changes={'paramchk': '1', 'a2': '1.5', 'a1': '0.5', 'rdsw': '-100.0'})
+        # b3soi*check.c (fd, dd 176, 317-348; pd 212, 323-345): paramchk 1 replaces a2 above 1 by 1 and a1 by 0, and a
+        # negative rdsw by 0
+        self.output('paramchk_clamps', 'an n-channel floating-body device (%s with paramchk 1, a2 1.5, a1 0.5 and rdsw -100, which the check replaces by a2 1, a1 0 and rdsw 0), vgs 1.5 V' % nm,
+                    changes={'paramchk': '1', 'a2': '1.5', 'a1': '0.5', 'rdsw': '-100.0'})
         # the setter's rescale of a doping given in 1/m^3 (b3soi*mpar.c: nch above 1e20 and ngate above 1e23 times 1e-6)
         self.transfer('doping_per_cubic_metre', 'an n-channel tied-body device (%s with nch 4e23 and ngate 5e25, which the setter takes in 1/m^3: 4e17 and 5e19 per cm^3), vds 1.5 V' % nm,
                       changes={'nch': '4e+23', 'ngate': '5e+25'})
