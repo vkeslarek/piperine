@@ -58,6 +58,9 @@ impl<'s> InputPositions<'s> {
     /// one where the call gives it an input of its own caller.
     fn note_argument(&self, positions: &mut PositionSites, given: &[GivenInput], entry: &GivenInput, argument: BodyExpressionId, position: &PositionSite) -> bool {
         let Some(condition) = position.when_none else { return positions.note_input_argument(argument, entry.input, position) };
+        if positions.is_refused_input(condition) {
+            return false;
+        }
         let Some(given_condition) = given.iter().find(|other| other.call == entry.call && other.input == condition) else { return false };
         let Some(value) = given_condition.argument else { return positions.note_input_argument(argument, entry.input, position) };
         match OptionalValues::new(self.design, self.bindings, self.types).of(value) {

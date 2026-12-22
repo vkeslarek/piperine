@@ -9295,9 +9295,9 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Done when**:
 
-- [ ] `positions::one_fault_once::a_continuous_let_in_a_param_default_is_said_once` passes: `g + 1.0`, `g + g` and the array default each give exactly one diagnostic, with its code and span pinned exactly (`lang-types-analog`)
-- [ ] `positions::one_fault_once::e0354_names_only_a_probe_that_is_there` passes (the merge-5 verification, later item 1): `module Top() { let o = Some(later); q: f64 = if let Some(g) = o { g() } else { 0.0 }; }` is one `E0321` and no `E0354`, whose message claims "the continuous result `o`" where no probe is written (`judge_const_reads` keys on a stage that the held function value gives); a `let` that does probe keeps its one `E0354` (`lang-types-analog`)
-- [ ] `positions::one_fault_once::a_value_input_default_is_said_once` passes (the merge-5 verification, later item 4): `m: Option<f64> = Some(1u)` on a value input whose `max` the callee reads is one `E0311`, with no derived `E0452` after it (`lang-types-analog`)
+- [x] `positions::one_fault_once::a_continuous_let_in_a_param_default_is_said_once` passes: `g + 1.0`, `g + g` and the array default each give exactly one diagnostic, with its code and span pinned exactly (`lang-types-analog`)
+- [x] `positions::one_fault_once::e0354_names_only_a_probe_that_is_there` passes (the merge-5 verification, later item 1): `module Top() { let o = Some(later); q: f64 = if let Some(g) = o { g() } else { 0.0 }; }` is one `E0321` and no `E0354`, whose message claims "the continuous result `o`" where no probe is written (`judge_const_reads` keys on a stage that the held function value gives); a `let` that does probe keeps its one `E0354` (`lang-types-analog`)
+- [x] `positions::one_fault_once::a_value_input_default_is_said_once` passes (the merge-5 verification, later item 4): `m: Option<f64> = Some(1u)` on a value input whose `max` the callee reads is one `E0311`, with no derived `E0452` after it (`lang-types-analog`)
 
 **Tests**: integration: `crates/piperine-language/tests/types_analog/positions.rs`
 **Gate**: Build; Run lang-types-analog

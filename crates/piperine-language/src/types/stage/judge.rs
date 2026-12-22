@@ -67,6 +67,9 @@ pub(in crate::types) struct PositionSites {
     pure_functions: Vec<PureFunction>,
     /// The reads of a `let` in a const context (§8.3.10), judged once every declaration is typed (`purity.rs`).
     const_reads: Vec<ConstRead>,
+    /// The value inputs whose written default was refused (`E0311`): what a position of the callee reads through them is
+    /// derived from that fault and not said again at a caller's argument.
+    refused_inputs: BTreeSet<DeclarationId>,
 }
 
 /// What a placement gave one value input of its module: an argument, or nothing when it was left out.
@@ -114,6 +117,16 @@ impl PositionSites {
         if !self.const_reads.contains(&read) {
             self.const_reads.push(read);
         }
+    }
+
+    /// Record that the value input `input` was refused a default.
+    pub(in crate::types) fn note_refused_input(&mut self, input: DeclarationId) {
+        self.refused_inputs.insert(input);
+    }
+
+    /// Whether the value input `input` was refused a default.
+    pub(super) fn is_refused_input(&self, input: DeclarationId) -> bool {
+        self.refused_inputs.contains(&input)
     }
 
     /// Record that `argument` was given to the value input `input`.
@@ -238,7 +251,6 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
         let judged: Vec<BodyExpressionId> = sites.iter().map(|site| site.expression).chain(pure_functions.iter().flat_map(|pure| pure.roots(state.design))).chain(const_reads.iter().map(|read| read.value)).collect();
         let table = StageInference::new(state.design, &state.result, state.analog.bindings()).of_every(judged);
         self.judge_purity(&table, &pure_functions);
-        self.judge_const_reads(&table, &const_reads);
         // the outer position first: an excess inside a position of the same row that already reported it is the same fault, said once
         // (a closure literal is a position of its own, row 24: what it holds is never covered by the statement around it)
         let mut reported: Vec<(FileId, u8, Span, BodyExpressionId)> = Vec::new();
@@ -256,6 +268,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
                 EmissionJudge::new(self.checker, &table).judge_site(site.expression);
             }
         }
+        self.judge_const_reads(&table, &const_reads, &reported);
     }
 
     /// Whether `inner` is written in `outer` without a closure literal between them: a closure's body is a position of its own
@@ -292,8 +305,13 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
     }
 
     /// `E0354` for each read in a const context of a `let` whose value reads the solve (§8.3.10): no probe may be written there.
-    fn judge_const_reads(&mut self, table: &StageTable, reads: &[ConstRead]) {
+    /// A read inside a position that reported (`reported`, the positions the judge said) is that position's fault, said there
+    /// once with the chain through the `let`, and not again here.
+    fn judge_const_reads(&mut self, table: &StageTable, reads: &[ConstRead], reported: &[(FileId, u8, Span, BodyExpressionId)]) {
         for read in reads.iter().filter(|read| table.stage(read.value).is_some_and(Stage::reads_the_solve)) {
+            if reported.iter().any(|(file, _, span, _)| *file == read.file && span.start <= read.span.start && read.span.end <= span.end) {
+                continue;
+            }
             let name = self.checker.state.design.declaration_data(read.binding).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
             let message = format!("the continuous result `{name}` is read in a const context, where no probe may be written (§8.3.10)");
             self.checker.coded(read.file, "E0354", read.span, message, "a continuous result where probes are not allowed");
@@ -388,7 +406,7 @@ impl<'c, 'd> PositionJudge<'c, 'd> {
             if reach.call.is_none() && !(reach.written && judges_written) {
                 return false;
             }
-            table.chain(reach.call.unwrap_or(site.expression))
+            table.chain(site.expression)
         };
         if self.already_said(site) {
             return false;

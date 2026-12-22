@@ -753,6 +753,49 @@ mod one_fault_once {
         fn codes_of(src: &str) -> Vec<String> {
             CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(src))
         }
+
+        /// The code, the snippet and the message of each diagnostic checking `src` gives, in order.
+        fn diagnostics_of(src: &str) -> Vec<(String, String, String)> {
+            let found = CheckedSource::standard_expected_diagnostics(src);
+            found.iter().map(|found| (found.diagnostic.code.to_string(), CheckedSource::snippet(src, found).to_string(), found.diagnostic.message.clone())).collect()
+        }
+    }
+
+    #[test]
+    fn a_continuous_let_in_a_param_default_is_said_once() {
+        // T655 (T229 verification): a continuous `let` read in a param default is one fault, said by the position it stands at (row 7,
+        // `E0321`) with the chain through `g`, and not again by the const read of it (`E0354`, §8.3.10): once per position
+        let head = "module Top(a: Electrical) { let g = v(a) * 2.0; ";
+        for (default, at) in [("g + 1.0", "g + 1.0"), ("g + g", "g + g"), ("[g, 1.0]", "[g, 1.0]")] {
+            let src = format!("{head}q: {} = {default}; }}", if default.starts_with('[') { "[f64; 2]" } else { "f64" });
+            let found = FaultSource::diagnostics_of(&src);
+            assert_eq!(found.iter().map(|(code, _, _)| code.as_str()).collect::<Vec<_>>(), ["E0321"], "{src}: {found:?}");
+            assert_eq!(found[0].1, at, "{src}");
+            assert!(found[0].2.contains("`g`"), "the chain names `g`: {}", found[0].2);
+        }
+    }
+
+    #[test]
+    fn e0354_names_only_a_probe_that_is_there() {
+        // T655 (merge-5 verification, later item 1): the continuous result `o` of `Some(later)` holds a function value and no
+        // probe, so the one fault of the default is the `E0321` of what calling it reads, never an `E0354` that claims a probe
+        let held = "fn later() -> f64 { now() }\nmodule Top() { let o = Some(later); q: f64 = if let Some(g) = o { g() } else { 0.0 }; }";
+        assert_eq!(FaultSource::codes_of(held), ["E0321"], "{held}");
+        // a `let` that does probe is the same one fault, said by its position with the chain through the `let`
+        let probed = "module Top() { signal a: Electrical; let g = ddt(v(a)); q: f64 = g; }";
+        let found = FaultSource::diagnostics_of(probed);
+        assert_eq!(found.iter().map(|(code, snippet, _)| (code.as_str(), snippet.as_str())).collect::<Vec<_>>(), [("E0321", "g")], "{found:?}");
+        assert!(found[0].2.contains("`g`") && found[0].2.contains("`ddt`"), "{}", found[0].2);
+    }
+
+    #[test]
+    fn a_value_input_default_is_said_once() {
+        // T655 (merge-5 verification, later item 4): a default written on a value input is one fault (`E0311`); the `E0452` that a
+        // `td` would add beside it, through a `max` the default gives, is derived from it and not said
+        let lag = "module Lag(x: f64, t: f64, m: Option<f64> = Some(1u)) -> f64 { delay(x, t, m) }\n";
+        let src = format!("{lag}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o) +> Lag(v(a), v(a) * 1n); }}");
+        let found = FaultSource::diagnostics_of(&src);
+        assert_eq!(found.iter().map(|(code, _, _)| code.as_str()).collect::<Vec<_>>(), ["E0311"], "{found:?}");
     }
 
     #[test]
