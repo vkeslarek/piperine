@@ -13,7 +13,8 @@
 //! least squares to the exact matrix functions `Z^-1 sqrt(ZY)`, `exp(-sqrt(ZY) l)` and `Z^-1 exp(-sqrt(ZY) l) Z` over the
 //! band of the poles, exactly at infinite frequency and to first order at equilibrium (deviation CPL-1). The setup checks
 //! the fit in four reference circuits (50 ohm, open, shorted and 5 pF far ends) and refuses a line it misses by more than
-//! the stated accuracy, 1e-2 V for a 1 V drive (deviation CPL-5). ngspice's own setup fits one polynomial
+//! the stated accuracy, 1e-2 V for a 1 V drive (deviation CPL-5), or does not show stable in one of them; without a shunt
+//! conductance the fitted line is not passive at low frequency (deviation CPL-9). ngspice's own setup fits one polynomial
 //! in `y = Scaling_F / s` through eight samples spaced `8 length` apart and one Padé form to each product of modal
 //! matrices; that is neither the line nor its series (deviation CPL-1).
 
@@ -65,6 +66,31 @@ const REFERENCE_RESISTANCE: f64 = 50.0;
 
 /// The capacitance of each far end of the fourth reference circuit [F].
 const CAPACITIVE_LOAD: f64 = 5.0e-12;
+
+/// The stability check runs to this multiple, times the number of lines, of the modulus of the fastest pole of the fit: past
+/// it every term of the fit falls with the frequency, and the ratio of the determinants, a product over the lines, is as many
+/// times as far from 1 as one line's.
+const STABILITY_TOP: f64 = 10.0;
+
+/// It starts at this multiple of the modulus of the slowest pole, after the value at 0.
+const STABILITY_START: f64 = 1.0e-3;
+
+/// Its frequency step is at most this fraction of the frequency, divided by the number of lines: the argument of a product
+/// over the lines turns as many times as fast.
+const STABILITY_GROWTH: f64 = 0.5;
+
+/// And at most this many radians of the longest round trip `2 sum T_m`.
+const STABILITY_TURN: f64 = 0.5;
+
+/// A single step of the stability check that turns the ratio of the determinants by this or more [rad], an eighth of a
+/// turn, proves nothing and fails the check: a zero next to the imaginary axis turns it by a half whatever the step.
+const STABILITY_STEP_TURN: f64 = 0.7853981633974483;
+
+/// The turn of the ratio over the whole check must stay under this [rad]: a quarter turn, where one unstable pole gives a half.
+const QUARTER_TURN: f64 = 1.5707963267948966;
+
+/// Over the last third of the check the ratio of the determinants must be within this of 1.
+const STABILITY_SETTLED: f64 = 0.25;
 
 /// The largest end-voltage error of the reference circuits the setup accepts [V], for a 1 V drive: the stated accuracy of
 /// a coupled loss, `ToleranceContract::COUPLED_LINE_FIT` (deviation CPL-5). Above it the setup is refused by name.
@@ -483,6 +509,16 @@ impl ReferenceLoad {
             ReferenceLoad::Capacitive => Some(s.scaled(CAPACITIVE_LOAD)),
         }
     }
+
+    /// The refusal of a fit not shown stable in the circuit of this load.
+    pub fn unstable_message(self) -> str {
+        match self {
+            ReferenceLoad::Matched => "cpl: the fitted line is not shown stable in the reference circuit with 50 ohm far ends during setup of CPL",
+            ReferenceLoad::Open => "cpl: the fitted line is not shown stable in the reference circuit with open far ends during setup of CPL",
+            ReferenceLoad::Shorted => "cpl: the fitted line is not shown stable in the reference circuit with shorted far ends during setup of CPL",
+            ReferenceLoad::Capacitive => "cpl: the fitted line is not shown stable in the reference circuit with 5 pF far ends during setup of CPL",
+        }
+    }
 }
 
 /// The two choices of the extra poles of a fit.
@@ -552,10 +588,13 @@ struct FitPoles<const N: usize> {
 /// the coordinates of the lines (`line_terms`, `LineFunctions::of_lines`). The near ends drive the lines through
 /// `REFERENCE_RESISTANCE`, `k = 1 / REFERENCE_RESISTANCE`, a column per line driven; a far end draws `y v2`. With
 /// `A = (Yc + k)^-1`, `U = (k H - Yc P) A` and `W = I - U H`, the far voltages solve `(Yc + U Yc P + y W) v2 = k (H - U)` or,
-/// shorted, the far currents `W i2 = k (U - H)`; the near ones are `v1 = A (k + H i2 + Yc P v2)`, `i2 = -y v2`.
+/// shorted, the far currents `W i2 = k (U - H)`; the near ones are `v1 = A (k + H i2 + Yc P v2)`, `i2 = -y v2`. The
+/// determinant of the whole circuit is that of `Yc + k` times that of the far matrix.
 struct ReferenceReduction<const N: usize> {
     /// `H`.
     pub current_propagation: [[Complex; N]; N],
+    /// `Yc + k`.
+    pub near: [[Complex; N]; N],
     /// `A`.
     pub near_inverse: [[Complex; N]; N],
     /// `Yc P`.
@@ -1240,8 +1279,9 @@ fn rounding_cleared<const N: usize>(matrix: [[f64; N]; N]) -> [[f64; N]; N] {
 }
 
 /// Refuses by name, `message`, a loss matrix that is not positive semidefinite, an eigenvalue below `-DEFINITE_TOLERANCE`
-/// of the largest (deviation CPL-6): a line with a negative loss is active and has no decaying equilibrium. Asked where
-/// it couples the modes; a loss the modes diagonalize runs as its modes, each a single lossy line, as `txl` runs it.
+/// of the largest (deviation CPL-6): a line with a negative loss is active, has no decaying equilibrium, and its
+/// high-frequency network is not the passive one the stability check rests on (`refuse_unstable`). Asked where the loss
+/// couples the modes; a loss the modes diagonalize runs as its modes, each a single lossy line, as `txl` runs it.
 fn refuse_indefinite<const N: usize>(loss: [[f64; N]; N], message: str) {
     let diagonalized = jacobi_diagonalization(loss);
     let widest = 0.0;
@@ -1260,7 +1300,8 @@ fn refuse_indefinite<const N: usize>(loss: [[f64; N]; N], message: str) {
 /// `Tv^-1 L Tv^-T`, `Tv^T G Tv`, `Tv^T C Tv`; each mode set up as a single lossy line of its diagonal entries by
 /// `txlsetup.c` (`lossy_line_approximation`), a `G` that couples the modes and is not positive semidefinite refused first
 /// (deviation CPL-6). Where the modal `R` or `G` is not diagonal and some mode is lossy by `txlsetup.c`'s rule, the fitted
-/// terms of `fitted_terms` run the line (deviation CPL-1); else the modes are the lines.
+/// terms of `fitted_terms` run the line (deviation CPL-1), an `R` or a `G` not positive semidefinite refused; else the modes
+/// are the lines.
 /// From ngspice-47 `src/spicelib/devices/cpl/cplsetup.c` and `src/spicelib/devices/txl/txlsetup.c`; see `std/spice/NOTICE`.
 fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N], g: [[f64; N]; N], c: [[f64; N]; N], length: f64) -> CoupledLineApproximation<N> {
     let resistance = r;
@@ -1308,6 +1349,8 @@ fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N]
         current_propagation_extra: [[[unused; N]; N]; N],
     };
     if coupled {
+        refuse_indefinite(resistance, "cpl: the resistance matrix of the multiconductor system is not positive semidefinite during setup of CPL");
+        refuse_indefinite(g, "cpl: the conductance matrix of the multiconductor system is not positive semidefinite during setup of CPL");
         let inductance = [0.0; N];
         let capacitance = [0.0; N];
         for m in 0..N {
@@ -1326,7 +1369,9 @@ fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N]
 /// chosen in two ways (`ExtraPoles`); the samples span `BAND_MARGIN` beyond the Padé poles. The admittance is free at
 /// `s = 0`; the propagations keep the line's even admittance and odd impedance to first order there
 /// (`equilibrium_targets`). Of the two fits the one of the smaller reference error over the four reference circuits is
-/// kept (`reference_errors`); a line whose kept error is above `FIT_BOUND` is refused by name (`refused_fit`).
+/// kept (`reference_errors`); a line whose kept error is above `FIT_BOUND` is refused by name (`refused_fit`), and so is a
+/// kept fit not shown stable in a reference circuit (`refuse_unstable`; fix round 4b, finding 59). The fitted line is not
+/// passive at low frequency when `G = 0` or `R` is singular (deviation CPL-9).
 fn fitted_terms<const N: usize>(approximation: CoupledLineApproximation<N>, line: ModalLine<N>) -> CoupledLineApproximation<N> {
     // the equilibrium first: a line it refuses (deviation CPL-6) reaches no Padé form of a mode of negative conductance
     let equilibrium = equilibrium_terms(line);
@@ -1349,6 +1394,7 @@ fn fitted_terms<const N: usize>(approximation: CoupledLineApproximation<N>, line
     } else {
         low
     };
+    refuse_unstable(approximation.voltage_modes, kept, line);
     let fitted = approximation;
     fitted.admittance = kept.admittance.main;
     fitted.admittance_extra = kept.admittance.extra;
@@ -2079,6 +2125,7 @@ fn reference_reduction<const N: usize>(functions: LineFunctions<N>) -> Reference
     let returned = complex_product(complex_combination(complex_scaled(functions.current_propagation, conductance), crossing, minus_one), near_inverse);
     ReferenceReduction {
         current_propagation: functions.current_propagation,
+        near: near,
         near_inverse: near_inverse,
         crossing: crossing,
         returned: returned,
@@ -2094,6 +2141,17 @@ impl<const N: usize> ReferenceReduction<N> {
             Some(admittance) => complex_combination(self.open, self.wave, admittance),
             None => self.wave,
         }
+    }
+
+    /// The determinants of the four circuits at `s`, in the order of `ReferenceLoad::all`.
+    pub fn determinants(self, s: Complex) -> [Complex; 4] {
+        let loads = ReferenceLoad::all();
+        let near = complex_determinant(self.near);
+        let determinants = [near; 4];
+        for l in 0..4 {
+            determinants[l] = near.times(complex_determinant(self.far_matrix(loads[l], s)));
+        }
+        determinants
     }
 
     /// The near (`[l][0]`) and far (`[l][1]`) voltages of the circuit of each load `l` at `s`, a column per line driven
@@ -2176,6 +2234,143 @@ fn reference_errors<const N: usize>(modes: [[f64; N]; N], sampled: SampledLine<N
         errors[1] = worst_of(errors[1], reference_difference(wanted, low_reduction.voltages(s)));
     }
     errors
+}
+
+/// The determinant of a complex matrix by Gaussian elimination with partial pivoting; zero when a column has no pivot.
+fn complex_determinant<const N: usize>(matrix: [[Complex; N]; N]) -> Complex {
+    let reduced = matrix;
+    let determinant = Complex::real_number(1.0);
+    for i in 0..N {
+        let pivot_row = i;
+        for r in i + 1..N {
+            if reduced[r][i].magnitude() > reduced[pivot_row][i].magnitude() {
+                pivot_row = r;
+            }
+        }
+        if reduced[pivot_row][i].magnitude() == 0.0 {
+            return Complex::real_number(0.0);
+        }
+        if pivot_row != i {
+            for k in 0..N {
+                let held = reduced[i][k];
+                reduced[i][k] = reduced[pivot_row][k];
+                reduced[pivot_row][k] = held;
+            }
+            determinant = determinant.scaled(-1.0);
+        }
+        determinant = determinant.times(reduced[i][i]);
+        for r in i + 1..N {
+            let factor = reduced[r][i].over(reduced[i][i]);
+            for k in i..N {
+                let a = reduced[i][k];
+                let b = reduced[r][k];
+                reduced[r][k] = Complex { real: b.real - factor.real * a.real + factor.imaginary * a.imaginary, imaginary: b.imaginary - factor.real * a.imaginary - factor.imaginary * a.real };
+            }
+        }
+    }
+    determinant
+}
+
+/// The line's high-frequency network at `s = j w`: the constants of the fitted terms and their delays, no residue.
+fn network_functions<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>, s: Complex) -> LineFunctions<N> {
+    let zero = [[Complex::real_number(0.0); N]; N];
+    let functions = LineFunctions { admittance: zero, propagation: zero, current_propagation: zero };
+    for g in 0..N {
+        let factor = Complex::unit(-s.imaginary * line.delays[g]);
+        for j in 0..N {
+            for k in 0..N {
+                let y = functions.admittance[j][k];
+                let p = functions.propagation[j][k];
+                let h = functions.current_propagation[j][k];
+                let p_constant = terms.propagation.main[g][j][k].constant;
+                let h_constant = terms.current_propagation.main[g][j][k].constant;
+                functions.admittance[j][k] = Complex { real: y.real + terms.admittance.main[g][j][k].constant, imaginary: y.imaginary };
+                functions.propagation[j][k] = Complex { real: p.real + factor.real * p_constant, imaginary: p.imaginary + factor.imaginary * p_constant };
+                functions.current_propagation[j][k] = Complex { real: h.real + factor.real * h_constant, imaginary: h.imaginary + factor.imaginary * h_constant };
+            }
+        }
+    }
+    functions
+}
+
+/// `r(j w) = det M / det M_inf` of the four reference circuits: the fitted `terms`, in the coordinates of the lines, over the
+/// line's high-frequency network.
+fn stability_ratios<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>, frequency: f64) -> [Complex; 4] {
+    let s = Complex::new(0.0, frequency);
+    let functions = fitted_functions(terms, line, s);
+    let network = network_functions(terms, line, s);
+    let reduction = reference_reduction(functions);
+    let network_reduction = reference_reduction(network);
+    let ratios = reduction.determinants(s);
+    let wave = network_reduction.determinants(s);
+    for l in 0..4 {
+        ratios[l] = ratios[l].over(wave[l]);
+    }
+    ratios
+}
+
+/// The moduli of the slowest and the fastest pole of the fitted terms.
+fn pole_span<const N: usize>(terms: FittedTerms<N>) -> (f64, f64) {
+    let slowest = terms.admittance.main[0][0][0].poles[0].abs();
+    let fastest = slowest;
+    for g in 0..N {
+        let families = [terms.admittance.main[g][0][0], terms.admittance.extra[g][0][0], terms.propagation.main[g][0][0], terms.propagation.extra[g][0][0]];
+        for f in 0..4 {
+            let moduli = pole_moduli(families[f]);
+            for i in 0..3 {
+                slowest = slowest.min(moduli[i]);
+                fastest = fastest.max(moduli[i]);
+            }
+        }
+    }
+    (slowest, fastest)
+}
+
+/// Refuses by name a fitted line not shown stable in one of the four reference circuits (fix round 4b, finding 59,
+/// deviation CPL-9), by the argument principle. The natural frequencies of a circuit are the zeros of `det M(s)`, whose
+/// only poles are the fit's, all in the left half plane. `M_inf` is the same circuit of the line's high-frequency network,
+/// the constants of the fit and its delays: with `R` and `G` positive semidefinite it is a bundle of distortionless lines
+/// whose attenuation `exp(E0)` is a contraction in the power waves of its real `Yc`, so with `REFERENCE_RESISTANCE` at the
+/// near ends `det M_inf` has no zero in the closed right half plane, whatever the passive far ends. So `r = det M /
+/// det M_inf` is analytic there and tends to 1, each fitted term falling as `1/s`, and its zeros there are the unstable poles.
+/// `r` is conjugate-symmetric: from 0 to infinity its argument turns by minus a half turn per zero, so there is none when
+/// `r(0) > 0` and the turn is under a quarter. The sweep starts at `STABILITY_START` times the slowest pole and ends at
+/// `N STABILITY_TOP` times the fastest, past which every term of the fit falls, so `r`, within `STABILITY_SETTLED` of 1
+/// over the last third, turns no more; its steps are at most `STABILITY_GROWTH / N` of the frequency and `STABILITY_TURN` of
+/// the longest round trip, and a step that turns by `STABILITY_STEP_TURN` fails the check.
+fn refuse_unstable<const N: usize>(modes: [[f64; N]; N], terms: FittedTerms<N>, line: ModalLine<N>) {
+    let (slowest, fastest) = pole_span(terms);
+    let round_trip = 0.0;
+    for m in 0..N {
+        round_trip = round_trip + 2.0 * line.delays[m];
+    }
+    let growth = STABILITY_GROWTH / (N as f64);
+    let top = STABILITY_TOP * (N as f64) * fastest;
+    let physical = line_terms(modes, terms);
+    let previous = stability_ratios(physical, line, 0.0);
+    let shown = [previous[0].real > 0.0, previous[1].real > 0.0, previous[2].real > 0.0, previous[3].real > 0.0];
+    let turned = [0.0; 4];
+    let frequency = STABILITY_START * slowest;
+    let ended = false;
+    while !ended {
+        let current = stability_ratios(physical, line, frequency);
+        let settling = frequency >= top / 3.0;
+        for l in 0..4 {
+            let step = current[l].over(previous[l]).angle();
+            turned[l] = turned[l] + step;
+            let settled = !settling || current[l].minus(Complex::real_number(1.0)).magnitude() < STABILITY_SETTLED;
+            shown[l] = shown[l] && step.abs() < STABILITY_STEP_TURN && settled;
+        }
+        previous = current;
+        ended = frequency >= top;
+        frequency = top.min(frequency + (growth * frequency).min(STABILITY_TURN / round_trip));
+    }
+    let loads = ReferenceLoad::all();
+    for l in 0..4 {
+        if !(shown[l] && turned[l].abs() < QUARTER_TURN) {
+            return panic(loads[l].unstable_message());
+        }
+    }
 }
 
 /// The largest sum of the moduli of a row of a real matrix.

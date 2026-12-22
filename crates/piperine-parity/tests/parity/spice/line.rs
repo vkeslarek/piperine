@@ -577,6 +577,7 @@ fn the_refusals_of_the_coupled_and_the_single_lossy_line_name_their_cause() {
     // make (it runs, or stops in the transient), the distortionless txl ngspice also refuses, by the step that fails
     let cases = [
         (LineRefusal::pair("[[5.0, 5.0], [5.0, 5.0]]", "[[1e-3, -1e-3], [-1e-3, 1e-3]]", "0.3"), "cpl: a leaky line needs a positive definite resistance or conductance matrix"),
+        (LineRefusal::pair("[[5.0, 8.0], [8.0, 5.0]]", "[[0.0, 0.0], [0.0, 0.0]]", "0.3"), "cpl: the resistance matrix of the multiconductor system is not positive semidefinite"),
         (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 5e-3], [5e-3, 1e-3]]", "0.3"), "cpl: the conductance matrix of the multiconductor system is not positive semidefinite"),
         (LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", "[[1e-3, 2e-4], [2e-4, 1e-3]]", "300.0"), "cpl: the equilibrium of the leaky lines attenuates beyond the accuracy of its chain matrix"),
         ("let y1 = SingleLossyTransmissionLine { r: 4.0, l: 2.0, g: 2.0, c: 1.0, length: 1.0 }(a1, b1);".to_string(), "txl: a distortionless lossy line (G/C = R/L)"),
@@ -609,6 +610,69 @@ fn a_leak_one_mode_does_not_see_runs() {
     let g = "[[0.000909090909091, 0.000995859195464], [0.000995859195464, 0.0010909090909091168]]";
     let outcome = LineRefusal::outcome(&LineRefusal::pair("[[5.0, 1.0], [1.0, 8.0]]", g, "0.3"));
     assert!(outcome.is_ok(), "refused with:\n{}", outcome.unwrap_err());
+}
+
+/// The stability check of the fitted line (`refuse_unstable` of coupled.msl) on a fit moved away from the one the setup
+/// keeps: a copy of coupled.msl with a function that moves the admittance of the `cpl_mixed_ac` line at `s = 0` down, through
+/// the residue of its slowest pole, and asks the check. No line of the measured domain fails it by itself.
+struct MovedFit;
+
+impl MovedFit {
+    /// The least eigenvalue of the fitted admittance at `s = 0` of the line, siemens (`tools/cpl/stability.py`): moved
+    /// down by more, the fit has a natural frequency with a positive real part in every reference circuit.
+    const LEAST_ADMITTANCE: f64 = 1.0973960311418475e-4;
+
+    /// The function appended to the copy: 1 when the check passes.
+    const PROBE: &'static str = "
+/// The stability check of the asymmetric pair with its equilibrium admittance moved down by `amount`.
+pub fn checked_with_admittance_moved(amount: f64) -> f64 {
+    let modes = voltage_modes([[3e-7, 6e-8], [6e-8, 2.5e-7]], [[1e-10, -1e-11], [-1e-11, 1.2e-10]]);
+    let inverse = matrix_inverse(modes);
+    let resistance = matrix_product(inverse, matrix_product([[5.0, 1.0], [1.0, 8.0]], transposed(inverse)));
+    let inductance = matrix_product(inverse, matrix_product([[3e-7, 6e-8], [6e-8, 2.5e-7]], transposed(inverse)));
+    let capacitance = matrix_product(transposed(modes), matrix_product([[1e-10, -1e-11], [-1e-11, 1.2e-10]], modes));
+    let line = ModalLine {
+        resistance: resistance,
+        conductance: [[0.0, 0.0], [0.0, 0.0]],
+        inductance: [inductance[0][0], inductance[1][1]],
+        capacitance: [capacitance[0][0], capacitance[1][1]],
+        length: 0.3,
+        delays: [(inductance[0][0] * capacitance[0][0]).sqrt() * 0.3, (inductance[1][1] * capacitance[1][1]).sqrt() * 0.3],
+    };
+    let moved = fitted_terms_at(sampled_line(line), fit_poles(line, ExtraPoles::Equilibrium), equilibrium_terms(line));
+    for j in 0..2 {
+        let slow = moved.admittance.extra[0][j][j];
+        moved.admittance.extra[0][j][j] = PoleTerm { constant: 0.0, residues: [slow.residues[0], slow.residues[1], slow.residues[2] + amount * slow.poles[2]], poles: slow.poles, complex: false };
+    }
+    refuse_unstable(modes, moved, line);
+    1.0
+}
+";
+
+    /// The outcome of the check with the admittance moved down by `share` of its least eigenvalue.
+    fn checked(share: f64) -> Result<(), String> {
+        let scratch = tempfile::tempdir().expect("a scratch directory");
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-language/std/spice/line/coupled.msl");
+        let text = std::fs::read_to_string(source).expect("coupled.msl");
+        std::fs::write(scratch.path().join("coupled.msl"), format!("{text}{}", Self::PROBE)).expect("the copy is written");
+        let path = scratch.path().join("moved.msl");
+        let design = format!(
+            "mod coupled;\nuse coupled::checked_with_admittance_moved;\npub module Held(p: Electrical, n: Electrical) {{ value: f64 where value == 1.0; }}\nanalog for Held {{ i(p, n) +> v(p, n) * value; }}\nmodule Top() {{ signal a: Electrical; let held = Held {{ value: checked_with_admittance_moved({:e}) }}(a, gnd); }}\n",
+            share * Self::LEAST_ADMITTANCE
+        );
+        std::fs::write(&path, design).expect("the design is written");
+        ParityProject::new(&path).elaborate("Top").map(|_| ()).map_err(|refusal| refusal.to_string())
+    }
+}
+
+#[test]
+fn the_stability_check_refuses_a_fit_with_an_unstable_pole() {
+    // CPL-9: on the prototype the reference circuits of the fit moved by 0.9 decay for 2 ms and those moved by 1.1 grow
+    // (`tools/cpl/stability.py --run 2e-3 asymmetric:0.9 asymmetric:1.1`); the check tells the two apart
+    let stable = MovedFit::checked(0.9);
+    assert!(stable.is_ok(), "refused with:\n{}", stable.unwrap_err());
+    let refused = MovedFit::checked(1.1).expect_err("a fit with an unstable pole is refused");
+    assert!(refused.contains("cpl: the fitted line is not shown stable in the reference circuit with 50 ohm far ends"), "{refused}");
 }
 
 #[test]
