@@ -619,8 +619,8 @@ floats have no `Eq`, `Ord`, `Hash`; `bool` has no `PartialOrd`; `bool`, the inte
 - **§1.5.11** A range expression is `a..b` (from `a`, below `b`), `a..=b` (from `a` through
   `b`), `a..`, `..b`, `..=b` or `..`. Both bounds have one integer or float type `T`. A range is a value of the type `Range<T>`, an `extern "intrinsic"` struct of `std` with no `Repr`, so it is an
   elaboration value (P2.1) wherever it stands, a `let` included. It implements `IntoIterator<T>`, and over an integer type
-  with both bounds its inherent `impl` in `std` declares the methods of `Iterator<T>` (H.6), each written in MSL as
-  `self.into_iter().f(..)`: `(0..n).map(f)` is found by the ordinary lookup (§3.7.8), with no rule of its own.
+  with both bounds its inherent `impl` in `std` declares the methods of `Iterator<T>` (H.6), each
+  `extern "intrinsic"`: `(0..n).map(f)` is found by the ordinary lookup (§3.7.8), with no rule of its own.
 - **§1.5.12** An assignment `place = value` has the type `()`. A **place** is a local, a field
   of a place, or an element of a place, **an element of a local array included** (`buf[k] = x;` with `buf` a local array is an
   assignment of one element: it does not change the other elements and is legal in a `fn`). A **local** is a name bound by a `let`, or by the

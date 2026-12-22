@@ -298,12 +298,7 @@ fn min_max_clamp_and_floor_are_typed() {
     let calls: Vec<_> = (0..design.expression_count()).map(|i| BodyExpressionId(i as u32)).filter(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. })).collect();
     let rows: Vec<_> = calls.iter().map(|e| types.method(*e)).collect();
     use piperine_language::types::CalleeMethod;
-    // The design holds `std` too: after the six calls of the body come the twelve calls in the bodies of the iterator methods of
-    // `Range<T>` (T680: six methods, `filter`, `fold`, `count`, `any`, `all` and `sum`, each `self.into_iter().f(..)`, two calls), which no
-    // intrinsic row lowers.
-    let mut wanted = vec![Some(CalleeMethod::Min), Some(CalleeMethod::Clamp), Some(CalleeMethod::Max), Some(CalleeMethod::Floor), Some(CalleeMethod::Min), Some(CalleeMethod::Clamp)];
-    wanted.extend(std::iter::repeat_n(None, 12));
-    assert_eq!(rows, wanted);
+    assert_eq!(rows, [Some(CalleeMethod::Min), Some(CalleeMethod::Clamp), Some(CalleeMethod::Max), Some(CalleeMethod::Floor), Some(CalleeMethod::Min), Some(CalleeMethod::Clamp)]);
 
     // `floor` is a row of `f64` only; an argument of another type is a mismatch.
     let (src, d) = CheckedSource::body_diagnostics("", "let d: u8 = 2; let a = d.floor();");

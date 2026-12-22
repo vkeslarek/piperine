@@ -2975,7 +2975,7 @@ The types of a range and of an iterator are declared in `std::sequences`, file `
 
 The methods of Appendix H.5 to H.7 are declared in the same file: one inherent `impl` each for `[T; N]`, `Range<T>` and `Iterator<T>`, every method `extern "intrinsic"`. A call finds them by the ordinary method lookup (§3.7.8), and an integer range with both bounds finds those of the iterator it is in rank 1 like any inherent function (H.6 rule 3). A method that takes a closure is generic with an `Fn` bound (§3.8.6), and the engine inlines a closure literal and calls any other argument (a function's name, a closure variable) as a function value; `and_then` alone wants a closure literal, because a function whose result is an `Option` is no value. `iter`, `enumerate`, `rev` and the adaptors keep the reversibility H.7 rule 3 gives, which the engine tracks: `Iterator<T>` names one type.
 
-`sum` is declared in its own `impl<T: Add + Zero> Iterator<T>`, so it is a method of an iterator over a type that has `Add` and `Zero` only; `fold` types its accumulator by the expected type (P5.2); `zip` takes any `IntoIterator<T>`; `rev` is declared on the trait the reversible sources implement (`Reversible`, §22.7). `impl<T> Range<T>` (the integer ranges with both bounds) implements `IntoIterator<T>` and `Reversible<T>`, and declares the methods of `Iterator<T>` that H.6 gives a range, each written in MSL as `self.into_iter().f(..)`, but `rev`, `map`, `enumerate` and `zip`, which are `extern "intrinsic"` like those of `Iterator<T>` because the reversibility of their result (H.7 rule 3) is the core's to track.
+`sum` is declared in its own `impl<T: Add + Zero> Iterator<T>`, so it is a method of an iterator over a type that has `Add` and `Zero` only; `fold` types its accumulator by the expected type (P5.2); `zip` takes any `IntoIterator<T>`; `rev` is declared on the trait the reversible sources implement (`Reversible`, §22.7). `impl<T> Range<T>` (the integer ranges with both bounds) implements `IntoIterator<T>` and `Reversible<T>`, and declares the methods of `Iterator<T>` that H.6 gives a range, each `extern "intrinsic"` like those of `Iterator<T>`: the core lowers a method of a range as the loop of the same method of an iterator, and tracks the reversibility of its result (H.7 rule 3).
 
 ```rust
 /// The type of a range expression, `a..b`, `a..=b`, `a..`, `..b` and `..=b`, over one integer or float type `T`
@@ -3025,8 +3025,8 @@ impl<T> Range<T> {
 }
 
 /// The methods of `Iterator<T>` a range over an integer type has (H.6 rule 3, the types of a total order: floats have none): an integer range with both bounds is also an
-/// iterator, each written as `self.into_iter().f(..)`, but `rev`, `map`, `enumerate` and `zip`, which are intrinsic like those
-/// of `Iterator<T>` because the reversibility of their result (H.7 rule 3) is the core's to track. A range over a float type
+/// iterator, each `extern "intrinsic"` like those of `Iterator<T>`: the core lowers a method of a range as the loop of the
+/// same method of an iterator, and tracks the reversibility of its result (H.7 rule 3). A range over a float type
 /// has none of them.
 impl<T: Ord> Range<T> {
     /// The elements from the last to the first, on a range with both bounds (H.6 rule 3, H.7 rule 3).
@@ -3036,19 +3036,13 @@ impl<T: Ord> Range<T> {
     pub extern "intrinsic" fn map<U, F: Fn(T) -> U>(self, f: F) -> Iterator<U>;
 
     /// The elements for which `f` is true (H.7).
-    pub fn filter<F: Fn(T) -> bool>(self, f: F) -> Iterator<T> {
-        self.into_iter().filter(f)
-    }
+    pub extern "intrinsic" fn filter<F: Fn(T) -> bool>(self, f: F) -> Iterator<T>;
 
     /// `init` replaced by `f(acc, x)` for each element, the last `acc` (H.7).
-    pub fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A {
-        self.into_iter().fold(init, f)
-    }
+    pub extern "intrinsic" fn fold<A, F: Fn(A, T) -> A>(self, init: A, f: F) -> A;
 
     /// The number of elements (H.7).
-    pub fn count(self) -> usize {
-        self.into_iter().count()
-    }
+    pub extern "intrinsic" fn count(self) -> usize;
 
     /// The pairs of the elements at the same position, ending when either ends; reversible when both sources are (H.7 rule 3).
     pub extern "intrinsic" fn zip<U, I: IntoIterator<U>>(self, o: I) -> Iterator<(T, U)>;
@@ -3057,22 +3051,16 @@ impl<T: Ord> Range<T> {
     pub extern "intrinsic" fn enumerate(self) -> Iterator<(usize, T)>;
 
     /// Whether `f` is true for some element (H.7).
-    pub fn any<F: Fn(T) -> bool>(self, f: F) -> bool {
-        self.into_iter().any(f)
-    }
+    pub extern "intrinsic" fn any<F: Fn(T) -> bool>(self, f: F) -> bool;
 
     /// Whether `f` is true for every element (H.7).
-    pub fn all<F: Fn(T) -> bool>(self, f: F) -> bool {
-        self.into_iter().all(f)
-    }
+    pub extern "intrinsic" fn all<F: Fn(T) -> bool>(self, f: F) -> bool;
 }
 
 /// The consumer of a range whose elements are integers that can be added (H.7).
 impl<T: Ord + Add + Zero> Range<T> {
     /// The elements added with `+` from `T::ZERO`.
-    pub fn sum(self) -> T {
-        self.into_iter().sum()
-    }
+    pub extern "intrinsic" fn sum(self) -> T;
 }
 
 /// The adaptors and consumers of an iterator (Appendix H.7), whose bodies the core gives. `rev` applies where H.7 rule 3

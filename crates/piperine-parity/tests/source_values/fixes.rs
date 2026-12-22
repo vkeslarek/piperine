@@ -929,7 +929,7 @@ fn an_impl_on_a_tuple_is_chosen_by_its_item_types() {
 
 #[test]
 fn an_enum_tag_is_read_at_one_width_everywhere() {
-    // §2 rule 5: the tag of `E { A = 3, B = 7 }` and of `F { A, B = 5, C }` is 3 levels, the bits of the largest discriminant,
+    // §2 rule 5: the tag of `#[repr(u3)] E { A = 3, B = 7 }` and of `#[repr(u3)] F { A, B = 5, C }` is 3 levels, the `repr` (T257: sparse discriminants need one),
     // and `decode`, `encode` and `WIDTH` read that one width. `decode([true, true, true])` is `B` (it was `E0180` "expected
     // `[bool; 1]`", the width the variant count gave), so 7 + 3 * 10 + 3 * 100; through a parameter `[bool; 3]` (7); `F`'s `C`
     // (6 + 300); `WIDTH` through a bound (3) and of both (33); `encode` of `B` and `A` (111). In an analog body and a reaction,
