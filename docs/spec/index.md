@@ -357,13 +357,15 @@ Each term has one defining occurrence. The table points at it.
 | event time | [§15](part_v_execution.md#15-time-and-the-instant) |
 | event, `Event` | [§13](part_iv_behavior.md#13-events) |
 | extern module, implicit param | [§8.5](part_iii_structure.md#85-run-settings-and-extern-modules) |
+| elaboration value, leaf, selector (of an elaboration value), environment | [§1.2.9](part_i_values.md#12-composite-types) |
+| required, conditional, specialised, residual (of an evaluation) | [§3](part_i_values.md#3-functions) rule 12 |
 | `force`, `release` | [§23.1](part_viii_host.md#231-testbenches) |
 | stage, position | [§3](part_i_values.md#3-functions) |
 | generation | [§8.2.7](part_iii_structure.md#82-the-body) |
 | `gnd` | [§6](part_ii_carriers.md#6-continuous-carriers) rule 1 |
 | gradient param | [§21](part_vi_io.md#21-metadata) rule 7 |
 | gradient, sensitivity, saltation correction, grazing crossing | [§23.3](part_viii_host.md#233-gradients-across-events) |
-| handle | [§3.1](part_i_values.md#31-impl) |
+| reference | [§3](part_i_values.md#3-functions) rule 7 |
 | held node, hold | [§16](part_v_execution.md#16-the-operating-point) H1 |
 | high impedance, strength | [§22.3.1](part_vii_stdlib.md#2231-strength-driven) |
 | host action, host drive, `set` | [§23.1](part_viii_host.md#231-testbenches) |
