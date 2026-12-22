@@ -3,7 +3,7 @@
 use piperine_ir::TypeConstant;
 use crate::elaboration::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
+use crate::refusal::forms::{StructureForm, ValueForm};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, LanguageItem, PomResolution};
 use crate::types::{Nominal, CheckedType};
 
@@ -26,7 +26,7 @@ impl ConstEval<'_, '_> {
             Some(count) => count as usize,
             None => match self.fold(length, bindings)? {
                 TypeConstant::Integer(count) if count >= 0 => count as usize,
-                _ => return Err(ConstFault::refused(expr, ConstantForm::ArrayLengthThatIsNotNonNegative)),
+                _ => return Err(ConstFault::panicked(expr, "an array length below zero")),
             },
         };
         let value = self.fold(element, bindings)?;
@@ -51,12 +51,12 @@ impl ConstEval<'_, '_> {
                 _ => None,
             };
             let Some(at) = at else {
-                return Err(ConstFault::refused(expr, ConstantForm::FieldStructDoesNotHave));
+                return Err(ConstFault::mistyped(expr, "a field the struct does not have"));
             };
             parts[at] = Some(self.fold(init.value, bindings)?);
         }
         let Some(parts) = parts.into_iter().collect::<Option<Vec<_>>>() else {
-            return Err(ConstFault::refused(expr, ConstantForm::StructExpressionThatLeavesFieldOut));
+            return Err(ConstFault::mistyped(expr, "a struct expression that leaves a field out"));
         };
         self.owned(expr, owner, parts)
     }
@@ -75,7 +75,7 @@ impl ConstEval<'_, '_> {
                 Some(position) => Ok(self.make(CompositeKind::Variant(position as u32), parts)),
                 None => Err(ConstFault::refused(expr, ValueForm::VariantOutsideItsEnum)),
             },
-            _ => Err(ConstFault::refused(expr, ConstantForm::ValueBuiltFromNameThatIsNeither)),
+            _ => Err(ConstFault::mistyped(expr, "a value built from a name that is neither a struct nor a variant")),
         }
     }
 
@@ -142,8 +142,8 @@ impl ConstEval<'_, '_> {
             Some(BodyExpressionKind::Literal(lit)) => lit.str_value(),
             _ => None,
         };
-        let Some(text) = text else { return Err(ConstFault::refused(expr, ConstantForm::LogicPatternThatIsNoLiteral)) };
-        let pattern = crate::types::LogicPattern::parse(&text).map_err(|_| ConstFault::refused(expr, ConstantForm::LogicPatternWithCharacterThatNamesNo))?;
+        let Some(text) = text else { return Err(ConstFault::mistyped(expr, "a `logic` pattern that is no literal")) };
+        let pattern = crate::types::LogicPattern::parse(&text).map_err(|_| ConstFault::mistyped(expr, "a `logic` pattern with a character that names no level"))?;
         let (binary, value) = pattern.planes();
         Ok(self.make(CompositeKind::Struct, vec![TypeConstant::Integer(binary as i128), TypeConstant::Integer(value as i128)]))
     }
@@ -156,8 +156,8 @@ impl ConstEval<'_, '_> {
             return self.template_param(expr, whole, name);
         }
         let (_, parts) = self.parts_of(expr, whole, "a field read of a value")?;
-        let at = self.field_position(recv, name).ok_or(ConstFault::refused(expr, ConstantForm::FieldValueDoesNotHave))?;
-        parts.get(at).copied().ok_or(ConstFault::refused(expr, ConstantForm::FieldOutOfRange))
+        let at = self.field_position(recv, name).ok_or(ConstFault::mistyped(expr, "a field the value does not have"))?;
+        parts.get(at).copied().ok_or(ConstFault::mistyped(expr, "a field out of range"))
     }
 
     /// The position of the field `name` of the tuple or struct `recv` is.
@@ -205,7 +205,7 @@ impl ConstEval<'_, '_> {
                     let folded = this.fold(bound, bindings)?;
                     match this.saturated_integer(bound, folded) {
                         Some(at) if at >= 0 => Ok(usize::try_from(at).unwrap_or(usize::MAX)),
-                        _ => Err(ConstFault::refused(expr, ConstantForm::RangeIndexBoundThatIsNotNon)),
+                        _ => Err(ConstFault::panicked(expr, "a bound of a range index below zero")),
                     }
                 }
             }

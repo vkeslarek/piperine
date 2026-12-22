@@ -8,7 +8,7 @@ use piperine_ir::TypeConstant;
 
 use super::composite::CompositeKind;
 use super::{Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm, StructureForm};
+use crate::refusal::forms::{StructureForm};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationElseNode, GenerationData, BodyPatternKind};
 
 /// One generation around a `let`, outermost first, as the evaluation needs it.
@@ -61,7 +61,7 @@ impl ConstEval<'_, '_> {
     fn integer_bound(&mut self, expr: BodyExpressionId, bound: BodyExpressionId, bindings: &Bindings) -> Result<i128, ConstFault> {
         match self.fold(bound, bindings)? {
             TypeConstant::Integer(value) => Ok(value),
-            _ => Err(ConstFault::refused(expr, ConstantForm::GenerationRangeWhoseBoundIsNotInteger)),
+            _ => Err(ConstFault::mistyped(expr, "a generation range whose bound is not an integer")),
         }
     }
 

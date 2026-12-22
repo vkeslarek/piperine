@@ -8,7 +8,7 @@ use piperine_numbers::interpolant::TableInterpolant;
 use super::{Bindings, ConstEval, ConstFault};
 use crate::elaboration::value::table_model::{ControlText, Samples};
 use crate::pom::BodyExpressionId;
-use crate::refusal::forms::{AnalogForm, ConstantForm};
+use crate::refusal::forms::AnalogForm;
 
 impl ConstEval<'_, '_> {
     /// `table_model(x, table, control)` at `expr`: the interpolant of the table under the control, read at the value of `x`.
@@ -25,7 +25,7 @@ impl ConstEval<'_, '_> {
         }
         let abscissa = match self.fold(*x, bindings)? {
             TypeConstant::Real(abscissa) => abscissa.get(),
-            _ => return Err(ConstFault::refused(*x, ConstantForm::FormWithNoValueWhereValueIs)),
+            _ => return Err(ConstFault::mistyped(*x, "a form with no value where a value is needed")),
         };
         let value = TableInterpolant::new(&samples, &parsed.text()).value(abscissa).map_err(|outside| ConstFault::Panic { expression: expr, what: outside.message() })?;
         Ok(TypeConstant::Real(IrReal::new(value)))

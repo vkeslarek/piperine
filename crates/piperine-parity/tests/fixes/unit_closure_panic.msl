@@ -1,0 +1,8 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// A closure whose result is `()` runs its body for its panics (§1 rule 11): at `a = -1.0` the division by `a as u8`, 0, panics, so
+// the param value that calls it is `E0104`.
+fn f(x: f64) -> f64 { let c = |a: f64| { if a > 0.0 { return; } let z = 10u8 / (a as u8); }; c(x); 5.0 }
+module P(p: Electrical) { level: f64 = 0.0; }
+analog for P { v(p, gnd) +> level; }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P { level: f(-1.0) }(a1); }

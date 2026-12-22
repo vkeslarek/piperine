@@ -582,6 +582,7 @@ impl GenericsSolver<'_, '_> {
             } else {
                 let given = self.expressions().infer(arg.value);
                 self.function_parameters_fit(arg.value, &expected, given.as_ref(), inference);
+                self.function_value_fixes_literals(&expected, given.as_ref(), inference);
                 given
             };
             if let Some(ty) = ty {
@@ -589,6 +590,18 @@ impl GenericsSolver<'_, '_> {
                 inference.unify(&wanted, &ty);
             }
         }
+    }
+
+    /// A function value of any form (a field read, a tuple part, an `if` that chooses one) fixes the open literals the bound
+    /// carries, as a function's name checked against the bound does: `fold(0.0, (t.0))` with `t.0` an `fn(f64, f64) -> f64` reads
+    /// the `0.0` as an `f64` (§1.4.4, §22.10). Met only where the two agree; a function value that does not is the bound's `E0187`.
+    fn function_value_fixes_literals(&mut self, expected: &CheckedType, given: Option<&CheckedType>, inference: &Inference<'_>) {
+        let Some(given @ CheckedType::Fn(..)) = given else { return };
+        if self.mentions_open_parameter(expected, inference) || !self.state.literals.takes_as(given, expected) {
+            return;
+        }
+        // `takes_as` met the two in a copy without a conflict: the same meet here cannot conflict
+        let _met = self.state.literals.meet(given, expected);
     }
 
     /// A function value (a function's name, a closure variable) whose parameters are not the ones the bound writes, with only

@@ -10,7 +10,6 @@ use piperine_numbers::dynamic::DynamicInteger;
 use super::composite::CompositeKind;
 use super::table_cells::TableRowSite;
 use super::{Bindings, ConstEval, ConstFault, Width};
-use crate::refusal::forms::ConstantForm;
 use crate::elaboration::value::tables::{HexText, TableFault, TableText};
 use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 use crate::pom::LanguageItem;
@@ -28,31 +27,31 @@ impl ConstEval<'_, '_> {
     /// fit that type, `E0706` when it is not in the format (`ConstFault::Coded`).
     pub(super) fn parse_array(&mut self, expr: BodyExpressionId, reader: LanguageItem, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let [text_expr] = args else {
-            return Err(ConstFault::refused(expr, ConstantForm::ParserCalledWithOtherThanOneText));
+            return Err(ConstFault::mistyped(expr, "a parser called with other than one text"));
         };
         let Some(CheckedType::Array(element, length)) = self.typed(expr) else {
-            return Err(ConstFault::refused(expr, ConstantForm::ParserWhoseArrayTypeCheckerDidNot));
+            return Err(ConstFault::mistyped(expr, "a parser whose array type the checker did not give"));
         };
         let (source, text) = self.text_of(*text_expr, bindings)?;
         let count = match length {
-            Length::Fixed(length) => usize::try_from(length).map_err(|_| ConstFault::refused(expr, ConstantForm::ArrayTooLongToParse))?,
-            Length::Generic(_) => return Err(ConstFault::refused(expr, ConstantForm::ParsedArrayWhoseLengthIsGenericArgument)),
+            Length::Fixed(length) => usize::try_from(length).map_err(|_| ConstFault::past_bound(expr, "an array too long to parse"))?,
+            Length::Generic(_) => return Err(ConstFault::without_row(expr, "a parsed array whose length is a generic argument")),
         };
         let table = |fault: TableFault| ConstFault::Coded { expression: expr, code: fault.code, message: fault.message, label: "the text parsed here" };
         let elements: Vec<TypeConstant> = match (reader, &*element) {
             (LanguageItem::ParseTable, row_type) => self.parse_table_rows(expr, &source, &text, row_type, count)?,
             (LanguageItem::ParseHex, ty) if ty.is_wide_integer() => {
-                let Some((bits, signed)) = ty.integer_shape() else { return Err(ConstFault::refused(expr, ConstantForm::HexImageOfOtherThanIntegers)) };
+                let Some((bits, signed)) = ty.integer_shape() else { return Err(ConstFault::mistyped(expr, "a hex image of other than integers")) };
                 let patterns = HexText::new(&source, &text).wide_words(count, bits).map_err(table)?;
                 patterns.iter().map(|limbs| self.integer_constant(&DynamicInteger::from_pattern(bits, signed, limbs))).collect()
             }
             (LanguageItem::ParseHex, ty) => {
                 let Some(width) = Width::of(ty) else {
-                    return Err(ConstFault::refused(expr, ConstantForm::HexImageOfOtherThanIntegers));
+                    return Err(ConstFault::mistyped(expr, "a hex image of other than integers"));
                 };
                 HexText::new(&source, &text).words(count, width.bits, width.signed).map_err(table)?.into_iter().map(TypeConstant::Integer).collect()
             }
-            _ => return Err(ConstFault::refused(expr, ConstantForm::ParserOverThisElementType)),
+            _ => return Err(ConstFault::mistyped(expr, "this parser over this element type")),
         };
         Ok(self.make(CompositeKind::Array, elements))
     }
@@ -84,11 +83,11 @@ impl ConstEval<'_, '_> {
             BodyExpressionKind::Parenthesized(inner) => self.text_of(inner, bindings),
             BodyExpressionKind::Literal(lit) => match lit.str_value() {
                 Some(text) => Ok(("a string literal".to_string(), Arc::from(text))),
-                None => Err(ConstFault::refused(expr, ConstantForm::StringWithUndefinedEscape)),
+                None => Err(ConstFault::without_row(expr, "a string with an undefined escape")),
             },
             _ if self.design.included_path(expr).is_some() => {
                 let Some(path) = self.design.included_path(expr).and_then(|literal| literal.str_value()) else {
-                    return Err(ConstFault::refused(expr, ConstantForm::IncludeStrPathWithUndefinedEscape));
+                    return Err(ConstFault::without_row(expr, "an `include_str!` path with an undefined escape"));
                 };
                 let owner = self.design.declaration_data(self.design.expression_node(expr).owner).file;
                 let source = self.design.file_data(owner).path.clone();
@@ -103,9 +102,9 @@ impl ConstEval<'_, '_> {
                     let value = *value;
                     self.text_of(value, bindings)
                 }
-                _ => Err(ConstFault::refused(expr, ConstantForm::TextThatIsNoIncludeStrOr)),
+                _ => Err(ConstFault::without_row(expr, "a text that is no `include_str!` or `const` of one")),
             },
-            _ => Err(ConstFault::refused(expr, ConstantForm::TextThatIsNoIncludeStrOr)),
+            _ => Err(ConstFault::without_row(expr, "a text that is no `include_str!` or `const` of one")),
         }
     }
 

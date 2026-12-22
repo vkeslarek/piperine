@@ -86,7 +86,6 @@ pub struct ConstEval<'d, 't> {
 
 use std::sync::Arc;
 
-use crate::refusal::forms::ConstantForm;
 use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
 use crate::types::{CheckedType, ConstTerm, GenericValue, Length, Nominal};
 
@@ -270,10 +269,10 @@ impl<'d, 't> ConstEval<'d, 't> {
         };
         let expr = *expr;
         let Some(literal) = self.design.included_path(expr) else {
-            return Err(ConstFault::refused(expr, ConstantForm::TextValueOtherThanIncludeStr));
+            return Err(ConstFault::without_row(expr, "a text value other than `include_str!`"));
         };
         let Some(path) = literal.str_value() else {
-            return Err(ConstFault::refused(expr, ConstantForm::IncludeStrPathWithUndefinedEscape));
+            return Err(ConstFault::without_row(expr, "an `include_str!` path with an undefined escape"));
         };
         let source = self.design.file_data(data.file).path.clone();
         self.files.text(source.as_deref(), &path).map_err(|fault| ConstFault::File { expression: expr, fault })
@@ -284,7 +283,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         let value = self.fold_constant(decl)?;
         if self.composite_of(value).is_some() {
             return Err(match &self.design.declaration_data(decl).kind {
-                DeclarationKind::Const(ConstData { value: Some(expr), .. }) => ConstFault::refused(*expr, ConstantForm::CompositeValueWhereScalarIsRequired),
+                DeclarationKind::Const(ConstData { value: Some(expr), .. }) => ConstFault::mistyped(*expr, "a composite value where a scalar is required"),
                 _ => ConstFault::NoValue { declaration: decl },
             });
         }
@@ -335,7 +334,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// evaluator and means nothing outside it (`tree` gives a composite out).
     pub(super) fn scalar(&self, expr: BodyExpressionId, value: TypeConstant) -> Result<TypeConstant, ConstFault> {
         match self.composite_of(value) {
-            Some(_) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueWhereScalarIsRequired)),
+            Some(_) => Err(ConstFault::mistyped(expr, "a composite value where a scalar is required")),
             None => Ok(value),
         }
     }
@@ -388,7 +387,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// check recorded (`M = 32` of `impl<const M: usize> Lift<Int<M>> for L` given `7`). `None` for an `impl` with none.
     fn lift_substitution(&self, lift: &crate::types::Instantiation) -> Option<crate::types::Substitution> {
         let owner = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some())?;
-        Some(crate::types::Substitution::of(&crate::types::GenericSignature::of(self.design, owner), &lift.arguments))
+        Some(self.substitution_here(owner, &lift.arguments))
     }
 
     /// What `expr` folds to as it is written, before any lift.
@@ -421,7 +420,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::Call { arguments: args, .. } => self.call(expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } => self.method(expr, *recv, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),
             BodyExpressionKind::Cast { expression: operand, .. } => self.cast(expr, *operand, bindings),
-            _ => Err(ConstFault::refused(expr, ConstantForm::FormInConstExpression)),
+            _ => Err(ConstFault::without_row(expr, "this form in a const expression")),
         }
     }
 

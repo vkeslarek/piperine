@@ -129,6 +129,30 @@ impl ConstFault {
         ConstFault::Refused { expression: expr, refusal: Box::new(details.into_iter().fold(Refusal::of(form), Refusal::with_detail)) }
     }
 
+    /// The fault of a value of a type its position does not take, reached at `expr` (`what`): the check let it through, so the
+    /// evaluation says it as the type error it is, `E0180`.
+    pub fn mistyped(expr: BodyExpressionId, what: &str) -> ConstFault {
+        let message = format!("{what}: a value of a type its position does not take reaches the evaluation (§1.5)");
+        ConstFault::Coded { expression: expr, code: "E0180", message, label: "a value of the wrong type" }
+    }
+
+    /// The panic of the evaluation at `expr` (§1 rule 11): `E0104` in a required evaluation, naming `what`.
+    pub fn panicked(expr: BodyExpressionId, what: &str) -> ConstFault {
+        ConstFault::Panic { expression: expr, what: what.to_string() }
+    }
+
+    /// The evaluation at `expr` past a bound of Appendix C.2 (`what`): `E0106`.
+    pub fn past_bound(expr: BodyExpressionId, what: &str) -> ConstFault {
+        let message = format!("{what}: the evaluation passes a bound of Appendix C.2");
+        ConstFault::Coded { expression: expr, code: "E0106", message, label: "past the bound" }
+    }
+
+    /// A form the check accepted that the evaluator has no row for (`what`): a defect of the evaluator, `P0004`, never a
+    /// refusal of the model.
+    pub fn without_row(expr: BodyExpressionId, what: &str) -> ConstFault {
+        ConstFault::internal(expr, &format!("the evaluator has no row for {what}"))
+    }
+
     /// The fault of a broken invariant of the evaluator at `expr`: `P0004` naming `what`.
     pub fn internal(expr: BodyExpressionId, what: &str) -> ConstFault {
         ConstFault::Internal { expression: expr, what: what.to_string() }

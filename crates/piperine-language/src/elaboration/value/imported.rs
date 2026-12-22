@@ -10,7 +10,7 @@ use piperine_ir::{AggregateData, TypeConstant, Expression, ExpressionId as Lower
 use super::ValueLowering;
 use crate::elaboration::constants::{Bindings, CompositeKind, ConstFault, ConstTree};
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::{ConstantForm, StructureForm};
+use crate::refusal::forms::{StructureForm};
 use crate::pom::BodyExpressionId;
 use crate::evaluation::Evaluator;
 
@@ -38,7 +38,8 @@ impl ValueLowering<'_, '_, '_> {
         };
         let lowered = self.tree_expression(&tree, &ty, &origin);
         if lowered.is_none() {
-            self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ConstantForm::ConstCompositeOfTypeWithNoConstant);
+            let span = self.state.design.expression_node(expr).span;
+            self.elaboration.report(scope.values.file, crate::msl::Diagnostic::new("E0180", "a `const` composite of a type with no constant form (§1.5)".to_string(), span, "a value of the wrong type"));
         }
         lowered
     }
@@ -93,7 +94,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn implicit_some_constant(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let payload = self.state.constants.tree(expr, bindings)?;
         let Some(held) = self.typed(expr).and_then(|ty| self.values().stored_type(&ty)) else {
-            return Err(ConstFault::refused(expr, ConstantForm::ImplicitSomeOfValueWithNoValue));
+            return Err(ConstFault::mistyped(expr, "an implicit `Some` of a value with no value type"));
         };
         self.import_tree(expr, &ConstTree::Composite { kind: CompositeKind::Option, parts: vec![payload] }, &ValueType::Option(Box::new(held)))
     }
@@ -112,10 +113,10 @@ impl ValueLowering<'_, '_, '_> {
                     (CompositeKind::Struct, ValueType::Struct(id)) => (None, self.state.values.type_arena.field_types(*id).to_vec()),
                     (CompositeKind::Variant(position), ValueType::Enum(id)) => (Some(*position), self.state.values.type_arena.variant_field_types(*id, *position).to_vec()),
                     (CompositeKind::Option, ValueType::Option(inner)) => (None, vec![(**inner).clone(); parts.len()]),
-                    _ => return Err(ConstFault::refused(expr, ConstantForm::CompositeValueThatDoesNotHaveType)),
+                    _ => return Err(ConstFault::mistyped(expr, "a composite value that does not have the type its position needs")),
                 };
                 if wanted.len() != parts.len() {
-                    return Err(ConstFault::refused(expr, ConstantForm::CompositeValueWithDifferentNumberOfParts));
+                    return Err(ConstFault::mistyped(expr, "a composite value with a different number of parts than its type"));
                 }
                 let mut constants = Vec::with_capacity(parts.len());
                 for (part, part_ty) in parts.iter().zip(&wanted) {

@@ -917,6 +917,7 @@ download
 downloaded
 drain
 drained
+drawn
 draws
 drift
 drivable
@@ -1083,6 +1084,7 @@ exports
 expose
 exposed
 exposes
+exposures
 expression
 expressions
 extend
@@ -2474,6 +2476,7 @@ release
 released
 releases
 reloaded
+remain
 remainder
 remains
 remote

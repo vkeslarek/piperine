@@ -17,7 +17,7 @@ use crate::elaboration::functions::variants::Half;
 use crate::elaboration::constants::Bindings;
 use crate::elaboration::elaborator::{ElaboratorScope};
 use crate::elaboration::analog::selectors::ArmCondition;
-use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
+use crate::refusal::forms::{StructureForm, ValueForm};
 use crate::elaboration::constants::OperatorImplementation;
 use crate::refusal::RefusedForm;
 use crate::msl::Span;
@@ -1077,7 +1077,8 @@ impl ValueLowering<'_, '_, '_> {
             Ok(Some(value)) => Some(self.constant_expression(value, ty, origin)),
             // a composite `const` is written out above, so one here holds no scalar its type could take
             Ok(None) => {
-                self.elaboration.refuse(scope.values.file, self.state.design.expression_node(expr).span, ConstantForm::CompositeValueWhereScalarIsRequired);
+                let span = self.state.design.expression_node(expr).span;
+                self.elaboration.report(scope.values.file, crate::msl::Diagnostic::new("E0180", "a composite `const` where a scalar is required (§1.5)".to_string(), span, "a value of the wrong type"));
                 None
             }
             Err(fault) => {

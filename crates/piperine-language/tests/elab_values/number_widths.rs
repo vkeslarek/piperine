@@ -467,3 +467,40 @@ fn eval01_ac5_parse_hex_fills_array_integers_wider_than() {
     let TypeConstant::Wide(id) = IrReading::default_of(&ir, "p") else { panic!("a wide default") };
     assert_eq!(ir.wide(id).limbs, vec![2, 0]);
 }
+
+#[test]
+fn eval07_ac5_shift_amount_negative_panic_e0104_required_evaluation() {
+    // EVAL-07 AC 5 (§1.5.20, §1 rule 11): a negative shift amount panics. In a required evaluation (a param default) it is `E0104`,
+    // and the message names the shift as the run's does (`a shift by a negative amount: `<<` by Int<8> -1`, the text of the
+    // runtime's `ShiftAmount`); a narrow, a wide and a right shift alike. The `E0105` of a run is
+    // `bound_dispatch::a_negative_shift_panics_in_every_position` of `piperine-api`.
+    let items = "const NEGATIVE: i8 = -1; const WIDE: Int<100> = -3;";
+    for (p, named) in [
+        ("p: u8 = 1u8 << NEGATIVE;", "a shift by a negative amount: `<<` by Int<8> -1"),
+        ("p: i32 = -8 >> NEGATIVE;", "a shift by a negative amount: `>>` by Int<8> -1"),
+        ("p: UInt<70> = 1 << NEGATIVE;", "a shift by a negative amount: `<<` by Int<8> -1"),
+        ("p: u8 = 1u8 << WIDE;", "a shift by a negative amount: `<<` by Int<100> -3"),
+        ("p: UInt<70> = 1 >> WIDE;", "a shift by a negative amount: `>>` by Int<100> -3"),
+    ] {
+        let found = WideProbe::value_of(items, p).expect_err(p);
+        assert!(found.iter().any(|(code, message)| code == "E0104" && message.contains(named)), "{p}: {found:?}");
+    }
+}
+
+#[test]
+fn edge3_shift_amount_equals_n_1_give_ordinary() {
+    // Edge case 3 (§1.5.20, G5): a shift by `N - 1` is the ordinary shift, not the saturated one: the top bit of an `N`-bit value
+    // is set, or the sign fills every bit
+    let items = "const SEVEN: u8 = 7; const NINETY_NINE: UInt<100> = 99;";
+    for (p, wanted) in [
+        ("p: u8 = 1u8 << SEVEN;", "128"),
+        ("p: i8 = 1i8 << SEVEN;", "-128"),
+        ("p: i8 = -128i8 >> SEVEN;", "-1"),
+        ("p: u8 = 255u8 >> SEVEN;", "1"),
+        ("p: u64 = 1u64 << 63u8;", "9223372036854775808"),
+        ("p: UInt<100> = 1 << NINETY_NINE;", "[0, 34359738368]"),
+        ("p: UInt<100> = (1 << NINETY_NINE) >> NINETY_NINE;", "[1, 0]"),
+    ] {
+        assert_eq!(WideProbe::value_of(items, p), Ok(wanted.to_string()), "{p}");
+    }
+}

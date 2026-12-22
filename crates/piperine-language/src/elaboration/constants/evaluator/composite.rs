@@ -21,7 +21,6 @@ use piperine_ir::{AggregateId, TypeConstant};
 use super::control::{ControlArgument};
 use super::kept_region::KeptRegion;
 use super::{Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm};
 use crate::pom::{DeclarationId, BodyExpressionId};
 
 /// What a composite value is made of.
@@ -110,7 +109,7 @@ impl ConstEval<'_, '_> {
         let (_, parts) = self.parts_of(init, levels, "the levels of an `encode`")?;
         let mut word: i128 = 0;
         for (level, part) in parts.iter().enumerate() {
-            let TypeConstant::Bool(high) = part else { return Err(ConstFault::refused(init, ConstantForm::EncodeThatGivesLevelThatIsNot)) };
+            let TypeConstant::Bool(high) = part else { return Err(ConstFault::mistyped(init, "an `encode` that gives a level that is not a `bool`")) };
             word |= i128::from(*high) << level;
         }
         Ok(TypeConstant::Integer(word))
@@ -120,7 +119,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn parts_of(&self, expr: BodyExpressionId, value: TypeConstant, what: &str) -> Result<(CompositeKind, Vec<TypeConstant>), ConstFault> {
         match self.composite_of(value) {
             Some(composite) => Ok((composite.kind, composite.parts.clone())),
-            None => Err(ConstFault::refused_with(expr, ConstantForm::ThatIsNotCompositeValue, [what.to_string()])),
+            None => Err(ConstFault::mistyped(expr, &format!("{} that is not a composite value", what))),
         }
     }
 
@@ -147,7 +146,7 @@ impl ConstEval<'_, '_> {
     pub fn tree(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<ConstTree, ConstFault> {
         let value = self.fold(expr, bindings)?;
         if self.holds_function(value) {
-            return Err(ConstFault::refused(expr, ConstantForm::FormInConstExpression));
+            return Err(ConstFault::without_row(expr, "this form in a const expression"));
         }
         Ok(self.export(value))
     }

@@ -8,7 +8,6 @@ use super::composite::CompositeKind;
 use super::control::ControlArgument;
 use super::{ConstEval, ConstFault};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem};
-use crate::refusal::forms::ConstantForm;
 use crate::types::{CheckedType, GenericSignature, Length, Nominal, Substitution};
 
 /// Where a value is being laid out or read: the expression a fault names.
@@ -61,7 +60,7 @@ impl ConstEval<'_, '_> {
         let (_, parts) = self.parts_of(expr, array, "the levels of a `decode`")?;
         let levels = parts.iter().map(|part| match part {
             TypeConstant::Bool(level) => Ok(*level),
-            _ => Err(ConstFault::refused(expr, ConstantForm::EncodeThatGivesLevelThatIsNot)),
+            _ => Err(ConstFault::mistyped(expr, "an `encode` that gives a level that is not a `bool`")),
         }).collect::<Result<Vec<bool>, _>>()?;
         let value = self.take_levels(LevelSite(expr), ty, &levels)?;
         Ok(self.make(CompositeKind::Option, value.into_iter().collect()))
@@ -69,7 +68,7 @@ impl ConstEval<'_, '_> {
 
     /// The number of levels of `ty` (§2 table); `None` for a type with no layout of its own here.
     fn level_count(&mut self, site: LevelSite, ty: &CheckedType) -> Result<u32, ConstFault> {
-        let no_layout = || ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar);
+        let no_layout = || ConstFault::mistyped(site.0, "an `encode` of a value that is no scalar");
         if let Some(entry) = self.impls.hand_written_repr(ty).map(|entry| entry.declaration) {
             let levels = self.hand_written_encode_type(entry, ty).ok_or_else(no_layout)?;
             return Ok(levels);
@@ -133,7 +132,7 @@ impl ConstEval<'_, '_> {
 
     /// Appends the levels of `value`, of type `ty`, to `out`, level 0 first (§2 table).
     fn put_levels(&mut self, site: LevelSite, ty: &CheckedType, value: TypeConstant, out: &mut Vec<bool>) -> Result<(), ConstFault> {
-        let no_layout = || ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar);
+        let no_layout = || ConstFault::mistyped(site.0, "an `encode` of a value that is no scalar");
         if let Some(entry) = self.impls.hand_written_repr(ty).map(|entry| entry.declaration) {
             return self.put_hand_written(site, entry, ty, value, out);
         }
@@ -186,7 +185,7 @@ impl ConstEval<'_, '_> {
     /// Appends the levels of `value`, a variant of the enum `nominal`: its tag, then its payload padded to the widest (§2 rules
     /// 5 and 6).
     fn put_variant(&mut self, site: LevelSite, nominal: &Nominal, value: TypeConstant, out: &mut Vec<bool>) -> Result<(), ConstFault> {
-        let no_layout = || ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar);
+        let no_layout = || ConstFault::mistyped(site.0, "an `encode` of a value that is no scalar");
         let (position, parts) = match value {
             TypeConstant::Integer(position) => (usize::try_from(position).map_err(|_| no_layout())?, Vec::new()),
             other => match self.parts_of(site.0, other, "a variant to lay out")? {
@@ -209,13 +208,13 @@ impl ConstEval<'_, '_> {
 
     /// Appends the levels the hand-written `encode` of the `impl` `entry` gives for `value` of type `ty`, run in its instance.
     fn put_hand_written(&mut self, site: LevelSite, entry: DeclarationId, ty: &CheckedType, value: TypeConstant, out: &mut Vec<bool>) -> Result<(), ConstFault> {
-        let encode = self.impls.library_item(entry, LanguageItem::ReprEncode).ok_or(ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar))?;
+        let encode = self.impls.library_item(entry, LanguageItem::ReprEncode).ok_or(ConstFault::mistyped(site.0, "an `encode` of a value that is no scalar"))?;
         let outer = self.set_substitution(self.instance_of(entry, ty));
         let levels = self.apply_function(site.0, encode, vec![ControlArgument { value: value }]);
         self.set_substitution(outer);
         let (_, parts) = self.parts_of(site.0, levels?, "the levels of an `encode`")?;
         for part in parts {
-            let TypeConstant::Bool(level) = part else { return Err(ConstFault::refused(site.0, ConstantForm::EncodeThatGivesLevelThatIsNot)) };
+            let TypeConstant::Bool(level) = part else { return Err(ConstFault::mistyped(site.0, "an `encode` that gives a level that is not a `bool`")) };
             out.push(level);
         }
         Ok(())
@@ -223,7 +222,7 @@ impl ConstEval<'_, '_> {
 
     /// The value of type `ty` the levels `levels` give, `None` for a tag that names no variant (§2 rule 9).
     fn take_levels(&mut self, site: LevelSite, ty: &CheckedType, levels: &[bool]) -> Result<Option<TypeConstant>, ConstFault> {
-        let no_layout = || ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar);
+        let no_layout = || ConstFault::mistyped(site.0, "an `encode` of a value that is no scalar");
         if let Some(entry) = self.impls.hand_written_repr(ty).map(|entry| entry.declaration) {
             return self.take_hand_written(site, entry, ty, levels);
         }
@@ -277,7 +276,7 @@ impl ConstEval<'_, '_> {
     /// The variant of the enum `nominal` the levels give: the variant whose discriminant the tag is, its payload read after the
     /// tag; `None` for a tag that names no variant (§2 rule 9).
     fn take_variant(&mut self, site: LevelSite, nominal: &Nominal, levels: &[bool]) -> Result<Option<TypeConstant>, ConstFault> {
-        let tag = self.types.enum_tag(nominal.declaration).cloned().ok_or(ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar))?;
+        let tag = self.types.enum_tag(nominal.declaration).cloned().ok_or(ConstFault::mistyped(site.0, "an `encode` of a value that is no scalar"))?;
         let read = (0..tag.tag_levels.min(127)).filter(|k| levels.get(*k as usize).copied().unwrap_or(false)).fold(0_i128, |word, k| word | (1 << k));
         // a discriminant is the pattern of the tag's levels: a negative one is read modulo `2^N` (§1.3.7)
         let pattern = |discriminant: i128| if tag.tag_levels >= 127 { discriminant } else { discriminant.rem_euclid(1_i128 << tag.tag_levels) };
@@ -293,7 +292,7 @@ impl ConstEval<'_, '_> {
 
     /// The value the hand-written `decode` of the `impl` `entry` gives for `levels`, run in its instance for `ty`.
     fn take_hand_written(&mut self, site: LevelSite, entry: DeclarationId, ty: &CheckedType, levels: &[bool]) -> Result<Option<TypeConstant>, ConstFault> {
-        let decode = self.impls.library_item(entry, LanguageItem::ReprDecode).ok_or(ConstFault::refused(site.0, ConstantForm::EncodeOfValueThatIsNoScalar))?;
+        let decode = self.impls.library_item(entry, LanguageItem::ReprDecode).ok_or(ConstFault::mistyped(site.0, "an `encode` of a value that is no scalar"))?;
         let array = self.make(CompositeKind::Array, levels.iter().copied().map(TypeConstant::Bool).collect());
         let outer = self.set_substitution(self.instance_of(entry, ty));
         let decoded = self.apply_function(site.0, decode, vec![ControlArgument { value: array }]);

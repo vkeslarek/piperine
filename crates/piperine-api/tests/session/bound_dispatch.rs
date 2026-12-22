@@ -1103,6 +1103,27 @@ fn a_field_bounded_by_fn_is_called() {
     BoundDispatchDesign::assert_in_every_position(items, "ap(W { g: |a: f64| a * 3.0 }, 2.0)", 6.0);
 }
 
+/// A negative shift amount panics in every position (§1.5.20): `E0104` in a param value, `E0105` in an analog body
+/// and in a digital body, in both orders of the items, each message naming the shift as the run's does.
+#[test]
+fn a_negative_shift_panics_in_every_position() {
+    let items = "fn ng(x: i8) -> i8 { -x }";
+    BoundDispatchDesign::assert_panics_in_every_position(items, "(1u8 << ng(1)) as f64", "a shift by a negative amount: `<<` by Int<8> -1");
+}
+
+/// A row of H.5 to H.7 that takes a function takes any value of a function type (§22.10): a local that holds one, a field read,
+/// an `if` that chooses one, a tuple part. Each gives what the closure written in place gives: `map` over `[1, 2]` with `h2`
+/// (`a * 2`) is `[2, 4]`, with `s.f` (`a + 10`) `[11, 12]`, with `h1` (`a + 1`) chosen by the `if` `[2, 3]`, and the `fold` with
+/// `t.0` (`acc + a * a`) is 5: `6 + 23 * 10 + 5 * 100 + 5 * 1000` is 5736, in a param value, an analog body and a reaction, both
+/// orders of the items.
+#[test]
+fn a_sequence_row_takes_any_function_value() {
+    let items = "fn h1(a: f64) -> f64 { a + 1.0 }\nfn h2(a: f64) -> f64 { a * 2.0 }\nstruct S { f: fn(f64) -> f64 }\n\
+                 fn rows(c: bool) -> f64 {\n    let q = h2;\n    let s = S { f: |a: f64| a + 10.0 };\n    let t = (|acc: f64, a: f64| acc + a * a, 1.0);\n    let xs = [1.0, 2.0];\n\
+                 \x20   xs.iter().map(q).sum() + xs.iter().map(s.f).sum() * 10.0 + xs.iter().map(if c { h1 } else { h2 }).sum() * 100.0 + xs.iter().fold(0.0, (t.0)) * 1000.0\n}";
+    BoundDispatchDesign::assert_in_every_position(items, "rows(true)", 5736.0);
+}
+
 /// A `const` that holds a function value is called as the function it holds (§3.9, §1.2.10): `G(3.0) + K(2.0) * 10.0` with
 /// `const G: fn(f64) -> f64 = h2` (`a * 2`) and `const K: fn(f64) -> f64 = |a: f64| a * 5.0` is 106, in a param value, an analog
 /// body and a reaction, both orders of the items.
