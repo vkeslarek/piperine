@@ -345,15 +345,18 @@ fn a_function_that_emits_is_inlined() {
 }
 
 #[test]
-fn a_text_field_that_is_not_a_literal_is_p0001() {
-    // DIG-11 AC 3, C103: `log(sev, msg)` with `msg` a function parameter that is no literal at
-    // the call: the text cannot stay on the site.
+fn a_text_chosen_at_run_time_passed_to_an_inlined_function_is_a_field() {
+    // ELAB-06, ELAB-08 AC 2 (§22.9.1 rule 3): `log(sev, msg)` with a text chosen at run time: `msg` is held by a local and is
+    // a value field of the stream, the index of its text. Re-pinned from the `P0001` of this program: a text chosen at run
+    // time is a legal argument
     let src = "fn note(ok: bool) { log(Severity::Info, if ok { \"up\" } else { \"down\" }); }\nmodule Top(in clk: Bit, in c: Bit) { }\ndigital for Top { on clk.rise() { note(c); } }";
-    let err = SourceElaboration::run(src, "Top").expect_err("a text that is no text");
-    assert_eq!(SourceElaboration::codes(&err), ["P0001"]);
-    assert!(err[0].diagnostic.message.contains("not a text after inlining"), "{}", err[0].diagnostic.message);
-    let span = err[0].diagnostic.span();
-    assert_eq!(&src[span.start..span.end], "if ok { \"up\" } else { \"down\" }");
+    let ir = SourceElaboration::ir(src, "Top");
+    let top = ResultReading::body(&ir, "Top");
+    let fields = &top.streams()[0].fields;
+    assert_eq!(fields.iter().map(|f| f.name.as_str()).collect::<Vec<_>>(), ["severity", "msg"]);
+    assert_eq!(fields[1].value_type, piperine_ir::ValueType::Text);
+    assert!(top.record_site(0, 0).is_some_and(|site| site.texts.is_empty()), "no text is fixed on the site");
+    assert!(ir.texts().iter().any(|text| text == "up") && ir.texts().iter().any(|text| text == "down"), "both leaves are in the table: {:?}", ir.texts());
 }
 
 #[test]
