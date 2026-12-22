@@ -173,3 +173,10 @@ fn a_discriminant_under_repr_is_the_value_a_cast_reads() {
     let Err(found) = WrittenPosition::value_of(wide) else { panic!("a tag of 100 levels is laid out by no device") };
     assert_eq!(found, [("P0001".to_string(), "an enum whose tag has more than 64 levels, which no device lays out is not supported yet".to_string())]);
 }
+
+#[test]
+fn a_literal_open_through_two_lets_is_the_value_a_const_gives() {
+    // CALL-02 AC 3 (§1.4.4): `{ let a = 2; let b = a * 3; b + 1 }` is `usize` where a `usize` is expected, and the const is 7
+    let source = "const K: usize = { let a = 2; let b = a * 3; b + 1 };\nmodule Top() { p: usize = K; }";
+    assert_eq!(WrittenPosition::value_of(source), Ok("7".to_string()), "{source}");
+}

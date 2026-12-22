@@ -309,7 +309,7 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | --- | --- | --- | --- |
 | 1 | `nature_decl`, `module_decl` | `attrs 'pub'?` in front | `pub module idt` (§8.3), the prelude exports of §22 |
 | 2 | `nature_decl` | no body: `;` after the name and generics, the capabilities written as impls (a body is `E0900`, its help naming each `impl`) | the declarations of §4 |
-| 3 | `fn_decl`, `fn_param` | optional `const`; `self` as a parameter; a named variadic `..name: F` (§3.2.11); an `attrs` on a parameter, `#[stage(S)]` alone (any other attribute, `#[doc]` included, is `E0904`, a doc comment `E0900`; an attribute on `self` is `E0904`; B.3.6) | `const fn` parsers (§20); `pub fn celsius(self)` (§3.1); §3 rule 10 |
+| 3 | `fn_decl`, `fn_param` | `self` as a parameter; a named variadic `..name: F` (§3.2.11); an `attrs` on a parameter, `#[stage(S)]` alone (any other attribute, `#[doc]` included, is `E0904`, a doc comment `E0900`; an attribute on `self` is `E0904`; B.3.6) | `pub fn celsius(self)` (§3.1); §3 rule 10 |
 | 4 | `impl_block`, `impl_item` | an `impl` may hold `const` items | `pub const Z: Logic` (§22.3) |
 | 5 | `method_call` | new: a method call takes named arguments too | §3.2: one rule covers methods |
 | 6 | `instance`, `callee` | the callee may be a call or a parenthesized expression | `nch(0.13u, 2u)(d, g, s, b)` (§8.4) |

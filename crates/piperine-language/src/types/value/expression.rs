@@ -349,7 +349,7 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// Notes that the value of `expr`, an arithmetic expression through parentheses, is bound by a `let` with no type, so an
-    /// open integer literal in it stays open until a later use fixes it (§1.4.9, T700): the choice of `Int<_>` an operator makes
+    /// open integer literal in it stays open until a later use fixes it (§1.4.9): the choice of `Int<_>` an operator makes
     /// for operands that are open literals is made where the value is read for a type, not where it is bound.
     fn wait_for_use(&mut self, expr: BodyExpressionId) {
         self.state.values.binding_results.insert(expr);

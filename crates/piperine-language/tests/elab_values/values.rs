@@ -789,3 +789,13 @@ fn eval01_ac2_i_x_evaluated_index_evaluated_once_printer() {
     assert_eq!(rust[at..end].matches("ControlIndex::of(").count(), 2, "one per level:\n{}", &rust[at..end]);
     assert_eq!(rust[at..end].matches("pick").count(), 1, "`pick` is printed once in `deep`:\n{}", &rust[at..end]);
 }
+
+#[test]
+fn eval01_ac3_a_wide_index_at_run_time_is_refused_by_name_in_the_transpiler() {
+    // EVAL-01 AC 3, v6c finding 6: `a[i]` with `i: UInt<100>` is read saturated by the constant evaluator (T258); at run time the
+    // printed Rust would index with a `get` the wide integer lacks, so the transpiler refuses the form by name (T716 supports it)
+    let items = "fn wide(a: [u8; 3], i: UInt<100>) -> u8 { a[i] }";
+    let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["wide([1, 2, 3], 1)"]), "Top");
+    let refused = piperine_transpile::Transpiler::new(std::sync::Arc::new(ir)).expect("a transpiler").source().expect_err("the wide index is refused");
+    assert!(refused.to_string().contains("an index of an integer wider than 64 bits at run time"), "{refused}");
+}
