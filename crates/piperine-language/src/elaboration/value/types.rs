@@ -236,6 +236,7 @@ impl ValueLowering<'_, '_, '_> {
     fn field_type(&self, ty: &CheckedType) -> ValueType {
         match ty.optional_payload(self.state.design) {
             Some(inner) => ValueType::Option(Box::new(self.field_type(inner))),
+            None if matches!(ty, CheckedType::Str) => ValueType::Text,
             None => self.value_type(ty).unwrap_or(ValueType::Unit),
         }
     }
