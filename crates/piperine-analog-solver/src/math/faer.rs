@@ -7,6 +7,8 @@ use faer::prelude::{Solve, SparseColMat};
 use faer::sparse::Triplet;
 use faer::sparse::linalg::solvers::SymbolicLu;
 use faer::Col;
+
+use crate::math::singular::StructuralRank;
 use ndarray::Array1;
 
 /// Reusable symbolic sparse LU analysis of a matrix pattern.
@@ -34,6 +36,13 @@ impl FaerSymbolicMatrix {
                 && let (Some(ri), Some(ci)) = (r.as_index(), c.as_index()) {
                     triplets.push(Triplet::new(ri, ci, val));
                 }
+        }
+
+        if !StructuralRank::is_full(size, triplets.iter().map(|entry| (entry.row, entry.col))) {
+            return Err(AnalogError::simple(
+                crate::error::SolverDomain::SpaceMatrix,
+                "the pattern of the matrix is structurally singular: its rows cannot be matched with its columns",
+            ));
         }
 
         let mat = SparseColMat::try_new_from_triplets(size, size, &triplets).map_err(|err| {
