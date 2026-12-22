@@ -81,3 +81,17 @@ recorded deviations, held to the closed form `4 k T / ron` into `1k || ron` by
 point. The library takes the series term as 0 without a series resistance (`dissipated_power` in
 `std/spice/diode/diode.msl`), the physical value `id · vd`. No cell reads `@d1[p]` of a diode without `rs`; the
 `reported` cells give `rs`.
+
+## A defect of ngspice-47: the charge of a separate sidewall diode (`dio`, `rsw` given, recorded 2026-12-22)
+
+`dio/dioload.c` lines 596-597 store `deplcapSW`, the sidewall's depletion *capacitance*, in the charge state
+`DIOcapChargeSW`, which `NIintegrate` (line 668) then differentiates as a charge: the transient current of a separate
+sidewall is `d(C(v))/dt` instead of `C(v) dv/dt`. AC is right (`dioacld.c` line 48 uses the capacitance). The library
+integrates the depletion charge (`separate_sidewall_charge` in `std/spice/diode/diode.msl`).
+
+Measured (installed ngspice-47, the pulse of `tests/spice/diode/diodes/sidewall_charge`): the diode with `pj=2 jsw=1e-14
+rsw=2 cjp=2p` gives `v(out)[115] = -1.00000` (11.5 ns), its explicit equivalent, a second diode `is=2e-14 rs=1 cjo=4p
+vj=1 m=0.33` beside the bottom one, gives `-0.832335`. The cell `sidewall_charge` compares the library's single diode with
+that explicit equivalent, so ngspice is the oracle of the right physics; the bottom grading `mj` is set to the sidewall's
+0.33 so that the linearized charge above `fcs`, which ngspice builds with the bottom's `F1` (`dioload.c` line 559), is the
+same in both.

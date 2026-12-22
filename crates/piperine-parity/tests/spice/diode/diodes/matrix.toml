@@ -253,7 +253,7 @@ quantities = ["v(out)"]
 contract = "TRAN_VOLTAGE"
 
 [[cell]]
-condition = "the charge of a separate sidewall diode in transient"
+condition = "the charge of a separate sidewall diode in transient, against its explicit two-diode equivalent (ngspice integrates a capacitance as the separate sidewall charge, dioload.c lines 596-597)"
 analysis = "tran"
 case = "sidewall_charge"
 quantities = ["v(out)"]

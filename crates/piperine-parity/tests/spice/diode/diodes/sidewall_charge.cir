@@ -1,8 +1,10 @@
-* the charge of a separate sidewall diode in transient
+* the charge of a separate sidewall diode in transient, against its explicit two-diode equivalent (ngspice integrates a capacitance as the separate sidewall charge, dioload.c lines 596-597)
 V1 vin 0 PULSE(1 -1 10n 1n 1n 50n 100n)
 R1 vin out 100
-D1 out 0 dm pj=2
-.model dm D is=1e-14 jsw=1e-14 rsw=2 cjp=2p
+D1 out 0 dm
+D2 out 0 dsw
+.model dm D is=1e-14 m=0.33
+.model dsw D is=2e-14 rs=1 cjo=4p vj=1 m=0.33
 .options interp
 .tran 0.1n 100n 0 0.1n
 .end
