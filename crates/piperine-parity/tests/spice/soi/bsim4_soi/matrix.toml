@@ -5,6 +5,18 @@
 # a generator from one table of cases; the pmos twins negate every bias.
 # For the build lane: `MatrixWalker::walk_case` splits the case ring_oscillator out of this matrix's test, a test of its own,
 # because it is heavy (a transient of six Bsim4Soi instances) and may need its own memory scope.
+# Every parameter the cells set, the l, w and p terms included, moves a compared quantity of at least one cell above its
+# contract in ngspice-47 on both polarities: measured by putting each value back to the card's, one at a time. A cell names in
+# its condition what it is there for; what else it sets is held by another cell. Four parameters move no cell, because no
+# current, charge or noise of BSIMSOI 4.4 depends on them (all in src/spicelib/devices/bsimsoi):
+# - nrb is stored (b4soipar.c 117) and reported (b4soiask.c 78) and read by no other line;
+# - paramchk turns the printing of the parameter check on (b4soicheck.c 401);
+# - debug adds rows that copy internal values out to nodes of their own (b4soild.c 10408, 10915);
+# - toxp is overwritten before it is read, by tox - dtoxcv (b4soitemp.c 1687) or by the eot iteration (b4soitemp.c 1912).
+# off and ic act on the search for the operating point alone: they and debug change the iterate the solve stops at, by 0.31 of
+# the bound at most in instance_flags_op.
+# The rbodymod 1 network is held by the AC cells alone: ngspice's DC body current through it is wrong (ledger B4SOI-2), and its
+# thermal noise is under 0.02 of the bound at every rbdb = rbsb from 50 ohm to 1e7 ohm.
 
 [[cell]]
 condition = "nmos, id-vgs at vds = 0.05 V, the body floating, the back gate at 0 V"
