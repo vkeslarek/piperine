@@ -30,6 +30,13 @@ impl<'d, 't> Elaboration<'d, 't> {
         ValueTypes { arena: &self.state.values.type_arena, design: self.state.design }.of(ty)
     }
 
+    /// The IR type of what value code computes, binds or returns of type `ty`: [`Self::value_type`], and for a `str` the
+    /// index of its text in the design's table (`ValueType::Text`). A `str` param has no IR value: it is bound to its text
+    /// where the function is inlined.
+    pub(in crate::elaboration) fn computed_value_type(&self, ty: &CheckedType) -> Option<ValueType> {
+        if matches!(ty, CheckedType::Str) { Some(ValueType::Text) } else { self.value_type(ty) }
+    }
+
     /// The IR type of a value of `ty` held as one value: [`Self::value_type`], and for an `Option` the packed pair
     /// (`ValueType::Option`), as a carrier, a param or an observable holds it.
     pub(in crate::elaboration) fn stored_value_type(&self, ty: &CheckedType) -> Option<ValueType> {

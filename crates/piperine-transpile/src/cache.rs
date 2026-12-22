@@ -28,6 +28,10 @@ use sha2::{Digest, Sha256};
 
 use crate::error::TranspileError;
 
+mod staging;
+
+use staging::{ProcessMark, StagingDirectory};
+
 /// 32 hex characters of a SHA-256 over the parts that decide a build.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Key(String);
@@ -276,10 +280,16 @@ impl Cache {
         let fail = |e: std::io::Error| TranspileError::Cache { directory: dir.to_path_buf(), cause: e.to_string() };
         Cache::create_private(&rust).map_err(fail)?;
         // Created is not writable: prove the entries can be staged.
-        let probe = rust.join(format!(".probe-{}-{}", std::process::id(), STAGING.fetch_add(1, Ordering::SeqCst)));
+        let probe = rust.join(format!(".probe-{}-{}", ProcessMark::current().render(), STAGING.fetch_add(1, Ordering::SeqCst)));
         std::fs::create_dir(&probe).map_err(fail)?;
-        std::fs::remove_dir(&probe).map_err(fail)?;
-        Ok(Cache { rust, limit })
+        // a process that cannot see this one may sweep the probe first: it was made, which is what it proves
+        match std::fs::remove_dir_all(&probe) {
+            Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(fail(error)),
+            _ => {}
+        }
+        let cache = Cache { rust, limit };
+        cache.sweep();
+        Ok(cache)
     }
 
     /// Creates the directory and its parents, private to the user on Unix.
@@ -334,10 +344,10 @@ impl Cache {
         flags: &[&str],
         make: impl FnOnce(&Path) -> Result<(), TranspileError>,
     ) -> Result<CacheEntry, TranspileError> {
-        let staging = self.stage(key.as_str());
-        let aside = CacheEntry::at(&staging);
         let fail = |e: std::io::Error| TranspileError::Cache { directory: self.rust.clone(), cause: e.to_string() };
-        std::fs::create_dir(&staging).map_err(fail)?;
+        let mut held = StagingDirectory::create(self.stage(key.as_str())).map_err(fail)?;
+        let staging = held.path().to_path_buf();
+        let aside = CacheEntry::at(&staging);
         make(&staging)?;
         let library = std::fs::read(aside.library())
             .map_err(|e| TranspileError::Cache { directory: staging.clone(), cause: format!("no library was built: {e}") })?;
@@ -346,11 +356,13 @@ impl Cache {
         let manifest = CacheManifest { library_sha256: CacheManifest::hash(&library), tables_sha256: CacheManifest::hash(&tables), flags: flags.join(" "), rustc: rustc.into() };
         std::fs::write(aside.manifest_path(), manifest.render()).map_err(fail)?;
         let entry = CacheEntry { directory: self.rust.join(key.as_str()), held: Some(self.hold(key.as_str())?) };
+        held.release_to_rename();
         if let Err(error) = self.place(&staging, entry.directory(), |d| CacheEntry::at(d).complete()) {
             drop(entry);
             self.discard_lock(key.as_str());
             return Err(error);
         }
+        held.placed_at(entry.directory());
         entry.mark_used();
         self.fit_the_bound();
         Ok(entry)
@@ -365,11 +377,15 @@ impl Cache {
         let rlib = final_dir.join("libpiperine_abi.rlib");
         let held = self.hold(&name)?;
         if !rlib.is_file() {
-            let staging = self.stage(&name);
-            let built = std::fs::create_dir(&staging)
+            let built = StagingDirectory::create(self.stage(&name))
                 .map_err(|e| TranspileError::Cache { directory: self.rust.clone(), cause: e.to_string() })
-                .and_then(|()| make(&staging))
-                .and_then(|()| self.place(&staging, &final_dir, |d| d.join("libpiperine_abi.rlib").is_file()));
+                .and_then(|mut staging| {
+                    make(staging.path())?;
+                    staging.release_to_rename();
+                    self.place(staging.path(), &final_dir, |d| d.join("libpiperine_abi.rlib").is_file())?;
+                    staging.placed_at(&final_dir);
+                    Ok(())
+                });
             if let Err(error) = built {
                 drop(held);
                 self.discard_lock(&name);
@@ -505,51 +521,44 @@ impl Cache {
                 if !self.rust.join(stem).exists() {
                     self.discard_lock(stem);
                 }
-            } else if Self::is_stale(&name) {
-                let _ = std::fs::remove_dir_all(self.rust.join(&name));
+            } else if ProcessMark::of_directory(&name).is_some_and(|mark| mark.ended()) {
+                StagingDirectory::remove_unless_held(&self.rust.join(&name));
             }
         }
     }
 
-    /// Whether `name` is the staging directory or probe of a process that is not running. Where the processes cannot be listed
-    /// nothing is abandoned.
-    fn is_stale(name: &str) -> bool {
-        let owner = if let Some(rest) = name.strip_prefix(".probe-") {
-            rest.split('-').next()
-        } else if name.starts_with(".staging-") {
-            name.rsplitn(3, '-').nth(1)
-        } else {
-            None
-        };
-        owner.and_then(|text| text.parse::<u32>().ok()).is_some_and(|process| !Self::running(process))
-    }
-
-    /// Whether the process `process` is running.
-    #[cfg(target_os = "linux")]
-    fn running(process: u32) -> bool {
-        Path::new("/proc").join(process.to_string()).exists()
-    }
-
-    /// Without a process list every process counts as running.
-    #[cfg(not(target_os = "linux"))]
-    fn running(_process: u32) -> bool {
-        true
-    }
-
     /// Removes the lock file of `name` when no process holds it and nothing is stored under the name.
     fn discard_lock(&self, name: &str) {
+        self.discard_lock_looking(name, Path::exists);
+    }
+
+    /// Removes the lock file of the entry named `name` when no process holds it and `stored` says nothing is under the
+    /// entry's directory. The lock is taken first and the look is made while it is held: a build holds the lock before it
+    /// places its entry, so none is placed between the look and the removal. The look is the caller's so that a test can
+    /// act at the moment of it.
+    pub fn discard_lock_looking(&self, name: &str, stored: impl FnOnce(&Path) -> bool) {
         let path = self.lock_path(name);
-        let Ok(lock) = Self::open_lock(&path) else { return };
-        if !self.rust.join(name).exists() && lock.try_lock().is_ok() {
+        let Some(_held) = Self::lock_alone(&path) else { return };
+        if !stored(&self.rust.join(name)) {
             let _ = std::fs::remove_file(&path);
         }
+    }
+
+    /// The lock file at `path`, locked exclusive; `None` when another process holds it, or removed the file between the open
+    /// and the lock, so that what `path` names now is another's.
+    fn lock_alone(path: &Path) -> Option<File> {
+        let lock = Self::open_lock(path).ok()?;
+        lock.try_lock().ok()?;
+        let opened = lock.metadata().ok().and_then(|metadata| Self::identity(&metadata));
+        let named = std::fs::metadata(path).ok().and_then(|metadata| Self::identity(&metadata));
+        (opened.is_some() && opened == named).then_some(lock)
     }
 
     /// Removes the entry `name` and its lock file when no process holds the lock; whether it did.
     fn remove_unless_held(&self, name: &str) -> bool {
         let lock_path = self.lock_path(name);
-        let Ok(lock) = Self::open_lock(&lock_path) else { return false };
-        if lock.try_lock().is_err() || std::fs::remove_dir_all(self.rust.join(name)).is_err() {
+        let Some(_held) = Self::lock_alone(&lock_path) else { return false };
+        if std::fs::remove_dir_all(self.rust.join(name)).is_err() {
             return false;
         }
         let _ = std::fs::remove_file(&lock_path);
@@ -559,7 +568,7 @@ impl Cache {
     /// Chooses a staging path unique to this process and build.
     fn stage(&self, name: &str) -> PathBuf {
         let n = STAGING.fetch_add(1, Ordering::SeqCst);
-        self.rust.join(format!(".staging-{name}-{}-{n}", std::process::id()))
+        self.rust.join(format!(".staging-{name}-{}-{n}", ProcessMark::current().render()))
     }
 
     /// Renames `staging` to `target`. If that fails and `done(target)` says another build got

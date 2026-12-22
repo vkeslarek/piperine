@@ -364,8 +364,8 @@ impl CaptureCases {
 
 #[test]
 fn a_closure_that_captures_chosen_at_run_time_is_refused_where_a_function_pointer_is_wanted() {
-    // §1.2.10, §1.2.11, GAPS L85: a closure that captures, chosen by an `if` or a `match` and passed to a parameter of type
-    // `fn(f64) -> f64` or bound by a `let` of that type, is refused by name; `main` ran these with the value of the closure
+    // §1.2.10, §1.2.11 (re-pinned from `P0001`: T288 gives the refusal its code): a closure that captures, chosen by an `if` or a `match` and passed to a parameter of type
+    // `fn(f64) -> f64` or bound by a `let` of that type, is refused; `main` ran these with the value of the closure
     CaptureCases::assert_refused("let k = 0.49; let f = if k > 0.5 { |y: f64| y * k } else { |y: f64| y }; let r = apply(f, 2.0);");
     CaptureCases::assert_refused("let k = 0.49; let p: fn(f64) -> f64 = if k > 0.5 { |y: f64| y * k } else { sq }; let r = p(2.0);");
     CaptureCases::assert_refused("let k = 0.49; let r = apply(match k > 0.5 { true => |y: f64| y * k, false => sq }, 2.0);");
@@ -373,7 +373,7 @@ fn a_closure_that_captures_chosen_at_run_time_is_refused_where_a_function_pointe
 
 #[test]
 fn a_value_of_the_type_of_a_closure_that_captures_is_refused_at_every_conversion_to_a_function_pointer() {
-    // §1.2.10, §1.2.11, GAPS L85: whether a closure captures is part of its type, carried by an element, a field, a generic
+    // §1.2.10, §1.2.11 (re-pinned from `P0001`: T288 gives the refusal its code): whether a closure captures is part of its type, carried by an element, a field, a generic
     // argument, a binding and every value assigned to a local; each coercion of that type to `fn(..) -> R` is refused
     let refused = [
         // an element of an array, the field of a tuple, a field of a generic struct
@@ -439,7 +439,7 @@ fn an_underscore_in_a_trait_method_signature_is_e0181() {
 
 #[test]
 fn a_closure_that_captures_cast_to_a_function_pointer_is_refused() {
-    // §1.2.10, §1.2.11, §1.4.5, GAPS L85: a cast to `fn(f64) -> f64` is a conversion like any other, so a closure that captures
+    // §1.2.10, §1.2.11, §1.4.5 (re-pinned from `P0001`: T288 gives the refusal its code): a cast to `fn(f64) -> f64` is a conversion like any other, so a closure that captures
     // does not become a function pointer through `as`, whether it is called, passed, held by a field or bound by an annotated
     // `let`; a closure that captures nothing cast so runs
     let capturing = "let k = 0.49; let c = |y: f64| y * k;";
@@ -457,7 +457,7 @@ fn a_closure_that_captures_cast_to_a_function_pointer_is_refused() {
 
 #[test]
 fn a_closure_that_captures_returned_through_a_function_pointer_result_is_refused() {
-    // §1.2.10, §1.2.11, GAPS L85: a result of type `fn(f64) -> f64` is a function pointer, so a closure that captures returned
+    // §1.2.10, §1.2.11 (re-pinned from `P0001`: T288 gives the refusal its code): a result of type `fn(f64) -> f64` is a function pointer, so a closure that captures returned
     // through it is refused by name, the value of the body or a `return`; one that captures nothing is returned
     let returned = CheckedSource::outcome(&CheckedSource::source("fn scaled(k: f64) -> fn(f64) -> f64 { |y: f64| y * k }", "let r = scaled(0.49)(2.0);"));
     CaptureCases::assert_capture_mismatch(&returned, "the body's value");

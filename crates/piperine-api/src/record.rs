@@ -15,7 +15,7 @@ use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use std::sync::Arc;
 
-use piperine_ir::{EmitField, Ir, ReservedField, ReservedStream, Statement, StatementId, Stream};
+use piperine_ir::{EmitField, Ir, ReservedField, ReservedStream, Statement, StatementId, Stream, ValueType};
 use piperine_plan::RecordLayout;
 use piperine_solver::protocol::{SideAnalysisKind, SideObservation, ObservationKind, Sink, SinkInterest};
 
@@ -69,7 +69,7 @@ pub enum ApiRecordField {
     Float(crate::number_cell::FloatCell),
     /// An integer wider than 64 bits, exact.
     Wide(crate::number_cell::WideCell),
-    /// A text literal of the site.
+    /// A text: a literal of the site, or the leaf a choice made at run time selected (§22.9.1 rule 3).
     Text(String),
     /// The name of the variant an enum with no payload holds.
     Variant(String),
@@ -298,15 +298,28 @@ impl Streams {
             let f = stream.fields.get(field as usize).ok_or_else(|| refused(format!("no value field {field}")))?;
             let (offset, carrier) = &layout.fields[field as usize];
             let slice = &record[*offset as usize..(offset + carrier.size()) as usize];
-            let cell = match CellShape::of(&self.ir, &f.value_type) {
-                Some(shape) if !matches!(shape, CellShape::Scalar(_)) => shape.decode(slice)?,
-                _ => TableCell::decode(&self.ir.carried(&f.value_type), slice)?,
-            };
-            Ok((f.name.clone(), ApiRecordField::of(cell)?))
+            Ok((f.name.clone(), self.field_of(&f.value_type, slice).map_err(|why| why.in_field(&f.name))?))
         };
-        let mut fields = (0..stream.fields.len() as u32).map(value).collect::<Result<Vec<_>, Failure>>()?;
-        fields.extend(body.trace_texts(site).into_iter().map(|(name, text)| (name.to_string(), ApiRecordField::Text(text.to_string()))));
+        // a field whose text this site fixes is no field of the bytes: another site of the stream chose that one at run time
+        let texts = body.trace_texts(site);
+        let written = (0..stream.fields.len() as u32).filter(|field| stream.fields.get(*field as usize).is_none_or(|f| texts.iter().all(|(name, _)| *name != f.name)));
+        let mut fields = written.map(value).collect::<Result<Vec<_>, Failure>>()?;
+        fields.extend(texts.into_iter().map(|(name, text)| (name.to_string(), ApiRecordField::Text(text.to_string()))));
         Ok(Record { time: o.time, instance: instance.to_string(), stream: stream.name.clone(), fields, iteration: Some(iteration), analysis: Some(o.analysis) })
+    }
+
+    /// The value of a record field of type `value_type` held in `slice`. A `str` chosen at run time is the text its index
+    /// selects (ABI §1.7); an index past the design's table is a `Failure`.
+    fn field_of(&self, value_type: &ValueType, slice: &[u8]) -> Result<ApiRecordField, Failure> {
+        let shape = CellShape::of(&self.ir, value_type);
+        let cell = match shape {
+            Some(shape) if !matches!(shape, CellShape::Scalar(_)) => shape.decode(slice)?,
+            _ => TableCell::decode(&self.ir.carried(value_type), slice)?,
+        };
+        match (value_type, cell) {
+            (ValueType::Text, TableCell::Text(text)) => Ok(ApiRecordField::Text(text)),
+            (_, cell) => ApiRecordField::of(cell),
+        }
     }
 
     /// The instant of `o` when it is a `sim` record whose `finish` is true, whether or not the run
@@ -333,11 +346,7 @@ impl Streams {
             let f = stream.fields.get(field as usize).ok_or_else(|| refused(format!("no value field {field}")))?;
             let (offset, carrier) = &layout.fields[field as usize];
             let slice = &bytes[*offset as usize..(offset + carrier.size()) as usize];
-            let cell = match CellShape::of(&self.ir, &f.value_type) {
-                Some(shape) if !matches!(shape, CellShape::Scalar(_)) => shape.decode(slice)?,
-                _ => TableCell::decode(&self.ir.carried(&f.value_type), slice)?,
-            };
-            Ok((f.name.as_str(), ApiRecordField::of(cell)?))
+            Ok((f.name.as_str(), self.field_of(&f.value_type, slice).map_err(|why| why.in_field(&f.name))?))
         };
         let mut fill = RecordFill::new(&mut record.fields);
         match site {

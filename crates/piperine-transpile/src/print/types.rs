@@ -60,6 +60,12 @@ impl<'a> TypeItems<'a> {
                 Self::collect_aggregates(ir, ir.expression_type(body.observables()[k as usize].expression), &mut pinned);
             }
         }
+        // every type a record field holds is written through its `Carried` form, one without `Repr` among them (ABI §1.7)
+        for body in ir.bodies() {
+            for field in body.streams().iter().flat_map(|stream| &stream.fields) {
+                Self::collect_aggregates(ir, &field.value_type, &mut pinned);
+            }
+        }
         let mut items = TypeItems { ir, names, optional, lifted, pinned };
         let held = std::mem::take(&mut items.lifted);
         items.lifted = held.into_iter().filter(|index| items.holds_real(&Self::as_value(ir, IrTypeId(*index as u32)))).collect();
@@ -121,7 +127,7 @@ impl<'a> TypeItems<'a> {
                     ModelTypeKind::Enum { variants, .. } => variants.iter().any(|v| v.fields.iter().any(|(_, field)| self.holds_real_visiting(field, visited))),
                 }
             }
-            ValueType::Bool | ValueType::Unit | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 => false,
+            ValueType::Bool | ValueType::Unit | ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 => false,
         }
     }
 
@@ -233,7 +239,7 @@ impl<'a> TypeItems<'a> {
                     ModelTypeKind::Enum { variants, .. } => variants.iter().any(|v| v.fields.iter().any(|(_, field)| TypeReach::new(ir.types()).is_indirect(*id, field) || Self::holds_shared_visiting(ir, field, visited))),
                 }
             }
-            ValueType::F64 | ValueType::Bool | ValueType::Unit | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 => false,
+            ValueType::F64 | ValueType::Bool | ValueType::Unit | ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 => false,
         }
     }
 
@@ -457,7 +463,8 @@ impl TypeItems<'_> {
         Ok(())
     }
 
-    /// The associated items of an enum's `Carried`: the tag, then the widest payload.
+    /// The associated items of an enum's `Carried`: the tag, then the widest payload. An enum without `Repr` writes each
+    /// variant's fields at offsets of their own instead (ABI §1.7).
     fn enum_carried(&self, t: &mut Text, printer: &ExpressionPrinter<'_>, id: IrTypeId, tag_levels: u32, variants: &[TypeVariantData]) -> Result<(), TranspileError> {
         let data = self.ir.type_data(id);
         let head = self.head(id);
@@ -468,17 +475,31 @@ impl TypeItems<'_> {
             shapes.push((variant, self.shape(printer, data, name, variant.form, &variant.fields)?));
         }
         let widths: Vec<String> = shapes.iter().map(|(_, shape)| Self::sum(&shape.types, "WIDTH")).collect();
+        // where the fields of each variant start: after the tag, or for an enum without `Repr` after the variants before
+        let disjoint = self.ir.lays_variants_apart(id);
+        let starts: Vec<String> = (0..shapes.len())
+            .map(|k| {
+                if !disjoint {
+                    return tag_bytes.to_string();
+                }
+                std::iter::once(tag_bytes.to_string()).chain(widths[..k].iter().cloned()).collect::<Vec<_>>().join(" + ")
+            })
+            .collect();
         let levels: Vec<String> = shapes.iter().map(|(_, shape)| format!("({}) as usize", Self::sum(&shape.types, "LEVELS"))).collect();
-        t.line(&format!("const WIDTH: usize = {tag_bytes} + runtime::pin::PinTag::widest(&[{}]);", widths.join(", ")));
+        if disjoint {
+            t.line(&format!("const WIDTH: usize = {tag_bytes} + {};", widths.join(" + ")));
+        } else {
+            t.line(&format!("const WIDTH: usize = {tag_bytes} + runtime::pin::PinTag::widest(&[{}]);", widths.join(", ")));
+        }
         t.line(&format!("const LEVELS: u32 = {tag_levels} + runtime::pin::PinTag::widest(&[{}]) as u32;", levels.join(", ")));
         t.line("fn encode(self, out: &mut [u8]) {");
         t.indented(|t| {
             t.line("out[..Self::WIDTH].fill(0);");
             t.line("match self {");
             t.indented(|t| {
-                for (variant, shape) in &shapes {
+                for ((variant, shape), start) in shapes.iter().zip(&starts) {
                     let writes: Vec<String> = (0..variant.fields.len()).map(|k| format!("runtime::pin::PinField::write({}, out, &mut at);", Text::generated(&format!("field{k}")))).collect();
-                    let at = if writes.is_empty() { String::new() } else { format!(" let mut at = {tag_bytes}; {}", writes.join(" ")) };
+                    let at = if writes.is_empty() { String::new() } else { format!(" let mut at = {start}; {}", writes.join(" ")) };
                     t.line(&format!("{} => {{ runtime::pin::PinTag::put({}, out, {tag_bytes});{at} }}", shape.pattern, variant.discriminant));
                 }
             });
@@ -489,10 +510,10 @@ impl TypeItems<'_> {
         t.indented(|t| {
             t.line(&format!("match runtime::pin::PinTag::get(bytes, {tag_bytes}) {{"));
             t.indented(|t| {
-                for (variant, shape) in &shapes {
+                for ((variant, shape), start) in shapes.iter().zip(&starts) {
                     let reads: Vec<String> = variant.fields.iter().map(|_| "runtime::pin::PinField::read(bytes, &mut at)".to_string()).collect();
                     let built = (shape.build)(&reads);
-                    let at = if reads.is_empty() { String::new() } else { format!("let mut at = {tag_bytes}; ") };
+                    let at = if reads.is_empty() { String::new() } else { format!("let mut at = {start}; ") };
                     t.line(&format!("{} => {{ {at}{built} }}", variant.discriminant));
                 }
                 t.line(&format!("_ => <{head} as Default>::default(),"));

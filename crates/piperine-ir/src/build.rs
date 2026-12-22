@@ -169,6 +169,7 @@ pub struct IrBuilder {
     aggregates: Vec<AggregateData>,
     /// The constants of integer types wider than 64 bits, by `WideId`.
     wides: Vec<WideData>,
+    texts: Vec<String>,
     /// The merges `merge_nodes` asked for, applied by `finish`.
     union: NodeUnion,
     /// The tangent function of each function the differentiation made or is making.
@@ -207,6 +208,22 @@ impl IrBuilder {
     pub fn wide(&mut self, data: WideData) -> WideId {
         self.wides.push(data);
         WideId((self.wides.len() - 1) as u32)
+    }
+
+    /// The index of `text` in the design's text table, adding it when it is not there: the value a `str` chosen at
+    /// run time holds (`ValueType::Text`). Index 0 is the empty text, which the first call adds.
+    pub fn text(&mut self, text: &str) -> u32 {
+        if self.texts.is_empty() {
+            self.texts.push(String::new());
+        }
+        let at = match self.texts.iter().position(|held| held == text) {
+            Some(at) => at,
+            None => {
+                self.texts.push(text.to_string());
+                self.texts.len() - 1
+            }
+        };
+        at as u32
     }
 
     /// Adds a nature with its potential and optional flow quantity and returns its id.
@@ -825,6 +842,7 @@ impl IrBuilder {
             types: self.types,
             aggregates: self.aggregates,
             wides: self.wides,
+            texts: self.texts,
             carrier_uses: CarrierUsesMemo::default(),
         }
     }

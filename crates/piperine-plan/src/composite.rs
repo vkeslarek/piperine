@@ -195,6 +195,7 @@ impl LeafWalk<'_> {
             }
             ValueType::Enum(id) => self.enumeration(*id, name)?,
             ValueType::Option(inner) => self.optional(inner, name)?,
+            ValueType::Text => self.scalar(leaf::TEXT, 4, name),
             ValueType::Unit => {}
             ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => return None,
         }
@@ -229,12 +230,15 @@ impl LeafWalk<'_> {
         self.scalar(leaf, width, name);
     }
 
-    /// An enum: the tag, then the widest payload, the variants' fields overlapping.
+    /// An enum: the tag, then the widest payload, the variants' fields overlapping; an enum without `Repr` is laid out by
+    /// ABI §1.7, its tag named by the field itself and each variant's fields at offsets of their own.
     fn enumeration(&mut self, id: piperine_ir::IrTypeId, name: &str) -> Option<()> {
         let ir = self.ir;
         let ModelTypeKind::Enum { tag_levels, variants } = &ir.type_data(id).kind else { return None };
         let tag_width = TagWidth::of(*tag_levels);
-        let tag = (tag_width > 0).then(|| (TagWidth::leaf(tag_width), tag_width, LeafName::join(name, "tag")));
+        let disjoint = ir.lays_variants_apart(id);
+        let tag_name = if disjoint { name.to_string() } else { LeafName::join(name, "tag") };
+        let tag = (tag_width > 0).then(|| (TagWidth::leaf(tag_width), tag_width, tag_name));
         let unit_only = variants.iter().all(|v| v.fields.is_empty());
         let payloads: Vec<Vec<(String, &ValueType)>> = variants
             .iter()
@@ -243,6 +247,15 @@ impl LeafWalk<'_> {
                 variant.fields.iter().filter(|_| !unit_only).map(|(field, field_ty)| (LeafName::join(&variant_name, field), field_ty)).collect()
             })
             .collect();
+        if disjoint {
+            if let Some((tag_leaf, tag_width, tag_name)) = tag {
+                self.scalar(tag_leaf, tag_width, &tag_name);
+            }
+            for (field_name, field_ty) in payloads.iter().flatten() {
+                self.place(field_ty, field_name)?;
+            }
+            return Some(());
+        }
         self.tagged(tag, &payloads)
     }
 
@@ -370,15 +383,22 @@ impl ConstantBytes<'_> {
         let start = *at;
         let mut field_at = start;
         self.tag(id, variant.discriminant, &mut field_at)?;
+        if self.ir.lays_variants_apart(id) {
+            // the fields of the variants before this one lie between the tag and its own
+            let before = variants.iter().take(data.variant? as usize).flat_map(|v| &v.fields);
+            field_at += before.filter_map(|(_, t)| CompositeLayout::of(self.ir, t).map(|l| l.width() as usize)).sum::<usize>();
+        }
         if data.parts.len() != variant.fields.len() {
             return None;
         }
         for ((_, field_ty), part) in variant.fields.iter().zip(data.parts) {
             self.write(field_ty, part, &mut field_at)?;
         }
-        // the payload is as wide as the widest variant's: the rest stays zero
-        let widest = variants.iter().map(|v| v.fields.iter().filter_map(|(_, t)| CompositeLayout::of(self.ir, t).map(|l| l.width())).sum::<u32>()).max().unwrap_or(0);
-        *at = start + (TagWidth::of(*tag_levels) + widest) as usize;
+        // the payload is as wide as the widest variant's, or as every variant's together where they lie apart: the rest
+        // stays zero
+        let widths = variants.iter().map(|v| v.fields.iter().filter_map(|(_, t)| CompositeLayout::of(self.ir, t).map(|l| l.width())).sum::<u32>());
+        let payload = if self.ir.lays_variants_apart(id) { widths.sum() } else { widths.max().unwrap_or(0) };
+        *at = start + (TagWidth::of(*tag_levels) + payload) as usize;
         Some(())
     }
 }

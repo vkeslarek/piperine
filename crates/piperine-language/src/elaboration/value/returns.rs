@@ -68,7 +68,7 @@ impl ValueLowering<'_, '_, '_> {
         let base = match (&payload, half) {
             (Some(_), Half::Presence) => ValueType::Bool,
             (Some(payload), _) => payload.clone(),
-            (None, _) => declared.as_ref().and_then(|t| self.value_type(t)).unwrap_or(ValueType::Unit),
+            (None, _) => declared.as_ref().and_then(|t| self.computed_value_type(t)).unwrap_or(ValueType::Unit),
         };
         if self.returns_early(body) {
             scope.values.result = Some(FunctionResult { value_type: base, half, payload: payload.clone() });

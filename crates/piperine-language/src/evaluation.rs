@@ -18,6 +18,9 @@
 //! * `leaf_groups.rs`: the [`LeafGroups`], the closures chosen at run time in one function that lower as an enum over their
 //!   leaves (P2.2).
 //!
+//! * `specialisations.rs`: the [`CarriedParameters`] a leaf set is carried into and the [`LeafArguments`] that key the
+//!   specialisation of a function by the leaves of its arguments (P3.3, third class).
+//!
 //! The engine under it is the constant evaluator of `elaboration/constants`, which the evaluator replaces piece by piece.
 //! The value lowering of the elaborator writes every expression through the residual mode (`elaboration/value/residual_lowering.rs`).
 
@@ -30,6 +33,7 @@ mod leaves;
 mod limits;
 mod presence;
 mod residual;
+mod specialisations;
 
 pub use classes::{PositionClass, PositionContent};
 pub use const_positions::ConstPosition;
@@ -38,5 +42,6 @@ pub use limits::{EvaluationLimits, StepCounter};
 pub use known::{EvaluationEnvironment, Evaluator, KnownValue};
 pub use presence::{Deciding, InputTags, Presence};
 pub use leaf_groups::LeafGroups;
+pub use specialisations::{CarriedParameters, LeafArguments};
 pub use leaves::{ElaborationTypes, ElaborationValue, Leaf, LeafEnvironment, LeafKind, LeafSet, LeafSets, Selector};
 pub use residual::{Evaluated, ResidualLowering};

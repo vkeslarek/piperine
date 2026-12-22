@@ -579,3 +579,61 @@ fn the_staging_of_a_process_that_is_gone_is_removed_and_a_live_one_stays() {
     let left: Vec<String> = bounded.names().into_iter().filter(|name| name.starts_with('.')).collect();
     assert_eq!(left, [format!(".probe-{own}-77778"), format!(".staging-abc-{own}-77777")], "only the directories of this live process stay");
 }
+
+// A process id is used again: the staging of the process that had it before is told by its start time and removed when the
+// cache opens. The staging of this process, left by a build that failed, stays.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_staging_of_a_reused_process_id_is_removed() {
+    let bounded = BoundedCache::of(1 << 30);
+    let failed = bounded.cache.build(&BoundedCache::key(1), "rustc 1.98.0", &[], |_| Err(TranspileError::Cache { directory: bounded.root.path().to_path_buf(), cause: "no compiler".into() }));
+    assert!(failed.is_err());
+    let running = bounded.names();
+    assert_eq!(running.len(), 1, "the failed build leaves its staging: {running:?}");
+    let rust = bounded.root.path().join("rust");
+    let own = std::process::id();
+    // no process that runs this test started in the first tick after boot
+    for name in [format!(".staging-abc-{own}.1-1"), format!(".probe-{own}.1-2")] {
+        std::fs::create_dir(rust.join(name)).unwrap();
+    }
+    Cache::at(bounded.root.path()).unwrap();
+    assert_eq!(bounded.names(), running, "only the staging of the running process stays");
+}
+
+// A process in another PID namespace, or behind `/proc` mounted `hidepid`, is not seen by the one that sweeps: the lock its
+// build holds in the staging directory keeps it. The process of this name is one that has ended, so that only the lock can.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_staging_whose_lock_is_held_stays() {
+    let bounded = BoundedCache::of(1 << 30);
+    let gone = std::process::Command::new("true").spawn().and_then(|mut child| child.wait().map(|_| child.id())).expect("a process that has ended");
+    let staging = bounded.root.path().join("rust").join(format!(".staging-abc-{gone}-1"));
+    std::fs::create_dir(&staging).unwrap();
+    let held = std::fs::File::create(staging.join("lock")).unwrap();
+    held.lock().unwrap();
+    Cache::at(bounded.root.path()).unwrap();
+    assert!(staging.is_dir(), "a held staging stays");
+    drop(held);
+    Cache::at(bounded.root.path()).unwrap();
+    assert!(!staging.exists(), "released, it is removed");
+}
+
+// The lock of an absent entry is removed only while the lock is held and the entry is still not there: a build holds it
+// before it places its entry, so one placed at the moment of the look keeps its lock file.
+#[test]
+fn a_discarded_lock_never_takes_a_placed_entrys_lock() {
+    let bounded = BoundedCache::of(1 << 30);
+    let rust = bounded.root.path().join("rust");
+    let name = BoundedCache::key(1);
+    let lock = rust.join(format!("{}.lock", name.as_str()));
+    bounded.cache.discard_lock_looking(name.as_str(), |entry| {
+        let builder = std::fs::File::options().write(true).open(&lock).unwrap();
+        assert!(builder.try_lock_shared().is_err(), "the look is made while the lock is held, so no build places the entry after it");
+        std::fs::create_dir(entry).unwrap();
+        entry.exists()
+    });
+    assert!(lock.is_file(), "a placed entry keeps its lock file");
+    std::fs::remove_dir(rust.join(name.as_str())).unwrap();
+    bounded.cache.discard_lock_looking(name.as_str(), Path::exists);
+    assert!(!lock.exists(), "an absent entry's lock file is removed");
+}

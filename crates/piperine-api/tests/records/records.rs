@@ -446,3 +446,42 @@ fn diag03_ac3_warning_raised_run_write_record_sim() {
     let denied = session.run(Rc::new(RefCell::new(Kept::default()))).expect_err("a warning is an error when denied");
     assert!(matches!(denied, Failure::Host { code: "W0501", .. }), "{denied}");
 }
+
+#[test]
+fn elab08_ac2_text_chosen_run_time_field_emit_m() {
+    // ELAB-08 AC 2 (§22.9.1 rule 3, ABI §1.7): a text chosen at run time is a field, written where it stands or returned by a
+    // function; the record carries the text of the leaf the selector names. `k` is 0 at the start and 5 from 1 us on
+    let text = "fn verdict(m: u8) -> str { if m > 3 { \"pass\" } else { \"fail\" } }\n\
+                module Top() { signal k: Bit<u8>; }\n\
+                digital for Top { on at(1u) { k <- 5; } on k.changed() { emit(\"v\", here: if k > 3 { \"pass\" } else { \"fail\" }, there: verdict(k)); } }\n";
+    let records = RecordRun::records(text);
+    let fields: Vec<Vec<(&str, &ApiRecordField)>> = records.iter().map(|r| r.fields.iter().map(|(name, value)| (name.as_str(), value)).collect()).collect();
+    let fail = ApiRecordField::Text("fail".into());
+    let pass = ApiRecordField::Text("pass".into());
+    assert_eq!(fields, [vec![("here", &fail), ("there", &fail)], vec![("here", &pass), ("there", &pass)]]);
+}
+
+#[test]
+fn elab08_ac3_record_field_enum_without_repr_enum_r() {
+    // ELAB-08 AC 3 (ABI §1.7): an enum that holds a text has no `Repr`; the record carries its tag and the leaves of the variant
+    let text = "enum R { T(str), N(u8) }\n\
+                module Top() { signal k: Bit<u8>; }\n\
+                digital for Top { on at(1u) { k <- 5; } on k.changed() { emit(\"v\", r: if k > 3 { R::T(if k > 4 { \"big\" } else { \"small\" }) } else { R::N(k) }); } }\n";
+    let records = RecordRun::records(text);
+    let leaves: Vec<Vec<(String, TableCell)>> = records
+        .iter()
+        .map(|r| {
+            let [(name, ApiRecordField::Composite(value))] = r.fields.as_slice() else { panic!("one composite field: {:?}", r.fields) };
+            assert_eq!(name, "r");
+            value.leaves()
+        })
+        .collect();
+    let leaf = |path: &str, cell: TableCell| (path.to_string(), cell);
+    assert_eq!(
+        leaves,
+        [
+            vec![leaf("", TableCell::Text("N".into())), leaf("N.0", TableCell::Integer(0))],
+            vec![leaf("", TableCell::Text("T".into())), leaf("T.0", TableCell::Text("big".into()))],
+        ]
+    );
+}

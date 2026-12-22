@@ -444,6 +444,23 @@ impl<'a, 'd> StageInference<'a, 'd> {
         kept
     }
 
+    /// The function values assigned to a field or an element of the binding `declaration`, each held at the part it was
+    /// assigned to (Part I §3): a call of that part reads them as it reads what the value was bound with.
+    fn held_by_assigned_parts(&mut self, declaration: DeclarationId) -> HeldValues {
+        let assigned: Vec<(BodyExpressionId, Vec<PartStep>)> = self.bindings.parts_assigned_to(declaration).to_vec();
+        // a binding that takes a part of its value holds what is assigned to it under the steps to that part
+        let taken: Vec<PartStep> = self.bindings.part_of(declaration).map_or_else(Vec::new, <[PartStep]>::to_vec);
+        let mut kept = HeldValues::default();
+        for (right, steps) in assigned {
+            let held = self.staged(right).held;
+            for (path, value) in held.iter() {
+                let at = taken.iter().chain(&steps).rev().fold(path, |path, step| self.table.paths.within(step.clone(), path));
+                kept.join_at(at, Held { stage: value.stage, cause: StageCause::Held(right, path), emits: value.emits.map(|_| EmitCause::Held(right, path)) });
+            }
+        }
+        kept
+    }
+
     /// The function values `part` holds under `steps`, as a read of that part yields them.
     fn taken(&mut self, part: BodyExpressionId, held: &HeldValues, steps: &[PartStep]) -> HeldValues {
         let mut taken = HeldValues::default();
@@ -519,16 +536,18 @@ impl<'a, 'd> StageInference<'a, 'd> {
     /// The stage a read of `declaration` carries, and the function values it holds.
     fn carried(&mut self, declaration: DeclarationId) -> Staged {
         let assigned: Vec<(BodyExpressionId, bool)> = self.bindings.assigned_to(declaration).to_vec();
+        // which of its values a local holds is decided by the conditions that reach its assignments
+        let reaching: Vec<BodyExpressionId> = self.bindings.reaching(declaration).to_vec();
         if let Some(value) = self.bindings.value_of(declaration) {
             // a local's value is the join of its initial value and of every value assigned to it (§1.2.11)
-            let roots = std::iter::once(value).chain(assigned.iter().map(|(right, _)| *right)).collect();
+            let roots = std::iter::once(value).chain(assigned.iter().map(|(right, _)| *right)).chain(reaching.iter().copied()).collect();
             let yields = std::iter::once(value).chain(assigned.iter().filter(|(_, plain)| *plain).map(|(right, _)| *right)).collect();
             let staged = self.through(declaration, roots, yields);
             return self.binding_part(declaration, staged);
         }
-        if !assigned.is_empty() {
+        if !assigned.is_empty() || !self.bindings.parts_assigned_to(declaration).is_empty() {
             let yields = assigned.iter().filter(|(_, plain)| *plain).map(|(right, _)| *right).collect();
-            return self.through(declaration, assigned.iter().map(|(right, _)| *right).collect(), yields);
+            return self.through(declaration, assigned.iter().map(|(right, _)| *right).chain(reaching).collect(), yields);
         }
         match &self.design.declaration_data(declaration).kind {
             DeclarationKind::Param(_) => Staged::reading(Stage::Param, StageCause::Declared(declaration)),
@@ -610,7 +629,9 @@ impl<'a, 'd> StageInference<'a, 'd> {
                     return Staged::constant();
                 }
                 let outer = std::mem::take(&mut self.recursive_reads);
-                let value = self.value_of(roots, yields);
+                let mut value = self.value_of(roots, yields);
+                let assigned_parts = self.held_by_assigned_parts(declaration);
+                value.held.join(&assigned_parts);
                 self.open.remove(&declaration);
                 let mut inner = std::mem::replace(&mut self.recursive_reads, outer);
                 inner.remove(&declaration);

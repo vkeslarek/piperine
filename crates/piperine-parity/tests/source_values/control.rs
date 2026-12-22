@@ -483,6 +483,27 @@ fn a_closure_in_analog_is_differentiated_through() {
     }
 }
 
+#[test]
+fn a_recursion_called_in_analog_runs_and_is_differentiated_through() {
+    // §3 rule 12: v^3 by recursion, with a written depth and with the depth 3 read from the probe (2 v = 3 at 1.5 V), is 3.375
+    // at both nodes, and its partial in v at that depth is 3 v^2 = 6.75.
+    let (value, partial) = (1.5f64.powi(3), 3.0 * 1.5f64.powi(2));
+    let at = RUN.operating_point("analog_recursion.msl", "RecursionBench", &["o", "p"]);
+    for (k, got) in at.iter().enumerate() {
+        assert!((got - value).abs() <= SOLVE * value, "node {k}: v^3 is {value}, the operating point has {got}");
+    }
+    let mut running = RUN.project("analog_recursion.msl").compile("RecursionBench").unwrap_or_else(|r| panic!("{r}"));
+    let mut ac = running.circuit.ac(AnalysisContext::default()).expect("ac");
+    let sweep = ac.solve_sweep(AcSweepAnalysisOptions { start_frequency: 1e3, stop_frequency: 1e5, steps: 3, logarithmic: true }).unwrap_or_else(|e| panic!("the sweep does not solve: {e}"));
+    for name in ["o", "p"] {
+        let node = NodeIdentifier::Anonymous(running.ir.node_at(&format!("RecursionBench.{name}")).expect("a node").id().index());
+        for step in sweep.iter() {
+            let gain = step.get_node(&node).expect("v").norm();
+            assert!((gain - partial).abs() <= 1e-6 * partial, "{name}: the partial is 3 v^2 = {partial}, the AC gain is {gain}");
+        }
+    }
+}
+
 /// Rust's own recursion, the oracle of `recursion_from_a_reaction_runs`.
 struct RustRecursion;
 

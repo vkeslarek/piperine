@@ -137,7 +137,7 @@ impl AnalogLowering<'_, '_, '_> {
             return None;
         };
         match self.typed_local(binding) {
-            Some(CheckedType::Str) => {
+            Some(CheckedType::Str) if self.digital().is_text_known(scope, init) => {
                 let text = self.digital().text_of(scope, init)?;
                 scope.digital.texts.insert(binding, text);
             }

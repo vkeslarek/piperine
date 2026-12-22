@@ -73,6 +73,7 @@ impl Display for ValueType {
             ValueType::F32 => f.write_str("f32"),
             ValueType::F16 => f.write_str("f16"),
             ValueType::F128 => f.write_str("f128"),
+            ValueType::Text => f.write_str("str"),
             ValueType::Bool => f.write_str("bool"),
             ValueType::Unit => f.write_str("()"),
             ValueType::Fn(params, return_type) => {
@@ -232,6 +233,10 @@ impl<'a> IrPrinter<'a> {
         self.items(natures);
         let types = ir.types.iter().enumerate().map(|(i, data)| self.chunk(|p| p.type_item(i, data))).collect();
         self.items(types);
+        // the table is written in order: a value of type `str` names its entry by position
+        for (i, text) in ir.texts.iter().enumerate() {
+            self.line(0, &format!("text {i} = {text:?}"));
+        }
         let aggregates = ir.aggregates.iter().enumerate().map(|(i, data)| self.chunk(|p| p.line(0, &format!("aggregate agg{i}: {} = {}", data.value_type, p.constant(&TypeConstant::Aggregate(AggregateId(i as u32)), 0))))).collect();
         self.items(aggregates);
         let bodies = ir.bodies.iter().map(|body| self.chunk(|p| p.body(body))).collect();

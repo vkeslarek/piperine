@@ -198,6 +198,10 @@ impl ExpressionTyping<'_, '_> {
         {
             if self.state.result.event_reads.contains(&expr) {
                 self.carriers().event_where_another_type_is_expected(expr, expected);
+            } else if code == "E0432" && found.is_elaboration_value() && found != CheckedType::Event {
+                // `E0432` is the code of a committed value alone: an elaboration value has no `Repr` to be committed by
+                let message = format!("`{}` has no `Repr`: a carrier holds only a type that implements it (part I §2)", found.name(self.state.design));
+                self.coded(file, "E0112", span, message, "no `Repr`");
             } else {
                 let (expected_name, found_name) = (expected.name(self.state.design), found.name(self.state.design));
                 self.mismatch_coded(file, span, code, &expected_name, &found_name);

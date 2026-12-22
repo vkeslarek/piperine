@@ -19,7 +19,7 @@
 
 use crate::elaboration::analog::AnalogLowering;
 use super::ValueLowering;
-use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, LevelPart, Local, ValueMethod as IrMethod, IrOrigin, Statement, StatementId, UnaryOp, ValueType};
+use piperine_ir::{BinaryOp, BuildFunctionSpec, Expression, ExpressionId as LoweredExpr, FunctionId, LevelPart, Local, ValueMethod as IrMethod, IrOrigin, Statement, StatementId, UnaryOp, ValueType};
 
 use crate::elaboration::digital::elements::ElementLookup;
 use super::patterns::PatternSubject;
@@ -266,9 +266,26 @@ impl ValueLowering<'_, '_, '_> {
                 let is = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
                 Expression::OptionPack { is, value: self.zero(inner, origin.clone())? }
             }
+            // a function pointer no path assigned is never called (`E0183`): it holds a function of its type that stops by name
+            ValueType::Fn(params, result) => Expression::FunctionRef(self.unassigned_function(params, result, &origin)?),
             _ => return None,
         };
         Some(self.emit(kind, ty.clone(), origin))
+    }
+
+    /// The function a deferred `let` of a function type holds before its assignment. No program calls it, a call before
+    /// assignment being `E0183`; one that did would stop the run by name, never a silent value. `None` when the result
+    /// has no zero.
+    fn unassigned_function(&mut self, params: &[ValueType], result: &ValueType, origin: &IrOrigin) -> Option<FunctionId> {
+        let zero = self.zero(result, origin.clone())?;
+        let never = self.emit(Expression::Bool(false), ValueType::Bool, origin.clone());
+        let message = Some("a function pointer was called before any assignment".to_string());
+        let body = self.emit(Expression::Unwrap { is: never, value: zero, message }, result.clone(), origin.clone());
+        let id = self.state.functions.variants.reserve_synthetic(result.clone());
+        let locals: Vec<Local> = params.iter().enumerate().map(|(at, ty)| Local { name: format!("unused{at}"), value_type: ty.clone(), mutable: false }).collect();
+        let name = format!("unassigned$fn{}", id.index());
+        self.state.functions.variants.fill_synthetic(id, BuildFunctionSpec { name, origin: origin.clone(), params: locals.clone(), return_type: result.clone(), locals, body });
+        Some(id)
     }
 
     /// The argument `expr`, lowered as `written`, passed through the `lift` function the checker chose for it (§3.2.3), for the
@@ -502,7 +519,7 @@ impl ValueLowering<'_, '_, '_> {
             }
             // an `Option` parameter or `let` of a `fn` expanded in a differentiated value: the pair it holds
             PomResolution::Declaration(decl) if let Some((is, val)) = scope.analog.option_values.get(&decl).copied() => Some(Pair { is, value: val, literal: None }),
-            PomResolution::Declaration(decl) if scope.digital.no_locals && !scope.values.options.contains_key(&decl) && scope.values.let_sources.contains_key(&decl) => self.lower_option_source(scope, decl),
+            PomResolution::Declaration(decl) if (scope.digital.no_locals || self.holds_function_in_a_module_body(decl)) && !scope.values.options.contains_key(&decl) && scope.values.let_sources.contains_key(&decl) => self.lower_option_source(scope, decl),
             PomResolution::Declaration(decl) => match (scope.values.options.get(&decl).copied(), self.structure().input_of(scope, decl)) {
                 (Some((is, val)), _) => {
                     let (is_ty, val_ty) = (scope.values.locals[is as usize].value_type.clone(), scope.values.locals[val as usize].value_type.clone());

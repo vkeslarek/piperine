@@ -31,7 +31,7 @@ impl Typing {
 
     /// A scalar, tuple, array, struct or `Option` accepted as a laid-out value (§2).
     pub(crate) fn laid_out(t: &ValueType) -> bool {
-        Typing::scalar(t) || matches!(t, ValueType::Unit | ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Option(_))
+        Typing::scalar(t) || matches!(t, ValueType::Text | ValueType::Unit | ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Option(_))
     }
 
     /// The type of a read of a carrier holding `held`: the value (a carrier always holds one, §3.3.4).
@@ -63,7 +63,8 @@ impl Typing {
             BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor if same && (lb.is_integer() || *lb == ValueType::Bool) => lb.clone(),
             BinaryOp::Shl | BinaryOp::Shr if lb.is_integer() && rb.is_integer() => lb.clone(),
             BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual if same && (Typing::numeric(lb) || matches!(lb, ValueType::Enum(_))) => ValueType::Bool,
-            BinaryOp::Eq | BinaryOp::Ne if same && Typing::scalar(lb) => ValueType::Bool,
+            // two `str` of the design's table are equal when their indexes are: the table holds each text once
+            BinaryOp::Eq | BinaryOp::Ne if same && (Typing::scalar(lb) || *lb == ValueType::Text) => ValueType::Bool,
             // `&&` and `||` decide control: their operands are plain `bool`.
             BinaryOp::And | BinaryOp::Or if *l == ValueType::Bool && *r == ValueType::Bool => ValueType::Bool,
             _ => return None,

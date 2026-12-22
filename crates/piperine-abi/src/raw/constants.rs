@@ -36,6 +36,9 @@ pub mod leaf {
     pub const F32: u32 = 10;
     /// A 64-bit floating-point leaf.
     pub const F64: u32 = 11;
+    /// The text leaf of a record field: an unsigned 32-bit index into the texts the producer kept for the field
+    /// (ABI §1.7). The solvers and the owner deliver it unchanged and read none of it.
+    pub const TEXT: u32 = 12;
 }
 
 /// The status a call returns (ABI Annex A, concept 13).

@@ -1,17 +1,21 @@
-//! A closure group lowered as an enum over its leaves (P2.2, P2.3, [`LeafGroups`]): each closure literal of the group is the
-//! variant of its leaf, its captured locals the variant's fields. A call of a local of the group is a call of the group's
+//! A closure group lowered as an enum over its leaves (P2.2, P2.3, [`LeafGroups`]): each closure literal and function item of
+//! the group is the variant of its leaf, a closure's captured locals the variant's fields. A call of a local of the group is a call of the group's
 //! dispatch function, which takes the value and the arguments, so the arguments are evaluated once, before the dispatch; its
 //! body is the dispatch on the value, each arm the body of a leaf with its captures bound to the fields and its parameters to
-//! the arguments. A `return` in a leaf leaves its arm, as it leaves a closure (§1.5.15).
+//! the arguments. A `return` in a leaf leaves its arm, as it leaves a closure (§1.5.15). A value of a group given to a carried
+//! parameter specialises its function for the group (`specialisations.rs`): while that body is lowered, the parameter holds the
+//! group's enum.
 
 use std::cell::OnceCell;
+use std::collections::BTreeMap;
 
 use super::ValueLowering;
 use piperine_ir::{BuildFunctionSpec, DispatchArm, Expression, ExpressionId as LoweredExpr, FunctionId, IrOrigin, IrTypeId, LeafEnum, Local, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::evaluation::LeafGroups;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, Design};
+use crate::elaboration::functions::variants::Half;
+use crate::evaluation::{LeafArguments, LeafGroups};
+use crate::pom::{BodyExpressionId, BodyExpressionKind, BodyPatternKind, DeclarationId, DeclarationKind, Design, PomResolution};
 use crate::types::{CheckedType, Types};
 
 /// The closure groups of a design lowered as enums over their leaves, and the enum and dispatch function of each lowered so far.
@@ -23,6 +27,8 @@ pub(in crate::elaboration) struct LeafEnumTables {
     enums: Vec<LeafEnumEntry>,
     /// The dispatch function of each enum and signature met so far.
     dispatches: Vec<LeafDispatch>,
+    /// The group each carried parameter of the specialisation being lowered holds.
+    substitution: BTreeMap<DeclarationId, usize>,
 }
 
 /// The arena entry of one group's enum, for the environment types it was lowered with.
@@ -70,6 +76,17 @@ impl LeafEnumTables {
         self.groups.get_or_init(|| LeafGroups::of(design, types))
     }
 
+    /// Gives each carried parameter the group `arguments` gives it, for the body about to be lowered; returns what they held
+    /// before, which [`LeafEnumTables::restore`] puts back.
+    pub(in crate::elaboration) fn substitute(&mut self, arguments: &LeafArguments) -> BTreeMap<DeclarationId, usize> {
+        std::mem::replace(&mut self.substitution, arguments.substitution())
+    }
+
+    /// Puts back the groups of the body around.
+    pub(in crate::elaboration) fn restore(&mut self, substitution: BTreeMap<DeclarationId, usize>) {
+        self.substitution = substitution;
+    }
+
     /// The group whose enum is `id`.
     pub(in crate::elaboration) fn group_of_enum(&self, id: IrTypeId) -> Option<usize> {
         self.enums.iter().find(|entry| entry.id == id).map(|entry| entry.group)
@@ -94,14 +111,40 @@ impl ValueLowering<'_, '_, '_> {
 
     /// The enum type of the expression `expr` when it holds a value of a group lowered as one.
     pub(super) fn leaf_type_of_expression(&mut self, expr: BodyExpressionId) -> Option<ValueType> {
-        let group = self.leaf_groups().of_expression(expr)?;
+        let group = self.leaf_group_of_expression(expr)?;
         self.leaf_enum(group).map(ValueType::Enum)
     }
 
     /// The enum type of the local `binding` when it holds a value of a group lowered as one.
     pub(super) fn leaf_type_of_binding(&mut self, binding: DeclarationId) -> Option<ValueType> {
-        let group = self.leaf_groups().of_binding(binding)?;
+        let group = match self.state.values.leaf_values.substitution.get(&binding) {
+            Some(group) => *group,
+            None => self.leaf_groups().of_binding(binding)?,
+        };
         self.leaf_enum(group).map(ValueType::Enum)
+    }
+
+    /// The group the expression `expr` holds: that of the carried parameter it reads under the specialisation being lowered,
+    /// else the one its own leaves make.
+    fn leaf_group_of_expression(&self, expr: BodyExpressionId) -> Option<usize> {
+        let read = match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
+                Some(PomResolution::Declaration(declaration)) => self.state.values.leaf_values.substitution.get(&declaration).copied(),
+                _ => None,
+            },
+            BodyExpressionKind::Parenthesized(inner) => return self.leaf_group_of_expression(*inner),
+            _ => None,
+        };
+        read.or_else(|| self.leaf_groups().of_expression(expr))
+    }
+
+    /// The leaf sets the call `call` of `function` gives its parameters: for each argument that holds a value of a group, the
+    /// parameter and the group. A group is formed only where every call takes it to a carried parameter.
+    pub(super) fn leaf_arguments(&mut self, call: BodyExpressionId, function: DeclarationId) -> LeafArguments {
+        let parameters: Vec<DeclarationId> = self.state.design.declaration_data(function).children.iter().copied().filter(|child| matches!(self.state.design.declaration_data(*child).kind, DeclarationKind::FnParam(_))).collect();
+        let slots = self.call_slots(call);
+        let groups = parameters.into_iter().zip(slots).filter_map(|(parameter, slot)| slot.and_then(|argument| self.leaf_group_of_expression(argument)).map(|group| (parameter, group))).collect();
+        LeafArguments::new(groups)
     }
 
     /// The arena entry of the enum of `group` under the substitution being lowered, added on its first use.
@@ -163,6 +206,11 @@ impl ValueLowering<'_, '_, '_> {
             fields.push(self.emit(Expression::Local(local), ty, origin.clone()));
         }
         Some(self.emit(Expression::VariantOf { value_type: id, variant: variant as u32, fields }, ValueType::Enum(id), origin))
+    }
+
+    /// Whether the expression `expr` is itself a leaf of the group it holds: a function item named where its group stands.
+    pub(super) fn is_leaf_site(&self, expr: BodyExpressionId) -> bool {
+        self.leaf_group_of_expression(expr).is_some_and(|group| self.leaf_groups().leaves(group).position(expr).is_some())
     }
 
     /// The group whose enum the local `decl` holds, when it holds one.
@@ -235,10 +283,25 @@ impl ValueLowering<'_, '_, '_> {
         Some(BuildFunctionSpec { name, origin, params, return_type: signature.result.clone(), locals: scope.values.locals, body })
     }
 
+    /// The arm of the function item `site`: the call of its function with the argument locals.
+    fn function_arm(&mut self, scope: &ElaboratorScope, site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
+        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(site).kind else { return None };
+        let PomResolution::Declaration(function) = self.state.design.path_node(*path).segments.last()?.resolution else { return None };
+        let (function, result) = self.functions().request(function, Half::Whole)?;
+        let origin = self.expression_origin(site);
+        let mut read = Vec::with_capacity(arguments.len());
+        for argument in arguments {
+            let value_type = scope.values.locals[*argument as usize].value_type.clone();
+            read.push(self.emit(Expression::Local(*argument), value_type, origin.clone()));
+        }
+        let body = self.emit(Expression::Call { function, arguments: read }, result, origin);
+        Some(DispatchArm { environment: Vec::new(), body })
+    }
+
     /// The arm of the leaf `site`: its captures bound to fresh locals, the fields of its variant, its parameters standing for the
     /// argument locals `arguments`, its body lowered as a closure's (a `return` leaves the arm).
     fn leaf_arm(&mut self, scope: &mut ElaboratorScope, (group, id): (usize, IrTypeId), site: BodyExpressionId, arguments: &[u32]) -> Option<DispatchArm> {
-        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return None };
+        let BodyExpressionKind::Closure { params, body, .. } = self.state.design.expression_node(site).kind.clone() else { return self.function_arm(scope, site, arguments) };
         let types = LeafValueTypes::concrete(&self.leaf_environment_types(group, site)?, id);
         let mut environment = Vec::new();
         for (captured, value_type) in self.leaf_captures(site).into_iter().zip(types) {

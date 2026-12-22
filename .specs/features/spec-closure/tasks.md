@@ -10210,7 +10210,7 @@ A function with no `self` and a constant of a trait reached through a type param
 #### T268: Recursion as a residual function
 
 **What**: A recursion that makes no structure, in `analog` included, lowers as a residual recursive function; one that passes or wraps a closure (`apply(f, k - 1, f(x))`, `grow(|x| f(x) + 1, k - 1)`) elaborates once and runs; a recursion that makes structure with a depth not `const` is `E0126`.
-**Where**: `crates/piperine-language/src/evaluation/recursion.rs`
+**Where**: `crates/piperine-language/src/elaboration/analog/unroll.rs` (the owner of the call graph: `callees`, the cycle memo and the choice between a residual call and an expansion; `makes_structure` reads the same graph)
 **Depends on**: T251
 **Requirement**: EVAL-03, EVAL-07
 **Touches**: front end

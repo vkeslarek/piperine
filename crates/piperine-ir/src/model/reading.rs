@@ -35,6 +35,44 @@ impl Ir {
         &self.wides[id.index()]
     }
 
+    /// The texts a value of type `str` indexes, the empty text first (`ValueType::Text`).
+    pub fn texts(&self) -> &[String] {
+        &self.texts
+    }
+
+    /// The text a value of type `str` holding `index` stands for; `None` for an index past the table. Index 0 is the
+    /// empty text in a design that wrote none.
+    pub fn text(&self, index: u32) -> Option<&str> {
+        self.texts.get(index as usize).map(String::as_str).or((index == 0).then_some(""))
+    }
+
+    /// Whether the enum `id` has no `Repr`, neither derived nor written by hand: it is never on a net, and in a record
+    /// its variants' fields do not overlap (ABI §1.7).
+    pub fn lays_variants_apart(&self, id: IrTypeId) -> bool {
+        let data = self.type_data(id);
+        matches!(data.kind, ModelTypeKind::Enum { .. }) && !data.derives.repr && data.repr.is_derived()
+    }
+
+    /// Whether a value of `value_type` holds a `str` chosen at run time, directly or through a part.
+    pub fn holds_text(&self, value_type: &ValueType) -> bool {
+        let mut pending = vec![value_type];
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(at) = pending.pop() {
+            match at {
+                ValueType::Text => return true,
+                ValueType::Tuple(parts) => pending.extend(parts),
+                ValueType::Array(element, _) | ValueType::Option(element) => pending.push(element),
+                ValueType::Struct(id) | ValueType::Enum(id) if seen.insert(id.index()) => match self.types.get(id.index()).map(|data| &data.kind) {
+                    Some(ModelTypeKind::Struct { fields, .. }) => pending.extend(fields.iter().map(|(_, field)| field)),
+                    Some(ModelTypeKind::Enum { variants, .. }) => pending.extend(variants.iter().flat_map(|variant| variant.fields.iter().map(|(_, field)| field))),
+                    None => {}
+                },
+                _ => {}
+            }
+        }
+        false
+    }
+
     /// The constants of integer types wider than 64 bits, in id order.
     pub fn wides(&self) -> &[WideData] {
         &self.wides

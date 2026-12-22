@@ -4,7 +4,7 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use crate::contributions::Contributions;
-use crate::ids::{ExpressionId, FunctionId, StatementId};
+use crate::ids::{ExpressionId, StatementId};
 use crate::model::{BodyData, BranchKind, CarrierRole, FunctionData, Ir, IrOrigin, QuantityRole, ValueType};
 
 /// What names and bounds the code being walked.
@@ -172,8 +172,6 @@ pub(super) struct CodeWalk {
     pub(super) statements_done: HashSet<(StatementId, WalkPosition, bool, u32)>,
     /// Expressions being walked: meeting one again is a cycle.
     pub(super) on_stack: HashSet<ExpressionId>,
-    /// The functions this owner's code calls.
-    pub(super) calls: BTreeSet<FunctionId>,
     /// The follow-up steps of the step being taken, in evaluation order.
     pub(super) pending: Vec<WalkStep>,
 }
@@ -197,7 +195,6 @@ impl CodeWalk {
             done: HashSet::new(),
             statements_done: HashSet::new(),
             on_stack: HashSet::new(),
-            calls: BTreeSet::new(),
             pending: Vec::new(),
         };
         walk.intern_scope();

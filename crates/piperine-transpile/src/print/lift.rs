@@ -28,6 +28,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
             ValueType::F64 => "f64".to_string(),
             ValueType::Bool => "bool".to_string(),
             ValueType::Unit => "()".to_string(),
+            ValueType::Text => "runtime::UnsignedInteger<32>".to_string(),
             ValueType::UnsignedInteger(n) => format!("runtime::UnsignedInteger<{n}>"),
             ValueType::Integer(n) => format!("runtime::Integer<{n}>"),
             ValueType::Fn(..) => "()".to_string(),
@@ -62,7 +63,7 @@ impl<'r, 'ir> RealLift<'r, 'ir> {
                 format!("({source}).map(|element{depth}_| {inner})")
             }
             ValueType::Struct(_) | ValueType::Enum(_) => format!("({source}).lift::<{real}>()"),
-            ValueType::Bool | ValueType::Unit | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => source.to_string(),
+            ValueType::Bool | ValueType::Unit | ValueType::Text | ValueType::UnsignedInteger(_) | ValueType::Integer(_) | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Fn(..) => source.to_string(),
         }
     }
 

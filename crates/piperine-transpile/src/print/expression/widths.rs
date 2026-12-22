@@ -60,7 +60,7 @@ impl NumberTypes {
                 ModelTypeKind::Struct { fields, .. } => fields.iter().any(|(_, field)| Self::within(ir, field, seen)),
                 ModelTypeKind::Enum { variants, .. } => variants.iter().any(|variant| variant.fields.iter().any(|(_, field)| Self::within(ir, field, seen))),
             },
-            ValueType::Struct(_) | ValueType::Enum(_) | ValueType::F64 | ValueType::Bool | ValueType::Unit => false,
+            ValueType::Struct(_) | ValueType::Enum(_) | ValueType::F64 | ValueType::Bool | ValueType::Unit | ValueType::Text => false,
         }
     }
 }

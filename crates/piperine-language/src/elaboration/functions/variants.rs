@@ -1,6 +1,7 @@
 //! Variants: one IR function per `fn` and half of its result.
 //!
-//! A function is lowered once for each list of generic arguments (a value has no flag, §3.3): the
+//! A function is lowered once for each list of generic arguments and, for arguments chosen at run time, each tuple of their
+//! leaf sets (P3.3, third class; a value has no flag, §3.3): the
 //! whole result, or, for a function returning an `Option`, one IR function for each half of the
 //! pair. A function as written keeps its source name; an instance of a generic function is named
 //! `item::<arguments>` and records the instance it is (§3.8.10).
@@ -16,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use piperine_ir::{FunctionId, BuildFunctionSpec, GenericInstance, ValueType};
 
 use super::instances::{ConcreteValue, FunctionInstance};
+use crate::evaluation::LeafArguments;
 use crate::msl::Diagnostic;
 use crate::pom::{DeclarationId, DeclarationKind};
 
@@ -46,7 +48,7 @@ impl Half {
 /// The variants requested so far.
 #[derive(Default)]
 pub(in crate::elaboration) struct Variants {
-    ids: BTreeMap<(DeclarationId, Vec<ConcreteValue>, Half), FunctionId>,
+    ids: BTreeMap<(DeclarationId, Vec<ConcreteValue>, LeafArguments, Half), FunctionId>,
     /// By id: the generic instance the variant is, `None` for a function as written.
     generic: Vec<Option<GenericInstance>>,
     /// By id: the result type once the variant is lowered; `None` while its body is being
@@ -135,7 +137,14 @@ impl FunctionLowering<'_, '_, '_> {
     /// of the arguments set while its body is lowered. The 1 025th specialisation of one function is `E0106`
     /// (Appendix C.2): a recursion whose type or const arguments grow at each level ends there.
     pub(in crate::elaboration) fn request_instance(&mut self, function: DeclarationId, arguments: Vec<ConcreteValue>, half: Half) -> Option<(FunctionId, ValueType)> {
-        let key = (function, arguments.clone(), half);
+        self.request_specialisation(function, arguments, LeafArguments::default(), half)
+    }
+
+    /// [`FunctionLowering::request_instance`] for the specialisation whose carried parameters take the leaf sets `leaves`: one
+    /// IR function for each distinct tuple, memoised, the parameters typed by the enum over their leaves. One with leaves is
+    /// named from the instance and its id, `apply::<..>$set3`, and records no generic instance, whose name is the instance's.
+    pub(in crate::elaboration) fn request_specialisation(&mut self, function: DeclarationId, arguments: Vec<ConcreteValue>, leaves: LeafArguments, half: Half) -> Option<(FunctionId, ValueType)> {
+        let key = (function, arguments.clone(), leaves.clone(), half);
         if let Some(id) = self.state.functions.variants.ids.get(&key).copied() {
             return match self.state.functions.variants.results[id.index()].clone() {
                 Some(ret) => Some((id, ret)),
@@ -158,7 +167,7 @@ impl FunctionLowering<'_, '_, '_> {
             return None;
         }
         let id = FunctionId(self.state.functions.variants.results.len() as u32);
-        let generic = (!arguments.is_empty()).then(|| {
+        let generic = (!arguments.is_empty() && leaves.is_empty()).then(|| {
             let instance = FunctionInstance { item: function, arguments: arguments.clone() };
             GenericInstance { item: self.impl_qualified_name(function), arguments: instance.argument_names(self) }
         });
@@ -169,9 +178,14 @@ impl FunctionLowering<'_, '_, '_> {
         self.state.functions.variants.continuous.push(false);
         self.elaboration.state.functions.variants.assumed.push(self.declared_result(function, half));
         self.state.functions.variants.open.insert(id);
+        let outer = self.state.values.leaf_values.substitute(&leaves);
         let spec = crate::stack::Stack::wide(|| self.lower_variant(id, function, &arguments, half));
+        self.state.values.leaf_values.restore(outer);
         self.state.functions.variants.open.remove(&id);
-        let spec = spec?;
+        let mut spec = spec?;
+        if !leaves.is_empty() {
+            spec.name = format!("{}$set{}", spec.name, id.index());
+        }
         let ret = spec.return_type.clone();
         self.state.functions.variants.continuous[id.index()] = self.continuous(spec.body);
         self.state.functions.variants.results[id.index()] = Some(ret.clone());
@@ -190,7 +204,7 @@ impl FunctionLowering<'_, '_, '_> {
         match (declared.as_ref(), half) {
             (Some(_), Half::Presence) if payload.is_some() => ValueType::Bool,
             (Some(_), _) if let Some(payload) = payload => self.stored_value_type(payload).unwrap_or(ValueType::Unit),
-            (Some(ty), _) => self.value_type(&ty).unwrap_or(ValueType::Unit),
+            (Some(ty), _) => self.computed_value_type(&ty).unwrap_or(ValueType::Unit),
             (None, _) => ValueType::Unit,
         }
     }

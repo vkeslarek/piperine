@@ -786,6 +786,18 @@ fn a_float_literal_receiver_keeps_its_width_in_a_reaction() {
 }
 
 #[test]
+fn a_suffixed_float_literal_receiver_runs_in_a_reaction() {
+    // §1.4.4 (merge point 4h item 14): `4.0f32.sqrt()` is 2 and `2.25f64.sqrt()` is 1.5 in a param value, an analog body and a reaction
+    // (a reaction was rustc `E0689`): 2 * 100 + 1.5
+    let expected = 2.0 * 100.0 + 1.5;
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), expected, FixesReadings::source_op("suffixed_receiver.msl", top));
+    }
+    let committed = FixesReadings::first_commit("suffixed_receiver.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(expected))], "the reaction commits the same value at the first rising edge");
+}
+
+#[test]
 fn a_path_qualified_struct_literal_runs_in_a_param_value() {
     // NAME-07: `a::S { x: 5.0 }.x + b::S { x: 5.0 }.x` as the argument of a param is 10 as it is in a body (it was E0161 "cannot find `S`")
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchL", "v(n)", Coordinate::OperatingPoint), 10.0, FixesReadings::node_op("owner_paths.msl", "BenchL", "n"));
@@ -1103,4 +1115,18 @@ fn a_compound_assignment_over_a_struct_runs_in_a_param_value() {
         let committed = FixesReadings::first_commit("compound_struct.msl", "BenchD", &format!("BenchD.lv{row}"));
         assert_eq!(committed, vec![(NS, CarrierBytes::real(value))], "row {row}: the reaction commits the same value");
     }
+}
+
+#[test]
+fn a_project_function_named_like_a_library_function_runs_its_own() {
+    // NAME-07: the project's `vt()` (3) and `std::analog::vt(300.0)` (k 300 / q) are two functions, in a param value, an analog
+    // body and a reaction
+    let expected = 3.0 + 1.380649e-23 * 300.0 / 1.602176634e-19;
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), expected, FixesReadings::source_op("library_names.msl", top));
+    }
+    let committed = FixesReadings::first_commit("library_names.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed.len(), 1, "one commit: {committed:?}");
+    let value = f64::from_le_bytes(committed[0].1.clone().try_into().expect("eight bytes of an `f64`"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchD", "lv", Coordinate::OperatingPoint), expected, value);
 }
