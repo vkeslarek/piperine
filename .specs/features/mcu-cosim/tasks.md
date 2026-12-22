@@ -1340,8 +1340,8 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] `main` is an ancestor of `feature/mcu-cosim`; the Build line and the touched crates' targets pass; `check_proofs.py mcu-cosim` is green at the merge
-- [ ] `check_commit.py` passes on the merge message
+- [x] `main` is an ancestor of `feature/mcu-cosim`; the Build line and the touched crates' targets pass; `check_proofs.py mcu-cosim` is green at the merge (no spec-closure merge was needed: `origin/main` f826f3852 was already an ancestor of `feature/mcu-cosim`, so no merge commit)
+- [x] `check_commit.py` passes on the merge message (no merge commit; nothing to check)
 
 **Tests**: review
 **Gate**: quick - the Build line and `cargo test -p <crate>` of each crate the resolution touched
@@ -1360,7 +1360,7 @@ T52 -> T53
 
 **Done when**:
 
-- [ ] The three stages are green; `main` equals `feature/mcu-cosim` on the remote; the worktree is removed
+- [x] The three stages are green; `main` equals `feature/mcu-cosim` on the remote; the worktree is removed (Build 0 warnings, 5 `--no-run` lines ok; `cargo test --workspace` 6051 passed, 0 failed; buck stage 110 passed, 0 failed)
 
 **Tests**: review
 **Gate**: build - the three stages of the full gate
