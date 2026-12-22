@@ -169,7 +169,7 @@ analysis = "tran"
 reason = "deviations.md VBIC-4: vbicload.c 1095-1100 stamp the right side of Qbcx as the whole current cbcx of its state, with neither the term -gbcx Vbcx that every other charge has (1079, 1087) nor VBICtype, so each converged time point adds the conductance ag0 dQbcx/dVbcx between baseBI and collCX: on storage_time with qco = 1e-12, v(out) at 50 ns is 0.4888 V with tmax 0.1 ns and 0.5264 V with 0.01 ns (0.42058 V and 0.42065 V with qco = 0). ngspice's answer depends on the step and is no oracle; the transient cells run with qco 0, and qco is held in DC by quasi_saturation and in AC by ft_low and ft_peak, whose stamp (vbicacld.c 453-459) is right"
 
 [[cell]]
-condition = "the transient of an npn from the initial junction voltages icvbe and icvce (uic)"
+condition = "the transient of an npn from the initial junction voltages icvbe and icvce (uic); the card has no extrinsic resistance and the default 0.1 Ohm of rci, rbi, rbp, and ngspice's .ic sets the terminals b and c to icvbe and icvce, so ngspice starts from the library's held operating point to within the drop of 0.1 Ohm; cje and cjc of 10 pF slow the first nanoseconds to a pace both integrators resolve (ngspice's answer moves by 0.04 of the contract from a step cap of 0.1 ns to 0.01 ns)"
 analysis = "tran"
 case = "initial_conditions"
 quantities = ["v(c)", "v(b)"]
