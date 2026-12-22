@@ -181,6 +181,7 @@ Record	Record.analysis	bound	a field of the delivered record
 Record	Record.fields	bound	a field of the delivered record
 Record	Record.instance	bound	a field of the delivered record
 Record	Record.iteration	bound	a field of the delivered record
+Record	Record.microstep	bound	a field of the delivered record
 Record	Record.stream	bound	a field of the delivered record
 Record	Record.time	bound	a field of the delivered record
 Record::holds	Record.field	bound	a Python mapping lookup over the ordered fields

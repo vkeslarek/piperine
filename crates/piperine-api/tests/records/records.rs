@@ -156,7 +156,7 @@ fn an_emit_gives_one_record_with_time_instance_stream_and_fields() {
     let observation = |bytes: Vec<u8>| SideObservation {
         path: "Top.m.s".into(),
         analysis: SideAnalysisKind::Transient,
-        time: 1e-6,
+        time: 1e-6, microstep: 0,
         kind: ObservationKind::Record { site: Some((0, 0)), bytes },
     };
     let whole = streams.decode(&observation(bytes.clone())).expect("a record").unwrap_or_else(|f| panic!("{f}"));
@@ -183,7 +183,7 @@ fn a_record_holds_its_declared_fields_only() {
     let session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
     let streams = Streams::of(Arc::new(session.ir().clone()));
     let decode = |bytes: Vec<u8>| {
-        let observation = SideObservation { path: "Top.m.s".into(), analysis: SideAnalysisKind::Transient, time: 1e-6, kind: ObservationKind::Record { site: Some((0, 0)), bytes } };
+        let observation = SideObservation { path: "Top.m.s".into(), analysis: SideAnalysisKind::Transient, time: 1e-6, microstep: 0, kind: ObservationKind::Record { site: Some((0, 0)), bytes } };
         streams.decode(&observation).expect("a record observation")
     };
     let record = decode(vec![1]).unwrap_or_else(|f| panic!("{f}"));
@@ -374,7 +374,7 @@ fn a_stream_named_like_a_signal_of_the_same_record_size_keeps_the_signals_change
 fn a_false_finish_field_does_not_end_the_run() {
     // FIX-01 AC 3 at the host (§19 rule 4): `finish` is the field a host reads to end the run, and only a true one does;
     // the language writes it true alone (code-clarity T119), but a record may carry it false
-    let simulation = |fields: Vec<(String, ApiRecordField)>| Record { time: 1e-9, instance: "Top".into(), stream: "sim".into(), fields, iteration: None, analysis: None };
+    let simulation = |fields: Vec<(String, ApiRecordField)>| Record { time: 1e-9, microstep: 0, instance: "Top".into(), stream: "sim".into(), fields, iteration: None, analysis: None };
     assert!(simulation(vec![("finish".into(), ApiRecordField::Bool(true))]).holds("finish"));
     assert!(!simulation(vec![("finish".into(), ApiRecordField::Bool(false))]).holds("finish"), "false does not end the run");
     assert!(!simulation(vec![("msg".into(), ApiRecordField::Text("note".into()))]).holds("finish"), "an unknown field does not end the run");
@@ -484,4 +484,16 @@ fn elab08_ac3_record_field_enum_without_repr_enum_r() {
             vec![leaf("", TableCell::Text("T".into())), leaf("T.0", TableCell::Text("big".into()))],
         ]
     );
+}
+
+#[test]
+fn strm02_ac1_write_record_time_t_time_point_microstep() {
+    // STRM-02 AC 1 (§19 rule 1): every record carries `t`, `n` and the path of its instance. The reaction at 1 us runs in
+    // microstep 0 of that instant; its commit to `k` wakes the second reaction in microstep 1 of the same instant
+    let modules = "module M() { signal k: Bit<u8> = 0; }\ndigital for M { on at(1u) { k <- 1; emit(\"s\", seen: k); } on k.changed() { emit(\"s\", seen: k); } }\n";
+    let records = RecordRun::records(&RecordSource::design(modules, "    let m = M();\n"));
+    let places: Vec<(i64, u32, &str)> = records.iter().map(|r| ((r.time / 1e-15).round() as i64, r.microstep, r.instance.as_str())).collect();
+    assert_eq!(places, [(1_000_000_000, 0, "Top.m"), (1_000_000_000, 1, "Top.m")], "{records:?}");
+    let seen: Vec<&ApiRecordField> = records.iter().map(|r| &r.fields[0].1).collect();
+    assert_eq!(seen, [&ApiRecordField::Integer(0), &ApiRecordField::Integer(1)]);
 }

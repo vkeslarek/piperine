@@ -24,12 +24,14 @@ use crate::failure::Failure;
 use crate::recorder::Recorder;
 use crate::table::TableCell;
 
-/// One `emit` record: when, which instance's site, which stream, and its fields in source
-/// order.
+/// One `emit` record: when (the time of its point and the microstep), which instance's site, which stream, and its
+/// fields in source order (§19 rule 1).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Record {
     /// Simulation time of the observation.
     pub time: f64,
+    /// The microstep of the instant at `time` in which the record was written; 0 for a record the analog side writes.
+    pub microstep: u32,
     /// Path of the emitting instance.
     pub instance: String,
     /// Name of the emitted stream.
@@ -46,7 +48,7 @@ pub struct Record {
 impl Record {
     /// A record with no field, at time 0: what `Streams::decode_into` fills.
     pub(crate) fn empty() -> Record {
-        Record { time: 0.0, instance: String::new(), stream: String::new(), fields: Vec::new(), iteration: None, analysis: None }
+        Record { time: 0.0, microstep: 0, instance: String::new(), stream: String::new(), fields: Vec::new(), iteration: None, analysis: None }
     }
 
     /// Whether the field `name` is the `bool` true on this record: a `sim` record's `finish` or
@@ -269,7 +271,7 @@ impl Streams {
     fn warning_record(o: &SideObservation, code: &str, message: &str) -> Record {
         let text = |value: &str| ApiRecordField::Text(value.to_string());
         let fields = vec![("kind".to_string(), text("warning")), ("code".to_string(), text(code)), ("msg".to_string(), text(message))];
-        Record { time: o.time, instance: o.path.clone(), stream: ReservedStream::Simulation.name().to_string(), fields, iteration: None, analysis: Some(o.analysis) }
+        Record { time: o.time, microstep: o.microstep, instance: o.path.clone(), stream: ReservedStream::Simulation.name().to_string(), fields, iteration: None, analysis: Some(o.analysis) }
     }
 
     /// The record of a `TRACE` write `o` (Newton iteration `iteration`): the site's stream and
@@ -307,7 +309,7 @@ impl Streams {
         let written = (0..stream.fields.len() as u32).filter(|field| stream.fields.get(*field as usize).is_none_or(|f| texts.iter().all(|(name, _)| *name != f.name)));
         let mut fields = written.map(value).collect::<Result<Vec<_>, Failure>>()?;
         fields.extend(texts.into_iter().map(|(name, text)| (name.to_string(), ApiRecordField::Text(text.to_string()))));
-        Ok(Record { time: o.time, instance: instance.to_string(), stream: stream.name.clone(), fields, iteration: Some(iteration), analysis: Some(o.analysis) })
+        Ok(Record { time: o.time, microstep: o.microstep, instance: instance.to_string(), stream: stream.name.clone(), fields, iteration: Some(iteration), analysis: Some(o.analysis) })
     }
 
     /// The value of a record field of type `value_type` held in `slice`. A `str` chosen at run time is the text its index
@@ -376,6 +378,7 @@ impl Streams {
         }
         fill.finish();
         record.time = o.time;
+        record.microstep = o.microstep;
         record.instance.clear();
         record.instance.push_str(instance);
         record.stream.clear();

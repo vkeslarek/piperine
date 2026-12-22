@@ -94,7 +94,7 @@ fn a_trace_of_a_rejected_attempt_is_delivered_with_its_iteration() {
     let trace = SideObservation {
         path: "top.d1.trace".into(),
         analysis: SideAnalysisKind::OperatingPoint,
-        time: 1.0,
+        time: 1.0, microstep: 0,
         kind: ObservationKind::Trace { iteration: 3, bytes: vec![0] },
     };
     a.traces.push_back(vec![trace.clone()]);
@@ -269,7 +269,7 @@ impl SinkObservations {
         SideObservation {
             path: path.into(),
             analysis: SideAnalysisKind::OperatingPoint,
-            time,
+            time, microstep: 0,
             kind: ObservationKind::Commit { reaction: 0, statement: 0, made: 0, due: 0, bytes: vec![1] },
         }
     }
@@ -287,6 +287,6 @@ impl SinkObservations {
 
     /// The trace helper `trace`.
     fn trace(path: &str, time: f64, iteration: u32) -> SideObservation {
-        SideObservation { path: path.into(), analysis: SideAnalysisKind::OperatingPoint, time, kind: ObservationKind::Trace { iteration, bytes: vec![] } }
+        SideObservation { path: path.into(), analysis: SideAnalysisKind::OperatingPoint, time, microstep: 0, kind: ObservationKind::Trace { iteration, bytes: vec![] } }
     }
 }

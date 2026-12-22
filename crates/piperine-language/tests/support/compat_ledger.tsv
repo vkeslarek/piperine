@@ -22,7 +22,7 @@ refused-after	8b		A host `set` that fails a param's `where`, in every path
 refused-after	10b		Hand-written devices: `WHOLE_ARRAY` on `DISCRETE_PIN_CHANGED`, a second writer of a facet, a wrong `size`, an invalid default shape
 behaves-otherwise	7a		An anonymous instance has its own path and params, and its records carry its path (they were its placer's); `<module>$<k>` becomes `<module>#[<k>]`; the default table of `run` hides anonymous instances
 behaves-otherwise	9c	crates/piperine-api/tests/records/streams.rs::strm01_ac1_identify_stream_name_alone_across_design_records	A stream is one for the design, addressed by name, not per instance
-behaves-otherwise	9c		A record carries `t` and `n` (the tick is printed today): every record golden moves
+behaves-otherwise	9c	crates/piperine-api/tests/records/records.rs::strm02_ac1_write_record_time_t_time_point_microstep	A record carries `t` and `n` (the tick is printed today): every record golden moves
 behaves-otherwise	7b		The instance of an arm not taken by a `const` `if`/`match` does not exist: its reactions no longer run or emit
 behaves-otherwise	9a	crates/piperine-solver/tests/transient/crossing_rules.rs::diag03_ac4_expression_cross_not_finite_raise_w0501_crossing	`x as T` with `x: T` warns (`W0101`); a non-finite `cross` expression warns (`W0501`); an `in` port whose `= value` a connection discards warns (`W0301`)
 behaves-otherwise	4e	crates/piperine-language/tests/types_generics/lookup.rs::edge9_tr_f_x_written_x_carrier_tr	`Tr::f(c)` with `c` a discrete carrier and `Tr` implemented for both the nature and its value calls the nature's impl; today it calls the value's (probe `r2`: `Tw::twice(c)` is 2 today, 1 after, as `c.twice()` already is)

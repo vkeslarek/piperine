@@ -239,7 +239,7 @@ pub enum SideAnalysisKind {
 }
 
 /// One thing the sink sees (ABI §4.2, §6.6, §12). The sides fill
-/// `path`, `time` and `kind`; the protocol stamps `analysis`.
+/// `path`, `time`, `microstep` and `kind`; the protocol stamps `analysis`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SideObservation {
     /// Path identifying the observed circuit item.
@@ -248,6 +248,9 @@ pub struct SideObservation {
     pub analysis: SideAnalysisKind,
     /// Observation time in seconds.
     pub time: f64,
+    /// The microstep of the instant at `time` that made the observation; 0 for what the analog side observes, whose
+    /// solve has no microstep.
+    pub microstep: u32,
     /// Observed event and its associated data.
     pub kind: ObservationKind,
 }
@@ -256,7 +259,7 @@ impl SideObservation {
     /// An observation with an empty path at time 0, a `Crossing`: what `SideObservations::reused` gives when it
     /// has no room kept.
     fn empty() -> SideObservation {
-        SideObservation { path: String::new(), analysis: SideAnalysisKind::default(), time: 0.0, kind: ObservationKind::Crossing }
+        SideObservation { path: String::new(), analysis: SideAnalysisKind::default(), time: 0.0, microstep: 0, kind: ObservationKind::Crossing }
     }
 
     /// Takes the vector of the observation's bytes out, emptied with its room kept (an empty one when its kind holds

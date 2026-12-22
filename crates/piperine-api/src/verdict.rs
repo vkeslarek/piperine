@@ -120,6 +120,7 @@ mod tests {
         fn check(name: &str, pass: ApiRecordField) -> Record {
             Record {
                 time: 1e-6,
+                microstep: 0,
                 instance: "Top.mon".into(),
                 stream: "checks".into(),
                 fields: vec![("kind".into(), ApiRecordField::Text("require".into())), ("name".into(), ApiRecordField::Text(name.into())), ("pass".into(), pass)],
@@ -129,16 +130,17 @@ mod tests {
         }
 
         fn other(stream: &str) -> Record {
-            Record { time: 0.0, instance: "Top.mon".into(), stream: stream.into(), fields: vec![("pass".into(), ApiRecordField::Bool(false))], iteration: None, analysis: None }
+            Record { time: 0.0, microstep: 0, instance: "Top.mon".into(), stream: stream.into(), fields: vec![("pass".into(), ApiRecordField::Bool(false))], iteration: None, analysis: None }
         }
 
         fn sim(fields: Vec<(String, ApiRecordField)>) -> Record {
-            Record { time: 2e-9, instance: "Top.m".into(), stream: "sim".into(), fields, iteration: None, analysis: None }
+            Record { time: 2e-9, microstep: 0, instance: "Top.m".into(), stream: "sim".into(), fields, iteration: None, analysis: None }
         }
 
         fn target(name: &str, margin: ApiRecordField) -> Record {
             Record {
                 time: 1e-6,
+                microstep: 0,
                 instance: "Top.mon".into(),
                 stream: "checks".into(),
                 fields: vec![("kind".into(), ApiRecordField::Text("target".into())), ("name".into(), ApiRecordField::Text(name.into())), ("margin".into(), margin)],

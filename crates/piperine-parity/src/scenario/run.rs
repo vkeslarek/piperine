@@ -163,7 +163,7 @@ mod tests {
     impl Records {
         /// A record of `stream` with the field `pass`, when given.
         fn of(stream: &str, pass: Option<bool>) -> Record {
-            Record { time: 0.0, instance: "top.mon".into(), stream: stream.into(), fields: pass.map(|flag| ("pass".to_string(), ApiRecordField::Bool(flag))).into_iter().collect(), iteration: None, analysis: None }
+            Record { time: 0.0, microstep: 0, instance: "top.mon".into(), stream: stream.into(), fields: pass.map(|flag| ("pass".to_string(), ApiRecordField::Bool(flag))).into_iter().collect(), iteration: None, analysis: None }
         }
     }
 

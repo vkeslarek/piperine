@@ -67,6 +67,12 @@ impl NativeRecord {
         self.record.time
     }
 
+    /// The microstep of the instant in which the record was written.
+    #[getter]
+    fn microstep(&self) -> u32 {
+        self.record.microstep
+    }
+
     /// The path of the emitting instance.
     #[getter]
     fn instance(&self) -> &str {
