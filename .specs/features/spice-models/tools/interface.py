@@ -659,6 +659,14 @@ ROW_OVERRIDES.update({
     ("hisimhv2", "tnom"): {"unit": "°C", "meaning": "Nominal temperature, in degrees Celsius (spec 22.13 rule 10): ngspice's table says [K], but `hsmhv2set.c` 1723 adds 273.15 to it.", "given": "default (`hsmhv2set.c` 450 sets 27 when not given, not the run's nominal temperature)"},
 })
 
+# `Bsim4Soi`: the first-iteration seed of `off` and the out-of-range selectors (b4soild.c 581-631, b4soiset.c)
+ROW_OVERRIDES.update({
+    ("bsimsoi", "off"): {"given": "flag; the first iteration starts every voltage at 0 instead of the guess vgs = type vth0 + 0.1 (`b4soild.c` 581-631)"},
+    ("bsimsoi", "soimod"): {"given": "default (the instance value overrides the model's when it is in range, one param: design 3.2 rule 3; out of range ngspice keeps the model's value for an instance value, `b4soiset.c` 2243-2249, and sets 0 for a model value, 155-160, with the warning \"has been set to its default value: 0\": the module sets 0)"},
+    ("bsimsoi", "rgatemod"): {"given": "default (the instance value overrides the model's when it is in range, one param: design 3.2 rule 3; out of range ngspice keeps the model's value for an instance value, `b4soiset.c` 2369-2375, and sets 0 for a model value, 164-170, with the warning \"has been set to its default value: 0\": the module sets 0)"},
+    ("bsimsoi", "rbodymod"): {"given": "default (the instance value overrides the model's when it is in range, one param: design 3.2 rule 3; out of range ngspice keeps the model's value for an instance value, `b4soiset.c` 2411-2416, and sets 0 for a model value, 208-213, with the warning \"has been set to its default value: 0\": the module sets 0)"},
+})
+
 INTROS.update({
     "bsim3soi_pd": "ngspice: element `M`, `.model ... nmos|pmos level=57` (`bsim3soi_pd/`). BSIM3SOI 2.2.3, partially depleted: the floating or contacted body with its diode, bipolar, recombination, tunnelling, GIDL and impact-ionization currents, the gate tunnelling current, self-heating and the charges of each `capmod`. The equations are written once in the private module `Bsim3SoiPdDevice(d, g, s, e, p, b, t)`; the six terminal lists ngspice accepts are the public modules below.",
     "bsim3soi_fd": "ngspice: element `M`, `.model ... nmos|pmos level=55` (`bsim3soi_fd/`). BSIM3SOI 2.1, fully depleted. The equations are written once in the private module `Bsim3SoiFdDevice(d, g, s, e, p, b, t)`; the six terminal lists are the public modules below.",
