@@ -79,6 +79,11 @@ impl ModuleTyping<'_, '_> {
                 self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, value, "E0210"));
             }
+            (Some(continuous), _) if matches!(continuous.innermost(), CheckedType::Node(_)) => {
+                let span = self.state.design.expression_node(default).span;
+                self.coded(file, "E0311", span, "a port of a continuous nature takes no initial value (§8.1.7)".to_string(), "no initial value here");
+                self.expressions().infer(default);
+            }
             _ => {
                 let span = self.state.design.expression_node(default).span;
                 self.refuse(file, span, StructureForm::PortDefaultValue);

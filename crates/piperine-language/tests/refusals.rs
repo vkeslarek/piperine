@@ -372,3 +372,14 @@ fn ref10_ac4_task_breakdown_enumerate_outcome_rows_no_sub() {
     let expected: Vec<(&str, &str, String, &str)> = UnnamedRows::EXPECTED.iter().map(|(family, variant, outcome, task, phase)| (*family, *variant, UnnamedRows::outcome_cell(outcome, task), *phase)).collect();
     assert_eq!(unnamed, expected, "the eighteen rows no sub-family pattern names, each with its outcome, its task and the phase of that task");
 }
+
+#[test]
+fn diag02_ac1_define_pnnnn_codes_0_3_p0001_means() {
+    // DIAG-02 AC 1: §0.3 defines the `P` codes, `P0001` a valid form not implemented and `P0004` a failed invariant, and
+    // the refusal the front end words is the first
+    let index = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/spec/index.md")).expect("the index of the spec is readable");
+    let row = |code: &str| index.lines().find(|line| line.trim_start().starts_with(&format!("| `{code}` |"))).unwrap_or_else(|| panic!("§0.3 has no row for {code}")).to_string();
+    assert!(row("P0001").contains("valid by this specification and not implemented"), "{}", row("P0001"));
+    assert!(row("P0004").contains("invariant of the implementation failed"), "{}", row("P0004"));
+    assert_eq!(Refusal::of(ValueForm::Assignment).diagnostic(Span::default()).code, "P0001");
+}

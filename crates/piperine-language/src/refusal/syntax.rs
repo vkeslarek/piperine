@@ -4,7 +4,7 @@
 
 use super::forms::{ItemForm, PatternForm, ValueForm};
 use super::RefusedForm;
-use crate::pom::{BinaryOperator, DeclarationKind, BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind};
+use crate::pom::{DeclarationKind, BodyExpressionKind, BodyPatternKind, BodyStatementKind, BodyTypeKind};
 
 impl RefusedForm {
     /// The form of an expression the checker does not type.
@@ -40,30 +40,6 @@ impl RefusedForm {
             BodyExpressionKind::Try(_) => ValueForm::TryExpression.into(),
             BodyExpressionKind::Error => ValueForm::MalformedExpression.into(),
         }
-    }
-
-    /// The form of a binary operator the checker does not type; `None` for `%`, which every number types (§1.5.22).
-    pub fn binary_operator(op: BinaryOperator) -> Option<RefusedForm> {
-        Some(match op {
-            BinaryOperator::Add => ValueForm::OperatorAdd.into(),
-            BinaryOperator::Sub => ValueForm::OperatorSubtract.into(),
-            BinaryOperator::Mul => ValueForm::OperatorMultiply.into(),
-            BinaryOperator::Div => ValueForm::OperatorDivide.into(),
-            BinaryOperator::Rem => return None,
-            BinaryOperator::BitXor => ValueForm::OperatorBitXor.into(),
-            BinaryOperator::BitAnd => ValueForm::OperatorBitAnd.into(),
-            BinaryOperator::BitOr => ValueForm::OperatorBitOr.into(),
-            BinaryOperator::Shl => ValueForm::OperatorShiftLeft.into(),
-            BinaryOperator::Shr => ValueForm::OperatorShiftRight.into(),
-            BinaryOperator::And => ValueForm::OperatorLogicalAnd.into(),
-            BinaryOperator::Or => ValueForm::OperatorLogicalOr.into(),
-            BinaryOperator::Eq => ValueForm::OperatorEqual.into(),
-            BinaryOperator::Ne => ValueForm::OperatorNotEqual.into(),
-            BinaryOperator::LessThan => ValueForm::OperatorLess.into(),
-            BinaryOperator::LessEqual => ValueForm::OperatorLessOrEqual.into(),
-            BinaryOperator::GreaterThan => ValueForm::OperatorGreater.into(),
-            BinaryOperator::GreaterEqual => ValueForm::OperatorGreaterOrEqual.into(),
-        })
     }
 
     /// The form of a statement the checker does not type.

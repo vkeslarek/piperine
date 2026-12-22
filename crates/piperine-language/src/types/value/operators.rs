@@ -128,7 +128,7 @@ impl OperatorTrait {
     }
 
     /// The operator as written, for messages.
-    fn symbol(self) -> &'static str {
+    pub(super) fn symbol(self) -> &'static str {
         match self {
             Self::BitAnd => "&",
             Self::BitOr => "|",

@@ -430,6 +430,7 @@ impl ExpressionTyping<'_, '_> {
                 let bitwise = op != BinaryOperator::Rem;
                 let waits = self.operands_wait_for_use(whole, lhs, rhs);
                 let (first, _) = self.literal_last(lhs, rhs);
+                let mark = self.state.diagnostics.count();
                 // `%` of two floats of one width is the truncated remainder (§1.5.22); a struct, an enum or a type parameter takes the operator from the `impl` of its trait; a built-in type does when the
                 // project writes an `impl` of the trait for it and the right operand is no bare literal (Appendix H.10)
                 let first_ty = match self.operator_by_trait(whole, op, lhs, rhs) {
@@ -443,30 +444,35 @@ impl ExpressionTyping<'_, '_> {
                     // M1 operators do, an `f64`
                     None if !bitwise => Some(CheckedType::F64),
                     None => {
-                        self.refuse_binary_operator(file, span, op);
+                        self.mistyped_operator(file, span, op, mark);
                         None
                     }
                 }
             }
-            BinaryOperator::Shl | BinaryOperator::Shr => match self.infer(lhs) {
-                Some(t) if t.is_integer() => {
-                    self.shift_amount(rhs);
-                    Some(t)
+            BinaryOperator::Shl | BinaryOperator::Shr => {
+                let mark = self.state.diagnostics.count();
+                match self.infer(lhs) {
+                    Some(t) if t.is_integer() => {
+                        self.shift_amount(rhs);
+                        Some(t)
+                    }
+                    Some(t) if Self::takes_operator_traits(&t) => OperatorTrait::of_binary(op).and_then(|operator| self.operator_call(whole, operator, lhs, &t, Some(rhs))),
+                    _ => {
+                        self.mistyped_operator(file, span, op, mark);
+                        None
+                    }
                 }
-                Some(t) if Self::takes_operator_traits(&t) => OperatorTrait::of_binary(op).and_then(|operator| self.operator_call(whole, operator, lhs, &t, Some(rhs))),
-                _ => {
-                    self.refuse_binary_operator(file, span, op);
-                    None
-                }
-            },
+            }
         }
     }
 
-    /// Refuses the binary operator `op` the checker does not type, by the name of its form; `%` is typed for every
-    /// number and has none.
-    fn refuse_binary_operator(&mut self, file: FileId, span: Span, op: BinaryOperator) {
-        if let Some(form) = RefusedForm::binary_operator(op) {
-            self.refuse(file, span, form);
+    /// `E0180` at `span` for operands the operator `op` does not accept (§1.5), unless typing them, from `mark` on,
+    /// already said what is wrong.
+    fn mistyped_operator(&mut self, file: FileId, span: Span, op: BinaryOperator, mark: usize) {
+        let Some(operator) = OperatorTrait::of_binary(op) else { return };
+        if self.state.diagnostics.count() == mark {
+            let symbol = operator.symbol();
+            self.coded(file, "E0180", span, format!("mismatched types: the operator `{symbol}` does not accept these operands (§1.5)"), "no such operator for these operands");
         }
     }
 
@@ -812,7 +818,8 @@ impl ExpressionTyping<'_, '_> {
                 Some(width) => Some(width),
                 None if let Some(read) = self.primitive_owned_constant(expr) => read,
                 None => {
-                    self.refuse(file, node.span, ValueForm::UnresolvedName);
+                    let written = self.state.design.path_node(*path).segments.iter().map(|segment| segment.name.text.as_str()).collect::<Vec<_>>().join("::");
+                    self.coded(file, "E0161", node.span, format!("`{written}` does not resolve (§1.1)"), "names nothing");
                     None
                 }
             },

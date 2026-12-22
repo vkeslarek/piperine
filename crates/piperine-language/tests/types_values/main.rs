@@ -3,6 +3,7 @@
 
 mod calls;
 mod casts;
+mod diagnostics;
 mod expected_types;
 mod explicit;
 mod integers;

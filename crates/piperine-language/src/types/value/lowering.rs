@@ -218,7 +218,7 @@ impl ExpressionTyping<'_, '_> {
         let Some(width) = width else {
             // a width the fold already refused (`E0103`) is that one fault, said once
             if self.state.diagnostics.count() == mark {
-                self.refuse_with(file, span, ValueForm::WithWidthThatIsNotIntegerLiteral, [family.name().to_string()]);
+                self.coded(file, "E0103", span, format!("the width of `{}` is an integer const expression `>= 1` (§1.1)", family.name()), "not a width");
             }
             return None;
         };
