@@ -116,6 +116,9 @@ class Version:
 
 def before_eight(version, mobility_models):
     """The changes 4.8 made that every earlier version lacks: each edit cites the file of the version it follows."""
+    # the reported qinv is scaled by m before 4.8 (b4v7ask.c 225-227, b4v6ask.c 222-224, b4v5ask.c 220-222)
+    version.edit("let qinv = if thermal_model == 0 { inversion_charge } else { 0.0 };",
+                 "let qinv = if thermal_model == 0 { multiplier * inversion_charge } else { 0.0 };")
     prefix = version.prefix
     # no mult_i, mult_q, mult_fn, no ketac and its binning, no gidlclamp, no idovvds (the param table of the version)
     version.remove_params(["mult_i", "mult_q", "mult_fn", "ketac", "lketac", "wketac", "pketac", "gidlclamp", "idovvds"])

@@ -3339,7 +3339,7 @@ analog for Bsim4V5 {
     let qd = charge_multiplier * intrinsic.drain;
     let qs = charge_multiplier * intrinsic_source_mode;
     // the inversion charge is computed for tnoimod 0 only (b4ld.c 2981-3004); ngspice reports zero otherwise
-    let qinv = if thermal_model == 0 { inversion_charge } else { 0.0 };
+    let qinv = if thermal_model == 0 { multiplier * inversion_charge } else { 0.0 };
     // the channel-reflected gate conductance and the NQS conductance exist only where ngspice computes them (b4ld.c 2191,
     // 3916)
     let gcrg = if gate_model > 1 || transient_nqs != 0 || ac_nqs != 0 { current_multiplier * gate_channel_conductance } else { 0.0 };
