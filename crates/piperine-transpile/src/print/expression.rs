@@ -1012,10 +1012,25 @@ impl<'a> ExpressionPrinter<'a> {
         }
     }
 
+    /// Whether `receiver` is a plain Rust float (`f32`, or `f64` outside analog code).
+    fn is_native_float(&self, receiver: ExpressionId) -> bool {
+        match self.ir.expression_type(receiver) {
+            ValueType::F32 => true,
+            ValueType::F64 => self.plain,
+            _ => false,
+        }
+    }
+
     /// `receiver.method(args)`, each row by its MSL name (`Method::name`).
     fn method(&self, method: ValueMethod, receiver: ExpressionId, args: &[ExpressionId]) -> Result<ExpressionPiece, TranspileError> {
         if let (ValueMethod::DivEuclid, Some(function), [divisor]) = (method, self.native_float_division(receiver), args) {
             let call = format!("runtime::numbers::arithmetic::NativeFloats::{function}({}, {})", self.expression(receiver)?, self.expression(*divisor)?);
+            return Ok(ExpressionPiece::new(call, Precedence::Atom));
+        }
+        if let (ValueMethod::Clamp, [lo, hi]) = (method, args)
+            && self.is_native_float(receiver)
+        {
+            let call = format!("runtime::real::PlainClamp::clamped({}, {}, {})", self.receiver_text(receiver)?, self.expression(*lo)?, self.expression(*hi)?);
             return Ok(ExpressionPiece::new(call, Precedence::Atom));
         }
         let name = method.name();
