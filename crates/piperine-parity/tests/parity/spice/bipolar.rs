@@ -11,6 +11,7 @@ use piperine_parity::compile_cache::CompileCache;
 use piperine_parity::contract::{Coordinate, Point, ToleranceContract};
 use piperine_parity::ngspice::Ngspice;
 use piperine_parity::sinks::Kept;
+use piperine_parity::source::run::SourceRun;
 use piperine_parity::spice::walker::MatrixWalker;
 use piperine_solver::prelude::{AcSweepAnalysisOptions, AnalysisContext};
 
@@ -291,4 +292,51 @@ fn a_hicum2_pnp_is_the_npn_mirrored() {
         ToleranceContract::DC_CURRENT.assert(&Point::new("hicum2 pnp", "i(v1)", Coordinate::Sweep(-base)), -npn_base, pnp_base);
         ToleranceContract::DC_CURRENT.assert(&Point::new("hicum2 pnp", "i(v2)", Coordinate::Sweep(-base)), -npn_collector, pnp_collector);
     }
+}
+
+/// The safe-operating-area records of `Hicum2` and `Hicum2SelfHeating` (`hicum2soachk.c` 40-66), which ngspice prints as
+/// warnings and no parity cell compares: the bench `tests/spice/bipolar/hicum2/soa_records.msl` places two transistors past
+/// each of their three bounds and one inside all three.
+struct HicumSafeOperatingArea;
+
+impl HicumSafeOperatingArea {
+    /// The three record streams of a HICUM, each with the terminal voltage it bounds in the bench: B-E 0.7 V, B-C 1.3 V, C-E 2 V.
+    const STREAMS: [(&'static str, f64); 3] = [
+        ("hicum2_base_emitter_over_voltage", 0.7),
+        ("hicum2_base_collector_over_voltage", 1.3),
+        ("hicum2_collector_emitter_over_voltage", 2.0),
+    ];
+
+    /// Every record of the bench's transient.
+    fn records() -> Vec<Record> {
+        SourceRun::in_directory("tests/spice/bipolar/hicum2").records_of("soa_records.msl", "SoaRecords")
+    }
+
+    /// The real field `name` of `record`.
+    fn real(record: &Record, name: &str) -> f64 {
+        match record.fields.iter().find(|(field, _)| field == name) {
+            Some((_, ApiRecordField::Real(value))) => *value,
+            other => panic!("`{}` carries the real field `{name}`: {other:?}", record.stream),
+        }
+    }
+}
+
+#[test]
+fn a_hicum2_past_each_safe_operating_area_bound_writes_its_record_and_one_inside_writes_none() {
+    let records = HicumSafeOperatingArea::records();
+    // `past` is a `Hicum2` with bounds 0.5, 1.0, 1.5 V and `heated` a `Hicum2SelfHeating` with 0.6, 1.2, 1.9 V, in the
+    // order of the streams; `within` has 0.8, 1.4, 2.1 V
+    for (instance, limits) in [("past", [0.5, 1.0, 1.5]), ("heated", [0.6, 1.2, 1.9])] {
+        for ((stream, voltage), limit) in HicumSafeOperatingArea::STREAMS.iter().zip(limits) {
+            let written: Vec<&Record> = records.iter().filter(|record| record.instance == format!("SoaRecords.{instance}") && record.stream == *stream).collect();
+            assert!(!written.is_empty(), "`{instance}` past its bound of {limit} V writes `{stream}`: {records:?}");
+            for record in written {
+                assert_eq!(HicumSafeOperatingArea::real(record, "limit"), limit, "`{instance}` writes its own bound in `{stream}`");
+                let quantity = format!("{instance} {stream}");
+                ToleranceContract::DC_VOLTAGE.assert(&Point::new("hicum2 soa_records", &quantity, Coordinate::Time(record.time)), *voltage, HicumSafeOperatingArea::real(record, "voltage"));
+            }
+        }
+    }
+    let inside: Vec<&Record> = records.iter().filter(|record| record.instance == "SoaRecords.within").collect();
+    assert!(inside.is_empty(), "`within` stays inside its bounds and writes no record: {inside:?}");
 }

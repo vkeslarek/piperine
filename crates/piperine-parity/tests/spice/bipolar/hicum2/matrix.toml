@@ -436,7 +436,7 @@ contract = "DC_CURRENT"
 [[cell]]
 condition = "the safe-operating-area check of vbe_max, vbc_max and vce_max"
 analysis = "op"
-reason = "hicum2soachk.c prints its warnings as text and the oracle compares no warning, so no contract of contract.rs applies; the limits are set by the twin parameter_coverage, whose operating point stays inside them"
+reason = "hicum2soachk.c prints its warnings as text and moves no vector, so no contract of contract.rs applies; the limits are set by the twin parameter_coverage, whose operating point stays inside them, and the records the module writes past each bound are read by the test a_hicum2_past_each_safe_operating_area_bound_writes_its_record_and_one_inside_writes_none on the bench soa_records.msl of this directory (no .cir)"
 
 [[cell]]
 condition = "the operating-point variables of hicum2ask.c (gmi, ft, betadc, cpii, cmui, the reported currents and conductances)"
