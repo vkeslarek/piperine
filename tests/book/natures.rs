@@ -263,7 +263,8 @@ fn e0240_a_branch_joins_two_nodes_of_one_nature() {
 fn e0210_an_initial_value_cannot_read_a_carrier() {
     // natures~42b8e61d: "E0210 signal y: Bit<u8> = count;": an initial value is a constant
     let faulty = Faulty::elaborating("natures~42b8e61d", "module Top(in count: Bit<u8>) { signal y: Bit<u8> = count; }\n", "Top");
-    assert!(faulty.first("E0210").message.starts_with("an initial value reads a carrier: it is committed at (0, 0)"), "{}", faulty.first("E0210").message);
+    // re-pinned with T217: the judge of row 10 of T1 says it, naming the position and the read
+    assert!(faulty.first("E0210").message.starts_with("the initial value of a signal admits at most `param`") && faulty.first("E0210").message.contains("it reads `count`"), "{}", faulty.first("E0210").message);
 }
 
 #[test]

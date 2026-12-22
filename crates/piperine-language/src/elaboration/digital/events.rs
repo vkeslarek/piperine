@@ -27,6 +27,7 @@ use piperine_ir::{BinaryOp, Event, EventSource, Expression, ExpressionId as Lowe
 
 use super::elements::ElementLookup;
 use crate::elaboration::elaborator::ElaboratorScope;
+use crate::elaboration::value::optional_inputs::OptionalInputRead;
 use crate::refusal::forms::AnalogForm;
 use crate::pom::{BinaryOperator, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution, BodyStatementId};
 use crate::types::{Builtin, Callee};
@@ -325,7 +326,7 @@ impl DigitalLowering<'_, '_, '_> {
     }
 
     /// The argument of `cross` or `at`, which belongs to the event: it may bind no local.
-    fn event_argument(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
+    pub(in crate::elaboration) fn event_argument(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
         let before = scope.values.locals.len();
         // a `let` of the argument is its source expression at each read; a `match` reads its scrutinee at each test (§13 rule 4)
         let outer = (std::mem::replace(&mut scope.values.inline_lets, true), std::mem::replace(&mut scope.digital.no_locals, true));
@@ -340,65 +341,36 @@ impl DigitalLowering<'_, '_, '_> {
         Some(lowered)
     }
 
-    /// The `ttol` or `etol` argument `arg` of `cross`, lowered: `Some(None)` for one left out or
-    /// given `None` (the watch keeps the solver's default), `Some(Some(value))` for a constant or
-    /// a param, `None` after a diagnostic. A value reaching a hoisted module's input (`above`'s
-    /// `cross(e, ttol, etol)`) is read in the caller's frame.
+    /// The `ttol` or `etol` argument `arg` of `cross`, lowered as an optional input (`optional_inputs.rs`): `Some(None)` for one
+    /// left out or given `None` (the watch keeps the solver's default), `Some(Some(value))` for the value the checker let stand
+    /// (row 17), `None` after a diagnostic.
     fn tolerance(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>) -> Option<Option<LoweredExpr>> {
-        self.optional_constant(scope, arg, "a `cross` tolerance")
+        let lowered = self.values().optional_input(scope, arg, OptionalInputRead::EventArgument)?;
+        if let (Some(value), Some(arg)) = (lowered, arg) {
+            self.refuse_known_tolerance(scope, arg, value);
+        }
+        Some(lowered)
     }
 
-    /// The optional argument `arg`, lowered as [`tolerance`](Self::tolerance) reads one: `Some(None)`
-    /// for one left out or given `None`, `Some(Some(value))` for a constant or a param, `None` after a
-    /// diagnostic naming `what` (`delay`'s `max` is read the same way, §14.6).
-    pub(in crate::elaboration) fn optional_constant(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, what: &str) -> Option<Option<LoweredExpr>> {
-        let Some(arg) = arg else { return Some(None) };
-        let node = self.state.design.expression_node(arg).clone();
-        match &node.kind {
-            BodyExpressionKind::Parenthesized(inner) => return self.optional_constant(scope, Some(*inner), what),
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(resolution) if self.state.design.language_items().names(resolution, LanguageItem::OptionNone) => return Some(None),
-                Some(PomResolution::Declaration(decl)) => match self.structure().input_of(scope, decl) {
-                    Some(None) => return Some(None),
-                    Some(Some(given)) => return self.structure().in_caller(scope, |this, scope| this.digital().optional_constant(scope, Some(given), what)),
-                    None => {}
-                },
-                _ => {}
-            },
-            BodyExpressionKind::Call { arguments: args, .. } if self.values().is_some_call(arg) => {
-                let payload = args.first().map(|a| a.value);
-                return self.optional_constant(scope, payload, what);
-            }
-            _ => {}
+    /// The number the lowered `value` is when it is a literal or the negation of one.
+    fn known_number(&self, value: LoweredExpr) -> Option<f64> {
+        match self.state.builder.expression_kind(value)? {
+            Expression::Real(real) => Some(real.get()),
+            Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression } => self.known_number(*expression).map(|number| -number),
+            _ => None,
         }
-        if !self.constant_or_param(scope, arg) {
-            self.refuse_with(scope.values.file, node.span, AnalogForm::ThatIsNotConstantOrParam, [what.to_string()]);
-            return None;
-        }
-        Some(Some(self.event_argument(scope, arg)?))
     }
 
-    /// Whether the source expression `expr` reads only literals, constants and params (so no
-    /// carrier, probe or local), through operators; an input of a hoisted module is judged by
-    /// what its caller gave.
-    fn constant_or_param(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> bool {
-        let node = self.state.design.expression_node(expr).clone();
-        match &node.kind {
-            BodyExpressionKind::Literal(_) => true,
-            BodyExpressionKind::Parenthesized(inner) | BodyExpressionKind::Unary { expression: inner, .. } | BodyExpressionKind::Cast { expression: inner, .. } => self.constant_or_param(scope, *inner),
-            BodyExpressionKind::Binary { left: lhs, right: rhs, .. } => self.constant_or_param(scope, *lhs) && self.constant_or_param(scope, *rhs),
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::PreludeFamily { .. } | PomResolution::Ground) => true,
-                Some(PomResolution::Declaration(decl)) => match self.structure().input_of(scope, decl) {
-                    Some(None) => false,
-                    Some(Some(given)) => self.structure().in_caller(scope, |this, scope| Some(this.digital().constant_or_param(scope, given))).unwrap_or(false),
-                    // a value input of an instance that keeps its own body is a param of it (`hoist.rs`)
-                    None => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Param(_) | DeclarationKind::Const(_)) || (scope.values.frame == 0 && scope.values.params.contains_key(&decl)),
-                },
-                _ => false,
-            },
-            _ => false,
+    /// `E0510` when the tolerance `value` of `cross`, written as `arg`, is a number known here that is not finite and positive
+    /// (§17.3); one known only in the run is judged there.
+    fn refuse_known_tolerance(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId, value: LoweredExpr) {
+        let Some(number) = self.known_number(value) else { return };
+        if number.is_finite() && number > 0.0 {
+            return;
         }
+        let span = self.state.design.expression_node(arg).span;
+        let message = format!("a `cross` tolerance must be finite and positive, and this one is {number} (§17.3)");
+        self.report(scope.values.file, crate::msl::Diagnostic::new("E0510", message, span, "not finite and positive"));
     }
 
     /// The index among the params of the body of the param a receiver names, when it is one of the

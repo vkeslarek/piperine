@@ -17,6 +17,9 @@ impl ModuleTyping<'_, '_> {
     pub(in crate::types) fn module_result(&mut self, decl: DeclarationId, module: &ModuleData) {
         let data = self.state.design.declaration_data(decl);
         let (file, name_span) = (data.file, data.name.as_ref().map_or(data.span, |n| n.span));
+        if let Some(result) = module.result {
+            self.state.positions.note(result, 20, "a result expression");
+        }
         match (module.return_type, module.result) {
             (Some(ret), Some(result)) => match self.expressions().lower_type(ret) {
                 Some(ty) => self.expressions().check_as(result, &ty, "E0301"),
@@ -94,6 +97,10 @@ impl ModuleTyping<'_, '_> {
     pub(in crate::types) fn event_result_out_of_place(&mut self, expr: BodyExpressionId) -> bool {
         let node = self.state.design.expression_node(expr).clone();
         let BodyExpressionKind::Call { class: CallClass::Instance { module: Some(module), .. }, .. } = &node.kind else { return false };
+        // a placement already refused where it stands (a reaction body, a function body) is reported there, by the judge
+        if self.state.positions.holds_misplaced(expr) {
+            return true;
+        }
         let name = self.state.design.declaration_data(*module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
         let file = self.file_of_expression(expr);
         let message = format!("the `Event` result of `{name}` is read outside an event position, where an event could not be written (§8.3.10)");

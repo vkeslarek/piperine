@@ -436,8 +436,10 @@ impl LibraryPrinter {
     }
 
     /// The expressions the running bodies evaluate themselves: their `analog` block, `where`
-    /// checks, drives, event guards and crossings, reactions and the densities of their `noise` sources; the functions they call are
-    /// reached from these.
+    /// checks, drives, event guards, crossings and the tolerances of a `cross`, reactions, the densities of their `noise`
+    /// sources, and what each site of the `analog` block evaluates on its own (a derivative's state and `abstol`, a delay's
+    /// input, time and maximum, a convolution's input, kernel and tolerances, a last-accepted input, the condition of a
+    /// `limit`); the functions they call are reached from these.
     pub(crate) fn roots<'a>(ir: &Ir, bodies: impl IntoIterator<Item = piperine_ir::Body<'a>>) -> Vec<ExpressionId> {
         let mut exprs: Vec<ExpressionId> = Vec::new();
         for body in bodies {
@@ -449,7 +451,8 @@ impl LibraryPrinter {
             for e in body.events() {
                 exprs.extend(e.guard);
                 match e.source {
-                    EventSource::Cross { expression: x, .. } | EventSource::At(x) => exprs.push(x),
+                    EventSource::Cross { expression: x, ttol, etol } => exprs.extend([Some(x), ttol, etol].into_iter().flatten()),
+                    EventSource::At(x) => exprs.push(x),
                     EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => {}
                 }
             }
@@ -457,6 +460,11 @@ impl LibraryPrinter {
                 exprs.extend(Self::statement_expressions(ir, &r.statements));
             }
             exprs.extend(body.noise_sources().iter().map(|source| source.density));
+            exprs.extend(body.derivatives().iter().flat_map(|site| [site.state].into_iter().chain(site.abstol)));
+            exprs.extend(body.delays().iter().flat_map(|site| [site.input, site.time].into_iter().chain(site.maximum)));
+            exprs.extend(body.convolutions().iter().flat_map(|site| [site.input, site.second_integral, site.steady, site.response].into_iter().chain(site.relative_tolerance).chain(site.absolute_tolerance)));
+            exprs.extend(body.last_accepted().iter().map(|site| site.input));
+            exprs.extend(body.limits().iter().chain(body.stimuli()).filter_map(|site| site.enabled));
         }
         exprs
     }

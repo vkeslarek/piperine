@@ -25,11 +25,11 @@ A **record** is a set of named, typed fields written by one execution of one `em
 **Syntax**
 
 ```
-pub extern "intrinsic" fn emit<F: RecordFields>(stream: str, ..fields: F);   // §22.9
+pub extern "intrinsic" fn emit<F: RecordFields>(#[stage(const)] stream: str, ..fields: F);   // §22.9
 ```
 
 `emit` is a call (§3.2): its first argument is the stream name, relative to the instance (rule
-2), a `str` known at elaboration; each field `name: value` is one named field. There is no macro
+2), a `str` known at elaboration (Appendix B.2.1, row 5); each field `name: value` is one named field. There is no macro
 definition and no `!` form (Appendix A.1 rule 4).
 
 > **Resolution.** The stream name is a text known at elaboration, because metadata lists every
@@ -37,9 +37,10 @@ definition and no `!` form (Appendix A.1 rule 4).
 
 **Static semantics.**
 
-10. `emit` is allowed in a reaction and in `analog` (`E0601`). A `fn` that calls it is
-    callable only where `emit` is (§3, Appendix B.2). `emit("s");` among the items of a module
-    body is an expression statement there, `E0404` (§10 rule 8).
+10. `emit` is allowed in a reaction and in `analog`; written anywhere else, or reached through a
+    `fn` called anywhere else, it is `E0601` (the effect `emits`, Appendix B.2.1). A `fn` that
+    calls it is callable only where `emit` is (§3, Appendix B.2). `emit("s");` among the items
+    of a module body is an expression statement there, `E0404` (§10 rule 8).
 11. Each field's type implements `RecordValue` (§3.2.13). Field names are distinct within one
     `emit`.
 12. Within one stream, fields of the same name have the same type at every site.
@@ -110,8 +111,8 @@ so a reduction reports the value it computed, not the one it stored.
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0601` | `emit` written outside a reaction, `analog` or a `fn`. A call of an emitting `fn` in a wrong position is `E0122` (§3); `emit("s");` as a statement of a module body is `E0404` (§10 rule 8). | elaboration |
-| `E0602` | The stream of an `emit` is not a text known at elaboration, reported when the call is elaborated. | elaboration |
+| `E0601` | `emit` written, or reached through a function or a function value (a closure, a function named as a value) called there or given to a call, outside a reaction and `analog`; `emit("s");` as a statement of a module body is `E0404` (§10 rule 8). | elaboration |
+| `E0602` | The stream of an `emit` is not a `str` known at elaboration (Appendix B.2.1, row 5), reported when the call is elaborated. | elaboration |
 | `E0603` | A site reached from `analog` writes `sim` or `checks`, or an `emit` names either. | elaboration |
 | `E0604` | A field name is repeated in one `emit`, or in one call of a function that declares a named variadic (§3.2.12), forwarded fields included. | elaboration |
 | `E0605` | A field's type conflicts with another site of the same stream (rule 12). | elaboration |
@@ -162,7 +163,7 @@ pub const extern "intrinsic" fn include_str(path: str) -> str;   // §22.6.4
 
 **Static semantics.**
 
-1. `include_str` is a `const` expression, allowed in `const` items only (§14).
+1. `include_str` is legal wherever an expression is, because its result has stage `const` when its path does (Appendix B.2.1, row 6). A path later than `const`, written there or reached through a function, is `E0611`. `E0610` is retired.
 2. The path is relative to the source file that contains the `include_str`.
 3. The file is read once, at elaboration. Its content is part of the elaborated design. A
    later change to the file has no effect until the host re-elaborates.
@@ -181,8 +182,7 @@ during a run. Data that changes between runs is a param, set by the host (§23).
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0610` | `include_str` used outside a `const` item. | elaboration |
-| `E0611` | The argument of `include_str` is not a string literal. | elaboration |
+| `E0611` | The argument of `include_str` is not a `str` known at elaboration (Appendix B.2.1, row 6). | elaboration |
 | `E0612` | The file cannot be read. The report names the resolved path. | elaboration |
 | `E0613` | The file is not valid UTF-8. | elaboration |
 | `E0614` | A parsed array does not fit the `const`'s type (rule 5). The report names the file and the row. | elaboration |

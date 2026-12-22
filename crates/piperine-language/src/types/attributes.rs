@@ -16,7 +16,8 @@ enum AttributeSite {
     ExternFunction,
     /// An `extern` module: `#[link(..)]`.
     ExternModule,
-    /// An `extern "intrinsic"` function or module: `#[stage(S)]` (outside `std` the item itself is `E0125`).
+    /// An `extern "intrinsic"` function or module, a method of an `extern "intrinsic"` trait, a parameter of one, or a
+    /// trait: `#[stage(S)]` (outside `std` the item itself is `E0125`).
     IntrinsicItem,
     /// Where a doc comment attaches (A.4 rule 1): `#[doc = ".."]`, the form a doc comment stands for (A.1). A function
     /// parameter and `self` take no `#[doc]`, only the attributes whose row names them (`#[stage(S)]`).
@@ -32,7 +33,7 @@ impl AttributeSite {
             AttributeSite::Enum => matches!(kind, DeclarationKind::Enum(_)),
             AttributeSite::ExternFunction => matches!(kind, DeclarationKind::Fn(f) if f.abi.is_some()),
             AttributeSite::ExternModule => matches!(kind, DeclarationKind::Module(m) if m.abi.is_some()),
-            AttributeSite::IntrinsicItem => Self::is_intrinsic_item(kind) || Self::is_parameter_of_intrinsic(design, decl),
+            AttributeSite::IntrinsicItem => Self::is_intrinsic_item(kind) || matches!(kind, DeclarationKind::Trait(_)) || Self::is_method_of_intrinsic_trait(design, decl) || Self::is_parameter_of_intrinsic(design, decl),
             AttributeSite::DocComment => kind.takes_doc_comment(),
         }
     }
@@ -40,6 +41,13 @@ impl AttributeSite {
     /// Whether `kind` is an `extern "intrinsic"` function or module.
     fn is_intrinsic_item(kind: &DeclarationKind) -> bool {
         matches!(kind, DeclarationKind::Fn(f) if f.is_intrinsic()) || matches!(kind, DeclarationKind::Module(m) if m.is_intrinsic())
+    }
+
+    /// Whether `decl` is a method declared in an `extern "intrinsic"` trait: the engine gives its body, and its declaration
+    /// states its stage.
+    fn is_method_of_intrinsic_trait(design: &Design, decl: DeclarationId) -> bool {
+        let data = design.declaration_data(decl);
+        matches!(data.kind, DeclarationKind::Fn(_)) && data.parent.is_some_and(|owner| matches!(design.declaration_data(owner).kind, DeclarationKind::Trait(_)) && design.declaration_data(owner).kind.is_intrinsic())
     }
 
     /// Whether `decl` is a parameter of an `extern "intrinsic"` function or a port of an `extern "intrinsic"` module
@@ -57,7 +65,7 @@ impl AttributeSite {
             AttributeSite::Enum => "an `enum`",
             AttributeSite::ExternFunction => "an `extern \"C\" fn`",
             AttributeSite::ExternModule => "an `extern` module",
-            AttributeSite::IntrinsicItem => "an `extern \"intrinsic\"` function or module, or a parameter of one",
+            AttributeSite::IntrinsicItem => "an `extern \"intrinsic\"` function, module or trait method, a parameter of one, or a trait",
             AttributeSite::DocComment => "a node that takes a doc comment (A.4 rule 1)",
         }
     }

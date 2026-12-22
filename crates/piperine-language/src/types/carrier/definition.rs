@@ -158,9 +158,11 @@ impl CarrierTyping<'_, '_> {
 
     /// `place = value [after delay];`
     pub(in crate::types) fn definition(&mut self, data: &DefinitionData) {
-        self.state.carriers.in_definition += 1;
+        self.state.positions.note(data.value, 12, "a definition");
+        if let Some(after) = data.after {
+            self.state.positions.note(after, 12, "the delay of a definition's `after`");
+        }
         self.definition_parts(data);
-        self.state.carriers.in_definition -= 1;
     }
 
     /// The parts of a definition, checked with the position recorded (`definition`).
@@ -176,14 +178,6 @@ impl CarrierTyping<'_, '_> {
         }
         if let Some(after) = data.after {
             self.expressions().check_as(after, &CheckedType::F64, "E0433");
-        }
-        for (expr, what) in [(Some(data.value), "a definition"), (data.after, "the delay of a definition")] {
-            let Some(expr) = expr else { continue };
-            if self.analog().continuous(expr) {
-                let span = self.state.design.expression_node(expr).span;
-                let message = format!("{what} reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()`, directly or through a `let`, a function or a result: it must be a discrete expression (§8.2.5)");
-                self.coded(file, "E0336", span, message, "a continuous expression");
-            }
         }
         let Some(DriveTarget { carrier, element, reached, .. }) = target else { return };
         if reached {
@@ -225,24 +219,6 @@ impl CarrierTyping<'_, '_> {
             self.state.carriers.book.defined_elements.define(carrier, element, span);
         }
         self.state.carriers.book.drive_element(carrier, element, DriveKind::Definition, span);
-    }
-
-    /// A continuous argument for the value input `input` of `module`, which a definition of `module`
-    /// reads, directly or through a `let` (§8.3.9): each read is checked as if the caller's expression
-    /// were written there, and a definition is discrete (§8.2.5), so it is `E0336` at the call `call`
-    /// naming the input. A discrete argument, or an input only an `analog` block reads, is accepted.
-    pub(in crate::types) fn definition_value_input(&mut self, call: BodyExpressionId, module: DeclarationId, input: DeclarationId, arg: BodyExpressionId) {
-        let read_by_a_definition = self.state.design.declaration_data(module).children.clone().into_iter().any(|child| match &self.state.design.declaration_data(child).kind {
-            DeclarationKind::Definition(definition) => [Some(definition.value), definition.after].into_iter().flatten().any(|expr| self.modules().reads_declaration(expr, input, &mut Vec::new())),
-            _ => false,
-        });
-        if !read_by_a_definition || !self.analog().continuous(arg) {
-            return;
-        }
-        let name = |decl: DeclarationId| self.state.design.declaration_data(decl).name.as_ref().map_or(String::new(), |n| n.text.clone());
-        let message = format!("the argument for the value input `{}` of `{}` is continuous (it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()`) and a definition of `{}` reads it: a definition is a discrete expression (§8.3.9, §8.2.5)", name(input), name(module), name(module));
-        let (file, span) = (self.file_of_expression(call), self.state.design.expression_node(call).span);
-        self.coded(file, "E0336", span, message, "a continuous argument read by a definition");
     }
 
     /// Whether a port or a signal declares an initial value.

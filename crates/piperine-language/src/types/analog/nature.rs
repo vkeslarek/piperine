@@ -200,6 +200,7 @@ impl AnalogTyping<'_, '_> {
     /// The initial value `init` of the resolved carrier `carrier` is the module's first drive of it, at `(0, 0)`: it
     /// picks the `impl Resolve` its type names like any drive (§5.2.3, §5.2.15).
     pub(in crate::types) fn resolved_initial(&mut self, carrier: DeclarationId, nature: DeclarationId, init: BodyExpressionId) {
+        self.state.positions.note(init, 10, "the initial value of a resolved carrier");
         self.within(crate::types::check::TypeCheckContext::Const, |this| {
             if let Some(picked) = crate::types::carrier::resolve_choice::ResolveChoice::new(this).pick(nature, init) {
                 this.state.result.carrier_drive_impls.entry(carrier).or_default().push(picked.implementation);

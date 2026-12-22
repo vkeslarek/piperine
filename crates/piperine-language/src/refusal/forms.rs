@@ -1081,8 +1081,6 @@ pub enum AnalogForm {
     TableModelCalledWithOtherThanThree,
     /// a `table_model` table that is not an array of `(f64, f64)` pairs known at elaboration
     TableModelTableThatIsNotArray,
-    /// {} that is not a constant or a param
-    ThatIsNotConstantOrParam,
 }
 
 impl AnalogForm {
@@ -1141,7 +1139,6 @@ impl AnalogForm {
         AnalogForm::ReceiverThatIsNotCarrierOfThis,
         AnalogForm::TableModelCalledWithOtherThanThree,
         AnalogForm::TableModelTableThatIsNotArray,
-        AnalogForm::ThatIsNotConstantOrParam,
     ];
 
     /// The rows of the family, one per form in declaration order.
@@ -1199,7 +1196,6 @@ impl AnalogForm {
         RefusalRow { form: RefusedForm::Analog(AnalogForm::ReceiverThatIsNotCarrierOfThis), text: "a receiver that is not a carrier of this module", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::TableModelCalledWithOtherThanThree), text: "a `table_model` called with other than three arguments", owner: RefusalOwner::Unswept },
         RefusalRow { form: RefusedForm::Analog(AnalogForm::TableModelTableThatIsNotArray), text: "a `table_model` table that is not an array of `(f64, f64)` pairs known at elaboration", owner: RefusalOwner::Unswept },
-        RefusalRow { form: RefusedForm::Analog(AnalogForm::ThatIsNotConstantOrParam), text: "{} that is not a constant or a param", owner: RefusalOwner::Unswept },
     ];
 
     /// The row of the form: its words and its owner.

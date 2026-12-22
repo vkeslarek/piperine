@@ -358,6 +358,7 @@ impl ConstEval<'_, '_> {
     /// A literal as the constant it is: a number of its type's width, a bool, a real.
     pub(super) fn literal(&mut self, expr: BodyExpressionId, kind: &LiteralKind) -> Result<TypeConstant, ConstFault> {
         let known = |value: TypeConstant| Ok(value);
+        self.literal_in_instance_range(expr, kind)?;
         if let Some(number) = self.number_literal(expr, kind) {
             return number;
         }
@@ -378,6 +379,24 @@ impl ConstEval<'_, '_> {
                 _ => Err(ConstFault::refused(expr, ConstantForm::IntegerLiteral)),
             },
             LiteralKind::Str { .. } => Err(ConstFault::refused(expr, ConstantForm::Literal)),
+        }
+    }
+
+    /// The integer literal `expr` whose type has a width of its generic item (`Int<N>`), judged in the width this instance gives
+    /// it: a value beyond it is `E0909` here, as the check judges a literal of a known width (§1.4.9, A.8 rule 8). Any other
+    /// literal was judged by the check.
+    fn literal_in_instance_range(&self, expr: BodyExpressionId, kind: &LiteralKind) -> Result<(), ConstFault> {
+        let LiteralKind::Integer(text) = kind else { return Ok(()) };
+        let node = self.design.expression_node(expr);
+        let file = self.design.declaration_data(node.owner).file;
+        let Some(negated) = self.types.generic_width_literal(file, node.span) else { return Ok(()) };
+        let Some(ty) = self.typed(expr) else { return Ok(()) };
+        match (NumberLiteral::new(text).integer_value(), ty.literal_max(negated)) {
+            (Some(value), Some(max)) if value > max => {
+                let message = format!("`{text}` is out of range: an integer literal beyond the range of `{}` in this instance", ty.name(self.design));
+                Err(ConstFault::Coded { expression: expr, code: "E0909", message, label: "literal out of range" })
+            }
+            _ => Ok(()),
         }
     }
 

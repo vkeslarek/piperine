@@ -7,6 +7,7 @@ use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyExpressionId, FileId, ReactionData};
 
 use crate::types::check::TypeCheckContext;
+use crate::types::stage::ReactionBody;
 use super::CarrierTyping;
 use super::element_target::{DriveKind, DriveTarget, Element};
 use crate::types::CheckedType;
@@ -15,6 +16,7 @@ impl CarrierTyping<'_, '_> {
     /// `on head { body }`.
     pub(super) fn reaction(&mut self, reaction: &ReactionData, file: FileId) {
         let span = self.state.design.expression_node(reaction.event).span;
+        self.state.positions.note(reaction.event, 20, "the event head of `on`");
         match self.infer_event_position(reaction.event) {
             Some(CheckedType::Event) | None => {}
             Some(other) => {
@@ -22,6 +24,8 @@ impl CarrierTyping<'_, '_> {
                 self.coded(file, "E0430", span, message, "not an `Event`");
             }
         }
+        let design = self.state.design;
+        ReactionBody::note(&mut self.state.positions, design, &reaction.body);
         let outer = self.state.values.replace_context(TypeCheckContext::Reaction);
         self.expressions().statements(&reaction.body.statements, Some(&CheckedType::Unit));
         self.state.values.set_context(outer);

@@ -790,7 +790,8 @@ fn e0434_a_digital_block_holds_only_reactions() {
 fn e0350_an_instance_is_not_placed_inside_a_reaction() {
     // digital~4bd60d1d: "E0350 on clk.rise() { let e = above(v(a)); ... }": name it in the body
     let faulty = Faulty::elaborating("digital~4bd60d1d", "module Top() { signal a: Electrical; }\ndigital for Top { on at(1u) { let e = above(v(a)); } }\n", "Top");
-    assert_eq!(faulty.first("E0350").message, "`above` is placed in a reaction body: it places no instance (§8.3.4)");
+    // re-pinned by T221 and T223 (rows 22 and 24 of T1): the one judge of positions says the placement, in the words of its row
+    assert_eq!(faulty.first("E0350").message, "`above` is placed in the body of a reaction, which admits no instance (Appendix B.2.1, row 22)");
 }
 
 #[test]

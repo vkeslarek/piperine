@@ -233,24 +233,24 @@ fn limexp_checks_with_its_closure_bindings() {
     assert_eq!(*types.local(CheckedSource::binding(&design, "x")).expect("x is typed"), CheckedType::F64);
 }
 
-/// The embedded standard library with the `#[stage(S)]` attribute written on a core module.
+/// The embedded standard library with the `#[stage(S)]` attribute of a core module replaced.
 struct MarkedCore;
 
 impl MarkedCore {
-    /// The line of `ddt` in `core.msl`, which names no stage.
-    const DDT: &'static str = "pub extern \"intrinsic\" module ddt(";
+    /// The declaration of `ddt` in `core.msl` with the stage `std` gives it.
+    const DDT: &'static str = "#[stage(continuous)]\n    pub extern \"intrinsic\" module ddt(";
 
-    /// The diagnostics of checking `Top` of `src` over the library whose `ddt` is written with `attribute` in front.
+    /// The diagnostics of checking `Top` of `src` over the library whose `ddt` is declared with `attribute` instead.
     fn diagnostics(attribute: &str, src: &str) -> Vec<DesignDiagnostic> {
-        Self::with_attribute(MarkedCore::DDT, attribute, src)
+        Self::with_attribute(MarkedCore::DDT, &format!("{attribute}\n    pub extern \"intrinsic\" module ddt("), src)
     }
 
-    /// The diagnostics of checking `Top` of `src` over the library whose item at `line` is written with `attribute` in front.
-    fn with_attribute(line: &str, attribute: &str, src: &str) -> Vec<DesignDiagnostic> {
+    /// The diagnostics of checking `Top` of `src` over the library whose text `line` of `core.msl` reads `replacement`.
+    fn with_attribute(line: &str, replacement: &str, src: &str) -> Vec<DesignDiagnostic> {
         let mut builder = Design::builder();
         for path in piperine_language::pom::StandardLibrary::paths() {
             let text = piperine_language::pom::StandardLibrary::file(path).expect("an embedded file");
-            let text = if path == "std/core.msl" { text.replacen(line, &format!("{attribute} {line}"), 1) } else { text.to_string() };
+            let text = if path == "std/core.msl" { text.replacen(line, replacement, 1) } else { text.to_string() };
             builder = builder.std_source(path.trim_start_matches("std/"), text);
         }
         let design = builder.source("top.msl", src).build();
@@ -265,8 +265,14 @@ fn a_declared_stage_is_the_result_stage() {
     let src = "module Top() { let e = at(ddt(1.0, None)); }";
     let found = MarkedCore::diagnostics("#[stage(solve)]", src);
     assert_eq!(CheckedSource::codes(&found), ["E0442"], "{found:?}");
-    // a result declared `#[stage(param)]` is discrete, whatever the argument is
+    // re-pinned with the merge of the 5a fix round (B2): a call of an item that declares its stage has the later of that stage and
+    // its inputs that write no limit, so a result declared `#[stage(param)]` over `v(p)` is still `continuous` and `at` is E0442
+    // (the judge of row 14 of T1 reports it, the continuity check that said "whatever the argument is" is gone); an argument
+    // that is itself discrete keeps the call discrete
     let src = "module Top(p: Electrical) { let e = at(ddt(v(p), None)); }";
+    let found = MarkedCore::diagnostics("#[stage(param)]", src);
+    assert_eq!(CheckedSource::codes(&found), ["E0442"], "{found:?}");
+    let src = "module Top(p: Electrical) { let e = at(ddt(1.0, None)); }";
     let found = MarkedCore::diagnostics("#[stage(param)]", src);
     assert!(found.is_empty(), "{found:?}");
 }

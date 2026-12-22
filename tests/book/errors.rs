@@ -278,7 +278,8 @@ fn e0350_is_an_instance_placed_where_none_is_placed() {
     let reaction = Faulty::elaborating("errors~4bd60d1d", "module R(p: Electrical) { }\nmodule Top() { }\ndigital for Top { on at(1u) { let r = R(gnd); } }\n", "Top");
     assert_eq!(reaction.pointed_at("E0350"), "R(gnd)");
     let function = Faulty::elaborating("errors~4bd60d1d", "module R(p: Electrical) { }\nmodule Top() { }\nfn f() -> f64 { let r = R(gnd); 1.0 }\ndigital for Top { on at(1u) { let x = f(); } }\n", "Top");
-    assert_eq!(function.first("E0350").message, "`R` is placed in a `fn` or a closure: it places no instance (§8.3.4)");
+    // re-pinned by T221 and T223 (rows 22 and 24 of T1): the one judge of positions says the placement, in the words of its row
+    assert_eq!(function.first("E0350").message, "`R` is placed in the body of a `fn`, a method or a closure, which admits no instance (Appendix B.2.1, row 24)");
 }
 
 #[test]

@@ -3,10 +3,10 @@
 //! environment functions of §14.4).
 
 use crate::refusal::forms::AnalogForm;
-use crate::msl::Span;
-use crate::pom::{BodyArgument, CoreFunctionClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, FnParamData, LanguageItem, ProbeRole, PomResolution};
+use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, LanguageItem, ProbeRole, PomResolution};
 
 use crate::types::check::TypeCheckContext;
+use crate::types::stage::{AnalysisArguments, ConstArguments, ContinuousInputs, CrossToleranceArguments, DelayArguments, MisplacedPlacement, PlacementClass, StageContract};
 use crate::types::module::tables::OpenPlacement;
 use super::AnalogTyping;
 use super::nature_rules::NatureRules;
@@ -39,9 +39,6 @@ impl AnalogTyping<'_, '_> {
     pub(in crate::types) fn inflow_read(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
-        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Const) {
-            self.coded(file, "E0450", node.span, "`inflow()` is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
-        }
         self.expressions().apply(expr, &[], args)?;
         let measured = match self.carriers().declared_port(recv) {
             Some((decl, CheckedType::Node(nature))) => matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Port(_)) && NatureRules::of(self.state.design, nature).flow,
@@ -89,15 +86,8 @@ impl AnalogTyping<'_, '_> {
         let slots = self.probe_slots(expr, *callee, args)?;
         // `None` in the place of the second node is the branch to the reference (§14.1)
         let nodes: Vec<BodyExpressionId> = slots.iter().enumerate().filter_map(|(at, slot)| slot.filter(|value| at == 0 || !self.state.design.names_none(*value))).collect();
-        // a function probes through a handle (§3 rule 7, §3.1.5), the optional second node of a probe function among them; a
-        // probe of anything else is out of place
-        let operands: Vec<BodyExpressionId> = nodes.iter().copied().filter(|operand| !self.is_optional_handle(*operand) && !self.is_reference_node(*operand)).collect();
-        // `gnd` is no handle: a probe of it alone has nothing to probe through, so it keeps the `E0450` of a probe in a function
-        let only_reference = nodes.iter().all(|node| self.is_reference_node(*node));
-        let through_handles = self.state.values.context() == TypeCheckContext::Function && !only_reference && (operands.is_empty() && !nodes.is_empty() || self.modules().probes_only_handles(&operands));
-        if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Const) && !through_handles {
-            self.coded(file, "E0450", node.span, "a probe is allowed in an `analog` block and a module body only".to_string(), "core primitive out of place");
-        }
+        // a function body admits what its call site admits (Appendix B.2.1, row 24): a probe there is no fault in itself, and
+        // a call that reads it where a position admits less is that position's code, at the call
         let typed = self.probe_natures(&nodes, file);
         let natures: Vec<DeclarationId> = typed.iter().filter_map(|operand| match operand {
             CheckedType::Node(nature) => Some(*nature),
@@ -183,40 +173,13 @@ impl AnalogTyping<'_, '_> {
         false
     }
 
-    /// Judge the place the core primitive `name` is written in against `class`, the class of the namespace that declares
-    /// it: a diagnostic of the place (`E0323`, `E0350`, `E0352` or `E0450`) when it may not stand there.
-    fn judge_core_place(&mut self, name: &str, class: CoreFunctionClass, file: crate::pom::FileId, span: crate::msl::Span) {
-        match (class, self.state.values.context()) {
-            (CoreFunctionClass::Constant | CoreFunctionClass::Solve, TypeCheckContext::Const) => {
-                let message = format!("`{name}` is an environment function and is not allowed in a const context");
-                self.coded(file, "E0323", span, message, "environment function in a const context");
-            }
-            (CoreFunctionClass::Constant | CoreFunctionClass::Solve, _) | (CoreFunctionClass::Structure, TypeCheckContext::Analog | TypeCheckContext::Module) | (CoreFunctionClass::Analog, TypeCheckContext::Analog) => {}
-            // §8.3: a core module placed in a reaction body is `E0350` as well.
-            (CoreFunctionClass::Structure, TypeCheckContext::Reaction) => {
-                let message = format!("`{name}` is a core module and cannot be placed in a reaction body");
-                self.coded(file, "E0350", span, message, "placement in a reaction body");
-            }
-            // §14 errors (§8.3) and §8.3.4: `ddt` and `limit` are core modules, so a placement in
-            // a `fn` or a closure is `E0350` and one in a const context is `E0352`.
-            (CoreFunctionClass::Structure, TypeCheckContext::Function) => {
-                let message = format!("`{name}` is a core module and cannot be placed in a `fn` or a closure");
-                self.coded(file, "E0350", span, message, "placement in a `fn` or a closure");
-            }
-            (CoreFunctionClass::Structure, TypeCheckContext::Const) => {
-                let message = format!("`{name}` is a core module and cannot be placed in a const context");
-                self.coded(file, "E0352", span, message, "placement in a const context");
-            }
-            (CoreFunctionClass::Analog, context) => {
-                let place = match context {
-                    TypeCheckContext::Function => "a `fn` or a closure",
-                    TypeCheckContext::Reaction => "a reaction body",
-                    TypeCheckContext::Const => "a param default, a `where` or a `const`",
-                    TypeCheckContext::Module => "a module body",
-                    TypeCheckContext::Analog => "an `analog` block",
-                };
-                self.coded(file, "E0450", span, format!("`{name}` is not allowed in {place}"), "core primitive out of place");
-            }
+    /// Record the placement of a core module as a position when `class` says it places instances: in a reaction body, a `fn` or
+    /// a closure it is a position of row 22 or 24 of T1, which the judge reports (`E0350`). What a core primitive's stage
+    /// exceeds is the stage of the position it stands in, which the judge reports too (`E0450`, rows 20, 22 and 24).
+    fn note_core_placement(&mut self, class: PlacementClass, expr: BodyExpressionId) {
+        if class == PlacementClass::Structure {
+            let context = self.state.values.context();
+            MisplacedPlacement::note(&mut self.state.positions, context, expr);
         }
     }
 
@@ -238,22 +201,29 @@ impl AnalogTyping<'_, '_> {
         None
     }
 
-    /// A placement of a core module of `std/core.msl` (§14): where it may stand is the class of the namespace that declares
+    /// A placement of a core module of `std/core.msl` (§14): where it may stand is the placement its declared stage gives
     /// it (`E0350`, `E0352`, `E0450`, `E0323`), a module with an `Event` result stands in an event position only (`E0443`,
     /// §13 rule 10), and its arguments bind to the ports its declaration writes (§3.2). The arguments of a core module are
     /// read through a result with a direct dependence (§8.3.6): a `let` that reads itself through one is a cycle with no
     /// unknown in it, except through `last_accepted`, whose result has none (§14.15.3).
     pub(in crate::types) fn core_module_call(&mut self, expr: BodyExpressionId, module: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
         let name = self.state.design.declaration_data(module).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let (params, result) = self.core_module_signature(module)?;
         if result == CheckedType::Event && self.state.values.event_slot() != Some(expr) {
-            self.carriers().core_event_out_of_place(expr, &name, args);
+            // an event source in a reaction body or a function body is a placement there (`E0350`, rows 22 and 24 of T1); the
+            // expression may be typed again outside that context, where it is already a position the judge reports
+            let context = self.state.values.context();
+            if MisplacedPlacement::note(&mut self.state.positions, context, expr) {
+                for arg in args {
+                    self.expressions().infer(arg.value);
+                }
+            } else if !self.state.positions.holds_misplaced(expr) {
+                self.carriers().core_event_out_of_place(expr, &name, args);
+            }
             return None;
         }
-        let class = self.core_class(module, &name, file, span)?;
-        self.judge_core_place(&name, class, file, span);
+        let class = StageContract::of(self.state.design, module).placement();
+        self.note_core_placement(class, expr);
         self.state.result.callees.insert(expr, Callee::CoreModule(item));
         let parameters = CallParameters::declared(&mut self.expressions(), module, 0, &params);
         // `last_accepted`'s result has no direct dependence on its input (§14.15.3); every other core module's has (§8.3.6)
@@ -261,16 +231,17 @@ impl AnalogTyping<'_, '_> {
         self.state.modules.begin_placement(placement);
         let bound = self.expressions().bind_and_check(expr, &parameters, &params, args, None);
         self.state.modules.end_placement();
-        bound?;
+        let (design, bound, context) = (self.state.design, bound?, self.state.values.context());
+        ConstArguments::note(&mut self.state.positions, design, module, &bound);
+        AnalysisArguments::note(&mut self.state.positions, design, module, &bound);
+        CrossToleranceArguments::note(&mut self.state.positions, design, module, &bound);
         if item == LanguageItem::At {
             self.carriers().scheduled_time(args);
         }
-        if item == LanguageItem::Convolve {
-            self.convolution_content(expr, args);
+        if item == LanguageItem::Delay {
+            DelayArguments::note(&mut self.state.positions, design, &bound);
         }
-        if item == LanguageItem::LastAccepted {
-            self.last_accepted_input(expr, args);
-        }
+        ContinuousInputs::note(&mut self.state.positions, design, context, module, &bound);
         Some(result)
     }
 
@@ -301,26 +272,12 @@ impl AnalogTyping<'_, '_> {
         params.zip(result)
     }
 
-    /// The class of the core function or core module `declaration` (§14). Every core item sits in a classed namespace of
-    /// `std/core.msl`, so a declaration with none is `P0004` (a defect of that `std`), never read as "allowed everywhere".
-    fn core_class(&mut self, declaration: DeclarationId, name: &str, file: FileId, span: Span) -> Option<CoreFunctionClass> {
-        let class = self.state.design.core_function_class(declaration);
-        if class.is_none() {
-            let message = format!("internal error: `{name}` is a core primitive with no class of namespace in the standard library");
-            self.coded(file, "P0004", span, message, "this is a bug in the standard library, not in the model");
-        }
-        class
-    }
-
-    /// A call of a core function of `std/core.msl` (§14): where it may stand is the class of the namespace that declares
+    /// A call of a core function of `std/core.msl` (§14): where it may stand is the placement its declared stage gives
     /// it (`E0450`, `E0323`), and its arguments bind to the parameters its declaration writes (§3.2). `ddx` and
     /// `analysis` judge their argument themselves (`E0451`, `P0001`).
     pub(in crate::types) fn core_function_call(&mut self, expr: BodyExpressionId, function: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
-        let name = self.state.design.declaration_data(function).name.as_ref().map_or_else(String::new, |name| name.text.clone());
-        let class = self.core_class(function, &name, file, span)?;
-        self.judge_core_place(&name, class, file, span);
+        let class = StageContract::of(self.state.design, function).placement();
+        self.note_core_placement(class, expr);
         self.state.result.callees.insert(expr, Callee::CoreFunction(item));
         match item {
             LanguageItem::AnalysisFunction => return self.analysis_call(expr, args),
@@ -332,7 +289,8 @@ impl AnalogTyping<'_, '_> {
         self.state.modules.begin_placement(OpenPlacement::DirectCore);
         let bound = self.bind_core_arguments(expr, &parameters, &params, args, &probes);
         self.state.modules.end_placement();
-        bound?;
+        let (design, bound) = (self.state.design, bound?);
+        ConstArguments::note(&mut self.state.positions, design, function, &bound);
         Some(result)
     }
 

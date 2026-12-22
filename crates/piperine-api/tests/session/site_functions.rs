@@ -1,0 +1,148 @@
+//! A function where a site evaluates a value on its own, run (Appendix B.2.1, rows 15, 17 and 19): the tolerance of a
+//! `cross`, the `td` and `max` of a `delay`, the tolerances of a `convolve`, written in place and given through a value input,
+//! and a function of the solve in a delay's input. The generated design defines every function such a value calls, and
+//! the run gives the values the function computes.
+#![cfg(unix)]
+
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use piperine_api::{ApiProject, ApiRecordField, RequestOverrides, Session};
+use piperine_parity::compile_cache::CompileCache;
+use piperine_parity::sinks::Kept;
+
+/// One design of the tests: a ramp of 1 V/us on `p`, the items `items` and `Top`'s own lines.
+struct RampDesign;
+
+impl RampDesign {
+    /// The items every design shares: the function of params and the ramp.
+    const ITEMS: &'static str = "fn span(x: f64) -> f64 { x * 2.0 }\nmodule Ramp(p: Electrical) { }\nanalog for Ramp { v(p) +> 1e6 * now(); }\n";
+
+    /// The `(time, field)` of every record of `stream` that a transient of 1 us over the design gives, `items` written after
+    /// the shared ones and `top` the whole of `Top` and its blocks.
+    fn records(items: &str, top: &str, stream: &str, field: &str) -> Vec<(f64, f64)> {
+        let source = format!("{}{items}{top}", Self::ITEMS);
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("ramp.msl");
+        std::fs::write(&file, &source).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(1e-6), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
+        session.run(kept.clone()).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let records = kept.borrow().0.clone();
+        records
+            .iter()
+            .filter(|record| record.stream == stream)
+            .map(|record| match record.fields.iter().find(|(name, _)| name == field) {
+                Some((_, ApiRecordField::Real(value))) => (record.time, *value),
+                other => panic!("{source}: a real `{field}`, found {other:?}"),
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn a_cross_whose_tolerance_is_a_function_of_params_fires_at_the_crossing() {
+    // row 17: `span(tol)` as the `ttol` of a `cross`, written in the head and given to a value input of `Det`: the design runs
+    // and fires once, where the ramp crosses 0.5 V (500 ns), to the 2 ps the tolerance `span(1p)` allows
+    let det = "module Det(a: Electrical, tt: f64) -> Event { cross(v(a) - 0.5, tt) }\n";
+    for head in ["cross(v(p) - 0.5, span(tol))", "Det(p, span(tol))"] {
+        let top = format!("module Top() {{ tol: f64 = 1p; signal p: Electrical; let r = Ramp(p); }}\ndigital for Top {{ on {head} {{ emit(\"hit\", t: now()); }} }}\n");
+        let hits = RampDesign::records(det, &top, "hit", "t");
+        assert_eq!(hits.len(), 1, "{head}: {hits:?}");
+        assert!((hits[0].1 - 500e-9).abs() <= 2e-12, "{head}: fired at {:e}", hits[0].1);
+    }
+}
+
+/// A ramp of 1 V/ms on `a`, `b` driven by an expression of it, read at 1 ms.
+struct DelayedRamp;
+
+impl DelayedRamp {
+    /// The functions of the designs: one of constants, one of the temperature, a pair of tolerances and one that varies.
+    const ITEMS: &'static str = "fn span() -> f64 { 0.25m }\nfn warm() -> f64 { if temperature().unwrap_or(300.0) > 0.0 { 0.25m } else { 1m } }\n\
+        fn rel() -> f64 { 1e-3 }\nfn abs() -> f64 { 1e-9 }\nfn twice(x: f64) -> f64 { 2.0 * x }\n\
+        module Lag(x: f64, m: f64) -> f64 { delay(x, 0.5m, m) }\n\
+        module Kernel(x: f64, r: f64) -> f64 { convolve(x, |lag| (lag - 0.25m).max(0.0), 1.0, |f| (1.0, 0.0), r, abs()) }\n";
+
+    /// `v(b)` at 1 ms, `b` driven by `value` over the ramp `v(a) = 1000 * now()`.
+    fn at_one_millisecond(value: &str) -> f64 {
+        let top = format!("module Top() {{ signal a: Electrical; signal b: Electrical; }}\nanalog for Top {{ v(a) +> 1000.0 * now(); v(b) +> {value}; }}\n");
+        Self::run(&top, Vec::new())
+    }
+
+    /// `v(b)` at 1 ms of `Top` as `top` writes it (its nodes `a` and `b`, the ramp on `a`), with the host's `params` set.
+    fn run(top: &str, params: Vec<(String, f64)>) -> f64 {
+        let source = format!("{}{top}digital for Top {{ on at(1m) {{ emit(\"read\", b: v(b)); }} }}\n", Self::ITEMS);
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("look_back.msl");
+        std::fs::write(&file, &source).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(1.1e-3), max_step: Some(1e-5), params, ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
+        session.run(kept.clone()).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let records = kept.borrow().0.clone();
+        let reads: Vec<f64> = records.iter().filter(|record| record.stream == "read").filter_map(|record| match record.fields.iter().find(|(name, _)| name == "b") {
+            Some((_, ApiRecordField::Real(value))) => Some(*value),
+            _ => None,
+        }).collect();
+        assert_eq!(reads.len(), 1, "{top}: {reads:?}");
+        reads[0]
+    }
+
+    /// Asserts `v(b)` at 1 ms is `wanted`, for each of `values`.
+    fn assert_reads(values: &[&str], wanted: f64) {
+        for value in values {
+            let found = Self::at_one_millisecond(value);
+            assert!((found - wanted).abs() < 1e-9, "{value}: {found} at 1 ms, wanted {wanted}");
+        }
+    }
+}
+
+#[test]
+fn a_delay_whose_bound_is_a_function_delays_by_it() {
+    // row 15: a `max` of 0.25 ms beside a `td` of 0.5 ms limits the delay to 0.25 ms, so `b` at 1 ms is the ramp at 0.75 ms,
+    // 0.75 V: written as a literal, as a function of constants, as a function of the temperature, given through a value
+    // input; and the same functions as a `td` with no `max`
+    DelayedRamp::assert_reads(
+        &["delay(v(a), 0.5m, 0.25m)", "delay(v(a), 0.5m, span())", "delay(v(a), 0.5m, warm())", "Lag(v(a), span())", "Lag(v(a), warm())", "delay(v(a), span())", "delay(v(a), warm())"],
+        0.75,
+    );
+}
+
+#[test]
+fn a_convolve_whose_tolerances_are_functions_runs() {
+    // row 19: a kernel zero until 0.25 ms looks back 0.25 ms (0.75 V at 1 ms) with its tolerances written as literals, as
+    // functions, and given through a value input
+    DelayedRamp::assert_reads(
+        &[
+            "convolve(v(a), |lag| (lag - 0.25m).max(0.0), 1.0, |f| (1.0, 0.0), 1e-3, 1e-9)",
+            "convolve(v(a), |lag| (lag - 0.25m).max(0.0), 1.0, |f| (1.0, 0.0), rel(), abs())",
+            "Kernel(v(a), rel())",
+        ],
+        0.75,
+    );
+}
+
+#[test]
+fn a_function_inside_a_site_runs() {
+    // a function of the solve inside what a site evaluates on its own (a delay's input), and a function of params as the
+    // `td` of a `delay` beside the `max`: `twice(v(a))` 0.25 ms back is 1.5 V at 1 ms
+    DelayedRamp::assert_reads(&["delay(twice(v(a)), 0.25m)", "delay(twice(v(a)), span())"], 1.5);
+}
+
+#[test]
+fn a_host_set_of_a_param_a_delay_bound_reads_takes_effect() {
+    // §13 rule 21, §23.1: a function of a param where a site reads a value once is computed by the run from the param's value,
+    // never folded at elaboration, so a host `set` of the param takes effect: `twice(m)` as the `max` beside a `td` of 0.5 ms
+    // looks back 0.25 ms (0.75 V) with the default `m` of 0.125 ms, and 0.125 ms (0.875 V) with `m` set to 62.5 us
+    let top = "module Hold(a: Electrical, b: Electrical) { m: f64 = 0.125m; }\nanalog for Hold { v(b) +> delay(v(a), 0.5m, twice(m)); }\n\
+        module Top() { signal a: Electrical; signal b: Electrical; let h = Hold(a, b); }\nanalog for Top { v(a) +> 1000.0 * now(); }\n";
+    let held = DelayedRamp::run(top, Vec::new());
+    assert!((held - 0.75).abs() < 1e-9, "the default m: {held}");
+    let set = DelayedRamp::run(top, vec![("h.m".into(), 62.5e-6)]);
+    assert!((set - 0.875).abs() < 1e-9, "m set to 62.5 us: {set}");
+}

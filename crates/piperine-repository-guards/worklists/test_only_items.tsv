@@ -60,8 +60,16 @@ crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::analog_bloc
 crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::digital_blocks	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/module.rs::ReflectedModule::result_type	kept: the public reflection surface `docs/pom/reflection.md` documents
 crates/piperine-language/src/pom/reflect/module.rs::ReflectedPort::bundle_view	kept: the public reflection surface `docs/pom/reflection.md` documents
+crates/piperine-language/src/types/result_table.rs::Types::content_chain	kept: the chain from an expression to what sets its content stage, which a tool reads beside the stage chain; the judge names the same chain through ContentStage (P2.6, T226)
+crates/piperine-language/src/types/result_table.rs::Types::content_stage	kept: the content stage of an elaboration value, which a tool reads beside its stage; the judge reads the same through ContentStage (P2.6, T226)
 crates/piperine-language/src/types/result_table.rs::Types::drive_impl	-
+crates/piperine-language/src/types/result_table.rs::Types::stage_chain	kept: the chain from an expression to what sets its stage, which the stage judge names in the message of a position (P4.3, T213)
+crates/piperine-language/src/types/result_table.rs::Types::expression_emits	kept: whether an expression emits, which the effect judge reads through the stage table and a host of the checker may ask (P4.2)
 crates/piperine-language/src/types/result_table.rs::Types::written_instantiation	-
+crates/piperine-language/src/types/stage/positions.rs::PositionRow::admits_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
+crates/piperine-language/src/types/stage/positions.rs::PositionRow::emits_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
+crates/piperine-language/src/types/stage/positions.rs::PositionRow::places_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
+crates/piperine-language/src/types/stage/positions.rs::PositionRow::position_cell	kept: the cell of the position table as the spec writes it, which the guard of the table compares with Appendix B.2.1 (STAGE-03)
 crates/piperine-numbers/src/convert.rs::NumberConversion::signed_to_float	-
 crates/piperine-numbers/src/convert.rs::NumberConversion::unsigned_to_float	-
 crates/piperine-numbers/src/decimal.rs::DecimalText::shortest_scientific	-
@@ -128,3 +136,4 @@ crates/piperine-transpile/src/print/analog.rs::AnalogPrinter::type_item_tables	k
 crates/piperine-parity/src/marginal_cost.rs::MarginalCost::figure	kept: the FIGURE text of a marginal gate, read by the compile bench and the scale spike (front-end-scaling A18): the base it was judged over is printed with the ratio
 crates/piperine-parity/src/marginal_cost.rs::MarginalCost::resolved_to	kept: the open gates of the compile bench resolve their lower decade to an open's spread (front-end-scaling A18, FS-P5.1 and FS-P6.3)
 crates/piperine-language/src/types/traits/lookup.rs::MethodLookup::rank_candidates	kept: the functions of one rank without their impls, the shape the lookup tests of types_generics read; the checker reads rank_entries, which holds each impl to the receiver's arguments
+crates/piperine-language/src/types/result_table.rs::Types::is_structural_param	kept: whether a param is structural by the position table, which a host of the checker may ask (§8.1.2)

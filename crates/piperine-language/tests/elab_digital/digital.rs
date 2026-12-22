@@ -746,16 +746,18 @@ fn cross_tolerances_lower_to_the_event() {
 
 #[test]
 fn a_cross_tolerance_that_is_not_constant_is_p0001() {
-    // FIX-12 AC 4: a tolerance that reads a carrier, a probe or a local.
-    for tolerance in ["v(a)", "c", "{ let t = 1.0; t }"] {
+    // FIX-12 AC 4, re-pinned by T228 (D-3, row 17 of T1; the name is kept, older ledgers cite it): a tolerance that reads a carrier or a probe is later than `param` and
+    // is `E0444` at the checker, no longer the `P0001` of the form refusal; a block with a local of a constant is stage `const`
+    // and no refusal of the tolerance (`LetInArgumentOfEvent` still refuses the `let` in an event's argument)
+    for tolerance in ["v(a)", "c"] {
         let src = format!(
             "module M(a: Electrical, in c: Bit<f64>, out q: Bit = false) {{ }}\n\
              digital for M {{ on cross(v(a) - 0.5, {tolerance}) {{ q <- true; }} }}\n\
              module Top() {{ signal n: Electrical; signal c: Bit<f64> = 0.0; signal q: Bit; let m = M(n, c, q); }}"
         );
         let err = SourceElaboration::run(&src, "Top").expect_err(tolerance);
-        assert_eq!(SourceElaboration::codes(&err), ["P0001"], "{tolerance}");
-        assert!(err[0].diagnostic.message.contains("a `cross` tolerance that is not a constant or a param"), "{tolerance}: {}", err[0].diagnostic.message);
+        assert_eq!(SourceElaboration::codes(&err), ["E0444"], "{tolerance}");
+        assert!(err[0].diagnostic.message.contains("the `ttol` or `etol` of a `cross` admits at most `param`"), "{tolerance}: {}", err[0].diagnostic.message);
     }
 }
 
@@ -925,11 +927,11 @@ fn an_event_function_with_an_arm_it_cannot_guard_is_refused_by_name() {
 #[test]
 fn an_event_function_that_emits_or_loops_without_end_is_refused_by_name() {
     // §3 rule 5 with §19 rule 10: a `fn` that calls `emit` is callable only in a reaction or `analog`, and an event
-    // function is called in an event position, so the checker refuses it with `E0122` before elaboration (the spec's table
-    // of where a `fn` is callable); a `while` has no finite reading at elaboration
+    // function is called in an event position, so the checker refuses it with `E0601`, the effect *emits* (Appendix B.2.1; re-pinned by
+    // spec-closure T211, it was `E0122`), before elaboration; a `while` has no finite reading at elaboration
     let emitting = "fn noisy(c: Bit) -> Event { emit(\"x\", a: 1); c.rise() }\n";
     let refused = Head::refusal(emitting, "noisy(clk)");
-    assert_eq!(SourceElaboration::codes(&refused), ["E0122"], "{refused:?}");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0601"], "{refused:?}");
     let looping = "fn spin(c: Bit) -> Event { while false { } c.rise() }\n";
     let refused = Head::refusal(looping, "spin(clk)");
     assert_eq!(SourceElaboration::codes(&refused), ["P0001"]);

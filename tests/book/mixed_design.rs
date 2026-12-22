@@ -292,7 +292,8 @@ fn e0430_a_comparison_is_a_bool_and_the_crossing_is_the_event() {
 fn e0336_a_definition_cannot_read_a_probe() {
     // mixed~4bcf1b1d: "E0336 hit = v(vin) > 0.1; in a module body": a definition is digital
     let faulty = Faulty::elaborating("mixed~4bcf1b1d", "module Top() { signal vin: Electrical; signal hit: Bit; hit = v(vin) > 0.1; }\n", "Top");
-    assert!(faulty.first("E0336").message.starts_with("a definition reads a probe, `now()`"), "{}", faulty.first("E0336").message);
+    // re-pinned with T218: the judge of row 12 of T1 says it, naming the position and the read
+    assert!(faulty.first("E0336").message.starts_with("a definition admits at most `discrete`") && faulty.first("E0336").message.contains("it reads `potential` through `v`"), "{}", faulty.first("E0336").message);
 }
 
 #[test]
@@ -300,7 +301,8 @@ fn e0316_an_in_port_takes_a_digital_expression_only() {
     // mixed~4bc81b1d: "E0316 EdgeCounter(v(vin) > 0.1, count)": the same mistake through a port
     let source = "module EdgeCounter(in pulse: Bit, out count: Bit<u16> = 0) {}\nmodule Top() { signal vin: Electrical; signal count: Bit<u16>; let c = EdgeCounter(v(vin) > 0.1, count); }\n";
     let faulty = Faulty::elaborating("mixed~4bc81b1d", source, "Top");
-    assert!(faulty.first("E0316").message.starts_with("a continuous expression is connected to an `in` port"), "{}", faulty.first("E0316").message);
+    // re-pinned with T218: the judge of row 13 of T1 says it, naming the position and the read
+    assert!(faulty.first("E0316").message.starts_with("an argument of an `in` port admits at most `discrete`") && faulty.first("E0316").message.contains("it reads `potential` through `v`"), "{}", faulty.first("E0316").message);
 }
 
 #[test]
@@ -319,7 +321,8 @@ fn a_bit_control_in_a_division_is_read_as_its_value() {
 fn e0442_at_takes_a_discrete_time() {
     // mixed~54d4401d: "E0442 on at(v(vin)) { ... }": at takes a time computed from digital values
     let faulty = Faulty::elaborating("mixed~54d4401d", "module Top() { signal vin: Electrical; }\ndigital for Top { on at(v(vin)) { } }\n", "Top");
-    assert!(faulty.first("E0442").message.starts_with("the argument of `at` reads a probe"), "{}", faulty.first("E0442").message);
+    // re-pinned with T218: the judge of row 14 of T1 says it, naming the position and the read
+    assert!(faulty.first("E0442").message.starts_with("the argument of `at` admits at most `discrete`") && faulty.first("E0442").message.contains("it reads `potential` through `v`"), "{}", faulty.first("E0442").message);
 }
 
 #[test]
@@ -329,7 +332,8 @@ fn e0350_every_is_not_placed_in_a_fn_and_a_named_tick_runs() {
     // = every(0.0, 10u);": the named tick runs, firing at 0, 10, 20 and 30 us
     let in_function = "fn f() -> f64 { let t = every(0.0, 10u); 1.0 }\nmodule Top() { signal vin: Electrical; }\nanalog for Top { v(vin) +> f(); }\n";
     let faulty = Faulty::elaborating("mixed~4bd60d1d", in_function, "Top");
-    assert_eq!(faulty.first("E0350").message, "`every` is placed in a `fn` or a closure: it places no instance (§8.3.4)");
+    // re-pinned by T221 and T223 (rows 22 and 24 of T1): the one judge of positions says the placement, in the words of its row
+    assert_eq!(faulty.first("E0350").message, "`every` is placed in the body of a `fn`, a method or a closure, which admits no instance (Appendix B.2.1, row 24)");
     let named = format!("{SOURCE}module Top() {{ signal vin: Electrical; let s = Vdc(vin); let tick = every(0.0, 10u); }}\ndigital for Top {{ on tick {{ emit(\"t\", t: now()); }} }}\n");
     let ran = Model::written("tick.msl", &named).run(Commands::transient("Top", 3e-5, None)).unwrap_or_else(|failure| panic!("{failure}"));
     assert_eq!(ran.stream("t").len(), 4, "at 0, 10, 20 and 30 us");

@@ -1,0 +1,25 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// `Self::k()` in `impl<T> G<T>`, `k` written only by trait `impl`s for `G<f32>` (32) and `G<f64>` (64), is the `k` of the
+// instance the method runs for, rank 2 chosen by each instance's `Self` (§3.7.8, §3.7.9), never the first `impl` written.
+// Each row is a node `a<k>` of BenchP and BenchB and a net `lv<k>` of BenchD. The items after the modules.
+// `G<f32>.m() + G<f64>.m() * 100`: 32 + 6400
+fn row1() -> f64 { (G { v: 1.0f32 }).m() + (G { v: 1.0f64 }).m() * 100.0 }
+module P(p: Electrical) { level: f64 = 0.0; }
+analog for P { v(p, gnd) +> level; }
+module B1(p: Electrical) {}
+analog for B1 { v(p, gnd) +> row1(); }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P { level: row1() }(a1); }
+module BenchB() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = B1(a1); }
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive1(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive1 { on clk.rise() { lv <- row1(); } }
+module BenchD() { signal clk: Bit; let o = Osc(clk); signal lv1: Bit<f64>; let d1 = Drive1(clk, lv1); }
+struct G<T> { v: T }
+trait Nm { fn k() -> f64; }
+impl<T> G<T> { fn m(self) -> f64 { Self::k() } }
+impl Nm for G<f32> { fn k() -> f64 { 32.0 } }
+impl Nm for G<f64> { fn k() -> f64 { 64.0 } }

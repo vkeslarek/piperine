@@ -270,20 +270,22 @@ fn closures_type_check_where_rust_allows_them() {
 
 #[test]
 fn a_closure_called_outside_its_class_is_e0122() {
-    // §3 table: a solve-reading closure (it reads `now()`) is not callable in a const context, an
-    // emitting one (it reaches `emit`) not in a module body.
+    // §3 table: a solve-reading closure (it reads `now()`) is not callable in a param default, where it is the code of that
+    // position, `E0321` (Appendix B.2.1, row 7; re-pinned by spec-closure T213, it was `E0122`), the message naming the closure
+    // and `now`; an emitting one (it reaches `emit`) not in a module body, where it is `E0601`, the effect *emits* (re-pinned by
+    // spec-closure T211; it was `E0122`).
     let solve = "module Top() { r: f64 = { let f = |x: f64| x + now(); f(1.0) }; }";
-    CheckedSource::assert_refused(solve, "E0122", "solve-reading");
+    CheckedSource::assert_refused(solve, "E0321", "it reads `now` through `f`");
     let emit = "module Top() { let f = |x: f64| { emit(\"trace\", v: x); x }; let y = f(1.0); }";
     // `emit` is a `std` function, so this one is checked over the standard library
     let found = CheckedSource::standard_expected_diagnostics(emit);
-    assert_eq!(CheckedSource::codes(&found), ["E0122"], "{found:?}");
-    assert!(found[0].diagnostic.message.contains("emitting"), "{}", found[0].diagnostic.message);
+    assert_eq!(CheckedSource::codes(&found), ["E0601"], "{found:?}");
+    assert!(found[0].diagnostic.message.contains("`f`") && !found[0].diagnostic.message.contains("emitting"), "{}", found[0].diagnostic.message);
     // the same closures are callable in `analog`
     CheckedSource::assert_clean(&CheckedSource::source("", "let f = |x: f64| x + now(); let y = f(1.0);"));
     // a function the closure calls gives it its class
     let through = "fn tick() -> f64 { now() }\nmodule Top() { r: f64 = { let f = || tick(); f() }; }";
-    CheckedSource::assert_refused(through, "E0122", "solve-reading");
+    CheckedSource::assert_refused(through, "E0321", "it reads `now` through `f` then `tick`");
 }
 
 #[test]
@@ -502,12 +504,12 @@ fn direct_and_mutual_recursion_type_check() {
     CheckedSource::assert_clean(&CheckedSource::source(items, "let f = fact(5); let e = even(4); let o = odd(3);"));
     // the mismatch inside a recursive body is still a mismatch
     CheckedSource::assert_refused(&CheckedSource::source("fn bad(n: u8) -> u8 { if n == 0 { 1 } else { bad(n - 1) + true } }", "let y = bad(2);"), "E0180", "expected `u8`");
-    // the class of a recursive function is the fixed point of its body's classes (§3): `a` reads the
-    // solve and `b` only calls `a`, so a closure calling `b` is solve-reading, and not callable in a
-    // const context
+    // the stage of a recursive function is the fixed point of its body's stages (§3): `a` reads the
+    // solve and `b` only calls `a`, so a closure calling `b` reads the solve, and a param default that calls it is the code
+    // of its position, `E0321` (Appendix B.2.1, row 7; re-pinned by spec-closure T213, it was `E0122`)
     let cycle = "fn a(n: u8) -> f64 { if n == 0 { now() } else { b(n - 1) } }\nfn b(n: u8) -> f64 { a(n) }\n\
                  module Top() { r: f64 = { let f = || b(3); f() }; }";
-    CheckedSource::assert_refused(cycle, "E0122", "solve-reading");
+    CheckedSource::assert_refused(cycle, "E0321", "through `f` then `b`");
     // a recursion that reads nothing of the solve is pure: callable there
     let pure = "fn p(n: u8) -> f64 { if n == 0 { 1.0 } else { q(n - 1) } }\nfn q(n: u8) -> f64 { p(n) }\n\
                 module Top() { r: f64 = { let f = || q(3); f() }; }";

@@ -169,14 +169,14 @@ fn the_include_str_table_runs() {
 }
 
 #[test]
-fn e0610_is_raised_for_include_str_in_a_module() {
-    // packages~64f2121d: "E0610 let t = include_str(\"iv.tbl\"); in a module": `include_str` is for `const`
-    // items (section 20 rule 1, PI-08 AC 2), so a use in a module body is `E0610`
-    let source = "module Top() { signal a: Electrical; let t = include_str(\"iv.tbl\"); }\n";
+fn e0611_is_raised_for_an_include_str_path_that_reads_the_solve() {
+    // packages~64f2111d: "E0611 include_str(pick()) where pick reads the solve": the path is read at elaboration, so it admits
+    // `const` (section 20 rule 1, POS-01 AC 4, row 6 of Appendix B.2.1); `E0610` is retired
+    let source = "fn pick() -> str { if now() > 0.0 { \"a\" } else { \"b\" } }\nfn read() -> f64 { let t = include_str(pick()); 1.0 }\nmodule Top() { signal a: Electrical; let x = read(); }\n";
     let model = Model::package(&Manifest::of("iv", "", "Top")).with_source("src/lib.msl", source).with_source("src/iv.tbl", "0 0\n");
-    let given = Refusal::of(model.run(RequestOverrides::default()), "packages~64f2121d");
-    assert!(given.iter().any(|(code, _)| code == "E0610"), "{given:?}");
-    assert!(given.iter().all(|(_, message)| !message.contains("`include_str` is not supported")), "{given:?}");
+    let given = Refusal::of(model.run(RequestOverrides::default()), "packages~64f2111d");
+    assert!(given.iter().any(|(code, _)| code == "E0611"), "{given:?}");
+    assert!(given.iter().all(|(code, _)| code != "E0610"), "{given:?}");
 }
 
 #[test]

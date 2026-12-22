@@ -52,6 +52,23 @@
 //! fixes only its sign there, so a later use as `i64` gives `M = 64` (`let_i64_later`, 2). A function over `Float<M>`
 //! (`const_fn_float`, whether `M` is 32) gives `M = 64` to an open float literal (2) and `M = 32` to `1.5f32` (1), and an
 //! integer literal is no float (§1.4.3), so `7` does not unify with `Float<M>` (`E0180`, the part I row of `E0180`).
+//! A const width ties the widths of the literals given to it, never their signs: `hu_w(1) + 2` over `Int<M> -> UInt<M>`
+//! is 3 (1), `gx_w(1, 2u8)` over `Int<M>` and `UInt<M>` gives `M = 8` (2), and `hu_w(-1)` read as `u8` is 255 (1).
+//! With one impl `Tf<Float<M>>`, the integer `7` is no `Float<M>`, so the choice leaves no impl and the argument is
+//! refused where it is written, `E0180`, by the dot and the trait path; `1.5f32` gives `M = 32` (1) and an open `1.5` its
+//! default 64 (2).
+//! An `Int<N>` of a generic function lifts through `Lift<Int<M>>` (`w_lf`), whose `M` takes `N`, and never through `Lift<u8>`:
+//! `w_lf(7i8)` and `w_lf(7)` are 1.
+//! A method with `self` that `impl G<f32>` and `impl G<f64>` write, called by a path through `G`, runs the `impl` the owner's
+//! arguments choose (`G::<f32>::k(G { v: 1.0 })` makes the `1.0` an `f32`, 1; `G::<f64>::k(..)` 2; `G::<u8>::k(..)` is `E0161`),
+//! and with none written the receiver's type, as by the dot (`f32` 1, `f64` 2, an open float `E0181`). `Self::s()` in
+//! `impl<T> Gs<T>` is the `s` of the method's instance (1).
+//! A literal beside a caller's `UInt<N>` or `Int<N>` shares `N` in each instance (`cw_w(2u8)` 2, `cw_w(2u32)` 1, `cs_w(2i16)` 2,
+//! `cs_w(2i32)` 1), and one no instance's width holds is `E0909` there (`cs_big(2i8)`). `Self::r()` in `impl<T> Gr<T>`, `r` written
+//! by trait `impl`s alone, is chosen per instance (`Gr<f32>` 1, `Gr<f64>` 2), and an instance none writes `r` for is `E0161`.
+//! A caller's `N` is opaque in its body (§3 rule 9): a literal joined to it and then used as an `i8` (`caller_width_after`), one
+//! fixed as an `i8` before the call that joins it (`caller_width_first`), and `UInt<N>` bound to a `u8` (`caller_width_opaque`)
+//! are each one `E0180`, one item set apiece.
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -160,7 +177,7 @@ impl CallMatrix {
 #[test]
 fn every_call_form_of_the_matrix_meets_the_rule() {
     let cells = MatrixCell::all();
-    assert_eq!(cells.len(), 667, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6, seven const-generic integer forms × five widths × two impl sets, two two-argument const-generic forms × nine widths, a literal fixed after its `Int<M>` and three `Float<M>` widths");
+    assert_eq!(cells.len(), 695, "thirty-one calls × five widths × three impl sets, fourteen mixed cells, six integer forms × five widths × three impl sets, the six integer rows of round 6, seven const-generic integer forms × five widths × two impl sets, two two-argument const-generic forms × nine widths, a literal fixed after its `Int<M>`, three `Float<M>` widths three literals of both signs given to one const width four calls of the one `Float<M>` impl two lifts of an `Int<N>` of a generic function, eight owner paths, five literals beside a caller's width, three rank-2 `Self` reads and three caller widths a fixed width refuses");
     // every cell is judged, and every miss is listed at once: the matrix is read whole
     let mut misses: Vec<String> = Vec::new();
     // the cells with a code: each one alone, refused by that one code in every bench
@@ -173,7 +190,7 @@ fn every_call_form_of_the_matrix_meets_the_rule() {
         }
     }
     // the cells with a value: all of one impl set in one design, by value in a param value, an analog body and a reaction
-    for impls in ["one", "two", "two_reversed", "mixed", "integer", "integer_reversed", "integer_unsigned", "integer_weighing", "integer_generic", "integer_generic_unsigned"] {
+    for impls in ["one", "two", "two_reversed", "mixed", "integer", "integer_reversed", "integer_unsigned", "integer_weighing", "integer_generic", "integer_generic_unsigned", "owner_path"] {
         let rows: Vec<&MatrixCell> = cells.iter().filter(|cell| cell.impls == impls && cell.value().is_some()).collect();
         let project = CallMatrix::project(impls, &CallMatrix::items(impls), &rows);
         for top in ["BenchP", "BenchB"] {

@@ -71,6 +71,9 @@ pub struct Types<'d> {
     pub(super) builtins: BTreeMap<BodyExpressionId, Builtin>,
     pub(super) event_reads: BTreeSet<BodyExpressionId>,
     pub(super) widths: BTreeMap<BodyExpressionId, u32>,
+    /// The integer literals whose type has a width of the enclosing generic item (`Int<N>`), by file and span, each with
+    /// whether it is the operand of a unary `-`: the check cannot judge their range, each instance does (§1.4.9, `E0909`).
+    pub(super) generic_width_literals: std::collections::HashMap<(FileId, Span), bool>,
     /// The typed fields of every struct and every enum variant the check reached.
     pub(super) layouts: BTreeMap<DeclarationId, Vec<super::FieldType>>,
     /// The tag of every enum the check reached.
@@ -110,7 +113,11 @@ pub struct Types<'d> {
     /// The type the context gave each read of an item of a child placed through a template (§8.4.8, `template_items.rs`).
     pub(super) template_items: BTreeMap<BodyExpressionId, CheckedType>,
     pub(super) continuous: BTreeSet<BodyExpressionId>,
+    /// The stage of each typed expression and of each value read through (`stage/inference.rs`).
+    pub(super) stages: super::stage::StageTable,
     pub(super) emits: BTreeMap<DeclarationId, BTreeSet<super::WrittenStream>>,
+    /// The params a read at a † row of T1 makes structural (§8.1.2, `stage/structural.rs`).
+    pub(super) structural_params: BTreeSet<DeclarationId>,
     /// The locals some assignment of a checked body writes (§1.5.12): the elaborator makes exactly these assignable.
     pub(super) assigned: BTreeSet<DeclarationId>,
 }
@@ -270,6 +277,7 @@ impl<'d> Types<'d> {
             builtins: BTreeMap::new(),
             event_reads: BTreeSet::new(),
             widths: BTreeMap::new(),
+            generic_width_literals: std::collections::HashMap::new(),
             layouts: BTreeMap::new(),
             enum_tags: BTreeMap::new(),
             written: BTreeMap::new(),
@@ -290,7 +298,9 @@ impl<'d> Types<'d> {
             record_arguments: BTreeMap::new(),
             template_items: BTreeMap::new(),
             continuous: BTreeSet::new(),
+            stages: super::stage::StageTable::default(),
             emits: BTreeMap::new(),
+            structural_params: BTreeSet::new(),
             assigned: BTreeSet::new(),
         }
     }
@@ -448,6 +458,47 @@ impl<'d> Types<'d> {
         Some(if self.continuous.contains(&expr) { ResultTableContinuity::Continuous } else { ResultTableContinuity::Discrete })
     }
 
+    /// The stage of an expression of the reachable set (Part I §3, P4.1): the latest stage of its parts and of what it names
+    /// or calls; `None` outside it.
+    pub fn stage(&self, expr: BodyExpressionId) -> Option<super::Stage> {
+        self.stages.stage(expr)
+    }
+
+    /// The content stage of an expression of the reachable set (P2.6): the later of its stage and of what a call of
+    /// a function value it holds reads (a closure's body, its parameters `const`, over what it captures; one chosen by a
+    /// selector or held in an aggregate); `None` outside it.
+    pub fn content_stage(&self, expr: BodyExpressionId) -> Option<super::Stage> {
+        super::stage::ContentStage::new(&self.stages).of(expr)
+    }
+
+    /// The chain from `expr` to what sets its content stage, outermost first, as [`stage_chain`](Self::stage_chain) gives it.
+    pub fn content_chain(&self, expr: BodyExpressionId) -> Vec<super::StageLink> {
+        super::stage::ContentStage::new(&self.stages).chain(expr)
+    }
+
+    /// Whether `param` is structural by the position table (§8.1.2, Appendix B.2.1): some read of it stands at a row marked †.
+    /// No other read marks a param; a param that alone selects the kind of a branch (§11 rule 3) is marked by elaboration.
+    pub fn is_structural_param(&self, param: DeclarationId) -> bool {
+        self.structural_params.contains(&param)
+    }
+
+    /// Whether `expr` has the effect *emits* (P4.2): it calls `emit`, or a function, method or closure whose body does.
+    pub fn expression_emits(&self, expr: BodyExpressionId) -> bool {
+        self.stages.emission(expr).is_some()
+    }
+
+    /// The chain from `expr` to the call of `emit` it reaches, outermost first: each function read through, then the leaf
+    /// (the call of `emit` itself). Empty for an expression that does not emit.
+    pub fn emit_chain(&self, expr: BodyExpressionId) -> Vec<super::StageLink> {
+        self.stages.emit_chain(expr)
+    }
+
+    /// The chain from `expr` to what sets its stage, outermost first: each `let`, `const`, function or module read through,
+    /// then the expression that names or calls the declaration carrying the stage. Empty for a `const` expression.
+    pub fn stage_chain(&self, expr: BodyExpressionId) -> Vec<super::StageLink> {
+        self.stages.chain(expr)
+    }
+
     /// The streams a function of the reachable set writes, directly or through the functions it
     /// calls; `None` for a function that reaches no record site (part VI §19).
     pub fn emits(&self, function: DeclarationId) -> Option<&BTreeSet<super::WrittenStream>> {
@@ -509,6 +560,12 @@ impl<'d> Types<'d> {
             CheckedType::Param(param) => super::generics::generics::GenericSignature::is_nature_parameter(self.design, *param),
             _ => false,
         })
+    }
+
+    /// Whether the integer literal at `span` of `file` has a width of its generic item, which each instance judges its range in:
+    /// `Some` with whether it is the operand of a unary `-`, `None` for a literal the check judged (§1.4.9).
+    pub fn generic_width_literal(&self, file: FileId, span: Span) -> Option<bool> {
+        self.generic_width_literals.get(&(file, span)).copied()
     }
 
     /// What a call or a placement refers to.

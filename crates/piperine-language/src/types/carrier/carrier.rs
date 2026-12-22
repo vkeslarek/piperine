@@ -6,7 +6,7 @@
 //! resolved to the stdlib's own item (§3.3.7): a project item of the same name is `P0001`.
 
 use crate::refusal::forms::DigitalForm;
-use crate::msl::{Diagnostic, Span};
+use crate::msl::Span;
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FileId, GenericArgumentNode, GenericArgumentsNode, GenericParamData, LanguageItem, PathId, PomResolution, BodyTypeId};
 
 use super::CarrierTyping;
@@ -253,30 +253,6 @@ impl CarrierTyping<'_, '_> {
                 self.port_type(ty).map(|t| (*decl, t))
             }
             _ => None,
-        }
-    }
-
-    /// The initial value of a carrier or a node reads no carrier and no probe (`E0210`, §5.1.5).
-    /// The nodes a probe names are part of the probe, not reads of their own.
-    pub(in crate::types) fn initial_reads(&mut self, init: BodyExpressionId) {
-        let node = self.state.design.expression_node(init).clone();
-        let file = self.file_of_expression(init);
-        let (what, is_probe) = match &node.kind {
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(d)) if matches!(self.state.design.declaration_data(d).kind, DeclarationKind::Port(_) | DeclarationKind::Signal(_)) => (Some("a carrier"), false),
-                _ => (None, false),
-            },
-            BodyExpressionKind::Call { .. } if self.state.design.call_is_probe(init) => (Some("a probe"), true),
-            _ => (None, false),
-        };
-        if let Some(what) = what {
-            let message = format!("an initial value reads {what}: it is committed at (0, 0), before anything exists over time (§5.1.5)");
-            self.report(file, Diagnostic::new("E0210", message, node.span, format!("{what} in an initial value")));
-        }
-        if !is_probe {
-            for child in crate::pom::BodyWalk::new(self.state.design).expression_children(&node.kind) {
-                self.initial_reads(child);
-            }
         }
     }
 

@@ -36,7 +36,9 @@ pub enum Analysis {
 pub extern "intrinsic" trait Nature {}
 
 /// The capability of a discrete nature (§4): `V` is the value type of its carrier. A discrete nature writes its
-/// `impl Discrete<V>`.
+/// `impl Discrete<V>`. A read of a carrier of such a nature is of stage `discrete` (§3): the stage of a trait is the stage of
+/// a carrier whose nature implements it.
+#[stage(discrete)]
 pub trait Discrete<V: Repr>: Nature {}
 
 /// The capability of a nature whose carriers have a potential `Q`, a quantity (§4): `UNITS` is metadata and `ABSTOL` the
@@ -86,35 +88,43 @@ pub extern "intrinsic" trait EnumWithoutFields {}
 /// discrete nature; the engine gives it to a param name and to a field or element of a discrete carrier.
 pub extern "intrinsic" trait Changes<V> {
     /// Whether the value changed at the instant.
+    #[stage(discrete)]
     fn changed(self) -> bool;
 
     /// The value before the instant.
+    #[stage(discrete)]
     fn prev(self) -> V;
 }
 
 /// The drives of a resolved carrier (§5.2.7): `V` is the value they combine into.
 pub extern "intrinsic" trait Shared<V> {
     /// The value the other drives combine into.
+    #[stage(discrete)]
     fn others(self) -> V;
 }
 
 /// The current into a port of a nature with a flow (§6 rule 10).
 pub extern "intrinsic" trait Conserved {
     /// The flow into the port.
+    #[stage(continuous)]
     fn inflow(self) -> f64;
 }
 
 impl<V, N: Discrete<V>> Changes<V> for N {
+    #[stage(discrete)]
     extern "intrinsic" fn changed(self) -> bool;
 
+    #[stage(discrete)]
     extern "intrinsic" fn prev(self) -> V;
 }
 
 impl<X: Repr, V: Repr, N: Resolve<X, V>> Shared<V> for N {
+    #[stage(discrete)]
     extern "intrinsic" fn others(self) -> V;
 }
 
 impl<N: Conservative> Conserved for N {
+    #[stage(continuous)]
     extern "intrinsic" fn inflow(self) -> f64;
 }
 
@@ -127,52 +137,76 @@ pub extern "intrinsic" trait As<T> {
 }
 
 /// `Some` of the run's temperature in kelvin when the run set it, else `None` (§14.4).
+#[stage(analysis)]
 pub extern "intrinsic" fn temperature() -> Option<f64>;
 
 /// `Some` of the session parameter `name` when the run gave it, else `None` (§14.4.6).
-pub extern "intrinsic" fn simparam(name: str) -> Option<f64>;
+#[stage(analysis)]
+pub extern "intrinsic" fn simparam(
+    #[stage(const)]
+    name: str,
+) -> Option<f64>;
 
 /// Whether the analysis is of the kind `kind` (§11.1.1).
+#[stage(analysis)]
 pub extern "intrinsic" fn analysis(kind: Analysis) -> bool;
 
 /// The located event: fires when `e` goes from `<= 0` to `> 0` between two successive solutions, `ttol` and `etol` its
 /// tolerances (§13, §14.9). Placed in an event position only.
-pub extern "intrinsic" module cross(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event {}
+pub extern "intrinsic" module cross(
+    e: f64,
+    #[stage(param)]
+    ttol: Option<f64>,
+    #[stage(param)]
+    etol: Option<f64>,
+) -> Event {}
 
 /// The scheduled event: fires when time reaches `t`, a discrete expression (§13 rule 11, §14.9). Placed in an event
 /// position only.
-pub extern "intrinsic" module at(t: f64) -> Event {}
+pub extern "intrinsic" module at(
+    #[stage(discrete)]
+    t: f64,
+) -> Event {}
 
 /// The event of the settle phase: fires once per time point, after the instant has gone quiet (§13 rule 17, §14.9).
+#[stage(discrete)]
 pub extern "intrinsic" fn settle() -> Event;
 
 /// The functions that read the solve (§3, §14.4.2): continuous, so never in a definition.
 pub mod solve {
     /// The potential of the branch from `a` to `b`, `b` left out the reference (§14.1).
+    #[stage(continuous)]
     pub extern "intrinsic" fn potential<N: Continuous>(a: N, b: Option<N>) -> f64;
 
     /// The flow of the branch from `a` to `b`, `b` left out the reference (§14.1).
+    #[stage(continuous)]
     pub extern "intrinsic" fn flow<N: Conservative>(a: N, b: Option<N>) -> f64;
 
     /// The time of the solve (§14.4).
+    #[stage(solve)]
     pub extern "intrinsic" fn now() -> f64;
 
     /// The frequency of the sweep point (§14.4).
+    #[stage(solve)]
     pub extern "intrinsic" fn freq() -> f64;
 
     /// The conductance of the shunt the solver adds on every node, in siemens (§14.4.7).
+    #[stage(solve)]
     pub extern "intrinsic" fn gmin() -> f64;
 
     /// The factor, in `[0, 1]`, by which the solver scales independent sources (§14.4.7).
+    #[stage(solve)]
     pub extern "intrinsic" fn source_scale() -> f64;
 
     /// Whether the solve is an equilibrium solve (§11.1.1).
+    #[stage(solve)]
     pub extern "intrinsic" fn is_static() -> bool;
 }
 
 /// The functions allowed in `analog` alone (§14.2.1, §14.3.1).
 pub mod analog {
     /// The partial derivative of `e` with respect to the branch quantity `probe` reads (§14.2).
+    #[stage(linearized)]
     pub extern "intrinsic" fn ddx<P: Probe>(e: f64, probe: P) -> f64;
 
     /// A small-signal stimulus of magnitude `mag` and phase `phase` in radians, 0 left out (§14.3). Its result is of stage
@@ -181,6 +215,7 @@ pub mod analog {
     pub extern "intrinsic" fn ac_stim(mag: f64, phase: Option<f64>) -> f64;
 
     /// Caps the next transient step at `dt` (§14.10).
+    #[stage(linearized)]
     pub extern "intrinsic" fn bound_step(dt: f64);
 }
 
@@ -188,33 +223,50 @@ pub mod analog {
 /// them (§8.3.4), never in a `fn`, a closure, a reaction body or a const context.
 pub mod structure {
     /// The time derivative of `x`, `abstol` the tolerance of the state `x` (§14.5).
+    #[stage(continuous)]
     pub extern "intrinsic" module ddt(x: f64, abstol: Option<f64>) -> f64 {}
 
     /// `x` as it was `td` ago, `td` at most `max` when `max` is given (§14.6).
+    #[stage(continuous)]
     pub extern "intrinsic" module delay(x: f64, td: f64, max: Option<f64>) -> f64 {}
 
     /// `x` with the Newton step from the last value bounded by `f(new, old)` (§14.7, §18).
+    #[stage(continuous)]
     pub extern "intrinsic" module limit<F: Fn(f64, f64) -> f64>(x: f64, f: F, seed: Option<f64>) -> f64 {}
 
     /// A noise source of one-sided power spectral density `psd`, grouped in reports under `name` (§14.8).
-    pub extern "intrinsic" module noise(psd: f64, name: Option<str>) -> f64 {}
+    #[stage(continuous)]
+    pub extern "intrinsic" module noise(
+        psd: f64,
+        #[stage(const)]
+        name: Option<str>,
+    ) -> f64 {}
 
     /// `x` convolved with a kernel over its accepted history: the kernel's second integral `K(lag)` in a transient
     /// step, its gain `steady` in an equilibrium solve, its frequency response `response(f)` as (real, imaginary) in a
     /// small-signal sweep; `reltol` and `abstol` bound the compaction of the history (§14.14).
+    #[stage(continuous)]
     pub extern "intrinsic" module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(
         x: f64,
+        #[stage(analysis)]
         second_integral: K,
+        #[stage(analysis)]
         steady: f64,
+        #[stage(analysis)]
         response: R,
+        #[stage(analysis)]
         reltol: Option<f64>,
+        #[stage(analysis)]
         abstol: Option<f64>,
     ) -> f64 {}
 
     /// The value `x` had at the last accepted time point (§14.15): `None` where no time point precedes. The result is at
     /// stage `solve`, so it has no direct dependence on `x` (§8.3.5), and its tangent is 0.
     #[stage(solve)]
-    pub extern "intrinsic" module last_accepted(x: f64) -> Option<f64> {}
+    pub extern "intrinsic" module last_accepted(
+        #[stage(continuous)]
+        x: f64,
+    ) -> Option<f64> {}
 }
 
 /// `x as UInt<M>` for `x: UInt<N>` (an integer type to an integer type, §1.4.5).

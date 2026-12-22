@@ -110,11 +110,6 @@ impl ModuleTyping<'_, '_> {
         self.state.result.handles.contains(&decl).then(|| self.state.result.locals.get(&decl).cloned()).flatten()
     }
 
-    /// Whether every operand of a probe is a handle, which is what a function's probe may read (§3 rule 7).
-    pub(in crate::types) fn probes_only_handles(&self, operands: &[BodyExpressionId]) -> bool {
-        !operands.is_empty() && operands.iter().all(|operand| self.handle_named(*operand).is_some() || self.bundle_handle_root(*operand).is_some())
-    }
-
     /// An argument for a parameter of a nature type: the carrier it names (a port, a signal or a handle of the
     /// same nature and value) is passed on as it is (§3.1.5); anything else is the plain mismatch.
     pub(in crate::types) fn handle_argument(&mut self, expr: BodyExpressionId, expected: &CheckedType) {
@@ -257,7 +252,7 @@ impl ModuleTyping<'_, '_> {
     fn run_primitive(&self, callee: BodyExpressionId) -> Option<String> {
         let BodyExpressionKind::Path(path) = &self.state.design.expression_node(callee).kind else { return None };
         match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-            Some(PomResolution::Declaration(function)) if self.state.design.core_function_class(function).is_some() => self.state.design.declaration_data(function).name.as_ref().map(|name| name.text.clone()),
+            Some(PomResolution::Declaration(function)) if self.state.design.is_core_primitive(function) => self.state.design.declaration_data(function).name.as_ref().map(|name| name.text.clone()),
             _ => None,
         }
     }

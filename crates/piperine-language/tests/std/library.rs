@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use piperine_language::pom::{DeclaredStage, Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language::pom::{Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::spec_tables::SpecTables;
@@ -1151,7 +1151,7 @@ fn last_accepted_is_declared_in_std_core_with_its_stage() {
     let module = found[0].as_module().expect("`last_accepted` is a module");
     assert!(module.is_intrinsic(), "an `extern \"intrinsic\"` module");
     assert_eq!(module.ports().len(), 1, "one input, `x`");
-    assert_eq!(design.declared_stage(found[0].id()), Some(DeclaredStage::Solve));
+    assert_eq!(piperine_language::types::Stage::declared_by(&design, found[0].id()), Some(piperine_language::types::Stage::Solve));
 }
 
 /// What `std` declares of a named item, read through the POM of the embedded library.

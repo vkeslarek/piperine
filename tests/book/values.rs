@@ -345,5 +345,6 @@ fn e0112_a_carried_type_needs_repr() {
 fn e0350_a_fn_cannot_hold_ddt() {
     // values~4bd60d1d: "E0350 fn slope(x: f64) -> f64 { ddt(x) }": ddt is an instance with memory
     let faulty = Faulty::elaborating("values~4bd60d1d", "fn slope(x: f64) -> f64 { ddt(x) }\nmodule Top() { }\nanalog for Top { let y = slope(1.0); }\n", "Top");
-    assert_eq!(faulty.first("E0350").message, "`ddt` is a core module and cannot be placed in a `fn` or a closure");
+    // re-pinned by T221 and T223 (rows 22 and 24 of T1): the one judge of positions says the placement, in the words of its row
+    assert_eq!(faulty.first("E0350").message, "`ddt` is placed in the body of a `fn`, a method or a closure, which admits no instance (Appendix B.2.1, row 24)");
 }

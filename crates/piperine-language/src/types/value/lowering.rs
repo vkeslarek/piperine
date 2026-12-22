@@ -194,9 +194,13 @@ impl ExpressionTyping<'_, '_> {
     /// (`UInt::<N>::MAX`): a literal width, or the width a const parameter gives the instance. `None` after a diagnostic.
     pub(in crate::types) fn sized_number(&mut self, file: FileId, span: Span, family: NumberFamily, args: Option<GenericArgumentsNode>) -> Option<CheckedType> {
         // a width that names const parameters is an integer of the instantiation's width (`UInt<N>`, `Int<{ N + 1 }>`)
+        let mark = self.state.diagnostics.count();
         let term = match &args {
             Some(GenericArgumentsNode::Angle { arguments: args, .. }) if args.len() == 1 => match &args[0] {
-                GenericArgumentNode::Const(expr) => self.generics().const_term(*expr, file),
+                GenericArgumentNode::Const(expr) => {
+                    self.state.positions.note(*expr, 2, "the width of a number type");
+                    self.generics().width_term(*expr, file)
+                }
                 GenericArgumentNode::Type(ty) => self.generics().const_parameter_named_by(*ty).map(ConstTerm::Param),
             },
             _ => None,
@@ -212,7 +216,10 @@ impl ExpressionTyping<'_, '_> {
             _ => None,
         };
         let Some(width) = width else {
-            self.refuse_with(file, span, ValueForm::WithWidthThatIsNotIntegerLiteral, [family.name().to_string()]);
+            // a width the fold already refused (`E0103`) is that one fault, said once
+            if self.state.diagnostics.count() == mark {
+                self.refuse_with(file, span, ValueForm::WithWidthThatIsNotIntegerLiteral, [family.name().to_string()]);
+            }
             return None;
         };
         let written = format!("{}<{width}>", family.name());

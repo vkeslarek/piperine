@@ -7,6 +7,7 @@ use crate::pom::{BlockNode, DeclarationData, DeclarationId, DeclarationKind, Fil
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
 use crate::types::check::TypeCheckContext;
+use crate::types::stage::FunctionBodyPositions;
 use crate::types::{Obligation, CheckedType};
 use crate::types::generics::tables::GenericsTables;
 
@@ -23,7 +24,10 @@ impl ExpressionTyping<'_, '_> {
         let DeclarationKind::Const(data) = self.state.design.declaration_data(decl).kind.clone() else { return };
         let Some(ty) = self.lower_type(data.value_type) else { return };
         match data.value {
-            Some(value) => self.within(TypeCheckContext::Const, |this| this.expressions().check(value, &ty)),
+            Some(value) => {
+                self.state.positions.note(value, 1, "the initializer of a `const`");
+                self.within(TypeCheckContext::Const, |this| this.expressions().check(value, &ty))
+            }
             None => {
                 let d = self.state.design.declaration_data(decl);
                 let (file, span) = (d.file, d.span);
@@ -95,7 +99,7 @@ impl ExpressionTyping<'_, '_> {
         // other `extern` functions keep their refusal
         let typed_as_declared = self.state.design.language_items().item(decl).is_some_and(LanguageItem::is_typed_as_declared);
         let intrinsic_of_std = f.is_intrinsic() && self.state.design.is_function_of_a_trait_impl_in_std(decl);
-        if f.abi.is_some() && data.generics_span.is_none() && !typed_as_declared && !intrinsic_of_std && self.state.design.core_function_class(decl).is_none() {
+        if f.abi.is_some() && data.generics_span.is_none() && !typed_as_declared && !intrinsic_of_std && !self.state.design.is_core_primitive(decl) {
             self.refuse(data.file, data.span, ValueForm::ExternFunction);
             ok = false;
         }
@@ -151,6 +155,7 @@ impl ExpressionTyping<'_, '_> {
                 self.generics().defer(Obligation::Where { item: decl, condition: cond });
             }
             self.state.values.set_fn_where(true);
+            self.state.positions.note(cond, 1, "the `where` of a `fn`");
             self.within(TypeCheckContext::Const, |this| this.expressions().check(cond, &CheckedType::Bool));
             self.state.values.set_fn_where(false);
         }
@@ -175,6 +180,10 @@ impl ExpressionTyping<'_, '_> {
         self.modules().check_handle_result(decl, parts.return_type.as_ref());
         self.modules().check_handle_uses(decl);
         self.state.values.begin_function(ExitFrame::new(parts.return_type.clone(), false));
+        if let Some(body) = &f.body {
+            let design = self.state.design;
+            FunctionBodyPositions::note_block(&mut self.state.positions, design, body);
+        }
         match (&f.body, parts.return_type) {
             (Some(body), Some(ret)) => self.function_body(body, &ret, data.file),
             (Some(body), None) => {

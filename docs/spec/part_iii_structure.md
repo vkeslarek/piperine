@@ -81,7 +81,7 @@ alias_decl     ::= attrs 'pub'? 'alias' IDENT generics? '=' path generic_args? (
 | `E0301` | module declared with `-> T` has no result expression, or the result is not of type `T` | elaboration |
 | `E0302` | module declared without `-> T` ends its body with an expression | parse |
 | `E0303` | module declaration nested in a module body, a block or a function | parse |
-| `E0304` | the `where` after the port list is false, or is not a `bool` const expression | elaboration |
+| `E0304` | the `where` after the port list is false, or is not a `bool` expression over const generics and params | elaboration |
 
 **Examples**
 
@@ -142,7 +142,9 @@ argument, a generation range or condition, an array length, a param default and 
   carriers. A module **MUST NOT** write an `in` port (§5.2).
 - **§8.1.7** `= expr` in a port is the first commit of this module's drive of that port (§5.2). It
   is allowed on an `out` port and on a port of a resolved nature. It is an error on an `in` port, a
-  value input, a bundle port and a port of a continuous nature.
+  value input, a bundle port and a port of a continuous nature. It is an expression of stage `param`
+  (Appendix B.2.1, row 10) over constants, const generics and the module's params: `E0210` when it
+  reads a carrier or a probe, `E0323` when it reads an `analysis`-stage function.
 - **§8.1.8** Every port **MUST** be connected at every instance, except a trailing value input of
   type `Option<T>`, which reads `None` when left out (§3.2). A carrier port is never optional.
 - **§8.1.9** Connections are positional. After them, optional value inputs **MAY** be passed by
@@ -154,8 +156,9 @@ argument, a generation range or condition, an array length, a param default and 
   signal of the parent, an `out` port of the parent, or an element or bundle field of one. It takes
   no expression. The instance then holds the drive, and §5.2 forbids a second one.
 - **§8.1.12** An `in` port takes a carrier or a discrete expression (§8.2.10). An expression there
-  is an anonymous definition of the parent (§8.2.9). A continuous expression there is an error at
-  the call: `transition(v(a), …)` is rejected.
+  is an anonymous definition of the parent (§8.2.9). An expression of a stage later than `discrete`
+  there is `E0316` at the call, written there or reached through a `let`, a function or a result
+  (Appendix B.2.1, row 13): `transition(v(a), …)` is rejected. The rule is the one of §8.2.5.
 - **§8.1.13** A value input takes any expression of its type, discrete or continuous. It **MAY**
   probe: `slew(v(a), …)` is accepted.
 - **§8.1.14** The ports of the top module are connected by the host (§23.1). The host drives
@@ -180,11 +183,15 @@ argument, a generation range or condition, an array length, a param default and 
   (`Scale.k`, not the placer's); and again when the run starts, over the values the run starts
   with, which differ from the defaults only if a `--param` or a host `set` changed a param the
   `where` reads (a refused `set` is `E0802`).
-- **§8.1.2** A param is **structural** when one of the following reads it: generation (§8.2.7), a
-  const generic argument, an array length, a template (§8.4), the default of a later param
-  (§8.1.16), the condition of a node chosen at elaboration (§1.4.7), or the trip count of a loop
-  that places instances (§8.3.4). A param is also structural when it alone selects the kind of a branch
-  (§11 rule 3). A structural param is fixed at elaboration.
+- **§8.1.2** A param is **structural** when it is read in a position that admits only `const`
+  (Appendix B.2.1, the rows marked with a dagger): generation (§8.2.7), a const generic
+  argument, an array length, an integer or float width, a discriminant, the default of a later param
+  (§8.1.16), the template at the head of a placement and every condition, index and call that
+  chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). Nothing
+  else makes one structural: the class of the conditional `if` reads this classification and does
+  not feed it. One reader is not of this kind and is kept as it is: a param that alone selects the
+  kind of a branch is structural (§11 rule 3). A structural param is fixed at elaboration; a host
+  `set` of it during a run is refused (§8.1.24).
 - **§8.1.3** Units, param name aliases, Monte Carlo distributions, nodesets and "exclude from gradients" are
   not model text. `///` documents a param (§21). The rest belongs to the host session (§23).
 - **§8.1.15** A param's type is a value type. A module's name is one (§8.4). A param is never a
@@ -199,10 +206,16 @@ argument, a generation range or condition, an array length, a param default and 
   `Omittable::omitted()`, and a value that does not unify with its param's type and has a `Lift` is lifted (`Some` for a `T` given
   for a `T?`). A name **MUST** be a param of the module and **MUST NOT** repeat (`E0320`).
 - **§8.1.19** A bound value is an expression over the parent's params, constants and const
-  generics (stage `param`). A value later than `param` is `E0321`, and `E0323` when what it reads is
-  an environment function (§14.4: `temperature()`, `now()`, `simparam(..)`). It **MUST NOT** read a carrier, a probe, the environment (§14.4) or an instance result.
+  generics (stage `param`; Appendix B.2.1, row 8). A value later than `param` is `E0321`, and `E0323`
+  when what it reads is a function of stage `analysis` (§14.4: `temperature()`, `simparam(..)`). It
+  **MUST NOT** read a carrier, a probe, the environment (§14.4) or an instance result. A bound value
+  of an elaboration-value type is legal when its content stage is at most `param`: a text, a
+  template, a closure over params and constants; a closure that probes and a reference are no param
+  values (`E0321`).
 - **§8.1.20** Params **MUST** be declared at the top level of the body, never inside generation.
-- **§8.1.21** The environment functions of §14.4 **MUST NOT** appear in a const context.
+- **§8.1.21** The environment functions of §14.4 whose stage is `analysis` or later **MUST NOT**
+  appear in a position Appendix B.2.1 bounds at `const` or `param`: the code is the position's
+  (`E0188`, `E0321`, `E0323`).
 
 > **Resolution.** §8.1.2 adds array lengths and instance-placing trip counts to the structural
 > params. Both change the elaborated netlist, as generation does.
@@ -237,12 +250,12 @@ argument, a generation range or condition, an array length, a param default and 
 | `E0315` | an expression connected to a carrier port that is not an `in` port | elaboration |
 | `E0316` | a continuous expression connected to an `in` port (§8.1.12) | elaboration |
 | `E0317` | `where` is false at elaboration: for the values the placement gives, or, when a value reads a param of the placer, for the defaults of the placer's params; judged again when the run starts, if a `--param` or a host `set` changed one | elaboration |
-| `E0318` | `where` is not `bool`, or reads a later param or anything that is not a param or constant | elaboration |
+| `E0318` | `where` is not `bool`, or reads a later param or anything later than `param`; the `where` of a signal is included | elaboration |
 | `E0319` | a required param is not bound (§8.1.17) | elaboration |
 | `E0320` | a param block names no param of the module, or names one twice | elaboration |
 | `E0321` | a bound param value or a default is not an expression over params and constants | elaboration |
 | `E0322` | a param declared inside generation | elaboration |
-| `E0323` | an environment function in a const context (§8.1.21) | elaboration |
+| `E0323` | a function of stage `analysis` where the position's row of Appendix B.2.1 gives `E0323` (the default of a param, a bound param value, an initial value: rows 7, 8, 10; §8.1.21); rows 1 and 9 give `E0188` and `E0318` | elaboration |
 | `E0324` | a parameter of a value type in the port list of a module with no result | elaboration |
 | §5.2 | a second drive of a one-driver carrier (`E0220`); a write to an `in` port (`E0222`) | elaboration |
 | §23.1 | a host `set` that violates `where` (`E0802`), or that targets a structural param during a run (`E0803`) | host |
@@ -281,10 +294,12 @@ module's drive of the carrier a combinational function of what the expression re
 definition** carries `after d`. An **anonymous definition** is an expression connected to an `in`
 port (§8.1.12): the parent drives an unnamed carrier with it.
 
-A **discrete expression** reads only values, params, discrete carriers, the environment that is
-constant during an analysis (§14.4), and results that are themselves discrete expressions. A
-**continuous expression** is any other: it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()`, or
-a result that does.
+A definition, an anonymous definition and the delay of an `after` are positions that admit the stage
+`discrete` at most (Appendix B.2.1, rows 12 and 13). An expression of a later stage is the code of the
+position (`E0336` in a definition, `E0316` at an `in` port), written there or reached through a `let`,
+a function or a result; the message names the chain. The words "discrete expression" and "continuous
+expression" survive only as a reading of that order: a **discrete expression** is one of stage
+`discrete` or earlier, and a **continuous expression** is any one of a later stage.
 
 **Static semantics: names and `let`**
 
@@ -316,10 +331,12 @@ a result that does.
 **Static semantics: definitions**
 
 - **§8.2.5** A definition is recomputed only when a carrier or param it reads changes. Its
-  expression, and its delay, **MUST** be discrete expressions: no probe, no `now()`, no `freq()`, no `gmin()`, no `source_scale()`, no
-  `is_static()`, directly or through a `let`, a function or a result. It **MAY** read
-  `temperature()`, `simparam` and `analysis` of an analysis kind. An analog value is sampled in a
-  reaction (§12.1).
+  expression and its delay admit at most the stage `discrete` (Appendix B.2.1, row 12): no probe, no
+  `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or `last_accepted(..)`, directly or
+  through a `let`, a function or a result (`E0336`). It **MAY** read `temperature()`, `simparam(..)`
+  and `analysis(..)`, whose stage is `analysis`. An analog value is sampled in a reaction (§12.1).
+  The four restatements of this rule (the paragraph above §8.2.11, §8.1.12, §8.3.4's table and
+  §8.3.9) state the same row of Appendix B.2.1 and add nothing to it.
 - **§8.2.6** A definition between carriers of the same width and different types is written with
   the stdlib `cast` (§22.1): `byte = cast(sh);`. There is no implicit conversion.
 - **§8.2.9** An anonymous definition obeys every rule of a definition without `after`. Its carrier
@@ -453,7 +470,7 @@ a result that does.
 | `E0332` | a `let` reads itself outside §8.3.5 (§8.2.16) | elaboration |
 | `E0333` | the name of an instance without a result used as a value (§8.2.14) | elaboration |
 | `E0335` | two definitions share a level (§8.2.20) | elaboration |
-| `E0336` | a definition, its delay or an anonymous definition is a continuous expression (§8.2.5) | elaboration |
+| `E0336` | a definition, its delay or an anonymous definition reads a stage later than `discrete` (§8.2.5), written there or reached through a function, a `let` or a result | elaboration |
 | `E0337` | a definition's type differs from its target's (§8.2.19, §8.2.6) | elaboration |
 | `E0338` | an initial value on levels driven by an undelayed definition: every element of an array, or the carrier (§8.2.21) | elaboration |
 | `E0339` | a loop through a one-driver carrier (§8.2.3) | elaboration |
@@ -541,22 +558,23 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   per unrolled iteration. A body **MAY** name one, `let acc = idt(v(a));`; then `acc` reads its
   result in every block, and every read is the same instance. Two placements with equal arguments
   are two instances.
-- **§8.3.4** **Where.** A placement is allowed wherever a module writes an expression over time:
+- **§8.3.4** **Where.** A placement is a call of a module and is checked where it is written, by
+  Appendix B.2.1: the row of a position says whether it places and the code when it does not.
 
-  | Position | Placement | Notes |
+  | Position (Appendix B.2.1 row) | Placement | Notes |
   | --- | --- | --- |
-  | a body `let` | yes | placed once, by the `let` |
-  | a definition, an anonymous definition | yes | the result **MUST** be a discrete expression (§8.2.5) |
-  | a connection or value input of another placement | yes | an `in` port argument is an anonymous definition |
-  | an `analog` block | yes |  |
-  | the event of an `on` | yes | one instance per reaction |
-  | a `fn`, a method, a closure | no | a function places no instance (§3 rule 4) |
-  | a reaction body | no | a reaction reads a named result instead |
-  | a loop whose trip count is not a constant | no | loops over params and constants are unrolled, one instance each; any other loop is `E0416` (§11 rule 12) |
-  | a const context (§8.1); a bound param value | no | a result is not fixed during a solve |
+  | a body `let` (20) | yes | placed once, by the `let` |
+  | a definition, an anonymous definition (12) | yes | the result admits at most `discrete` (`E0336`; §8.2.5) |
+  | a connection or value input of another placement (13, 20) | yes | an `in` port argument is an anonymous definition |
+  | an `analog` block (23) | yes |  |
+  | the event of an `on` (20) | yes | one instance per reaction |
+  | a `fn`, a method, a closure (24); a reaction body (22) | no | `E0350`, the code of every placement there, an event source (`cross`, `at`) included; a function places no instance (§3 rule 4) |
+  | a loop whose trip count is not `const` and whose body places (18) | no | loops over params and constants are unrolled, one instance each; any other loop is `E0416` (§11 rule 12; `E0351` stays retired) |
+  | a const context (1); a bound param value (8) | no | `E0352`; a result is not fixed during a solve |
 
   A param block applies to a placement as to any instance:
-  `zi_nd(v(inp), 1u) { num: [0.5, 0.5], den: [] }`.
+  `zi_nd(v(inp), 1u) { num: [0.5, 0.5], den: [] }`. A `cross` or an `at` in an `analog` block is a
+  placement like any other. A condition that selects which template is placed is `const`.
 - **§8.3.5** **Feedback.** A result has a **direct dependence** on a value input when its
   expression reads that input other than through a carrier of the module. A result that reads only
   the module's own carriers goes through unknowns of the module, so an instance **MAY** read its own
@@ -576,7 +594,8 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   reads (§14.4) is the caller's: `temperature()` in an argument is the caller's temperature.
 - **§8.3.9** A value input **MAY** be read in the callee's body `let`s, result, `analog` blocks,
   event expressions and reaction bodies. Each read is checked as if the caller's expression were
-  written there: a continuous argument read by a definition of the callee is `E0336` at the call.
+  written there: an argument of a stage later than `discrete` read by a definition of the callee is
+  `E0336` at the call (§8.2.5).
 - **§8.3.10** A result is read where its expression could be written: a continuous result where
   probes are allowed (§3), an `Event` result in event positions (§13).
 - **§8.3.11** A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the
@@ -623,7 +642,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0350` | a placement in a `fn`, a method, a closure or a reaction body (§8.3.4) | elaboration |
+| `E0350` | a placement in a `fn`, a method, a closure or a reaction body, an event source (`cross`, `at`) included (§8.3.4) | elaboration |
 | `E0352` | a placement in a const context or a bound param value (§8.3.4) | elaboration |
 | `E0353` | a feedback cycle with no unknown in it (§8.3.5), or a contribution that depends on the flow of its own branch when the branch has no potential contribution (§11 rule 1) | elaboration |
 | `E0354` | a result read where its expression could not be written (§8.3.10) | elaboration |
@@ -800,7 +819,8 @@ multiplicity, and a model reads them. An **extern module** is implemented outsid
   (`simparam = { multiplicity = 4.0 }`, `--simparam multiplicity=4.0`, §23), not a key of its own.
 - **§8.5.5** A model that wants its own multiplicity declares an ordinary param, `m: Option<f64>`, and combines it
   in a body `let`: `let count = m.or(multiplicity()).unwrap_or(DEFAULT_MULTIPLICITY);`. A param default is a const
-  context (§8.1.16): `multiplicity()` there is `E0321`, an expression that is not over params and constants.
+  context (§8.1.16): `multiplicity()` there is `E0323`, an `analysis`-stage read where the position admits `const`
+  (Appendix B.2.1, row 7).
 
 > **Resolution.** User decision of 2026-11-23 (generics phase D): `m` and `dtemp` as implicit params, their
 > effective products and sums and the automatic scaling are withdrawn (G.54 is superseded). The run's

@@ -6,22 +6,14 @@ use crate::pom::{DeclarationId, FileId};
 use super::definition::DriveBook;
 use super::element_target::Element;
 
-/// What checking discrete carriers (§12, §13) keeps: what the module being checked drives, and how many definitions
-/// the check is inside.
+/// What checking discrete carriers (§12, §13) keeps: what the module being checked drives.
 #[derive(Default)]
 pub(in crate::types) struct CarrierTables {
     /// What the module being checked drives, by definition and by commit.
     pub(super) book: DriveBook,
-    /// How many definitions the check is inside: their values are not read from the solve (`classes.rs`).
-    pub(super) in_definition: u32,
 }
 
 impl CarrierTables {
-    /// Whether the check is inside a definition.
-    pub(in crate::types) fn inside_definition(&self) -> bool {
-        self.in_definition > 0
-    }
-
     /// Record that `element` of the carrier `decl`, written at `span` of `file`, is handed to an `out` port of an instance.
     pub(in crate::types) fn hand_over(&mut self, decl: DeclarationId, element: Element, span: Span, file: FileId) {
         self.book.handed.push((decl, element, span, file));

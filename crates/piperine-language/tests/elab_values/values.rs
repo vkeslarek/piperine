@@ -610,8 +610,9 @@ fn option_rows_lower_on_the_pair() {
 fn a_const_reading_a_run_value_is_e0188() {
     // §3.9.2: the initializer of a `const` that is not a const expression is `E0188` naming the
     // `const`; a `const` without a value outside a trait is the same code. A `const` that calls a function reading the
-    // environment, which only a run gives, was `E0188` here: since params-and-io T36 (PI-12 AC 3, §3) that call is
-    // `E0122` at the checker, naming the function and its class (`types_values`), and the evaluator is not reached.
+    // environment, which only a run gives, was `E0188` here, then `E0122` at the checker (params-and-io T36); since
+    // spec-closure T213 it is the code of its position, the initializer of a `const` (Appendix B.2.1, row 1): `E0188` at the
+    // checker, the message naming the chain (`h`, then `now`), and the evaluator is not reached.
     // (`temperature()` is constant during an analysis, so a function that reads only it is pure: generics D13 amended,
     // the §3 table; a `const` over it is the evaluator's `E0188`, as before)
     let pure = ElaborationForms::reaching("fn h() -> f64 { temperature().unwrap_or(1.0) }\nconst K: f64 = h();", &["K"]);
@@ -619,8 +620,8 @@ fn a_const_reading_a_run_value_is_e0188() {
     assert_eq!(SourceElaboration::codes(&err), ["E0188"], "{pure}");
     let src = ElaborationForms::reaching("fn h() -> f64 { now() }\nconst K: f64 = h();", &["K"]);
     let err = SourceElaboration::run(&src, "Top").expect_err("a const calling a solve-reading function");
-    assert_eq!(SourceElaboration::codes(&err), ["E0122"], "{src}");
-    assert!(err[0].diagnostic.message.contains("`h`") && err[0].diagnostic.message.contains("solve-reading"), "{}", err[0].diagnostic.message);
+    assert_eq!(SourceElaboration::codes(&err), ["E0188"], "{src}");
+    assert!(err[0].diagnostic.message.contains("`h`") && err[0].diagnostic.message.contains("`now`") && !err[0].diagnostic.message.contains("solve-reading"), "{}", err[0].diagnostic.message);
     let src = ElaborationForms::reaching("const K: u8;", &["K"]);
     let err = SourceElaboration::run(&src, "Top").expect_err("has no value");
     assert_eq!(SourceElaboration::codes(&err), ["E0188"], "{src}");

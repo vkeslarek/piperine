@@ -4,17 +4,17 @@
 //!
 //! `x`, `steady` and the two closures are lowered *standalone*, as a delay's input is (§14 rule 9), their
 //! parameters, `let`s and bindings locals of the site's own table, as a reaction's are; the backends call them with the lag and the frequency. What `steady` and the closures read besides
-//! their own parameters and `let`s must be constant during an analysis (§14.14.1): judged on the
-//! lowered forms of each frame, after the value inputs are substituted, else `E0458` at the call.
-//! `reltol` and `abstol` are discrete pins on the parameter cone, as a `delay`'s `max` is (§14.14.2).
+//! their own parameters and `let`s must be constant during an analysis (§14.14.1), and `reltol` and `abstol` are pins of the
+//! analysis, as a `delay`'s `max` is (§14.14.2): the checker judges all five as row 19 of T1 by their content stage, through a
+//! value input at the caller's argument (`types/stage/input_positions.rs`), so what it let stand is lowered here.
 
 use std::collections::BTreeSet;
 
 use super::AnalogLowering;
-use piperine_ir::{ConvolutionSite, Expression, ExpressionId as LoweredExpr, IrOrigin, Statement, ValueEnvironment, ValueType};
+use crate::elaboration::value::optional_inputs::OptionalInputRead;
+use piperine_ir::{ConvolutionSite, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::msl::Diagnostic;
 use crate::pom::BodyExpressionId;
 
 /// The arguments of one `convolve` call, in the order of its ports; `None` for an optional one left out.
@@ -61,75 +61,19 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.value_input = true;
         let input = self.values().lower_expression(&mut standalone, args.input)?;
         let steady = self.values().lower_expression(&mut standalone, args.steady)?;
-        let relative_tolerance = self.digital().optional_constant(&mut standalone, args.relative_tolerance, "a `convolve` reltol")?;
-        let absolute_tolerance = self.digital().optional_constant(&mut standalone, args.absolute_tolerance, "a `convolve` abstol")?;
+        let relative_tolerance = self.values().optional_input(&mut standalone, args.relative_tolerance, OptionalInputRead::Expression)?;
+        let absolute_tolerance = self.values().optional_input(&mut standalone, args.absolute_tolerance, OptionalInputRead::Expression)?;
         // the closures are lowered in the same standalone scope: what the input, the `steady` and the closures bind is kept
         // with the site in one table, wherever the call is read (a `ddx`, a delay's input), and a `Local` indexes it
         let second_integral = self.values().lower_expression(&mut standalone, args.second_integral)?;
         let response = self.values().lower_expression(&mut standalone, args.response)?;
         scope.adopt_standalone(&mut standalone);
         let locals = std::mem::take(&mut standalone.values.locals);
-        for (argument, lowered, what, writing) in [
-            (args.steady, steady, "`steady`", "params and constants"),
-            (args.second_integral, second_integral, "`second_integral`", "its own argument, params and constants"),
-            (args.response, response, "`response`", "its own argument, params and constants"),
-        ] {
-            if !self.constant_but_its_own(lowered) {
-                let module = self.state.design.declaration_data(self.state.structure.frames[scope.values.frame].module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-                let message = format!("the {what} of `convolve` in module `{module}` reads what is not constant during an analysis (§14.14.1): write it over {writing}");
-                let at = self.state.design.expression_node(argument).span;
-                self.report(scope.values.file, Diagnostic::new("E0458", message, at, "reads what varies during an analysis"));
-                return None;
-            }
-        }
         let site = self.state.digital.structure.convolutions.len() as u32;
         let name = format!("convolution{site}");
         self.state.digital.structure.convolutions.push(ConvolutionSite { name, input, second_integral, steady, response, relative_tolerance, absolute_tolerance, locals, origin: origin.clone() });
         self.state.structure.frames[scope.values.frame].convolutions.insert(call, site);
         Some(self.emit(Expression::Convolution(site), ValueType::F64, origin))
-    }
-
-    /// Whether the lowered `expr` is constant during an analysis (§14.4.1) but for the locals it binds itself: a
-    /// closure's parameters, the `let`s and loop variables inside it. A local bound outside would be a capture of
-    /// the code around the call, which may vary.
-    fn constant_but_its_own(&self, expr: LoweredExpr) -> bool {
-        let (expressions, statements) = self.reached(expr);
-        let mut own = BTreeSet::new();
-        for e in &expressions {
-            match self.state.builder.expression_kind(*e) {
-                Some(Expression::Closure { params, .. }) => own.extend(params.iter().copied()),
-                Some(Expression::ForRange { local, .. }) => {
-                    own.insert(*local);
-                }
-                _ => {}
-            }
-        }
-        for s in &statements {
-            if let Some(Statement::Let { local, .. }) = self.state.builder.statement_kind(*s) {
-                own.insert(*local);
-            }
-        }
-        expressions.iter().all(|e| match self.state.builder.expression_kind(*e) {
-            Some(Expression::Local(local)) => own.contains(local),
-            Some(Expression::Environment(ValueEnvironment::Temperature | ValueEnvironment::TemperatureGiven | ValueEnvironment::Analysis(_))) => true,
-            Some(
-                Expression::Probe { .. }
-                | Expression::Flow { .. }
-                | Expression::Environment(_)
-                | Expression::Carrier(_)
-                | Expression::Previous(_)
-                | Expression::Fired(_)
-                | Expression::Derivative(_)
-                | Expression::Delay(_)
-                | Expression::Convolution(_)
-                | Expression::LastAccepted(_)
-                | Expression::Noise(_)
-                | Expression::Stimulus { .. }
-                | Expression::Limit { .. },
-            ) => false,
-            Some(_) => true,
-            None => false,
-        })
     }
 
     /// Every expression and statement `expr` reaches through operands and the statements of its blocks and loops.

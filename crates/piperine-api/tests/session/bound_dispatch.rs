@@ -1055,3 +1055,29 @@ fn a_net_read_where_it_is_declared_resolves_by_its_drivers_type() {
         }
     }
 }
+
+/// An empty array literal waits for its type, as `None` does, and takes it from the other operand of `==` (§1.4.4): `[] == a` and
+/// `a == []` with `a: [T; 0]` through `T: PartialEq` both hold, so the row is 1, in a param value, an analog body and a digital
+/// body, in both orders of the items; never `E0181` "an empty array has no element type".
+#[test]
+fn an_empty_array_takes_its_type_from_the_other_operand() {
+    let items = "fn left<T: PartialEq>(a: [T; 0]) -> bool { [] == a }\nfn right<T: PartialEq>(a: [T; 0]) -> bool { a == [] }\n\
+                 fn both() -> f64 { let e: [f64; 0] = []; if left(e) && right(e) { 1.0 } else { 2.0 } }";
+    BoundDispatchDesign::assert_in_every_position(items, "both()", 1.0);
+}
+
+/// A method with `self` that `impl G<f32>` (32) and `impl G<f64>` (64) both write, called by a path through its owner, runs the
+/// `impl` the owner's arguments choose by the lookup of §3.7.8, never the first written: `G::<f32>::k(G { v: 1.0f32 }) + 100
+/// G::<f64>::k(G { v: 1.0 })` is 6432; with no arguments written the receiver's type chooses, as by the dot, so `G::k(G { v:
+/// 1.0f32 }) + 100 G::k(G { v: 1.0f64 })` is 6432 too. In a param value, an analog body and a digital body, both orders of the
+/// `impl`s and of the items.
+#[test]
+fn a_method_called_by_path_through_an_owner_with_arguments_runs_its_impl() {
+    let single = "impl G<f32> { fn k(self) -> f64 { 32.0 } }\n";
+    let double = "impl G<f64> { fn k(self) -> f64 { 64.0 } }\n";
+    for (first, second) in [(single, double), (double, single)] {
+        let items = format!("struct G<T> {{ v: T }}\n{first}{second}");
+        BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::k(G { v: 1.0f32 }) + 100.0 * G::<f64>::k(G { v: 1.0 })", 6432.0);
+        BoundDispatchDesign::assert_in_every_position(&items, "G::k(G { v: 1.0f32 }) + 100.0 * G::k(G { v: 1.0f64 })", 6432.0);
+    }
+}

@@ -48,12 +48,6 @@ module TwoResistors() {
     let extra = Fixed(o, gnd);
 }
 
-/// `multiplicity()` where a param default is evaluated: a const context.
-module DefaultReadsMultiplicity() {
-    k: f64 = multiplicity().unwrap_or(1.0);
-    signal o: Electrical;
-}
-
 /// The temperature used all along: the node holds it in millikelvin.
 module AllAlong() { signal o: Electrical; }
 analog for AllAlong { v(o, gnd) +> temperature().unwrap_or(AMBIENT_TEMPERATURE) / 1000.0; }

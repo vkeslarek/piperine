@@ -4,16 +4,15 @@
 //!
 //! `x`, `td` and `max` are lowered *standalone*, as a derivative state is (§14 rule 9): a core
 //! module's inputs are evaluated at every accepted solution whatever control flow surrounds the
-//! call. Without `max`, `td` must be constant during an analysis (`E0452`, §14.6.2), judged on the
-//! lowered `td` of each frame, after the value inputs are substituted; with `max`, `td` is free.
-//! A `max` is a discrete pin written on the parameter cone: one that reads anything else is
-//! `P0001` naming it (D6).
+//! call. Without `max`, `td` must be constant during an analysis (`E0452`, §14.6.2), and a `max` is fixed once per analysis
+//! too: the checker judges both as row 15 of T1 (`types/stage/rows/delay_row.rs`), through a value input at the caller's
+//! argument (`types/stage/input_positions.rs`), so any value it let stand is lowered here; with `max`, `td` is free.
 
 use super::AnalogLowering;
-use piperine_ir::{DelaySite, ValueEnvironment, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
+use crate::elaboration::value::optional_inputs::OptionalInputRead;
+use piperine_ir::{DelaySite, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::msl::Diagnostic;
 use crate::pom::BodyExpressionId;
 
 impl AnalogLowering<'_, '_, '_> {
@@ -28,41 +27,14 @@ impl AnalogLowering<'_, '_, '_> {
         standalone.analog.at_solution = true;
         standalone.analog.value_input = true;
         let input = self.values().lower_expression(&mut standalone, *input)?;
-        let time_span = self.state.design.expression_node(*time).span;
         let time = self.values().lower_expression(&mut standalone, *time)?;
-        let maximum = self.digital().optional_constant(&mut standalone, rest.first().copied(), "a `delay` max")?;
+        let maximum = self.values().optional_input(&mut standalone, rest.first().copied(), OptionalInputRead::Expression)?;
         scope.adopt_standalone(&mut standalone);
         // what the three bind is kept with the site: a `Local` read in them indexes its table
         let locals = std::mem::take(&mut standalone.values.locals);
-        if maximum.is_none() && !self.constant_during_an_analysis(time) {
-            let module = self.state.design.declaration_data(self.state.structure.frames[scope.values.frame].module).name.as_ref().map_or_else(String::new, |n| n.text.clone());
-            let message = format!("`delay` in module `{module}` has no `max` and its `td` is not constant during an analysis (§14.6.2): give it a `max`, or write `td` over params and constants");
-            self.report(scope.values.file, Diagnostic::new("E0452", message, time_span, "a `td` that varies, with no `max`"));
-            return None;
-        }
         let site = self.state.digital.structure.delays.len() as u32;
         self.state.digital.structure.delays.push(DelaySite { name: format!("delay{site}"), input, time, maximum, locals, origin: origin.clone() });
         self.state.structure.frames[scope.values.frame].delays.insert(call, site);
         Some(self.emit(Expression::Delay(site), ValueType::F64, origin))
-    }
-
-    /// Whether the lowered expression `expr` is constant during an analysis (§14.4.1): it reads
-    /// only literals, params, the temperature (and whether the run set it), the kind of analysis and session parameters.
-    pub(super) fn constant_during_an_analysis(&self, expr: LoweredExpr) -> bool {
-        let mut open = vec![expr];
-        let mut seen = std::collections::HashSet::new();
-        while let Some(e) = open.pop() {
-            if !seen.insert(e) {
-                continue;
-            }
-            let Some(kind) = self.state.builder.expression_kind(e) else { return false };
-            match kind {
-                Expression::Real(_) | Expression::Bool(_) | Expression::Integer(_) | Expression::Unit | Expression::Param(_) | Expression::SessionParameter { .. } | Expression::Environment(ValueEnvironment::Temperature | ValueEnvironment::TemperatureGiven | ValueEnvironment::Analysis(_)) => {}
-                Expression::Probe { .. } | Expression::Flow { .. } | Expression::Environment(_) | Expression::Carrier(_) | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::Stimulus { .. } | Expression::Limit { .. } | Expression::Local(_) => return false,
-                _ => {}
-            }
-            open.extend(kind.operands());
-        }
-        true
     }
 }

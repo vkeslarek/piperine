@@ -73,7 +73,7 @@ impl GenericsSolver<'_, '_> {
 
     /// [`GenericsSolver::compatible`] where the two meet at `span` of `file`, which no expression is.
     pub(in crate::types) fn compatible_at(&mut self, file: FileId, span: Span, found: &CheckedType, expected: &CheckedType) -> bool {
-        if !found.fits(expected) {
+        if !found.fits(expected) || found.fixes_an_opaque_width(expected, &|parameter| self.state.literals.is_caller_parameter(parameter)) {
             return false;
         }
         let deferred = found.deferred_lengths(expected);

@@ -106,69 +106,80 @@ A construct of kind type, trait, event, analog or environment is a declaration o
 
 ## B.2 Where each thing is allowed
 
-A construct used outside the positions marked here is an elaboration error, reported by the part that defines the construct.
+A construct used outside the positions this part admits is an elaboration error, reported with the code of its position. The three
+tables this section held (items and statements, expressions, loops and instances) were three descriptions of one fact, the
+position of an expression. The one description is the table of B.2.1, cited across the specification as "B.2.1, row n" (and
+as "T1 row n"). `POSITIONS` in `piperine-language` is the same table as Rust data, and a guard compares it with B.2.1, so the
+two cannot differ.
 
-### B.2.1 Items and statements
+### B.2.1 Positions
 
-|  | module body | `digital` block | reaction | `analog` | `fn` |
+A construct used outside the positions this table admits is an elaboration error, reported with the code of its row. "Admits"
+is the latest stage of the order of §3 (`const` < `param` < `analysis` < `discrete` < `solve` < `continuous` < `linearized`);
+"Emits" is whether `emit` may stand there; "Places" is whether an instance may be placed there. A † in a row means a
+param read there is structural (§8.1.2). What stands at a position is judged by its content stage (P2.6): its stage, and for a
+value that holds a function value (a closure, a function named as a value, one chosen by a selector or held in an aggregate)
+what a call of that value reads, the closure's parameters taken as `const`; so a closure over params is a param value and one
+that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
+
+| # | Position | Admits | Emits | Places | Code when exceeded |
 | --- | --- | --- | --- | --- | --- |
-| param, `signal`, `let` naming an expression | yes |  |  |  |  |
-| `=` (definitions) | yes |  |  |  |  |
-| generation `for`/`if` over params | yes | yes |  |  |  |
-| `on` |  | yes |  |  |  |
-| `+>`, a call of `bound_step` |  |  |  | yes |  |
-| `<-` |  |  | yes |  |  |
-| `emit(…)` |  |  | yes | yes, as a trace (§19 rule 4) | yes, and then the `fn` is callable only where `emit` is |
-| probes, environment, `ddx`, `ac_stim` (`fn`s) | in `let`s and value inputs; in definitions, only the environment that is constant during an analysis | in event expressions | yes | yes | yes, and then the `fn` is callable only where these are |
-| an instance inside an expression (every module with a result, core or not) | in `let`s, definitions and arguments | in the event of an `on` |  | yes |  |
+| 1 | initializer of a `const`; array length; bound of a range index; const generic argument; discriminant; `where` of a `fn`; argument of a `#[stage(const)]` parameter (a stream name excepted) † | `const` | no | no (`E0352`) | `E0188` (its row gains "a discriminant, the `where` of a `fn`, an argument of a parameter declared `const`"); a false `fn` `where` is `E0127` |
+| 2 | integer or float width † | `const` | no | no | `E0103` |
+| 3 | range or condition of a `for`/`if` at the statement level of a module body or of a `digital` block (generation) † | `const` | no | no | `E0340` |
+| 4 | the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head † | `const` | no | no | `E0362` (template), `E0188` (an index that does not fold), `E0133` (a condition or a call) |
+| 5 | stream name of `emit` | `const` | n/a | no | `E0602` |
+| 6 | argument of `include_str` | `const` | no | no | `E0611` (reworded: "not a `str` known at elaboration") |
+| 7 | default of a param † | `const` | no | no (`E0352`) | `E0321`; `E0323` when the excess is an `analysis`-stage read |
+| 8 | bound param value (a placement's block, an alias's block, a template) | `param` | no | no (`E0352`) | `E0321`; `E0323` likewise |
+| 9 | `where` of a param (this param and earlier ones); `where` of a module (const generics and params) | `param` | no | no | `E0318`; module: `E0304`, and `E0802` when a host `set` makes it false |
+| 10 | initial value `= expr` of a signal, a port, a bundle field, a node | `param` | no | no | `E0210`; `E0323` for an `analysis`-stage read |
+| 11 | `where` of a signal (the committed value, and what a param `where` reads) | `param` | no | no | `E0318` |
+| 12 | definition, anonymous definition, the delay of its `after` | `discrete` | no | yes | `E0336` |
+| 13 | argument of an `in` port | `discrete` | no | yes | `E0316` |
+| 14 | argument of `at` | `discrete` | no | yes | `E0442` |
+| 15 | `td` of `delay` when `max` is left out; `max` of `delay` | `analysis` | no | yes | `E0452` |
+| 16 | selector of a contribution to a branch that has a potential contribution (§11 rule 3) | `solve` | no | n/a | `E0414`. When every selector of the branch is at most `param`, those params are structural and two kinds enabled together are `E0415`; else `E0418` in the run |
+| 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
+| 18 | trip count of a loop whose body places or contributes † | `const` | no | n/a | `E0416` |
+| 19 | `second_integral`, `steady`, `response`, `reltol`, `abstol` of `convolve` | `analysis` | no | no | `E0458` |
+| 20 | body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `continuous` | no | yes | `E0450` (reworded: "an expression of stage `linearized` outside `analog`, written there or reached through a function") |
+| 21 | connection of a carrier or node port | a reference (identity only) | no | no | `E0133`; an expression at an `out` port `E0314`, at a carrier port that is no `in` port `E0315` |
+| 22 | reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit` | `continuous` | yes | no (`E0350`, an event source included) | `E0450` |
+| 23 | `analog` block: statements, the right side of `+>`, the field values of an `emit` | `linearized` | yes, a trace: never `sim`, `checks` (`E0603`) | yes | none |
+| 24 | body of a `fn`, a method, a closure | what the call site admits, at most `continuous` | if the call site does | no (`E0350`) | `E0450` for `linearized`; otherwise, at the call, the code of the caller's position |
 
-Notes:
+Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run): which contributions share a branch is known only once the nodes a port, an alias or an index names are resolved; the content stage of a selector adds nothing to its stage. In row 20 the value inputs and the core-module inputs are those of a module placed in a module body: inside `analog` they are statements of row 23 and take `linearized` (§14.3.1), and the input of `last_accepted` is `E0450` wherever it stands. A `linearized` read in a definition is the code of row 12, `E0336`. Row 15 holds the `max` of `delay` beside its `td`: either sizes the delay line once per analysis (§14.6.2). *(PARA REVISÃO, pending user review)*
 
-1. Inside a block or a `fn`, a `let` declares a value-level local, and every local may be assigned again (§1.5.12). A body `let` of a module is not a local (§8.2.12). Locals are allowed wherever statements are.
-2. A reaction reads a body `let` that names an instance. It does not place one (§8.3.4).
-3. `nature`, `module`, `alias`, `analog for` and `digital for` are items at namespace scope: a file or an inline `mod`. A block may sit in any namespace of its module's file (§3.4.3). An `alias` in a module body, a block or a `fn` is `E0383` (§8.6.1).
+`emit` where the position does not emit is `E0601`. `<-` and `+>` in a block of the wrong kind are `E0404`, in a `fn` `E0121`.
+
+### B.2.2 What follows from the table
+
+Which expression forms stand in which position is a consequence of the stage of the form
+(§3) against the "Admits" column, and is not written out. The statements a reader looks for:
+
+1. A probe, a read of a discrete carrier, `now()`, `freq()`, `gmin()`, `source_scale()` and `is_static()` have the stages
+   `continuous`, `discrete` and `solve` that §3 gives them, so a definition (row 12, `discrete`) reads no probe and a
+   reaction (row 22, `continuous`) reads them. `temperature()`, `simparam(..)`, `analysis(..)` and `multiplicity()` are
+   `analysis`, so they stand wherever `analysis` or later is admitted and in no `const` position (rows 1 to 7).
+2. `ddx`, `ac_stim` and `bound_step` stand in the `analog` block, written there (row 23); a body `let`, a value input of a module placed in a module body, a
+   reaction and the body of a `fn` admit at most `continuous` (row 20, 22, 24), and the `fn` row excludes a `ddx` .
+3. Placing a module is allowed where "Places" says yes and nowhere else: a placement in a reaction body or in a `fn` is
+   `E0350`, an instance in a `for` whose trip count is not `const` is `E0416` (row 18). Placing `cross` or `at` in an
+   `analog` block is a placement like any other there; in a reaction body or the body of a `fn` it is `E0350`, and `E0443` stays for `cross` or `at` outside an event position in an `analog` block, a definition or an argument (Part IV, row `E0443`).
+4. A generation `for` or `if` (rows 3 and 4) unrolls over `const` values, one instance per iteration; under a `const`
+   condition an `if` or `match` in `analog` elaborates one arm, and under any other every arm exists.
+5. The environment functions are not elaboration constants: none of them stands in a `const` position.
+
+### B.2.3 Notes
+
+1. Inside a block or a `fn`, a `let` declares a value-level local, and every local may be assigned again (§1.5.12). A body
+   `let` of a module is not a local (§8.2.12). Locals are allowed wherever statements are.
+2. A reaction reads a body `let` that names an instance. It does not place one (§8.3.4, `E0350`).
+3. `nature`, `module`, `alias`, `analog for` and `digital for` are items at namespace scope: a file or an inline `mod`. A block
+   may sit in any namespace of its module's file (§3.4.3). An `alias` in a module body, a block or a `fn` is `E0383`
+   (§8.6.1). *(Other drafts and G.73 cite this note as "B.2 note 3".)*
 4. `after` is allowed on a definition and on a commit, nowhere else.
-
-### B.2.2 Expressions
-
-Positions, left to right: a body `let` or a value-input argument; a definition or the argument of an `in` port; an event position (the event of an `on`, a body `let` or a result of type `Event`); a reaction body; an `analog` block; a `fn` body; a `const` item.
-
-| Expression | `let`, value input | definition, `in` argument | event position | reaction body | `analog` | `fn` | `const` |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| values, params, constants | yes | yes | yes | yes | yes | yes | constants only |
-| reading a discrete carrier | yes | yes | yes | yes | yes (§3.3.6) | yes, through a handle | no |
-| probes: `potential`, `flow`, aliases, `p.inflow()` | yes | no | yes | yes | yes | yes ¹ | no |
-| `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` | yes | no | yes | yes | yes | yes ¹ | no |
-| `temperature()`, `simparam`, `analysis` of a kind | yes | yes | yes | yes | yes | yes | no |
-| `ddx`, `ac_stim` | yes ² | no | no | no | yes | yes ¹ | no |
-| placing `ddt`, `delay`, `limit`, `noise`, `convolve` | yes | no ³ | yes | no | yes | no | no |
-| placing any other module with a result | yes | yes ³ | yes | no | yes | no | no |
-| placing `cross`, `at` | as an `Event` | no | yes | no | no | no | no |
-| reading a named instance's result | yes | yes ³ | yes | yes | yes | no | no |
-| `s.changed()`, `settle()` | as an `Event` | no | yes | as a `bool` (§13 rule 2) | no | yes ⁴ | no |
-| `s.prev()`, `s.others()` | yes | yes | yes | yes | yes | yes, through a handle | no |
-| `emit(…)` | no | no | no | yes | yes, as a trace | yes ¹ | no |
-| `include_str(…)` | no | no | no | no | no | no | yes |
-
-¹ The `fn` is then callable only where the construct itself is allowed (§3).
-² The `let` or value input is then readable only in `analog`.
-³ Only when the result reads nothing that §8.2.5 forbids: no probe, no `now()`, no `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`.
-⁴ In a `fn` that returns `Event`; the `fn` is callable in event positions, and as a `bool` inside a reaction.
-
-> **Resolution.** Note ² reconciles §14, which allows `ddx` and `ac_stim` in `analog` only, with the design's placement table, which lists them with the probes. A `let` is evaluated where it is read (§8.2), so the restriction moves to the reader.
-
-> **Resolution.** Note ³ follows from §8.3.2 (a result is a `let` read by the caller) and §8.2.5. `inertial` may appear in a definition; `since` and `ddt` may not.
-
-> **Resolution.** The environment functions are not elaboration constants. None of them is allowed in a `const` item.
-
-### B.2.3 Loops and instances
-
-| Context | An instance may be placed |
-| --- | --- |
-| a generation `for` over params and constants | yes: one instance per iteration (§8.2) |
-| a `for` with a constant trip count in `analog` or in an expression | yes: unrolled, one instance per iteration (§8.3.4) |
-| any loop whose trip count is not a constant | no |
-| under an `if` or `match` in `analog` | yes: the instance exists whatever the branch taken (§8.3.4) |
 
 ## B.3 The grammar
 
@@ -272,7 +283,7 @@ Constraints on the productions that are checked after parsing; item 7 is checked
 
 8. In an argument list no positional argument follows a named one (§3.2.4) (parse, `E0142`); a forwarded `..name` is not a positional argument (§3.2.15).
 9. A param block `{ … }` after an argument list is allowed only on an `instance` (elaboration, at name resolution).
-10. The body of an `extern` module holds `param` items only, and no result; the body of an `extern "intrinsic"` module is empty (§8.5) (elaboration, at name resolution).
+10. The body of an `extern` module holds `param` items only, and no result; the body of an `extern "intrinsic"` module is empty (§8.5). An `extern "intrinsic"` item of any kind, and `#[stage]`, stand in the crate `std` alone (`E0125`) (elaboration, at name resolution).
 11. `dir` on a `port` or `struct_field` is allowed only on a carrier of a one-driver discrete nature, or on a bundle as `in` (§7, §8.1) (elaboration, at name resolution).
 12. `= expr` on a `port` is allowed only on a carrier the module drives (§8.1) (elaboration, at name resolution).
 13. The left side of a `contribution` is a probe call (§11 rule 1) (elaboration, at name resolution).

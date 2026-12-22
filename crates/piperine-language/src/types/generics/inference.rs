@@ -271,6 +271,31 @@ impl<'s> Inference<'s> {
         }
     }
 
+    /// Whether every parameter `ty` mentions is one of the item's own: a type this inference alone gives, which no parameter
+    /// of another item (a method's own, inside an `impl`) keeps open.
+    pub(in crate::types) fn owns_every_parameter_of(&self, ty: &CheckedType) -> bool {
+        let term = |term: &ConstTerm| match term {
+            ConstTerm::Param(parameter) => self.owns(*parameter),
+            ConstTerm::Width(_) | ConstTerm::Expression(_) => false,
+            _ => true,
+        };
+        match ty {
+            CheckedType::Param(parameter) => self.owns(*parameter),
+            CheckedType::GenericInteger { width, .. } | CheckedType::GenericFloat { width } => term(width),
+            CheckedType::Fn(params, ret, _) => params.iter().all(|param| self.owns_every_parameter_of(param)) && self.owns_every_parameter_of(ret),
+            CheckedType::Range { element: inner, .. } | CheckedType::Iterator { element: inner, .. } | CheckedType::Carrier { value: inner, .. } => self.owns_every_parameter_of(inner),
+            CheckedType::Tuple(items) => items.iter().all(|item| self.owns_every_parameter_of(item)),
+            CheckedType::Array(element, length) => self.owns_every_parameter_of(element) && !matches!(length, Length::Generic(generic) if !term(generic)),
+            CheckedType::Struct(nominal) | CheckedType::Enum(nominal) | CheckedType::Module(nominal) => nominal.arguments.iter().all(|argument| match argument {
+                GenericValue::Type(inner) => self.owns_every_parameter_of(inner),
+                GenericValue::Const(constant) => term(constant),
+                _ => true,
+            }),
+            CheckedType::Record(_) => !ty.has_param(),
+            _ => true,
+        }
+    }
+
     /// Whether `parameter` is one of the function's own parameters.
     fn owns(&self, parameter: DeclarationId) -> bool {
         self.signature.parameters().iter().any(|own| own.declaration == parameter)
@@ -748,7 +773,7 @@ impl GenericsSolver<'_, '_> {
     /// An argument that cannot be the type its parameter declares, while a parameter of the call is still open, is the mismatch
     /// of that argument (`matches_bits(x, "1")` with `x: u8` is `E0180`, not an `N` nothing gives): the open parameter is the
     /// consequence. `None` after the diagnostic.
-    fn refuse_misfit_argument(&mut self, inference: &Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) -> Option<()> {
+    pub(in crate::types) fn refuse_misfit_argument(&mut self, inference: &Inference<'_>, params: &[CheckedType], args: &[BodyArgument]) -> Option<()> {
         if inference.open().is_empty() {
             return Some(());
         }

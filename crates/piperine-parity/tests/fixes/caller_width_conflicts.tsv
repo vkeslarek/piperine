@@ -1,0 +1,11 @@
+form	caller	wanted	found
+wrap_after	fn cw<const N: usize>(b: UInt<N>) -> f64 { let k = 127; gx(k, b) + ((k + 1i8) as f64) }	Int<N>	i8
+sum_in_the_call_after	fn cw<const N: usize>(b: UInt<N>) -> f64 { let k = 1; gx(k, b) + ((k + 1) as f64) + ((k + 1i8) as f64) }	Int<N>	i8
+typed_after	fn cw<const N: usize>(b: UInt<N>) -> f64 { let k = 1; let s = gx(k, b); let z: i8 = k; s + (z as f64) }	i8	Int<N>
+sum_after	fn cw<const N: usize>(b: UInt<N>) -> f64 { let k = 1; let s = gx(k, b); let z = k + 1i8; s + (z as f64) }	Int<N>	i8
+argument_after	fn cw<const N: usize>(b: UInt<N>) -> f64 { let k = 1; gx(k, b) + h(k) }	i8	Int<N>
+argument_first	fn cw<const N: usize>(b: UInt<N>) -> f64 { let k = 1; h(k) + gx(k, b) }	u8	UInt<N>
+typed_first	fn cw<const N: usize>(b: UInt<N>) -> f64 { let k = 1; let z: i8 = k; gx(k, b) + (z as f64) }	u8	UInt<N>
+sum_first	fn cw<const N: usize>(b: UInt<N>) -> f64 { let k = 1; let z = k + 1i8; gx(k, b) + (z as f64) }	u8	UInt<N>
+suffixed_literal	fn cw<const N: usize>(b: UInt<N>) -> f64 { gx(1i8, b) }	u8	UInt<N>
+parameter_as_u8	fn cw<const N: usize>(b: UInt<N>) -> f64 { let z: u8 = b; z as f64 }	u8	UInt<N>

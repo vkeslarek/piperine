@@ -15,6 +15,7 @@ use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, Record
 use crate::types::value::lengths::IntegerFolder;
 use crate::types::value::literal_variables::{LiteralVariables, WidthChoice};
 use crate::pom::Design;
+use crate::types::stage::POSITIONS;
 
 /// The values the parameters of a generic item are replaced by, by parameter declaration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -512,6 +513,19 @@ impl GenericsSolver<'_, '_> {
     /// (`{ N + 1 }`) which the elaborator folds per instantiation; a constant expression with no
     /// parameter is folded now. Anything else is `E0188`.
     pub(in crate::types) fn const_term(&mut self, expr: BodyExpressionId, file: FileId) -> Option<ConstTerm> {
+        self.state.positions.note(expr, 1, "a const generic argument");
+        self.const_term_refused_with(expr, file, POSITIONS[0].code())
+    }
+
+    /// The width of a number type as the checker knows it, folded as a const generic argument is; what it does not fold is
+    /// refused with the code of row 2 of the position table, `E0103` (Appendix B.2.1 row 2). The position is noted by the
+    /// caller.
+    pub(in crate::types) fn width_term(&mut self, expr: BodyExpressionId, file: FileId) -> Option<ConstTerm> {
+        self.const_term_refused_with(expr, file, POSITIONS[1].code())
+    }
+
+    /// The fold of `const_term`, refusing with `code` what it does not fold.
+    fn const_term_refused_with(&mut self, expr: BodyExpressionId, file: FileId, code: Option<&'static str>) -> Option<ConstTerm> {
         let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
             BodyExpressionKind::Literal(lit) => match &lit.kind {
@@ -524,13 +538,13 @@ impl GenericsSolver<'_, '_> {
                 _ => {}
             },
             BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: inner } => {
-                if let Some(ConstTerm::Value(value)) = self.const_term(*inner, file) {
+                if let Some(ConstTerm::Value(value)) = self.const_term_refused_with(*inner, file, code) {
                     return Some(ConstTerm::Value(-value));
                 }
             }
-            BodyExpressionKind::Parenthesized(inner) => return self.const_term(*inner, file),
+            BodyExpressionKind::Parenthesized(inner) => return self.const_term_refused_with(*inner, file, code),
             // `{ N + 1 }`: a block of one expression is that expression (§3.8.5)
-            BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let BodyStatementKind::Expression { expression: inner, semi: false } = &self.state.design.statement_node(*only).kind => return self.const_term(*inner, file),
+            BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let BodyStatementKind::Expression { expression: inner, semi: false } = &self.state.design.statement_node(*only).kind => return self.const_term_refused_with(*inner, file, code),
             BodyExpressionKind::Path(_) => {
                 if let Some(parameter) = self.generic_parameter_of(expr) {
                     return Some(ConstTerm::Param(parameter));
@@ -547,7 +561,9 @@ impl GenericsSolver<'_, '_> {
             return Some(ConstTerm::Expression(self.canonical_length(expr)));
         }
         let what = self.expressions().expression_name(expr);
-        self.coded(file, "E0188", node.span, format!("a generic argument that is a constant must be one the checker folds, and {what} is not (§3.8.5)"), "not a constant");
+        if let Some(code) = code {
+            self.coded(file, code, node.span, format!("a generic argument that is a constant must be one the checker folds, and {what} is not (§3.8.5)"), "not a constant");
+        }
         None
     }
 

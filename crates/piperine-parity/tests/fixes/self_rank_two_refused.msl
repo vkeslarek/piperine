@@ -1,0 +1,11 @@
+// `Self::k()` in `impl<T> G<T>` with `k` written only by `impl Nm for G<f32>`: the instance for `G<f64>` has no `k`, `E0161`
+// where it is instantiated (§3.7.8).
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+struct G<T> { v: T }
+trait Nm { fn k() -> f64; }
+impl<T> G<T> { fn m(self) -> f64 { Self::k() } }
+impl Nm for G<f32> { fn k() -> f64 { 7.0 } }
+module P(p: Electrical) { level: f64 = 0.0; }
+analog for P { v(p, gnd) +> level; }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); let s1 = P { level: (G { v: 1.0f64 }).m() }(a1); }

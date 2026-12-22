@@ -20,4 +20,9 @@ impl AnalogTables {
     pub(in crate::types) fn continuous_set(&self) -> impl Iterator<Item = BodyExpressionId> + '_ {
         self.continuity.continuous_set()
     }
+
+    /// The expression each binding of the design stands for (`types/stage/bindings.rs`).
+    pub(in crate::types) fn bindings(&self) -> &crate::types::stage::BindingValues {
+        self.continuity.bindings()
+    }
 }

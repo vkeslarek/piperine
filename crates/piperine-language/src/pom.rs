@@ -48,9 +48,9 @@ mod source;
 mod standard_library;
 
 pub use body::*;
-pub use declaration::*; pub use declared_stage::DeclaredStage; pub(crate) use bundles::{BundleLeaf, BundlePlace, ElementNaming}; pub use bundles::BundleView;
+pub use declaration::*; pub(crate) use bundles::{BundleLeaf, BundlePlace, ElementNaming}; pub use bundles::BundleView;
 pub use design::{DesignBuilder, DesignDiagnostic, SourceFileData, SourceFileRepr};
-pub use index::{ImplementationIndex, PomIndex, ReferenceId, WriterId}; pub use language_items::{CoreFunctionClass, ItemShape, LanguageItem, LanguageItems, NumberFamily, PrimitiveType}; pub use standard_library::StandardLibrary; pub use intrinsic_binding::{CalleeMethod, IntrinsicBinding};
+pub use index::{ImplementationIndex, PomIndex, ReferenceId, WriterId}; pub use language_items::{ItemShape, LanguageItem, LanguageItems, NumberFamily, PrimitiveType}; pub use standard_library::StandardLibrary; pub use intrinsic_binding::{CalleeMethod, IntrinsicBinding};
 pub use crates::{CrateData, CrateGraph, CrateNode, DependencyData, GraphError};
 pub use ids::{CrateId, DeclarationId, BodyExpressionId, FileId, PathId, PatternId, BodyStatementId, BodyTypeId};
 pub use meta::{AttributeArgumentNode, AttributeInputNode, AttributeNode, PomDoc, PomMetadata};

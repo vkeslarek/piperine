@@ -1002,7 +1002,7 @@ T44
 
 **Done when**:
 
-- [x] `a_named_emitting_fn_where_emit_is_not_allowed_is_e0122`, `a_named_solve_reading_fn_in_a_const_is_e0122` pass under `**Run typesvalues**`
+- [x] `a_named_emitting_fn_where_emit_is_not_allowed_is_e0601`, `a_named_solve_reading_fn_in_a_const_is_e0122` pass under `**Run typesvalues**`
 - [x] The code's row leaves `crates/piperine-language/tests/support/code_owners.tsv` in this commit and `**Run speccodes**` passes
 - [x] Code clarity: every new or changed struct, enum, method, field and variant has a `///` doc comment citing its spec rule; no free function; object-oriented names without abbreviations; no god method; the data path readable in one place
 - [x] Gate check passes: Quick
@@ -1380,7 +1380,7 @@ Proof: run typesvalues | test a_borrow_outside_a_call_argument_is_not_e0102 ... 
 Proof: run runerrors | test a_division_by_zero_under_known_control_fails_the_run_with_e0105 ... ok
 
 **C61** - A named emitting function where `emit!` is not allowed is `E0122` naming it and its class. (PI-12, AC 3; T36)
-Proof: run typesvalues | test a_named_emitting_fn_where_emit_is_not_allowed_is_e0122 ... ok
+Proof: run typesvalues | test a_named_emitting_fn_where_emit_is_not_allowed_is_e0601 ... ok
 
 **C62** - A quantity attribute other than `access`, `units`, `abstol` is `E0204` naming it. (PI-12, AC 4; T8) (retired by code-clarity T474: a quantity has no attribute block (spec-closure T474); its units and abstol are associated constants of the impl)
 Proof: run ledger | test every_retired_check_is_recorded ... ok

@@ -9,7 +9,6 @@ use crate::msl::{Diagnostic, Span};
 use crate::pom::{DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
 
-use crate::types::check::TypeCheckContext;
 use super::ExpressionTyping;
 use crate::types::traits::derives::DerivedTrait;
 use super::flow::Assigned;
@@ -17,7 +16,7 @@ use super::operators::{OperatorTyping, OperatorTrait};
 use super::widths::FloatText;
 use crate::types::generics::bounds::BoundCheck;
 use crate::types::generics::inference::Inference;
-use crate::types::{Capture, GenericValue, CheckedType};
+use crate::types::{Capture, ConstTerm, GenericValue, CheckedType};
 
 impl ExpressionTyping<'_, '_> {
     /// Check `expr` against `expected`. A mismatch is one diagnostic; the expression then takes
@@ -338,22 +337,14 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
-    /// `include_str("path")` is the text of a file, a `str`, and a const expression allowed in a `const` item only
-    /// (§20 rule 1); a param default, a `where` or any other position is `E0610`. Its one argument is a string
-    /// literal (`E0611`).
+    /// `include_str(path)` is the text of a file, a `str`, and a const expression wherever an expression stands (§20 rule 1): its
+    /// one argument is a position of row 6 of T1, so a path later than `const` is `E0611` (the judge says it). Its one
+    /// argument is a `str`.
     pub(super) fn include_str(&mut self, expr: BodyExpressionId, args: &[BodyArgument]) -> Option<CheckedType> {
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
-        if self.state.design.included_path(expr).is_none() {
-            let at = args.first().map_or(span, |arg| arg.span);
-            self.coded(file, "E0611", at, "the argument of `include_str` is not a string literal".to_string(), "write `include_str(\"path/to/file\")`");
-            return None;
+        if let [argument] = args {
+            self.state.positions.note(argument.value, 6, "the path of `include_str`");
         }
-        let in_const_item = self.state.values.context == TypeCheckContext::Const && self.state.values.owner.is_some_and(|owner| matches!(self.state.design.declaration_data(owner).kind, DeclarationKind::Const(_)));
-        if !in_const_item {
-            self.coded(file, "E0610", span, "`include_str` outside a `const` item".to_string(), "`include_str` is allowed in the initializer of a `const` item only");
-            return None;
-        }
+        self.apply(expr, &[CheckedType::Str], args)?;
         Some(CheckedType::Str)
     }
 
@@ -724,8 +715,12 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// `E0909` at `span` of `file` when the integer literal `text`, the operand of a unary `-` when `negated`, is beyond the
-    /// range of its type `ty` (A.8 rule 8).
+    /// range of its type `ty` (A.8 rule 8). A type whose width is a const term of the generic item (`Int<N>`) is judged in each
+    /// instance: the literal is recorded for the elaborator (§1.4.9).
     pub(super) fn check_integer_literal_range(&mut self, file: FileId, span: Span, text: &str, ty: &CheckedType, negated: bool) {
+        if matches!(ty, CheckedType::GenericInteger { width, .. } if !matches!(width, ConstTerm::Value(_))) {
+            self.state.result.generic_width_literals.insert((file, span), negated);
+        }
         let value = NumberLiteral::new(text).integer_value();
         if let (Some(value), Some(max)) = (value, ty.literal_max(negated))
             && value > max

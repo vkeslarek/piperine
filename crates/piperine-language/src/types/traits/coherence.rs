@@ -1,7 +1,7 @@
 //! The declaration rules of `impl` blocks (part I §3.1, §3.7), checked on every `impl` the check sees (the whole-model
 //! check sees them all): an inherent `impl` is in the crate of its type, two `impl`s of one trait for one type are `E0187`,
-//! a trait `impl` is in the crate of the trait or of the type, and a module type takes `impl`s whose functions are pure
-//! (`E0122`, §3.1.4). An `impl` holds any item its trait or its type allows, and a trait is a capability of a nature, a
+//! a trait `impl` is in the crate of the trait or of the type, and a module type takes `impl`s whose functions read what
+//! their call site admits (§3.1.4: judged at the call, by the judge of its position). An `impl` holds any item its trait or its type allows, and a trait is a capability of a nature, a
 //! bundle or a value type alike (§3.1.9).
 
 use crate::pom::{Declaration, DeclarationId, DeclarationKind, LanguageItem, Reflect, PomResolution};
@@ -14,12 +14,9 @@ impl TraitTyping<'_, '_> {
     /// Holds the `impl` `decl` to the rules of §3.1 and §3.7.
     pub(in crate::types) fn coherence(&mut self, decl: DeclarationId) {
         let DeclarationKind::Impl(data) = &self.state.design.declaration_data(decl).kind else { return };
-        let (self_ty, inherent) = (data.self_value_type, data.trait_.is_none());
+        let inherent = data.trait_.is_none();
         if self.state.design.declaration_data(decl).generics_span.is_some() {
             self.generics().generic_names_are_distinct(decl);
-        }
-        if self.is_module_type(self_ty) {
-            self.module_impl_purity(decl);
         }
         if inherent {
             self.inherent_crate_rule(decl);
@@ -29,19 +26,6 @@ impl TraitTyping<'_, '_> {
             crate::types::generics::bounds::BoundCheck::new(self).record_impl_header(decl);
             self.trait_impl_rules(decl);
             self.overlap_rule(decl);
-        }
-    }
-
-    /// §3.1.4 (DD3): the functions of an `impl` on a module type are pure functions of the template, run at elaboration, so one
-    /// that probes or reads the environment of the solve is `E0122` naming it.
-    fn module_impl_purity(&mut self, decl: DeclarationId) {
-        for child in self.state.design.declaration_data(decl).children.clone() {
-            if !matches!(self.state.design.declaration_data(child).kind, DeclarationKind::Fn(_)) || !self.expressions().function_class(child, &mut std::collections::BTreeSet::new()).solve_reading {
-                continue;
-            }
-            let item = self.state.design.declaration_data(child);
-            let (file, span, name) = (item.file, item.span, item.name.as_ref().map_or_else(String::new, |n| n.text.clone()));
-            self.coded(file, "E0122", span, format!("the function `{name}` of an `impl` on a module type is solve-reading (it probes or reads the environment of the solve), and such a function is a pure function of the template run at elaboration (§3.1.4)"), "a module impl function out of its class");
         }
     }
 
@@ -242,10 +226,5 @@ impl TraitTyping<'_, '_> {
             joined.bind(wanted.declaration, value);
         }
         joined
-    }
-
-    /// Whether the self type `self_ty` of an `impl` names a module (§3.1.4).
-    fn is_module_type(&self, self_ty: crate::pom::BodyTypeId) -> bool {
-        matches!(self.state.design.type_resolution(self_ty), PomResolution::Declaration(target) if matches!(self.state.design.declaration_data(target).kind, DeclarationKind::Module(_)))
     }
 }

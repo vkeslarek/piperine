@@ -571,22 +571,30 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
   event positions only, under §8.3.4. `settle()` is a core function with an `Event` result (§22.8.1); the bare name `settle` is that function,
   `fn() -> Event`, and no event (`E0430` as the head of an `on`); `s.changed()` is a core
   method.
-- **§13 rule 11** The argument of `at` **MUST** be a discrete expression (§8.2): no probe, no `now()`,
-  no `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`. The check is made per instance, after value inputs are
-  substituted.
-- **§13 rule 12** The argument `e` of `cross` is any `f64` expression, continuous or not.
+- **§13 rule 11** The argument of `at` has stage at most `discrete` (Appendix B.2.1, row 14): no probe, no `now()`, no
+  `freq()`, no `gmin()`, no `source_scale()`, no `is_static()`, no result of `last_accepted`. The stage is judged where the
+  excess is written or reached through a function, a `let` or a value input: after value inputs are substituted, the instance
+  is checked as if the caller's expression were written there (§8.3.9). The code is `E0442`; the message names the chain.
+- **§13 rule 12** The argument `e` of `cross` is any `f64` expression, continuous or not. Its tolerances are rule 21.
 - **§13 rule 13** `changed()` applies to a discrete carrier, an element or field of one, a bundle
   field, and a param. A node has none (§5.3).
 - **§13 rule 14** `settle()` is combined with `&&` and `||` like any event: the impls of rule 1 serve it, so `settle() || ev` is
   `Event || Event` and fires in the settle phase of a time point, or when `ev` fires in a microstep. The phase in which a reaction
   ran decides when its commits are due (§12.1.17).
+- **§13 rule 21** **`cross` tolerances are `param` values.** The `ttol` and `etol` of `cross` are `#[stage(param)]` parameters
+  of the intrinsic module: an expression there has stage at most `param` (a constant, a param, a function of them). A carrier,
+  a probe or an `analysis`-stage read (`temperature()`, `simparam(..)`) is `E0444`, written there or reached through a function,
+  a `let` or a value input (Appendix B.2.1, row 17). A `None` (a left-out argument) uses the default (§17.3). A value that is
+  not finite and positive and is known at elaboration is `E0510` at elaboration; a param the host set to such a value is
+  `E0510` in the run. They are `param` values like any: a host `set` of a param they read takes effect as every `set` does
+  (§23.1).
 
 > **Resolution.** §13 rule 9 extends "an event used as a `bool`" from reaction bodies to guards. The
 > stdlib monitor `Stable` (§22.5) is written this way.
 
 > **Resolution.** §13 rule 11 reads "`now()` is not an input" as a prohibition, together with probes:
 > an `at` time is recomputed only when a carrier or param changes, exactly as a definition is
-> (G.50).
+> (G.50). The same stage list now states it (P4.1).
 
 > **Resolution.** §13 rule 14 gives `settle() || ev` a meaning instead of rejecting it.
 
@@ -595,6 +603,12 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
 > microstep onto a carrier of `bool`. §13 rule 8's "never committed" is
 > an `Event` committed where a type other than `bool` is expected (`E0441`): the commit holds the
 > `bool` that rule 2 reads, never an `Event`.
+
+> **Resolution.** Rule 21 settles the tolerances toward what the solver reads: a `cross` instance has one pair of values for
+> the run. The earlier sentence of §17 that let a tolerance be a discrete carrier ("a tolerance the discrete side has not
+> written yet has its carrier's initial value") is removed, so no rule reads a carrier at the operating point's first solve.
+> `E0323` is not used: it is the code of an `analysis`-stage read in a declaration; a `cross` tolerance is an argument of a
+> module, which no other row of Appendix B.2.1 covers.
 
 **Dynamic semantics**
 
@@ -619,7 +633,7 @@ A **guard** is the right operand of `&&` whose left operand is an `Event`.
      current one fires at the next microstep. A later time is a scheduled time (§17.2).
   4. `at` never fires in an analysis without time (§16.1.3).
 
-  The argument is any `f64` expression; a `let`, an `if` and a `match`, one that binds the payload of an `Option` included
+  The argument is any `f64` expression of stage at most `discrete` (rule 11); a `let`, an `if` and a `match`, one that binds the payload of an `Option` included
   (`at(match d { Some(t) => t + 1n, None => 1n })`), are expressions like any, and `at` is
   armed at the value of the whole expression and re-armed when a carrier or param it reads changes.
 
@@ -680,8 +694,9 @@ Any of them is restricted to an analysis with a guard: `init() && analysis(Analy
 | --- | --- | --- |
 | `E0440` | retired (amendment A1): `!` on an `Event` and `bool && Event` outside a guard and a reaction body are `E0180`, naming the missing impl (`Not for Event`, `LogicalAnd<Event> for bool`) (§13 rule 1); the check stays until it is removed (phase 4g) | elaboration |
 | `E0441` | an `Event` value outside an event position, a guard or a reaction body; an `Event` committed where a type other than `bool` is expected, or carried (§13 rule 8) | elaboration |
-| `E0442` | the argument of `at` is a continuous expression (§13 rule 11) | elaboration |
-| `E0443` | `cross` or `at` placed outside an event position (§13 rule 10) | elaboration |
+| `E0442` | the argument of `at` is later than `discrete`, written there or reached through a function, a `let` or a value input (§13 rule 11) | elaboration |
+| `E0443` | `cross` or `at` placed outside an event position in an `analog` block, in a definition or as an argument (§13 rule 10); in a `fn`, a closure or a reaction body it is `E0350` (Appendix B.2.1, rows 22 and 24). *(PARA REVISÃO, pending user review)* | elaboration |
+| `E0444` | the `ttol` or `etol` of `cross` reads a value later than `param`: a carrier, a probe or an `analysis`-stage read (§13 rule 21) | elaboration |
 | §12.1 | a `bool` as the head of `on` (`E0430`) | elaboration |
 | §5.3 | `changed()` or `prev()` on a node (`E0230`) | elaboration |
 | §13 rule 1 | `!` on an `Event`, `bool && Event`, outside a guard or a reaction body (`E0180`) | elaboration |
@@ -754,6 +769,19 @@ digital for Water {
 `Water`'s branch `(t, gnd)` is a switch branch selected by a `Bit`, as §11 rule 3 requires. What
 happens to `temp(t)` at the instant the phase changes is the jump rule (§15.2).
 
+```rust,complete
+/// A comparator whose crossing tolerances are params the host may set; the time tolerance is a param, never a carrier.
+module Window(inp: Electrical, out hit: Bit = false) {
+    ttol: f64 = 1p;
+    etol: f64 = 1u;
+    let up = cross(v(inp) - 0.5, ttol, etol);   // both are param values (rule 21)
+}
+digital for Window { on up { hit <- true; } }
+```
+
+`cross(v(inp) - 0.5, v(inp), etol)` with a probe as `ttol` is `E0444`, and so is a `let` that reads a carrier passed as
+`etol` (§13 rule 21).
+
 ---
 
 ## 14. Core primitives
@@ -761,35 +789,42 @@ happens to `temp(t)` at the instant the phase changes is the jump rule (§15.2).
 A **core primitive** is what only the simulator can provide. Everything else is the standard
 library (§22), written in the language over this section.
 
-| Primitive | Kind | Meaning | Allowed in | § |
+| Primitive | Kind | Meaning | Earliest stage of the result; latest stage an input admits | § |
 | --- | --- | --- | --- | --- |
-| `potential`, `flow`, every probe function; `p.inflow()` | `fn` | probes (§6) | `analog`, events, reactions, body `let`s, value inputs | 14.1 |
-| `ddx(e, probe)` | `fn` | partial derivative | `analog` | 14.2 |
-| `ac_stim(mag, phase: Option<f64>)` | `fn` | small-signal stimulus | `analog` | 14.3 |
-| `temperature()`, `simparam(name) -> Option<f64>`, `analysis(a)` for an analysis kind | `fn` | environment, constant during an analysis | everywhere | 14.4 |
-| `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` | `fn` | environment of the solve (§16.2) | everywhere but definitions (§8.2.5) | 14.4 |
-| `ddt(x, abstol: Option<f64>)` | module | time derivative; its argument is a state of the jump rule (§15.2) | where instances go (§8.3.4) and `analog` reads them | 14.5 |
-| `delay(x, td, max: Option<f64>)` | module | `x` as it was `td` ago | the same | 14.6 |
-| `limit(x, f, seed: Option<f64>)` | module | Newton step limiting (§18) | the same | 14.7 |
-| `noise(psd, name: Option<str>)` | module | noise source | the same | 14.8 |
-| `convolve(x, second_integral, steady, response, reltol: Option<f64>, abstol: Option<f64>)` | module | `x` convolved with a kernel over its accepted history | the same | 14.14 |
-| `last_accepted(x)` | module, result `Option<f64>` | `x` at the last accepted time point | the same | 14.15 |
-| `cross`, `at` | module, result `Event` | located and scheduled events (§13) | event positions | 14.9 |
-| `s.changed()`, `settle()` | method, `fn`, result `Event` | (§13) | event positions | 14.9 |
-| `bound_step(dt)` | `fn` | the next step is at most `dt` | `analog` | 14.10 |
-| `emit(…)` | `std` function | output (§19) | reactions, `analog` | 14.11 |
-| `include_str(…)` | `const` expression | the text of a file, read at elaboration (§20) | `const` items | 14.11 |
-| `s.prev()`, `s.others()` | methods | history, drives | wherever the carrier is read | 14.12 |
+| `potential`, `flow`, every probe function; `p.inflow()` | `fn` | probes (§6) | `continuous` | 14.1 |
+| `ddx(e, probe)` | `fn` | partial derivative | `linearized`; written in `analog` only (§14.2.1) | 14.2 |
+| `ac_stim(mag, phase: Option<f64>)` | `fn` | small-signal stimulus | `linearized`; `analog` only | 14.3 |
+| `temperature()`, `simparam(name) -> Option<f64>`, `analysis(a)` for an analysis kind | `fn` | environment, constant during an analysis | `analysis` | 14.4 |
+| `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` | `fn` | environment of the solve (§16.2) | `solve` | 14.4 |
+| `ddt(x, abstol: Option<f64>)` | module | time derivative; its argument is a state of the jump rule (§15.2) | `continuous`; `x` at most `continuous` | 14.5 |
+| `delay(x, td, max: Option<f64>)` | module | `x` as it was `td` ago | `continuous`; `td` at most `analysis` when `max` is left out, `max` at most `analysis` | 14.6 |
+| `limit(x, f, seed: Option<f64>)` | module | Newton step limiting (§18) | `continuous` | 14.7 |
+| `noise(psd, name: Option<str>)` | module | noise source | `continuous` | 14.8 |
+| `convolve(x, second_integral, steady, response, reltol: Option<f64>, abstol: Option<f64>)` | module | `x` convolved with a kernel over its accepted history | `continuous`; `second_integral`, `steady`, `response`, `reltol`, `abstol` at most `analysis` (Appendix B.2.1, row 19) | 14.14 |
+| `last_accepted(x)` | module, result `Option<f64>` | `x` at the last accepted time point | `solve`; `x` at most `continuous` | 14.15 |
+| `cross`, `at` | module, result `Event` | located and scheduled events (§13) | `cross`: `ttol` and `etol` at most `param`; `at`: its argument at most `discrete` | 14.9 |
+| `s.changed()`, `settle()` | method, `fn`, result `Event` | (§13) | `discrete` | 14.9 |
+| `bound_step(dt)` | `fn` | the next step is at most `dt` | `linearized`; `analog` only | 14.10 |
+| `emit(…)` | `std` function | output (§19) | emits; legal in reactions and `analog` (Appendix B.2.1, rows 22 and 23) | 14.11 |
+| `include_str(…)` | `std` function | the text of a file, read at elaboration (§20) | `const` argument | 14.11 |
+| `s.prev()`, `s.others()` | methods | history, drives | `discrete` | 14.12 |
+
+The column is **derived**: each cell is the `#[stage(S)]` of the declaration in `std::core` (P4.5), and the position that
+admits that stage is a row of Appendix B.2.1 (P4.3). A call's stage is the later of that stage and the stage of each input
+whose parameter writes no limit, the receiver of a method included (§22.8 rule 1): `s.changed()` is `discrete` over a
+discrete `s`, and later when `s` reads later. The namespaces `std::core::{solve, analog, structure}` stay as names and
+carry no meaning. A position that admits less than a primitive's stage reports the position's code, written there or reached
+through a function (P4.4).
 
 Each `fn` and each module of the table is declared in `std::core`
-([Part VII §22.8](part_vii_stdlib.md#228-core-primitives)): `temperature`, `simparam`, `analysis`, the enum
-`Analysis`, the event modules `cross` and `at` and the event function `settle` in `std::core`, the probes `potential` and
-`flow` and the environment of the solve (`now`, `freq`, `gmin`, `source_scale`, `is_static`) in
-`std::core::solve`, `ddx`, `ac_stim` and `bound_step` in `std::core::analog`, and the modules `ddt`, `delay`,
-`limit`, `noise`, `convolve` and `last_accepted` in `std::core::structure`. Each is `extern "intrinsic"`: a function (§3 rule 10) or a module
-(§8.5.17) whose declaration is the signature this section prints and whose contract is this
-section; the prelude re-exports them. The column "Allowed in" is the class of the namespace that declares it
-(§22.8 rules 1 to 3 and 6).
+([Part VII §22.8](part_vii_stdlib.md#228-core-primitives)) and is `extern "intrinsic"`: a function (§3 rule 10) or a module
+(§8.5.17) whose declaration states its signature and its stages, and whose contract is this section. The prelude re-exports
+them. Examples of the declarations (P4.5): `#[stage(solve)] fn now() -> f64;`
+`#[stage(analysis)] fn temperature() -> Option<f64>;` `#[stage(linearized)] fn ddx<P: Probe>(e: f64, probe: P) -> f64;`
+`module at(#[stage(discrete)] t: f64) -> Event {}`
+`module cross(e: f64, #[stage(param)] ttol: Option<f64>, #[stage(param)] etol: Option<f64>) -> Event {}`
+`#[stage(solve)] module last_accepted(#[stage(continuous)] x: f64) -> Option<f64> {}`: the limit of its input is row 20 of
+Appendix B.2.1 (pending user review: the limit on `x` is written since the 5a fix round).
 
 **Static semantics**
 
@@ -800,11 +835,18 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
   privilege lent to it by the name; the compiler knows a `std` item by the identity of its declaration, never by its spelling (P1.7). A probe function is declared like any function (§6 rule 4).
 - **§14 rule 2** A core `fn` follows §3: a function that calls one is callable only where that
   primitive is allowed.
-- **§14 rule 3** A core module follows §8.3.1–§8.3.5 and no other rule (§8.3.6). It takes no param block of its own. It has no `pub` items.
-- **§14 rule 4** "Everywhere" in the table means every position evaluated during a run. No
-  environment function is allowed in a const context (§8.1.21).
-- **§14 rule 5** The value inputs of `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are read by the solver and
-  are `f64` expressions; a `Logic` reaches one through a function (§11 rule 13).
+- **§14 rule 3** A core module is an intrinsic module of `std` (P1.2) and follows §8.3.1 to §8.3.5 and no other rule (§8.3.6).
+  It takes no param block, has no `pub` items, and an alias cannot target it (`E0380`; exception 3). A placement of one is an
+  instance like any (P5.3): bound by a `let` it has the name of the `let`; otherwise it is anonymous, with the path component
+  `<module>#[<k>]` the host reads (§21 rule 3). Its result is a named value that the placer may read any number of times (P5.4).
+- **§14 rule 4** An expression's stage says where a call of a core function may stand (P4.1): the environment functions of stage
+  `analysis` stand in every run-time position and in a position that admits `analysis`; those of stage `solve` stand where a
+  position admits `solve` (not in a definition, §8.2.5, nor the argument of `at`). No environment function stands in a `const`
+  context (§8.1.21).
+- **§14 rule 5** The value inputs of `ddt`, `delay`, `limit`, `noise`, `convolve` and `last_accepted` are `f64` expressions read
+  by the solver, with stage at most `continuous` (Appendix B.2.1, row 20; `E0450` for `linearized`) when the module is placed in a module body; inside the `analog` block the inputs of `noise`, `delay` and `white_noise` take `ddx` and `ac_stim` (§14.3.1), and the input of `last_accepted` is `E0450` wherever it stands. *(PARA REVISÃO, pending user review)* A position takes any
+  expression of its type and stage: `let`, `if let`, `match`, loops, a call of any function and an `Option` binding are legal
+  wherever a block is (P3.6). A `Logic` reaches one through a function (§11 rule 13).
 
 **Dynamic semantics**
 
@@ -826,18 +868,19 @@ section; the prelude re-exports them. The column "Allowed in" is the class of th
 
 | Code | Condition | Phase |
 | --- | --- | --- |
-| `E0450` | a core primitive written where the table does not allow it. Reached through a function, it is that call's `E0122`; `emit` is `E0601` | elaboration |
+| `E0450` | an expression of stage `linearized` outside `analog`, written there or reached through a function (a body `let`, a value input or an input of a core module of a module placed in a module body, a reaction, the body of a `fn`; the input of `last_accepted` wherever it stands); `emit` is `E0601`. A `linearized` read in a definition is `E0336` (Appendix B.2.1, row 12). *(PARA REVISÃO, pending user review)* | elaboration |
 | `E0451` | the second argument of `ddx` is not a potential or flow probe of a branch (§14.2.2) | elaboration |
-| `E0452` | `delay` without `max` whose `td` is not constant during an analysis (§14.6.2) | elaboration |
+| `E0452` | `delay` without `max` whose `td` is later than `analysis`, or a `max` later than `analysis` (§14.6.2; Appendix B.2.1, row 15) | elaboration |
 | `E0453` | `delay` with `td < 0`, or `max` not positive | run |
 | `E0454` | `noise` with a negative or non-finite `psd` in a `Noise` sweep | run |
-| §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`); a transient of a circuit with a chain of derivatives (`E0512`) | run |
+| §17 | an invalid `bound_step` argument (`E0509`); an invalid `ttol` or `etol` of `cross` (`E0510`, Appendix B.2.1, row 17); a transient of a circuit with a chain of derivatives (`E0512`) | run, or elaboration for a known value |
+| §13 rule 21 | the `ttol` or `etol` of `cross` reads a value later than `param` (`E0444`) | elaboration |
 | `E0457` | an item or a binding of a value named `gnd` (§14 rule 1) | elaboration |
-| `E0458` | a `second_integral`, `steady` or `response` of `convolve` that reads what is not constant during an analysis (§14.14.1) | elaboration |
+| `E0458` | a `second_integral`, `steady`, `response`, `reltol` or `abstol` of `convolve` whose content stage is later than `analysis` (§14.14.1, §14.14.2; Appendix B.2.1, row 19; P2.6) | elaboration |
 | `E0459` | the first argument of `ddx` depends on the probe through a call of a `fn` pointer (§14.2.3) | elaboration |
 | §8.1 | an environment function in a const context (`E0323`) | elaboration |
 | §8.2 | `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` or a probe in a definition (`E0336`) | elaboration |
-| §8.3 | a core module placed in a `fn`, a closure or a reaction body (`E0350`) | elaboration |
+| §8.3 | a core module placed in a `fn`, a closure or a reaction body, an event source included (`E0350`) | elaboration |
 
 ### 14.1 Probes
 
@@ -870,8 +913,10 @@ entering the module at its port `p`.
 
 **Static semantics**
 
-- **§14.2.1** `ddx` is allowed in `analog`, and in a body `let` or value input that only `analog`
-  reads (Appendix B.2.2, note ²).
+- **§14.2.1** `ddx`, `ac_stim` and `bound_step` are **written in the `analog` block**: they are the stage `linearized`, which
+  only the `analog` block admits (Appendix B.2.1, row 23), and a body `let`, a value input of a module placed in a module body, a reaction and the body
+  of a `fn` admit at most `continuous`. A `ddx` there is `E0450`, also when the `fn` is called from `analog`. This is the one
+  exception to "the stage list alone decides", kept because the user decided it (exception 12).
 - **§14.2.2** The second argument **MUST** be a probe call: a potential or a flow of a branch of this module. A probe call
   checked against a `P: Probe` bound is the reference to the branch (P1.4). `p.inflow()` is not accepted. `let x = v(a);` binds an
   `f64`, so `ddx(e, x)` is `E0451`.
@@ -1004,11 +1049,14 @@ same.
 
 **Static semantics**
 
-- **§14.6.1** `x` and `td` are value inputs: `f64` expressions (§14 rule 5).
-- **§14.6.2** Without `max`, `td` **MUST** be constant during an analysis: an expression over
-  params, constants and the environment constant during an analysis. The check is made per
-  instance, after value inputs are substituted (§8.3.9). With `max`, `td` **MAY** be any
-  expression, and its value is limited to `max`.
+- **§14.6.1** `x` and `td` are value inputs: `f64` expressions (§14 rule 5), read at stage at most `continuous`.
+- **§14.6.2** Without `max`, `td` **MUST** have stage at most `analysis` (Appendix B.2.1, row 15; exception 8): an expression
+  over params, constants and the environment constant during an analysis. The test is the stage of the expression and never
+  what the compiler happens to know, so a `td` that reaches a probe, a carrier or the environment of the solve through a
+  function, a `let` or a value input is `E0452` at the argument; the message names the chain. With `max`, `td` **MAY** be any
+  expression of stage at most `continuous`, and its value is limited to `max`. `max` itself sizes the delay line, so it
+  **MUST** have stage at most `analysis` by the same test (row 15): a function's result or `temperature()` is legal, a `max`
+  that reaches a probe, a carrier or the environment of the solve is `E0452`. *(PARA REVISÃO, pending user review)*
 
 **Dynamic semantics.** Per solve: the `delay` row of §16.2. In a sweep, `td` is its value at the
 operating point.
@@ -1057,7 +1105,8 @@ how far Newton moves `x` per iteration. §18 defines it; it changes the path, ne
 - **§14.8.1** `psd` is a value input and **MAY** read `freq()`. Any expression of its type and stage is legal there: a call of a
   `fn`, a `let` that calls one, an `if let` that binds an `Option`, and `multiplicity()` (stage `analysis`). It is lowered in the
   block's scope like every value input, so a noise density written through a function gives the same density as the expression
-  written inline. `name` is a string literal; it only groups sources in reports.
+  written inline. `name` is a `str` known at elaboration (a `#[stage(const)]` parameter, Appendix B.2.1, row 1); it only
+  groups sources in reports.
 - **§14.8.2** Correlation is instance identity (§11.1.8).
 
 **Dynamic semantics.** Per solve: the `noise` row of §16.2. In `Noise`, `psd` is evaluated at
@@ -1077,8 +1126,8 @@ section adds their state.
 
 | Primitive | State | Arguments |
 | --- | --- | --- |
-| `cross` | `e` at the last accepted solution | `e` may be continuous; `ttol` defaults to the simulator's, `etol` to the nature's `abstol` (§17.3) |
-| `at` | the armed time, and whether it fired | a discrete expression (§13 rule 11) |
+| `cross` | `e` at the last accepted solution | `e` may be continuous; `ttol` and `etol` are `param` values (§13 rule 21): `ttol` defaults to the simulator's, `etol` to the `abstol` of the nature of the quantity crossed (§17.3) |
+| `at` | the armed time, and whether it fired | an expression of stage at most `discrete` (§13 rule 11) |
 | `s.changed()` | none: the carrier's previous value is §5.3 | — |
 | `settle` | none | — |
 
@@ -1130,7 +1179,7 @@ There is no `discontinuity()`: a discontinuity is a discrete carrier change that
 
 ### 14.14 `convolve`
 
-`module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(x: f64, second_integral: K, steady: f64, response: R, reltol: Option<f64>, abstol: Option<f64>) -> f64`
+`module convolve<K: Fn(f64) -> f64, R: Fn(f64) -> (f64, f64)>(x: f64, #[stage(analysis)] second_integral: K, #[stage(analysis)] steady: f64, #[stage(analysis)] response: R, #[stage(analysis)] reltol: Option<f64>, #[stage(analysis)] abstol: Option<f64>) -> f64`
 is `y(t) = ∫₀^∞ k(τ) · x(t − τ) dτ`, the convolution of `x` with a kernel `k` over the accepted history of `x`.
 The model describes the kernel three ways, one per kind of solve, because none of them gives the
 others cheaply: the simulator does not integrate a kernel numerically or transform it.
@@ -1158,15 +1207,17 @@ analog for Lowpass { v(b) +> y; }
 
 **Static semantics**
 
-- **§14.14.1** `x` and `steady` are value inputs: `f64` expressions (§14 rule 5). `second_integral` and `response`
-  are functions or closures that keep no state (§3), as the `f` of `limit` is. What they read besides their argument,
-  and what `steady` reads, **MUST** be constant during an analysis (§14.4.1): params, constants and the environment
-  constant during an analysis, since the device describes the kernel once per analysis (ABI §7.3, condition 4). A
-  `steady` or a closure that reads a probe, a carrier, a core result or the environment of the solve is `E0458` at
-  the argument; the check is made per instance, after value inputs are substituted (§8.3.9). A probe written in a
-  closure is refused first, by `E0450` (§14.1).
-- **§14.14.2** `reltol` and `abstol`, when given, **MUST** be constant during an analysis, as `max` of `delay` is
-  (§14.6.2).
+- **§14.14.1** `x` is a value input and `steady` is an `f64` expression (§14 rule 5); `second_integral` and `response`
+  are functions or closures that keep no state (§3), as the `f` of `limit` is. Any expression of its type is legal in an
+  input: a closure that calls a `fn`, binds an `Option`, or is chosen by a param (P3.6). The test of what the kernel may read
+  is the **content stage** of the argument (P2.6): the stage of the body of a closure leaf with its parameters taken as
+  `const`, of a `steady` expression, and of the leaves a selector reaches. It **MUST** be at most `analysis`: params,
+  constants and the environment constant during an analysis, since the device describes the kernel once per analysis
+  (ABI §7.3, condition 4). A `steady` or a closure whose content stage is later (a probe, a carrier, a core result or the
+  environment of the solve), reached through a function or a `let` as well, is `E0458` at the argument (Appendix B.2.1,
+  row 19). A probe written in a closure is refused first by `E0450` where it is `linearized`, and by `E0458` otherwise.
+- **§14.14.2** `reltol` and `abstol`, when given, have stage at most `analysis` (Appendix B.2.1, row 19); a later stage is
+  `E0458`.
 - **§14.14.3** `convolve` is allowed where instances go (§8.3.4) and `analog` reads them. Its result is a continuous
   expression with a direct dependence on `x` (§8.3.6).
 - **§14.14.4** For `ddx` the result of `convolve` is held constant, as the result of any instance is (§14.2.3).
@@ -1201,14 +1252,14 @@ analog for Lowpass { v(b) +> y; }
 
 ### 14.15 `last_accepted`
 
-`#[stage(solve)] module last_accepted(x: f64) -> Option<f64>` is `x` as it stood at the last accepted time point, a state of
+`#[stage(solve)] module last_accepted(#[stage(continuous)] x: f64) -> Option<f64>` is `x` as it stood at the last accepted time point, a state of
 the module.
 
 **Static semantics**
 
-- **§14.15.1** `x` is a value input, an `f64` expression; a `linearized` input is `E0450`. The result has the stage `solve`:
-  it is read where a probe may be read, a body `let`, a value input or an `analog` statement among them, and not in a
-  definition (`E0336`) or the argument of `at` (`E0442`).
+- **§14.15.1** `x` is a value input: an `f64` expression of stage at most `continuous` (Appendix B.2.1, row 20). A
+  `linearized` input is `E0450`. The result has stage `solve`, so it is read wherever a position admits `solve`, a body `let`,
+  a value input or an `analog` statement among them, and not in a definition or the argument of `at` (`E0336`, `E0442`).
 - **§14.15.2** It is a core module (§14 rule 3): placed in a reaction body or in a `fn` it is `E0350`. A `fn` that calls it is
   therefore `E0350` itself, and no `fn` reads it.
 - **§14.15.3** The result has **no direct dependence** on `x` (§8.3.5): the result is the value of a previous point, so a

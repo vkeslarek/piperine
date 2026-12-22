@@ -11,5 +11,6 @@ mod modules;
 mod nested_reach;
 mod ports;
 mod results;
+mod structural_params;
 mod structure;
 mod subset;

@@ -115,12 +115,12 @@ fn ddx_against_a_flow_with_no_potential_contribution_differentiates_the_expressi
 #[test]
 fn a_delay_without_max_whose_delay_varies_is_e0452() {
     // AO-02 AC 5 (§14.6.2): without `max`, `td` is constant during an analysis: params, constants,
-    // `temperature()`. A `td` that reads a probe or `now()` is `E0452` naming the placement (the
-    // module); with a `max` any `td` is allowed.
+    // `temperature()`. A `td` that reads a probe or `now()` is `E0452`; with a `max` any `td` is allowed. Re-pinned by POS-03
+    // AC 4: the checker judges the `td` as row 15 of T1 and its message names the position and the chain, in place of the module.
     for td in ["v(a, gnd) * 1n", "now()", "freq()"] {
         let err = SourceElaboration::run(&Sources::design(&format!("v(o, gnd) +> delay(v(a, gnd), {td});")), "Top").expect_err(td);
         assert_eq!(SourceElaboration::codes(&err), ["E0452"], "{td}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
-        assert!(err[0].diagnostic.message.contains("module `M`"), "{td}: {}", err[0].diagnostic.message);
+        assert!(err[0].diagnostic.message.contains("the `td` of a `delay` with no `max`") && err[0].diagnostic.message.contains("row 15"), "{td}: {}", err[0].diagnostic.message);
     }
     for td in ["1n", "k * 1n", "temperature().unwrap_or(1.0) * 1p"] {
         let ir = SourceElaboration::ir(&Sources::design(&format!("v(o, gnd) +> delay(v(a, gnd), {td});")), "Top");
@@ -133,10 +133,23 @@ fn a_delay_without_max_whose_delay_varies_is_e0452() {
         let m = ir.bodies().find(|b| b.name() == "M").expect("the body M");
         assert!(m.delays()[0].maximum.is_some(), "{max}");
     }
-    // a `max` that reads a probe is not on the parameter cone: P0001 naming it
+    // a `max` that reads a probe is later than `analysis`: re-pinned by T227 from `P0001` ("a `delay` max that is not a
+    // constant or a param", a refusal by the form written) to `E0452`, the code of row 15, which now holds the `max` too
     let err = SourceElaboration::run(&Sources::design("v(o, gnd) +> delay(v(a, gnd), 1n, v(a, gnd));"), "Top").expect_err("a max on a probe");
-    assert_eq!(SourceElaboration::codes(&err), ["P0001"]);
-    assert!(err[0].diagnostic.message.contains("a `delay` max that is not a constant or a param"), "{}", err[0].diagnostic.message);
+    assert_eq!(SourceElaboration::codes(&err), ["E0452"]);
+    assert!(err[0].diagnostic.message.contains("the `max` of a `delay`") && err[0].diagnostic.message.contains("row 15"), "{}", err[0].diagnostic.message);
+    // §14.6.2: a `td` (with no `max`) or a `max` reached through a value input is `E0452` too, at the caller's argument; given a
+    // param, the design elaborates. Re-pinned by lane 5e: the checker judges the argument as a position of row 15 (what a
+    // limited position of the callee reads through a value input, `input_positions.rs`), so the message is the judge's, naming
+    // the input and the position it is read at, where the lowering of `delay` once judged the substituted form
+    for (lag, position) in [("module Lag(x: f64, t: f64) -> f64 { delay(x, t) }", "the `td` of a `delay` with no `max`"), ("module Lag(x: f64, t: f64) -> f64 { delay(x, 1n, t) }", "the `max` of a `delay`")] {
+        let src = |given: &str| Sources::design("v(o, gnd) +> y;").replace("{ k: f64 = 2.0; }", &format!("{{ k: f64 = 2.0; let y = Lag(v(a, gnd), {given}); }}")) + "\n" + lag;
+        let err = SourceElaboration::run(&src("v(a, gnd) * 1n"), "Top").expect_err(lag);
+        assert_eq!(SourceElaboration::codes(&err), ["E0452"], "{lag}: {:?}", err.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        let message = &err[0].diagnostic.message;
+        assert!(message.contains(&format!("the argument of the value input `t`, read as {position} in the callee")) && message.contains("row 15"), "{message}");
+        assert!(SourceElaboration::run(&src("k * 1n"), "Top").is_ok(), "{lag} given a param");
+    }
 }
 
 #[test]

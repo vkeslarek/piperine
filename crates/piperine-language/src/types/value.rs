@@ -7,7 +7,6 @@ mod associated_items;
 pub(super) mod call;
 pub(super) mod captures;
 mod class;
-mod classes;
 mod closures;
 mod compound;
 mod control;

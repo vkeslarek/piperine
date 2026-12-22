@@ -7,4 +7,6 @@ mod convolve;
 mod derivatives;
 mod events;
 mod natures;
+mod positions;
+mod stages;
 mod value_inputs;

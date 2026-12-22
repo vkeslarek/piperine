@@ -479,21 +479,27 @@ fn a_param_hiding_a_function_is_e0180_with_a_note_at_the_function() {
 
 #[test]
 fn include_str_outside_a_const_is_e0610() {
-    // §20 rule 1 (PI-08 AC 2): `include_str` is allowed in the initializer of a `const` item
-    // only; in an `analog` expression, or in a module's `let`, it is `E0610`, and the `P0001`
-    // "`include_str`" is gone.
+    // re-pinned (name kept, older ledgers cite it): `E0610` is retired. §20 rule 1 says `include_str` is legal wherever an
+    // expression is, its result being `const` when its path is, so each of these positions checks with no diagnostic, and
+    // the `P0001` "`include_str`" stays gone.
     let call = "include_str(\"data.txt\")";
     let analog = CheckedSource::source("", &format!("let a = {call};"));
     let module_let = format!("module Top() {{\n    let a = {call};\n}}");
-    let param_default = format!("module Top() {{ a: f64 = {call}; }}");
     let fn_body = CheckedSource::source(&format!("fn read() -> f64 {{ let a = {call}; 1.0 }}"), "let x = read();");
-    for (position, src) in [("an `analog` let", analog), ("a module `let`", module_let), ("a param default", param_default), ("a `fn` body", fn_body)] {
-        // `include_str` is a `std` function: the source is checked over the standard library
-        let d = CheckedSource::standard_expected_diagnostics(&src);
-        assert_eq!(CheckedSource::codes(&d), ["E0610"], "{position}: {src}");
-        assert_eq!(CheckedSource::snippet(&src, &d[0]), call, "{position}");
-        assert!(!d[0].diagnostic.message.contains("`include_str` is not supported"), "{position}: {}", d[0].diagnostic.message);
+    // `include_str` is a `std` function: the source is checked over the standard library. A `fn` body and an `analog` block
+    // check, and a `let` that binds the text in a module body is the refusal of a string bound by a `let` (`P0001`), no
+    // longer `E0610`
+    for (position, src) in [("an `analog` let", &analog), ("a `fn` body", &fn_body)] {
+        assert!(CheckedSource::standard_outcome(src).is_empty(), "{position}: {src}");
     }
+    let d = CheckedSource::standard_expected_diagnostics(&module_let);
+    assert_eq!(CheckedSource::codes(&d), ["P0001"], "{module_let}");
+    assert!(d[0].diagnostic.message.contains("a string literal bound by a `let`"), "{}", d[0].diagnostic.message);
+    // the default of a param is a position too: its text is a `str`, so the only fault is the type of the param
+    let param_default = format!("module Top() {{ a: f64 = {call}; }}");
+    let d = CheckedSource::standard_expected_diagnostics(&param_default);
+    assert_eq!(CheckedSource::codes(&d), ["E0180"], "{param_default}");
+    assert_eq!(CheckedSource::snippet(&param_default, &d[0]), call);
 }
 
 #[test]
@@ -527,10 +533,11 @@ fn a_borrow_outside_a_call_argument_is_not_e0102() {
 }
 
 #[test]
-fn a_named_emitting_fn_where_emit_is_not_allowed_is_e0122() {
-    // PI-12 AC 3 (§3 table, §6): a named function that reaches `emit`, called in a module body or a const context, is
-    // `E0122` naming the function and its class; `emit` written there is `E0601`, and the same call is allowed in `analog`
-    // reactions (`types_events`).
+fn a_named_emitting_fn_where_emit_is_not_allowed_is_e0601() {
+    // PI-12 AC 3 (§3 table, §6), re-pinned by spec-closure T211: a named function that reaches `emit`, called in a module body
+    // or a const context, is `E0601` (the effect *emits*, Appendix B.2.1), as `emit` written there is, and the message names
+    // the chain of functions; the same call is allowed in `analog` and in reactions (`types_events`). The test keeps its name,
+    // which the ledgers of earlier features cite.
     let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nfn through(x: f64) -> f64 { note(x) }\n";
     for (src, at) in [
         (format!("{items}module Top() {{ let y = note(1.0); }}"), "note(1.0)"),
@@ -539,28 +546,33 @@ fn a_named_emitting_fn_where_emit_is_not_allowed_is_e0122() {
     ] {
         // `emit` is a `std` function: the source is checked over the standard library
         let found = CheckedSource::standard_expected_diagnostics(&src);
-        assert_eq!(CheckedSource::codes(&found), ["E0122"], "{src}");
+        assert_eq!(CheckedSource::codes(&found), ["E0601"], "{src}");
         assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{src}");
         let message = &found[0].diagnostic.message;
         assert!(message.contains("`note`") || message.contains("`through`"), "names the function: {message}");
-        assert!(message.contains("emitting"), "names the class: {message}");
+        assert!(message.contains("`emit`"), "names the effect: {message}");
+        assert!(!message.contains("emitting"), "the word `emitting` leaves the message: {message}");
     }
 }
 
 #[test]
 fn a_named_solve_reading_fn_in_a_const_is_e0122() {
     // PI-12 AC 3 (§3 table): a named function that reads the solve (`now()`, directly or through another function), called in a
-    // const context, is `E0122` naming the function and the class; `now()` written there is `E0323`, and the call is allowed in `analog`.
+    // const context, was `E0122` naming the function and the class; since spec-closure T213 it is the code of the position
+    // (Appendix B.2.1): `E0188` in the initializer of a `const` (row 1), `E0321` in a param default (row 7), the message naming
+    // the chain and no class. The name of the test is kept, which the ledgers of earlier features cite; the call is allowed in
+    // `analog`.
     let items = "fn clock() -> f64 { now() }\nfn later() -> f64 { clock() }\n";
-    for (src, at, name) in [
-        (format!("{items}const C: f64 = clock();\nmodule Top() {{ k: f64 = C; }}"), "clock()", "clock"),
-        (format!("{items}module Top() {{ k: f64 = later(); }}"), "later()", "later"),
+    for (src, at, name, code) in [
+        (format!("{items}const C: f64 = clock();\nmodule Top() {{ k: f64 = C; }}"), "clock()", "clock", "E0188"),
+        (format!("{items}module Top() {{ k: f64 = later(); }}"), "later()", "later", "E0321"),
     ] {
         let design = CheckedSource::design_of(&src);
         let found = Types::check(&design, "Top").expect_err("the call is refused");
-        assert_eq!(CheckedSource::codes(&found), ["E0122"], "{src}");
+        assert_eq!(CheckedSource::codes(&found), [code], "{src}");
         assert_eq!(CheckedSource::snippet(&src, &found[0]), at, "{src}");
-        assert!(found[0].diagnostic.message.contains(&format!("`{name}`")) && found[0].diagnostic.message.contains("solve-reading"), "{}", found[0].diagnostic.message);
+        let message = &found[0].diagnostic.message;
+        assert!(message.contains(&format!("`{name}`")) && message.contains("`now`") && !message.contains("solve-reading"), "{message}");
     }
     let src = CheckedSource::source(items, "let t = clock();");
     Types::check(&CheckedSource::design_of(&src), "Top").expect("a solve-reading function is callable in `analog`");

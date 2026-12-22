@@ -20,6 +20,7 @@ use super::module::ModuleTyping;
 use super::traits::TraitTyping;
 use super::generics::GenericsSolver;
 use super::pattern::PatternTyping;
+use super::stage::{PositionJudge, PositionSites, StageInference, StructuralParams};
 use super::{CheckedType, Types};
 
 /// Where the expression being checked is written: the §14 table allows a core primitive by it.
@@ -73,6 +74,9 @@ pub(super) struct CheckState<'d> {
     /// The literal variables of the check (§1.4.4): the open types of unsuffixed float and integer literals, kept across the
     /// declarations a declaration checks ahead.
     pub(super) literals: super::value::literal_variables::LiteralVariables,
+    /// The expressions standing at a position of T1 (Appendix B.2.1), which the judge of the positions reads once every
+    /// declaration is typed.
+    pub(super) positions: PositionSites,
     /// The tables the elaborator reads once the check is done: types, callees, layouts, instantiations.
     pub(super) result: Types<'d>,
 }
@@ -113,6 +117,7 @@ impl<'d> CheckState<'d> {
             traits: std::rc::Rc::clone(&traits),
             lookup: std::rc::Rc::new(super::MethodLookup::new(design, traits)),
             literals: Default::default(),
+            positions: PositionSites::default(),
             result: Types::empty(design),
         }
     }
@@ -180,17 +185,22 @@ impl<'d> Checker<'d> {
         }
         self.modules().report_unread_template_locals();
         self.modules().judge_node_choices();
+        PositionJudge::new(&mut self).judge();
         if !self.state.diagnostics.list.is_empty() {
             return Err(self.sorted_diagnostics());
         }
         let typed: Vec<BodyExpressionId> = (0..self.state.result.expressions.len()).map(|i| BodyExpressionId(i as u32)).filter(|e| self.state.result.expressions[e.index()].is_some()).collect();
-        for expr in typed {
+        for expr in typed.iter().copied() {
             self.analog().continuous(expr);
         }
         let continuous: BTreeSet<BodyExpressionId> = self.state.analog.continuous_set().collect();
+        let stages = StageInference::new(self.state.design, &self.state.result, self.state.analog.bindings()).of_every(typed);
+        let structural_params = StructuralParams::new(self.state.design, &stages).of_every(self.state.positions.structural_roots());
         let emits = self.state.modules.emitting();
         let mut result = self.state.result;
         result.continuous = continuous;
+        result.stages = stages;
+        result.structural_params = structural_params;
         result.emits = emits;
         result.assigned = self.state.values.into_assigned();
         Ok(result)
@@ -204,6 +214,7 @@ impl<'d> Checker<'d> {
             self.reach(*item);
         }
         self.drain();
+        PositionJudge::new(&mut self).judge();
         self.generic_lists_of_types();
         self.sorted_diagnostics()
     }
@@ -308,6 +319,7 @@ impl<'d> Checker<'d> {
         }
         self.state.values.begin_declaration(decl);
         let literals = self.state.literals.mark();
+        let outer_parameters = self.state.literals.enter_declaration(self.generic_parameters_of(decl));
         match &self.state.design.declaration_data(decl).kind {
             DeclarationKind::Module(_) => self.modules().module(decl),
             DeclarationKind::Fn(_) => self.expressions().function(decl),
@@ -321,6 +333,18 @@ impl<'d> Checker<'d> {
         }
         self.expressions().report_uncalled_closures();
         self.expressions().close_literals(literals);
+        self.state.literals.leave_declaration(outer_parameters);
+    }
+
+    /// The generic parameters a body of `decl` may name: its own, and those of the `impl` it is written in.
+    fn generic_parameters_of(&self, decl: DeclarationId) -> Vec<DeclarationId> {
+        let design = self.state.design;
+        let parameters_of = |item: DeclarationId| design.declaration_data(item).children.iter().copied().filter(|child| matches!(design.declaration_data(*child).kind, DeclarationKind::GenericParam(_))).collect::<Vec<_>>();
+        let mut parameters = parameters_of(decl);
+        if let Some(parent) = design.declaration_data(decl).parent.filter(|parent| matches!(design.declaration_data(*parent).kind, DeclarationKind::Impl(_))) {
+            parameters.extend(parameters_of(parent));
+        }
+        parameters
     }
 
     /// `P0001` at the declaration `decl`, naming `form`.

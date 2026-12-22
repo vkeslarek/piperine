@@ -7,7 +7,7 @@
 //! a reaction body it reads as a `bool` that says whether it fired in the microstep (part IV §13
 //! rules 2 and 9), recorded as an event read for the elaborator.
 
-use crate::pom::{BodyArgument, BehaviorKind, DeclarationId, DeclarationKind, BodyExpressionId};
+use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, DeclarationId, DeclarationKind};
 
 use crate::types::check::TypeCheckContext;
 use super::CarrierTyping;
@@ -180,14 +180,11 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
-    /// The argument of `at`, once typed: a continuous one is `E0442` (§13 rule 11).
+    /// The argument of `at`: a position of row 14 of T1, so one later than `discrete` is `E0442` (§13 rule 11), which the judge
+    /// reports.
     pub(in crate::types) fn scheduled_time(&mut self, args: &[BodyArgument]) {
-        let Some(arg) = args.first() else { return };
-        if self.analog().continuous(arg.value) {
-            let file = self.file_of_expression(arg.value);
-            let span = self.state.design.expression_node(arg.value).span;
-            let message = "the argument of `at` reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()`: it must be a discrete expression (§13 rule 11)".to_string();
-            self.coded(file, "E0442", span, message, "a continuous `at`");
+        if let Some(arg) = args.first() {
+            self.state.positions.note(arg.value, 14, "the argument of `at`");
         }
     }
 

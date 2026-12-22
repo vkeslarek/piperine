@@ -1,0 +1,329 @@
+//! The position table as data (Part I §3, Appendix B.2.1, P4): the 24 rows of T1, one `PositionRow` each, written as the spec
+//! writes them. A row says what its position admits (the latest stage), whether `emit` and a placement may stand there, and
+//! which code reports an expression that exceeds it. The table is data only: each row family of phase 5b plugs its judge in
+//! beside it (`judge.rs`, `rows/`), and a guard (`stages::the_position_table_is_the_spec_table`) holds it to the spec's
+//! table, cell by cell. Two cells of B.2.1 still leave out a code that is not defined yet, the `E0231` clauses of row 11 and
+//! `E0607` of row 5; the task that defines each adds it here, and to the spec, when it lands.
+
+use super::Stage;
+
+/// What a position admits: the latest stage an expression there may have (the "Admits" column).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Admits {
+    /// An expression of this stage or an earlier one.
+    Stage(Stage),
+    /// A reference to a carrier or a node, by identity only; its value is never read.
+    Reference,
+    /// What the call site admits, and at most this stage (a body of a `fn`, a method or a closure).
+    CallSite(Stage),
+}
+
+/// Whether `emit` may stand in a position (the "Emits" column).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Emits {
+    /// It may not.
+    No,
+    /// The question does not arise.
+    NotApplicable,
+    /// It may.
+    Allowed,
+    /// It may, as a trace: never on `sim` or `checks` (`E0603`).
+    Trace,
+    /// It may when the call site may.
+    AsCallSite,
+}
+
+/// Whether an instance may be placed in a position (the "Places" column).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstancePlacement {
+    /// It may not, and no code of its own says so.
+    No,
+    /// It may not, and this code says so, with the note the table adds after the code (empty when it adds none).
+    Refused(&'static str, &'static str),
+    /// It may.
+    Allowed,
+    /// The question does not arise.
+    NotApplicable,
+}
+
+/// One row of T1: a position and what it admits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PositionRow {
+    /// The row's number in B.2.1, from 1.
+    pub number: u8,
+    /// The position, in the words of the table.
+    pub position: &'static str,
+    /// Whether a param read here is structural (the † of the table, §8.1.2).
+    pub structural: bool,
+    /// The latest stage an expression here may have.
+    pub admits: Admits,
+    /// Whether `emit` may stand here.
+    pub emits: Emits,
+    /// Whether an instance may be placed here.
+    pub places: InstancePlacement,
+    /// The codes the "Code when exceeded" cell names, in the order it writes them; the first is the row's own.
+    pub codes: &'static [&'static str],
+}
+
+impl PositionRow {
+    /// The code that reports an expression exceeding the row; `None` for a row that reports none (the `analog` block).
+    pub fn code(&self) -> Option<&'static str> {
+        self.codes.first().copied()
+    }
+
+    /// The "Admits" cell as the table writes it.
+    pub fn admits_cell(&self) -> String {
+        match self.admits {
+            Admits::Stage(stage) => format!("`{}`", stage.spelling()),
+            Admits::Reference => "a reference (identity only)".to_string(),
+            Admits::CallSite(stage) => format!("what the call site admits, at most `{}`", stage.spelling()),
+        }
+    }
+
+    /// The "Emits" cell as the table writes it.
+    pub fn emits_cell(&self) -> &'static str {
+        match self.emits {
+            Emits::No => "no",
+            Emits::NotApplicable => "n/a",
+            Emits::Allowed => "yes",
+            Emits::Trace => "yes, a trace: never `sim`, `checks` (`E0603`)",
+            Emits::AsCallSite => "if the call site does",
+        }
+    }
+
+    /// The "Places" cell as the table writes it.
+    pub fn places_cell(&self) -> String {
+        match self.places {
+            InstancePlacement::No => "no".to_string(),
+            InstancePlacement::Refused(code, note) if note.is_empty() => format!("no (`{code}`)"),
+            InstancePlacement::Refused(code, note) => format!("no (`{code}`, {note})"),
+            InstancePlacement::Allowed => "yes".to_string(),
+            InstancePlacement::NotApplicable => "n/a".to_string(),
+        }
+    }
+
+    /// The "Position" cell as the table writes it, the † included.
+    pub fn position_cell(&self) -> String {
+        if self.structural { format!("{} †", self.position) } else { self.position.to_string() }
+    }
+}
+
+/// The 24 rows of T1, in the order of B.2.1.
+pub const POSITIONS: [PositionRow; 24] = [
+    PositionRow {
+        number: 1,
+        position: "initializer of a `const`; array length; bound of a range index; const generic argument; discriminant; `where` of a `fn`; argument of a `#[stage(const)]` parameter (a stream name excepted)",
+        structural: true,
+        admits: Admits::Stage(Stage::Const),
+        emits: Emits::No,
+        places: InstancePlacement::Refused("E0352", ""),
+        codes: &["E0188", "E0127"],
+    },
+    PositionRow {
+        number: 2,
+        position: "integer or float width",
+        structural: true,
+        admits: Admits::Stage(Stage::Const),
+        emits: Emits::No,
+        places: InstancePlacement::No,
+        codes: &["E0103"],
+    },
+    PositionRow {
+        number: 3,
+        position: "range or condition of a `for`/`if` at the statement level of a module body or of a `digital` block (generation)",
+        structural: true,
+        admits: Admits::Stage(Stage::Const),
+        emits: Emits::No,
+        places: InstancePlacement::No,
+        codes: &["E0340"],
+    },
+    PositionRow {
+        number: 4,
+        position: "the template at the head of a placement; a condition, index or call that chooses structure: a connection, the target of a contribution or a definition, an event head",
+        structural: true,
+        admits: Admits::Stage(Stage::Const),
+        emits: Emits::No,
+        places: InstancePlacement::No,
+        codes: &["E0362", "E0188", "E0133"],
+    },
+    PositionRow {
+        number: 5,
+        position: "stream name of `emit`",
+        structural: false,
+        admits: Admits::Stage(Stage::Const),
+        emits: Emits::NotApplicable,
+        places: InstancePlacement::No,
+        codes: &["E0602"],
+    },
+    PositionRow {
+        number: 6,
+        position: "argument of `include_str`",
+        structural: false,
+        admits: Admits::Stage(Stage::Const),
+        emits: Emits::No,
+        places: InstancePlacement::No,
+        codes: &["E0611"],
+    },
+    PositionRow {
+        number: 7,
+        position: "default of a param",
+        structural: true,
+        admits: Admits::Stage(Stage::Const),
+        emits: Emits::No,
+        places: InstancePlacement::Refused("E0352", ""),
+        codes: &["E0321", "E0323"],
+    },
+    PositionRow {
+        number: 8,
+        position: "bound param value (a placement's block, an alias's block, a template)",
+        structural: false,
+        admits: Admits::Stage(Stage::Param),
+        emits: Emits::No,
+        places: InstancePlacement::Refused("E0352", ""),
+        codes: &["E0321", "E0323"],
+    },
+    PositionRow {
+        number: 9,
+        position: "`where` of a param (this param and earlier ones); `where` of a module (const generics and params)",
+        structural: false,
+        admits: Admits::Stage(Stage::Param),
+        emits: Emits::No,
+        places: InstancePlacement::No,
+        codes: &["E0318", "E0304", "E0802"],
+    },
+    PositionRow {
+        number: 10,
+        position: "initial value `= expr` of a signal, a port, a bundle field, a node",
+        structural: false,
+        admits: Admits::Stage(Stage::Param),
+        emits: Emits::No,
+        places: InstancePlacement::No,
+        codes: &["E0210", "E0323"],
+    },
+    PositionRow {
+        number: 11,
+        position: "`where` of a signal (the committed value, and what a param `where` reads)",
+        structural: false,
+        admits: Admits::Stage(Stage::Param),
+        emits: Emits::No,
+        places: InstancePlacement::No,
+        codes: &["E0318"],
+    },
+    PositionRow {
+        number: 12,
+        position: "definition, anonymous definition, the delay of its `after`",
+        structural: false,
+        admits: Admits::Stage(Stage::Discrete),
+        emits: Emits::No,
+        places: InstancePlacement::Allowed,
+        codes: &["E0336"],
+    },
+    PositionRow {
+        number: 13,
+        position: "argument of an `in` port",
+        structural: false,
+        admits: Admits::Stage(Stage::Discrete),
+        emits: Emits::No,
+        places: InstancePlacement::Allowed,
+        codes: &["E0316"],
+    },
+    PositionRow {
+        number: 14,
+        position: "argument of `at`",
+        structural: false,
+        admits: Admits::Stage(Stage::Discrete),
+        emits: Emits::No,
+        places: InstancePlacement::Allowed,
+        codes: &["E0442"],
+    },
+    PositionRow {
+        number: 15,
+        position: "`td` of `delay` when `max` is left out; `max` of `delay`",
+        structural: false,
+        admits: Admits::Stage(Stage::Analysis),
+        emits: Emits::No,
+        places: InstancePlacement::Allowed,
+        codes: &["E0452"],
+    },
+    PositionRow {
+        number: 16,
+        position: "selector of a contribution to a branch that has a potential contribution (§11 rule 3)",
+        structural: false,
+        admits: Admits::Stage(Stage::Solve),
+        emits: Emits::No,
+        places: InstancePlacement::NotApplicable,
+        codes: &["E0414", "E0415", "E0418"],
+    },
+    PositionRow {
+        number: 17,
+        position: "`ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**)",
+        structural: false,
+        admits: Admits::Stage(Stage::Param),
+        emits: Emits::No,
+        places: InstancePlacement::No,
+        codes: &["E0444", "E0510"],
+    },
+    PositionRow {
+        number: 18,
+        position: "trip count of a loop whose body places or contributes",
+        structural: true,
+        admits: Admits::Stage(Stage::Const),
+        emits: Emits::No,
+        places: InstancePlacement::NotApplicable,
+        codes: &["E0416"],
+    },
+    PositionRow {
+        number: 19,
+        position: "`second_integral`, `steady`, `response`, `reltol`, `abstol` of `convolve`",
+        structural: false,
+        admits: Admits::Stage(Stage::Analysis),
+        emits: Emits::No,
+        places: InstancePlacement::No,
+        codes: &["E0458"],
+    },
+    PositionRow {
+        number: 20,
+        position: "body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5)",
+        structural: false,
+        admits: Admits::Stage(Stage::Continuous),
+        emits: Emits::No,
+        places: InstancePlacement::Allowed,
+        codes: &["E0450"],
+    },
+    PositionRow {
+        number: 21,
+        position: "connection of a carrier or node port",
+        structural: false,
+        admits: Admits::Reference,
+        emits: Emits::No,
+        places: InstancePlacement::No,
+        codes: &["E0133", "E0314", "E0315"],
+    },
+    PositionRow {
+        number: 22,
+        position: "reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit`",
+        structural: false,
+        admits: Admits::Stage(Stage::Continuous),
+        emits: Emits::Allowed,
+        places: InstancePlacement::Refused("E0350", "an event source included"),
+        codes: &["E0450"],
+    },
+    PositionRow {
+        number: 23,
+        position: "`analog` block: statements, the right side of `+>`, the field values of an `emit`",
+        structural: false,
+        admits: Admits::Stage(Stage::Linearized),
+        emits: Emits::Trace,
+        places: InstancePlacement::Allowed,
+        codes: &[],
+    },
+    PositionRow {
+        number: 24,
+        position: "body of a `fn`, a method, a closure",
+        structural: false,
+        admits: Admits::CallSite(Stage::Continuous),
+        emits: Emits::AsCallSite,
+        places: InstancePlacement::Refused("E0350", ""),
+        codes: &["E0450"],
+    },
+];

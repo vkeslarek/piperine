@@ -12,6 +12,7 @@ use crate::pom::{BodyArgument, BodyTypeKind, CallClass, DeclarationId, Declarati
 use crate::types::generics::GenericsSolver;
 
 use crate::types::check::TypeCheckContext;
+use crate::types::stage::FunctionBodyPositions;
 use super::ExpressionTyping;
 use super::flow::ExitFrame;
 use crate::types::{Builtin, Callee, Capture, IntrinsicBinding, CheckedType, Instantiation, MethodCandidates};
@@ -197,9 +198,7 @@ impl ExpressionTyping<'_, '_> {
         if !self.is_trait_function(function) {
             self.reach(function);
         }
-        self.refuse_outside_class(expr, function);
         self.modules().emitting_call(expr, function);
-        self.check_call_class(expr, function);
         if self.is_trait_function(function) {
             return self.trait_path_call(expr, function, args);
         }
@@ -666,7 +665,7 @@ impl ExpressionTyping<'_, '_> {
     /// The alternatives are the `impl`s that give `name`: the one that takes the receiver settles the widths it fixes and
     /// leaves those it keeps generic open (`impl<T> P2<T, T>` ties them); two are `E0181` at the call naming them (§1.4.4):
     /// `Err` after it; none leaves the default `f64` for `E0161`.
-    fn method_of_open_float(&mut self, expr: BodyExpressionId, declared: &CheckedType, name: &str, args: &[BodyArgument]) -> Result<CheckedType, ()> {
+    pub(super) fn method_of_open_float(&mut self, expr: BodyExpressionId, declared: &CheckedType, name: &str, args: &[BodyArgument]) -> Result<CheckedType, ()> {
         let Some(lookups) = self.state.literals.lookups(declared) else { return Ok(self.state.literals.read_for_choice(declared)) };
         let lookup = std::rc::Rc::clone(&self.state.lookup);
         let calling_crate = lookup.crate_of(self.state.design.expression_node(expr).owner);
@@ -742,6 +741,7 @@ impl ExpressionTyping<'_, '_> {
             let span = self.state.design.type_node(*annotation).span;
             self.mismatch(file, span, result, written);
         }
+        FunctionBodyPositions::note_closure(&mut self.state.positions, *body);
         let outer = std::mem::replace(&mut self.state.values.context, TypeCheckContext::Function);
         self.state.values.places.enter_closure(node.span);
         let given = result.or(written.as_ref().map(|(_, ty)| ty));

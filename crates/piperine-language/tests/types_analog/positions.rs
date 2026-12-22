@@ -1,0 +1,800 @@
+//! One code per position (Part I §3 rule 0, P4.3, Appendix B.2.1): an expression later than the stage its position admits is
+//! reported with the code of that position's row, whether it is written there or reached through a function, a `let`, a
+//! closure or an operand, and the message names the chain. `E0122` is retired. Each task of the rows appends its own tests.
+
+use piperine_language_fixtures::checked::CheckedSource;
+
+/// A source checked over the embedded standard library, read by its first diagnostic.
+struct PositionSource;
+
+impl PositionSource {
+    /// The code, the snippet and the message of the first diagnostic of checking `Top` of `src`; every diagnostic must carry
+    /// that one code.
+    fn refused(src: &str) -> (String, String, String) {
+        let found = CheckedSource::standard_expected_diagnostics(src);
+        let codes = CheckedSource::codes(&found);
+        assert!(codes.iter().all(|code| *code == codes[0]), "{src}: {:?}", CheckedSource::messages(&found));
+        (codes[0].clone(), CheckedSource::snippet(src, &found[0]).to_string(), found[0].diagnostic.message.clone())
+    }
+
+    /// Asserts that `src` is refused with `code` at `at`, the message naming each of `names`.
+    fn assert_refused(src: &str, code: &str, at: &str, names: &[&str]) {
+        let (found, snippet, message) = Self::refused(src);
+        assert_eq!(found, code, "{src}: {message}");
+        assert_eq!(snippet, at, "{src}");
+        for name in names {
+            assert!(message.contains(&format!("`{name}`")), "the message names `{name}`: {message}");
+        }
+    }
+}
+
+#[test]
+fn stage03_ac1_expression_exceeds_stage_position_admits_report_code() {
+    // STAGE-03 AC 1, §3 rule 0: the default of a param admits `const` and a param (row 7 †); an `analysis`-stage read there is
+    // `E0323` and a later one `E0321`, written in place, through a function, through a `let` the function binds, through a
+    // closure and as an operand, and the message names the chain from the position to what sets the stage
+    let items = "fn env() -> Option<f64> { temperature() }\nfn bound() -> Option<f64> { let t = temperature(); t }\nfn clock() -> f64 { now() }\n";
+    PositionSource::assert_refused(&format!("{items}module Top() {{ t: Option<f64> = temperature(); }}"), "E0323", "temperature()", &[]);
+    PositionSource::assert_refused(&format!("{items}module Top() {{ t: Option<f64> = env(); }}"), "E0323", "env()", &["env", "temperature"]);
+    PositionSource::assert_refused(&format!("{items}module Top() {{ t: Option<f64> = bound(); }}"), "E0323", "bound()", &["bound", "t", "temperature"]);
+    PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = 1.0 + clock(); }}"), "E0321", "1.0 + clock()", &["clock", "now"]);
+    PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = {{ let f = |x: f64| x + now(); f(1.0) }}; }}"), "E0321", "{ let f = |x: f64| x + now(); f(1.0) }", &["f", "now"]);
+    let (_, _, message) = PositionSource::refused(&format!("{items}module Top() {{ k: f64 = clock(); }}"));
+    assert!(message.contains("the default of a param admits at most `const` (a param read there is structural)") && message.contains("`solve`") && message.contains("row 7"), "{message}");
+    // the initializer of a `const` admits `const` (row 1): `E0188`, the operand read through a function
+    PositionSource::assert_refused(&format!("{items}const K: f64 = 2.0 * clock();\nmodule Top() {{ k: f64 = K; }}"), "E0188", "2.0 * clock()", &["clock", "now"]);
+    // a function named as a value, given to a call or bound by a `let` and called, is read where it is called (B1 of the 5a
+    // verification): the `const` that holds the call is `E0188`
+    let apply = "fn apply<F: Fn() -> f64>(f: F) -> f64 { f() }\n";
+    PositionSource::assert_refused(&format!("{apply}const C: f64 = apply(now);\nmodule Top() {{ k: f64 = C; }}"), "E0188", "apply(now)", &["now"]);
+    PositionSource::assert_refused(&format!("{apply}const C: f64 = {{ let g = now; g() }};\nmodule Top() {{ k: f64 = C; }}"), "E0188", "{ let g = now; g() }", &["g", "now"]);
+    // a read of that `const` is judged where the `const` is written, once
+    let found = CheckedSource::standard_expected_diagnostics(&format!("{items}const K: f64 = clock();\nmodule Top() {{ k: f64 = K; }}"));
+    assert_eq!(CheckedSource::codes(&found), ["E0188"], "{:?}", CheckedSource::messages(&found));
+    // where the position admits the stage, the same calls check: a body `let` admits `continuous` (row 20), `analog` all
+    CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ let a = clock(); let b = env(); }}\nanalog for Top {{ let c = clock(); }}"), "Top");
+}
+
+#[test]
+fn stage03_ac2_not_raise_e0122_cases_carry_code_position() {
+    // STAGE-03 AC 2, CODE-01 AC 1: each case `E0122` was raised for carries the code of its position instead: a `const` (row 1,
+    // `E0188`), a param default (row 7, `E0321`), the `where` of a param (row 9, `E0318`) and of a module (row 9, `E0304`), the
+    // initial value of a signal (row 10, `E0210`), a closure and a recursion read through; a function that reaches `emit`
+    // called in a module body, or a function value that does given to a call or called, is the effect's `E0601` (rows 20 and 12)
+    let items = "fn tick() -> f64 { now() }\nfn a(n: u8) -> f64 { if n == 0 { now() } else { b(n - 1) } }\nfn b(n: u8) -> f64 { a(n) }\nfn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\n";
+    for (body, code, at) in [
+        ("const C: f64 = tick();\nmodule Top() { k: f64 = C; }", "E0188", "tick()"),
+        ("module Top() { k: f64 = tick(); }", "E0321", "tick()"),
+        ("module Top() { k: f64 = 1.0 where tick() > 0.0; }", "E0318", "tick() > 0.0"),
+        ("module Top() where tick() > 0.0 { }", "E0304", "tick() > 0.0"),
+        ("module Top() { signal s: Bit<f64> = tick(); }", "E0210", "tick()"),
+        ("module Top() { r: f64 = { let f = || b(3); f() }; }", "E0321", "{ let f = || b(3); f() }"),
+        ("module Top() { let y = note(1.0); }", "E0601", "note(1.0)"),
+        ("module Top(out q: Bit<f64>) { q = note(1.0); }", "E0601", "note(1.0)"),
+        // a function value carries its effect to where it is called or given to a call (B3 of the 5a verification): a closure
+        // given to a function, a closure called where it is written, a function named as a value
+        ("fn run<F: Fn(f64) -> f64>(f: F) -> f64 { f(1.0) }\nmodule Top() { let y = run(|x| { emit(\"trace\", v: x); x }); }", "E0601", "run(|x| { emit(\"trace\", v: x); x })"),
+        ("module Top() { let y = (|x: f64| { emit(\"trace\", v: x); x })(1.0); }", "E0601", "(|x: f64| { emit(\"trace\", v: x); x })(1.0)"),
+        ("fn run<F: Fn(f64) -> f64>(f: F) -> f64 { f(1.0) }\nmodule Top() { let y = run(note); }", "E0601", "run(note)"),
+    ] {
+        let src = format!("{items}{body}");
+        let found = CheckedSource::standard_expected_diagnostics(&src);
+        assert!(!CheckedSource::codes(&found).iter().any(|found| found == "E0122"), "{src}: {:?}", CheckedSource::messages(&found));
+        let (found, snippet, message) = PositionSource::refused(&src);
+        assert_eq!((found.as_str(), snippet.as_str()), (code, at), "{src}: {message}");
+    }
+}
+
+#[test]
+fn stage03_ac3_function_impl_module_called_judge_what_reads() {
+    // STAGE-03 AC 3, §3.1.4: a function of an `impl` on a module type is a function like any, judged at its call: one that reads
+    // the solve is no error in itself, is the code of a param default where a param default calls it (`E0321`), and checks
+    // where its call site admits the solve; one that reads the template's params checks in a param default (row 7 †)
+    let items = "module Bsim4(d: Electrical) { vth0: f64 = 0.4; }\nimpl Bsim4 { fn late(self) -> f64 { now() } fn vth(self) -> f64 { self.vth0 } }\nconst N1: Bsim4 = Bsim4 { vth0: 0.3 };\n";
+    CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ }}"), "Top");
+    PositionSource::assert_refused(&format!("{items}module Top() {{ vt: f64 = N1.late(); }}"), "E0321", "N1.late()", &["late", "now"]);
+    CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ vt: f64 = N1.vth(); let x = N1.late(); }}\nanalog for Top {{ let y = N1.late(); }}"), "Top");
+}
+
+
+#[test]
+fn a_function_value_reaches_only_what_calls_it_or_is_given_it() {
+    // STAGE-01 AC 1, STAGE-02 AC 2 (the 5a verification round 2, B5): a function value carries what its call reads and its
+    // effect only where an expression yields it (a binding read, an `if` that chooses it, a field or element read of its
+    // type, a call's result) and reaches a call that calls it or is given it. A compound that merely holds one gives nothing
+    // to a read of its other parts: each of these is clean in a module body, with `note` emitting
+    let items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nfn id(x: f64) -> f64 { x }\nfn run<F: Fn(f64) -> f64>(f: F) -> f64 { f(1.0) }\n\
+        fn pick() -> fn(f64) -> f64 { note }\nstruct G { f: fn(f64) -> f64, x: f64 }\n";
+    for body in [
+        "module Top() { let h = (note, 1.0); let y = id(h.1); }",
+        "module Top() { let h = G { f: note, x: 1.0 }; let y = id(h.x); }",
+        "module Top() { let h = [note, id]; let y = id(1.0) + h.len() as f64; }",
+    ] {
+        CheckedSource::assert_standard_top_clean(&format!("{items}{body}"), "Top");
+    }
+    // where the value is called, or given to a call, the effect is `E0601` at that call, naming the chain to `note`
+    for (body, at) in [
+        ("module Top() { let h = (note, 1.0); let y = (h.0)(1.0); }", "(h.0)(1.0)"),
+        ("module Top() { let h = G { f: note, x: 1.0 }; let y = (h.f)(1.0); }", "(h.f)(1.0)"),
+        ("module Top() { let y = pick()(1.0); }", "pick()(1.0)"),
+        ("module Top() { let y = (if true { note } else { id })(1.0); }", "(if true { note } else { id })(1.0)"),
+        ("module Top() { let f = note; let y = f(1.0); }", "f(1.0)"),
+        ("module Top() { let g = note; let y = run(g); }", "run(g)"),
+    ] {
+        PositionSource::assert_refused(&format!("{items}{body}"), "E0601", at, &["note"]);
+    }
+    // the stage follows the same rule: a tuple that holds `now` gives nothing to a read of its other part in a param default
+    // (row 7), and the part that is `now`, called there, is `E0321`
+    let stage_items = "fn id(x: f64) -> f64 { x }\n";
+    CheckedSource::assert_standard_top_clean(&format!("{stage_items}module Top() {{ k: f64 = {{ let h = (now, 1.0); id(h.1) }}; }}"), "Top");
+    PositionSource::assert_refused(&format!("{stage_items}module Top() {{ k: f64 = {{ let h = (now, 1.0); (h.0)() }}; }}"), "E0321", "{ let h = (now, 1.0); (h.0)() }", &["h", "now"]);
+}
+
+/// The const rows of T1 (rows 1 and 2): each written in place and reached through a `fn`.
+mod const_rows {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The sources of the const rows.
+    struct ConstSource;
+
+    impl ConstSource {
+        /// Asserts that `src` is refused with `E0103` at `at`: a width the checker's folder does not reach is a width that is
+        /// not a const expression, which Appendix B.2.1 row 2 and the Part I `E0103` row give `E0103`, said once.
+        fn assert_unfolded_width(src: &str, at: &str) {
+            let found = CheckedSource::standard_expected_diagnostics(src);
+            let codes = CheckedSource::codes(&found);
+            // re-pinned: Appendix B.2.1 row 2 gives a width that is not a const expression `E0103`, not `E0188`; the `P0001` that
+            // said the same unfolded width again is gone, one fault is said once
+            assert_eq!(codes, ["E0103"], "{src}: {:?}", CheckedSource::messages(&found));
+            assert_eq!(CheckedSource::snippet(src, &found[0]), at, "{src}");
+        }
+    }
+
+    #[test]
+    fn pos01_ac1_initializer_const_array_length_bound_range_index() {
+        // POS-01 AC 1, row 1: the initializer of a `const`, an array length, the bound of a range index, a const generic
+        // argument, a discriminant and an argument of a `#[stage(const)]` parameter admit `const`, so a read of the run is
+        // `E0188` whether it is written there or reached through a function, and the message names the chain
+        let items = "fn clock() -> f64 { now() }\nfn count() -> usize { 3 }\n";
+        PositionSource::assert_refused(&format!("{items}const K: f64 = now();\nmodule Top() {{ k: f64 = K; }}"), "E0188", "now()", &[]);
+        PositionSource::assert_refused(&format!("{items}const K: f64 = clock();\nmodule Top() {{ k: f64 = K; }}"), "E0188", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}const K: f64 = 1.0 + 2.0 * clock();\nmodule Top() {{ k: f64 = K; }}"), "E0188", "1.0 + 2.0 * clock()", &["clock", "now"]);
+        // the length of an array type, the bound of a range index and a const generic argument
+        PositionSource::assert_refused(&format!("{items}module Top() {{ a: [f64; count()] = [0.0; 3]; }}"), "E0188", "[f64; count()]", &[]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ let a = [1, 2, 3]; let b = a[..count()]; }}"), "E0188", "count()", &[]);
+        ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: UInt<{{ count() }}> = 1; }}"), "count()");
+        // a discriminant that is an integer and no const expression the checker folds is `E0188` (and `E0180` when no integer)
+        PositionSource::assert_refused(&format!("{items}enum E {{ A = count(), B }}\nmodule Top() {{ e: E = E::A; }}"), "E0188", "count()", &[]);
+        PositionSource::assert_refused("enum E { A = 1.5, B }\nmodule Top() { e: E = E::A; }", "E0180", "1.5", &[]);
+        // the argument of a parameter written `#[stage(const)]`: the name of `simparam`
+        PositionSource::assert_refused(&format!("{items}fn name() -> str {{ if now() > 0.0 {{ \"a\" }} else {{ \"b\" }} }}\nmodule Top() {{ let s = simparam(name()); }}"), "E0188", "name()", &["name", "now"]);
+        // the `where` of a `fn` admits `const`, a false one is `E0127` and no stage
+        PositionSource::assert_refused(&format!("{items}fn f(x: f64) -> f64 where clock() > 0.0 {{ x }}\nmodule Top() {{ k: f64 = f(1.0); }}"), "E0188", "clock() > 0.0", &["clock", "now"]);
+        // where the position admits the stage, the same forms check: a module param is structural there (row 1 †)
+        CheckedSource::assert_standard_top_clean("const N: usize = 4;\nmodule Top() { n: usize = 3; a: [f64; N] = [0.0; 4]; b: [f64; n] = [0.0; 3]; }", "Top");
+    }
+
+    #[test]
+    fn pos01_ac2_integer_float_width_later_than_const_report() {
+        // POS-01 AC 2, row 2: the width of `Int<W>`, `UInt<W>` and `Float<W>` admits `const`: a read of the run is `E0103`
+        // as is one out of range, the code of the width and no stage (B.2.1 row 2)
+        let items = "fn wide() -> usize { 8 }\n";
+        ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: Int<{{ wide() }}> = 1; }}"), "wide()");
+        ConstSource::assert_unfolded_width(&format!("{items}module Top() {{ a: Float<{{ wide() }}> = 1.0; }}"), "wide()");
+        PositionSource::assert_refused("module Top() { a: UInt<0> = 0; }", "E0103", "UInt<0>", &[]);
+        PositionSource::assert_refused("module Top() { a: Float<48> = 0.0; }", "E0103", "Float<48>", &[]);
+        CheckedSource::assert_standard_top_clean("module Top() { a: UInt<8> = 1; b: Float<32> = 0.0; }", "Top");
+    }
+}
+
+/// The `include_str` row of T1 (row 6): its path admits `const`, and the call stands wherever an expression does.
+mod include_str_row {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos01_ac4_argument_include_str_later_than_const_report() {
+        // POS-01 AC 4, row 6: a path later than `const` is `E0611`, written in the position, reached through a function or a
+        // `let`, and the message names the chain; `E0610` (outside a `const` item) is retired, so the call checks in a module
+        // body, an `analog` block and a function
+        let items = "fn pick() -> str { if now() > 0.0 { \"a\" } else { \"b\" } }\n";
+        let top = "module Top() { let x = read(); }";
+        PositionSource::assert_refused(&format!("{items}fn read() -> f64 {{ let t = include_str(pick()); 1.0 }}\n{top}"), "E0611", "pick()", &["pick", "now"]);
+        PositionSource::assert_refused(&format!("fn read() -> f64 {{ let t = include_str(if now() > 0.0 {{ \"a\" }} else {{ \"b\" }}); 1.0 }}\n{top}"), "E0611", "if now() > 0.0 { \"a\" } else { \"b\" }", &["now"]);
+        PositionSource::assert_refused(&format!("{items}fn read() -> f64 {{ let p = pick(); let t = include_str(p); 1.0 }}\n{top}"), "E0611", "p", &["pick", "now"]);
+        // in the initializer of a `const` the path is a position inside a position: the initializer (row 1) and the path (row 6)
+        // each report the excess they hold
+        let src = format!("{items}const T: str = include_str(pick());\nmodule Top() {{ }}\nanalog for Top {{ let t = T; }}");
+        let found = CheckedSource::standard_expected_diagnostics(&src);
+        assert_eq!(CheckedSource::codes(&found), ["E0188", "E0611"], "{:?}", CheckedSource::messages(&found));
+        // where the path is a literal the call checks in a `const` and in a function called from a module body
+        CheckedSource::assert_standard_top_clean(&format!("const T: str = include_str(\"a.txt\");\nfn read() -> f64 {{ let t = include_str(\"a.txt\"); 1.0 }}\n{top}"), "Top");
+    }
+}
+
+/// The param default row of T1 (row 7) and the placements the table refuses.
+mod param_default_row {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos01_ac5_default_param_later_than_const_report_e0321() {
+        // POS-01 AC 5, row 7: the default of a param admits `const` (a param read there is structural): a later read is `E0321`,
+        // `E0323` for an `analysis`-stage one, written in the default, through a function, a closure or an operand
+        let items = "fn clock() -> f64 { now() }\nfn env() -> Option<f64> { temperature() }\n";
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = now(); }}"), "E0321", "now()", &[]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = clock(); }}"), "E0321", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = 2.0 * clock(); }}"), "E0321", "2.0 * clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: Option<f64> = temperature(); }}"), "E0323", "temperature()", &[]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: Option<f64> = env(); }}"), "E0323", "env()", &["env", "temperature"]);
+        PositionSource::assert_refused(&format!("{items}module Top(a: Electrical) {{ k: f64 = v(a); }}"), "E0321", "v(a)", &[]);
+        CheckedSource::assert_standard_top_clean("module Top() { n: f64 = 3.0; k: f64 = n * 2.0; }", "Top");
+    }
+
+    #[test]
+    fn pos01_ac6_module_placed_const_row_param_position_report() {
+        // POS-01 AC 6, rows 1, 7 and 9: an instance placed in a const position or in the default of a param is `E0352`, the
+        // code the "Places" cell names; a row that names none (the `where` of a module) reports the row's own code, once. A core
+        // module is a placement too
+        let items = "module Leaf(a: Electrical) { }\nconst N: usize = 3;\n";
+        PositionSource::assert_refused(&format!("{items}module Top() {{ signal x: Electrical; k: f64 = Leaf(x); }}"), "E0352", "Leaf(x)", &["Leaf"]);
+        PositionSource::assert_refused("module Top() { k: f64 = ddt(1.0); }", "E0352", "ddt(1.0)", &["ddt"]);
+        PositionSource::assert_refused("module Top() where ddt(1.0) > 0.0 { }", "E0304", "ddt(1.0)", &["ddt"]);
+        PositionSource::assert_refused("fn two(x: f64) -> f64 { x }\nmodule Top() { signal x: Electrical; k: f64 = two(ddt(1.0)); }", "E0352", "ddt(1.0)", &["ddt"]);
+        // a closure literal in the default is a position of row 24, and places nothing here
+        CheckedSource::assert_standard_top_clean("module Top() { k: f64 = 1.0; }", "Top");
+    }
+}
+
+/// The `param` rows of T1 (rows 8 to 10): a bound param value, the `where` of a param and the initial value.
+mod param_rows {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos02_ac1_bound_param_value_placement_s_block_alias() {
+        // POS-02 AC 1, row 8: a bound param value admits `param`: a read of the solve is `E0321` and an `analysis`-stage one
+        // `E0323`, written in the block of a placement or of an alias or reached through a function, and an instance placed in
+        // it is `E0352`
+        let items = "module Leaf(a: Electrical) { gain: f64 = 1.0; }\nfn clock() -> f64 { now() }\nfn env() -> f64 { temperature().unwrap_or(1.0) }\nalias Fast = Leaf { gain: 2.0 };\n";
+        let place = |value: &str| format!("{items}module Top() {{ signal n: Electrical; let l = Leaf {{ gain: {value} }}(n); }}");
+        PositionSource::assert_refused(&place("now()"), "E0321", "now()", &[]);
+        PositionSource::assert_refused(&place("clock()"), "E0321", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&place("2.0 * clock()"), "E0321", "2.0 * clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&place("env()"), "E0323", "env()", &["env", "temperature"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ signal n: Electrical; let l = Fast {{ gain: clock() }}(n); }}"), "E0321", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ signal n: Electrical; let l = Leaf {{ gain: ddt(1.0) }}(n); }}"), "E0352", "ddt(1.0)", &["ddt"]);
+        CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ k: f64 = 2.0; signal n: Electrical; let l = Leaf {{ gain: k * 3.0 }}(n); let m = Fast(n); }}"), "Top");
+    }
+
+    #[test]
+    fn pos02_ac2_where_param_reads_later_param_carrier_probe() {
+        // POS-02 AC 2, row 9: the `where` of a param reads this param and earlier ones: a later param, a carrier, a probe or
+        // the solve is `E0318`, and a condition that is no `bool` too; a read through a function names the chain
+        let items = "fn clock() -> f64 { now() }\n";
+        PositionSource::assert_refused(&format!("{items}module Top(a: Electrical) {{ k: f64 = 1.0 where clock() > 0.0; }}"), "E0318", "clock() > 0.0", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top(a: Electrical) {{ k: f64 = 1.0 where v(a) > 0.0; }}"), "E0318", "v(a) > 0.0", &["v"]);
+        PositionSource::assert_refused(&format!("{items}module Top(in c: Bit<f64>) {{ k: f64 = 1.0 where c > 0.0; }}"), "E0318", "c > 0.0", &["c"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = 1.0 where later > 0.0; later: f64 = 2.0; }}"), "E0318", "later", &["later"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ k: f64 = 1.0 where k + 1.0; }}"), "E0318", "k + 1.0", &[]);
+        CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ a: f64 = 1.0; k: f64 = 2.0 where k > a; }}"), "Top");
+    }
+
+    #[test]
+    fn pos02_ac4_initial_value_signal_port_bundle_field_node() {
+        // POS-02 AC 4, row 10: the initial value of a signal, a port or a node admits `param`: a read of the solve, a carrier
+        // or a probe is `E0210` and an `analysis`-stage read is `E0323`, written there or reached through a function
+        let items = "fn clock() -> f64 { now() }\nfn env() -> f64 { temperature().unwrap_or(1.0) }\n";
+        PositionSource::assert_refused(&format!("{items}module Top() {{ signal s: Bit<f64> = clock(); }}"), "E0210", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ signal s: Bit<f64> = env(); }}"), "E0323", "env()", &["env", "temperature"]);
+        PositionSource::assert_refused(&format!("{items}module Top(a: Electrical) {{ signal s: Bit<f64> = v(a); }}"), "E0210", "v(a)", &["v"]);
+        PositionSource::assert_refused(&format!("{items}module Top(in c: Bit<f64>) {{ signal s: Bit<f64> = c; }}"), "E0210", "c", &["c"]);
+        PositionSource::assert_refused(&format!("{items}module Top(out q: Bit<f64> = clock()) {{ }}"), "E0210", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top() {{ signal n: Electrical = clock(); }}"), "E0210", "clock()", &["clock", "now"]);
+        CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ k: f64 = 2.0; signal s: Bit<f64> = k * 2.0; }}"), "Top");
+    }
+}
+
+/// The `discrete` rows of T1 (rows 12 to 14): a definition and its `after`, an argument of an `in` port, the argument of `at`.
+mod discrete_rows {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos03_ac1_definition_anonymous_definition_delay_after_later_than() {
+        // POS-03 AC 1, row 12: a definition, an anonymous definition and the delay of its `after` admit `discrete`: a later
+        // read is `E0336`, written there or reached through a `let` or a function, and the message names the chain
+        let items = "fn clock() -> f64 { now() }\n";
+        let top = |body: &str| format!("{items}module Top(p: Electrical, in x: Bit, out f: Bit<f64>) {{ {body} }}");
+        let delayed = |body: &str| format!("{items}module Top(p: Electrical, in x: Bit, out s: Bit = false) {{ {body} }}");
+        PositionSource::assert_refused(&top("f = v(p);"), "E0336", "v(p)", &["v"]);
+        PositionSource::assert_refused(&top("f = clock();"), "E0336", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&top("let k = v(p) * 2.0; f = k;"), "E0336", "k", &["v"]);
+        PositionSource::assert_refused(&delayed("s = x after clock();"), "E0336", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&delayed("s = x after v(p);"), "E0336", "v(p)", &["v"]);
+        // a value input a definition of the callee reads is held by `types_modules/structure.rs`: the argument is the position
+        CheckedSource::assert_standard_top_clean(&top("f = 2.0 * 3.0;"), "Top");
+    }
+
+    #[test]
+    fn pos03_ac2_argument_port_later_than_discrete_report_e0316() {
+        // POS-03 AC 2, row 13: the argument of an `in` port is an anonymous definition and admits `discrete`: a later read is
+        // `E0316`, written there or reached through a `let` or a function
+        let items = "fn clock() -> f64 { now() }\nmodule Child(in a: Bit<f64>) { }\n";
+        let top = |body: &str| format!("{items}module Top(p: Electrical, in x: Bit<f64>) {{ {body} }}");
+        PositionSource::assert_refused(&top("let c = Child(v(p));"), "E0316", "v(p)", &["v"]);
+        PositionSource::assert_refused(&top("let c = Child(clock());"), "E0316", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&top("let k = v(p) * 2.0; let c = Child(k);"), "E0316", "k", &["v"]);
+        CheckedSource::assert_standard_top_clean(&top("let c = Child(2.0 * x + 1.0);"), "Top");
+    }
+
+    #[test]
+    fn pos03_ac3_argument_later_than_discrete_written_there_through() {
+        // POS-03 AC 3, row 14: the argument of `at` admits `discrete`: a later read is `E0442`, written in the call, through a
+        // `let` or a function, or read through a value input of the module that calls `at`
+        let items = "fn clock() -> f64 { now() }\n";
+        PositionSource::assert_refused(&format!("{items}module Top(p: Electrical) {{ let e = at(v(p)); }}"), "E0442", "v(p)", &["v"]);
+        PositionSource::assert_refused(&format!("{items}module Top(p: Electrical) {{ let e = at(clock()); }}"), "E0442", "clock()", &["clock", "now"]);
+        PositionSource::assert_refused(&format!("{items}module Top(p: Electrical) {{ let t = v(p) * 2.0; let e = at(t); }}"), "E0442", "t", &["v"]);
+        CheckedSource::assert_standard_top_clean(&format!("{items}module Top(in x: Bit<f64>) {{ let e = at(x + 1.0); }}"), "Top");
+    }
+}
+
+/// The `delay` row of T1 (row 15): the `td` of a `delay` that has no `max`.
+mod delay_row {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn a_delay_td_written_with_a_none_max_is_e0452() {
+        // row 15: `None` written as the `max` is the same as leaving it out
+        let top = |call: &str| format!("module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o, gnd) +> {call}; }}");
+        PositionSource::assert_refused(&top("delay(v(a, gnd), v(a, gnd) * 1n, None)"), "E0452", "v(a, gnd) * 1n", &["v"]);
+        PositionSource::assert_refused(&top("delay(v(a, gnd), v(a, gnd) * 1n, (None))"), "E0452", "v(a, gnd) * 1n", &["v"]);
+    }
+
+    #[test]
+    fn pos03_ac4_td_delay_whose_max_left_out_later() {
+        // POS-03 AC 4, row 15: the `td` of a `delay` with no `max` admits `analysis`: a later read is `E0452`, written there or
+        // reached through a `let` or a function; with a `max` the `td` is free, and an `analysis` read is allowed
+        let items = "fn clock() -> f64 { now() }\n";
+        let top = |call: &str| format!("{items}module Top(a: Electrical, o: Electrical) {{ }}\nanalog for Top {{ v(o, gnd) +> {call}; }}");
+        PositionSource::assert_refused(&top("delay(v(a, gnd), v(a, gnd) * 1n)"), "E0452", "v(a, gnd) * 1n", &["v"]);
+        PositionSource::assert_refused(&top("delay(v(a, gnd), clock())"), "E0452", "clock()", &["clock", "now"]);
+        CheckedSource::assert_standard_top_clean(&top("delay(v(a, gnd), v(a, gnd) * 1n, 1m)"), "Top");
+        CheckedSource::assert_standard_top_clean(&top("delay(v(a, gnd), temperature().unwrap_or(1.0) * 1p)"), "Top");
+    }
+}
+
+/// The selector row of T1 (row 16): judged at elaboration, where the branch of a contribution is known.
+mod selector_rows {
+    use piperine_language_fixtures::elaboration::SourceElaboration;
+
+    /// Sources of a device `M(p, n)` placed in `Top`.
+    struct SelectorSource;
+
+    impl SelectorSource {
+        /// A device `M(p, n)` with `analog` as its `analog` block and `items` ahead of it, placed in `Top`.
+        fn device(items: &str, analog: &str) -> String {
+            format!("{items}\nmodule M(p: Electrical, n: Electrical) {{ k: f64 = 1.0; }}\nanalog for M {{ {analog} }}\nmodule Top() {{ signal s: Electrical; let m = M {{ }}(s, gnd); }}")
+        }
+
+        /// The codes elaborating the device refuses it with, empty when it elaborates.
+        fn codes(items: &str, analog: &str) -> Vec<String> {
+            SourceElaboration::run(&Self::device(items, analog), "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default()
+        }
+    }
+
+    #[test]
+    fn pos03_ac5_selector_contribution_branch_has_potential_contribution_later() {
+        // POS-03 AC 5, row 16: a selector later than `solve` (a probe) of a contribution to a branch that has a potential
+        // contribution is `E0414`, written in the condition, through a `let` or through a function; the same selector between
+        // the flow contributions of a branch with no potential one is clean
+        let items = "fn hot(x: f64) -> bool { x > 0.5 }";
+        for analog in ["if v(p) > 0.5 { v(p, n) +> 1.0; }", "let hot_probe = v(p) > 0.5; if hot_probe { v(p, n) +> 1.0; }", "if hot(v(p)) { v(p, n) +> 1.0; }", "v(p, n) +> 1.0; if hot(v(p)) { i(p, n) +> 1.0; }"] {
+            assert_eq!(SelectorSource::codes(items, analog), ["E0414"], "{analog}");
+        }
+        assert!(SelectorSource::codes(items, "if hot(v(p)) { i(p, n) +> 1.0; } else { i(p, n) +> 2.0; }").is_empty());
+        // a selector of stage `param` or earlier is no excess: both kinds enabled by one param are `E0415` at elaboration
+        assert_eq!(SelectorSource::codes(items, "if k > 0.5 { v(p, n) +> 1.0; } if k > 0.5 { i(p, n) +> 1.0; }"), ["E0415"]);
+        assert!(SelectorSource::codes(items, "if k > 0.5 { v(p, n) +> 1.0; } else { i(p, n) +> 1.0; }").is_empty());
+    }
+}
+
+/// The `continuous` rows of T1 (rows 20 and 22) and the placements their "Places" cells refuse (rows 22 and 24).
+mod continuous_rows {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos04_ac1_body_let_argument_value_input_result_expression() {
+        // POS-04 AC 1, row 20: an expression of stage `linearized` (`ac_stim`, `bound_step`) in a body `let`, in the argument of a
+        // value input, in a result expression, in the event head of an `on`, in an input of a core module, in the input of
+        // `last_accepted` or in a reaction body (row 22) is `E0450`; the `analog` block admits it
+        PositionSource::assert_refused("module Top() { let x = ac_stim(1.0); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
+        PositionSource::assert_refused("module Top() { let x = ddt(ac_stim(1.0), None); }", "E0450", "ddt(ac_stim(1.0), None)", &["ac_stim"]);
+        PositionSource::assert_refused("module twice(x: f64) -> f64 { x * 2.0 }\nmodule Top() { let y = twice(ac_stim(1.0)); }", "E0450", "twice(ac_stim(1.0))", &["ac_stim"]);
+        PositionSource::assert_refused("module bad() -> f64 { ac_stim(1.0) }\nmodule Top() { let y = bad(); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
+        PositionSource::assert_refused("module Top(p: Electrical) { }\nanalog for Top { let y = last_accepted(ac_stim(1.0)); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
+        PositionSource::assert_refused("module Top(in clk: Bit) { }\ndigital for Top { on clk.rise() { bound_step(1.0); } }", "E0450", "bound_step(1.0)", &["bound_step"]);
+        CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { let x = ac_stim(1.0); }", "Top");
+    }
+
+    #[test]
+    fn pos04_ac2_module_placed_reaction_body_body_fn_method() {
+        // POS-04 AC 2, rows 22 and 24: a module placed in a reaction body, or in the body of a `fn`, a method or a closure, an
+        // event source (`cross`, `at`) included, is `E0350`, at the placement, written there or through a `let`
+        let items = "module Child() { }\nmodule Top(in clk: Bit, p: Electrical) { }\n";
+        for (body, at) in [("let c = Child();", "Child()"), ("let d = ddt(v(p));", "ddt(v(p))"), ("let e = cross(v(p));", "cross(v(p))"), ("let t = at(1.0);", "at(1.0)")] {
+            PositionSource::assert_refused(&format!("{items}digital for Top {{ on clk.rise() {{ {body} }} }}"), "E0350", at, &[]);
+        }
+        for (src, at) in [
+            ("module Child() { }\nfn place() -> f64 { let c = Child(); 1.0 }\nmodule Top() { let x = place(); }", "Child()"),
+            ("fn g() -> bool { let e = at(1.0); true }\nmodule Top() { let a = g(); }", "at(1.0)"),
+            ("fn f(x: f64) -> f64 { ddt(x) }\nmodule Top() { let y = f(1.0); }", "ddt(x)"),
+            ("module Child() { }\nmodule Top(p: Electrical) { }\nanalog for Top { let x = limit(v(p), |new, old| { let c = Child(); new }); }", "Child()"),
+        ] {
+            PositionSource::assert_refused(src, "E0350", at, &[]);
+        }
+    }
+}
+
+/// The port and statement rows of T1 (rows 21 and 23): kind checks, not stages. The judge reads no stage at a reference row, and
+/// a trace in an `analog` block admits every stage, so each fault is said where its form is typed or parsed, once.
+mod port_rows {
+    use super::PositionSource;
+    use piperine_language_fixtures::pom::PomSource;
+
+    #[test]
+    fn pos04_ac3_expression_stands_out_port_report_e0314_carrier() {
+        // POS-04 AC 3, row 21: an expression at an `out` port is `E0314`, at a carrier port that is no `in` port `E0315`
+        let items = "module Source(out q: Bit = false) { }\nmodule Pair(p: Electrical, n: Electrical) { }\n";
+        PositionSource::assert_refused(&format!("{items}module Top(in x: Bit) {{ let a = Source(true); }}"), "E0314", "true", &[]);
+        PositionSource::assert_refused(&format!("{items}module Top(in x: Bit) {{ let a = Source(x); }}"), "E0314", "x", &[]);
+        PositionSource::assert_refused(&format!("{items}module Top(a: Electrical) {{ let r = Pair(1.0, gnd); }}"), "E0315", "1.0", &["p"]);
+        PositionSource::assert_refused(&format!("{items}module Top(a: Electrical) {{ let r = Pair(a, true); }}"), "E0315", "true", &["n"]);
+    }
+
+    #[test]
+    fn pos04_ac4_site_reached_analog_writes_sim_checks_report() {
+        // POS-04 AC 4, row 23: a site reached from `analog` that writes `sim` or `checks` is `E0603`, written there or through a
+        // `fn`; a trace on another stream is no such site
+        let items = "fn guard(ok: bool) { require(\"g\", ok); }\nmodule Top(p: Electrical) { }\n";
+        PositionSource::assert_refused(&format!("{items}analog for Top {{ require(\"n\", v(p) < 1.0); }}"), "E0603", "require(\"n\", v(p) < 1.0)", &[]);
+        PositionSource::assert_refused(&format!("{items}analog for Top {{ guard(v(p) < 1.0); }}"), "E0603", "guard(v(p) < 1.0)", &[]);
+        PositionSource::assert_refused(&format!("{items}analog for Top {{ emit(\"sim\", finish: true); }}"), "E0603", "emit(\"sim\", finish: true)", &[]);
+    }
+
+    #[test]
+    fn pos04_ac5_written_block_wrong_kind_report_e0404_fn() {
+        // POS-04 AC 5: `<-` or `+>` in a block of the wrong kind is `E0404`, `+>` in a `fn` is `E0121`, and a loose statement in
+        // a `digital` block is `E0434`
+        let items = "module Top(out q: Bit, p: Electrical) { }\n";
+        for (src, code) in [
+            (format!("{items}analog for Top {{ q <- true; }}"), "E0404"),
+            (format!("{items}digital for Top {{ on q.rise() {{ i(p) +> 1.0; }} }}"), "E0404"),
+            ("fn f(p: Electrical) { i(p) +> 1.0; }".to_string(), "E0121"),
+            (format!("{items}digital for Top {{ q <- true; }}"), "E0434"),
+        ] {
+            let design = PomSource::build(&src);
+            // the source is built with no library, so a type it names may be refused too: the code of the form is among them
+            assert!(PomSource::codes(&design).contains(&code.to_string()), "{src}: {:?}", PomSource::codes(&design));
+        }
+    }
+}
+
+/// The row of the body of a function (row 24).
+mod function_bodies {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    #[test]
+    fn pos04_ac6_function_called_body_admit_what_call_site() {
+        // POS-04 AC 6, row 24: a body admits what its call site admits, at most `continuous`. A function that probes is no
+        // error in itself (§3.1.4): called where `continuous` is admitted it checks, called in a definition (`discrete`) it is
+        // `E0336` at the call, naming the function and the probe; a read of the solve called in a param default is `E0321`
+        let probe = "fn level(a: Electrical) -> f64 { v(a) }\nfn clock() -> f64 { now() }\n";
+        CheckedSource::assert_standard_top_clean(&format!("{probe}module Top(a: Electrical) {{ let x = level(a); }}\nanalog for Top {{ v(a) +> level(a); }}"), "Top");
+        PositionSource::assert_refused(&format!("{probe}module Top(a: Electrical, out q: Bit<f64>) {{ q = level(a); }}"), "E0336", "level(a)", &["level", "v"]);
+        PositionSource::assert_refused(&format!("{probe}module Top() {{ k: f64 = clock(); }}"), "E0321", "clock()", &["clock", "now"]);
+        // a probe of anything in a function is no `E0450`, whether or not it is a handle: `potential(gnd)` called in `analog`
+        CheckedSource::assert_standard_top_clean("fn level(a: Electrical) -> f64 { potential(gnd) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(o); }", "Top");
+        // what only `analog` admits (stage `linearized`) is `E0450` in the body, also when the function is called from `analog`
+        PositionSource::assert_refused("fn s() -> f64 { ac_stim(1.0) }\nmodule Top(p: Electrical) { }\nanalog for Top { v(p) +> s(); }", "E0450", "ac_stim(1.0)", &["ac_stim"]);
+        PositionSource::assert_refused("fn cap() { bound_step(1.0); }\nmodule Top(p: Electrical) { }\nanalog for Top { cap(); }", "E0450", "bound_step(1.0)", &["bound_step"]);
+        PositionSource::assert_refused("module Top(p: Electrical) { }\nanalog for Top { let f = |x: f64| ac_stim(x); v(p) +> f(1.0); }", "E0450", "ac_stim(x)", &["ac_stim"]);
+    }
+}
+
+/// The three forms of stage `linearized` (`ddx`, `ac_stim`, `bound_step`) and the positions that refuse or admit them.
+mod linearized_forms {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The forms of stage `linearized`, each as an expression of `f64` or a statement, with the name the message holds.
+    const FORMS: [(&str, &str); 3] = [("ddx(v(p), v(p))", "ddx"), ("ac_stim(1.0)", "ac_stim"), ("bound_step(1.0)", "bound_step")];
+
+    #[test]
+    fn stage06_ac1_ddx_ac_stim_bound_step_written_body() {
+        // STAGE-06 AC 1: `ddx`, `ac_stim` or `bound_step` written in a body `let`, in the argument of a value input, in a
+        // reaction or in the body of a `fn` is `E0450`, at the form (at the whole `let` value when the form is its argument),
+        // naming it. Written in a definition it is `E0336`, the code of its row 12 (B.2.1: one code per position; the E0450 row
+        // of Part IV no longer lists "a definition"), and its message names the first later part it reads (the probe in `ddx`).
+        // In the input of a `noise`, `delay` or `white_noise` of an `analog` block it is legal (AC 2)
+        for (form, name) in FORMS {
+            let bound = form.starts_with("bound_step");
+            let value = if bound { "{ bound_step(1.0); 1.0 }".to_string() } else { form.to_string() };
+            let at = if bound { value.as_str() } else { form };
+            PositionSource::assert_refused(&format!("module Top(p: Electrical) {{ let x = {value}; }}"), "E0450", at, &[name]);
+            PositionSource::assert_refused(&format!("module twice(x: f64) -> f64 {{ x * 2.0 }}\nmodule Top(p: Electrical) {{ let y = twice({value}); }}"), "E0450", &format!("twice({value})"), &[name]);
+            PositionSource::assert_refused(&format!("module Top(in clk: Bit, p: Electrical) {{ }}\ndigital for Top {{ on clk.rise() {{ let x = {value}; }} }}"), "E0450", at, &[name]);
+            PositionSource::assert_refused(&format!("fn f(p: Electrical) -> f64 {{ {value} }}\nmodule Top(p: Electrical) {{ }}\nanalog for Top {{ v(p) +> f(p); }}"), "E0450", at, &[name]);
+            PositionSource::assert_refused(&format!("module Top(p: Electrical, out q: Bit<f64>) {{ q = {value}; }}"), "E0336", at, &[]);
+        }
+    }
+
+    #[test]
+    fn stage06_ac2_ddx_ac_stim_bound_step_written_statement() {
+        // STAGE-06 AC 2: the same forms written in a statement of an `analog` block are legal, as a statement, the value of a
+        // `let`, the right side of a contribution or an input of `noise`, `delay` or `white_noise` there (row 23, §14.3.1)
+        for (form, _) in FORMS {
+            let value = if form.starts_with("bound_step") { "{ bound_step(1.0); 1.0 }" } else { form };
+            let analog = format!("let x = {value}; v(p) +> {value}; let n = noise({value}); let d = delay({value}, 1n, 2n); let w = white_noise({value});");
+            CheckedSource::assert_standard_top_clean(&format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ {analog} }}"), "Top");
+        }
+        CheckedSource::assert_standard_top_clean("module Top(p: Electrical) { }\nanalog for Top { bound_step(1.0); }", "Top");
+    }
+}
+
+#[test]
+fn a_late_cross_tolerance_has_its_code() {
+    // POS-03, row 17 (D-3): the `ttol` and `etol` of `cross` are `#[stage(param)]`, so a value later than `param` is `E0444`
+    // (not the `P0001` the elaborator once refused it with), written in the call, through a `let`, through a function or through
+    // an `analysis`-stage read; a constant, a param and a function of params are clean
+    let top = |items: &str, head: &str| format!("{items}module Top(in clk: Bit, p: Electrical, out level: Bit<f64> = 1.0) {{ tol: f64 = 1p; }}\ndigital for Top {{ on {head} {{ }} }}");
+    let items = "fn later(x: f64) -> f64 { x + v(gnd) }\nfn scaled(x: f64) -> f64 { x * 2.0 }\n";
+    for (head, at) in [
+        ("cross(v(p), v(p))", "v(p)"),
+        ("cross(v(p), 1p, v(p))", "v(p)"),
+        ("cross(v(p), etol: level)", "level"),
+        ("cross(v(p), temperature())", "temperature()"),
+        ("cross(v(p), later(1p))", "later(1p)"),
+        ("cross(v(p), etol: later(tol))", "later(tol)"),
+    ] {
+        PositionSource::assert_refused(&top(items, head), "E0444", at, &[]);
+    }
+    for head in ["cross(v(p), 1p, 1u)", "cross(v(p), tol)", "cross(v(p), scaled(tol), None)", "cross(v(p))"] {
+        CheckedSource::assert_standard_top_clean(&top(items, head), "Top");
+    }
+}
+
+#[test]
+fn a_known_bad_cross_tolerance_is_e0510_at_elaboration() {
+    // D-3, row 17: a `ttol` or `etol` known at elaboration that is not finite and positive is `E0510` there (Part V §17.3); a
+    // positive one elaborates
+    use piperine_language_fixtures::elaboration::SourceElaboration;
+    let top = |head: &str| format!("module Top(in clk: Bit, p: Electrical) {{ }}\ndigital for Top {{ on {head} {{ }} }}");
+    for head in ["cross(v(p), 0.0)", "cross(v(p), etol: -1.0)", "cross(v(p), 1p, 0.0)"] {
+        let found = SourceElaboration::run(&top(head), "Top").err().map(|found| SourceElaboration::codes(&found)).unwrap_or_default();
+        assert_eq!(found, ["E0510"], "{head}");
+    }
+    assert!(SourceElaboration::run(&top("cross(v(p), 1p, 1u)"), "Top").is_ok());
+}
+
+/// The positions a value input leads to, and the faults the judge says once.
+mod value_input_positions {
+    use super::PositionSource;
+
+    #[test]
+    fn an_at_through_a_value_input_is_e0442() {
+        // T605 (F3): the argument of a value input that the `at` of the callee reads is a position of row 14, as for a
+        // definition (row 12): a probe given there is `E0442` at the argument, no `P0004` at elaboration
+        let items = "module Det(x: f64) -> Event { at(x) }\nmodule Top(in clk: Bit, p: Electrical) { }\n";
+        PositionSource::assert_refused(&format!("{items}digital for Top {{ on Det(v(p)) {{ }} }}"), "E0442", "v(p)", &[]);
+    }
+
+    #[test]
+    fn a_fault_in_another_file_is_not_hidden_by_the_outer_first_skip() {
+        // T602 (F1): the faults already reported are keyed by file as well as by row and span; two files with a same-row fault
+        // whose byte offsets overlap say both
+        use piperine_language::pom::{Design, StandardLibrary};
+        use piperine_language::types::Types;
+        let lib = "mod two;\nmodule One() { let y = ac_stim(1.0) + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0 + 0.0; }\n";
+        let other = "module Two() { let y = ac_stim(2.0); }\n";
+        let mut builder = Design::builder();
+        for path in StandardLibrary::paths() {
+            builder = builder.std_source(path.trim_start_matches("std/"), StandardLibrary::file(path).expect("an embedded file").to_string());
+        }
+        let design = builder.source("one.msl", lib).source("two.msl", other).build();
+        let found = Types::check_model(&design).expect_err("both are refused");
+        let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
+        assert_eq!(codes, ["E0450", "E0450"], "one per file: {found:?}");
+    }
+}
+
+/// One fault is said once.
+mod one_fault_once {
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The sources of the single-fault cases.
+    struct FaultSource;
+
+    impl FaultSource {
+        /// The codes of the diagnostics checking `src` gives, in order.
+        fn codes_of(src: &str) -> Vec<String> {
+            CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(src))
+        }
+    }
+
+    #[test]
+    fn a_fault_is_said_once() {
+        // T604 (F4): a value already reported at its binding is not reported where it is read; a const generic argument and a
+        // width that do not fold are one fault each (`E0188`, and `E0103` for the width, B.2.1 row 2), not that and the judge's,
+        // and not a `P0001` besides
+        assert_eq!(FaultSource::codes_of("module Top() { let y = ac_stim(1.0); let z = y; let w = { y }; }"), ["E0450"]);
+        assert_eq!(FaultSource::codes_of("module Taps<const N: usize>(a: Electrical) { }\nmodule Top() { signal x: Electrical; let t = Taps::<{ temperature() as usize }>(x); }"), ["E0188"]);
+        assert_eq!(FaultSource::codes_of("module Top() { a: Int<{ temperature() as usize }> = 1; }"), ["E0103"]);
+        assert_eq!(FaultSource::codes_of("fn wide() -> usize { 8 }\nmodule Top() { a: Float<{ wide() }> = 1.0; }"), ["E0103"]);
+    }
+}
+
+/// The content stage at a position (P2.6; Part III §8.1.19): a position judges the content stage of what stands there, so a
+/// function value is judged by what its call reads, its parameters `const`.
+mod content_stage {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// A `Top` that places `Mid`, whose param `s` is a function of an `f64`.
+    struct PlacedFunction;
+
+    impl PlacedFunction {
+        /// The source of `Top` placing `Mid` with `value` bound to `s`.
+        fn source(value: &str) -> String {
+            format!(
+                "fn env(x: f64) -> f64 {{ x * temperature().unwrap_or(300.0) }}\nfn clock(x: f64) -> f64 {{ x + now() }}\n\
+                 module Mid<C: Fn(f64) -> f64>(a: Electrical) {{ s: C; }}\n\
+                 module Top(a: Electrical) {{ k: f64 = 2.0; let m = Mid {{ s: {value} }}(a); }}"
+            )
+        }
+    }
+
+    #[test]
+    fn a_bound_param_value_is_judged_by_its_content() {
+        let placed = PlacedFunction::source;
+        // a bound param value admits `param` (row 8): a closure over params, constants and its own parameter is a param value
+        CheckedSource::assert_standard_top_clean(&placed("|x: f64| x * k + 1.0"), "Top");
+        CheckedSource::assert_standard_top_clean(&placed("if k > 1.0 { |x: f64| x } else { |x: f64| x * 2.0 }"), "Top");
+        // one whose call probes or reads the solve is `E0321`, one that reads `temperature()` `E0323`, written in the closure,
+        // reached through a function its body calls, or chosen by a selector that reads the solve
+        PositionSource::assert_refused(&placed("|x: f64| x * v(a, gnd)"), "E0321", "|x: f64| x * v(a, gnd)", &["v"]);
+        PositionSource::assert_refused(&placed("|x: f64| clock(x)"), "E0321", "|x: f64| clock(x)", &["clock", "now"]);
+        PositionSource::assert_refused(&placed("clock"), "E0321", "clock", &["clock", "now"]);
+        PositionSource::assert_refused(&placed("|x: f64| env(x)"), "E0323", "|x: f64| env(x)", &["env", "temperature"]);
+        PositionSource::assert_refused(&placed("if now() > 1.0 { |x: f64| x } else { |x: f64| x * 2.0 }"), "E0321", "if now() > 1.0 { |x: f64| x } else { |x: f64| x * 2.0 }", &["now"]);
+        let (_, _, message) = PositionSource::refused(&placed("|x: f64| x * v(a, gnd)"));
+        assert!(message.contains("admits at most `param`") && message.contains("`continuous`") && message.contains("row 8"), "{message}");
+    }
+}
+
+/// What a limited position of a callee reads through a value input, judged at each caller's argument with that position's
+/// row and code (`input_positions.rs`): one rule for rows 12, 14, 15, 17 and 19, through a `let` or a function of the callee,
+/// forwarded through a module between, and whichever of the two is declared first.
+mod input_positions {
+    use super::PositionSource;
+    use piperine_language_fixtures::checked::CheckedSource;
+
+    /// The sources of the callers.
+    struct CallerSource;
+
+    impl CallerSource {
+        /// The functions a callee and a caller call.
+        const ITEMS: &'static str = "fn sc(x: f64) -> f64 { x * 2.0 }\n";
+
+        /// `Top` reacting to `head`, after `callee` (or before it, when `callee_last`).
+        fn digital(callee: &str, head: &str, callee_last: bool) -> String {
+            let top = format!("module Top(p: Electrical, in c: Bit<f64>) {{ tol: f64 = 1p; }}\ndigital for Top {{ on {head} {{ }} }}\n");
+            if callee_last { format!("{}{top}{callee}\n", Self::ITEMS) } else { format!("{}{callee}\n{top}", Self::ITEMS) }
+        }
+
+        /// `Top` contributing `value` in its `analog` block, after `callee`.
+        fn analog(callee: &str, value: &str) -> String {
+            format!("{}{callee}\nmodule Top(a: Electrical, o: Electrical) {{ tau: f64 = 1m; }}\nanalog for Top {{ v(o) +> {value}; }}\n", Self::ITEMS)
+        }
+
+        /// Asserts the argument `at` of `src` is refused with `code` at `row`, its message naming the input `input` and each of
+        /// `names`.
+        fn assert_refused(src: &str, code: &str, at: &str, input: &str, row: u8, names: &[&str]) {
+            PositionSource::assert_refused(src, code, at, names);
+            let (_, _, message) = PositionSource::refused(src);
+            assert!(message.contains(&format!("the argument of the value input `{input}`")) && message.contains(&format!("row {row})")), "{src}: {message}");
+        }
+    }
+
+    #[test]
+    fn a_cross_tolerance_through_a_value_input_is_e0444_at_the_argument() {
+        // row 17 (D-3, §13 rule 21): a value input the `ttol` of the callee's `cross` reads is a position of row 17 at each
+        // caller's argument: an `analysis`-stage read, a probe and a discrete carrier there are `E0444` at the argument, never
+        // the `P0004` of an ill-formed IR or a silent run; the callee's `cross` reads it in place, through a `let`, through a
+        // function, and a module between forwards it; the callee declared after its caller too
+        let det = "module Det(a: Electrical, tt: f64) -> Event { cross(v(a) - 0.5, tt) }";
+        for (given, names) in [("temperature().unwrap_or(300.0) * 1e-12", &["temperature"][..]), ("v(p)", &["v"][..]), ("c", &["c"][..])] {
+            for callee_last in [false, true] {
+                CallerSource::assert_refused(&CallerSource::digital(det, &format!("Det(p, {given})"), callee_last), "E0444", given, "tt", 17, names);
+            }
+        }
+        for callee in [
+            "module Det(a: Electrical, tt: f64) -> Event { let t = tt * 2.0; cross(v(a) - 0.5, t) }",
+            "module Det(a: Electrical, tt: f64) -> Event { cross(v(a) - 0.5, etol: sc(tt)) }",
+        ] {
+            CallerSource::assert_refused(&CallerSource::digital(callee, "Det(p, v(p))", false), "E0444", "v(p)", "tt", 17, &["v"]);
+        }
+        let forwarded = format!("{det}\nmodule Outer(a: Electrical, t: f64) -> Event {{ Det(a, t) }}");
+        CallerSource::assert_refused(&CallerSource::digital(&forwarded, "Outer(p, c)", false), "E0444", "c", "t", 17, &["c"]);
+        // a constant, a param and a function of params stand there
+        for given in ["1p", "tol", "sc(tol)"] {
+            CheckedSource::assert_standard_top_clean(&CallerSource::digital(det, &format!("Det(p, {given})"), false), "Top");
+            CheckedSource::assert_standard_top_clean(&CallerSource::digital(&forwarded, &format!("Outer(p, {given})"), true), "Top");
+        }
+    }
+
+    #[test]
+    fn an_at_through_a_value_input_is_e0442_at_the_argument() {
+        // row 14 (§13 rule 11): the same rule for the argument of `at`, through a `let` and forwarded; a carrier stands there
+        let at = "module At(x: f64) -> Event { let y = x + 1n; at(y) }";
+        CallerSource::assert_refused(&CallerSource::digital(at, "At(v(p))", true), "E0442", "v(p)", "x", 14, &["v"]);
+        let forwarded = format!("{at}\nmodule Outer(t: f64) -> Event {{ At(t) }}");
+        CallerSource::assert_refused(&CallerSource::digital(&forwarded, "Outer(v(p))", false), "E0442", "v(p)", "t", 14, &["v"]);
+        CheckedSource::assert_standard_top_clean(&CallerSource::digital(&forwarded, "Outer(c)", false), "Top");
+    }
+
+    #[test]
+    fn a_delay_bound_through_a_value_input_is_e0452_at_the_argument() {
+        // row 15 (§14.6.2): the `td` of a `delay` with no `max`, and its `max`, read through a value input: a probe or the solve
+        // given there is `E0452` at the argument, in the checker; a param or a function of params stands there
+        for lag in ["module Lag(x: f64, t: f64) -> f64 { delay(x, t) }", "module Lag(x: f64, t: f64) -> f64 { delay(x, 1n, sc(t)) }"] {
+            CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(v(a), v(a) * 1n)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+            CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(v(a), now())"), "E0452", "now()", "t", 15, &["now"]);
+            CheckedSource::assert_standard_top_clean(&CallerSource::analog(lag, "Lag(v(a), sc(tau))"), "Top");
+        }
+    }
+
+    #[test]
+    fn a_delay_td_through_a_value_input_depends_on_the_max_the_caller_gives() {
+        // row 15 (§14.6.2): the `td` of a callee's `delay` is limited exactly where its `max` is left out or `None`, so a `max`
+        // that is a value input makes the caller's `td` argument a position only for a caller that gives it `None`: directly, left
+        // out, forwarded through a module that passes its own `max` on, or through one that gives `None` itself
+        let lag = "module Lag(x: f64, t: f64, m: Option<f64>) -> f64 { delay(x, t, m) }";
+        CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(v(a), v(a) * 1n, None)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(v(a), v(a) * 1n)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        let passed_on = format!("{lag}\nmodule Out(x: f64, t: f64, m: Option<f64>) -> f64 {{ Lag(x, t, m) }}");
+        CallerSource::assert_refused(&CallerSource::analog(&passed_on, "Out(v(a), v(a) * 1n, None)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        let none_inside = format!("{lag}\nmodule Out(x: f64, t: f64) -> f64 {{ Lag(x, t, None) }}");
+        CallerSource::assert_refused(&CallerSource::analog(&none_inside, "Out(v(a), v(a) * 1n)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        // the value is what counts, not its spelling: parentheses around the `None` or around the forwarded input change nothing
+        CallerSource::assert_refused(&CallerSource::analog(lag, "Lag(v(a), v(a) * 1n, (None))"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        let parenthesized_pass = format!("{lag}\nmodule Out(x: f64, t: f64, m: Option<f64>) -> f64 {{ Lag(x, t, (m)) }}");
+        CallerSource::assert_refused(&CallerSource::analog(&parenthesized_pass, "Out(v(a), v(a) * 1n, None)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        let parenthesized_max = "module Lag(x: f64, t: f64, m: Option<f64>) -> f64 { delay(x, t, (m)) }";
+        CallerSource::assert_refused(&CallerSource::analog(parenthesized_max, "Lag(v(a), v(a) * 1n, None)"), "E0452", "v(a) * 1n", "t", 15, &["v"]);
+        CheckedSource::assert_standard_top_clean(&CallerSource::analog(parenthesized_max, "Lag(v(a), v(a) * 1n, Some(1u))"), "Top");
+        CheckedSource::assert_standard_top_clean(&CallerSource::analog(&parenthesized_pass, "Out(v(a), v(a) * 1n, (Some(1u)))"), "Top");
+        // a `max` given is the delay line's size and `td` may vary up to it: nothing is refused at the `td`
+        CheckedSource::assert_standard_top_clean(&CallerSource::analog(lag, "Lag(v(a), v(a) * 1n, Some(1u))"), "Top");
+        CheckedSource::assert_standard_top_clean(&CallerSource::analog(&passed_on, "Out(v(a), v(a) * 1n, Some(1u))"), "Top");
+        CheckedSource::assert_standard_top_clean(&CallerSource::analog(lag, "Lag(v(a), sc(tau), None)"), "Top");
+    }
+
+    #[test]
+    fn a_convolve_input_through_a_value_input_is_e0458_at_the_argument() {
+        // row 19 (§14.14): a tolerance of `convolve` and a kernel closure that read a value input: a probe given there is `E0458`
+        // at the argument; the temperature and a param stand there
+        for kernel in [
+            "module Kernel(x: f64, t: f64) -> f64 { convolve(x, |lag| lag, 1.0, |f| (1.0, 0.0), t, None) }",
+            "module Kernel(x: f64, t: f64) -> f64 { convolve(x, |lag| t * lag, 1.0, |f| (1.0, 0.0)) }",
+        ] {
+            CallerSource::assert_refused(&CallerSource::analog(kernel, "Kernel(v(a), v(a) * 1e-3)"), "E0458", "v(a) * 1e-3", "t", 19, &["v"]);
+            CheckedSource::assert_standard_top_clean(&CallerSource::analog(kernel, "Kernel(v(a), tau * temperature().unwrap_or(300.0))"), "Top");
+        }
+    }
+}

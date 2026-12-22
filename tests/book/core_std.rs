@@ -247,9 +247,11 @@ fn a_varying_convolve_is_e0458_and_a_late_kernel_looks_back_its_lag() {
     // on the ramp `1000 * now()` reads 0.75 V at 1 ms, the ramp as it was 0.25 ms before
     let design = |kernel: &str, steady: &str| format!("module Top() {{ signal a: Electrical; signal b: Electrical; let y = convolve(v(a), {kernel}, {steady}, |f| (1.0, 0.0)); }}\nanalog for Top {{ v(a) +> 1000.0 * now(); v(b) +> y; }}\n");
     let timed = Faulty::elaborating("core-std~54d7bc1d", &design("|lag| lag + now()", "1.0"), "Top");
-    assert_eq!(timed.first("E0458").message, "the `second_integral` of `convolve` in module `Top` reads what is not constant during an analysis (§14.14.1): write it over its own argument, params and constants");
+    // re-pinned by T227: the checker's position judge says it (row 19, by the content stage), its message naming the position,
+    // the stage admitted, the stage read and what is read, in place of the elaborator's message naming the input and the module
+    assert_eq!(timed.first("E0458").message, "an input of `convolve` fixed once per analysis admits at most `analysis`, and this expression is `solve`: it reads `now` (Appendix B.2.1, row 19)");
     let probed = Faulty::elaborating("core-std~8a52b690", &design("|lag| lag", "v(a)"), "Top");
-    assert_eq!(probed.first("E0458").message, "the `steady` of `convolve` in module `Top` reads what is not constant during an analysis (§14.14.1): write it over params and constants");
+    assert_eq!(probed.first("E0458").message, "an input of `convolve` fixed once per analysis admits at most `analysis`, and this expression is `continuous`: it reads `potential` through `v` (Appendix B.2.1, row 19)");
     let late = Model::written("late.msl", &design("|lag| (lag - 0.25m).max(0.0)", "1.0")).run(Commands::transient(1e-3, Some(0.25e-3))).unwrap_or_else(|failure| panic!("{failure}"));
     let last = late.table.rows.len() - 1;
     Printed::holds("1.000000e-3", late.real(last, "time"), "the run ends at 1 ms");

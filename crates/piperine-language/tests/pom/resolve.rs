@@ -3,7 +3,8 @@
 //! resolution of every path in types, signatures and bodies, with the
 //! binding errors `E0161`, `E0330` and `E0457`.
 
-use piperine_language::pom::{CoreFunctionClass, DeclarationKind, LanguageItem, NumberFamily, PrimitiveType};
+use piperine_language::pom::{DeclarationKind, LanguageItem, NumberFamily, PrimitiveType};
+use piperine_language::types::Stage;
 use piperine_language_fixtures::pom::PomSource;
 use piperine_language_fixtures::prelude_design::PreludeDesign;
 
@@ -444,7 +445,7 @@ fn continuation_variables_are_core_functions() {
     for (name, item) in [("gmin", LanguageItem::Gmin), ("source_scale", LanguageItem::SourceScale)] {
         let PomResolution::Declaration(declaration) = NameResolutions::one(&design, name)[0] else { panic!("`{name}` resolves to its declaration") };
         assert_eq!(design.language_items().item(declaration), Some(item), "{name}");
-        assert_eq!(design.core_function_class(declaration), Some(CoreFunctionClass::Solve), "{name} reads the solve");
+        assert_eq!(Stage::declared_by(&design, declaration), Some(Stage::Solve), "{name} reads the solve");
     }
 }
 

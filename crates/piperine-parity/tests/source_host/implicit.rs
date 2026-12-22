@@ -1,5 +1,5 @@
 //! The run settings run from MSL source through the host library: `temperature()` and the stdlib `multiplicity()` (the session parameter `multiplicity`) are read by the
-//! model and nothing is scaled by the system. Each bench is a module of `tests/implicit/runs.msl` (or `placed.msl` for the refused one); every expected value is
+//! model and nothing is scaled by the system. Each bench is a module of `tests/implicit/runs.msl` (or `placed.msl` and `default.msl` for the refused ones); every expected value is
 //! the same expression evaluated by Rust here, from the criterion it cites.
 #![cfg(unix)]
 
@@ -33,7 +33,11 @@ impl Bench {
     /// The session of the bench `top` under `overrides`, or the failure that refused it. The project it opened is kept
     /// alive by the session.
     fn session(top: &str, overrides: RequestOverrides) -> Result<Session, Failure> {
-        let name = if top == "PlacedTemperature" { "placed.msl" } else { "runs.msl" };
+        let name = match top {
+            "PlacedTemperature" => "placed.msl",
+            "DefaultReadsMultiplicity" => "default.msl",
+            _ => "runs.msl",
+        };
         let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/implicit").join(name);
         let project = ApiProject::file(&file)?;
         let overrides = RequestOverrides { top: Some(top.into()), print: vec!["o".into()], ..overrides };
@@ -113,10 +117,12 @@ fn an_instance_param_combined_with_the_run_multiplicity_is_four_in_parallel() {
 }
 
 #[test]
-fn multiplicity_in_a_param_default_is_e0321() {
+fn multiplicity_in_a_param_default_is_e0323() {
     // GN-24 AC 4 (§8.5.5, §8.1.16): a param default is an expression over params and constants, where a session
-    // parameter is not known: the refusal is `E0321` (`E0188` is the code of a `const` item, §3.9; a param default has its own)
-    assert_eq!(Bench::refusal("DefaultReadsMultiplicity", Bench::op()), ["E0321"]);
+    // parameter is not known: the refusal is `E0323`, an `analysis`-stage read where row 7 of Appendix B.2.1 admits `const`
+    // (`E0188` is the code of a `const` item, §3.9; a param default has its own). Re-pinned by the 5a fix round: it was
+    // `E0321` before spec-closure gave each position its code, and Appendix B.2.1 row 7 gives `E0323` to an analysis read.
+    assert_eq!(Bench::refusal("DefaultReadsMultiplicity", Bench::op()), ["E0323"]);
 }
 
 #[test]

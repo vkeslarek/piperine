@@ -31,13 +31,15 @@ fn a_handle_is_read_probed_passed_on_and_has_carrier_methods_in_the_checker() {
 
 #[test]
 fn a_probe_of_a_handle_in_a_function_is_not_e0450() {
-    // GN-12 AC 3, V3: the `E0450` of a probe in a function leaves for a probe whose operands are handles; a probe of
-    // anything else keeps it, and so does a function that is not reached through a handle
+    // GN-12 AC 3, V3: the `E0450` of a probe in a function left for a probe whose operands are handles; since T223 it is no
+    // `E0450` for any operand (row 24 of T1)
     let handle = "fn level(a: Electrical) -> f64 { v(a) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(o); }\n";
     assert!(CheckedSource::standard_findings(handle).iter().all(|(code, _)| code != "E0450"));
     let other = "fn level(a: Electrical) -> f64 { let b = a; potential(gnd) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(o); }\n";
     let found = CheckedSource::standard_findings(other);
-    assert!(found.iter().any(|(code, _)| code == "E0450"), "{found:?}");
+    // re-pinned by T223 (row 24 of T1): a probe in a function is no `E0450`, whatever its operands, since a body admits what its
+    // call site admits and `analog` admits a probe; what remains is the handle stored in the `let`, `E0133`
+    assert!(found.iter().all(|(code, _)| code != "E0450") && found.iter().any(|(code, _)| code == "E0133"), "{found:?}");
     let number = "fn level(x: f64) -> f64 { potential(x) }\nmodule Top() { signal o: Electrical; }\nanalog for Top { v(o) +> level(1.0); }\n";
     let found = CheckedSource::standard_findings(number);
     assert!(found.iter().any(|(code, _)| code == "E0450" || code == "E0180"), "{found:?}");
@@ -126,16 +128,19 @@ fn solve_reading_functions_are_accepted_where_the_table_allows() {
 
 #[test]
 fn a_solve_reading_call_in_a_const_context_is_e0122() {
-    // GN-12 AC 2, D13: a const and a param default refuse a solve-reading call with `E0122` naming the function (and, after the merge with params-and-io, its class; the
-    // position is the label); a definition that reads the solve keeps `E0336` (§8.2.5)
+    // GN-12 AC 2, D13: a const and a param default refuse a solve-reading call; it was `E0122` naming the function and its
+    // class, and since spec-closure T213 it is the code of the position (Appendix B.2.1): the initializer of a `const` is
+    // `E0188` (row 1), a param default `E0321` (row 7), the message naming the chain to `now`; a definition that reads the
+    // solve keeps `E0336` (§8.2.5)
     let level = "fn level(a: Electrical) -> f64 { v(a) }\nfn clock() -> f64 { now() }\nfn viaclock() -> f64 { clock() }\n";
-    for (item, _position) in [
-        ("const T0: f64 = clock();\nmodule Top() { let x = T0; }\n", "a const context"),
-        ("const T0: f64 = viaclock();\nmodule Top() { let x = T0; }\n", "a const context"),
-        ("module Top() { p: f64 = clock(); }\n", "a const context"),
+    for (item, code) in [
+        ("const T0: f64 = clock();\nmodule Top() { let x = T0; }\n", "E0188"),
+        ("const T0: f64 = viaclock();\nmodule Top() { let x = T0; }\n", "E0188"),
+        ("module Top() { p: f64 = clock(); }\n", "E0321"),
     ] {
         let found = CheckedSource::standard_findings(&format!("{level}{item}"));
-        assert!(found.iter().any(|(code, message)| code == "E0122" && message.contains("solve-reading") && (message.contains("`clock`") || message.contains("`viaclock`"))), "{item}: {found:?}");
+        assert!(found.iter().any(|(found, message)| found == code && message.contains("`now`") && (message.contains("`clock`") || message.contains("`viaclock`"))), "{item}: {found:?}");
+        assert!(!found.iter().any(|(found, _)| found == "E0122"), "{item}: {found:?}");
     }
     // a function that reads nothing of the solve is pure, and a const may call it
     let pure = "fn double(x: f64) -> f64 { x * 2.0 }\nconst T0: f64 = double(1.0);\nmodule Top() { let x = T0; }\n";

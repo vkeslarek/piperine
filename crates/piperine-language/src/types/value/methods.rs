@@ -92,6 +92,10 @@ impl ExpressionTyping<'_, '_> {
         // a parameter of the `impl` the receiver leaves open is given by the arguments (`k` of `a.shl(k)`, §3.8.5)
         let (aligned, given) = CallParameters::declared(self, function, 1, rest).aligned(rest, args);
         self.generics().open_argument_types(&mut inference, &aligned, &given);
+        // an argument no type of its parameter holds (`7` for a `Float<M>`) is refused at the argument, before a parameter it
+        // leaves open is (§1.4.9)
+        let (owned, owned_arguments): (Vec<CheckedType>, Vec<BodyArgument>) = aligned.iter().zip(&given).filter(|(declared, _)| inference.owns_every_parameter_of(declared)).map(|(declared, argument)| (declared.clone(), argument.clone())).unzip();
+        self.generics().refuse_misfit_argument(&inference, &owned, &owned_arguments)?;
         let substitution = self.generics().complete_arguments(&mut inference, &signature, owner, function, file, span)?;
         let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
         // §3.8.7: the receiver's types satisfy the bounds of the `impl` (`impl<T: PartialEq, const N: usize> [T; N]`), checked

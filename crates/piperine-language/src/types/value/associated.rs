@@ -3,6 +3,7 @@
 //! instantiation of the `impl` the elaborator runs. Which `impl` of a trait writes the function a name stands for (the one
 //! whose source type the argument has, Appendix H.8 rule 8) is the lookup's (`associated_items.rs`).
 
+use crate::msl::words::PathWord;
 use crate::pom::{PomResolution, BodyArgument, BodyExpressionId, BodyExpressionKind, BodyTypeId, DeclarationId, DeclarationKind, GenericArgumentNode, GenericArgumentsNode};
 
 use super::ExpressionTyping;
@@ -52,26 +53,45 @@ impl ExpressionTyping<'_, '_> {
     }
 
     /// What the type segment of the callee path writes (`Mine::<u8>::default()`, `W::<16>::mk(..)`): its generic arguments are the arguments of the
-    /// type the `impl` `owner` is written for, so each one, a type or a const, gives its parameter.
+    /// type the `impl` `owner` is written for, so each one, a type or a const, gives its parameter. `Self::k(..)` in an `impl`
+    /// names the type that `impl` is written for, with its own parameters (§3.7.9): `Self` in `impl<T> G<T>` is `G<T>`, so the
+    /// item is the one of the instance the enclosing function runs for.
     fn learn_from_type_segment(&mut self, inference: &mut Inference<'_>, callee: BodyExpressionId, owner: DeclarationId) {
         let design = self.state.design;
-        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return };
-        let segments = &design.path_node(*path).segments;
-        let Some(GenericArgumentsNode::Angle { arguments, .. }) = segments.len().checked_sub(2).and_then(|index| segments[index].arguments.clone()) else { return };
         let DeclarationKind::Impl(data) = &design.declaration_data(owner).kind else { return };
         let declared_arguments: Vec<GenericValue> = match self.lower_type_quietly(data.self_value_type) {
             Some(CheckedType::Struct(nominal) | CheckedType::Enum(nominal)) => nominal.arguments,
             _ => return,
         };
-        let file = self.file_of_expression(callee);
-        for (declared, written) in declared_arguments.iter().zip(arguments) {
-            let written = match written {
-                GenericArgumentNode::Type(written) => self.lower_type_quietly(written).map(GenericValue::Type),
-                GenericArgumentNode::Const(written) => self.generics().const_term(written, file).map(GenericValue::Const),
-            };
+        for (declared, written) in declared_arguments.iter().zip(self.type_segment_arguments(callee)) {
             if let Some(written) = written {
                 inference.unify_value(declared, &written);
             }
+        }
+    }
+
+    /// The generic arguments the type segment of the callee path gives, each `None` when it has no type: those written on it
+    /// (`W::<16>`), or for `Self` those of the type the enclosing `impl` is written for; none for any other segment.
+    fn type_segment_arguments(&mut self, callee: BodyExpressionId) -> Vec<Option<GenericValue>> {
+        let design = self.state.design;
+        let BodyExpressionKind::Path(path) = &design.expression_node(callee).kind else { return Vec::new() };
+        let segments = design.path_node(*path).segments.clone();
+        let Some(owner) = segments.len().checked_sub(2).map(|index| &segments[index]) else { return Vec::new() };
+        if let Some(GenericArgumentsNode::Angle { arguments, .. }) = owner.arguments.clone() {
+            let file = self.file_of_expression(callee);
+            return arguments.into_iter().map(|written| match written {
+                GenericArgumentNode::Type(written) => self.lower_type_quietly(written).map(GenericValue::Type),
+                GenericArgumentNode::Const(written) => self.generics().const_term(written, file).map(GenericValue::Const),
+            }).collect();
+        }
+        if segments.len() != 2 || owner.name.text != PathWord::SELF_TYPE {
+            return Vec::new();
+        }
+        let Some(enclosing) = self.enclosing_impl_or_trait(callee) else { return Vec::new() };
+        let DeclarationKind::Impl(enclosing_data) = &design.declaration_data(enclosing).kind else { return Vec::new() };
+        match self.lower_type_quietly(enclosing_data.self_value_type) {
+            Some(CheckedType::Struct(nominal) | CheckedType::Enum(nominal)) => nominal.arguments.into_iter().map(Some).collect(),
+            _ => Vec::new(),
         }
     }
 

@@ -9,6 +9,7 @@ use crate::msl::{Diagnostic, Span};
 use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, Direction, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, FileId, LetData, ParamData, BodyPatternKind, PortData, PomResolution, SignalData, StructClass, BodyTypeId};
 
 use crate::types::check::TypeCheckContext;
+use crate::types::stage::MisplacedPlacement;
 use super::ModuleTyping;
 use super::tables::OpenPlacement;
 use crate::types::carrier::coverage::ElementCoverage;
@@ -59,13 +60,12 @@ impl ModuleTyping<'_, '_> {
         match (&ty, port.direction) {
             // an array of carriers takes an array of values: `[x; K]` or `[a, b, c]` (§5.1.8)
             (Some(array @ CheckedType::Array(..)), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) if array.is_carrier_element() && matches!(array.innermost(), CheckedType::Carrier { .. }) => {
-                self.carriers().initial_reads(default);
                 let value = array.read_value();
+                self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, &value, "E0210"));
             }
             // the initial value of a resolved port is the module's first drive of it, of the driven type (§5.2.3)
             (Some(CheckedType::Carrier { nature, .. }), None) if NatureRules::of(self.state.design, *nature).resolved => {
-                self.carriers().initial_reads(default);
                 self.analog().resolved_initial(decl, *nature, default);
             }
             (Some(value), _) if !matches!(value, CheckedType::Node(_) | CheckedType::Carrier { .. }) => {
@@ -75,7 +75,7 @@ impl ModuleTyping<'_, '_> {
             }
             // An `in` port of a top level starts at its written value too (§3.3.4, §23.1 rule 9).
             (Some(CheckedType::Carrier { value, .. }), Some(crate::msl::ast::Direction::Out | crate::msl::ast::Direction::In)) => {
-                self.carriers().initial_reads(default);
+                self.state.positions.note(default, 10, "the initial value of a port");
                 self.within(TypeCheckContext::Const, |this| this.expressions().check_as(default, value, "E0210"));
             }
             _ => {
@@ -111,9 +111,11 @@ impl ModuleTyping<'_, '_> {
                 CheckedType::Param(parameter) => self.generics().type_default_of(*parameter).unwrap_or_else(|| ty.clone()),
                 _ => ty.clone(),
             };
+            self.state.positions.note(default, 7, "the default of a param");
             self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
         }
         if let Some(cond) = param.where_ {
+            self.state.positions.note(cond, 9, "the `where` of a param");
             self.within(TypeCheckContext::Const, |this| this.expressions().check_as(cond, &CheckedType::Bool, "E0318"));
             self.where_reads_later_param(decl, cond);
         }
@@ -156,7 +158,6 @@ impl ModuleTyping<'_, '_> {
             self.state.result.carriers.insert(decl, held);
         }
         let (Some(ty), Some(init)) = (ty, signal.initial_value) else { return };
-        self.carriers().initial_reads(init);
         if let CheckedType::Carrier { nature, .. } = &ty
             && NatureRules::of(self.state.design, *nature).resolved
         {
@@ -169,6 +170,7 @@ impl ModuleTyping<'_, '_> {
             CheckedType::Array(_, length) => CheckedType::Array(Box::new(CheckedType::F64), length.clone()),
             _ => CheckedType::F64,
         };
+        self.state.positions.note(init, 10, "the initial value of a signal");
         self.within(TypeCheckContext::Const, |this| this.expressions().check_as(init, &value, "E0210"));
     }
 
@@ -180,6 +182,7 @@ impl ModuleTyping<'_, '_> {
         }
         let DeclarationKind::Let(data) = self.state.design.declaration_data(decl).kind.clone() else { return };
         // typed as the body types it, whatever position reads it first (a param default, a `where`)
+        self.state.positions.note(data.value, 20, "a body `let`");
         self.within(crate::types::check::TypeCheckContext::Module, |this| this.modules().module_let(decl, &data));
     }
 
@@ -260,16 +263,14 @@ impl ModuleTyping<'_, '_> {
         let node = self.state.design.expression_node(expr).clone();
         let file = self.file_of_expression(expr);
         let BodyExpressionKind::Call { callee, arguments: args, params, .. } = &node.kind else { return None };
-        // §8.3.4: a function, a closure and a reaction body place no instance, nor does a const
-        // context.
+        // §8.3.4: a function, a closure and a reaction body place no instance, nor does a const context: a placement in a
+        // const position is the position's own row of T1 (Appendix B.2.1, "Places"), which the judge reports
         if matches!(self.state.values.context(), TypeCheckContext::Function | TypeCheckContext::Reaction | TypeCheckContext::Const) {
-            let name = self.state.design.declaration_data(module).name.as_ref().map_or("", |n| n.text.as_str()).to_string();
-            if self.state.values.context() == TypeCheckContext::Const {
-                self.coded(file, "E0352", node.span, format!("`{name}` is placed in a const context: a result is not fixed during a solve (§8.3.4)"), "placement in a const context");
-            } else {
-                let place = if self.state.values.context() == TypeCheckContext::Reaction { "a reaction body" } else { "a `fn` or a closure" };
-                self.coded(file, "E0350", node.span, format!("`{name}` is placed in {place}: it places no instance (§8.3.4)"), "placement out of place");
-            }
+            // a placement in a reaction body or a function body is a position of row 22 or 24 of T1, which the judge reports
+            // (`E0350`); the module is recorded for it, since the callee may be a template value
+            self.state.result.callees.insert(expr, Callee::Module(module));
+            let context = self.state.values.context();
+            MisplacedPlacement::note(&mut self.state.positions, context, expr);
             for arg in args {
                 self.expressions().infer(arg.value);
             }
@@ -366,6 +367,7 @@ impl ModuleTyping<'_, '_> {
         if !matches!(self.expressions().infer(callee), Some(CheckedType::Module(found)) if found.declaration == module) {
             return false;
         }
+        self.state.positions.note_structural_read(callee);
         // through the `let`s that hold it (`let t = if sel { .. } else { .. };`): a choice of templates the run makes is no
         // const expression either
         if let Some(read) = self.run_read(callee, &mut Vec::new()) {
@@ -411,8 +413,12 @@ impl ModuleTyping<'_, '_> {
         }
         let Some(slots) = self.expressions().record_binding(expr, binding, None) else { return };
         for (index, kind) in kinds.iter().cloned().enumerate() {
-            let Some(value) = slots.get(index).copied().flatten() else { continue };
             let (port_decl, _, dir) = ports[index];
+            let Some(value) = slots.get(index).copied().flatten() else {
+                // a value input left out: a position that holds only where it is `None` holds here
+                self.state.positions.note_given_input(expr, port_decl, None);
+                continue;
+            };
             if self.state.design.is_bundle_owner(port_decl) {
                 self.connect_bundle(value, port_decl);
                 continue;
@@ -434,14 +440,24 @@ impl ModuleTyping<'_, '_> {
                     }
                 }
                 // A value input: any expression of its type, a probe included (§8.1.13).
-                Some(operand) => {
-                    self.expressions().check_argument(value, &operand);
-                    self.carriers().definition_value_input(expr, module, port_decl, value);
-                }
+                Some(operand) => self.connect_value_input(expr, port_decl, value, &operand),
                 None => {
                     self.expressions().infer(value);
                 }
             }
+        }
+    }
+
+    /// The argument `value` of the placement `call` to the value input `port` of type `operand`: any expression of its type, a
+    /// probe included (§8.1.13).
+    fn connect_value_input(&mut self, call: BodyExpressionId, port: DeclarationId, value: BodyExpressionId, operand: &CheckedType) {
+        self.expressions().check_argument(value, operand);
+        // a limited position of the callee that reads the input makes the argument a position of its row
+        // (a definition, row 12; an `at`, row 14; a tolerance, row 17; …): judged once every declaration is typed
+        self.state.positions.note_given_input(call, port, Some(value));
+        // in an `analog` block the argument is read by a statement of row 23, which admits `linearized` (§14.3.1)
+        if self.state.values.context() != TypeCheckContext::Analog {
+            self.state.positions.note(value, 20, "the argument of a value input");
         }
     }
 
@@ -504,11 +520,8 @@ impl ModuleTyping<'_, '_> {
             }
             (None, _) => {
                 let CheckedType::Carrier { value, .. } = port else { return };
+                self.state.positions.note(arg, 13, "an argument of an `in` port");
                 self.expressions().check_as(arg, value, "E0337");
-                if self.analog().continuous(arg) {
-                    let message = "a continuous expression is connected to an `in` port: it reads a probe, `now()`, `freq()`, `gmin()`, `source_scale()` or `is_static()` (§8.1.12)".to_string();
-                    self.coded(file, "E0316", span, message, "a continuous expression at an `in` port");
-                }
             }
         }
     }
@@ -745,7 +758,6 @@ impl ModuleTyping<'_, '_> {
     /// The fields of [`ModuleTyping::param_block`], each against the declared type of its param.
     fn param_fields(&mut self, fields: &[BodyFieldInitializer], substitution: Option<&Substitution>, placement: bool) {
         for field in fields {
-            self.no_placement_in(field.value);
             let param = match field.resolution {
                 PomResolution::Declaration(d) => match &self.state.design.declaration_data(d).kind {
                     DeclarationKind::Param(p) => Some(p.value_type),
@@ -755,9 +767,9 @@ impl ModuleTyping<'_, '_> {
             };
             // a param of a generic module's type `T` takes the type the placement gave `T`
             let declared = param.and_then(|t| self.expressions().lower_type(t)).map(|ty| substitution.map_or(ty.clone(), |given| self.generics().substitute(given, &ty)));
-            // a value of a placement is fixed at stage `param`; a template is judged as one (§8.4.6, `E0362`)
+            // a value of a placement is a position of row 8; a template is judged as one (§8.4.6, `E0362`)
             if placement && !matches!(declared, Some(CheckedType::Module(_))) {
-                self.require_param_stage(field.value);
+                self.state.positions.note(field.value, 8, "a bound param value");
             }
             match declared {
                 Some(ty @ (CheckedType::F64 | CheckedType::Bool | CheckedType::Module(_))) => self.expressions().check(field.value, &ty),
@@ -766,49 +778,6 @@ impl ModuleTyping<'_, '_> {
                 _ => {
                     self.expressions().infer(field.value);
                 }
-            }
-        }
-    }
-}
-
-impl ModuleTyping<'_, '_> {
-    /// A bound param value is fixed at stage `param` (§8.1.19): it reads the parent's params, constants and const generics.
-    /// What it reads that is later is `E0321` (a port, a signal or a probe), and an environment function is `E0323`.
-    fn require_param_stage(&mut self, value: BodyExpressionId) {
-        if let Some(read) = self.runtime_read(value) {
-            let (file, span) = (self.file_of_expression(value), self.state.design.expression_node(value).span);
-            let message = format!("a bound param value is fixed at stage `param` and this one reads {read}, which is later (§8.1.19)");
-            self.coded(file, "E0321", span, message, "later than `param`");
-            return;
-        }
-        let mut all = Vec::new();
-        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(value, &mut all);
-        for expr in all {
-            let node = self.state.design.expression_node(expr).clone();
-            let BodyExpressionKind::Call { callee, .. } = &node.kind else { continue };
-            let BodyExpressionKind::Path(path) = &self.state.design.expression_node(*callee).kind else { continue };
-            let Some(PomResolution::Declaration(function)) = self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) else { continue };
-            if !matches!(self.state.design.core_function_class(function), Some(crate::pom::CoreFunctionClass::Constant | crate::pom::CoreFunctionClass::Solve)) {
-                continue;
-            }
-            let name = self.state.design.declaration_data(function).name.as_ref().map_or("", |name| name.text.as_str()).to_string();
-            let file = self.file_of_expression(expr);
-            self.coded(file, "E0323", node.span, format!("`{name}` is an environment function and a bound param value is fixed at stage `param` (§8.1.19)"), "environment function in a bound param value");
-        }
-    }
-}
-
-impl ModuleTyping<'_, '_> {
-    /// A bound param value places no instance (§8.3.4, `E0352`): a result is not fixed during a
-    /// solve.
-    fn no_placement_in(&mut self, value: BodyExpressionId) {
-        let mut all = Vec::new();
-        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(value, &mut all);
-        for expr in all {
-            let node = self.state.design.expression_node(expr).clone();
-            if matches!(node.kind, BodyExpressionKind::Call { class: crate::pom::CallClass::Instance { .. }, .. }) {
-                let file = self.file_of_expression(expr);
-                self.coded(file, "E0352", node.span, "a bound param value places no instance: a result is not fixed during a solve (§8.3.4)".to_string(), "placement in a bound param value");
             }
         }
     }

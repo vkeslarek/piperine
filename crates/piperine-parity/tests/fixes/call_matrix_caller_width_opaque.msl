@@ -1,0 +1,2 @@
+// A caller's `UInt<N>` is no `u8` in its body, `N` opaque there (§3 rule 9).
+fn cw_opaque<const N: usize>(b: UInt<N>) -> f64 { let z: u8 = b; z as f64 }

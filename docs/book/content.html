@@ -2700,7 +2700,7 @@ analog for Resistor {
     i(p, n) +> count * v(p, n) / r;
 }</pre>
 
-<p>Placed as <code>Resistor(a, b) { r: 1k, m: Some(4.0) }</code> this resistor behaves as four in parallel; placed with no <code>m</code> it follows the run, so <code>--simparam multiplicity=3</code> reaches every instance that leaves <code>m</code> unset. Read in a param default, <code>multiplicity()</code> is <code>E0321</code>: the default is fixed before the run.</p>
+<p>Placed as <code>Resistor(a, b) { r: 1k, m: Some(4.0) }</code> this resistor behaves as four in parallel; placed with no <code>m</code> it follows the run, so <code>--simparam multiplicity=3</code> reaches every instance that leaves <code>m</code> unset. Read in a param default, <code>multiplicity()</code> is <code>E0323</code>: the default is fixed before the run.</p>
 
 <div class="callout mistake">
   <p class="callout-label">Common mistakes</p>
@@ -6800,7 +6800,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
   <tr><td>E0163</td><td><code>mod util;</code> and a dependency <code>util</code>, then <code>use util::…</code></td><td>Ambiguous first segment. <code>crate::util</code>, or rename the dependency.</td></tr>
   <tr><td>E0171</td><td><code>[dev-dependencies]</code> in <code>Piperine.toml</code></td><td>Not a table of the format. Only <code>[package]</code> and <code>[dependencies]</code> exist.</td></tr>
   <tr><td>E0175</td><td>a package with <code>src/main.msl</code> only</td><td>The crate root is always <code>src/lib.msl</code>.</td></tr>
-  <tr><td>E0610</td><td><code>let t = include_str("iv.tbl");</code> in a module</td><td><code>include_str</code> is for <code>const</code> items: <code>const IV: … = parse_table(include_str("iv.tbl"));</code></td></tr>
+  <tr><td>E0611</td><td><code>include_str(pick())</code> where <code>pick</code> reads the solve</td><td>The path is read while the design elaborates, so it is a <code>const</code>: write the path as a literal, <code>include_str("iv.tbl")</code>.</td></tr>
   </tbody></table></div>
 </div>
 

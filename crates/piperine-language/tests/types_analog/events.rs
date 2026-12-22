@@ -220,20 +220,24 @@ fn a_continuous_at_is_e0442() {
 #[test]
 fn cross_or_at_outside_an_event_position_is_e0443() {
     // DIG-05 AC 6 (§13 rule 10): `cross` and `at` are core modules placed in event positions only:
-    // in an `analog` block, as a definition, as an argument, in a `fn`. A reaction body is asserted
-    // with the reaction bodies (T13).
-    let cases: [(&str, &str); 5] = [
+    // in an `analog` block, as a definition, as an argument. A reaction body is asserted
+    // with the reaction bodies (T13). Re-pinned by POS-04 AC 2 (T221): in the body of a `fn` it is a placement where row 24 of
+    // T1 admits none, `E0350` (asserted below), no longer `E0443`.
+    let cases: [(&str, &str); 4] = [
         ("module Top(p: Electrical) { }\nanalog for Top { let x = cross(v(p)); }", "cross(v(p))"),
         ("module Top(p: Electrical) { }\nanalog for Top { let x = at(1.0); }", "at(1.0)"),
         ("module Top(p: Electrical, out q: Bit) { q = cross(v(p)); }", "cross(v(p))"),
         ("fn f(x: f64) -> bool { true }\nmodule Top(p: Electrical) { let a = f(cross(v(p))); }", "cross(v(p))"),
-        ("fn g() -> bool { let e = at(1.0); true }\nmodule Top() { let a = g(); }", "at(1.0)"),
     ];
     for (src, at) in cases {
         let d = CheckedSource::standard_expected_diagnostics(src);
         assert_eq!(CheckedSource::codes(&d)[0], "E0443", "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(src, &d[0]), at, "{src}");
     }
+    let src = "fn g() -> bool { let e = at(1.0); true }\nmodule Top() { let a = g(); }";
+    let d = CheckedSource::standard_expected_diagnostics(src);
+    assert_eq!(CheckedSource::codes(&d), ["E0350"], "{:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+    assert_eq!(CheckedSource::snippet(src, &d[0]), "at(1.0)");
 }
 
 #[test]
@@ -346,13 +350,13 @@ fn a_definition_and_a_commit_are_e0221() {
 fn a_placement_in_a_reaction_is_e0350() {
     // DIG-05 AC 10 (§8.3.4): a module placed in a reaction body, in a `fn` or in a closure is
     // `E0350`, at the placement; a core module (`ddt`, `limit`) in a reaction body is too. `cross`
-    // and `at` in a reaction body are `E0443` (§13 rule 10).
+    // and `at` in a reaction body are `E0350` too (Appendix B.2.1, rows 22 and 24: `E0443` is retired there, T221).
     let items = "module Child() { }\nmodule Top(in clk: Bit, p: Electrical) { }\n";
     for (body, at, code) in [
         ("let c = Child();", "Child()", "E0350"),
         ("let d = ddt(v(p));", "ddt(v(p))", "E0350"),
-        ("let e = cross(v(p));", "cross(v(p))", "E0443"),
-        ("let t = at(1.0);", "at(1.0)", "E0443"),
+        ("let e = cross(v(p));", "cross(v(p))", "E0350"),
+        ("let t = at(1.0);", "at(1.0)", "E0350"),
     ] {
         let src = format!("{items}digital for Top {{ on clk.rise() {{ {body} }} }}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
@@ -442,15 +446,17 @@ fn a_field_type_conflict_is_e0605() {
 #[test]
 fn emit_where_it_is_not_allowed_is_e0601() {
     // DIG-05 AC 14 (§19 rule 10): `emit` reached from a definition, a module-body `let` or a const
-    // context is `E0601`, at the emit; a function that calls it, at the call, is `E0122` (params-and-io PI-12
-    // AC 3, §3 and §6: `E0601` is `emit` written directly; the library's `require` is a named function over `emit`).
+    // context is `E0601`, at the emit; a function that calls it, at the call, is `E0601` too (the effect *emits* of
+    // Appendix B.2.1, carried through calls: spec-closure T211; the library's `require` is a named function over `emit`).
     let items = "fn check(ok: bool) -> bool { require(\"c\", ok); ok }\n";
     for (src, at, code) in [
-        (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = check(a); }}"), "check(a)", "E0122"),
-        (format!("{items}module Top(in a: Bit) {{ let x = check(a); }}"), "check(a)", "E0122"),
-        (format!("{items}const C: bool = check(true);\nmodule Top() {{ k: bool = C; }}"), "check(true)", "E0122"),
+        (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = check(a); }}"), "check(a)", "E0601"),
+        (format!("{items}module Top(in a: Bit) {{ let x = check(a); }}"), "check(a)", "E0601"),
+        (format!("{items}const C: bool = check(true);\nmodule Top() {{ k: bool = C; }}"), "check(true)", "E0601"),
         (format!("module Top(in a: Bit) {{ let x = emit(\"s\", f: 1.0); }}"), "emit(\"s\", f: 1.0)", "E0601"),
-        (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = !require(\"c\", true); }}"), "require(\"c\", true)", "E0122"),
+        // the operand is a `bool` function, so the only fault is the emission (with `require`'s `()` as the operand, the type fault
+        // would come first and the emission at the same span would be dropped, one diagnostic per span)
+        (format!("{items}module Top(in a: Bit, out q: Bit) {{ q = !check(true); }}"), "check(true)", "E0601"),
     ] {
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!(CheckedSource::codes(&d)[0], code, "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
