@@ -612,8 +612,11 @@ FAMILY_NOTES["bipolar"] = FAMILY_NOTES["bipolar"] + [
     "1/K and `tvbbe2` 1/K^2; the activation energies are eV).",
     "**The reported quantities** of `vbicask.c` are named `let`s of the `analog` block (design 3.8): `vbe`, `vbc`, `ic`, `ib`, "
     "`ie`, `p`, `beta`, `gm`, `go`, `gpi`, `gmu`, `gx`, `cbe`, `cbex`, `cbc`, `cbcx`, `cbep`, `cbcp`, `qbe`, `qbc`; the substrate "
-    "current `is` collides with the param `is` (spec 21 rule 5: a `let` of a param's name is not listed), so it is `is_`, "
-    "the trailing `_` of a keyword (spec 22.13 rule 6). `power` and `betad` are ngspice aliases of `p` and `beta`.",
+    "current `is` is `is_` (design 3.8 rule 1): spec 21 rule 5 accepts a `let is` in the `analog` block, but the param `is` "
+    "keeps the path `<instance>.is` and the shadowing `let` is not listed, so the host could not read the current under "
+    "ngspice's name; the trailing `_` is the one spec 22.13 rule 6 gives a keyword. The rename table of `generate.rs` has no "
+    "row for it: it renames card names, and a reported quantity is on no card. `power` and `betad` are ngspice aliases of "
+    "`p` and `beta`.",
     "**The safe-operating-area check** (`vbicsoachk.c`) is an `on settle()` reaction in the form of `Capacitor`'s: a record "
     "with the fields `voltage` and `limit` on a stream of its own per exceeded limit (`vbic_base_emitter_over_voltage` for "
     "`vbe_max`, `vbic_base_collector_over_voltage` for `vbc_max`, `vbic_collector_emitter_over_voltage` for `vce_max`, "

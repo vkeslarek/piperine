@@ -1408,6 +1408,7 @@ analog for Vbic {
     let ic = polarity_sign * (iciei - branch.iccp - ibc);
     let ib = polarity_sign * (ibe + ibc + ibex + ibep + branch.iccp);
     let ie = polarity_sign * (-ibe - ibex - iciei);
+    // ngspice's `is`: a `let is` would shadow the param `is`, which keeps the path, and not be listed (spec 21 rule 5)
     let is_ = polarity_sign * (branch.iccp - ibcp);
     let p = branch.ith.abs();
     let beta = if ib != 0.0 {
@@ -2083,6 +2084,7 @@ analog for VbicSelfHeating {
     let ic = polarity_sign * (iciei - branch.iccp - ibc);
     let ib = polarity_sign * (ibe + ibc + ibex + ibep + branch.iccp);
     let ie = polarity_sign * (-ibe - ibex - iciei);
+    // ngspice's `is`: a `let is` would shadow the param `is`, which keeps the path, and not be listed (spec 21 rule 5)
     let is_ = polarity_sign * (branch.iccp - ibcp);
     let p = branch.ith.abs();
     let beta = if ib != 0.0 {

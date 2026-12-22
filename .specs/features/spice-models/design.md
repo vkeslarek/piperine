@@ -159,7 +159,7 @@ No `extern` module, no intrinsic, no Rust, no host code, no netlist reader, no m
 
 ### 3.8 What a model exposes
 
-1. Each read-only quantity of the ngspice instance table that is not a node number or a sensitivity is a named `let` of the `analog` block with the ngspice name, hence an operating-point variable (§11 rule 6). Small-signal conductances are `ddx` of the current; capacitances are `ddx` of the charge.
+1. Each read-only quantity of the ngspice instance table that is not a node number or a sensitivity is a named `let` of the `analog` block with the ngspice name, hence an operating-point variable (§11 rule 6). Small-signal conductances are `ddx` of the current; capacitances are `ddx` of the charge. A quantity whose ngspice name is also a param of the module takes a trailing `_` (VBIC's substrate current `is_`, HICUM's collector current `ic_`): spec §21 rule 5 lets an `analog` `let` take a param's name, but the param keeps the path and the shadowing `let` is not listed, so under the ngspice name the host could not read the quantity. The rename table of §3.2 is of card names; a reported quantity is on no card, so it has no row there.
 2. Each noise source has the name ngspice's noise function gives it.
 3. Internal nodes are `signal`s named as ngspice names them where the name is a word (`drain`, `source`, `base`, `collector`, `emitter`), and are not `pub`. A user's module cannot attach to them; the host observes them by path (§21).
 4. Each param has a `///` text: one sentence of meaning, the unit in brackets, and "ngspice: `name`" when the MSL name differs.
