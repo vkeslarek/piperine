@@ -546,6 +546,11 @@ REFUSED = [
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'hsm2set.c only checks the instance against lmin-lmax, wmin-wmax and selects no bin by them (HiSIM 2 has one card with the l, w, p parameters); the binned rows are the l, w, p parameters of one card at two geometries and two binning exponents, and the range parameters are set in `instance_flags_op`'),
 ]
 
+# the cells a recorded deviation of ngspice-47 touches (.specs/features/spice-models/deviations.md, table HiSIM)
+DEVIATIONS = [
+    ('the induced gate noise with the resistances inside the bias loop (coign 1, cothrml 1, corsrd 1 with rd, rs > 0): the output noise', 'noise', 'recorded deviation of ngspice-47, not of the library: hsm2noi.c lines 184-200 book the drain channel noise under id with G, the series of noithrml and the internal Gd, Gs (corsrd > 0), while lines 228-243 build the cross part of ign from the unreduced sid = 4 k T noithrml (2 w ci sigma sid Im(conj(Xds) Xgs)); the density of ign goes negative where the cross part outweighs the gate part, and once ci^2 sid > 4 k T G no pair of sources realises the C. The library writes the correlated pair with the channel source of psd 4 k T G read again as ci j w sigma in the gate and an uncorrelated gate source of psd 4 k T (noithrml - ci^2 G), both non-negative (hisim2.msl, the induced gate noise); its cross part is G / noithrml of the C. With corsrd <= 0 both totals agree (the noise_thermal_induced_gate cells); the deviation is HSM-1 of .specs/features/spice-models/deviations.md'),
+]
+
 
 def main():
     if os.path.isdir(OUT):
@@ -572,12 +577,12 @@ def main():
     for name, cond, analysis, q, c in rows:
         qs = ', '.join(f'"{x}"' for x in q)
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
-    for cond, analysis, reason in REFUSED + qa_notes:
+    for cond, analysis, reason in REFUSED + DEVIATIONS + qa_notes:
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'reason = "{reason}"', '']
     open(f'{OUT}/matrix.toml', 'w').write('\n'.join(head))
     twins = len(set(names))
     assert len(os.listdir(OUT)) == 2 * twins + 2, 'every twin is a .cir/.msl pair'
-    print(f'hisim2: {len(rows)} cells, {twins} twins, {len(REFUSED) + len(qa_notes)} refusals; dropped card entries: {DROPPED}')
+    print(f'hisim2: {len(rows)} cells, {twins} twins, {len(REFUSED) + len(DEVIATIONS) + len(qa_notes)} refusals; dropped card entries: {DROPPED}')
     from collections import Counter
     print(Counter(r[2] for r in rows))
 

@@ -6144,19 +6144,34 @@ analog for Hisim2 {
     } else {
         0.0
     };
-    // the induced gate noise is a gate current j w sigma n correlated with the channel noise; ngspice's density
-    // 2 w ci sigma sid (Xgs_r Xds_i - Xds_r Xgs_i) + w^2 sigma^2 sid |Xgs - Qdrat Xds|^2 (sid = 4 k T noithrml) is that of
-    // one source `n` (psd sid) read as `ci n` in the drain and `ddt(sigma n)` in the gate, its return split by Qdrat;
-    // the channel noise keeps 4 k T G less the share `ci^2 sid` the drain reading of `n` carries
+    // the induced gate noise (deviation HSM-1 of the spice-models ledger): hsm2noi.c lines 184-200 and 228-243 and
+    // hsm2eval.c lines 7206-7222 and 8146-8170 mean a correlated pair, the channel noise of the drain and the gate noise
+    // `j w sigma` times a current of psd sid = 4 k T noithrml, with the cross-correlation coefficient ci = crl_f
+    // (= Sigid / sqrt(Sig Sid), hsm2eval.c line 7220); ngspice books the drain part under "id" (psd 4 k T G, G = noithrml or,
+    // with corsrd > 0 and internal Gd > 0, the series of noithrml, Gd and Gs) and the gate and cross parts under "ign"
+    // (2 w ci sigma sid Im(conj(Xds) Xgs) + w^2 sigma^2 sid |Xgs - Qdrat Xds|^2, lines 237-239), whose density goes
+    // negative where the cross part outweighs the gate part. Written here as two independent sources of non-negative
+    // density: `channel_source` ("id", psd 4 k T G) in the drain, read again as `ci j w sigma` in the gate, and
+    // `induced_source` ("ign", psd 4 k T (noithrml - ci^2 G)) in the gate alone, each gate current returning Qdrat of
+    // itself through the drain. The gate psd is w^2 sigma^2 sid and the cross psd j w sigma ci 4 k T G, the channel's share
+    // G / noithrml of the C's ci sid: with G = noithrml the total is ngspice's; with corsrd > 0 the C keeps the
+    // cross part of the unreduced channel noise, which no pair of sources realises once ci^2 sid > 4 k T G. ci is a
+    // correlation coefficient, held to [-1, 1] (the C's formula does not bound it).
     let thermal_density = 4.0 * NGSPICE_BOLTZMANN * kelvin * thermal;
+    let channel_density = 4.0 * NGSPICE_BOLTZMANN * kelvin * channel_noise_conductance;
     let induced_sigma = if thermal_density > 0.0 && induced_intensity > 0.0 { (induced_intensity / thermal_density).sqrt() } else { 0.0 };
-    let induced_density = if induced_sigma > 0.0 { thermal_density } else { 0.0 };
-    let induced_source = white_noise(induced_density, "ign");
-    let channel_noise = white_noise(4.0 * NGSPICE_BOLTZMANN * kelvin * channel_noise_conductance - induced_correlation * induced_correlation * induced_density, "id");
+    let correlation = if induced_sigma > 0.0 { induced_correlation.max(-1.0).min(1.0) } else { 0.0 };
+    let uncorrelated_density = if induced_sigma > 0.0 {
+        4.0 * NGSPICE_BOLTZMANN * kelvin * (thermal - correlation * correlation * channel_noise_conductance)
+    } else {
+        0.0
+    };
+    let channel_source = white_noise(channel_density, "id");
+    let induced_source = white_noise(uncorrelated_density, "ign");
     let flicker = flicker_noise(intensities.flicker, falph, "1ovf");
-    // sigma reads cgsb, a derivative: it multiplies the derivative of the source rather than entering ddt
-    let induced_gate_current = induced_sigma * ddt(induced_source);
-    let drain_noise = channel_noise + flicker + induced_correlation * induced_source - charge_outputs.drain_share * induced_gate_current;
+    // sigma reads cgsb, a derivative: it multiplies the derivative of the sources rather than entering ddt
+    let induced_gate_current = induced_sigma * (correlation * ddt(channel_source) + ddt(induced_source));
+    let drain_noise = channel_source + flicker - charge_outputs.drain_share * induced_gate_current;
 
     // the currents and charges of hsm2ld.c lines 995-1250 (each branch from its first node to its second)
     let held = analysis(Analysis::Transient) && is_static();
