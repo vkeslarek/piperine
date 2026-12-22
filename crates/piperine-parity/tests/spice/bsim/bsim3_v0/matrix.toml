@@ -272,3 +272,10 @@ analysis = "dc"
 case = "doping_per_cubic_metre"
 quantities = ["i(v2)", "i(v3)"]
 contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the mobility and its length, width and cross-term dependences given in cm^2/(V s): each above 1, so multiplied by 1e-4 on its own value"
+analysis = "dc"
+case = "mobility_in_square_centimetres"
+quantities = ["i(v2)", "i(v3)"]
+contract = "DC_CURRENT"

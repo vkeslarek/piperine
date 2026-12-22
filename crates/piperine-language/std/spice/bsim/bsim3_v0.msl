@@ -80,6 +80,16 @@ fn doping_per_cubic_centimetre(value: f64, threshold: f64) -> f64 {
     }
 }
 
+/// A mobility or one of its dependences as the setter of `b3v0mpar.c` reads it from a card: a value above 1 is taken in
+/// cm²/(V·s) and multiplied by 1e-4.
+fn mobility_per_square_metre(value: f64) -> f64 {
+    if value > 1.0 {
+        value * 1.0e-4
+    } else {
+        value
+    }
+}
+
 /// The overlap capacitance per width a card leaves out, `cgdo` and `cgso` of `b3v0set.c`: from `dlc` when it is given and
 /// positive, less the edge capacitance `edge` and not below zero, else `0.6 xj cox`.
 fn overlap_default(dlc: Option<f64>, cox: f64, edge: f64, xj: f64) -> f64 {
@@ -644,7 +654,7 @@ pub module Bsim3V0(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
     uc: Option<f64>;
     /// Temperature coefficient of uc; left out, -0.056 with `mobmod` 3 and -0.056e-9 otherwise [m/V² (1/V with `mobmod` 3)].
     uc1: Option<f64>;
-    /// Low-field mobility at Tnom; left out, 0.067 for an `Nmos` and 0.025 for a `Pmos` [m²/(V·s); a value above 1 is read in cm²/(V·s)].
+    /// Low-field mobility at Tnom; left out, 0.067 for an `Nmos` and 0.025 for a `Pmos` [m²/(V·s); a value above 1 is read in cm²/(V·s), and divided by 1e4 once more when it is still above 1 (`b3v0set.c` 137-140)].
     u0: Option<f64>;
     /// Temperature coefficient of mobility.
     ute: f64 = -1.5;
@@ -861,7 +871,7 @@ pub module Bsim3V0(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
     luc: f64 = 0.0;
     /// Length dependence of `uc1` [m/V² (1/V with `mobmod` 3)·µm; m in place of µm with `binunit` other than 1].
     luc1: f64 = 0.0;
-    /// Length dependence of `u0` [m²/(V·s); a value above 1 is read in cm²/(V·s)·µm; m in place of µm with `binunit` other than 1]; divided by 1e4 when the effective `u0` is above 1.
+    /// Length dependence of `u0` [m²/(V·s); a value above 1 is read in cm²/(V·s)·µm; m in place of µm with `binunit` other than 1]; divided by 1e4 once more when the model's `u0`, read and divided, is still above 1 (`b3v0set.c` 282-285).
     lu0: f64 = 0.0;
     /// Length dependence of `ute` [µm; m in place of µm with `binunit` other than 1].
     lute: f64 = 0.0;
@@ -1013,7 +1023,7 @@ pub module Bsim3V0(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
     wuc: f64 = 0.0;
     /// Width dependence of `uc1` [m/V² (1/V with `mobmod` 3)·µm; m in place of µm with `binunit` other than 1].
     wuc1: f64 = 0.0;
-    /// Width dependence of `u0` [m²/(V·s); a value above 1 is read in cm²/(V·s)·µm; m in place of µm with `binunit` other than 1]; divided by 1e4 when the effective `u0` is above 1.
+    /// Width dependence of `u0` [m²/(V·s); a value above 1 is read in cm²/(V·s)·µm; m in place of µm with `binunit` other than 1]; divided by 1e4 once more when the model's `u0`, read and divided, is still above 1 (`b3v0set.c` 282-285).
     wu0: f64 = 0.0;
     /// Width dependence of `ute` [µm; m in place of µm with `binunit` other than 1].
     wute: f64 = 0.0;
@@ -1165,7 +1175,7 @@ pub module Bsim3V0(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
     puc: f64 = 0.0;
     /// Cross-term dependence of `uc1` [m/V² (1/V with `mobmod` 3)·µm²; m in place of µm with `binunit` other than 1].
     puc1: f64 = 0.0;
-    /// Cross-term dependence of `u0` [m²/(V·s); a value above 1 is read in cm²/(V·s)·µm²; m in place of µm with `binunit` other than 1]; divided by 1e4 when the effective `u0` is above 1.
+    /// Cross-term dependence of `u0` [m²/(V·s); a value above 1 is read in cm²/(V·s)·µm²; m in place of µm with `binunit` other than 1]; divided by 1e4 once more when the model's `u0`, read and divided, is still above 1 (`b3v0set.c` 282-285).
     pu0: f64 = 0.0;
     /// Cross-term dependence of `ute` [µm²; m in place of µm with `binunit` other than 1].
     pute: f64 = 0.0;
@@ -1285,26 +1295,29 @@ analog for Bsim3V0 {
     } else {
         -0.056e-9
     });
-    let u0_given = u0.unwrap_or(0.0);
+    // b3v0mpar.c 233-237, 557-562, 874-879, 1191-1196: a mobility above 1 is in cm²/(V·s) and multiplied by 1e-4, each
+    // param on its own value; b3v0set.c 137-140 then divides the given `u0` by 1e4 once more when it is still above 1, and
+    // 282-285 (430, 576) divide the given `lu0`, `wu0`, `pu0` by 1e4 when that `u0` is above 1
+    let u0_read = mobility_per_square_metre(u0.unwrap_or(0.0));
     let u0_model = if u0.is_none() {
         if is_nmos {
             0.067
         } else {
             0.025
         }
-    } else if u0_given > 1.0 {
-        u0_given / 1.0e4
+    } else if u0_read > 1.0 {
+        u0_read / 1.0e4
     } else {
-        u0_given
+        u0_read
     };
     let u0_scale = if u0_model > 1.0 {
         1.0e4
     } else {
         1.0
     };
-    let lu0_model = lu0 / u0_scale;
-    let wu0_model = wu0 / u0_scale;
-    let pu0_model = pu0 / u0_scale;
+    let lu0_model = mobility_per_square_metre(lu0) / u0_scale;
+    let wu0_model = mobility_per_square_metre(wu0) / u0_scale;
+    let pu0_model = mobility_per_square_metre(pu0) / u0_scale;
     let cf_model = cf.unwrap_or(2.0 * OXIDE_PERMITTIVITY / SETUP_PI * (1.0 + 0.4e-6 / tox).ln());
     let cgdo_model = cgdo.unwrap_or(overlap_default(dlc, cox, cgdl, xj));
     let cgso_model = cgso.unwrap_or(overlap_default(dlc, cox, cgsl, xj));
