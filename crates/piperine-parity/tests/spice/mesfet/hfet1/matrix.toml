@@ -1,0 +1,36 @@
+# The parity matrix of the HFET of level 5 (design §6.2): the library's Hfet1 against ngspice-47.
+
+[[cell]]
+condition = "the output curves of an nhfet from the inverse mode to saturation, no gate leakage"
+analysis = "dc"
+case = "output_nhfet"
+quantities = ["i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the transfer curve of an nhfet from below pinch-off to gate conduction: the channel and the leakage of the gate junctions"
+analysis = "dc"
+case = "transfer_nhfet"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "a gate switched through a resistor with a resistive load: the gate-source, gate-drain and drain-source charges behind rg, ri and rf"
+analysis = "tran"
+case = "charges_switching"
+quantities = ["v(g)", "v(d)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "an nhfet biased through resistors, with the five resistances and their internal nodes"
+analysis = "op"
+case = "smoke_nhfet"
+quantities = ["v(d)", "v(g)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "a phfet biased through resistors, with the defaults of its polarity and the five resistances"
+analysis = "op"
+case = "smoke_phfet"
+quantities = ["v(d)", "v(g)"]
+contract = "DC_VOLTAGE"

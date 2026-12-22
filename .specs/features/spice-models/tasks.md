@@ -2275,6 +2275,8 @@ The first nonlinear device, and the functions every junction of every later mode
 **Gate**: Build; Run parity-mesfet; Run stdlib
 **Commit**: `feat(std): spice Hfet1`
 
+**Written, untested (2026-12-22)**: `std/spice/mesfet/hfet1.msl` (`Hfet1`, `HfetPolarity`, the channel functions `Hfet2` shares), the matrix `tests/spice/mesfet/hfet1/` (5 twins); needs SC2 (`gm`, `gds`, `ggs`, `ggd`), SC3, SC21 (the gate charges of `hfetload.c` 321-336). **Missing form, in no SC row**: the AC-only output-conductance factor of `hfetacl.c` 45-48 (`kappa`, `delf`, `fgds`, `tf`), a conductance that exists in the small-signal sweep alone; those four params are declared and read nowhere.
+
 #### T81: `Hfet2`
 
 **What**: The simplified HFET. Written from `hfet2/*`; the file's header names those files and carries the notice reference.

@@ -67,6 +67,14 @@ Files this library derives from:
 - src/spicelib/devices/dio/dioload.c
 - src/spicelib/devices/dio/diosetup.c
 - src/spicelib/devices/dio/diotemp.c
+- src/spicelib/devices/hfet1/hfet.c
+- src/spicelib/devices/hfet1/hfetacl.c
+- src/spicelib/devices/hfet1/hfetask.c
+- src/spicelib/devices/hfet1/hfetgetic.c
+- src/spicelib/devices/hfet1/hfetload.c
+- src/spicelib/devices/hfet1/hfetparam.c
+- src/spicelib/devices/hfet1/hfetsetup.c
+- src/spicelib/devices/hfet1/hfettemp.c
 - src/spicelib/devices/ind/indload.c
 - src/spicelib/devices/ind/indparam.c
 - src/spicelib/devices/ind/indsetup.c
