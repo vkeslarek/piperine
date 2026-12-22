@@ -33,6 +33,14 @@ CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
 ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
 POSSIBILITY OF SUCH DAMAGE.
 
+The HICUM level 2 files of ngspice-47 (src/spicelib/devices/hicum2/), from which std/spice/bipolar/hicum2.msl derives,
+carry a notice of their own, which follows verbatim. The three conditions and the disclaimer above, the 3-clause BSD
+licence, apply to them with these holders.
+
+License              : 3-clause BSD
+Spice3 Implementation: 2019-2020 Dietmar Warning, Markus Müller, Mario Krattenmacher
+Model Author         : (Copyright 1993-2024) Michael Schroter
+
 Files this library derives from:
 - src/frontend/trannoise/1-f-code.c
 - src/include/ngspice/1-f-code.h
