@@ -39,7 +39,7 @@ VALUES = {
     'clm6': 0.02, 'vovers': 10.0, 'voversp': 1.0,
     # GIDL, gate current
     'gidl4': 0.1, 'egig': 0.01, 'igtemp2': 0.01, 'igtemp3': 0.01, 'cit': 1e-8, 'fn1': 50.0, 'fn3': 0.01,
-    'glkb3': 0.1, 'svbsl': 0.1,
+    'glkb3': 0.1, 'svbsl': 0.1, 'pzadd0': 0.01,
     # drift resistance
     'rdvg11': 0.5, 'rdvb': 0.05, 'rd20': 0.1, 'rd22': 0.01, 'rd22d': 0.5, 'rd24': 0.1, 'rd25': 0.5, 'rdvdl': 0.05,
     'rdvds': 1.0, 'rd23l': 0.1, 'rd23s': 0.1, 'rds': 1.0, 'rdtemp1': 5e-5, 'rdtemp2': 1e-7, 'rdvdtemp1': 1e-4,

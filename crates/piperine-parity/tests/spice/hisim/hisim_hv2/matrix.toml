@@ -55,14 +55,18 @@
 # `coerrrep` moves no compared quantity in any cell: it selects whether hsmhv2set.c reports a parameter out of range.
 # `isbreak` moves no compared quantity in any cell: read only by hsmhv2set.c.
 # `rwell` moves no compared quantity in any cell: read only by hsmhv2set.c.
-# `lmin` moves no compared quantity in any cell: hsmhv2set.c only warns when the instance lies outside lmin-lmax and
-# selects no bin by it.
-# `lmax` moves no compared quantity in any cell: hsmhv2set.c only warns when the instance lies outside lmin-lmax and
-# selects no bin by it.
-# `wmin` moves no compared quantity in any cell: hsmhv2set.c only warns when the instance lies outside wmin-wmax and
-# selects no bin by it.
-# `wmax` moves no compared quantity in any cell: hsmhv2set.c only warns when the instance lies outside wmin-wmax and
-# selects no bin by it.
+# `lmin` moves no compared quantity in any cell: on one card it is read only by hsmhv2set.c, which warns when the
+# instance lies outside lmin-lmax, wmin-wmax; the choice of a card among several by these ranges is the netlist
+# reader's (refused below).
+# `lmax` moves no compared quantity in any cell: on one card it is read only by hsmhv2set.c, which warns when the
+# instance lies outside lmin-lmax, wmin-wmax; the choice of a card among several by these ranges is the netlist
+# reader's (refused below).
+# `wmin` moves no compared quantity in any cell: on one card it is read only by hsmhv2set.c, which warns when the
+# instance lies outside lmin-lmax, wmin-wmax; the choice of a card among several by these ranges is the netlist
+# reader's (refused below).
+# `wmax` moves no compared quantity in any cell: on one card it is read only by hsmhv2set.c, which warns when the
+# instance lies outside lmin-lmax, wmin-wmax; the choice of a card among several by these ranges is the netlist
+# reader's (refused below).
 # `vgs_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
 # voltages with it and prints a warning, the solution does not read it.
 # `vgd_max` moves no compared quantity in any cell: a safe-operating-area limit: hsmhv2soachk.c compares the node
@@ -95,8 +99,6 @@
 # `rbdb` moves no compared quantity in any cell: read only by hsmhv2set.c.
 # `rbsb` moves no compared quantity in any cell: read only by hsmhv2set.c.
 # `vbsmin` moves no compared quantity in any cell: its one read, hsmhveval.c 433 (hsmhv2eval.c 515), is commented out.
-# `pzadd0` moves no compared quantity in any cell: hsmhveval.c 4299 (hsmhv2eval.c 4377) computes Pzadd from it, and
-# nothing reads Pzadd.
 # `lfalph` moves no compared quantity in any cell: binned by the set code, but the noise reads the model falph
 # (hsmhvnoi.c 144, hsmhv2noi.c 186).
 # `wfalph` moves no compared quantity in any cell: binned by the set code, but the noise reads the model falph
@@ -105,27 +107,10 @@
 # (hsmhvnoi.c 144, hsmhv2noi.c 186).
 # `coldrift` moves no compared quantity in any cell: hsmhv2set.c 183-186 sets it to 1 whatever the card gives
 # (inactivated, Ldrift = ldrift1 + ldrift2).
-# `cvbk` moves no compared quantity in any cell: read only by hsmhv2set.c.
-# `vdiffj` moves no compared quantity in any cell: it fills vdiffjd and vdiffjs when the card leaves them out
-# (hsmhv2set.c 614), and the card gives them.
-# `njsw` moves no compared quantity in any cell: it fills njswd and njsws when the card leaves them out (hsmhv2set.c),
-# and the card gives them.
+# `cvbk` moves no compared quantity in any cell: read only by hsmhv2set.c, which warns that cvb has inactivated it
+# (hsmhv2set.c 994).
 # `pfn2` moves no compared quantity in any cell (measured): the binned fn2 (hsmhv2eval.c).
 # `wfn2` moves no compared quantity in any cell (measured): the binned fn2 (hsmhv2eval.c).
-# `vdiffjd` moves no compared quantity in any cell (measured): the drain junction breakdown knee of
-# hsmhv2temp_eval_dio.h 137: no change in the junction rows.
-# `lvdiffj` moves no compared quantity in any cell (measured): the binned vdiffj, which only fills the binned vdiffjd,
-# vdiffjs (hsmhv2set.c 745, 847, 949).
-# `wvdiffj` moves no compared quantity in any cell (measured): the binned vdiffj, which only fills the binned vdiffjd,
-# vdiffjs (hsmhv2set.c 745, 847, 949).
-# `pvdiffj` moves no compared quantity in any cell (measured): the binned vdiffj, which only fills the binned vdiffjd,
-# vdiffjs (hsmhv2set.c 745, 847, 949).
-# `lvdiffjd` moves no compared quantity in any cell (measured): the binned vdiffjd (hsmhv2temp_eval_dio.h 137).
-# `pvdiffjd` moves no compared quantity in any cell (measured): the binned vdiffjd (hsmhv2temp_eval_dio.h 137).
-# `wvdiffjd` moves no compared quantity in any cell (measured): the binned vdiffjd (hsmhv2temp_eval_dio.h 137).
-# `lvdiffjs` moves no compared quantity in any cell (measured): the binned vdiffjs (hsmhv2temp_eval_dio.h).
-# `pvdiffjs` moves no compared quantity in any cell (measured): the binned vdiffjs (hsmhv2temp_eval_dio.h).
-# `wvdiffjs` moves no compared quantity in any cell (measured): the binned vdiffjs (hsmhv2temp_eval_dio.h).
 # `lcisbks` moves no compared quantity in any cell (measured): the binned cisbks (hsmhv2eval_dio.c 269).
 # `pcisbks` moves no compared quantity in any cell (measured): the binned cisbks (hsmhv2eval_dio.c 269).
 # `wcisbks` moves no compared quantity in any cell (measured): the binned cisbks (hsmhv2eval_dio.c 269).
@@ -385,16 +370,30 @@ quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, the forward junctions with js0, nj, njsw, xti moved at 150 C (xti acts away from tnom): vbs from 0 to 0.8 V; the binned coefficients of js0, nj set as on the binned card"
+condition = "nmos, the forward junctions with js0, js0sw, nj, njsw, xti moved at 150 C (xti acts away from tnom; njsw sets the sidewall current of js0sw, which the QA card leaves at 0, hsmhvtemp_eval.h 303-305): vbs from 0 to 0.8 V; the binned coefficients of js0, nj set as on the binned card"
 analysis = "dc"
 case = "nmos_body_diode_junction_params"
 quantities = ["i(vb)", "i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the forward junctions with js0, nj, njsw, xti moved at 150 C (xti acts away from tnom): vbs from 0 to 0.8 V; the binned coefficients of js0, nj set as on the binned card"
+condition = "pmos, the forward junctions with js0, js0sw, nj, njsw, xti moved at 150 C (xti acts away from tnom; njsw sets the sidewall current of js0sw, which the QA card leaves at 0, hsmhvtemp_eval.h 303-305): vbs from 0 to 0.8 V; the binned coefficients of js0, nj set as on the binned card"
 analysis = "dc"
 case = "pmos_body_diode_junction_params"
+quantities = ["i(vb)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the body junctions forward past their knee with vdiffj moved (the voltage where the diode current turns from exponential to linear, hsmhvtemp_eval.h 348-351; in HiSIM_HV 2 it fills vdiffjd and vdiffjs, which the card leaves out, hsmhv2set.c 614, 635): vbs from 0 to 1.2 V, the other terminals at 0 V: bulk and drain currents; the binned coefficients of vdiffj set as on the binned card"
+analysis = "dc"
+case = "nmos_body_diode_forward_knee"
+quantities = ["i(vb)", "i(vd)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the body junctions forward past their knee with vdiffj moved (the voltage where the diode current turns from exponential to linear, hsmhvtemp_eval.h 348-351; in HiSIM_HV 2 it fills vdiffjd and vdiffjs, which the card leaves out, hsmhv2set.c 614, 635): vbs from 0 to 1.2 V, the other terminals at 0 V: bulk and drain currents; the binned coefficients of vdiffj set as on the binned card"
+analysis = "dc"
+case = "pmos_body_diode_forward_knee"
 quantities = ["i(vb)", "i(vd)"]
 contract = "DC_CURRENT"
 
@@ -423,6 +422,20 @@ contract = "DC_CURRENT"
 condition = "pmos, the drain and source junctions with their own parameters (the *d and *s sets of HiSIM_HV 2): vbs from -1 to 0.8 V at vds = 0.5 V at 150 C (the temperature parameters xti*, xti2*, ctemp* act away from tnom); the binned coefficients of js0d, js0s, js0swd, js0sws, njd, njs, cisbkd, cisbks, vdiffjd, vdiffjs set as on the binned card"
 analysis = "dc"
 case = "pmos_junctions_drain_source_hot"
+quantities = ["i(vb)", "i(vd)", "i(vs)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "nmos, the drain and source junctions with their own sets forward past their knee (vdiffjd, vdiffjs, hsmhv2temp_eval_dio.h): vbs from 0 to 1.2 V at vds = 0 V; the binned coefficients of js0d, js0s, js0swd, js0sws, njd, njs, cisbkd, cisbks, vdiffjd, vdiffjs set as on the binned card"
+analysis = "dc"
+case = "nmos_junctions_drain_source_knee"
+quantities = ["i(vb)", "i(vd)", "i(vs)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "pmos, the drain and source junctions with their own sets forward past their knee (vdiffjd, vdiffjs, hsmhv2temp_eval_dio.h): vbs from 0 to 1.2 V at vds = 0 V; the binned coefficients of js0d, js0s, js0swd, js0sws, njd, njs, cisbkd, cisbks, vdiffjd, vdiffjs set as on the binned card"
+analysis = "dc"
+case = "pmos_junctions_drain_source_knee"
 quantities = ["i(vb)", "i(vd)", "i(vs)"]
 contract = "DC_CURRENT"
 
@@ -882,14 +895,14 @@ quantities = ["i(vsub)", "i(vd)"]
 contract = "AC_MAGNITUDE"
 
 [[cell]]
-condition = "nmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved: id-vds at vgs = 5 V, drain and bulk currents; the binned coefficients of svbs set as on the binned card"
+condition = "nmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved, and pzadd0 = 0.01 (the potential of the impact ionization, hsmhveval.c 4299-4315, 4387, 4556): id-vds at vgs = 5 V, drain and bulk currents; the binned coefficients of svbs set as on the binned card"
 analysis = "dc"
 case = "nmos_substrate_current"
 quantities = ["i(vd)", "i(vb)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved: id-vds at vgs = 5 V, drain and bulk currents; the binned coefficients of svbs set as on the binned card"
+condition = "pmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved, and pzadd0 = 0.01 (the potential of the impact ionization, hsmhveval.c 4299-4315, 4387, 4556): id-vds at vgs = 5 V, drain and bulk currents; the binned coefficients of svbs set as on the binned card"
 analysis = "dc"
 case = "pmos_substrate_current"
 quantities = ["i(vd)", "i(vb)"]
@@ -5005,7 +5018,7 @@ reason = "HiSIM_HV has no well-proximity effect: hsmhv2.c names no `sca`/`scb`/`
 [[cell]]
 condition = "binned cards selected by geometry (lmin, lmax, wmin, wmax)"
 analysis = "dc"
-reason = "hsmhv2set.c only warns when the instance lies outside lmin-lmax, wmin-wmax and selects no bin by them; the binned rows are the l, w, p parameters of one card at two geometries and two binning exponents, and the range parameters are set in `instance_flags_op`"
+reason = "the choice among the cards hm.1, hm.2, ... of the one whose lmin-lmax, wmin-wmax holds the instance is made by the netlist reader of ngspice-47, outside the device (src/spicelib/parser/inpgmod.c lines 309-320 list HiSIMHV2 as binnable, inp2m.c line 84 calls INPgetModBin with the instance line), and a twin is one module with one set of params, so the selection has no twin. Measured in ngspice-47 with hm.1 (lmin = 0, lmax = 3 um, vfbc = -1.0) and hm.2 (lmin = 3 um, lmax = 100 um, vfbc = -1.2), W = 50 um, vgs = vds = 5 V: L = 2 um gives i(vd) = -2.8465581851e-02 A, that of hm.1 alone, and L = 5 um -8.6576653270e-03 A, that of hm.2 alone. The device itself only checks the instance against lmin-lmax, wmin-wmax (hsmhv2set.c); the binned rows are the l, w, p parameters of one card, and the range parameters are set in `instance_flags_op`"
 
 [[cell]]
 condition = "the initial conditions `ic` in a transient with uic"

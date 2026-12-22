@@ -224,7 +224,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + igtemp2=0
 + igtemp3=0
 + vzadd0=0.011
-+ pzadd0=0.0055
++ pzadd0=0.01
 + nftrp=1e+10
 + nfalp=1e-19
 + cit=0

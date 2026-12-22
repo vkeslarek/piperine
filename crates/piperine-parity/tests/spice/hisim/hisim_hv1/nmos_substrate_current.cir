@@ -1,4 +1,4 @@
-* nmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved: id-vds at vgs = 5 V, drain and bulk currents; the binned coefficients of svbs set as on the binned card
+* nmos, the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved, and pzadd0 = 0.01 (the potential of the impact ionization, hsmhveval.c 4299-4315, 4387, 4556): id-vds at vgs = 5 V, drain and bulk currents; the binned coefficients of svbs set as on the binned card
 VD d 0 DC 0.0
 VG g 0 DC 5.0
 VS s 0 DC 0.0
@@ -217,7 +217,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + igtemp2=0
 + igtemp3=0
 + vzadd0=0.01
-+ pzadd0=0.005
++ pzadd0=0.01
 + nftrp=1e+10
 + nfalp=1e-19
 + cit=0

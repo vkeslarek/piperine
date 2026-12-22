@@ -156,14 +156,20 @@ JUNCTION_REVERSE = perturb('cisb', 'cvb', 'ctemp', 'cisbk', 'divx', 'xti2', 'js0
 for temp, ttag in ((None, 'room'), (150.0, 'hot')):
     add(f'body_diode_reverse_{ttag}', 'the junctions in reverse to 20 V on the drain with the reverse-bias parameters (cisb, cvb, ctemp, cisbk, divx, xti2, js0sw, vdiffj)' + (' at 150 C' if temp else ''), analysis=dc('vd', 0.0, 20.0, 0.5),
         overrides=JUNCTION_REVERSE, instance=JUNCTION_AREAS, temp=temp, cells=DC_I('i(vd)', 'i(vb)'))
-add('body_diode_junction_params', 'the forward junctions with js0, nj, njsw, xti moved at 150 C (xti acts away from tnom): vbs from 0 to 0.8 V', analysis=dc('vb', 0.0, 0.8, 0.02), overrides=perturb('js0', 'nj', 'njsw', 'xti'), temp=150.0,
+add('body_diode_junction_params', 'the forward junctions with js0, js0sw, nj, njsw, xti moved at 150 C (xti acts away from tnom; njsw sets the sidewall current of js0sw, which the QA card leaves at 0, hsmhvtemp_eval.h 303-305): vbs from 0 to 0.8 V', analysis=dc('vb', 0.0, 0.8, 0.02), overrides=perturb('js0', 'js0sw', 'nj', 'njsw', 'xti'), temp=150.0,
     instance=JUNCTION_AREAS, cells=DC_I('i(vb)', 'i(vd)'))
+# vdiffj sets the forward knee of the junction, where the exponential diode current turns linear (hsmhvtemp_eval.h 348-351,
+# hsmhv2temp_eval_dio.h): the forward sweep passes it
+add('body_diode_forward_knee', 'the body junctions forward past their knee with vdiffj moved (the voltage where the diode current turns from exponential to linear, hsmhvtemp_eval.h 348-351' + ('; in HiSIM_HV 2 it fills vdiffjd and vdiffjs, which the card leaves out, hsmhv2set.c 614, 635' if GEN == 2 else '') + '): vbs from 0 to 1.2 V, the other terminals at 0 V: bulk and drain currents', analysis=dc('vb', 0.0, 1.2, 0.02),
+    overrides=perturb('vdiffj'), instance=JUNCTION_AREAS, cells=DC_I('i(vb)', 'i(vd)'))
 JD = ['js0', 'js0sw', 'nj', 'njsw', 'xti', 'cj', 'cjsw', 'cjswg', 'mj', 'mjsw', 'mjswg', 'pb', 'pbsw', 'pbswg', 'xti2', 'cisb', 'cvb', 'ctemp', 'cisbk', 'divx', 'vdiffj']
 JD_DRAIN = {f'{n}d': float(f'{moved(n) * 1.05:.6g}') for n in JD if f'{n}d' in KNOWN}
 JD_SOURCE = {f'{n}s': float(f'{moved(n) * 0.95:.6g}') for n in JD if f'{n}s' in KNOWN}
 for temp, ttag in ((None, ''), (150.0, '_hot')):
     add(f'junctions_drain_source{ttag}', 'the drain and source junctions with their own parameters (the *d and *s sets of HiSIM_HV 2): vbs from -1 to 0.8 V at vds = 0.5 V' + (' at 150 C (the temperature parameters xti*, xti2*, ctemp* act away from tnom)' if temp else ''), bias=dict(vd=0.5), analysis=dc('vb', -1.0, 0.8, 0.02),
         overrides=JD_DRAIN | JD_SOURCE, instance={'ad': 2.5e-11, 'as': 2e-11, 'pd': 1.2e-4, 'ps': 1.1e-4}, temp=temp, gens=(2,), cells=DC_I('i(vb)', 'i(vd)', 'i(vs)'))
+add('junctions_drain_source_knee', 'the drain and source junctions with their own sets forward past their knee (vdiffjd, vdiffjs, hsmhv2temp_eval_dio.h): vbs from 0 to 1.2 V at vds = 0 V', analysis=dc('vb', 0.0, 1.2, 0.02),
+    overrides=JD_DRAIN | JD_SOURCE, instance={'ad': 2.5e-11, 'as': 2e-11, 'pd': 1.2e-4, 'ps': 1.1e-4}, gens=(2,), cells=DC_I('i(vb)', 'i(vd)', 'i(vs)'))
 add('ac_junctions_drain_source', 'the drain and source junction capacitances of their own sets: the admittances from the bulk at vgs = 0 V, vds = 5 V, vbs = -1 V (mj*, pb* act away from zero bias)', bias=dict(vd=5.0, vb=-1.0), analysis=AC_GRID, ac='vb',
     overrides=JD_DRAIN | JD_SOURCE, instance={'ad': 2.5e-11, 'as': 2e-11, 'pd': 1.2e-4, 'ps': 1.1e-4}, gens=(2,), cells=AC_I('i(vb)', 'i(vd)', 'i(vs)'))
 
@@ -226,8 +232,8 @@ add('substrate_params', 'the substrate parameters moved (rdvsub, rdvdsub, ddrift
 add('ac_substrate', 'the substrate parameters: the admittances from the substrate at vgs = 5 V, vds = 10 V, vsub = -5 V', variant='substrate', bias=dict(vg=5.0, vd=10.0, vsub=-5.0), analysis=AC_GRID, ac='vsub', overrides=SUB, cells=AC_I('i(vsub)', 'i(vd)'))
 
 # ---------------------------------------------------------------- selectors and their parameters
-ISUB = perturb('sub1', 'sub2', 'svgs', 'svbs', 'svbsl', 'svds', 'slg', 'sub1l', 'sub2l', 'svgsl', 'svgslp', 'svgsw', 'svgswp', 'svbslp', 'slgl', 'slglp', 'sub1lp', coisub=1)
-add('substrate_current', 'the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved: id-vds at vgs = 5 V, drain and bulk currents', bias=dict(vg=5.0), analysis=VD_SWEEP, overrides=ISUB, cells=DC_I('i(vd)', 'i(vb)'))
+ISUB = perturb('sub1', 'sub2', 'svgs', 'svbs', 'svbsl', 'svds', 'slg', 'sub1l', 'sub2l', 'svgsl', 'svgslp', 'svgsw', 'svgswp', 'svbslp', 'slgl', 'slglp', 'sub1lp', 'pzadd0', coisub=1)
+add('substrate_current', 'the substrate current (coisub 1) with sub1, sub2, svgs, svbs, svbsl, svds, slg, sub1l, sub2l and their size dependences moved, and pzadd0 = 0.01 (the potential of the impact ionization, hsmhveval.c 4299-4315, 4387, 4556): id-vds at vgs = 5 V, drain and bulk currents', bias=dict(vg=5.0), analysis=VD_SWEEP, overrides=ISUB, cells=DC_I('i(vd)', 'i(vb)'))
 add('bulk_potential_change', 'the impact-ionization induced bulk potential change (coisub 1, ibpc1, ibpc2, and in HiSIM_HV 2 ibpc1l, ibpc1lp): id-vds at vgs = 5 V', bias=dict(vg=5.0), analysis=VD_SWEEP, overrides=perturb('ibpc1', 'ibpc2', 'ibpc1l', 'ibpc1lp', coisub=1), cells=DC_I('i(vd)', 'i(vb)'))
 GIDL = perturb('gidl1', 'gidl2', 'gidl3', 'gidl4', 'gidl5', cogidl=1)
 add('gidl_idvd', 'GIDL (cogidl 1) with gidl1-5 moved: vds to 20 V at vgs = 0 V, drain and bulk currents', analysis=VD_SWEEP, overrides=GIDL, cells=DC_I('i(vd)', 'i(vb)'))
@@ -378,7 +384,8 @@ add('noise_binned', 'the output noise of the binned card, cothrml 1, coflick 1, 
 # its parameter acts, and the binned rows above do not switch every mechanism on
 BINNED_INTO = {
     'body_diode_reverse_room': ('cisbk', 'vdiffj', 'js0sw'), 'body_diode_reverse_hot': ('cisbk', 'vdiffj', 'js0sw'),
-    'body_diode_junction_params': ('js0', 'nj'),
+    'body_diode_junction_params': ('js0', 'nj'), 'body_diode_forward_knee': ('vdiffj',),
+    'junctions_drain_source_knee': ('js0d', 'js0s', 'js0swd', 'js0sws', 'njd', 'njs', 'cisbkd', 'cisbks', 'vdiffjd', 'vdiffjs'),
     'junctions_drain_source': ('js0d', 'js0s', 'js0swd', 'js0sws', 'njd', 'njs', 'cisbkd', 'cisbks', 'vdiffjd', 'vdiffjs'),
     'junctions_drain_source_hot': ('js0d', 'js0s', 'js0swd', 'js0sws', 'njd', 'njs', 'cisbkd', 'cisbks', 'vdiffjd', 'vdiffjs'),
     'noise_flicker': ('falph',), 'gate_current_room': ('fn2',), 'gate_current_accumulation': ('glkb1', 'glkb2'),
@@ -390,7 +397,9 @@ BINNED_INTO = {
 BINNED_NAMES = binned_params()
 for case in CASES:
     bases = BINNED_INTO.get(case.name, ())
-    coefficients = {k: v for k, v in BIN.items() if BINNED_NAMES[k] in bases and k in KNOWN}
+    # a binned coefficient of the source junction left out takes the drain's (hsmhv2set.c 746-750, 848-852, 950-954): the
+    # source's are set 0.9 times the drain's, so each one moves the answer by itself
+    coefficients = {k: (float(f'{v * 0.9:.4g}') if BINNED_NAMES[k] in JD_SOURCE else v) for k, v in BIN.items() if BINNED_NAMES[k] in bases and k in KNOWN}
     if coefficients:
         case.overrides = case.overrides | coefficients
         case.condition += f'; the binned coefficients of {", ".join(b for b in bases if b in KNOWN)} set as on the binned card'
@@ -405,14 +414,15 @@ for cotemp in (1, 2, 3):
 # the params no cell can move, with the reason (each set in some cell all the same, so the twin reads it): the matrix header
 # names them
 G = 'hsmhv' if GEN == 1 else 'hsmhv2'  # the prefix of ngspice's source files of this model
+BIN_RANGE = (f'on one card it is read only by {G}set.c, which warns when the instance lies outside lmin-lmax, wmin-wmax; the '
+             'choice of a card among several by these ranges is the netlist reader\'s (refused below)')
 SOA = f'a safe-operating-area limit: {G}soachk.c compares the node voltages with it and prints a warning, the solution does not read it'
 UNMOVABLE = {
     'info': f'it selects what {G}ld.c prints', 'show': f'it selects what {G}ld.c prints',
     'coiprv': f'read only by {G}set.c', 'copprv': f'it lets {G}eval.c start the surface-potential iteration from the previous solution, which moves the start of the iteration, not its solution',
     'coerrrep': f'it selects whether {G}set.c reports a parameter out of range',
     'isbreak': f'read only by {G}set.c', 'rwell': f'read only by {G}set.c',
-    'lmin': f'{G}set.c only warns when the instance lies outside lmin-lmax and selects no bin by it', 'lmax': f'{G}set.c only warns when the instance lies outside lmin-lmax and selects no bin by it',
-    'wmin': f'{G}set.c only warns when the instance lies outside wmin-wmax and selects no bin by it', 'wmax': f'{G}set.c only warns when the instance lies outside wmin-wmax and selects no bin by it',
+    'lmin': BIN_RANGE, 'lmax': BIN_RANGE, 'wmin': BIN_RANGE, 'wmax': BIN_RANGE,
     'vgs_max': SOA, 'vgd_max': SOA, 'vgb_max': SOA, 'vds_max': SOA, 'vbs_max': SOA, 'vbd_max': SOA,
     'vgsr_max': SOA, 'vgdr_max': SOA, 'vgbr_max': SOA, 'vbsr_max': SOA, 'vbdr_max': SOA,
     'dlyov': 'hsmhvset.c 391 (hsmhv2set.c 493) sets it to 0 whatever the card gives', 'rth0r': 'hsmhvset.c 418 (hsmhv2set.c 519) sets it to 0 whatever the card gives (not used in this version)',
@@ -420,7 +430,6 @@ UNMOVABLE = {
     'qdftvd': f'read only by {G}set.c', 'rbdb': f'read only by {G}set.c', 'rbsb': f'read only by {G}set.c',
     'qovsm': 'read only by hsmhvset.c', 'rd26': 'the alias of qovsm (hsmhvset.c 737), which only hsmhvset.c reads',
     'vbsmin': 'its one read, hsmhveval.c 433 (hsmhv2eval.c 515), is commented out',
-    'pzadd0': 'hsmhveval.c 4299 (hsmhv2eval.c 4377) computes Pzadd from it, and nothing reads Pzadd',
     'lfalph': 'binned by the set code, but the noise reads the model falph (hsmhvnoi.c 144, hsmhv2noi.c 186)',
     'wfalph': 'binned by the set code, but the noise reads the model falph (hsmhvnoi.c 144, hsmhv2noi.c 186)',
     'pfalph': 'binned by the set code, but the noise reads the model falph (hsmhvnoi.c 144, hsmhv2noi.c 186)',
@@ -428,28 +437,18 @@ UNMOVABLE = {
 if GEN == 2:
     UNMOVABLE |= {
         'coldrift': 'hsmhv2set.c 183-186 sets it to 1 whatever the card gives (inactivated, Ldrift = ldrift1 + ldrift2)',
-        'cvbk': 'read only by hsmhv2set.c', 'vdiffj': 'it fills vdiffjd and vdiffjs when the card leaves them out (hsmhv2set.c 614), and the card gives them',
-        'njsw': 'it fills njswd and njsws when the card leaves them out (hsmhv2set.c), and the card gives them',
+        'cvbk': 'read only by hsmhv2set.c, which warns that cvb has inactivated it (hsmhv2set.c 994)',
     }
 # the params the evaluation reads that no row moves (measured with ngspice-47, every row that sets them put back one at a
 # time): named with where they are read, not closed
 NOT_MOVED = {1: {
     'fn2': 'the Fowler-Nordheim current, hsmhveval.c 4757: no change in the gate-current rows from -10 V to 10 V',
     'lfn2': 'the binned fn2 (hsmhveval.c 4757)', 'wfn2': 'the binned fn2 (hsmhveval.c 4757)', 'pfn2': 'the binned fn2 (hsmhveval.c 4757)',
-    'njsw': 'the sidewall saturation current of hsmhvtemp_eval.h 305: no change in body_diode_junction_params at 150 C',
-    'vdiffj': 'the junction breakdown knee of hsmhvtemp_eval.h 349: no change in the reverse rows to 20 V',
-    'lvdiffj': 'the binned vdiffj (hsmhvtemp_eval.h 349)', 'wvdiffj': 'the binned vdiffj (hsmhvtemp_eval.h 349)', 'pvdiffj': 'the binned vdiffj (hsmhvtemp_eval.h 349)',
     'lnsubpsti2': 'the binned nsubpsti2 (hsmhvtemp.c 248), a coefficient sized from the card value, under 1e-9 against nsubpsti2 = 1 of the sti row',
     'wnsubpsti2': 'the binned nsubpsti2 (hsmhvtemp.c 248), a coefficient sized from the card value, under 1e-9 against nsubpsti2 = 1 of the sti row',
     'pnsubpsti2': 'the binned nsubpsti2 (hsmhvtemp.c 248), a coefficient sized from the card value, under 1e-9 against nsubpsti2 = 1 of the sti row',
 }, 2: {
     'pfn2': 'the binned fn2 (hsmhv2eval.c)', 'wfn2': 'the binned fn2 (hsmhv2eval.c)',
-    'vdiffjd': 'the drain junction breakdown knee of hsmhv2temp_eval_dio.h 137: no change in the junction rows',
-    'lvdiffj': 'the binned vdiffj, which only fills the binned vdiffjd, vdiffjs (hsmhv2set.c 745, 847, 949)',
-    'wvdiffj': 'the binned vdiffj, which only fills the binned vdiffjd, vdiffjs (hsmhv2set.c 745, 847, 949)',
-    'pvdiffj': 'the binned vdiffj, which only fills the binned vdiffjd, vdiffjs (hsmhv2set.c 745, 847, 949)',
-    'lvdiffjd': 'the binned vdiffjd (hsmhv2temp_eval_dio.h 137)', 'pvdiffjd': 'the binned vdiffjd (hsmhv2temp_eval_dio.h 137)', 'wvdiffjd': 'the binned vdiffjd (hsmhv2temp_eval_dio.h 137)',
-    'lvdiffjs': 'the binned vdiffjs (hsmhv2temp_eval_dio.h)', 'pvdiffjs': 'the binned vdiffjs (hsmhv2temp_eval_dio.h)', 'wvdiffjs': 'the binned vdiffjs (hsmhv2temp_eval_dio.h)',
     'lcisbks': 'the binned cisbks (hsmhv2eval_dio.c 269)', 'pcisbks': 'the binned cisbks (hsmhv2eval_dio.c 269)', 'wcisbks': 'the binned cisbks (hsmhv2eval_dio.c 269)',
     'ljs0s': 'the binned js0s (hsmhv2temp_eval_dio.h)', 'pjs0s': 'the binned js0s (hsmhv2temp_eval_dio.h)', 'wjs0s': 'the binned js0s (hsmhv2temp_eval_dio.h)',
     'ljs0sws': 'the binned js0sws (hsmhv2temp_eval_dio.h)', 'pjs0sws': 'the binned js0sws (hsmhv2temp_eval_dio.h)', 'wjs0sws': 'the binned js0sws (hsmhv2temp_eval_dio.h)',
@@ -682,9 +681,20 @@ pub module Source(p: Electrical, n: Electrical) {
 analog for Source { v(p, n) +> dc * source_scale() + ac_stim(ac); }
 '''
 
+# the bin choice among several cards, measured with ngspice-47 on the nmos card: hm.1 (lmin = 0, lmax = 3 um, vfbc = -1.0) and
+# hm.2 (lmin = 3 um, lmax = 100 um, vfbc = -1.2), W = 50 um, vgs = vds = 5 V
+BIN_SELECTION = {g: ('the choice among the cards hm.1, hm.2, ... of the one whose lmin-lmax, wmin-wmax holds the instance is made by '
+                     'the netlist reader of ngspice-47, outside the device (src/spicelib/parser/inpgmod.c lines 309-320 list '
+                     f'HiSIMHV{g} as binnable, inp2m.c line 84 calls INPgetModBin with the instance line), and a twin is one module '
+                     f'with one set of params, so the selection has no twin. Measured in ngspice-47 with hm.1 (lmin = 0, lmax = 3 um, '
+                     f'vfbc = -1.0) and hm.2 (lmin = 3 um, lmax = 100 um, vfbc = -1.2), W = 50 um, vgs = vds = 5 V: L = 2 um gives '
+                     f'i(vd) = {a} A, that of hm.1 alone, and L = 5 um {b} A, that of hm.2 alone. The device itself only checks the '
+                     f'instance against lmin-lmax, wmin-wmax (hsmhv{"" if g == 1 else "2"}set.c); the binned rows are the l, w, p '
+                     'parameters of one card, and the range parameters are set in `instance_flags_op`')
+                 for g, a, b in ((1, '-1.4477062657e-02', '-7.9289016987e-03'), (2, '-2.8465581851e-02', '-8.6576653270e-03'))}
 REFUSED = [
     ('well-proximity and stress parameters of the BSIM kind', 'dc', 'HiSIM_HV has no well-proximity effect: hsmhv{0}.c names no `sca`/`scb`/`scc`/`web`/`wec`; its stress is the STI/LOD model (`coisti`, sa, sb, sd, the *sti* parameters), which the rows `sti` and `binned_features` cover'),
-    ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'hsmhv{0}set.c only warns when the instance lies outside lmin-lmax, wmin-wmax and selects no bin by them; the binned rows are the l, w, p parameters of one card at two geometries and two binning exponents, and the range parameters are set in `instance_flags_op`'),
+    ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', '{1}'),
     ('the initial conditions `ic` in a transient with uic', 'tran', 'the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the `ic` param is set in the operating-point twin `instance_flags_op`, where both sides ignore them'),
 ]
 
@@ -733,7 +743,7 @@ def main():
         qs = ', '.join(f'"{x}"' for x in q)
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'case = "{name}"', f'quantities = [{qs}]', f'contract = "{c}"', '']
     for cond, analysis, reason in REFUSED:
-        head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'reason = "{reason.format("" if GEN == 1 else "2")}"', '']
+        head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'reason = "{reason.format("" if GEN == 1 else "2", BIN_SELECTION[GEN])}"', '']
     for cond, analysis, reason in qa_notes:
         head += ['[[cell]]', f'condition = "{cond}"', f'analysis = "{analysis}"', f'reason = "{reason}"', '']
     open(f'{OUT}/matrix.toml', 'w').write('\n'.join(head))
