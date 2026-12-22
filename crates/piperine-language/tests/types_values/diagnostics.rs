@@ -54,3 +54,14 @@ fn diag02_ac4_trait_used_type_report_e0189() {
         assert!(found[0].1.contains("`Tr`"), "{src}: {found:?}");
     }
 }
+
+#[test]
+fn diag04_ac2_method_does_not_exist_receiver_str_tuple() {
+    // DIAG-04 AC 2 (CD-93): the catalogue of methods is closed (Appendix H rule 1), so a method missing on a `str`, a tuple,
+    // `()` or a function pointer is `E0161`
+    for body in ["let a = \"abc\".len();", "let a = (1, 2).len();", "let a = ().abs();", "let f = h; let a = f.call(1.0);"] {
+        let src = format!("fn h(x: f64) -> f64 {{ x }} module Top() {{ }} analog for Top {{ {body} }}");
+        let found = CheckedSource::standard_findings(&src);
+        assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0161"], "{body}: {found:?}");
+    }
+}

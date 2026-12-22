@@ -70,6 +70,7 @@ impl AnalogLowering<'_, '_, '_> {
         })?;
         let name = self.quantity_name(trait_path);
         let file = design.declaration_data(implementation).file;
+        self.repeated_quantity_keys(implementation);
         let mut units = String::new();
         if let Some(expression) = self.capability_constant(implementation, trait_declaration, "UNITS") {
             let value_span = design.expression_node(expression).span;
@@ -91,6 +92,19 @@ impl AnalogLowering<'_, '_, '_> {
         // the access is the name of the probe function that reads the quantity through this capability (`v` for `Potential<Voltage>`)
         let access = self.quantity_type(trait_path).and_then(|quantity| design.probe_function_of(capability, quantity)).and_then(|function| design.declaration_data(function).name.as_ref().map(|name| name.text.clone())).unwrap_or_default();
         Some(IrQuantity { name, access, units, abstol })
+    }
+
+    /// `E0204` for each quantity key (`UNITS`, `ABSTOL`) `implementation` writes more than once (Part II §4 rule 5).
+    fn repeated_quantity_keys(&mut self, implementation: DeclarationId) {
+        let design = self.state.design;
+        let mut written = std::collections::BTreeSet::new();
+        for child in &design.declaration_data(implementation).children {
+            let data = design.declaration_data(*child);
+            let (DeclarationKind::Const(_), Some(name)) = (&data.kind, &data.name) else { continue };
+            if matches!(name.text.as_str(), "UNITS" | "ABSTOL") && !written.insert(name.text.clone()) {
+                self.quantity_attribute_fault(data.file, name.span, &name.text, "is written twice");
+            }
+        }
     }
 
     /// The declaration of the quantity type `Q` in the `Potential<Q>` or `Flow<Q>` path `trait_path` of an impl.

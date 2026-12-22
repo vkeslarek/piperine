@@ -1817,3 +1817,15 @@ fn name14_ac3_model_names_q_k_b_eps0_e() {
         assert!(help.contains(new), "the help of `{old}` names `{new}`: {help}");
     }
 }
+
+#[test]
+fn diag04_ac4_extern_declaration_has_wrong_abi_string_signature() {
+    // DIAG-04 AC 4 (§3 rule 10): an ABI string other than `"C"` and `"intrinsic"`, and a non-scalar type in the signature
+    // of an `extern "C" fn`, are `E0125`; a scalar signature is not
+    for src in ["extern \"D\" fn f(x: f64) -> f64;", "extern \"C\" fn g(x: [f64; 2]) -> f64;", "extern \"C\" fn h(x: f64) -> (f64, f64);"] {
+        let design = PomSource::with_core(&format!("{src}\nmodule Top() {{ }}\n"));
+        assert_eq!(PomSource::codes(&design), ["E0125"], "{src}");
+    }
+    let design = PomSource::with_core("extern \"C\" fn k(x: f64, n: u32, b: bool) -> f64;\nmodule Top() { }\n");
+    assert!(PomSource::codes(&design).is_empty(), "{:?}", PomSource::codes(&design));
+}

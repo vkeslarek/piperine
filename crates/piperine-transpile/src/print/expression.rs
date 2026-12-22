@@ -735,7 +735,7 @@ impl<'a> ExpressionPrinter<'a> {
     /// the control; the value and the slope are read at the value of `x`, and the tangent of `x` goes through the slope
     /// (`Real::compose`), so the derivative of a contribution is that of the interpolant (§22.2.15 rule 5); plain code reads the
     /// value alone.
-    fn table_piece(&self, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, part: TablePart) -> Result<ExpressionPiece, TranspileError> {
+    fn table_piece(&self, e: ExpressionId, x: ExpressionId, table: &[(piperine_ir::IrReal, piperine_ir::IrReal)], control: &piperine_ir::TableControl, part: TablePart) -> Result<ExpressionPiece, TranspileError> {
         let samples: Vec<String> = table.iter().map(|(a, v)| format!("({}, {})", Text::real(a.get()), Text::real(v.get()))).collect();
         // `x` initializes a `let`: no operator binds it, so it takes no parentheses
         let at = self.piece(x)?.at(Precedence::Low);
@@ -748,8 +748,10 @@ impl<'a> ExpressionPrinter<'a> {
             TablePart::Slope => "x_.compose(model_.slope(x_.value()), model_.derivative(x_.value(), 2))".to_string(),
             TablePart::Derivative(order) => format!("x_.compose(model_.derivative(x_.value(), {order}), model_.derivative(x_.value(), {}))", order + 1),
         };
+        let origin = self.ir.expression_origin(e);
+        let call = format!("{}:{}:{}", origin.file, origin.line, origin.column);
         Ok(ExpressionPiece::new(
-            format!("{{ static TABLE_: std::sync::OnceLock<runtime::TableModel> = std::sync::OnceLock::new(); let model_ = TABLE_.get_or_init(|| runtime::TableModel::new(&[{}], \"{}\")); let x_ = {at}; {result} }}", samples.join(", "), control.text()),
+            format!("{{ static TABLE_: std::sync::OnceLock<runtime::TableModel> = std::sync::OnceLock::new(); let model_ = TABLE_.get_or_init(|| runtime::TableModel::new(&[{}], \"{}\", {call:?})); let x_ = {at}; {result} }}", samples.join(", "), control.text()),
             Precedence::Atom,
         ))
     }
@@ -829,9 +831,9 @@ impl<'a> ExpressionPrinter<'a> {
                 };
                 atom(format!("{}.{name}()", self.piece(*arg)?.at(Precedence::Atom)))
             }
-            Expression::Table { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Value),
-            Expression::TableSlope { abscissa: x, table, control } => self.table_piece(*x, table, control, TablePart::Slope),
-            Expression::TableDerivative { abscissa: x, order, table, control } => self.table_piece(*x, table, control, TablePart::Derivative(*order)),
+            Expression::Table { abscissa: x, table, control } => self.table_piece(e, *x, table, control, TablePart::Value),
+            Expression::TableSlope { abscissa: x, table, control } => self.table_piece(e, *x, table, control, TablePart::Slope),
+            Expression::TableDerivative { abscissa: x, order, table, control } => self.table_piece(e, *x, table, control, TablePart::Derivative(*order)),
             // a closure is a function value, the `Rc<dyn Fn>` every function value is, printed as that type
             Expression::Closure { .. } => self.typed_function_value(e, self.closure_value(e)?),
             Expression::Dispatch { value, arms } => self.dispatch(e, *value, arms),

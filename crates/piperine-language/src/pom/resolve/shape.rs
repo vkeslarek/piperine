@@ -5,11 +5,12 @@
 //! a port the classifier made one.
 
 use super::super::body::{GenericArgumentNode, GenericArgumentsNode, BodyTypeKind};
-use super::super::declaration::{DeclarationKind, Direction, FieldData, DeclaredFieldsForm};
+use super::super::declaration::{DeclarationKind, Direction, FieldData, FnData, FnParamData, DeclaredFieldsForm};
 use super::super::Design;
 use super::super::ids::{DeclarationId, FileId, BodyTypeId};
 use super::super::resolution::{NatureKind, PortKind, PomResolution};
 use super::privilege::StdPrivilege;
+use super::super::language_items::PrimitiveType;
 use crate::msl::{Diagnostic, Span};
 
 /// The structural checks over declarations alone, for one design.
@@ -41,6 +42,11 @@ impl<'design> DeclarationShapeCheck<'design> {
                 DeclarationKind::Module(m) if m.is_intrinsic() => self.intrinsic_module(id, &mut out),
                 DeclarationKind::Module(m) if m.abi.is_some() => self.extern_module(id, &mut out),
                 DeclarationKind::Struct(s) if s.abi.is_some() => self.extern_struct(id, &mut out),
+                DeclarationKind::Fn(f) if self.abi_fault(f, &data.children).is_some() => {
+                    if let (Some(message), Some(name)) = (self.abi_fault(f, &data.children), &data.name) {
+                        out.push((data.file, Diagnostic::new("E0125", message.to_string(), name.span, "here")));
+                    }
+                }
                 DeclarationKind::Fn(f) => {
                     let in_trait = data.parent.is_some_and(|p| matches!(design.declaration_data(p).kind, DeclarationKind::Trait(_)));
                     let message = match (f.abi.is_some(), f.body.is_some()) {
@@ -62,6 +68,34 @@ impl<'design> DeclarationShapeCheck<'design> {
             }
         }
         out
+    }
+
+    /// Why the ABI of the function `function`, with the parameters among `children`, is not one (§3 rule 10, `E0125`):
+    /// a function takes `"C"` or `"intrinsic"`, and an `extern "C" fn` takes and returns `bool`, integer and float
+    /// scalars only. `None` for a function with no ABI or an allowed one.
+    fn abi_fault(&self, function: &FnData, children: &[DeclarationId]) -> Option<&'static str> {
+        let abi = function.abi.as_ref()?;
+        if abi.is_intrinsic_abi() {
+            return None;
+        }
+        if abi.str_value().as_deref() != Some("C") {
+            return Some("a function takes the ABI `\"C\"` or `\"intrinsic\"`");
+        }
+        let parameters = children.iter().filter_map(|child| match &self.design.declaration_data(*child).kind {
+            DeclarationKind::FnParam(FnParamData::Named { value_type }) => Some(Some(*value_type)),
+            DeclarationKind::FnParam(_) => Some(None),
+            _ => None,
+        });
+        let scalar = parameters.chain(function.return_type.map(Some)).all(|written| written.is_some_and(|ty| self.is_scalar(ty)));
+        (!scalar).then_some("an `extern \"C\" fn` takes and returns `bool`, integer and float scalars only")
+    }
+
+    /// Whether the written type `ty` is `bool`, an integer or a float.
+    fn is_scalar(&self, ty: BodyTypeId) -> bool {
+        let design = self.design;
+        let BodyTypeKind::Path(path) = &design.type_node(ty).kind else { return false };
+        let Some(segment) = design.path_node(*path).segments.last() else { return false };
+        matches!(design.language_items().primitive(segment.resolution), Some(PrimitiveType::Bool | PrimitiveType::Number { .. }))
     }
 
     /// §8.5.8: an `extern "intrinsic"` module is a core module, declared in `std` only (`E0125`); its ports and result are its
