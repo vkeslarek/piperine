@@ -422,12 +422,17 @@ def render(name, notes):
         if device.key == "vdmos":
             out.extend(["## `VdmosSelfHeating(d, g, s, tj, tcase)`", "",
                         "The same params as `Vdmos` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4). It computes the temperature from `device_kelvin(...) + potential(tj)` and gives the dissipated power to `tj`; `rthjc`, `rthca`, `cthj`, `rth_ext`, `derating` are the thermal network of the model and are read by this module only.", ""])
-    out.extend(exclusions(chosen))
+    if name == "bipolar":
+        out.extend(hicum2_sections())
+    listed = exclusions(chosen)
+    if name == "bipolar":
+        listed[-1:-1] = HICUM2_EXCLUSIONS
+    out.extend(listed)
     out.append("## Decisions taken")
     out.append("")
     icnames = ", ".join(f"`{row.msl}`" for row in chosen[0].instance if row.msl.startswith("icv"))
     common = [note.replace("{example}", EXAMPLE[name]).replace("{icnames}", icnames) for note in COMMON]
-    for index, note in enumerate(common + notes, 1):
+    for index, note in enumerate(common + notes + (HICUM2_NOTES if name == "bipolar" else []), 1):
         out.append(f"{index}. {note}")
     out.append("")
     return "\n".join(out)
@@ -596,6 +601,105 @@ FAMILY_NOTES["bipolar"] = FAMILY_NOTES["bipolar"] + [
 ]
 
 PAGES["bipolar"]["devices"].append("vbic")
+# HICUM level 2 (T113): the sections `Hicum2` and `Hicum2SelfHeating` of the page `bipolar`, its rows with no param and
+# its decisions. Kept apart from the generic rules above: the units of HICUM's names are its manual's (several names
+# mean another quantity in other devices), and the given-ness of each row is the one `hicum2setup.c` and `hicumL2.cpp`
+# read. `render` appends these to the page `bipolar` after the sections of its `devices`.
+
+HICUM2_UNITS = """
+area:- m:- temp:°C dt:K tnom:°C
+c10:A^2~s qp0:C ich:A hf0:- hfe:- hfc:- hjei:- ahjei:- rhjei:- hjci:-
+ibeis:A mbei:- ireis:A mrei:- ibeps:A mbep:- ireps:A mrep:- mcf:- tbhrec:s ibcis:A mbci:- ibcxs:A mbcx:-
+ibets:A abet:- tunode:- favl:1/V qavl:C kavl:- alfav:1/K alqav:1/K alkav:1/K
+rbi0:Ω rbx:Ω fgeo:- fdqr0:- fcrbi:- fqi:- re:Ω rcx:Ω
+itss:A msf:- iscs:A msc:- tsf:s rsu:Ω csu:F
+cjei0:F vdei:V zei:- ajei:- cjep0:F vdep:V zep:- ajep:- cjci0:F vdci:V zci:- vptci:V cjcx0:F vdcx:V zcx:- vptcx:V
+fbcpar:- fbepar:- cjs0:F vds:V zs:- vpts:V cscp0:F vdsp:V zsp:- vptsp:V
+t0:s dt0h:s tbvl:s tef0:s gtfe:- thcs:s ahc:- fthc:- rci0:Ω vlim:V vces:V vpt:V aick:- delck:- tr:s vcbar:V icbar:A
+acbar:- cbepar:F cbcpar:F alqf:- alit:- flnqs:- kf:A^(1-af) af:- cfbe:- flcono:- kfre:A^(1-afre) afre:- latb:- latl:-
+vgb:V alt0:1/K kt0:1/K^2 zetaci:- alvs:1/K alces:1/K zetarbi:- zetarbx:- zetarcx:- zetare:- zetacx:- vge:V vgc:V vgs:V
+f1vg:V/K f2vg:V/K zetact:- zetabet:- alb:1/K dvgbe:V zetahjei:- zetavgbe:- flsh:- rth:K/W zetarth:- alrth:1/K cth:J/K
+flcomp:- vbe_max:V vbc_max:V vce_max:V
+"""
+
+# the instance rows that are no param: `hicum2param.c` refuses them (`E_BADPARM`), they are read-only quantities
+HICUM2_READ_ONLY = {"tk", "dtsh", "it"}
+
+# the rows whose declaration or given-ness the generic rules cannot state: what `hicum2setup.c`, `hicumL2.cpp` and
+# `hicumL2temp.cpp` do with them; `(name, declaration, given-ness, where)`
+HICUM2_ROWS = {
+    "area": ("area", "`f64 = 1.0`", "default", "none"),
+    "dt": ("dtemp", "`f64 = 0.0`", "default (ngspice adds it to the temperature even when `temp` is given, `hicumL2temp.cpp` 131)", "none"),
+    "favl": ("favl", "`Option<f64>`", "option: given, even as 0, limits the internal B-C voltage against the avalanche voltage `3 vdci_t` (`hicumL2.cpp` 1759); the avalanche current itself needs `favl > 0` and `cjci0 > 0` (`hicumL2.cpp` 1131); left out, 0", "none"),
+    "rbx": ("rbx", "`f64 = 0.0`", "default (ngspice reads `rbxGiven && rbx != 0`, `hicumL2.cpp` 2250, which with the default 0 is `rbx != 0`): non-zero gives the external base node `bp` (`hicum2setup.c` 573); 0 makes `b` and `bp` one node", "none"),
+    "re": ("re", "`f64 = 0.0`", "default (ngspice reads `reGiven && re != 0`, `hicumL2.cpp` 2257, which with the default 0 is `re != 0`): non-zero gives the internal emitter node `ei` (`hicum2setup.c` 588); 0 makes `e` and `ei` one node", "none"),
+    "rcx": ("rcx", "`f64 = 0.0`", "default (ngspice reads `rcxGiven && rcx != 0`, `hicumL2.cpp` 2243, which with the default 0 is `rcx != 0`): non-zero gives the internal collector node `ci` (`hicum2setup.c` 557); 0 makes `c` and `ci` one node", "none"),
+    "rsu": ("rsu", "`f64 = 0.0`", "default (ngspice reads `rsuGiven && rsu != 0`, `hicumL2.cpp` 2264, which with the default 0 is `rsu != 0`): non-zero gives the internal substrate node `si` (`hicum2setup.c` 603); 0 makes `s` and `si` one node", "none"),
+    "t0": ("t0", "`f64 = 0.0`", "default (ngspice reads `t0Given && t0 > 0`, `hicum2setup.c` 477, which with the default 0 is `t0 > 0`): above 0, with `alit` or `alqf` above 0 and `flnqs` non-zero or `flcomp` under 2.3, turns on the vertical NQS nodes `xf`, `xf1`, `xf2` (`hicum2setup.c` 646)", "none"),
+    "rth": ("rth", "`f64 = 0.0`", "default (ngspice reads `rthGiven && rth > 0`, `hicum2setup.c` 476, which with the default 0 is `rth > 0`; `rthGiven` also raises a `cth` under 1e-12 to 1e-12, `hicum2setup.c` 460, which only the self-heating reads): above 0 with `flsh` 1 or 2 turns on self-heating", "none"),
+    "tunode": ("tunode", "`i32 = 1`", "default", "none (ngspice returns no error: 1 puts the tunnelling current on the peripheral junction `bp`-`ei`, 0 on the internal one `bi`-`ei`; any other value computes no tunnelling current, `hicumL2.cpp` 801-840, and stamps that zero on `bi`-`ei`, 2295)"),
+    "flnqs": ("flnqs", "`i32 = 0`", "default", "none (ngspice returns no error: non-zero turns on the vertical NQS nodes, with `t0` and `alit` or `alqf`, `hicum2setup.c` 477)"),
+    "cfbe": ("cfbe", "`i32 = -1`", "default", "none (ngspice returns no error: -1 puts the flicker noise of the base current on `bi`-`ei`, any other value on `bp`-`ei`, `hicum2noise.c` 185)"),
+    "flcono": ("flcono", "`i32 = 0`", "default", "none (ngspice returns no error, and reads it nowhere: ngspice-47 has no correlated noise, Decisions taken)"),
+    "flsh": ("flsh", "`i32 = 0`", "default", "none (ngspice returns no error: 1 or 2 turns on self-heating with `rth` given and above 0, `hicum2setup.c` 476; 1 heats with the power of the transfer and avalanche currents, 2 adds the power of the junction currents, of `rbi` and of the series resistances, `hicumL2.cpp` 2113-2140)"),
+    "flcomp": ("flcomp", "`f64 = 0.0`", "default (a real in ngspice's table: the version number of the model the card was written for, compared with 2.3 and 2.4)", "none"),
+}
+
+HICUM2_INTRO = "ngspice: element `Q`, `.model ... npn|pnp`, level 8 (`hicum2/`). HICUM level 2 (version 2.4.0 of the model): the transfer current of the generalized integral charge-control relation, whose hole charge the model iterates in a loop of its own (`calc_it`, `hicumL2.cpp` 997-1080), the base, avalanche, tunnelling and substrate currents, the depletion and minority charges, the vertical non-quasi-static nodes and the lateral NQS shunt of the base resistance. The substrate is a port (`s`, design 3.1 rule 5). `rcx`, `rbx`, `re`, `rsu` given and non-zero, and `rbi0` non-zero, give the internal nodes `ci`, `bp`, `ei`, `si`, `bi`; `flsh` 1 or 2 with `rth` above 0 gives the internal thermal node `dt` of the temperature rise, which this module keeps inside (ngspice creates it when the instance has no fifth terminal, `hicum2setup.c` 633)."
+
+HICUM2_SELF_HEATING_INTRO = "The same params as `Hicum2` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4): it is ngspice's instance with its fifth terminal `temp`. The thermal port `dt` (`Thermal`, as HICUM names its thermal node) carries the temperature rise over the device temperature: the module computes its temperature from `device_kelvin(...) + dtemp + potential(dt)`, gives the dissipated power to `dt` and puts the thermal resistance `rth` and capacitance `cth` between `dt` and the reference. With `flsh` 0, or `rth` left out or 0, ngspice disconnects the terminal (`hicum2setup.c` 641) and the module leaves `dt` without a branch."
+
+HICUM2_EXCLUSIONS = [
+    "| `ic` (the vector of initial conditions) | hicum2 | `ic-vector`: the scalar params `icvbe`, `icvce`, `icvcs` |",
+    "| `version` | hicum2 | `level-version`: the module |",
+    "| `type`, `npn`, `pnp` | hicum2 | `type-keyword`: the param `polarity` |",
+    "| `tk`, `dtsh`, `it` | hicum2 | none of the list: ngspice's table marks them settable, but `hicum2param.c` refuses them (`E_BADPARM`); they are read-only quantities and are the operating-point variables `tk`, `dtsh`, `it` (Decisions taken) |",
+]
+
+HICUM2_NOTES = [
+    "**`Hicum2` keeps the thermal node inside; `Hicum2SelfHeating` makes it the port `dt`** (design 3.1 rule 4, 3.2 rule 5: HICUM names its thermal node `dT`, ngspice's terminal is `temp`). Both modules have the same params and share their equations through the functions of `hicum2.msl`. ngspice's instance param `dt` is the param `dtemp` (spec 22.13 rule 10), which also leaves the name `dt` to the thermal port.",
+    "**HICUM's `ic` vector is the scalar params `icvbe`, `icvce`, `icvcs`**, named after ngspice's fields `HICUMicVBE`, `HICUMicVCE`, `HICUMicVCS` (`hicum2param.c` 48-63): given, the branch is held at the value in the operating point of a transient (section 16 H7). ngspice's table has no scalar names for them.",
+    "**`favl` is the one `Option<f64>` of the model**: `hicumL2.cpp` 1759 limits the B-C voltage when it is given, even as 0. `rbx`, `re`, `rcx`, `rsu`, `t0`, `rth`, which the map lists as given-ness reads, are `f64 = 0.0`: ngspice reads each as `given && value != 0` (or `> 0`), which with the default 0 is the value test alone (decision 1: the read changes no value). The table says where each is read.",
+    "**`tunode`, `flnqs`, `cfbe`, `flcono`, `flsh` are `i32`** (`IF_INTEGER` in ngspice's table), **`flcomp` is `f64`** (`IF_REAL`: a version number). ngspice returns no error for any of their values, so none has a `where` (design 3.5 rule 1); the table states what each value does.",
+    "**`tk`, `dtsh`, `it` are not params**: ngspice's table writes them `IOPU`, but `HICUMparam` returns `E_BADPARM` for them; they are the device temperature, its rise by self-heating and the transfer current, reported as operating-point variables. Design 3.9 has no row for a settable-looking name that is read-only; the row of the table above says so.",
+    "**`flcono` is a param that changes nothing**: ngspice-47 reads it nowhere (`hicum2noise.c` has no correlated noise); the module keeps it so a card that sets it is accepted, and its noise has no correlation term, as ngspice's.",
+    "**The units are HICUM's manual's**: `c10` is A²s, `qp0` and `qavl` are charges, `favl` is 1/V, `vlim` is a voltage; the generic table of the tool gives other units to these names for other devices.",
+]
+
+
+def hicum2_table():
+    """The table of the params of `Hicum2`, from the section `hicum2` of `models/bipolar.md`."""
+    device = parse("bipolar")["hicum2"]
+    units_of = dict(entry.split(":", 1) for entry in HICUM2_UNITS.split())
+    lines = ["| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |", "| --- | --- | --- | --- | --- | --- | --- |",
+             "| `polarity` | `npn`, `pnp` | `BjtPolarity = BjtPolarity::Npn` | — | The type keyword of the model card: `npn`, `pnp` (ngspice's `type`). | default (ngspice: an unknown type is `npn`, `hicum2setup.c` 38) | none |"]
+    seen = set()
+    for table, rows in (("instance", device.instance), ("model", device.model)):
+        for row in rows:
+            if row.typ in ("real vector", "string") or row.ngspice in HICUM2_READ_ONLY or row.ngspice in seen:
+                continue
+            seen.add(row.ngspice)
+            if row.ngspice in HICUM2_ROWS:
+                name, declaration, given, where = HICUM2_ROWS[row.ngspice]
+            else:
+                name, declaration, given, where = declare(device, row, table)
+            unit = units_of.get(row.ngspice, "-").replace("~", " ")
+            unit = "—" if unit == "-" else unit
+            lines.append(f"| `{name}` | `{row.ngspice}` | {declaration} | {unit} | {meaning_of(row)} | {given} | {where} |")
+            if row.ngspice == "off":
+                for field, text in (("icvbe", "Initial B-E voltage"), ("icvce", "Initial C-E voltage"), ("icvcs", "Initial C-S voltage")):
+                    lines.append(f"| `{field}` | `ic` | `Option<f64>` | V | {text} (an element of ngspice's `ic` vector). | option | none |")
+    return lines
+
+
+def hicum2_sections():
+    """The sections `Hicum2(c, b, e, s)` and `Hicum2SelfHeating(c, b, e, s, dt)` of the page `bipolar`."""
+    return (["## `Hicum2(c, b, e, s)`", "", HICUM2_INTRO, ""] + hicum2_table() + [""]
+            + ["## `Hicum2SelfHeating(c, b, e, s, dt)`", "", HICUM2_SELF_HEATING_INTRO, ""])
+
+# end of the HICUM level 2 block
+# ---------------------------------------------------------------------------------------------------------------------
+
 
 if __name__ == "__main__":
     which = sys.argv[1]

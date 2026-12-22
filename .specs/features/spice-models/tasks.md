@@ -3019,6 +3019,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: none (document)
 **Gate**: Build
 **Commit**: `docs(specs): spice-models interface page, hicum`
+**Written, untested (2026-12-22)**: `interface/bipolar.md` (sections `Hicum2`, `Hicum2SelfHeating`, the hicum2 rows with no param, decisions 12 to 18), `tools/interface.py` (the hicum2 block); needs F2
 
 #### T114: `Hicum2`: currents and temperature
 

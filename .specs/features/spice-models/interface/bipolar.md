@@ -275,6 +275,163 @@ ngspice: element `Q`, `.model ... npn|pnp level=4` (or `level=9`) (`vbic/`). VBI
 
 The same params as `Vbic` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4). It is ngspice's five-terminal instance: the thermal node `dt` (a `Thermal` port, its potential the rise above the device temperature) receives the dissipated power and carries the thermal resistance `rth` and the capacitance `cth` to the ambient (`gnd`), both scaled by `area` and `m` as ngspice scales them. The model equations read the device temperature plus the rise, limited by `limitlog` with ngspice's tolerance of 100 K. Self-heating is on when `rth` is above zero and `selft` is left out or 1 (`vbicsetup.c` 471-481); off, the module contributes nothing to `dt` and reads no rise, as ngspice's instance does with its fifth node.
 
+## `Hicum2(c, b, e, s)`
+
+ngspice: element `Q`, `.model ... npn|pnp`, level 8 (`hicum2/`). HICUM level 2 (version 2.4.0 of the model): the transfer current of the generalized integral charge-control relation, whose hole charge the model iterates in a loop of its own (`calc_it`, `hicumL2.cpp` 997-1080), the base, avalanche, tunnelling and substrate currents, the depletion and minority charges, the vertical non-quasi-static nodes and the lateral NQS shunt of the base resistance. The substrate is a port (`s`, design 3.1 rule 5). `rcx`, `rbx`, `re`, `rsu` given and non-zero, and `rbi0` non-zero, give the internal nodes `ci`, `bp`, `ei`, `si`, `bi`; `flsh` 1 or 2 with `rth` above 0 gives the internal thermal node `dt` of the temperature rise, which this module keeps inside (ngspice creates it when the instance has no fifth terminal, `hicum2setup.c` 633).
+
+| Param | ngspice | Type and default | Unit | Meaning | Given-ness | `where` |
+| --- | --- | --- | --- | --- | --- | --- |
+| `polarity` | `npn`, `pnp` | `BjtPolarity = BjtPolarity::Npn` | — | The type keyword of the model card: `npn`, `pnp` (ngspice's `type`). | default (ngspice: an unknown type is `npn`, `hicum2setup.c` 38) | none |
+| `area` | `area` | `f64 = 1.0` | — | Area factor. | default | none |
+| `off` | `off` | `bool = false` | — | Device initially off. | flag | none |
+| `icvbe` | `ic` | `Option<f64>` | V | Initial B-E voltage (an element of ngspice's `ic` vector). | option | none |
+| `icvce` | `ic` | `Option<f64>` | V | Initial C-E voltage (an element of ngspice's `ic` vector). | option | none |
+| `icvcs` | `ic` | `Option<f64>` | V | Initial C-S voltage (an element of ngspice's `ic` vector). | option | none |
+| `m` | `m` | `Option<f64>` | — | Multiplier. | option | none |
+| `temp` | `temp` | `Option<f64>` | °C | Instance temperature. | option | none |
+| `dtemp` | `dt` | `f64 = 0.0` | K | Instance delta temperature. | default (ngspice adds it to the temperature even when `temp` is given, `hicumL2temp.cpp` 131) | none |
+| `tnom` | `tnom` | `f64 = 27.0` | °C | Temperature at which parameters are specified. | computed (ngspice: the run's nominal temperature, design 3.4 rule 6) | none |
+| `c10` | `c10` | `f64 = 2e-30` | A^2 s | GICCR constant. | default | none |
+| `qp0` | `qp0` | `f64 = 2e-14` | C | Zero-bias hole charge. | default | none |
+| `ich` | `ich` | `f64 = 0.0` | A | High-current correction for 2D and 3D effects. | default | none |
+| `hf0` | `hf0` | `f64 = 1.0` | — | Weight factor for the low current minority charge. | default | none |
+| `hfe` | `hfe` | `f64 = 1.0` | — | Emitter minority charge weighting factor in HBTs. | default | none |
+| `hfc` | `hfc` | `f64 = 1.0` | — | Collector minority charge weighting factor in HBTs. | default | none |
+| `hjei` | `hjei` | `f64 = 1.0` | — | B-E depletion charge weighting factor in HBTs. | default | none |
+| `ahjei` | `ahjei` | `f64 = 0.0` | — | Parameter describing the slope of hjEi(VBE). | default | none |
+| `rhjei` | `rhjei` | `f64 = 1.0` | — | Smoothing parameter for hjEi(VBE) at high voltage. | default | none |
+| `hjci` | `hjci` | `f64 = 1.0` | — | B-C depletion charge weighting factor in HBTs. | default | none |
+| `ibeis` | `ibeis` | `f64 = 1e-18` | A | Internal B-E saturation current. | default | none |
+| `mbei` | `mbei` | `f64 = 1.0` | — | Internal B-E current ideality factor. | default | none |
+| `ireis` | `ireis` | `f64 = 0.0` | A | Internal B-E recombination saturation current. | default | none |
+| `mrei` | `mrei` | `f64 = 2.0` | — | Internal B-E recombination current ideality factor. | default | none |
+| `ibeps` | `ibeps` | `f64 = 0.0` | A | Peripheral B-E saturation current. | default | none |
+| `mbep` | `mbep` | `f64 = 1.0` | — | Peripheral B-E current ideality factor. | default | none |
+| `ireps` | `ireps` | `f64 = 0.0` | A | Peripheral B-E recombination saturation current. | default | none |
+| `mrep` | `mrep` | `f64 = 2.0` | — | Peripheral B-E recombination current ideality factor. | default | none |
+| `mcf` | `mcf` | `f64 = 1.0` | — | Non-ideality factor for III-V HBTs. | default | none |
+| `tbhrec` | `tbhrec` | `f64 = 0.0` | s | Base current recombination time constant at B-C barrier for high forward injection. | default | none |
+| `ibcis` | `ibcis` | `f64 = 1e-16` | A | Internal B-C saturation current. | default | none |
+| `mbci` | `mbci` | `f64 = 1.0` | — | Internal B-C current ideality factor. | default | none |
+| `ibcxs` | `ibcxs` | `f64 = 0.0` | A | External B-C saturation current. | default | none |
+| `mbcx` | `mbcx` | `f64 = 1.0` | — | External B-C current ideality factor. | default | none |
+| `ibets` | `ibets` | `f64 = 0.0` | A | B-E tunneling saturation current. | default | none |
+| `abet` | `abet` | `f64 = 40.0` | — | Exponent factor for tunneling current. | default | none |
+| `tunode` | `tunode` | `i32 = 1` | — | Specifies the base node connection for the tunneling current. | default | none (ngspice returns no error: 1 puts the tunnelling current on the peripheral junction `bp`-`ei`, 0 on the internal one `bi`-`ei`; any other value computes no tunnelling current, `hicumL2.cpp` 801-840, and stamps that zero on `bi`-`ei`, 2295) |
+| `favl` | `favl` | `Option<f64>` | 1/V | Avalanche current factor. | option: given, even as 0, limits the internal B-C voltage against the avalanche voltage `3 vdci_t` (`hicumL2.cpp` 1759); the avalanche current itself needs `favl > 0` and `cjci0 > 0` (`hicumL2.cpp` 1131); left out, 0 | none |
+| `qavl` | `qavl` | `f64 = 0.0` | C | Exponent factor for avalanche current. | default | none |
+| `kavl` | `kavl` | `f64 = 0.0` | — | Flag/factor for turning strong avalanche on. | default | none |
+| `alfav` | `alfav` | `f64 = 0.0` | 1/K | Relative TC for FAVL. | default | none |
+| `alqav` | `alqav` | `f64 = 0.0` | 1/K | Relative TC for QAVL. | default | none |
+| `alkav` | `alkav` | `f64 = 0.0` | 1/K | Relative TC for KAVL. | default | none |
+| `rbi0` | `rbi0` | `f64 = 0.0` | Ω | Zero bias internal base resistance. | default | none |
+| `rbx` | `rbx` | `f64 = 0.0` | Ω | External base series resistance. | default (ngspice reads `rbxGiven && rbx != 0`, `hicumL2.cpp` 2250, which with the default 0 is `rbx != 0`): non-zero gives the external base node `bp` (`hicum2setup.c` 573); 0 makes `b` and `bp` one node | none |
+| `fgeo` | `fgeo` | `f64 = 0.6557` | — | Factor for geometry dependence of emitter current crowding. | default | none |
+| `fdqr0` | `fdqr0` | `f64 = 0.0` | — | Correction factor for modulation by B-E and B-C space charge layer. | default | none |
+| `fcrbi` | `fcrbi` | `f64 = 0.0` | — | Ratio of HF shunt to total internal capacitance (lateral NQS effect). | default | none |
+| `fqi` | `fqi` | `f64 = 1.0` | — | Ration of internal to total minority charge. | default | none |
+| `re` | `re` | `f64 = 0.0` | Ω | Emitter series resistance. | default (ngspice reads `reGiven && re != 0`, `hicumL2.cpp` 2257, which with the default 0 is `re != 0`): non-zero gives the internal emitter node `ei` (`hicum2setup.c` 588); 0 makes `e` and `ei` one node | none |
+| `rcx` | `rcx` | `f64 = 0.0` | Ω | External collector series resistance. | default (ngspice reads `rcxGiven && rcx != 0`, `hicumL2.cpp` 2243, which with the default 0 is `rcx != 0`): non-zero gives the internal collector node `ci` (`hicum2setup.c` 557); 0 makes `c` and `ci` one node | none |
+| `itss` | `itss` | `f64 = 0.0` | A | Substrate transistor transfer saturation current. | default | none |
+| `msf` | `msf` | `f64 = 1.0` | — | Forward ideality factor of substrate transfer current. | default | none |
+| `iscs` | `iscs` | `f64 = 0.0` | A | C-S diode saturation current. | default | none |
+| `msc` | `msc` | `f64 = 1.0` | — | Ideality factor of C-S diode current. | default | none |
+| `tsf` | `tsf` | `f64 = 0.0` | s | Transit time for forward operation of substrate transistor. | default | none |
+| `rsu` | `rsu` | `f64 = 0.0` | Ω | Substrate series resistance. | default (ngspice reads `rsuGiven && rsu != 0`, `hicumL2.cpp` 2264, which with the default 0 is `rsu != 0`): non-zero gives the internal substrate node `si` (`hicum2setup.c` 603); 0 makes `s` and `si` one node | none |
+| `csu` | `csu` | `f64 = 0.0` | F | Substrate shunt capacitance. | default | none |
+| `cjei0` | `cjei0` | `f64 = 1e-20` | F | Internal B-E zero-bias depletion capacitance. | default | none |
+| `vdei` | `vdei` | `f64 = 0.9` | V | Internal B-E built-in potential. | default | none |
+| `zei` | `zei` | `f64 = 0.5` | — | Internal B-E grading coefficient. | default | none |
+| `ajei` | `ajei` | `f64 = 2.5` | — | Ratio of maximum to zero-bias value of internal B-E capacitance. | default | none |
+| `cjep0` | `cjep0` | `f64 = 1e-20` | F | Peripheral B-E zero-bias depletion capacitance. | default | none |
+| `vdep` | `vdep` | `f64 = 0.9` | V | Peripheral B-E built-in potential. | default | none |
+| `zep` | `zep` | `f64 = 0.5` | — | Peripheral B-E grading coefficient. | default | none |
+| `ajep` | `ajep` | `f64 = 2.5` | — | Ratio of maximum to zero-bias value of peripheral B-E capacitance. | default | none |
+| `cjci0` | `cjci0` | `f64 = 1e-20` | F | Internal B-C zero-bias depletion capacitance. | default | none |
+| `vdci` | `vdci` | `f64 = 0.7` | V | Internal B-C built-in potential. | default | none |
+| `zci` | `zci` | `f64 = 0.4` | — | Internal B-C grading coefficient. | default | none |
+| `vptci` | `vptci` | `f64 = 100.0` | V | Internal B-C punch-through voltage. | default | none |
+| `cjcx0` | `cjcx0` | `f64 = 1e-20` | F | External B-C zero-bias depletion capacitance. | default | none |
+| `vdcx` | `vdcx` | `f64 = 0.7` | V | External B-C built-in potential. | default | none |
+| `zcx` | `zcx` | `f64 = 0.4` | — | External B-C grading coefficient. | default | none |
+| `vptcx` | `vptcx` | `f64 = 100.0` | V | External B-C punch-through voltage. | default | none |
+| `fbcpar` | `fbcpar` | `f64 = 0.0` | — | Partitioning factor of parasitic B-C cap. | default | none |
+| `fbepar` | `fbepar` | `f64 = 1.0` | — | Partitioning factor of parasitic B-E cap. | default | none |
+| `cjs0` | `cjs0` | `f64 = 0.0` | F | C-S zero-bias depletion capacitance. | default | none |
+| `vds` | `vds` | `f64 = 0.6` | V | C-S built-in potential. | default | none |
+| `zs` | `zs` | `f64 = 0.5` | — | C-S grading coefficient. | default | none |
+| `vpts` | `vpts` | `f64 = 100.0` | V | C-S punch-through voltage. | default | none |
+| `cscp0` | `cscp0` | `f64 = 0.0` | F | Perimeter S-C zero-bias depletion capacitance. | default | none |
+| `vdsp` | `vdsp` | `f64 = 0.6` | V | Perimeter S-C built-in potential. | default | none |
+| `zsp` | `zsp` | `f64 = 0.5` | — | Perimeter S-C grading coefficient. | default | none |
+| `vptsp` | `vptsp` | `f64 = 100.0` | V | Perimeter S-C punch-through voltage. | default | none |
+| `t0` | `t0` | `f64 = 0.0` | s | Low current forward transit time at VBC=0V. | default (ngspice reads `t0Given && t0 > 0`, `hicum2setup.c` 477, which with the default 0 is `t0 > 0`): above 0, with `alit` or `alqf` above 0 and `flnqs` non-zero or `flcomp` under 2.3, turns on the vertical NQS nodes `xf`, `xf1`, `xf2` (`hicum2setup.c` 646) | none |
+| `dt0h` | `dt0h` | `f64 = 0.0` | s | Time constant for base and B-C space charge layer width modulation. | default | none |
+| `tbvl` | `tbvl` | `f64 = 0.0` | s | Time constant for modeling carrier jam at low VCE. | default | none |
+| `tef0` | `tef0` | `f64 = 0.0` | s | Neutral emitter storage time. | default | none |
+| `gtfe` | `gtfe` | `f64 = 1.0` | — | Exponent factor for current dependence of neutral emitter storage time. | default | none |
+| `thcs` | `thcs` | `f64 = 0.0` | s | Saturation time constant at high current densities. | default | none |
+| `ahc` | `ahc` | `f64 = 0.1` | — | Smoothing factor for current dependence of base and collector transit time. | default | none |
+| `fthc` | `fthc` | `f64 = 0.0` | — | Partitioning factor for base and collector portion. | default | none |
+| `rci0` | `rci0` | `f64 = 150.0` | Ω | Internal collector resistance at low electric field. | default | none |
+| `vlim` | `vlim` | `f64 = 0.5` | V | Voltage separating ohmic and saturation velocity regime. | default | none |
+| `vces` | `vces` | `f64 = 0.1` | V | Internal C-E saturation voltage. | default | none |
+| `vpt` | `vpt` | `f64 = 100.0` | V | Collector punch-through voltage. | default | none |
+| `aick` | `aick` | `f64 = 0.001` | — | Smoothing term for ICK. | default | none |
+| `delck` | `delck` | `f64 = 2.0` | — | Fitting factor for critical current. | default | none |
+| `tr` | `tr` | `f64 = 0.0` | s | Storage time for inverse operation. | default | none |
+| `vcbar` | `vcbar` | `f64 = 0.0` | V | Barrier voltage. | default | none |
+| `icbar` | `icbar` | `f64 = 0.0` | A | Normalization parameter. | default | none |
+| `acbar` | `acbar` | `f64 = 0.01` | — | Smoothing parameter for barrier voltage. | default | none |
+| `cbepar` | `cbepar` | `f64 = 0.0` | F | Total parasitic B-E capacitance. | default | none |
+| `cbcpar` | `cbcpar` | `f64 = 0.0` | F | Total parasitic B-C capacitance. | default | none |
+| `alqf` | `alqf` | `f64 = 0.167` | — | Factor for additional delay time of minority charge. | default | none |
+| `alit` | `alit` | `f64 = 0.333` | — | Factor for additional delay time of transfer current. | default | none |
+| `flnqs` | `flnqs` | `i32 = 0` | — | Flag for turning on and off of vertical NQS effect. | default | none (ngspice returns no error: non-zero turns on the vertical NQS nodes, with `t0` and `alit` or `alqf`, `hicum2setup.c` 477) |
+| `kf` | `kf` | `f64 = 0.0` | A^(1-af) | Flicker noise coefficient. | default | none |
+| `af` | `af` | `f64 = 2.0` | — | Flicker noise exponent factor. | default | none |
+| `cfbe` | `cfbe` | `i32 = -1` | — | Flag for determining where to tag the flicker noise source. | default | none (ngspice returns no error: -1 puts the flicker noise of the base current on `bi`-`ei`, any other value on `bp`-`ei`, `hicum2noise.c` 185) |
+| `flcono` | `flcono` | `i32 = 0` | — | Flag for turning on and off of correlated noise implementation. | default | none (ngspice returns no error, and reads it nowhere: ngspice-47 has no correlated noise, Decisions taken) |
+| `kfre` | `kfre` | `f64 = 0.0` | A^(1-afre) | Emitter resistance flicker noise coefficient. | default | none |
+| `afre` | `afre` | `f64 = 2.0` | — | Emitter resistance flicker noise exponent factor. | default | none |
+| `latb` | `latb` | `f64 = 0.0` | — | Scaling factor for collector minority charge in direction of emitter width. | default | none |
+| `latl` | `latl` | `f64 = 0.0` | — | Scaling factor for collector minority charge in direction of emitter length. | default | none |
+| `vgb` | `vgb` | `f64 = 1.17` | V | Bandgap voltage extrapolated to 0 K. | default | none |
+| `alt0` | `alt0` | `f64 = 0.0` | 1/K | First order relative TC of parameter T0. | default | none |
+| `kt0` | `kt0` | `f64 = 0.0` | 1/K^2 | Second order relative TC of parameter T0. | default | none |
+| `zetaci` | `zetaci` | `f64 = 0.0` | — | Temperature exponent for RCI0. | default | none |
+| `alvs` | `alvs` | `f64 = 0.0` | 1/K | Relative TC of saturation drift velocity. | default | none |
+| `alces` | `alces` | `f64 = 0.0` | 1/K | Relative TC of VCES. | default | none |
+| `zetarbi` | `zetarbi` | `f64 = 0.0` | — | Temperature exponent of internal base resistance. | default | none |
+| `zetarbx` | `zetarbx` | `f64 = 0.0` | — | Temperature exponent of external base resistance. | default | none |
+| `zetarcx` | `zetarcx` | `f64 = 0.0` | — | Temperature exponent of external collector resistance. | default | none |
+| `zetare` | `zetare` | `f64 = 0.0` | — | Temperature exponent of emitter resistance. | default | none |
+| `zetacx` | `zetacx` | `f64 = 1.0` | — | Temperature exponent of mobility in substrate transistor transit time. | default | none |
+| `vge` | `vge` | `f64 = 1.17` | V | Effective emitter bandgap voltage. | default | none |
+| `vgc` | `vgc` | `f64 = 1.17` | V | Effective collector bandgap voltage. | default | none |
+| `vgs` | `vgs` | `f64 = 1.17` | V | Effective substrate bandgap voltage. | default | none |
+| `f1vg` | `f1vg` | `f64 = -0.000102377` | V/K | Coefficient K1 in T-dependent band-gap equation. | default | none |
+| `f2vg` | `f2vg` | `f64 = 0.00043215` | V/K | Coefficient K2 in T-dependent band-gap equation. | default | none |
+| `zetact` | `zetact` | `f64 = 3.0` | — | Exponent coefficient in transfer current temperature dependence. | default | none |
+| `zetabet` | `zetabet` | `f64 = 3.5` | — | Exponent coefficient in B-E junction current temperature dependence. | default | none |
+| `alb` | `alb` | `f64 = 0.0` | 1/K | Relative TC of forward current gain for V2.1 model. | default | none |
+| `dvgbe` | `dvgbe` | `f64 = 0.0` | V | Bandgap difference between B and B-E junction used for hjEi0 and hf0. | default | none |
+| `zetahjei` | `zetahjei` | `f64 = 1.0` | — | Temperature coefficient for ahjEi. | default | none |
+| `zetavgbe` | `zetavgbe` | `f64 = 1.0` | — | Temperature coefficient for hjEi0. | default | none |
+| `flsh` | `flsh` | `i32 = 0` | — | Flag for turning on and off self-heating effect. | default | none (ngspice returns no error: 1 or 2 turns on self-heating with `rth` given and above 0, `hicum2setup.c` 476; 1 heats with the power of the transfer and avalanche currents, 2 adds the power of the junction currents, of `rbi` and of the series resistances, `hicumL2.cpp` 2113-2140) |
+| `rth` | `rth` | `f64 = 0.0` | K/W | Thermal resistance. | default (ngspice reads `rthGiven && rth > 0`, `hicum2setup.c` 476, which with the default 0 is `rth > 0`; `rthGiven` also raises a `cth` under 1e-12 to 1e-12, `hicum2setup.c` 460, which only the self-heating reads): above 0 with `flsh` 1 or 2 turns on self-heating | none |
+| `zetarth` | `zetarth` | `f64 = 0.0` | — | Temperature coefficient for Rth. | default | none |
+| `alrth` | `alrth` | `f64 = 0.0` | 1/K | First order relative TC of parameter Rth. | default | none |
+| `cth` | `cth` | `f64 = 0.0` | J/K | Thermal capacitance. | default | none |
+| `flcomp` | `flcomp` | `f64 = 0.0` | — | Flag for compatibility with v2.1 model (0=v2.1). | default (a real in ngspice's table: the version number of the model the card was written for, compared with 2.3 and 2.4) | none |
+| `vbe_max` | `vbe_max` | `f64 = 1e99` | V | Maximum voltage B-E junction. | default | none |
+| `vbc_max` | `vbc_max` | `f64 = 1e99` | V | Maximum voltage B-C junction. | default | none |
+| `vce_max` | `vce_max` | `f64 = 1e99` | V | Maximum voltage C-E branch. | default | none |
+
+## `Hicum2SelfHeating(c, b, e, s, dt)`
+
+The same params as `Hicum2` (the table above, row for row); the module exists because a carrier port is never optional (design 3.1 rule 4): it is ngspice's instance with its fifth terminal `temp`. The thermal port `dt` (`Thermal`, as HICUM names its thermal node) carries the temperature rise over the device temperature: the module computes its temperature from `device_kelvin(...) + dtemp + potential(dt)`, gives the dissipated power to `dt` and puts the thermal resistance `rth` and capacitance `cth` between `dt` and the reference. With `flsh` 0, or `rth` left out or 0, ngspice disconnects the terminal (`hicum2setup.c` 641) and the module leaves `dt` without a branch.
+
 ## Ngspice parameters with no param
 
 | ngspice | Device | Row of design section 3.9 |
@@ -286,6 +443,10 @@ The same params as `Vbic` (the table above, row for row); the module exists beca
 | `vers`, `vref` | vbic | `level-version`: the module |
 | `npn`, `pnp` | vbic | `type-keyword`: the param `polarity` |
 | `sens_*` | vbic | `sens` |
+| `ic` (the vector of initial conditions) | hicum2 | `ic-vector`: the scalar params `icvbe`, `icvce`, `icvcs` |
+| `version` | hicum2 | `level-version`: the module |
+| `type`, `npn`, `pnp` | hicum2 | `type-keyword`: the param `polarity` |
+| `tk`, `dtsh`, `it` | hicum2 | none of the list: ngspice's table marks them settable, but `hicum2param.c` refuses them (`E_BADPARM`); they are read-only quantities and are the operating-point variables `tk`, `dtsh`, `it` (Decisions taken) |
 
 ## Decisions taken
 
@@ -309,3 +470,10 @@ The same params as `Vbic` (the table above, row for row); the module exists beca
 18. **Units** are those of the VBIC 1.2 parameter list (`gamm`, `hrcf`, `qtf`, `wbe`, `wsp`, `art`, `qbm`, the `x...` exponents and the noise coefficients are pure numbers; `avc1` is 1/V and `avc2` V; `tnf`, `tavc`, `tnbbe`, `tvbbe1` are 1/K and `tvbbe2` 1/K^2; the activation energies are eV).
 19. **The reported quantities** of `vbicask.c` are named `let`s of the `analog` block (design 3.8): `vbe`, `vbc`, `ic`, `ib`, `ie`, `p`, `beta`, `gm`, `go`, `gpi`, `gmu`, `gx`, `cbe`, `cbex`, `cbc`, `cbcx`, `cbep`, `cbcp`, `qbe`, `qbc`; the substrate current `is` collides with the param `is` (spec 21 rule 5: a `let` of a param's name is not listed), so it is `is_`, the trailing `_` of a keyword (spec 22.13 rule 6). `power` and `betad` are ngspice aliases of `p` and `beta`.
 20. **The safe-operating-area check** (`vbicsoachk.c`) is an `on settle()` reaction: a record per exceeded limit (`vbe_max`, `vbc_max`, `vce_max`, `vsub_max`), one when the substrate junction is forward biased beyond `vsubfwd`, and the operating-region record (off, saturation, forward, reverse) that ngspice prints only under `.option soacheck=2`: here it is a stream of its own, which a host reads by subscribing to it.
+21. **`Hicum2` keeps the thermal node inside; `Hicum2SelfHeating` makes it the port `dt`** (design 3.1 rule 4, 3.2 rule 5: HICUM names its thermal node `dT`, ngspice's terminal is `temp`). Both modules have the same params and share their equations through the functions of `hicum2.msl`. ngspice's instance param `dt` is the param `dtemp` (spec 22.13 rule 10), which also leaves the name `dt` to the thermal port.
+22. **HICUM's `ic` vector is the scalar params `icvbe`, `icvce`, `icvcs`**, named after ngspice's fields `HICUMicVBE`, `HICUMicVCE`, `HICUMicVCS` (`hicum2param.c` 48-63): given, the branch is held at the value in the operating point of a transient (section 16 H7). ngspice's table has no scalar names for them.
+23. **`favl` is the one `Option<f64>` of the model**: `hicumL2.cpp` 1759 limits the B-C voltage when it is given, even as 0. `rbx`, `re`, `rcx`, `rsu`, `t0`, `rth`, which the map lists as given-ness reads, are `f64 = 0.0`: ngspice reads each as `given && value != 0` (or `> 0`), which with the default 0 is the value test alone (decision 1: the read changes no value). The table says where each is read.
+24. **`tunode`, `flnqs`, `cfbe`, `flcono`, `flsh` are `i32`** (`IF_INTEGER` in ngspice's table), **`flcomp` is `f64`** (`IF_REAL`: a version number). ngspice returns no error for any of their values, so none has a `where` (design 3.5 rule 1); the table states what each value does.
+25. **`tk`, `dtsh`, `it` are not params**: ngspice's table writes them `IOPU`, but `HICUMparam` returns `E_BADPARM` for them; they are the device temperature, its rise by self-heating and the transfer current, reported as operating-point variables. Design 3.9 has no row for a settable-looking name that is read-only; the row of the table above says so.
+26. **`flcono` is a param that changes nothing**: ngspice-47 reads it nowhere (`hicum2noise.c` has no correlated noise); the module keeps it so a card that sets it is accepted, and its noise has no correlation term, as ngspice's.
+27. **The units are HICUM's manual's**: `c10` is A²s, `qp0` and `qavl` are charges, `favl` is 1/V, `vlim` is a voltage; the generic table of the tool gives other units to these names for other devices.
