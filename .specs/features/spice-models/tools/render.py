@@ -285,7 +285,7 @@ WAVEFORM = {"pulse", "sin", "exp", "pwl", "sffm", "am", "trnoise", "trrandom", "
 PORT_ANALYSIS = {"portnum", "z0", "pwr", "freq", "phase"}
 SOURCES = {"vsrc", "isrc"}
 # The devices whose `ic` vector is the param `ic` (ruling 2026-12-22): ngspice's table has no scalar `icv…` for them, so
-# the vector's own name is the param, `ic: Option<[f64; 3]>`, and the row is no exclusion.
+# the vector's own name is the param, `ic: [Option<f64>; 3]` (one value per entry; ngspice takes one to three), and the row is no exclusion.
 IC_VECTOR_PARAMS = {"bsim3v32", "bsim3v1", "bsim3v0", "hicum2"}
 # The `version` that is a param (ruling 2026-12-22): its releases share one table, so it is an enum param (design 3.1 rule
 # 2) and not the row `level-version`; the type column gives the enum the module declares.
