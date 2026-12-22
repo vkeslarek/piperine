@@ -18,8 +18,10 @@ VALUES = {
     'xqy': 2e-8, 'xqy1': 1e-15, 'rs': 2e-3, 'rsh': 10.0, 'rshg': 10.0, 'rd': 0.01,
     # threshold, short channel, pocket, poly depletion
     'lp': 1.5e-8, 'nsubp0': 5.0, 'scp1': 1.0, 'scp2': 0.1, 'scp3': 1e-9, 'sc1': 1.0, 'sc2': 0.1, 'sc3': 1e-7, 'sc4': 0.1,
-    'pgd1': 0.01, 'pgd4': 0.5, 'ndepl': 0.5, 'ninvd': 0.1, 'ninvdw': 5.0, 'ninvdt1': 0.01, 'ninvdt2': 0.001,
-    'wvth0': 0.5, 'wfc': 1e-11, 'nsubcw': 5.0, 'qme1': 0.05, 'qme2': 1.0, 'qme3': 1e-10, 'scp21': 0.1, 'scp22': 0.1,
+    # ninvdt1, ninvdt2: 1 + ninvdt1 (T - Tnom) + ninvdt2 (T^2 - Tnom^2) (hsmhvtemp_eval.h 116) stays positive at -50 C (about
+    # 0.88); qme1 inside the range checks of hsmhvset.c 1343 ([0, 3e-7]) and hsmhv2set.c 1581 ([0, 1e-9])
+    'pgd1': 0.01, 'pgd4': 0.5, 'ndepl': 0.5, 'ninvd': 0.1, 'ninvdw': 5.0, 'ninvdt1': 1e-3, 'ninvdt2': 1e-6,
+    'wvth0': 0.5, 'wfc': 1e-11, 'nsubcw': 5.0, 'qme1': 1e-10, 'qme2': 1.0, 'qme3': 1e-10, 'scp21': 0.1, 'scp22': 0.1,
     'bs1': 0.01, 'pthrou': 0.01, 'vfbc': -1.0, 'nsubc': 3e17, 'nsubp': 1e18,
     # mobility
     'mueph1': 20000.0, 'muephw': 5.0, 'muephl': 0.5, 'muephs': 25.0, 'vtmp': 0.5, 'muesrl': 0.5, 'muesrw': 5.0,

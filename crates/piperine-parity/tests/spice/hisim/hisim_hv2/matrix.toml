@@ -495,14 +495,14 @@ quantities = ["i(vd)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "nmos, vgsmin = -50 V (the floor of the accumulation potential): id-vgs from -10 V to 2 V at vds = 1 V"
+condition = "nmos, vgsmin = -50 V (the floor of the accumulation potential; ngspice reads type * vgsmin, hsmhv2eval.c 1106, so the pmos card writes +50 V): id-vgs from -10 V to 2 V at vds = 1 V"
 analysis = "dc"
 case = "nmos_accumulation_floor"
 quantities = ["i(vd)", "i(vg)"]
 contract = "DC_CURRENT"
 
 [[cell]]
-condition = "pmos, vgsmin = -50 V (the floor of the accumulation potential): id-vgs from -10 V to 2 V at vds = 1 V"
+condition = "pmos, vgsmin = -50 V (the floor of the accumulation potential; ngspice reads type * vgsmin, hsmhv2eval.c 1106, so the pmos card writes +50 V): id-vgs from -10 V to 2 V at vds = 1 V"
 analysis = "dc"
 case = "pmos_accumulation_floor"
 quantities = ["i(vd)", "i(vg)"]

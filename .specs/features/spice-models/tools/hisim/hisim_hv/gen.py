@@ -89,7 +89,7 @@ class Case:
 
     def __init__(self, name, condition, variant='plain', kind='direct', bias=None, analysis=None, overrides=None,
                  instance=None, cells=None, temp=None, l=L0, w=W0, ac=None, ic=None, off=False, gens=(1, 2),
-                 base_card=True, polarities=('nmos', 'pmos'), signed=True, resistor=100.0, pulse=(1e-7, 1e-9, 1e-9, 2e-6, 4e-6)):
+                 base_card=True, polarities=('nmos', 'pmos'), signed=True, resistor=100.0, pulse=(1e-7, 1e-9, 1e-9, 2e-6, 4e-6), signed_params=()):
         self.name, self.condition, self.variant, self.kind = name, condition, variant, kind
         self.bias = dict(vd=0.0, vg=0.0, vs=0.0, vb=0.0, vsub=0.0) | (bias or {})
         self.analysis, self.cells, self.temp, self.l, self.w, self.ac = analysis, cells, temp, l, w, ac
@@ -97,6 +97,8 @@ class Case:
         self.instance = {k: v for k, v in (instance or {}).items() if k in KNOWN}
         self.ic, self.off, self.gens, self.base_card, self.polarities = ic, off, gens, base_card, polarities
         self.signed, self.resistor, self.pulse = signed, resistor, pulse
+        # the card params ngspice multiplies by the polarity `type`: a pmos card writes them negated
+        self.signed_params = signed_params
 
 
 CASES = []
@@ -178,7 +180,8 @@ add('depletion_mode_params_hot', 'the depletion-mode device with the dep* parame
 add('ac_depletion_mode', 'the depletion-mode device: the admittances from the gate at vgs = 0 V, vds = 10 V', bias=dict(vd=10.0), analysis=AC_GRID, ac='vg', overrides={'codep': 1}, gens=(2,), cells=AC_I('i(vg)', 'i(vd)', 'i(vs)'))
 add('punch_through_leakage', 'the punch-through current (ptl, ptp, pt2, pt4, pt4p, ptlp) and the drain-induced leakage (gdl, gdlp, gdld) with gdsleak: id-vds at vgs = 0 V', analysis=VD_SWEEP,
     overrides=perturb('ptl', 'ptp', 'pt2', 'pt4', 'pt4p', 'ptlp', 'gdl', 'gdlp', 'gdld', 'gdsleak'), gens=(2,), cells=DC_I('i(vd)'))
-add('accumulation_floor', 'vgsmin = -50 V (the floor of the accumulation potential): id-vgs from -10 V to 2 V at vds = 1 V', bias=dict(vd=1.0), analysis=dc('vg', -10.0, 2.0, 0.25), overrides=perturb('vgsmin'), gens=(2,), cells=DC_I('i(vd)', 'i(vg)'))
+add('accumulation_floor', 'vgsmin = -50 V (the floor of the accumulation potential; ngspice reads type * vgsmin, hsmhv2eval.c 1106, so the pmos card writes +50 V): id-vgs from -10 V to 2 V at vds = 1 V', bias=dict(vd=1.0), analysis=dc('vg', -10.0, 2.0, 0.25),
+    overrides=perturb('vgsmin'), signed_params=('vgsmin',), gens=(2,), cells=DC_I('i(vd)', 'i(vg)'))
 
 # ---------------------------------------------------------------- self-heating
 add('self_heating_internal_node', 'self-heating with the temperature node internal (four terminals, coselfheat 1): id-vds at vgs = 10 V', bias=dict(vg=10.0), analysis=VD_SWEEP, overrides={'coselfheat': 1}, cells=DC_I('i(vd)'))
@@ -374,6 +377,8 @@ def cir_value(ng, value):
 def model_values(case, pol, extra=None):
     """The card: the QA card (or none), the variant's and the case's overrides; ngspice names in card order."""
     over = dict(VARIANTS[case.variant][3]) | case.overrides | (extra or {})
+    if pol == 'pmos':
+        over = {k: (-v if k in case.signed_params else v) for k, v in over.items()}
     over = {k: v for k, v in over.items() if k not in INSTANCE_ONLY}
     values = [(n, v) for n, v in CARDS[pol]] if case.base_card else []
     values = [(n, over.pop(n, v)) for n, v in values]

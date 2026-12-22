@@ -196,7 +196,7 @@ M1 d g s b hm l=5e-06 w=5e-05
 + wfc=1e-11
 + nsubcw=5.0
 + nsubcwp=1.1
-+ qme1=0.05
++ qme1=1e-10
 + qme2=1.1
 + qme3=1e-10
 + vovers=0

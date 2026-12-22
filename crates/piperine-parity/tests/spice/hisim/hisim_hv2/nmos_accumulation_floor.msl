@@ -1,4 +1,4 @@
-//! Twin of `nmos_accumulation_floor.cir`: nmos, vgsmin = -50 V (the floor of the accumulation potential): id-vgs from -10 V to 2 V at vds = 1 V.
+//! Twin of `nmos_accumulation_floor.cir`: nmos, vgsmin = -50 V (the floor of the accumulation potential; ngspice reads type * vgsmin, hsmhv2eval.c 1106, so the pmos card writes +50 V): id-vgs from -10 V to 2 V at vds = 1 V.
 mod devices;
 use devices::*;
 use std::spice::hisim::HisimHv2;

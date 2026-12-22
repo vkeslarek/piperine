@@ -279,8 +279,8 @@ M1 d g s b hm l=5e-06 w=5e-05
 + ninvd=0.1
 + ninvdw=0
 + ninvdwp=1
-+ ninvdt1=0.01
-+ ninvdt2=0.001
++ ninvdt1=0.001
++ ninvdt2=1e-06
 + rdvb=0
 + rth0nf=0
 + rthtemp1=0
