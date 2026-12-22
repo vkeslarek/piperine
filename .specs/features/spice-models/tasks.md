@@ -3535,6 +3535,8 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Gate**: Build; Run parity-hisim; Run stdlib
 **Commit**: `feat(std): spice Hisim2: setup, temperature, currents`
 
+**Written, untested (2026-12-22)**: `std/spice/hisim/hisim2.msl` (`Hisim2`: params, setup, temperature, the surface potentials and the currents), smoke twins `crates/piperine-parity/tests/spice/hisim/smoke_hisim2/`; needs F2, SC5 (the iterations), SC2, SC3 (the reported currents' conductances).
+
 #### T139: `Hisim2`: charge, NQS, noise
 
 **What**: Charges, NQS, the noise sources including induced gate noise. Written from `hisim2/{hsm2eval,hsm2noi,hsm2ask}.c`; the file's header names those files and carries the notice reference.

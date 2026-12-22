@@ -1,0 +1,4158 @@
+// Derived from ngspice-47: src/spicelib/devices/hisim2/hsm2set.c, src/spicelib/devices/hisim2/hsm2temp.c, src/spicelib/devices/hisim2/hsm2eval.c, src/spicelib/devices/hisim2/hsm2eval_dep.h, src/spicelib/devices/hisim2/hsm2evalenv.h, src/spicelib/devices/hisim2/hsm2ld.c, src/spicelib/devices/hisim2/hsm2getic.c, src/spicelib/devices/hisim2/hsm2soachk.c, src/spicelib/devices/hisim2/hsm2def.h, src/spicelib/devices/hisim2/hsm2.c.
+// Copyright 1985 - 2018, Regents of the University of California and others. Modified BSD licence; see `std/spice/NOTICE`.
+
+//! HiSIM 2.8.0 of ngspice (`M`, level 68): the Hiroshima University STARC IGFET Model, a surface-potential model,
+//! developed by Hiroshima University and the Semiconductor Technology Academic Research Center (STARC), HiSIM (C) 2014
+//! Hiroshima University & STARC. This file restates the setup defaults and replacements of `hsm2set.c`, the temperature
+//! and size dependence of `hsm2temp.c`, and of `hsm2eval.c`, `hsm2eval_dep.h` and `hsm2ld.c` the surface potentials
+//! (the Newton solutions of Ps0, Psl and Pds and the short-channel loop of `corecip`), the drain current with channel
+//! length modulation, mobility, velocity saturation, the STI leak and the `corsrd = 1` series-resistance loop, the
+//! substrate, gate, GIDL and GISL currents, the junction diode currents, the internal nodes of the source and drain
+//! resistances, the gate resistance and the body resistance network, the limiting of the junction voltages and the
+//! initial conditions. The charges, the NQS model, the noise and the reported capacitances are task T139.
+
+use std::spice::mosfet::MosfetPolarity;
+use std::spice::temperature::device_kelvin;
+
+/// The elementary charge of HiSIM [C]. From ngspice-47 `hsm2evalenv.h` (`C_QE`); see `std/spice/NOTICE`.
+const HISIM_CHARGE: f64 = 1.6021918e-19;
+/// Boltzmann's constant of HiSIM [J/K]. From ngspice-47 `hsm2evalenv.h` (`C_KB`); see `std/spice/NOTICE`.
+const HISIM_BOLTZMANN: f64 = 1.3806226e-23;
+/// The permittivity of silicon [F/m]. From ngspice-47 `hsm2evalenv.h` (`C_ESI`); see `std/spice/NOTICE`.
+const SILICON_PERMITTIVITY: f64 = 1.034943e-10;
+/// The permittivity of the gate oxide [F/m]. From ngspice-47 `hsm2evalenv.h` (`C_EOX`); see `std/spice/NOTICE`.
+const OXIDE_PERMITTIVITY: f64 = 3.453133e-11;
+/// The permittivity of vacuum of HiSIM [F/m]. From ngspice-47 `hsm2evalenv.h` (`C_VAC`); see `std/spice/NOTICE`.
+const HISIM_VACUUM_PERMITTIVITY: f64 = 8.8541878e-12;
+/// The reference temperature of the intrinsic density [K]. From ngspice-47 `hsm2evalenv.h` (`C_T300`); see `std/spice/NOTICE`.
+const REFERENCE_KELVIN_300: f64 = 300.0;
+/// `q / (k T)` at 300 K [1/V]. From ngspice-47 `hsm2evalenv.h` (`C_b300`); see `std/spice/NOTICE`.
+const BETA_AT_300: f64 = 3.868283e+01;
+/// The intrinsic carrier density at 300 K [1/cm^3]. From ngspice-47 `hsm2evalenv.h` (`C_Nin0`); see `std/spice/NOTICE`.
+const INTRINSIC_DENSITY_300: f64 = 1.04e+16;
+/// The machine epsilon of `f64`. From ngspice-47 `hsm2evalenv.h` (`C_EPS_M`); see `std/spice/NOTICE`.
+const MACHINE_EPSILON: f64 = 2.2204460492503131e-16;
+/// The argument beyond which an exponential is taken to vanish. From ngspice-47 `hsm2evalenv.h` (`EXP_THR`); see `std/spice/NOTICE`.
+const EXPONENT_THRESHOLD: f64 = 34.0;
+/// The square root of two. From ngspice-47 `hsm2evalenv.h` (`C_SQRT_2`); see `std/spice/NOTICE`.
+const SQUARE_ROOT_2: f64 = 1.414213562373095e+00;
+/// One third. From ngspice-47 `hsm2evalenv.h` (`C_1o3`); see `std/spice/NOTICE`.
+const ONE_THIRD: f64 = 3.333333333333333e-01;
+/// Two thirds. From ngspice-47 `hsm2evalenv.h` (`C_2o3`); see `std/spice/NOTICE`.
+const TWO_THIRDS: f64 = 6.666666666666667e-01;
+/// The cube root of two. From ngspice-47 `hsm2evalenv.h` (`C_2p_1o3`); see `std/spice/NOTICE`.
+const CUBE_ROOT_2: f64 = 1.259921049894873e+00;
+/// Metres to centimetres. From ngspice-47 `hsm2evalenv.h` (`C_m2cm`); see `std/spice/NOTICE`.
+const METRE_TO_CENTIMETRE: f64 = 1.0e2;
+/// Square metres to square centimetres. From ngspice-47 `hsm2evalenv.h` (`C_m2cm_p2`); see `std/spice/NOTICE`.
+const METRE_TO_CENTIMETRE_SQUARED: f64 = 1.0e4;
+/// The square root of `METRE_TO_CENTIMETRE`. From ngspice-47 `hsm2evalenv.h` (`C_m2cm_p1o2`); see `std/spice/NOTICE`.
+const METRE_TO_CENTIMETRE_ROOT: f64 = 1.0e1;
+/// Metres to micrometres. From ngspice-47 `hsm2evalenv.h` (`C_m2um`); see `std/spice/NOTICE`.
+const METRE_TO_MICROMETRE: f64 = 1.0e6;
+/// Per cubic centimetre to per cubic metre, divided by. From ngspice-47 `hsm2evalenv.h` (`C_cm2m_p3`); see `std/spice/NOTICE`.
+const CUBIC_CENTIMETRE_TO_METRE: f64 = 1.0e-6;
+/// The squared field scale of the channel-length modulation. From ngspice-47 `hsm2evalenv.h` (`C_E0_p2`); see `std/spice/NOTICE`.
+const FIELD_SCALE_SQUARED: f64 = 1.0e9;
+/// `ngspice CONSTboltz` [J/K]. From ngspice-47 `const.h`, read by `hsm2set.c` through `CONSTvt0`; see `std/spice/NOTICE`.
+const NGSPICE_BOLTZMANN: f64 = 1.38064852e-23;
+/// `ngspice CHARGE` [C]. From ngspice-47 `const.h`, read by `hsm2set.c` through `CONSTvt0`; see `std/spice/NOTICE`.
+const NGSPICE_CHARGE: f64 = 1.6021766208e-19;
+/// `ngspice REFTEMP` [K]. From ngspice-47 `const.h`, read by `hsm2set.c` through `CONSTvt0`; see `std/spice/NOTICE`.
+const NGSPICE_REFERENCE_KELVIN: f64 = 300.15;
+/// `ngspice CONSTroot2`. From ngspice-47 `const.h`; see `std/spice/NOTICE`.
+const NGSPICE_ROOT_2: f64 = 1.4142135623730951;
+/// The smoothing width of the short-channel potential. From ngspice-47 `hsm2eval.c` (`C_sce_dlt`); see `std/spice/NOTICE`.
+const SHORT_CHANNEL_DELTA: f64 = 1.0e-2;
+/// The smoothing constant of the GIDL and GISL roll-off. From ngspice-47 `hsm2eval.c` (`C_gidl_delta`); see `std/spice/NOTICE`.
+const GIDL_DELTA: f64 = 0.5;
+/// The tolerance of the surface-potential Newton steps [V]. From ngspice-47 `hsm2eval.c` (`ps_conv`); see `std/spice/NOTICE`.
+const POTENTIAL_TOLERANCE: f64 = 5.0e-13;
+/// The tolerance of the surface-potential residuals [V]. From ngspice-47 `hsm2eval.c` (`gs_conv`); see `std/spice/NOTICE`.
+const RESIDUAL_TOLERANCE: f64 = 1.0e-8;
+/// The largest Newton step of a surface potential [V]. From ngspice-47 `hsm2eval.c` (`dP_max`); see `std/spice/NOTICE`.
+const POTENTIAL_STEP_MAX: f64 = 0.1;
+/// The iteration limit of the Ps0 and Psl Newton loops. From ngspice-47 `hsm2eval.c` (`lp_s0_max`, `lp_sl_max`); see `std/spice/NOTICE`.
+const POTENTIAL_LOOP_MAX: i32 = 20;
+/// The iteration limit of the `corsrd = 1` bias loop. From ngspice-47 `hsm2eval.c` (`lp_bs_max`); see `std/spice/NOTICE`.
+const BIAS_LOOP_MAX: i32 = 10;
+/// The relative tolerance of the drain current of the bias loop. From ngspice-47 `hsm2eval.c` (`Ids_tol`); see `std/spice/NOTICE`.
+const CURRENT_TOLERANCE: f64 = 1.0e-10;
+/// The absolute tolerance of the drain current of the bias loop [A]. From ngspice-47 `hsm2eval.c` (`mini_current`); see `std/spice/NOTICE`.
+const CURRENT_MINIMUM: f64 = 1.0e-15;
+/// The pass limit of the `corecip` short-channel loop. From ngspice-47 `hsm2eval.c` (`MAX_LOOP_SCE`); see `std/spice/NOTICE`.
+const SHORT_CHANNEL_LOOP_MAX: i32 = 5;
+/// The tolerance of the `corecip` short-channel potential [V]. From ngspice-47 `hsm2eval.c` (`PS0_SCE_tol`); see `std/spice/NOTICE`.
+const SHORT_CHANNEL_TOLERANCE: f64 = 4.0e-7;
+/// The tolerance of the derivatives of the `corecip` potential. From ngspice-47 `hsm2eval.c` (`PS0_SCE_deriv_tol`); see `std/spice/NOTICE`.
+const SHORT_CHANNEL_DERIVATIVE_TOLERANCE: f64 = 1.0e-8;
+/// The smoothing width of the threshold terms. From ngspice-47 `hsm2eval.c` (`vth_dlt`); see `std/spice/NOTICE`.
+const THRESHOLD_DELTA: f64 = 1.0e-3;
+/// The smoothing constant of the mobility coefficient. From ngspice-47 `hsm2eval.c` (`cclmmdf`); see `std/spice/NOTICE`.
+const MOBILITY_SMOOTHING: f64 = 1.0e-1;
+/// The smoothing width of the quantum-mechanical correction. From ngspice-47 `hsm2eval.c` (`qme_dlt`); see `std/spice/NOTICE`.
+const QUANTUM_DELTA: f64 = 1.0e-4;
+/// The smoothing width of the GIDL field [V/m]. From ngspice-47 `hsm2eval.c` (`eef_dlt = 1e-2 * C_m2cm`); see `std/spice/NOTICE`.
+const FIELD_DELTA: f64 = 1.0e-2 * METRE_TO_CENTIMETRE;
+/// The smoothing width of the STI potential. From ngspice-47 `hsm2eval.c` (`sti2_dlt`); see `std/spice/NOTICE`.
+const STI_DELTA: f64 = 2.0e-3;
+/// The smoothing width of the poly depletion. From ngspice-47 `hsm2eval.c` (`pol_dlt`); see `std/spice/NOTICE`.
+const POLY_DELTA: f64 = 5.0e-2;
+/// The smoothing width of the STI surface potential. From ngspice-47 `hsm2eval.c` (`psisti_dlt`); see `std/spice/NOTICE`.
+const STI_POTENTIAL_DELTA: f64 = 5.0e-3;
+/// The bound of the zone of the series expansion of `Chi` (three). From ngspice-47 `hsm2eval.c` (`znbd3`); see `std/spice/NOTICE`.
+const ZONE_BOUND_3: f64 = 3.0;
+/// The bound of the zone of the series expansion of `Chi` (five). From ngspice-47 `hsm2eval.c` (`znbd5`); see `std/spice/NOTICE`.
+const ZONE_BOUND_5: f64 = 5.0;
+/// `C_SQRT_2 / 108`. From ngspice-47 `hsm2eval.c` (`cn_nc3`); see `std/spice/NOTICE`.
+const SERIES_NC3: f64 = SQUARE_ROOT_2 / 108.0;
+/// The series of `fb` (first coefficient). From ngspice-47 `hsm2eval.c` (`cn_nc51`); see `std/spice/NOTICE`.
+const SERIES_NC51: f64 = 0.707106781186548;
+/// The series of `fb` (second coefficient). From ngspice-47 `hsm2eval.c` (`cn_nc52`); see `std/spice/NOTICE`.
+const SERIES_NC52: f64 = -0.117851130197758;
+/// The series of `fb` (third coefficient). From ngspice-47 `hsm2eval.c` (`cn_nc53`); see `std/spice/NOTICE`.
+const SERIES_NC53: f64 = 0.0178800506338833;
+/// The series of `fb` (fourth coefficient). From ngspice-47 `hsm2eval.c` (`cn_nc54`); see `std/spice/NOTICE`.
+const SERIES_NC54: f64 = -0.00163730162779191;
+/// The series of `fb` (fifth coefficient). From ngspice-47 `hsm2eval.c` (`cn_nc55`); see `std/spice/NOTICE`.
+const SERIES_NC55: f64 = 6.36964918866352e-5;
+/// The series of `fi` (third coefficient). From ngspice-47 `hsm2eval.c` (`cn_im53`); see `std/spice/NOTICE`.
+const SERIES_IM53: f64 = 2.9693154855770998e-1;
+/// The series of `fi` (fourth coefficient). From ngspice-47 `hsm2eval.c` (`cn_im54`); see `std/spice/NOTICE`.
+const SERIES_IM54: f64 = -7.0536542840097616e-2;
+/// The series of `fi` (fifth coefficient). From ngspice-47 `hsm2eval.c` (`cn_im55`); see `std/spice/NOTICE`.
+const SERIES_IM55: f64 = 6.1152888951331797e-3;
+/// The smoothing width of the subthreshold and strong-inversion initial guesses of Ps0. From ngspice-47 `hsm2eval.c` (`c_ps0ini_2`); see `std/spice/NOTICE`.
+const PS0_GUESS_DELTA: f64 = 8.0e-4;
+/// The margin of the initial guess of Pds. From ngspice-47 `hsm2eval.c` (`c_pslini_1`); see `std/spice/NOTICE`.
+const PSL_GUESS_MARGIN: f64 = 0.3;
+/// The smoothing width of the initial guess of Pds. From ngspice-47 `hsm2eval.c` (`c_pslini_2`); see `std/spice/NOTICE`.
+const PSL_GUESS_DELTA: f64 = 3.0e-2;
+/// The inversion charge below which the channel is taken as off (zone 4). From ngspice-47 `hsm2eval.c` (`VgVt_small`); see `std/spice/NOTICE`.
+const OVERDRIVE_SMALL: f64 = 1.0e-12;
+/// The lower clamp of the internal body bias [V]. From ngspice-47 `hsm2eval.c` (`Vbs_min`); see `std/spice/NOTICE`.
+const BODY_BIAS_MIN: f64 = -10.5;
+/// Ten machine epsilons. From ngspice-47 `hsm2eval.c` (`epsm10`); see `std/spice/NOTICE`.
+const EPSILON_10: f64 = 10.0 * MACHINE_EPSILON;
+/// A tiny positive number. From ngspice-47 `hsm2eval.c` (`small`); see `std/spice/NOTICE`.
+const SMALL: f64 = 1.0e-50;
+/// The upper clamp of the internal body bias, before the potential bounds [V]. From ngspice-47 `hsm2eval.c` (`Vbs_max`); see `std/spice/NOTICE`.
+const BODY_BIAS_MAX: f64 = 0.8;
+/// The start of the smoothing of the body-bias clamp [V]. From ngspice-47 `hsm2eval.c` (`Vbs_bnd`); see `std/spice/NOTICE`.
+const BODY_BIAS_BOUND: f64 = 0.4;
+/// The smoothing width of the tunnelling field. From ngspice-47 `hsm2eval.c` (`igate_dlt`); see `std/spice/NOTICE`.
+const GATE_CURRENT_DELTA: f64 = 1.0e-2;
+/// The argument of `Chi` beyond which `exp(beta Ps0)` is used. From ngspice-47 `hsm2eval.c` (`large_arg`); see `std/spice/NOTICE`.
+const LARGE_ARGUMENT: f64 = 80.0;
+/// The ceiling of the poly depletion. From ngspice-47 `hsm2eval.c` (`pol_b`); see `std/spice/NOTICE`.
+const POLY_CEILING: f64 = 1.0;
+/// The floor of the square root of the `corecip` short-channel term. From ngspice-47 `hsm2eval.c` (`arg0`); see `std/spice/NOTICE`.
+const SHORT_CHANNEL_ARGUMENT_FLOOR: f64 = 0.01;
+/// The largest relative change of the initial guess of the drain current. From ngspice-47 `hsm2eval.c` (`Ids_maxvar`); see `std/spice/NOTICE`.
+const CURRENT_MAX_VARIATION: f64 = 0.1;
+/// The smallest drain-source conductance of the channel [S]. From ngspice-47 `hsm2eval.c` (`Gdsmin`, 0 in 2.8.0); see `std/spice/NOTICE`.
+const DRAIN_SOURCE_CONDUCTANCE_MIN: f64 = 0.0;
+
+/// A quantity of the evaluation with its derivatives with respect to the internal body-source, drain-source and
+/// gate-source biases and to the `corecip` short-channel potential `PS0Z_SCE`: ngspice carries each of these by hand
+/// (`X_dVbs`, `X_dVds`, `X_dVgs`, `X_dPS0Z`) and reads them in the convergence test of the `corecip` loop, the
+/// Jacobian of the `corsrd = 1` bias loop and the extrapolation beyond the body-bias clamp; here the arithmetic carries
+/// them. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c`; see `std/spice/NOTICE`.
+struct Sensitivity {
+    /// The value.
+    value: f64,
+    /// The derivative with respect to the internal body-source bias `Vbs`.
+    vbs: f64,
+    /// The derivative with respect to the internal drain-source bias `Vds`.
+    vds: f64,
+    /// The derivative with respect to the internal gate-source bias `Vgs`.
+    vgs: f64,
+    /// The derivative with respect to the `corecip` short-channel potential `PS0Z_SCE`.
+    ps0z: f64,
+}
+
+impl Sensitivity {
+    /// A quantity that depends on no bias.
+    fn constant(value: f64) -> Sensitivity {
+        Sensitivity { value, vbs: 0.0, vds: 0.0, vgs: 0.0, ps0z: 0.0, }
+    }
+
+    /// A quantity with the given value and the derivatives of `slope` scaled by `factor` (the chain rule of a function
+    /// whose derivative is `factor`).
+    fn chained(value: f64, slope: Sensitivity, factor: f64) -> Sensitivity {
+        Sensitivity {
+            value,
+            vbs: slope.vbs * factor,
+            vds: slope.vds * factor,
+            vgs: slope.vgs * factor,
+            ps0z: slope.ps0z * factor,
+        }
+    }
+
+    /// The same value with no derivative: ngspice's `X_dV* = 0.0` after a clamp.
+    fn frozen(self) -> Sensitivity {
+        Sensitivity::constant(self.value)
+    }
+
+    /// The square root.
+    fn sqrt(self) -> Sensitivity {
+        let root = self.value.sqrt();
+        Sensitivity::chained(root, self, 0.5 / root)
+    }
+
+    /// The exponential.
+    fn exp(self) -> Sensitivity {
+        let power = self.value.exp();
+        Sensitivity::chained(power, self, power)
+    }
+
+    /// The natural logarithm.
+    fn ln(self) -> Sensitivity {
+        Sensitivity::chained(self.value.ln(), self, 1.0 / self.value)
+    }
+
+    /// `Fn_Pow`: `x^y`, 0 when `x` is 0.
+    fn power(self, exponent: f64) -> Sensitivity {
+        if self.value == 0.0 {
+            Sensitivity::constant(0.0)
+        } else {
+            let result = self.value.powf(exponent);
+            Sensitivity::chained(result, self, exponent * result / self.value)
+        }
+    }
+
+    /// The reciprocal.
+    fn reciprocal(self) -> Sensitivity {
+        Sensitivity::chained(1.0 / self.value, self, -1.0 / (self.value * self.value))
+    }
+
+    /// The larger of the two, with the derivatives of the one taken (`Fn_Max`).
+    fn maximum(self, other: Sensitivity) -> Sensitivity {
+        if self.value >= other.value { self } else { other }
+    }
+
+    /// The smaller of the two, with the derivatives of the one taken (`Fn_Min`).
+    fn minimum(self, other: Sensitivity) -> Sensitivity {
+        if self.value <= other.value { self } else { other }
+    }
+}
+
+impl Add for Sensitivity {
+    /// The sum.
+    fn add(self, rhs: Sensitivity) -> Sensitivity {
+        Sensitivity {
+            value: self.value + rhs.value,
+            vbs: self.vbs + rhs.vbs,
+            vds: self.vds + rhs.vds,
+            vgs: self.vgs + rhs.vgs,
+            ps0z: self.ps0z + rhs.ps0z,
+        }
+    }
+}
+
+impl Sub for Sensitivity {
+    /// The difference.
+    fn sub(self, rhs: Sensitivity) -> Sensitivity {
+        Sensitivity {
+            value: self.value - rhs.value,
+            vbs: self.vbs - rhs.vbs,
+            vds: self.vds - rhs.vds,
+            vgs: self.vgs - rhs.vgs,
+            ps0z: self.ps0z - rhs.ps0z,
+        }
+    }
+}
+
+impl Mul for Sensitivity {
+    /// The product.
+    fn mul(self, rhs: Sensitivity) -> Sensitivity {
+        Sensitivity {
+            value: self.value * rhs.value,
+            vbs: self.vbs * rhs.value + self.value * rhs.vbs,
+            vds: self.vds * rhs.value + self.value * rhs.vds,
+            vgs: self.vgs * rhs.value + self.value * rhs.vgs,
+            ps0z: self.ps0z * rhs.value + self.value * rhs.ps0z,
+        }
+    }
+}
+
+impl Div for Sensitivity {
+    /// The quotient.
+    fn div(self, rhs: Sensitivity) -> Sensitivity {
+        self * rhs.reciprocal()
+    }
+}
+
+impl Neg for Sensitivity {
+    /// The negation.
+    fn neg(self) -> Sensitivity {
+        Sensitivity { value: -self.value, vbs: -self.vbs, vds: -self.vds, vgs: -self.vgs, ps0z: -self.ps0z, }
+    }
+}
+
+impl Add<f64> for Sensitivity {
+    /// The sum with a constant.
+    fn add(self, rhs: f64) -> Sensitivity {
+        Sensitivity { value: self.value + rhs, vbs: self.vbs, vds: self.vds, vgs: self.vgs, ps0z: self.ps0z, }
+    }
+}
+
+impl Sub<f64> for Sensitivity {
+    /// The difference with a constant.
+    fn sub(self, rhs: f64) -> Sensitivity {
+        Sensitivity { value: self.value - rhs, vbs: self.vbs, vds: self.vds, vgs: self.vgs, ps0z: self.ps0z, }
+    }
+}
+
+impl Mul<f64> for Sensitivity {
+    /// The product with a constant.
+    fn mul(self, rhs: f64) -> Sensitivity {
+        Sensitivity::chained(self.value * rhs, self, rhs)
+    }
+}
+
+impl Div<f64> for Sensitivity {
+    /// The quotient by a constant.
+    fn div(self, rhs: f64) -> Sensitivity {
+        Sensitivity::chained(self.value / rhs, self, 1.0 / rhs)
+    }
+}
+
+/// `Fn_SU`: the smooth ceiling `xmax - 0.5 (a + sqrt(a^2 + |4 xmax delta|))`, `a = xmax - x - delta`.
+/// `Fn_SU2` gives the same value and derivatives.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 171-191; see `std/spice/NOTICE`.
+fn smooth_upper(x: Sensitivity, xmax: Sensitivity, delta: f64) -> Sensitivity {
+    let a = xmax - x - delta;
+    let product = xmax * (4.0 * delta);
+    let magnitude = if product.value > 0.0 { product } else { -product };
+    let root = (a * a + magnitude).sqrt();
+    xmax - (a + root) * 0.5
+}
+
+/// `Fn_SL`: the smooth floor `xmin + 0.5 (a + sqrt(a^2 + |4 xmin delta|))`, `a = x - xmin - delta`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 198-206; see `std/spice/NOTICE`.
+fn smooth_lower(x: Sensitivity, xmin: f64, delta: f64) -> Sensitivity {
+    let a = x - xmin - delta;
+    let root = (a * a + (4.0 * xmin * delta).abs()).sqrt();
+    (a + root) * 0.5 + xmin
+}
+
+/// `Fn_SZ`: the smooth floor at zero `0.5 (x + sqrt(x^2 + 4 delta^2))`, cut to 0 (with its derivative) below 0.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 213-219; see `std/spice/NOTICE`.
+fn smooth_zero(x: Sensitivity, delta: f64) -> Sensitivity {
+    let root = (x.value * x.value + 4.0 * delta * delta).sqrt();
+    let y = 0.5 * (x.value + root);
+    if y < 0.0 {
+        Sensitivity::constant(0.0)
+    } else {
+        Sensitivity::chained(y, x, 0.5 * (1.0 + x.value / root))
+    }
+}
+
+/// `Fn_CP`: the ceiling power `x xmax / (x^{2 pw} + xmax^{2 pw})^{1 / (2 pw)}`, `xmax` constant; the root is taken by
+/// repeated square roots for `pw` 1, 2, 4 and 8 as ngspice does.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 296-315; see `std/spice/NOTICE`.
+fn ceiling_power(x: Sensitivity, xmax: f64, pw: i32) -> Sensitivity {
+    let x2 = x.value * x.value;
+    let xmax2 = xmax * xmax;
+    let xp = 1.0;
+    let xmp = 1.0;
+    let m = 0;
+    while m < pw {
+        xp *= x2;
+        xmp *= xmax2;
+        m += 1;
+    }
+    let argument = xp + xmp;
+    let denominator = argument;
+    if pw == 1 || pw == 2 || pw == 4 || pw == 8 {
+        let roots = if pw == 1 { 1 } else if pw == 2 { 2 } else if pw == 4 { 3 } else { 4 };
+        let k = 0;
+        while k < roots {
+            denominator = denominator.sqrt();
+            k += 1;
+        }
+    } else {
+        denominator = power_or_zero(denominator, 1.0 / (2.0 * pw as f64));
+    }
+    denominator = 1.0 / denominator;
+    Sensitivity::chained(x.value * xmax * denominator, x, xmax * xmp * denominator / argument)
+}
+
+/// `Fn_Pow` on plain values: `x^y`, 0 when `x` is 0.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` line 139; see `std/spice/NOTICE`.
+fn power_or_zero(x: f64, y: f64) -> f64 {
+    if x == 0.0 { 0.0 } else { x.powf(y) }
+}
+
+/// `Fn_ExpLim`: the exponential of the poly depletion, a polynomial cut to 0 below -3.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 147-160; see `std/spice/NOTICE`.
+fn limited_exponential(x: Sensitivity) -> Sensitivity {
+    let t = x.value;
+    if t < -3.0 {
+        Sensitivity::constant(0.0)
+    } else if t < 0.0 {
+        let slope = 1.0 + t * (2.0 * (1.0 / 3.0) + t * 3.0 * (1.0 / 27.0));
+        Sensitivity::chained(1.0 + t * (1.0 + t * ((1.0 / 3.0) + t * (1.0 / 27.0))), x, slope)
+    } else {
+        let slope = 1.0 + t * (2.0 * (1.0 / 3.0) + t * (3.0 * 0.0402052934513951 + t * 4.0 * 0.148148111111111));
+        let value = 1.0 + t * (1.0 + t * ((1.0 / 3.0) + t * (0.0402052934513951 + t * 0.148148111111111)));
+        Sensitivity::chained(value, x, slope)
+    }
+}
+
+/// `Fn_DclPoly4` with `Fn_SUPoly4`: `xmax (1 - 1 / (1 + u + u^2 + u^3 + u^4))`, `u = x / xmax`, `xmax` constant.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 421-440; see `std/spice/NOTICE`.
+fn smooth_upper_polynomial(x: Sensitivity, xmax: f64) -> Sensitivity {
+    let u = x.value / xmax;
+    let u2 = u * u;
+    let u3 = u2 * u;
+    let u4 = u2 * u2;
+    let declining = 1.0 / (1.0 + u + u2 + u3 + u4);
+    let declining_slope = -(1.0 + 2.0 * u + 3.0 * u2 + 4.0 * u3) * declining * declining;
+    Sensitivity::chained(xmax * (1.0 - declining), x, -declining_slope)
+}
+
+/// `Fn_SymAdd`: the symmetry term `add0 / (1 + t/2 + t^2/6 + ... + t^6/5040)`, `t = 2 x / add0`, with its derivative.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 456-467; see `std/spice/NOTICE`.
+fn symmetry_addition(x: Sensitivity, add0: f64) -> Sensitivity {
+    let t = 2.0 * x.value / add0;
+    let series = 1.0 + t * ((1.0 / 2.0) + t * ((1.0 / 6.0) + t * ((1.0 / 24.0) + t * ((1.0 / 120.0) + t * ((1.0 / 720.0) + t * (1.0 / 5040.0))))));
+    let slope = (1.0 / 2.0) + t * ((1.0 / 3.0) + t * ((1.0 / 8.0) + t * ((1.0 / 30.0) + t * ((1.0 / 144.0) + t * (1.0 / 840.0)))));
+    Sensitivity::chained(add0 / series, x, -2.0 * slope / (series * series))
+}
+
+/// The sign of ngspice (`Fn_Sgn`): 1 for 0 and above, -1 below.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2evalenv.h`; see `std/spice/NOTICE`.
+fn sign_of(x: f64) -> f64 {
+    if x >= 0.0 { 1.0 } else { -1.0 }
+}
+
+/// What the evaluation of HiSIM 2 reads of one instance: the model selectors and parameters, the binned parameters
+/// (`pParam`), the parameters in MKS units (`modelMKS`) and the size and temperature dependent quantities of
+/// `hsm2temp.c` (`here->HSM2_*`), each field named as ngspice names it, in lower case (`qnsub_esi_2` is `2qnsub_esi`).
+/// Built once per instance in the module body. From ngspice-47 `src/spicelib/devices/hisim2/hsm2def.h`; see `std/spice/NOTICE`.
+struct Hisim2Instance {
+    /// `q / (k T)` at the instance temperature [1/V].
+    beta: f64,
+    /// `beta` squared.
+    beta2: f64,
+    /// `1 / beta` [V].
+    beta_inv: f64,
+    /// The gate-insulator permittivity, `C_VAC * kappa` [F/m].
+    cecox: f64,
+    /// The channel-length modulation factor `1 + LG^clm5 * clm6`.
+    clmmod: f64,
+    /// `sqrt(2 esi q Nsub / beta)`.
+    cnst0: f64,
+    /// `(Nin / Nsub)^2`.
+    cnst1: f64,
+    /// The poly-depletion constant.
+    cnstpgd: f64,
+    /// The STI charge constant.
+    costi0: f64,
+    /// `costi0` squared.
+    costi0_p2: f64,
+    /// `(Nin / Nsti)^2`.
+    costi1: f64,
+    /// The exponent of the effective drain-source voltage.
+    ddlt: f64,
+    /// The leakage factor of the depletion-mode device.
+    depleak: f64,
+    /// The phonon-scattering factor of the depletion-mode device.
+    depmphn0: f64,
+    /// `depmphn0 * depmueph0`.
+    depmphn1: f64,
+    /// The Coulomb-scattering mobility of the depletion-mode device.
+    depmue0: f64,
+    /// The Coulomb-scattering coefficient of the depletion-mode device.
+    depmue1: f64,
+    /// The back-side mobility of the depletion-mode device.
+    depmueback0: f64,
+    /// The back-side mobility coefficient of the depletion-mode device.
+    depmueback1: f64,
+    /// The first Vds-effective parameter of the depletion-mode device.
+    depvdsef1: f64,
+    /// The second Vds-effective parameter of the depletion-mode device.
+    depvdsef2: f64,
+    /// The saturation velocity of the depletion-mode device [m/s].
+    depvmax: f64,
+    /// The threshold shift of the small-size effect `wl2 / WL^wl2p` [V].
+    dvthsm: f64,
+    /// The band gap at the instance temperature [eV].
+    eg: f64,
+    /// `sqrt` of the gate-tunnelling band gap.
+    egp12: f64,
+    /// The gate-tunnelling band gap to the power 3/2.
+    egp32: f64,
+    /// The temperature factor of the reverse junction current.
+    exptemp: f64,
+    /// Whether the poly depletion is on (`pgd1 != 0`).
+    flg_pgd: bool,
+    /// The drain-induced length coefficient.
+    gdl0: f64,
+    /// The drain junction saturation current [A].
+    isbd: f64,
+    /// The second drain junction saturation current [A].
+    isbd2: f64,
+    /// The source junction saturation current [A].
+    isbs: f64,
+    /// The second source junction saturation current [A].
+    isbs2: f64,
+    /// `exp(vbdt / (nj / beta))`.
+    jd_expcd: f64,
+    /// `exp(vbst / (nj / beta))`.
+    jd_expcs: f64,
+    /// `beta / nj` [1/V].
+    jd_nvtm_inv: f64,
+    /// The effective channel length [m].
+    leff: f64,
+    /// The gate length `l + xl` [m].
+    lgate: f64,
+    /// The gate length of the small-size effect [m].
+    lgatesm: f64,
+    /// The phonon-scattering factor.
+    mphn0: f64,
+    /// `mphn0 * mueph0`.
+    mphn1: f64,
+    /// The pocket constant `scp22`.
+    msc: f64,
+    /// The Coulomb-scattering mobility [cm^2/Vs].
+    muecb0: f64,
+    /// The Coulomb-scattering coefficient [cm^2/Vs].
+    muecb1: f64,
+    /// The surface-roughness exponent.
+    muesr: f64,
+    /// The N- layer concentration of the depletion-mode device [1/m^3].
+    ndepm: f64,
+    /// The depletion-charge coefficient of the effective field over `esi`.
+    ndep_o_esi: f64,
+    /// The intrinsic density at the instance temperature [1/cm^3].
+    nin: f64,
+    /// The drain-bias coefficient of the effective field [1/V].
+    ninvd: f64,
+    /// The inversion-charge coefficient of the effective field over `esi`.
+    ninv_o_esi: f64,
+    /// The number of fingers.
+    nf: f64,
+    /// The substrate concentration [1/m^3].
+    nsub: f64,
+    /// The channel concentration [1/m^3].
+    nsubc: f64,
+    /// `2 / beta * ln(Nsub / Nin)` [V].
+    pb2: f64,
+    /// `2 / beta_300 * ln(Nsub / Nin_300)` [V].
+    pb20: f64,
+    /// `2 / beta_300 * ln(Nsubc / Nin_300)` [V].
+    pb2c: f64,
+    /// The N- layer potential of the depletion-mode device [V].
+    pb2n: f64,
+    /// The drain-side punch-through coefficient.
+    pt40: f64,
+    /// The punch-through coefficient.
+    ptl0: f64,
+    /// The pocket overlap potential [V].
+    ptovr: f64,
+    /// `q * Nsub` [C/m^3].
+    qnsub: f64,
+    /// `q * Nsub * esi`.
+    qnsub_esi: f64,
+    /// `2 * q * Nsub * esi`.
+    qnsub_esi_2: f64,
+    /// The drain resistance [ohm].
+    rd: f64,
+    /// The source resistance [ohm].
+    rs: f64,
+    /// The drain junction voltage beyond which the current is linear [V].
+    vbdt: f64,
+    /// The built-in potential of the depletion-mode device [V].
+    vbipn: f64,
+    /// The source junction voltage beyond which the current is linear [V].
+    vbst: f64,
+    /// The gate coefficient of the substrate-current potential.
+    vg2const: f64,
+    /// The saturation velocity at the instance temperature [m/s].
+    vmax: f64,
+    /// The depletion width per root volt [m].
+    wdpl: f64,
+    /// The pocket depletion width per root volt [m].
+    wdplp: f64,
+    /// The effective channel width [m].
+    weff: f64,
+    /// `weff * nf` [m].
+    weff_nf: f64,
+    /// The gate width in micrometres.
+    wg: f64,
+    /// The STI width [m].
+    wsti: f64,
+    /// The gate-length coefficient of the substrate-current potential [m].
+    xgate: f64,
+    /// The first substrate-current coefficient.
+    xsub1: f64,
+    /// The second substrate-current coefficient.
+    xsub2: f64,
+    /// The body coefficient of the substrate-current potential.
+    xvbs: f64,
+    /// `bb`.
+    bb: f64,
+    /// `bs1`.
+    bs1: f64,
+    /// `bs2`.
+    bs2: f64,
+    /// `cisb`.
+    cisb: f64,
+    /// `codep`.
+    codep: i32,
+    /// `cogidl`.
+    cogidl: i32,
+    /// `coign`.
+    coign: i32,
+    /// `coiigs`.
+    coiigs: i32,
+    /// `coisti`.
+    coisti: i32,
+    /// `coisub`.
+    coisub: i32,
+    /// `corecip` after the setup replacements.
+    corecip: i32,
+    /// `corsrd` after the setup replacements.
+    corsrd: i32,
+    /// `cothrml` after the setup replacements.
+    cothrml: i32,
+    /// `cvb`.
+    cvb: f64,
+    /// `cvbk`.
+    cvbk: f64,
+    /// `depbb`.
+    depbb: f64,
+    /// `depeta`.
+    depeta: f64,
+    /// `depmueph0`.
+    depmueph0: f64,
+    /// `divx`.
+    divx: f64,
+    /// The quantum-mechanical selector of `hsm2set.c`.
+    flg_qme: bool,
+    /// `gdl`.
+    gdl: f64,
+    /// `gidl3`.
+    gidl3: f64,
+    /// `gidl4`.
+    gidl4: f64,
+    /// `gidl5`.
+    gidl5: f64,
+    /// `gidl6`.
+    gidl6: f64,
+    /// `gidl7`.
+    gidl7: f64,
+    /// `glkb3`.
+    glkb3: f64,
+    /// `lp`.
+    lp: f64,
+    /// `mueph0`.
+    mueph0: f64,
+    /// `parl2`.
+    parl2: f64,
+    /// `pgd2`.
+    pgd2: f64,
+    /// `pt2`.
+    pt2: f64,
+    /// `ptl`.
+    ptl: f64,
+    /// `ptp`.
+    ptp: f64,
+    /// `pzadd0`.
+    pzadd0: f64,
+    /// `qme1`.
+    qme1: f64,
+    /// `qme2`.
+    qme2: f64,
+    /// `qme3`.
+    qme3: f64,
+    /// `scp21`.
+    scp21: f64,
+    /// `tndep`.
+    tndep: f64,
+    /// `tox` [m].
+    tox: f64,
+    /// `vbi`.
+    vbi: f64,
+    /// `vdsti`.
+    vdsti: f64,
+    /// `type * Vgsmin` [V].
+    vgs_min: f64,
+    /// `vzadd0`.
+    vzadd0: f64,
+    /// The binned `cisbk`.
+    cisbk: f64,
+    /// The binned `clm1`.
+    clm1: f64,
+    /// The binned `clm2`.
+    clm2: f64,
+    /// The binned `clm3`.
+    clm3: f64,
+    /// The binned `gidl1`, MKS.
+    gidl1: f64,
+    /// The binned `gidl2`, MKS.
+    gidl2: f64,
+    /// The binned `gleak1`.
+    gleak1: f64,
+    /// The binned `gleak2`, MKS.
+    gleak2: f64,
+    /// The binned `gleak3`.
+    gleak3: f64,
+    /// The binned `gleak6`.
+    gleak6: f64,
+    /// The binned `glkb1`.
+    glkb1: f64,
+    /// The binned `glkb2`, MKS.
+    glkb2: f64,
+    /// The binned `glksd1`, MKS.
+    glksd1: f64,
+    /// The binned `glksd2`, MKS.
+    glksd2: f64,
+    /// The binned `ibpc1`.
+    ibpc1: f64,
+    /// The binned `ibpc2`.
+    ibpc2: f64,
+    /// The binned `muesr1`.
+    muesr1: f64,
+    /// The binned `sc1`.
+    sc1: f64,
+    /// The binned `sc2`.
+    sc2: f64,
+    /// The binned `sc3`, after the `sc3Vbs` clamp of `hsm2temp.c`.
+    sc3: f64,
+    /// The binned `sc4`.
+    sc4: f64,
+    /// The binned `scp1`.
+    scp1: f64,
+    /// The binned `scp2`.
+    scp2: f64,
+    /// The binned `scp3`.
+    scp3: f64,
+    /// The binned `scsti1`.
+    scsti1: f64,
+    /// The binned `scsti2`.
+    scsti2: f64,
+    /// The binned `sub1`.
+    sub1: f64,
+    /// The binned `svds`.
+    svds: f64,
+    /// The binned `vfbc` with its gate-length dependence [V].
+    vfbc: f64,
+    /// The binned `vmax`, MKS [m/s].
+    vmax_binned: f64,
+    /// The binned `vthsti`.
+    vthsti: f64,
+    /// The binned `wfc`, MKS.
+    wfc: f64,
+    /// The binned `wvth0`.
+    wvth0: f64,
+    /// `gleak4`, MKS.
+    gleak4: f64,
+    /// `gleak5`, MKS.
+    gleak5: f64,
+    /// `gleak7`, MKS.
+    gleak7: f64,
+    /// `glksd3`, MKS.
+    glksd3: f64,
+}
+
+/// The internal biases of one pass of the evaluation, each a `Sensitivity` seeded on itself, and the symmetry terms
+/// that follow from them. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1855-1880; see `std/spice/NOTICE`.
+struct Biases {
+    /// The body-source bias `Vbs`.
+    vbs: Sensitivity,
+    /// The drain-source bias `Vds`.
+    vds: Sensitivity,
+    /// The gate-source bias `Vgs`.
+    vgs: Sensitivity,
+    /// The symmetry addition `Vzadd`.
+    vzadd: Sensitivity,
+    /// `Vbs + Vzadd`.
+    vbsz: Sensitivity,
+    /// `Vds + 2 Vzadd`.
+    vdsz: Sensitivity,
+    /// `Vgs + Vzadd`.
+    vgsz: Sensitivity,
+}
+
+/// The internal biases with the symmetry terms: `Vzadd = SymAdd(Vbsc_dVbse * Vds / 2, vzadd0)`, floored at
+/// `ps_conv`. Only the Vds dependence of `Vzadd` is carried, as ngspice does.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1857-1880; see `std/spice/NOTICE`.
+fn symmetric_biases(vbs: f64, vds: f64, vgs: f64, vbsc_dvbse: f64, vzadd0: f64) -> Biases {
+    let body = Sensitivity { value: vbs, vbs: 1.0, vds: 0.0, vgs: 0.0, ps0z: 0.0, };
+    let drain = Sensitivity { value: vds, vbs: 0.0, vds: 1.0, vgs: 0.0, ps0z: 0.0, };
+    let gate = Sensitivity { value: vgs, vbs: 0.0, vds: 0.0, vgs: 1.0, ps0z: 0.0, };
+    let vzadd = symmetry_addition(drain * (vbsc_dvbse / 2.0), vzadd0);
+    if vzadd.value < POTENTIAL_TOLERANCE {
+        vzadd = Sensitivity::constant(POTENTIAL_TOLERANCE);
+    }
+    Biases {
+        vbs: body,
+        vds: drain,
+        vgs: gate,
+        vzadd,
+        vbsz: body + vzadd,
+        vdsz: drain + vzadd * 2.0,
+        vgsz: gate + vzadd,
+    }
+}
+
+/// The oxide of one pass: its thickness with the quantum-mechanical correction, the capacitance and its inverse,
+/// `cnst0^2 / Cox^2`, `fac1 = cnst0 / Cox`, `Ps0_min` and the smoothing `FMDVDS` of the drain bias.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1886-2033; see `std/spice/NOTICE`.
+struct Oxide {
+    /// Whether the quantum-mechanical correction is on in this pass (`flg_qme`).
+    quantum: bool,
+    /// The oxide capacitance `Cox` [F/m^2].
+    cox: Sensitivity,
+    /// `1 / Cox`.
+    cox_inv: Sensitivity,
+    /// `cnst0^2 / Cox^2`.
+    cnst_coxi: Sensitivity,
+    /// `cnst0 / Cox`.
+    fac1: Sensitivity,
+    /// `fac1` squared.
+    fac1p2: Sensitivity,
+    /// The lowest surface potential in accumulation, `2 / beta ln(-Vgs_min / fac1)`.
+    ps0_min: Sensitivity,
+    /// The drain-bias smoothing of the channel-length modulation.
+    fmdvds: Sensitivity,
+}
+
+/// The oxide of one pass. `Vdsat` of the CLM smoothing and the quantum-mechanical thickness as `hsm2eval.c` gives them.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1886-2024; see `std/spice/NOTICE`.
+fn oxide(c: Hisim2Instance, b: Biases) -> Oxide {
+    // Vdsat (1886-1907)
+    let t1 = c.qnsub_esi / ((c.cecox / c.tox) * (c.cecox / c.tox));
+    let t2 = b.vgs - c.vfbc;
+    let t3 = (t2 - c.beta_inv - b.vbs) * (2.0 / t1) + 1.0;
+    let t4 = smooth_zero(t3, 1e-3);
+    let tx = t4.sqrt();
+    let pslsat = t2 + (-tx + 1.0) * t1;
+    let vdsat_s = smooth_lower(pslsat - c.pb2, 0.1, 5e-2);
+    if tx.value == 0.0 {
+        vdsat_s = vdsat_s.frozen();
+    }
+    let fmd = smooth_upper_polynomial(b.vds / vdsat_s, 1.0);
+    let fmdvds = fmd * fmd;
+    // QME (1912-2010)
+    let cox0 = c.cecox / c.tox;
+    let cox0_inv = 1.0 / cox0;
+    let vthq = c.pb20 + c.vfbc + (c.qnsub_esi_2 * c.pb20).sqrt() * cox0_inv;
+    let quantum = c.flg_qme;
+    let tox = Sensitivity::constant(c.tox);
+    if quantum {
+        let t5 = b.vgs - b.vbs - vthq + c.qme2;
+        let t2q = smooth_zero(t5, QUANTUM_DELTA) + SMALL;
+        let t3q = t2q.reciprocal();
+        let t4q = 2.0 * vthq.abs();
+        let t6q = c.vfbc - vthq + c.qme2;
+        if t6q > t4q {
+            t4q = t6q;
+        }
+        let t2c = smooth_upper(t3q, Sensitivity::constant(1.0 / t4q), QUANTUM_DELTA);
+        let dtox = t2c * c.qme1 + c.qme3;
+        if dtox.value * 1.0e12 < c.tox {
+            dtox = Sensitivity::constant(0.0);
+            quantum = false;
+        }
+        tox = dtox + c.tox;
+    }
+    let cox = if quantum { tox.reciprocal() * c.cecox } else { Sensitivity::constant(cox0) };
+    let cox_inv = if quantum { tox / c.cecox } else { Sensitivity::constant(cox0_inv) };
+    let cnst_coxi = cox_inv * cox_inv * (c.cnst0 * c.cnst0);
+    let fac1 = cox_inv * c.cnst0;
+    // Ps0_min (2021-2024)
+    let ps0_min = (fac1.reciprocal() * (-c.vgs_min)).ln() * (2.0 * c.beta_inv);
+    Oxide { quantum, cox, cox_inv, cnst_coxi, fac1, fac1p2: fac1 * fac1, ps0_min, fmdvds, }
+}
+
+/// The threshold shifts of one pass: short channel (`dVthSC`), pocket (`dVthLP`), narrow channel (`dVthW`) and the
+/// small-size term, the poly depletion `dPpg`, and the potentials they give (`Vgp`, `Vgpz`, `Vgs_fb`, `Vth`).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 2213-3177; see `std/spice/NOTICE`.
+struct Threshold {
+    /// The total threshold decrease `dVth` [V].
+    dvth: Sensitivity,
+    /// The short-channel term `dVthSC` [V].
+    dvth_sc: Sensitivity,
+    /// The pocket term `dVthLP` [V].
+    dvth_lp: Sensitivity,
+    /// `Pb20b`, the body potential of the pocket and short-channel terms [V].
+    pb20b: f64,
+    /// `Pbsum` [V].
+    pbsum: Sensitivity,
+    /// `sqrt(Pbsum)`.
+    sqrt_pbsum: Sensitivity,
+    /// The threshold voltage for the operating point, `Vth` [V].
+    vth: Sensitivity,
+    /// The poly-depletion drop `dPpg` [V].
+    dppg: Sensitivity,
+    /// The effective gate bias `Vgp = Vgs - Vfb + dVth - dPpg` [V].
+    vgp: Sensitivity,
+    /// `Vgpz = Vgsz - Vfb + dVth - dPpg` [V].
+    vgpz: Sensitivity,
+    /// The flat-band gate bias `Vgs_fb = Vfb - dVth + dPpg + Vbs` [V].
+    vgs_fb: Sensitivity,
+}
+
+/// The threshold shifts of one pass, for `corecip` written against the short-channel potential `PS0Z_SCE` (whose
+/// `ps0z` derivative is 1). The two branches of `hsm2eval.c` on the quantum-mechanical flag compute the same values
+/// but for the `small` added to the root argument of `dVth0` when it is off (line 2820).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 2213-3177; see `std/spice/NOTICE`.
+fn threshold(c: Hisim2Instance, b: Biases, ox: Oxide, ps0z_sce: Sensitivity) -> Threshold {
+    let corecip = c.corecip != 0;
+    let vbsz2 = b.vbsz;
+    // Vthp (2218-2240)
+    let qb0 = if corecip { Sensitivity::constant(c.qnsub_esi_2.sqrt()) } else { ((-vbsz2 + c.pb20) * c.qnsub_esi_2).sqrt() };
+    let vthp = if corecip {
+        ps0z_sce + c.vfbc + qb0 * ox.cox_inv + c.ptovr
+    } else {
+        qb0 * ox.cox_inv + (c.pb20 + c.vfbc + c.ptovr)
+    };
+    // Pbsum (2247-2273)
+    let pb20b = c.pb20;
+    let t1 = -vbsz2 + (0.95 * pb20b - 1.0e-3);
+    let t2 = (t1 * t1 + 4.0 * 0.95 * pb20b * 1.0e-3).sqrt();
+    let t3 = -(t1 + t2) * 0.5 + 0.95 * pb20b;
+    let pbsum = -t3 + pb20b;
+    let sqrt_pbsum = pbsum.sqrt();
+    // dVthLP (2279-2500)
+    let dvth_lp = Sensitivity::constant(0.0);
+    if c.lp != 0.0 {
+        let t3b = -vbsz2 + (c.bs2 + SMALL);
+        let t4b = (t3b * t3b + 4.0 * THRESHOLD_DELTA).sqrt();
+        let t5b = (t3b + t4b) * 0.5;
+        let bs12 = t5b.reciprocal() * c.bs1;
+        let vdx = b.vdsz + c.scp21;
+        let vdx2 = vdx * vdx + SMALL;
+        if corecip {
+            // T10 = SU2(bs12, 0.93 (PS0Z_SCE + Ps0_min - Vbsz2)) and T4 (2299-2320) feed only Qbmm.
+            // Qbmm (2322-2333, from `t4` and `arg2`) gives dqb = (Qb0 - Qbmm) / Cox, which ngspice then sets to 0:
+            // `codqb` is the constant 0 (2336-2347), so neither is kept here.
+            let dqb = Sensitivity::constant(0.0);
+            let vth0 = ps0z_sce + c.vfbc + ox.cox_inv * (2.0 * HISIM_CHARGE * c.nsubc * SILICON_PERMITTIVITY).sqrt();
+            let t5 = ox.cox_inv * (SILICON_PERMITTIVITY * 2.0 * (c.vbi - c.pb20) * c.wdplp / (c.lp * c.lp));
+            let t6 = smooth_zero(ps0z_sce - b.vbsz, SHORT_CHANNEL_DELTA);
+            if !ox.quantum {
+                t6 = t6 + SMALL;
+            }
+            let dvth0 = t5 * t6.sqrt();
+            let t9 = ps0z_sce - vbsz2;
+            let t3p = t9 * (c.scp3 / c.lp) + b.vdsz * c.scp2 + c.scp1;
+            dvth_lp = (vthp - vth0) * dvth0 * t3p + dqb - vdx2.reciprocal() * c.msc;
+        } else {
+            let t10 = smooth_upper(vbsz2 + bs12, Sensitivity::constant(0.93 * c.pb20), THRESHOLD_DELTA);
+            let qbmm = ((-t10 + c.pb20) * c.qnsub_esi_2).sqrt();
+            let dqb = (qb0 - qbmm) * ox.cox_inv;
+            let t1n = 2.0 * HISIM_CHARGE * c.nsubc * SILICON_PERMITTIVITY;
+            let vth0 = ((-vbsz2 + c.pb2c) * t1n).sqrt() * ox.cox_inv + (c.pb2c + c.vfbc);
+            let t5 = ox.cox_inv * (SILICON_PERMITTIVITY * 2.0 * (c.vbi - pb20b) * c.wdplp / (c.lp * c.lp));
+            let dvth0 = t5 * sqrt_pbsum;
+            let t3p = pbsum * (c.scp3 / c.lp) + c.scp1 + b.vdsz * c.scp2;
+            dvth_lp = (vthp - vth0) * dvth0 * t3p + dqb - vdx2.reciprocal() * c.msc;
+        }
+    }
+    // dVthSC (2510-2625)
+    let length_term = 1.0 / ((c.lgate - c.parl2) * (c.lgate - c.parl2));
+    let dvth_sc = Sensitivity::constant(0.0);
+    if corecip {
+        let t5 = c.sc3 / c.lgate;
+        let t6 = (ps0z_sce - b.vbsz) * t5 + c.sc1;
+        let t1c = if c.sc4 != 0.0 {
+            t6 + b.vdsz * c.sc2 + b.vdsz * (ps0z_sce - b.vbsz) * c.sc4
+        } else {
+            t6 + b.vdsz * c.sc2
+        };
+        let t2c = ox.cox_inv * (SILICON_PERMITTIVITY * c.wdpl * 2.0 * (c.vbi - c.pb20) * length_term);
+        let a = t2c * t1c;
+        let t9 = ps0z_sce - b.vbsz + ox.ps0_min;
+        let t8 = if t9.value > SHORT_CHANNEL_ARGUMENT_FLOOR {
+            t9.sqrt()
+        } else {
+            (t9 - SHORT_CHANNEL_ARGUMENT_FLOOR) * (0.5 / SHORT_CHANNEL_ARGUMENT_FLOOR.sqrt()) + SHORT_CHANNEL_ARGUMENT_FLOOR.sqrt()
+        };
+        dvth_sc = a * t8;
+    } else {
+        let t5 = ox.cox_inv * (2.0 * (c.vbi - pb20b) * SILICON_PERMITTIVITY * c.wdpl * length_term);
+        let dvth0 = t5 * sqrt_pbsum;
+        let t4 = pbsum * (c.sc3 / c.lgate) + c.sc1;
+        let t5s = if c.sc4 != 0.0 {
+            t4 + b.vdsz * c.sc2 + b.vdsz * pbsum * c.sc4
+        } else {
+            t4 + b.vdsz * c.sc2
+        };
+        dvth_sc = dvth0 * t5s;
+    }
+    // dVthW (2634-2647)
+    let dvth_w = qb0 * (ox.cox.reciprocal() - (ox.cox + c.wfc / c.weff).reciprocal()) + c.wvth0 / c.wg;
+    // dVth and Vth (3091-3101)
+    let dvth = dvth_sc + dvth_lp + dvth_w + c.dvthsm;
+    let cox0_inv = c.tox / c.cecox;
+    let vth = -dvth + (c.pb2 + c.vfbc + (c.qnsub_esi_2 * c.pb2).sqrt() * cox0_inv);
+    // dPpg (3117-3156)
+    let dppg = Sensitivity::constant(0.0);
+    if c.flg_pgd {
+        let exponential = limited_exponential(b.vgsz - c.pgd2);
+        let floored = smooth_zero(exponential - 1.0, 0.1) * c.cnstpgd;
+        dppg = smooth_upper(floored, Sensitivity::constant(POLY_CEILING), POLY_DELTA);
+    }
+    // Vgp, Vgpz, Vgs_fb (3161-3177)
+    let vgp = b.vgs - c.vfbc + dvth - dppg;
+    let vgpz = b.vgsz - c.vfbc + dvth - dppg;
+    let vgs_fb = -dvth + dppg + b.vbs + c.vfbc;
+    Threshold { dvth, dvth_sc, dvth_lp, pb20b, pbsum, sqrt_pbsum, vth, dppg, vgp, vgpz, vgs_fb, }
+}
+
+/// The initial value of the `corecip` short-channel potential `PS0Z_SCE`: the subthreshold solution `Ps0_iniA`, its
+/// cubic refinement in weak inversion, and in strong inversion the smooth ceiling against `Ps0_iniB`. ngspice first
+/// tries the extrapolation of the value stored by its previous call (`HSM2_PS0Z_SCE_prv`, `flg_pprv >= 1`); no value
+/// is kept between Newton iterations here, so the analytical guess is the one taken, as on ngspice's first call.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 2035-2192; see `std/spice/NOTICE`.
+fn short_channel_initial_guess(c: Hisim2Instance, b: Biases, ox: Oxide) -> Sensitivity {
+    let cox0_inv = c.tox / c.cecox;
+    let vthq = ((-b.vbsz + c.pb20) * c.qnsub_esi_2).sqrt() * cox0_inv + (c.pb20 + c.vfbc);
+    let vth = vthq;
+    let tx = ((b.vgs - b.vbs) * c.beta - 1.0) * 4.0 / (ox.fac1p2 * c.beta2) + 1.0;
+    let t3 = if tx.value > EPSILON_10 { tx.sqrt() } else { Sensitivity::constant(EPSILON_10.sqrt()) };
+    let ps0_ini_a = b.vgs + ox.fac1p2 * (-t3 + 1.0) * (c.beta * 0.5);
+    let chi = (ps0_ini_a - b.vbs) * c.beta;
+    let ps0_ini = ps0_ini_a;
+    if chi.value < ZONE_BOUND_3 {
+        let ty = (b.vgs - b.vbs) * c.beta;
+        let t1 = (ox.fac1 * (SERIES_NC3 * c.beta)).reciprocal();
+        let t2 = t1 * 3.0 + 81.0;
+        let t3c = -t1 * 81.0 + t1 * ty * 27.0 - 2916.0;
+        let t6 = (t2 * t2 * t2 * 4.0 + t3c * t3c).sqrt();
+        let t5 = (t3c + t6).power(ONE_THIRD);
+        let txc = -(t2 * CUBE_ROOT_2) / (t5 * 3.0) + t5 * (1.0 / (3.0 * CUBE_ROOT_2)) + 3.0;
+        ps0_ini = txc * c.beta_inv + b.vbs;
+    } else if b.vgs.value <= vth.value {
+        ps0_ini = ps0_ini_a;
+    } else {
+        let t1 = (ox.cnst_coxi * c.cnst1).reciprocal();
+        let t0 = b.vgs - c.vfbc;
+        let t2 = t1 * t0 * t0;
+        let t3s = t0.reciprocal() * 2.0 + c.beta;
+        let ps0_ini_b = (t2 + SMALL).ln() / t3s;
+        ps0_ini = smooth_upper(ps0_ini_a, ps0_ini_b, PS0_GUESS_DELTA);
+    }
+    Sensitivity { value: ps0_ini.value, vbs: ps0_ini.vbs, vds: ps0_ini.vds, vgs: ps0_ini.vgs, ps0z: 1.0, }
+}
+
+/// The surface potential in accumulation (`Vgs < Vgs_fb`, zone -1): the analytical `Chi` of the cubic in `Ac*`, then
+/// `Ps0 = (Psa - Vbs) / sqrt(1 + ((Psa - Vbs) / Ps0_min)^2) + Vbs`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 3183-3295; see `std/spice/NOTICE`.
+fn accumulation_potential(c: Hisim2Instance, b: Biases, ox: Oxide, th: Threshold) -> Sensitivity {
+    let tx = (th.vgp - b.vbs) * c.beta;
+    let ty = ox.cox * (1.0 / (c.beta * c.cnst0));
+    let ac41 = ty * (3.0 * SQUARE_ROOT_2) + 2.0;
+    let ac4 = ac41 * ac41 * ac41 * 8.0;
+    let t5 = ty * (tx - 2.0) * 9.0;
+    let ac31 = -t5 + 7.0 * SQUARE_ROOT_2;
+    let ac3 = ac31 * ac31;
+    let ac2 = (ac4 + ac3).sqrt();
+    let ac1 = ac2 + t5 - 7.0 * SQUARE_ROOT_2;
+    let acd = ac1.power(ONE_THIRD);
+    let acn = -ty * 12.0 + acd * 2.0 + acd * acd * SQUARE_ROOT_2 - 4.0 * SQUARE_ROOT_2;
+    let chi = acn / acd;
+    let psa = chi * c.beta_inv + b.vbs;
+    let t1 = psa - b.vbs;
+    let t2 = t1 / ox.ps0_min;
+    let t3 = (t2 * t2 + 1.0).sqrt();
+    t1 / t3 + b.vbs
+}
+
+/// The Poisson residual of a surface potential `P` held fixed: `F = Vgp - P - fac1 * f2` with the series of `fi`
+/// and `fb` below zone bound 5 and the exponentials above it. At the source `Vref` is `Vbs` and `F` is `Fs0`; at the
+/// drain `Vref` is `Vds` (the effective one) and `F` is `Fsl`. Returned with `dF/dP` and with `f1`, `f2` and `fb`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 3535-3580 and 4085-4129; see `std/spice/NOTICE`.
+struct PoissonResidual {
+    /// `F`, a function of the biases at fixed `P`.
+    residual: Sensitivity,
+    /// `dF/dP`.
+    slope: f64,
+    /// `Chi = beta (P - Vbs)`.
+    chi: Sensitivity,
+    /// `fs01` or `fsl1`.
+    f1: Sensitivity,
+    /// `fs02` or `fsl2`.
+    f2: Sensitivity,
+}
+
+/// The residual of the source potential `Ps0` (`at_drain` false) or of the drain potential `Psl` (`at_drain` true,
+/// `vds` then the effective drain bias). With `P` a constant it is ngspice's residual at fixed `P`; with `P` the solved
+/// potential, `f1` and `f2` carry its derivatives too (ngspice's `fs01_dVbs = Ps0_dVbs * fs01_dPs0 + ...`, line 3705).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 3529-3580 and 4083-4129; see `std/spice/NOTICE`.
+fn poisson_residual(c: Hisim2Instance, b: Biases, vds: Sensitivity, fac1: Sensitivity, vgp: Sensitivity, p: Sensitivity, at_drain: bool) -> PoissonResidual {
+    let chi = (p - b.vbs) * c.beta;
+    let exponential = if at_drain { ((b.vbs - vds) * c.beta).exp() } else { (b.vbs * c.beta).exp() };
+    let f1 = Sensitivity::constant(0.0);
+    let f2 = Sensitivity::constant(0.0);
+    let f1_slope = 0.0;
+    let f2_slope = 0.0;
+    if chi.value < ZONE_BOUND_5 {
+        let x = chi.value;
+        let fi = chi * chi * chi * ((chi * SERIES_IM55 + SERIES_IM54) * chi + SERIES_IM53);
+        let fi_dchi = x * x * (3.0 * SERIES_IM53 + x * (4.0 * SERIES_IM54 + x * 5.0 * SERIES_IM55));
+        let cfs1 = exponential * c.cnst1;
+        f1 = cfs1 * fi * fi;
+        f1_slope = cfs1.value * c.beta * 2.0 * fi.value * fi_dchi;
+        let fb = chi * ((((chi * SERIES_NC55 + SERIES_NC54) * chi + SERIES_NC53) * chi + SERIES_NC52) * chi + SERIES_NC51);
+        let fb_dchi = SERIES_NC51 + x * (2.0 * SERIES_NC52 + x * (3.0 * SERIES_NC53 + x * (4.0 * SERIES_NC54 + x * 5.0 * SERIES_NC55)));
+        f2 = (fb * fb + f1).sqrt();
+        f2_slope = (c.beta * fb_dchi * 2.0 * fb.value + f1_slope) / (f2.value + f2.value);
+    } else if at_drain {
+        let rho = ((p - vds) * c.beta).exp();
+        f1 = (rho - exponential) * c.cnst1;
+        f1_slope = c.cnst1 * c.beta * rho.value;
+        f2 = (chi - 1.0 + f1).sqrt();
+        f2_slope = (c.beta + f1_slope) / (f2.value + f2.value);
+    } else {
+        if chi.value < LARGE_ARGUMENT {
+            let exp_chi = chi.exp();
+            f1 = exponential * c.cnst1 * (exp_chi - 1.0);
+            f1_slope = exponential.value * c.cnst1 * c.beta * exp_chi.value;
+        } else {
+            let exp_b_ps0 = (p * c.beta).exp();
+            f1 = (exp_b_ps0 - exponential) * c.cnst1;
+            f1_slope = c.cnst1 * c.beta * exp_b_ps0.value;
+        }
+        f2 = (chi - 1.0 + f1).sqrt();
+        f2_slope = (c.beta + f1_slope) / (f2.value + f2.value);
+    }
+    PoissonResidual { residual: vgp - p - fac1 * f2, slope: -1.0 - fac1.value * f2_slope, chi, f1, f2, }
+}
+
+/// The Newton solution of a surface potential from `start`: steps limited to `0.5 dP_max (1 + max(1, |P|))`, `P`
+/// floored at `Vbs + ps_conv / 2`, converged when `|dP| <= ps_conv` and `|F| <= gs_conv`, at most 20 steps; then the
+/// derivatives by the implicit-function rule, `dP = -dF / (dF/dP)`, from the residual at the solution. ngspice warns on
+/// stderr when the loop does not converge (lines 3614-3624 and 4162-4171) and goes on with the last iterate, as here.
+/// With `converged` true on entry (ngspice's `flg_conv = 1` before `goto start_of_loopl`) the residual is evaluated
+/// once at `start`. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 3529-3646 and 4076-4204; see `std/spice/NOTICE`.
+fn solve_potential(c: Hisim2Instance, b: Biases, vds: Sensitivity, fac1: Sensitivity, vgp: Sensitivity, start: f64, at_drain: bool, converged: bool) -> Sensitivity {
+    let potential = start;
+    let flag = converged;
+    let step = 1;
+    let residual = poisson_residual(c, b, vds, fac1, vgp, Sensitivity::constant(potential), at_drain);
+    while step <= POTENTIAL_LOOP_MAX + 1 {
+        residual = poisson_residual(c, b, vds, fac1, vgp, Sensitivity::constant(potential), at_drain);
+        if flag {
+            break;
+        }
+        let delta = -residual.residual.value / residual.slope;
+        let bound = 0.5 * POTENTIAL_STEP_MAX * (1.0 + potential.abs().max(1.0));
+        if delta.abs() > bound {
+            delta = bound * sign_of(delta);
+        }
+        potential = potential + delta;
+        let floor = b.vbs.value + POTENTIAL_TOLERANCE / 2.0;
+        if potential < floor {
+            potential = floor;
+        }
+        if delta.abs() <= POTENTIAL_TOLERANCE && residual.residual.value.abs() <= RESIDUAL_TOLERANCE {
+            flag = true;
+        }
+        step += 1;
+    }
+    let f = residual.residual;
+    let s = residual.slope;
+    Sensitivity { value: potential, vbs: -f.vbs / s, vds: -f.vds / s, vgs: -f.vgs / s, ps0z: -f.ps0z / s, }
+}
+
+/// The powers of the normalized depletion potential at a surface potential `P`: `Xi = fb^2`, `Xi^(1/2) = fb`,
+/// `Xi^(3/2) = fb^3` (each plus `epsm10`) below zone bound 5, `Xi = Chi - 1` and its powers above it.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 3648-3698 and 4206-4250; see `std/spice/NOTICE`.
+struct DepletionPowers {
+    /// `Xi`.
+    xi: Sensitivity,
+    /// `Xi^(1/2)`.
+    xip12: Sensitivity,
+    /// `Xi^(3/2)`.
+    xip32: Sensitivity,
+}
+
+/// The powers of the normalized depletion potential at `potential`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 3648-3698 and 4206-4250; see `std/spice/NOTICE`.
+fn depletion_powers(c: Hisim2Instance, b: Biases, potential: Sensitivity) -> DepletionPowers {
+    let chi = (potential - b.vbs) * c.beta;
+    if chi.value < ZONE_BOUND_5 {
+        let fb = chi * ((((chi * SERIES_NC55 + SERIES_NC54) * chi + SERIES_NC53) * chi + SERIES_NC52) * chi + SERIES_NC51);
+        DepletionPowers { xi: fb * fb + EPSILON_10, xip12: fb + EPSILON_10, xip32: fb * fb * fb + EPSILON_10, }
+    } else {
+        let xi = chi - 1.0;
+        let xip12 = xi.sqrt();
+        DepletionPowers { xi, xip12, xip32: xi * xip12, }
+    }
+}
+
+/// The surface potentials of one pass and what follows from them before the drain current: the zone of `Chi` at the
+/// source (`flg_zone` 1, 2 or 3; -1 in accumulation and 4 when the channel is off), whether the inversion charge is
+/// neglected (`flg_noqi`), the charges at the source and the blending factor `FD2` of zone 2.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 3529-4271; see `std/spice/NOTICE`.
+struct Potentials {
+    /// The surface potential at the source `Ps0` [V].
+    ps0: Sensitivity,
+    /// The surface potential at the drain end of the channel `Psl` [V].
+    psl: Sensitivity,
+    /// `Pds = Psl - Ps0` [V].
+    pds: Sensitivity,
+    /// The powers of `Xi` at the source.
+    xi0: DepletionPowers,
+    /// The powers of `Xi` at the drain end.
+    xil: DepletionPowers,
+    /// The inversion charge at the source `Qn0`.
+    qn0: Sensitivity,
+    /// The depletion charge at the source `Qb0`.
+    qb0: Sensitivity,
+    /// The blending factor of zone 2 `FD2`.
+    fd2: Sensitivity,
+    /// The zone (`flg_zone`).
+    zone: i32,
+    /// `flg_noqi`.
+    noqi: bool,
+    /// `VgVt = Qn0 / Cox`.
+    vgvt: Sensitivity,
+    /// The upper bound of the initial guess of `Pds` (`Psl_lim`).
+    psl_limit: f64,
+}
+
+/// The drain current and the charges per area that the mobility reads, from the potentials of one pass.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 4361-5244; see `std/spice/NOTICE`.
+struct DrainCurrent {
+    /// The drain current `Ids` [A], with `Gdsmin * Vds` and the STI current.
+    ids: Sensitivity,
+    /// `Idd`, the drain-current integral.
+    idd: Sensitivity,
+    /// The bulk charge per area `Qbu`.
+    qbu: Sensitivity,
+    /// The inversion charge per area `Qiu`.
+    qiu: Sensitivity,
+    /// The drain share of the inversion charge `Qdrat`.
+    qdrat: Sensitivity,
+    /// The channel-length reduction `Lred` [m].
+    lred: Sensitivity,
+    /// The potential at the pinch-off point `Psdl` [V].
+    psdl: Sensitivity,
+    /// The mobility `Mu` [m^2/Vs].
+    mu: Sensitivity,
+    /// The lateral field `Ey` [V/m].
+    ey: Sensitivity,
+    /// `betaWL = Weff nf / (beta Lch)`.
+    beta_wl: Sensitivity,
+    /// The channel length `Lch` [m].
+    lch: Sensitivity,
+}
+
+/// The drain current of one pass: `Idd` from `Eta`, `F00`, `F10`, `F30` and `F11`; the channel-length modulation
+/// `Lred`; the bulk and inversion charges and `Qdrat` (blended with zone 2); the mobility (Coulomb, phonon and
+/// surface-roughness scattering) and velocity saturation; `Ids0 = betaWL Idd Mu` with the punch-through (`ptl`) and
+/// drain-induced (`gdl`) terms; the series resistance of `corsrd = 2`; and the STI leak (`coisti`).
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 4361-5244; see `std/spice/NOTICE`.
+fn drain_current(c: Hisim2Instance, b: Biases, ox: Oxide, th: Threshold, p: Potentials, flg_rsrd: i32) -> DrainCurrent {
+    let ps0 = p.ps0;
+    let psl = p.psl;
+    let pds = p.pds;
+    // Idd (4368-4460)
+    let eta = pds * c.beta / p.xi0.xi;
+    let eta1 = eta + 1.0;
+    let eta1p12 = eta1.sqrt();
+    let eta1p32 = eta1p12 * eta1;
+    let eta1p52 = eta1p32 * eta1;
+    let zeta12 = (eta1p12 + 1.0).reciprocal();
+    let zeta32 = (eta1p32 + 1.0).reciprocal();
+    let zeta52 = (eta1p52 + 1.0).reciprocal();
+    let f00 = zeta12 / p.xi0.xip12;
+    let f10 = p.xi0.xip12 * zeta32 * ((eta + 3.0) * eta + 3.0) * TWO_THIRDS;
+    let f30 = p.xi0.xip32 * zeta52 * ((((eta + 5.0) * eta + 10.0) * eta + 10.0) * eta + 5.0) * (4.0 / (15.0 * c.beta));
+    let f11 = ps0 * f10 + p.xil.xip32 * (TWO_THIRDS * c.beta_inv) - f30;
+    let fdd_t1 = th.vgp + c.beta_inv - (ps0 * 2.0 + pds) * 0.5;
+    let fdd = ox.cox * fdd_t1 * c.beta + (f00 - f10) * (c.beta * c.cnst0);
+    let idd = pds * fdd;
+    let qbu = p.qb0;
+    let qiu = p.qn0;
+    let qdrat = Sensitivity::constant(0.5);
+    let lred = Sensitivity::constant(0.0);
+    let psdl = psl;
+    if p.zone != 1 {
+        // CLM (4472-4582)
+        if c.clm2 < EPSILON_10 && c.clm3 < EPSILON_10 {
+            lred = Sensitivity::constant(0.0);
+            psdl = psl;
+            if psdl.value > ps0.value + b.vds.value - EPSILON_10 {
+                psdl = ps0 + b.vds - EPSILON_10;
+            }
+        } else {
+            let wd = (psl - b.vbs).sqrt() * c.wdpl;
+            let t2 = p.qn0 / wd * c.clm3;
+            let t4 = (t2 + c.clm2 * c.qnsub).reciprocal() * SILICON_PERMITTIVITY;
+            psdl = (b.vds + ps0) * c.clm1 + psl * (1.0 - c.clm1);
+            if psdl.value > ps0.value + b.vds.value - EPSILON_10 {
+                psdl = ps0 + b.vds - EPSILON_10;
+            }
+            let t6 = psdl - psl;
+            let t5 = idd / (p.qn0 * c.beta);
+            let t10 = c.qnsub / SILICON_PERMITTIVITY;
+            let t11 = (t5 * 2.0 + t10 * 2.0 * t6 * t4 + t4 * FIELD_SCALE_SQUARED) / c.leff;
+            let t7 = t11 * t4;
+            let t8 = (t6 * (2.0 * t10) + FIELD_SCALE_SQUARED) * 4.0 * t4 * t4;
+            let t9 = (t7 * t7 + t8).sqrt();
+            lred = (t9 - t7) * 0.5;
+            lred = ox.fmdvds * lred;
+        }
+        lred = lred * c.clmmod;
+        // Qbu (4588-4608)
+        let t1 = th.vgp + c.beta_inv;
+        let qbnm = ((-(p.xi0.xi + 1.0) - pds * (0.5 * c.beta) + 1.5) * c.cnst0 + ox.cox * (t1 * f10 - f11)) * c.cnst0;
+        qbu = qbnm * c.beta / fdd;
+        // Qiu (4615-4671)
+        let dt_pds = (f10 - p.xi0.xip12) * ox.fac1 * 2.0;
+        let achi = pds + dt_pds;
+        let tx = achi / p.vgvt;
+        let alpha = -ceiling_power(tx, 1.0, 4) + 1.0;
+        let qinm = alpha * (alpha + 1.0) + 1.0;
+        let qidn = alpha + 1.0;
+        if qidn.value < EPSILON_10 {
+            qidn = Sensitivity::chained(EPSILON_10, alpha, 1.0);
+        }
+        qiu = p.vgvt * qinm / qidn * ox.cox * TWO_THIRDS;
+        // Qdrat (4677-4701)
+        let qdnm = alpha + 0.5;
+        let qddn = qidn * qinm;
+        let quot = qdnm / qddn * 0.4;
+        qdrat = -quot + 0.6;
+        if qdrat.value > 0.5 {
+            qdrat = Sensitivity::constant(0.5);
+        }
+        // zone 2 (4708-4751)
+        if p.zone == 2 {
+            qbu = p.fd2 * qbu + (-p.fd2 + 1.0) * p.qb0;
+            if qbu.value < 0.0 {
+                qbu = Sensitivity::constant(0.0);
+            }
+            qiu = p.fd2 * qiu + (-p.fd2 + 1.0) * p.qn0;
+            if qiu.value < 0.0 {
+                qiu = Sensitivity::constant(0.0);
+            }
+            qdrat = p.fd2 * qdrat + (-p.fd2 + 1.0) * 0.5;
+            lred = p.fd2 * lred;
+        }
+    }
+    // start_of_mobility (4754-4893)
+    let lch = Sensitivity::constant(c.leff) - lred;
+    if lch.value < 1.0e-9 {
+        lch = Sensitivity::constant(1.0e-9);
+    }
+    let pdsz = (pds * pds + c.vzadd0).sqrt() - c.vzadd0.sqrt();
+    let eeff = (qbu * (c.ndep_o_esi / METRE_TO_CENTIMETRE) + qiu * (c.ninv_o_esi / METRE_TO_CENTIMETRE)) / (pdsz * c.ninvd + 1.0);
+    let phonon = eeff.power(c.mueph0 - 1.0) * eeff;
+    let roughness = eeff.power(c.muesr - 1.0) * eeff;
+    let rns = qiu / (HISIM_CHARGE * METRE_TO_CENTIMETRE_SQUARED);
+    let scattering = (rns * (c.muecb1 / 1.0e11) + c.muecb0).reciprocal() + phonon * c.mphn0 + roughness / c.muesr1;
+    let muun = scattering.reciprocal() / METRE_TO_CENTIMETRE_SQUARED;
+    let ty = idd / ((p.qn0 + SMALL) * lch * c.beta);
+    let saturation = muun.reciprocal() * (0.2 * c.vmax);
+    let ey = (ty * ty + saturation * saturation).sqrt();
+    let em = muun * ey;
+    let ratio = em / c.vmax;
+    let mu = muun;
+    if 1.0 - EPSILON_10 <= c.bb && c.bb <= 1.0 + EPSILON_10 {
+        mu = muun * (ratio + 1.0).reciprocal();
+    } else if 2.0 - EPSILON_10 <= c.bb && c.bb <= 2.0 + EPSILON_10 {
+        mu = muun * (ratio * ratio + 1.0).sqrt().reciprocal();
+    } else {
+        let t4 = ratio * ratio.power(c.bb - 1.0) + 1.0;
+        mu = muun * (t4 * t4.power(-1.0 / c.bb - 1.0));
+    }
+    // Ids0 (4900-4912)
+    let beta_wl = lch.reciprocal() * (c.weff_nf * c.beta_inv);
+    let ids0 = beta_wl * idd * mu;
+    // punch-through and drain-induced terms (4917-5008)
+    let t9 = Sensitivity::constant(0.0);
+    if c.ptl != 0.0 {
+        let t6 = symmetry_addition((b.vds - pds) * 0.5, 0.01);
+        let t2 = smooth_zero(-(ps0 + t6) + 1.1, 0.05) + SMALL;
+        let t3 = ox.cox * (c.beta * c.ptl0);
+        t9 = t3 * t2.power(c.ptp);
+        let t4 = b.vdsz * c.pt2 + 1.0 + b.vdsz * (ps0 + t6 - b.vbsz) * c.pt40;
+        t9 = t9 * t4;
+    }
+    let t8 = Sensitivity::constant(0.0);
+    if c.gdl != 0.0 {
+        t8 = ox.cox * (c.beta * c.gdl0) * b.vdsz;
+    }
+    if t9.value + t8.value > 0.0 {
+        let idd1 = pds * (t9 + t8);
+        ids0 = ids0 + beta_wl * idd1 * mu;
+    }
+    // corsrd = 2 (5012-5032)
+    let ids = ids0;
+    if flg_rsrd == 2 {
+        ids = ids0 / (ids0 * c.rd / (b.vds + SMALL) + 1.0);
+    }
+    if pds.value < POTENTIAL_TOLERANCE {
+        ids = Sensitivity { value: ids.value, vbs: 0.0, vds: ids.vds, vgs: 0.0, ps0z: ids.ps0z, };
+    }
+    ids = ids + b.vds * DRAIN_SOURCE_CONDUCTANCE_MIN;
+    // STI (5046-5244)
+    if c.coisti != 0 {
+        ids = ids + shallow_trench_current(c, b, ox, th, mu, lch);
+    }
+    DrainCurrent { ids, idd, qbu, qiu, qdrat, lred, psdl, mu, ey, beta_wl, lch, }
+}
+
+/// The leak current of the STI parasitic transistor: its threshold shift, surface potential and charge.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5046-5239; see `std/spice/NOTICE`.
+fn shallow_trench_current(c: Hisim2Instance, b: Biases, ox: Oxide, th: Threshold, mu: Sensitivity, lch: Sensitivity) -> Sensitivity {
+    let t3l = c.lgatesm - c.parl2;
+    let t5 = ox.cox_inv * (2.0 * (c.vbi - th.pb20b) * SILICON_PERMITTIVITY * c.wdpl / (t3l * t3l));
+    let dvth0 = t5 * th.sqrt_pbsum;
+    let dvth_scsti = dvth0 * (b.vdsz * c.scsti2 + c.scsti1);
+    let vgssti = b.vgsz - c.vfbc + (-b.vds * c.vdsti + c.vthsti) + dvth_scsti;
+    let costi3 = ox.cox_inv * ox.cox_inv * c.costi0_p2;
+    let costi4 = costi3 * (c.beta * 0.5);
+    let costi5 = costi4 * (c.beta * 2.0);
+    let t10 = -costi3 * (c.beta * 0.25) - dvth_scsti + (c.beta_inv + c.vfbc - c.vthsti + SMALL);
+    let t1 = b.vgsz - t10 - STI_POTENTIAL_DELTA;
+    let t0 = sign_of(t10.value);
+    let t2 = (t1 * t1 + t10 * (t0 * 4.0 * STI_POTENTIAL_DELTA)).sqrt();
+    let t3 = t10 + (t1 + t2) * 0.5 - c.vfbc + c.vthsti + dvth_scsti - b.vbsz;
+    let t4 = t3 * c.beta - 1.0;
+    let t1s = smooth_zero(t4 * 4.0 / costi5 + 1.0, 1.0e-2) + SMALL;
+    let costi6 = t1s.sqrt();
+    let psasti = vgssti + costi4 * (-costi6 + 1.0);
+    let psbsti = (vgssti * vgssti / costi3 / c.costi1).ln() / ((vgssti + SMALL).reciprocal() * 2.0 + c.beta);
+    let psab = psbsti - psasti - STI_DELTA;
+    let psti = psbsti - (psab + (psab * psab + psbsti * (4.0 * STI_DELTA)).sqrt()) * 0.5;
+    let sq1 = (smooth_zero((psti - b.vbsz) * c.beta - 1.0 + (psti * c.beta).exp() * c.costi1, 1.0e-2) + EPSILON_10).sqrt();
+    let sq2 = (smooth_zero((psti - b.vbsz) * c.beta - 1.0, 1.0e-2) + EPSILON_10).sqrt();
+    let qn0sti = (sq1 - sq2) * c.costi0;
+    let span = smooth_zero(psasti - psti, 1.0e-1) + EPSILON_10;
+    let ty = ceiling_power(b.vds / span, 1.0, 4);
+    let costi7 = 2.0 * c.wsti * c.nf * c.beta_inv;
+    mu * qn0sti * ty / lch * costi7
+}
+
+/// The channel of HiSIM 2 at the internal biases of the last pass of the bias loop: what PART-2 to PART-7 of
+/// `hsm2eval.c` read of PART-1. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1850-5348; see `std/spice/NOTICE`.
+struct Channel {
+    /// The biases of the last pass.
+    biases: Biases,
+    /// The oxide of the last pass.
+    oxide: Oxide,
+    /// The threshold of the last pass.
+    threshold: Threshold,
+    /// The surface potential at the source `Ps0` [V].
+    ps0: Sensitivity,
+    /// The surface potential at the drain end `Psl` [V].
+    psl: Sensitivity,
+    /// `Pds` [V] (kept from an earlier pass in accumulation, as ngspice keeps it).
+    pds: Sensitivity,
+    /// The powers of `Xi` at the source.
+    xi0: DepletionPowers,
+    /// The powers of `Xi` at the drain end.
+    xil: DepletionPowers,
+    /// `flg_noqi`.
+    noqi: bool,
+    /// `flg_zone`.
+    zone: i32,
+    /// `VgVt` [V].
+    vgvt: Sensitivity,
+    /// The inversion charge at the source `Qn0`.
+    qn0: Sensitivity,
+    /// The drain current and its charges.
+    current: DrainCurrent,
+    /// The inverse of the Jacobian determinant of the bias loop (`DJI`, 1 without it).
+    dji: f64,
+    /// The source resistance of the bias loop in the mode's orientation [ohm].
+    rs: f64,
+    /// The drain resistance of the bias loop in the mode's orientation [ohm].
+    rd: f64,
+    /// The `corecip` short-channel potential `PS0Z_SCE` [V].
+    ps0z_sce: Sensitivity,
+}
+
+/// PART-1 of `hsm2eval.c` in normal mode (`codep = 0`): the bias loop (one pass, or up to 10 Newton passes on the
+/// internal biases for `corsrd = 1`), in each pass the `corecip` short-channel loop (at most 5 passes, until
+/// `PS0Z_SCE` and its bias derivatives settle), and in each of those the threshold, the accumulation potential or the
+/// Newton solutions of `Ps0` and `Psl` and the drain current. `vbsc`, `vdsc` and `vgsc` are the clamped biases;
+/// `normal_mode` swaps `rs` and `rd`. ngspice's initial guesses from its previous call (`flg_pprv`, `flg_iprv`, read
+/// when `HSM2_called >= 1`) need a value kept between Newton iterations; none is kept here, so every evaluation starts
+/// as ngspice's first call does (`flg_pprv = flg_iprv = 0`, `Ids = 0`). `bypass` is ngspice's `HSM2_bypass_enable`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1242-1378 and 1850-5348; see `std/spice/NOTICE`.
+fn channel(c: Hisim2Instance, vbsc: f64, vdsc: f64, vgsc: f64, vbsc_dvbse: f64, normal_mode: bool, bypass: bool) -> Channel {
+    let flg_rsrd = 0;
+    if c.rs > 0.0 || c.rd > 0.0 {
+        if c.corsrd == 1 {
+            flg_rsrd = 1;
+        }
+        if c.corsrd == 2 {
+            flg_rsrd = 2;
+        }
+    }
+    let rs = 0.0;
+    let rd = 0.0;
+    let passes = 1;
+    let vbs = vbsc;
+    let vds = vdsc;
+    let vgs = vgsc;
+    let ids_value = 0.0;
+    if flg_rsrd == 1 {
+        rs = if normal_mode { c.rs } else { c.rd };
+        rd = if normal_mode { c.rd } else { c.rs };
+        passes = BIAS_LOOP_MAX;
+        vbs = vbsc - ids_value * rs;
+        vds = vdsc - ids_value * (rs + rd);
+        if vds * vdsc <= 0.0 {
+            vds = 0.0;
+        }
+        vgs = vgsc - ids_value * rs;
+    }
+    let flg_pprv = 0;
+    let step_vbs = 0.0;
+    let step_vds = 0.0;
+    let step_vgs = 0.0;
+    let ps0 = Sensitivity::constant(0.0);
+    let psl = Sensitivity::constant(0.0);
+    let pds = Sensitivity::constant(0.0);
+    let dji = 1.0;
+    let result = channel_pass(c, symmetric_biases(vbs, vds, vgs, vbsc_dvbse, c.vzadd0), ps0, psl, pds, flg_pprv, step_vbs, step_vds, step_vgs, flg_rsrd, bypass);
+    let pass = 1;
+    while pass <= passes {
+        let ids_last = ids_value;
+        let b = symmetric_biases(vbs, vds, vgs, vbsc_dvbse, c.vzadd0);
+        result = channel_pass(c, b, ps0, psl, pds, flg_pprv, step_vbs, step_vds, step_vgs, flg_rsrd, bypass);
+        ps0 = result.ps0;
+        psl = result.psl;
+        pds = result.pds;
+        ids_value = result.current.ids.value;
+        if result.zone == -1 || result.zone == 4 {
+            // end_of_part_1: the rest of the pass is skipped; later passes repeat it unchanged (5317).
+            dji = 1.0;
+            break;
+        }
+        if flg_rsrd == 0 {
+            dji = 1.0;
+            break;
+        }
+        // corrections of the biases (5260-5301)
+        let i = result.current.ids;
+        let fbs = vbs - vbsc + i.value * rs;
+        let fds = vds - vdsc + i.value * (rs + rd);
+        let fgs = vgs - vgsc + i.value * rs;
+        let dj = 1.0 + rs * i.vbs + (rs + rd) * i.vds + rs * i.vgs;
+        dji = 1.0 / dj;
+        let ji11 = 1.0 + (rs + rd) * i.vds + rs * i.vgs;
+        let ji12 = -rs * i.vds;
+        let ji13 = -rs * i.vgs;
+        let ji21 = -(rs + rd) * i.vbs;
+        let ji22 = 1.0 + rs * i.vbs + rs * i.vgs;
+        let ji23 = -(rs + rd) * i.vgs;
+        let ji31 = -rs * i.vbs;
+        let ji32 = -rs * i.vds;
+        let ji33 = 1.0 + rs * i.vbs + (rs + rd) * i.vds;
+        step_vbs = -dji * (ji11 * fbs + ji12 * fds + ji13 * fgs);
+        step_vds = -dji * (ji21 * fbs + ji22 * fds + ji23 * fgs);
+        step_vgs = -dji * (ji31 * fbs + ji32 * fds + ji33 * fgs);
+        let sum = step_vbs.abs() + step_vds.abs() + step_vgs.abs();
+        if ids_last * CURRENT_TOLERANCE >= (ids_last - ids_value).abs() || CURRENT_MINIMUM >= (ids_last - ids_value).abs() || sum < POTENTIAL_TOLERANCE {
+            break;
+        }
+        vbs = vbs + step_vbs;
+        vds = vds + step_vds;
+        vgs = vgs + step_vgs;
+        if vds < 0.0 {
+            vds = 0.0;
+            step_vds = 0.0;
+        }
+        flg_pprv = 1;
+        pass += 1;
+    }
+    Channel {
+        biases: result.biases,
+        oxide: result.oxide,
+        threshold: result.threshold,
+        ps0: result.ps0,
+        psl: result.psl,
+        pds: result.pds,
+        xi0: result.xi0,
+        xil: result.xil,
+        noqi: result.noqi,
+        zone: result.zone,
+        vgvt: result.vgvt,
+        qn0: result.qn0,
+        current: result.current,
+        dji,
+        rs,
+        rd,
+        ps0z_sce: result.ps0z_sce,
+    }
+}
+
+/// One pass of the bias loop: the biases, the oxide, the threshold of the last short-channel pass, the potentials and
+/// the drain current. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1850-5314; see `std/spice/NOTICE`.
+struct Pass {
+    /// The biases of the pass.
+    biases: Biases,
+    /// The oxide of the pass.
+    oxide: Oxide,
+    /// The threshold of the last short-channel pass.
+    threshold: Threshold,
+    /// `Ps0` [V].
+    ps0: Sensitivity,
+    /// `Psl` [V].
+    psl: Sensitivity,
+    /// `Pds` [V].
+    pds: Sensitivity,
+    /// The powers of `Xi` at the source.
+    xi0: DepletionPowers,
+    /// The powers of `Xi` at the drain end.
+    xil: DepletionPowers,
+    /// `flg_noqi`.
+    noqi: bool,
+    /// `flg_zone`.
+    zone: i32,
+    /// `VgVt` [V].
+    vgvt: Sensitivity,
+    /// `Qn0`.
+    qn0: Sensitivity,
+    /// The drain current and its charges.
+    current: DrainCurrent,
+    /// `PS0Z_SCE` [V].
+    ps0z_sce: Sensitivity,
+}
+
+/// The Newton step of the `corecip` loop on `PS0Z_SCE` from `Ps0z = Ps0 + Pzadd`: `delta = -(PS0Z_SCE - Ps0z) / (1 -
+/// dPs0z/dPS0Z)`; the new value keeps the bias derivatives of `Ps0z`. Returns the new potential and whether the loop
+/// goes round again (`|delta| > PS0_SCE_tol` or a derivative moved by more than `PS0_SCE_deriv_tol`, and `NNN < 5`
+/// after `NNN` is counted). From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 3337-3389, 3843-3896 and
+/// 4277-4354; see `std/spice/NOTICE`.
+fn short_channel_step(ps0z_sce: Sensitivity, ps0: Sensitivity, pzadd_argument: Sensitivity, pzadd0: f64, passes: i32) -> (Sensitivity, bool) {
+    let pzadd = symmetry_addition(pzadd_argument, pzadd0);
+    if pzadd.value < EPSILON_10 {
+        pzadd = Sensitivity::constant(EPSILON_10);
+    }
+    let ps0z = ps0 + pzadd;
+    let g = ps0z_sce.value - ps0z.value;
+    let delta = -g / (1.0 - ps0z.ps0z);
+    let delta_vbs = ps0z.vbs - ps0z_sce.vbs;
+    let delta_vds = ps0z.vds - ps0z_sce.vds;
+    let delta_vgs = ps0z.vgs - ps0z_sce.vgs;
+    let next = Sensitivity { value: ps0z_sce.value + delta, vbs: ps0z.vbs, vds: ps0z.vds, vgs: ps0z.vgs, ps0z: 1.0, };
+    let again = (delta.abs() > SHORT_CHANNEL_TOLERANCE
+        || delta_vbs.abs() > SHORT_CHANNEL_DERIVATIVE_TOLERANCE
+        || delta_vds.abs() > SHORT_CHANNEL_DERIVATIVE_TOLERANCE
+        || delta_vgs.abs() > SHORT_CHANNEL_DERIVATIVE_TOLERANCE)
+        && passes < SHORT_CHANNEL_LOOP_MAX;
+    (next, again)
+}
+
+/// A drain current of zero with the charges ngspice sets when PART-1 ends early (accumulation, lines 3299-3335, and
+/// the channel taken as off, lines 3804-3840): `Qbu`, `Qiu = 0`, `Qdrat = 0.5`, `Lred = 0`, `Ids = 0`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c`; see `std/spice/NOTICE`.
+fn no_current(qbu: Sensitivity, psl: Sensitivity, c: Hisim2Instance) -> DrainCurrent {
+    let zero = Sensitivity::constant(0.0);
+    DrainCurrent { ids: zero, idd: zero, qbu, qiu: zero, qdrat: Sensitivity::constant(0.5), lred: zero, psdl: psl, mu: zero, ey: zero, beta_wl: zero, lch: Sensitivity::constant(c.leff), }
+}
+
+/// One pass of the bias loop at the biases `b`: the oxide, the `corecip` loop around the threshold, the potentials
+/// and the drain current. `ps0`, `psl` and `pds` are those of the previous pass (ngspice's locals keep them), read by
+/// the initial guesses of the later short-channel passes and, with `flg_pprv = 1`, of the later bias passes through
+/// the bias step `step_*`. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1850-5244; see `std/spice/NOTICE`.
+fn channel_pass(c: Hisim2Instance, b: Biases, ps0: Sensitivity, psl: Sensitivity, pds: Sensitivity, flg_pprv: i32, step_vbs: f64, step_vds: f64, step_vgs: f64, flg_rsrd: i32, bypass: bool) -> Pass {
+    let corecip = c.corecip != 0;
+    let ox = oxide(c, b);
+    let ps0z_sce = if corecip { short_channel_initial_guess(c, b, ox) } else { Sensitivity::constant(0.0) };
+    let passes = 0;
+    let pprv = flg_pprv;
+    let th = threshold(c, b, ox, ps0z_sce);
+    let xi0 = depletion_powers(c, b, ps0);
+    let xil = xi0;
+    let qn0 = Sensitivity::constant(0.0);
+    let qb0 = Sensitivity::constant(0.0);
+    let fd2 = Sensitivity::constant(0.0);
+    let zone = 3;
+    let noqi = false;
+    let vgvt = Sensitivity::constant(0.0);
+    let psl_limit = 0.0;
+    loop {
+        th = threshold(c, b, ox, ps0z_sce);
+        // accumulation (3183-3393)
+        if b.vgs.value < th.vgs_fb.value {
+            ps0 = accumulation_potential(c, b, ox, th);
+            psl = ps0;
+            let qbu = ox.cox * (th.vgp - ps0);
+            if corecip {
+                let step = short_channel_step(ps0z_sce, ps0, b.vds * 0.5, c.pzadd0, passes + 1);
+                passes += 1;
+                ps0z_sce = step.0;
+                if step.1 {
+                    continue;
+                }
+            }
+            return Pass { biases: b, oxide: ox, threshold: th, ps0, psl, pds, xi0, xil, noqi: true, zone: -1, vgvt: Sensitivity::constant(0.0), qn0, current: no_current(qbu, psl, c), ps0z_sce, };
+        }
+        // initial guess of Ps0 (3405-3522)
+        let tx = ((th.vgp - b.vbs) * c.beta - 1.0) * 4.0 / (ox.fac1p2 * c.beta2) + 1.0;
+        let tx_value = tx.value.max(EPSILON_10);
+        let ps0_ini_a = th.vgp.value + ox.fac1p2.value * c.beta * 0.5 * (1.0 - tx_value.sqrt());
+        let ps0_ini = ps0_ini_a;
+        if b.vgs.value < (c.vfbc + th.vth.value) * 0.5 {
+            pprv = 0;
+        }
+        if pprv >= 1 {
+            ps0_ini = ps0.value + ps0.vbs * step_vbs + ps0.vds * step_vds + ps0.vgs * step_vgs;
+            if ps0_ini - ps0.value < -POTENTIAL_STEP_MAX || ps0_ini - ps0.value > POTENTIAL_STEP_MAX {
+                pprv = 0;
+            } else {
+                ps0_ini_a = ps0_ini.max(ps0_ini_a);
+            }
+        }
+        if pprv == 0 {
+            let chi = c.beta * (ps0_ini_a - b.vbs.value);
+            if chi < ZONE_BOUND_3 {
+                let ty = c.beta * (th.vgp.value - b.vbs.value);
+                let t1 = 1.0 / (SERIES_NC3 * c.beta * ox.fac1.value);
+                let t2 = 81.0 + 3.0 * t1;
+                let t3 = -2916.0 - 81.0 * t1 + 27.0 * t1 * ty;
+                let t4 = 1458.0 - 81.0 * (54.0 + t1) + 27.0 * t1 * ty;
+                let t5 = power_or_zero(t3 + (4.0 * t2 * t2 * t2 + t4 * t4).sqrt(), ONE_THIRD);
+                let txc = 3.0 - (CUBE_ROOT_2 * t2) / (3.0 * t5) + 1.0 / (3.0 * CUBE_ROOT_2) * t5;
+                ps0_ini_a = txc * c.beta_inv + b.vbs.value;
+                ps0_ini = ps0_ini_a;
+            } else if b.vgs.value <= th.vth.value {
+                ps0_ini = ps0_ini_a;
+            } else {
+                let t1 = 1.0 / c.cnst1 / ox.cnst_coxi.value;
+                let t2 = t1 * th.vgp.value * th.vgp.value;
+                let t3 = c.beta + 2.0 / th.vgp.value;
+                let ps0_ini_b = (t2 + SMALL).ln() / t3;
+                ps0_ini = smooth_upper(Sensitivity::constant(ps0_ini_a), Sensitivity::constant(ps0_ini_b), PS0_GUESS_DELTA).value;
+            }
+        }
+        if ps0_ini < b.vbs.value + POTENTIAL_TOLERANCE / 2.0 {
+            ps0_ini = b.vbs.value + POTENTIAL_TOLERANCE / 2.0;
+        }
+        let ps0_start = if passes == 0 { ps0_ini } else { ps0.value };
+        psl_limit = ps0_ini_a;
+        // Ps0 (3529-3646)
+        ps0 = solve_potential(c, b, b.vds, ox.fac1, th.vgp, ps0_start, false, false);
+        xi0 = depletion_powers(c, b, ps0);
+        let source = poisson_residual(c, b, b.vds, ox.fac1, th.vgp, ps0, false);
+        // Qb0, Qn0 (3717-3729)
+        qb0 = xi0.xip12 * c.cnst0;
+        qn0 = source.f1 * c.cnst0 / (source.f2 + xi0.xip12);
+        // zones (3648-3785)
+        let chi0 = source.chi.value;
+        if chi0 < ZONE_BOUND_5 {
+            if chi0 < ZONE_BOUND_3 {
+                zone = 1;
+                noqi = true;
+            } else {
+                zone = 2;
+                noqi = false;
+                let txz = (source.chi - ZONE_BOUND_3) / (ZONE_BOUND_5 - ZONE_BOUND_3);
+                fd2 = txz * txz * txz * ((txz * 6.0 - 15.0) * txz + 10.0);
+            }
+        } else {
+            zone = 3;
+            noqi = false;
+        }
+        vgvt = qn0 * ox.cox_inv;
+        // the channel taken as off (3800-3905)
+        if vgvt.value <= OVERDRIVE_SMALL && bypass {
+            psl = ps0;
+            pds = Sensitivity::constant(0.0);
+            if corecip {
+                let step = short_channel_step(ps0z_sce, ps0, b.vds * 0.5, c.pzadd0, passes + 1);
+                passes += 1;
+                ps0z_sce = step.0;
+                if step.1 {
+                    continue;
+                }
+            }
+            return Pass { biases: b, oxide: ox, threshold: th, ps0, psl, pds, xi0, xil, noqi: true, zone: 4, vgvt, qn0, current: no_current(qb0, psl, c), ps0z_sce, };
+        }
+        // Vdseff (3916-3979)
+        let t2 = (ox.cox * ox.cox).reciprocal() * c.qnsub_esi;
+        let t5 = th.vgpz - c.beta_inv - b.vbsz;
+        let t1 = smooth_zero(t5 / t2 * 2.0 + 1.0, 0.05) + SMALL;
+        let t10 = smooth_zero(th.vgpz + t2 * (-t1.sqrt() + 1.0), 0.01) + EPSILON_10;
+        let ratio = b.vds / t10;
+        let t7 = ratio.power(c.ddlt - 1.0) * ratio;
+        let t3 = t7 + 1.0;
+        let t6 = t3.power(1.0 / c.ddlt - 1.0) * t3;
+        let vdseff = b.vds / t6;
+        // initial guess of Psl (3989-4068)
+        let psl_start = ps0.value;
+        let converged = false;
+        if vdseff.value <= 0.0 {
+            converged = true;
+        } else {
+            let pds_ini = 0.0;
+            if pprv >= 1 {
+                pds_ini = pds.value + pds.vbs * step_vbs + pds.vds * step_vds + pds.vgs * step_vgs;
+                if pds_ini - pds.value < -POTENTIAL_STEP_MAX || pds_ini - pds.value > POTENTIAL_STEP_MAX {
+                    pprv = 0;
+                }
+            }
+            if pprv == 0 {
+                let pds_max = (psl_limit - ps0.value).max(0.0);
+                pds_ini = smooth_upper(Sensitivity::constant(vdseff.value), Sensitivity::constant((1.0 + PSL_GUESS_MARGIN) * pds_max), PSL_GUESS_DELTA).value;
+                pds_ini = pds_ini.min(pds_max);
+            }
+            if pds_ini < 0.0 {
+                pds_ini = 0.0;
+            } else if pds_ini > vdseff.value {
+                pds_ini = vdseff.value;
+            }
+            psl_start = if passes == 0 { ps0.value + pds_ini } else { psl.value };
+            if psl_start < b.vbs.value + POTENTIAL_TOLERANCE / 2.0 {
+                psl_start = b.vbs.value + POTENTIAL_TOLERANCE / 2.0;
+            }
+        }
+        // Psl (4081-4250)
+        psl = solve_potential(c, b, vdseff, ox.fac1, th.vgp, psl_start, true, converged);
+        xil = depletion_powers(c, b, psl);
+        // Pds (4255-4271)
+        let pds_value = psl.value - ps0.value;
+        let psl_value = psl.value;
+        if pds_value < 0.0 {
+            pds_value = 0.0;
+            psl_value = ps0.value;
+        }
+        pds = Sensitivity { value: pds_value, vbs: psl.vbs - ps0.vbs, vds: psl.vds - ps0.vds, vgs: psl.vgs - ps0.vgs, ps0z: psl.ps0z - ps0.ps0z, };
+        psl = Sensitivity { value: psl_value, vbs: psl.vbs, vds: psl.vds, vgs: psl.vgs, ps0z: psl.ps0z, };
+        if pds_value < POTENTIAL_TOLERANCE {
+            pds = Sensitivity { value: pds_value, vbs: 0.0, vds: pds.vds, vgs: 0.0, ps0z: 0.0, };
+            psl = Sensitivity { value: psl_value, vbs: ps0.vbs, vds: psl.vds, vgs: ps0.vgs, ps0z: psl.ps0z, };
+        }
+        // corecip (4277-4357)
+        if corecip {
+            let step = short_channel_step(ps0z_sce, ps0, (b.vds - pds) * 0.5, c.pzadd0, passes + 1);
+            passes += 1;
+            ps0z_sce = step.0;
+            if step.1 {
+                continue;
+            }
+        }
+        break;
+    }
+    let potentials = Potentials { ps0, psl, pds, xi0, xil, qn0, qb0, fd2, zone, noqi, vgvt, psl_limit, };
+    let current = drain_current(c, b, ox, th, potentials, flg_rsrd);
+    Pass { biases: b, oxide: ox, threshold: th, ps0, psl, pds, xi0, xil, noqi, zone, vgvt, qn0, current, ps0z_sce, }
+}
+
+/// The currents of PART-2: the substrate current, the drain-current change of the impact-ionization bulk potential
+/// (IBPC), the gate tunnelling currents (to the channel, `Igate`, split by `GLPART1`; to source and drain overlaps,
+/// `Igs` and `Igd`; to the bulk, `Igb`) and the GIDL and GISL currents, in the mode's orientation, per finger set
+/// (before the multiplier). From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5376-5866; see `std/spice/NOTICE`.
+struct LeakCurrents {
+    /// The substrate current `Isub` [A].
+    isub: Sensitivity,
+    /// The IBPC term added to the drain current `IdsIBPC` [A].
+    ids_ibpc: Sensitivity,
+    /// The gate-to-channel tunnelling current `Igate` [A].
+    igate: Sensitivity,
+    /// The gate-to-source overlap current `Igs` [A].
+    igs: Sensitivity,
+    /// The gate-to-drain overlap current `Igd` [A].
+    igd: Sensitivity,
+    /// The gate-to-bulk current `Igb` [A].
+    igb: Sensitivity,
+    /// The drain share of `Igate` (`GLPART1`).
+    glpart1: Sensitivity,
+    /// The gate-induced drain leakage `Igidl` [A].
+    igidl: Sensitivity,
+    /// The gate-induced source leakage `Igisl` [A].
+    igisl: Sensitivity,
+    /// `Ps0z = Ps0 + Pzadd` [V].
+    ps0z: Sensitivity,
+}
+
+/// PART-2 of `hsm2eval.c` from the channel.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5376-5866; see `std/spice/NOTICE`.
+fn leak_currents(c: Hisim2Instance, ch: Channel) -> LeakCurrents {
+    let b = ch.biases;
+    let ox = ch.oxide;
+    let th = ch.threshold;
+    let zero = Sensitivity::constant(0.0);
+    let cox0 = c.cecox / c.tox;
+    let tox0 = c.tox;
+    // Ps0z (5382-5396)
+    let pzadd = symmetry_addition((b.vds - ch.pds) * 0.5, c.pzadd0);
+    if pzadd.value < EPSILON_10 {
+        pzadd = Sensitivity::constant(EPSILON_10);
+    }
+    let ps0z = ch.ps0 + pzadd;
+    // Isub (5404-5486)
+    let isub = zero;
+    if !ch.noqi && c.coisub != 0 && c.sub1 > 0.0 && c.vmax_binned > 0.0 {
+        let t1 = th.vgp * c.vg2const;
+        let t3 = c.qnsub_esi / (cox0 * cox0);
+        let t4 = 2.0 / c.qnsub_esi * (cox0 * cox0);
+        let t5 = t1 - c.beta_inv - b.vbsz * c.xvbs;
+        let t6 = (smooth_zero(t5 * t4 + 1.0, 1.0e-3) + SMALL).sqrt();
+        let psislsat = t1 + (-t6 + 1.0) * t3;
+        let share = c.lgate / (c.xgate + c.lgate);
+        let psisubsat = smooth_zero(b.vdsz * c.svds + ps0z - psislsat * share, 1.0e-3) + SMALL;
+        let t2 = (-psisubsat.reciprocal() * c.xsub2).exp();
+        isub = psisubsat * ch.current.ids * t2 * c.xsub1;
+    }
+    // IBPC (5492-5535)
+    let ids_ibpc = zero;
+    if !ch.noqi && isub.value > 0.0 && c.ibpc1 != 0.0 {
+        let dvbs_ibpc = (th.dvth * c.ibpc2 + 1.0) * isub * c.ibpc1;
+        let t1 = dvbs_ibpc * c.beta / ch.xi0.xi;
+        let t2 = dvbs_ibpc * c.beta / ch.xil.xi;
+        let dg3 = (ch.xil.xip32 * t2 - ch.xi0.xip32 * t1) * c.cnst0;
+        let dg4 = (-ch.xil.xip12 * t2 + ch.xi0.xip12 * t1) * (c.cnst0 * 0.5);
+        ids_ibpc = ch.current.beta_wl * (dg3 + dg4) * ch.current.mu;
+    }
+    // Igate, Igs, Igd, Igb (5540-5724)
+    let igate = zero;
+    let igs = zero;
+    let igd = zero;
+    let igb = zero;
+    let glpart1 = zero;
+    if c.coiigs != 0 {
+        if !ch.noqi {
+            let psdlz = ps0z + b.vdsz - EPSILON_10;
+            let t1 = b.vgsz - c.vfbc + (th.dvth - th.dppg) * (c.gleak4 * c.leff) - psdlz * c.gleak3;
+            let t2 = t1 / tox0;
+            let ey = if ch.vgvt.value <= OVERDRIVE_SMALL { zero } else { ch.current.ey };
+            let etun = smooth_zero(t2 * (ey / c.gleak5 + 1.0), GATE_CURRENT_DELTA);
+            let tx = (smooth_zero(b.vgsz, 1.0e-3) - c.vzadd0) / MOBILITY_SMOOTHING;
+            let damping = -(tx * tx + 1.0).reciprocal() + 1.0;
+            etun = etun * damping;
+            let area = c.leff * c.weff_nf;
+            let t7 = c.gleak7 / (c.gleak7 + area);
+            let t9 = (b.vdsz + c.gleak6).reciprocal() * c.gleak6;
+            let exponent = -(etun + SMALL).reciprocal() * (c.gleak2 * c.egp32);
+            if exponent.value >= -EXPONENT_THRESHOLD {
+                let t3 = c.gleak1 / c.egp12 * HISIM_CHARGE * area;
+                let t4 = exponent.exp() * t3 * ((ch.current.qiu + cox0 * OVERDRIVE_SMALL) / c.cnst0).sqrt();
+                igate = t9 * t4 * etun * etun * t7;
+            }
+        }
+        let t4 = c.glksd1 / 1.0e6 * c.weff_nf;
+        igs = ((-b.vgs * c.glksd2 + c.glksd3) * tox0).exp() * (b.vgs * b.vgs / (tox0 * tox0)) * t4;
+        if b.vgs.value >= 0.0 {
+            igs = -igs;
+        }
+        let vgd = b.vgs - b.vds;
+        igd = ((-vgd * c.glksd2 + c.glksd3) * tox0).exp() * (vgd * vgd / (tox0 * tox0)) * t4;
+        if vgd.value >= 0.0 {
+            igd = -igd;
+        }
+        let etun_b = smooth_zero((-b.vgs + b.vbs + c.vfbc + c.glkb3) / tox0, GATE_CURRENT_DELTA) + SMALL;
+        let exponent_b = -etun_b.reciprocal() * c.glkb2;
+        if exponent_b.value >= -EXPONENT_THRESHOLD {
+            igb = etun_b * etun_b * exponent_b.exp() * (c.glkb1 * c.weff_nf * c.leff);
+        }
+        glpart1 = Sensitivity::constant(0.5);
+    }
+    // Igidl and Igisl (5732-5864)
+    let igidl = zero;
+    let igisl = zero;
+    if c.cogidl != 0 {
+        let qb0 = ((-b.vbsz + c.pb20) * c.qnsub_esi_2).sqrt();
+        let qb0_cox = qb0 * ox.cox_inv * c.gidl6;
+        let shift = (th.dvth_sc + th.dvth_lp) * c.gidl5;
+        let e_drain = ((b.vds + c.gidl4) * c.gidl3 - b.vgs + shift - qb0_cox) / tox0;
+        igidl = gate_induced_leakage(c, e_drain, b.vds - b.vbs);
+        let e_source = ((-b.vds + c.gidl4) * c.gidl3 - (b.vgs - b.vds) + shift - qb0_cox) / tox0;
+        igisl = gate_induced_leakage(c, e_source, -b.vbs);
+    }
+    LeakCurrents { isub, ids_ibpc, igate, igs, igd, igb, glpart1, igidl, igisl, ps0z, }
+}
+
+/// The GIDL (or GISL) current from its field `E1`: `gidl1 / Egp12 q Weff nf E^2 exp(-gidl2 Egp32 / E^gidl7)`, `E` the
+/// smooth floor of `E1`, cut to 0 when the exponent is below `-EXP_THR`, times `V^3 / (V^3 + C_gidl_delta)` of the
+/// junction bias `V` (drain-bulk or source-bulk), 0 when `V <= 0`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 5759-5799 and 5822-5862; see `std/spice/NOTICE`.
+fn gate_induced_leakage(c: Hisim2Instance, field: Sensitivity, junction: Sensitivity) -> Sensitivity {
+    let e = smooth_zero(field, FIELD_DELTA) + SMALL;
+    let t6 = e.power(c.gidl7);
+    let exponent = -t6.reciprocal() * (c.gidl2 * c.egp32);
+    let current = Sensitivity::constant(0.0);
+    if exponent.value >= -EXPONENT_THRESHOLD {
+        current = e * e * exponent.exp() * (c.gidl1 / c.egp12 * HISIM_CHARGE * c.weff_nf);
+    }
+    if junction.value > 0.0 {
+        let cube = junction * junction * junction;
+        current * (cube / (cube + GIDL_DELTA))
+    } else {
+        Sensitivity::constant(0.0)
+    }
+}
+
+/// The current of one source/drain-bulk junction diode at its bias `vj` (node-base, `vbs_jct` or `vbd_jct`): the
+/// forward exponential up to `vbt` and linear beyond it, the two reverse terms of `cisb` (with `cvb`) and `cisbk`
+/// (with `cvbk`), the `divx` term and `Gjmin = gmin`. `guarded` is the source side, whose reverse exponentials are cut
+/// to 0 below `-EXP_THR`; the drain side has no such cut (lines 6693-6697), as ngspice writes it.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 6684-6795; see `std/spice/NOTICE`.
+fn junction_current(c: Hisim2Instance, vj: f64, isb: f64, isb2: f64, vbt: f64, expc: f64, guarded: bool, gmin: f64) -> f64 {
+    let t10 = c.cvb * c.jd_nvtm_inv;
+    let t11 = c.cvbk * c.jd_nvtm_inv;
+    let t0 = isb2 * c.cisb * c.exptemp;
+    let t2 = if guarded && -vj * t10 < -EXPONENT_THRESHOLD { 0.0 } else { (-vj * t10).exp() };
+    let t3 = if guarded && -vj * t11 < -EXPONENT_THRESHOLD { 0.0 } else { (-vj * t11).exp() };
+    let current = 0.0;
+    if vj < vbt {
+        let tx = vj * c.jd_nvtm_inv;
+        let t1 = if tx < -EXPONENT_THRESHOLD { 0.0 } else { tx.exp() };
+        current = isb * (t1 - 1.0) + t0 * (t2 - 1.0) + c.cisbk * (t3 - 1.0);
+    } else {
+        let t4 = isb * c.jd_nvtm_inv * expc;
+        current = isb * (expc - 1.0) + t4 * (vj - vbt) + t0 * (t2 - 1.0) + c.cisbk * (t3 - 1.0);
+    }
+    current + c.divx * isb2 * vj + gmin * vj
+}
+
+/// What one evaluation of HiSIM 2 reports to the load, per instance (the multiplier `m` applied), in ngspice's names:
+/// the currents in the orientation of the load (the mode swap of `igd`/`igs` and `igidl`/`igisl` done), and the
+/// channel the charges of T139 read.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 7234-8060; see `std/spice/NOTICE`.
+struct Evaluation {
+    /// The drain current `ids` [A], with the IBPC term.
+    ids: f64,
+    /// The substrate current `isub` [A].
+    isub: f64,
+    /// The gate-to-bulk current `igb` [A] (`-M Igb`).
+    igb: f64,
+    /// The gate current to the drain `igd` [A].
+    igd: f64,
+    /// The gate current to the source `igs` [A].
+    igs: f64,
+    /// The gate-induced drain leakage `igidl` [A].
+    igidl: f64,
+    /// The gate-induced source leakage `igisl` [A].
+    igisl: f64,
+    /// The threshold voltage `von` (`Vth`) [V].
+    von: f64,
+    /// The saturation voltage `vdsat` [V].
+    vdsat: f64,
+    /// The channel of the last pass, for the charges of T139.
+    channel: Channel,
+    /// The leak currents of PART-2, before the multiplier.
+    leaks: LeakCurrents,
+    /// `flg_vbsc`: 1 when `Vbs` is bent below its maximum, -1 when it is held at -10.5 V, 0 otherwise.
+    clamp: i32,
+    /// `Vbse - Vbsc`, the body bias beyond its lower bound [V].
+    overshoot: f64,
+}
+
+/// The slope of a quantity with respect to the external body bias `Vbse` (PART-7): its `Vbs` derivative, or for
+/// `corsrd = 1` with `Ids >= 0` the chain through the internal biases, `Ids_dVbse = Ids_dVbs DJI`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 7260-7425; see `std/spice/NOTICE`.
+fn external_body_slope(x: Sensitivity, ch: Channel, flg_rsrd: i32) -> f64 {
+    let ids = ch.current.ids;
+    if flg_rsrd != 1 || ids.value < 0.0 {
+        x.vbs
+    } else {
+        let ids_dvbse = ids.vbs * ch.dji;
+        let vbs_dvbse = 1.0 - ch.rs * ids_dvbse;
+        let vds_dvbse = -(ch.rs + ch.rd) * ids_dvbse;
+        let vgs_dvbse = -ch.rs * ids_dvbse;
+        x.vbs * vbs_dvbse + x.vds * vds_dvbse + x.vgs * vgs_dvbse
+    }
+}
+
+/// The linear extrapolation of PART-7 for `Vbse < -10.5 V` (`flg_vbsc = -1`): `X + (Vbse - Vbsc) dX/dVbse`, set to
+/// 0 when that changes the sign of `X`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 7468-7600; see `std/spice/NOTICE`.
+fn extrapolated(x: f64, slope: f64, overshoot: f64) -> f64 {
+    let tx = x + overshoot * slope;
+    if tx * x >= 0.0 { tx } else { 0.0 }
+}
+
+/// The evaluation of HiSIM 2 (`HSM2evaluate`) at the mode-oriented biases `vbse`, `vdse` and `vgse` (ngspice's
+/// `ivbs`, `ivds` and `ivgs`), `normal_mode` from the sign of `vds`, `m` the multiplier. The body bias is bent below
+/// `Vbs_max` and held at -10.5 V below that bound (lines 1171-1237); the channel, PART-2, the IBPC term, the slopes
+/// and extrapolation of PART-7 and the outputs follow. The derived model of `codep = 1` (`hsm2eval_dep.h`) is not
+/// restated by this part. From ngspice-47 `src/spicelib/devices/hisim2/hsm2eval.c` lines 1110-1378, 5376-5866 and
+/// 7234-8060; see `std/spice/NOTICE`.
+fn evaluate(c: Hisim2Instance, vbse: f64, vdse: f64, vgse: f64, normal_mode: bool, m: f64, bypass: bool) -> Evaluation {
+    // body-bias bounds (1176-1237)
+    let vbs_max = BODY_BIAS_MAX;
+    if c.pb2 - c.vzadd0 < vbs_max {
+        vbs_max = c.pb2 - c.vzadd0;
+    }
+    if c.pb20 - c.vzadd0 < vbs_max {
+        vbs_max = c.pb20 - c.vzadd0;
+    }
+    if c.pb2c - c.vzadd0 < vbs_max {
+        vbs_max = c.pb2c - c.vzadd0;
+    }
+    let vbs_bnd = BODY_BIAS_BOUND;
+    if vbs_bnd > vbs_max * 0.5 {
+        vbs_bnd = 0.5 * vbs_max;
+    }
+    let clamp = 0;
+    let vbsc = vbse;
+    let vbsc_dvbse = 1.0;
+    if vbse > vbs_bnd {
+        clamp = 1;
+        let bent = smooth_upper_polynomial(Sensitivity { value: vbse - vbs_bnd, vbs: 1.0, vds: 0.0, vgs: 0.0, ps0z: 0.0, }, vbs_max - vbs_bnd);
+        vbsc = vbs_bnd + bent.value;
+        vbsc_dvbse = bent.vbs;
+    } else if vbse < BODY_BIAS_MIN {
+        clamp = -1;
+        vbsc = BODY_BIAS_MIN;
+    }
+    let flg_rsrd = 0;
+    if c.rs > 0.0 || c.rd > 0.0 {
+        if c.corsrd == 1 {
+            flg_rsrd = 1;
+        }
+        if c.corsrd == 2 {
+            flg_rsrd = 2;
+        }
+    }
+    let ch = channel(c, vbsc, vdse, vgse, vbsc_dvbse, normal_mode, bypass);
+    // PART-2 runs after an early end of PART-1 too (5342-5400).
+    let leaks = leak_currents(c, ch);
+    // Vdsat (7241-7250)
+    let pslsat = 0.0;
+    if !ch.noqi && ch.vgvt.value > OVERDRIVE_SMALL {
+        let delta = ch.oxide.fac1.value * c.beta / (2.0 * ch.xi0.xip12.value);
+        pslsat = ch.vgvt.value / (1.0 + delta) + ch.ps0.value;
+    }
+    let vdsat = (pslsat - c.pb2).max(0.0);
+    // IBPC added to Ids (7425)
+    let ids_total = ch.current.ids + leaks.ids_ibpc;
+    let ids = ids_total.value;
+    let isub = leaks.isub.value;
+    let igate = leaks.igate.value;
+    let igs = leaks.igs.value;
+    let igd = leaks.igd.value;
+    let igb = leaks.igb.value;
+    let igidl = leaks.igidl.value;
+    let igisl = leaks.igisl.value;
+    let glpart1 = leaks.glpart1.value;
+    let overshoot = vbse - vbsc;
+    if clamp == -1 {
+        // extrapolation (7468-7600); the slope of Ids is the one of the drain current with the IBPC term.
+        ids = extrapolated(ids, external_body_slope(ids_total, ch, flg_rsrd), overshoot);
+        isub = extrapolated(isub, external_body_slope(leaks.isub, ch, flg_rsrd), overshoot);
+        igate = extrapolated(igate, external_body_slope(leaks.igate, ch, flg_rsrd), overshoot);
+        igs = extrapolated(igs, external_body_slope(leaks.igs, ch, flg_rsrd), overshoot);
+        igd = extrapolated(igd, external_body_slope(leaks.igd, ch, flg_rsrd), overshoot);
+        igb = extrapolated(igb, external_body_slope(leaks.igb, ch, flg_rsrd), overshoot);
+        igidl = extrapolated(igidl, external_body_slope(leaks.igidl, ch, flg_rsrd), overshoot);
+        igisl = extrapolated(igisl, external_body_slope(leaks.igisl, ch, flg_rsrd), overshoot);
+        glpart1 = extrapolated(glpart1, external_body_slope(leaks.glpart1, ch, flg_rsrd), overshoot);
+    }
+    // outputs (7738-7760, 8000-8060)
+    let gate_drain = if normal_mode { m * (glpart1 * igate - igd) } else { m * ((1.0 - glpart1) * igate - igs) };
+    let gate_source = if normal_mode { m * ((1.0 - glpart1) * igate - igs) } else { m * (glpart1 * igate - igd) };
+    Evaluation {
+        ids: m * ids,
+        isub: m * isub,
+        igb: m * -igb,
+        igd: gate_drain,
+        igs: gate_source,
+        igidl: if normal_mode { m * igidl } else { m * igisl },
+        igisl: if normal_mode { m * igisl } else { m * igidl },
+        von: ch.threshold.vth.value,
+        vdsat,
+        channel: ch,
+        leaks,
+        clamp,
+        overshoot,
+    }
+}
+
+/// `Fn_SUtemp` on plain values: `xmax - 0.5 (a + sqrt(a^2 + |4 xmax delta|))`, `a = xmax - x - delta`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2temp.c` lines 86-92; see `std/spice/NOTICE`.
+fn smooth_upper_value(x: f64, xmax: f64, delta: f64) -> f64 {
+    let a = xmax - x - delta;
+    xmax - 0.5 * (a + (a * a + (4.0 * xmax * delta).abs()).sqrt())
+}
+
+/// `Fn_SLtemp` on plain values: `xmin + 0.5 (a + sqrt(a^2 + |4 xmin delta|))`, `a = x - xmin - delta`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2temp.c` lines 94-100; see `std/spice/NOTICE`.
+fn smooth_lower_value(x: f64, xmin: f64, delta: f64) -> f64 {
+    let a = x - xmin - delta;
+    xmin + 0.5 * (a + (a * a + (4.0 * xmin * delta).abs()).sqrt())
+}
+
+/// `Fn_SZtemp` on plain values: `0.5 (x + sqrt(x^2 + 4 delta^2))`, without the cut at zero of `Fn_SZ`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2temp.c` lines 81-84; see `std/spice/NOTICE`.
+fn smooth_zero_value(x: f64, delta: f64) -> f64 {
+    0.5 * (x + (x * x + 4.0 * delta * delta).sqrt())
+}
+
+/// The binned value of a parameter (`BINNING`): `p + lp / Lbin + wp / Wbin + pp / (Lbin Wbin)`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2set.c` lines 1018-1094; see `std/spice/NOTICE`.
+fn binned(value: f64, length: f64, width: f64, product: f64, lbin: f64, wbin: f64) -> f64 {
+    value + length / lbin + width / wbin + product / (lbin * wbin)
+}
+
+/// The effective channel length `Leff = Lgate - 2 dL`, `dL = xld + ll / (Lgate + lld)^lln` (`ll` in MKS, divided by
+/// `100^lln`). ngspice stops with a fatal error when it is 1 nm or less, which the `where` of `Hisim2` restates.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2temp.c` lines 278-291 and `hsm2set.c` line 1222; see `std/spice/NOTICE`.
+fn effective_length(l: f64, xl: f64, xld: f64, ll: f64, lld: f64, lln: f64) -> f64 {
+    let lgate = l + xl;
+    let ll_mks = ll / METRE_TO_CENTIMETRE.powf(lln);
+    lgate - 2.0 * (xld + ll_mks / (lgate + lld).powf(lln))
+}
+
+/// The effective channel width `Weff = Wgate - 2 dW`, `dW = xwd + wl / (Wgate + wld)^wln` (`wl` in MKS), `Wgate = w /
+/// nf + xw`. ngspice stops with a fatal error when it is 0 or less, which the `where` of `Hisim2` restates.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2temp.c` lines 280-311 and `hsm2set.c` line 1223; see `std/spice/NOTICE`.
+fn effective_width(w: f64, nf: f64, xw: f64, xwd: f64, wl: f64, wld: f64, wln: f64) -> f64 {
+    let wgate = w / nf + xw;
+    let wl_mks = wl / METRE_TO_CENTIMETRE.powf(wln);
+    wgate - 2.0 * (xwd + wl_mks / (wgate + wld).powf(wln))
+}
+
+/// The half distance to the STI edges `Lod_half` over the fingers, 0 when `sa`, `sb` (and `sd` for several fingers)
+/// are not given; the loop runs over `i < nf` as the C `for` does.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2temp.c` lines 187-200; see `std/spice/NOTICE`.
+fn sti_half_distance(sa: f64, sb: f64, sd: f64, l: f64, nf: f64) -> f64 {
+    if sa > 0.0 && sb > 0.0 && (nf == 1.0 || (nf > 1.0 && sd > 0.0)) {
+        let sum = 0.0;
+        let finger = 0.0;
+        while finger < nf {
+            sum = sum + 1.0 / (sa + 0.5 * l + finger * (sd + l)) + 1.0 / (sb + 0.5 * l + finger * (sd + l));
+            finger += 1.0;
+        }
+        2.0 * nf / sum
+    } else {
+        0.0
+    }
+}
+
+/// The STI stress factor `(1 + T1 (p1 / Lod_half)^p3) / (1 + T1 (p1 / Lod_half_ref)^p3)`, `T1 = 1 / (1 + p2)`, or 1
+/// without the STI distances.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2temp.c` lines 249-256, 328-335 and 344-349; see `std/spice/NOTICE`.
+fn sti_stress_factor(p1: f64, p2: f64, p3: f64, lod_half: f64, lod_half_ref: f64) -> f64 {
+    if lod_half > 0.0 {
+        let t1 = 1.0 / (1.0 + p2);
+        (1.0 + t1 * (p1 / lod_half).powf(p3)) / (1.0 + t1 * (p1 / lod_half_ref).powf(p3))
+    } else {
+        1.0
+    }
+}
+
+/// The body resistance conductance `m (gbmin + 1 / r)`, or `m 1e3` below 1 mohm.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2temp.c` lines 474-489; see `std/spice/NOTICE`.
+fn body_conductance(r: f64, m: f64, gbmin: f64) -> f64 {
+    if r < 1.0e-3 { m * 1.0e3 } else { m * (gbmin + 1.0 / r) }
+}
+
+/// A gate-length dependence `x (1 + xl / LG^xlp)` with its floor, as the depletion-mode parameters take it.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2temp.c` lines 606-641; see `std/spice/NOTICE`.
+fn length_dependent(x: f64, xl: f64, xlp: f64, lg: f64, floor: f64) -> f64 {
+    let value = x * (1.0 + xl / lg.powf(xlp));
+    if value < floor { floor } else { value }
+}
+
+/// The approximate source potential of `hsm2temp.c` for large `Vgs`: four fixed-point steps of `Ps0 = 2 / beta ln((Vgp
+/// - Ps0) / Denom)` from `Ps0 = 2 / beta ln(Vgp / Denom)`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2temp.c` lines 728-731 and 780-783; see `std/spice/NOTICE`.
+fn approximate_source_potential(vgp: f64, denominator: f64, beta_inv: f64) -> f64 {
+    let ps0 = 2.0 * beta_inv * (vgp / denominator).ln();
+    let step = 0;
+    while step < 3 {
+        ps0 = 2.0 * beta_inv * ((vgp - ps0) / denominator).ln();
+        step += 1;
+    }
+    ps0
+}
+
+/// The upper bound of `sc3` (`sc3lim`) for which the threshold stays monotonic in `Vbs` at `Vgs = 2 V` and
+/// `Vbs = sc3Vbs`: `sc3` is replaced by it when it is below `0.999 sc3`. Returns the `sc3` to use.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2temp.c` lines 706-802; see `std/spice/NOTICE`.
+fn short_channel_sc3_limit(c: Hisim2Instance, sc3_vbs: f64, wvth0: f64) -> f64 {
+    if c.sc3 == 0.0 || sc3_vbs >= 0.0 {
+        return c.sc3;
+    }
+    let cox = c.cecox / c.tox;
+    let cox_inv = 1.0 / cox;
+    let fac1 = c.cnst0 * cox_inv;
+    let sc3_vgs = 2.0;
+    let ps0_min = 2.0 * c.beta_inv * (-c.vgs_min / fac1).ln();
+    let vgp = sc3_vgs - c.vfbc;
+    let denominator = fac1 * c.cnst1.sqrt();
+    let ps0 = approximate_source_potential(vgp, denominator, c.beta_inv);
+    let qb0 = c.qnsub_esi_2.sqrt();
+    let vthp = ps0 + c.vfbc + qb0 * cox_inv + c.ptovr;
+    let vth0 = ps0 + c.vfbc + (2.0 * HISIM_CHARGE * c.nsubc * SILICON_PERMITTIVITY).sqrt() * cox_inv;
+    let t5 = SILICON_PERMITTIVITY * cox_inv * 2.0 * (c.vbi - c.pb20) * c.wdplp / (c.lp * c.lp);
+    let t6 = ps0 - sc3_vbs;
+    let dvth0 = t5 * t6.sqrt();
+    let dvth0_dvb = t5 * 0.5 / t6.sqrt() * -1.0;
+    let t1 = vthp - vth0;
+    let t3 = c.scp1 + c.scp3 * t6 / c.lp;
+    let t3_dvb = c.scp3 * -1.0 / c.lp;
+    let dvth_lp = t1 * dvth0 * t3;
+    let dvth_lp_dvb = t1 * dvth0_dvb * t3 + t1 * dvth0 * t3_dvb;
+    let t3g = c.lgate - c.parl2;
+    let t0 = SILICON_PERMITTIVITY * c.wdpl * 2.0 * (c.vbi - c.pb20) / (t3g * t3g);
+    let t2 = t0 * cox_inv;
+    let a = t2 * (c.sc1 + c.sc3 / c.lgate * (ps0 - sc3_vbs));
+    let t8 = (ps0 - sc3_vbs + ps0_min).sqrt();
+    let t8_dvb = 0.5 * -1.0 / t8;
+    let dvth_sc = a * t8;
+    let dvth_w = qb0 * (1.0 / cox - 1.0 / (cox + c.wfc / c.weff)) + wvth0 / c.wg;
+    let dvth = dvth_sc + dvth_lp + dvth_w + c.dvthsm;
+    let vgp_accurate = sc3_vgs - c.vfbc + dvth;
+    let ps0_accurate = approximate_source_potential(vgp_accurate, denominator, c.beta_inv);
+    let term1 = vgp_accurate - ps0_accurate;
+    let term2 = (c.beta * (ps0_accurate - sc3_vbs) - 1.0).sqrt();
+    let term3 = term1 + fac1 * term2;
+    let term4 = c.cnst1 * (c.beta * ps0_accurate).exp();
+    let lim_vgp_dvbs = -c.beta * (term3 + 0.5 * fac1 * term4 / term2) / (2.0 * term1 / fac1 / fac1 * term3 - term4);
+    let sc3lim = c.lgate / t2 * (lim_vgp_dvbs - dvth_lp_dvb - t2 * c.sc1 * t8_dvb)
+        / ((ps0_accurate - sc3_vbs) * t8_dvb + (0.0 - 1.0) * t8);
+    let floor = if sc3lim < 1.0e-20 { 1.0e-20 } else { sc3lim };
+    if floor < c.sc3 * 0.999 { floor } else { c.sc3 }
+}
+
+/// The limit a voltage exceeds in magnitude (`fabs(v) > max`), if it does.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2soachk.c` lines 58-160; see `std/spice/NOTICE`.
+fn symmetric_excess(voltage: f64, maximum: f64) -> Option<f64> {
+    if voltage.abs() > maximum { Some(maximum) } else { None }
+}
+
+/// The limit a voltage exceeds when its forward and reverse limits are given apart: for nmos `v > max` or `-v >
+/// rmax`, for pmos `v > rmax` or `-v > max`.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2soachk.c` lines 83-113 and 125-155; see `std/spice/NOTICE`.
+fn split_excess(voltage: f64, polarity_sign: f64, maximum: f64, reverse_maximum: f64) -> Option<f64> {
+    let positive_limit = if polarity_sign > 0.0 { maximum } else { reverse_maximum };
+    let negative_limit = if polarity_sign > 0.0 { reverse_maximum } else { maximum };
+    if voltage > positive_limit {
+        Some(positive_limit)
+    } else if -voltage > negative_limit {
+        Some(negative_limit)
+    } else {
+        None
+    }
+}
+
+/// HiSIM 2.8.0 (ngspice level 68): a surface-potential MOSFET with four terminals, drain `d`, gate `g`, source `s` and
+/// bulk `b`. Part A (T138) restates the parameters, the setup of `hsm2set.c`, the temperature and size dependence of
+/// `hsm2temp.c`, the currents of `hsm2eval.c` (channel, substrate, gate, GIDL/GISL and junction currents), the internal
+/// nodes of the series, gate and body resistances, the limiting and initial conditions of `hsm2ld.c`, and the safe
+/// operating area check of `hsm2soachk.c`; the charges, NQS and noise are T139. An internal node exists when ngspice
+/// makes one (`hsm2set.c` lines 876-923); otherwise it is shorted to its terminal. The depletion-mode model (`codep =
+/// 1`) is refused by the `where` until its equations are restated.
+/// From ngspice-47 `src/spicelib/devices/hisim2/hsm2set.c, src/spicelib/devices/hisim2/hsm2temp.c, src/spicelib/devices/hisim2/hsm2eval.c, src/spicelib/devices/hisim2/hsm2ld.c, src/spicelib/devices/hisim2/hsm2soachk.c`; see `std/spice/NOTICE`.
+pub module Hisim2(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
+where
+    // ngspice stops with a fatal error for Leff <= 1 nm and Weff <= 0 (hsm2temp.c lines 284-311)
+    effective_length(l, xl, xld, ll, lld, lln) > 1.0e-9 && effective_width(w, nf, xw, xwd, wl, wld, wln) > 0.0
+    // the depletion-mode model (codep = 1, hsm2eval.c lines 1381-1841 and hsm2eval_dep.h) is not restated yet: it is
+    // refused here rather than evaluated with the normal-mode equations
+    && codep != 1
+{
+    /// The type of the transistor: `Nmos` or `Pmos` (ngspice: the `nmos` or `pmos` of the model card).
+    polarity: MosfetPolarity = MosfetPolarity::Nmos;
+    /// Device initially off.
+    off: bool = false;
+    /// Initial drain-source voltage [V] (ngspice: `icVDS`, the first entry of `ic`).
+    icvds: Option<f64>;
+    /// Initial gate-source voltage [V] (ngspice: `icVGS`, the second entry of `ic`).
+    icvgs: Option<f64>;
+    /// Initial bulk-source voltage [V] (ngspice: `icVBS`, the third entry of `ic`).
+    icvbs: Option<f64>;
+    /// Length [m].
+    l: f64 = 5.0e-6;
+    /// Width [m].
+    w: f64 = 5.0e-6;
+    /// Drain area [m^2].
+    ad: f64 = 0.0;
+    /// Source area [m^2].
+    as_: f64 = 0.0;
+    /// Drain perimeter [m].
+    pd: f64 = 0.0;
+    /// Source perimeter [m].
+    ps: f64 = 0.0;
+    /// Number of squares in drain [-].
+    nrd: f64 = 0.0;
+    /// Number of squares in source [-].
+    nrs: f64 = 0.0;
+    /// Instance temperature [C]; when not given, the circuit temperature plus `dtemp`.
+    temp: Option<f64>;
+    /// Temperature rise of this instance over the circuit temperature [K].
+    dtemp: f64 = 0.0;
+    /// Activates the body resistance network (1) or not (0); another value is replaced by 0, as hsm2set.c does [-].
+    corbnet: i32 = 0;
+    /// Body resistance from the internal body node to the bulk terminal [ohm].
+    rbpb: f64 = 50.0;
+    /// Body resistance from the internal body node to the drain-side body node [ohm].
+    rbpd: f64 = 50.0;
+    /// Body resistance from the internal body node to the source-side body node [ohm].
+    rbps: f64 = 50.0;
+    /// Body resistance from the drain-side body node to the bulk terminal [ohm].
+    rbdb: f64 = 50.0;
+    /// Body resistance from the source-side body node to the bulk terminal [ohm].
+    rbsb: f64 = 50.0;
+    /// Activates the gate resistance (1) or not (0); another value is taken as the default 0, as hsm2set.c does [-].
+    corg: i32 = 0;
+    /// Number of gate contacts [-].
+    ngcon: f64 = 1.0;
+    /// Distance from gate contact to channel edge [m].
+    xgw: f64 = 0e0;
+    /// Offset of gate length due to variation in patterning [m].
+    xgl: f64 = 0e0;
+    /// Number of fingers [-].
+    nf: f64 = 1.0;
+    /// Distance from STI edge to Gate edge [m].
+    sa: f64 = 0.0;
+    /// Distance from STI edge to Gate edge [m].
+    sb: f64 = 0.0;
+    /// Distance from Gate edge to Gate edge [m].
+    sd: f64 = 0.0;
+    /// Constant part of the substrate impurity for DFM, read only when given and `codfm = 1` [1/cm^3].
+    nsubcdfm: Option<f64>;
+    /// NSUBCDFM dependence of phonon scattering for DFM [-].
+    mphdfm: f64 = -0.3;
+    /// Multiplication factor [-]; when not given, the multiplicity of the instance, else 1.
+    m: Option<f64>;
+    /// WPE sca [-].
+    sca: f64 = 0.0;
+    /// WPE scb [-].
+    scb: f64 = 0.0;
+    /// WPE scc [-].
+    scc: f64 = 0.0;
+    /// Information level (for debug, etc.); it only selects what ngspice prints, which Piperine does not restate [-].
+    info: i32 = 0;
+    /// Noise model selector; hsm2set.c sets it to 1 whatever is given, so it selects nothing [-].
+    noise: i32 = 1;
+    /// Show physical value; it only selects what ngspice prints, which Piperine does not restate [-].
+    show: i32 = 0;
+    /// Solve equations accounting Rs and Rd [-].
+    corsrd: i32 = 0;
+    /// Use ids_prv as initial guess of Ids (internal flag); the guesses from the previous call it selects need a value kept between Newton iterations, so it changes no value here [-].
+    coiprv: i32 = 1;
+    /// Uses the potentials of the previous call as the initial guess (1) or not (0); when not given, 1, or 0 for codep = 1; the guesses it selects need a value kept between Newton iterations, so it changes no value here [-].
+    copprv: Option<i32>;
+    /// Add overlap to intrisic [-]. Read by the charges, NQS or noise of T139.
+    coadov: i32 = 1;
+    /// Calculate isub [-].
+    coisub: i32 = 0;
+    /// Calculate igate [-].
+    coiigs: i32 = 0;
+    /// Calculate igidl [-].
+    cogidl: i32 = 0;
+    /// Calculate overlap charge [-]. Read by the charges, NQS or noise of T139.
+    coovlp: i32 = 1;
+    /// Calculate 1/f noise [-]. Read by the charges, NQS or noise of T139.
+    coflick: i32 = 0;
+    /// Calculate STI [-].
+    coisti: i32 = 0;
+    /// Calculate in nqs mode or qs mode [-]. Read by the charges, NQS or noise of T139.
+    conqs: i32 = 0;
+    /// Calculate thermal noise [-].
+    cothrml: i32 = 0;
+    /// Calculate induced gate noise [-].
+    coign: i32 = 0;
+    /// Calculation of model for DFM [-].
+    codfm: i32 = 0;
+    /// Capacitance reciprocity takes first priority (1) or not (0); when not given, 1, or 0 for codep = 1 [-].
+    corecip: Option<i32>;
+    /// Calculate lateral-field-induced charge/capacitance [-]. Read by the charges, NQS or noise of T139.
+    coqy: i32 = 0;
+    /// Select smoothing method of Qover [-]. Read by the charges, NQS or noise of T139.
+    coqovsm: i32 = 1;
+    /// Selector for error report [-].
+    coerrrep: i32 = 1;
+    /// Selector for depletion device [-].
+    codep: i32 = 0;
+    /// Selector for ddlt model [-].
+    coddlt: i32 = 1;
+    /// Saturation velocity [cm/s].
+    vmax: f64 = 1.0e7;
+    /// First order temp. coeff. for band gap [V/K].
+    bgtmp1: f64 = 90.25e-6;
+    /// Second order temp. coeff. for band gap [V/K^2].
+    bgtmp2: f64 = 1.0e-7;
+    /// Band gap at 0 K [eV].
+    eg0: f64 = 1.1785e0;
+    /// Oxide thickness [m].
+    tox: f64 = 3.0e-9;
+    /// Lateral diffusion of S/D under the gate [m].
+    xld: f64 = 0.0;
+    /// Overlap length [m].
+    lover: f64 = 30e-9;
+    /// Upper bound of the smoothing exponent of the effective drain bias [-].
+    ddltmax: f64 = 10.0;
+    /// Gate-length slope of the smoothing exponent of the effective drain bias; when not given, 0 for coddlt = 0 and 10 for coddlt = 1 [1/um].
+    ddltslp: Option<f64>;
+    /// Intercept of the smoothing exponent of the effective drain bias; when not given, 10 for coddlt = 0 and 0 for coddlt = 1 [-].
+    ddltict: Option<f64>;
+    /// Flat-band voltage of the overlap region (read by the overlap charge of T139) [V].
+    vfbover: f64 = 0.0;
+    /// Impurity concentration of the overlap region (read by the overlap charge of T139) [1/cm^3].
+    nover: f64 = 1E19;
+    /// Lateral diffusion along the width dir. [m].
+    xwd: f64 = 0.0;
+    /// Gate length offset due to mask/etch effect [m].
+    xl: f64 = 0.0;
+    /// Gate width offset due to mask/etch effect [m].
+    xw: f64 = 0.0;
+    /// Reference distance from STI edge to Gate edge [m].
+    saref: f64 = 1e-6;
+    /// Reference distance from STI edge to Gate edge [m].
+    sbref: f64 = 1e-6;
+    /// Gate length parameter [cm^lln].
+    ll: f64 = 0.0;
+    /// Gate length parameter [m].
+    lld: f64 = 0.0;
+    /// Gate length parameter [-].
+    lln: f64 = 0.0;
+    /// Gate width parameter [cm^wln].
+    wl: f64 = 0.0;
+    /// Gate width parameter [m].
+    wl1: f64 = 0.0;
+    /// Gate width parameter [-].
+    wl1p: f64 = 1.0;
+    /// Gate width parameter [V um^wl2p].
+    wl2: f64 = 0.0;
+    /// Gate width parameter [-].
+    wl2p: f64 = 1.0;
+    /// Gate width parameter [m].
+    wld: f64 = 0.0;
+    /// Gate width parameter [-].
+    wln: f64 = 0.0;
+    /// [m]. Read by the charges, NQS or noise of T139.
+    xqy: f64 = 10e-9;
+    /// [F m^{XQY2}]. Read by the charges, NQS or noise of T139.
+    xqy1: f64 = 0.0;
+    /// [-]. Read by the charges, NQS or noise of T139.
+    xqy2: f64 = 2.0;
+    /// Share of the lateral-field charge on the drain (read by T139) [-]. Read by the charges, NQS or noise of T139.
+    qyrat: f64 = 0.5;
+    /// Source contact resistance [ohm m].
+    rs: f64 = 0.0;
+    /// Drain contact resistance [ohm m].
+    rd: f64 = 0.0;
+    /// Source/drain diffusion sheet resistance [ohm].
+    rsh: f64 = 0.0;
+    /// Gate-elecrode sheet resistance [ohm/sq].
+    rshg: f64 = 0.0;
+    /// Flat-band voltage of the channel; when not given, -1.0, or 0.2 for codep = 1 [V].
+    vfbc: Option<f64>;
+    /// Built-in potential [V].
+    vbi: f64 = 1.1;
+    /// Substrate impurity concentration; when not given, 5e17, or 5e16 for codep = 1 [1/cm^3].
+    nsubc: Option<f64>;
+    /// Gate-length dependence of VFBC [um].
+    vfbcl: f64 = 0.0;
+    /// Gate-length dependence of VFBC [-].
+    vfbclp: f64 = 1.0;
+    /// Under diffusion [m].
+    parl2: f64 = 10.0e-9;
+    /// Length of the pocket implant; when not given, 15e-9, or 0 for codep = 1 [m].
+    lp: Option<f64>;
+    /// Maximum pocket concentration; when not given, 1e18, or 1e17 for codep = 1 [1/cm^3].
+    nsubp: Option<f64>;
+    /// Gate-length dependence of NSUBP [um].
+    nsubpl: f64 = 0.001;
+    /// Gate-length dependence of NSUBP [-].
+    nsubpfac: f64 = 1.0;
+    /// Delta for nsubp smoothing [-].
+    nsubpdlt: f64 = 0.01;
+    /// Pocket implant parameter [um^nsubpwp].
+    nsubpw: f64 = 0.0;
+    /// Pocket implant parameter [-].
+    nsubpwp: f64 = 1.0;
+    /// Parameter for pocket [-].
+    scp1: f64 = 1.0;
+    /// Parameter for pocket [1/V].
+    scp2: f64 = 0.0;
+    /// Parameter for pocket [m/V].
+    scp3: f64 = 0.0;
+    /// Parameter for SCE [-].
+    sc1: f64 = 1.0;
+    /// Parameter for SCE [1/V].
+    sc2: f64 = 0.0;
+    /// Parameter for SCE [m/V].
+    sc3: f64 = 0.0;
+    /// Parameter for SCE [].
+    sc4: f64 = 0.0;
+    /// Parameter for gate-poly depletion [V].
+    pgd1: f64 = 0.0;
+    /// Parameter for gate-poly depletion [V].
+    pgd2: f64 = 0.3;
+    /// Parameter for gate-poly depletion [-].
+    pgd4: f64 = 0.0;
+    /// Coeff. of Qbm for Eeff [-].
+    ndep: f64 = 1.0;
+    /// Coeff. of Qbm for Eeff [-].
+    ndepl: f64 = 0.0;
+    /// Coeff. of Qbm for Eeff [-].
+    ndeplp: f64 = 1.0;
+    /// Coeff. of Qbm for Eeff [-].
+    ndepw: f64 = 0.0;
+    /// Coeff. of Qbm for Eeff [-].
+    ndepwp: f64 = 1.0;
+    /// Coeff. of Qnm for Eeff [-].
+    ninv: f64 = 0.5;
+    /// Modification of Vdse dependence on Eeff [1/V].
+    ninvd: f64 = 0.0;
+    /// LG dependence of NINVD [um^ninvdlp].
+    ninvdl: f64 = 0.0;
+    /// LG dependence of NINVD [-].
+    ninvdlp: f64 = 1.0;
+    /// Const. part of coulomb scattering [cm^2/Vs].
+    muecb0: f64 = 1.0e3;
+    /// Coeff. for coulomb scattering [cm^2/Vs].
+    muecb1: f64 = 100.0;
+    /// Power of Eeff for phonon scattering [-].
+    mueph0: f64 = 300.0e-3;
+    /// Phonon scattering coefficient; when not given, 25e3 for nmos and 9e3 for pmos [unit not stated by ngspice].
+    mueph1: Option<f64>;
+    /// Width dependence of the phonon scattering [um^muepwp].
+    muephw: f64 = 0.0;
+    /// Phonon scattering parameter [-].
+    muepwp: f64 = 1.0;
+    /// Phonon scattering parameter [m].
+    muepwd: f64 = 0.0;
+    /// Phonon scattering parameter [um^mueplp].
+    muephl: f64 = 0.0;
+    /// Phonon scattering parameter [-].
+    mueplp: f64 = 1.0;
+    /// Phonon scattering parameter [m].
+    muepld: f64 = 0.0;
+    /// Size dependence of the phonon scattering [um^(2 muepsp)].
+    muephs: f64 = 0.0;
+    /// Exponent of the size dependence of the phonon scattering [-].
+    muepsp: f64 = 1.0;
+    /// Temperature coefficient of the saturation velocity [-].
+    vtmp: f64 = 0.0;
+    /// Width dependence of the threshold voltage [V um].
+    wvth0: f64 = 0.0;
+    /// Power of Eeff for S.R. scattering [-].
+    muesr0: f64 = 2.0;
+    /// Surface-roughness scattering coefficient; when not given, 1e15, or 5e15 for codep = 1 [unit not stated by ngspice].
+    muesr1: Option<f64>;
+    /// Surface roughness parameter [um^mueslp].
+    muesrl: f64 = 0.0;
+    /// Change of surface roughness related mobility [um^mueswp].
+    muesrw: f64 = 0.0;
+    /// Change of surface roughness related mobility [-].
+    mueswp: f64 = 1.0;
+    /// Surface roughness parameter [-].
+    mueslp: f64 = 1.0;
+    /// Parameter for mobility [-].
+    muetmp: f64 = 1.5;
+    /// Exponent of the velocity saturation; when not given, 2 for nmos and 1 for pmos [-].
+    bb: Option<f64>;
+    /// Parameter for Isub [1/V].
+    sub1: f64 = 10e0;
+    /// Parameter for Isub [V].
+    sub2: f64 = 25e0;
+    /// Coefficient for Vg of Psislsat [-].
+    svgs: f64 = 0.8e0;
+    /// Coefficient for Vbs of Psislsat [-].
+    svbs: f64 = 0.5e0;
+    /// Gate-length dependence of svbs [cm^svbslp].
+    svbsl: f64 = 0e0;
+    /// Coefficient of the drain bias in the substrate-current potential [-].
+    svds: f64 = 0.8e0;
+    /// Gate-length coefficient of the substrate-current potential [cm].
+    slg: f64 = 30e-9;
+    /// Gate-length dependence of sub1 [cm^sub1lp].
+    sub1l: f64 = 2.5e-3;
+    /// Gate-length dependence of sub2 [cm].
+    sub2l: f64 = 2e-6;
+    /// Gate-length dependence of svgs [cm^svgslp].
+    svgsl: f64 = 0.0;
+    /// Exponent of the gate-length dependence of svgs [-].
+    svgslp: f64 = 1.0;
+    /// Exponent of the width dependence of svgs [-].
+    svgswp: f64 = 1.0;
+    /// Width dependence of svgs [cm^svgswp].
+    svgsw: f64 = 0.0;
+    /// Exponent of the gate-length dependence of svbs [-].
+    svbslp: f64 = 1.0;
+    /// Gate-length dependence of slg [cm^slglp].
+    slgl: f64 = 0.0;
+    /// Exponent of the gate-length dependence of slg [-].
+    slglp: f64 = 1.0;
+    /// Exponent of the gate-length dependence of sub1 [-].
+    sub1lp: f64 = 1.0;
+    /// Parameter for STI [1/cm^3].
+    nsti: f64 = 5.0e17;
+    /// Parameter for STI [m].
+    wsti: f64 = 0.0;
+    /// Parameter for STI [?].
+    wstil: f64 = 0.0;
+    /// Parameter for STI [?].
+    wstilp: f64 = 1.0;
+    /// Parameter for STI [?].
+    wstiw: f64 = 0.0;
+    /// Parameter for STI [?].
+    wstiwp: f64 = 1.0;
+    /// Parameter for STI [-].
+    scsti1: f64 = 0.0;
+    /// Parameter for STI [1/V].
+    scsti2: f64 = 0.0;
+    /// Parameter for STI [V].
+    vthsti: f64 = 0.0;
+    /// Parameter for STI [-].
+    vdsti: f64 = 0.0;
+    /// STI Stress mobility parameter [cm].
+    muesti1: f64 = 0.0;
+    /// STI Stress mobility parameter [-].
+    muesti2: f64 = 0.0;
+    /// STI Stress mobility parameter [-].
+    muesti3: f64 = 1.0;
+    /// STI Stress pocket impla parameter [cm].
+    nsubpsti1: f64 = 0.0;
+    /// STI Stress pocket impla parameter [-].
+    nsubpsti2: f64 = 0.0;
+    /// STI Stress pocket impla parameter [-].
+    nsubpsti3: f64 = 1.0;
+    /// STI Stress Parameter for Nsubc [-].
+    nsubcsti1: f64 = 0.0;
+    /// STI Stress Parameter for Nsubc [-].
+    nsubcsti2: f64 = 0.0;
+    /// STI Stress Parameter for Nsubc [-].
+    nsubcsti3: f64 = 1.0;
+    /// Pocket extension [m].
+    lpext: f64 = 1.0e-50;
+    /// Pocket extension [1/cm^3].
+    npext: f64 = 5.0e17;
+    /// New model parameter NPEXTW [um^npextwp].
+    npextw: f64 = 0.0;
+    /// New model parameter NPEXTWP [-].
+    npextwp: f64 = 1.0;
+    /// Second-order drain-bias coefficient of the pocket short-channel effect [V^-2].
+    scp22: f64 = 0.0;
+    /// Drain-bias offset of the pocket short-channel effect [V].
+    scp21: f64 = 0.0;
+    /// Body-bias smoothing coefficient of the pocket (read by T139) [V^2].
+    bs1: f64 = 0.0;
+    /// Body-bias smoothing offset of the pocket (read by T139) [V].
+    bs2: f64 = 0.9;
+    /// Gate-to-source overlap capacitance; when not given, 0 and the overlap charge of T139 is computed from the overlap length [F/m].
+    cgso: Option<f64>;
+    /// Gate-to-drain overlap capacitance; when not given, 0 and the overlap charge of T139 is computed from the overlap length [F/m].
+    cgdo: Option<f64>;
+    /// G-B overlap capacitance per unit L [F/m]. Read by the charges, NQS or noise of T139.
+    cgbo: f64 = 0.0;
+    /// Hight of poly gate [m]. Read by the charges, NQS or noise of T139.
+    tpoly: f64 = 200e-9;
+    /// Saturation current density [A/m^2].
+    js0: f64 = 0.5e-6;
+    /// Side wall saturation current density [A/m].
+    js0sw: f64 = 0.0;
+    /// Emission coefficient [-].
+    nj: f64 = 1.0;
+    /// Sidewall emission coefficient [-].
+    njsw: f64 = 1.0;
+    /// Junction current temparature exponent coefficient [-].
+    xti: f64 = 2.0;
+    /// Bottom junction capacitance per unit area at zero bias [F/m^2]. Read by the charges, NQS or noise of T139.
+    cj: f64 = 5.0e-04;
+    /// Source/drain sidewall junction capacitance grading coefficient per unit length at zero bias [F/m]. Read by the charges, NQS or noise of T139.
+    cjsw: f64 = 5.0e-10;
+    /// Source/drain gate sidewall junction capacitance per unit length at zero bias [F/m]. Read by the charges, NQS or noise of T139.
+    cjswg: f64 = 5.0e-10;
+    /// Bottom junction capacitance grading coefficient [-]. Read by the charges, NQS or noise of T139.
+    mj: f64 = 0.5e0;
+    /// Source/drain sidewall junction capacitance grading coefficient [-]. Read by the charges, NQS or noise of T139.
+    mjsw: f64 = 0.33e0;
+    /// Source/drain gate sidewall junction capacitance grading coefficient [-]. Read by the charges, NQS or noise of T139.
+    mjswg: f64 = 0.33e0;
+    /// Bottom junction build-in potential [V]. Read by the charges, NQS or noise of T139.
+    pb: f64 = 1.0e0;
+    /// Source/drain sidewall junction build-in potential [V]. Read by the charges, NQS or noise of T139.
+    pbsw: f64 = 1.0e0;
+    /// Source/drain gate sidewall junction build-in potential [V]. Read by the charges, NQS or noise of T139.
+    pbswg: f64 = 1.0e0;
+    /// Temperature dependence of czbd [1/K]. Read by the charges, NQS or noise of T139.
+    tcjbd: f64 = 0.0;
+    /// Temperature dependence of czbs [1/K]. Read by the charges, NQS or noise of T139.
+    tcjbs: f64 = 0.0;
+    /// Temperature dependence of czbdsw [1/K]. Read by the charges, NQS or noise of T139.
+    tcjbdsw: f64 = 0.0;
+    /// Temperature dependence of czbssw [1/K]. Read by the charges, NQS or noise of T139.
+    tcjbssw: f64 = 0.0;
+    /// Temperature dependence of czbdswg [1/K]. Read by the charges, NQS or noise of T139.
+    tcjbdswg: f64 = 0.0;
+    /// Temperature dependence of czbsswg [1/K]. Read by the charges, NQS or noise of T139.
+    tcjbsswg: f64 = 0.0;
+    /// Temperature coefficient [-].
+    xti2: f64 = 0.0e0;
+    /// Reverse bias saturation current [-].
+    cisb: f64 = 0.0e0;
+    /// Bias dependence coefficient of cisb [-].
+    cvb: f64 = 0.0e0;
+    /// Temperature coefficient [-].
+    ctemp: f64 = 0.0e0;
+    /// Reverse bias saturation current [A].
+    cisbk: f64 = 0.0e0;
+    /// Bias dependence coefficient of cisb [-].
+    cvbk: f64 = 0.0e0;
+    /// [1/V].
+    divx: f64 = 0.0e0;
+    /// Parameter for CLM [-].
+    clm1: f64 = 700.0e-3;
+    /// Parameter for CLM [1/m].
+    clm2: f64 = 2.0;
+    /// Parameter for CLM [-].
+    clm3: f64 = 1.0;
+    /// Parameter for CLM [-].
+    clm5: f64 = 1.0;
+    /// Parameter for CLM [um^{-clm5}].
+    clm6: f64 = 0.0;
+    /// Parameter for overshoot [m^{voverp}].
+    vover: f64 = 0.3;
+    /// Parameter for overshoot [-].
+    voverp: f64 = 0.3;
+    /// Parameter for overshoot [-].
+    vovers: f64 = 0.0;
+    /// Parameter for overshoot [-].
+    voversp: f64 = 0.0;
+    /// Parameter for narrow channel effect [m*F/(cm^2)].
+    wfc: f64 = 0.0;
+    /// Parameter for narrow channel effect [um^nsubcwp].
+    nsubcw: f64 = 0.0;
+    /// Parameter for narrow channel effect [-].
+    nsubcwp: f64 = 1.0;
+    /// Parameter for narrow channel effect [1/cm^3].
+    nsubcmax: f64 = 5e18;
+    /// Parameter for quantum effect [mV].
+    qme1: f64 = 0.0;
+    /// Parameter for quantum effect [V].
+    qme2: f64 = 2.0;
+    /// Parameter for quantum effect [m].
+    qme3: f64 = 0.0;
+    /// Parameter for GIDL [?].
+    gidl1: f64 = 2e0;
+    /// Parameter for GIDL [?].
+    gidl2: f64 = 3e7;
+    /// Parameter for GIDL [?].
+    gidl3: f64 = 0.9e0;
+    /// Parameter for GIDL [?].
+    gidl4: f64 = 0.0;
+    /// Parameter for GIDL [?].
+    gidl5: f64 = 0.2e0;
+    /// Parameter for GIDL [-].
+    gidl6: f64 = 0.0;
+    /// Parameter for GIDL [-].
+    gidl7: f64 = 1.0;
+    /// Parameter for gate current [A*V^(-3/2)/C].
+    gleak1: f64 = 50e0;
+    /// Parameter for gate current [V^(-1/2)/m ].
+    gleak2: f64 = 10e6;
+    /// Parameter for gate current [-].
+    gleak3: f64 = 60e-3;
+    /// Parameter for gate current [1/m].
+    gleak4: f64 = 4e0;
+    /// Parameter for gate current [V/m].
+    gleak5: f64 = 7.5e3;
+    /// Parameter for gate current [V].
+    gleak6: f64 = 250e-3;
+    /// Parameter for gate current [m^2].
+    gleak7: f64 = 1e-6;
+    /// Parameter for gate current [A*m/V^2].
+    glksd1: f64 = 1.0e-15;
+    /// Parameter for gate current [1/(V*m)].
+    glksd2: f64 = 5e6;
+    /// Parameter for gate current [1/m].
+    glksd3: f64 = -5e6;
+    /// Parameter for gate current [A/V^2].
+    glkb1: f64 = 5e-16;
+    /// Parameter for gate current [m/V].
+    glkb2: f64 = 1e0;
+    /// Parameter for gate current [V].
+    glkb3: f64 = 0e0;
+    /// Parameter for gate current [V].
+    egig: f64 = 0e0;
+    /// Parameter for gate current [V*k].
+    igtemp2: f64 = 0e0;
+    /// Parameter for gate current [V*k^2].
+    igtemp3: f64 = 0e0;
+    /// Vzadd at Vds=0 [V].
+    vzadd0: f64 = 20.0e-3;
+    /// Pzadd at Vds=0 [V].
+    pzadd0: f64 = 20.0e-3;
+    /// Trap density of the flicker noise (read by T139) [1/(eV m^2)].
+    nftrp: f64 = 10e9;
+    /// Mobility fluctuation of the flicker noise (read by T139) [cm s].
+    nfalp: f64 = 1.0e-19;
+    /// Parameter for 1/f noise [-]. Read by the charges, NQS or noise of T139.
+    falph: f64 = 1.0;
+    /// Interface-trap capacitance (read by the noise of T139) [F/cm^2]. Read by the charges, NQS or noise of T139.
+    cit: f64 = 0e0;
+    /// Dielectric constant for high-k stacked gate [-].
+    kappa: f64 = 3.90e0;
+    /// Threshold voltage for S/D junction diode [V].
+    vdiffj: f64 = 0.6e-3;
+    /// Parameter for transit time [-]. Read by the charges, NQS or noise of T139.
+    dly1: f64 = 100.0e-12;
+    /// Parameter for transit time [-]. Read by the charges, NQS or noise of T139.
+    dly2: f64 = 0.7e0;
+    /// Parameter for trandforming bulk charge [s/F]. Read by the charges, NQS or noise of T139.
+    dly3: f64 = 0.8e-6;
+    /// Nominal temperature [K].
+    tnom: f64 = 27.0;
+    /// Slope of the overlap charge (read by T139) [m]. Read by the charges, NQS or noise of T139.
+    ovslp: f64 = 2.1e-7;
+    /// Magnitude of the overlap charge (read by T139) [V]. Read by the charges, NQS or noise of T139.
+    ovmag: f64 = 0.6e0;
+    /// Minimum conductance added in parallel with each body resistance [S].
+    gbmin: f64 = 1.0e-12;
+    /// Parameter for Impact-Ionization Induced Bulk Potential Change [ohm].
+    ibpc1: f64 = 0.0;
+    /// Parameter for Impact-Ionization Induced Bulk Potential Change [1/V].
+    ibpc2: f64 = 0.0;
+    /// Punch-through coefficient [V^(ptp-1)].
+    ptl: f64 = 0.0;
+    /// Exponent of the punch-through term [-].
+    ptp: f64 = 3.5;
+    /// Drain-bias dependence of the punch-through term [1/V].
+    pt2: f64 = 0.0;
+    /// Gate-length exponent of ptl [-].
+    ptlp: f64 = 1.0;
+    /// Drain-induced conductance coefficient [1/V].
+    gdl: f64 = 0.0;
+    /// Gate-length exponent of gdl [-].
+    gdlp: f64 = 0.0;
+    /// Gate-length offset of gdl [m].
+    gdld: f64 = 0.0;
+    /// Body-bias dependence of the punch-through term [1/V^2].
+    pt4: f64 = 0.0;
+    /// Gate-length exponent of pt4 [-].
+    pt4p: f64 = 1.0;
+    /// Second gate-length dependence of the phonon scattering [um^mueplp2].
+    muephl2: f64 = 0.0;
+    /// Exponent of muephl2 [-].
+    mueplp2: f64 = 1.0;
+    /// Second width dependence of nsubc [um^nsubcwp2].
+    nsubcw2: f64 = 0.0;
+    /// Exponent of nsubcw2 [-].
+    nsubcwp2: f64 = 1.0;
+    /// Second width dependence of the phonon scattering [um^muepwp2].
+    muephw2: f64 = 0.0;
+    /// Exponent of muephw2 [-].
+    muepwp2: f64 = 1.0;
+    /// Description for the model parameter WPE web [-].
+    web: f64 = 0.0;
+    /// Description for the model parameter WPE wec [-].
+    wec: f64 = 0.0;
+    /// Description for the model parameter WPE nsubcwpe [1/cm^3].
+    nsubcwpe: f64 = 0.0;
+    /// Description for the model parameter WPE npextwpe [1/cm^3].
+    npextwpe: f64 = 0.0;
+    /// Description for the model parameter WPE nsubpwpe [1/cm^3].
+    nsubpwpe: f64 = 0.0;
+    /// Lowest gate bias of the accumulation potential; when not given, -5 V times the polarity (+1 nmos, -1 pmos) [V].
+    vgsmin: Option<f64>;
+    /// Vbs value for clamping sc3 [V].
+    sc3vbs: f64 = 0.0;
+    /// BYP_TOL_FACTOR for bypass control [-]. It sets the bypass of hsm2ld.c, which Piperine does not have, so it changes no value.
+    byptol: f64 = 0.0;
+    /// L dependence of MUECB0 [-].
+    muecb0lp: f64 = 0.0;
+    /// L dependence of MUECB1 [-].
+    muecb1lp: f64 = 0.0;
+    /// N- layer concentlation of the depletion MOS model [1/cm^3].
+    ndepm: f64 = 1e17;
+    /// L dependence of NDEPM [um^ndepmlp].
+    ndepml: f64 = 0.0;
+    /// L dependence of NDEPM [-].
+    ndepmlp: f64 = 1.0;
+    /// N- layer depth of the depletion MOS model [m].
+    tndep: f64 = 0.2e-6;
+    /// Leakage current modification parameter for the depletion MOS model [-].
+    depleak: f64 = 0.5;
+    /// L dependence of DEPLEAK [um^depleaklp].
+    depleakl: f64 = 0.0;
+    /// L dependence of DEPLEAK [-].
+    depleaklp: f64 = 1.0;
+    /// Vds dependence of threshold voltage for the depletion MOS model [-].
+    depeta: f64 = 0.0;
+    /// [-].
+    depmue0: f64 = 1e3;
+    /// [-].
+    depmue0l: f64 = 0.0;
+    /// [-].
+    depmue0lp: f64 = 1.0;
+    /// [-].
+    depmue1: f64 = 0.0;
+    /// [-].
+    depmue1l: f64 = 0.0;
+    /// [-].
+    depmue1lp: f64 = 1.0;
+    /// [-].
+    depmueback0: f64 = 1e2;
+    /// [-].
+    depmueback0l: f64 = 0.0;
+    /// [-].
+    depmueback0lp: f64 = 1.0;
+    /// [-].
+    depmueback1: f64 = 0.0;
+    /// [-].
+    depmueback1l: f64 = 0.0;
+    /// [-].
+    depmueback1lp: f64 = 1.0;
+    /// [-].
+    depmueph0: f64 = 0.3;
+    /// [-].
+    depmueph1: f64 = 5e3;
+    /// [-].
+    depvmax: f64 = 3e7;
+    /// [-].
+    depvmaxl: f64 = 0.0;
+    /// [-].
+    depvmaxlp: f64 = 1.0;
+    /// [-].
+    depvdsef1: f64 = 2.0;
+    /// [-].
+    depvdsef1l: f64 = 0.0;
+    /// [-].
+    depvdsef1lp: f64 = 1.0;
+    /// [-].
+    depvdsef2: f64 = 0.5;
+    /// [-].
+    depvdsef2l: f64 = 0.0;
+    /// [-].
+    depvdsef2lp: f64 = 1.0;
+    /// [-].
+    depbb: f64 = 1.0;
+    /// [-].
+    depmuetmp: f64 = 1.5;
+    /// Minimum length for the model [m]. ngspice only prints a warning when the size is outside the bin (hsm2set.c line 1002), so it changes no value.
+    lmin: f64 = 0.0;
+    /// Maximum length for the model [m]. ngspice only prints a warning when the size is outside the bin (hsm2set.c line 1002), so it changes no value.
+    lmax: f64 = 1.0;
+    /// Minimum width for the model [m]. ngspice only prints a warning when the size is outside the bin (hsm2set.c line 1002), so it changes no value.
+    wmin: f64 = 0.0;
+    /// Maximum width for the model [m]. ngspice only prints a warning when the size is outside the bin (hsm2set.c line 1002), so it changes no value.
+    wmax: f64 = 1.0;
+    /// L modulation coefficient for binning [-].
+    lbinn: f64 = 1.0;
+    /// W modulation coefficient for binning [-].
+    wbinn: f64 = 1.0;
+    /// Length dependence of vmax [unit of `vmax` times um^lbinn].
+    lvmax: f64 = 0.0;
+    /// Length dependence of bgtmp1 [unit of `bgtmp1` times um^lbinn].
+    lbgtmp1: f64 = 0.0;
+    /// Length dependence of bgtmp2 [unit of `bgtmp2` times um^lbinn].
+    lbgtmp2: f64 = 0.0;
+    /// Length dependence of eg0 [unit of `eg0` times um^lbinn].
+    leg0: f64 = 0.0;
+    /// Length dependence of lover [unit of `lover` times um^lbinn].
+    llover: f64 = 0.0;
+    /// Length dependence of vfbover [unit of `vfbover` times um^lbinn].
+    lvfbover: f64 = 0.0;
+    /// Length dependence of nover [unit of `nover` times um^lbinn].
+    lnover: f64 = 0.0;
+    /// Length dependence of wl2 [unit of `wl2` times um^lbinn].
+    lwl2: f64 = 0.0;
+    /// Length dependence of vfbc [unit of `vfbc` times um^lbinn].
+    lvfbc: f64 = 0.0;
+    /// Length dependence of nsubc [unit of `nsubc` times um^lbinn].
+    lnsubc: f64 = 0.0;
+    /// Length dependence of nsubp [unit of `nsubp` times um^lbinn].
+    lnsubp: f64 = 0.0;
+    /// Length dependence of scp1 [unit of `scp1` times um^lbinn].
+    lscp1: f64 = 0.0;
+    /// Length dependence of scp2 [unit of `scp2` times um^lbinn].
+    lscp2: f64 = 0.0;
+    /// Length dependence of scp3 [unit of `scp3` times um^lbinn].
+    lscp3: f64 = 0.0;
+    /// Length dependence of sc1 [unit of `sc1` times um^lbinn].
+    lsc1: f64 = 0.0;
+    /// Length dependence of sc2 [unit of `sc2` times um^lbinn].
+    lsc2: f64 = 0.0;
+    /// Length dependence of sc3 [unit of `sc3` times um^lbinn].
+    lsc3: f64 = 0.0;
+    /// Length dependence of sc4 [unit of `sc4` times um^lbinn].
+    lsc4: f64 = 0.0;
+    /// Length dependence of pgd1 [unit of `pgd1` times um^lbinn].
+    lpgd1: f64 = 0.0;
+    /// Length dependence of ndep [unit of `ndep` times um^lbinn].
+    lndep: f64 = 0.0;
+    /// Length dependence of ninv [unit of `ninv` times um^lbinn].
+    lninv: f64 = 0.0;
+    /// Length dependence of muecb0 [unit of `muecb0` times um^lbinn].
+    lmuecb0: f64 = 0.0;
+    /// Length dependence of muecb1 [unit of `muecb1` times um^lbinn].
+    lmuecb1: f64 = 0.0;
+    /// Length dependence of mueph1 [unit of `mueph1` times um^lbinn].
+    lmueph1: f64 = 0.0;
+    /// Length dependence of vtmp [unit of `vtmp` times um^lbinn].
+    lvtmp: f64 = 0.0;
+    /// Length dependence of wvth0 [unit of `wvth0` times um^lbinn].
+    lwvth0: f64 = 0.0;
+    /// Length dependence of muesr1 [unit of `muesr1` times um^lbinn].
+    lmuesr1: f64 = 0.0;
+    /// Length dependence of muetmp [unit of `muetmp` times um^lbinn].
+    lmuetmp: f64 = 0.0;
+    /// Length dependence of sub1 [unit of `sub1` times um^lbinn].
+    lsub1: f64 = 0.0;
+    /// Length dependence of sub2 [unit of `sub2` times um^lbinn].
+    lsub2: f64 = 0.0;
+    /// Length dependence of svds [unit of `svds` times um^lbinn].
+    lsvds: f64 = 0.0;
+    /// Length dependence of svbs [unit of `svbs` times um^lbinn].
+    lsvbs: f64 = 0.0;
+    /// Length dependence of svgs [unit of `svgs` times um^lbinn].
+    lsvgs: f64 = 0.0;
+    /// Length dependence of nsti [unit of `nsti` times um^lbinn].
+    lnsti: f64 = 0.0;
+    /// Length dependence of wsti [unit of `wsti` times um^lbinn].
+    lwsti: f64 = 0.0;
+    /// Length dependence of scsti1 [unit of `scsti1` times um^lbinn].
+    lscsti1: f64 = 0.0;
+    /// Length dependence of scsti2 [unit of `scsti2` times um^lbinn].
+    lscsti2: f64 = 0.0;
+    /// Length dependence of vthsti [unit of `vthsti` times um^lbinn].
+    lvthsti: f64 = 0.0;
+    /// Length dependence of muesti1 [unit of `muesti1` times um^lbinn].
+    lmuesti1: f64 = 0.0;
+    /// Length dependence of muesti2 [unit of `muesti2` times um^lbinn].
+    lmuesti2: f64 = 0.0;
+    /// Length dependence of muesti3 [unit of `muesti3` times um^lbinn].
+    lmuesti3: f64 = 0.0;
+    /// Length dependence of nsubpsti1 [unit of `nsubpsti1` times um^lbinn].
+    lnsubpsti1: f64 = 0.0;
+    /// Length dependence of nsubpsti2 [unit of `nsubpsti2` times um^lbinn].
+    lnsubpsti2: f64 = 0.0;
+    /// Length dependence of nsubpsti3 [unit of `nsubpsti3` times um^lbinn].
+    lnsubpsti3: f64 = 0.0;
+    /// Length dependence of nsubcsti1 [unit of `nsubcsti1` times um^lbinn].
+    lnsubcsti1: f64 = 0.0;
+    /// Length dependence of nsubcsti2 [unit of `nsubcsti2` times um^lbinn].
+    lnsubcsti2: f64 = 0.0;
+    /// Length dependence of nsubcsti3 [unit of `nsubcsti3` times um^lbinn].
+    lnsubcsti3: f64 = 0.0;
+    /// Length dependence of cgso [unit of `cgso` times um^lbinn].
+    lcgso: f64 = 0.0;
+    /// Length dependence of cgdo [unit of `cgdo` times um^lbinn].
+    lcgdo: f64 = 0.0;
+    /// Length dependence of js0 [unit of `js0` times um^lbinn].
+    ljs0: f64 = 0.0;
+    /// Length dependence of js0sw [unit of `js0sw` times um^lbinn].
+    ljs0sw: f64 = 0.0;
+    /// Length dependence of nj [unit of `nj` times um^lbinn].
+    lnj: f64 = 0.0;
+    /// Length dependence of cisbk [unit of `cisbk` times um^lbinn].
+    lcisbk: f64 = 0.0;
+    /// Length dependence of clm1 [unit of `clm1` times um^lbinn].
+    lclm1: f64 = 0.0;
+    /// Length dependence of clm2 [unit of `clm2` times um^lbinn].
+    lclm2: f64 = 0.0;
+    /// Length dependence of clm3 [unit of `clm3` times um^lbinn].
+    lclm3: f64 = 0.0;
+    /// Length dependence of wfc [unit of `wfc` times um^lbinn].
+    lwfc: f64 = 0.0;
+    /// Length dependence of gidl1 [unit of `gidl1` times um^lbinn].
+    lgidl1: f64 = 0.0;
+    /// Length dependence of gidl2 [unit of `gidl2` times um^lbinn].
+    lgidl2: f64 = 0.0;
+    /// Length dependence of gleak1 [unit of `gleak1` times um^lbinn].
+    lgleak1: f64 = 0.0;
+    /// Length dependence of gleak2 [unit of `gleak2` times um^lbinn].
+    lgleak2: f64 = 0.0;
+    /// Length dependence of gleak3 [unit of `gleak3` times um^lbinn].
+    lgleak3: f64 = 0.0;
+    /// Length dependence of gleak6 [unit of `gleak6` times um^lbinn].
+    lgleak6: f64 = 0.0;
+    /// Length dependence of glksd1 [unit of `glksd1` times um^lbinn].
+    lglksd1: f64 = 0.0;
+    /// Length dependence of glksd2 [unit of `glksd2` times um^lbinn].
+    lglksd2: f64 = 0.0;
+    /// Length dependence of glkb1 [unit of `glkb1` times um^lbinn].
+    lglkb1: f64 = 0.0;
+    /// Length dependence of glkb2 [unit of `glkb2` times um^lbinn].
+    lglkb2: f64 = 0.0;
+    /// Length dependence of nftrp [unit of `nftrp` times um^lbinn].
+    lnftrp: f64 = 0.0;
+    /// Length dependence of nfalp [unit of `nfalp` times um^lbinn].
+    lnfalp: f64 = 0.0;
+    /// Length dependence of vdiffj [unit of `vdiffj` times um^lbinn].
+    lvdiffj: f64 = 0.0;
+    /// Length dependence of ibpc1 [unit of `ibpc1` times um^lbinn].
+    libpc1: f64 = 0.0;
+    /// Length dependence of ibpc2 [unit of `ibpc2` times um^lbinn].
+    libpc2: f64 = 0.0;
+    /// Width dependence of vmax [unit of `vmax` times um^wbinn].
+    wvmax: f64 = 0.0;
+    /// Width dependence of bgtmp1 [unit of `bgtmp1` times um^wbinn].
+    wbgtmp1: f64 = 0.0;
+    /// Width dependence of bgtmp2 [unit of `bgtmp2` times um^wbinn].
+    wbgtmp2: f64 = 0.0;
+    /// Width dependence of eg0 [unit of `eg0` times um^wbinn].
+    weg0: f64 = 0.0;
+    /// Width dependence of lover [unit of `lover` times um^wbinn].
+    wlover: f64 = 0.0;
+    /// Width dependence of vfbover [unit of `vfbover` times um^wbinn].
+    wvfbover: f64 = 0.0;
+    /// Width dependence of nover [unit of `nover` times um^wbinn].
+    wnover: f64 = 0.0;
+    /// Width dependence of wl2 [unit of `wl2` times um^wbinn].
+    wwl2: f64 = 0.0;
+    /// Width dependence of vfbc [unit of `vfbc` times um^wbinn].
+    wvfbc: f64 = 0.0;
+    /// Width dependence of nsubc [unit of `nsubc` times um^wbinn].
+    wnsubc: f64 = 0.0;
+    /// Width dependence of nsubp [unit of `nsubp` times um^wbinn].
+    wnsubp: f64 = 0.0;
+    /// Width dependence of scp1 [unit of `scp1` times um^wbinn].
+    wscp1: f64 = 0.0;
+    /// Width dependence of scp2 [unit of `scp2` times um^wbinn].
+    wscp2: f64 = 0.0;
+    /// Width dependence of scp3 [unit of `scp3` times um^wbinn].
+    wscp3: f64 = 0.0;
+    /// Width dependence of sc1 [unit of `sc1` times um^wbinn].
+    wsc1: f64 = 0.0;
+    /// Width dependence of sc2 [unit of `sc2` times um^wbinn].
+    wsc2: f64 = 0.0;
+    /// Width dependence of sc3 [unit of `sc3` times um^wbinn].
+    wsc3: f64 = 0.0;
+    /// Width dependence of sc4 [unit of `sc4` times um^wbinn].
+    wsc4: f64 = 0.0;
+    /// Width dependence of pgd1 [unit of `pgd1` times um^wbinn].
+    wpgd1: f64 = 0.0;
+    /// Width dependence of ndep [unit of `ndep` times um^wbinn].
+    wndep: f64 = 0.0;
+    /// Width dependence of ninv [unit of `ninv` times um^wbinn].
+    wninv: f64 = 0.0;
+    /// Width dependence of muecb0 [unit of `muecb0` times um^wbinn].
+    wmuecb0: f64 = 0.0;
+    /// Width dependence of muecb1 [unit of `muecb1` times um^wbinn].
+    wmuecb1: f64 = 0.0;
+    /// Width dependence of mueph1 [unit of `mueph1` times um^wbinn].
+    wmueph1: f64 = 0.0;
+    /// Width dependence of vtmp [unit of `vtmp` times um^wbinn].
+    wvtmp: f64 = 0.0;
+    /// Width dependence of wvth0 [unit of `wvth0` times um^wbinn].
+    wwvth0: f64 = 0.0;
+    /// Width dependence of muesr1 [unit of `muesr1` times um^wbinn].
+    wmuesr1: f64 = 0.0;
+    /// Width dependence of muetmp [unit of `muetmp` times um^wbinn].
+    wmuetmp: f64 = 0.0;
+    /// Width dependence of sub1 [unit of `sub1` times um^wbinn].
+    wsub1: f64 = 0.0;
+    /// Width dependence of sub2 [unit of `sub2` times um^wbinn].
+    wsub2: f64 = 0.0;
+    /// Width dependence of svds [unit of `svds` times um^wbinn].
+    wsvds: f64 = 0.0;
+    /// Width dependence of svbs [unit of `svbs` times um^wbinn].
+    wsvbs: f64 = 0.0;
+    /// Width dependence of svgs [unit of `svgs` times um^wbinn].
+    wsvgs: f64 = 0.0;
+    /// Width dependence of nsti [unit of `nsti` times um^wbinn].
+    wnsti: f64 = 0.0;
+    /// Width dependence of wsti [unit of `wsti` times um^wbinn].
+    wwsti: f64 = 0.0;
+    /// Width dependence of scsti1 [unit of `scsti1` times um^wbinn].
+    wscsti1: f64 = 0.0;
+    /// Width dependence of scsti2 [unit of `scsti2` times um^wbinn].
+    wscsti2: f64 = 0.0;
+    /// Width dependence of vthsti [unit of `vthsti` times um^wbinn].
+    wvthsti: f64 = 0.0;
+    /// Width dependence of muesti1 [unit of `muesti1` times um^wbinn].
+    wmuesti1: f64 = 0.0;
+    /// Width dependence of muesti2 [unit of `muesti2` times um^wbinn].
+    wmuesti2: f64 = 0.0;
+    /// Width dependence of muesti3 [unit of `muesti3` times um^wbinn].
+    wmuesti3: f64 = 0.0;
+    /// Width dependence of nsubpsti1 [unit of `nsubpsti1` times um^wbinn].
+    wnsubpsti1: f64 = 0.0;
+    /// Width dependence of nsubpsti2 [unit of `nsubpsti2` times um^wbinn].
+    wnsubpsti2: f64 = 0.0;
+    /// Width dependence of nsubpsti3 [unit of `nsubpsti3` times um^wbinn].
+    wnsubpsti3: f64 = 0.0;
+    /// Wength dependence of nsubcsti1 [unit of `nsubcsti1` times um^wbinn].
+    wnsubcsti1: f64 = 0.0;
+    /// Wength dependence of nsubcsti2 [unit of `nsubcsti2` times um^wbinn].
+    wnsubcsti2: f64 = 0.0;
+    /// Wength dependence of nsubcsti3 [unit of `nsubcsti3` times um^wbinn].
+    wnsubcsti3: f64 = 0.0;
+    /// Width dependence of cgso [unit of `cgso` times um^wbinn].
+    wcgso: f64 = 0.0;
+    /// Width dependence of cgdo [unit of `cgdo` times um^wbinn].
+    wcgdo: f64 = 0.0;
+    /// Width dependence of js0 [unit of `js0` times um^wbinn].
+    wjs0: f64 = 0.0;
+    /// Width dependence of js0sw [unit of `js0sw` times um^wbinn].
+    wjs0sw: f64 = 0.0;
+    /// Width dependence of nj [unit of `nj` times um^wbinn].
+    wnj: f64 = 0.0;
+    /// Width dependence of cisbk [unit of `cisbk` times um^wbinn].
+    wcisbk: f64 = 0.0;
+    /// Width dependence of clm1 [unit of `clm1` times um^wbinn].
+    wclm1: f64 = 0.0;
+    /// Width dependence of clm2 [unit of `clm2` times um^wbinn].
+    wclm2: f64 = 0.0;
+    /// Width dependence of clm3 [unit of `clm3` times um^wbinn].
+    wclm3: f64 = 0.0;
+    /// Width dependence of wfc [unit of `wfc` times um^wbinn].
+    wwfc: f64 = 0.0;
+    /// Width dependence of gidl1 [unit of `gidl1` times um^wbinn].
+    wgidl1: f64 = 0.0;
+    /// Width dependence of gidl2 [unit of `gidl2` times um^wbinn].
+    wgidl2: f64 = 0.0;
+    /// Width dependence of gleak1 [unit of `gleak1` times um^wbinn].
+    wgleak1: f64 = 0.0;
+    /// Width dependence of gleak2 [unit of `gleak2` times um^wbinn].
+    wgleak2: f64 = 0.0;
+    /// Width dependence of gleak3 [unit of `gleak3` times um^wbinn].
+    wgleak3: f64 = 0.0;
+    /// Width dependence of gleak6 [unit of `gleak6` times um^wbinn].
+    wgleak6: f64 = 0.0;
+    /// Width dependence of glksd1 [unit of `glksd1` times um^wbinn].
+    wglksd1: f64 = 0.0;
+    /// Width dependence of glksd2 [unit of `glksd2` times um^wbinn].
+    wglksd2: f64 = 0.0;
+    /// Width dependence of glkb1 [unit of `glkb1` times um^wbinn].
+    wglkb1: f64 = 0.0;
+    /// Width dependence of glkb2 [unit of `glkb2` times um^wbinn].
+    wglkb2: f64 = 0.0;
+    /// Width dependence of nftrp [unit of `nftrp` times um^wbinn].
+    wnftrp: f64 = 0.0;
+    /// Width dependence of nfalp [unit of `nfalp` times um^wbinn].
+    wnfalp: f64 = 0.0;
+    /// Width dependence of vdiffj [unit of `vdiffj` times um^wbinn].
+    wvdiffj: f64 = 0.0;
+    /// Width dependence of ibpc1 [unit of `ibpc1` times um^wbinn].
+    wibpc1: f64 = 0.0;
+    /// Width dependence of ibpc2 [unit of `ibpc2` times um^wbinn].
+    wibpc2: f64 = 0.0;
+    /// Cross-term dependence of vmax [unit of `vmax` times um^(lbinn + wbinn)].
+    pvmax: f64 = 0.0;
+    /// Cross-term dependence of bgtmp1 [unit of `bgtmp1` times um^(lbinn + wbinn)].
+    pbgtmp1: f64 = 0.0;
+    /// Cross-term dependence of bgtmp2 [unit of `bgtmp2` times um^(lbinn + wbinn)].
+    pbgtmp2: f64 = 0.0;
+    /// Cross-term dependence of eg0 [unit of `eg0` times um^(lbinn + wbinn)].
+    peg0: f64 = 0.0;
+    /// Cross-term dependence of lover [unit of `lover` times um^(lbinn + wbinn)].
+    plover: f64 = 0.0;
+    /// Cross-term dependence of vfbover [unit of `vfbover` times um^(lbinn + wbinn)].
+    pvfbover: f64 = 0.0;
+    /// Cross-term dependence of nover [unit of `nover` times um^(lbinn + wbinn)].
+    pnover: f64 = 0.0;
+    /// Cross-term dependence of wl2 [unit of `wl2` times um^(lbinn + wbinn)].
+    pwl2: f64 = 0.0;
+    /// Cross-term dependence of vfbc [unit of `vfbc` times um^(lbinn + wbinn)].
+    pvfbc: f64 = 0.0;
+    /// Cross-term dependence of nsubc [unit of `nsubc` times um^(lbinn + wbinn)].
+    pnsubc: f64 = 0.0;
+    /// Cross-term dependence of nsubp [unit of `nsubp` times um^(lbinn + wbinn)].
+    pnsubp: f64 = 0.0;
+    /// Cross-term dependence of scp1 [unit of `scp1` times um^(lbinn + wbinn)].
+    pscp1: f64 = 0.0;
+    /// Cross-term dependence of scp2 [unit of `scp2` times um^(lbinn + wbinn)].
+    pscp2: f64 = 0.0;
+    /// Cross-term dependence of scp3 [unit of `scp3` times um^(lbinn + wbinn)].
+    pscp3: f64 = 0.0;
+    /// Cross-term dependence of sc1 [unit of `sc1` times um^(lbinn + wbinn)].
+    psc1: f64 = 0.0;
+    /// Cross-term dependence of sc2 [unit of `sc2` times um^(lbinn + wbinn)].
+    psc2: f64 = 0.0;
+    /// Cross-term dependence of sc3 [unit of `sc3` times um^(lbinn + wbinn)].
+    psc3: f64 = 0.0;
+    /// Cross-term dependence of sc4 [unit of `sc4` times um^(lbinn + wbinn)].
+    psc4: f64 = 0.0;
+    /// Cross-term dependence of pgd1 [unit of `pgd1` times um^(lbinn + wbinn)].
+    ppgd1: f64 = 0.0;
+    /// Cross-term dependence of ndep [unit of `ndep` times um^(lbinn + wbinn)].
+    pndep: f64 = 0.0;
+    /// Cross-term dependence of ninv [unit of `ninv` times um^(lbinn + wbinn)].
+    pninv: f64 = 0.0;
+    /// Cross-term dependence of muecb0 [unit of `muecb0` times um^(lbinn + wbinn)].
+    pmuecb0: f64 = 0.0;
+    /// Cross-term dependence of muecb1 [unit of `muecb1` times um^(lbinn + wbinn)].
+    pmuecb1: f64 = 0.0;
+    /// Cross-term dependence of mueph1 [unit of `mueph1` times um^(lbinn + wbinn)].
+    pmueph1: f64 = 0.0;
+    /// Cross-term dependence of vtmp [unit of `vtmp` times um^(lbinn + wbinn)].
+    pvtmp: f64 = 0.0;
+    /// Cross-term dependence of wvth0 [unit of `wvth0` times um^(lbinn + wbinn)].
+    pwvth0: f64 = 0.0;
+    /// Cross-term dependence of muesr1 [unit of `muesr1` times um^(lbinn + wbinn)].
+    pmuesr1: f64 = 0.0;
+    /// Cross-term dependence of muetmp [unit of `muetmp` times um^(lbinn + wbinn)].
+    pmuetmp: f64 = 0.0;
+    /// Cross-term dependence of sub1 [unit of `sub1` times um^(lbinn + wbinn)].
+    psub1: f64 = 0.0;
+    /// Cross-term dependence of sub2 [unit of `sub2` times um^(lbinn + wbinn)].
+    psub2: f64 = 0.0;
+    /// Cross-term dependence of svds [unit of `svds` times um^(lbinn + wbinn)].
+    psvds: f64 = 0.0;
+    /// Cross-term dependence of svbs [unit of `svbs` times um^(lbinn + wbinn)].
+    psvbs: f64 = 0.0;
+    /// Cross-term dependence of svgs [unit of `svgs` times um^(lbinn + wbinn)].
+    psvgs: f64 = 0.0;
+    /// Cross-term dependence of nsti [unit of `nsti` times um^(lbinn + wbinn)].
+    pnsti: f64 = 0.0;
+    /// Cross-term dependence of wsti [unit of `wsti` times um^(lbinn + wbinn)].
+    pwsti: f64 = 0.0;
+    /// Cross-term dependence of scsti1 [unit of `scsti1` times um^(lbinn + wbinn)].
+    pscsti1: f64 = 0.0;
+    /// Cross-term dependence of scsti2 [unit of `scsti2` times um^(lbinn + wbinn)].
+    pscsti2: f64 = 0.0;
+    /// Cross-term dependence of vthsti [unit of `vthsti` times um^(lbinn + wbinn)].
+    pvthsti: f64 = 0.0;
+    /// Cross-term dependence of muesti1 [unit of `muesti1` times um^(lbinn + wbinn)].
+    pmuesti1: f64 = 0.0;
+    /// Cross-term dependence of muesti2 [unit of `muesti2` times um^(lbinn + wbinn)].
+    pmuesti2: f64 = 0.0;
+    /// Cross-term dependence of muesti3 [unit of `muesti3` times um^(lbinn + wbinn)].
+    pmuesti3: f64 = 0.0;
+    /// Cross-term dependence of nsubpsti1 [unit of `nsubpsti1` times um^(lbinn + wbinn)].
+    pnsubpsti1: f64 = 0.0;
+    /// Cross-term dependence of nsubpsti2 [unit of `nsubpsti2` times um^(lbinn + wbinn)].
+    pnsubpsti2: f64 = 0.0;
+    /// Cross-term dependence of nsubpsti3 [unit of `nsubpsti3` times um^(lbinn + wbinn)].
+    pnsubpsti3: f64 = 0.0;
+    /// Cross-term dependence of nsubcsti1 [unit of `nsubcsti1` times um^(lbinn + wbinn)].
+    pnsubcsti1: f64 = 0.0;
+    /// Cross-term dependence of nsubcsti2 [unit of `nsubcsti2` times um^(lbinn + wbinn)].
+    pnsubcsti2: f64 = 0.0;
+    /// Cross-term dependence of nsubcsti3 [unit of `nsubcsti3` times um^(lbinn + wbinn)].
+    pnsubcsti3: f64 = 0.0;
+    /// Cross-term dependence of cgso [unit of `cgso` times um^(lbinn + wbinn)].
+    pcgso: f64 = 0.0;
+    /// Cross-term dependence of cgdo [unit of `cgdo` times um^(lbinn + wbinn)].
+    pcgdo: f64 = 0.0;
+    /// Cross-term dependence of js0 [unit of `js0` times um^(lbinn + wbinn)].
+    pjs0: f64 = 0.0;
+    /// Cross-term dependence of js0sw [unit of `js0sw` times um^(lbinn + wbinn)].
+    pjs0sw: f64 = 0.0;
+    /// Cross-term dependence of nj [unit of `nj` times um^(lbinn + wbinn)].
+    pnj: f64 = 0.0;
+    /// Cross-term dependence of cisbk [unit of `cisbk` times um^(lbinn + wbinn)].
+    pcisbk: f64 = 0.0;
+    /// Cross-term dependence of clm1 [unit of `clm1` times um^(lbinn + wbinn)].
+    pclm1: f64 = 0.0;
+    /// Cross-term dependence of clm2 [unit of `clm2` times um^(lbinn + wbinn)].
+    pclm2: f64 = 0.0;
+    /// Cross-term dependence of clm3 [unit of `clm3` times um^(lbinn + wbinn)].
+    pclm3: f64 = 0.0;
+    /// Cross-term dependence of wfc [unit of `wfc` times um^(lbinn + wbinn)].
+    pwfc: f64 = 0.0;
+    /// Cross-term dependence of gidl1 [unit of `gidl1` times um^(lbinn + wbinn)].
+    pgidl1: f64 = 0.0;
+    /// Cross-term dependence of gidl2 [unit of `gidl2` times um^(lbinn + wbinn)].
+    pgidl2: f64 = 0.0;
+    /// Cross-term dependence of gleak1 [unit of `gleak1` times um^(lbinn + wbinn)].
+    pgleak1: f64 = 0.0;
+    /// Cross-term dependence of gleak2 [unit of `gleak2` times um^(lbinn + wbinn)].
+    pgleak2: f64 = 0.0;
+    /// Cross-term dependence of gleak3 [unit of `gleak3` times um^(lbinn + wbinn)].
+    pgleak3: f64 = 0.0;
+    /// Cross-term dependence of gleak6 [unit of `gleak6` times um^(lbinn + wbinn)].
+    pgleak6: f64 = 0.0;
+    /// Cross-term dependence of glksd1 [unit of `glksd1` times um^(lbinn + wbinn)].
+    pglksd1: f64 = 0.0;
+    /// Cross-term dependence of glksd2 [unit of `glksd2` times um^(lbinn + wbinn)].
+    pglksd2: f64 = 0.0;
+    /// Cross-term dependence of glkb1 [unit of `glkb1` times um^(lbinn + wbinn)].
+    pglkb1: f64 = 0.0;
+    /// Cross-term dependence of glkb2 [unit of `glkb2` times um^(lbinn + wbinn)].
+    pglkb2: f64 = 0.0;
+    /// Cross-term dependence of nftrp [unit of `nftrp` times um^(lbinn + wbinn)].
+    pnftrp: f64 = 0.0;
+    /// Cross-term dependence of nfalp [unit of `nfalp` times um^(lbinn + wbinn)].
+    pnfalp: f64 = 0.0;
+    /// Cross-term dependence of vdiffj [unit of `vdiffj` times um^(lbinn + wbinn)].
+    pvdiffj: f64 = 0.0;
+    /// Cross-term dependence of ibpc1 [unit of `ibpc1` times um^(lbinn + wbinn)].
+    pibpc1: f64 = 0.0;
+    /// Cross-term dependence of ibpc2 [unit of `ibpc2` times um^(lbinn + wbinn)].
+    pibpc2: f64 = 0.0;
+    /// Maximum voltage G-S branch [V].
+    vgs_max: f64 = 1e99;
+    /// Maximum voltage G-D branch [V].
+    vgd_max: f64 = 1e99;
+    /// Maximum gate-bulk voltage of the safe operating area; when not given, the gate-bulk voltage is checked against `vgs_max` while `vgsr_max` is not given [V].
+    vgb_max: Option<f64>;
+    /// Maximum voltage D-S branch [V].
+    vds_max: f64 = 1e99;
+    /// Maximum bulk-source voltage of the safe operating area; when not given, the bulk-source voltage is checked against `vbd_max` [V].
+    vbs_max: Option<f64>;
+    /// Maximum voltage B-D branch [V].
+    vbd_max: f64 = 1e99;
+    /// Maximum reverse gate-source voltage; when given, the gate-source check is split into forward (`vgs_max`) and reverse (`vgsr_max`) by polarity [V].
+    vgsr_max: Option<f64>;
+    /// Maximum reverse gate-drain voltage; when given, the gate-drain check is split into forward (`vgd_max`) and reverse (`vgdr_max`) by polarity [V].
+    vgdr_max: Option<f64>;
+    /// Maximum reverse gate-bulk voltage; when given, the gate-bulk check is split into forward (`vgb_max`) and reverse (`vgbr_max`) by polarity [V].
+    vgbr_max: Option<f64>;
+    /// Maximum reverse bulk-source voltage; when given, the bulk-source check is split into forward and reverse (`vbsr_max`) by polarity [V].
+    vbsr_max: Option<f64>;
+    /// Maximum reverse bulk-drain voltage; when given, the bulk-drain check is split into forward (`vbd_max`) and reverse (`vbdr_max`) by polarity [V].
+    vbdr_max: Option<f64>;
+
+
+    /// The drain behind its series resistance (`corsrd < 0`).
+    signal drain: Electrical;
+    /// The source behind its series resistance (`corsrd < 0`).
+    signal source: Electrical;
+    /// The gate behind its gate resistance (`corg = 1`).
+    signal gate: Electrical;
+    /// The drain-side body node of the body resistance network (`corbnet = 1`).
+    signal dbody: Electrical;
+    /// The internal body node of the body resistance network (`corbnet = 1`).
+    signal body: Electrical;
+    /// The source-side body node of the body resistance network (`corbnet = 1`).
+    signal sbody: Electrical;
+}
+
+analog for Hisim2 {
+    // hsm2set.c lines 125-530: the polarity, the selectors it validates and the defaults it computes
+    let polarity_sign = match polarity {
+        MosfetPolarity::Nmos => 1.0,
+        MosfetPolarity::Pmos => -1.0,
+    };
+    let is_nmos = polarity_sign > 0.0;
+    let codep_set = if codep != 0 && codep != 1 { 0 } else { codep };
+    let coddlt_set = if coddlt != 0 && coddlt != 1 { 0 } else { coddlt };
+    let corbnet_set = if corbnet != 0 && corbnet != 1 { 0 } else { corbnet };
+    let corg_set = if corg != 0 && corg != 1 { 0 } else { corg };
+    let depletion = codep_set == 1;
+    let mueph1_set = mueph1.unwrap_or(if is_nmos { 25.0e3 } else { 9.0e3 });
+    let bb_set = bb.unwrap_or(if is_nmos { 2.0 } else { 1.0 });
+    let vgsmin_set = vgsmin.unwrap_or(-5.0 * polarity_sign);
+    let ddltslp_set = ddltslp.unwrap_or(if coddlt_set == 0 { 0.0 } else { 10.0 });
+    let ddltict_set = ddltict.unwrap_or(if coddlt_set == 0 { 10.0 } else { 0.0 });
+    // the depletion-mode defaults and the selectors it switches off (hsm2set.c lines 522-530 and 771-806)
+    let vfbc_set = vfbc.unwrap_or(if depletion { 0.2 } else { -1.0 });
+    let nsubc_set = nsubc.unwrap_or(if depletion { 5.0e16 } else { 5.0e17 });
+    let lp_set = lp.unwrap_or(if depletion { 0.0 } else { 15.0e-9 });
+    let nsubp_set = nsubp.unwrap_or(if depletion { 1.0e17 } else { 1.0e18 });
+    let muesr1_set = muesr1.unwrap_or(if depletion { 5.0e15 } else { 1.0e15 });
+    let corecip_set = if depletion { 0 } else { corecip.unwrap_or(1) };
+    let corsrd_set = if depletion && corsrd == 1 { -1 } else { corsrd };
+    let coisti_set = if depletion { 0 } else { coisti };
+    let cothrml_set = if depletion { 0 } else { cothrml };
+    let coign_set = if depletion { 0 } else { coign };
+    let ndepm_set = if depletion { ndepm.max(5.0e15).min(2.0e17) } else { ndepm };
+    let tndep_set = if depletion { tndep.max(1.0e-7).min(1.0e-6) } else { tndep };
+    // corecip switches off sc2, scp2, sc4 and their binning (hsm2set.c lines 808-813)
+    let reciprocal = corecip_set != 0;
+    // RANGERESET of nsubpfac and nsubpdlt (hsm2set.c lines 1213-1214)
+    let nsubpfac_set = nsubpfac.max(0.2).min(1.0);
+    let nsubpdlt_set = nsubpdlt.max(1.0e-50).min(0.1);
+    let multiplier = m.or(multiplicity()).unwrap_or(1.0);
+
+    // geometry and binning (hsm2set.c lines 1007-1094)
+    let lgate = l + xl;
+    let wgate = w / nf + xw;
+    let lg = lgate * METRE_TO_MICROMETRE;
+    let wg = wgate * METRE_TO_MICROMETRE;
+    let lbin = lg.powf(lbinn);
+    let wbin = wg.powf(wbinn);
+    let b_vmax = binned(vmax, lvmax, wvmax, pvmax, lbin, wbin) / METRE_TO_CENTIMETRE;
+    let b_bgtmp1 = binned(bgtmp1, lbgtmp1, wbgtmp1, pbgtmp1, lbin, wbin);
+    let b_bgtmp2 = binned(bgtmp2, lbgtmp2, wbgtmp2, pbgtmp2, lbin, wbin);
+    let b_eg0 = binned(eg0, leg0, weg0, peg0, lbin, wbin);
+    let b_lover = binned(lover, llover, wlover, plover, lbin, wbin);
+    let b_vfbover = binned(vfbover, lvfbover, wvfbover, pvfbover, lbin, wbin);
+    let b_nover = binned(nover, lnover, wnover, pnover, lbin, wbin) / CUBIC_CENTIMETRE_TO_METRE;
+    let b_wl2 = binned(wl2, lwl2, wwl2, pwl2, lbin, wbin);
+    let b_vfbc = binned(vfbc_set, lvfbc, wvfbc, pvfbc, lbin, wbin) * (1.0 + vfbcl / lg.powf(vfbclp));
+    let b_nsubc = binned(nsubc_set, lnsubc, wnsubc, pnsubc, lbin, wbin) / CUBIC_CENTIMETRE_TO_METRE;
+    let b_nsubp = binned(nsubp_set, lnsubp, wnsubp, pnsubp, lbin, wbin) / CUBIC_CENTIMETRE_TO_METRE;
+    let b_scp1 = binned(scp1, lscp1, wscp1, pscp1, lbin, wbin);
+    let b_scp2 = if reciprocal { 0.0 } else { binned(scp2, lscp2, wscp2, pscp2, lbin, wbin) };
+    let b_scp3 = binned(scp3, lscp3, wscp3, pscp3, lbin, wbin);
+    let b_sc1 = binned(sc1, lsc1, wsc1, psc1, lbin, wbin);
+    let b_sc2 = if reciprocal { 0.0 } else { binned(sc2, lsc2, wsc2, psc2, lbin, wbin) };
+    let b_sc3 = binned(sc3, lsc3, wsc3, psc3, lbin, wbin);
+    let b_sc4 = if reciprocal { 0.0 } else { binned(sc4, lsc4, wsc4, psc4, lbin, wbin) };
+    let b_pgd1 = binned(pgd1, lpgd1, wpgd1, ppgd1, lbin, wbin);
+    let b_ndep = binned(ndep, lndep, wndep, pndep, lbin, wbin);
+    let b_ninv = binned(ninv, lninv, wninv, pninv, lbin, wbin);
+    let b_muecb0 = binned(muecb0, lmuecb0, wmuecb0, pmuecb0, lbin, wbin);
+    let b_muecb1 = binned(muecb1, lmuecb1, wmuecb1, pmuecb1, lbin, wbin);
+    let b_mueph1 = binned(mueph1_set, lmueph1, wmueph1, pmueph1, lbin, wbin);
+    let b_vtmp = binned(vtmp, lvtmp, wvtmp, pvtmp, lbin, wbin);
+    let b_wvth0 = binned(wvth0, lwvth0, wwvth0, pwvth0, lbin, wbin);
+    let b_muesr1 = binned(muesr1_set, lmuesr1, wmuesr1, pmuesr1, lbin, wbin);
+    let b_muetmp = binned(muetmp, lmuetmp, wmuetmp, pmuetmp, lbin, wbin);
+    let b_sub1 = binned(sub1, lsub1, wsub1, psub1, lbin, wbin);
+    let b_sub2 = binned(sub2, lsub2, wsub2, psub2, lbin, wbin);
+    let b_svds = binned(svds, lsvds, wsvds, psvds, lbin, wbin);
+    let b_svbs = binned(svbs, lsvbs, wsvbs, psvbs, lbin, wbin);
+    let b_svgs = binned(svgs, lsvgs, wsvgs, psvgs, lbin, wbin);
+    let b_nsti = binned(nsti, lnsti, wnsti, pnsti, lbin, wbin) / CUBIC_CENTIMETRE_TO_METRE;
+    let b_wsti = binned(wsti, lwsti, wwsti, pwsti, lbin, wbin);
+    let b_scsti1 = binned(scsti1, lscsti1, wscsti1, pscsti1, lbin, wbin);
+    let b_scsti2 = binned(scsti2, lscsti2, wscsti2, pscsti2, lbin, wbin);
+    let b_vthsti = binned(vthsti, lvthsti, wvthsti, pvthsti, lbin, wbin);
+    let b_muesti1 = binned(muesti1, lmuesti1, wmuesti1, pmuesti1, lbin, wbin) / METRE_TO_CENTIMETRE;
+    let b_muesti2 = binned(muesti2, lmuesti2, wmuesti2, pmuesti2, lbin, wbin);
+    let b_muesti3 = binned(muesti3, lmuesti3, wmuesti3, pmuesti3, lbin, wbin);
+    let b_nsubpsti1 = binned(nsubpsti1, lnsubpsti1, wnsubpsti1, pnsubpsti1, lbin, wbin) / METRE_TO_CENTIMETRE;
+    let b_nsubpsti2 = binned(nsubpsti2, lnsubpsti2, wnsubpsti2, pnsubpsti2, lbin, wbin);
+    let b_nsubpsti3 = binned(nsubpsti3, lnsubpsti3, wnsubpsti3, pnsubpsti3, lbin, wbin);
+    let b_nsubcsti1 = binned(nsubcsti1, lnsubcsti1, wnsubcsti1, pnsubcsti1, lbin, wbin) / METRE_TO_CENTIMETRE;
+    let b_nsubcsti2 = binned(nsubcsti2, lnsubcsti2, wnsubcsti2, pnsubcsti2, lbin, wbin);
+    let b_nsubcsti3 = binned(nsubcsti3, lnsubcsti3, wnsubcsti3, pnsubcsti3, lbin, wbin);
+    let b_cgso = binned(cgso.unwrap_or(0.0), lcgso, wcgso, pcgso, lbin, wbin);
+    let b_cgdo = binned(cgdo.unwrap_or(0.0), lcgdo, wcgdo, pcgdo, lbin, wbin);
+    let b_js0 = binned(js0, ljs0, wjs0, pjs0, lbin, wbin);
+    let b_js0sw = binned(js0sw, ljs0sw, wjs0sw, pjs0sw, lbin, wbin);
+    let b_nj = binned(nj, lnj, wnj, pnj, lbin, wbin);
+    let b_cisbk = binned(cisbk, lcisbk, wcisbk, pcisbk, lbin, wbin);
+    let b_clm1 = binned(clm1, lclm1, wclm1, pclm1, lbin, wbin);
+    let b_clm2 = binned(clm2, lclm2, wclm2, pclm2, lbin, wbin);
+    let b_clm3 = binned(clm3, lclm3, wclm3, pclm3, lbin, wbin);
+    let b_wfc = binned(wfc, lwfc, wwfc, pwfc, lbin, wbin) * METRE_TO_CENTIMETRE_SQUARED;
+    let b_gidl1 = binned(gidl1, lgidl1, wgidl1, pgidl1, lbin, wbin) / METRE_TO_CENTIMETRE_ROOT;
+    let b_gidl2 = binned(gidl2, lgidl2, wgidl2, pgidl2, lbin, wbin) * METRE_TO_CENTIMETRE;
+    let b_gleak1 = binned(gleak1, lgleak1, wgleak1, pgleak1, lbin, wbin);
+    let b_gleak2 = binned(gleak2, lgleak2, wgleak2, pgleak2, lbin, wbin) * METRE_TO_CENTIMETRE;
+    let b_gleak3 = binned(gleak3, lgleak3, wgleak3, pgleak3, lbin, wbin);
+    let b_gleak6 = binned(gleak6, lgleak6, wgleak6, pgleak6, lbin, wbin);
+    let b_glksd1 = binned(glksd1, lglksd1, wglksd1, pglksd1, lbin, wbin) / METRE_TO_CENTIMETRE;
+    let b_glksd2 = binned(glksd2, lglksd2, wglksd2, pglksd2, lbin, wbin) * METRE_TO_CENTIMETRE;
+    let b_glkb1 = binned(glkb1, lglkb1, wglkb1, pglkb1, lbin, wbin);
+    let b_glkb2 = binned(glkb2, lglkb2, wglkb2, pglkb2, lbin, wbin) * METRE_TO_CENTIMETRE;
+    let b_nftrp = binned(nftrp, lnftrp, wnftrp, pnftrp, lbin, wbin) * METRE_TO_CENTIMETRE_SQUARED;
+    let b_nfalp = binned(nfalp, lnfalp, wnfalp, pnfalp, lbin, wbin) / METRE_TO_CENTIMETRE;
+    let b_vdiffj = binned(vdiffj, lvdiffj, wvdiffj, pvdiffj, lbin, wbin);
+    let b_ibpc1 = binned(ibpc1, libpc1, wibpc1, pibpc1, lbin, wbin);
+    let b_ibpc2 = binned(ibpc2, libpc2, wibpc2, pibpc2, lbin, wbin);
+    // the model parameters in MKS units (hsm2set.c lines 1218-1243)
+    let npext_mks = npext / CUBIC_CENTIMETRE_TO_METRE;
+    let nsubcwpe_mks = nsubcwpe / CUBIC_CENTIMETRE_TO_METRE;
+    let nsubpwpe_mks = nsubpwpe / CUBIC_CENTIMETRE_TO_METRE;
+    let npextwpe_mks = npextwpe / CUBIC_CENTIMETRE_TO_METRE;
+    let svgsl_mks = svgsl / METRE_TO_CENTIMETRE.powf(svgslp);
+    let svgsw_mks = svgsw / METRE_TO_CENTIMETRE.powf(svgswp);
+    let svbsl_mks = svbsl / METRE_TO_CENTIMETRE.powf(svbslp);
+    let slgl_mks = slgl / METRE_TO_CENTIMETRE.powf(slglp);
+    let sub1l_mks = sub1l / METRE_TO_CENTIMETRE.powf(sub1lp);
+    let slg_mks = slg / METRE_TO_CENTIMETRE;
+    let sub2l_mks = sub2l / METRE_TO_CENTIMETRE;
+    let nsubcmax_mks = nsubcmax / CUBIC_CENTIMETRE_TO_METRE;
+    let glksd3_mks = glksd3 * METRE_TO_CENTIMETRE;
+    let gleak4_mks = gleak4 * METRE_TO_CENTIMETRE;
+    let gleak5_mks = gleak5 * METRE_TO_CENTIMETRE;
+    let gleak7_mks = gleak7 / METRE_TO_CENTIMETRE_SQUARED;
+    let ndepm_mks = ndepm_set / CUBIC_CENTIMETRE_TO_METRE;
+    let nsubcdfm_mks = nsubcdfm.unwrap_or(0.0) / CUBIC_CENTIMETRE_TO_METRE;
+    let nominal = tnom + CELSIUS_TO_KELVIN;
+    let flg_qme = !((qme1 == 0.0 && qme3 == 0.0) || qme2 == 0.0);
+    let thermal_voltage_300 = NGSPICE_BOLTZMANN * NGSPICE_REFERENCE_KELVIN / NGSPICE_CHARGE;
+    let vcrit = thermal_voltage_300 * (thermal_voltage_300 / (NGSPICE_ROOT_2 * 1.0e-14)).ln();
+
+    // hsm2temp.c lines 152-530: the size dependence
+    let wl_product = wg * lg;
+    let egtnom = b_eg0 - nominal * (90.25e-6 + nominal * 1.0e-7);
+    let cecox = HISIM_VACUUM_PERMITTIVITY * kappa;
+    let clmmod = 1.0 + lg.powf(clm5) * clm6;
+    let lod_half_ref = 2.0 / (1.0 / (saref + 0.5 * l) + 1.0 / (sbref + 0.5 * l));
+    let lod_half = sti_half_distance(sa, sb, sd, l, nf);
+    let npext_width = npext_mks * (1.0 + npextw / wg.powf(npextwp));
+    let dfm = codfm == 1 && nsubcdfm.is_some();
+    let mueph1_dfm = if dfm { b_mueph1 * (mphdfm * (nsubcdfm_mks.ln() - b_nsubc.ln()) + 1.0) } else { b_mueph1 };
+    let nsubp_dfm = if dfm { b_nsubp + nsubcdfm_mks - b_nsubc } else { b_nsubp };
+    let npext_dfm = if dfm { npext_width + nsubcdfm_mks - b_nsubc } else { npext_width };
+    let nsubc_dfm = if dfm { nsubcdfm_mks } else { b_nsubc };
+    let well_proximity = sca + web * scb + wec * scc;
+    let nsub_minimum = 1.0e15 / CUBIC_CENTIMETRE_TO_METRE;
+    let nsub_minimum_delta = 0.01 / CUBIC_CENTIMETRE_TO_METRE;
+    let nsubc_wpe = smooth_lower_value(nsubc_dfm + nsubcwpe_mks * well_proximity, nsub_minimum, nsub_minimum_delta);
+    let nsubp_wpe = smooth_lower_value(nsubp_dfm + nsubpwpe_mks * well_proximity, nsub_minimum, nsub_minimum_delta);
+    let npext_wpe = smooth_lower_value(npext_dfm + npextwpe_mks * well_proximity, nsub_minimum, nsub_minimum_delta);
+    let muecb0_size = b_muecb0 * lg.powf(muecb0lp);
+    let muecb1_size = b_muecb1 * lg.powf(muecb1lp);
+    let mueph_size = mueph1_dfm
+        * (1.0 + muephw / (wg + muepwd * METRE_TO_MICROMETRE).powf(muepwp))
+        * (1.0 + muephl / (lg + muepld * METRE_TO_MICROMETRE).powf(mueplp))
+        * (1.0 + muephw2 / wg.powf(muepwp2))
+        * (1.0 + muephl2 / lg.powf(mueplp2))
+        * (1.0 + muephs / wl_product.powf(muepsp));
+    let mueph = mueph_size * sti_stress_factor(b_muesti1, b_muesti2, b_muesti3, lod_half, lod_half_ref);
+    let muesr = muesr0 * (1.0 + muesrl / lg.powf(mueslp)) * (1.0 + muesrw / wg.powf(mueswp));
+    let ndep_length = lg.powf(ndeplp);
+    let ndep_width = wg.powf(ndepwp);
+    let ndep_o_esi = (b_ndep * ndep_length) / (ndep_length + ndepl).max(1.0e-8) * ndep_width / (ndep_width + ndepw).max(1.0e-8) / SILICON_PERMITTIVITY;
+    let ninv_o_esi = b_ninv / SILICON_PERMITTIVITY;
+    let ninvd_size = ninvd * (1.0 + ninvdl / lg.powf(ninvdlp));
+    let leff = effective_length(l, xl, xld, ll, lld, lln);
+    let lgatesm = lgate + wl1 / wl_product.powf(wl1p);
+    let dvthsm = b_wl2 / wl_product.powf(wl2p);
+    let wsti_size = b_wsti * (1.0 + wstil / (lgatesm * METRE_TO_MICROMETRE).powf(wstilp)) * (1.0 + wstiw / wg.powf(wstiwp));
+    let weff = effective_width(w, nf, xw, xwd, wl, wld, wln);
+    let weff_nf = weff * nf;
+    // the pocket (316-321)
+    let pocket_factor = if nsubpfac_set < 1.0 {
+        let t1 = 2.0 * (1.0 - nsubpfac_set) / nsubpl * lg + 2.0 * nsubpfac_set - 1.0;
+        smooth_lower_value(smooth_upper_value(t1, 1.0, nsubpdlt_set), nsubpfac_set, nsubpdlt_set)
+    } else {
+        1.0
+    };
+    let nsubp_size = nsubp_wpe * pocket_factor;
+    let nsubpp = nsubp_size * (1.0 + nsubpw / wg.powf(nsubpwp));
+    let nsubps = nsubpp * sti_stress_factor(b_nsubpsti1, b_nsubpsti2, b_nsubpsti3, lod_half, lod_half_ref);
+    // the narrow channel and STI dependence of nsubc (337-355)
+    let narrow = (1.0 + nsubcw / wg.powf(nsubcwp)) * (1.0 + nsubcw2 / wg.powf(nsubcwp2));
+    let nsubc_narrow = nsubc_wpe * smooth_upper_value(narrow, nsubcmax_mks / nsubc_wpe, 0.01);
+    let nsubc_sti = nsubc_narrow * sti_stress_factor(b_nsubcsti1, b_nsubcsti2, b_nsubcsti3, lod_half, lod_half_ref);
+    let nsubc_final = if coerrrep != 0 && nsubc_sti <= 0.0 { 1.0e15 / CUBIC_CENTIMETRE_TO_METRE } else { nsubc_sti };
+    // the average substrate concentration (362-379)
+    let nsub_average = if lgate > lp_set {
+        (nsubc_final * (lgate - lp_set) + nsubps * lp_set) / lgate
+    } else {
+        nsubps + (nsubps - nsubc_final) * (lp_set - lgate) / lp_set
+    };
+    let pocket_extension = smooth_zero_value(0.5 * lgate - lp_set, 1.0e-8 / METRE_TO_CENTIMETRE);
+    let lpext_positive = lpext.max(0.0);
+    let nsub = nsub_average + pocket_extension * lpext_positive / (pocket_extension + lpext_positive) * (npext_wpe - nsubc_final) / lgate;
+    let qnsub = HISIM_CHARGE * nsub;
+    let qnsub_esi = qnsub * SILICON_PERMITTIVITY;
+    let ptovr0 = if lgate <= 2.0 * lp_set {
+        let nsubb = 2.0 * nsubps - (nsubps - nsubc_final) * lgate / lp_set - nsubc_final;
+        (nsubb / nsubc_final).ln()
+    } else {
+        0.0
+    };
+    let costi00 = (2.0 * HISIM_CHARGE * b_nsti * SILICON_PERMITTIVITY).sqrt();
+    let nsti_p2 = 1.0 / (b_nsti * b_nsti);
+    let vmax0 = (1.0 + vover / lg.powf(voverp)) * (1.0 + vovers / wl_product.powf(voversp));
+    let pb20 = 2.0 / BETA_AT_300 * (nsub / INTRINSIC_DENSITY_300).ln();
+    let pb2c = 2.0 / BETA_AT_300 * (nsubc_final / INTRINSIC_DENSITY_300).ln();
+    let cnstpgd = (1.0 + 1.0 / lg).powf(pgd4) * b_pgd1;
+    // the gate resistance (414-424)
+    let gate_conductance = if corg_set == 1 {
+        let resistance = rshg * (xgw + weff / (3.0 * ngcon)) / (ngcon * (lgate - xgl) * nf);
+        if resistance > 1.0e-3 { multiplier / resistance } else { multiplier * 1.0e3 }
+    } else {
+        0.0
+    };
+    // the series resistances (427-470)
+    let rd_size = (if rsh > 0.0 { rsh * nrd } else { 0.0 }) + (if rd > 0.0 { rd / weff_nf } else { 0.0 });
+    let rs_size = (if rsh > 0.0 { rsh * nrs } else { 0.0 }) + (if rs > 0.0 { rs / weff_nf } else { 0.0 });
+    let drain_conductance = if corsrd_set < 0 && rd_size > 0.0 { multiplier / rd_size } else { 0.0 };
+    let source_conductance = if corsrd_set < 0 && rs_size > 0.0 { multiplier / rs_size } else { 0.0 };
+    let has_drain_node = corsrd_set < 0 && (rsh > 0.0 || rd > 0.0);
+    let has_source_node = corsrd_set < 0 && (rsh > 0.0 || rs > 0.0);
+    let has_gate_node = corg_set == 1 && rshg > 0.0;
+    let has_body_network = corbnet_set == 1;
+    // the body resistance network (474-489)
+    let grbdb = body_conductance(rbdb, multiplier, gbmin);
+    let grbpb = body_conductance(rbpb, multiplier, gbmin);
+    let grbps = body_conductance(rbps, multiplier, gbmin);
+    let grbsb = body_conductance(rbsb, multiplier, gbmin);
+    let grbpd = body_conductance(rbpd, multiplier, gbmin);
+    // ddlt (492-498)
+    let ddlt_size = if coddlt_set == 0 {
+        let t1 = ddltslp_set * lg + ddltict_set;
+        t1 * ddltmax / (t1 + ddltmax) + 1.0
+    } else {
+        let t1 = ddltslp_set * lg;
+        t1 * ddltmax / (t1 + ddltmax) + ddltict_set + SMALL
+    };
+    // the substrate current (501-518)
+    let svgs_width = weff.powf(svgswp);
+    let vg2const = b_svgs * (1.0 + svgsl_mks / lgate.powf(svgslp)) * (svgs_width / (svgs_width + svgsw_mks));
+    let xvbs = b_svbs * (1.0 + svbsl_mks / lgate.powf(svbslp));
+    let xgate = slg_mks * (1.0 + slgl_mks / lgate.powf(slglp));
+    let xsub1 = b_sub1 * (1.0 + sub1l_mks / lgate.powf(sub1lp));
+    let xsub2 = b_sub2 * (1.0 + sub2l_mks / lgate);
+    // the punch-through and drain-induced terms (530-533)
+    let ptl0 = ptl * lg.powf(-ptlp);
+    let pt40 = pt4 * lg.powf(-pt4p);
+    let gdl0 = gdl * (lg + gdld * METRE_TO_MICROMETRE).powf(-gdlp);
+
+    // hsm2temp.c lines 539-704: the temperature dependence
+    let kelvin = device_kelvin(temp, 0.0) + dtemp;
+    let eg = egtnom - b_bgtmp1 * (kelvin - nominal) - b_bgtmp2 * (kelvin * kelvin - nominal * nominal);
+    let egp = egtnom + egig + igtemp2 * (1.0 / kelvin - 1.0 / nominal) + igtemp3 * (1.0 / (kelvin * kelvin) - 1.0 / (nominal * nominal));
+    let egp12 = egp.sqrt();
+    let egp32 = egp * egp12;
+    let beta = HISIM_CHARGE / (HISIM_BOLTZMANN * kelvin);
+    let beta_inv = 1.0 / beta;
+    let betatnom = HISIM_CHARGE / (HISIM_BOLTZMANN * nominal);
+    let tratio = kelvin / nominal;
+    let nin = INTRINSIC_DENSITY_300 * tratio.powf(1.5) * (-eg / 2.0 * beta + egtnom / 2.0 * betatnom).exp();
+    let mphn0 = tratio.powf(b_muetmp) / mueph;
+    let ptovr = ptovr0 / beta;
+    let vmax_temperature = vmax0 * b_vmax / (1.8 + 0.4 * tratio + 0.1 * tratio * tratio - b_vtmp * (1.0 - tratio));
+    let ndepm_size = if depletion { (ndepm_mks * (1.0 + ndepml / lg.powf(ndepmlp))).max(1.0e21) } else { ndepm_mks };
+    let cnst0 = if depletion {
+        (2.0 * SILICON_PERMITTIVITY * HISIM_CHARGE * ndepm_size / beta).sqrt()
+    } else {
+        (2.0 * SILICON_PERMITTIVITY * HISIM_CHARGE * nsub / beta).sqrt()
+    };
+    let cnst1 = if depletion { nin * nin / ndepm_size / ndepm_size } else { (nin / nsub) * (nin / nsub) };
+    let depmphn0 = power_or_zero(tratio, depmuetmp) / depmueph1;
+    let pb2 = 2.0 / beta * (nsub / nin).ln();
+    let saturation_exponent = egtnom * betatnom - eg * beta;
+    let js = b_js0 * ((saturation_exponent + xti * tratio.ln()) / b_nj).exp();
+    let jssw = b_js0sw * ((saturation_exponent + xti * tratio.ln()) / njsw).exp();
+    let js2 = b_js0 * ((saturation_exponent + xti2 * tratio.ln()) / b_nj).exp();
+    let jssw2 = b_js0sw * ((saturation_exponent + xti2 * tratio.ln()) / njsw).exp();
+    let isbd = ad * js + pd * jssw;
+    let isbd2 = ad * js2 + pd * jssw2;
+    let isbs = as_ * js + ps * jssw;
+    let isbs2 = as_ * js2 + ps * jssw2;
+    let vbdt = b_nj / beta * (b_vdiffj * tratio * tratio / (isbd + 1.0e-50) + 1.0).ln();
+    let vbst = b_nj / beta * (b_vdiffj * tratio * tratio / (isbs + 1.0e-50) + 1.0).ln();
+    let jd_nvtm_inv = 1.0 / (b_nj / beta);
+    let costi0 = costi00 * beta_inv.sqrt();
+    let wdpl = (2.0 * SILICON_PERMITTIVITY / HISIM_CHARGE / nsub).sqrt();
+    let instance = Hisim2Instance {
+        beta,
+        beta2: beta * beta,
+        beta_inv,
+        cecox,
+        clmmod,
+        cnst0,
+        cnst1,
+        cnstpgd,
+        costi0,
+        costi0_p2: costi0 * costi0,
+        costi1: nin * nin * nsti_p2,
+        ddlt: ddlt_size,
+        depleak: length_dependent(depleak, depleakl, depleaklp, lg, 0.0),
+        depmphn0,
+        depmphn1: depmphn0 * depmueph0,
+        depmue0: length_dependent(depmue0, depmue0l, depmue0lp, lg, 1.0),
+        depmue1: length_dependent(depmue1, depmue1l, depmue1lp, lg, 0.0),
+        depmueback0: length_dependent(depmueback0, depmueback0l, depmueback0lp, lg, 0.0),
+        depmueback1: length_dependent(depmueback1, depmueback1l, depmueback1lp, lg, 0.0),
+        depvdsef1: length_dependent(depvdsef1, depvdsef1l, depvdsef1lp, lg, 0.0),
+        depvdsef2: length_dependent(depvdsef2, depvdsef2l, depvdsef2lp, lg, 0.1),
+        depvmax: length_dependent(depvmax / METRE_TO_CENTIMETRE, depvmaxl, depvmaxlp, lg, 0.0),
+        dvthsm,
+        eg,
+        egp12,
+        egp32,
+        exptemp: ((tratio - 1.0) * ctemp).exp(),
+        flg_pgd: b_pgd1 != 0.0,
+        gdl0,
+        isbd,
+        isbd2,
+        isbs,
+        isbs2,
+        jd_expcd: (vbdt * jd_nvtm_inv).exp(),
+        jd_expcs: (vbst * jd_nvtm_inv).exp(),
+        jd_nvtm_inv,
+        leff,
+        lgate,
+        lgatesm,
+        mphn0,
+        mphn1: mphn0 * mueph0,
+        msc: scp22,
+        muecb0: muecb0_size,
+        muecb1: muecb1_size,
+        muesr,
+        ndepm: ndepm_size,
+        ndep_o_esi,
+        nin,
+        ninvd: ninvd_size,
+        ninv_o_esi,
+        nf,
+        nsub,
+        nsubc: nsubc_final,
+        pb2,
+        pb20,
+        pb2c,
+        pb2n: 2.0 / beta * (ndepm_size / nin).ln(),
+        pt40,
+        ptl0,
+        ptovr,
+        qnsub,
+        qnsub_esi,
+        qnsub_esi_2: 2.0 * qnsub_esi,
+        rd: rd_size,
+        rs: rs_size,
+        vbdt,
+        vbipn: 1.0 / beta * (ndepm_size * nsub / nin / nin).ln(),
+        vbst,
+        vg2const,
+        vmax: vmax_temperature,
+        wdpl,
+        wdplp: (2.0 * SILICON_PERMITTIVITY / HISIM_CHARGE / nsubp_size).sqrt(),
+        weff,
+        weff_nf,
+        wg,
+        wsti: wsti_size,
+        xgate,
+        xsub1,
+        xsub2,
+        xvbs,
+        bb: bb_set,
+        bs1,
+        bs2,
+        cisb,
+        codep: codep_set,
+        cogidl,
+        coign: coign_set,
+        coiigs,
+        coisti: coisti_set,
+        coisub,
+        corecip: corecip_set,
+        corsrd: corsrd_set,
+        cothrml: cothrml_set,
+        cvb,
+        cvbk,
+        depbb,
+        depeta,
+        depmueph0,
+        divx,
+        flg_qme,
+        gdl,
+        gidl3,
+        gidl4,
+        gidl5,
+        gidl6,
+        gidl7,
+        glkb3,
+        lp: lp_set,
+        mueph0,
+        parl2,
+        pgd2,
+        pt2,
+        ptl,
+        ptp,
+        pzadd0,
+        qme1,
+        qme2,
+        qme3,
+        scp21,
+        tndep: tndep_set,
+        tox,
+        vbi,
+        vdsti,
+        vgs_min: polarity_sign * vgsmin_set,
+        vzadd0,
+        cisbk: b_cisbk,
+        clm1: b_clm1,
+        clm2: b_clm2,
+        clm3: b_clm3,
+        gidl1: b_gidl1,
+        gidl2: b_gidl2,
+        gleak1: b_gleak1,
+        gleak2: b_gleak2,
+        gleak3: b_gleak3,
+        gleak6: b_gleak6,
+        glkb1: b_glkb1,
+        glkb2: b_glkb2,
+        glksd1: b_glksd1,
+        glksd2: b_glksd2,
+        ibpc1: b_ibpc1,
+        ibpc2: b_ibpc2,
+        muesr1: b_muesr1,
+        sc1: b_sc1,
+        sc2: b_sc2,
+        sc3: b_sc3,
+        sc4: b_sc4,
+        scp1: b_scp1,
+        scp2: b_scp2,
+        scp3: b_scp3,
+        scsti1: b_scsti1,
+        scsti2: b_scsti2,
+        sub1: b_sub1,
+        svds: b_svds,
+        vfbc: b_vfbc,
+        vmax_binned: b_vmax,
+        vthsti: b_vthsti,
+        wfc: b_wfc,
+        wvth0: b_wvth0,
+        gleak4: gleak4_mks,
+        gleak5: gleak5_mks,
+        gleak7: gleak7_mks,
+        glksd3: glksd3_mks,
+    };
+    // the limit of sc3 (hsm2temp.c lines 706-802), written back into the binned sc3 as ngspice does
+    let device = instance;
+    device.sc3 = short_channel_sc3_limit(instance, sc3vbs, b_wvth0);
+
+    // the internal nodes (hsm2set.c lines 876-923): a node ngspice does not make is shorted to its terminal
+    if has_drain_node {
+        i(d, drain) +> drain_conductance * v(d, drain);
+    } else {
+        v(d, drain) +> 0.0;
+    }
+    if has_source_node {
+        i(s, source) +> source_conductance * v(s, source);
+    } else {
+        v(s, source) +> 0.0;
+    }
+    if has_gate_node {
+        i(g, gate) +> gate_conductance * v(g, gate);
+    } else {
+        v(g, gate) +> 0.0;
+    }
+    if has_body_network {
+        i(dbody, body) +> grbpd * v(dbody, body);
+        i(dbody, b) +> grbdb * v(dbody, b);
+        i(body, b) +> grbpb * v(body, b);
+        i(body, sbody) +> grbps * v(body, sbody);
+        i(sbody, b) +> grbsb * v(sbody, b);
+    } else {
+        v(body, b) +> 0.0;
+        v(dbody, b) +> 0.0;
+        v(sbody, b) +> 0.0;
+    }
+
+    // the starting biases of hsm2ld.c lines 356-376: the initial conditions, else Vds = Vgs = 0.1 V, all 0 when `off`
+    let initial_given = icvds.unwrap_or(0.0) != 0.0 || icvgs.unwrap_or(0.0) != 0.0 || icvbs.unwrap_or(0.0) != 0.0;
+    let seed_vds = if off { 0.0 } else if initial_given { polarity_sign * icvds.unwrap_or(0.0) } else { 0.1 };
+    let seed_vgs = if off { 0.0 } else if initial_given { polarity_sign * icvgs.unwrap_or(0.0) } else { 0.1 };
+    let seed_vbs = if off { 0.0 } else if initial_given { polarity_sign * icvbs.unwrap_or(0.0) } else { 0.0 };
+    // the threshold ngspice's fetlim reads (`von`) is that of the previous iteration; the one at zero bias is taken
+    let reference_threshold = evaluate(device, 0.0, 0.0, 0.0, true, 1.0, false).von;
+
+    // the limiting of hsm2ld.c lines 600-660; the branch in use follows the sign of vds
+    let vgs_limited = limit(polarity_sign * v(gate, source), |new, old| fetlim(new, old, reference_threshold), seed_vgs);
+    let vgd_limited = limit(polarity_sign * v(gate, drain), |new, old| fetlim(new, old, reference_threshold), seed_vgs - seed_vds);
+    let vds_limited = limit(
+        polarity_sign * v(drain, source),
+        |new, old| if old >= 0.0 { limvds(new, old) } else { -limvds(-new, -old) },
+        seed_vds,
+    );
+    let forward = vds_limited >= 0.0;
+    let vgs = if forward { vgs_limited } else { vgd_limited + vds_limited };
+    let vds = vds_limited;
+    let vgd = vgs - vds;
+    let vbs_limited = limit(polarity_sign * v(body, source), |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs);
+    let vbd_limited = limit(polarity_sign * v(body, drain), |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs - seed_vds);
+    let vbs = if forward { vbs_limited } else { vbd_limited + vds };
+    let vbd = vbs - vds;
+    let vdbs_limited = limit(polarity_sign * v(dbody, source), |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs);
+    let vdbd_limited = limit(polarity_sign * v(dbody, drain), |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs - seed_vds);
+    let vsbs_limited = limit(polarity_sign * v(sbody, source), |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs);
+    let vsbd_limited = limit(polarity_sign * v(sbody, drain), |new, old| pnjlim(new, old, thermal_voltage_300, vcrit), seed_vbs - seed_vds);
+    let vdbd = if forward { vdbs_limited - vds } else { vdbd_limited };
+    let vsbs = if forward { vsbs_limited } else { vsbd_limited + vds };
+    let vbs_jct = if has_body_network { vsbs } else { vbs };
+    let vbd_jct = if has_body_network { vdbd } else { vbd };
+
+    // the mode (hsm2ld.c lines 672-690): reverse mode swaps source and drain
+    let normal_mode = vds >= 0.0;
+    let ivds = if normal_mode { vds } else { -vds };
+    let ivgs = if normal_mode { vgs } else { vgd };
+    let ivbs = if normal_mode { vbs } else { vbd };
+    let evaluation = evaluate(device, ivbs, ivds, ivgs, normal_mode, multiplier, false);
+
+    // the junction diodes (hsm2eval.c lines 6684-6795), with Gjmin = gmin
+    let ibs = multiplier * junction_current(device, vbs_jct, isbs, isbs2, vbst, device.jd_expcs, true, gmin());
+    let ibd = multiplier * junction_current(device, vbd_jct, isbd, isbd2, vbdt, device.jd_expcd, false, gmin());
+
+    // the reported quantities of hsm2eval.c PART-7 and hsm2ld.c, in ngspice's names
+    let ids = evaluation.ids;
+    let isub = evaluation.isub;
+    let igidl = evaluation.igidl;
+    let igisl = evaluation.igisl;
+    let igd = evaluation.igd;
+    let igs = evaluation.igs;
+    let igb = evaluation.igb;
+    let von = evaluation.von;
+    let vdsat = evaluation.vdsat;
+    let gm = if normal_mode { polarity_sign * ddx(ids, v(gate, source)) } else { polarity_sign * ddx(ids, v(gate, drain)) };
+    let gds = if normal_mode { polarity_sign * ddx(ids, v(drain, source)) } else { -polarity_sign * ddx(ids, v(drain, source)) };
+    let gmbs = if normal_mode { polarity_sign * ddx(ids, v(body, source)) } else { polarity_sign * ddx(ids, v(body, drain)) };
+    let gbs = polarity_sign * ddx(ibs, v(sbody, source));
+    let gbd = polarity_sign * ddx(ibd, v(dbody, drain));
+
+    // the currents of hsm2ld.c lines 1100-1250 (each branch from its first node to its second)
+    let held = analysis(Analysis::Transient) && is_static();
+    let channel_current = if normal_mode { polarity_sign * ids } else { -polarity_sign * ids };
+    if icvds.is_some() && held {
+        v(drain, source) +> icvds.unwrap();
+    } else {
+        i(drain, source) +> channel_current;
+    }
+    let drain_bulk = if normal_mode { isub + igidl } else { igidl };
+    let source_bulk = if normal_mode { igisl } else { isub + igisl };
+    i(drain, body) +> polarity_sign * drain_bulk;
+    i(source, body) +> polarity_sign * source_bulk;
+    if coiigs != 0 {
+        i(gate, body) +> polarity_sign * igb;
+        i(gate, drain) +> polarity_sign * igd;
+    }
+    if icvgs.is_some() && held {
+        v(gate, source) +> icvgs.unwrap();
+    } else if coiigs != 0 {
+        i(gate, source) +> polarity_sign * igs;
+    }
+    if icvbs.is_some() && held {
+        v(sbody, source) +> icvbs.unwrap();
+    } else {
+        i(sbody, source) +> polarity_sign * ibs;
+    }
+    i(dbody, drain) +> polarity_sign * ibd;
+
+    // T139: charges, NQS, noise
+}
+
+digital for Hisim2 {
+    on settle() {
+        // the safe operating area check of hsm2soachk.c lines 36-340, on the node voltages ngspice reads; ngspice
+        // prints at most `maxwarns` warnings of each kind, a policy of its printing that is not restated
+        let polarity_sign = match polarity {
+            MosfetPolarity::Nmos => 1.0,
+            MosfetPolarity::Pmos => -1.0,
+        };
+        let vgs = v(g, source);
+        let vgd = v(g, drain);
+        let vgb = v(g, body);
+        let vds = v(d, source);
+        let vbs = v(b, source);
+        let vbd = v(b, drain);
+        let vgs_limit = if vgsr_max.is_none() {
+            symmetric_excess(vgs, vgs_max)
+        } else {
+            split_excess(vgs, polarity_sign, vgs_max, vgsr_max.unwrap_or(1e99))
+        };
+        if vgs_limit.is_some() {
+            emit("hisim2_over_voltage", branch: "vgs", voltage: vgs, limit: vgs_limit.unwrap_or(0.0));
+        }
+        if vgsr_max.is_none() {
+            let vgb_first = symmetric_excess(vgb, vgb_max.unwrap_or(vgs_max));
+            if vgb_first.is_some() {
+                emit("hisim2_over_voltage", branch: "vgb", voltage: vgb, limit: vgb_first.unwrap_or(0.0));
+            }
+        }
+        let vgd_limit = if vgdr_max.is_none() {
+            symmetric_excess(vgd, vgd_max)
+        } else {
+            split_excess(vgd, polarity_sign, vgd_max, vgdr_max.unwrap_or(1e99))
+        };
+        if vgd_limit.is_some() {
+            emit("hisim2_over_voltage", branch: "vgd", voltage: vgd, limit: vgd_limit.unwrap_or(0.0));
+        }
+        let vds_limit = symmetric_excess(vds, vds_max);
+        if vds_limit.is_some() {
+            emit("hisim2_over_voltage", branch: "vds", voltage: vds, limit: vds_limit.unwrap_or(0.0));
+        }
+        let vgb_limit = if vgbr_max.is_none() {
+            symmetric_excess(vgb, vgb_max.unwrap_or(1e99))
+        } else {
+            split_excess(vgb, polarity_sign, vgb_max.unwrap_or(1e99), vgbr_max.unwrap_or(1e99))
+        };
+        if vgb_limit.is_some() {
+            emit("hisim2_over_voltage", branch: "vgb", voltage: vgb, limit: vgb_limit.unwrap_or(0.0));
+        }
+        let vbs_forward = vbs_max.unwrap_or(vbd_max);
+        let vbs_limit = if vbsr_max.is_none() {
+            symmetric_excess(vbs, vbs_forward)
+        } else {
+            split_excess(vbs, polarity_sign, vbs_forward, vbsr_max.unwrap_or(1e99))
+        };
+        if vbs_limit.is_some() {
+            emit("hisim2_over_voltage", branch: "vbs", voltage: vbs, limit: vbs_limit.unwrap_or(0.0));
+        }
+        let vbd_limit = if vbdr_max.is_none() {
+            symmetric_excess(vbd, vbd_max)
+        } else {
+            split_excess(vbd, polarity_sign, vbd_max, vbdr_max.unwrap_or(1e99))
+        };
+        if vbd_limit.is_some() {
+            emit("hisim2_over_voltage", branch: "vbd", voltage: vbd, limit: vbd_limit.unwrap_or(0.0));
+        }
+    }
+}
