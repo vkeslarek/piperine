@@ -176,7 +176,7 @@ def version_seven():
     version.edit("let size_tvoffcv = binned(tvoffcv, ltvoffcv, wtvoffcv, ptvoffcv, dimensions);",
                  "// BSIM4.7.0 never bins tvoffcv: the size-dependent value is the zero of its allocation (b4v7temp.c 1267)\n"
                  "    let size_tvoffcv = 0.0;")
-    check_corrections(version, "b4v7check.c 577-735", "true", "thermal_model == 1 || thermal_model == 2", "thermal_model == 2")
+    check_corrections(version, "b4v7check.c 666-784", "true", "thermal_model == 1 || thermal_model == 2", "thermal_model == 2")
     size_corrections(version, "b4v7check.c", "336-345", "492-497", "498-504", "506-511", "513-533")
     version.edit("(b4mpar.c 283-300 and the bins)", "(b4v7mpar.c 279-294 and the bins)")
     # b4v7ask.c 321-324: the NQS conductance is reported scaled by m
@@ -204,7 +204,7 @@ def version_six():
     version.edit("let material_model = if mtrlmod == 0 || mtrlmod == 1 { mtrlmod } else { 0 };",
                  "// mtrlmod is taken as given, any value other than 0 the material model (b4v6set.c 175-176)\n"
                  "    let material_model = mtrlmod;")
-    check_corrections(version, "b4v6check.c 391-470", "false", "thermal_model == 1", None)
+    check_corrections(version, "b4v6check.c 664-765", "false", "thermal_model == 1", None)
     size_corrections(version, "b4v6check.c", "335-344", "491-496", "497-503", "505-510", "512-532")
     version.edit("(b4mpar.c 283-300 and the bins)", "(b4v6mpar.c 270-285 and the bins)")
     return version
@@ -387,7 +387,7 @@ def version_five():
     version.edit("    if gate_model == 1 {\n        i(gate, g) +> white_noise(thermal_density * grgeltd * current_multiplier, \"rg\");",
                  "    // rgatemod 2 as rgatemod 1 (b4v5noi.c 107-110)\n"
                  "    if gate_model == 1 || gate_model == 2 {\n        i(gate, g) +> white_noise(thermal_density * grgeltd * current_multiplier, \"rg\");")
-    check_corrections(version, "b4v5check.c 383-460", "false", "thermal_model == 1", None)
+    check_corrections(version, "b4v5check.c 658-743", "false", "thermal_model == 1", None)
     size_corrections(version, "b4v5check.c", "329-338", "485-490", "491-497", "499-504", "506-526")
     version.edit("(b4mpar.c 283-300 and the bins)", "(b4v5mpar.c 198-213 and the bins)")
     # b4v5ask.c 191-192: the NQS conductance is reported scaled by m

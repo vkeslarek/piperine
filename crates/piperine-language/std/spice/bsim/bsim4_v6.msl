@@ -2545,7 +2545,7 @@ analog for Bsim4V6 {
     // the corrections of b4check.c (440-572), made after b4temp.c has read the card: b4ld.c and b4noi.c read the corrected
     // values. Under paramchk 1: njs and njd at least 0.1, ntnoi not negative, the grading coefficients at most 0.99, and with
     // tnoimod 1 the noise partition parameters not negative
-    // before 4.8 the check makes these corrections whatever paramchk (b4v6check.c 391-470)
+    // before 4.8 the check makes these corrections whatever paramchk (b4v6check.c 664-765)
     let check_corrections = true;
     let emission_floor = false;
     let partition_floor = thermal_model == 1;
