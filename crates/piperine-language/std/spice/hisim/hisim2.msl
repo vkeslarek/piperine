@@ -3106,6 +3106,10 @@ fn junction_current(c: Hisim2Instance, vj: f64, isb: f64, isb2: f64, vbt: f64, e
 struct Evaluation {
     /// The drain current `ids` [A], with the IBPC term.
     ids: f64,
+    /// The current whose gate and drain slopes ngspice reports as `gm` and `gds` [A]: `ids`, or below the body-bias
+    /// bound (`clamp = -1`) the current at the held point `Vbsc`, whose `Ids_dVgse` and `Ids_dVdse` the extrapolation
+    /// keeps (0 where it changes the sign of the current).
+    slope_ids: f64,
     /// The substrate current `isub` [A].
     isub: f64,
     /// The gate-to-bulk current `igb` [A] (`-M Igb`).
@@ -4030,9 +4034,16 @@ fn evaluate(c: Hisim2Instance, vbse: f64, vdse: f64, vgse: f64, normal_mode: boo
     let igisl = leaks.igisl.value;
     let glpart1 = leaks.glpart1.value;
     let overshoot = vbse - vbsc;
+    // the current of the reported gm and gds (7788-7791): below the bound 7468-7480 extrapolate Ids but keep the held
+    // point's Ids_dVgse and Ids_dVdse, all three slopes set to 0 where the extrapolation changes the sign of Ids
+    let slope_ids = ids;
     if clamp == -1 {
         // extrapolation (7468-7600); the slope of Ids is the one of the drain current with the IBPC term.
-        ids = extrapolated(ids, external_body_slope(ids_total, ch, flg_rsrd), overshoot);
+        let ids_slope = external_body_slope(ids_total, ch, flg_rsrd);
+        if (ids + overshoot * ids_slope) * ids < 0.0 {
+            slope_ids = 0.0;
+        }
+        ids = extrapolated(ids, ids_slope, overshoot);
         isub = extrapolated(isub, external_body_slope(leaks.isub, ch, flg_rsrd), overshoot);
         igate = extrapolated(igate, external_body_slope(leaks.igate, ch, flg_rsrd), overshoot);
         igs = extrapolated(igs, external_body_slope(leaks.igs, ch, flg_rsrd), overshoot);
@@ -4047,6 +4058,7 @@ fn evaluate(c: Hisim2Instance, vbse: f64, vdse: f64, vgse: f64, normal_mode: boo
     let gate_source = if normal_mode { m * ((1.0 - glpart1) * igate - igs) } else { m * (glpart1 * igate - igd) };
     Evaluation {
         ids: m * ids,
+        slope_ids: m * slope_ids,
         isub: m * isub,
         igb: m * -igb,
         igd: gate_drain,
@@ -6065,8 +6077,10 @@ analog for Hisim2 {
     let igb = evaluation.igb;
     let von = evaluation.von;
     let vdsat = evaluation.vdsat;
-    let gm = if normal_mode { polarity_sign * ddx(ids, v(gate, source)) } else { polarity_sign * ddx(ids, v(gate, drain)) };
-    let gds = if normal_mode { polarity_sign * ddx(ids, v(drain, source)) } else { -polarity_sign * ddx(ids, v(drain, source)) };
+    // gm and gds are the slopes of the current at the held body bias below -10.5 V, as hsm2eval.c lines 7468-7480 keep
+    // them; gmbs is the slope of the extrapolated current, which is the held point's Ids_dVbse
+    let gm = if normal_mode { polarity_sign * ddx(evaluation.slope_ids, v(gate, source)) } else { polarity_sign * ddx(evaluation.slope_ids, v(gate, drain)) };
+    let gds = if normal_mode { polarity_sign * ddx(evaluation.slope_ids, v(drain, source)) } else { -polarity_sign * ddx(evaluation.slope_ids, v(drain, source)) };
     let gmbs = if normal_mode { polarity_sign * ddx(ids, v(body, source)) } else { polarity_sign * ddx(ids, v(body, drain)) };
     // the junction biases are those of the body network's nodes with corbnet = 1, of the body otherwise
     let gbs = if has_body_network {
