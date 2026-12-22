@@ -295,3 +295,27 @@ fn a_hand_written_repr_is_one_leaf_of_its_width() {
     let (fa, fb) = (a.fields(), b.fields());
     assert!(ShapeLayout::equals(&a.layout(&fa), &b.layout(&fb)), "equal layouts for one hand-written type");
 }
+
+#[test]
+fn an_enum_without_repr_lays_each_variant_at_its_own_offsets() {
+    // ABI §1.7: `enum R { A { n: u8 }, B { x: f64 }, C }` without `Repr` is the tag at the value's own path (empty at the top), then
+    // `A.n` at 1 and `B.x` at 2, each at an offset of its own: 1 + 1 + 8 bytes. With `Repr` the two payloads would overlap at 1
+    let added = std::cell::Cell::new(None);
+    let (ir, _) = Design::of(|b, _| {
+        let variant = |name: &str, discriminant, fields: Vec<(String, ValueType)>| TypeVariantData { name: name.into(), discriminant, form: TypeFieldsForm::Named, fields };
+        added.set(Some(b.type_data(TypeData {
+            name: "R".into(),
+            path: "m::R".into(),
+            origin: Types::origin(),
+            kind: ModelTypeKind::Enum {
+                tag_levels: 2,
+                variants: vec![variant("A", 0, vec![("n".into(), ValueType::UnsignedInteger(8))]), variant("B", 1, vec![("x".into(), ValueType::F64)]), variant("C", 2, vec![])],
+            },
+            derives: Derives { repr: false, ..Types::derives() },
+            instance: None,
+            repr: Default::default(),
+        })));
+    });
+    let ty = ValueType::Enum(added.get().expect("the enum was added"));
+    assert_eq!(Leaves::of(&ir, &ty), (Leaves::named(&[("", leaf::U8, 0), ("A.n", leaf::U8, 1), ("B.x", leaf::F64, 2)]), 10));
+}
