@@ -1143,8 +1143,8 @@ pub module Bsim3V0(d: Electrical, g: Electrical, s: Electrical, b: Electrical)
     pua: f64 = 0.0;
     /// Cross-term dependence of `ua1` [m/V·µm²; m in place of µm with `binunit` other than 1].
     pua1: f64 = 0.0;
-    /// Cross-term dependence of `ub` [(m/V)²·µm²; m in place of µm with `binunit` other than 1].
-    pub: f64 = 0.0;
+    /// Cross-term dependence of `ub` (ngspice: `pub`) [(m/V)²·µm²; m in place of µm with `binunit` other than 1].
+    pub_: f64 = 0.0;
     /// Cross-term dependence of `ub1` [(m/V)²·µm²; m in place of µm with `binunit` other than 1].
     pub1: f64 = 0.0;
     /// Cross-term dependence of `uc` [m/V² (1/V with `mobmod` 3)·µm²; m in place of µm with `binunit` other than 1].
@@ -1380,7 +1380,7 @@ analog for Bsim3V0 {
     let sized_vth0 = binned(vth0_model, lvth0, wvth0, pvth0, inverse_length, inverse_width, inverse_area);
     let sized_ua = binned(ua, lua, wua, pua, inverse_length, inverse_width, inverse_area);
     let sized_ua1 = binned(ua1, lua1, wua1, pua1, inverse_length, inverse_width, inverse_area);
-    let sized_ub = binned(ub, lub, wub, pub, inverse_length, inverse_width, inverse_area);
+    let sized_ub = binned(ub, lub, wub, pub_, inverse_length, inverse_width, inverse_area);
     let sized_ub1 = binned(ub1, lub1, wub1, pub1, inverse_length, inverse_width, inverse_area);
     let sized_uc = binned(uc_model, luc, wuc, puc, inverse_length, inverse_width, inverse_area);
     let sized_uc1 = binned(uc1_model, luc1, wuc1, puc1, inverse_length, inverse_width, inverse_area);
