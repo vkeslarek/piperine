@@ -23,7 +23,7 @@ use piperine_ir::{BinaryOp, Expression, ExpressionId as LoweredExpr, LevelPart, 
 
 use crate::elaboration::digital::elements::ElementLookup;
 use super::patterns::PatternSubject;
-use crate::elaboration::analog::selectors::ArmCondition;
+use crate::elaboration::analog::selectors::{ArmCondition, ArmSelector};
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::refusal::forms::{PatternForm, ValueForm};
 use crate::pom::{BodyArm, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, FileId, LanguageItem, LiteralKind, PatternId, BodyPatternKind, PomResolution};
@@ -69,21 +69,21 @@ impl EnumLayout {
 }
 
 impl ValueLowering<'_, '_, '_> {
-    /// The tests that select the arm of a `match` on `scrutinee` whose pattern is `pat` (`None` for
-    /// the last arm, which has no test) after the arms with the patterns `earlier` did not: one
+    /// The tests that select the arm `arm` of a `match` on `scrutinee` (`None` for
+    /// the last arm, which has no test) after the arms `earlier` did not: one
     /// `bool` per test, read in `scope`, a scope with no local, so the scrutinee is read again at
     /// each test (`selectors.rs`, a guarded site's `enabled`). `None` after a diagnostic.
-    pub(in crate::elaboration) fn standalone_arm_tests(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, earlier: &[PatternId], pat: Option<PatternId>) -> Option<Vec<LoweredExpr>> {
+    pub(in crate::elaboration) fn standalone_arm_tests(&mut self, scope: &mut ElaboratorScope, scrutinee: BodyExpressionId, earlier: &[ArmSelector], arm: Option<ArmSelector>) -> Option<Vec<LoweredExpr>> {
         let subject = if self.typed(scrutinee).is_some_and(|ty| ty.is_optional(self.state.design)) { PatternSubject::RereadPair(scrutinee) } else { PatternSubject::Reread(scrutinee) };
         let mut tests = Vec::new();
         for before in earlier {
-            if let Some(test) = self.pattern_test(scope, &subject, *before) {
+            if let Some(test) = self.arm_test(scope, &subject, *before)? {
                 let ty = ValueType::Bool;
                 tests.push(self.elaboration.emit(Expression::Unary { operator: UnaryOp::Not, expression: test }, ty, self.expression_origin(scrutinee)));
             }
         }
-        if let Some(pat) = pat
-            && let Some(test) = self.pattern_test(scope, &subject, pat)
+        if let Some(arm) = arm
+            && let Some(test) = self.arm_test(scope, &subject, arm)?
         {
             tests.push(test);
         }
@@ -184,10 +184,7 @@ impl ValueLowering<'_, '_, '_> {
             let test = if last { None } else { tested.test };
             let everything = !last && test.is_none();
             let own = AnalogLowering::enter_arm(scope, test, true);
-            let condition = match arm.guard {
-                Some(_) => ArmCondition::Guarded,
-                None => ArmCondition::MatchArm { scrutinee, earlier: arms[..k].iter().map(|a| a.pattern).collect(), pattern: (!last).then_some(arm.pattern), environment: read.clone() },
-            };
+            let condition = ArmCondition::MatchArm { scrutinee, earlier: arms[..k].iter().map(ArmSelector::of).collect(), arm: (!last).then(|| ArmSelector::of(arm)), environment: read.clone() };
             scope.analog.guards.push(condition);
             // The names of a guarded arm are bound before the first test, so its guard reads them;
             // those of any other arm are bound at the head of its body.
@@ -223,10 +220,18 @@ impl ValueLowering<'_, '_, '_> {
         Some(value)
     }
 
-    /// The test patterns make of a `match` scrutinee, for `selectors.rs`: `None` for a pattern that
-    /// matches everything or after a diagnostic.
-    fn pattern_test(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, pat: PatternId) -> Option<LoweredExpr> {
-        self.test_pattern(scope, subject, pat).and_then(|matched| matched.test)
+    /// The test of the arm `arm` for `selectors.rs`, its guard included and reading the names its pattern binds: `Some(None)`
+    /// for an arm every value takes, `None` after a diagnostic.
+    fn arm_test(&mut self, scope: &mut ElaboratorScope, subject: &PatternSubject, arm: ArmSelector) -> Option<Option<LoweredExpr>> {
+        let matched = self.test_pattern(scope, subject, arm.pattern)?;
+        let Some(guard) = arm.guard else { return Some(matched.test) };
+        self.bind_names(scope, &matched.bindings)?;
+        let origin = self.expression_origin(guard);
+        let held = self.lower_expression(scope, guard)?;
+        Some(Some(match matched.test {
+            Some(test) => self.both(test, held, origin),
+            None => held,
+        }))
     }
 
     // ---- Option and tuples ----------------------------------------------------------------

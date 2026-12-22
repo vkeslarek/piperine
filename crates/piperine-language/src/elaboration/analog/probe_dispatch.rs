@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, IrOrigin, Terminal, ValueType};
 
 use super::AnalogLowering;
+use super::selectors::ArmSelector;
 use crate::elaboration::elaborator::ElaboratorScope;
 use crate::pom::{BodyArm, BodyExpressionId, BodyExpressionKind, BodyStatementId, BodyStatementKind, DeclarationKind, Design, PomResolution, ProbeRole};
 use crate::refusal::forms::{AnalogForm, ValueForm};
@@ -202,7 +203,7 @@ impl AnalogLowering<'_, '_, '_> {
                 return None;
             }
             let held = self.probe_with(scope, probe, operands, (at, arm.body), ty.clone(), origin.clone())?;
-            let mut tests = self.values().standalone_arm_tests(scope, scrutinee, &[], Some(arm.pattern))?.into_iter();
+            let mut tests = self.values().standalone_arm_tests(scope, scrutinee, &[], Some(ArmSelector::of(arm)))?.into_iter();
             value = match tests.next() {
                 Some(first) => {
                     let test = tests.fold(first, |lhs, rhs| self.values().both(lhs, rhs, origin.clone()));

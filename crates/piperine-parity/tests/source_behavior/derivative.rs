@@ -344,6 +344,16 @@ fn a_ddx_under_a_condition_that_reads_a_loop_carried_local_reads_the_replay() {
 }
 
 #[test]
+fn a_ddx_of_an_assignment_under_a_guarded_arm_follows_the_arm_taken() {
+    // T507: an assignment under an arm of a `match` with a guard. At x = 0.7 and k = 1: `n if n == 1` takes x^2 (2 x = 1.4);
+    // `n if n == 2` does not, so 3 x (3); `_ if x > 0.5` takes x^3 before the arm of `1` (3 x^2 = 1.47); `_ if x > 1.0` does
+    // not, so the arm of `1` takes x^2 (1.4)
+    for (node, value) in [("o1", 1.4), ("o2", 3.0), ("o3", 1.47), ("o4", 1.4)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("guarded arms", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("GuardedArmsBench", node));
+    }
+}
+
+#[test]
 fn a_fn_with_no_finite_symbolic_reading_runs_and_its_ddx_is_the_closed_form() {
     // EVAL-08 AC 7, SM-05: each `fn` is left to the differentiator and its derivative is a call of its tangent function. At x = 0.7: a
     // `while` squaring, 2 x = 1.4; a `break` after one pass of `s += x`, 2; a `for` whose bound `(3 x) as u8` = 2 does not fold, 3;

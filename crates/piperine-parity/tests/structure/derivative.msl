@@ -969,3 +969,23 @@ analog for LoopGuard { let s = 0.0; while s < 1.0 { s += v(a, gnd); } let k = 1;
 
 module LoopGuardBench() { signal a: Electrical; signal o: Electrical; let c = LoopGuard(a, o); }
 analog for LoopGuardBench { v(a, gnd) +> 0.7; }
+
+/// Assignments under arms with guards: a guard reading the name its arm binds, taken and not, and an arm after a guarded one.
+module GuardedArms(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical) {}
+analog for GuardedArms {
+    let k = 1;
+    let y1 = v(a, gnd); match k { n if n == 1 => { y1 = v(a, gnd) * v(a, gnd); } _ => { y1 = 3.0 * v(a, gnd); } }
+    let y2 = v(a, gnd); match k { n if n == 2 => { y2 = v(a, gnd) * v(a, gnd); } _ => { y2 = 3.0 * v(a, gnd); } }
+    let y3 = v(a, gnd); match k { _ if v(a, gnd) > 0.5 => { y3 = v(a, gnd) * v(a, gnd) * v(a, gnd); } 1 => { y3 = v(a, gnd) * v(a, gnd); } _ => { y3 = 5.0 * v(a, gnd); } }
+    let y4 = v(a, gnd); match k { _ if v(a, gnd) > 1.0 => { y4 = v(a, gnd) * v(a, gnd) * v(a, gnd); } 1 => { y4 = v(a, gnd) * v(a, gnd); } _ => { y4 = 5.0 * v(a, gnd); } }
+    v(o1, gnd) +> ddx(y1, v(a, gnd));
+    v(o2, gnd) +> ddx(y2, v(a, gnd));
+    v(o3, gnd) +> ddx(y3, v(a, gnd));
+    v(o4, gnd) +> ddx(y4, v(a, gnd));
+}
+
+module GuardedArmsBench() {
+    signal a: Electrical; signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical;
+    let c = GuardedArms(a, o1, o2, o3, o4);
+}
+analog for GuardedArmsBench { v(a, gnd) +> 0.7; }

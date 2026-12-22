@@ -7,7 +7,7 @@
 use super::assignments::AssignmentNote;
 use super::state::{RuntimeExit, UnrolledExit};
 use super::ValueLowering;
-use crate::elaboration::analog::selectors::ArmCondition;
+use crate::elaboration::analog::selectors::{ArmCondition, ArmSelector};
 use crate::elaboration::analog::AnalogLowering;
 use piperine_ir::{Expression, ExpressionId as LoweredExpr, Local, IrOrigin, Statement, StatementId as LoweredStmt, ValueType};
 
@@ -223,7 +223,7 @@ impl ValueLowering<'_, '_, '_> {
         for guard in &scope.analog.guards[unrolled.guards..] {
             match guard {
                 ArmCondition::IfLet => return self.refuse_under(scope, span, ValueForm::UnderIfLet, what),
-                ArmCondition::Guarded => return self.refuse_under(scope, span, ValueForm::UnderMatchArmWithGuard, what),
+                ArmCondition::MatchArm { arm: Some(ArmSelector { guard: Some(_), .. }), .. } => return self.refuse_under(scope, span, ValueForm::UnderMatchArmWithGuard, what),
                 _ => {}
             }
         }

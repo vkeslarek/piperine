@@ -29,7 +29,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use crate::elaboration::value::environment::BoundEnvironment;
 use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationKind, BodyExpressionId, FileId, PatternId};
+use crate::pom::{BodyArm, DeclarationKind, BodyExpressionId, FileId, PatternId};
 
 /// One contribution as lowered: its branch, its quantity, the conditions of the arms that enclose
 /// it (outermost first, empty when it is unconditional) and where it was written.
@@ -57,16 +57,31 @@ pub(in crate::elaboration) enum ArmCondition {
     /// The arm of `if condition` taken when `holds`, or the right operand of `&&` (`holds`) or `||`; the condition is read
     /// again in `environment`, what the `let`s held where it was tested, not what an assignment in the arm left in them.
     If { condition: BodyExpressionId, holds: bool, environment: Rc<BoundEnvironment> },
-    /// The arm of a `match` on `scrutinee` whose pattern is `pat` (`None`: the last arm), reached
-    /// when none of the patterns `earlier` matched; the scrutinee is read again in `environment`, where it was read.
-    MatchArm { scrutinee: BodyExpressionId, earlier: Vec<PatternId>, pattern: Option<PatternId>, environment: Rc<BoundEnvironment> },
+    /// The arm `arm` of a `match` on `scrutinee` (`None`: the last arm), reached
+    /// when none of the arms `earlier` was taken; the scrutinee and the guards are read again in `environment`, where the
+    /// scrutinee was read.
+    MatchArm { scrutinee: BodyExpressionId, earlier: Vec<ArmSelector>, arm: Option<ArmSelector>, environment: Rc<BoundEnvironment> },
     /// The arm of a test already lowered, taken when it `holds`: the arm after a `break` or a `continue` of an unrolled loop that is
     /// decided in the run, which a later iteration cannot lower again from the source (its loop variable has another value there).
     Lowered { condition: piperine_ir::ExpressionId, holds: bool, origin: piperine_ir::IrOrigin },
     /// An arm of `if let`, whose test is the pair of an `Option` read once.
     IfLet,
-    /// An arm of a `match` with a guard: its test reads the names the pattern binds.
-    Guarded,
+}
+
+/// What selects an arm of a `match`: its pattern and its guard.
+#[derive(Clone, Copy)]
+pub(in crate::elaboration) struct ArmSelector {
+    /// The pattern of the arm.
+    pub(in crate::elaboration) pattern: PatternId,
+    /// The guard of the arm, which reads the names the pattern binds.
+    pub(in crate::elaboration) guard: Option<BodyExpressionId>,
+}
+
+impl ArmSelector {
+    /// The selector of `arm` as written.
+    pub(in crate::elaboration) fn of(arm: &BodyArm) -> ArmSelector {
+        ArmSelector { pattern: arm.pattern, guard: arm.guard }
+    }
 }
 
 impl ContributionRecord {
@@ -249,18 +264,14 @@ impl AnalogLowering<'_, '_, '_> {
                 ArmCondition::Lowered { condition, holds, origin } => {
                     tests.push(if *holds { *condition } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: *condition }, piperine_ir::ValueType::Bool, origin.clone()) });
                 }
-                ArmCondition::MatchArm { scrutinee, earlier, pattern: pat, environment } => {
+                ArmCondition::MatchArm { scrutinee, earlier, arm, environment } => {
                     let entered = standalone.enter_environment(environment);
-                    let arm_tests = self.values().standalone_arm_tests(&mut standalone, *scrutinee, earlier, *pat);
+                    let arm_tests = self.values().standalone_arm_tests(&mut standalone, *scrutinee, earlier, *arm);
                     standalone.restore_environment(Some(entered));
                     tests.extend(arm_tests?);
                 }
                 ArmCondition::IfLet => {
                     self.refuse_with(scope.values.file, span, ValueForm::UnderIfLet, [what.to_string()]);
-                    return None;
-                }
-                ArmCondition::Guarded => {
-                    self.refuse_with(scope.values.file, span, ValueForm::UnderMatchArmWithGuard, [what.to_string()]);
                     return None;
                 }
             }
