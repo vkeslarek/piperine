@@ -1,6 +1,6 @@
-* nmos, six terminals and the temperature node, self-heating
+* nmos, six terminals and the temperature node, the body behind rbsh = 3e10, self-heating, the gate at 1.2 V
 V1 vdd 0 DC 1.0
-V2 g 0 DC 1.0
+V2 g 0 DC 1.2
 R1 vdd d 1000.0
 M1 d g 0 0 0 b t nch w=0.2e-6 l=0.04e-6 tnodeout
 .model nch nmos level=10
@@ -19,7 +19,7 @@ M1 d g 0 0 0 b t nch w=0.2e-6 l=0.04e-6 tnodeout
 + toxqm=2e-009
 + tnom=27
 + rbody=0
-+ rbsh=0
++ rbsh=3e10
 + rsh=0
 + dtoxcv=0
 + xj=7e-008

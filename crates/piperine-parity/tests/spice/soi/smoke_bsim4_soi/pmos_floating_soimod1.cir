@@ -1,4 +1,4 @@
-* pmos, four terminals, the body floating, soimod 1
+* pmos, four terminals, the body floating, soimod 1 on the thin-film card (nch = 1e17)
 V1 vdd 0 DC -1.0
 V2 g 0 DC -1.0
 R1 vdd d 1000.0
@@ -24,7 +24,7 @@ M1 d g 0 0 pch w=0.2e-6 l=0.04e-6
 + dtoxcv=0
 + xj=7e-008
 + rhalo=0
-+ nch=1e+019
++ nch=1e+017
 + ngate=3e+020
 + wint=5.5544e-009
 + lint=2e-009
