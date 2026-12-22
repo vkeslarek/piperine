@@ -87,7 +87,7 @@ fn the_single_lossy_line_matches_ngspice_in_every_cell_of_its_matrix() {
 
 #[test]
 fn the_poles_and_residues_of_the_single_lossy_line_equal_the_setup_of_ngspice() {
-    let grid = FunctionGrid::read("line", "std::spice::line::single_lossy");
+    let grid = FunctionGrid::read("line/single_lossy", "std::spice::line::single_lossy");
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let values = grid.evaluate(scratch.path());
     let differences = grid.differences(&values);
@@ -111,5 +111,54 @@ fn one_coupled_line_equals_the_single_lossy_line() {
         let time = index as f64 * 0.05e-9;
         let point = Point::new("one_line", "v(b)", Coordinate::Time(time));
         ToleranceContract::TRAN_VOLTAGE.assert(&point, single.at(time).expect("inside"), coupled.at(time).expect("inside"));
+    }
+}
+
+#[test]
+fn the_lossy_line_matches_ngspice_in_every_cell_of_its_matrix() {
+    let (cells, comparisons) = LineMatrix::walk("lossy");
+    assert!(cells >= 6 && comparisons >= cells, "the matrix compared {comparisons} quantities in {cells} cells");
+}
+
+#[test]
+fn every_kernel_of_the_lossy_line_equals_ltramisc_on_a_grid_of_lags() {
+    let grid = FunctionGrid::read("line/lossy", "std::spice::line::lossy");
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let values = grid.evaluate(scratch.path());
+    let differences = grid.differences(&values);
+    assert!(differences.is_empty(), "{} of {} rows differ:\n{}", differences.len(), grid.rows.len(), differences.join("\n"));
+    let declared: Vec<String> = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-language/std/spice/line/lossy.msl"))
+        .expect("lossy.msl")
+        .lines()
+        .filter_map(|line| line.strip_prefix("pub fn ").and_then(|rest| rest.split('(').next()).map(str::to_string))
+        .collect();
+    let missing: Vec<&String> = declared.iter().filter(|name| !grid.functions().contains(&name.as_str())).collect();
+    assert!(missing.is_empty(), "no grid row for {missing:?}");
+}
+
+#[test]
+fn a_lossless_ltra_line_equals_the_lossless_line() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line");
+    let mut lossless = TwinTrace::load("lc_lossless", directory.join("analytic/lc_lossless.msl"));
+    let mut ltra = TwinTrace::load("lc_step", directory.join("lossy/lc_step.msl"));
+    for node in ["a", "b"] {
+        let wanted = lossless.waveform(node, 30e-9, 0.05e-9);
+        let actual = ltra.waveform(node, 30e-9, 0.05e-9);
+        let quantity = format!("v({node})");
+        for index in 1..600 {
+            let time = index as f64 * 0.05e-9;
+            let point = Point::new("lc_step", &quantity, Coordinate::Time(time));
+            ToleranceContract::TRAN_VOLTAGE.assert(&point, wanted.at(time).expect("inside"), actual.at(time).expect("inside"));
+        }
+    }
+}
+
+#[test]
+fn each_case_of_the_lossy_line_runs_a_step_response() {
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/spice/line/lossy");
+    for (case, stop, far_end) in [("rlc_step", 47e-9, 0.1), ("lc_step", 30e-9, 0.4), ("rc_step", 3e-9, 0.5)] {
+        let trace = TwinTrace::load(case, directory.join(format!("{case}.msl"))).waveform("b", stop, stop / 400.0);
+        let reached = (1..400).map(|index| trace.at(index as f64 * stop / 400.0).expect("inside")).fold(f64::MIN, f64::max);
+        assert!(reached > far_end, "{case}: the far end reaches {reached} V, below {far_end} V");
     }
 }

@@ -1,0 +1,43 @@
+# The parity matrix of the lossy line (design §6.2): the library's LossyTransmissionLine against ngspice-47.
+
+[[cell]]
+condition = "the RLC line of ngspice's ltra1_1_line deck, a pulse through 50 ohms into it, a 50 ohm load"
+analysis = "tran"
+case = "rlc_step"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "an LC line, matched: the pulse arrives after one delay"
+analysis = "tran"
+case = "lc_step"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "an RC line: a 1 mm on-chip wire driven by a step through 100 ohms into a 10 fF load"
+analysis = "tran"
+case = "rc_step"
+quantities = ["v(a)", "v(b)"]
+contract = "TRAN_VOLTAGE"
+
+[[cell]]
+condition = "an RG line: the resistive two-port at its operating point"
+analysis = "op"
+case = "rg_divider"
+quantities = ["v(a)", "v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "an RC line: the DC sweep is the series resistance r len"
+analysis = "dc"
+case = "rc_dc"
+quantities = ["v(b)"]
+contract = "DC_VOLTAGE"
+
+[[cell]]
+condition = "AC of the RLC line, matched source and load"
+analysis = "ac"
+case = "rlc_ac"
+quantities = ["v(b)"]
+contract = "AC_MAGNITUDE"

@@ -1,0 +1,16 @@
+//! The LC line of `lossy/lc_step` as a `LosslessTransmissionLine`, held equal to the LTRA twin by
+//! `a_lossless_ltra_line_equals_the_lossless_line`: `z0 = sqrt(l / c)` = 50 ohms, `td = len sqrt(l c)` = 5 ns.
+mod devices;
+use devices::*;
+use std::spice::line::LosslessTransmissionLine;
+use std::spice::source::{VoltageSource, pulse};
+
+module LcLossless() {
+    signal s: Electrical;
+    signal a: Electrical;
+    signal b: Electrical;
+    let v1 = VoltageSource(s, gnd) { waveform: pulse { v1: 0.0, v2: 1.0, td: 1n, tr: 0.2n, tf: 0.2n, pw: Some(5n), per: Some(20n) } };
+    let rs = Resistor { r: 50.0 }(s, a);
+    let t1 = LosslessTransmissionLine { z0: 50.0, td: Some(5n) }(a, gnd, b, gnd);
+    let rl = Resistor { r: 50.0 }(b, gnd);
+}
