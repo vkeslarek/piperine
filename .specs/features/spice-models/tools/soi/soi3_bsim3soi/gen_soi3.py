@@ -150,9 +150,10 @@ class Soi3Bench:
         c.analysis = '.tran 0.1n 40n'
         c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
         # junctions
-        for name, sweep, what in (('junction_forward', '.dc vb 0 0.9 0.02', 'forward'), ('junction_reverse', '.dc vb -3 0 0.05', 'reverse')):
-            c = self.new(name, 'the body junctions of an nsoi (%s) %s biased from its body, drain, source and gates at 0 V' % (base, what))
-            self.bias(c, 'nsoi', 'body')
+        # reverse biased, the card's js 1e-10 gives a body current at the floor (i(vb) is gmin's): js 1e-6 lifts it
+        for name, sweep, what, changes in (('junction_forward', '.dc vb 0 0.9 0.02', 'forward', None), ('junction_reverse', '.dc vb -3 0 0.05', 'reverse', {'js': '1e-06'})):
+            c = self.new(name, 'the body junctions of an nsoi (%s%s) %s biased from its body, drain, source and gates at 0 V' % (base, ', js 1e-6 in place of 1e-10' if changes else '', what))
+            self.bias(c, 'nsoi', 'body', changes=changes)
             c.analysis = sweep
             c.cell('dc', ['i(vb)', 'i(vd)', 'i(vs)'], 'DC_CURRENT', 'the body, drain and source currents')
         junction = {'is': '1e-15', 'is1': '1e-14', 'js': '0.0', 'js1': '0.0', 'etad': '1.1', 'etad1': '1.8', 'chid': '13000.0', 'chid1': '14000.0', 'dvt': '0'}

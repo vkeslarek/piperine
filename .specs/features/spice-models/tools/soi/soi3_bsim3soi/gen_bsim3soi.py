@@ -523,11 +523,15 @@ class Bench:
         # B3SOIDD: from a gate at 0 V ngspice-47 aborts at the first steps ('Timestep too small ... trouble with node ve#branch');
         # from 0.5 V it steps
         low = 0.5 if m.key == 'dd' else 0.0
-        c = self.new('self_heating_transient', 'an n-channel floating-body device (%s, shmod 1, cth0 1e-5) fed through 1 kOhm, its gate pulsed%s to 2 V: the thermal time constant in transient' % (nm, ' from %g' % low if low else ''))
+        # B3SOIPD: on the card's rth0 0.005 with cth0 1e-5 the thermal time constant is far beyond the 4 ns run and shmod moves
+        # v(d) by 0.1 of the bound; rth0 0.05 with cth0 1e-9 puts it inside the pulse (measured: shmod 34 and cth0 22 times the
+        # bound)
+        thermal = {'shmod': '1', 'rth0': '0.05', 'cth0': '1e-09'} if m.key == 'pd' else {'shmod': '1', 'cth0': '1e-05'}
+        c = self.new('self_heating_transient', 'an n-channel floating-body device (%s, %s) fed through 1 kOhm, its gate pulsed%s to 2 V: the thermal time constant in transient' % (nm, 'shmod 1, rth0 0.05, cth0 1e-9' if m.key == 'pd' else 'shmod 1, cth0 1e-5', ' from %g' % low if low else ''))
         c.source('vdd', 'dd', '0', 2.5); c.resistor('rd', 'dd', 'd', 1000.0)
         c.pulse('vg', 'g', '0', low, low, 2.0, 1e-10, 1e-10, 1e-10, 2e-09, 4e-09)
         c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0)
-        self.place(c, 'm1', self.card(c, 'nmos', 'floating', {'shmod': '1', 'cth0': '1e-05'}), 'floating', 'd', 'g', 's', 'e', instance={'w': '1e-05', 'l': '2.5e-07'})
+        self.place(c, 'm1', self.card(c, 'nmos', 'floating', thermal), 'floating', 'd', 'g', 's', 'e', instance={'w': '1e-05', 'l': '2.5e-07'})
         c.analysis = '.tran 10p 4n'
         c.cell('tran', ['v(d)'], 'TRAN_VOLTAGE', 'the drain voltage')
         # the junctions of the body
@@ -546,8 +550,8 @@ class Bench:
         self.ac('ac_contact_saturation', 'the capacitances of an n-channel tied-body device (%s) in saturation, the contact grounded, the gate at 1.3 V' % nm, 1.3, 2.0, variant='contact')
         self.ac('pmos_ac_saturation', 'the capacitances of a p-channel floating-body device (%s) in saturation' % pm, -1.5, -2.0, polarity='pmos')
         for value in ('0', '2', '3'):
-            if value == cap or (m.key == 'fd' and value == '2'):
-                continue  # B3SOIFD: capmod 2 gives capmod 3's answer to the last digit (see the header)
+            if value == cap or (m.key in ('fd', 'dd') and value == '2'):
+                continue  # B3SOIFD, B3SOIDD: capmod 2 gives the card's capmod 3 answer (see the header)
             self.ac('ac_saturation_capmod%s' % value, 'the capacitances of an n-channel floating-body device (%s) in saturation with capmod %s%s' % (nm, value, ': no intrinsic charge' if value == '0' else ''), 1.5, 2.0, changes={'capmod': value})
         for value, tag in (('0.5', '05'), ('1.0', '10')):
             # the gate at 0.7 V: in strong inversion xpart 0.5 moves no answer beyond the contract (B3SOIFD, B3SOIDD, measured)
@@ -663,7 +667,17 @@ class Bench:
         c.analysis = '.op'
         c.cell('op', ['i(vd)'], 'DC_CURRENT', 'the drain current')
         if m.key == 'pd':
-            self.transfer('gate_current_igmod1', 'an n-channel tied-body device (%s with igmod 1), vds 1.5 V: the gate-to-body tunnelling current' % nm, changes={'igmod': '1'}, currents=['i(vd)', 'i(vg)', 'i(vp)'])
+            # b3soipdld.c 2274-2500: the gate-to-body tunnelling current of igmod 1, of inversion (ebg, vevb, alphagb1, betagb1,
+            # vgb1) and of accumulation (vecb, alphagb2, betagb2, vgb2), each through the oxide ratio of toxref, toxqm and ntox
+            # (b3soipdtemp.c 643) and the clamp of voxh and deltavox. On the card's 4.5 nm oxide it is below the floor; with a
+            # 1.5 nm oxide and the gate swept through both signs every param of the set moves it
+            tunnel = {'igmod': '1', 'tox': '1.5e-09', 'toxqm': '1.6e-09', 'toxref': '1.4e-09', 'ntox': '1.2', 'ebg': '0.6', 'vevb': '0.08',
+                      'alphagb1': '0.25', 'betagb1': '0.035', 'vgb1': '3.0', 'vecb': '0.03', 'alphagb2': '0.45', 'betagb2': '0.055', 'vgb2': '3.0',
+                      'voxh': '1.5', 'deltavox': '0.01'}
+            c = self.new('gate_current_igmod1', 'an n-channel tied-body device (%s with tox 1.5 nm and igmod 1: toxqm 1.6 nm, toxref 1.4 nm, ntox 1.2, ebg 0.6, vevb 0.08, alphagb1 0.25, betagb1 0.035, vgb1 3, vecb 0.03, alphagb2 0.45, betagb2 0.055, vgb2 3, voxh 1.5, deltavox 0.01), vds 1.5 V, the gate swept from -1.5 to 2 V: the gate-to-body tunnelling current in accumulation and inversion' % nm)
+            self.bias(c, 'nmos', 'contact', 1.5, 0.0, changes=tunnel)
+            c.analysis = '.dc vg -1.5 2 0.05'
+            c.cell('dc', ['i(vd)', 'i(vg)', 'i(vp)'], 'DC_CURRENT', 'the drain, gate and contact currents')
             # b3soipdacld.c 262 and 298 stamp the body row with m: the missing m of b3soipdld.c 4056 (deviations.md B3SOIPD-1) is of
             # the DC and transient Jacobian only, so AC with m 2 is a twin
             # b3soipdld.c 305-316: with vbsusr the small-signal load evaluates the device at vbs = vbsusr
@@ -778,7 +792,8 @@ NO_CELL_MOVES = {
     ],
     'dd': [
         'Left out: t4 at a body bias of -0.3 V and 0 V (the answer of t5_ve0), junction_reverse (the',
-        'reverse diode current is 1.3e-17 A, below the floor).',
+        'reverse diode current is 1.3e-17 A, below the floor), ac_saturation_capmod2 (capmod 2 gives ac_saturation\'s',
+        'answer of the card\'s capmod 3 within 0.63 of the bound, measured).',
         'Params no case moves: off (seeds only the first iteration, b3soiddld.c 378); nrb (declared, b3soidd.c 47, and never',
         'read); ladice0 wadice0 padice0 (the size block stores the binned adice0, which only b3soiddcheck.c 298 reads, as the',
         'model value); pdvt0w pdvt2w (the narrow-width term at the cards\' widths, below the floor).',

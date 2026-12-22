@@ -1,4 +1,4 @@
-* an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, shmod 1, cth0 1e-5) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant in transient
+* an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, shmod 1, rth0 0.05, cth0 1e-9) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant in transient
 VDD dd 0 DC 2.5
 RD dd d 1000.0
 VG g 0 DC 0.0 PULSE(0.0 2.0 1e-10 1e-10 1e-10 2e-09 4e-09)
@@ -100,7 +100,7 @@ M1 d g s e N1 w=1e-05 l=2.5e-07
 + eta0=0.05
 + etab=0
 + dsub=0.2
-+ rth0=0.005
++ rth0=0.05
 + clc=1e-07
 + cle=0.6
 + cf=1e-20
@@ -125,6 +125,6 @@ M1 d g s e N1 w=1e-05 l=2.5e-07
 + tcjswg=0.0001
 + mjswg=0.5
 + pbswg=1
-+ cth0=1e-05
++ cth0=1e-09
 .tran 10p 4n
 .end

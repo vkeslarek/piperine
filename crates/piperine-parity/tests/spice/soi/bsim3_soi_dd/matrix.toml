@@ -5,7 +5,8 @@
 # For the build lane: `MatrixWalker::walk_case` splits the cases ring51_transient out of this matrix's test, each a test of its own, because
 # they are heavy (104 instances) and may need their own memory scope.
 # Left out: t4 at a body bias of -0.3 V and 0 V (the answer of t5_ve0), junction_reverse (the
-# reverse diode current is 1.3e-17 A, below the floor).
+# reverse diode current is 1.3e-17 A, below the floor), ac_saturation_capmod2 (capmod 2 gives ac_saturation's
+# answer of the card's capmod 3 within 0.63 of the bound, measured).
 # Params no case moves: off (seeds only the first iteration, b3soiddld.c 378); nrb (declared, b3soidd.c 47, and never
 # read); ladice0 wadice0 padice0 (the size block stores the binned adice0, which only b3soiddcheck.c 298 reads, as the
 # model value); pdvt0w pdvt2w (the narrow-width term at the cards' widths, below the floor).
@@ -280,13 +281,6 @@ contract = "AC_MAGNITUDE"
 condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod) in saturation with capmod 0: no intrinsic charge: the gate and drain voltages, magnitude and phase"
 analysis = "ac"
 case = "ac_saturation_capmod0"
-quantities = ["v(g)", "v(d)"]
-contract = "AC_MAGNITUDE"
-
-[[cell]]
-condition = "the capacitances of an n-channel floating-body device (the card of tests/bsim3soidd/nmosdd.mod) in saturation with capmod 2: the gate and drain voltages, magnitude and phase"
-analysis = "ac"
-case = "ac_saturation_capmod2"
 quantities = ["v(g)", "v(d)"]
 contract = "AC_MAGNITUDE"
 

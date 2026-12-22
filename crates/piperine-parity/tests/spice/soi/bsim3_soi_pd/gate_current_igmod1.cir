@@ -1,4 +1,4 @@
-* an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod with igmod 1), vds 1.5 V: the gate-to-body tunnelling current
+* an n-channel tied-body device (the card of tests/bsim3soipd/nmospd.mod with tox 1.5 nm and igmod 1: toxqm 1.6 nm, toxref 1.4 nm, ntox 1.2, ebg 0.6, vevb 0.08, alphagb1 0.25, betagb1 0.035, vgb1 3, vecb 0.03, alphagb2 0.45, betagb2 0.055, vgb2 3, voxh 1.5, deltavox 0.01), vds 1.5 V, the gate swept from -1.5 to 2 V: the gate-to-body tunnelling current in accumulation and inversion
 VD d 0 DC 1.5
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -7,7 +7,7 @@ VP p 0 DC 0.0
 M1 d g s e m1_b m1_t p N1 w=1e-05 l=2.5e-07
 .model N1 nmos level=57
 + tnom=27
-+ tox=4.5e-09
++ tox=1.5e-09
 + tsi=1e-07
 + tbox=8e-08
 + mobmod=0
@@ -126,5 +126,19 @@ M1 d g s e m1_b m1_t p N1 w=1e-05 l=2.5e-07
 + mjswg=0.5
 + pbswg=1
 + igmod=1
-.dc vg 0 1.5 0.05
++ toxqm=1.6e-09
++ toxref=1.4e-09
++ ntox=1.2
++ ebg=0.6
++ vevb=0.08
++ alphagb1=0.25
++ betagb1=0.035
++ vgb1=3.0
++ vecb=0.03
++ alphagb2=0.45
++ betagb2=0.055
++ vgb2=3.0
++ voxh=1.5
++ deltavox=0.01
+.dc vg -1.5 2 0.05
 .end

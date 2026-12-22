@@ -1,4 +1,4 @@
-//! Twin of `self_heating_transient.cir`: an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, shmod 1, cth0 1e-5) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant in transient.
+//! Twin of `self_heating_transient.cir`: an n-channel floating-body device (the card of tests/bsim3soipd/nmospd.mod, shmod 1, rth0 0.05, cth0 1e-9) fed through 1 kOhm, its gate pulsed to 2 V: the thermal time constant in transient.
 mod devices;
 use devices::*;
 use std::spice::mosfet::MosfetPolarity;
@@ -102,7 +102,7 @@ alias N1 = Bsim3SoiPd {
     eta0: 0.05,
     etab: 0.0,
     dsub: Some(0.2),
-    rth0: 0.005,
+    rth0: 0.05,
     clc: 1e-07,
     cle: 0.6,
     cf: Some(1e-20),
@@ -127,7 +127,7 @@ alias N1 = Bsim3SoiPd {
     tcjswg: 0.0001,
     mjswg: 0.5,
     pbswg: 1.0,
-    cth0: 1e-05,
+    cth0: 1e-09,
 };
 
 module SelfHeatingTransient() {

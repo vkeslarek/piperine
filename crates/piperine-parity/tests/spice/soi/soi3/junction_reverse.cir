@@ -1,4 +1,4 @@
-* the body junctions of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10) reverse biased from its body, drain, source and gates at 0 V
+* the body junctions of an nsoi (the nsoi card tof 10 nm, tob 400 nm, tb 200 nm, nsub 1e17, u0 500, vto 0.6, theta 0.05, lambda 2e-8 m/V, rd = rs = 10 Ohm, js 1e-10, js 1e-6 in place of 1e-10) reverse biased from its body, drain, source and gates at 0 V
 VD d 0 DC 0.0
 VG g 0 DC 0.0
 VS s 0 DC 0.0
@@ -16,6 +16,6 @@ M1 d g s gb b m1_t NS l=1e-06 w=1e-05
 + lambda=2e-08
 + rd=10.0
 + rs=10.0
-+ js=1e-10
++ js=1e-06
 .dc vb -3 0 0.05
 .end
