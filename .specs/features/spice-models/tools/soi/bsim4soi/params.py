@@ -20,7 +20,7 @@ def read():
                 ng = name
                 mm = re.search(r'ngspice: `([a-z0-9_]+)`\.', doc)
                 if mm: ng = mm.group(1)
-                if name.startswith('icv'): ng = None
+                if name == 'ic': ng = None  # the vector is written by the case's `ic`, not as an instance param
                 if name == 'polarity': ng = None
                 params.append((name, ty, default.strip() if default else None, ng))
             doc = ''

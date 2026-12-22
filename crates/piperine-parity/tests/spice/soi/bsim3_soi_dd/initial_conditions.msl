@@ -136,5 +136,5 @@ module InitialConditions() {
     let vs = Source { dc: 0.0 }(s, gnd);
     let ve = Source { dc: 0.0 }(e, gnd);
     let rp = Resistor { r: 10000.0 }(p, gnd);
-    let m1 = N1BodyContact { w: 1e-05, l: 2.5e-07, icvds: Some(1.0), icvgs: Some(1.0), icvbs: Some(0.0), icves: Some(0.0), icvps: Some(0.0) }(d, g, s, e, p);
+    let m1 = N1BodyContact { w: 1e-05, l: 2.5e-07, ic: Some([1.0, 1.0, 0.0, 0.0, 0.0]) }(d, g, s, e, p);
 }

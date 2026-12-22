@@ -619,27 +619,20 @@ fn unified_flicker_noise(
 
 /// The initial voltages ngspice's `MODEINITJCT` gives the transistor, as the node voltages `(drain, gate, back gate)` with
 /// the source at 0 and the body-to-source voltage `vbs` with the type sign: off, all 0; otherwise the frame voltages are
-/// the type sign times the `ic` values (so the node voltages are the `ic` values), and when `icvds`, `icvgs` and `icvbs`
-/// are all zero the frame `vgs` is `type 0.1 + vth0` and every other voltage is 0. The contact voltage `icvps` reads into
-/// `Vps`, which no equation of the fully depleted model reads. From ngspice-47 `b3soifdld.c` 349-378.
-fn initial_voltages(
-    off: bool,
-    sign: f64,
-    threshold_parameter: f64,
-    icvds: Option<f64>,
-    icvgs: Option<f64>,
-    icvbs: Option<f64>,
-    icves: Option<f64>,
-) -> (f64, f64, f64, f64) {
-    let vds = sign * icvds.unwrap_or(0.0);
-    let vgs = sign * icvgs.unwrap_or(0.0);
-    let vbs = sign * icvbs.unwrap_or(0.0);
+/// the type sign times the elements of `ic` (so the node voltages are the elements), and when its drain-source,
+/// gate-source and body-source elements are all zero the frame `vgs` is `type 0.1 + vth0` and every other voltage is 0.
+/// The contact element (the fifth) reads into `Vps`, which no equation of the fully depleted model reads. From ngspice-47
+/// `b3soifdld.c` 349-378.
+fn seed_voltages(off: bool, sign: f64, threshold_parameter: f64, initial_voltages: [f64; 5]) -> (f64, f64, f64, f64) {
+    let vds = sign * initial_voltages[0];
+    let vgs = sign * initial_voltages[1];
+    let vbs = sign * initial_voltages[2];
     if off {
         (0.0, 0.0, 0.0, 0.0)
     } else if vds == 0.0 && vgs == 0.0 && vbs == 0.0 {
         (0.0, sign * (sign * 0.1 + threshold_parameter), 0.0, 0.0)
     } else {
-        (sign * vds, sign * vgs, icves.unwrap_or(0.0), vbs)
+        (sign * vds, sign * vgs, initial_voltages[3], vbs)
     }
 }
 
@@ -1461,21 +1454,13 @@ module Bsim3SoiFdDevice(d: Electrical, g: Electrical, s: Electrical, e: Electric
     temp: Option<f64>;
     /// Instance temperature delta from the run's temperature [K], used when `temp` is left out.
     dtemp: f64 = 0.0;
-    /// Initial drain-source voltage [V] (ngspice: element 1 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icvds: Option<f64>;
-    /// Initial gate-source voltage [V] (ngspice: element 2 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient; it is also the start of the Newton iteration.
-    icvgs: Option<f64>;
-    /// Initial body-source voltage [V] (ngspice: element 3 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient when the body is a node; it is also the start of the Newton iteration.
-    icvbs: Option<f64>;
-    /// Initial back gate-source voltage [V] (ngspice: element 4 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icves: Option<f64>;
-    /// Initial body contact-source voltage [V] (ngspice: element 5 of `ic`): given, the branch is held at it in the
-    /// operating point of a transient when the contact is a node of its own; it is also the start of the Newton iteration.
-    icvps: Option<f64>;
+    /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
+    /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIFDicVDS`, `B3SOIFDicVGS`,
+    /// `B3SOIFDicVBS`, `B3SOIFDicVES`, `B3SOIFDicVPS`). Given, each branch is held at its element in the operating point of
+    /// a transient (§16 H7), the body only when it does not float and the body contact only with bodyMod 1, and they are
+    /// the start of the Newton iteration; left out, each is 0 (`b3soifdset.c` 891-900). ngspice also accepts one to four
+    /// elements (`b3soifdpar.c` 107-133); the param takes all five.
+    ic: Option<[f64; 5]>;
     /// How the body is reached, the terminal list of the instance: `Floating` (four nodes; ngspice's body is the ground
     /// node), `Contact` (five nodes; `p` is ngspice's fifth node, the body tie), `Node` (six nodes; ngspice's sixth node is
     /// its unused external temperature node, so `b` takes no contribution). Not an ngspice parameter: the node count.
@@ -1838,7 +1823,8 @@ analog for Bsim3SoiFdDevice {
 
     // b3soifdld.c 283-450, 619-656: the terminal voltages, limited from the previous iteration; the seeds are the
     // voltages of `MODEINITJCT` (349-378)
-    let (seed_drain, seed_gate, seed_back, seed_body) = initial_voltages(off, sign, vth0_value, icvds, icvgs, icvbs, icves);
+    let initial_voltages = ic.unwrap_or([0.0, 0.0, 0.0, 0.0, 0.0]); // icVDS, icVGS, icVBS, icVES, icVPS
+    let (seed_drain, seed_gate, seed_back, seed_body) = seed_voltages(off, sign, vth0_value, initial_voltages);
     let held = analysis(Analysis::Transient) && is_static();
     let vg = limit(v(g), |new, old| absolute_voltage_limit(new, old, 3.0), seed_gate);
     let vd = limit(v(drain), |new, old| absolute_voltage_limit(new, old, 3.0), seed_drain);
@@ -2199,20 +2185,20 @@ analog for Bsim3SoiFdDevice {
     } else {
         v(s, source) +> 0.0;
     }
-    if icvds.is_some() && held {
-        v(drain, source) +> icvds.unwrap_or(0.0);
+    if ic.is_some() && held {
+        v(drain, source) +> initial_voltages[0];
     } else {
         i(drain, source) +> multiplier * sign * mode_sign * channel_current + white_noise(channel_thermal, "id") + noise(flicker, "1overf") + white_noise(0.0, "fb");
     }
     i(drain) +> multiplier * sign * (0.5 * minimum_isub + ddt(qdrn));
     i(source) +> multiplier * sign * (0.5 * minimum_isub - ddt(qgate + qbody + qdrn + qsub));
-    if icvgs.is_some() && held {
-        v(g, source) +> icvgs.unwrap_or(0.0);
+    if ic.is_some() && held {
+        v(g, source) +> initial_voltages[1];
     } else {
         i(g) +> multiplier * sign * ddt(qgate);
     }
-    if icves.is_some() && held {
-        v(e, source) +> icves.unwrap_or(0.0);
+    if ic.is_some() && held {
+        v(e, source) +> initial_voltages[3];
     } else {
         i(e) +> multiplier * sign * ddt(qsub);
     }
@@ -2224,18 +2210,18 @@ analog for Bsim3SoiFdDevice {
         v(body_node) +> 0.0;
     } else if body == SoiBody::Contact {
         v(body_node) +> 0.0;
-        if icvbs.is_some() && held {
-            v(b, source) +> icvbs.unwrap_or(0.0);
+        if ic.is_some() && held {
+            v(b, source) +> initial_voltages[2];
         } else if body_mode == 2 {
             v(b, p) +> 0.0;
         }
-    } else if icvbs.is_some() && held {
-        v(body_node, source) +> icvbs.unwrap_or(0.0);
+    } else if ic.is_some() && held {
+        v(body_node, source) +> initial_voltages[2];
     } else if body_mode == 2 {
         v(body_node, p) +> 0.0;
     }
-    if body_mode == 1 && icvps.is_some() && held {
-        v(p, source) +> icvps.unwrap_or(0.0);
+    if body_mode == 1 && ic.is_some() && held {
+        v(p, source) +> initial_voltages[4];
     }
 
     // b3soifdld.c 2912-2947, 3140-3142, 3257: the temperature node (`rth`, `cth`, the dissipated power)
@@ -3062,26 +3048,18 @@ pub module Bsim3SoiFd(d: Electrical, g: Electrical, s: Electrical, e: Electrical
     temp: Option<f64>;
     /// Instance temperature delta from the run's temperature [K], used when `temp` is left out.
     dtemp: f64 = 0.0;
-    /// Initial drain-source voltage [V] (ngspice: element 1 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icvds: Option<f64>;
-    /// Initial gate-source voltage [V] (ngspice: element 2 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient; it is also the start of the Newton iteration.
-    icvgs: Option<f64>;
-    /// Initial body-source voltage [V] (ngspice: element 3 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient when the body is a node; it is also the start of the Newton iteration.
-    icvbs: Option<f64>;
-    /// Initial back gate-source voltage [V] (ngspice: element 4 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icves: Option<f64>;
-    /// Initial body contact-source voltage [V] (ngspice: element 5 of `ic`): given, the branch is held at it in the
-    /// operating point of a transient when the contact is a node of its own; it is also the start of the Newton iteration.
-    icvps: Option<f64>;
+    /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
+    /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIFDicVDS`, `B3SOIFDicVGS`,
+    /// `B3SOIFDicVBS`, `B3SOIFDicVES`, `B3SOIFDicVPS`). Given, each branch is held at its element in the operating point of
+    /// a transient (§16 H7), the body only when it does not float and the body contact only with bodyMod 1, and they are
+    /// the start of the Newton iteration; left out, each is 0 (`b3soifdset.c` 891-900). ngspice also accepts one to four
+    /// elements (`b3soifdpar.c` 107-133); the param takes all five.
+    ic: Option<[f64; 5]>;
     /// The body node the device module holds as ngspice holds the node this list lacks.
     signal body: Electrical;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Bsim3SoiFdDevice { polarity, l, w, m, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, temp, dtemp, icvds, icvgs, icvbs, icves, icvps, body: SoiBody::Floating, thermal_port: false }(d, g, s, e, gnd, body, temperature);
+    let device = Bsim3SoiFdDevice { polarity, l, w, m, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, temp, dtemp, ic, body: SoiBody::Floating, thermal_port: false }(d, g, s, e, gnd, body, temperature);
 }
 
 /// `Bsim3SoiFd` with five terminals: the body contact `p`; the body is the contact when `rbody` and `rbsh` are zero, else an internal node behind the body resistance. The equations are `Bsim3SoiFdDevice`'s; see `std/spice/NOTICE`.
@@ -3898,26 +3876,18 @@ pub module Bsim3SoiFdBodyContact(d: Electrical, g: Electrical, s: Electrical, e:
     temp: Option<f64>;
     /// Instance temperature delta from the run's temperature [K], used when `temp` is left out.
     dtemp: f64 = 0.0;
-    /// Initial drain-source voltage [V] (ngspice: element 1 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icvds: Option<f64>;
-    /// Initial gate-source voltage [V] (ngspice: element 2 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient; it is also the start of the Newton iteration.
-    icvgs: Option<f64>;
-    /// Initial body-source voltage [V] (ngspice: element 3 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient when the body is a node; it is also the start of the Newton iteration.
-    icvbs: Option<f64>;
-    /// Initial back gate-source voltage [V] (ngspice: element 4 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icves: Option<f64>;
-    /// Initial body contact-source voltage [V] (ngspice: element 5 of `ic`): given, the branch is held at it in the
-    /// operating point of a transient when the contact is a node of its own; it is also the start of the Newton iteration.
-    icvps: Option<f64>;
+    /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
+    /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIFDicVDS`, `B3SOIFDicVGS`,
+    /// `B3SOIFDicVBS`, `B3SOIFDicVES`, `B3SOIFDicVPS`). Given, each branch is held at its element in the operating point of
+    /// a transient (§16 H7), the body only when it does not float and the body contact only with bodyMod 1, and they are
+    /// the start of the Newton iteration; left out, each is 0 (`b3soifdset.c` 891-900). ngspice also accepts one to four
+    /// elements (`b3soifdpar.c` 107-133); the param takes all five.
+    ic: Option<[f64; 5]>;
     /// The body node the device module holds as ngspice holds the node this list lacks.
     signal body: Electrical;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Bsim3SoiFdDevice { polarity, l, w, m, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, temp, dtemp, icvds, icvgs, icvbs, icves, icvps, body: SoiBody::Contact, thermal_port: false }(d, g, s, e, p, body, temperature);
+    let device = Bsim3SoiFdDevice { polarity, l, w, m, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, temp, dtemp, ic, body: SoiBody::Contact, thermal_port: false }(d, g, s, e, p, body, temperature);
 }
 
 /// `Bsim3SoiFd` with six terminals: the body contact `p` and the body `b`, joined by the body resistance. The equations are `Bsim3SoiFdDevice`'s; see `std/spice/NOTICE`.
@@ -4734,24 +4704,16 @@ pub module Bsim3SoiFdBodyNode(d: Electrical, g: Electrical, s: Electrical, e: El
     temp: Option<f64>;
     /// Instance temperature delta from the run's temperature [K], used when `temp` is left out.
     dtemp: f64 = 0.0;
-    /// Initial drain-source voltage [V] (ngspice: element 1 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icvds: Option<f64>;
-    /// Initial gate-source voltage [V] (ngspice: element 2 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient; it is also the start of the Newton iteration.
-    icvgs: Option<f64>;
-    /// Initial body-source voltage [V] (ngspice: element 3 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient when the body is a node; it is also the start of the Newton iteration.
-    icvbs: Option<f64>;
-    /// Initial back gate-source voltage [V] (ngspice: element 4 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icves: Option<f64>;
-    /// Initial body contact-source voltage [V] (ngspice: element 5 of `ic`): given, the branch is held at it in the
-    /// operating point of a transient when the contact is a node of its own; it is also the start of the Newton iteration.
-    icvps: Option<f64>;
+    /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
+    /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIFDicVDS`, `B3SOIFDicVGS`,
+    /// `B3SOIFDicVBS`, `B3SOIFDicVES`, `B3SOIFDicVPS`). Given, each branch is held at its element in the operating point of
+    /// a transient (§16 H7), the body only when it does not float and the body contact only with bodyMod 1, and they are
+    /// the start of the Newton iteration; left out, each is 0 (`b3soifdset.c` 891-900). ngspice also accepts one to four
+    /// elements (`b3soifdpar.c` 107-133); the param takes all five.
+    ic: Option<[f64; 5]>;
     /// The temperature node the device module holds as ngspice holds the node this list lacks.
     signal temperature: Thermal;
-    let device = Bsim3SoiFdDevice { polarity, l, w, m, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, temp, dtemp, icvds, icvgs, icvbs, icves, icvps, body: SoiBody::Node, thermal_port: false }(d, g, s, e, p, b, temperature);
+    let device = Bsim3SoiFdDevice { polarity, l, w, m, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, temp, dtemp, ic, body: SoiBody::Node, thermal_port: false }(d, g, s, e, p, b, temperature);
 }
 
 /// `Bsim3SoiFd` with four terminals and the temperature node `t` (ngspice's `tnodeout`): the body floats. The equations are `Bsim3SoiFdDevice`'s; see `std/spice/NOTICE`.
@@ -5568,24 +5530,16 @@ pub module Bsim3SoiFdSelfHeating(d: Electrical, g: Electrical, s: Electrical, e:
     temp: Option<f64>;
     /// Instance temperature delta from the run's temperature [K], used when `temp` is left out.
     dtemp: f64 = 0.0;
-    /// Initial drain-source voltage [V] (ngspice: element 1 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icvds: Option<f64>;
-    /// Initial gate-source voltage [V] (ngspice: element 2 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient; it is also the start of the Newton iteration.
-    icvgs: Option<f64>;
-    /// Initial body-source voltage [V] (ngspice: element 3 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient when the body is a node; it is also the start of the Newton iteration.
-    icvbs: Option<f64>;
-    /// Initial back gate-source voltage [V] (ngspice: element 4 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icves: Option<f64>;
-    /// Initial body contact-source voltage [V] (ngspice: element 5 of `ic`): given, the branch is held at it in the
-    /// operating point of a transient when the contact is a node of its own; it is also the start of the Newton iteration.
-    icvps: Option<f64>;
+    /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
+    /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIFDicVDS`, `B3SOIFDicVGS`,
+    /// `B3SOIFDicVBS`, `B3SOIFDicVES`, `B3SOIFDicVPS`). Given, each branch is held at its element in the operating point of
+    /// a transient (§16 H7), the body only when it does not float and the body contact only with bodyMod 1, and they are
+    /// the start of the Newton iteration; left out, each is 0 (`b3soifdset.c` 891-900). ngspice also accepts one to four
+    /// elements (`b3soifdpar.c` 107-133); the param takes all five.
+    ic: Option<[f64; 5]>;
     /// The body node the device module holds as ngspice holds the node this list lacks.
     signal body: Electrical;
-    let device = Bsim3SoiFdDevice { polarity, l, w, m, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, temp, dtemp, icvds, icvgs, icvbs, icves, icvps, body: SoiBody::Floating, thermal_port: true }(d, g, s, e, gnd, body, t);
+    let device = Bsim3SoiFdDevice { polarity, l, w, m, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, temp, dtemp, ic, body: SoiBody::Floating, thermal_port: true }(d, g, s, e, gnd, body, t);
 }
 
 /// `Bsim3SoiFd` with five terminals and the temperature node `t` (ngspice's `tnodeout`). The equations are `Bsim3SoiFdDevice`'s; see `std/spice/NOTICE`.
@@ -6402,24 +6356,16 @@ pub module Bsim3SoiFdBodyContactSelfHeating(d: Electrical, g: Electrical, s: Ele
     temp: Option<f64>;
     /// Instance temperature delta from the run's temperature [K], used when `temp` is left out.
     dtemp: f64 = 0.0;
-    /// Initial drain-source voltage [V] (ngspice: element 1 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icvds: Option<f64>;
-    /// Initial gate-source voltage [V] (ngspice: element 2 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient; it is also the start of the Newton iteration.
-    icvgs: Option<f64>;
-    /// Initial body-source voltage [V] (ngspice: element 3 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient when the body is a node; it is also the start of the Newton iteration.
-    icvbs: Option<f64>;
-    /// Initial back gate-source voltage [V] (ngspice: element 4 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icves: Option<f64>;
-    /// Initial body contact-source voltage [V] (ngspice: element 5 of `ic`): given, the branch is held at it in the
-    /// operating point of a transient when the contact is a node of its own; it is also the start of the Newton iteration.
-    icvps: Option<f64>;
+    /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
+    /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIFDicVDS`, `B3SOIFDicVGS`,
+    /// `B3SOIFDicVBS`, `B3SOIFDicVES`, `B3SOIFDicVPS`). Given, each branch is held at its element in the operating point of
+    /// a transient (§16 H7), the body only when it does not float and the body contact only with bodyMod 1, and they are
+    /// the start of the Newton iteration; left out, each is 0 (`b3soifdset.c` 891-900). ngspice also accepts one to four
+    /// elements (`b3soifdpar.c` 107-133); the param takes all five.
+    ic: Option<[f64; 5]>;
     /// The body node the device module holds as ngspice holds the node this list lacks.
     signal body: Electrical;
-    let device = Bsim3SoiFdDevice { polarity, l, w, m, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, temp, dtemp, icvds, icvgs, icvbs, icves, icvps, body: SoiBody::Contact, thermal_port: true }(d, g, s, e, p, body, t);
+    let device = Bsim3SoiFdDevice { polarity, l, w, m, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, temp, dtemp, ic, body: SoiBody::Contact, thermal_port: true }(d, g, s, e, p, body, t);
 }
 
 /// `Bsim3SoiFd` with six terminals and the temperature node `t` (ngspice's `tnodeout`). The equations are `Bsim3SoiFdDevice`'s; see `std/spice/NOTICE`.
@@ -7236,20 +7182,12 @@ pub module Bsim3SoiFdBodyNodeSelfHeating(d: Electrical, g: Electrical, s: Electr
     temp: Option<f64>;
     /// Instance temperature delta from the run's temperature [K], used when `temp` is left out.
     dtemp: f64 = 0.0;
-    /// Initial drain-source voltage [V] (ngspice: element 1 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icvds: Option<f64>;
-    /// Initial gate-source voltage [V] (ngspice: element 2 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient; it is also the start of the Newton iteration.
-    icvgs: Option<f64>;
-    /// Initial body-source voltage [V] (ngspice: element 3 of `ic`): given, the branch is held at it in the operating point
-    /// of a transient when the body is a node; it is also the start of the Newton iteration.
-    icvbs: Option<f64>;
-    /// Initial back gate-source voltage [V] (ngspice: element 4 of `ic`): given, the branch is held at it in the operating
-    /// point of a transient; it is also the start of the Newton iteration.
-    icves: Option<f64>;
-    /// Initial body contact-source voltage [V] (ngspice: element 5 of `ic`): given, the branch is held at it in the
-    /// operating point of a transient when the contact is a node of its own; it is also the start of the Newton iteration.
-    icvps: Option<f64>;
-    let device = Bsim3SoiFdDevice { polarity, l, w, m, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, temp, dtemp, icvds, icvgs, icvbs, icves, icvps, body: SoiBody::Node, thermal_port: true }(d, g, s, e, p, b, t);
+    /// Initial voltages [V] (ngspice: `ic`, "Vector of DS,GS,BS initial voltages"), in ngspice's order: the drain-source,
+    /// gate-source, body-source, back gate-source and body contact-source node differences (`B3SOIFDicVDS`, `B3SOIFDicVGS`,
+    /// `B3SOIFDicVBS`, `B3SOIFDicVES`, `B3SOIFDicVPS`). Given, each branch is held at its element in the operating point of
+    /// a transient (§16 H7), the body only when it does not float and the body contact only with bodyMod 1, and they are
+    /// the start of the Newton iteration; left out, each is 0 (`b3soifdset.c` 891-900). ngspice also accepts one to four
+    /// elements (`b3soifdpar.c` 107-133); the param takes all five.
+    ic: Option<[f64; 5]>;
+    let device = Bsim3SoiFdDevice { polarity, l, w, m, ad, as_, pd, ps, nrd, nrs, off, bjtoff, debug, rth0, cth0, nrb, capmod, mobmod, noimod, paramchk, binunit, tox, cdsc, cdscb, cdscd, cit, nfactor, vsat, at, a0, ags, a1, a2, keta, nsub, nch, ngate, gamma1, gamma2, vbx, vbm, xt, k1, kt1, kt1l, kt2, k2, k3, k3b, w0, nlx, dvt0, dvt1, dvt2, dvt0w, dvt1w, dvt2w, drout, dsub, vth0, ua, ua1, ub, ub1, uc, uc1, u0, ute, voff, tnom, cgso, cgdo, cgeo, xpart, delta, rsh, rdsw, prwg, prwb, prt, eta0, etab, pclm, pdiblc1, pdiblc2, pdiblcb, pvag, shmod, tbox, tsi, xj, kb1, kb3, dvbd0, dvbd1, vbsa, delp, rbody, rbsh, adice0, abp, mxc, aii, bii, cii, dii, ngidl, agidl, bgidl, ndiode, ntun, isbjt, isdif, isrec, istun, xbjt, xrec, xtun, edl, kbjt1, tt, vsdth, vsdfb, csdmin, asd, pbswg, mjswg, cjswg, csdesw, lint, ll, lln, lw, lwn, lwl, wr, wint, dwg, dwb, wl, wln, ww, wwn, wwl, b0, b1, cgsl, cgdl, ckappa, cf, clc, cle, dwc, dlc, alpha0, alpha1, beta0, noia, noib, noic, em, ef, af, kf, noif, lnch, lnsub, lngate, lvth0, lk1, lk2, lk3, lk3b, lvbsa, ldelp, lkb1, lkb3, ldvbd0, ldvbd1, lw0, lnlx, ldvt0, ldvt1, ldvt2, ldvt0w, ldvt1w, ldvt2w, lu0, lua, lub, luc, lvsat, la0, lags, lb0, lb1, lketa, labp, lmxc, ladice0, la1, la2, lrdsw, lprwb, lprwg, lwr, lnfactor, ldwg, ldwb, lvoff, leta0, letab, ldsub, lcit, lcdsc, lcdscb, lcdscd, lpclm, lpdiblc1, lpdiblc2, lpdiblcb, ldrout, lpvag, ldelta, laii, lbii, lcii, ldii, lalpha0, lalpha1, lbeta0, lagidl, lbgidl, lngidl, lntun, lndiode, lisbjt, lisdif, lisrec, listun, ledl, lkbjt1, lvsdfb, lvsdth, wnch, wnsub, wngate, wvth0, wk1, wk2, wk3, wk3b, wvbsa, wdelp, wkb1, wkb3, wdvbd0, wdvbd1, ww0, wnlx, wdvt0, wdvt1, wdvt2, wdvt0w, wdvt1w, wdvt2w, wu0, wua, wub, wuc, wvsat, wa0, wags, wb0, wb1, wketa, wabp, wmxc, wadice0, wa1, wa2, wrdsw, wprwb, wprwg, wwr, wnfactor, wdwg, wdwb, wvoff, weta0, wetab, wdsub, wcit, wcdsc, wcdscb, wcdscd, wpclm, wpdiblc1, wpdiblc2, wpdiblcb, wdrout, wpvag, wdelta, waii, wbii, wcii, wdii, walpha0, walpha1, wbeta0, wagidl, wbgidl, wngidl, wntun, wndiode, wisbjt, wisdif, wisrec, wistun, wedl, wkbjt1, wvsdfb, wvsdth, pnch, pnsub, pngate, pvth0, pk1, pk2, pk3, pk3b, pvbsa, pdelp, pkb1, pkb3, pdvbd0, pdvbd1, pw0, pnlx, pdvt0, pdvt1, pdvt2, pdvt0w, pdvt1w, pdvt2w, pu0, pua, pub_, puc, pvsat, pa0, pags, pb0, pb1, pketa, pabp, pmxc, padice0, pa1, pa2, prdsw, pprwb, pprwg, pwr, pnfactor, pdwg, pdwb, pvoff, peta0, petab, pdsub, pcit, pcdsc, pcdscb, pcdscd, ppclm, ppdiblc1, ppdiblc2, ppdiblcb, pdrout, ppvag, pdelta, paii, pbii, pcii, pdii, palpha0, palpha1, pbeta0, pagidl, pbgidl, pngidl, pntun, pndiode, pisbjt, pisdif, pisrec, pistun, pedl, pkbjt1, pvsdfb, pvsdth, temp, dtemp, ic, body: SoiBody::Node, thermal_port: true }(d, g, s, e, p, b, t);
 }

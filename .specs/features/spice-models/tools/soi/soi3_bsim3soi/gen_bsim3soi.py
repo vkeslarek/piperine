@@ -29,9 +29,9 @@ INSTANCE = {
 }
 # rth0 and cth0 are model params of the cards too: they stay on the card unless a case places them on the instance.
 CARD_SIDE = {'rth0', 'cth0'}
-MSL_ONLY = {'polarity', 'temp', 'dtemp', 'icvds', 'icvgs', 'icvbs', 'icves', 'icvps'}
+MSL_ONLY = {'polarity', 'temp', 'dtemp', 'ic'}
 # Never in the full card: each has its own case (the reason is in the case's title).
-FULL_EXCLUDED = {'polarity', 'l', 'w', 'm', 'off', 'debug', 'vbsusr', 'temp', 'dtemp', 'icvds', 'icvgs', 'icvbs', 'icves', 'icvps', 'ddmod', 'binunit'}
+FULL_EXCLUDED = {'polarity', 'l', 'w', 'm', 'off', 'debug', 'vbsusr', 'temp', 'dtemp', 'ic', 'ddmod', 'binunit'}
 
 # The values a full card gives the params whose default is zero or left out and that the cards of ngspice's tests leave alone.
 HAND = {
@@ -189,7 +189,7 @@ class Bench:
             flags = 'tnodeout'
         fields = []
         instance = dict(instance or {})
-        ic = [instance.pop(x, None) for x in ('icvds', 'icvgs', 'icvbs', 'icves', 'icvps')]
+        ic = instance.pop('ic', None)  # ngspice's ic=vds,vgs,vbs,ves,vps: the param `ic` takes all five
         for key, value in instance.items():
             param = m.params[key]
             if key in MSL_ONLY:
@@ -199,11 +199,11 @@ class Bench:
             else:
                 spice = '%s=%s' % (m.spice_name(key), value)
             fields.append((spice, '%s: %s' % (key, param.msl(value))))
-        if any(v is not None for v in ic):
-            fields.append(('ic=' + ','.join(number(v) for v in ic if v is not None), None))
-            for key, value in zip(('icvds', 'icvgs', 'icvbs', 'icves', 'icvps'), ic):
-                if value is not None:
-                    fields.append((None, '%s: Some(%s)' % (key, number(value))))
+        if ic is not None:
+            if len(ic) != 5:
+                raise ValueError('the param ic takes all five elements: %r' % (ic,))
+            fields.append(('ic=' + ','.join(number(v) for v in ic), None))
+            fields.append((None, 'ic: Some([%s])' % ', '.join(number(v) for v in ic)))
         case.device(name, card, spice_nodes, msl_ports, fields, flags)
 
     def full_instance(self):
@@ -511,7 +511,7 @@ class Bench:
         c.source('vdd', 'dd', '0', 1.5); c.resistor('rd', 'dd', 'd', 10000.0); c.capacitor('cd', 'd', '0', 1e-12, ic=1.0)
         c.source('vg', 'g', '0', 1.0); c.source('vs', 's', '0', 0.0); c.source('ve', 'e', '0', 0.0)
         c.resistor('rp', 'p', '0', 10000.0)
-        self.place(c, 'm1', self.card(c, 'nmos', 'contact', {'rsh': '10.0'}), 'contact', 'd', 'g', 's', 'e', p='p', instance={'w': '1e-05', 'l': '2.5e-07', 'icvds': 1.0, 'icvgs': 1.0, 'icvbs': 0.0, 'icves': 0.0, 'icvps': 0.0})
+        self.place(c, 'm1', self.card(c, 'nmos', 'contact', {'rsh': '10.0'}), 'contact', 'd', 'g', 's', 'e', p='p', instance={'w': '1e-05', 'l': '2.5e-07', 'ic': (1.0, 1.0, 0.0, 0.0, 0.0)})
         c.analysis = '.tran 10p 2n uic'
         c.cell('tran', ['v(d)', 'v(p)'], 'TRAN_VOLTAGE', 'the drain and contact voltages')
         # the terminal lists ngspice cannot write

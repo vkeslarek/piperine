@@ -379,8 +379,7 @@ def device(case, pol, name='m1', nodes=None, msl_nodes=None, width=None, model='
         fields.append('off: true')
     if case.ic:
         sign = 1 if pol == 'nmos' else -1
-        for msl, x in zip(('icvds', 'icvgs', 'icvbs', 'icves', 'icvps'), case.ic):
-            fields.append(f'{msl}: Some({number(float(x) * sign)})')
+        fields.append('ic: Some([' + ', '.join(number(float(x) * sign) for x in case.ic) + '])')
     for n, v in model_values(case):
         msl = NG_TO_MSL[n]
         if not is_default(msl, v):
@@ -531,7 +530,7 @@ REFUSED = [
     ('the NQS options in AC and transient', 'ac', 'BSIMSOI 4.4 has no non-quasi-static charge model: b4soi.c names no `nqsmod`/`trnqsmod`/`acnqsmod` and b4soild.c integrates no NQS charge, so the row has nothing to compare'),
     ('well-proximity parameters', 'dc', 'BSIMSOI 4.4 has no well-proximity effect: b4soi.c names no `sca`/`scb`/`scc`/`web`/`wec`/`kvth0we`, so the row of design 6.2 has no parameter to set'),
     ('binned cards selected by geometry (lmin, lmax, wmin, wmax)', 'dc', 'b4soi.c names no `lmin`/`lmax`/`wmin`/`wmax`, so ngspice selects no bin by size for level 10; the binned rows are the l, w, p parameters of one card at two geometries and both binunits'),
-    ('the initial conditions `ic` in a transient with uic', 'tran', 'the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the icv params are set in the operating-point twin `instance_flags_op`, where both sides ignore them'),
+    ('the initial conditions `ic` in a transient with uic', 'tran', 'the walker runs the twin transient from the operating point and reads no `uic` (crates/piperine-parity/src/spice/run.rs TransientComparison::options), so a `uic` deck has no twin of the same run; the param ic is set in the operating-point twin `instance_flags_op`, where both sides ignore them'),
 ]
 
 
