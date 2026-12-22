@@ -119,6 +119,13 @@ quantities = ["i(v1)", "i(v2)"]
 contract = "DC_CURRENT"
 
 [[cell]]
+condition = "the output characteristic of the full card at V(base) = 0.8 V and 100 C: the band-gap laws (vge, vgc, f1vg, f2vg) of the saturation currents and dvgbe of hjei and hf0, in saturation"
+analysis = "dc"
+case = "output_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
 condition = "the collector swept from 1 V to -0.7 V at V(base) = 0: the B-C junction forward, reverse active and cut-off (QA test `CBC_CCS`)"
 analysis = "dc"
 case = "reverse_collector"
@@ -200,6 +207,20 @@ condition = "the B-E tunnelling current on the internal junction (tunode 0), the
 analysis = "dc"
 case = "tunnelling_internal"
 quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the B-E tunnelling current on the internal junction at 100 C: the band gap of f1vg and f2vg in the tunnelling parameters (hicumL2temp.cpp 403-420)"
+analysis = "dc"
+case = "tunnelling_hot"
+quantities = ["i(v1)", "i(v2)"]
+contract = "DC_CURRENT"
+
+[[cell]]
+condition = "the C-S diode forward: the substrate swept from 0 to 0.9 V above the grounded collector and base at 100 C (iscs, msc and the band gap vgs)"
+analysis = "dc"
+case = "substrate_diode"
+quantities = ["i(v1)", "i(v2)", "i(v3)"]
 contract = "DC_CURRENT"
 
 [[cell]]

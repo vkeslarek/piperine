@@ -3090,7 +3090,7 @@ The rehearsal for BSIM3: the first models whose parameters carry length and widt
 **Tests**: the family's parity target
 **Gate**: Build; Run parity-bipolar; Run gates
 **Commit**: `test(parity): spice Hicum2 matrix`
-**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bipolar/hicum2/` (45 twins: the 13 QA cards of ngspice's `tests/hicum2/npn`, pnp, output and reverse characteristics, high-current fall-off, self-heating inside and on the port, three temperatures, `tnom` 60, `flcomp` 2.1, AC, transient and noise; one reason row, SOA), `tests/parity/spice/bipolar.rs` (one `#[test]`), `tests/spice/coverage.tsv` (ceiling 0); needs F2, SC1, SC2, SC3, SC5 (ruling 2026-12-22: the twins set `dt` and `ic`.)
+**Written, untested (2026-12-22)**: `crates/piperine-parity/tests/spice/bipolar/hicum2/` (45 twins: the 13 QA cards of ngspice's `tests/hicum2/npn`, pnp, output and reverse characteristics, high-current fall-off, self-heating inside and on the port, three temperatures, `tnom` 60, `flcomp` 2.1, AC, transient and noise; one reason row, SOA), `tests/parity/spice/bipolar.rs` (one `#[test]`), `tests/spice/coverage.tsv` (ceiling 0); needs F2, SC1, SC2, SC3, SC5 (ruling 2026-12-22: the twins set `dt` and `ic`.) (fix round 1: 61 twin cells and 3 reason cells; `gummel_pnp` a reason, the pnp held to `gummel_npn_mirror` by `a_hicum2_pnp_is_the_npn_mirrored`; every param set where it moves the answer, by ngspice-47 runs on scratch decks; per-source noise by `onoise_source`; the ceiling 12, six inert params per module.)
 
 #### T117: Book and close: phase 13
 

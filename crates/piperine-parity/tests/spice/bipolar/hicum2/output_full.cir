@@ -13,6 +13,13 @@ Q1 c b 0 0 qm
 + zetaci=0.58 alvs=0.001 alces=-0.2286 zetarbi=0.3002 zetarbx=0.06011 zetarcx=-0.02768 zetare=-0.9605
 + zetacx=0.0 zetact=5.0 zetabet=4.892 flcomp=2.3 tnom=26.85 acbar=1.5 icbar=0.01 vcbar=0.04 zetavgbe=0.7
 + hf0=40.0 ahjei=3.0 rhjei=2.0 zetahjei=-0.5
-+ tr=2.0e-11)
++ tr=2.0e-11
++ fdqr0=0.2
++ fqi=0.8
++ aick=0.05
++ ibcxs=1.0e-18
++ mbcx=1.05
++ itss=1.0e-16
++ msf=1.05)
 .dc v2 0.0 6.0 0.05
 .end
