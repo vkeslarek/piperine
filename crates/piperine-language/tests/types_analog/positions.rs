@@ -841,6 +841,24 @@ mod held_function_values {
     }
 
     #[test]
+    fn a_recursive_chain_names_its_leaf() {
+        // T653 (5a verification round 6, rc1 to rc5; P4.3): the chain of a fault reached through a recursive function names each
+        // declaration read through and the leaf: `rec` and `later` or `now` for the stage, `rec` and `note` for the effect; the
+        // codes and spans are the ones the fault has without the names
+        let stage_items = "fn later() -> f64 { now() }\nfn rec(n: u8) -> f64 { if n == 0 { later() } else { rec(n - 1) } }\n\
+            fn ping(n: u8) -> f64 { if n == 0 { later() } else { pong(n - 1) } }\nfn pong(n: u8) -> f64 { ping(n) }\n\
+            fn viac(n: u8) -> f64 { let f = || viac(n - 1); if n == 0 { now() } else { f() } }\n";
+        for (call, names) in [("rec(3)", &["rec", "later", "now"][..]), ("pong(3)", &["pong", "ping", "later", "now"][..]), ("viac(3)", &["viac", "now"][..])] {
+            PositionSource::assert_refused(&format!("{stage_items}module Top() {{ k: f64 = {call}; }}"), "E0321", call, names);
+            let (codes, snippet, message) = PositionSource::model_refused(&format!("{stage_items}const K: f64 = {call};\nmodule Top() {{ }}"));
+            assert_eq!((codes, snippet.as_str()), (vec!["E0188".to_string()], call), "{message}");
+            names.iter().for_each(|name| assert!(message.contains(&format!("`{name}`")), "the message names `{name}`: {message}"));
+        }
+        let emit_items = "fn note(x: f64) -> f64 { emit(\"trace\", v: x); x }\nfn rec(n: u8) -> f64 { if n == 0 { note(1.0) } else { rec(n - 1) } }\n";
+        PositionSource::assert_refused(&format!("{emit_items}module Top() {{ let y = rec(3); }}"), "E0601", "rec(3)", &["rec", "note"]);
+    }
+
+    #[test]
     fn a_loop_break_value_holds_its_function_value() {
         // T652 (5a verification round 6, lp1): a `loop` yields the join of the values of its `break`s, as a block yields its tail,
         // so the call of `loop { break later; }` reads what `later` reads: `E0188` in a `const`, `E0601` for an emitting one in a
