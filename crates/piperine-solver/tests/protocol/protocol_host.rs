@@ -14,6 +14,16 @@ use piperine_device_fixtures::scripted::ScriptedAnalog;
 use piperine_device_fixtures::scripted::ScriptedDiscrete;
 use piperine_device_fixtures::scripted::ScriptedLog;
 use std::rc::Rc;
+use std::sync::OnceLock;
+
+use piperine_abi::device::{DeviceImplementation, Fault, ParameterValues};
+use piperine_abi::lens::FunctionFrameLens;
+use piperine_abi::raw::{List, RawDeviceType, ShapeField, ShapeLayout, Str, leaf};
+use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
+use piperine_abi::shape::index::FunctionIndex;
+use piperine_abi::shape::specification::{DiscretePinSpecification, Linkage};
+use piperine_solver::device_authoring::{BoundNet, ParamValue};
+use piperine_solver::prelude::CircuitBuilder;
 
 use piperine_solver::protocol::{
     EventNetId, NetId, AdvanceOutcome, SideLandingCause, AttemptOutcome, Ended, InstantMode, InstantOutcome, Protocol, ProtocolOptions, SetOutcome, ShadowOutcome,
@@ -237,4 +247,70 @@ impl HostInstants {
     fn commits(log: &Log) -> Vec<Call> {
         ScriptedLog::calls(log, |c| matches!(c, Call::HostCommit { .. }))
     }
+}
+
+/// A device with a `SESSION_PARAMETER` pin and a `PARAMETER` pin, both laid out `{ v, known }`.
+struct Knower;
+
+/// The fields of the layout of both pins.
+static KNOWN_FIELDS: [ShapeField; 2] = [
+    ShapeField { name: Str::from_static("v"), leaf: leaf::F64, offset: 0, count: 1 },
+    ShapeField { name: Str::from_static("known"), leaf: leaf::BOOL, offset: 8, count: 1 },
+];
+
+/// The layout of both pins.
+static KNOWN_LAYOUT: ShapeLayout = ShapeLayout { size: 16, align: 8, fields: List::from_slice(&KNOWN_FIELDS) };
+
+impl Knower {
+    /// The pins `k` (session) and `p` (parameter).
+    fn shape() -> SharedShape {
+        let mut builder = ShapeBuilder::new();
+        builder.discrete_pin(DiscretePinSpecification::new("k", &KNOWN_LAYOUT, Linkage::session_parameter()));
+        builder.discrete_pin(DiscretePinSpecification::new("p", &KNOWN_LAYOUT, Linkage::parameter()));
+        builder.freeze().expect("the knower shape freezes")
+    }
+
+    /// The device type.
+    fn device_type() -> &'static RawDeviceType {
+        static DEVICE_TYPE: OnceLock<RawDeviceType> = OnceLock::new();
+        DEVICE_TYPE.get_or_init(|| RawDeviceType::implemented_by::<Knower>("knower"))
+    }
+}
+
+impl DeviceImplementation for Knower {
+    fn default_shape() -> &'static SharedShape {
+        static SHAPE: OnceLock<SharedShape> = OnceLock::new();
+        SHAPE.get_or_init(Knower::shape)
+    }
+
+    fn create(_: &ParameterValues<'_>) -> Result<(Self, SharedShape), Fault> {
+        Ok((Knower, Self::default_shape().clone()))
+    }
+
+    fn evaluate(&self, _: FunctionIndex, _: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
+        Ok(())
+    }
+}
+
+#[test]
+fn core04_ac4_solver_recognise_known_flag_layout_field_what() {
+    // CORE-04 AC 4, ABI §5.3: the `known` field is set for a `SESSION_PARAMETER` pin alone; on a `PARAMETER` pin of
+    // the same layout it is an ordinary field, which a value written to the first field leaves 0
+    let mut builder = CircuitBuilder::new("known");
+    builder.session_param("k", ParamValue::Real(7.0));
+    builder.device(Knower::device_type(), "x1", &[("p", ParamValue::Real(2.0))], &[]);
+    let circuit = builder.build().expect("bind");
+    let bound = circuit.bound();
+    let plan = bound.digital.plan();
+    let BoundNet::Net(session) = bound.names.pins[0].discrete[0] else { panic!("k is a net") };
+    let parameter = bound.names.params[&("x1".to_string(), "p".to_string())];
+    let bytes = |at: usize| plan.nets[at].initial_value.clone();
+    let expected = |value: f64, known: u8| {
+        let mut wanted = value.to_le_bytes().to_vec();
+        wanted.push(known);
+        wanted.resize(16, 0);
+        wanted
+    };
+    assert_eq!(bytes(session.0 as usize), expected(7.0, 1), "the session gave `k`");
+    assert_eq!(bytes(parameter.0 as usize), expected(2.0, 0), "`known` of a parameter pin is not the solver's");
 }

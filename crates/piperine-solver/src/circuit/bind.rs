@@ -128,11 +128,17 @@ impl ParamValue {
             }
             _ => return Err("the value does not fit the first field of the layout".into()),
         }
-        // a layout whose second field is a BOOL `known` flag (a session parameter's) says the value was given
-        if let Some(flag) = layout.fields.iter().nth(1).filter(|f| f.name.as_str() == "known" && f.leaf == leaf::BOOL) {
-            if let Some(byte) = bytes.get_mut(flag.offset as usize) {
-                *byte = 1;
-            }
+        Ok(bytes)
+    }
+
+    /// The bytes of the value the session gave in the layout of a `SESSION_PARAMETER` pin: [`encode`](Self::encode),
+    /// and a second field named `known`, of leaf `BOOL`, set to 1 (ABI §5.3). A field of that name on a pin of
+    /// another linkage is an ordinary field.
+    pub(crate) fn encode_session(&self, layout: &ShapeLayout) -> std::result::Result<Vec<u8>, String> {
+        let mut bytes = self.encode(layout)?;
+        let flag = layout.fields.iter().nth(1).filter(|field| field.name.as_str() == "known" && field.leaf == leaf::BOOL);
+        if let Some(byte) = flag.filter(|_| !matches!(self, ParamValue::Bytes(_))).and_then(|flag| bytes.get_mut(flag.offset as usize)) {
+            *byte = 1;
         }
         Ok(bytes)
     }
@@ -432,6 +438,13 @@ impl BindBound {
     pub(crate) fn net_bytes(&self, name: &str, value: &ParamValue) -> Result<(DigitalNetId, Vec<u8>)> {
         let fail = |why: String| AnalogError::simple(SolverDomain::Device, format!("net `{name}`: {why}"));
         let net = self.digital.plan().net_by_name(name).ok_or_else(|| fail("no discrete net of the design has that name".into()))?;
+        let session = name.strip_prefix('$').is_some_and(|parameter| self.names.nets.get(&format!("named:{parameter}")) == Some(&net));
+        let value = if session {
+            let layout = self.digital.plan().net_layout(net).ok_or_else(|| fail("no device pin reads it, so it has no layout".into()))?;
+            return Ok((net, value.encode_session(layout).map_err(fail)?));
+        } else {
+            value
+        };
         let bytes = match (self.digital.plan().net_layout(net), self.slice_layouts.get(&net)) {
             (Some(layout), _) => BindBound::encoded(layout, value),
             (None, Some(slice)) => slice.with_shape_layout(|layout| BindBound::encoded(layout, value)),
@@ -1126,7 +1139,7 @@ impl Bind<'_> {
                     }
                     return Err(Bind::error(path, format!("global `{pname}` names a session parameter nobody set")));
                 };
-                let bytes = value.encode(pin.layout).map_err(|e| Bind::error(path, format!("`{pname}`: {e}")))?;
+                let bytes = value.encode_session(pin.layout).map_err(|e| Bind::error(path, format!("`{pname}`: {e}")))?;
                 Ok(Some((format!("named:{pname}"), format!("${pname}"), Some(bytes))))
             }
         }
