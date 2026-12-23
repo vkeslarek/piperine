@@ -18,7 +18,7 @@ use crate::pom::{BodyClosureParam, DeclarationId, DeclarationKind, BodyExpressio
 impl ValueLowering<'_, '_, '_> {
     /// `|params| body`, its captured mutable locals copied first.
     pub(super) fn lower_closure(&mut self, scope: &mut ElaboratorScope, closure: BodyExpressionId, params: &[BodyClosureParam], body: BodyExpressionId, origin: IrOrigin) -> Option<LoweredExpr> {
-        if self.leaf_type_of_expression(closure).is_some() {
+        if self.leaf_type_of_expression(scope, closure).is_some() {
             return self.lower_leaf(scope, closure, origin);
         }
         let span = self.state.design.expression_node(closure).span;

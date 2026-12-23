@@ -167,7 +167,7 @@ impl ValueLowering<'_, '_, '_> {
             return None;
         };
         // a value of a closure group lowered as an enum over its leaves has that enum's type (`leaf_values.rs`)
-        let ty = self.leaf_type_of_expression(expr).unwrap_or(ty);
+        let ty = self.leaf_type_of_expression(scope, expr).unwrap_or(ty);
         // An event read as a `bool` is `fired(k)` (§13 rules 2 and 9, `event_reads.rs`).
         if self.state.types.event_read(expr) {
             return self.digital().lower_event_read(scope, expr);
@@ -812,7 +812,7 @@ impl ValueLowering<'_, '_, '_> {
             self.refuse(file, span, ValueForm::NameWhoseTypeIsNotValueType);
             return None;
         };
-        let ty = self.leaf_type_of_binding(binding).unwrap_or(ty);
+        let ty = self.leaf_type_of_binding(scope, binding).unwrap_or(ty);
         let index = scope.values.locals.len() as u32;
         scope.values.locals.push(Local { name, value_type: ty, mutable: assignable });
         scope.values.local_index.insert(binding, index);

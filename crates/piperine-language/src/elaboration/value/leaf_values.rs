@@ -93,15 +93,21 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// The enum type of the expression `expr` when it holds a value of a group lowered as one.
-    pub(super) fn leaf_type_of_expression(&mut self, expr: BodyExpressionId) -> Option<ValueType> {
-        let group = self.leaf_groups().of_expression(expr)?;
+    pub(super) fn leaf_type_of_expression(&mut self, scope: &ElaboratorScope, expr: BodyExpressionId) -> Option<ValueType> {
+        let group = self.leaf_groups().of_expression(expr).filter(|_| Self::lowers_leaves(scope))?;
         self.leaf_enum(group).map(ValueType::Enum)
     }
 
     /// The enum type of the local `binding` when it holds a value of a group lowered as one.
-    pub(super) fn leaf_type_of_binding(&mut self, binding: DeclarationId) -> Option<ValueType> {
-        let group = self.leaf_groups().of_binding(binding)?;
+    pub(super) fn leaf_type_of_binding(&mut self, scope: &ElaboratorScope, binding: DeclarationId) -> Option<ValueType> {
+        let group = self.leaf_groups().of_binding(binding).filter(|_| Self::lowers_leaves(scope))?;
         self.leaf_enum(group).map(ValueType::Enum)
+    }
+
+    /// Whether `scope` lowers a group as its enum: not in the body of a `fn` expanded inside a differentiated value, where a
+    /// closure chosen at run time is the value its expansion differentiates (§14.2.3).
+    fn lowers_leaves(scope: &ElaboratorScope) -> bool {
+        !scope.analog.differentiated || scope.analog.expanding.is_empty()
     }
 
     /// The arena entry of the enum of `group` under the substitution being lowered, added on its first use.
