@@ -85,3 +85,13 @@ fn own02_ac4_initial_value_given_module_does_not_hold() {
     let source = ir.bodies().find(|body| body.name() == "Src").expect("the child's body");
     assert_eq!(source.carriers()[0].initial_value, Some(TypeConstant::Integer(1)));
 }
+
+#[test]
+fn a_connected_in_port_takes_the_connection() {
+    // §8.1.7: the instance's port is the parent's net, which starts at the parent's value; the port's own is the top's alone
+    let ir = SourceElaboration::ir("module Leaf(in a: Bit<u8> = 9) { }\nmodule Top(in b: Bit<u8> = 3) { signal s: Bit<u8> = 5; let leaf = Leaf(s); }", "Top");
+    let leaf = ir.instance_at("Top.leaf").expect("the instance");
+    assert_eq!(leaf.net(0).map(|net| (net.path().to_string(), net.initial_value())), Some(("Top.s".to_string(), Some(TypeConstant::Integer(5)))));
+    assert_eq!(leaf.body().carriers()[0].initial_value, None);
+    assert_eq!(ir.top().body().carriers()[0].initial_value, Some(TypeConstant::Integer(3)));
+}
