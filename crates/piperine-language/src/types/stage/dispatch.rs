@@ -3,7 +3,8 @@
 //! and the function values of each.
 
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId};
-use crate::types::generics::generics::GenericBound;
+use crate::types::generics::bounds::BoundCheck;
+use crate::types::check::Checker;
 use crate::types::{ArgumentMatch, Callee, CheckedType, GenericSignature, GenericValue, Substitution};
 
 use super::environments::EnvironmentId;
@@ -21,20 +22,6 @@ struct BoundCall {
 }
 
 impl StageInference<'_, '_> {
-    /// How many blanket `impl`s deep a bound is followed before it is taken to hold.
-    const BOUND_CHAIN: usize = 16;
-
-    /// Whether a blanket `impl` that asks `bound` of its type may apply to `ty`. A trait of the design is implemented by the
-    /// `impl`s written for it, so a type with none does not meet it; a trait of `std`, whose bound some types meet by their
-    /// shape, and every other bound are taken to hold, which only adds a candidate.
-    fn blanket_bound_holds(&self, ty: &CheckedType, bound: &GenericBound, depth: usize) -> bool {
-        let GenericBound::Trait { declaration, .. } = bound else { return true };
-        if self.design.is_declared_in_std(*declaration) || depth == 0 {
-            return true;
-        }
-        self.types.traits.implements(ty, *declaration, &mut |ty, bound| self.blanket_bound_holds(ty, bound, depth - 1))
-    }
-
     /// The functions the call `expr` through a bound runs in the current environment, each with the environment its body
     /// is read in; `None` for any other call, when the instance does not fix the receiver, or when the trait's function
     /// writes its stage (`#[stage]`), which is the contract of every `impl`.
@@ -50,7 +37,10 @@ impl StageInference<'_, '_> {
         }
         let wanted: Vec<GenericValue> = wanted.iter().map(|value| outer.folded_value(self.design, value)).collect();
         let trait_declaration = self.design.declaration_data(item).parent?;
-        let mut entries = self.types.traits.implementations(item, &receiver, &mut |ty, bound| self.blanket_bound_holds(ty, bound, Self::BOUND_CHAIN));
+        // a blanket `impl` is a candidate when the receiver meets its bounds, judged as a call of the checker judges them
+        let design = self.design;
+        let mut checker = None;
+        let mut entries = self.types.traits.implementations(item, &receiver, &mut |ty, bound| BoundCheck::new(checker.get_or_insert_with(|| Checker::new(design))).satisfies(ty, bound));
         // several headed `impl`s of one trait (`Resolve<A>`, `Resolve<B>`): the one the bound's arguments name
         if entries.len() > 1 && !wanted.is_empty() {
             let named: Vec<(DeclarationId, DeclarationId)> = entries.iter().copied().filter(|(entry, _)| self.types.impl_header(*entry).is_some_and(|header| header.trait_arguments == wanted)).collect();

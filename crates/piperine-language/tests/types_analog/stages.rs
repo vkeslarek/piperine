@@ -509,6 +509,9 @@ fn stage_of_locals_that_reassign_each_other_is_linear_work() {
     // T758: the stage of a ring of reassigned locals is one least fixed point, reached in work linear in the source. A walk
     // that decides a part again on every path through the ring is exponential: four times the locals would be far past
     // five times the decisions.
+    // The 5 is derived, not measured: each local adds the same source, and each part of it is decided once and again only
+    // as often as a value it reads rises, at most the height of the order of stages. So the work of `n` locals is `c * n + d`
+    // with `d >= 0` for the fixed part of the source, and decisions(40) / decisions(10) is at most 4; 5 is the margin.
     let flat = |at: usize, grows: String, scales: String| format!("if x > {at}.0 {{ {grows} }} else {{ {scales} }}\n");
     let nested = |at: usize, grows: String, scales: String| format!("if x > {at}.0 {{ match k {{ 0 => {{ {grows} }} _ => {{ if x < 1.0 {{ {scales} }} }} }} }}\n");
     let (few, many) = (ReassignedLocals::decisions(10, flat), ReassignedLocals::decisions(40, flat));
@@ -566,4 +569,16 @@ fn a_generic_function_passed_as_a_value_carries_its_instance_and_a_blanket_impl_
         let found = CheckedSource::standard_outcome(&format!("{items}module Top() {{ {body} }}"));
         assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0601"], "{body}: {found:?}");
     }
+}
+
+#[test]
+fn a_blanket_impl_under_a_std_trait_bound_is_a_candidate_only_for_a_type_that_meets_it() {
+    // STAGE-02: `N` derives no `PartialEq`, so the blanket `impl` is none of its candidates and the program is legal;
+    // `P` derives it, and the call through the bound runs the blanket's `emit`
+    let items = "trait Noter { fn note(self) -> f64; }\nimpl<T: PartialEq> Noter for T { fn note(self) -> f64 { emit(\"trace\", v: 1.0); 1.0 } }\n\
+                 struct N {}\nimpl Noter for N { fn note(self) -> f64 { 2.0 } }\n#[derive(Repr, PartialEq)]\nstruct P {}\n\
+                 fn t<T: Noter>(x: T) -> f64 { x.note() }\n";
+    CheckedSource::assert_standard_top_clean(&format!("{items}module Top() {{ let y = t(N {{}}); }}"), "Top");
+    let found = CheckedSource::standard_outcome(&format!("{items}module Top() {{ let y = t(P {{}}); }}"));
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0601"], "{found:?}");
 }
