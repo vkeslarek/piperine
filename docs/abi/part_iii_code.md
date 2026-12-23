@@ -94,19 +94,19 @@ an accepted solution the solver takes the smallest of every step bound that the 
 functions hold. Positive infinity bounds nothing; any other value MUST be finite and positive, and the
 fault names the function.
 
-**7.2 The two kinds of function.** A function is **analog** when it writes an analog table or
-`STEP_BOUND`, and **digital** when it writes a pin. A function MUST NOT do both. The kind is not
+**7.2 The two kinds of function.** A function is **digital** when it writes a pin and **analog** when it
+writes none. A function MUST NOT write both a pin and an analog table or `STEP_BOUND`. The kind is not
 stored: it is this definition, and `piperine-abi` implements it once for every consumer.
 
-Two sorts of function are never called. One that writes nothing is neither kind; its reads are checked
-for known constants and indices in range (V2, V3) and for nothing else; this costs nothing, because
-neither solver calls a function that writes nothing. One whose only writes are traces is analog, and no
-solve needs it (6.6).
+Every analog function a shape declares is called: its presence decides, not its writes. One that writes
+nothing, or only traces (6.6), gives a solve no value, but its fault ends the run and its records reach
+the host, so every solve needs it. A producer that has no such code to run declares no function, and
+the device costs nothing.
 
 | | Analog function | Digital function |
 | --- | --- | --- |
 | Called by | the analog solver | the digital solver |
-| Called when | a solve needs one of its writes other than a trace, and the bytes it reads differ from those of its last call | at a microstep, in dependency order, when something it reads changed; once at the first instant of an analysis from initial values; and on the shadow store |
+| Called when | a solve needs one of its writes other than a trace, or it has none, and the bytes it reads differ from those of its last call: at most once per Newton iteration | at a microstep, in dependency order, when something it reads changed; once at the first instant of an analysis from initial values; and on the shadow store |
 | Partials wanted | those against continuous pins, limits and small-signal sources; every one in a sensitivity analysis | none; every one in a sensitivity analysis |
 | Statuses | `OK`, `FAULT` | `OK`, `FAULT`, and `RESHAPE` under 9.3 |
 | A fault is reported with | the instance path, the function's name and origin | the tick and the instance path |

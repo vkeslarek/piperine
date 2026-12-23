@@ -3,9 +3,9 @@
 
 use std::mem::size_of;
 
-use piperine_abi::raw::{MAJOR, MINOR, RawTerm, SYMBOL, SpecifiedConstants, SpecifiedStructs, term_operator};
+use piperine_abi::raw::{List, MAJOR, MINOR, RawTerm, SYMBOL, ShapeField, ShapeLayout, SpecifiedConstants, SpecifiedStructs, Str, leaf, term_operator};
 use piperine_abi::shape::builder::{ShapeBuilder, SharedShape};
-use piperine_abi::shape::specification::{ContinuousPinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
+use piperine_abi::shape::specification::{ContinuousPinSpecification, DiscretePinFlag, DiscretePinSpecification, FunctionSpecification, Linkage, Read, TermEnd, TermOperator, TermSpecification, Write};
 use piperine_abi::shape::view::ShapeView;
 
 use crate::specification_tables::SpecificationTables;
@@ -45,7 +45,7 @@ fn every_struct_has_the_size_and_offsets_of_the_specification() {
 fn every_constant_has_the_value_of_the_specification() {
     let specification = SpecificationTables::read();
     let groups = SpecifiedConstants::groups();
-    assert_eq!(groups.len(), 11, "the specification has 11 groups");
+    assert_eq!(groups.len(), 12, "the specification has 12 groups (`delay_interpolation` the twelfth, SM-25)");
     let names: Vec<&str> = groups.iter().map(|group| group.name).collect();
     for listed in specification.groups.keys() {
         assert!(names.contains(&listed.as_str()), "the specification has the group `{listed}` and no Rust group stands for it");
@@ -98,4 +98,32 @@ fn the_last_accepted_term_has_the_annex_c_layout() {
     let view = ShapeView::of(raw).expect("the view reads the shape");
     let (_, read) = view.terms().next().expect("one term");
     assert_eq!(read.operator, TermOperator::LastAccepted);
+}
+
+/// A device whose one record stream `s` holds a text leaf (ABI §1.7).
+struct TextRecordDevice;
+
+impl TextRecordDevice {
+    /// The shape with the field `v` of leaf `TEXT` and `count`, or the refusal of the validator.
+    fn frozen(count: u32) -> Result<SharedShape, String> {
+        let fields = [ShapeField { name: Str::from_str("v"), leaf: leaf::TEXT, offset: 0, count }];
+        let layout = ShapeLayout { size: 4 * count, align: 4, fields: List::from_slice(&fields) };
+        let mut builder = ShapeBuilder::new();
+        builder.discrete_pin(DiscretePinSpecification::new("s", &layout, Linkage::private()).origin("records.msl:1:1").flag(DiscretePinFlag::RecordStream));
+        builder.freeze().map_err(|refused| format!("{refused:?}"))
+    }
+}
+
+#[test]
+fn a_record_text_field_is_a_leaf_index() {
+    // the leaf is the twelfth constant, with the size of a `U32` (ABI §1.6), and a record field of it is one value (§1.7)
+    assert_eq!((leaf::TEXT, ShapeField::leaf_size(leaf::TEXT)), (12, Some(4)));
+    let shape = TextRecordDevice::frozen(1).expect("a text field freezes");
+    // SAFETY: the pointer stays valid while `shape` lives, which outlives the borrow.
+    let raw = unsafe { &*shape.as_raw() };
+    let pin = raw.discrete_pins.get(0).expect("the record stream");
+    let field = pin.layout.fields.get(0).expect("one field");
+    assert_eq!((pin.layout.size, field.leaf, field.offset, field.count), (4, leaf::TEXT, 0, 1));
+    let refused = TextRecordDevice::frozen(2).err().expect("two text values are no field");
+    assert!(refused.contains("text leaf of count 2"), "{refused}");
 }

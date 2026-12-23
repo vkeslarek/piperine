@@ -130,8 +130,7 @@ impl<'a> Contributions<'a> {
         match kind {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Param(_) | Expression::Probe { .. } | Expression::Environment(_) => Vec::new(),
             Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => Vec::new(),
-            Expression::Closure { .. } | Expression::If { .. } | Expression::Block { .. } => Vec::new(),
-            Expression::Unwrap { is, value, .. } => vec![*is, *value],
+            Expression::Closure { .. } | Expression::Dispatch { .. } | Expression::If { .. } | Expression::Block { .. } => Vec::new(),
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => vec![*expression],
             Expression::LevelCast { expression, .. } => vec![*expression],
             Expression::Binary { left: lhs, right: rhs, .. } => vec![*lhs, *rhs],
@@ -141,7 +140,7 @@ impl<'a> Contributions<'a> {
             Expression::Stimulus { magnitude: mag, phase, .. } => [*mag].into_iter().chain(*phase).collect(),
             Expression::SessionParameter { .. } => Vec::new(),
             Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
-            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => kind.operands(),
+            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Ddx { .. } | Expression::Panic { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => kind.operands(),
         }
     }
 }

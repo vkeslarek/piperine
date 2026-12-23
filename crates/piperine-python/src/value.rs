@@ -67,6 +67,7 @@ impl PythonValue {
     fn composite(py: Python<'_>, value: &CompositeCell) -> PyResult<Py<PyAny>> {
         match value {
             CompositeCell::Scalar(cell) => PythonValue::of_cell(py, cell),
+            CompositeCell::Text(text) => text.into_py_any(py),
             CompositeCell::Struct { form, fields, .. } => match form {
                 TypeFieldsForm::Tuple => PythonValue::tuple(py, fields.iter().map(|(_, part)| part)),
                 TypeFieldsForm::Named | TypeFieldsForm::Unit => PythonValue::mapping(py, fields.iter().map(|(name, part)| (name.as_str(), part))),

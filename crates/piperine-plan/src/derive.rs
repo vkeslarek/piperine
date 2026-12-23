@@ -128,8 +128,9 @@ impl DeriveParamReads {
             Expression::Real(_) | Expression::Bool(_) | Expression::Unit | Expression::Local(_) | Expression::Probe { .. } | Expression::Environment(_) | Expression::Integer(_) | Expression::FloatBits(_) | Expression::Wide(_) | Expression::Carrier(_) | Expression::Flow { .. } | Expression::Previous(_) | Expression::Fired(_) | Expression::Derivative(_) | Expression::Delay(_) | Expression::Convolution(_) | Expression::LastAccepted(_) | Expression::Noise(_) | Expression::ParamPrevious(_) | Expression::Others(_) | Expression::Resolve { .. } => {}
             Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::LevelCast { expression: expr, .. } | Expression::Table { abscissa: expr, .. } | Expression::TableSlope { abscissa: expr, .. } | Expression::TableDerivative { abscissa: expr, .. } => DeriveParamReads::walk(ir, *expr, out),
             Expression::Closure { body, .. } => DeriveParamReads::walk(ir, *body, out),
+            Expression::Dispatch { .. } => DeriveParamReads::walk_all(ir, &ir.expression(expr).operands(), out),
             Expression::CarrierElement { index, .. } | Expression::ElementPrevious { index, .. } | Expression::ElementChanged { index, .. } => DeriveParamReads::walk(ir, *index, out),
-            Expression::Binary { left: first, right: second, .. } | Expression::Unwrap { is: first, value: second, .. } | Expression::Same { first, second } => DeriveParamReads::walk_all(ir, &[*first, *second], out),
+            Expression::Binary { left: first, right: second, .. } | Expression::Same { first, second } => DeriveParamReads::walk_all(ir, &[*first, *second], out),
             Expression::If { condition: cond, then, otherwise } => DeriveParamReads::walk_all(ir, &[*cond, *then, *otherwise], out),
             Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => DeriveParamReads::walk_all(ir, args, out),
             Expression::Method { receiver, arguments: args, .. } => {
@@ -147,7 +148,7 @@ impl DeriveParamReads {
             Expression::Limit { unlimited: x, limiter: f, seed, .. } => DeriveParamReads::walk_all(ir, &[*x, *f].into_iter().chain(*seed).collect::<Vec<_>>(), out),
             Expression::SessionParameter { .. } => {}
             Expression::Stimulus { magnitude: mag, phase, .. } => DeriveParamReads::walk_all(ir, &[*mag].into_iter().chain(*phase).collect::<Vec<_>>(), out),
-            control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => {
+            control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::FunctionRef(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Ddx { .. } | Expression::Default(_)) => {
                 DeriveParamReads::walk_all(ir, &control.operands(), out);
                 for stmt in control.statements() {
                     DeriveParamReads::walk_all(ir, &ir.statement(*stmt).operands(), out);

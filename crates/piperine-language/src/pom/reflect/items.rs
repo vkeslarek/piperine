@@ -74,11 +74,6 @@ impl<'d> ReflectedFunction<'d> {
         }
     }
 
-    /// Whether the function was declared `const`.
-    pub fn is_const(self) -> bool {
-        self.data().is_const
-    }
-
     /// The ABI string of `extern "C" fn`, without quotes.
     pub fn abi(self) -> Option<&'d str> {
         match &self.data().abi {

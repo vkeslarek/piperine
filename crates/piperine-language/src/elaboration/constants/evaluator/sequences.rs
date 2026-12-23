@@ -3,14 +3,16 @@
 use piperine_ir::{TypeConstant, IrReal};
 use super::control::{ControlArgument, FnValue};
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm, StructureForm, ValueForm};
-use crate::pom::{BinaryOperator, BodyExpressionId};
+use crate::refusal::forms::{StructureForm, ValueForm};
+use crate::pom::{BinaryOperator, BodyExpressionId, BodyExpressionKind, LanguageItem};
+use std::cmp::Ordering;
+use piperine_numbers::dynamic::DynamicInteger;
 use crate::types::{CalleeMethod, CheckedType};
 
 impl ConstEval<'_, '_> {
     /// The elements of the iterator, array or range `value` is, in order. A range without both
     /// bounds, or over floats, is not an iterator (H.6 rule 3).
-    pub(super) fn elements_of(&self, expr: BodyExpressionId, value: TypeConstant) -> Result<Vec<TypeConstant>, ConstFault> {
+    pub(super) fn elements_of(&mut self, expr: BodyExpressionId, value: TypeConstant) -> Result<Vec<TypeConstant>, ConstFault> {
         let (kind, parts) = self.parts_of(expr, value, "an iteration over a value")?;
         match kind {
             CompositeKind::Array => Ok(parts),
@@ -22,10 +24,49 @@ impl ConstEval<'_, '_> {
                     }
                     Ok((first..end).map(|v| TypeConstant::Integer(v)).collect())
                 }
-                _ => Err(ConstFault::refused(expr, ConstantForm::RangeWhoseBoundsAreNotIntegers)),
+                (first, last) => self.wide_elements(expr, (first, last), inclusive),
             },
-            _ => Err(ConstFault::refused(expr, ConstantForm::IterationOverValueThatIsNotArray)),
+            _ => Err(ConstFault::mistyped(expr, "an iteration over a value that is not an array, a range or an iterator")),
         }
+    }
+
+    /// The integers of a range whose bounds are wider than 64 bits, in order, at most 2^24 of them as of any range.
+    fn wide_elements(&mut self, expr: BodyExpressionId, (first, last): (TypeConstant, TypeConstant), inclusive: bool) -> Result<Vec<TypeConstant>, ConstFault> {
+        let ty = self.range_element(expr).ok_or_else(|| ConstFault::internal(expr, "a range the checker gave no element type"))?;
+        let (Some(first), Some(last), Some((width, signed))) = (self.integer_of(&ty, first), self.integer_of(&ty, last), ty.integer_shape()) else {
+            return Err(ConstFault::mistyped(expr, "a range whose bounds are not integers"));
+        };
+        let one = DynamicInteger::from_i128(width, signed, 1);
+        let (mut next, mut values) = (first, Vec::new());
+        loop {
+            let order = next.compare(&last);
+            if order == Ordering::Greater || (order == Ordering::Equal && !inclusive) {
+                return Ok(values);
+            }
+            if values.len() == 1 << 24 {
+                return Err(ConstFault::Panic { expression: expr, what: "an iteration over more than 2^24 values (§1 rule 11)".to_string() });
+            }
+            values.push(self.integer_constant(&next));
+            if order == Ordering::Equal {
+                return Ok(values);
+            }
+            next = next.wrapping_add(&one);
+        }
+    }
+
+    /// The type of the bounds of the range `expr` is, or of the receiver of the row `expr` calls.
+    pub(super) fn range_element(&self, expr: BodyExpressionId) -> Option<CheckedType> {
+        let element = |of: BodyExpressionId| match self.typed(of) {
+            Some(CheckedType::Range { element, .. } | CheckedType::Iterator { element, .. }) => Some(*element),
+            _ => None,
+        };
+        element(expr).or_else(|| match &self.design.expression_node(expr).kind {
+            // the range of a `for` has its bounds' type alone
+            BodyExpressionKind::Range { low: Some(bound), .. } | BodyExpressionKind::Range { high: Some(bound), .. } => self.typed(*bound),
+            BodyExpressionKind::MethodCall { receiver, .. } => element(*receiver),
+            BodyExpressionKind::Call { arguments, .. } => element(arguments.first()?.value),
+            _ => None,
+        })
     }
 
     /// A row of Appendix H.5 to H.7 over an array, a range or an iterator: `Some` result, `None`
@@ -38,9 +79,10 @@ impl ConstEval<'_, '_> {
         is_row.then(|| self.run_row(expr, method, recv, args, bindings))
     }
 
-    /// The closure or function an argument of a row is.
-    pub(super) fn closure_argument(&mut self, expr: BodyExpressionId, arg: BodyExpressionId) -> Result<FnValue, ConstFault> {
-        self.fn_value_of(arg).ok_or(ConstFault::refused(expr, ConstantForm::ArgumentThatIsNotClosureOrFunction))
+    /// The function an argument of a row is: any value of a function type, a closure written in place, a `fn` name, a local
+    /// that holds one, a field read, an `if` that chooses one or a tuple part alike (§22.10).
+    pub(super) fn closure_argument(&mut self, expr: BodyExpressionId, arg: BodyExpressionId, bindings: &Bindings) -> Result<FnValue, ConstFault> {
+        self.function_value(arg, bindings)?.ok_or(ConstFault::mistyped(expr, "an argument that is not a closure or a function"))
     }
 
     /// `function` called on `values`.
@@ -53,7 +95,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn test_with(&mut self, expr: BodyExpressionId, function: &FnValue, values: Vec<TypeConstant>, bindings: &Bindings) -> Result<bool, ConstFault> {
         match self.call_with(expr, function, values, bindings)? {
             TypeConstant::Bool(holds) => Ok(holds),
-            _ => Err(ConstFault::refused(expr, ConstantForm::ClosureThatDoesNotGiveBool)),
+            _ => Err(ConstFault::mistyped(expr, "a closure that does not give a `bool`")),
         }
     }
 
@@ -102,9 +144,10 @@ impl ConstEval<'_, '_> {
             }
             CalleeMethod::ArrayGet => {
                 let elements = self.elements_of(expr, receiver)?;
-                match self.fold(args[0], bindings)? {
-                    TypeConstant::Integer(at) => Ok(self.optional(usize::try_from(at).ok().and_then(|at| elements.get(at)).copied())),
-                    _ => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
+                let folded = self.fold(args[0], bindings)?;
+                match self.saturated_integer(args[0], folded) {
+                    Some(at) => Ok(self.optional(usize::try_from(at).ok().and_then(|at| elements.get(at)).copied())),
+                    None => Err(ConstFault::refused(expr, StructureForm::IndexThatIsNotInteger)),
                 }
             }
             CalleeMethod::RangeContains => {
@@ -123,13 +166,13 @@ impl ConstEval<'_, '_> {
                 }
             }
             CalleeMethod::IteratorMap | CalleeMethod::IteratorFilter | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll => {
-                let function = self.closure_argument(expr, args[0])?;
+                let function = self.closure_argument(expr, args[0], bindings)?;
                 let elements = self.elements_of(expr, receiver)?;
                 self.adapt(expr, method, &function, elements, bindings)
             }
             CalleeMethod::IteratorFold => {
                 let mut accumulator = self.fold(args[0], bindings)?;
-                let function = self.closure_argument(expr, args[1])?;
+                let function = self.closure_argument(expr, args[1], bindings)?;
                 for element in self.elements_of(expr, receiver)? {
                     accumulator = self.call_with(expr, &function, vec![accumulator, element], bindings)?;
                 }
@@ -139,7 +182,7 @@ impl ConstEval<'_, '_> {
             CalleeMethod::IteratorCount => count(self.elements_of(expr, receiver)?.len()),
             CalleeMethod::IteratorZip => {
                 let other = self.fold(args[0], bindings)?;
-                let (first, second) = (self.elements_of(expr, receiver)?, self.elements_of(expr, other)?);
+                let (first, second) = (self.elements_of(expr, receiver)?, self.elements_of(args[0], other)?);
                 let pairs = first.into_iter().zip(second).map(|(a, b)| self.make(CompositeKind::Tuple, vec![a, b])).collect();
                 Ok(self.make(CompositeKind::Array, pairs))
             }
@@ -153,7 +196,7 @@ impl ConstEval<'_, '_> {
                 elements.reverse();
                 Ok(self.make(CompositeKind::Array, elements))
             }
-            _ => Err(ConstFault::refused(expr, ConstantForm::RowOutsideAppendixRows)),
+            _ => Err(ConstFault::without_row(expr, "a row outside Appendix H.5 to H.7")),
         }
     }
 
@@ -196,18 +239,42 @@ impl ConstEval<'_, '_> {
         }
     }
 
-    /// `sum()`: the elements added with `+` from the first, starting from zero (H.7 rule 9).
+    /// `sum()`: the elements added with `+` to `T::ZERO` (H.7 rule 9), a written `impl Add` of the element type run as `a + b`
+    /// runs it.
     pub(super) fn sum(&mut self, expr: BodyExpressionId, receiver: TypeConstant) -> Result<TypeConstant, ConstFault> {
         let elements = self.elements_of(expr, receiver)?;
-        let zero = match self.typed(expr) {
-            Some(CheckedType::F64) => TypeConstant::Real(IrReal::new(0.0)),
-            _ => TypeConstant::Integer(0),
-        };
-        let mut total = zero;
+        let own = self.typed(expr);
+        let add = own.as_ref().and_then(|own| self.written_item(LanguageItem::AddFunction, own)).filter(|add| !self.is_intrinsic_function(add.item));
+        let mut total = self.zero_of(expr, own.as_ref())?;
         for element in elements {
-            total = self.known_binary(expr, BinaryOperator::Add, (expr, total), (expr, element))?;
+            total = match &add {
+                Some(add) => {
+                    let outer = self.set_substitution(add.substitution.clone());
+                    let added = self.apply_function(expr, add.item, vec![ControlArgument { value: total }, ControlArgument { value: element }]);
+                    self.set_substitution(outer);
+                    added?
+                }
+                None => self.known_binary(expr, BinaryOperator::Add, (expr, total), (expr, element))?,
+            };
         }
         Ok(total)
+    }
+
+    /// `T::ZERO` of the element type `own` of a `sum` (H.7): the zero of a number type, else the `ZERO` of its written `impl Zero`.
+    fn zero_of(&mut self, expr: BodyExpressionId, own: Option<&CheckedType>) -> Result<TypeConstant, ConstFault> {
+        match own {
+            Some(CheckedType::F64) => Ok(TypeConstant::Real(IrReal::new(0.0))),
+            Some(CheckedType::F16 | CheckedType::F32 | CheckedType::F128) => Ok(TypeConstant::FloatBits(0)),
+            Some(own) if let Some((width, signed)) = own.integer_shape() => Ok(self.integer_constant(&DynamicInteger::from_i128(width, signed, 0))),
+            Some(own) => {
+                let zero = self.written_item(LanguageItem::ZeroConstant, own).ok_or_else(|| ConstFault::internal(expr, "the checker met `Zero` with an impl the instance does not have"))?;
+                let outer = self.set_substitution(zero.substitution);
+                let value = self.fold_constant(zero.item);
+                self.set_substitution(outer);
+                value
+            }
+            None => Err(ConstFault::internal(expr, "a `sum` the checker gave no element type")),
+        }
     }
 
     /// `r.contains(x)` (H.6 rule 1): each bound the range has is tested; no float is in a range
@@ -217,16 +284,16 @@ impl ConstEval<'_, '_> {
         let value = self.fold(sought, bindings)?;
         let (kind, parts) = self.parts_of(expr, range, "`contains` of a value")?;
         let CompositeKind::Range { low, high, inclusive } = kind else {
-            return Err(ConstFault::refused(expr, ConstantForm::ContainsOfValueThatIsNotRange));
+            return Err(ConstFault::mistyped(expr, "`contains` of a value that is not a range"));
         };
         let mut holds = true;
         let mut bounds = parts.into_iter();
         if low {
-            let lo = bounds.next().ok_or(ConstFault::refused(expr, ConstantForm::RangeWithNoLowBound))?;
+            let lo = bounds.next().ok_or(ConstFault::mistyped(expr, "a range with no low bound"))?;
             holds &= self.ordering_of(expr, own, lo, value)?.is_some_and(|o| o.is_le());
         }
         if high {
-            let hi = bounds.next().ok_or(ConstFault::refused(expr, ConstantForm::RangeWithNoHighBound))?;
+            let hi = bounds.next().ok_or(ConstFault::mistyped(expr, "a range with no high bound"))?;
             holds &= self.ordering_of(expr, own, value, hi)?.is_some_and(|o| if inclusive { o.is_le() } else { o.is_lt() });
         }
         Ok(TypeConstant::Bool(holds))

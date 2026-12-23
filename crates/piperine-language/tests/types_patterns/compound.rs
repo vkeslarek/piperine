@@ -299,21 +299,23 @@ fn if_let_some_binds_the_payload() {
 fn every_option_and_bool_row_types_with_a_closure_or_value() {
     // CAT-03 (Appendix H.3 and H.4): the rows, each with its signature. A closure takes the
     // payload as its parameter and its body's type is the result's.
-    // the second field of each row says whether the result is the optional of the type
-    let rows: [(&str, CalleeMethod, CheckedType, bool); 12] = [
-        ("o.unwrap()", CalleeMethod::Unwrap, CheckedType::UnsignedInteger(8), false),
-        ("o.expect(\"it is there\")", CalleeMethod::Expect, CheckedType::UnsignedInteger(8), false),
-        ("o.unwrap_or(4)", CalleeMethod::UnwrapOr, CheckedType::UnsignedInteger(8), false),
-        ("o.unwrap_or_else(|| 4)", CalleeMethod::UnwrapOrElse, CheckedType::UnsignedInteger(8), false),
-        ("o.map(|x| x + 1)", CalleeMethod::Map, CheckedType::UnsignedInteger(8), true),
-        ("o.map(|x| 2.5)", CalleeMethod::Map, CheckedType::F64, true),
-        ("o.and_then(|x| if x > 1 { Some(2.5) } else { None })", CalleeMethod::AndThen, CheckedType::F64, true),
-        ("o.or(p)", CalleeMethod::Or, CheckedType::UnsignedInteger(8), true),
-        ("o.is_some()", CalleeMethod::IsSome, CheckedType::Bool, false),
-        ("o.is_none()", CalleeMethod::IsNone, CheckedType::Bool, false),
-        ("c.then(|| 2.5)", CalleeMethod::Then, CheckedType::F64, true),
+    // the second field of each row is the intrinsic row the call is, `None` for a method `std/option.msl` writes in MSL, whose
+    // call is the method of the project it resolves to (re-pinned by T250, C148: `Option`'s methods are ordinary ones, and only
+    // `unwrap` and `expect` are `extern "intrinsic"`); the fourth says whether the result is the optional of the type
+    let rows: [(&str, Option<CalleeMethod>, CheckedType, bool); 12] = [
+        ("o.unwrap()", Some(CalleeMethod::Unwrap), CheckedType::UnsignedInteger(8), false),
+        ("o.expect(\"it is there\")", Some(CalleeMethod::Expect), CheckedType::UnsignedInteger(8), false),
+        ("o.unwrap_or(4)", None, CheckedType::UnsignedInteger(8), false),
+        ("o.unwrap_or_else(|| 4)", None, CheckedType::UnsignedInteger(8), false),
+        ("o.map(|x| x + 1)", None, CheckedType::UnsignedInteger(8), true),
+        ("o.map(|x| 2.5)", None, CheckedType::F64, true),
+        ("o.and_then(|x| if x > 1 { Some(2.5) } else { None })", None, CheckedType::F64, true),
+        ("o.or(p)", None, CheckedType::UnsignedInteger(8), true),
+        ("o.is_some()", None, CheckedType::Bool, false),
+        ("o.is_none()", None, CheckedType::Bool, false),
+        ("c.then(|| 2.5)", Some(CalleeMethod::Then), CheckedType::F64, true),
         // An unsuffixed integer literal with no position to take a type from is an `i32`.
-        ("c.then_some(7)", CalleeMethod::ThenSome, CheckedType::Integer(32), true),
+        ("c.then_some(7)", Some(CalleeMethod::ThenSome), CheckedType::Integer(32), true),
     ];
     let lets: String = rows.iter().enumerate().map(|(i, (call, ..))| format!("let r{i} = {call}; ")).collect();
     let src = CheckedSource::source("", &format!("let o: Option<u8> = Some(3); let p: Option<u8> = None; let c = 2.0 > 1.0; {lets}"));
@@ -323,7 +325,13 @@ fn every_option_and_bool_row_types_with_a_closure_or_value() {
         let wanted = if *wrapped { CheckedSource::optional_in(&design, ty.clone()) } else { ty.clone() };
         assert_eq!(types.local(NamedDeclaration::declaration(&design, &format!("r{i}"), false)), Some(&wanted), "{call}");
         let at = (0..design.expression_count()).map(|e| BodyExpressionId(e as u32)).find(|e| matches!(design.expression_node(*e).kind, BodyExpressionKind::MethodCall { .. }) && src[design.expression_node(*e).span.range()] == **call).unwrap_or_else(|| panic!("{call}"));
-        assert_eq!(types.method(at), Some(*method), "{call}");
+        assert_eq!(types.method(at), *method, "{call}");
+        if method.is_none() {
+            // the call is of the method of `impl<T> Option<T>` named as the call names it
+            let Some(piperine_language::types::Callee::Method(function)) = types.callee(at) else { panic!("{call}: {:?}", types.callee(at)) };
+            let name = design.declaration_data(function).name.as_ref().map(|name| name.text.clone()).unwrap_or_default();
+            assert!(call.starts_with(&format!("o.{name}(")), "{call} calls `{name}`");
+        }
     }
     // The closure of `map` has the payload as its parameter: `x` is a `u8`, so `x + 2.5` is a
     // mismatch; the body of `and_then` must be an `Option`.

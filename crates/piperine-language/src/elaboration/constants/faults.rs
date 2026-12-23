@@ -53,12 +53,14 @@ pub enum ConstFault {
         what: String,
     },
     /// A `const` read, at `expr`, while its own initializer is being folded: it depends on itself
-    /// (§3.9.2, `E0188`).
+    /// (§3.9.5, `E0188`, the message naming the chain).
     Cyclic {
         /// The cyclic constant read.
         expression: BodyExpressionId,
         /// The constant already being folded.
         constant: DeclarationId,
+        /// The constants from the first demand of `constant` back to it.
+        chain: crate::evaluation::DemandChain,
     },
     /// The file an `include_str!` at `expr` names has no text (§20 errors: `E0612`, `E0613`).
     File {
@@ -67,7 +69,7 @@ pub enum ConstFault {
         /// The file access fault.
         fault: FileFault,
     },
-    /// A fault with a diagnostic code of its own: the text `parse_table` or `parse_hex` reads does not fit the `const`'s type
+    /// A fault with a diagnostic code of its own: the text `parse_table` or `parse_hex` reads does not fit the type it is read at
     /// (`E0614`) or is not in the format (`E0706`, §22.6.4), `message` naming the source and the row; or an item read through
     /// `Self` that no `impl` writes for the instance's arguments (`E0161`, §3.7.8).
     Coded {
@@ -125,6 +127,32 @@ impl ConstFault {
     /// [`refused`](Self::refused) with `details` for the `{}` of the form's words.
     pub fn refused_with(expr: BodyExpressionId, form: impl Into<RefusedForm>, details: impl IntoIterator<Item = String>) -> ConstFault {
         ConstFault::Refused { expression: expr, refusal: Box::new(details.into_iter().fold(Refusal::of(form), Refusal::with_detail)) }
+    }
+
+    /// The fault of a value of a type its position does not take, reached at `expr` (`what`): the program is wrong, the check let
+    /// it through, and the evaluation says it as the type error it is, `E0180`. A form the evaluator cannot do is never this
+    /// fault: it is [`refused`](Self::refused) by name, or [`internal`](Self::internal) when the evaluator lacks what the check
+    /// should have given it.
+    pub fn mistyped(expr: BodyExpressionId, what: &str) -> ConstFault {
+        let message = format!("{what}: a value of a type its position does not take reaches the evaluation (§1.5)");
+        ConstFault::Coded { expression: expr, code: "E0180", message, label: "a value of the wrong type" }
+    }
+
+    /// The panic of the evaluation at `expr` (§1 rule 11): `E0104` in a required evaluation, naming `what`.
+    pub fn panicked(expr: BodyExpressionId, what: &str) -> ConstFault {
+        ConstFault::Panic { expression: expr, what: what.to_string() }
+    }
+
+    /// The evaluation at `expr` past a bound of Appendix C.2 (`what`): `E0106`.
+    pub fn past_bound(expr: BodyExpressionId, what: &str) -> ConstFault {
+        let message = format!("{what}: the evaluation passes a bound of Appendix C.2");
+        ConstFault::Coded { expression: expr, code: "E0106", message, label: "past the bound" }
+    }
+
+    /// A form the check accepted that the evaluator has no row for (`what`): a defect of the evaluator, `P0004`, never a
+    /// refusal of the model.
+    pub fn without_row(expr: BodyExpressionId, what: &str) -> ConstFault {
+        ConstFault::internal(expr, &format!("the evaluator has no row for {what}"))
     }
 
     /// The fault of a broken invariant of the evaluator at `expr`: `P0004` naming `what`.

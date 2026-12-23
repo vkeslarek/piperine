@@ -71,6 +71,15 @@ pub(super) enum Task {
     Leave,
     /// A closure's parameters are bound before its body is walked.
     BindParams(ExpressionId),
+    /// The arm `arm` of the dispatch `at` begins (the dispatched value held): its environment locals are bound to that value.
+    BindEnvironment {
+        /// The dispatch.
+        at: ExpressionId,
+        /// The arm, by its variant.
+        arm: usize,
+    },
+    /// The arm walked last ends, its body's value on the stack: the value joins what its `return`s carried.
+    CloseArm,
     /// A block begins: what its `let`s are initialized from is collected from here (`BlockEnd`).
     BlockStart,
     /// A block ends, its value on the stack when `valued`: the value also reads what the `let`s of the block read, and the
@@ -123,6 +132,8 @@ pub(super) struct DependencyWalk<'a> {
     charge: Vec<Sources>,
     affine: Vec<bool>,
     limits: Vec<Sources>,
+    /// Per `limit` site: what its input alone reads, what a function evaluated at a solution reads in its place.
+    limit_inputs: Vec<Sources>,
     stimuli: Vec<Sources>,
     /// While a reaction is walked: the sources of every expression it evaluates.
     reads: Option<Sources>,
@@ -138,6 +149,8 @@ pub(super) struct DependencyWalk<'a> {
     caps: Vec<Sources>,
     /// What each trace site writes, by site.
     traces: Vec<Sources>,
+    /// What the statements of the `analog` block that hold a `panic` read.
+    faults: Sources,
     /// The condition of each `if` whose arms are being walked, by the `if`'s expression id.
     held: HashMap<ExpressionId, SourceValue>,
     /// The conditions of the arms enclosing the statement being walked, outermost first: what a
@@ -212,6 +225,12 @@ impl<'a> DependencyWalk<'a> {
                 Task::Trace(site) => self.trace(site),
                 Task::Cap(site) => self.grow_cap(site),
                 Task::BindParams(id) => self.bind_closure_parameters(id),
+                Task::BindEnvironment { at, arm } => self.bind_arm_environment(at, arm),
+                Task::CloseArm => {
+                    let body = self.pop();
+                    let value = self.close_closure(body);
+                    self.values.push(value);
+                }
                 Task::Restore(outside) => self.restore(outside),
                 Task::Return { at, function, arguments: args } => self.leave_call(at, function, args, &mut next),
                 Task::Assign { local, operator: op, at, indices } => self.assign(local, op, at, indices),
@@ -341,6 +360,20 @@ impl<'a> DependencyWalk<'a> {
             self.caps.resize(site as usize + 1, Sources::default());
         }
         self.caps[site as usize].join(&value.sources);
+    }
+
+    /// An arm of the dispatch `at` begins: each local of its environment holds a field of the dispatched value, which reads what
+    /// that value reads; its `return`s are the arm's own, as a closure's are.
+    fn bind_arm_environment(&mut self, at: ExpressionId, arm: usize) {
+        let Some(held) = self.held.get(&at).cloned() else {
+            self.refuse(at, "an arm of a dispatch entered before its value");
+        };
+        self.open_closure();
+        if let Expression::Dispatch { arms, .. } = &self.ir.expressions[at.index()].kind {
+            for &local in arms.get(arm).map_or(&[][..], |arm| arm.environment.as_slice()) {
+                self.bind(local, SourceValue::of(held.sources.clone(), Class::Nonlinear), at);
+            }
+        }
     }
 
     /// A closure's parameters are supplied at run time (the limiter's `new` and `old`): they carry

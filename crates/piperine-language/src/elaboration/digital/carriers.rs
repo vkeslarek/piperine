@@ -10,7 +10,7 @@
 use super::DigitalLowering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, Hoisted, Reach, DigitalReaction, Stream, Terminal, ValueType};
+use piperine_ir::{AggregateData, BodyId, BodyNode, Carrier, CarrierRole, ChildValue, TypeConstant, Derivative, Drive, Event, EventSource, FrozenParam, Hoisted, Projection, Reach, DigitalReaction, Stream, Terminal, ValueType};
 
 use crate::elaboration::structure::body::NodePlan;
 use crate::elaboration::constants::Bindings;
@@ -44,6 +44,8 @@ pub(in crate::elaboration) struct Structure {
     /// The carriers whose `others()` the body reads.
     pub(in crate::elaboration) others_read: BTreeSet<u32>,
     pub(in crate::elaboration) drives: Vec<Drive>,
+    /// The locals of the body while a reaction, which has a table of its own, is lowered (`site_inputs.rs`).
+    pub(in crate::elaboration) parked_locals: Option<Vec<piperine_ir::Local>>,
     /// The carriers of the body (with the window of an array of them) that children hold at an `out` port: the part
     /// of each the instance drives (`element_coverage.rs`).
     pub(in crate::elaboration) handed: Vec<(u32, Option<piperine_ir::CarrierWindow>)>,
@@ -74,6 +76,8 @@ pub(in crate::elaboration) struct Structure {
     pub(in crate::elaboration) child_params: Vec<(u32, u32, ChildValue)>,
     /// The `pub` nodes and carriers of children the body reads (`reach/fields.rs`).
     pub(in crate::elaboration) reaches: Vec<Reach>,
+    /// The params of children whose value a read of the body took while it was elaborated (`reach/frozen_params.rs`).
+    pub(in crate::elaboration) frozen_params: Vec<FrozenParam>,
     /// The `p.inflow()` ammeters of the body (`inflow.rs`).
     pub(in crate::elaboration) inflows: Vec<piperine_ir::Inflow>,
     /// Where each definition, commit and hand-over of a carrier of the body is written, for the overlaps judged per
@@ -256,10 +260,10 @@ impl DigitalLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(decl);
         let (file, span) = (data.file, data.span);
         let carried = match self.state.constants.typed_carrier(decl).as_ref() {
-            Some(CheckedType::Carrier { value, .. }) => self.values().stored_type(value),
+            Some(CheckedType::Carrier { value, .. }) => self.values().value_type(value),
             // an array of carriers holds its elements' value type (`carrier_arrays.rs`)
             Some(array @ CheckedType::Array(..)) => match array.innermost() {
-                CheckedType::Carrier { value, .. } => self.values().stored_type(value),
+                CheckedType::Carrier { value, .. } => self.values().value_type(value),
                 _ => None,
             },
             _ => None,
@@ -344,7 +348,7 @@ impl DigitalLowering<'_, '_, '_> {
         let data = self.state.design.declaration_data(decl).clone();
         let chosen = self.chosen_resolve_implementation(decl, nature);
         let driven = match &chosen {
-            Some(chosen) => match self.values().stored_type(&chosen.driven) {
+            Some(chosen) => match self.values().value_type(&chosen.driven) {
                 Some(driven) => Some(driven),
                 None => {
                     self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
@@ -410,12 +414,10 @@ impl DigitalLowering<'_, '_, '_> {
         self.default_constant(&value, stored)
     }
 
-    /// The constant `Default::default()` of the type `ty`, held as `stored`: `None` (the zero bytes)
-    /// for an `Option`, the defaults of the parts of a tuple, an array or a struct that derives
+    /// The constant `Default::default()` of the type `ty`, held as `stored`: the defaults of the parts of a tuple, an array or a struct that derives
     /// `Default` (H.8 rule 4). `None` for a type that has no default.
     pub(in crate::elaboration) fn default_constant(&mut self, ty: &CheckedType, stored: &ValueType) -> Option<TypeConstant> {
         let (variant, parts) = match (ty, stored) {
-            (CheckedType::Enum(_), ValueType::Option(_)) if ty.is_optional(self.state.design) => (None, Vec::new()),
             (CheckedType::Unit, ValueType::Unit) => (None, Vec::new()),
             (CheckedType::Tuple(items), ValueType::Tuple(held)) => (None, items.iter().zip(held).map(|(item, held)| self.default_constant(item, held)).collect::<Option<Vec<_>>>()?),
             (CheckedType::Array(element, Length::Fixed(length)), ValueType::Array(held, _)) => {
@@ -452,8 +454,9 @@ impl DigitalLowering<'_, '_, '_> {
             })
             .collect::<Option<_>>()?;
         let outer = self.elaboration.state.constants.set_substitution(self.instance_substitution(function, &arguments));
-        // a unit variant of an enum with no field is its tag, no composite
-        let folded = if self.typed(expr).is_some_and(|ty| ty.is_composite()) { self.values().composite_constant(expr, &Bindings::new()) } else { self.state.constants.value(expr, &Bindings::new()) };
+        // the tail is read at the type it is held as: the body of a generic `impl` (`Option<T>`'s `None`) has no type of
+        // its own, and an enum is a composite whatever its variant holds
+        let folded = if stored.is_composite() || matches!(stored, ValueType::Enum(_)) { self.values().composite_constant_as(expr, &Bindings::new(), stored) } else { self.state.constants.value(expr, &Bindings::new()) };
         self.state.constants.set_substitution(outer);
         let value = folded.ok()?;
         Some(self.values().ir_constant(value, stored))
@@ -486,7 +489,8 @@ impl DigitalLowering<'_, '_, '_> {
             let built = self.state.builder.empty_array(body, array);
             self.built(built);
         }
-        for drive in std::mem::take(&mut structure.drives) {
+        for mut drive in std::mem::take(&mut structure.drives) {
+            self.own_each([&mut drive.value].into_iter().chain(&mut drive.after).chain(Projection::indexes_mut(&mut drive.path)));
             let built = self.state.builder.drive(body, drive);
             self.built(built);
         }
@@ -494,7 +498,13 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The events, reactions and record streams of the body `body`.
     fn finish_events(&mut self, body: BodyId, structure: &mut Structure) {
-        for event in std::mem::take(&mut structure.events) {
+        for mut event in std::mem::take(&mut structure.events) {
+            let source = match &mut event.source {
+                EventSource::Cross { expression, ttol, etol } => [Some(expression), ttol.as_mut(), etol.as_mut()],
+                EventSource::At(instant) => [Some(instant), None, None],
+                EventSource::Changed(_) | EventSource::ParamChanged(_) | EventSource::Settle | EventSource::ElementChanged { .. } => [None, None, None],
+            };
+            self.own_each(source.into_iter().flatten().chain(&mut event.guard));
             let built = self.state.builder.event(body, event);
             self.built(built);
         }
@@ -510,19 +520,24 @@ impl DigitalLowering<'_, '_, '_> {
 
     /// The sites of the body `body`: derivatives, delays, convolutions, traces, session parameters, noise sources, partial derivatives and whole `ddt`s.
     fn finish_sites(&mut self, body: BodyId, structure: &mut Structure) {
-        for derivative in std::mem::take(&mut structure.derivatives) {
+        for mut derivative in std::mem::take(&mut structure.derivatives) {
+            self.own_each([&mut derivative.state].into_iter().chain(&mut derivative.abstol));
             let built = self.state.builder.derivative(body, derivative);
             self.built(built);
         }
-        for delay in std::mem::take(&mut structure.delays) {
+        for mut delay in std::mem::take(&mut structure.delays) {
+            self.own_each([&mut delay.input, &mut delay.time].into_iter().chain(&mut delay.maximum));
             let built = self.state.builder.delay(body, delay);
             self.built(built);
         }
-        for convolution in std::mem::take(&mut structure.convolutions) {
+        for mut convolution in std::mem::take(&mut structure.convolutions) {
+            let inputs = [&mut convolution.input, &mut convolution.second_integral, &mut convolution.steady, &mut convolution.response];
+            self.own_each(inputs.into_iter().chain(&mut convolution.relative_tolerance).chain(&mut convolution.absolute_tolerance));
             let built = self.state.builder.convolution(body, convolution);
             self.built(built);
         }
-        for site in std::mem::take(&mut structure.last_accepted) {
+        for mut site in std::mem::take(&mut structure.last_accepted) {
+            self.own_each([&mut site.input]);
             let built = self.state.builder.last_accepted(body, site);
             self.built(built);
         }
@@ -534,7 +549,8 @@ impl DigitalLowering<'_, '_, '_> {
             let built = self.state.builder.session_parameter(body, parameter);
             self.built(built);
         }
-        for source in std::mem::take(&mut structure.noise_sources) {
+        for mut source in std::mem::take(&mut structure.noise_sources) {
+            self.own_each([&mut source.density]);
             let built = self.state.builder.noise_source(body, source);
             self.built(built);
         }
@@ -558,12 +574,19 @@ impl DigitalLowering<'_, '_, '_> {
             let built = self.state.builder.bind_child_windows(body, child, windows);
             self.built(built);
         }
-        for (child, param, value) in std::mem::take(&mut structure.child_params) {
+        for (child, param, mut value) in std::mem::take(&mut structure.child_params) {
+            if let ChildValue::Expression(expression) = &mut value {
+                self.own_each([expression]);
+            }
             let built = self.state.builder.child_param(body, child, param, value);
             self.built(built);
         }
         for reach in std::mem::take(&mut structure.reaches) {
             let built = self.state.builder.reach(body, reach);
+            self.built(built);
+        }
+        for frozen in std::mem::take(&mut structure.frozen_params) {
+            let built = self.state.builder.frozen_param(body, frozen);
             self.built(built);
         }
         for inflow in std::mem::take(&mut structure.inflows) {

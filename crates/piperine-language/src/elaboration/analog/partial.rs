@@ -1,124 +1,216 @@
 //! `ddx(e, probe)` (Part IV §14.2): the partial derivative of `e` with
 //! respect to one potential or flow probe of a branch of the module.
 //!
-//! The derivative is symbolic (§14.2.3). `e` is lowered *standalone* (a core primitive's inputs
-//! are evaluated at every accepted solution whatever control flow surrounds the call, §14 rule 9:
-//! a scope with no locals, a block-local `let` it reads inlined from its source expression), then
-//! `piperine_ir::Differentiation` builds `∂e/∂probe` as ordinary expressions next to it, so the
-//! transpiler learns no new form. A type the rule does not cover is refused by the checker (`E0180`) and a form with no rule is
-//! an internal error (`P0004`). The tangent statements of a loop bind locals, which the body declares after its own (a `ddx` that
-//! stands in the input of a core module has no local to hold, and that input is refused by its own check). A `ddx` is also recorded on the body
-//! (`BodyData::partial_derivatives`), so a reader sees where one was.
-//! A call of a `fn` inside `e` is expanded where it stands (`expansion.rs`).
+//! The elaborator differentiates nothing: `e` is lowered where the call stands, over the locals of the code around it, and the call
+//! is an `Expression::Ddx` over it. Once a body's `analog` statements are complete one pass of the IR
+//! (`piperine_ir::Differentiation::of_block`) replaces every `Ddx` by the derivative it is, each statement a derivative depends on
+//! with its tangent beside it (§14.2.3), so the transpiler learns no new form. A value outside the block that holds a `ddx` (the
+//! operating-point variable of a body `let`, a drive, a reaction) is a root the pass runs over alone. A type the rule does not
+//! cover is refused by the checker (`E0180`). A `ddx` is also recorded on the body (`BodyData::partial_derivatives`), so a reader
+//! sees where one was.
+//!
+//! The flow of a branch the module gives no potential contribution is held by a local, the sum of the contributions to it
+//! (`branch_flows.rs`), and is a quantity of its own to a derivative: 1 against itself, constant against any other probe
+//! (§14.2.3). So the pass reads each such sum as the leaf it is, and what it leaves reads the local again.
 
 use super::AnalogLowering;
-use piperine_ir::{BodyId, Differentiation, Expression, ExpressionId as LoweredExpr, IrOrigin, PartialDerivative, Terminal, ValueType, Variable};
+use super::node_choice::{NodeOperand, NodeProbe, ProbePurpose};
+use piperine_ir::{Differentiation, Expression, ExpressionId as LoweredExpr, IrOrigin, NotDifferentiable, PartialDerivative, StatementId as LoweredStmt, Terminal, Variable};
 
+use super::site_uses::SiteUses;
+use super::state::UndifferentiatedCall;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::msl::Diagnostic;
+use crate::msl::{Diagnostic, Span};
 use crate::refusal::forms::AnalogForm;
 use crate::pom::{BodyExpressionId, BodyExpressionKind, ProbeRole};
 
 impl AnalogLowering<'_, '_, '_> {
-    /// A `ddx(e, probe)` read as a value: the derivative expression; `None` after a diagnostic.
+    /// A `ddx(e, probe)` read as a value: the derivative the pass over the body computes; `None` after a diagnostic.
     pub(super) fn lower_ddx(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         let span = self.state.design.expression_node(call).span;
         let [value, probe] = args else { return None };
-        let (unknown, reversed) = self.ddx_variable(scope, *probe)?;
-        // inside a loop that stays a loop the value is read over the loop's own locals, each with its tangent twin
-        // (`loop_tangents.rs`)
-        let twins = if scope.digital.no_locals { None } else { self.twins_of(scope, unknown) };
-        let derivative = match twins {
-            Some(twins) => self.ddx_in_loop(scope, *value, unknown, &twins, span, &origin)?,
-            None => {
-            let mut standalone = Self::standalone_scope(scope);
-            standalone.analog.differentiated = true;
-            standalone.analog.value_input = true;
-            // the block holds locals the value may bind (a loop that stays a loop it reads, a `loop` that yields a value), where
-            // the argument of a core module's input holds none; a `ddx` nested in the argument of a `ddx` binds where that one does
-            standalone.values.may_bind_locals = !scope.digital.no_locals || scope.values.may_bind_locals;
-            // a local the derivative would read is refused by the pass, naming it; the locals of the
-            // closure a `limit` takes are never read, `limit` being transparent
-            // the locals the argument binds (a closure's parameter, a `let` of a block) take the ids after the table's own: one table is the
-            // body's (or the site's, inside the input of a `delay` or a `convolve`), and the tangent statements bind theirs after these
-            standalone.values.locals = scope.values.locals.clone();
-            // an argument that assigns a local binds its locals as written (§14.2.3): its `let`s are real locals, and the `let`s outside
-            // it are read as their values, as the replay of a loop reads them (`replays.rs`)
-            if standalone.values.may_bind_locals && self.assigns_a_local(*value) {
-                standalone.digital.no_locals = false;
-                standalone.values.in_replay = true;
-                standalone.values.inline_lets = false;
-            }
-            let expr = self.values().lower_expression(&mut standalone, *value)?;
-            scope.adopt_standalone(&mut standalone);
-            scope.values.locals = standalone.values.locals.clone();
-                self.differentiated(scope, expr, unknown, None, span, &origin)?
-            }
-        };
-        let derivative = if reversed { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: derivative }, ValueType::F64, origin.clone()) } else { derivative };
-        let probe_span = self.state.design.expression_node(*probe).span;
-        let name = self.state.design.file_data(scope.values.file).text.get(probe_span.range()).unwrap_or("probe").to_string();
-        self.state.digital.structure.partial_derivatives.push(PartialDerivative { name, origin });
-        Some(derivative)
+        let operands = self.probe_nodes(*probe)?.into_iter().map(NodeOperand::Written).collect();
+        self.lower_node_probe(scope, NodeProbe { probe: *probe, operands, purpose: ProbePurpose::Derivative { value: *value, span }, value_type: piperine_ir::ValueType::F64, origin })
     }
 
-    /// The derivative of the lowered `expr` against `unknown`, as an expression of the body: the differentiator over the locals of
-    /// the scope, with `held` the local that holds the tangent of each local of a loop that stays a loop. `None` after a diagnostic.
-    pub(in crate::elaboration) fn differentiated(&mut self, scope: &mut ElaboratorScope, expr: LoweredExpr, unknown: Variable, held: Option<&std::collections::BTreeMap<u32, u32>>, span: crate::msl::Span, origin: &IrOrigin) -> Option<LoweredExpr> {
-        // the body of the derivative is the one being lowered: it has no id yet and the pass reads none of it
-        let limit_arguments = self.state.analog.limit_tangents.clone();
-        // a function the expansion left to the differentiator is a call: its body is in the builder before the pass reads it,
-        // and the tangent functions the pass makes take the ids after the variants lowered so far
+    /// The node arguments of the probe call `probe`, as written.
+    pub(super) fn probe_nodes(&self, probe: BodyExpressionId) -> Option<Vec<BodyExpressionId>> {
+        let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(probe).kind else { return None };
+        let written: Vec<BodyExpressionId> = arguments.iter().map(|argument| argument.value).collect();
+        Some(self.bound_arguments(probe, &written))
+    }
+
+    /// `ddx` of `value` against the branch `terminals` name in the probe `probe`.
+    pub(super) fn derivative_of(&mut self, scope: &mut ElaboratorScope, value: BodyExpressionId, probe: BodyExpressionId, terminals: &[Terminal], span: crate::msl::Span, origin: IrOrigin) -> Option<LoweredExpr> {
+        let (variable, reversed) = self.ddx_variable_of(scope, probe, terminals)?;
+        let value = self.values().lower_expression(scope, value)?;
+        let value_type = self.type_of(value);
+        // a `limit` or an `ac_stim` runs in a statement of the block, whether the derivative reads its value or not
+        let mut statements = Vec::new();
+        let value = if SiteUses::holds_a_solver_input(&self.state.builder, value) { self.values().read_once(scope, &mut statements, "ddx_value", value, &origin) } else { value };
+        let derivative = self.emit(Expression::Ddx { value, variable }, value_type.clone(), origin.clone());
+        self.state.analog.undifferentiated.push(UndifferentiatedCall { derivative, file: scope.values.file, span });
+        let derivative = if reversed { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Neg, expression: derivative }, value_type, origin.clone()) } else { derivative };
+        let probe_span = self.state.design.expression_node(probe).span;
+        let name = self.state.design.file_data(scope.values.file).text.get(probe_span.range()).unwrap_or("probe").to_string();
+        self.state.digital.structure.partial_derivatives.push(PartialDerivative { name, origin: origin.clone() });
+        Some(self.values().after(statements, derivative, &origin))
+    }
+
+    /// `statements`, the code of an `analog` block or of a reaction over the locals of `scope`, with every `ddx` in them replaced by
+    /// the derivative it is; `None` after a diagnostic. Every function they call is in the builder when the pass reads them.
+    pub(in crate::elaboration) fn differentiate_statements(&mut self, scope: &mut ElaboratorScope, statements: Vec<LoweredStmt>) -> Option<Vec<LoweredStmt>> {
+        let calls = std::mem::take(&mut self.state.analog.undifferentiated);
+        if calls.is_empty() || !self.state.diagnostics.is_empty() {
+            return Some(statements);
+        }
         self.functions().flush_functions();
-        let mut differentiation = Differentiation::new(&mut self.state.builder, BodyId(0), unknown).with_locals(scope.values.locals.clone()).with_limit_arguments(limit_arguments);
-        let derived = match held {
-            Some(held) => differentiation.of_held(held, expr),
-            None => differentiation.of(expr),
+        let reached = self.expressions_of_statements(&statements);
+        self.read_flow_sums_as_leaves(scope, &reached);
+        let locals = std::mem::take(&mut scope.values.locals);
+        let code = Differentiation::of_block(&mut self.state.builder, locals.clone(), &statements);
+        self.learn_what_the_pass_built();
+        let code = match code {
+            Ok(code) => code,
+            Err(refused) => {
+                scope.values.locals = locals;
+                self.refuse_derivative(&calls, &refused);
+                return None;
+            }
         };
-        // the tangent statements of a loop bind locals of their own: the body declares them after its own (a core module's
-        // input, which holds none, is refused by the check of that input)
-        let added = differentiation.added_locals().to_vec();
-        scope.values.locals.extend(added);
-        // what the pass built before it refused is in the builder, and the run learns it before it reads anything else
+        scope.values.locals = code.locals;
+        self.state.statistics.tangent_statements += code.tangent_statements;
+        let reached = self.expressions_of_statements(&code.statements);
+        self.read_leaves_as_flow_sums(scope, &reached);
+        Some(code.statements)
+    }
+
+    /// The `analog` statements of a body and those run after them for its observables, each `ddx` differentiated by one pass over both:
+    /// an observable that differentiates a value the block computed reads the tangents the pass writes in the block.
+    pub(in crate::elaboration) fn differentiate_body(&mut self, scope: &mut ElaboratorScope, analog: Option<Vec<LoweredStmt>>, observation: Vec<LoweredStmt>) -> (Option<Vec<LoweredStmt>>, Vec<LoweredStmt>) {
+        let first = self.state.analog.undifferentiated.first().and_then(|call| self.state.builder.expression_origin(call.derivative)).cloned();
+        let Some(origin) = first else { return (analog, observation) };
+        let has_block = analog.is_some();
+        let mut statements = analog.unwrap_or_default();
+        // a statement keeps its id through the pass, so an empty one tells where the block ends
+        let nothing = self.emit(Expression::Unit, piperine_ir::ValueType::Unit, origin);
+        let end = self.statement(piperine_ir::Statement::Expression(nothing));
+        statements.push(end);
+        statements.extend(observation);
+        let mut statements = self.differentiate_statements(scope, statements).unwrap_or_default();
+        let at = statements.iter().position(|statement| *statement == end).unwrap_or(statements.len());
+        let observation = statements.split_off(at).into_iter().skip(1).collect();
+        (has_block.then_some(statements), observation)
+    }
+
+    /// The value `lower` lowers outside every `analog` block, as a root of its own (`bound_lets.rs`), with every `ddx` in it
+    /// replaced by the derivative it is; `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_differentiated_root(&mut self, scope: &mut ElaboratorScope, lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        let outer = std::mem::take(&mut self.state.analog.undifferentiated);
+        let lowered = self.values().lower_from_root(scope, lower);
+        let calls = std::mem::replace(&mut self.state.analog.undifferentiated, outer);
+        let lowered = lowered?;
+        if calls.is_empty() {
+            return Some(lowered);
+        }
+        self.differentiate_value(scope, lowered, &calls)
+    }
+
+    /// The body of a closure held as a value, whose parameters are `parameters`, as a root of its own. A `ddx` in it is
+    /// differentiated in it alone, so one in a body that reads a local of the code around the closure is refused: the pass has no
+    /// tangent of what a closure captured. `None` after a diagnostic.
+    pub(in crate::elaboration) fn lower_closure_root(&mut self, scope: &mut ElaboratorScope, span: Span, parameters: &[u32], lower: impl FnOnce(&mut crate::elaboration::value::ValueLowering<'_, '_, '_>, &mut ElaboratorScope) -> Option<LoweredExpr>) -> Option<LoweredExpr> {
+        let outer = std::mem::take(&mut self.state.analog.undifferentiated);
+        let lowered = self.values().lower_from_root(scope, lower);
+        let calls = std::mem::replace(&mut self.state.analog.undifferentiated, outer);
+        let lowered = lowered?;
+        if calls.is_empty() {
+            return Some(lowered);
+        }
+        if self.values().free_locals(lowered).iter().any(|local| !parameters.contains(local)) {
+            self.refuse(scope.values.file, span, AnalogForm::DdxInClosureValueThatCapturesLocal);
+            return None;
+        }
+        self.differentiate_value(scope, lowered, &calls)
+    }
+
+    /// `value` with the `ddx` calls `calls` in it replaced by the derivatives they are; `None` after a diagnostic.
+    fn differentiate_value(&mut self, scope: &mut ElaboratorScope, value: LoweredExpr, calls: &[UndifferentiatedCall]) -> Option<LoweredExpr> {
+        self.functions().flush_functions();
+        let reached = SiteUses::expressions_in(&self.state.builder, value);
+        self.read_flow_sums_as_leaves(scope, &reached);
+        let locals = std::mem::take(&mut scope.values.locals);
+        let code = Differentiation::of_value(&mut self.state.builder, locals.clone(), value);
+        self.learn_what_the_pass_built();
+        let (code, value) = match code {
+            Ok(mut code) => {
+                let value = code.value.take().unwrap_or(value);
+                (code, value)
+            }
+            Err(refused) => {
+                scope.values.locals = locals;
+                self.refuse_derivative(calls, &refused);
+                return None;
+            }
+        };
+        scope.values.locals = code.locals;
+        self.state.statistics.tangent_statements += code.tangent_statements;
+        let value = self.values().after_statements(code.statements, value);
+        let reached = SiteUses::expressions_in(&self.state.builder, value);
+        self.read_leaves_as_flow_sums(scope, &reached);
+        Some(value)
+    }
+
+    /// Every expression under `statements`.
+    fn expressions_of_statements(&self, statements: &[LoweredStmt]) -> Vec<LoweredExpr> {
+        let roots = statements.iter().filter_map(|statement| self.state.builder.statement_kind(*statement)).flat_map(piperine_ir::Statement::operands);
+        roots.flat_map(|root| SiteUses::expressions_in(&self.state.builder, root)).collect()
+    }
+
+    /// Catches the run up with what a pass added to the builder: the functions, then the expressions and the statements.
+    fn learn_what_the_pass_built(&mut self) {
         self.functions().skip_builder_functions();
         self.adopt_built_expressions();
-        let derivative = match derived {
-            Ok(derivative) => derivative,
-            Err(refused) if refused.form == Differentiation::FN_POINTER_CALL => {
-                let message = "the first argument of `ddx` depends on the probe through a call of a `fn` pointer, which has no tangent function to call (§14.2.3)".to_string();
-                self.report(scope.values.file, Diagnostic::new("E0459", message, span, "a call through a `fn` pointer"));
-                return None;
-            }
-            // every form the argument can hold has a rule: a type the rule does not cover is refused by the checker (`E0180`), a
-            // `table_model` and a value the lowering reads are differentiated, and a closure whose `return` sits in a loop is
-            // called as one, so its `return` leaves it from any loop
-            Err(refused) => {
-                self.internal_error(&format!("the differentiator has no rule for {} in the first argument of `ddx`", refused.form));
-                return None;
-            }
-        };
-        self.with_leaf_values(scope, derivative, span, origin)
     }
 
-    /// Whether the expression `value` holds an assignment.
-    fn assigns_a_local(&self, value: BodyExpressionId) -> bool {
-        let mut inside = vec![value];
-        crate::pom::BodyWalk::new(self.state.design).descendants_depth_first(value, &mut inside);
-        inside.into_iter().any(|expression| matches!(self.state.design.expression_node(expression).kind, BodyExpressionKind::Assign { .. }))
+    /// The diagnostic of a form of `calls` that has no derivative: `E0459` for a call through a `fn` pointer (§14.2.3), `E0416` for a
+    /// derivative of its own result through what a loop carries (§14.2.3, "The loop rule"), an internal error for any other, since
+    /// every form the argument can hold has a rule.
+    fn refuse_derivative(&mut self, calls: &[UndifferentiatedCall], refused: &NotDifferentiable) {
+        let Some(call) = self.call_that_holds(calls, &refused.origin) else { return };
+        let (code, message, label) = match refused.form {
+            Differentiation::FN_POINTER_CALL => ("E0459", "the first argument of `ddx` depends on the probe through a call of a `fn` pointer, which has no tangent function to call (§14.2.3)", "a call through a `fn` pointer"),
+            Differentiation::UNBOUNDED_ORDER => ("E0416", "a `ddx` in a loop reads, through a local the loop assigns, a value made from its own result: its order grows with the iterations (§14.2.3, \"The loop rule\")", "a derivative of its own result"),
+            Differentiation::ORDER_ABOVE_HIGHEST => return self.refuse_order(&call, refused.pass),
+            form => return self.internal_error(&format!("the differentiator has no rule for {form} in the first argument of `ddx`")),
+        };
+        self.report(call.file, Diagnostic::new(code, message.to_string(), call.span, label));
+    }
+
+    /// The diagnostic of a `ddx` whose order is above the highest (§14.2.3): `E0459`, with the order and, for a `ddx` a loop
+    /// repeats on its own result, the pass it reaches that order in.
+    fn refuse_order(&mut self, call: &UndifferentiatedCall, pass: Option<u32>) {
+        let (highest, order) = (Differentiation::HIGHEST_ORDER, Differentiation::HIGHEST_ORDER + 1);
+        let place = pass.map_or_else(String::new, |pass| format!(", in pass {pass} of its loop"));
+        let message = format!("this `ddx` is a derivative of order {order}{place}; the highest order is {highest} (§14.2.3, \"The highest order\")");
+        self.report(call.file, Diagnostic::new("E0459", message, call.span, format!("a derivative of order {order}")));
+    }
+
+    /// The call of `calls` whose argument holds the code at `origin`; the first one when none does (the code stands in a `let` the
+    /// argument reads).
+    fn call_that_holds(&self, calls: &[UndifferentiatedCall], origin: &IrOrigin) -> Option<UndifferentiatedCall> {
+        let holds = |call: &UndifferentiatedCall| SiteUses::expressions_in(&self.state.builder, call.derivative).into_iter().any(|at| self.state.builder.expression_origin(at) == Some(origin));
+        calls.iter().copied().find(holds).or_else(|| calls.first().copied())
     }
 
     /// The variable of `ddx` and whether the probe names its branch the other way round: the potential of the
     /// probe's nodes, or the flow of the branch between them (the type checker accepted a probe call only). A
-    /// branch the module gives no potential contribution is a leaf like any other (`flow_leaf_branch`), so a probe
+    /// branch the module gives no potential contribution is a leaf like any other (`leaf_flow`), so a probe
     /// of the same flow contributes 1 and any other quantity is held constant (§14.2.3). `None` is a diagnostic.
-    pub(in crate::elaboration) fn ddx_variable(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId) -> Option<(Variable, bool)> {
+    pub(super) fn ddx_variable_of(&mut self, scope: &mut ElaboratorScope, probe: BodyExpressionId, terminals: &[Terminal]) -> Option<(Variable, bool)> {
         let node = self.state.design.expression_node(probe).clone();
-        let BodyExpressionKind::Call { callee, arguments: args, .. } = &node.kind else { return None };
-        let mut terminals = Vec::new();
-        for arg in args {
-            terminals.push(self.lower_terminal(scope, arg.value)?);
-        }
-        let (plus, minus) = match terminals[..] {
+        let BodyExpressionKind::Call { callee, .. } = &node.kind else { return None };
+        let (plus, minus) = match *terminals {
             [plus] => (plus, Terminal::Ground),
             [plus, minus] => (plus, minus),
             _ => {
@@ -130,7 +222,7 @@ impl AnalogLowering<'_, '_, '_> {
             Some(ProbeRole::Flow) => {
                 let (branch, reversed) = match self.potential_branch(scope, plus, minus) {
                     Some(found) => found,
-                    None => self.flow_leaf_branch(scope, plus, minus),
+                    None => Self::leaf_flow(scope, plus, minus),
                 };
                 Some((Variable::Flow { branch }, reversed))
             }
@@ -141,12 +233,13 @@ impl AnalogLowering<'_, '_, '_> {
     /// Catches the metadata of the expressions a pass built straight in the IR (`Differentiation`)
     /// up with the builder: the type, the continuity and the origin of each, in id order, which
     /// `emit` keeps parallel to the builder's arena.
-    pub(super) fn adopt_built_expressions(&mut self) {
+    fn adopt_built_expressions(&mut self) {
         for index in self.state.values.expression_types.len()..self.state.builder.expression_count() {
             let id = piperine_ir::ExpressionId(index as u32);
             let (Some(kind), Some(ty), Some(origin)) = (self.state.builder.expression_kind(id).cloned(), self.state.builder.expression_type(id).cloned(), self.state.builder.expression_origin(id).cloned()) else { continue };
             let continuous = self.continuous_kind(&kind);
             self.state.values.expression_types.push(ty);
+            self.state.values.placed.push(true);
             self.state.values.expression_continuous.push(continuous);
             self.state.values.expression_origins.push(origin);
         }

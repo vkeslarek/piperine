@@ -11,7 +11,8 @@ use crate::elaboration::constants::Bindings;
 use super::generation::GeneratedItems;
 use super::hoist::PlacementKey;
 use crate::elaboration::functions::instances::FunctionInstance;
-use super::reach::demands::{NestedDemand, NestedDemands};
+use super::reach::block_dependencies::BlockTables;
+use super::reach::demands::{ItemNames, NestedDemand, NestedDemands};
 use super::structural::{BodyKey, BodyVariants, KeyParams};
 use crate::pom::{DeclarationId, BodyExpressionId};
 
@@ -50,12 +51,18 @@ pub(in crate::elaboration) struct StructureTables {
     /// The modules refused for a cause of their own that a read through them meets: one that declares a node in generation
     /// (`reach/fields.rs`), a hoisted one that holds a placement (`hoist.rs`). A read through one of them adds no second diagnostic.
     pub(in crate::elaboration) refused_modules: BTreeSet<DeclarationId>,
+    /// The `if`s and `match`es of each module whose arms make structure, found once (`conditional_arms.rs`).
+    pub(super) structural_choices: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
     /// How many placements of a module an unrolled loop has hoisted so far, by the frame that
     /// places them (`unroll.rs`).
     pub(super) unrolled_names: BTreeMap<(usize, DeclarationId), u32>,
     /// The `where` of each param a hoisted placement defers, by the frame of the placement: a condition that does not fold, checked
     /// when the run starts (`hoist.rs`, `PlacementParams::deferred_conditions`).
     pub(in crate::elaboration) deferred_conditions: Vec<(usize, super::deferred_where::DeferredCondition)>,
+    /// The def-use table and the slices of each `analog` block a parent reads `let`s of (`reach/block_dependencies.rs`).
+    pub(in crate::elaboration) blocks: BlockTables,
+    /// The items of each module by name, indexed at the first name asked of it (`reach/demands.rs`).
+    pub(super) item_names: ItemNames,
 }
 
 impl StructureTables {
@@ -77,8 +84,11 @@ impl StructureTables {
             reach_frames: BTreeMap::new(),
             nested_demands: NestedDemands::known(demands),
             refused_modules: BTreeSet::new(),
+            structural_choices: BTreeMap::new(),
             unrolled_names: BTreeMap::new(),
             deferred_conditions: Vec::new(),
+            blocks: BlockTables::default(),
+            item_names: ItemNames::default(),
         }
     }
 }

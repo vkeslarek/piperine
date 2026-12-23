@@ -41,8 +41,10 @@ definition and no `!` form (Appendix A.1 rule 4).
     `fn` called anywhere else, it is `E0601` (the effect `emits`, Appendix B.2.1). A `fn` that
     calls it is callable only where `emit` is (§3, Appendix B.2). `emit("s");` among the items
     of a module body is an expression statement there, `E0404` (§10 rule 8).
-11. Each field's type implements `RecordValue` (§3.2.13). Field names are distinct within one
-    `emit`.
+11. Each field's type implements `RecordValue` (§3.2.13). Field names are distinct within one `emit` (`E0604`).
+    `RecordValue` holds for every type with `Repr`, for `str`, and structurally for a tuple, an array, a struct and an enum
+    whose every part has it, `()` and a unit struct included (P1.4, P1.12): a field of type `()` is printed `()`. A type that
+    is none of these (an elaboration value without a text leaf, a reference) is `E0606`.
 12. Within one stream, fields of the same name have the same type at every site.
 13. The types and field names of every site are metadata (§21).
 14. A site reached from `analog` that writes `sim` or `checks` is `E0603` (rule 4). The check
@@ -116,7 +118,7 @@ so a reduction reports the value it computed, not the one it stored.
 | `E0603` | A site reached from `analog` writes `sim` or `checks`, or an `emit` names either. | elaboration |
 | `E0604` | A field name is repeated in one `emit`, or in one call of a function that declares a named variadic (§3.2.12), forwarded fields included. | elaboration |
 | `E0605` | A field's type conflicts with another site of the same stream (rule 12). | elaboration |
-| `E0606` | A field's type does not implement `RecordValue` (§3.2.13). | elaboration |
+| `E0606` | A field's type does not implement `RecordValue` (§3.2.13). `()` no longer is such a type. | elaboration |
 
 **Example**
 
@@ -147,19 +149,19 @@ Fields are typed and formatting them is the host's business. There is no format-
 
 ## 20. Input data
 
-Files are read at elaboration into `const`s; a run never reads a file.
+Files are read at elaboration; a run never reads a file.
 
-`include_str(path)` is the text of a file, of type `str`. The stdlib parsers are
-`const fn`s over that text (§22.6).
+`include_str(path)` is the text of a file, of type `str`. The stdlib parsers are functions over that text (§22.6): `const fn`
+leaves the language (P3.5).
 
 **Syntax**
 
 ```
-pub const extern "intrinsic" fn include_str(path: str) -> str;   // §22.6.4
+pub extern "intrinsic" fn include_str(#[stage(const)] path: str) -> str;   // §22.6.4
 ```
 
-`include_str` is a call of a `std` function (§3.2) whose argument is a string literal; there is no
-`!` form (Appendix A.1 rule 4).
+`include_str` is a call of a `std` function (§3.2) whose argument is a `str` known at elaboration: a literal, a `const`, or any
+expression of stage `const` (Appendix B.2.1, row 6, `#[stage(const)]`). There is no `!` form (Appendix A.1 rule 4).
 
 **Static semantics.**
 
@@ -168,7 +170,8 @@ pub const extern "intrinsic" fn include_str(path: str) -> str;   // §22.6.4
 3. The file is read once, at elaboration. Its content is part of the elaborated design. A
    later change to the file has no effect until the host re-elaborates.
 4. The file **MUST** be valid UTF-8.
-5. The length of a parsed array is the `const`'s type. A file that does not fit that type, in
+5. The type of a parsed array is the type the call is read at: the `const`'s, or the one any other position gives it (§1.4.4).
+   A file that does not fit that type, in
    its rows or in their number, is an elaboration error.
 6. A value read this way is a constant (§3.3.1), not a param, with
    no gradient (§21).
@@ -185,7 +188,7 @@ during a run. Data that changes between runs is a param, set by the host (§23).
 | `E0611` | The argument of `include_str` is not a `str` known at elaboration (Appendix B.2.1, row 6). | elaboration |
 | `E0612` | The file cannot be read. The report names the resolved path. | elaboration |
 | `E0613` | The file is not valid UTF-8. | elaboration |
-| `E0614` | A parsed array does not fit the `const`'s type (rule 5). The report names the file and the row. | elaboration |
+| `E0614` | A parsed array does not fit the type it is read at (rule 5). The report names the file and the row. | elaboration |
 | §22.6.4 | A stdlib parser rejects the text (`E0706`). | elaboration |
 
 **Example**
@@ -236,9 +239,14 @@ A **path** is the hierarchical name of an item of the elaborated design:
    holding an array, `bus[0]` (`GAPS.md` H20). A path that
    names a `let` of a nested block, or of an elaboration-value type, is `E0801`. A `let` of an
    `analog` block that has the name of a param, a port, a signal or a body `let` of its module
-   does not rename the item: **the item of the body keeps the path** and the shadowing `let` is
-   not listed; one block that binds a name twice lists it once, with the value of its last
-   binding. The `///` text of a quantity of a nature, a reaction, a definition and a generation
+   does not rename the item: **the item of the body keeps the path** `Top.g.rd`, and the
+   shadowing `let` is read at **`Top.g.analog.rd`**, as ngspice reads its `@g[rd]` beside the
+   param. Every top-level `let` of an `analog` block is read under `analog`, the one that
+   shadows nothing at both paths; `analog` is a keyword, so the component names no item, and a
+   path under it that names no such `let`, a body `let` among them, is `E0801` *(PARA REVISÃO:
+   the coordinator's ruling of 2026-12-22, SM-24)*. One block that binds a name twice lists it
+   once, with the value of its last binding. A parent module reads the same `analog` `let` at
+   `inst.analog.name`, the one path it shares with the host (§8.2.8; PARA REVISÃO, SM-29). The `///` text of a quantity of a nature, a reaction, a definition and a generation
    is metadata, read in comment order; the docs of a statement are kept in the tree and have no
    other effect (A.4).
 
@@ -249,7 +257,7 @@ A **path** is the hierarchical name of an item of the elaborated design:
 | ports | the port list | `list` |
 | public items | `pub` | `list`, probe |
 | every node, branch, carrier, drive and instance | the elaborated netlist | probe and record by path, read-only |
-| operating-point variables | every named `let` at the top level of the body or of the `analog` block (§11 rule 6), of a type with `Repr`; an OSDI model's opvars (§8.5) | `get` after an analysis |
+| operating-point variables | every named `let` at the top level of the body or of the `analog` block (§11 rule 6), of a type with `Repr`, a `let` of the `analog` block also under `analog` (rule 5); an OSDI model's opvars (§8.5) | `get` after an analysis |
 | streams and checks | every `emit` site, with field names and types (§19) | `list`, subscribe before the run |
 | gradients | every gradient param | `∂(record)/∂p` after an analysis (§23.3) |
 

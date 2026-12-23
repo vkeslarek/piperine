@@ -6,21 +6,22 @@
 //! `analog` block (under an `if`, in a nested block) but in a closure, a function or a
 //! reaction; a flow or potential branch takes its one quantity, a switch branch both.
 //! Every id is in range, instances agree with their bodies, paths are unique, `limit` and
-//! `ac_stim` sites sit unconditionally at the top of the `analog` block and are one expression each (many parents may read it), and
+//! `ac_stim` sites sit unconditionally at the top of the `analog` block and are one expression each, and
 //! every expression has the type its position requires, every local is bound before it is read,
 //! no function reaches itself through calls, and no expression reaches itself. It lists what is
 //! broken and never panics.
 //!
-//! Three checks run in turn, each reporting into one list, so the order of the findings is the
+//! Four checks run in turn, each reporting into one list, so the order of the findings is the
 //! order of the passes: `IdCheck` (`ids`: every id names an entry of its arena, instances agree
 //! with their bodies, paths are unique), `TypeCheck` (`types`, `code`, `expressions`,
 //! `statements`: every type written is well formed and every expression has the type its form
 //! gives, in the position its form may stand) and `ClassCheck` (`classes`: what each class of
-//! position may read and write — a drive, an event, a reaction, the `analog` block).
+//! position may read and write — a drive, an event, a reaction, the `analog` block) and `ParentCheck`
+//! (`parents`: every expression and every statement stands in one place).
 //!
 //! The code walk is iterative (an explicit stack, so nesting depth costs no native stack) and
-//! visits each expression once per placement context and set of bound locals, so an id shared by
-//! many parents costs one visit, not one per path. An expression met again while it is still
+//! visits each expression once per placement context and set of bound locals, so an id a broken IR
+//! shares between many parents costs one visit, not one per path. An expression met again while it is still
 //! being walked is a cycle, whatever its depth.
 //!
 //! A local is bound by scope, not by evaluation order: a `let` binds its local from the next
@@ -40,9 +41,10 @@ mod classes;
 mod code;
 mod expressions;
 mod ids;
+mod parents;
 mod resolved;
 mod statements;
-mod traits;
+pub(crate) mod traits;
 mod types;
 mod walk;
 mod widths;
@@ -66,6 +68,7 @@ impl Ir {
         IdCheck { reader, findings: &mut findings }.run();
         TypeCheck { reader, findings: &mut findings, cycles: BTreeSet::new() }.run();
         ClassCheck { reader, findings: &mut findings }.run();
+        parents::ParentCheck { reader, findings: &mut findings }.run();
         findings.list
     }
 }
@@ -92,7 +95,7 @@ struct IrReader<'a> {
 impl<'a> IrReader<'a> {
     /// The origin of an item the IR records no place for.
     fn unknown_origin() -> IrOrigin {
-        IrOrigin { file: "<ir>".to_string(), line: 0, column: 0 }
+        IrOrigin { file: "<ir>".into(), line: 0, column: 0 }
     }
 
     /// Where expression `id` was written; the unknown origin when `id` is out of range.

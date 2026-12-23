@@ -464,7 +464,6 @@ assert!(!imports[0].glob);
 
 | Method | Returns | Meaning |
 | --- | --- | --- |
-| `is_const(self)` | `bool` | Whether the function is `const`. |
 | `abi(self)` | `Option<&'d str>` | The ABI string of `extern "C" fn`, without quotes. |
 | `is_intrinsic(self)` | `bool` | Whether the ABI is `"intrinsic"`: an `extern "intrinsic" fn` the engine implements, declared only in the crate `std`. |
 | `generics(self)` | `Vec<ReflectedGenericParam<'d>>` | The generic parameters of the function. |
@@ -477,13 +476,12 @@ assert!(!imports[0].glob);
 use piperine_language::pom::{Design, Reflect};
 
 let src = r#"
-const fn twice<T>(x: f64, y: f64) -> f64 where x > 0.0 { x + y }
+fn twice<T>(x: f64, y: f64) -> f64 where x > 0.0 { x + y }
 fn declared(self);
 "#;
 let design = Design::builder().source("top.msl", src).build();
 let f = design.functions()[0];
 assert_eq!(f.name(), Some("twice"));
-assert!(f.is_const());
 assert_eq!(f.generics().len(), 1);
 assert_eq!(f.params().len(), 2);
 assert_eq!(f.params()[0].name(), Some("x"));

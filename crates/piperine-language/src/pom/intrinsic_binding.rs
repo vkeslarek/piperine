@@ -121,24 +121,10 @@ pub enum CalleeMethod {
     ExpM1,
     /// `x.ln_1p()` on a float.
     Ln1p,
-    /// `o.is_some()` on an `Option`.
-    IsSome,
-    /// `o.is_none()` on an `Option`.
-    IsNone,
-    /// `o.unwrap_or(d)` on an `Option`.
-    UnwrapOr,
     /// `o.unwrap()`: a fault on `None`.
     Unwrap,
     /// `o.expect("msg")`: a fault with `msg` on `None`.
     Expect,
-    /// `o.unwrap_or_else(|| d)`.
-    UnwrapOrElse,
-    /// `o.map(|x| e)`.
-    Map,
-    /// `o.and_then(|x| p)`.
-    AndThen,
-    /// `a.or(b)` on `Option`s.
-    Or,
     /// `c.then(|| v)` on a `bool`.
     Then,
     /// `c.then_some(v)` on a `bool`.
@@ -279,15 +265,8 @@ impl IntrinsicBinding {
             LanguageItem::SignedDivEuclid => Some(CalleeMethod::DivEuclid),
             LanguageItem::BoolThen => Some(CalleeMethod::Then),
             LanguageItem::BoolThenSome => Some(CalleeMethod::ThenSome),
-            LanguageItem::OptionIsSome => Some(CalleeMethod::IsSome),
-            LanguageItem::OptionIsNone => Some(CalleeMethod::IsNone),
             LanguageItem::OptionUnwrap => Some(CalleeMethod::Unwrap),
             LanguageItem::OptionExpect => Some(CalleeMethod::Expect),
-            LanguageItem::OptionUnwrapOr => Some(CalleeMethod::UnwrapOr),
-            LanguageItem::OptionUnwrapOrElse => Some(CalleeMethod::UnwrapOrElse),
-            LanguageItem::OptionMap => Some(CalleeMethod::Map),
-            LanguageItem::OptionAndThen => Some(CalleeMethod::AndThen),
-            LanguageItem::OptionOr => Some(CalleeMethod::Or),
             LanguageItem::ArrayLen => Some(CalleeMethod::ArrayLen),
             LanguageItem::ArrayIsEmpty => Some(CalleeMethod::ArrayIsEmpty),
             LanguageItem::ArrayIter => Some(CalleeMethod::ArrayIter),
@@ -297,6 +276,16 @@ impl IntrinsicBinding {
             LanguageItem::ArrayGet => Some(CalleeMethod::ArrayGet),
             LanguageItem::RangeContains => Some(CalleeMethod::RangeContains),
             LanguageItem::RangeIsEmpty => Some(CalleeMethod::RangeIsEmpty),
+            LanguageItem::RangeRev => Some(CalleeMethod::IteratorRev),
+            LanguageItem::RangeMap => Some(CalleeMethod::IteratorMap),
+            LanguageItem::RangeEnumerate => Some(CalleeMethod::IteratorEnumerate),
+            LanguageItem::RangeZip => Some(CalleeMethod::IteratorZip),
+            LanguageItem::RangeFilter => Some(CalleeMethod::IteratorFilter),
+            LanguageItem::RangeFold => Some(CalleeMethod::IteratorFold),
+            LanguageItem::RangeCount => Some(CalleeMethod::IteratorCount),
+            LanguageItem::RangeAny => Some(CalleeMethod::IteratorAny),
+            LanguageItem::RangeAll => Some(CalleeMethod::IteratorAll),
+            LanguageItem::RangeSum => Some(CalleeMethod::IteratorSum),
             LanguageItem::IteratorMap => Some(CalleeMethod::IteratorMap),
             LanguageItem::IteratorFilter => Some(CalleeMethod::IteratorFilter),
             LanguageItem::IteratorFold => Some(CalleeMethod::IteratorFold),
@@ -313,8 +302,18 @@ impl IntrinsicBinding {
 }
 
 impl CalleeMethod {
+    /// Whether the row is a method of an iterator (H.7): the ones a range with both bounds has through its own rows (`rev`,
+    /// `map`, `enumerate`, `zip`, `filter`, `fold`, `count`, `any`, `all`, `sum`), which a range without a bound is not an iterator
+    /// for (H.6 rule 3).
+    pub fn is_iterator_row(self) -> bool {
+        matches!(
+            self,
+            CalleeMethod::IteratorRev | CalleeMethod::IteratorMap | CalleeMethod::IteratorEnumerate | CalleeMethod::IteratorZip | CalleeMethod::IteratorFilter | CalleeMethod::IteratorFold | CalleeMethod::IteratorCount | CalleeMethod::IteratorAny | CalleeMethod::IteratorAll | CalleeMethod::IteratorSum
+        )
+    }
+
     /// Whether the row is one of H.5 to H.7 the elaborator lowers as a loop over a sequence and
-    /// reads as a value (`first`, `last` and `get` are `Option`s, lowered on their pair).
+    /// reads as a value (`first`, `last` and `get` give an `Option`).
     pub fn is_sequence_row(self) -> bool {
         matches!(
             self,

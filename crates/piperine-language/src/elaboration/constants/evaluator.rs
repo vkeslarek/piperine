@@ -18,6 +18,8 @@ mod options;
 mod parsed;
 mod patterns;
 mod places;
+mod open_branches;
+mod presence;
 mod arena_marks;
 mod kept_region;
 mod sequences;
@@ -27,6 +29,7 @@ mod tables;
 mod templates;
 
 pub use composite::{CompositeKind, ConstTree};
+pub use presence::ProbedTag;
 
 use std::collections::BTreeMap;
 use piperine_ir::TypeConstant;
@@ -48,6 +51,11 @@ pub struct ConstEval<'d, 't> {
     depth: usize,
     /// The module-body `let`s being evaluated, innermost last: a read of one of them is a cycle.
     open_lets: Vec<DeclarationId>,
+    /// The values of the module-body `let`s the outermost read of one evaluated so far: within that read every `let`
+    /// of a chain is evaluated once.
+    let_values: BTreeMap<DeclarationId, TypeConstant>,
+    /// How deep the reads of module-body `let`s nest.
+    let_depth: u32,
     /// The function values the evaluation holds, each named by a composite of the kind `CompositeKind::Function` (`control.rs`).
     functions: Vec<FnValue>,
     /// The value that holds each named `fn` held as a value so far: a name is held by one entry of the kept region, however
@@ -58,12 +66,17 @@ pub struct ConstEval<'d, 't> {
     kept: kept_region::KeptRegion,
     /// The value a `break` or `return` on its way to its target carries; `None` for none.
     leaving: Option<TypeConstant>,
-    /// The `const` items being folded, innermost last: a read of one of them is a cycle (§3.9.2).
-    open_constants: Vec<DeclarationId>,
+    /// The `const` items being folded and the functions being applied inside them, innermost last: a read of a `const` among them is
+    /// a cycle (§3.9.2), and the functions are the links the chain names (§3.9.5).
+    open_demands: Vec<DeclarationId>,
     /// The files `include_str` has read, each once (§20 rule 3).
     files: IncludedFiles,
+    /// The text of each index of the design's table a `str` param was bound to (`remember_text`).
+    param_texts: BTreeMap<i128, Arc<str>>,
     /// The composite values the evaluation holds (`composite.rs`).
     composites: Vec<Composite>,
+    /// The `str` values the evaluation holds, each named by a composite of the kind `CompositeKind::Text` (`parsed.rs`).
+    texts: Vec<parsed::HeldText>,
     /// The integers wider than 64 bits the evaluation holds, by handle (`numbers.rs`).
     wides: Vec<piperine_ir::WideData>,
     /// How many of them the elaborator has copied into the IR (`take_new_wides`).
@@ -77,11 +90,16 @@ pub struct ConstEval<'d, 't> {
     templates: crate::elaboration::structure::templates::Templates,
     /// The `impl`s of the design, for the calls through a bound (`dispatch.rs`).
     impls: crate::types::ImplTable<'d>,
+    /// The bounds that make an evaluation end (Appendix C.2).
+    limits: crate::evaluation::EvaluationLimits,
+    /// The steps of the required evaluation in progress.
+    steps: crate::evaluation::StepCounter,
+    /// The presence probe in progress, `None` outside one (`presence.rs`).
+    probe: Option<presence::PresenceProbe>,
 }
 
 use std::sync::Arc;
 
-use crate::refusal::forms::ConstantForm;
 use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, StructClass, BodyTypeId};
 use crate::types::{CheckedType, ConstTerm, GenericValue, Length, Nominal};
 
@@ -89,6 +107,38 @@ use crate::types::{CheckedType, ConstTerm, GenericValue, Length, Nominal};
 const CALL_DEPTH: usize = 1024;
 
 impl<'d, 't> ConstEval<'d, 't> {
+    /// The bounds that make an evaluation end (Appendix C.2).
+    pub fn limits(&self) -> crate::evaluation::EvaluationLimits {
+        self.limits
+    }
+
+    /// Bounds the evaluations that follow by `limits`; the previous bounds come back.
+    pub fn set_limits(&mut self, limits: crate::evaluation::EvaluationLimits) -> crate::evaluation::EvaluationLimits {
+        std::mem::replace(&mut self.limits, limits)
+    }
+
+    /// Runs `evaluation` as one required evaluation: the steps it takes are counted from zero, unless it is nested in another,
+    /// whose steps it shares (Appendix C.2).
+    fn required<T>(&mut self, evaluation: impl FnOnce(&mut Self) -> T) -> T {
+        self.steps.open();
+        let result = evaluation(self);
+        self.steps.close();
+        result
+    }
+
+    /// Takes one step of the evaluation at `expr` (a call or a loop iteration): past the step limit it is `E0106`, naming the
+    /// declaration the expression is written in.
+    pub(super) fn take_step(&mut self, expr: BodyExpressionId) -> Result<(), ConstFault> {
+        let taken = self.steps.step();
+        if !self.limits.passed_by_steps(taken) {
+            return Ok(());
+        }
+        let owner = self.design.declaration_data(self.design.expression_node(expr).owner);
+        let name = owner.name.as_ref().map_or_else(String::new, |written| written.text.clone());
+        let message = format!("the required evaluation in `{name}` passes the step limit of {} steps (Appendix C.2)", self.limits.steps);
+        Err(ConstFault::Coded { expression: expr, code: "E0106", message, label: "past the step limit" })
+    }
+
     /// Reads the module params of the frame being lowered as `params` from here on; the previous ones come back.
     pub(in crate::elaboration) fn set_frame_params(&mut self, params: Bindings) -> Bindings {
         std::mem::replace(&mut self.frame_params, params)
@@ -101,12 +151,12 @@ impl<'d, 't> ConstEval<'d, 't> {
     }
 
     /// What the generic parameters of the instance being lowered are replaced by.
-    pub(in crate::elaboration) fn substitution(&self) -> &crate::types::Substitution {
+    pub(crate) fn substitution(&self) -> &crate::types::Substitution {
         &self.substitution
     }
 
     /// Reads the generic parameters as `substitution` replaces them from here on; the previous one comes back.
-    pub(in crate::elaboration) fn set_substitution(&mut self, substitution: crate::types::Substitution) -> crate::types::Substitution {
+    pub(crate) fn set_substitution(&mut self, substitution: crate::types::Substitution) -> crate::types::Substitution {
         std::mem::replace(&mut self.substitution, substitution)
     }
 
@@ -209,7 +259,17 @@ impl<'d, 't> ConstEval<'d, 't> {
 
     /// An evaluator for the checked design, with no cached constants or active bindings.
     pub fn new(design: &'d Design, types: &'t Types<'d>) -> Self {
-        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_constants: Vec::new(), files: IncludedFiles::new(), composites: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design) }
+        ConstEval { design, types, constants: BTreeMap::new(), evaluations: 0, locals: BTreeMap::new(), depth: 0, open_lets: Vec::new(), let_values: BTreeMap::new(), let_depth: 0, functions: Vec::new(), named_functions: BTreeMap::new(), kept: kept_region::KeptRegion::default(), leaving: None, open_demands: Vec::new(), files: IncludedFiles::new(), param_texts: BTreeMap::new(), composites: Vec::new(), texts: Vec::new(), wides: Vec::new(), wides_taken: 0, substitution: crate::types::Substitution::new(), frame_params: Bindings::new(), templates: crate::elaboration::structure::templates::Templates::default(), impls: crate::types::ImplTable::new(design), limits: crate::evaluation::EvaluationLimits::default(), steps: crate::evaluation::StepCounter::default(), probe: None }
+    }
+
+    /// Remembers that a `str` param bound to `index` holds `text`.
+    pub(in crate::elaboration) fn remember_text(&mut self, index: i128, text: &str) {
+        self.param_texts.insert(index, Arc::from(text));
+    }
+
+    /// The text a `str` param bound to `index` holds; `None` for an index no param was bound to.
+    pub(in crate::elaboration) fn remembered_text(&self, index: i128) -> Option<Arc<str>> {
+        self.param_texts.get(&index).cloned()
     }
 
     /// How many `const` items this evaluator has folded, each counted once however many times
@@ -223,23 +283,16 @@ impl<'d, 't> ConstEval<'d, 't> {
         self.files.reads()
     }
 
-    /// The text of the `const` item `decl` whose initializer is `include_str("path")`: the file
-    /// beside the source that holds the `const`, read the first time (§20 rules 1 to 4). An
-    /// initializer of another form is [`ConstFault::Refused`]: the subset has no other text.
+    /// The text of the `const` item `decl` of type `str`: the value its initializer evaluates to (§1.2.9), the file of an
+    /// `include_str` read beside the source that holds the call, the first time (§20 rules 1 to 4).
     pub fn text(&mut self, decl: DeclarationId) -> Result<Arc<str>, ConstFault> {
         let data = self.design.declaration_data(decl);
         let DeclarationKind::Const(ConstData { value: Some(expr), .. }) = &data.kind else {
             return Err(ConstFault::NoValue { declaration: decl });
         };
         let expr = *expr;
-        let Some(literal) = self.design.included_path(expr) else {
-            return Err(ConstFault::refused(expr, ConstantForm::TextValueOtherThanIncludeStr));
-        };
-        let Some(path) = literal.str_value() else {
-            return Err(ConstFault::refused(expr, ConstantForm::IncludeStrPathWithUndefinedEscape));
-        };
-        let source = self.design.file_data(data.file).path.clone();
-        self.files.text(source.as_deref(), &path).map_err(|fault| ConstFault::File { expression: expr, fault })
+        let value = self.fold_constant(decl)?;
+        self.held_text(expr, value).map(|(_, text)| text)
     }
 
     /// The value of a `const` item, folded the first time it is asked for.
@@ -247,7 +300,7 @@ impl<'d, 't> ConstEval<'d, 't> {
         let value = self.fold_constant(decl)?;
         if self.composite_of(value).is_some() {
             return Err(match &self.design.declaration_data(decl).kind {
-                DeclarationKind::Const(ConstData { value: Some(expr), .. }) => ConstFault::refused(*expr, ConstantForm::CompositeValueWhereScalarIsRequired),
+                DeclarationKind::Const(ConstData { value: Some(expr), .. }) => ConstFault::mistyped(*expr, "a composite value where a scalar is required"),
                 _ => ConstFault::NoValue { declaration: decl },
             });
         }
@@ -266,9 +319,9 @@ impl<'d, 't> ConstEval<'d, 't> {
         };
         let expr = *expr;
         let outer = std::mem::take(&mut self.locals);
-        self.open_constants.push(decl);
+        self.open_demands.push(decl);
         let value = self.fold(expr, &Bindings::new());
-        self.open_constants.pop();
+        self.open_demands.pop();
         self.locals = outer;
         let value = value.map_err(|fault| match fault {
             ConstFault::Dynamic { expression: expr, what } => ConstFault::NotConstant { expression: expr, constant: decl, what },
@@ -298,7 +351,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// evaluator and means nothing outside it (`tree` gives a composite out).
     pub(super) fn scalar(&self, expr: BodyExpressionId, value: TypeConstant) -> Result<TypeConstant, ConstFault> {
         match self.composite_of(value) {
-            Some(_) => Err(ConstFault::refused(expr, ConstantForm::CompositeValueWhereScalarIsRequired)),
+            Some(_) => Err(ConstFault::mistyped(expr, "a composite value where a scalar is required")),
             None => Ok(value),
         }
     }
@@ -312,13 +365,26 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// The value of `expr` as it is written, with the params of `bindings` bound: an argument the checker lifted is not passed through its
     /// `lift` (the lowering of a body lifts the value it lowered, `lower_lift`).
     pub fn written_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        let value = self.fold_written(expr, bindings)?;
-        self.scalar(expr, value)
+        self.required(|this| {
+            let value = this.fold_written(expr, bindings)?;
+            this.scalar(expr, value)
+        })
     }
 
     /// What `expr` folds to, a composite included: the evaluator's own recursion. An argument the checker lifted by a model's
     /// own `Lift` impl is that impl's `lift` of its value (§3.2.3); the `Some` of an `Option` is read where the argument is.
     pub(super) fn fold(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let carried = self.take_carry();
+        let value = self.required(|this| this.fold_lifted(expr, bindings))?;
+        // the one rule of a presence probe: an unknown leaves a fold only into a form that carries it (`presence.rs`)
+        if !carried {
+            self.read_known(expr, value)?;
+        }
+        Ok(value)
+    }
+
+    /// [`ConstEval::fold`] without the opening of an evaluation: the function values, the lifts and the expression as written.
+    fn fold_lifted(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         // a function value is a value: the function `expr` is, held in this evaluator's arena (`control.rs`)
         if matches!(self.types.value_type(expr), Some(CheckedType::Fn(..)))
             && let Some(function) = self.function_value(expr, bindings)?
@@ -344,7 +410,7 @@ impl<'d, 't> ConstEval<'d, 't> {
     /// check recorded (`M = 32` of `impl<const M: usize> Lift<Int<M>> for L` given `7`). `None` for an `impl` with none.
     fn lift_substitution(&self, lift: &crate::types::Instantiation) -> Option<crate::types::Substitution> {
         let owner = self.design.declaration_data(lift.item).parent.filter(|owner| self.design.declaration_data(*owner).generics_span.is_some())?;
-        Some(crate::types::Substitution::of(&crate::types::GenericSignature::of(self.design, owner), &lift.arguments))
+        Some(self.substitution_here(owner, &lift.arguments))
     }
 
     /// What `expr` folds to as it is written, before any lift.
@@ -377,7 +443,7 @@ impl<'d, 't> ConstEval<'d, 't> {
             BodyExpressionKind::Call { arguments: args, .. } => self.call(expr, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),
             BodyExpressionKind::MethodCall { receiver: recv, arguments: args, .. } => self.method(expr, *recv, &args.iter().map(|a| a.value).collect::<Vec<_>>(), bindings),
             BodyExpressionKind::Cast { expression: operand, .. } => self.cast(expr, *operand, bindings),
-            _ => Err(ConstFault::refused(expr, ConstantForm::FormInConstExpression)),
+            _ => Err(ConstFault::without_row(expr, "this form in a const expression")),
         }
     }
 

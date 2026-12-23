@@ -226,8 +226,9 @@ fn an_undriven_top_port_without_default_refuses_the_analysis() {
 
 #[test]
 fn a_module_typed_param_is_not_set_by_text() {
-    // PI-04, design D13: a param of module type is bound in the source, so a request param that
-    // names it is E0802 at elaboration; the design itself opens
+    // PI-04, design D13, §8.1.19: a param of module type is bound in the source, so a request param that
+    // names it is E0803 at elaboration (re-pinned from E0802: §23.1 rule 7 gives a set of a param of an
+    // elaboration-value type E0803, as of a `str` param); the design itself opens
     let devices = format!("{DEVICES}\nmodule Cell(p: Electrical) {{ r: f64 = 1k; }}\nanalog for Cell {{ i(p, gnd) +> v(p, gnd) / r; }}\n");
     let top = "module Top() {\n    cell: Cell = Cell { r: 2k };\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let c1 = cell(a);\n}\n";
     let text = format!("{devices}\n{top}");
@@ -239,18 +240,18 @@ fn a_module_typed_param_is_not_set_by_text() {
     let overrides = RequestOverrides { params: vec![("Top.cell".to_string(), 1.0)], ..SessionOpening::flags("op", Some("Top")) };
     match SessionOpening::open(&text, &overrides, &SessionOpening::shared()) {
         Err(Failure::Diagnostics { found, .. }) => {
-            assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0802"], "{found:?}");
+            assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0803"], "{found:?}");
             assert!(found[0].diagnostic.message.contains("Top.cell"), "{}", found[0].diagnostic.message);
         }
-        Err(other) => panic!("E0802 from elaboration, found {other}"),
+        Err(other) => panic!("E0803 from elaboration, found {other}"),
         Ok(_) => panic!("a text value was given to a module-typed param"),
     }
     // a param declared as an array of templates is bound in the source the same way (generics T121)
     let pair = "module Top() {\n    pair: [Cell; 2] = [Cell { r: 2k }, Cell { r: 3k }];\n    signal a: Electrical;\n    let v1 = Vsource(a, gnd) { dc: 1.0 };\n    let c1 = pair[1](a);\n}\n";
     let overrides = RequestOverrides { params: vec![("Top.pair".to_string(), 1.0)], ..SessionOpening::flags("op", Some("Top")) };
     match SessionOpening::open(&format!("{devices}\n{pair}"), &overrides, &SessionOpening::shared()) {
-        Err(Failure::Diagnostics { found, .. }) => assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0802"], "{found:?}"),
-        Err(other) => panic!("E0802 from elaboration, found {other}"),
+        Err(Failure::Diagnostics { found, .. }) => assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0803"], "{found:?}"),
+        Err(other) => panic!("E0803 from elaboration, found {other}"),
         Ok(_) => panic!("a text value was given to a param of an array of templates"),
     }
 }

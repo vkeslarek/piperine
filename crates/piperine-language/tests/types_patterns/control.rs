@@ -328,13 +328,13 @@ fn a_non_capturing_closure_is_a_function_pointer() {
 #[test]
 fn a_capturing_closure_is_not_a_function_pointer() {
     // §1.2.10: a closure that captures is no function pointer, as in Rust.
-    CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let k = 2.0; let y = apply(|x: f64| x * k, 1.0);"), "P0001", "captures");
-    CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let k = 2.0; let c = |x: f64| x * k; let y = apply(c, 1.0);"), "P0001", "captures");
-    CheckedSource::assert_refused(&CheckedSource::source("", "let k = 2.0; let g: fn(f64) -> f64 = |x: f64| x * k;"), "P0001", "captures");
+    CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let k = 2.0; let y = apply(|x: f64| x * k, 1.0);"), "E0180", "captures");
+    CheckedSource::assert_refused(&CheckedSource::source(APPLY, "let k = 2.0; let c = |x: f64| x * k; let y = apply(c, 1.0);"), "E0180", "captures");
+    CheckedSource::assert_refused(&CheckedSource::source("", "let k = 2.0; let g: fn(f64) -> f64 = |x: f64| x * k;"), "E0180", "captures");
 }
 
-/// The refusal of a value whose type may be that of a closure that captures, where a function pointer is wanted (§1.2.11, GAPS L85).
-const CAPTURING_POINTER: &str = "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one) is not supported yet";
+/// The refusal of a value whose type may be that of a closure that captures, where a function pointer is wanted (§1.2.11).
+const CAPTURING_POINTER: &str = "mismatched types: a closure that captures is no function pointer `fn(..) -> R`: only a closure that captures nothing coerces to one (§1.2.11)";
 
 /// The items of the capture cases: a function pointer parameter, a struct with a function pointer field, a struct generic over
 /// its field, a generic function over two values of one type, and a named function.
@@ -351,14 +351,14 @@ impl CaptureCases {
 
     /// `body` is refused once, by the capture refusal with its exact message.
     fn assert_refused(body: &str) {
-        assert_eq!(CaptureCases::outcome(body), [("P0001".to_string(), CAPTURING_POINTER.to_string())], "{body}");
+        assert_eq!(CaptureCases::outcome(body), [("E0180".to_string(), CAPTURING_POINTER.to_string())], "{body}");
     }
 }
 
 #[test]
 fn a_closure_that_captures_chosen_at_run_time_is_refused_where_a_function_pointer_is_wanted() {
-    // §1.2.10, §1.2.11, GAPS L85: a closure that captures, chosen by an `if` or a `match` and passed to a parameter of type
-    // `fn(f64) -> f64` or bound by a `let` of that type, is refused by name; `main` ran these with the value of the closure
+    // §1.2.10, §1.2.11 (re-pinned from `P0001`: T288 gives the refusal its code): a closure that captures, chosen by an `if` or a `match` and passed to a parameter of type
+    // `fn(f64) -> f64` or bound by a `let` of that type, is refused; `main` ran these with the value of the closure
     CaptureCases::assert_refused("let k = 0.49; let f = if k > 0.5 { |y: f64| y * k } else { |y: f64| y }; let r = apply(f, 2.0);");
     CaptureCases::assert_refused("let k = 0.49; let p: fn(f64) -> f64 = if k > 0.5 { |y: f64| y * k } else { sq }; let r = p(2.0);");
     CaptureCases::assert_refused("let k = 0.49; let r = apply(match k > 0.5 { true => |y: f64| y * k, false => sq }, 2.0);");
@@ -366,7 +366,7 @@ fn a_closure_that_captures_chosen_at_run_time_is_refused_where_a_function_pointe
 
 #[test]
 fn a_value_of_the_type_of_a_closure_that_captures_is_refused_at_every_conversion_to_a_function_pointer() {
-    // §1.2.10, §1.2.11, GAPS L85: whether a closure captures is part of its type, carried by an element, a field, a generic
+    // §1.2.10, §1.2.11 (re-pinned from `P0001`: T288 gives the refusal its code): whether a closure captures is part of its type, carried by an element, a field, a generic
     // argument, a binding and every value assigned to a local; each coercion of that type to `fn(..) -> R` is refused
     let refused = [
         // an element of an array, the field of a tuple, a field of a generic struct
@@ -432,7 +432,7 @@ fn an_underscore_in_a_trait_method_signature_is_e0181() {
 
 #[test]
 fn a_closure_that_captures_cast_to_a_function_pointer_is_refused() {
-    // §1.2.10, §1.2.11, §1.4.5, GAPS L85: a cast to `fn(f64) -> f64` is a conversion like any other, so a closure that captures
+    // §1.2.10, §1.2.11, §1.4.5 (re-pinned from `P0001`: T288 gives the refusal its code): a cast to `fn(f64) -> f64` is a conversion like any other, so a closure that captures
     // does not become a function pointer through `as`, whether it is called, passed, held by a field or bound by an annotated
     // `let`; a closure that captures nothing cast so runs
     let capturing = "let k = 0.49; let c = |y: f64| y * k;";
@@ -450,12 +450,12 @@ fn a_closure_that_captures_cast_to_a_function_pointer_is_refused() {
 
 #[test]
 fn a_closure_that_captures_returned_through_a_function_pointer_result_is_refused() {
-    // §1.2.10, §1.2.11, GAPS L85: a result of type `fn(f64) -> f64` is a function pointer, so a closure that captures returned
+    // §1.2.10, §1.2.11 (re-pinned from `P0001`: T288 gives the refusal its code): a result of type `fn(f64) -> f64` is a function pointer, so a closure that captures returned
     // through it is refused by name, the value of the body or a `return`; one that captures nothing is returned
     let returned = CheckedSource::outcome(&CheckedSource::source("fn scaled(k: f64) -> fn(f64) -> f64 { |y: f64| y * k }", "let r = scaled(0.49)(2.0);"));
-    assert_eq!(returned, [("P0001".to_string(), CAPTURING_POINTER.to_string())]);
+    assert_eq!(returned, [("E0180".to_string(), CAPTURING_POINTER.to_string())]);
     let early = CheckedSource::outcome(&CheckedSource::source("fn scaled(k: f64) -> fn(f64) -> f64 { if k > 1.0 { return |y: f64| y * k; } |y: f64| y }", "let r = scaled(0.49)(2.0);"));
-    assert_eq!(early, [("P0001".to_string(), CAPTURING_POINTER.to_string())]);
+    assert_eq!(early, [("E0180".to_string(), CAPTURING_POINTER.to_string())]);
     CheckedSource::assert_clean(&CheckedSource::source("fn quadrupler() -> fn(f64) -> f64 { |y: f64| y * 4.0 }", "let r = quadrupler()(2.0);"));
 }
 
@@ -549,4 +549,15 @@ fn a_range_pattern_meets_the_float_width_of_its_scrutinee() {
     let params = "a: f64 = h(1.5) + s(1.5f32) + d(1.5) + q(1.5); b: f64 = match 1.5f32 { 1.0..=2.0 => 10.0, _ => 0.0 }; c: f64 = s(2.5f32);";
     assert_eq!(IrReading::param_values(&ElaborationForms::with_params(items, params)), ["10.0", "10.0", "0.0"], "each width's range holds 1.5, `1.0..2.0` does not hold 2.5");
     SourceElaboration::ir(&ElaborationForms::analog_calling(items, "h(1.5) + s(1.5f32) + d(1.5) + q(1.5) + (match 1.5f32 { 1.0..=2.0 => 1.0, _ => 0.0 })"), "Top");
+}
+
+#[test]
+fn eval05_ac4_break_continue_return_written_outside_target_report() {
+    // EVAL-05 AC 4: `break` and `continue` outside a loop, `break` with a value outside a `loop`, and `return` outside a function
+    // and a closure are each `E0185`
+    CheckedSource::assert_refused(&CheckedSource::source("", "break;"), "E0185", "`break` outside a loop");
+    CheckedSource::assert_refused(&CheckedSource::source("", "continue;"), "E0185", "`continue` outside a loop");
+    CheckedSource::assert_refused(&CheckedSource::source("", "return;"), "E0185", "`return` outside a function or a closure");
+    CheckedSource::assert_refused(&CheckedSource::source("", "while false { break 1.0; }"), "E0185", "`break` with a value outside a `loop`");
+    CheckedSource::assert_refused(&CheckedSource::source("fn f() -> f64 { break; 1.0 }", "let y = f();"), "E0185", "`break` outside a loop");
 }

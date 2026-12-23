@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use super::TypeCheck;
 use super::walk::{CodeWalk, ExpressionVisit, WalkPosition, WalkStep};
 use crate::ids::{ExpressionId, FunctionId};
-use crate::model::{BinaryOp, ValueEnvironment, Expression, IrOrigin, Terminal, UnaryOp, ValueType};
+use crate::model::{BinaryOp, DispatchArm, ValueEnvironment, Expression, IrOrigin, ModelTypeKind, PresencePart, Terminal, TypeVariantData, UnaryOp, ValueType};
 use crate::real::IrReal;
 use crate::typing::Typing;
 
@@ -50,6 +50,7 @@ impl<'a> TypeCheck<'a> {
             Expression::Math { arguments: args, .. } => self.math(walk, visit, args),
             Expression::Table { abscissa: x, table, .. } | Expression::TableSlope { abscissa: x, table, .. } | Expression::TableDerivative { abscissa: x, table, .. } => self.table_model(walk, visit, *x, table),
             Expression::Closure { params, body } => self.closure(walk, visit, params, *body),
+            Expression::Dispatch { value, arms } => self.dispatch(walk, visit, *value, arms),
             Expression::Probe { plus, minus } => self.probe(walk, visit, [*plus, *minus]),
             Expression::Flow { branch } => self.flow_read(walk, visit, *branch),
             Expression::Environment(environment) => self.environment_read(walk, visit, *environment),
@@ -61,16 +62,15 @@ impl<'a> TypeCheck<'a> {
             Expression::Cast { expression, to } => self.cast(walk, visit, *expression, to),
             Expression::Method { method, receiver, arguments: args } => self.method_call(walk, visit, *method, *receiver, args),
             Expression::Same { first: a, second: b } => self.same(walk, visit, *a, *b),
-            Expression::LevelCast { expression, to, .. } => self.level_cast(walk, visit, *expression, to),
+            Expression::LevelCast { expression, to, part, .. } => self.level_cast(walk, visit, *expression, to, *part),
             Expression::ParamPrevious(p) => self.param_previous(walk, visit, *p),
             Expression::Derivative(k) => self.derivative_read(walk, visit, *k),
             Expression::Delay(k) => self.delay_read(walk, visit, *k),
             Expression::Convolution(k) => self.convolution_read(walk, visit, *k),
             Expression::LastAccepted(k) => self.last_accepted_read(walk, visit, *k),
             Expression::Noise(k) => self.noise_read(walk, visit, *k),
-            Expression::SessionParameter { parameter } => self.session_parameter_read(walk, visit, *parameter),
+            Expression::SessionParameter { parameter, part } => self.session_parameter_read(walk, visit, *parameter, *part),
             Expression::Fired(e) => self.fired(walk, visit, *e),
-            Expression::Unwrap { is, value, .. } => self.unwrap_form(walk, visit, *is, *value),
             Expression::Carrier(i) => self.carrier_read(walk, visit, *i),
             Expression::Others(i) => self.others_read(walk, visit, *i),
             Expression::Resolve { by_count, drives, except } => self.resolve(walk, visit, by_count, drives, *except),
@@ -80,10 +80,12 @@ impl<'a> TypeCheck<'a> {
             Expression::Break(value) => self.break_form(walk, visit, *value),
             Expression::Continue => self.leave_loop(walk, &visit.origin, visit.position, None, false),
             Expression::Return(value) => self.return_form(walk, visit, *value),
+            Expression::Panic { message } => self.panic_form(walk, visit, *message),
+            Expression::Ddx { value, .. } => self.derivative_left(walk, visit, *value),
             Expression::FunctionRef(function) => self.function_reference(walk, visit, *function),
             Expression::CallValue { callee, arguments: args } => self.call_value(walk, visit, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } => self.aggregate_form(walk, visit),
-            Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) => self.aggregate_form(walk, visit),
+            Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Default(_) => self.aggregate_form(walk, visit),
         }
     }
 
@@ -92,6 +94,14 @@ impl<'a> TypeCheck<'a> {
         if visit.first {
             self.own(walk, &visit.origin, visit.recorded_type, form_type);
         }
+    }
+
+    /// `ddx(value, ..)`: a finished IR holds none, the tangent pass of the body put an expression in its place.
+    fn derivative_left(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, value: ExpressionId) {
+        if visit.first {
+            self.wrong(walk, visit.origin.clone(), "a `ddx` the tangent pass did not resolve".to_string());
+        }
+        walk.pending.push(WalkStep::Expression(value, visit.position));
     }
 
     /// A read of local `i`: a local of the owner, of its type, bound in this scope (reported once).
@@ -153,6 +163,10 @@ impl<'a> TypeCheck<'a> {
         }
         let Expression::Binary { operator: op, left: lhs, right: rhs } = *kind else { return };
         if visit.first {
+            let compares = matches!(op, BinaryOp::Eq | BinaryOp::Ne | BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual);
+            if compares && [lhs, rhs].iter().any(|e| matches!(self.reader.type_of(*e), Some(ValueType::Fn(..)))) {
+                self.wrong(walk, visit.origin.clone(), format!("`{}` does not apply to function pointers", op.diagnostic_name()));
+            }
             if Typing::digital_op(op) || [lhs, rhs].iter().any(|e| self.reader.type_of(*e).is_some_and(Typing::digital)) {
                 let want = match (self.reader.type_of(lhs), self.reader.type_of(rhs)) {
                     (Some(l), Some(r)) => Typing::binary(op, l, r),
@@ -172,7 +186,11 @@ impl<'a> TypeCheck<'a> {
     fn analog_binary(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, op: BinaryOp, lhs: ExpressionId, rhs: ExpressionId) {
         let (operands, result) = match op {
             BinaryOp::Add | BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div => (Some(ValueType::F64), ValueType::F64),
-            BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual => (Some(ValueType::F64), ValueType::Bool),
+            // two `str`s are ordered by their characters (§1.2.9), two `f64`s by their values
+            BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual => {
+                let text = matches!(self.reader.type_of(lhs), Some(ValueType::Text));
+                (Some(if text { ValueType::Text } else { ValueType::F64 }), ValueType::Bool)
+            }
             BinaryOp::And | BinaryOp::Or => (Some(ValueType::Bool), ValueType::Bool),
             BinaryOp::Eq | BinaryOp::Ne => (None, ValueType::Bool),
             // Taken by the digital operators.
@@ -229,7 +247,6 @@ impl<'a> TypeCheck<'a> {
     /// A call of a function of the arena: its result type, one argument of each parameter's type.
     fn call(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, function: FunctionId, args: &[ExpressionId]) {
         if let Some(f) = self.reader.ir.functions.get(function.index()) {
-            walk.calls.insert(function);
             if visit.first {
                 self.own(walk, &visit.origin, visit.recorded_type, &f.return_type);
                 if args.len() != f.params.len() {
@@ -298,6 +315,56 @@ impl<'a> TypeCheck<'a> {
         walk.pending.push(WalkStep::Expression(body, WalkPosition { closure: Some(visit.id), enclosing_loop: None, ..visit.position }));
         // The parameters end with the closure.
         walk.pending.push(WalkStep::Restore(outside));
+    }
+
+    /// A dispatch (P2.3): the value an enum of the arena, one arm per variant, each arm's locals as many as the variant's fields and
+    /// of their types, bound in the arm only, and each arm's body of the dispatch's type. An arm is the body of its leaf: a `return`
+    /// in it leaves the arm.
+    fn dispatch(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, value: ExpressionId, arms: &[DispatchArm]) {
+        if visit.first {
+            self.dispatch_shape(walk, visit, value, arms);
+        }
+        walk.pending.push(WalkStep::Expression(value, visit.position));
+        let outside = walk.bound.clone();
+        let inside = WalkPosition { closure: Some(visit.id), enclosing_loop: None, ..visit.position };
+        for arm in arms {
+            walk.pending.extend(arm.environment.iter().map(|local| WalkStep::Bind(*local)));
+            walk.pending.extend([WalkStep::Expression(arm.body, inside), WalkStep::Restore(outside.clone())]);
+        }
+    }
+
+    /// The shape of a dispatch: its value an enum of as many variants as it has arms, each arm's locals typed as its variant's fields,
+    /// each body of the dispatch's type.
+    fn dispatch_shape(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, value: ExpressionId, arms: &[DispatchArm]) {
+        let variants = match self.reader.type_of(value) {
+            Some(ValueType::Enum(id)) => match self.reader.ir.types.get(id.index()).map(|t| &t.kind) {
+                Some(ModelTypeKind::Enum { variants, .. }) => variants,
+                _ => return self.wrong(walk, visit.origin.clone(), "the value of a dispatch is no enum of the arena".to_string()),
+            },
+            Some(other) => return self.wrong(walk, visit.origin.clone(), format!("the value of a dispatch must be an enum, found {other}")),
+            None => return,
+        };
+        if variants.len() != arms.len() {
+            return self.wrong(walk, visit.origin.clone(), format!("a dispatch has {} arms for {} variants", arms.len(), variants.len()));
+        }
+        for (arm, variant) in arms.iter().zip(variants) {
+            self.dispatch_arm(walk, visit, arm, variant);
+        }
+    }
+
+    /// One arm against its variant: a local per field, of the field's type, and a body of the dispatch's type.
+    fn dispatch_arm(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, arm: &DispatchArm, variant: &TypeVariantData) {
+        if arm.environment.len() != variant.fields.len() {
+            self.wrong(walk, visit.origin.clone(), format!("the arm of `{}` binds {} locals for {} fields", variant.name, arm.environment.len(), variant.fields.len()));
+        }
+        for (local, (_, field)) in arm.environment.iter().zip(&variant.fields) {
+            match walk.owner.locals.get(*local as usize) {
+                Some(held) if held != field => self.wrong(walk, visit.origin.clone(), format!("the arm of `{}` binds local {local} of type {held} to a field of type {field}", variant.name)),
+                Some(_) => {}
+                None => self.wrong(walk, visit.origin.clone(), format!("dispatch environment local {local} out of range")),
+            }
+        }
+        self.want(walk, arm.body, visit.recorded_type, "body of a dispatch arm");
     }
 
     /// A probe: an `f64` of a body, between nodes of the body or the ground.
@@ -389,6 +456,13 @@ impl<'a> TypeCheck<'a> {
             return;
         }
         let value_type = visit.recorded_type;
+        // a constant `str` is the index of its text in the design's table
+        if *value_type == ValueType::Text {
+            if u32::try_from(value).ok().and_then(|index| self.reader.ir.text(index)).is_none() {
+                self.wrong(walk, visit.origin.clone(), format!("text {value} is outside the text table ({} entries)", self.reader.ir.texts.len()));
+            }
+            return;
+        }
         match value_type.integer_range() {
             Some((lo, hi)) if !(lo..=hi).contains(&value) => {
                 self.wrong(walk, visit.origin.clone(), format!("integer literal {value} is outside the range of {value_type}"));
@@ -435,9 +509,9 @@ impl<'a> TypeCheck<'a> {
     }
 
     /// A level `cast`: the type `Typing` gives it over the type arena.
-    fn level_cast(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, expression: ExpressionId, to: &ValueType) {
+    fn level_cast(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, expression: ExpressionId, to: &ValueType, part: PresencePart) {
         if visit.first {
-            let want = self.reader.type_of(expression).and_then(|t| Typing::level_cast(t, to, &self.reader.ir.types));
+            let want = self.reader.type_of(expression).and_then(|t| Typing::level_cast(t, to, part, &self.reader.ir.types));
             self.typed(walk, &visit.origin, visit.recorded_type, want, "`cast`");
         }
         walk.pending.push(WalkStep::Expression(expression, visit.position));
@@ -526,11 +600,15 @@ impl<'a> TypeCheck<'a> {
     }
 
     /// A read of session parameter `parameter`: an `Option<f64>` of a parameter of the body.
-    fn session_parameter_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, parameter: u32) {
+    fn session_parameter_read(&mut self, walk: &CodeWalk, visit: &ExpressionVisit, parameter: u32, part: PresencePart) {
         if !visit.first {
             return;
         }
-        self.own(walk, &visit.origin, visit.recorded_type, &ValueType::Option(Box::new(ValueType::F64)));
+        let read = match part {
+            PresencePart::Present => ValueType::Bool,
+            PresencePart::Value => ValueType::F64,
+        };
+        self.own(walk, &visit.origin, visit.recorded_type, &read);
         if !walk.owner.in_body {
             self.wrong(walk, visit.origin.clone(), "a session parameter read outside a body".to_string());
         } else if parameter as usize >= walk.owner.session_parameters {
@@ -554,17 +632,6 @@ impl<'a> TypeCheck<'a> {
         }
     }
 
-    /// An `unwrap`: a `bool` presence flag, and the type of its value.
-    fn unwrap_form(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, is: ExpressionId, value: ExpressionId) {
-        if visit.first {
-            self.want(walk, is, &ValueType::Bool, "the presence flag of an `unwrap`");
-            if let Some(value_ty) = self.reader.type_of(value).cloned() {
-                self.own(walk, &visit.origin, visit.recorded_type, &value_ty);
-            }
-        }
-        walk.pending.push(WalkStep::Expression(is, visit.position));
-        walk.pending.push(WalkStep::Expression(value, visit.position));
-    }
 
     /// A read of carrier `i`: in a body, the value it carries; an array of carriers read whole is the
     /// array of its elements' values.
@@ -600,12 +667,11 @@ impl<'a> TypeCheck<'a> {
         }
     }
 
-    /// A `resolve` form: its own checks, and the functions it calls.
+    /// A `resolve` form's own checks.
     fn resolve(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, by_count: &[FunctionId], drives: &[u32], except: Option<u32>) {
         if visit.first {
             self.resolve_form(walk, &visit.origin, visit.recorded_type, by_count, drives, except);
         }
-        walk.calls.extend(by_count.iter().copied().filter(|f| f.index() < self.reader.ir.functions.len()));
     }
 
     /// The previous value of carrier `i`: in a body, of a carrier that is no array of carriers.
@@ -676,6 +742,12 @@ impl<'a> TypeCheck<'a> {
         walk.pending.push(WalkStep::Restore(outside));
     }
 
+    /// `panic(message)`: the message is a `str`; the form's own type is the one its position asks for.
+    fn panic_form(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, message: ExpressionId) {
+        self.want(walk, message, &ValueType::Text, "the message of a `panic`");
+        walk.pending.push(WalkStep::Expression(message, visit.position));
+    }
+
     /// A `break`, with the value it carries.
     fn break_form(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, value: Option<ExpressionId>) {
         self.leave_loop(walk, &visit.origin, visit.position, value, true);
@@ -710,6 +782,8 @@ impl<'a> TypeCheck<'a> {
         let origin = &visit.origin;
         // a `return` inside a closure is the closure's own exit, of the closure's result type; anywhere else it leaves the function
         let result = match visit.position.closure {
+            // an arm of a dispatch is the body of its leaf: its `return` gives the dispatch's value
+            Some(arm) if matches!(self.reader.ir.expressions.get(arm.index()).map(|e| &e.kind), Some(Expression::Dispatch { .. })) => self.reader.type_of(arm).cloned(),
             Some(closure) => match self.reader.type_of(closure) {
                 Some(ValueType::Fn(_, result)) => Some((**result).clone()),
                 _ => None,
@@ -733,7 +807,6 @@ impl<'a> TypeCheck<'a> {
     /// A reference to a function of the arena: the function type of its parameters and result.
     fn function_reference(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, function: FunctionId) {
         if let Some(f) = self.reader.ir.functions.get(function.index()) {
-            walk.calls.insert(function);
             if visit.first {
                 let want = ValueType::Fn(f.params.iter().map(|p| p.value_type.clone()).collect(), Box::new(f.return_type.clone()));
                 self.own(walk, &visit.origin, visit.recorded_type, &want);
@@ -781,10 +854,9 @@ impl<'a> TypeCheck<'a> {
         // stimulus. A `limit` under a condition says when it runs, through `enabled`; one at the
         // top has none (analog-structure, "Guarded core sites").
         if kind == "limit" && walk.owner.analog && position.closure.is_none() {
-            match (position.conditional, walk.owner.limit_guards[site as usize]) {
-                (true, false) => self.wrong(walk, origin.clone(), format!("limit site {site} under an `if` or a short-circuit operator has no `enabled`")),
-                (false, true) => self.wrong(walk, origin.clone(), format!("limit site {site} has an `enabled` but is read outside every condition")),
-                (true, true) | (false, false) => {}
+            // a site under a condition is written at the top of the block with an `enabled` that says when it is on
+            if position.conditional && !walk.owner.limit_guards[site as usize] {
+                self.wrong(walk, origin.clone(), format!("limit site {site} under an `if` or a short-circuit operator has no `enabled`"));
             }
         }
         let users = if kind == "limit" { &mut walk.limit_users } else { &mut walk.stimulus_users };

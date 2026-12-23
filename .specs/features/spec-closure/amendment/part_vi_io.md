@@ -217,4 +217,5 @@ The table, rule 6 (the named `let` is an operating-point variable) and rules 7 t
 - Part III (T7) holds §8.3.6 and the anonymous instance's other rules (CALL-03, GEN-03).
 - Part VIII (T12): §23.1.3's `force` record names its fields as rule 15 does; the `E0801` row names the anonymous and pruned paths.
 - `index.md` (T19): the §0.3 definition of `Pnnnn` and the table of severities; the warning table lives here (§19).
-- ABI (T20): the text leaf of a record field and `EmitField::Text` (P2.9; CD-134).
+- ABI (T20): the text leaf of a record field, an `EmitField::Value` of `ValueType::Text` in the IR (P2.9; CD-134; PARA
+  REVISAO, 2026-12-22).

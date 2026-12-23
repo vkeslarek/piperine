@@ -17,6 +17,11 @@ use piperine_parity::mixed_design;
 use mixed_design::Seen;
 use piperine_parity::buck_fixture::{NetChanges, HIGH, LOW};
 use piperine_parity::mixed_design::BuiltDesign;
+use piperine_parity::host::HostRun;
+use piperine_api::{ApiProject, Failure, RequestOverrides, Session};
+use piperine_parity::sinks::Ignore;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 /// One nanosecond in ticks.
 const NS: i64 = 1_000_000;
@@ -88,6 +93,17 @@ impl FixesReadings {
     /// The instants of every record the run observed.
     fn all_record_instants(seen: &Seen) -> Vec<f64> {
         seen.all().iter().filter(|o| matches!(o.kind, ObservationKind::Record { .. })).map(|o| o.time).collect()
+    }
+
+    /// The failure the host library gives for the operating point of `top` of `file`, opened as a project as `piperine run`
+    /// does: a run that must fail.
+    fn op_failure(file: &str, top: &str) -> Failure {
+        let path: PathBuf = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixes").join(file);
+        let project = ApiProject::file(&path).unwrap_or_else(|f| panic!("{file}: project: {f}"));
+        let overrides = RequestOverrides { top: Some(top.to_string()), analysis: Some("op".to_string()), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{file}: request: {f}"));
+        let mut session = Session::open(&project, &spec, &HostRun::settings()).unwrap_or_else(|f| panic!("{file}: open: {f}"));
+        session.run(Rc::new(RefCell::new(Ignore))).expect_err("the run of this design must fail")
     }
 }
 
@@ -788,6 +804,18 @@ fn a_float_literal_receiver_keeps_its_width_in_a_reaction() {
 }
 
 #[test]
+fn a_suffixed_float_literal_receiver_runs_in_a_reaction() {
+    // §1.4.4 (merge point 4h item 14): `4.0f32.sqrt()` is 2 and `2.25f64.sqrt()` is 1.5 in a param value, an analog body and a reaction
+    // (a reaction was rustc `E0689`): 2 * 100 + 1.5
+    let expected = 2.0 * 100.0 + 1.5;
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), expected, FixesReadings::source_op("suffixed_receiver.msl", top));
+    }
+    let committed = FixesReadings::first_commit("suffixed_receiver.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(expected))], "the reaction commits the same value at the first rising edge");
+}
+
+#[test]
 fn a_path_qualified_struct_literal_runs_in_a_param_value() {
     // NAME-07: `a::S { x: 5.0 }.x + b::S { x: 5.0 }.x` as the argument of a param is 10 as it is in a body (it was E0161 "cannot find `S`")
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchL", "v(n)", Coordinate::OperatingPoint), 10.0, FixesReadings::node_op("owner_paths.msl", "BenchL", "n"));
@@ -929,7 +957,7 @@ fn an_impl_on_a_tuple_is_chosen_by_its_item_types() {
 
 #[test]
 fn an_enum_tag_is_read_at_one_width_everywhere() {
-    // §2 rule 5: the tag of `E { A = 3, B = 7 }` and of `F { A, B = 5, C }` is 3 levels, the bits of the largest discriminant,
+    // §2 rule 5: the tag of `#[repr(u3)] E { A = 3, B = 7 }` and of `#[repr(u3)] F { A, B = 5, C }` is 3 levels, the `repr` (T257: sparse discriminants need one),
     // and `decode`, `encode` and `WIDTH` read that one width. `decode([true, true, true])` is `B` (it was `E0180` "expected
     // `[bool; 1]`", the width the variant count gave), so 7 + 3 * 10 + 3 * 100; through a parameter `[bool; 3]` (7); `F`'s `C`
     // (6 + 300); `WIDTH` through a bound (3) and of both (33); `encode` of `B` and `A` (111). In an analog body and a reaction,
@@ -980,11 +1008,33 @@ fn a_const_width_ties_the_width_of_its_literals_not_the_sign() {
 fn an_integer_of_a_generic_function_lifts_through_a_const_width_impl() {
     // §1.4.9, §3.2.3 (v4h-checker3 Q2): in `fn w<const N: usize>(x: Int<N>) -> f64 { lf(x) }` the lift weighs `Int<N>` against
     // `Lift<Int<M>>` with `M` a fresh variable, which takes `N`, and `u8` is no `Int<N>`: the one impl left gives `100 * M + x`,
-    // so `w(7i8) + w(7) * 1000` is 807 + 3 207 000 (it was `E0180` "expected `L`, found `Int<N>`"). In an analog body and a
-    // reaction, the items before and after the modules; in a param value the instance of the lift for `M = N` is `P0001` in
-    // today's evaluator, the defect of T584, whose test holds that position
+    // so `w(7i8) + w(7) * 1000` is 807 + 3 207 000 (it was `E0180` "expected `L`, found `Int<N>`"). In a param value (the
+    // instance of the lift for `M = N`, `P0001` before T584), an analog body and a reaction, the items before and after the modules
     let values = [3_207_807.0];
-    FixesReadings::assert_rows_in(&["generic_int_lift.msl", "generic_int_lift_after.msl"], &values, &[]);
+    FixesReadings::assert_rows_in(&["generic_int_lift.msl", "generic_int_lift_after.msl"], &values, &[1]);
+}
+
+#[test]
+fn a_const_generic_impl_runs_in_a_param_value_inside_a_generic_function() {
+    // §3.8.5, §3.7.8 (T584, v4h-checker3 Q3): in `fn w<const N: usize>(x: Int<N>)` the instance of `impl<const M: usize> Tk<Int<M>>`
+    // for `M = N` runs, through a bound and by the dot beside `Tk<u8>` (352 778 877), and so does the operator row of
+    // `impl<const M: usize> Add<Int<M>, f64>` beside `Add<u8, f64>` (32 070 807). In a param value, where the evaluator read `M` as a
+    // param with no value (`P0001` "a param value that reads a param"), as in an analog body and a reaction, the items before and
+    // after the modules
+    let values = [352_778_877.0, 32_070_807.0];
+    FixesReadings::assert_rows(&["const_generic_impl_in_fn.msl", "const_generic_impl_in_fn_after.msl"], &values);
+}
+
+#[test]
+fn a_closure_with_a_unit_result_is_called_in_a_param_value() {
+    // §1.5.14, §3.2.16 (T578, v4h-elab PRE-4): a closure whose result is `()` is called for its effects and gives `()`, its `return;`
+    // leaving it early: `f(1.0) + f(-1.0) - 5.0` is 5 in a param value (it was `P0001` "a function body with no value in a param
+    // value"), an analog body and a reaction. A panic in its body is a panic of the call: `E0104` in the param value
+    FixesReadings::assert_rows(&["unit_closure.msl"], &[5.0]);
+    let refused = FixesModels::project("unit_closure_panic.msl").elaborate("BenchP").err().expect("the closure's body panics");
+    let codes: Vec<&str> = refused.diagnostics.iter().map(|found| found.diagnostic.code.as_ref()).collect();
+    assert_eq!(codes, ["E0104"], "{:?}", refused.diagnostics);
+    assert!(refused.diagnostics[0].diagnostic.message.contains("division by zero"), "{:?}", refused.diagnostics);
 }
 
 #[test]
@@ -1105,4 +1155,109 @@ fn a_compound_assignment_over_a_struct_runs_in_a_param_value() {
         let committed = FixesReadings::first_commit("compound_struct.msl", "BenchD", &format!("BenchD.lv{row}"));
         assert_eq!(committed, vec![(NS, CarrierBytes::real(value))], "row {row}: the reaction commits the same value");
     }
+}
+
+#[test]
+fn a_wide_index_saturates_at_run_time() {
+    // EVAL-01 AC 3, §1.5.25 (T716): `a[i]` with `i: UInt<100>` computed in the run indexes as a narrow index does: `i = 1` is the
+    // element 20, and `i = 2^90`, past the length of 3, is the run's `E0105` panic naming that index (it was a transpiler
+    // `Unsupported`, and before that a `rustc` error)
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("InRangeBench", "v(a)", Coordinate::OperatingPoint), 20.0, FixesReadings::source_op("wide_index.msl", "InRangeBench"));
+    let failure = FixesReadings::op_failure("wide_index.msl", "PastBench");
+    let text = failure.to_string();
+    assert!(matches!(failure, Failure::Host { code: "E0105", .. }), "{text}");
+    assert!(text.contains("the index 1237940039285380274899124224 is out of range for a length of 3"), "the index 2^90 and the length: {text}");
+}
+
+#[test]
+fn a_project_function_named_like_a_library_function_runs_its_own() {
+    // NAME-07: the project's `vt()` (3) and `std::analog::vt(300.0)` (k 300 / q) are two functions, in a param value, an analog
+    // body and a reaction
+    let expected = 3.0 + 1.380649e-23 * 300.0 / 1.602176634e-19;
+    for top in ["BenchP", "BenchB"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), expected, FixesReadings::source_op("library_names.msl", top));
+    }
+    let committed = FixesReadings::first_commit("library_names.msl", "BenchD", "BenchD.lv");
+    assert_eq!(committed.len(), 1, "one commit: {committed:?}");
+    let value = f64::from_le_bytes(committed[0].1.clone().try_into().expect("eight bytes of an `f64`"));
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchD", "lv", Coordinate::OperatingPoint), expected, value);
+}
+
+#[test]
+fn a_generic_function_is_held_as_a_function_value() {
+    // T599: `idf` at the type the annotation or the first call gives, in a param value, an analog body and a reaction:
+    // `g(2.0) * 10 + h(2.0) + h(3.0)` is 25
+    for top in ["ParamBench", "BodyBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(a)", Coordinate::OperatingPoint), 25.0, FixesReadings::source_op("generic_function_value.msl", top));
+    }
+    let committed = FixesReadings::first_commit("generic_function_value.msl", "DigitalBench", "DigitalBench.lv");
+    assert_eq!(committed, vec![(NS, CarrierBytes::real(25.0))], "the reaction commits the same value at the first rising edge");
+}
+
+#[test]
+fn rest_stands_for_the_parts_a_pattern_leaves_out() {
+    // §8.3 (T264): `..` in a tuple (first, middle, last), a tuple struct, a variant, an array (with and without a name) and an
+    // `Option`, in a param value as in an analog body and a reaction
+    FixesReadings::assert_rows(&["rest_patterns.msl"], &[13_301.0, 13.0, 13.0, 14.0, 134.0, 7.0, 123.0]);
+}
+
+#[test]
+fn a_closure_reads_the_generics_of_where_it_was_written() {
+    // §1.5.14 (T752): a closure written in one instance and called in another reads the generic arguments of the one that wrote
+    // it, in a param value as in an analog body and a reaction: 4 * 10 + 3, 5 * 10 + 2 and 43 + 100 * 4
+    FixesReadings::assert_rows(&["closure_generics.msl"], &[43.0, 52.0, 443.0]);
+}
+
+#[test]
+fn min_and_max_order_the_signed_zeros_in_every_float() {
+    // H.2 rule 3 (T264): `-0.0` is below `+0.0` in either order of `min` and `max`, in `f64`, `f32`, `f16` and `f128`, in a
+    // param value as in an analog body and a reaction: -2 * 10 + 2
+    FixesReadings::assert_rows(&["signed_zeros.msl"], &[-18.0, -18.0, -18.0, -18.0]);
+}
+
+#[test]
+fn a_wide_integer_has_its_layout_in_a_const() {
+    // §2 rule 8 (T264): `encode` of an integer wider than 64 bits and `decode` of one with the top bit set give the run's
+    // value in a param value and a `const` item
+    FixesReadings::assert_rows(&["wide_levels.msl"], &[3.0, 3.0, 14.0, 1.0]);
+}
+
+#[test]
+fn a_template_value_takes_a_const_expression_argument() {
+    // §8.4.3 (T264): `R::<{N + 1}>` held in a `let` places `R::<3>`: 1 mA into 1 ohm over 3
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("Bench", "v(a)", Coordinate::OperatingPoint), 1.0e-3 / 3.0, FixesReadings::source_op("template_value.msl", "Bench"));
+}
+
+#[test]
+fn a_const_takes_the_forms_a_run_takes() {
+    // §1.5 (T264): `sum` over `f32`, `f16` and `f128`, a function value returned from a loop, a `match` or a `break`, called
+    // where it is returned or bound first, and `T::WIDTH` in a closure another `fn` calls
+    FixesReadings::assert_rows(&["const_forms.msl"], &[335.75, 666.0, 16.0, 666.0]);
+}
+
+#[test]
+fn a_const_computes_over_wide_ranges_and_written_sums() {
+    // §1.5, H.7 rule 9 (T264): ranges and `for` over integers wider than 64 bits (5 + 60 + 600 + 1000), and `sum` through a
+    // written `impl Add` from its `impl Zero` (0.5 + 1 + 2), values a run refuses by name
+    for (node, value) in [("a1", 1665.0), ("a2", 3.5)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("BenchP", &format!("v({node})"), Coordinate::OperatingPoint), value, FixesReadings::node_op("const_only_forms.msl", "BenchP", node));
+    }
+}
+
+#[test]
+fn a_form_no_run_writes_is_refused_by_name() {
+    // GAPS L114 and L115 (T753): a `sum` through a written `impl Add` at run time and a cast to a const-expression width are
+    // `P0001` naming the form, never an internal error
+    for (top, form) in [("BenchSum", "`sum` at run time of a type whose `+` is a written `impl`"), ("BenchCast", "a cast to an integer width written as a const expression")] {
+        let refused = FixesModels::project("refused_forms.msl").compile(top).err().unwrap_or_else(|| panic!("{top} is refused"));
+        let named = refused.diagnostics.iter().any(|found| found.diagnostic.code.to_string() == "P0001" && found.diagnostic.message.contains(form));
+        assert!(named, "{top}: {refused}");
+    }
+}
+
+#[test]
+fn a_parser_through_a_generic_fn_runs_in_a_body() {
+    // §22.6.4 rule 1 (T751): `parse_hex` and `parse_table` in a generic `fn` give the array of the instance's length in an
+    // analog body and a reaction, as in a param value: 0xff, and 1.5 + 4.5 * 10
+    FixesReadings::assert_rows(&["generic_parsers.msl"], &[255.0, 46.5]);
 }

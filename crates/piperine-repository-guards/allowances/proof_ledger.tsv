@@ -5,77 +5,22 @@ front-end-scaling	Run workspace	flag --workspace is not one the proof ledger can
 # interpreter-removal T13: the frozen ir-rust run line `backend::` no longer selects the moved test; the test stays, held by the guard of the suite.
 ir-rust	C50	run backend names no test bench_library::the_rust_bench_runs_loaded_modules
 # spec-closure (approved 2026-12-11): its proofs name tests its tasks write; each row is deleted as its test lands (the stale check enforces it).
-spec-closure	C104	run lang-elab-values names no test elaboration_values::elab01_ac1_treat_value_whose_type_has_no_repr
-spec-closure	C105	run lang-elab-values names no test closures::elab01_ac2_closure_reassigned_under_run_time_reassigned_inside
-spec-closure	C106	run lang-elab-values names no test closures::elab01_ac3_closure_captures_local_capture_value_local_had
-spec-closure	C107	run lang-elab-values names no test closures::elab01_ac4_call_chain_through_environments_passes_call_depth
-spec-closure	C108	run lang-elab-values names no test elaboration_values::elab02_ac1_elaboration_value_chosen_run_time_called_read
 spec-closure	C109	run lang-elab-digital names no test commits::elab02_ac2_mem_addr_usize_7_written_addr_signal
 spec-closure	C110	run lang-elab-digital names no test commits::elab02_ac3_index_dispatched_commit_read_out_range_run
 spec-closure	C111	run lang-elab-digital names no test commits::elab02_ac4_guarded_commit_d_0_ys_0_acc
 spec-closure	C112	run lang-elab-digital names no test commits::elab02_ac5_commit_s_selector_not_const_drive_checks
-spec-closure	C113	run api-session names no test metadata::elab02_ac6_param_only_chooses_node_probe_reads_v
-spec-closure	C114	run lang-elab-structure names no test structure_choice::elab03_ac1_template_head_placement_connection_target_contribution_definition
-spec-closure	C115	run lang-elab-structure names no test structure_choice::elab03_ac2_let_s_sink_p_0_0_else
-spec-closure	C116	run lang-elab-structure names no test structure_choice::elab03_ac3_sink_sig_else_written_sig_signal_report
-spec-closure	C117	run lang-elab-structure names no test structure::elab04_ac1_trip_count_loop_whose_body_places_contributes
-spec-closure	C118	run lang-elab-structure names no test structure::elab04_ac2_trip_count_such_loop_reads_param_elaborate
-spec-closure	C119	run lang-elab-structure names no test structure::elab04_ac3_loop_s_body_places_nothing_contributes_nothing
 spec-closure	C123	run lang-elab-values names no test elaboration_values::elab06_ac1_bundle_array_carriers_template_str_range_iterator
 spec-closure	C124	run lang-types-values names no test values::elab06_ac2_range_t_iterator_t_written_type_model
-spec-closure	C125	run lang-elab-digital names no test event_values::elab06_ac3_let_c_cross_x_written_body_c
-spec-closure	C126	run lang-elab-digital names no test event_values::elab06_ac4_cross_placed_analog_block_accept_e0443_retired
 spec-closure	C127	run lang-elab-values names no test elaboration_values::elab06_ac5_closure_map_value_no_closure_literal_accept
-spec-closure	C128	run lang-types-carriers names no test handles::elab07_ac1_reference_discrete_carrier_param_stands_where_expected
-spec-closure	C129	run lang-types-carriers names no test handles::elab07_ac2_position_names_reference_type_let_parameter_result
-spec-closure	C130	run lang-types-carriers names no test handles::elab07_ac3_event_read_bool_outside_guard_reaction_body
-spec-closure	C131	run lang-types-values names no test values::elab07_ac4_written_expression_type_rangefull_t_expected_type
-spec-closure	C132	run lang-types-carriers names no test carriers::elab08_ac1_elaboration_value_carried_type_carrier_committed_payload
-spec-closure	C133	run api-records names no test records::elab08_ac2_text_chosen_run_time_field_emit_m
-spec-closure	C134	run api-records names no test records::elab08_ac3_record_field_enum_without_repr_enum_r
-spec-closure	C135	run lang-elab-structure names no test value_params::elab09_ac1_param_has_type_str_template_type_closure
 spec-closure	C136	run lang-elab-structure names no test value_params::elab09_ac2_value_bound_such_param_has_content_stage
-spec-closure	C137	run api-session names no test metadata::elab09_ac3_fix_param_elaboration_value_type_elaboration_metadata
-spec-closure	C138	run lang-elab-values names no test function_pointers::elab10_ac1_function_item_closure_captures_nothing_stands_where
-spec-closure	C139	run lang-elab-values names no test function_pointers::elab10_ac2_closure_captures_stands_where_fn_r_expected
-spec-closure	C140	run lang-elab-values names no test function_pointers::elab10_ac3_fn_pointer_called_before_assigned_report_e0183
-spec-closure	C141	run lang-types-carriers names no test handles::elab11_ac1_none_some_n_written_parameter_type_option
-spec-closure	C142	run lang-types-carriers names no test handles::elab11_ac2_such_parameter_bound_reference_lifted_lift_call
 spec-closure	C143	run lang-elab-values names no test evaluation::eval01_ac1_evaluate_value_language_expressions_statements_patterns_calls
-spec-closure	C144	run lang-elab-values names no test values::eval01_ac2_i_x_evaluated_index_evaluated_once_printer
-spec-closure	C145	run lang-elab-values names no test number_widths::eval01_ac3_integer_wider_than_64_bits_array_index
-spec-closure	C146	run lang-elab-values names no test number_widths::eval01_ac4_match_over_integer_any_width_covers_value
-spec-closure	C147	run lang-elab-values names no test number_widths::eval01_ac5_parse_hex_fills_array_integers_wider_than
-spec-closure	C148	run lang-elab-values names no test options::eval01_ac6_represent_option_ir_ordinary_enum_tag_payload
-spec-closure	C149	run lang-elab-values names no test evaluation::eval02_ac1_give_expression_residual_ir_expression_known_value
-spec-closure	C150	run lang-types-generics names no test generics::eval02_ac2_checker_needs_array_length_const_argument_call
-spec-closure	C151	run lang-elab-values names no test evaluation::eval02_ac3_required_evaluation_reaches_itself_const_usize_b
-spec-closure	C152	run lang-elab-values names no test evaluation::eval03_ac1_position_admits_only_const_const_row_t1
-spec-closure	C153	run lang-elab-structure names no test structure::eval03_ac2_condition_match_whose_arm_makes_structure_has
-spec-closure	C154	run lang-elab-values names no test elaboration_values::eval03_ac3_function_has_elaboration_value_type_signature_specialise
-spec-closure	C155	run lang-elab-values names no test evaluation::eval03_ac4_expression_no_required_position_lower_written_not
-spec-closure	C156	run lang-elab-values names no test evaluation::eval03_ac5_f64_d_1_declared_under_d_0
-spec-closure	C157	run lang-elab-values names no test recursion::eval03_ac6_recursion_passes_one_closure_down_apply_f
-spec-closure	C158	run lang-elab-values names no test constants::eval04_ac1_form_appendix_h_method_legal_reaction_written
-spec-closure	C159	run lang-msl names no test errors::eval04_ac2_keyword_const_written_before_fn_report_parse
-spec-closure	C160	run lang-types-generics names no test generics::eval04_ac3_path_resolves_const_item_const_generic_argument
-spec-closure	C161	run lang-types-values names no test values::eval04_ac4_enum_has_explicit_discriminants_accept_sparse_negative
 spec-closure	C162	run lang-elab-digital names no test definitions::eval05_ac1_let_pattern_let_guard_match_loop_break
 spec-closure	C163	run lang-types-patterns names no test patterns::eval05_ac2_pattern_b_3_literal_string_literal_unit
-spec-closure	C164	run lang-elab-values names no test control::eval05_ac3_iterates_array_range_iterator_irrefutable_pattern_accept
-spec-closure	C165	run lang-types-patterns names no test control::eval05_ac4_break_continue_return_written_outside_target_report
 spec-closure	C166	run lang-elab-values names no test values::eval05_ac5_item_declared_inside_block_literal_has_suffix
 spec-closure	C167	run lang-elab-digital names no test results::eval05_ac6_result_limit_read_reaction_give_x_unlimited
 spec-closure	C168	run lang-elab-structure names no test choices::eval06_ac1_match_whose_arm_makes_structure_has_const
 spec-closure	C169	run lang-elab-structure names no test choices::eval06_ac2_let_y_n_2_ddt_x_else
 spec-closure	C170	run lang-elab-structure names no test choices::eval06_ac3_condition_range_statement_level_module_body_digital
-spec-closure	C171	run lang-elab-values names no test evaluation::eval07_ac1_required_evaluation_passes_step_limit_appendix_c
-spec-closure	C172	run lang-elab-structure names no test instances::eval07_ac2_nesting_instances_passes_instance_depth_limit_c
-spec-closure	C173	run lang-elab-values names no test recursion::eval07_ac3_recursion_makes_no_structure_analog_included_lower
-spec-closure	C174	run lang-elab-structure names no test structure::eval07_ac4_recursion_s_body_makes_structure_depth_not
-spec-closure	C175	run lang-elab-values names no test number_widths::eval07_ac5_shift_amount_negative_panic_e0104_required_evaluation
-spec-closure	C185	run parity-values names no test elaboration_equality::eval09_ac1_f64_method_appendix_h_evaluated_elaboration_over
-spec-closure	C186	run lang-spec names no test text_decisions::eval09_ac2_name_three_exposures_remain_powi_cached_device
 spec-closure	C203	run lang-types-values names no test streams::pos01_ac3_stream_name_emit_later_than_const_report
 spec-closure	C211	run lang-types-carriers names no test signal_where::pos02_ac5_where_signal_reads_anything_but_committed_value
 spec-closure	C234	run lang-elab-structure names no test instances::call03_ac1_m_conns_block_written_statement_bound_let
@@ -152,7 +97,6 @@ spec-closure	C309	run lang-spec names no test codes::code01_ac3_raise_source_cod
 spec-closure	C310	run lang-spec names no test codes::code01_ac4_spec_reword_rows_e0125_e0126_e0133_e0162
 spec-closure	C311	run lang-spec names no test exceptions::exc01_ac1_spec_state_thirteen_exceptions_design_exception_section
 spec-closure	C312	run lang-spec names no test exceptions::exc01_ac2_spec_state_no_rule_own_option_event
-spec-closure	C314	run lang-elab-values names no test constants::ref01_ac1_row_constant_family_reached_evaluate_form_type
 spec-closure	C315	run lang-types-patterns names no test patterns::ref02_ac1_row_pattern_family_reached_match_pattern_pattern
 spec-closure	C316	run lang-elab-digital names no test event_functions::ref03_ac1_function_returning_event_has_guarded_binding_match
 spec-closure	C317	run lang-elab-values names no test value_forms::ref04_ac1_row_value_family_names_form_spec_makes
@@ -206,14 +150,9 @@ spec-closure	C369	run guards-suite names no test repository_records::proof04_ac1
 spec-closure	C370	run guards-suite names no test repository_records::proof04_ac2_feature_merges_appendix_g_record_g1_g2
 spec-closure	C372	run lang-spec names no test compatibility::compat01_ac1_hold_row_four_tables_below_test_source
 spec-closure	C375	run lang-spec names no test compatibility::compat02_ac1_keep_outcome_program_not_change_list_below
-spec-closure	C376	run lang-elab-values names no test closures::compat02_ac2_while_closure_iterator_text_chosen_assigned_built
-spec-closure	C377	run parity-values names no test number_widths::edge1_0_0_uint_1_1_9999_uint
-spec-closure	C378	run parity-values names no test number_widths::edge2_0_0_i8_computed_give_0
-spec-closure	C379	run lang-elab-values names no test number_widths::edge3_shift_amount_equals_n_1_give_ordinary
 spec-closure	C380	run lang-elab-structure names no test generation::edge4_generated_array_has_no_element_k_0
 spec-closure	C381	run lang-elab-structure names no test anonymous::edge5_module_holds_two_anonymous_placements_filter_x
 spec-closure	C382	run lang-elab-structure names no test anonymous::edge6_body_holds_let_idt_under_anonymous_idt
-spec-closure	C383	run lang-elab-values names no test evaluation::edge7_recursion_s_type_const_arguments_grow_level
 spec-closure	C39	run lang-types-analog names no test analog::sm18_ac7_last_accepted_f64_e0187_fn_closure_over_carrier
 spec-closure	C87	run lang-types-values names no test casts::name10_ac3_x_t_written_x_t_give_x
 spec-closure	C391	run lang-std names no test library::sm19_ac1_declare_behavioral_sources_controls_param_value_f
@@ -253,6 +192,13 @@ spec-closure	C447	run api-session names no test explicit_nodes::hist02_ac4_host_
 spec-closure	C448	run parity-behavior names no test reactions::hist02_ac5_reaction_reads_ddt_q_instant_event
 spec-closure	C449	run lang-std names no test library::hist02_ac6_declare_charge_flux_tracked_operators_keep_operands
 spec-closure	C450	run parity-behavior names no test behavioral_sources::sm19_ac5_closure_calls_ddt_control_net_matches_ngspice
+spec-closure	C628	run api-session names no test analog_reach::sm29_ac9_a_read_of_a_branch_flow_gives_the_child_flow
+spec-closure	C629	run api-session names no test analog_reach::sm29_ac10_a_value_that_places_a_module_or_a_source_is_read
+spec-closure	C630	run api-session names no test analog_reach::sm29_ac11_a_read_where_the_reader_stands_alone_binds_what_it_needs
+spec-closure	C631	run api-session names no test analog_reach::sm29_ac12_a_child_placed_through_a_callable_param_is_read
+spec-closure	C632	run api-session names no test analog_reach::sm29_ac13_a_run_param_reaches_a_read_below_the_top
+spec-closure	C633	run lang-elab-analog names no test operators::a_function_that_holds_ac_stim_or_bound_step_is_used_as_a_value
+spec-closure	C634	run lang-elab-analog names no test operators::an_option_argument_of_a_core_module_is_read_whatever_its_spelling
 # host-ii C20 (done): the rule it proved, a resistor as tf input is P0010, was superseded by 48409594c (a non-source input is driven by a unit current); spec-closure phase 2 fix round 5 (V23R3-3) renamed the test to what it now proves, tf_input_is_a_voltage_source_or_an_instance_driven_by_a_unit_current.
 host-ii	C20	run apianalyses names no test tf_input_must_be_a_voltage_source
 # spec-closure T522: a device that lists a value type is E0324, so the test of analog-structure AC 2 is renamed to what it now proves, a_selector_read_through_a_value_input_of_a_device_is_e0324.
@@ -270,6 +216,8 @@ msl-stdlib	C88	run resolve names no test the_constants_are_not_builtin
 msl-stdlib	C91	run resolve names no test the_core_rows_are_unchanged
 msl-stdlib	C95	run docs names no test the_builtin_table_doc_has_no_const_row
 value-semantics	C32	run resolve names no test resolve::builtin_table_matches_appendix_methods
+# msl-digital C103: the program is accepted since spec-closure ELAB-06 binds a `str` chosen at run time, and its test is re-pinned under a new name.
+msl-digital	C103	run eres names no test a_text_field_that_is_not_a_literal_is_p0001
 msl-digital	C165	run tcar names no test a_single_variant_enum_cannot_be_carried
 # test-suite-speed C5 to C9: the compile cache of the tests is no longer kept in generations; it is bounded by the least recently used entries, the one rule of the user's cache (its tests are in piperine-transpile, `cache::`). The finished feature's proofs still name the generation tests.
 test-suite-speed	C5	run harness names no test harness::two_calls_of_the_shared_cache_give_one_generation_under_the_target_directory
@@ -281,3 +229,13 @@ test-suite-speed	C8	run harness names no test harness::an_entry_of_the_base_that
 test-suite-speed	C9	run harness names no test harness::a_generation_a_process_holds_stays_when_another_opens_a_new_one
 # spec-closure T215 (POS-01 AC 4): `E0610` is retired (`include_str` stands wherever an expression is), so params-and-io C110 ("`include_str!` in a module raises `E0610`") has no test to name; the Book test is renamed to what it proves now, e0611_is_raised_for_an_include_str_path_that_reads_the_solve.
 params-and-io	C110	run bookpackages names no test e0610_is_raised_for_include_str_in_a_module
+# spec-closure T655: a continuous result read in a param default is the one E0321 of row 7, so the test of the frozen params-and-io proof C69 is renamed for what it pins (a_continuous_result_read_in_a_param_default_is_the_one_e0321); the Event E0354 stays in its own test.
+params-and-io	C69	run typesresults names no test a_continuous_result_read_where_probes_are_not_allowed_is_e0354
+# spec-closure T245 (EVAL-07): a chain of instantiations of one function that never ends is the specialisation limit of Appendix C.2, `E0106`, no longer `E0341`; the test is renamed to what it proves now, an_endless_instantiation_chain_is_e0106.
+generics	C46	run elabgen names no test an_endless_instantiation_chain_is_e0341
+# spec-closure phase 6 changed what these frozen features refused; each test they name was re-pinned under the new behaviour's name.
+composite-values	C103	run irctl names no test recursion_reached_from_analog_is_refused
+composite-values	C28	run elabctl names no test a_recursion_reached_from_analog_is_unrolled
+composite-values	C29	run elabctl names no test an_unfoldable_recursion_from_analog_is_e0126
+generics	C117	run elabhandles names no test a_node_chosen_through_a_function_that_reads_the_run_is_e0133
+msl-digital	C43	run tev names no test cross_or_at_outside_an_event_position_is_e0443

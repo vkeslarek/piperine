@@ -112,6 +112,7 @@ applies to (A.4 rule 1). There is no inner form `#![…]`. The recognized attrib
 | `#[derivative(f, …)]` | `extern "C" fn` | [§3](part_i_values.md#3-functions) rules 2 and 11 |
 | `#[link(…)]` | `extern` module | [§8.5](part_iii_structure.md#85-run-settings-and-extern-modules) |
 | `#[doc = "…"]` | where a doc comment attaches (A.4 rule 1): not a parameter or `self` | A.4: the form a doc comment stands for |
+| `#[on_demand]` | a `mod` item of `std` (on any other item the attribute is `E0904`) | [§3.6.2](part_i_values.md#36-packages): the namespace is read when a file writes its name or the name of one of its items |
 | `#[stage(S)]` with `S` one of `const`, `param`, `analysis`, `discrete`, `solve`, `continuous`, `linearized` | `extern "intrinsic"` function, method or module, a parameter of one, or a trait (outside `std` the item is `E0125`; on any other item the attribute is `E0904`) | [§3](part_i_values.md#3-functions) rule 10: the earliest stage of the result of an item (§22.8 rule 1), the limit of a parameter, and on a trait the stage of a read of a carrier whose nature implements it (§22.8 rule 6) |
 
 > **Resolution.** An attribute that is not in this table is an error, `#[cfg]` and `#[allow]`

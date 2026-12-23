@@ -8,7 +8,9 @@ use piperine_ir::ExpressionId as LoweredExpr;
 
 use super::ValueLowering;
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::pom::{BodyExpressionId, BodyExpressionKind, LanguageItem, PomResolution};
+use crate::elaboration::{ConstFault, ProbedTag};
+use crate::evaluation::InputTags;
+use crate::pom::{BodyExpressionId, BodyExpressionKind};
 
 /// How the value of an optional input is lowered once it is unwrapped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,30 +21,160 @@ pub(in crate::elaboration) enum OptionalInputRead {
     Expression,
 }
 
+/// An optional input of a core module once elaboration has read whether it is given.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(in crate::elaboration) enum OptionalInput {
+    /// Left out, or `None` in this instance: the solver's default.
+    Left,
+    /// `Some(x)` in this instance: `x`, lowered.
+    Given(LoweredExpr),
+    /// An `Option` whose presence no fold settles before the run: an `if` whose condition, or a `match` whose scrutinee, reads
+    /// what the run gives (`temperature()`, a probe).
+    Unsettled(BodyExpressionId),
+    /// An `Option` whose presence the evaluator does not settle for a reason of its own (a form it does not follow, a param the
+    /// instance does not bind): the fault, which names it.
+    Refused(BodyExpressionId, ConstFault),
+}
+
 impl ValueLowering<'_, '_, '_> {
     /// The optional input `arg`, lowered as `read` says: `Some(None)` for one left out or given `None`, `Some(Some(value))` for a
-    /// value, `None` after a diagnostic.
+    /// value, `None` after a diagnostic. Whether it is given is a choice of structure (§8.1.2): one no fold settles before the
+    /// run is `E0452`, as the `max` of a `delay` is.
     pub(in crate::elaboration) fn optional_input(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, read: OptionalInputRead) -> Option<Option<LoweredExpr>> {
-        let Some(arg) = arg else { return Some(None) };
-        let node = self.state.design.expression_node(arg).clone();
-        match &node.kind {
-            BodyExpressionKind::Parenthesized(inner) => return self.optional_input(scope, Some(*inner), read),
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-                Some(resolution) if self.state.design.language_items().names(resolution, LanguageItem::OptionNone) => return Some(None),
-                Some(PomResolution::Declaration(declaration)) => match self.structure().input_of(scope, declaration) {
-                    Some(None) => return Some(None),
-                    Some(Some(given)) => return self.structure().in_caller(scope, |this, scope| this.values().optional_input(scope, Some(given), read)),
-                    None => {}
-                },
-                _ => {}
-            },
-            BodyExpressionKind::Call { arguments, .. } if self.is_some_call(arg) => return self.optional_input(scope, arguments.first().map(|argument| argument.value), read),
-            _ => {}
+        match self.optional_presence(scope, arg, read)? {
+            OptionalInput::Left => Some(None),
+            OptionalInput::Given(value) => Some(Some(value)),
+            OptionalInput::Unsettled(arg) => {
+                let span = self.state.design.expression_node(arg).span;
+                let message = "whether this optional input is given is not settled before the run; it is decided at elaboration (§8.1.2)".to_string();
+                self.report(scope.values.file, crate::msl::Diagnostic::new("E0452", message, span, "not settled before the run"));
+                None
+            }
+            OptionalInput::Refused(_, fault) => {
+                self.const_fault(&fault, "whether this optional input is given");
+                None
+            }
         }
+    }
+
+    /// The optional input `arg` read by whether it is given in this instance: a value input of a placed module is what its
+    /// caller gave, read in the caller's frame; any other is settled by the evaluator (`evaluation/presence.rs`), its tag over
+    /// the params the frame knows, and a given one is lowered as its value; `Unsettled` for one whose tag reads what the run
+    /// gives. `None` after a diagnostic.
+    pub(in crate::elaboration) fn optional_presence(&mut self, scope: &mut ElaboratorScope, arg: Option<BodyExpressionId>, read: OptionalInputRead) -> Option<OptionalInput> {
+        let Some(arg) = arg else { return Some(OptionalInput::Left) };
+        // a value the check made the `Some` of the input (§3.2.3) is given, whatever it holds or forwards
+        if self.state.types.implicit_some(arg) {
+            return Some(OptionalInput::Given(self.given_value(scope, arg, read)?));
+        }
+        if let Some(input) = self.state.design.input_it_forwards(arg) {
+            return match self.structure().input_of(scope, input) {
+                Some(None) => Some(OptionalInput::Left),
+                Some(Some(given)) => self.structure().in_caller(scope, |this, scope| this.values().optional_presence(scope, Some(given), read)),
+                None => Some(OptionalInput::Unsettled(arg)),
+            };
+        }
+        let probed = self.presence_tag(scope, arg);
+        match probed.tag {
+            Ok(false) => Some(OptionalInput::Left),
+            // a payload the probe knows over the instance's params is that constant, whichever arm gave it
+            Ok(true) if let Some(payload) = probed.payload => {
+                let origin = self.expression_origin(arg);
+                Some(OptionalInput::Given(self.constant_expression(payload, piperine_ir::ValueType::F64, origin)))
+            }
+            Ok(true) => Some(OptionalInput::Given(self.given_value(scope, arg, read)?)),
+            Err(ConstFault::Dynamic { .. }) => Some(OptionalInput::Unsettled(arg)),
+            Err(fault) => Some(OptionalInput::Refused(arg, fault)),
+        }
+    }
+
+    /// Whether the `Option` `arg` is given in this instance, settled by the evaluator over the params of the frame, each value
+    /// input it reads standing for its caller's argument; the fault that leaves it unsettled otherwise (`Dynamic` for one
+    /// that reads what the run gives), and its payload when the probe knows it.
+    fn presence_tag(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> ProbedTag {
+        if self.state.types.implicit_some(arg) {
+            return ProbedTag { tag: Ok(true), deciding: Default::default(), payload: None };
+        }
+        let inputs = self.input_tags(scope, arg);
+        let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        crate::evaluation::Presence::over(&mut self.state.constants).settled(arg, &bindings, &inputs)
+    }
+
+    /// The tag of each value input read in `arg` whose caller's argument is settled, read in the caller's frame (the argument
+    /// map), or why it is not settled; one left out is its omitted value, `None`.
+    fn input_tags(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> InputTags {
+        let mut tags = InputTags::new();
+        for input in self.state.design.inputs_read_in(arg) {
+            let tag = match self.structure().input_of(scope, input) {
+                Some(None) => Some(Ok(false)),
+                Some(Some(given)) => self.structure().in_caller(scope, |this, scope| Some(this.values().presence_tag(scope, given).tag)),
+                None => None,
+            };
+            tags.extend(tag.map(|tag| (input, tag)));
+        }
+        tags
+    }
+
+    /// The value of `arg`, an `Option` given in this instance: its payload when the whole value folds, else the payload of the
+    /// `Some` of the enum it lowers to; an event argument is read as one. `None` after a diagnostic.
+    fn given_value(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId, read: OptionalInputRead) -> Option<LoweredExpr> {
+        if self.state.types.implicit_some(arg) {
+            return self.lower_optional_value(scope, arg, read);
+        }
+        if let Some(Some(Some(value))) = self.folded_option(scope, arg) {
+            return Some(value);
+        }
+        match read {
+            OptionalInputRead::EventArgument if self.is_some_call(arg) => {
+                let BodyExpressionKind::Call { arguments, .. } = &self.state.design.expression_node(arg).kind else { return None };
+                let value = arguments.first()?.value;
+                self.digital().event_argument(scope, value)
+            }
+            _ => {
+                let option = self.lower_optional_value(scope, arg, read)?;
+                let checked = self.typed(arg)?;
+                let ty = self.value_type(&checked)?;
+                let (variant, payload) = (self.present_variant()?, self.option_payload(&ty)?);
+                let origin = self.expression_origin(arg);
+                let message = "an optional input the instance gives is `None`".to_string();
+                Some(self.emit(piperine_ir::Expression::Unwrap { expression: option, variant, field: 0, message }, payload, origin))
+            }
+        }
+    }
+
+    /// `arg` lowered as `read` says: a value the checker lifted into the `Some` the input's type asks (§3.2.3) as written.
+    fn lower_optional_value(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId, read: OptionalInputRead) -> Option<LoweredExpr> {
+        let outer = scope.values.payload.replace(arg);
         let lowered = match read {
             OptionalInputRead::EventArgument => self.digital().event_argument(scope, arg),
             OptionalInputRead::Expression => self.lower_expression(scope, arg),
         };
-        Some(Some(lowered?))
+        scope.values.payload = outer;
+        lowered
+    }
+
+    /// The optional input `arg` read by its value when it is an `Option` that folds over the params of the frame: a param, a
+    /// `const`, a `let`, an `if` or a function's result that holds `None` or `Some(x)` is read as that, however it is written
+    /// (`Some(None)` for `None`, `Some(Some(x))` for `Some(x)`). `None` when `arg` is no `Option` or does not fold (it reads
+    /// what the solve gives), which is then lowered as any expression.
+    fn folded_option(&mut self, scope: &ElaboratorScope, arg: BodyExpressionId) -> Option<Option<Option<LoweredExpr>>> {
+        if !self.typed(arg).is_some_and(|ty| ty.is_optional(self.state.design)) {
+            return None;
+        }
+        let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        let piperine_ir::TypeConstant::Aggregate(id) = self.composite_constant(arg, &bindings).ok()? else { return None };
+        let parts = self.state.builder.aggregate_at(id).parts.clone();
+        let origin = self.expression_origin(arg);
+        Some(Some(parts.first().map(|payload| self.constant_expression(*payload, piperine_ir::ValueType::F64, origin))))
+    }
+
+    /// `arg`, a value given to the `Option` input of an intrinsic, lowered as the value written: the checker lifted it into the
+    /// `Some` the input's type asks (§3.2.3), and the intrinsic reads the payload. An argument the checker did not lift is
+    /// lowered as it is.
+    pub(in crate::elaboration) fn lower_payload(&mut self, scope: &mut ElaboratorScope, arg: BodyExpressionId) -> Option<LoweredExpr> {
+        let outer = scope.values.payload.replace(arg);
+        let lowered = self.lower_expression(scope, arg);
+        scope.values.payload = outer;
+        lowered
     }
 }

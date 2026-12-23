@@ -18,6 +18,7 @@ use piperine_abi::shape::builder::SharedShape;
 use piperine_plan::{BodyPlan, PlanMode, RecordLayout, PlanSource, PlanTarget};
 
 use piperine_ir_fixtures::digital;
+use super::composite_shape::DerivedOption;
 
 use digital::{Buck, DigitalExpressionBuilder, ValueAliases};
 
@@ -26,7 +27,7 @@ struct Alone;
 
 impl Alone {
     fn origin(file: &str, line: u32, col: u32) -> IrOrigin {
-        IrOrigin { file: file.to_string(), line, column: col }
+        IrOrigin { file: file.into(), line, column: col }
     }
 
     /// The design holding the body `make` builds, which must pass `check()`.
@@ -152,12 +153,13 @@ impl PinView {
 struct ShapeBodies;
 
 impl ShapeBodies {
-    // EU-16 AC 4 (C68), ABI §4.2, ABI §5.2: the pin `piperine-plan` lays out for a carrier of `Option<u8>` is a `BOOL`
-    // presence field `some` at 0 and the payload `value` (`U8`) at 1, two bytes with no field that holds a flag; an
-    // `Option<f64>` is the presence byte then the eight bytes of the real
+    // EU-16 AC 4 (C68), ABI §4.2, ABI §5.2, as H.4 amends it (C148): `Option<T>` is the arena enum `std` declares, so the pin
+    // `piperine-plan` lays out for a carrier of `Option<u8>` is the derived-enum layout, the presence tag `tag` at 0 and the payload
+    // `Some.0` (`U8`) at 1, two bytes with no field that holds a flag; an `Option<f64>` is the tag then the eight bytes of the real
     fn options(b: &mut IrBuilder) -> BodyId {
         let body = b.body(Buck::spec("Options", "options.msl", 1));
-        let carriers = [("o", ValueType::Option(Box::new(ValueAliases::unsigned(8)))), ("x", ValueType::Option(Box::new(ValueType::F64)))];
+        let (byte, real) = (DerivedOption::add(b, "Option_u8", ValueAliases::unsigned(8)), DerivedOption::add(b, "Option_f64", ValueType::F64));
+        let carriers = [("o", ValueType::Enum(byte)), ("x", ValueType::Enum(real))];
         for (k, (name, ty)) in carriers.into_iter().enumerate() {
             b.carrier(body, Buck::carrier(name, ty, CarrierRole::Signal, None, "options.msl", 2 + k as u32, 5)).expect("a body this builder handed out");
         }
@@ -301,11 +303,13 @@ fn an_option_carrier_pin_is_presence_then_payload() {
     let pins: Vec<&RawDiscretePin<'_>> = shape.discrete_pins.iter().collect();
     assert_eq!(pins.len(), 2, "one pin per carrier");
     assert!(shape.continuous_pins.is_empty() && shape.event_pins.is_empty(), "each a discrete pin");
-    let some = ("some".to_string(), leaf::BOOL, 0, 1);
-    assert_eq!(DigitalShapeProbe::layout(&pins[0].layout), (2, 1, vec![some.clone(), ("value".to_string(), leaf::U8, 1, 1)]), "`Option<u8>`");
-    assert_eq!(DigitalShapeProbe::layout(&pins[1].layout), (9, 1, vec![some, ("value".to_string(), leaf::F64, 1, 1)]), "`Option<f64>`: the payload follows the presence byte");
+    // re-pinned by T250 (C148): the presence is the enum's `tag` (the derived-enum tag leaf, `U8`) and the payload is `Some.0`, at
+    // the offsets and widths the `some`/`value` pair had
+    let tag = ("tag".to_string(), leaf::U8, 0, 1);
+    assert_eq!(DigitalShapeProbe::layout(&pins[0].layout), (2, 1, vec![tag.clone(), ("Some.0".to_string(), leaf::U8, 1, 1)]), "`Option<u8>`");
+    assert_eq!(DigitalShapeProbe::layout(&pins[1].layout), (9, 1, vec![tag, ("Some.0".to_string(), leaf::F64, 1, 1)]), "`Option<f64>`: the payload follows the presence byte");
     for pin in pins {
-        assert!(pin.layout.fields.iter().all(|f| f.name.as_str() == "some" || f.name.as_str() == "value"), "pin {}: the value only", pin.name.as_str());
+        assert!(pin.layout.fields.iter().all(|f| f.name.as_str() == "tag" || f.name.as_str() == "Some.0"), "pin {}: the value only", pin.name.as_str());
     }
 }
 
@@ -1069,9 +1073,9 @@ impl Resolved {
 
     /// The resolver of two `bool` drives into a `u8`: `v = resolve(d0, d1)` over one instance per count.
     fn resolver(b: &mut IrBuilder) -> BodyId {
-        let zero = b.expression(piperine_ir::Expression::Integer(0), ValueAliases::unsigned(8), Resolved::at(4));
         let by_count: Vec<_> = (0..=2u64)
             .map(|count| {
+                let zero = b.expression(piperine_ir::Expression::Integer(0), ValueAliases::unsigned(8), Resolved::at(4));
                 b.function(piperine_ir::BuildFunctionSpec {
                     name: format!("resolve~{count}"),
                     origin: Resolved::at(4),

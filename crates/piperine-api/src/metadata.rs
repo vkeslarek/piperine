@@ -182,11 +182,25 @@ impl Metadata {
         }
     }
 
+    /// The cell of a `str` param: the text its constant indexes in the design's table, fixed at elaboration; `None` for any
+    /// other type.
+    fn text_cell(ir: &Ir, instance: &InstanceHandle<'_>, i: usize, param: &piperine_ir::BodyParam) -> Option<TableCell> {
+        if param.value_type != ValueType::Text {
+            return None;
+        }
+        let text = match instance.param(i) {
+            Some(TypeConstant::Integer(index)) => usize::try_from(*index).ok().and_then(|index| ir.texts().get(index)),
+            _ => None,
+        };
+        // a param with no value, or an index outside the table: the absent cell, never another text
+        Some(text.map_or(TableCell::Absent, |text| TableCell::Text(text.clone())))
+    }
+
     /// Param `i` of `instance`: its type, its value as the run uses it, its `where` text and its origin.
     fn param_info(ir: &Ir, held: &Params, instance: &InstanceHandle<'_>, i: usize, param: &piperine_ir::BodyParam) -> ParamInfo {
         let current = held.get(instance.path(), &param.name);
         let composite = Self::structured_cell(ir, held, instance, param, current);
-        let exact = Self::exact_cell(held, instance.path(), param);
+        let exact = Self::exact_cell(held, instance.path(), param).or_else(|| Self::text_cell(ir, instance, i, param));
         let value = match (composite, exact, instance.param(i), current) {
             (Some(value), _, _, _) | (None, Some(value), _, _) => value,
             (None, None, Some(TypeConstant::Bool(_)), Some(now)) => TableCell::Bool(now != 0.0),

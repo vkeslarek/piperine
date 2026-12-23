@@ -1,6 +1,7 @@
 //! A call through a trait bound from source through `Session`, at the operating point and in a transient: the `impl` that
 //! runs is the one whose trait arguments, types and constants, fit those the bound gives the trait (§3.7.6, §3.7.8, §3.8.10),
-//! in a param the elaborator folds and in an analog body the IR calls.
+//! in a param the elaborator folds and in an analog body the IR calls. The same designs read the text of a file through
+//! `include_str` wherever the call stands (§20 rule 1), its path a literal or a `const`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -33,12 +34,24 @@ impl BoundDispatchDesign {
         )
     }
 
-    /// The table of `analysis` (`op`, or a 1 us transient) of `design`, printing `a` and `b`.
-    fn run(design: &str, analysis: &str) -> Table {
+    /// The file every design has beside it, `data.txt`, and its text: what `include_str("data.txt")` reads (§20).
+    const INCLUDED: (&'static str, &'static str) = ("data.txt", "on");
+
+    /// `design` written as `dispatch.msl` in a new directory, beside [`Self::INCLUDED`], opened as a project: the directory is
+    /// kept while the project is.
+    fn project(design: &str) -> (tempfile::TempDir, ApiProject) {
         let directory = tempfile::tempdir().expect("tmp");
         let file = directory.path().join("dispatch.msl");
         std::fs::write(&file, design).expect("write");
+        let (name, text) = Self::INCLUDED;
+        std::fs::write(directory.path().join(name), text).expect("write");
         let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        (directory, project)
+    }
+
+    /// The table of `analysis` (`op`, or a 1 us transient) of `design`, printing `a` and `b`.
+    fn run(design: &str, analysis: &str) -> Table {
+        let (_directory, project) = Self::project(design);
         let stop = (analysis == "transient").then_some(1e-6);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, print: vec!["a".into(), "b".into()], ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -82,10 +95,7 @@ impl BoundDispatchDesign {
 
     /// The failure of `analysis` (`op`, or a 2 us transient) of `design`: at its elaboration or at its run.
     fn failure(design: &str, analysis: &str) -> Failure {
-        let directory = tempfile::tempdir().expect("tmp");
-        let file = directory.path().join("dispatch.msl");
-        std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let (_directory, project) = Self::project(design);
         let stop = (analysis == "transient").then_some(2e-6);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some(analysis.into()), stop, ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
@@ -95,10 +105,7 @@ impl BoundDispatchDesign {
 
     /// The fields of the record `r` a 2 us transient of `design` emits, a design whose `digital for Top` emits it once.
     fn emitted(design: &str) -> Vec<(String, f64)> {
-        let directory = tempfile::tempdir().expect("tmp");
-        let file = directory.path().join("dispatch.msl");
-        std::fs::write(&file, design).expect("write");
-        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let (_directory, project) = Self::project(design);
         let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("transient".into()), stop: Some(2e-6), ..RequestOverrides::default() };
         let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
         let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
@@ -156,6 +163,26 @@ impl BoundDispatchDesign {
                 assert!(message.contains(panic), "the panic is the one written ({panic}): {message}");
             }
         }
+    }
+
+    /// The design whose `Body` runs `statement` in its `analog` block before it drives 1 V.
+    fn with_statement(items: &str, statement: &str) -> String {
+        format!(
+            "{items}\npub module Body(p: Electrical, n: Electrical) {{}}\nanalog for Body {{ {statement} v(p, n) +> 1.0; }}\n\
+             module Top() {{\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n}}\n"
+        )
+    }
+
+    /// Asserts that `analysis` of `design` fails as a run does, `E0105`, its message naming `text`.
+    fn assert_run_fails_naming(design: &str, analysis: &str, text: &str) {
+        let failure = Self::failure(design, analysis);
+        let (codes, message) = match &failure {
+            Failure::Diagnostics { found, .. } => (found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), found.iter().map(|d| d.diagnostic.message.to_string()).collect::<String>()),
+            Failure::Host { code, message, .. } => (vec![code.to_string()], message.to_string()),
+            other => panic!("`{design}` failed as {other}"),
+        };
+        assert_eq!(codes, ["E0105"], "{design}: {failure}");
+        assert!(message.contains(text), "the fault names {text}: {message}");
     }
 
     /// Asserts that `expression` is `wanted` in an analog body (`b`) and in a digital body (`r`), with `items` written before the
@@ -1080,4 +1107,272 @@ fn a_method_called_by_path_through_an_owner_with_arguments_runs_its_impl() {
         BoundDispatchDesign::assert_in_every_position(&items, "G::<f32>::k(G { v: 1.0f32 }) + 100.0 * G::<f64>::k(G { v: 1.0 })", 6432.0);
         BoundDispatchDesign::assert_in_every_position(&items, "G::k(G { v: 1.0f32 }) + 100.0 * G::k(G { v: 1.0f64 })", 6432.0);
     }
+}
+
+/// A function type has no `PartialEq` (§1.2.10, H.10): `h1 == h2`, a tuple holding one on each side and a struct holding one on
+/// each side are each `E0180` alone, from the check, in a param value, an analog body and a digital body, in both orders of the
+/// items, never `P0001`.
+#[test]
+fn comparing_two_function_values_is_e0180() {
+    let items = "struct S<F> { g: F }\nfn h1(a: f64) -> f64 { a }\nfn h2(a: f64) -> f64 { a * 2.0 }";
+    for comparison in ["h1 == h2", "(h1, 1.0) == (h2, 1.0)", "S { g: h1 } == S { g: h1 }"] {
+        let expression = format!("if ({comparison}) {{ 1.0 }} else {{ 2.0 }}");
+        BoundDispatchDesign::assert_refused_in_every_position(items, &expression, "E0180");
+    }
+}
+
+/// A value of a type parameter bounded by `Fn` is called as the bound says, whether it is a field (§3.8.1, §1.5.14): `(w.g)(x)`
+/// with `w: W<F>` and `F: Fn(f64) -> f64` is 6 for `W { g: |a| a * 3.0 }` and 2, in a param value, an analog body and a digital
+/// body, in both orders of the items.
+#[test]
+fn a_field_bounded_by_fn_is_called() {
+    let items = "struct W<F> { g: F }\nfn ap<F: Fn(f64) -> f64>(w: W<F>, x: f64) -> f64 { (w.g)(x) }";
+    BoundDispatchDesign::assert_in_every_position(items, "ap(W { g: |a: f64| a * 3.0 }, 2.0)", 6.0);
+}
+
+/// A negative shift amount panics in every position (§1.5.20): `E0104` in a param value, `E0105` in an analog body
+/// and in a digital body, in both orders of the items, each message naming the shift as the run's does.
+#[test]
+fn a_negative_shift_panics_in_every_position() {
+    let items = "fn ng(x: i8) -> i8 { -x }";
+    BoundDispatchDesign::assert_panics_in_every_position(items, "(1u8 << ng(1)) as f64", "a shift by a negative amount: `<<` by Int<8> -1");
+}
+
+/// A row of H.5 to H.7 that takes a function takes any value of a function type (§22.10): a local that holds one, a field read,
+/// an `if` that chooses one, a tuple part. Each gives what the closure written in place gives: `map` over `[1, 2]` with `h2`
+/// (`a * 2`) is `[2, 4]`, with `s.f` (`a + 10`) `[11, 12]`, with `h1` (`a + 1`) chosen by the `if` `[2, 3]`, and the `fold` with
+/// `t.0` (`acc + a * a`) is 5: `6 + 23 * 10 + 5 * 100 + 5 * 1000` is 5736, in a param value, an analog body and a reaction, both
+/// orders of the items.
+#[test]
+fn a_sequence_row_takes_any_function_value() {
+    let items = "fn h1(a: f64) -> f64 { a + 1.0 }\nfn h2(a: f64) -> f64 { a * 2.0 }\nstruct S { f: fn(f64) -> f64 }\n\
+                 fn rows(c: bool) -> f64 {\n    let q = h2;\n    let s = S { f: |a: f64| a + 10.0 };\n    let t = (|acc: f64, a: f64| acc + a * a, 1.0);\n    let xs = [1.0, 2.0];\n\
+                 \x20   xs.iter().map(q).sum() + xs.iter().map(s.f).sum() * 10.0 + xs.iter().map(if c { h1 } else { h2 }).sum() * 100.0 + xs.iter().fold(0.0, (t.0)) * 1000.0\n}";
+    BoundDispatchDesign::assert_in_every_position(items, "rows(true)", 5736.0);
+}
+
+/// A `const` that holds a function value is called as the function it holds (§3.9, §1.2.10): `G(3.0) + K(2.0) * 10.0` with
+/// `const G: fn(f64) -> f64 = h2` (`a * 2`) and `const K: fn(f64) -> f64 = |a: f64| a * 5.0` is 106, in a param value, an analog
+/// body and a reaction, both orders of the items.
+#[test]
+fn a_constant_of_a_function_type_is_called() {
+    let items = "fn h2(a: f64) -> f64 { a * 2.0 }\nconst G: fn(f64) -> f64 = h2;\nconst K: fn(f64) -> f64 = |a: f64| a * 5.0;";
+    BoundDispatchDesign::assert_in_every_position(items, "G(3.0) + K(2.0) * 10.0", 106.0);
+}
+
+/// `include_str(PATH)` with `const PATH: str = "data.txt"` reads the file beside the source (§20 rule 1): its path is any
+/// expression of stage `const` the evaluator reads as a text, here a `const`, and a `const` whose `include_str` path is a `const`
+/// reads it too. The file holds `on`, so a comparison with `"on"` gives 3 and one with `"of"` gives 1, in a param value, an analog
+/// body and a digital body, in both orders of the items.
+#[test]
+fn a_const_path_is_read_by_include_str() {
+    let path = "const PATH: str = \"data.txt\";";
+    BoundDispatchDesign::assert_in_every_position(path, "if include_str(PATH) == \"on\" { 3.0 } else { 1.0 }", 3.0);
+    BoundDispatchDesign::assert_in_every_position(path, "if include_str(PATH) == \"of\" { 3.0 } else { 1.0 }", 1.0);
+    BoundDispatchDesign::assert_in_every_position(&format!("{path}\nconst TEXT: str = include_str(PATH);"), "if TEXT == \"on\" { 3.0 } else { 1.0 }", 3.0);
+}
+
+/// `include_str("data.txt")` outside a `const` reads the file beside the source wherever the call stands (§20 rule 1): in a
+/// param default, through a module-body `let`, in an analog body and in a digital body. The file holds `on`, so a comparison
+/// with `"on"` gives 3 and one with `"of"` gives 1.
+#[test]
+fn a_literal_include_str_reads_the_file_anywhere() {
+    let reading = |text: &str| format!("if include_str(\"data.txt\") == \"{text}\" {{ 3.0 }} else {{ 1.0 }}");
+    BoundDispatchDesign::assert_in_the_bodies("", &reading("on"), 3.0);
+    BoundDispatchDesign::assert_in_the_bodies("", &reading("of"), 1.0);
+    let defaults = format!(
+        "pub module Matched(p: Electrical, n: Electrical) {{ dc: f64 = {}; }}\nanalog for Matched {{ v(p, n) +> dc; }}\n\
+         pub module Unmatched(p: Electrical, n: Electrical) {{ dc: f64 = {}; }}\nanalog for Unmatched {{ v(p, n) +> dc; }}\n\
+         module Top() {{\n    signal a: Electrical;\n    signal b: Electrical;\n    let v1 = Matched(a, gnd);\n    let v2 = Unmatched(b, gnd);\n}}\n",
+        reading("on"),
+        reading("of")
+    );
+    BoundDispatchDesign::assert_values(&defaults, 3.0, 1.0);
+    let body_let = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+         module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    let t = include_str(\"data.txt\");\n\
+         let v1 = Vsource(a, gnd) { dc: if t == \"on\" { 3.0 } else { 1.0 } };\n    let v2 = Vsource(b, gnd) { dc: if t == \"of\" { 3.0 } else { 1.0 } };\n}\n";
+    BoundDispatchDesign::assert_values(body_let, 3.0, 1.0);
+}
+
+/// A `str` is evaluated as any value is (§1.2.9): the result of a call of a function that returns one, an `if` that chooses one, a
+/// `const` initialized by such a call and an `include_str` path a call returns are read as texts. `parse_hex` of `"0a"` is 10 and
+/// of `"01"` is 1, and the file holds `on`, in a param value, an analog body and a digital body, in both orders of the items.
+#[test]
+fn a_str_returned_by_a_function_is_read() {
+    let items = "fn later(x: f64) -> str { if x > 0.0 { \"0a\" } else { \"01\" } }\nfn word() -> str { later(1.0) }\n\
+                 fn path() -> str { \"data.txt\" }\nconst WORD: str = word();\n\
+                 fn hex(s: str) -> f64 { let a: [u8; 1] = parse_hex(s); a[0] as f64 }";
+    for (expression, wanted) in [
+        ("hex(later(1.0))", 10.0),
+        ("hex(later(-1.0))", 1.0),
+        ("{ let a: [u8; 1] = parse_hex(later(1.0)); a[0] as f64 }", 10.0),
+        ("{ let a: [u8; 1] = parse_hex(WORD); a[0] as f64 }", 10.0),
+        ("{ let w = word(); let a: [u8; 1] = parse_hex(w); a[0] as f64 }", 10.0),
+        ("if word() == \"0a\" { 3.0 } else { 1.0 }", 3.0),
+        ("if WORD == \"01\" { 3.0 } else { 1.0 }", 1.0),
+        ("if include_str(path()) == \"on\" { 3.0 } else { 1.0 }", 3.0),
+    ] {
+        BoundDispatchDesign::assert_in_every_position(items, expression, wanted);
+    }
+}
+
+/// `parse_table` and `parse_hex` take a text of stage `const`, so a call stands wherever an expression does and is the array it
+/// reads (§22.6.4 rule 1): the row `1 2` gives 1 + 10 * 2 = 21 and the words `0a 0b` give 10 + 100 * 11 = 1110, in a param value,
+/// an analog body and a digital body, in both orders of the items.
+#[test]
+fn a_parsed_array_is_read_wherever_its_call_stands() {
+    BoundDispatchDesign::assert_in_every_position("", "{ let t: [(f64, f64); 1] = parse_table(\"1 2\\n\"); t[0].0 + 10.0 * t[0].1 }", 21.0);
+    BoundDispatchDesign::assert_in_every_position("", "{ let h: [u8; 2] = parse_hex(\"0a 0b\"); h[0] as f64 + 100.0 * h[1] as f64 }", 1110.0);
+}
+
+/// C107: a chain of 2 000 environments passes the call depth of Appendix C.2: `E0104` in a param value and
+/// `E0105` in an analog body and in a digital body, the message naming the depth.
+#[test]
+fn a_call_chain_through_environments_past_the_call_depth_panics() {
+    let items = "fn chain(n: u16) -> u16 { let g = |x: u16| x; let i = 0u16; while i < n { g = |x: u16| g(x) + 1u16; i += 1u16; } g(0u16) }";
+    BoundDispatchDesign::assert_panics_in_every_position(items, "chain(2000u16) as f64", "deeper than");
+}
+
+/// A function value a variant holds in a `let` of a module-body block builds nothing until it is called: the block that only
+/// holds it is 1, and the one that calls it gives what the function gives, 7.
+#[test]
+fn a_function_value_held_by_a_variant_in_a_module_body_let_elaborates() {
+    let design = "fn early() -> f64 { 7.0 }\n\
+        pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 0.0; }\nanalog for Vsource { v(p, n) +> dc; }\n\
+        module Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n\
+        let held = { let o = Some(early); 1.0 };\n\
+        let called = { let o = Some(early); if let Some(g) = o { g() } else { 0.0 } };\n\
+        let v1 = Vsource(a, gnd) { dc: held };\n    let v2 = Vsource(b, gnd) { dc: called };\n}\n";
+    BoundDispatchDesign::assert_values(design, 1.0, 7.0);
+}
+
+/// The designs of a recursion through two functions that emits: `a` and `b` call each other, `note` writes the stream `note`, and an
+/// `analog` body calls `b(2.0)`.
+struct EmittingRecursion;
+
+impl EmittingRecursion {
+    /// The source of `functions` (`a` and `b`), written before the modules or after them, with `call` contributed to `o`.
+    fn design(functions: &str, call: &str, functions_first: bool) -> String {
+        let items = format!("fn note(x: f64) -> f64 {{ emit(\"note\", x: x); x }}\n{functions}\n");
+        let modules = format!("pub module Body(o: Electrical) {{}}\nanalog for Body {{ v(o) +> {call}; }}\nmodule Top() {{\n    signal o: Electrical;\n    let body = Body(o);\n}}\n");
+        if functions_first { format!("{items}{modules}") } else { format!("{modules}{items}") }
+    }
+
+    /// The `x` of each record of the stream `note` an operating point of `source` delivers, which names that stream.
+    fn traced(source: &str) -> Vec<f64> {
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("recursion.msl");
+        std::fs::write(&file, source).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{f}"));
+        let overrides = RequestOverrides { top: Some("Top".into()), analysis: Some("op".into()), streams: vec!["note".into()], ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{f}"));
+        let kept = Rc::new(RefCell::new(Kept::default()));
+        session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
+        let records = kept.borrow().0.clone();
+        records
+            .iter()
+            .map(|record| match record.fields.as_slice() {
+                [(name, ApiRecordField::Real(x))] if name == "x" => *x,
+                other => panic!("a record of `note` with the real field `x`, found {other:?}"),
+            })
+            .collect()
+    }
+}
+
+#[test]
+fn a_recursion_that_emits_in_analog_is_unrolled_or_e0126() {
+    // §3 rule 12 (T659): a recursion whose depth constants decide is unrolled where it is called, emitting or not. `emit` in
+    // `analog` runs at every evaluation (§19 rule 3, §11 rule 20), so the unrolled site records exactly as often as the same
+    // `note(1.0)` written directly, each record 1; one with no base case is `E0126` at the call, never an abort of the process
+    let ended = "fn a(n: f64) -> f64 { if n == 0.0 { note(1.0) } else { b(n - 1.0) } }\nfn b(n: f64) -> f64 { a(n) }";
+    let endless = "fn a(n: f64) -> f64 { note(b(n - 1.0)) }\nfn b(n: f64) -> f64 { a(n) }";
+    for functions_first in [true, false] {
+        let unrolled = EmittingRecursion::traced(&EmittingRecursion::design(ended, "b(2.0)", functions_first));
+        let direct = EmittingRecursion::traced(&EmittingRecursion::design(ended, "note(1.0)", functions_first));
+        assert!(!direct.is_empty() && direct.iter().all(|x| *x == 1.0), "{direct:?}");
+        assert_eq!(unrolled, direct);
+
+        let failure = BoundDispatchDesign::failure(&EmittingRecursion::design(endless, "b(2.0)", functions_first), "op");
+        let Failure::Diagnostics { found, .. } = &failure else { panic!("an endless recursion failed as {failure}") };
+        let codes: Vec<&str> = found.iter().map(|d| d.diagnostic.code.as_ref()).collect();
+        assert_eq!(codes, ["E0126"], "{found:?}");
+    }
+}
+
+/// §1 rule 11: `panic` fails the path that runs with its text, `E0104` in a param value and `E0105` in an analog body
+/// and in a digital body from a called function, in a statement of an `analog` block that nothing else reads (the condition
+/// probes the node, so the run evaluates it) and in a reaction; a path the condition does not select runs on.
+#[test]
+fn a_panic_fails_the_run_from_every_body() {
+    let items = "fn boom(x: f64) -> f64 { if x > 0.0 { panic(\"boom\") } else { x } }";
+    BoundDispatchDesign::assert_panics_in_every_position(items, "boom(1.0)", "boom");
+    BoundDispatchDesign::assert_in_every_position(items, "boom(-1.0)", -1.0);
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement("", "if v(p, n) > -1.0 { panic(\"unread statement\"); }"), "op", "unread statement");
+    let called = "fn check(x: f64) { if x > -1.0 { panic(\"checked\"); } }";
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(called, "check(v(p, n));"), "op", "checked");
+    let reaction = "module Top() {}\ndigital for Top { on at(1u) { panic(\"in a reaction\"); } }\n";
+    BoundDispatchDesign::assert_run_fails_naming(reaction, "transient", "in a reaction");
+}
+
+/// §1 rule 11: a statement of an `analog` block that can fault runs whether or not a contribution reads it: an
+/// `unwrap` of `None`, an index out of range, an integer division by zero, a shift by a negative amount and a call of a
+/// function that divides. `v(p, n) * 0.0` keeps every operand a value of the run that is 0.
+#[test]
+fn a_fault_no_contribution_reads_fails_the_run() {
+    let items = "fn quotient(d: i32) -> i32 { 7 / d }";
+    for (statement, text) in [
+        ("let o = if v(p, n) > 5.0 { Some(1.0) } else { None }; o.unwrap();", "called `Option::unwrap()` on a `None` value"),
+        ("let xs = [1.0, 2.0]; xs[(v(p, n) * 0.0 + 5.0) as i32];", "the index 5 is out of range for a length of 2"),
+        ("let d = (v(p, n) * 0.0) as i32; 7 / d;", "integer division by zero"),
+        ("let d = (v(p, n) * 0.0) as i32; let unread = 7 % d;", "integer remainder by zero"),
+        ("1u8 << (v(p, n) * 0.0 - 1.0) as i8;", "a shift by a negative amount"),
+        ("quotient((v(p, n) * 0.0) as i32);", "integer division by zero"),
+    ] {
+        BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(items, statement), "op", text);
+    }
+}
+
+/// §1.2.9: a `str` a method chooses by a `match` over a value of the run is the text of a `panic`, of an `expect`, of
+/// a comparison and of an order, in an analog body, a called function and a reaction, never refused. `which(x)` is `Low`
+/// for `x < 0` and `High` otherwise, so `v(p, n)` (0 V at the first iterate, then 1 V) picks the arm in the run.
+#[test]
+fn a_str_a_method_returns_is_the_text_of_the_fault_and_of_the_record() {
+    let items = "enum Band { Low, High }\nimpl Band { fn name(self) -> str { match self { Band::Low => \"below\", Band::High => \"above\" } } }\n\
+                 fn which(x: f64) -> Band { if x < 0.0 { Band::Low } else { Band::High } }\n\
+                 fn fails(x: f64) -> f64 { if x > -1.0 { panic(which(x).name()) } else { x } }\n\
+                 fn expects(x: f64) -> f64 { let none: Option<f64> = None; if x > -1.0 { none.expect(which(x).name()) } else { x } }\n\
+                 fn read(x: f64) -> f64 { (if which(x).name() == \"above\" { 1.0 } else { 2.0 }) + (if which(x).name() < \"b\" { 10.0 } else { 20.0 }) }";
+    for (call, text) in [("fails(1.0)", "above"), ("fails(-0.5)", "below"), ("expects(1.0)", "above"), ("expects(-0.5)", "below")] {
+        BoundDispatchDesign::assert_run_fails_naming(&format!("{items}\n{}", BoundDispatchDesign::driving("", ("1.0", call))), "op", text);
+        let reaction = format!("{items}\nmodule Top() {{}}\ndigital for Top {{ on at(1u) {{ emit(\"r\", g: {call}); }} }}\n");
+        BoundDispatchDesign::assert_run_fails_naming(&reaction, "transient", text);
+    }
+    BoundDispatchDesign::assert_in_every_position(items, "read(1.0)", 11.0);
+    BoundDispatchDesign::assert_in_every_position(items, "read(-1.0)", 22.0);
+    BoundDispatchDesign::assert_run_fails_naming(&BoundDispatchDesign::with_statement(items, "panic(which(v(p, n)).name());"), "op", "above");
+}
+
+/// §1 rule 11: `panic` in every position a value stands in, as any generic function: with its turbofish, as an
+/// operand on either side, the value of a typed `let`, an argument and a `match` whose arms all panic.
+#[test]
+fn a_panic_in_a_value_position_takes_its_type_and_fails_the_run() {
+    let items = "fn same(x: f64) -> f64 { x }\n\
+                 fn turbofish(x: f64) -> f64 { if x > -5.0 { panic::<f64>(\"turbofish\") } else { x } }\n\
+                 fn operand(x: f64) -> f64 { if x > -5.0 { 1.0 + panic(\"right operand\") } else { x } }\n\
+                 fn first(x: f64) -> f64 { if x > -5.0 { panic(\"left operand\") + 1.0 } else { x } }\n\
+                 fn bound(x: f64) -> f64 { if x > -5.0 { let y: f64 = panic(\"typed let\"); y } else { x } }\n\
+                 fn given(x: f64) -> f64 { if x > -5.0 { same(panic(\"argument\")) } else { x } }\n\
+                 fn arms(x: f64) -> f64 { let o = if x > -5.0 { Some(x) } else { None }; match o { Some(_) => panic(\"first arm\"), None => panic(\"second arm\") } }";
+    for (call, text) in [("turbofish(1.0)", "turbofish"), ("operand(1.0)", "right operand"), ("first(1.0)", "left operand"), ("bound(1.0)", "typed let"), ("given(1.0)", "argument"), ("arms(1.0)", "first arm"), ("arms(-9.0)", "second arm")] {
+        BoundDispatchDesign::assert_run_fails_naming(&format!("{items}\n{}", BoundDispatchDesign::driving("", ("1.0", call))), "op", text);
+    }
+}
+
+/// An `analog` body whose one statement panics, with no contribution, still runs it.
+#[test]
+fn a_panic_in_an_analog_body_with_no_contribution_fails_the_run() {
+    let design = "module Body(p: Electrical, n: Electrical) {}\nanalog for Body { if v(p, n) > -1.0 { panic(\"nothing contributed\"); } }\n\
+                  module Top() {\n    signal b: Electrical;\n    let b1 = Body(b, gnd);\n    let r = Body2(b, gnd);\n}\nmodule Body2(p: Electrical, n: Electrical) {}\nanalog for Body2 { v(p, n) +> 1.0; }\n";
+    BoundDispatchDesign::assert_run_fails_naming(design, "op", "nothing contributed");
 }

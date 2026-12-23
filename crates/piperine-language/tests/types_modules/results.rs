@@ -213,26 +213,28 @@ fn a_let_that_reads_itself_is_e0332_or_e0353() {
 }
 
 #[test]
-fn a_continuous_result_read_where_probes_are_not_allowed_is_e0354() {
-    // §8.3.10 (`E0354`): a continuous result read in a param default, where no probe may be written,
-    // names the result; it was `P0001`. A discrete result is read there without a code.
+fn a_continuous_result_read_in_a_param_default_is_the_one_e0321() {
+    // §8.3.10 (`E0354`): a continuous result read in a param default, where no probe may be written, is the one fault of that
+    // position (row 7, `E0321`), naming the result in its chain; T655 re-pinned it from `E0354`, which said the same fault a
+    // second time (`one_fault_once`). Rows 1, 7 and 9 win over §8.3.10: the only `E0354` left is the `Event` result outside an event
+    // position (below). A discrete result is read there without a code.
     let src = "module Top() { signal a: Electrical; let g = ddt(v(a)); q: f64 = g; }";
     let d = CheckedSource::standard_expected_diagnostics(src);
-    assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(src, &d[0])), (vec!["E0354".to_string()], "g"));
+    assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(src, &d[0])), (vec!["E0321".to_string()], "g"));
     assert!(d[0].diagnostic.message.contains("`g`"), "{}", d[0].diagnostic.message);
 }
 
 #[test]
 fn an_event_result_outside_an_event_position_is_e0354() {
     // §8.3.10 (`E0354`): the `Event` result of a placement read where only a value may stand. An
-    // core `cross` written there is not a result: it keeps its own code `E0443`.
+    // core `cross` written there is a placement, not a result: accepted (§13 rule 10, re-pinned by T280).
     for body in ["analog for Top { let e = ev(v(p)); }", "analog for Top { i(p) +> ev(v(p)); }"] {
         let src = format!("module ev(x: f64) -> Event {{ cross(x) }}\nmodule Top(p: Electrical) {{ }}\n{body}");
         let d = CheckedSource::standard_expected_diagnostics(&src);
         assert_eq!((CheckedSource::codes(&d), CheckedSource::snippet(&src, &d[0])), (vec!["E0354".to_string()], "ev(v(p))"), "{body}");
     }
     let src = "module Top(p: Electrical) { }\nanalog for Top { let e = cross(v(p)); }";
-    assert_eq!(CheckedSource::codes(&CheckedSource::standard_expected_diagnostics(src)), ["E0443"]);
+    assert_eq!(CheckedSource::standard_findings(src), []);
 }
 
 #[test]

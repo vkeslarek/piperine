@@ -187,7 +187,14 @@ argument, a generation range or condition, an array length, a param default and 
   (Appendix B.2.1, the rows marked with a dagger): generation (§8.2.7), a const generic
   argument, an array length, an integer or float width, a discriminant, the default of a later param
   (§8.1.16), the template at the head of a placement and every condition, index and call that
-  chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). Nothing
+  chooses structure, the trip count of a loop whose body places or contributes (§8.3.4). Whether the
+  `max` of a `delay` is given (`Some` or `None`) is a choice of structure decided at elaboration, so a param
+  read to decide it is structural, the value of a given `max` stays at row 15 (`analysis`, §14.6.2), and a
+  `max` whose presence is not settled before the run is `E0452` at the `td`. A param read to decide it is
+  one that a branch toward the `max` reads (a condition, a scrutinee, a pattern test or a guard of an arm,
+  an operand of `&&` or `||`) on some path, whatever the other params hold, and it is structural even
+  when every arm gives the same presence: `if k { Some(w) } else { Some(w * 2.0) }` makes `k` structural
+  and not `w`. Nothing
   else makes one structural: the class of the conditional `if` reads this classification and does
   not feed it. One reader is not of this kind and is kept as it is: a param that alone selects the
   kind of a branch is structural (§11 rule 3). A structural param is fixed at elaboration; a host
@@ -211,7 +218,8 @@ argument, a generation range or condition, an array length, a param default and 
   **MUST NOT** read a carrier, a probe, the environment (§14.4) or an instance result. A bound value
   of an elaboration-value type is legal when its content stage is at most `param`: a text, a
   template, a closure over params and constants; a closure that probes and a reference are no param
-  values (`E0321`).
+  values (`E0321`), a reference being passed by a port. The host cannot `set` a param of such a
+  type: the metadata lists it as not settable, and a `set` of it is `E0803` (§23.1 rule 7).
 - **§8.1.20** Params **MUST** be declared at the top level of the body, never inside generation.
 - **§8.1.21** The environment functions of §14.4 whose stage is `analysis` or later **MUST NOT**
   appear in a position Appendix B.2.1 bounds at `const` or `param`: the code is the position's
@@ -305,13 +313,17 @@ expression" survive only as a reading of that order: a **discrete expression** i
 
 - **§8.2.11** Ports, params, signals and `let` names of one module share one namespace. A name
   **MUST** be unique in it, across generation arms too.
-- **§8.2.12** A body `let` names an expression of the module. It is not a local and not a place
-  (§1.5.12): assigning it is `E0183`. A local is declared by a `let` inside a block or a function.
+- **§8.2.12** A body `let` names an expression of the module: **a named value**, evaluated once in each context that reads
+  it, whose every read in that context is the same value (§8.2.27). It is not a local and not a place (§1.5.12): assigning it
+  is `E0183`. A local is declared by a `let` inside a block or a function. Which body and `analog` `let`s the host reads by
+  path, and how a shadowing `let` is listed, is [§21](part_vi_io.md#21-metadata) rule 5.
 - **§8.2.13** A `let` with a pattern names each component: `let (r, f) = (…);` names two
   expressions.
-- **§8.2.14** A `let` whose expression is the placement of a module without a result names the
-  instance. The name is then used only as the head of `inst.name` (§8.2.8). Its pattern **MUST** be
-  an identifier.
+- **§8.2.14** A `let` whose expression is the placement of a module **names the instance**, whether the module has a result
+  or not and whether it has a value input or not (§8.3.3, SM-11): `let v1 = VoltageSource { dc: Some(1.0) }(a, gnd, None);`
+  names the instance `v1`. Its pattern **MUST** be an identifier. For a module with no result, the name is then used only as
+  the head of `inst.name` (§8.2.8); for a module with a result, the name reads the result (P5.4) and member access applies to
+  that value. The name is the instance's path component, which the host reads (§21).
 - **§8.2.15** A `let` whose expression contains placements places each of them once, at the `let`,
   not once per read (§8.3.3).
 - **§8.2.16** A `let` **MUST NOT** read its own name, directly or through other `let`s. The one
@@ -394,7 +406,20 @@ expression" survive only as a reading of that order: a **discrete expression** i
   child's branch. Without `pub`, an item is invisible to other models. The host observes everything
   (§21). The same read goes through the children of a child, at any depth (`p.mid.c0.sn`,
   `bank.cells[1].c0.q`): each name of the path **MUST** be `pub` in its module, and the item at its
-  end reads as it does one level down, a `pub let` in the reader's context.
+  end reads as it does one level down, a `pub let` in the reader's context. The one item read
+  without `pub` is a named `let` at the top level of an `analog` block of the child, at
+  `inst.analog.name` (§11 rule 6; PARA REVISÃO, SM-29): the path is the one the host reads (§21
+  rule 5), a placement under a generation `if` or in an array reads as any item does, and the
+  value is the one the child's block computes, in every analysis and at the iterate of the solve,
+  with its derivatives. A parent's own `analog` block reads it too. The reader computes it from
+  the part of the child's block the `let` depends on, so the read is refused by name, `P0001`
+  (`GAPS.md` L116), where that part reads a branch flow or `inflow()`, places a module, a noise
+  source or an `ac_stim`, holds no value, binds a local where the reading code stands alone (a
+  `ddt` state, a `ddx` value, an operating-point variable), or the child was placed through a
+  callable param. A name that is no top-level `let` of an `analog` block is `E0343`. A read
+  takes a literal or a default param of the child at its value at elaboration, so a host write
+  of such a param after the session opened is `E0803` naming the reader, and a run param of it
+  reaches a read by the top (PARA REVISÃO, SM-29).
 
 > **Resolution.** §8.2.23 indexes generated arrays by iteration ordinal, not by the loop value:
 > `for k in 2..5` makes elements 0 to 2. F.3 reads `bank.cells[3][5]` this way.
@@ -478,6 +503,7 @@ expression" survive only as a reading of that order: a **discrete expression** i
 | `E0341` | generation recursion does not end | elaboration |
 | `E0342` | a reference to an item whose generation arm was not elaborated, or an index outside a generated array (§8.2.24) | elaboration |
 | `E0343` | `inst.name` names an item that is not `pub` (§8.2.8) | elaboration |
+| §3 rule 12 | a recursion whose body makes structure (places, contributes, declares) and whose depth is not `const` (`E0126`, §8.2.7) | elaboration |
 | §5.2 | a definition target this module may not drive (§8.2.10): a second drive of a one-driver carrier (`E0220`), any other target (`E0222`); a carrier with both a definition and commits in one module (`E0221`) | elaboration |
 | `E0511` | a loop of resolved drives that still moves after its bounded passes; the diagnostic names the loop's drives (§8.2.3) | run |
 
@@ -567,6 +593,7 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   | a definition, an anonymous definition (12) | yes | the result admits at most `discrete` (`E0336`; §8.2.5) |
   | a connection or value input of another placement (13, 20) | yes | an `in` port argument is an anonymous definition |
   | an `analog` block (23) | yes |  |
+  | an arm of a conditional `if` or `match`, in a body `let`, an operand or an `analog` block (20, 23) | yes | placed once whatever the condition, which chooses only the value read and is not structural (§8.1.2): `if fitted { delay(x, td) } else { laplace_nd(x, n, d) }` places both, each runs in every solve and its state moves at every step, whether `fitted` reads a param or a probe. One arm alone is placed by a generation `if` over a structural param at the statement level of the body (row 3, §8.2.7, §8.2.24) (PARA REVISÃO, 2026-12-22) |
   | the event of an `on` (20) | yes | one instance per reaction |
   | a `fn`, a method, a closure (24); a reaction body (22) | no | `E0350`, the code of every placement there, an event source (`cross`, `at`) included; a function places no instance (§3 rule 4) |
   | a loop whose trip count is not `const` and whose body places (18) | no | loops over params and constants are unrolled, one instance each; any other loop is `E0416` (§11 rule 12; `E0351` stays retired) |
@@ -597,7 +624,10 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   written there: an argument of a stage later than `discrete` read by a definition of the callee is
   `E0336` at the call (§8.2.5).
 - **§8.3.10** A result is read where its expression could be written: a continuous result where
-  probes are allowed (§3), an `Event` result in event positions (§13).
+  probes are allowed (§3), an `Event` result in event positions (§13). A continuous result read where a row of Appendix B.2.1
+  refuses a probe (a const initializer, a param default, a `where`) is that row's one fault, said at
+  the position by its code (`E0188`, `E0321`, `E0318`, `E0304`), not `E0354` again; `E0354` is the `Event` result outside an
+  event position.
 - **§8.3.11** A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the
   block. A placement with a param block is parenthesized there.
 
@@ -621,9 +651,10 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
   `analog` block evaluates the caller's expression at the current iterate and differentiates it
   (§11 rule 5). A read in a reaction of the callee evaluates it at the reaction's instant. A read in a
   located event is evaluated by the solver.
-- **§8.3.14** **An instance exists whatever control flow surrounds its placement.** Its blocks run
-  and its state advances as for any instance. The surrounding control flow decides only whether the
-  result is used at that evaluation.
+- **§8.3.14** **An instance exists whatever run-time control flow surrounds its placement.** Its blocks run and its state
+  advances as for any instance; the surrounding control flow decides only whether the result is used at that evaluation. A
+  placement in an arm that P3.7 prunes (an `if` or a `match` whose condition is `const` and whose other arm is taken) makes
+  no instance and its items do not exist; an `if` over a run-time value does not prune, and every arm exists.
 - **§8.3.15** Instance state advances only on accepted steps (§17.2). A rejected step leaves it
   unchanged.
 - **§8.3.16** In `analog`, a result that reads the callee's nodes is a probe of the callee's
@@ -644,8 +675,9 @@ inlined (one with a result, `module Placer(p: Electrical) -> f64`), such a place
 | --- | --- | --- |
 | `E0350` | a placement in a `fn`, a method, a closure or a reaction body, an event source (`cross`, `at`) included (§8.3.4) | elaboration |
 | `E0352` | a placement in a const context or a bound param value (§8.3.4) | elaboration |
+| §1.4.7 | a condition that selects which template is placed, or which node a placement connects, chosen by a value later than `const` (`E0133`, §8.3.4, P2.4) | elaboration |
 | `E0353` | a feedback cycle with no unknown in it (§8.3.5), or a contribution that depends on the flow of its own branch when the branch has no potential contribution (§11 rule 1) | elaboration |
-| `E0354` | a result read where its expression could not be written (§8.3.10) | elaboration |
+| `E0354` | an `Event` result read outside an event position (§8.3.10); a continuous result read where probes are refused is the code of that position's row | elaboration |
 | §3.2 | a missing non-optional argument (`E0141`); a named argument that is not a trailing `Option` (`E0140`) | elaboration |
 | §15.2 | an equilibrium solve that leaves an `idt` without `ic` undetermined (`E0503`) | run |
 | §11 | a placement in a loop whose trip count is not a constant (§8.3.4, §11 rule 12: `E0416`) | elaboration |
@@ -685,8 +717,9 @@ Its type is `Name`. Calling it with connections places an instance.
 
 **Static semantics**
 
-- **§8.4.1** A template goes wherever a value goes: a param, a `const`, a function's result. It
-  has no `Repr`, so it is never carried (§1).
+- **§8.4.1** A template is an elaboration value (P2.1) whose leaves are the template expressions of the source; it goes
+  wherever a value of its type goes (P2.7) and has no `Repr`, so it is never carried (§1). A module's bare name used as a
+  value is the template `Cell {}`.
 - **§8.4.2** A template binds params under §8.1.18. Every required param **MUST** be bound in it.
   Params it leaves out take their defaults.
 - **§8.4.3** A template of a generic module names its arguments, `Name::<G> { … }`, or lets them be
@@ -702,9 +735,10 @@ Its type is `Name`. Calling it with connections places an instance.
   producer, `Fn(flip Pipe)` as a consumer, and the body that places the template drives and reads
   the fields by that view. A module whose port takes the bundle in another view (`flip`, `in`) is
   `E0360` naming the port.
-- **§8.4.6** A template-valued expression is evaluated at elaboration. It **MUST** be a const
-  expression over params and constants. Every param it reads is structural (§8.1.2), and so is a
-  param of template type.
+- **§8.4.6** A template-valued expression is evaluated at elaboration. The template at the head of a placement is `const` (T1
+  row 4, `E0362`): its selector **MUST** be `const`, which leaves one leaf. A template that is a bound param value has
+  content stage at most `param` (T1 row 8): every param it reads is structural (§8.1.2) where it chooses the head, and a
+  param of template type is.
 - **§8.4.7** Binning is a function returning a template. The function is ordinary: it places
   nothing (§3). The caller places the result.
 - **§8.4.8** `inst.name` on an instance placed through a template-typed param is resolved at

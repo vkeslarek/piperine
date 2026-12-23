@@ -12,10 +12,10 @@ use super::GenericsSolver;
 use super::bounds::BoundCheck;
 use super::generics::{GenericBound, GenericParameter, GenericSignature, ParameterDefault, ParameterKind};
 use crate::types::{ConstTerm, GenericValue, Length, Nominal, RecordField, RecordType, CheckedType};
-use crate::types::value::lengths::IntegerFolder;
+use crate::types::value::lengths::{EvaluatedInteger, IntegerFolder};
 use crate::types::value::literal_variables::{LiteralVariables, WidthChoice};
 use crate::pom::Design;
-use crate::types::stage::POSITIONS;
+use crate::evaluation::ConstPosition;
 
 /// The values the parameters of a generic item are replaced by, by parameter declaration.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -514,18 +514,18 @@ impl GenericsSolver<'_, '_> {
     /// parameter is folded now. Anything else is `E0188`.
     pub(in crate::types) fn const_term(&mut self, expr: BodyExpressionId, file: FileId) -> Option<ConstTerm> {
         self.state.positions.note(expr, 1, "a const generic argument");
-        self.const_term_refused_with(expr, file, POSITIONS[0].code())
+        self.const_term_refused_with(expr, file, ConstPosition::ConstArgument)
     }
 
     /// The width of a number type as the checker knows it, folded as a const generic argument is; what it does not fold is
-    /// refused with the code of row 2 of the position table, `E0103` (Appendix B.2.1 row 2). The position is noted by the
-    /// caller.
+    /// refused with the code of its row of the position table, row 2, `E0103` (Appendix B.2.1 row 2). The position is noted
+    /// by the caller.
     pub(in crate::types) fn width_term(&mut self, expr: BodyExpressionId, file: FileId) -> Option<ConstTerm> {
-        self.const_term_refused_with(expr, file, POSITIONS[1].code())
+        self.const_term_refused_with(expr, file, ConstPosition::Width)
     }
 
-    /// The fold of `const_term`, refusing with `code` what it does not fold.
-    fn const_term_refused_with(&mut self, expr: BodyExpressionId, file: FileId, code: Option<&'static str>) -> Option<ConstTerm> {
+    /// The fold of `const_term` at the const `position`, refusing with the code of its row what it does not fold.
+    fn const_term_refused_with(&mut self, expr: BodyExpressionId, file: FileId, position: ConstPosition) -> Option<ConstTerm> {
         let node = self.state.design.expression_node(expr).clone();
         match &node.kind {
             BodyExpressionKind::Literal(lit) => match &lit.kind {
@@ -538,19 +538,22 @@ impl GenericsSolver<'_, '_> {
                 _ => {}
             },
             BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: inner } => {
-                if let Some(ConstTerm::Value(value)) = self.const_term_refused_with(*inner, file, code) {
+                if let Some(ConstTerm::Value(value)) = self.const_term_refused_with(*inner, file, position) {
                     return Some(ConstTerm::Value(-value));
                 }
             }
-            BodyExpressionKind::Parenthesized(inner) => return self.const_term_refused_with(*inner, file, code),
+            BodyExpressionKind::Parenthesized(inner) => return self.const_term_refused_with(*inner, file, position),
             // `{ N + 1 }`: a block of one expression is that expression (§3.8.5)
-            BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let BodyStatementKind::Expression { expression: inner, semi: false } = &self.state.design.statement_node(*only).kind => return self.const_term_refused_with(*inner, file, code),
+            BodyExpressionKind::Block(block) if let [only] = block.statements.as_slice() && let BodyStatementKind::Expression { expression: inner, semi: false } = &self.state.design.statement_node(*only).kind => return self.const_term_refused_with(*inner, file, position),
             BodyExpressionKind::Path(_) => {
                 if let Some(parameter) = self.generic_parameter_of(expr) {
                     return Some(ConstTerm::Param(parameter));
                 }
             }
-            _ if self.mentions_generic_parameter(expr) => return Some(ConstTerm::Expression(self.canonical_length(expr))),
+            _ if self.mentions_generic_parameter(expr) => {
+                self.expressions().type_deferred(expr);
+                return Some(ConstTerm::Expression(self.canonical_length(expr)));
+            }
             _ => {}
         }
         if let Some(value) = self.expressions().fold_integer(expr, u8::MAX) {
@@ -560,8 +563,14 @@ impl GenericsSolver<'_, '_> {
         if self.reads_module_param(expr) {
             return Some(ConstTerm::Expression(self.canonical_length(expr)));
         }
+        // what the folder cannot read off the expression is typed and evaluated in demand order (P3.2)
+        match self.expressions().evaluated_integer(file, expr, position) {
+            EvaluatedInteger::Value(value) => return i128::try_from(value).ok().map(ConstTerm::Value),
+            EvaluatedInteger::Reported => return None,
+            EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => {}
+        }
         let what = self.expressions().expression_name(expr);
-        if let Some(code) = code {
+        if let Some(code) = position.row().code() {
             self.coded(file, code, node.span, format!("a generic argument that is a constant must be one the checker folds, and {what} is not (§3.8.5)"), "not a constant");
         }
         None

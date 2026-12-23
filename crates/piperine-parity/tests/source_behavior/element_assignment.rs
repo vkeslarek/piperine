@@ -14,3 +14,11 @@ fn sm12_ac2_out_k_x_written_in_a_fn_gives_the_element_values_when_run() {
     let seen = RUN.operating_point("element_assignment.msl", "Top", &["o"]);
     ToleranceContract::DC_VOLTAGE.assert(&Point::new("fill", "v(o)", Coordinate::OperatingPoint), 8.0, seen[0]);
 }
+
+#[test]
+fn eval01_ac2_a_compound_index_runs_once_and_hides_no_name() {
+    // `compound_index.msl`: `b[operand] += slot` with parameters of those names changes the element 0 (323), and a two-level place
+    // whose indexes count their own runs runs each once (218): 323 + 1000 * 218
+    let seen = RUN.operating_point("compound_index.msl", "Top", &["o"]);
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("compound_index", "v(o)", Coordinate::OperatingPoint), 218_323.0, seen[0]);
+}

@@ -3,7 +3,6 @@
 use piperine_ir::{TypeConstant};
 use crate::elaboration::value::compound::EnumLayout;
 use super::{CompositeKind, Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, LanguageItem, PatternId, BodyPatternKind, PomResolution};
 
 impl ConstEval<'_, '_> {
@@ -27,9 +26,9 @@ impl ConstEval<'_, '_> {
                 let fields = fields.clone();
                 Some(self.matches_owner(owner, value, at, bindings, |this, parts| {
                     for field in &fields {
-                        let PomResolution::Declaration(decl) = field.resolution else { return Err(ConstFault::refused(at, ConstantForm::FieldPatternThatNamesNoField)) };
+                        let PomResolution::Declaration(decl) = field.resolution else { return Err(ConstFault::mistyped(at, "a field pattern that names no field")) };
                         let layout = this.pattern_layout(owner);
-                        let Some(position) = layout.iter().position(|f| *f == decl) else { return Err(ConstFault::refused(at, ConstantForm::FieldStructDoesNotHave)) };
+                        let Some(position) = layout.iter().position(|f| *f == decl) else { return Err(ConstFault::mistyped(at, "a field the struct does not have")) };
                         let part = parts[position];
                         match (field.pattern, field.binding) {
                             (Some(sub), _) => {
@@ -78,7 +77,7 @@ impl ConstEval<'_, '_> {
     /// `value` against the struct or variant `owner`: the same variant (a struct has one shape), then
     /// `parts_match` over its parts.
     pub(super) fn matches_owner(&mut self, owner: Option<DeclarationId>, value: TypeConstant, at: BodyExpressionId, _bindings: &Bindings, parts_match: impl FnOnce(&mut Self, Vec<TypeConstant>) -> Result<bool, ConstFault>) -> Result<bool, ConstFault> {
-        let Some(owner) = owner else { return Err(ConstFault::refused(at, ConstantForm::PatternThatNamesNoStructOrVariant)) };
+        let Some(owner) = owner else { return Err(ConstFault::mistyped(at, "a pattern that names no struct or variant")) };
         let (kind, parts) = self.parts_of(at, value, "a pattern over a value")?;
         match (self.design.declaration_data(owner).kind.clone(), kind) {
             (DeclarationKind::Struct(_), CompositeKind::Struct) => parts_match(self, parts),
@@ -98,7 +97,7 @@ impl ConstEval<'_, '_> {
 
     /// Each sub-pattern against the part at its position; `..` skips what lies between.
     pub(super) fn matches_each(&mut self, pats: &[PatternId], parts: &[TypeConstant], at: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
-        let rest = pats.iter().position(|p| matches!(self.design.pattern_node(*p).kind, BodyPatternKind::Range { low: None, high: None, .. }));
+        let rest = pats.iter().position(|p| self.is_rest(*p));
         let (before, after): (&[PatternId], &[PatternId]) = match rest {
             Some(at_rest) => (&pats[..at_rest], &pats[at_rest + 1..]),
             None => (pats, &[]),
@@ -151,7 +150,7 @@ impl ConstEval<'_, '_> {
     /// Whether `pat` is `..` or `name @ ..`.
     pub(super) fn is_rest(&self, pat: PatternId) -> bool {
         match &self.design.pattern_node(pat).kind {
-            BodyPatternKind::Range { low: None, high: None, .. } => true,
+            BodyPatternKind::Rest => true,
             BodyPatternKind::Identifier { sub: Some(sub), .. } => self.is_rest(*sub),
             _ => false,
         }

@@ -7,6 +7,7 @@
 
 
 use piperine_ir::{Body, CarrierRole, TypeConstant, Ir, ValueType};
+use piperine_language_fixtures::arena_paths::ArenaPaths;
 use piperine_language_fixtures::buck::BuckSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 
@@ -548,14 +549,14 @@ fn a_reaction_body_lowers_in_source_order() {
     assert_eq!(commits, [(carrier("code"), true), (carrier("done"), true), (carrier("done"), true)], "code, then done twice, each `after`");
     assert!(ReactionPrint::reaction_text(&ReactionPrint::body_text(&ir, "Adc"), 0).ends_with("    code <- q after tconv\n    done <- true after tconv\n    done <- false after (tconv + tstrobe)"));
 
-    // `Pid` (control.msl), statement by statement: the hand transcription of `ir-rust` T29 with
-    // its one listed difference, `DUTY_MAX as i32` folded to `2880i32` (DIG-08 AC 2).
+    // `Pid` (control.msl), statement by statement: the hand transcription of `ir-rust` T29. Its one listed difference,
+    // `DUTY_MAX as i32` folded to `2880i32` (DIG-08 AC 2), is gone: a reaction asks no known value, so the cast of the
+    // constant is lowered as written, `(2880u12 as i32)` as the transcription has it (P3.3, EVAL-03 AC 4).
     let src = format!("{}\n{}", BuckSource::spec(), BuckSource::module_with_digital("control.msl", "Pid"));
     let ir = SourceElaboration::ir(&src, "Pid");
     // `Pid` reads `run`, `reference` and `meas` directly (explicit-unknowns T24, T31): the fixture, the earlier
     // transcription, is read without its flag (`golden`) and joins `windup` with `&&` and `||`
     let expected = ReactionPrint::reaction_text(&BuckSource::golden("pid"), 0)
-        .replace("(2880u12 as i32)", "2880i32")
         .replace("(((u > u_max) & (e > 0i16)) | ((u < 0i32) & (e < 0i16)))", "(((u > u_max) && (e > 0i16)) || ((u < 0i32) && (e < 0i16)))");
     assert_eq!(ReactionPrint::reaction_text(&ReactionPrint::body_text(&ir, "Pid"), 0), expected);
 
@@ -577,7 +578,11 @@ fn a_reaction_body_lowers_in_source_order() {
         .replace("((!wrap) & (ls_cut | (ls & sink_oc)))", "((!wrap) && (ls_cut || (ls && sink_oc)))")
         .replace("((enabled & (!hs_trip)) & (next < w))", "((enabled && (!hs_trip)) && (next < w))")
         .replace("(hs & (!hs_next))", "(hs && (!hs_next))")
-        .replace("((((enabled & (!hs_next)) & (!ls_trip)) & (next >= (off_at + 4u9))) & (next < 396u9))", "((((enabled && (!hs_next)) && (!ls_trip)) && (next >= (off_at + 4u9))) && (next < 396u9))");
+        .replace("((((enabled & (!hs_next)) & (!ls_trip)) & (next >= (off_at + 4u9))) & (next < 396u9))", "((((enabled && (!hs_next)) && (!ls_trip)) && (next >= (off_at + 4u9))) && (next < 396u9))")
+        // a reaction asks no known value: `N_PERIOD - 1` and `N_PERIOD - DEAD_COUNTS` are lowered as written over the
+        // constants' values (P3.3)
+        .replace("(count == 399u9)", "(count == (400u9 - 1u9))")
+        .replace("(next < 396u9)", "(next < (400u9 - 4u9))");
     assert_eq!(ReactionPrint::reaction_text(&ReactionPrint::body_text(&ir, "Dpwm"), 0), expected);
 }
 
@@ -838,16 +843,22 @@ fn an_event_function_binds_its_arguments_as_a_call_does() {
     // leaves `a` out (`unwrap_or(true)`), binds `b`, and fires on every rise; a named argument takes its place whatever
     // its position, and a value written for an `Option` parameter is the `Some` of it
     let function = "fn edge(c: Bit, a: Option<bool>, b: Option<bool>) -> Event { c.rise() && a.unwrap_or(true) && b.unwrap_or(false) }\n";
-    // `unwrap_or(d)` of an `Option` is `if flag { payload } else { d }`, a left-out one the flag `false` and a zero payload
+    // re-pinned by T250 (C148): `unwrap_or(d)` is the call of the `std` method on the `Option<bool>` enum; a value given is its
+    // `Some`, and a left-out argument is the `omitted()` of its `Omittable` impl (§3.2.2), the `None` (the pair this compared to,
+    // `if flag { payload } else { d }`, is gone)
     let unwrapped = |given: Option<bool>, default: bool| match given {
-        Some(value) => format!("if true {{ {value} }} else {{ {default} }}"),
-        None => format!("if false {{ false }} else {{ {default} }}"),
+        Some(value) => format!("\"std::option::Option<T>.unwrap_or::<bool>\"((\"Option<bool>\"::Some({value}) : type \"std::option::Option<bool>\"), {default})"),
+        None => format!("\"std::option::Option<T>.unwrap_or::<bool>\"(\"std::option::Option<T>.std::traits::Omittable.omitted::<bool>\"(), {default})"),
     };
-    let by_hand = |a: Option<bool>, b: Option<bool>| Head::reaction("", &format!("clk.rise() && ({}) && ({})", unwrapped(a, true), unwrapped(b, false)));
-    assert_eq!(Head::reaction(function, "edge(clk, b: Some(true))"), by_hand(None, Some(true)), "a named argument binds `b`, `a` is left out");
-    assert_eq!(Head::reaction(function, "edge(clk)"), by_hand(None, None), "both left out");
-    assert_eq!(Head::reaction(function, "edge(clk, Some(false))"), by_hand(Some(false), None), "a positional `Some`");
-    assert_eq!(Head::reaction(function, "edge(clk, b: Some(true), a: Some(false))"), by_hand(Some(false), Some(true)), "named arguments after the positional one, in any order");
+    let guard = |a: Option<bool>, b: Option<bool>| format!("event E0 changed clk guard ((((!clk.prev()) && clk) && {}) && {})\n  reaction R0 on (E0)\n    q <- true\n", unwrapped(a, true), unwrapped(b, false));
+    let holds = |head: &str, a: Option<bool>, b: Option<bool>| {
+        let printed = ArenaPaths::named(&Head::reaction(function, head));
+        assert!(printed.contains(&guard(a, b)), "{head}: {}\nin:\n{printed}", guard(a, b));
+    };
+    holds("edge(clk, b: Some(true))", None, Some(true));
+    holds("edge(clk)", None, None);
+    holds("edge(clk, Some(false))", Some(false), None);
+    holds("edge(clk, b: Some(true), a: Some(false))", Some(false), Some(true));
     assert_ne!(Head::reaction(function, "edge(clk, b: Some(true))"), Head::reaction(function, "edge(clk, a: Some(true))"), "`a` and `b` are not interchanged");
 }
 

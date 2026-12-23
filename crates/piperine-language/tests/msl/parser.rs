@@ -890,16 +890,14 @@ fn inherited_rust_forms_parse_items() {
     let ItemKind::Fn(f) = ParsedSource::only_item("fn windup(u: f64, lo: f64, hi: f64) -> f64 { u.clamp(lo, hi) - u }").kind else { panic!() };
     assert_eq!(f.name.name, "windup");
     assert_eq!(f.params.len(), 3);
-    assert!(f.return_type.is_some() && f.body.is_some() && !f.is_const && f.abi.is_none());
+    assert!(f.return_type.is_some() && f.body.is_some() && f.abi.is_none());
     let item = ParsedSource::only_item("pub fn handshake(req: Bit, ack: Bit) -> Event { req.rise() && ack }");
     assert!(item.public);
-    // A declaration without a body, `extern "C"`, `const fn`, generics, `where`, `self`.
+    // A declaration without a body, `extern "C"`, generics, `where`, `self`.
     let ItemKind::Fn(f) = ParsedSource::only_item("pub fn pnjlim(new: f64, old: f64) -> f64;").kind else { panic!() };
     assert!(f.body.is_none());
     let ItemKind::Fn(f) = ParsedSource::only_item("extern \"C\" fn erfcx(x: f64) -> f64;").kind else { panic!() };
     assert!(matches!(&f.abi, Some(Literal { kind: LiteralKind::Str { text: s, .. }, .. }) if s == "C"));
-    let ItemKind::Fn(f) = ParsedSource::only_item("const fn parse(s: str) -> u32 { 0 }").kind else { panic!() };
-    assert!(f.is_const);
     let ItemKind::Fn(f) = ParsedSource::only_item("fn f<const N: u32>(x: f64) -> f64 where N >= 1 { x }").kind else { panic!() };
     assert!(f.generics.is_some());
     let Some(SyntaxExpression { kind: SyntaxExpressionKind::Binary { op: BinaryOperator::GreaterEqual, .. }, .. }) = &f.where_ else { panic!("{:?}", f.where_) };

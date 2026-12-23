@@ -7,6 +7,7 @@ use piperine_ir::{Addend, BinaryOp, Expression, ExpressionId, Local, Place, Proj
 
 use crate::TranspileError;
 use crate::print::expression::{ExpressionPiece, Precedence};
+use crate::print::text::Text;
 use crate::print::{ContributionSums, ExpressionPrinter};
 
 /// Prints the statements of one owner: what it reads of each local (its type, whether it is
@@ -48,7 +49,7 @@ impl StatementPrinter {
     }
 
     /// Whether `local` is a temporary of the elaborator rather than a name the author wrote: its name holds a character no
-    /// MSL name holds, `$` of a temporary or `.` of a half of an `Option` local (`o.val`, unread when only `is_some` reads `o`).
+    /// MSL name holds, `$` of a temporary or `.` of a record field or of a parameter of an unrolled call.
     fn is_synthesized(local: &Local) -> bool {
         local.name.contains(['$', '.'])
     }
@@ -83,7 +84,7 @@ impl StatementPrinter {
         };
         let init = expressions.expression(init_id)?;
         // a deferred `let x;` starts at a placeholder its first assignment overwrites
-        // a temporary the elaborator makes for a `match` (`match$0.val`) is unread when its arm binds nothing (`Some(_)`)
+        // a temporary the elaborator makes for a `match` (`match$0`) is unread when its arm binds nothing (`Some(_)`)
         let keyword = if self.mutable.get(local as usize).copied().unwrap_or(false) {
             "#[allow(unused_assignments, unused_variables)] let mut"
         } else if self.synthesized.get(local as usize).copied().unwrap_or(false) {
@@ -154,6 +155,14 @@ impl StatementPrinter {
             // attribute on an assignment is unstable, on a block statement it is not
             return Ok(format!("#[allow(unused_assignments)] {{ {name} = {}; }}", expressions.expression(value)?));
         };
+        let (symbol, right) = Self::compound_operands(expressions, ty, op, value)?;
+        // the last assignment of a loop may never be read: an attribute on an assignment is
+        // unstable, on a block statement it is not
+        Ok(format!("#[allow(unused_assignments)] {{ {name} = {name} {symbol} {right}; }}"))
+    }
+
+    /// The operator symbol of `op=` and the right operand, printed at the strength the operator asks.
+    fn compound_operands(expressions: &ExpressionPrinter<'_>, ty: &ValueType, op: BinaryOp, value: ExpressionId) -> Result<(String, String), TranspileError> {
         let real = *ty == ValueType::F64 && !expressions.plain;
         let (symbol, prec) = expressions.operator(value, op, real)?;
         if matches!(prec, Precedence::Compare | Precedence::And | Precedence::Or) {
@@ -164,17 +173,20 @@ impl StatementPrinter {
             Precedence::BitAnd | Precedence::BitOr | Precedence::BitXor | Precedence::Shift => right.at(Precedence::Unary),
             _ => right.at(ExpressionPrinter::stronger(prec)),
         };
-        // the last assignment of a loop may never be read: an attribute on an assignment is
-        // unstable, on a block statement it is not
-        Ok(format!("#[allow(unused_assignments)] {{ {name} = {name} {symbol} {right}; }}"))
+        Ok((symbol.to_string(), right.to_string()))
     }
 
     /// `place = value;` or `place op= value;` where the place has projections: Rust's place
-    /// expression, each index checked.
+    /// expression, each index checked. A place with an index under an operator, or with more than one index, is written by
+    /// `assign_through_cells`, so that each index runs once (§1.5.12).
     fn assign_through(&self, expressions: &ExpressionPrinter<'_>, place: &Place, op: Option<BinaryOp>, value: ExpressionId) -> Result<String, TranspileError> {
         let (Some(name), Some(local_ty)) = (expressions.local(place.local), self.local_types.get(place.local as usize)) else {
             return Err(expressions.unsupported(value, "an assignment to a local out of range"));
         };
+        let indexes = place.path.iter().filter(|step| matches!(step, Projection::Index(_))).count();
+        if indexes > 1 || (indexes == 1 && op.is_some()) {
+            return Self::assign_through_cells(expressions, (name, local_ty), &place.path, op, value);
+        }
         let (mut target, mut ty) = (name.to_string(), local_ty.clone());
         for step in &place.path {
             match step {
@@ -193,6 +205,61 @@ impl StatementPrinter {
             }
         }
         Self::assign_to(expressions, &target, &ty, op, value)
+    }
+
+    /// `place = value;` or `place op= value;` through a place whose indexes run once each, in order, whatever the place
+    /// reads: the operand first (it may read the array it assigns), then each index value into a local, then the rows
+    /// borrowed one by one, each checked against its own length. The locals are the printer's own names (`Text::generated`),
+    /// which no MSL name prints as, so none hides a name the place or the operand reads.
+    fn assign_through_cells(expressions: &ExpressionPrinter<'_>, (name, local_ty): (&str, &ValueType), path: &[Projection], op: Option<BinaryOp>, value: ExpressionId) -> Result<String, TranspileError> {
+        let (operand, mut lines) = (Text::generated("operand"), Vec::new());
+        let right = match op {
+            Some(op) => Some(Self::compound_operands(expressions, &Self::place_type(expressions, local_ty, path, value)?, op, value)?),
+            None => None,
+        };
+        lines.push(format!("let {operand} = {};", match &right { Some((_, right)) => right.clone(), None => expressions.expression(value)? }));
+        let (mut target, mut ty, mut cells) = (name.to_string(), local_ty.clone(), 0);
+        let mut reads = Vec::new();
+        for step in path {
+            if let Projection::Index(index) = step {
+                reads.push(format!("let {} = {};", Text::generated(&format!("at{}", reads.len())), expressions.index_value(*index)?));
+            }
+        }
+        lines.extend(reads);
+        for step in path {
+            match step {
+                Projection::Field(k) => {
+                    let label = expressions.field_name(&ty, *k).ok_or_else(|| expressions.unsupported(value, "an assignment to a field that does not exist"))?;
+                    let next = Self::field_type(expressions, &ty, *k).ok_or_else(|| expressions.unsupported(value, "an assignment to a field that does not exist"))?;
+                    target = format!("{target}.{label}");
+                    ty = next;
+                }
+                Projection::Index(_) => {
+                    let ValueType::Array(element, _) = &ty else { return Err(expressions.unsupported(value, "an assignment to an element of a value that is not an array")) };
+                    let (cell, site) = (Text::generated(&format!("cell{cells}")), expressions.site(value));
+                    lines.push(format!("let {cell} = &mut {target}[runtime::ControlIndex::of({}, {target}.len(), {site:?})];", Text::generated(&format!("at{cells}"))));
+                    (target, ty, cells) = (format!("(*{cell})"), (**element).clone(), cells + 1);
+                }
+            }
+        }
+        lines.push(match right {
+            Some((symbol, _)) => format!("{target} = {target} {symbol} {operand};"),
+            None => format!("{target} = {operand};"),
+        });
+        Ok(format!("#[allow(unused_assignments)] {{ {} }}", lines.join(" ")))
+    }
+
+    /// The type of the element or field `path` reaches from a local of type `local_ty`.
+    fn place_type(expressions: &ExpressionPrinter<'_>, local_ty: &ValueType, path: &[Projection], value: ExpressionId) -> Result<ValueType, TranspileError> {
+        let mut ty = local_ty.clone();
+        for step in path {
+            ty = match (step, &ty) {
+                (Projection::Index(_), ValueType::Array(element, _)) => (**element).clone(),
+                (Projection::Field(k), _) => Self::field_type(expressions, &ty, *k).ok_or_else(|| expressions.unsupported(value, "an assignment to a field that does not exist"))?,
+                _ => return Err(expressions.unsupported(value, "an assignment to an element of a value that is not an array")),
+            };
+        }
+        Ok(ty)
     }
 
     /// The type of field `index` of a struct or a tuple type.

@@ -8,6 +8,7 @@
 
 use piperine_ir::{TypeFieldsForm, Ir, ModelTypeKind, ValueType};
 
+use crate::leaf_input::LeafInput;
 use crate::failure::Failure;
 use crate::number_cell::{FloatFormat, NumberCell, WideCell};
 use crate::table::TableCell;
@@ -17,6 +18,8 @@ use crate::table::TableCell;
 pub enum CellShape {
     /// `bool`, `f64`, `uN` or `iN`.
     Scalar(ValueType),
+    /// A `str` chosen at run time: the design's texts, which the index in the bytes selects (ABI §1.7).
+    Text(Vec<String>),
     /// A struct and its fields.
     Struct {
         /// The source name.
@@ -38,6 +41,9 @@ pub enum CellShape {
         name: String,
         /// The bytes of the tag, 0 for a one-variant enum (§2 rule 5).
         tag_width: usize,
+        /// Whether the variants' fields lie apart, each at offsets of its own, as an enum without `Repr` lays them out
+        /// (ABI §1.7); else they overlap at the payload's first byte.
+        apart: bool,
         /// The variants.
         variants: Vec<VariantShape>,
     },
@@ -73,11 +79,13 @@ impl CellShape {
     fn part(ir: &Ir, ty: &ValueType) -> Option<CellShape> {
         match ty {
             ValueType::Bool | ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => Some(CellShape::Scalar(ty.clone())),
+            ValueType::Text => Some(CellShape::Text(ir.texts().to_vec())),
             ValueType::Tuple(parts) => parts.iter().map(|part| CellShape::part(ir, part)).collect::<Option<Vec<_>>>().map(CellShape::Tuple),
             // `()` is the tuple of nothing: no bytes, written `()` (§2: a value of width 0)
             ValueType::Unit => Some(CellShape::Tuple(Vec::new())),
             ValueType::Array(element, length) => Some(CellShape::Array(Box::new(CellShape::part(ir, element)?), usize::try_from(*length).ok()?)),
-            ValueType::Option(inner) => Some(CellShape::Option(Box::new(CellShape::part(ir, inner)?))),
+            // the standard library's `Option` reads as `None` or `Some` of its payload (Part VIII), laid out as every enum is
+            ValueType::Enum(_) if let Some(payload) = OptionType::payload(ir, ty) => Some(CellShape::Option(Box::new(CellShape::part(ir, &payload)?))),
             ValueType::Struct(id) => {
                 let data = ir.type_data(*id);
                 let ModelTypeKind::Struct { form, fields } = &data.kind else { return None };
@@ -90,7 +98,7 @@ impl CellShape {
                     .iter()
                     .map(|v| Some(VariantShape { name: v.name.clone(), discriminant: v.discriminant, form: v.form, fields: CellShape::fields(ir, &v.fields)? }))
                     .collect::<Option<Vec<_>>>()?;
-                Some(CellShape::Enum { name: data.name.clone(), tag_width: CompositeTag::width(*tag_levels), variants })
+                Some(CellShape::Enum { name: data.name.clone(), tag_width: CompositeTag::width(*tag_levels), apart: ir.lays_variants_apart(*id), variants })
             }
             ValueType::Fn(..) => None,
         }
@@ -139,28 +147,52 @@ impl CellShape {
     }
 
     /// Whether a value of this shape can have the leaf `path` (named as `CompositeCell::leaves` names it): the
-    /// payload leaf of a variant is one of the shape although the value holds another variant, and so is the
-    /// `value` of an `Option` that holds nothing.
+    /// payload leaf of a variant is one of the shape although the value holds another variant, and so is
+    /// `Some.0` of an `Option` that holds nothing. `<path>.tag` names the variant column at `<path>` too.
     pub fn can_hold_leaf(&self, path: &str) -> bool {
         let mut leaves = Vec::new();
         self.collect_leaves("", &mut leaves);
-        leaves.iter().any(|(candidate, _)| candidate == path)
+        let column = LeafPath::tag_column(path);
+        leaves.iter().any(|(candidate, ty)| candidate == path || (ty.is_none() && column == Some(candidate.as_str())))
     }
 
-    /// The type of the scalar leaf `path` (`binary`, `p.x`, `num[2]`, `Data.n`); `None` for a path that names no scalar of the
-    /// shape: none at all, an enum's tag or an `Option`'s presence byte, whose type is their layout's.
+    /// The variants whose tag is the leaf `path` (`tag`, `st.Data.mode.tag`), each as `(discriminant, name)`: what a write of
+    /// that leaf may hold. `None` for a path that is no tag.
+    pub(crate) fn tag_variants(&self, path: &str) -> Option<Vec<(i128, String)>> {
+        let column = LeafPath::tag_column(path)?;
+        self.variants_at(column, "")
+    }
+
+    /// The variants of the enum whose column is `column`, this shape standing at `prefix`; `None` when there is none.
+    fn variants_at(&self, column: &str, prefix: &str) -> Option<Vec<(i128, String)>> {
+        let join = |part: &str| LeafPath::join(prefix, part);
+        match self {
+            CellShape::Scalar(_) | CellShape::Text(_) => None,
+            CellShape::Struct { fields, .. } => fields.iter().find_map(|(name, shape)| shape.variants_at(column, &join(name))),
+            CellShape::Tuple(parts) => parts.iter().enumerate().find_map(|(k, shape)| shape.variants_at(column, &join(&k.to_string()))),
+            CellShape::Array(element, length) => (0..*length).find_map(|k| element.variants_at(column, &format!("{prefix}[{k}]"))),
+            CellShape::Enum { variants, .. } if column == prefix => Some(variants.iter().map(|v| (v.discriminant, v.name.clone())).collect()),
+            CellShape::Enum { variants, .. } => variants.iter().find_map(|variant| variant.fields.iter().find_map(|(name, shape)| shape.variants_at(column, &join(&format!("{}.{name}", variant.name))))),
+            CellShape::Option(_) if column == prefix => Some(vec![(0, "None".to_string()), (1, "Some".to_string())]),
+            CellShape::Option(inner) => inner.variants_at(column, &join("Some.0")),
+        }
+    }
+
+    /// The type of the scalar leaf `path` (`binary`, `p.x`, `num[2]`, `Data.n`, `Some.0`); `None` for a path that names no
+    /// scalar of the shape: none at all, or an enum's tag (an `Option`'s among them), whose type is its layout's.
     pub fn leaf_type(&self, path: &str) -> Option<ValueType> {
         let mut leaves = Vec::new();
         self.collect_leaves("", &mut leaves);
         leaves.into_iter().find(|(candidate, _)| candidate == path).and_then(|(_, ty)| ty)
     }
 
-    /// Adds to `found` every leaf path of this shape, named under `prefix`, with the type of a scalar leaf (`None` for a tag or a
-    /// presence byte).
+    /// Adds to `found` every leaf path of this shape, named under `prefix`, with the type of a scalar leaf (`None` for a variant
+    /// column).
     fn collect_leaves(&self, prefix: &str, found: &mut Vec<(String, Option<ValueType>)>) {
-        let join = |part: &str| if prefix.is_empty() { part.to_string() } else if part.is_empty() { prefix.to_string() } else { format!("{prefix}.{part}") };
+        let join = |part: &str| LeafPath::join(prefix, part);
         match self {
             CellShape::Scalar(ty) => found.push((prefix.to_string(), Some(ty.clone()))),
+            CellShape::Text(_) => found.push((prefix.to_string(), Some(ValueType::Text))),
             CellShape::Struct { fields, .. } => fields.iter().for_each(|(name, shape)| shape.collect_leaves(&join(name), found)),
             CellShape::Tuple(parts) => parts.iter().enumerate().for_each(|(k, shape)| shape.collect_leaves(&join(&k.to_string()), found)),
             CellShape::Array(element, length) => (0..*length).for_each(|k| element.collect_leaves(&format!("{prefix}[{k}]"), found)),
@@ -171,27 +203,35 @@ impl CellShape {
                 }
             }
             CellShape::Option(inner) => {
-                found.push((join("some"), None));
-                inner.collect_leaves(&join("value"), found);
+                found.push((prefix.to_string(), None));
+                inner.collect_leaves(&join("Some.0"), found);
             }
         }
+    }
+
+    /// The bytes of the fields of a variant.
+    fn variant_width(variant: &VariantShape) -> usize {
+        variant.fields.iter().map(|(_, shape)| shape.width()).sum()
     }
 
     /// The width of the value bytes of a value of this shape, which is the size of its pin.
     pub fn width(&self) -> usize {
         match self {
             CellShape::Scalar(ty) => Self::scalar_width(ty),
+            CellShape::Text(_) => 4,
             CellShape::Struct { fields, .. } => fields.iter().map(|(_, shape)| shape.width()).sum(),
             CellShape::Tuple(parts) => parts.iter().map(CellShape::width).sum(),
             CellShape::Array(element, length) => element.width() * length,
-            CellShape::Enum { tag_width, variants, .. } => tag_width + variants.iter().map(|v| v.fields.iter().map(|(_, shape)| shape.width()).sum::<usize>()).max().unwrap_or(0),
+            CellShape::Enum { tag_width, variants, apart: true, .. } => tag_width + variants.iter().map(Self::variant_width).sum::<usize>(),
+            CellShape::Enum { tag_width, variants, .. } => tag_width + variants.iter().map(Self::variant_width).max().unwrap_or(0),
             CellShape::Option(inner) => 1 + inner.width(),
         }
     }
 
     /// The value of a pin's `bytes`: the variant's bare name for an enum with no payload, a
     /// `TableCell::Composite` for any other (an `Option` is `None` or `Some` of its payload). A length
-    /// shorter than the value, or a tag that names no variant, is a `Failure`, never a guess.
+    /// shorter than the value, a tag that names no variant, or a text index past the design's texts is a `Failure`,
+    /// never a guess.
     pub fn decode(&self, bytes: &[u8]) -> Result<TableCell, Failure> {
         let width = self.width();
         if bytes.len() < width {
@@ -199,19 +239,26 @@ impl CellShape {
         }
         let mut at = 0;
         let Some(read) = self.read(bytes, &mut at) else {
-            return Err(Failure::Backend(format!("cannot decode a composite value from {bytes:?}: an enum's tag names no variant")));
+            return Err(Failure::Backend(format!("cannot decode a composite value from {bytes:?}: an enum's tag names no variant, or a text index is past the design's texts")));
         };
         Ok(match (&read, self.is_unit_enum()) {
             (CompositeCell::Variant { variant, .. }, true) => TableCell::Text(variant.clone()),
             (CompositeCell::Scalar(cell), _) => cell.clone(),
+            (CompositeCell::Text(text), _) => TableCell::Text(text.clone()),
             _ => TableCell::Composite(Box::new(read)),
         })
     }
 
-    /// The value at `*at`, moving `*at` past it; `None` for a tag that names no variant.
+    /// The value at `*at`, moving `*at` past it; `None` for a tag that names no variant or a text index past the table.
     fn read(&self, bytes: &[u8], at: &mut usize) -> Option<CompositeCell> {
         match self {
             CellShape::Scalar(ty) => Some(CompositeCell::Scalar(Self::scalar(ty, bytes, at))),
+            CellShape::Text(texts) => {
+                let index = u32::from_le_bytes([bytes[*at], bytes[*at + 1], bytes[*at + 2], bytes[*at + 3]]) as usize;
+                *at += 4;
+                // a design that wrote no text has only the empty one, the value of zero bytes
+                texts.get(index).cloned().or_else(|| (index == 0).then(String::new)).map(CompositeCell::Text)
+            }
             CellShape::Struct { name, declaration, form, fields } => {
                 let read = Self::read_fields(fields, bytes, at)?;
                 // a `Logic<N>` is its pattern of `N` characters (EU-15 AC 4), not the two planes it is made of
@@ -223,14 +270,18 @@ impl CellShape {
             CellShape::Tuple(parts) => parts.iter().map(|part| part.read(bytes, at)).collect::<Option<Vec<_>>>().map(CompositeCell::Tuple),
             CellShape::Array(element, length) => (0..*length).map(|_| element.read(bytes, at)).collect::<Option<Vec<_>>>().map(CompositeCell::Array),
             CellShape::Option(inner) => {
-                let present = bytes[*at] != 0;
+                let present = match bytes[*at] {
+                    0 => false,
+                    1 => true,
+                    _ => return None,
+                };
                 let start = *at;
                 *at += 1;
                 let payload = inner.read(bytes, at);
                 *at = start + 1 + inner.width();
                 Some(CompositeCell::Option(if present { Some(Box::new(payload?)) } else { None }))
             }
-            CellShape::Enum { name, tag_width, variants } => {
+            CellShape::Enum { name, tag_width, apart, variants } => {
                 let start = *at;
                 let tag = CompositeTag::read(&bytes[start..start + tag_width]);
                 *at = start + tag_width;
@@ -240,6 +291,10 @@ impl CellShape {
                     None if *tag_width == 0 && variants.len() == 1 => &variants[0],
                     None => return None,
                 };
+                if *apart {
+                    // the fields of the variants before this one lie between the tag and its own
+                    *at += variants.iter().take_while(|other| other.discriminant != variant.discriminant).map(Self::variant_width).sum::<usize>();
+                }
                 let fields = Self::read_fields(&variant.fields, bytes, at)?;
                 *at = start + self.width();
                 Some(CompositeCell::Variant { enum_name: name.clone(), variant: variant.name.clone(), form: variant.form, fields })
@@ -289,6 +344,67 @@ impl CellShape {
             _ => TableCell::Integer(i128::from(raw)),
         }
     }
+}
+
+/// The standard library's `Option<T>` as the host reads it (Part VIII): an enum of the IR like any other, which the host prints
+/// as `None` or `Some` of its payload, names its leaves as every enum's (`Some.0`), and sets from `None` or a value of `T`.
+pub(crate) struct OptionType;
+
+impl OptionType {
+    /// The declaration path of the standard library's `Option`, which every instance's path extends with its arguments.
+    const DECLARATION: &'static str = "std::option::Option<";
+
+    /// The payload type `T` when `ty` is an instance `Option<T>` of the standard library's enum; `None` for any other type.
+    pub(crate) fn payload(ir: &Ir, ty: &ValueType) -> Option<ValueType> {
+        let ValueType::Enum(id) = ty else { return None };
+        let data = ir.type_data(*id);
+        if data.instance.is_none() || !data.path.starts_with(Self::DECLARATION) {
+            return None;
+        }
+        let ModelTypeKind::Enum { variants, .. } = &data.kind else { return None };
+        variants.iter().find_map(|variant| match variant.fields.as_slice() {
+            [(_, payload)] => Some(payload.clone()),
+            _ => None,
+        })
+    }
+
+    /// The two variants of the `Option` `ty` as its pin lays them out: the tags of `None` and `Some`, and the leaf name of
+    /// `Some`'s payload (`Some.0`, `piperine_plan::CompositeLayout`'s name); `None` for any other type.
+    pub(crate) fn variants(ir: &Ir, ty: &ValueType) -> Option<OptionVariants> {
+        let ValueType::Enum(id) = ty else { return None };
+        let payload = OptionType::payload(ir, ty)?;
+        let ModelTypeKind::Enum { variants, .. } = &ir.type_data(*id).kind else { return None };
+        let none = variants.iter().find(|variant| variant.fields.is_empty())?.discriminant;
+        let some = variants.iter().find(|variant| variant.fields.len() == 1)?;
+        Some(OptionVariants { none, some: some.discriminant, payload_leaf: format!("{}.{}", some.name, some.fields[0].0), payload })
+    }
+
+    /// The leaves that write `Some` of `value` to the `Option` `ty` whose leaves start with `prefix`, through every `Option` it
+    /// nests (`Some(Some(value))` for `Option<Option<f64>>`, §3.2.3): each tag, then the scalar payload. `None` when `ty` is no
+    /// `Option`, or when the innermost payload is a composite.
+    pub(crate) fn some_leaves(ir: &Ir, ty: &ValueType, prefix: &str, value: LeafInput) -> Option<Vec<(String, LeafInput)>> {
+        let variants = OptionType::variants(ir, ty)?;
+        let mut leaves = vec![(format!("{prefix}tag"), LeafInput::Number(variants.some as f64))];
+        let leaf = format!("{prefix}{}", variants.payload_leaf);
+        match OptionType::variants(ir, &variants.payload) {
+            Some(_) => leaves.extend(OptionType::some_leaves(ir, &variants.payload, &format!("{leaf}."), value)?),
+            None if ir.is_composite_value(&variants.payload) => return None,
+            None => leaves.push((leaf, value)),
+        }
+        Some(leaves)
+    }
+}
+
+/// The variants of one `Option` as its pin lays them out.
+pub(crate) struct OptionVariants {
+    /// The tag of `None`.
+    pub(crate) none: i128,
+    /// The tag of `Some`.
+    pub(crate) some: i128,
+    /// The leaf name of `Some`'s payload, from the `Option`'s own leaves.
+    pub(crate) payload_leaf: String,
+    /// The payload type.
+    pub(crate) payload: ValueType,
 }
 
 /// The four-state `Logic<N>` of the standard library as a host prints it: `N` characters of `0`, `1`, `x` and `z`, the
@@ -362,6 +478,8 @@ impl CompositeTag {
 pub enum CompositeCell {
     /// A scalar part: `TableCell::Real`, `TableCell::Bool` or `TableCell::Integer`.
     Scalar(TableCell),
+    /// A `str` part: the text of the leaf its index selects.
+    Text(String),
     /// A struct and its fields.
     Struct {
         /// The source name.
@@ -396,6 +514,7 @@ impl CompositeCell {
     pub fn literal(&self, scalar: &dyn Fn(&TableCell) -> String) -> String {
         match self {
             CompositeCell::Scalar(cell) => scalar(cell),
+            CompositeCell::Text(text) => format!("{text:?}"),
             CompositeCell::Struct { name, form, fields } => format!("{name}{}", Self::literal_fields(*form, fields, scalar)),
             CompositeCell::Tuple(parts) => {
                 let parts: Vec<String> = parts.iter().map(|part| part.literal(scalar)).collect();
@@ -419,14 +538,17 @@ impl CompositeCell {
 
     /// The value as nested JSON (D13): a named struct an object, a tuple, an array and a tuple struct
     /// an array, a payload variant `{"Variant": ..}`, a unit variant its name as a string, `None`
-    /// `null`, each scalar written by `scalar` and each name by `string`.
+    /// `null` and `Some(x)` `x`, save an `x` that is an `Option` itself, written `{"Some": x}` so `Some(None)` is not `None`;
+    /// each scalar written by `scalar` and each name by `string`.
     pub fn json(&self, scalar: &dyn Fn(&TableCell) -> String, string: &dyn Fn(&str) -> String) -> String {
         match self {
             CompositeCell::Scalar(cell) => scalar(cell),
+            CompositeCell::Text(text) => string(text),
             CompositeCell::Struct { form, fields, .. } => Self::json_fields(*form, fields, scalar, string),
             CompositeCell::Tuple(parts) | CompositeCell::Array(parts) => format!("[{}]", parts.iter().map(|part| part.json(scalar, string)).collect::<Vec<_>>().join(",")),
             CompositeCell::Variant { variant, form: TypeFieldsForm::Unit, .. } => string(variant),
             CompositeCell::Variant { variant, form, fields, .. } => format!("{{{}:{}}}", string(variant), Self::json_fields(*form, fields, scalar, string)),
+            CompositeCell::Option(Some(inner)) if matches!(**inner, CompositeCell::Option(_)) => format!("{{{}:{}}}", string("Some"), inner.json(scalar, string)),
             CompositeCell::Option(Some(inner)) => inner.json(scalar, string),
             CompositeCell::Option(None) => "null".to_string(),
         }
@@ -443,37 +565,75 @@ impl CompositeCell {
 
     /// Every scalar leaf of the value with its dotted path from the value (`p.x`, `0`, `[2]`,
     /// `num[2]`); an enum is a leaf of its own, the variant's name under the empty path, and its
-    /// payload leaves are `Variant.field`, an `Option` is `some` and `value`.
+    /// payload leaves are `Variant.field`. An `Option` is an enum: `None` or `Some`, and `Some.0`.
     pub fn leaves(&self) -> Vec<(String, TableCell)> {
         let mut found = Vec::new();
         self.collect("", &mut found);
-        found
+        found.into_iter().map(|leaf| (leaf.path, leaf.cell)).collect()
     }
 
     /// Adds to `found` the leaves of this value, named under `prefix`.
-    fn collect(&self, prefix: &str, found: &mut Vec<(String, TableCell)>) {
-        let join = |part: &str| if prefix.is_empty() { part.to_string() } else if part.is_empty() { prefix.to_string() } else { format!("{prefix}.{part}") };
+    fn collect(&self, prefix: &str, found: &mut Vec<CellLeaf>) {
+        let join = |part: &str| LeafPath::join(prefix, part);
+        let mut leaf = |cell: TableCell, variant_column: bool| found.push(CellLeaf { path: prefix.to_string(), cell, variant_column });
         match self {
-            CompositeCell::Scalar(cell) => found.push((prefix.to_string(), cell.clone())),
+            CompositeCell::Scalar(cell) => leaf(cell.clone(), false),
+            CompositeCell::Text(text) => leaf(TableCell::Text(text.clone()), false),
             CompositeCell::Struct { fields, .. } => fields.iter().for_each(|(name, part)| part.collect(&join(name), found)),
             CompositeCell::Tuple(parts) => parts.iter().enumerate().for_each(|(k, part)| part.collect(&join(&k.to_string()), found)),
             CompositeCell::Array(parts) => parts.iter().enumerate().for_each(|(k, part)| part.collect(&format!("{prefix}[{k}]"), found)),
             CompositeCell::Variant { variant, fields, .. } => {
-                found.push((prefix.to_string(), TableCell::Text(variant.clone())));
+                leaf(TableCell::Text(variant.clone()), true);
                 fields.iter().for_each(|(name, part)| part.collect(&join(&format!("{variant}.{name}")), found));
             }
             CompositeCell::Option(inner) => {
-                found.push((join("some"), TableCell::Bool(inner.is_some())));
+                leaf(TableCell::Text(if inner.is_some() { "Some" } else { "None" }.to_string()), true);
                 if let Some(inner) = inner {
-                    inner.collect(&join("value"), found);
+                    inner.collect(&join("Some.0"), found);
                 }
             }
         }
     }
 
-    /// The leaf named `path`, `None` when the value has none.
+    /// The leaf named `path`, `None` when the value has none. `<path>.tag` names the variant column at `<path>`, as a write of
+    /// the tag does.
     pub fn leaf(&self, path: &str) -> Option<TableCell> {
-        self.leaves().into_iter().find(|(name, _)| name == path).map(|(_, cell)| cell)
+        let mut found = Vec::new();
+        self.collect("", &mut found);
+        let column = LeafPath::tag_column(path);
+        let exact = found.iter().position(|leaf| leaf.path == path);
+        let at = exact.or_else(|| found.iter().position(|leaf| leaf.variant_column && column == Some(leaf.path.as_str())))?;
+        Some(found.swap_remove(at).cell)
+    }
+}
+
+/// One leaf of a value.
+struct CellLeaf {
+    /// Its dotted path from the value.
+    path: String,
+    /// What it holds.
+    cell: TableCell,
+    /// Whether it is the variant column of an enum or an `Option`.
+    variant_column: bool,
+}
+
+/// The dotted names of the leaves of a composite value.
+struct LeafPath;
+
+impl LeafPath {
+    /// `part` under `prefix`, either of which may be empty.
+    fn join(prefix: &str, part: &str) -> String {
+        match (prefix.is_empty(), part.is_empty()) {
+            (true, _) => part.to_string(),
+            (false, true) => prefix.to_string(),
+            (false, false) => format!("{prefix}.{part}"),
+        }
+    }
+
+    /// The path of the variant column a tag leaf `path` belongs to: `st` of `st.tag`, the value itself of `tag`; `None` for a
+    /// path that is no tag.
+    fn tag_column(path: &str) -> Option<&str> {
+        if path == "tag" { Some("") } else { path.strip_suffix(".tag") }
     }
 }
 
@@ -498,6 +658,7 @@ mod tests {
             CellShape::Enum {
                 name: "Tx".into(),
                 tag_width: 1,
+                apart: false,
                 variants: vec![
                     VariantShape { name: "Idle".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] },
                     VariantShape { name: "Data".into(), discriminant: 1, form: TypeFieldsForm::Named, fields: vec![("n".into(), CellShape::Scalar(ValueType::UnsignedInteger(3)))] },
@@ -540,9 +701,28 @@ mod tests {
         let units = CellShape::Enum {
             name: "Mode".into(),
             tag_width: 1,
+            apart: false,
             variants: vec![VariantShape { name: "Off".into(), discriminant: 0, form: TypeFieldsForm::Unit, fields: vec![] }, VariantShape { name: "Run".into(), discriminant: 2, form: TypeFieldsForm::Unit, fields: vec![] }],
         };
         assert_eq!(units.decode(&[2]).expect("decodes"), TableCell::Text("Run".into()), "an enum with no payload reads as its variant's name");
+    }
+
+    #[test]
+    fn an_enum_without_repr_reads_each_variant_at_its_own_offsets() {
+        // ABI §1.7: `enum R { A { n: u8 }, B { m: u8 } }` without `Repr` is the tag, `A.n` at 1 and `B.m` at 2: three bytes
+        let field = |name: &str| vec![(name.to_string(), CellShape::Scalar(ValueType::UnsignedInteger(8)))];
+        let shape = CellShape::Enum {
+            name: "R".into(),
+            tag_width: 1,
+            apart: true,
+            variants: vec![
+                VariantShape { name: "A".into(), discriminant: 0, form: TypeFieldsForm::Named, fields: field("n") },
+                VariantShape { name: "B".into(), discriminant: 1, form: TypeFieldsForm::Named, fields: field("m") },
+            ],
+        };
+        assert_eq!(shape.width(), 3);
+        let TableCell::Composite(value) = shape.decode(&[1, 0, 7]).expect("decodes") else { panic!("a composite") };
+        assert_eq!(value.leaves().iter().map(|(n, c)| format!("{n}={}", Shapes::text(c))).collect::<Vec<_>>(), ["=B", "B.m=7"]);
     }
 
     #[test]
@@ -553,4 +733,36 @@ mod tests {
         assert!(!Shapes::transmit_shape().can_hold_leaf("Data.m"), "no variant has an `m`");
         assert!(Shapes::pair().can_hold_leaf("b") && !Shapes::pair().can_hold_leaf("c"));
     }
+
+    #[test]
+    fn an_option_names_its_leaves_as_every_enum_does_and_reads_its_tag_by_either_name() {
+        // Part VIII, the leaves of a composite: the variant column is the value's path and the payload `Some.0`; `tag` names
+        // the column too, as the write of the tag does
+        let shape = CellShape::Option(Box::new(CellShape::Scalar(ValueType::UnsignedInteger(8))));
+        let TableCell::Composite(value) = shape.decode(&[1, 4]).expect("decodes") else { panic!("a composite") };
+        assert_eq!(value.leaves().iter().map(|(n, c)| format!("{n}={}", Shapes::text(c))).collect::<Vec<_>>(), ["=Some", "Some.0=4"]);
+        assert_eq!(value.leaf("tag"), Some(TableCell::Text("Some".into())));
+        assert!(shape.can_hold_leaf("tag") && shape.can_hold_leaf("Some.0") && !shape.can_hold_leaf("value") && !shape.can_hold_leaf("some"));
+        assert_eq!(shape.tag_variants("tag"), Some(vec![(0, "None".to_string()), (1, "Some".to_string())]));
+        assert_eq!(Shapes::transmit_shape().tag_variants("tag"), Some(vec![(0, "Idle".to_string()), (1, "Data".to_string())]));
+        assert_eq!(Shapes::transmit_shape().tag_variants("Data.n"), None);
+        assert!(shape.decode(&[2, 4]).is_err(), "a tag that names no variant is no value");
+    }
+
+    #[test]
+    fn json_keeps_some_of_none_apart_from_none() {
+        // JSON Lines: `None` is `null` and `Some(x)` is `x`, save an `x` that is an `Option` itself, `{"Some": x}`
+        let byte = CellShape::Scalar(ValueType::UnsignedInteger(8));
+        let twice = CellShape::Option(Box::new(CellShape::Option(Box::new(byte.clone()))));
+        let thrice = CellShape::Option(Box::new(twice.clone()));
+        let json = |shape: &CellShape, bytes: &[u8]| {
+            let TableCell::Composite(value) = shape.decode(bytes).expect("decodes") else { panic!("a composite") };
+            value.json(&Shapes::text, &|name| format!("\"{name}\""))
+        };
+        assert_eq!(json(&twice, &[0, 0, 0]), "null");
+        assert_eq!(json(&twice, &[1, 0, 0]), "{\"Some\":null}");
+        assert_eq!(json(&twice, &[1, 1, 5]), "{\"Some\":5}");
+        assert_eq!(json(&thrice, &[1, 1, 0, 0]), "{\"Some\":{\"Some\":null}}");
+    }
+
 }

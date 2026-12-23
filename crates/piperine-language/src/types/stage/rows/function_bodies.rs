@@ -1,7 +1,7 @@
-//! Row 24 of T1 (Appendix B.2.1): the body of a `fn`, a method or a closure admits what the call site admits, at most
-//! `continuous`. An expression of stage `linearized` written in the body is `E0450`, also when the function is called from
-//! `analog` (§14.2.1); anything else later than the call site admits is the code of the caller's position, said at the call
-//! (the judge reads it through the function). A probe in a body is no fault in itself (§3.1.4). A module placed there is
+//! Row 24 of T1 (Appendix B.2.1): the body of a `fn`, a method or a closure admits what the call site admits, `linearized`
+//! included where the call site admits it (§14.2.1); anything later than the call site admits is the code of the
+//! caller's position, said at the call (the judge reads it through the function): a `ddx` in a function a reaction calls is
+//! the reaction's `E0450`. A probe in a body is no fault in itself (§3.1.4). A module placed there is
 //! `E0350`, an event source included.
 
 use crate::pom::{BlockNode, BodyExpressionId, Design};
@@ -19,8 +19,8 @@ impl RowRule for FunctionBodies {
         &[24]
     }
 
-    /// The judge reports a `linearized` read written in a function body (`E0450`): no check of the class of a core primitive
-    /// or of a probe in a function says it.
+    /// The judge reads what a function body holds through the call (row 24 admits what the call site admits): no check of the
+    /// class of a core primitive or of a probe in a function says it.
     fn judges_written(&self) -> bool {
         true
     }

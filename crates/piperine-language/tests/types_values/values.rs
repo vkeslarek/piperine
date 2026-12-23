@@ -241,11 +241,11 @@ fn the_std_pnjlim_checks_clean() {
 
 #[test]
 fn an_unsupported_form_does_not_hide_an_independent_error() {
-    // A generic function used as a value is refused (its calls are typed, generics T20) and its body is checked as well.
+    // A generic function held by a `let` and never called is `E0181` (§1.4.4), and its body is checked as well.
     let (src, d) = CheckedSource::body_diagnostics("fn g<T>(x: f64) -> f64 { x + true }", "let x = g;");
-    assert_eq!(CheckedSource::codes(&d), ["P0001", "E0180"]);
-    assert!(d[0].diagnostic.message.contains("generic function"));
-    assert_eq!(CheckedSource::snippet(&src, &d[1]), "true");
+    assert_eq!(CheckedSource::codes(&d), ["E0180", "E0181"]);
+    assert!(d[1].diagnostic.message.contains("generic function"));
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "true");
 
     // A body that ends in a statement lacks its result whatever else it got wrong.
     let (src, d) = CheckedSource::body_diagnostics("fn f(a: f64) -> f64 { let y = a + true; }", "let z = f(1.0);");
@@ -486,15 +486,12 @@ fn include_str_outside_a_const_is_e0610() {
     let analog = CheckedSource::source("", &format!("let a = {call};"));
     let module_let = format!("module Top() {{\n    let a = {call};\n}}");
     let fn_body = CheckedSource::source(&format!("fn read() -> f64 {{ let a = {call}; 1.0 }}"), "let x = read();");
-    // `include_str` is a `std` function: the source is checked over the standard library. A `fn` body and an `analog` block
-    // check, and a `let` that binds the text in a module body is the refusal of a string bound by a `let` (`P0001`), no
-    // longer `E0610`
-    for (position, src) in [("an `analog` let", &analog), ("a `fn` body", &fn_body)] {
+    // `include_str` is a `std` function: the source is checked over the standard library. A `fn` body, an `analog` block and a
+    // module body check. Re-pinned (T607): a `let` that binds the text in a module body was the refusal of a string bound by a
+    // `let` (`P0001`); it binds the text as any value, which the elaborator reads (`bound_dispatch::a_literal_include_str_reads_the_file_anywhere`)
+    for (position, src) in [("an `analog` let", &analog), ("a `fn` body", &fn_body), ("a module-body let", &module_let)] {
         assert!(CheckedSource::standard_outcome(src).is_empty(), "{position}: {src}");
     }
-    let d = CheckedSource::standard_expected_diagnostics(&module_let);
-    assert_eq!(CheckedSource::codes(&d), ["P0001"], "{module_let}");
-    assert!(d[0].diagnostic.message.contains("a string literal bound by a `let`"), "{}", d[0].diagnostic.message);
     // the default of a param is a position too: its text is a `str`, so the only fault is the type of the param
     let param_default = format!("module Top() {{ a: f64 = {call}; }}");
     let d = CheckedSource::standard_expected_diagnostics(&param_default);
@@ -650,7 +647,7 @@ fn name09_ac3_parse_table_parse_hex_table_model_logic() {
     // NAME-09 AC 3, §22.1.4, §22.2.15, §22.6.4: the five functions that read the characters of a `str` are typed from their
     // declarations, their const generics found from the type the position expects (or, for `table_model`, from the table), and
     // the text they read is known at stage `const`: a literal, a `const`, `include_str`, a local or a parameter bound to one.
-    let items = "const ROM: [u8; 3] = parse_hex(\"0a 0b 0c\");\nconst ROWS: [(f64, f64); 2] = parse_table(\"1 2\\n3 4\\n\");\nconst WORD: str = \"1x0z\";\nconst TABLE: [(f64, f64); 2] = [(0.0, 0.0), (1.0, 2.0)];\nfn later(x: f64) -> str { \"10\" }\n";
+    let items = "const ROM: [u8; 3] = parse_hex(\"0a 0b 0c\");\nconst ROWS: [(f64, f64); 2] = parse_table(\"1 2\\n3 4\\n\");\nconst WORD: str = \"1x0z\";\nconst TABLE: [(f64, f64); 2] = [(0.0, 0.0), (1.0, 2.0)];\n";
     let names = ["a", "b", "c", "d", "e", "f"];
     let types = CheckedSource::standard_local_types(items, "let a: Logic<4> = logic(WORD); let b = logic(\"10xz\"); let c = matches_bits(a, WORD); let d = table_model(0.5, TABLE, \"1L\"); let e = ROM; let f = ROWS;", &names);
     let design = CheckedSource::standard_design_of(&CheckedSource::source(items, ""));
@@ -667,10 +664,88 @@ fn name09_ac3_parse_table_parse_hex_table_model_logic() {
     // a width the position gives is the one the pattern is held to; no position and no literal leaves `N` open
     refused("let a: Logic<2> = logic(\"10xz\");", "E0702", "4 characters");
     refused("let a = parse_hex(\"0a\");", "E0181", "type parameter `T` of `parse_hex`");
-    // a text later than stage `const` is `E0188` naming the function and the text, wherever the call stands
-    refused("let a: [u8; 1] = parse_hex(later(1.0));", "E0188", "stage `const`");
-    refused("let a: [(f64, f64); 1] = parse_table(later(1.0));", "E0188", "`parse_table`");
-    refused("let a: Logic<2> = logic(later(1.0));", "E0188", "`logic`");
-    refused("let a: Logic<2> = logic(\"10\"); let b = matches_bits(a, later(1.0));", "E0188", "`matches_bits`");
-    refused("let d = table_model(0.5, TABLE, later(1.0));", "E0188", "`table_model`");
+    // a text later than stage `const` is `E0188` wherever the call stands: its parameter is `#[stage(const)]` in `std`, a position
+    // of row 1 of T1 (T620), whose message names the row and what the text reads. Re-pinned from the check keyed by function
+    // (T620): `later` read no later value before (`"10"`, a const expression) and was refused for being a call; it now reads
+    // `now()`, so the text is `continuous`, and the message names the chain, not the function
+    let later = "fn later(x: f64) -> str { if now() > x { \"10\" } else { \"01\" } }\n";
+    let refused = |body: &str| {
+        let found = CheckedSource::standard_findings(&CheckedSource::source(&format!("{items}{later}"), body));
+        assert_eq!(found.len(), 1, "expected one diagnostic, got {found:?}\n{body}");
+        assert_eq!(found[0].0, "E0188", "{found:?}\n{body}");
+        for words in ["an argument of a `#[stage(const)]` parameter admits at most `const`", "it reads `now` through `later`", "row 1"] {
+            assert!(found[0].1.contains(words), "`{}` does not name `{words}`\n{body}", found[0].1);
+        }
+    };
+    refused("let a: [u8; 1] = parse_hex(later(1.0));");
+    refused("let a: [(f64, f64); 1] = parse_table(later(1.0));");
+    refused("let a: Logic<2> = logic(later(1.0));");
+    refused("let a: Logic<2> = logic(\"10\"); let b = matches_bits(a, later(1.0));");
+    refused("let d = table_model(0.5, TABLE, later(1.0));");
+    // a text of stage `const` is admitted, whatever its form: a call of a function that reads no later value
+    let constant = "fn word() -> str { \"1x0z\" }\n";
+    assert_eq!(CheckedSource::standard_findings(&CheckedSource::source(&format!("{items}{constant}"), "let a: Logic<4> = logic(word());")), Vec::<(String, String)>::new());
+}
+
+#[test]
+fn eval04_ac4_enum_has_explicit_discriminants_accept_sparse_negative() {
+    // EVAL-04 AC 4 (§1.3.7, §2 rule 5): a sparse or a negative discriminant is accepted under `#[repr(uN)]`, with `N` up to 128,
+    // and `E0904` above 128; without it the discriminants are 0 to V - 1 and a sparse or a negative one is `E0111`.
+    let enum_with = |repr: &str, variants: &str| format!("#[derive(Repr)]\n{repr}enum Op {{ {variants} }}\nfn f(o: Op) -> u8 {{ 0 }}");
+    for (repr, variants) in [
+        ("#[repr(u8)]\n", "A = 0, B = 0x80"),
+        ("#[repr(u8)]\n", "A = -1, B = 0"),
+        ("#[repr(u8)]\n", "A = -128, B = 255"),
+        ("#[repr(u4)]\n", "A = 3, B = 9, C"),
+        ("#[repr(u64)]\n", "A = 1 << 40, B"),
+        ("#[repr(u100)]\n", "A = 1 << 90, B = 0"),
+        ("#[repr(u128)]\n", "A = 0, B = 5, C = -3"),
+        ("", "A = 1, B = 0"),
+        ("", "A, B, C = 2"),
+        // the edges of `u128` and of the wide tags (T257 fix round): 2^128 - 1 is a discriminant, and the one above 2^127 - 1 is 2^127
+        ("#[repr(u128)]\n", "A = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B = 0"),
+        ("#[repr(u128)]\n", "A = 0x7FFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B"),
+        ("#[repr(u128)]\n", "A = 1i128 << 127, B = 0"),
+        ("#[repr(u128)]\n", "A = 0x7FFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B = 0x8000_0000_0000_0000_0000_0000_0000_0000"),
+        ("#[repr(u70)]\n", "A = 0x1_0000_0000_0000_0000 + 1, B = 0"),
+        ("#[repr(u127)]\n", "A = -(1i128 << 126), B = 0"),
+    ] {
+        CheckedSource::assert_clean(&CheckedSource::source(&enum_with(repr, variants), "let h = f;"));
+    }
+    for (repr, variants, code, said) in [
+        ("", "A, B = 2", "E0111", "`B` is sparse"),
+        ("", "A = -1, B", "E0111", "`A` is negative"),
+        ("", "A = 5", "E0111", "`A` is sparse"),
+        ("#[repr(u8)]\n", "A = -129", "E0111", "does not fit"),
+        ("#[repr(u8)]\n", "A = -1, B = 255", "E0111", "`B` has the discriminant 255"),
+        ("#[repr(u2)]\n", "A = 0, B = 4", "E0111", "does not fit"),
+        ("#[repr(u128)]\n", "A = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B", "E0111", "`2^128`"),
+        ("#[repr(u127)]\n", "A = -(1i128 << 126) - 1", "E0111", "does not fit"),
+        ("#[repr(u128)]\n", "A = (0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFFu128 as UInt<130>) + 1", "E0111", "outside"),
+        ("#[repr(u129)]\n", "A = 0", "E0904", "from 1 to 128"),
+        ("#[repr(u0)]\n", "A = 0", "E0904", "from 1 to 128"),
+    ] {
+        CheckedSource::assert_refused(&CheckedSource::source(&enum_with(repr, variants), "let h = f;"), code, said);
+    }
+}
+
+#[test]
+fn a_discriminant_of_a_wide_tag_is_the_value_a_cast_reads() {
+    // EVAL-04 AC 4, T257 fix round: a tag of 128 levels keeps `2^128 - 1` and `0`, so `as u8` reads 255 and 0 where the checker
+    // evaluates the cast (a length), never 0 and 1 (the discriminants were `i128`, and `2^128 - 1` was dropped)
+    let enumeration = "#[derive(Repr)]\n#[repr(u128)]\nenum Op { A = 0xFFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF_FFFF, B = 0 }\n";
+    let clean = CheckedSource::source(enumeration, "let a: [f64; Op::A as u8 as usize] = [0.0; 255]; let b: [f64; Op::B as u8 as usize] = [];");
+    CheckedSource::assert_clean(&clean);
+    CheckedSource::assert_refused(&CheckedSource::source(enumeration, "let a: [f64; Op::A as u8 as usize] = [0.0; 0];"), "E0180", "mismatched");
+}
+
+#[test]
+fn elab07_ac4_written_expression_type_range_full_t_expected_type() {
+    // ELAB-07 AC 4 (§1.5.11): `..` is the range with neither bound; its element type is the type of the value `contains` seeks
+    let asked = "module Top(in clk: Bit, in a: Bit<u8>, out d: Bit = false) { }\ndigital for Top { on clk.rise() { d <- (..).contains(a); } }\n";
+    assert_eq!(CheckedSource::standard_findings(asked), []);
+    // with no type given by anything it has none
+    let alone = "module Top(in clk: Bit, out d: Bit = false) { }\ndigital for Top { on clk.rise() { let r = ..; d <- true; } }\n";
+    let found = CheckedSource::standard_findings(alone);
+    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["P0001"], "{found:?}");
 }

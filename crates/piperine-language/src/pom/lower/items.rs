@@ -39,7 +39,7 @@ impl Lowerer<'_> {
         let ret = f.return_type.as_ref().map(|t| self.value_type(t));
         let where_ = f.where_.as_ref().map(|e| self.expression(e));
         let body = f.body.as_ref().map(|b| self.block(b));
-        DeclarationKind::Fn(FnData { is_const: f.is_const, abi: f.abi.clone(), return_type: ret, where_, body })
+        DeclarationKind::Fn(FnData { abi: f.abi.clone(), return_type: ret, where_, body })
     }
 
     /// Adds a function parameter declaration under the current owner.

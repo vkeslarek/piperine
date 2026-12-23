@@ -1058,8 +1058,19 @@ const REMOVED: &[Removed] = &[
     Removed::removed("raw-pointer types", "fn f(p: *mut u8) { }", "E0900", "raw-pointer types are not part of the language", "a value or an array"),
     Removed::removed("`union` items", "union U { a: u8 }", "E0900", "`union` items are not part of the language", "`struct`"),
     Removed::removed("`extern` blocks", "extern \"C\" { fn f(); }", "E0900", "`extern` blocks are not part of the language", "`extern \"C\" fn`"),
+    Removed::removed("`const fn`", "const fn f() { }", "E0900", "`const fn` is not part of the language", "write `fn`"),
+    Removed::removed("`const fn`", "pub const fn f(x: u8) -> u8 { x }", "E0900", "`const fn` is not part of the language", "write `fn`"),
     Removed::removed("`extern crate` items", "extern crate util;", "E0900", "`extern crate` is not part of the language", "[dependencies]"),
 ];
+
+#[test]
+fn eval04_ac2_keyword_const_written_before_fn_report_parse() {
+    // EVAL-04 AC 2 (B.3.6): `const` before `fn` is `E0900` at the keyword, once, and the function still parses; a `const` item is not it.
+    assert_eq!(ParsedFaults::codes("const fn f() { }"), [("E0900", Span::new(0, 5))]);
+    assert_eq!(ParsedFaults::codes("pub const fn f() { }"), [("E0900", Span::new(4, 9))]);
+    assert_eq!(ParsedFaults::codes("impl S { const fn h(self) { } }"), [("E0900", Span::new(9, 14))]);
+    assert!(ParsedFaults::faults("const A: u32 = 1; fn f() { }").is_empty());
+}
 
 #[test]
 fn removed_rust_forms_report_targeted_messages() {
@@ -1107,7 +1118,7 @@ fn every_error_code_row_has_a_fixture() {
         .filter_map(|l| l.trim_matches('|').split('|').next())
         .map(str::trim)
         .collect();
-    assert_eq!(cells.len(), 21, "{cells:?}");
+    assert_eq!(cells.len(), 22, "{cells:?}");
     for cell in &cells {
         assert!(REMOVED.iter().any(|r| cell.starts_with(r.row)), "B.3.6 row `{cell}` has no fixture");
     }

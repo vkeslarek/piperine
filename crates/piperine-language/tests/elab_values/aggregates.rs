@@ -101,11 +101,11 @@ fn aggregates_fold_in_const_contexts() {
                  const A: [f64; 3] = [1.0, 2.0, 3.0];\n\
                  const P: Pair = Pair { a: 0.5, n: 4 };\n\
                  const T: (f64, u8) = (1.5, 2);\n\
-                 const fn total(xs: [f64; 3]) -> f64 { let s = 0.0; for k in 0..3 { s += xs[k]; } s }\n\
-                 const fn doubled(xs: [f64; 3]) -> [f64; 3] { let r = xs; for k in 0..3 { r[k] = xs[k] * 2.0; } r }\n\
-                 const fn head(xs: [f64; 3]) -> Option<f64> { xs.first() }\n\
-                 const fn pick(p: Pair) -> u8 { match p { Pair { n: 4, .. } => 40, Pair { n, .. } => n } }\n\
-                 const fn swap(t: (f64, u8)) -> (u8, f64) { let (x, y) = t; (y, x) }";
+                 fn total(xs: [f64; 3]) -> f64 { let s = 0.0; for k in 0..3 { s += xs[k]; } s }\n\
+                 fn doubled(xs: [f64; 3]) -> [f64; 3] { let r = xs; for k in 0..3 { r[k] = xs[k] * 2.0; } r }\n\
+                 fn head(xs: [f64; 3]) -> Option<f64> { xs.first() }\n\
+                 fn pick(p: Pair) -> u8 { match p { Pair { n: 4, .. } => 40, Pair { n, .. } => n } }\n\
+                 fn swap(t: (f64, u8)) -> (u8, f64) { let (x, y) = t; (y, x) }";
     let params = "picked: f64 = A[1] + P.a + T.0; summed: f64 = total(A); both: f64 = doubled(A)[2]; counted: f64 = (P.n + T.1) as f64; \
                   swapped: f64 = swap(T).0 as f64; matched: f64 = pick(P) as f64; iterated: f64 = A.iter().map(|x| x * 2.0).fold(0.0, |acc, x| acc + x); \
                   first: f64 = head(A).unwrap_or(9.0); equal: bool = P == P && A != doubled(A); ranged: bool = (1..4).contains(3); \
@@ -137,7 +137,7 @@ fn an_index_out_of_range_in_a_const_is_e0104() {
     // elaboration error, `E0104`, at the expression; so is a range index whose end is past the array's.
     for (items, at) in [
         ("const A: [f64; 3] = [1.0, 2.0, 3.0];\nconst BAD: f64 = A[5];", "A[5]"),
-        ("const A: [f64; 3] = [1.0, 2.0, 3.0];\nconst fn element(i: usize) -> f64 { A[i] }\nconst BAD: f64 = element(3);", "A[i]"),
+        ("const A: [f64; 3] = [1.0, 2.0, 3.0];\nfn element(i: usize) -> f64 { A[i] }\nconst BAD: f64 = element(3);", "A[i]"),
         ("const A: [f64; 3] = [1.0, 2.0, 3.0];\nconst BAD: f64 = A[1..4][0];", "A[1..4]"),
     ] {
         let src = ElaborationForms::with_params(items, "x: f64 = BAD;");
@@ -156,7 +156,7 @@ fn the_standard_library_polynomial_helpers_fold() {
     // The length stays fixed here because a function generic over `const N` is the `generics` feature's.
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/std/analog.msl")).expect("the stdlib's analog.msl");
     let function = |name: &str| -> String {
-        let start = text.find(&format!("const fn {name}")).unwrap_or_else(|| panic!("no const fn {name} in analog.msl"));
+        let start = text.find(&format!("fn {name}")).unwrap_or_else(|| panic!("no fn {name} in analog.msl"));
         let end = start + text[start..].find("\n}\n").expect("the end of the function") + 3;
         [("<const N: usize>", ""), ("<const D: usize>", ""), ("N + 1", "3"), ("0..N", "0..2"), ("0..=N", "0..=2"), ("0..D", "0..2"), ("; N]", "; 2]"), ("; D]", "; 2]")].iter().fold(text[start..end].to_string(), |body, (from, to)| body.replace(from, to))
     };
@@ -193,7 +193,7 @@ fn a_folded_composite_becomes_an_aggregate_constant() {
     // type, and one `Constant` per part, nested through further aggregates.
     use piperine_ir::{TypeConstant, IrReal};
     let items = "struct Pair { a: f64, n: u8 }\nconst A: [f64; 3] = [1.0, 2.0, 3.0];\nconst P: Pair = Pair { a: 0.5, n: 4 };\n\
-                 const fn doubled(xs: [f64; 3]) -> [f64; 3] { let r = xs; for k in 0..3 { r[k] = xs[k] * 2.0; } r }";
+                 fn doubled(xs: [f64; 3]) -> [f64; 3] { let r = xs; for k in 0..3 { r[k] = xs[k] * 2.0; } r }";
     let ir = SourceElaboration::ir(&ElaborationForms::with_params(items, "table: [f64; 3] = doubled(A); p: Pair = P; t: (f64, bool) = (1.5, true); n: ((f64, f64), [bool; 2]) = ((0.5, 1.5), [true, false]);"), "Top");
     let params: Vec<TypeConstant> = ir.instance_at("Top").expect("the top instance").params().iter().copied().collect();
     let parts = |value: &TypeConstant| match value {
@@ -222,11 +222,14 @@ fn a_composite_const_read_in_value_code_is_written_out() {
 #[test]
 fn a_function_over_an_array_of_options_reads_each_element_as_a_pair() {
     // resolved-nets T28 (Appendix F.4.4: a `resolve` over `[Option<u8>; N]`): an array whose elements are `Option`s is an IR
-    // array of packed options, and `d[k]` is the pair of its two halves, each unpacked from the element read
+    // array of the `Option<u8>` enum, and `d[k]` is one element, its variant tested by the `match` (re-pinned by T250, C148:
+    // the element was the pair of two halves; the name is the one the proofs of resolved-nets cite)
     let items = "fn first_or(d: [Option<u8>; 3], k: usize) -> u8 { match d[k] { Some(b) => b, None => 0 } }";
     let ir = SourceElaboration::ir(&ElaborationForms::reaching(items, &["{ let f = first_or; 0.0 }"]), "Top");
-    assert!(ir.expressions().any(|e| matches!(e, Expression::OptionPart { .. })), "the element is unpacked into its halves");
-    assert!(ir.expressions().any(|e| matches!(e, Expression::Index { .. })), "the element is read from the array");
+    assert_eq!(ir.check(), vec![], "{ir}");
+    let is_option = |ty: &ValueType| matches!(ty, ValueType::Enum(id) if ir.type_data(*id).path == "std::option::Option<u8>");
+    assert!(ir.expressions().zip(ir.expression_types()).any(|(e, ty)| matches!(e, Expression::Index { .. }) && is_option(ty)), "the element read from the array is the `Option<u8>` enum");
+    assert!(ir.expressions().any(|e| matches!(e, Expression::IsVariant { .. })), "the `match` tests the element's variant");
 }
 
 #[test]

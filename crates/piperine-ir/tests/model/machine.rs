@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 
-use piperine_ir::{BinaryOp, EmitField, Expression, ExpressionId, FunctionId, Ir, LevelPart, MathFn, Place, Projection, Statement, StatementId, Terminal, UnaryOp, ValueMethod, ValueType};
+use piperine_ir::{BinaryOp, EmitField, Expression, ExpressionId, FunctionId, Ir, MathFn, Place, Projection, Statement, StatementId, Terminal, UnaryOp, ValueMethod, ValueType};
 
 /// A value the evaluator computes.
 #[derive(Debug, Clone, PartialEq)]
@@ -21,8 +21,6 @@ pub enum Value {
     Parts(Vec<Value>),
     /// A variant of an enum and its fields.
     Variant(u32, Vec<Value>),
-    /// An `Option`.
-    Optional(Option<Box<Value>>),
     /// A function used as a value.
     Function(FunctionId),
     /// A closure used as a value: the local slots that receive its arguments, and its body, which runs over the locals
@@ -31,6 +29,22 @@ pub enum Value {
 }
 
 impl Value {
+    /// Holds this value to `other` within a relative `bound` at each `f64` part, and exactly at every other.
+    pub fn assert_close(&self, other: &Value, bound: f64, row: &str) {
+        assert!(self.is_close(other, bound), "{row}: {self:?} and {other:?}");
+    }
+
+    /// Whether this value is `other` within a relative `bound` at each `f64` part, a NaN being a NaN.
+    pub fn is_close(&self, other: &Value, bound: f64) -> bool {
+        let all = |left: &[Value], right: &[Value]| left.len() == right.len() && left.iter().zip(right).all(|(a, b)| a.is_close(b, bound));
+        match (self, other) {
+            (Value::Real(a), Value::Real(b)) => a == b || (a.is_nan() && b.is_nan()) || (a - b).abs() <= bound * a.abs().max(b.abs()).max(1.0),
+            (Value::Parts(a), Value::Parts(b)) => all(a, b),
+            (Value::Variant(at, a), Value::Variant(of, b)) => at == of && all(a, b),
+            _ => self == other,
+        }
+    }
+
     /// The `f64` this value is.
     pub fn real(&self) -> f64 {
         match self {
@@ -137,6 +151,16 @@ impl<'a> Machine<'a> {
         }
     }
 
+    /// The locals after the statements `statements` of the `analog` block, whose `count` locals start unbound; a contribution
+    /// and a bound step are evaluated and dropped.
+    pub fn locals_after(&self, statements: &[StatementId], count: usize) -> Vec<Value> {
+        let mut locals = vec![Value::Unit; count];
+        if let Err(leave) = self.run(statements, &mut locals) {
+            panic!("left the analog block by {leave:?}");
+        }
+        locals
+    }
+
     /// The number of times the function named `name` ran.
     pub fn calls_of(&self, name: &str) -> usize {
         self.calls.borrow().get(name).copied().unwrap_or(0)
@@ -235,21 +259,10 @@ impl<'a> Machine<'a> {
                 Value::Variant(at, fields) if at == *variant => fields[*field as usize].clone(),
                 other => panic!("the value {other:?} is not the variant {variant}"),
             },
-            Expression::OptionPack { is, value } => {
-                let is = self.eval(*is, locals)?.truth();
-                let value = self.eval(*value, locals)?;
-                Value::Optional(is.then(|| Box::new(value)))
-            }
-            Expression::OptionPart { option, part } => match (self.eval(*option, locals)?, part) {
-                (Value::Optional(inner), LevelPart::Is) => Value::Bool(inner.is_some()),
-                (Value::Optional(Some(inner)), LevelPart::Value) => *inner,
-                (Value::Optional(None), LevelPart::Value) => Value::Real(0.0),
-                (other, _) => panic!("not an option: {other:?}"),
+            Expression::Unwrap { expression, variant, field, message } => match self.eval(*expression, locals)? {
+                Value::Variant(at, fields) if at == *variant => fields[*field as usize].clone(),
+                other => panic!("{message}: {other:?}"),
             },
-            Expression::Unwrap { is, value, .. } => {
-                assert!(self.eval(*is, locals)?.truth(), "an unwrap of None");
-                self.eval(*value, locals)?
-            }
             Expression::Loop { body } => self.repeat(body, locals)?,
             Expression::While { condition, body } => {
                 while self.eval(*condition, locals)?.truth() {
@@ -282,7 +295,10 @@ impl<'a> Machine<'a> {
                     for (param, value) in params.iter().zip(values) {
                         locals[*param as usize] = value;
                     }
-                    self.eval(body, locals)?
+                    match self.eval(body, locals) {
+                        Err(Leave::Return(value)) => value,
+                        left => left?,
+                    }
                 }
                 other => panic!("not a function: {other:?}"),
             },
@@ -348,6 +364,14 @@ impl<'a> Machine<'a> {
                 }
                 Statement::Assign { place, operator, value } => self.assign(place, *operator, *value, locals)?,
                 Statement::Emit { fields, .. } => self.write_record(fields, locals)?,
+                Statement::Contribute { addends, .. } => {
+                    for addend in addends {
+                        self.eval(addend.value, locals)?;
+                    }
+                }
+                Statement::BoundStep { value, .. } => {
+                    self.eval(*value, locals)?;
+                }
                 other => panic!("the evaluator has no rule for {other:?}"),
             }
         }
@@ -471,6 +495,7 @@ impl<'a> Machine<'a> {
             ValueMethod::Cbrt => x.cbrt(),
             ValueMethod::ExpM1 => x.exp_m1(),
             ValueMethod::Ln1p => x.ln_1p(),
+            ValueMethod::FiniteOrZero => if x.is_finite() { x } else { 0.0 },
             other => panic!("the evaluator has no rule for {other:?}"),
         }))
     }

@@ -431,7 +431,7 @@ vout ends at 0.9933 V</pre>
 
 <div class="callout status">
   <p class="callout-label">Status</p>
-  <p>The specification is complete. The front end that parses MSL and builds the object model (chapter 17) exists and is growing, and it parses and resolves the whole standard library and every complete file of this book. The solver and its device ABI are built (chapters 18 and 20). A first set of analog circuits (resistors, capacitors, sources, a diode with junction limiting) runs on it end to end from source, as compiled Rust, and is compared with ngspice. Digital and mixed-signal models run from source the same way: a full-size digitally controlled buck converter starts and regulates with its loop closed (chapter 21). So a file with a <code>digital</code> block, like <code>Monitor</code> above, runs today. The <code>piperine</code> command runs all of it, and every listing of its output in this book is what it prints, checked against the program itself. Parts of the language beyond that are still refused by name with P0001: a param of type <code>str</code>, for one. When a chapter's example needs one of them, its "Run it" box says so and shows the refusal. This book describes the language as specified.</p>
+  <p>The specification is complete. The front end that parses MSL and builds the object model (chapter 17) exists and is growing, and it parses and resolves the whole standard library and every complete file of this book. The solver and its device ABI are built (chapters 18 and 20). A first set of analog circuits (resistors, capacitors, sources, a diode with junction limiting) runs on it end to end from source, as compiled Rust, and is compared with ngspice. Digital and mixed-signal models run from source the same way: a full-size digitally controlled buck converter starts and regulates with its loop closed (chapter 21). So a file with a <code>digital</code> block, like <code>Monitor</code> above, runs today. The <code>piperine</code> command runs all of it, and every listing of its output in this book is what it prints, checked against the program itself. Parts of the language beyond that are still refused by name with P0001: a param of type <code>fn(f64) -&gt; f64</code>, for one. When a chapter's example needs one of them, its "Run it" box says so and shows the refusal. This book describes the language as specified.</p>
 </div>
 
 <div class="callout mistake">
@@ -2799,7 +2799,7 @@ module Clipper() {
 
 <ol class="steps">
 <li><strong><code>now()</code></strong> is the simulation time, so the source is a plain function of time. In an operating-point solve <code>now()</code> is 0 and the source sits at 0&nbsp;V.</li>
-<li><strong><code>bound_step(dt);</code></strong> is a call only <code>analog</code> makes: <code>bound_step</code> is a function of <code>std::core::analog</code>. It caps the next time step. The solver picks steps from the circuit's own dynamics, and a smooth source into a stiff clipper could be stepped over; this line guarantees the sine is sampled finely.</li>
+<li><strong><code>bound_step(dt);</code></strong> is a function of <code>std::core::analog</code>, called wherever the model computes a value of the circuit (the <code>analog</code> block, a body <code>let</code>, a function they call), never in a reaction. It caps the next time step. The solver picks steps from the circuit's own dynamics, and a smooth source into a stiff clipper could be stepped over; this line guarantees the sine is sampled finely.</li>
 <li><strong><code>let nvt = n * vt(temperature().unwrap_or(AMBIENT_TEMPERATURE));</code></strong> A <code>let</code> inside <code>analog</code> is a local of this iteration. <code>vt(t)</code> is the thermal voltage <em>kT/q</em> at the temperature <code>t</code> you pass, about 25.9&nbsp;mV at the default 300.15&nbsp;K; the run's temperature is optional, so the model falls back to the ambient one.</li>
 <li><strong><code>limexp(x)</code></strong> equals <code>x.exp()</code> once the solver has converged, but while it iterates it lets the argument move only a little per iteration. An exponential explodes when Newton overshoots; <code>limexp</code> is the standard cure and costs you nothing in accuracy.</li>
 <li><strong><code>Diode(vout, gnd)</code></strong> binds no params, so both diodes take the defaults.</li>
@@ -6835,7 +6835,7 @@ utilx = { path = "../util", package = "util" }    # now `utilx::cells::Cell`</pr
 <tbody>
 <tr><td>Probes</td><td><code>potential</code>, <code>flow</code>, <code>inflow</code></td><td>Read the voltage or current of a branch. Your nature gives them their short names, <code>v</code> and <code>i</code>.</td></tr>
 <tr><td>Solver functions</td><td><code>ddx</code>, <code>ac_stim</code>, <code>bound_step</code></td><td>A partial derivative, the small-signal stimulus of an AC sweep, and the cap on the next time step.</td></tr>
-<tr><td>Environment</td><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code></td><td>The temperature, a session parameter, which analysis is running, the time, the frequency of a small-signal sweep, the solver's continuation variables (the node shunt and the source scale), and whether the solve is an equilibrium.</td></tr>
+<tr><td>Environment</td><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code>, <code>is_operating_point</code></td><td>The temperature, a session parameter, which analysis is running, the time, the frequency of a small-signal sweep, the solver's continuation variables (the node shunt and the source scale), whether the solve is an equilibrium, and whether it is one of an operating point rather than a point of a DC sweep.</td></tr>
 <tr><td>Core modules</td><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code>, <code>convolve</code>, <code>cross</code>, <code>at</code></td><td>Time derivative, a delayed copy of a signal, Newton step limiting, a noise source, a signal convolved with a memory kernel, and the two ways to schedule an event: located by the solver (<code>cross</code>) or at a known time (<code>at</code>). You place them like any module.</td></tr>
 <tr><td>Events</td><td><code>settle</code>, <code>changed</code></td><td><code>settle</code> fires when a time point has nothing left to do; <code>s.changed()</code> fires when a carrier changes.</td></tr>
 <tr><td>Carrier methods</td><td><code>prev</code>, <code>others</code>, <code>level</code></td><td>The previous value of a carrier, what the other drivers put on it, and the known flag of one level.</td></tr>
@@ -7108,9 +7108,11 @@ digital for Watchdog {
 <div class="table-wrap"><table>
 <tbody>
 <tr><td><code>Analysis</code></td><td>The kinds of analysis. A variant is written with its enum, <code>Analysis::Dc</code>, <code>Analysis::Transient</code>, <code>Analysis::Ac</code>, <code>Analysis::Noise</code>.</td></tr>
+<tr><td><code>DelayInterpolation</code></td><td>How a <code>delay</code> reads its history between two accepted points, its fourth argument: <code>DelayInterpolation::Linear</code> (the default), <code>DelayInterpolation::Quadratic</code>, through the point before as well, or <code>DelayInterpolation::Mixed</code>, the quadratic unless it leaves the range of the three points.</td></tr>
 <tr><td><code>temperature</code>, <code>simparam</code>, <code>analysis</code></td><td>In <code>std::core</code>: the run temperature, a session parameter, the kind of the analysis.</td></tr>
+<tr><td><code>panic</code></td><td>In <code>std::core</code>: fails the run with its message. It stands where a value of any type is expected.</td></tr>
 <tr><td><code>cross</code>, <code>at</code>, <code>settle</code></td><td>In <code>std::core</code>: the located and the scheduled event, two modules with an <code>Event</code> result, and the event of the settle phase, a function you call: <code>on settle() { … }</code>.</td></tr>
-<tr><td><code>potential</code>, <code>flow</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code></td><td>In <code>std::core::solve</code>: the two probes, and the time, the frequency, the continuation variables and the equilibrium test of the solve.</td></tr>
+<tr><td><code>potential</code>, <code>flow</code>, <code>now</code>, <code>freq</code>, <code>gmin</code>, <code>source_scale</code>, <code>is_static</code>, <code>is_operating_point</code></td><td>In <code>std::core::solve</code>: the two probes, and the time, the frequency, the continuation variables and the equilibrium test of the solve.</td></tr>
 <tr><td><code>ddx</code>, <code>ac_stim</code>, <code>bound_step</code></td><td>In <code>std::core::analog</code>: the partial derivative, the small-signal stimulus and the cap on the next time step.</td></tr>
 <tr><td><code>ddt</code>, <code>delay</code>, <code>limit</code>, <code>noise</code>, <code>convolve</code>, <code>last_accepted</code></td><td>In <code>std::core::structure</code>: the modules with state the solver reads, placed in a module body or an <code>analog</code> block. <code>limit</code>'s function is a parameter bounded by <code>Fn(f64, f64) -&gt; f64</code>, so a closure that captures is welcome; <code>convolve</code> takes two closures, the kernel's second integral and its frequency response, described in the next part. <code>last_accepted(x)</code> is <code>x</code> at the last accepted time point of a transient, and <code>None</code> where no time point precedes.</td></tr>
 <tr><td><code>Probe</code></td><td>What the second argument of <code>ddx</code> is: a probe call of a branch of the module.</td></tr>
@@ -7124,7 +7126,7 @@ digital for Watchdog {
 
 <p>Some devices remember their whole past. The output of a lossy transmission line now depends on what its input did a moment ago, a little more ago, and so on, each moment weighted by how much of it survives the trip. That weight, as a function of how long ago, is the <strong>kernel</strong> <code>k(τ)</code>, and the output is the input convolved with it: <code>y(t) = ∫ k(τ)·x(t − τ) dτ</code> over every lag <code>τ</code> since the run began. An RC low-pass is such a device too, with the kernel <code>exp(−τ/tau)/tau</code>, but it has a cheaper form: one capacitor holds everything it remembers. A kernel with no such finite state, the line's, cannot be written with <code>ddt</code>. <code>convolve</code> writes it.</p>
 
-<p>The simulator keeps the input's accepted history and joins the points with straight lines. The exact integral of a kernel against a straight piece needs only one function of the kernel at the two ends of the piece: its <strong>second integral</strong> <code>K</code>, with <code>K'' = k</code>, <code>K(0) = 0</code> and <code>K'(0) = 0</code>. So the model gives <code>K</code>, which it knows in closed form, and the simulator never integrates a kernel numerically. An equilibrium solve has no history, only a constant input, so it needs the integral of the kernel, the <em>steady gain</em>; a small-signal sweep needs the kernel's frequency response. The model gives all three:</p>
+<p>The simulator keeps the input's accepted history and joins the points with straight lines. The exact integral of a kernel against a straight piece needs only one function of the kernel at the two ends of the piece: its <strong>second integral</strong> <code>K</code>, with <code>K'' = k</code> and <code>K(0) = 0</code>; its derivative <code>K'</code>, the step response, need only be integrable at 0, so a kernel whose step response is unbounded there is fine. So the model gives <code>K</code>, which it knows in closed form, and the simulator never integrates a kernel numerically. An equilibrium solve has no history, only a constant input, so it needs the integral of the kernel, the <em>steady gain</em>; a small-signal sweep needs the kernel's frequency response. The model gives all three:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Argument</th><th>What you give</th><th>Used in</th></tr></thead>
@@ -7175,9 +7177,13 @@ analog for Lowpass { v(b) +> y; }</pre>
 
 <p>The file <code>numbers.msl</code> declares the methods you call on a number or a <code>bool</code>, such as <code>x.sqrt()</code>, <code>n.checked_add(1)</code> and <code>ready.then_some(v)</code>: one <code>impl</code> for every float width, <code>impl&lt;const N: usize&gt; Float&lt;N&gt;</code>, one for the unsigned and one for the signed integers, which alone have <code>abs</code> and <code>signum</code>, and one for <code>bool</code>. Each method is <code>extern "intrinsic"</code>: its body is the arithmetic of the format, which the engine supplies. A call finds them the way it finds a method of any <code>impl</code>, so the methods the file declares are all the methods a number has. The namespace declares nothing else, so the prelude brings in no name from it.</p>
 
+<h3><code>std::complex</code>: complex numbers</h3>
+
+<p>The file <code>complex.msl</code> declares <code>Complex</code>, a plain struct with the fields <code>re</code> and <code>im</code>, written entirely in MSL. It implements the operator traits, so <code>a + b</code>, <code>a - b</code>, <code>a * b</code>, <code>a / b</code> and <code>-a</code> work between two complex numbers. Its methods are the ones you expect: <code>Complex::new(re, im)</code>, <code>Complex::from_polar(r, theta)</code>, <code>conj</code>, <code>abs</code>, <code>arg</code>, <code>exp</code>, <code>ln</code> and <code>sqrt</code>, the last three on the principal branch, and <code>scale</code> for a product with a real. Beside it are four functions of a square matrix <code>[[Complex; N]; N]</code>: <code>matrix_product</code>, <code>matrix_inverse</code> (<code>None</code> for a singular matrix), <code>matrix_square_root</code> (the principal root, where an eigenvalue on the negative real axis takes <code>+j</code> times the root of its modulus; <code>None</code> where there is no root) and <code>matrix_exponential</code>. A model of a coupled transmission line computes its propagation matrix with them once per instance.</p>
+
 <h3>Implemented by the engine</h3>
 
-<p>Fifty library items have no body to read. Six are the primitive types of <code>std::core</code>, <code>bool</code>, <code>str</code>, <code>Event</code>, <code>UInt</code>, <code>Int</code> and <code>Float</code>, whose values only the engine holds. Five read the characters of a <code>str</code>, which the language itself cannot do, <code>include_str</code> reads a file, and three write a record to a stream of the run, which only the engine holds: <code>emit</code>, and <code>finish</code> and <code>check</code>, the only writers of the two reserved streams. Twenty-two are the core primitives of <code>std::core</code>, fourteen functions and eight modules, whose values and bodies only the simulator has; two are the types of <code>std::sequences</code>, whose values only the engine holds; and the last eleven are <code>impl</code>s whose methods the engine runs: the four of <code>std::numbers</code>, the arithmetic of the format, the three of arrays, ranges and iterators in <code>std::sequences</code>, the one of <code>Option</code>, the one of the carrier traits of <code>std::core</code>, the one of <code>Event</code> for <code>||</code> and <code>&amp;&amp;</code>, and the one of <code>str</code> for comparing strings. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
+<p>Fifty-two library items have no body to read. Six are the primitive types of <code>std::core</code>, <code>bool</code>, <code>str</code>, <code>Event</code>, <code>UInt</code>, <code>Int</code> and <code>Float</code>, whose values only the engine holds. Five read the characters of a <code>str</code>, which the language itself cannot do, <code>include_str</code> reads a file, and three write a record to a stream of the run, which only the engine holds: <code>emit</code>, and <code>finish</code> and <code>check</code>, the only writers of the two reserved streams. Twenty-four are the core primitives of <code>std::core</code>, sixteen functions and eight modules, whose values and bodies only the simulator has; two are the types of <code>std::sequences</code>, whose values only the engine holds; and the last eleven are <code>impl</code>s whose methods the engine runs: the four of <code>std::numbers</code>, the arithmetic of the format, the three of arrays, ranges and iterators in <code>std::sequences</code>, the one of <code>Option</code>, the one of the carrier traits of <code>std::core</code>, the one of <code>Event</code> for <code>||</code> and <code>&amp;&amp;</code>, and the one of <code>str</code> for comparing strings. They are declared <code>extern "intrinsic"</code>: you see the signature and the contract, and the engine supplies the body. Only <code>std</code> may declare one; the same line in your crate is error E0125. Like every other library item they are <code>pub</code> and reach your code through <code>std::prelude</code>, by their single names.</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>Item</th><th>What the engine does for it</th></tr></thead>
@@ -7197,6 +7203,7 @@ analog for Lowpass { v(b) +> y; }</pre>
 <tr><td><code>temperature</code></td><td>The run temperature.</td></tr>
 <tr><td><code>simparam</code></td><td>A session parameter.</td></tr>
 <tr><td><code>analysis</code></td><td>The kind of the analysis.</td></tr>
+<tr><td><code>panic</code></td><td>Fails the run with its message.</td></tr>
 <tr><td><code>potential</code></td><td>The potential of a branch.</td></tr>
 <tr><td><code>flow</code></td><td>The flow of a branch.</td></tr>
 <tr><td><code>now</code></td><td>The time of the solve.</td></tr>
@@ -7204,6 +7211,7 @@ analog for Lowpass { v(b) +> y; }</pre>
 <tr><td><code>gmin</code></td><td>The node shunt of the solve.</td></tr>
 <tr><td><code>source_scale</code></td><td>The source scale of the solve.</td></tr>
 <tr><td><code>is_static</code></td><td>Whether the solve is an equilibrium.</td></tr>
+<tr><td><code>is_operating_point</code></td><td>Whether the solve is one of an operating point, not a point of a DC sweep.</td></tr>
 <tr><td><code>ddx</code></td><td>The partial derivative.</td></tr>
 <tr><td><code>ac_stim</code></td><td>The small-signal stimulus.</td></tr>
 <tr><td><code>bound_step</code></td><td>Caps the next time step.</td></tr>
@@ -9605,7 +9613,7 @@ let part = Kilo { m: 4.0 };            // and a template value</pre></div>
 
 <div class="cheat-card"><h4>Where names come from</h4>
 <p><strong>Reserved</strong>, no import: <code>gnd</code>, the one reserved name. <strong>Core</strong>, declared in <code>std::core</code>: <code>Nature</code> <code>str</code>, the probes, <code>ddt</code> <code>delay</code> <code>limit</code> <code>noise</code> <code>convolve</code> <code>cross</code> <code>at</code>, <code>settle</code>, <code>bound_step</code>.</p>
-<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code> <code>std::records</code> <code>std::sequences</code> <code>std::option</code> <code>std::numbers</code>.</p>
+<p><strong>Library</strong>, implied by <code>std::prelude</code>: <code>std::constants</code> <code>std::carriers</code> <code>std::values</code> <code>std::logic</code> <code>std::analog</code> <code>std::nets</code> <code>std::convert</code> <code>std::monitor</code> <code>std::io</code> <code>std::traits</code> <code>std::core</code> <code>std::records</code> <code>std::sequences</code> <code>std::option</code> <code>std::numbers</code> <code>std::complex</code>.</p>
 <p>Yours hides both; nothing of yours takes <code>gnd</code> (E0457). Chapter 13.</p></div>
 
 <div class="cheat-card"><h4>Files and data</h4>
@@ -9927,9 +9935,9 @@ reactions         capture       triggered by   rise
 
 <p>An <strong>event pin</strong> is on an <em>event</em>: a net that holds nothing at all and <em>fires</em> at a microstep. <code>rise</code> of the flip-flop is an event pin. A timer, a detected threshold and the start of a run are events.</p>
 
-<h4>Thirteen linkages</h4>
+<h4>Fourteen linkages</h4>
 
-<p>A linkage names the net a pin is on, and thirteen nets can be named. Three are the ones you have met:</p>
+<p>A linkage names the net a pin is on, and fourteen nets can be named. Three are the ones you have met:</p>
 
 <ul>
 <li><strong>private</strong>: a net of the instance's own. Internal nodes and state are private.</li>
@@ -9937,7 +9945,7 @@ reactions         capture       triggered by   rise
 <li><strong>parameter</strong>: a net that the host writes under the pin's name. The pin's initial value is the parameter's default.</li>
 </ul>
 
-<p>The other ten are the <strong>session nets</strong>: nets that the session, which is one run of the simulator, provides to the whole design. A device that needs the temperature links a discrete pin to the temperature net and reads it like any other pin. The ten are the temperature; whether the run set a temperature; the time resolution; four that say which analysis is running (DC, transient, AC, noise); the event <code>START</code>, which fires once when an analysis begins from initial values; the event <code>SETTLE</code>, which fires at the end of each time point; and a named <em>session parameter</em>, a value the host gives to the whole run under a name.</p>
+<p>The other eleven are the <strong>session nets</strong>: nets that the session, which is one run of the simulator, provides to the whole design. A device that needs the temperature links a discrete pin to the temperature net and reads it like any other pin. The eleven are the temperature; whether the run set a temperature; the time resolution; five that say which analysis is running (DC, transient, AC, noise, and a DC sweep, which holds beside DC at every point of a sweep); the event <code>START</code>, which fires once when an analysis begins from initial values; the event <code>SETTLE</code>, which fires at the end of each time point; and a named <em>session parameter</em>, a value the host gives to the whole run under a name.</p>
 
 <p>A linkage may also be marked <code>OPTIONAL</code>. The mark says what happens when nothing provides the net: the pin is then absent and reads as zero bytes, where otherwise an unconnected port gets a net of its own and a missing session parameter is an error.</p>
 
@@ -10083,7 +10091,7 @@ flowchart TB
 
 <h4>What a pin holds</h4>
 
-<p>A discrete pin holds the bytes of its type and nothing else: no byte beside a value says whether the value is established. This contract is still <strong>major 1</strong> and is <strong>unreleased</strong>: until the first release it changes in place, symbol <code>piperine_abi_1</code> and minor 0 included, and a compiled model is always rebuilt against the contract it is loaded by, never loaded against another. A layout is a size, an alignment and a list of fields, and each field is a <em>leaf</em>: a boolean, an unsigned or signed integer of 8, 16, 32 or 64 bits, or a real of 32 or 64 bits. The layouts of the types you write in MSL follow from that:</p>
+<p>A discrete pin holds the bytes of its type and nothing else: no byte beside a value says whether the value is established. This contract is still <strong>major 1</strong> and is <strong>unreleased</strong>: until the first release it changes in place, symbol <code>piperine_abi_1</code> and minor 0 included, and a compiled model is always rebuilt against the contract it is loaded by, never loaded against another. A layout is a size, an alignment and a list of fields, and each field is a <em>leaf</em>: a boolean, an unsigned or signed integer of 8, 16, 32 or 64 bits, a real of 32 or 64 bits, or a text chosen at run time, held as a 32-bit index into the texts of the model. The layouts of the types you write in MSL follow from that:</p>
 
 <div class="table-wrap"><table>
 <thead><tr><th>A pin of type</th><th>Layout</th></tr></thead>
@@ -10263,7 +10271,7 @@ pub struct RawLinkage {
 
 <p><strong>An event pin</strong> has only a name, an origin and a linkage. It has no layout because its net holds nothing, and no options: an event is always tracked.</p>
 
-<p><strong>The linkage</strong> is three small fields. <code>linkage_kind</code> is one of the thirteen. <code>port_position</code> means something only for a port and must be 0 otherwise. <code>flags</code> has the one bit <code>OPTIONAL</code>. Two kinds use the pin's own name as data: a parameter is written by the host under that name, and a session parameter is looked up in the session under it.</p>
+<p><strong>The linkage</strong> is three small fields. <code>linkage_kind</code> is one of the fourteen. <code>port_position</code> means something only for a port and must be 0 otherwise. <code>flags</code> has the one bit <code>OPTIONAL</code>. Two kinds use the pin's own name as data: a parameter is written by the host under that name, and a session parameter is looked up in the session under it.</p>
 
 <h4>The six analog tables</h4>
 
@@ -10291,6 +10299,9 @@ pub struct RawTerm&lt;'a&gt; {
     /// The absolute tolerance of the compaction of a `CONVOLUTION` term's history: a discrete pin holding a real at
     /// byte 0, or `SESSION_DEFAULT` (ABI §6.1.1).
     pub compaction_absolute_tolerance: u32,
+    /// How a `DELAY` term reads its history between accepted points: a `delay_interpolation::*` constant (ABI §6.1). Every
+    /// other operator writes `LINEAR`.
+    pub interpolation: u32,
 }
 
 /// A limit: a value held between Newton iterations (ABI §6.2).
@@ -10562,7 +10573,7 @@ pub struct RawCommitQueue {
 <tr><td><code>reactions</code></td><td>Call the code when an event that triggers it fires, and queue its commits.</td></tr>
 </tbody></table></div>
 
-<h4>The thirteen linkages (ABI §5)</h4>
+<h4>The fourteen linkages (ABI §5)</h4>
 
 <div class="table-wrap"><table>
 <thead><tr><th><code>linkage_kind</code></th><th>Value</th><th>The net</th><th>Allowed on</th></tr></thead>
@@ -10580,6 +10591,7 @@ pub struct RawCommitQueue {
 <tr><td><code>START</code></td><td>11</td><td>fires once when an analysis starts from initial values</td><td>an event pin</td></tr>
 <tr><td><code>SETTLE</code></td><td>12</td><td>fires in the settle phase of a time point</td><td>an event pin</td></tr>
 <tr><td><code>SESSION_PARAMETER</code></td><td>13</td><td>the session parameter whose name is the pin's name</td><td>a discrete pin</td></tr>
+<tr><td><code>ANALYSIS_DC_SWEEP</code></td><td>14</td><td>true at every point of a DC sweep, beside <code>ANALYSIS_DC</code></td><td>a discrete pin</td></tr>
 </tbody></table></div>
 
 <h4>The twenty-eight aspects (ABI §7.1)</h4>
@@ -11741,7 +11753,7 @@ fn the_gradient_of_the_current_is_its_derivative() {
 <tr><td><code>#[continuous_pin(linkage, unit, hold_potential, potential_tolerance, flow_tolerance)]</code></td><td>a field <code>ContinuousPinIndex</code></td><td>a continuous pin</td></tr>
 <tr><td><code>#[discrete_pin(linkage, layout, unit, initial_value, element_count, untracked, record_stream, relaxed_loop_allowed, structural, where_condition)]</code></td><td>a field <code>DiscretePinIndex</code></td><td>a discrete pin and its five flags</td></tr>
 <tr><td><code>#[event_pin(linkage)]</code></td><td>a field <code>EventPinIndex</code></td><td>an event pin</td></tr>
-<tr><td><code>#[term(operator, positive, negative, state_tolerance, maximum_delay, compaction_relative_tolerance, compaction_absolute_tolerance)]</code></td><td>a field <code>TermIndex</code></td><td>a term; the operator is <code>direct</code>, <code>time_derivative</code>, <code>delay</code> or <code>convolution</code></td></tr>
+<tr><td><code>#[term(operator, positive, negative, state_tolerance, maximum_delay, compaction_relative_tolerance, compaction_absolute_tolerance, interpolation)]</code></td><td>a field <code>TermIndex</code></td><td>a term; the operator is <code>direct</code>, <code>time_derivative</code>, <code>delay</code> or <code>convolution</code>, and a delay's <code>interpolation</code> is <code>linear</code>, <code>quadratic</code> or <code>mixed</code></td></tr>
 <tr><td><code>#[limit]</code></td><td>a field <code>LimitIndex</code></td><td>a limit</td></tr>
 <tr><td><code>#[small_signal_source(kind)]</code></td><td>a field <code>SmallSignalSourceIndex</code></td><td>a small-signal source; the kind is <code>noise</code> or <code>stimulus</code></td></tr>
 <tr><td><code>#[crossing(event_pin, time_tolerance, value_tolerance)]</code></td><td>a field <code>CrossingIndex</code></td><td>a crossing</td></tr>

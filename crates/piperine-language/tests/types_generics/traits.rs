@@ -674,7 +674,8 @@ fn name08_ac4_recordvalue_written_derive_report_e0904() {
 /// body. (`encode` in a param value is the elaborator's, refused by name until it lands.)
 #[test]
 fn a_repr_enum_tag_holds_its_largest_discriminant() {
-    let items = "#[derive(Repr, PartialEq)] enum E { A = 3, B = 7 }\n\
+    // re-pinned by T257: the sparse discriminants 3 and 7 need `#[repr(u3)]` (§1.3.7), which gives the 3-level tag the largest discriminant gave
+    let items = "#[derive(Repr, PartialEq)] #[repr(u3)] enum E { A = 3, B = 7 }\n\
                  fn levels(x: E) -> [bool; 3] { x.encode() }\n\
                  fn set(l: [bool; 3]) -> f64 { (if l[0] { 1.0 } else { 0.0 }) + (if l[1] { 10.0 } else { 0.0 }) + (if l[2] { 100.0 } else { 0.0 }) }\n";
     let top = "module Top() { w: f64 = E::WIDTH as f64; signal s: Bit<E> = E::B; signal o: Electrical; }\nanalog for Top { i(o) +> set(levels(E::B)) + set(E::A.encode()); }\n";

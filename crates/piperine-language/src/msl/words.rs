@@ -29,6 +29,8 @@ impl AttributeWord {
     pub const DERIVE: &'static str = "derive";
     /// `#[repr(uN)]`.
     pub const REPR: &'static str = "repr";
+    /// `#[on_demand]`, on a `mod` item of `std` (§3.6.2).
+    pub const ON_DEMAND: &'static str = "on_demand";
 }
 
 /// The names of the files and crates the source tree gives meaning to.

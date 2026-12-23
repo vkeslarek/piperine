@@ -28,6 +28,15 @@ impl<'a> DependencyWalk<'a> {
         next.push(Task::Finish(id));
     }
 
+    /// Schedules the dispatch `id` on `value`: each arm is walked inside the value, its environment bound to the value's fields.
+    fn schedule_dispatch(&mut self, id: ExpressionId, value: ExpressionId, arms: &[crate::model::DispatchArm], next: &mut Vec<Task>) {
+        next.extend([Task::Expression(value), Task::Hold(id)]);
+        for (index, arm) in arms.iter().enumerate() {
+            let outside = self.scope().locals.clone();
+            next.extend([Task::Enter(id), Task::BindEnvironment { at: id, arm: index }, Task::Expression(arm.body), Task::CloseArm, Task::Leave, Task::Restore(outside)]);
+        }
+    }
+
     /// Schedules the operands of a form that is combined once they are walked (`finish`).
     fn schedule_operands(&mut self, id: ExpressionId, in_body: bool, next: &mut Vec<Task>) {
         let ir = self.ir;
@@ -35,7 +44,6 @@ impl<'a> DependencyWalk<'a> {
             Expression::Unary { expression, .. } | Expression::Cast { expression, .. } => next.push(Task::Expression(*expression)),
             Expression::Same { first: a, second: b } => next.extend([Task::Expression(*a), Task::Expression(*b)]),
             Expression::LevelCast { expression, .. } => next.push(Task::Expression(*expression)),
-            Expression::Unwrap { is, value, .. } => next.extend([Task::Expression(*is), Task::Expression(*value)]),
             Expression::Method { receiver, arguments: args, .. } => {
                 next.push(Task::Expression(*receiver));
                 next.extend(args.iter().map(|&a| Task::Expression(a)));
@@ -59,10 +67,11 @@ impl<'a> DependencyWalk<'a> {
             }
             Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => next.extend(args.iter().map(|&a| Task::Expression(a))),
             // An aggregate is one abstract value: what its parts read (`finish`).
-            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
+            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Ddx { .. } | Expression::Panic { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
                 next.extend(ir.expressions[id.index()].kind.operands().into_iter().map(Task::Expression));
             }
             Expression::CallValue { callee, arguments: args } => next.extend([Task::Expression(*callee)].into_iter().chain(args.iter().map(|&a| Task::Expression(a)))),
+            Expression::Dispatch { value, arms } => self.schedule_dispatch(id, *value, arms, next),
             Expression::Closure { body, .. } => {
                 // The parameters end with the closure.
                 let outside = self.scope().locals.clone();
@@ -170,7 +179,7 @@ impl<'a> DependencyWalk<'a> {
                 sources.convolutions.insert(*k);
             }),
             // constant during an analysis: the sum sees a constant
-            Expression::SessionParameter { parameter } => self.body_read(id, in_body, "session parameter read outside a body", Class::Constant, |sources| {
+            Expression::SessionParameter { parameter, .. } => self.body_read(id, in_body, "session parameter read outside a body", Class::Constant, |sources| {
                 sources.session_parameters.insert(*parameter);
             }),
             // The value of a source is an input that no node potential moves: it is a constant of the sum.

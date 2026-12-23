@@ -9,11 +9,13 @@ pub(super) mod element_commits;
 mod element_coverage;
 pub(super) mod elements;
 mod event_reads;
+mod event_values;
 pub(super) mod events;
 pub(super) mod components;
 pub(super) mod loops;
 mod reactions;
 mod records;
+pub(super) mod references;
 pub(super) mod resolvers;
 pub(super) mod state;
 

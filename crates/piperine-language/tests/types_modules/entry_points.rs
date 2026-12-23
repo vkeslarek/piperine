@@ -78,13 +78,16 @@ const TWINS: &[(&str, &str)] = &[("divider", "Divider"), ("diode_iv", "DiodeIv")
 struct DeclarationTree;
 
 impl DeclarationTree {
-    /// A declaration and everything under it, with the behavior blocks bound to a module.
+    /// A declaration and everything under it, with the behavior blocks bound to a module. The functions of an `impl` are not
+    /// under it: one is reached on its own, and the `impl` comes along with it (`Checker::reach`), so the `impl` of `Option`'s
+    /// methods that a twin's `unwrap_or` reaches holds the bodies of the methods it does not call.
     fn with_descendants(design: &Design, decl: DeclarationId, out: &mut BTreeSet<DeclarationId>) {
         if !out.insert(decl) {
             return;
         }
         let data = design.declaration_data(decl);
-        for child in &data.children {
+        let in_impl = matches!(data.kind, DeclarationKind::Impl(_));
+        for child in data.children.iter().filter(|child| !(in_impl && matches!(design.declaration_data(**child).kind, DeclarationKind::Fn(_)))) {
             DeclarationTree::with_descendants(design, *child, out);
         }
         if let DeclarationKind::Module(m) = &data.kind {
@@ -141,9 +144,10 @@ fn the_reachable_set_of_a_twin_is_typed() {
     // argument left out takes its value from (§3.2.2; re-pinned by T170, which made the value of a
     // left-out parameter that function), and the `lift` of `std`'s `impl<T> Lift<T> for T?` that a `T`
     // passed for an `Option` parameter is passed through (§3.2.3; re-pinned by T171, which made that
-    // `Some` a lift).
+    // `Some` a lift), and the `unwrap_or` of `std`'s `impl<T> Option<T>` that `temperature().unwrap_or(..)` calls (re-pinned by
+    // T250, C148: the method runs its MSL body, where it was the lowering's own row of the `Option` pair).
     let names: Vec<&str> = types.reached().iter().filter_map(|d| design.declaration_data(*d).name.as_ref().map(|n| n.text.as_str())).collect();
-    assert_eq!(names, ["DiodeIv", "Vsource", "Resistor", "Diode", "omitted", "vt", "AMBIENT_TEMPERATURE", "pnjlim", "lift", "BOLTZMANN_CONSTANT", "ELEMENTARY_CHARGE"]);
+    assert_eq!(names, ["DiodeIv", "Vsource", "Resistor", "Diode", "omitted", "vt", "unwrap_or", "AMBIENT_TEMPERATURE", "pnjlim", "lift", "BOLTZMANN_CONSTANT", "ELEMENTARY_CHARGE"]);
 }
 
 #[test]
@@ -162,7 +166,6 @@ fn every_diagnostic_has_a_span_and_a_code() {
     let natures = "nature E; impl Potential<Voltage> for E { const UNITS: str = \"V\"; const ABSTOL: f64 = 1u; } impl Flow<Current> for E { const UNITS: str = \"A\"; const ABSTOL: f64 = 1p; }\nnature T; impl Potential<Temperature> for T { const UNITS: str = \"K\"; const ABSTOL: f64 = 1m; } impl Flow<Power> for T { const UNITS: str = \"W\"; const ABSTOL: f64 = 1n; }\nmodule Resistor(p: E, n: E) { r: f64; }\n";
     let bodies = [
         "module Top() { a: f64 = true; }",
-        "module Top() { a: str; }",
         "module Top() { a: f64 = 1.0 where 1.0; }",
         "module Top() { signal s: E = true; }",
         "module Top(a: E) { let r = Resistor { r: 1.0 }(a); }",

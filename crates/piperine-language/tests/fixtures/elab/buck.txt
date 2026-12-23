@@ -3,7 +3,13 @@ nature Electrical
   flow Current i "A" abstol 1e-12
 type t0 = enum Mode [tag 2] { Off = 0, SoftStart = 1, Regulate = 2, Hiccup = 3 }  path "supervisor::Mode"  derive Clone, Copy, PartialEq, Repr
 type t1 = enum Fault [tag 2] { Clear = 0, OverCurrent = 1, OverVoltage = 2 }  path "supervisor::Fault"  derive Clone, Copy, PartialEq, Repr
-type t2 = enum Severity [tag 2] { Info = 0, Warning = 1, Error = 2 }  path "std::io::Severity"  derive Clone, Copy, PartialEq, Repr
+type t2 = enum Strength [tag 3] { HighZ = 0, Weak = 1, Pull = 2, Strong = 3, Supply = 4 }  path "std::nets::Strength"  derive Clone, Copy, PartialEq, PartialOrd, Repr
+type t3 = struct Driven { v: t8, s: t2 }  path "std::nets::Driven"  derive Clone, Copy, PartialEq, Repr
+type t4 = enum Severity [tag 2] { Info = 0, Warning = 1, Error = 2 }  path "std::io::Severity"  derive Clone, Copy, PartialEq, Repr
+type t5 = enum "Option<supervisor::Fault>" [tag 1] { None = 0, Some(t1) = 1 }  path "std::option::Option<supervisor::Fault>"  derive Clone, Copy, PartialEq, Repr  instance of Option
+type t6 = enum "Option<f64>" [tag 1] { None = 0, Some(f64) = 1 }  path "std::option::Option<f64>"  derive Clone, Copy, PartialEq, PartialOrd, Debug, Repr  instance of Option
+type t7 = enum "Option<bool>" [tag 1] { None = 0, Some(bool) = 1 }  path "std::option::Option<bool>"  derive Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash, Repr  instance of Option
+type t8 = struct "Logic<1>" { binary: u1, value: u1 }  path "std::logic::Logic<1>"  derive Clone, Copy, PartialEq, Repr  instance of Logic
 aggregate agg0: t0 = Mode::Off()
 aggregate agg1: t1 = Fault::Clear()
 body A2D
@@ -170,7 +176,7 @@ body Dpwm
     local off_at: u9
     local w: u9
     local wrap: bool
-    let wrap = (count == 399u9)
+    let wrap = (count == (400u9 - 1u9))
     let next = if wrap { 0u9 } else { (count + 1u9) }
     let enabled = run
     let w = if wrap { dithered_width(duty, (frame + 1u3)) } else { width }
@@ -178,7 +184,7 @@ body Dpwm
     let ls_trip = ((!wrap) && (ls_cut || (ls && sink_oc)))
     let hs_next = ((enabled && (!hs_trip)) && (next < w))
     let off_at = if wrap { w } else { if (hs && (!hs_next)) { next } else { hs_off } }
-    let ls_next = ((((enabled && (!hs_next)) && (!ls_trip)) && (next >= (off_at + 4u9))) && (next < 396u9))
+    let ls_next = ((((enabled && (!hs_next)) && (!ls_trip)) && (next >= (off_at + 4u9))) && (next < (400u9 - 4u9)))
     count <- next
     width <- w
     hs_off <- off_at
@@ -226,10 +232,12 @@ body Load
   branch b0 (p, gnd) flow
   unlisted "k_step" module "transition"
   unlisted "k_inject" module "transition"
+  local y: f64
+  local y: f64
   drive k_step.x = if step { 1.0 } else { 0.0 }
-  drive k_step.xd = k_step.x after 0.0
+  drive k_step.xd = k_step.x after "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(0.0), 0.0)
   drive k_inject.x = if inject { 1.0 } else { 0.0 }
-  drive k_inject.xd = k_inject.x after 0.0
+  drive k_inject.xd = k_inject.x after "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(0.0), 0.0)
   event E0 at (k_step.t0 + k_step.dt) guard (k_step.dt > 0.0)
   event E1 changed k_step.x
   event E2 changed k_step.xd
@@ -237,21 +245,25 @@ body Load
   event E4 changed k_inject.x
   event E5 changed k_inject.xd
   analog
-    b0.flow +> direct ((probe(p, gnd) * ((1.0 / r_base) + (if static() { k_step.x } else { if (k_step.dt > 0.0) { (k_step.y0 + ((k_step.y1 - k_step.y0) * ((time() - k_step.t0) / k_step.dt).clamp(0.0, 1.0))) } else { k_step.y1 } } / r_step))) - (if static() { k_inject.x } else { if (k_inject.dt > 0.0) { (k_inject.y0 + ((k_inject.y1 - k_inject.y0) * ((time() - k_inject.t0) / k_inject.dt).clamp(0.0, 1.0))) } else { k_inject.y1 } } * i_inject))
+    let y = if static() { k_step.x } else { if (k_step.dt > 0.0) { (k_step.y0 + ((k_step.y1 - k_step.y0) * ((time() - k_step.t0) / k_step.dt).clamp(0.0, 1.0))) } else { k_step.y1 } }
+    let y = if static() { k_inject.x } else { if (k_inject.dt > 0.0) { (k_inject.y0 + ((k_inject.y1 - k_inject.y0) * ((time() - k_inject.t0) / k_inject.dt).clamp(0.0, 1.0))) } else { k_inject.y1 } }
+    b0.flow +> direct ((probe(p, gnd) * ((1.0 / r_base) + (y / r_step))) - (y * i_inject))
   reaction R0 on (E0)
     k_step.dt <- 0.0
   reaction R1 on (E1)
     if static() { k_step.y0 <- k_step.x; k_step.y1 <- k_step.x } else { () }
   reaction R2 on (E2)
     local to: f64
-    if (!static()) { let to = k_step.xd; k_step.y0 <- if static() { k_step.x } else { if (k_step.dt > 0.0) { (k_step.y0 + ((k_step.y1 - k_step.y0) * ((time() - k_step.t0) / k_step.dt).clamp(0.0, 1.0))) } else { k_step.y1 } }; k_step.y1 <- to; k_step.t0 <- time(); k_step.dt <- if (to > if static() { k_step.x } else { if (k_step.dt > 0.0) { (k_step.y0 + ((k_step.y1 - k_step.y0) * ((time() - k_step.t0) / k_step.dt).clamp(0.0, 1.0))) } else { k_step.y1 } }) { tr } else { if (to < if static() { k_step.x } else { if (k_step.dt > 0.0) { (k_step.y0 + ((k_step.y1 - k_step.y0) * ((time() - k_step.t0) / k_step.dt).clamp(0.0, 1.0))) } else { k_step.y1 } }) { tr } else { 0.0 } } } else { () }
+    local y: f64
+    if (!static()) { let to = k_step.xd; let y = if static() { k_step.x } else { if (k_step.dt > 0.0) { (k_step.y0 + ((k_step.y1 - k_step.y0) * ((time() - k_step.t0) / k_step.dt).clamp(0.0, 1.0))) } else { k_step.y1 } }; k_step.y0 <- y; k_step.y1 <- to; k_step.t0 <- time(); k_step.dt <- if (to > y) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tr), 0.0) } else { if (to < y) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tr), 0.0) } else { 0.0 } } } else { () }
   reaction R3 on (E3)
     k_inject.dt <- 0.0
   reaction R4 on (E4)
     if static() { k_inject.y0 <- k_inject.x; k_inject.y1 <- k_inject.x } else { () }
   reaction R5 on (E5)
     local to: f64
-    if (!static()) { let to = k_inject.xd; k_inject.y0 <- if static() { k_inject.x } else { if (k_inject.dt > 0.0) { (k_inject.y0 + ((k_inject.y1 - k_inject.y0) * ((time() - k_inject.t0) / k_inject.dt).clamp(0.0, 1.0))) } else { k_inject.y1 } }; k_inject.y1 <- to; k_inject.t0 <- time(); k_inject.dt <- if (to > if static() { k_inject.x } else { if (k_inject.dt > 0.0) { (k_inject.y0 + ((k_inject.y1 - k_inject.y0) * ((time() - k_inject.t0) / k_inject.dt).clamp(0.0, 1.0))) } else { k_inject.y1 } }) { tr } else { if (to < if static() { k_inject.x } else { if (k_inject.dt > 0.0) { (k_inject.y0 + ((k_inject.y1 - k_inject.y0) * ((time() - k_inject.t0) / k_inject.dt).clamp(0.0, 1.0))) } else { k_inject.y1 } }) { tr } else { 0.0 } } } else { () }
+    local y: f64
+    if (!static()) { let to = k_inject.xd; let y = if static() { k_inject.x } else { if (k_inject.dt > 0.0) { (k_inject.y0 + ((k_inject.y1 - k_inject.y0) * ((time() - k_inject.t0) / k_inject.dt).clamp(0.0, 1.0))) } else { k_inject.y1 } }; k_inject.y0 <- y; k_inject.y1 <- to; k_inject.t0 <- time(); k_inject.dt <- if (to > y) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tr), 0.0) } else { if (to < y) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tr), 0.0) } else { 0.0 } } } else { () }
 body Never
   carrier clk: bool in
   carrier bad: bool in
@@ -284,7 +296,7 @@ body Pid
     local u: i32
     local u_max: i32
     local windup: bool
-    if (!run) { integ <- 0i32; deriv <- 0i32; e_prev <- 0i16; duty <- 0u12 } else { let e = ((reference as i16) - (meas as i16)).clamp(-256i16, 255i16); let p = (64i32 * (e as i32)); let d = ((deriv >> 2i32) + (1024i32 * ((e - e_prev) as i32))); let u = (((p + integ) + d) >> 4i32); let u_max = 2880i32; let windup = (((u > u_max) && (e > 0i16)) || ((u < 0i32) && (e < 0i16))); if (!windup) { integ <- (integ + (8i32 * (e as i32))).clamp(0i32, (u_max << 4i32)) } else { () }; deriv <- d; e_prev <- e; duty <- (u.clamp(0i32, u_max) as u12) }
+    if (!run) { integ <- 0i32; deriv <- 0i32; e_prev <- 0i16; duty <- 0u12 } else { let e = ((reference as i16) - (meas as i16)).clamp(-256i16, 255i16); let p = (64i32 * (e as i32)); let d = ((deriv >> 2i32) + (1024i32 * ((e - e_prev) as i32))); let u = (((p + integ) + d) >> 4i32); let u_max = (2880u12 as i32); let windup = (((u > u_max) && (e > 0i16)) || ((u < 0i32) && (e < 0i16))); if (!windup) { integ <- (integ + (8i32 * (e as i32))).clamp(0i32, (u_max << 4i32)) } else { () }; deriv <- d; e_prev <- e; duty <- (u.clamp(0i32, u_max) as u12) }
 body PowerStage
   param l: f64 = 4.7e-6
   param dcr: f64 = 0.015
@@ -331,13 +343,15 @@ body PowerSwitch
   observable "gch" Analog = gch
   unlisted "gate" module "transition"
   local gch: f64
+  local y: f64
   drive gate.x = if g { 1.0 } else { 0.0 }
-  drive gate.xd = gate.x after 0.0
+  drive gate.xd = gate.x after "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(0.0), 0.0)
   event E0 at (gate.t0 + gate.dt) guard (gate.dt > 0.0)
   event E1 changed gate.x
   event E2 changed gate.xd
   analog
-    let gch = ((if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } } / ron) + ((1.0 - if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }) / roff))
+    let y = if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }
+    let gch = ((y / ron) + ((1.0 - y) / roff))
     b0.flow +> direct ((gch * probe(d, s)) - body_diode(probe(s, d), vf, rd)), ddt (coss * probe(d, s))
   reaction R0 on (E0)
     gate.dt <- 0.0
@@ -345,7 +359,8 @@ body PowerSwitch
     if static() { gate.y0 <- gate.x; gate.y1 <- gate.x } else { () }
   reaction R2 on (E2)
     local to: f64
-    if (!static()) { let to = gate.xd; gate.y0 <- if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }; gate.y1 <- to; gate.t0 <- time(); gate.dt <- if (to > if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }) { tsw } else { if (to < if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }) { tsw } else { 0.0 } } } else { () }
+    local y: f64
+    if (!static()) { let to = gate.xd; let y = if static() { gate.x } else { if (gate.dt > 0.0) { (gate.y0 + ((gate.y1 - gate.y0) * ((time() - gate.t0) / gate.dt).clamp(0.0, 1.0))) } else { gate.y1 } }; gate.y0 <- y; gate.y1 <- to; gate.t0 <- time(); gate.dt <- if (to > y) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tsw), 0.0) } else { if (to < y) { "std::option::Option<T>.unwrap_or::<f64>"("std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(tsw), 0.0) } else { 0.0 } } } else { () }
 body RefRamp
   carrier tick: bool in
   carrier run: bool in
@@ -406,17 +421,16 @@ body Supervisor
   carrier retry: u11 signal init 0
   carrier pg_in: u7 signal init 0
   carrier pg_out: u3 signal init 0
-  stream log (severity: t2)
+  stream log (severity: t4)
   drive run = ((mode == (Mode::SoftStart() : t0)) || (mode == (Mode::Regulate() : t0)))
   event E0 changed tick guard ((!tick.prev()) && tick)
   reaction R0 on (E0)
     local enabled: bool
     local f: t1
-    local fault_now.is: bool
-    local fault_now.val: t1
+    local fault_now: t5
     local in_n: u7
     local inside: bool
-    local log.severity: t2
+    local log.severity: t4
     local m: u10
     local match$0: t0
     local oc_n: u4
@@ -429,12 +443,11 @@ body Supervisor
     let r = reference
     let oc_n = if (!cut) { 0u4 } else { if (oc_count < 8u4) { (oc_count + 1u4) } else { 8u4 } }
     let ov_n = if (m <= ovp_threshold(r)) { 0u2 } else { if (ov_count < 2u2) { (ov_count + 1u2) } else { 2u2 } }
-    let fault_now.is = if (oc_n >= 8u4) { true } else { if (ov_n >= 2u2) { true } else { false } }
-    let fault_now.val = if (oc_n >= 8u4) { (Fault::OverCurrent() : t1) } else { if (ov_n >= 2u2) { (Fault::OverVoltage() : t1) } else { (Fault::Clear() : t1) } }
+    let fault_now = if (oc_n >= 8u4) { ("Option<supervisor::Fault>"::Some((Fault::OverCurrent() : t1)) : t5) } else { if (ov_n >= 2u2) { ("Option<supervisor::Fault>"::Some((Fault::OverVoltage() : t1)) : t5) } else { ("Option<supervisor::Fault>"::None() : t5) } }
     oc_count <- oc_n
     ov_count <- ov_n
-    if (!enabled) { mode <- (Mode::Off() : t0) } else { let match$0 = mode; if matches!(match$0, Mode::Off) { mode <- (Mode::SoftStart() : t0) } else { if matches!(match$0, Mode::Hiccup) { if (retry == 0u11) { mode <- (Mode::SoftStart() : t0) } else { retry <- (retry - 1u11) } } else { if fault_now.is { let f = fault_now.val; mode <- (Mode::Hiccup() : t0); fault <- f; retry <- 999u11; let log.severity = (Severity::Warning() : t2); emit log(severity = log.severity, msg = "buck: fault, entering hiccup") } else { if ((mode == (Mode::SoftStart() : t0)) && at_target) { mode <- (Mode::Regulate() : t0); fault <- (Fault::Clear() : t1) } else { () } } } } }
-    let regulating = (((mode == (Mode::Regulate() : t0)) && enabled) && (!fault_now.is))
+    if (!enabled) { mode <- (Mode::Off() : t0) } else { let match$0 = mode; if matches!(match$0, Mode::Off) { mode <- (Mode::SoftStart() : t0) } else { if matches!(match$0, Mode::Hiccup) { if (retry == 0u11) { mode <- (Mode::SoftStart() : t0) } else { retry <- (retry - 1u11) } } else { if matches!(fault_now, "Option<supervisor::Fault>"::Some) { let f = (fault_now as variant 1 .0 : t1); mode <- (Mode::Hiccup() : t0); fault <- f; retry <- (1000u11 - 1u11); let log.severity = (Severity::Warning() : t4); emit log(severity = log.severity, msg = "buck: fault, entering hiccup") } else { if ((mode == (Mode::SoftStart() : t0)) && at_target) { mode <- (Mode::Regulate() : t0); fault <- (Fault::Clear() : t1) } else { () } } } } }
+    let regulating = (((mode == (Mode::Regulate() : t0)) && enabled) && "std::option::Option<T>.is_none::<supervisor::Fault>"(fault_now))
     let inside = in_window(m, r)
     let in_n = if (!(regulating && inside)) { 0u7 } else { if (pg_in < 64u7) { (pg_in + 1u7) } else { 64u7 } }
     let out_n = if (!(regulating && (!inside))) { 0u3 } else { if (pg_out < 4u3) { (pg_out + 1u3) } else { 4u3 } }
@@ -451,6 +464,17 @@ body Supply
   analog
     b0.potential +> direct vin
     b1.flow +> direct (probe(src, p) / rs)
+fn "std::option::Option<T>.is_none::<supervisor::Fault>"(self: t5) -> bool  // instance of std::option::Option<T>.is_none
+  local self: t5
+  if matches!(self, "Option<supervisor::Fault>"::Some) { false } else { true }
+fn "std::option::Option<T>.std::traits::Lift.lift::<T>::<f64>"(x: f64) -> t6  // instance of std::option::Option<T>.std::traits::Lift.lift::<T>
+  local x: f64
+  ("Option<f64>"::Some(x) : t6)
+fn "std::option::Option<T>.unwrap_or::<f64>"(self: t6, d: f64) -> f64  // instance of std::option::Option<T>.unwrap_or
+  local d: f64
+  local self: t6
+  local v: f64
+  if matches!(self, "Option<f64>"::Some) { let v = (self as variant 1 .0 : f64); v } else { d }
 fn body_diode(vsd: f64, vf: f64, rd: f64) -> f64
   local rd: f64
   local vf: f64

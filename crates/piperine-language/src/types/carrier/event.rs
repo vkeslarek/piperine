@@ -7,11 +7,11 @@
 //! a reaction body it reads as a `bool` that says whether it fired in the microstep (part IV §13
 //! rules 2 and 9), recorded as an event read for the elaborator.
 
-use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, DeclarationId, DeclarationKind};
+use crate::pom::{BodyArgument, BehaviorKind, BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind, LanguageItem};
 
 use crate::types::check::TypeCheckContext;
 use super::CarrierTyping;
-use crate::types::{Builtin, CheckedType};
+use crate::types::{Builtin, Callee, CheckedType};
 
 impl CarrierTyping<'_, '_> {
     /// `infer` of an expression written in an event position: an `Event` is allowed there.
@@ -84,11 +84,11 @@ impl CarrierTyping<'_, '_> {
         };
         let outer = self.state.values.enter_operand_closure(result);
         let typed = self.logical_right(whole, (is_and, in_event_position), (lhs, rhs), left);
-        let returned = self.state.values.leave_operand_closure(outer);
+        let frame = self.state.values.leave_operand_closure(outer);
         self.state.values.places.leave_closure();
         if let Some(body) = self.state.result.expressions[rhs.index()].clone() {
             let (file, span) = (self.file_of_expression(rhs), self.state.design.expression_node(rhs).span);
-            self.expressions().settle_result(file, span, body, returned);
+            self.expressions().settle_frame(file, span, body, frame);
         }
         typed
     }
@@ -188,15 +188,17 @@ impl CarrierTyping<'_, '_> {
         }
     }
 
-    /// `cross` and `at` outside an event position: `E0443` (§13 rule 10).
-    pub(in crate::types) fn core_event_out_of_place(&mut self, expr: BodyExpressionId, name: &str, args: &[BodyArgument]) {
-        let file = self.file_of_expression(expr);
-        let span = self.state.design.expression_node(expr).span;
-        let message = format!("`{name}` is a core module with an `Event` result: it is placed in an event position only (§13 rule 10)");
-        self.coded(file, "E0443", span, message, "not in an event position");
-        for arg in args {
-            self.expressions().infer(arg.value);
+    /// Whether `expr`, through parentheses, is a `cross` or an `at` placed in an `analog` block, which is a placement like
+    /// any other there (§13 rule 10): its `Event` is no value out of place.
+    pub(in crate::types) fn is_analog_event_placement(&self, expr: BodyExpressionId) -> bool {
+        if self.state.values.context() != TypeCheckContext::Analog {
+            return false;
         }
+        let mut placed = expr;
+        while let BodyExpressionKind::Parenthesized(inner) = &self.state.design.expression_node(placed).kind {
+            placed = *inner;
+        }
+        matches!(self.state.result.callees.get(&placed), Some(Callee::Core(LanguageItem::Cross | LanguageItem::At)))
     }
 
     /// The `digital` block `behavior`: the head of each reaction is an `Event` (`E0430`), and a generation `for`/`if` around

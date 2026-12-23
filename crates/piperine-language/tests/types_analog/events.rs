@@ -218,20 +218,21 @@ fn a_continuous_at_is_e0442() {
 }
 
 #[test]
-fn cross_or_at_outside_an_event_position_is_e0443() {
-    // DIG-05 AC 6 (§13 rule 10): `cross` and `at` are core modules placed in event positions only:
-    // in an `analog` block, as a definition, as an argument. A reaction body is asserted
-    // with the reaction bodies (T13). Re-pinned by POS-04 AC 2 (T221): in the body of a `fn` it is a placement where row 24 of
-    // T1 admits none, `E0350` (asserted below), no longer `E0443`.
-    let cases: [(&str, &str); 4] = [
-        ("module Top(p: Electrical) { }\nanalog for Top { let x = cross(v(p)); }", "cross(v(p))"),
-        ("module Top(p: Electrical) { }\nanalog for Top { let x = at(1.0); }", "at(1.0)"),
+fn cross_or_at_as_a_value_outside_analog_is_e0441() {
+    // §13 rules 8 and 10: `cross` and `at` are placed where a module is, `analog` included; the `Event` they give is judged
+    // where it stands, so as a definition or an argument it is `E0441`. A reaction body and a `fn` are `E0350` (asserted
+    // below). Re-pinned by T280 (ELAB-06 AC 4), which retired `E0443`.
+    for placed in ["let x = cross(v(p));", "let x = at(1.0);"] {
+        let src = format!("module Top(p: Electrical) {{ }}\nanalog for Top {{ {placed} }}");
+        assert_eq!(CheckedSource::standard_findings(&src), [], "{placed}");
+    }
+    let cases: [(&str, &str); 2] = [
         ("module Top(p: Electrical, out q: Bit) { q = cross(v(p)); }", "cross(v(p))"),
         ("fn f(x: f64) -> bool { true }\nmodule Top(p: Electrical) { let a = f(cross(v(p))); }", "cross(v(p))"),
     ];
     for (src, at) in cases {
         let d = CheckedSource::standard_expected_diagnostics(src);
-        assert_eq!(CheckedSource::codes(&d)[0], "E0443", "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
+        assert_eq!(CheckedSource::codes(&d)[0], "E0441", "{src}: {:?}", d.iter().map(|d| &d.diagnostic.message).collect::<Vec<_>>());
         assert_eq!(CheckedSource::snippet(src, &d[0]), at, "{src}");
     }
     let src = "fn g() -> bool { let e = at(1.0); true }\nmodule Top() { let a = g(); }";
@@ -350,7 +351,7 @@ fn a_definition_and_a_commit_are_e0221() {
 fn a_placement_in_a_reaction_is_e0350() {
     // DIG-05 AC 10 (§8.3.4): a module placed in a reaction body, in a `fn` or in a closure is
     // `E0350`, at the placement; a core module (`ddt`, `limit`) in a reaction body is too. `cross`
-    // and `at` in a reaction body are `E0350` too (Appendix B.2.1, rows 22 and 24: `E0443` is retired there, T221).
+    // and `at` in a reaction body are `E0350` too (Appendix B.2.1, rows 22 and 24: `E0443` is retired, T221 and T280).
     let items = "module Child() { }\nmodule Top(in clk: Bit, p: Electrical) { }\n";
     for (body, at, code) in [
         ("let c = Child();", "Child()", "E0350"),
@@ -404,10 +405,9 @@ fn emit_is_typed_in_a_reaction() {
     supervisor += "\n";
     supervisor += &BuckSource::module_with_digital("supervisor.msl", "Supervisor");
     CheckedSource::assert_standard_top_clean(&supervisor, "Supervisor");
-    // A string is not a value a `let` or a carrier holds.
-    let d = CheckedSource::standard_expected_diagnostics("module Top() { let s = \"a\"; }");
-    assert_eq!(CheckedSource::codes(&d), ["P0001"]);
-    assert!(d[0].diagnostic.message.contains("string literal"), "{}", d[0].diagnostic.message);
+    // Re-pinned (T607): a module-body `let` binds a string as any value, its reads standing for the text (§20 rule 1); it was the
+    // `P0001` "a string literal bound by a `let`"
+    assert!(CheckedSource::standard_outcome("module Top() { let s = \"a\"; }").is_empty());
 }
 
 #[test]

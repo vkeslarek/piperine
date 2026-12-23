@@ -15,9 +15,9 @@
 
 use crate::build::BuildFunctionSpec;
 use crate::ids::{ExpressionId, FunctionId, StatementId};
-use crate::model::{EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
+use crate::model::{DispatchArm, EmitField, Expression, IrOrigin, Local, Place, Projection, Statement, ValueType};
 
-use super::shape::{Part, Tangent};
+use super::shape::Tangent;
 use super::statements::TangentFrame;
 use super::{Differentiation, NotDifferentiable};
 
@@ -32,6 +32,9 @@ struct TangentLayout {
 }
 
 impl TangentLayout {
+    /// The layout of a copy of code that stays where it is: every local keeps its place.
+    const IN_PLACE: TangentLayout = TangentLayout { params: 0, tangent_params: 0 };
+
     /// The local of the tangent function that holds the function's local `local`.
     fn slot(&self, local: u32) -> u32 {
         if local < self.params { local } else { local + self.tangent_params }
@@ -77,19 +80,11 @@ impl Differentiation<'_> {
         self.builder.function_data(function).is_some_and(|data| self.carries(&data.return_type) && data.params.iter().any(|param| self.carries(&param.value_type)))
     }
 
-    /// The tangent of `function(args)`: the second half of the call of its tangent function, `Zero` when the result
-    /// holds no `f64` or every argument's tangent is 0.
-    pub(crate) fn call(&mut self, function: FunctionId, args: &[ExpressionId], origin: &IrOrigin) -> Result<Tangent, NotDifferentiable> {
-        let Some(pair) = self.tangent_call(function, args, origin)? else { return Ok(Tangent::Zero) };
-        let return_type = self.builder.function_data(function).map_or(ValueType::F64, |data| data.return_type.clone());
-        Ok(Tangent::Of(self.part_of(pair, Part::Field(1), &return_type, origin)))
-    }
-
     /// The call `function'(args, dargs)` of the tangent function of `function`, the pair of the value and its tangent;
     /// `None` when the call has the tangent 0.
     pub(crate) fn tangent_call(&mut self, function: FunctionId, args: &[ExpressionId], origin: &IrOrigin) -> Result<Option<ExpressionId>, NotDifferentiable> {
         let Some(data) = self.builder.function_data(function).cloned() else {
-            return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone() });
+            return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone(), pass: None });
         };
         if !self.carries(&data.return_type) {
             return Ok(None);
@@ -119,7 +114,7 @@ impl Differentiation<'_> {
             return Ok(made);
         }
         let Some(original) = self.builder.function_data(function).cloned() else {
-            return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone() });
+            return Err(NotDifferentiable { form: "a function that is not in the IR", origin: origin.clone(), pass: None });
         };
         let carrying: Vec<bool> = original.params.iter().map(|param| self.carries(&param.value_type)).collect();
         let parts = TangentFunction::of(&original.params, &original.locals, &carrying);
@@ -145,11 +140,26 @@ impl Differentiation<'_> {
         let body = self.moved(original_body, parts.layout)?;
         let mut frame = TangentFrame::of_function(self.builder, parts.locals, body);
         frame.tangent_of.extend(parts.tangent_params.iter().copied());
-        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), block_locals: Vec::new(), body_locals: 0, limit_arguments: Default::default() };
-        let tuple_type = pair_type.clone();
-        let body = inner.function_body(body, Vec::new(), pair_type, &mut |this, value, tangent, origin| this.add_expression(Expression::Tuple(vec![value, tangent]), tuple_type.clone(), origin))?;
+        let mut inner = Differentiation { builder: &mut *self.builder, variable: self.variable, frame: Some(frame), unwritable: None };
+        let body = inner.function_body(body, Vec::new(), pair_type);
+        let body = inner.written(body)?;
         let locals = inner.frame.take().map(|frame| frame.locals).unwrap_or_default();
         Ok((locals, body))
+    }
+
+    /// A copy of `expression` over the same locals.
+    pub(crate) fn copied(&mut self, expression: ExpressionId) -> Result<ExpressionId, NotDifferentiable> {
+        self.moved(expression, TangentLayout::IN_PLACE)
+    }
+
+    /// A copy of `expression` whose locals sit `first` places further on.
+    pub(crate) fn copied_past(&mut self, expression: ExpressionId, first: u32) -> Result<ExpressionId, NotDifferentiable> {
+        self.moved(expression, TangentLayout { params: 0, tangent_params: first })
+    }
+
+    /// A copy of `statement` over the same locals.
+    pub(crate) fn copied_statement(&mut self, statement: StatementId, origin: &IrOrigin) -> Result<StatementId, NotDifferentiable> {
+        self.moved_statement(statement, TangentLayout::IN_PLACE, origin)
     }
 
     /// A copy of `expression` whose locals sit where `layout` puts them.
@@ -164,7 +174,7 @@ impl Differentiation<'_> {
         for statement in kind.statements() {
             statements.push(self.moved_statement(*statement, layout, &origin)?);
         }
-        let moved = kind.with_operands(&operands).ok_or_else(|| NotDifferentiable { form: "a form whose operands cannot be replaced", origin: origin.clone() })?;
+        let moved = kind.with_operands(&operands).ok_or_else(|| NotDifferentiable { form: "a form whose operands cannot be replaced", origin: origin.clone(), pass: None })?;
         let moved = Self::moved_locals(moved, statements, layout);
         Ok(self.add_expression(moved, value_type, &origin))
     }
@@ -174,6 +184,11 @@ impl Differentiation<'_> {
         match kind {
             Expression::Local(local) => Expression::Local(layout.slot(local)),
             Expression::Closure { params, body } => Expression::Closure { params: params.into_iter().map(|param| layout.slot(param)).collect(), body },
+            // an arm binds what its leaf captured to locals of the function
+            Expression::Dispatch { value, arms } => Expression::Dispatch {
+                value,
+                arms: arms.into_iter().map(|arm| DispatchArm { environment: arm.environment.into_iter().map(|local| layout.slot(local)).collect(), body: arm.body }).collect(),
+            },
             Expression::ForRange { local, low, high, inclusive, reverse, .. } => Expression::ForRange { local: layout.slot(local), low, high, inclusive, reverse, body: statements },
             Expression::Block { value, .. } => Expression::Block { statements, value },
             Expression::Loop { .. } => Expression::Loop { body: statements },
@@ -201,7 +216,7 @@ impl Differentiation<'_> {
             }
             Some(Statement::Trace { site, fields }) => Statement::Trace { site, fields: self.moved_fields(fields, layout)? },
             Some(Statement::Emit { stream, fields }) => Statement::Emit { stream, fields: self.moved_fields(fields, layout)? },
-            None => return Err(NotDifferentiable { form: "a statement the builder never handed out", origin: origin.clone() }),
+            None => return Err(NotDifferentiable { form: "a statement the builder never handed out", origin: origin.clone(), pass: None }),
             // a contribution, a commit and a `bound_step` are no statement of a function: `Ir::check` reports each as outside
             // the analog block or the body, so a copy of one stays a finding of the check, never a refusal here
             Some(other) => other,

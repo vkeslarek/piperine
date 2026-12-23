@@ -80,7 +80,7 @@ const RESERVED: &[&str] = &[
     // piperine_abi::shape::builder, index and specification
     "ShapeBuilder", "SharedShape", "FunctionIndex", "ReactionIndex", "ContinuousPinIndex", "DiscretePinIndex", "EventPinIndex", "TermIndex", "LimitIndex", "SmallSignalSourceIndex",
     "CrossingIndex", "OperatingPointVariableIndex", "TraceIndex", "ReadPosition", "WritePosition", "ContinuousPinSpecification",
-    "DiscretePinSpecification", "DiscretePinFlag", "EventPinSpecification", "Linkage", "TermSpecification", "TermOperator", "TermEnd",
+    "DiscretePinSpecification", "DiscretePinFlag", "EventPinSpecification", "Linkage", "TermSpecification", "TermOperator", "TermEnd", "DelayInterpolation",
     "ToleranceSource", "LimitSpecification", "SmallSignalSourceSpecification", "SmallSignalSourceKind", "CrossingSpecification",
     "OperatingPointVariableSpecification", "TraceSpecification", "FunctionSpecification", "ReactionSpecification", "CommitSiteSpecification",
     "Read", "Write",
@@ -99,6 +99,23 @@ impl Text {
     /// An empty source writer at the outermost indentation level.
     pub fn new() -> Text {
         Text::default()
+    }
+
+    /// Whether the declaration `line` (`let mut <name> = ..`) declares a name one of `statements` uses.
+    pub(crate) fn declares_one_of(line: &str, statements: &[String]) -> bool {
+        let Some(rest) = line.split("let mut ").nth(1) else { return true };
+        let name: String = rest.chars().take_while(|c| c.is_ascii_alphanumeric() || *c == '_').collect();
+        statements.iter().any(|statement| Self::names(statement, &name))
+    }
+
+    /// Whether `text` holds the identifier `name` as a whole word, not as part of a longer identifier.
+    pub(crate) fn names(text: &str, name: &str) -> bool {
+        let identifier = |c: char| c.is_ascii_alphanumeric() || c == '_';
+        text.match_indices(name).any(|(at, _)| {
+            let before = text[..at].chars().next_back().is_none_or(|c| !identifier(c));
+            let after = text[at + name.len()..].chars().next().is_none_or(|c| !identifier(c));
+            before && after
+        })
     }
 
     /// One line at the current depth; an empty `text` is an empty line, with no indentation. A
@@ -228,6 +245,12 @@ impl Text {
             }
             match SPELLINGS.iter().find(|(mark, _)| rest.starts_with(mark)) {
                 Some((mark, spelling)) => {
+                    // a `_` of the name before a mark spelled from `_` is spelled by its code point: a Rust name holds no `__`
+                    // (rustc's snake case), so `else_` then `$0` reads `else_u5f_s0`
+                    if spelling.starts_with('_') && spelled.ends_with('_') {
+                        spelled.pop();
+                        spelled.push_str("_u5f");
+                    }
                     spelled.push_str(spelling);
                     rest = &rest[mark.len()..];
                     walked += mark.chars().count() as u64;
@@ -277,6 +300,14 @@ mod tests {
         assert_eq!(Text::spelled_cased("G<fn(f64) -> f64>"), "G_gfn_tf64_z_rf64_e");
         assert_eq!(Text::instance_type("W<fn(f64, bool) -> (f64, u8)>"), "WGfnTf64CboolZRTf64Cu8ZE");
         assert_eq!(Text::spelled_cased("a b"), "a_u20b");
+    }
+
+    #[test]
+    fn a_name_that_ends_in_an_underscore_before_a_mark_spells_no_double_underscore() {
+        // the instance of `unwrap_or_else` at the closure of an `else_` (T250): rustc's snake case refuses `__` in a name
+        let spelled = Text::spelled_cased("unwrap_or_else::<u8, closure$else_$0>");
+        assert_eq!(spelled, "unwrap_or_else_gu8_cclosure_selse_u5f_s0_e");
+        assert!(!spelled.contains("__"), "{spelled}");
     }
 
     #[test]

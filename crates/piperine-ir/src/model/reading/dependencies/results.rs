@@ -34,6 +34,14 @@ pub(crate) struct BodyDependencies {
     pub(super) charge_partials: Vec<Sources>,
     /// Per `limit` site: what flows into its input, the same way.
     pub(super) limit_partials: Vec<Sources>,
+    /// Per derivative site: what flows into its state, the same way.
+    pub(super) derivative_partials: Vec<Sources>,
+    /// Per delay site: what flows into its input, the same way.
+    pub(super) delay_partials: Vec<Sources>,
+    /// Per convolution site: what flows into its input, the same way.
+    pub(super) convolution_partials: Vec<Sources>,
+    /// Per last-accepted site: what flows into its input, the same way.
+    pub(super) last_accepted_partials: Vec<Sources>,
     pub(super) affine: Vec<bool>,
     pub(super) limits: Vec<Sources>,
     pub(super) stimuli: Vec<Sources>,
@@ -58,6 +66,8 @@ pub(crate) struct BodyDependencies {
     pub(super) last_accepted_inputs: Vec<Sources>,
     pub(super) noise_densities: Vec<Sources>,
     pub(super) traces: Vec<Sources>,
+    /// What the statements that hold a `panic` read.
+    pub(super) faults: Sources,
     /// Per observable `let` (`Body::observables`): what its value reads.
     pub(super) observables: Vec<Sources>,
 }

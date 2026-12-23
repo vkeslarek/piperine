@@ -1,17 +1,18 @@
 //! `parse_table` and `parse_hex` in a const context (§22.6.4): the text of an `include_str`, or of a
 //! `const` that holds one, is read as the array the `const`'s own type asks for (rule 2) and becomes a
-//! composite of the evaluator, exactly as an array written out would.
+//! composite of the evaluator, exactly as an array written out would. A `str` is a value of the evaluator like any other
+//! (§1.2.9): an entry of its arena of texts, which a function that reads characters reads.
 
 use std::sync::Arc;
 
 use piperine_ir::TypeConstant;
+use piperine_numbers::dynamic::DynamicInteger;
 
 use super::composite::CompositeKind;
 use super::table_cells::TableRowSite;
 use super::{Bindings, ConstEval, ConstFault, Width};
-use crate::refusal::forms::ConstantForm;
 use crate::elaboration::value::tables::{HexText, TableFault, TableText};
-use crate::pom::{ConstData, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::pom::{BinaryOperator, BodyExpressionId, DeclarationId, BodyExpressionKind, LiteralKind};
 use crate::pom::LanguageItem;
 use crate::types::{Callee, Length, CheckedType};
 
@@ -27,26 +28,31 @@ impl ConstEval<'_, '_> {
     /// fit that type, `E0706` when it is not in the format (`ConstFault::Coded`).
     pub(super) fn parse_array(&mut self, expr: BodyExpressionId, reader: LanguageItem, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         let [text_expr] = args else {
-            return Err(ConstFault::refused(expr, ConstantForm::ParserCalledWithOtherThanOneText));
+            return Err(ConstFault::mistyped(expr, "a parser called with other than one text"));
         };
         let Some(CheckedType::Array(element, length)) = self.typed(expr) else {
-            return Err(ConstFault::refused(expr, ConstantForm::ParserWhoseArrayTypeCheckerDidNot));
+            return Err(ConstFault::mistyped(expr, "a parser whose array type the checker did not give"));
         };
         let (source, text) = self.text_of(*text_expr, bindings)?;
         let count = match length {
-            Length::Fixed(length) => usize::try_from(length).map_err(|_| ConstFault::refused(expr, ConstantForm::ArrayTooLongToParse))?,
-            Length::Generic(_) => return Err(ConstFault::refused(expr, ConstantForm::ParsedArrayWhoseLengthIsGenericArgument)),
+            Length::Fixed(length) => usize::try_from(length).map_err(|_| ConstFault::past_bound(expr, "an array too long to parse"))?,
+            Length::Generic(_) => return Err(ConstFault::without_row(expr, "a parsed array whose length is a generic argument")),
         };
         let table = |fault: TableFault| ConstFault::Coded { expression: expr, code: fault.code, message: fault.message, label: "the text parsed here" };
         let elements: Vec<TypeConstant> = match (reader, &*element) {
             (LanguageItem::ParseTable, row_type) => self.parse_table_rows(expr, &source, &text, row_type, count)?,
+            (LanguageItem::ParseHex, ty) if ty.is_wide_integer() => {
+                let Some((bits, signed)) = ty.integer_shape() else { return Err(ConstFault::mistyped(expr, "a hex image of other than integers")) };
+                let patterns = HexText::new(&source, &text).wide_words(count, bits).map_err(table)?;
+                patterns.iter().map(|limbs| self.integer_constant(&DynamicInteger::from_pattern(bits, signed, limbs))).collect()
+            }
             (LanguageItem::ParseHex, ty) => {
                 let Some(width) = Width::of(ty) else {
-                    return Err(ConstFault::refused(expr, ConstantForm::HexImageOfOtherThanIntegers));
+                    return Err(ConstFault::mistyped(expr, "a hex image of other than integers"));
                 };
                 HexText::new(&source, &text).words(count, width.bits, width.signed).map_err(table)?.into_iter().map(TypeConstant::Integer).collect()
             }
-            _ => return Err(ConstFault::refused(expr, ConstantForm::ParserOverThisElementType)),
+            _ => return Err(ConstFault::mistyped(expr, "this parser over this element type")),
         };
         Ok(self.make(CompositeKind::Array, elements))
     }
@@ -67,48 +73,108 @@ impl ConstEval<'_, '_> {
     }
 
     /// The text `expr` stands for, for a caller outside the evaluator (the control string of a `table_model`).
-    pub(in crate::elaboration) fn text_of_expression(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<(String, Arc<str>), ConstFault> {
+    pub(crate) fn text_of_expression(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<(String, Arc<str>), ConstFault> {
         self.text_of(expr, bindings)
     }
 
-    /// The text `expr` stands for and how a diagnostic names it: an `include_str` (the resolved file), a `const`
-    /// that holds one, or a string literal.
+    /// The text `expr` stands for and how a diagnostic names it: the `str` value it evaluates to (§1.2.9), whatever its form (a
+    /// string literal, an `include_str`, a `const`, a `let`, a call of a function that returns one, an `if` that chooses one).
     fn text_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<(String, Arc<str>), ConstFault> {
-        match self.design.expression_node(expr).kind.clone() {
-            BodyExpressionKind::Parenthesized(inner) => self.text_of(inner, bindings),
-            BodyExpressionKind::Literal(lit) => match lit.str_value() {
-                Some(text) => Ok(("a string literal".to_string(), Arc::from(text))),
-                None => Err(ConstFault::refused(expr, ConstantForm::StringWithUndefinedEscape)),
-            },
-            _ if self.design.included_path(expr).is_some() => {
-                let Some(path) = self.design.included_path(expr).and_then(|literal| literal.str_value()) else {
-                    return Err(ConstFault::refused(expr, ConstantForm::IncludeStrPathWithUndefinedEscape));
-                };
-                let owner = self.design.declaration_data(self.design.expression_node(expr).owner).file;
-                let source = self.design.file_data(owner).path.clone();
-                let text = self.files.text(source.as_deref(), &path).map_err(|fault| ConstFault::File { expression: expr, fault })?;
-                Ok((format!("`{path}`"), text))
+        let value = self.fold(expr, bindings)?;
+        self.held_text(expr, value)
+    }
+
+    /// The text the `str` value `value` of `expr` holds and how a diagnostic names it.
+    pub(super) fn held_text(&self, expr: BodyExpressionId, value: TypeConstant) -> Result<(String, Arc<str>), ConstFault> {
+        match self.composite_of(value).map(|composite| composite.kind) {
+            Some(CompositeKind::Text(index)) => {
+                let held = &self.texts[index as usize];
+                Ok((held.name.clone(), held.text.clone()))
             }
-            BodyExpressionKind::Path(_) => match self.path_target(expr) {
-                Some(decl) if matches!(&self.design.declaration_data(decl).kind, DeclarationKind::Const(ConstData { value: Some(_), .. })) => {
-                    let DeclarationKind::Const(ConstData { value: Some(value), .. }) = &self.design.declaration_data(decl).kind else {
-                        return Err(ConstFault::NoValue { declaration: decl });
-                    };
-                    let value = *value;
-                    self.text_of(value, bindings)
-                }
-                _ => Err(ConstFault::refused(expr, ConstantForm::TextThatIsNoIncludeStrOr)),
-            },
-            _ => Err(ConstFault::refused(expr, ConstantForm::TextThatIsNoIncludeStrOr)),
+            // a `str` param holds the index of its text in the design's table (`ValueType::Text`)
+            _ if let TypeConstant::Integer(index) = value && let Some(text) = self.remembered_text(index) => Ok(("a `str` param".to_string(), text)),
+            _ => Err(ConstFault::mistyped(expr, "a text read from a value that is no `str`")),
         }
     }
 
-    /// The declaration a path expression names, if it names one.
-    fn path_target(&self, expr: BodyExpressionId) -> Option<crate::pom::DeclarationId> {
-        let BodyExpressionKind::Path(path) = &self.design.expression_node(expr).kind else { return None };
-        match self.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(PomResolution::Declaration(decl)) => Some(decl),
-            _ => None,
+    /// The `str` value of the text `text`, named in a diagnostic as `name`: an entry of the arena of texts, which no scope
+    /// truncates, so the value stays good wherever it is copied.
+    pub(super) fn text_value(&mut self, name: String, text: Arc<str>) -> TypeConstant {
+        self.texts.push(HeldText { name, text });
+        self.make(CompositeKind::Text((self.texts.len() - 1) as u32), Vec::new())
+    }
+
+    /// Binds `name` to the `str` value of `text` in `bindings`: a name the code around an evaluation gives a text (a `str`
+    /// param of an inlined function, a `let` of a body).
+    pub(in crate::elaboration) fn bind_text(&mut self, bindings: &mut Bindings, name: DeclarationId, text: Arc<str>) {
+        let value = self.text_value("a `str` of the body".to_string(), text);
+        let tree = self.export(value);
+        bindings.bind_composite(name, value, tree);
+    }
+
+    /// Whether `value` holds a `str`, itself or in a part: such a value is the evaluator's own, no constant of the IR.
+    pub(super) fn holds_text(&self, value: TypeConstant) -> bool {
+        match self.composite_of(value) {
+            Some(composite) => matches!(composite.kind, CompositeKind::Text(_)) || composite.parts.iter().any(|part| self.holds_text(*part)),
+            None => false,
         }
     }
+
+    /// The value of the string literal `lit` at `expr`: its text, or the refusal of an undefined escape.
+    pub(super) fn literal_text(&mut self, expr: BodyExpressionId, lit: &LiteralKind) -> Result<TypeConstant, ConstFault> {
+        let LiteralKind::Str { text, .. } = lit else { return Err(ConstFault::without_row(expr, "this literal")) };
+        let (value, bad) = crate::msl::Lexer::unescape(text);
+        if !bad.is_empty() {
+            return Err(ConstFault::without_row(expr, "a string with an undefined escape"));
+        }
+        Ok(self.text_value("a string literal".to_string(), Arc::from(value)))
+    }
+
+    /// The value of the call `call` of `include_str` whose path is `argument`: the text of the file the path names, read as
+    /// any `str` is (§20), named in a diagnostic by the path.
+    pub(super) fn include_str_value(&mut self, call: BodyExpressionId, argument: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        if let BodyExpressionKind::Literal(lit) = &self.design.expression_node(argument).kind
+            && lit.str_value().is_none()
+        {
+            return Err(ConstFault::without_row(call, "an `include_str!` path with an undefined escape"));
+        }
+        let (_, path) = self.text_of(argument, bindings)?;
+        let text = self.included_text(call, &path)?;
+        Ok(self.text_value(format!("`{path}`"), text))
+    }
+
+    /// The text of the file `path` names, as the call of `include_str` at `call` reads it: resolved against the directory of
+    /// the source that holds the call and read the first time it is named (§20 rules 2 to 4); `E0612` or `E0613` at `call`
+    /// when it has no text.
+    pub(crate) fn included_text(&mut self, call: BodyExpressionId, path: &str) -> Result<Arc<str>, ConstFault> {
+        let owner = self.design.declaration_data(self.design.expression_node(call).owner).file;
+        let source = self.design.file_data(owner).path.clone();
+        self.files.text(source.as_deref(), path).map_err(|fault| ConstFault::File { expression: call, fault })
+    }
+
+    /// `a == b`, `a != b`, `a < b`, `a <= b`, `a > b` or `a >= b` of two `str` at `expr`: the `bool` of how their texts compare, by
+    /// code point (§1.5, `impl PartialOrd for str`), each text read as [`Self::text_of`] reads it.
+    pub(super) fn text_comparison(&mut self, expr: BodyExpressionId, op: BinaryOperator, (lhs, rhs): (BodyExpressionId, BodyExpressionId), bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        let (_, left) = self.text_of(lhs, bindings)?;
+        let (_, right) = self.text_of(rhs, bindings)?;
+        let order = left.cmp(&right);
+        Ok(TypeConstant::Bool(match op {
+            BinaryOperator::Eq => order.is_eq(),
+            BinaryOperator::Ne => order.is_ne(),
+            BinaryOperator::LessThan => order.is_lt(),
+            BinaryOperator::LessEqual => order.is_le(),
+            BinaryOperator::GreaterThan => order.is_gt(),
+            BinaryOperator::GreaterEqual => order.is_ge(),
+            _ => return Err(ConstFault::without_row(expr, "this operator over two `str`")),
+        }))
+    }
+}
+
+/// One `str` value the evaluator holds: its text, and how a diagnostic names where it came from (a file, a string literal).
+#[derive(Debug, Clone)]
+pub(super) struct HeldText {
+    /// How a diagnostic names the text.
+    name: String,
+    /// The characters.
+    text: Arc<str>,
 }

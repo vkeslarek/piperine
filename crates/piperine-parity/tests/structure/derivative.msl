@@ -447,8 +447,8 @@ module LoopedClosureBench() {
 }
 analog for LoopedClosureBench { v(a, gnd) +> 0.7; }
 
-/// `ddx(f(v(a)), v(a))` through a capturing closure chosen at run time: the argument moves with the probe, so it is refused
-/// (`E0459`) as a `fn` pointer of the other arm is.
+/// `ddx(f(v(a)), v(a))` through a capturing closure chosen at run time: the argument moves with the probe, and each leaf has its
+/// own derivative.
 module MovingChosenClosure(a: Electrical, o: Electrical) {}
 analog for MovingChosenClosure {
     let k = v(a, gnd) * v(a, gnd);
@@ -462,6 +462,26 @@ module MovingChosenClosureBench() {
     let c = MovingChosenClosure(a, o);
 }
 analog for MovingChosenClosureBench { v(a, gnd) +> 0.7; }
+
+/// `ddx` through a function that is given a function: an `Option` mapped by a closure, chained by one that captured a value that moves,
+/// and a closure called twice by the function it is given to.
+module GivenClosure(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical) {}
+fn applied_twice<F: Fn(f64) -> f64>(f: F, x: f64) -> f64 { f(f(x)) }
+fn square_above(x: f64, least: f64) -> f64? { if x > least { Some(x * x) } else { None } }
+analog for GivenClosure {
+    let x = v(a, gnd);
+    let square = square_above(x, 0.5);
+    v(o1, gnd) +> ddx(square.map(|q| q * 3.0).unwrap_or(x), v(a, gnd));
+    v(o2, gnd) +> ddx(square.and_then(|q| square_above(q * x, 0.1)).unwrap_or(x), v(a, gnd));
+    v(o3, gnd) +> ddx(applied_twice(|q| q * q * x, x), v(a, gnd));
+}
+
+module GivenClosureBench() {
+    signal a: Electrical;
+    signal o1: Electrical; signal o2: Electrical; signal o3: Electrical;
+    let c = GivenClosure(a, o1, o2, o3);
+}
+analog for GivenClosureBench { v(a, gnd) +> 0.7; }
 
 /// Closures chosen at run time that forward their constant argument to another chosen function value: a closure chosen by an
 /// `if` that calls a chosen closure, one that calls a chosen named `fn`, an element read at a run-time index that calls the
@@ -529,8 +549,8 @@ module LoopAssignedClosureBench() {
 }
 analog for LoopAssignedClosureBench { v(a, gnd) +> 0.7; }
 
-/// `ddx(f(v(a)), v(a))` after a `while` that assigns a capturing closure: the argument moves with the probe and the value the
-/// loop left has no leaf the differentiator can name, so it is refused (`E0459`) as a call through a `fn` pointer is.
+/// `ddx(f(v(a)), v(a))` after a `while` that assigns a capturing closure: the argument moves with the probe, and the value the
+/// loop left is one of the two closures, each with its own derivative.
 module MovingLoopAssignedClosure(a: Electrical, o: Electrical) {}
 analog for MovingLoopAssignedClosure {
     let k = v(a, gnd) * v(a, gnd);
@@ -632,8 +652,8 @@ module RebindAtCallBench() {
 }
 analog for RebindAtCallBench { v(a, gnd) +> 0.7; }
 
-/// A constant argument of a chosen closure assigned in an `if` arm before the call: what the arm leaves is not known at the
-/// call, so the argument may move and the call is refused (`E0459`).
+/// A constant argument of a chosen closure assigned in an `if` arm before the call: the argument holds what the arm that ran left,
+/// with its tangent.
 module ArmBeforeCall(a: Electrical, o: Electrical) {}
 analog for ArmBeforeCall {
     let k = v(a, gnd) * v(a, gnd);
@@ -824,14 +844,28 @@ module AggregateCastsBench() {
 }
 analog for AggregateCastsBench { v(a, gnd) +> 0.7; }
 
-/// A local assigned the value a `loop` gives by `break`, read by a `ddx`: refused by name (GAPS L109).
+/// A local assigned the value a `loop` gives by `break`, read by a `ddx`: the replay carries it.
 module LoopBreakValue(a: Electrical, o: Electrical) {}
 analog for LoopBreakValue { let m = 1.0; let n = 0; m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
 
 module LoopBreakValueBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakValue(a, o); }
 analog for LoopBreakValueBench { v(a, gnd) +> 0.7; }
 
-/// A `let` bound to a `loop` whose break value is a constant, read by a `ddx`: refused by name (GAPS L109).
+/// The same assignment under an arm the run takes.
+module LoopBreakArm(a: Electrical, o: Electrical) {}
+analog for LoopBreakArm { let m = 1.0; let n = 0; if v(a, gnd) > 0.5 { m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; } v(o, gnd) +> ddx(m, v(a, gnd)); }
+
+module LoopBreakArmBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakArm(a, o); }
+analog for LoopBreakArmBench { v(a, gnd) +> 0.7; }
+
+/// A `let` bound to a `loop`, read by a `ddx`.
+module LoopBreakLet(a: Electrical, o: Electrical) {}
+analog for LoopBreakLet { let n = 0; let m = loop { n += 1; if n > 2 { break v(a, gnd) * v(a, gnd); } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
+
+module LoopBreakLetBench() { signal a: Electrical; signal o: Electrical; let c = LoopBreakLet(a, o); }
+analog for LoopBreakLetBench { v(a, gnd) +> 0.7; }
+
+/// A `let` bound to a `loop` whose break value is a constant, read by a `ddx`: its derivative is 0.
 module LoopBreakConstant(a: Electrical, o: Electrical) {}
 analog for LoopBreakConstant { let n = 0; let m = loop { n += 1; if n > 2 { break 3.0; } }; v(o, gnd) +> ddx(m, v(a, gnd)); }
 
@@ -934,3 +968,55 @@ module OptionClosureBench() {
     let s = OptionClosureSource(p) { dc: option_square(Some(3.0)) + 10.0 * option_cast_back(Some(0.5)) + 100.0 * option_square(None) + 1000.0 * option_cast_back(None) };
 }
 analog for OptionClosureBench { v(a, gnd) +> 0.7; }
+
+/// An assignment under an `if` whose condition reads a local a loop that stays a loop assigns, read by a `ddx`. The loop is
+/// bounded: it ends at every iterate of the solve, `v(a)` = 0 included.
+module LoopCondition(a: Electrical, o: Electrical) {}
+analog for LoopCondition { let s = 0.0; let n = 0; while s < 1.0 && n < 2 { s += v(a, gnd); n += 1; } let y = v(a, gnd); if s > 0.5 { y = v(a, gnd) * v(a, gnd); } v(o, gnd) +> ddx(y, v(a, gnd)); }
+
+module LoopConditionBench() { signal a: Electrical; signal o: Electrical; let c = LoopCondition(a, o); }
+analog for LoopConditionBench { v(a, gnd) +> 0.7; }
+
+/// The same under an arm of a `match` whose scrutinee reads the local.
+module LoopScrutinee(a: Electrical, o: Electrical) {}
+analog for LoopScrutinee { let s = 0.0; let n = 0; while s < 1.0 && n < 2 { s += v(a, gnd); n += 1; } let y = v(a, gnd); match s > 0.5 { true => { y = v(a, gnd) * v(a, gnd); } false => {} } v(o, gnd) +> ddx(y, v(a, gnd)); }
+
+module LoopScrutineeBench() { signal a: Electrical; signal o: Electrical; let c = LoopScrutinee(a, o); }
+analog for LoopScrutineeBench { v(a, gnd) +> 0.7; }
+
+/// A guard of a `match` that reads the local, in the value an assignment writes.
+module LoopGuard(a: Electrical, o: Electrical) {}
+analog for LoopGuard { let s = 0.0; let n = 0; while s < 1.0 && n < 2 { s += v(a, gnd); n += 1; } let k = 1; let y = 0.0; y = match k { _ if s > 0.5 => v(a, gnd) * v(a, gnd), _ => v(a, gnd) }; v(o, gnd) +> ddx(y, v(a, gnd)); }
+
+module LoopGuardBench() { signal a: Electrical; signal o: Electrical; let c = LoopGuard(a, o); }
+analog for LoopGuardBench { v(a, gnd) +> 0.7; }
+
+/// Assignments under arms with guards: a guard reading the name its arm binds, taken and not, and an arm after a guarded one.
+module GuardedArms(a: Electrical, o1: Electrical, o2: Electrical, o3: Electrical, o4: Electrical) {}
+analog for GuardedArms {
+    let k = 1;
+    let y1 = v(a, gnd); match k { n if n == 1 => { y1 = v(a, gnd) * v(a, gnd); } _ => { y1 = 3.0 * v(a, gnd); } }
+    let y2 = v(a, gnd); match k { n if n == 2 => { y2 = v(a, gnd) * v(a, gnd); } _ => { y2 = 3.0 * v(a, gnd); } }
+    let y3 = v(a, gnd); match k { _ if v(a, gnd) > 0.5 => { y3 = v(a, gnd) * v(a, gnd) * v(a, gnd); } 1 => { y3 = v(a, gnd) * v(a, gnd); } _ => { y3 = 5.0 * v(a, gnd); } }
+    let y4 = v(a, gnd); match k { _ if v(a, gnd) > 1.0 => { y4 = v(a, gnd) * v(a, gnd) * v(a, gnd); } 1 => { y4 = v(a, gnd) * v(a, gnd); } _ => { y4 = 5.0 * v(a, gnd); } }
+    v(o1, gnd) +> ddx(y1, v(a, gnd));
+    v(o2, gnd) +> ddx(y2, v(a, gnd));
+    v(o3, gnd) +> ddx(y3, v(a, gnd));
+    v(o4, gnd) +> ddx(y4, v(a, gnd));
+}
+
+module GuardedArmsBench() {
+    signal a: Electrical; signal o1: Electrical; signal o2: Electrical; signal o3: Electrical; signal o4: Electrical;
+    let c = GuardedArms(a, o1, o2, o3, o4);
+}
+analog for GuardedArmsBench { v(a, gnd) +> 0.7; }
+
+/// A closure that wraps itself in a run-time loop: each pass holds the one before it and `y`, which moves with the
+/// variable, so the value chosen among holds a value of its own group with a tangent.
+fn self_wrapped(y: f64, n: u8) -> f64 { let g = |x: f64| x * x; let i = 0u8; while i < n { g = |x: f64| g(x) * y; i += 1; } g(y) }
+
+module SelfWrapped(a: Electrical, o1: Electrical, o2: Electrical) {}
+analog for SelfWrapped { let y = v(a, gnd); v(o1, gnd) +> ddx(self_wrapped(y, 2), v(a, gnd)); v(o2, gnd) +> ddx(self_wrapped(y, 0), v(a, gnd)); }
+
+module SelfWrappedBench() { signal a: Electrical; signal o1: Electrical; signal o2: Electrical; let c = SelfWrapped(a, o1, o2); }
+analog for SelfWrappedBench { v(a, gnd) +> 0.7; }

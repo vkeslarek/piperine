@@ -211,3 +211,42 @@ fn a_field_of_an_element_of_an_array_of_bundles_is_named_element_first() {
     assert!((RealCell::real(&table.rows[3][1]) - 2.0).abs() < 1e-9, "tap 1 is held at 2 V: {:?}", table.rows[3][1]);
     assert!((RealCell::real(&table.rows[4][1]) - 1.0).abs() < 1e-9, "tap 0 is held at 1 V: {:?}", table.rows[4][1]);
 }
+
+#[test]
+fn elab09_ac3_fix_param_elaboration_value_type_elaboration_metadata() {
+    // ELAB-09 AC 3, §23.1 rule 7: a `str` param is listed with its text and as not settable, it prints that text, and a
+    // `set` of it, before or during a run, is E0803
+    let text = "pub module Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Tagged(a: Electrical) { label: str = \"slow\"; }\nanalog for Tagged { i(a) +> v(a) * 1m; }\nmodule Top() { signal vin: Electrical; let v1 = Vsource(vin, gnd) { dc: 1.0 }; let t = Tagged(vin) { label: \"fast\" }; }\n";
+    let table = MetadataRun::run_text(text, MetadataRun::op(&["t.label"])).unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.rows[0], [TableCell::Text("Top.t.label".into()), TableCell::Text("fast".into())]);
+    let mut session = MetadataRun::opened(text, MetadataRun::op(&["t.label"]));
+    let label = session.metadata().params.into_iter().find(|param| param.path == "Top.t.label").expect("the param is listed");
+    assert_eq!((label.value_type.as_str(), label.value, label.structural), ("str", TableCell::Text("fast".into()), true));
+    for refused in [session.set_at("t.label", 1.0, 0.0).err(), session.set_text("t.label", "slow").err()] {
+        assert!(matches!(refused, Some(Failure::Host { code: "E0803", .. })), "{refused:?}");
+    }
+    let given = RequestOverrides { param_texts: vec![("Top.t.label".into(), "slow".into())], ..MetadataRun::op(&["t.label"]) };
+    match MetadataRun::run_text(text, given) {
+        Err(Failure::Diagnostics { found, .. }) => assert_eq!(found.iter().map(|d| d.diagnostic.code.to_string()).collect::<Vec<_>>(), ["E0803"], "{found:?}"),
+        other => panic!("E0803 from elaboration, found {other:?}"),
+    }
+}
+
+/// A design whose param `q` chooses which of two driven nodes `Pick` probes: 1 V on `a`, 2 V on `b`.
+const CHOSEN_PROBE: &str = "module Pick(a: Electrical, b: Electrical, o: Electrical) { q: f64 = 1.0; }\nanalog for Pick { v(o) +> v(if q > 0.0 { a } else { b }); }\nmodule Vsource(p: Electrical, n: Electrical) { dc: f64 = 1.0; }\nanalog for Vsource { v(p, n) +> dc; }\nmodule Top() {\n    signal a: Electrical;\n    signal b: Electrical;\n    signal o: Electrical;\n    let va = Vsource(a, gnd) { dc: 1.0 };\n    let vb = Vsource(b, gnd) { dc: 2.0 };\n    let pick = Pick(a, b, o);\n}\n";
+
+#[test]
+fn elab02_ac6_param_only_chooses_node_probe_reads_v() {
+    // ELAB-02 AC 6: a param that only chooses which node a probe reads is no structure, so `info` says so and a host sets it; the
+    // probe reads the node the value set chooses
+    let session = MetadataRun::opened(CHOSEN_PROBE, MetadataRun::op(&[]));
+    let params = session.metadata().params;
+    let q = params.iter().find(|p| p.path == "Top.pick.q").unwrap_or_else(|| panic!("no Top.pick.q in {params:?}"));
+    assert!(!q.structural, "`q` stays settable");
+    for (value, read) in [(1.0, 1.0), (-1.0, 2.0)] {
+        let set = RequestOverrides { params: vec![("pick.q".into(), value)], ..MetadataRun::op(&["o"]) };
+        let table = MetadataRun::run_text(CHOSEN_PROBE, set).unwrap_or_else(|f| panic!("{f}"));
+        let found = RealCell::real(&table.rows[0][1]);
+        assert!((found - read).abs() < 1e-9, "q = {value}: v(o) = {found}");
+    }
+}

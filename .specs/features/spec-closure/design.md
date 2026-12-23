@@ -84,7 +84,7 @@ a shell.
 | --- | --- |
 | `docs/spec/` | Amended per phase (see "Spec amendment plan"); `spec/` never states a rule the branch's code lacks by more than the phase in progress |
 | `docs/abi/` | Part I gains the text leaf of a record field and the layout of an enum without `Repr` as a record field; §2.5, §5.3, §7.1, §9.2, §10, §13 amended as decided |
-| `piperine-ir` | `Option` becomes an ordinary enum type; an elaboration value lowers to an enum over its leaves; `EmitField::Text` takes a leaf index; the "a site is used once" check goes (`model/check/code.rs:221`) |
+| `piperine-ir` | `Option` becomes an ordinary enum type; an elaboration value lowers to an enum over its leaves; a `str` chosen at run time is an `EmitField::Value` of `ValueType::Text`, the index into the design's text table, and `EmitField::Text` stays the fixed text (PARA REVISAO, 2026-12-22); the "a site is used once" check goes (`model/check/code.rs:221`) |
 | `piperine-transpile` | Prints the new IR forms; the text leaf of a record; the IR function name carries its trait (CD-18) |
 | Solvers and `piperine-api` | The F9 fixes; `ttol` and `dt_min` run keys; warnings as `sim` records |
 | `spice-models` (`~/Git/piperine-spice`) | Consumes phases 1 to 3 at the merge point (see "Phase plan") |

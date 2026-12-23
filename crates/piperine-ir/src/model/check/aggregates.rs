@@ -8,7 +8,7 @@ use super::traits::CheckTrait;
 use super::walk::{CodeWalk, ExpressionVisit, WalkStep};
 use super::{IrReader, TypeCheck};
 use crate::ids::ExpressionId;
-use crate::model::{AggregateData, BinaryOp, TypeConstant, Derives, Expression, TypeFieldsForm, LevelPart, IrOrigin, Place, Projection, TypeData, ModelTypeKind, ValueType};
+use crate::model::{AggregateData, BinaryOp, TypeConstant, Derives, Expression, TypeFieldsForm, IrOrigin, Place, Projection, TypeData, ModelTypeKind, ValueType};
 
 impl TypeCheck<'_> {
     /// Checks each entry of the type arena, then the arena's containment as a whole.
@@ -68,10 +68,12 @@ impl TypeCheck<'_> {
         }
         let mut seen: BTreeSet<i128> = BTreeSet::new();
         for (name, discriminant) in variants {
-            if !(0..(1i128 << tag_levels)).contains(&discriminant) {
+            // a negative discriminant is the pattern of its levels, its low `tag_levels` bits (§1.3.7)
+            let lowest = if tag_levels == 0 { 0 } else { -(1i128 << (tag_levels - 1)) };
+            if !(lowest..(1i128 << tag_levels)).contains(&discriminant) {
                 self.findings.report(item.to_string(), data.origin.clone(), format!("the discriminant {discriminant} of {name} does not fit a {tag_levels}-level tag"));
             }
-            if !seen.insert(discriminant) {
+            if !seen.insert(discriminant.rem_euclid(1i128 << tag_levels)) {
                 self.findings.report(item.to_string(), data.origin.clone(), format!("two variants have the discriminant {discriminant}"));
             }
         }
@@ -87,22 +89,13 @@ impl TypeCheck<'_> {
             }
         }
         for which in CheckTrait::ALL {
-            if which.derived(&data.derives) && !self.fields_implement(data, which) {
+            if which.derived(&data.derives) && !super::traits::TraitReach::new(&self.reader.ir.types).fields_implement(data, which) {
                 self.findings.report(item.to_string(), data.origin.clone(), format!("derive {} requires every field to implement it (H.8 rule 6)", which.name()));
             }
         }
         if default && matches!(data.kind, ModelTypeKind::Enum { .. }) {
             self.findings.report(item.to_string(), data.origin.clone(), "an enum does not derive Default (H.8 rule 4)".to_string());
         }
-    }
-
-    /// Whether every field of `data` implements `which` on its own (H.8 rule 6); `Repr` is checked by the elaborator.
-    fn fields_implement(&self, data: &TypeData, which: CheckTrait) -> bool {
-        let fields: Vec<&ValueType> = match &data.kind {
-            ModelTypeKind::Struct { fields, .. } => fields.iter().map(|(_, value_type)| value_type).collect(),
-            ModelTypeKind::Enum { variants, .. } => variants.iter().flat_map(|v| v.fields.iter().map(|(_, value_type)| value_type)).collect(),
-        };
-        fields.into_iter().all(|value_type| self.implements(value_type, which))
     }
 
     /// Whether the type `start` reaches itself through the fields of structs, variants, tuples,
@@ -122,19 +115,19 @@ impl TypeCheck<'_> {
                     }
                 }
                 ValueType::Tuple(parts) => stack.extend(parts.clone()),
-                ValueType::Array(element, _) | ValueType::Option(element) => stack.push(*element.clone()),
-                ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Bool | ValueType::Unit | ValueType::Fn(..) | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => {}
+                ValueType::Array(element, _) => stack.push(*element.clone()),
+                ValueType::F64 | ValueType::F32 | ValueType::F16 | ValueType::F128 | ValueType::Bool | ValueType::Unit | ValueType::Text | ValueType::Fn(..) | ValueType::UnsignedInteger(_) | ValueType::Integer(_) => {}
             }
         }
         false
     }
 
-    /// The field types of the type at `index`, all variants included.
+    /// The field types of the type at `index` that it holds directly, all variants included: a field of a variant held
+    /// indirectly (`TypeReach`, R-4) holds no value in place, so no type contains itself through one.
     fn parts_of_type(&self, index: usize) -> Vec<ValueType> {
-        match &self.reader.ir.types[index].kind {
-            ModelTypeKind::Struct { fields, .. } => fields.iter().map(|(_, value_type)| value_type.clone()).collect(),
-            ModelTypeKind::Enum { variants, .. } => variants.iter().flat_map(|v| v.fields.iter().map(|(_, value_type)| value_type.clone())).collect(),
-        }
+        let reach = crate::model::TypeReach::new(&self.reader.ir.types);
+        let owner = crate::ids::IrTypeId(index as u32);
+        self.reader.ir.types[index].kind.field_types().into_iter().filter(|field| !reach.is_indirect(owner, field)).collect()
     }
 }
 
@@ -167,8 +160,7 @@ impl TypeCheck<'_> {
             match kind {
                 Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } => self.construction_form(walk, kind, value_type, origin),
                 Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) => self.access_form(walk, kind, value_type, origin),
-                Expression::IsVariant { .. } | Expression::VariantField { .. } => self.variant_form(walk, kind, value_type, origin),
-                Expression::OptionPack { .. } | Expression::OptionPart { .. } => self.option_form(walk, kind, value_type, origin),
+                Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } => self.variant_form(walk, kind, value_type, origin),
                 Expression::Default(wanted) => self.default_form(walk, wanted, value_type, origin),
                 _ => {}
             }
@@ -272,7 +264,7 @@ impl TypeCheck<'_> {
                 self.own(walk, origin, value_type, &ValueType::Bool);
                 self.variant_of(walk, origin, *expression, *variant);
             }
-            Expression::VariantField { expression, variant, field } => {
+            Expression::VariantField { expression, variant, field } | Expression::Unwrap { expression, variant, field, .. } => {
                 if let Some(fields) = self.variant_of(walk, origin, *expression, *variant) {
                     match fields.get(*field as usize) {
                         Some(field_ty) => self.own(walk, origin, value_type, field_ty),
@@ -280,24 +272,6 @@ impl TypeCheck<'_> {
                     }
                 }
             }
-            _ => {}
-        }
-    }
-
-    /// An `Option` packed from its two halves or one half read out.
-    fn option_form(&mut self, walk: &CodeWalk, kind: &Expression, value_type: &ValueType, origin: &IrOrigin) {
-        match kind {
-            Expression::OptionPack { is, value } => {
-                self.want(walk, *is, &ValueType::Bool, "the `is` half of an option");
-                if let Some(inner) = self.reader.type_of(*value) {
-                    self.own(walk, origin, value_type, &ValueType::Option(Box::new(inner.clone())));
-                }
-            }
-            Expression::OptionPart { option, part } => match self.reader.type_of(*option) {
-                Some(ValueType::Option(inner)) => self.own(walk, origin, value_type, if *part == LevelPart::Is { &ValueType::Bool } else { inner }),
-                Some(other) => self.wrong(walk, origin.clone(), format!("an option part of a value of type {other}, which is not an Option")),
-                None => {}
-            },
             _ => {}
         }
     }
@@ -326,9 +300,9 @@ impl TypeCheck<'_> {
         }
     }
 
-    /// Whether `value_type` is an aggregate: a tuple, an array, a struct, an enum or an `Option`.
+    /// Whether `value_type` is an aggregate: a tuple, an array, a struct or an enum.
     pub(super) fn is_aggregate(value_type: &ValueType) -> bool {
-        matches!(value_type, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_) | ValueType::Option(_))
+        matches!(value_type, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Enum(_))
     }
 
     /// Whether `kind` is an operator with an aggregate operand.
@@ -454,8 +428,6 @@ impl TypeCheck<'_> {
                     None => return Some(format!("variant {chosen} out of range of enum t{}", id.0)),
                 }
             }
-            ValueType::Option(inner) if data.parts.len() <= 1 => (vec![(**inner).clone(); data.parts.len()], None),
-            ValueType::Option(_) => return Some("an Option constant holds at most one part".to_string()),
             other => return Some(format!("a composite constant of type {other}, which is not an aggregate type")),
         };
         if matches!(data.value_type, ValueType::Enum(_)) && variant.is_none() {

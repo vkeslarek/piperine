@@ -138,18 +138,18 @@ that probes is not (`E0321`, §8.1.19). *(PARA REVISÃO, pending user review)*
 | 12 | definition, anonymous definition, the delay of its `after` | `discrete` | no | yes | `E0336` |
 | 13 | argument of an `in` port | `discrete` | no | yes | `E0316` |
 | 14 | argument of `at` | `discrete` | no | yes | `E0442` |
-| 15 | `td` of `delay` when `max` is left out; `max` of `delay` | `analysis` | no | yes | `E0452` |
+| 15 | `td` of `delay` when `max` is left out; `max` of `delay` (whether it is given: †, §8.1.2) | `analysis` | no | yes | `E0452` |
 | 16 | selector of a contribution to a branch that has a potential contribution (§11 rule 3) | `solve` | no | n/a | `E0414`. When every selector of the branch is at most `param`, those params are structural and two kinds enabled together are `E0415`; else `E0418` in the run |
 | 17 | `ttol` and `etol` of `cross` (`#[stage(param)]` on both parameters of the intrinsic module; **D-3**) | `param` | no | no | `E0444`; a value that is not finite and positive, known at elaboration, is `E0510` there, at the run otherwise |
 | 18 | trip count of a loop whose body places or contributes † | `const` | no | n/a | `E0416` |
 | 19 | `second_integral`, `steady`, `response`, `reltol`, `abstol` of `convolve` | `analysis` | no | no | `E0458` |
-| 20 | body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `continuous` | no | yes | `E0450` (reworded: "an expression of stage `linearized` outside `analog`, written there or reached through a function") |
+| 20 | body `let`; argument of a value input; result expression; event head of `on`; the other inputs of the core modules, the input of `last_accepted` included (its result is `solve`, so it has no direct dependence on its input, §8.3.5) | `linearized` | no | yes | none |
 | 21 | connection of a carrier or node port | a reference (identity only) | no | no | `E0133`; an expression at an `out` port `E0314`, at a carrier port that is no `in` port `E0315` |
 | 22 | reaction body: guard, statements, the value and the `after` of a commit, the field values of an `emit` | `continuous` | yes | no (`E0350`, an event source included) | `E0450` |
 | 23 | `analog` block: statements, the right side of `+>`, the field values of an `emit` | `linearized` | yes, a trace: never `sim`, `checks` (`E0603`) | yes | none |
-| 24 | body of a `fn`, a method, a closure | what the call site admits, at most `continuous` | if the call site does | no (`E0350`) | `E0450` for `linearized`; otherwise, at the call, the code of the caller's position |
+| 24 | body of a `fn`, a method, a closure | what the call site admits | if the call site does | no (`E0350`) | at the call, the code of the caller's position |
 
-Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run): which contributions share a branch is known only once the nodes a port, an alias or an index names are resolved; the content stage of a selector adds nothing to its stage. In row 20 the value inputs and the core-module inputs are those of a module placed in a module body: inside `analog` they are statements of row 23 and take `linearized` (§14.3.1), and the input of `last_accepted` is `E0450` wherever it stands. A `linearized` read in a definition is the code of row 12, `E0336`. Row 15 holds the `max` of `delay` beside its `td`: either sizes the delay line once per analysis (§14.6.2). *(PARA REVISÃO, pending user review)*
+Row 16 is judged by elaboration, which alone knows the branch a contribution reaches (`E0414`, `E0415`; `E0418` in the run): which contributions share a branch is known only once the nodes a port, an alias or an index names are resolved; the content stage of a selector adds nothing to its stage. In row 20 the value inputs and the core-module inputs are those of a module placed in a module body: inside `analog` they are statements of row 23. Rows 20 and 24 admit `linearized` as row 23 does (SM-23, user-approved 2026-12-22): `ddx`, `ac_stim` and `bound_step` stand wherever the module computes a run-time value, and only a reaction body (row 22) refuses them, `E0450`, since no small-signal sweep exists at an event instant (PARA REVISÃO). A `linearized` read in a definition is the code of row 12, `E0336`. Row 15 holds the `max` of `delay` beside its `td`: either sizes the delay line once per analysis (§14.6.2). *(PARA REVISÃO, pending user review)*
 
 `emit` where the position does not emit is `E0601`. `<-` and `+>` in a block of the wrong kind are `E0404`, in a `fn` `E0121`.
 
@@ -158,7 +158,7 @@ Row 16 is judged by elaboration, which alone knows the branch a contribution rea
 Which expression forms stand in which position is a consequence of the stage of the form
 (§3) against the "Admits" column, and is not written out. The statements a reader looks for:
 
-1. A probe, a read of a discrete carrier, `now()`, `freq()`, `gmin()`, `source_scale()` and `is_static()` have the stages
+1. A probe, a read of a discrete carrier, `now()`, `freq()`, `gmin()`, `source_scale()`, `is_static()` and `is_operating_point()` have the stages
    `continuous`, `discrete` and `solve` that §3 gives them, so a definition (row 12, `discrete`) reads no probe and a
    reaction (row 22, `continuous`) reads them. `temperature()`, `simparam(..)`, `analysis(..)` and `multiplicity()` are
    `analysis`, so they stand wherever `analysis` or later is admitted and in no `const` position (rows 1 to 7).
@@ -166,7 +166,7 @@ Which expression forms stand in which position is a consequence of the stage of 
    reaction and the body of a `fn` admit at most `continuous` (row 20, 22, 24), and the `fn` row excludes a `ddx` .
 3. Placing a module is allowed where "Places" says yes and nowhere else: a placement in a reaction body or in a `fn` is
    `E0350`, an instance in a `for` whose trip count is not `const` is `E0416` (row 18). Placing `cross` or `at` in an
-   `analog` block is a placement like any other there; in a reaction body or the body of a `fn` it is `E0350`, and `E0443` stays for `cross` or `at` outside an event position in an `analog` block, a definition or an argument (Part IV, row `E0443`).
+   `analog` block is a placement like any other there; in a reaction body or the body of a `fn` it is `E0350`, and `E0443` is retired: the `Event` of a `cross` or an `at` that stands as a definition or an argument is judged as any `Event` there (`E0441`, Part IV §13 rule 10).
 4. A generation `for` or `if` (rows 3 and 4) unrolls over `const` values, one instance per iteration; under a `const`
    condition an `if` or `match` in `analog` elaborates one arm, and under any other every arm exists.
 5. The environment functions are not elaboration constants: none of them stands in a `const` position.
@@ -208,7 +208,7 @@ nature_decl    ::= attrs 'pub'? 'nature' IDENT generics? ';'   // no body: a nat
 struct_field   ::= attrs 'pub'? dir? IDENT ':' ( type | sigtype ) ( '=' expr )?   // carrier fields make a bundle; `= expr` on an `in` or `out` carrier field only (§7 rule 10)
 impl_block     ::= 'impl' generics? type ( 'for' type )? '{' impl_item* '}'  // `impl<T, const N: usize> [T; N]`: a type, not a path
 impl_item      ::= attrs 'pub'? ( fn_decl | const_item )
-fn_decl        ::= 'const'? ( 'extern' STRING )? 'fn' IDENT generics? '(' ( fn_param ',' )* ')' ( '->' type )? ( 'where' expr )? ( block | ';' )
+fn_decl        ::= ( 'extern' STRING )? 'fn' IDENT generics? '(' ( fn_param ',' )* ')' ( '->' type )? ( 'where' expr )? ( block | ';' )   // `const fn` leaves the grammar (P3.5)
 fn_param       ::= 'self' | attrs ( IDENT ':' type | '..' IDENT ':' type )    // attrs: `#[stage(S)]` alone, on a parameter of an `extern "intrinsic"` item in `std` (§3 rule 10); another attribute is `E0904`, a doc comment `E0900` (B.3.6); `self` takes no attrs (an attribute on it is `E0904`)
 
 // ---- calls ----------------------------------------------------------------------------------
@@ -262,7 +262,7 @@ attr_link       ::= '#' '[' 'link' '(' STRING ( ',' IDENT '=' STRING )* ')' ']' 
 3. A `{` after the head of `on`, `if`, `match`, `while` or `for` opens the block. An instance with a param block, or a template, is parenthesized there: `on cross(e) { … }` is a reaction.
 4. A `place` takes no parentheses, in a definition and in a commit alike: `(q) = 1;` and `(q) <- 1;` are parse errors (`E0900`). A tuple index is not a `.IDENT` step: `q.0 = 1;` and `q.0 <- 1;` are parse errors too. A `place` names levels: a commit to `st.n` or `sh[3]` writes those levels of the carrier and no others.
 5. A trailing `expr` in a module body is the module's result (§8.3.2). It is allowed only when the head has `-> type`.
-6. `value_item` is the item of the value language (B.3.7): `fn`, `struct`, `enum`, `trait`, `impl`, `const`, `mod`, `use`. Their `struct_field`, `impl_block` and `fn_decl` are the productions above.
+6. `value_item` is the item of the value language (B.3.7): `fn`, `struct`, `enum`, `trait`, `impl`, `const`, `mod`, `use`. Their `struct_field`, `impl_block` and `fn_decl` are the productions above. (`const fn` is not among them: `const` begins a `const_item` only.)
 
 In the param block of an `instance` and in a `template`, a field written as an `IDENT` with no `:` is the field-init shorthand of a struct expression (§1.3.3): `{ r }` means `{ r: r }`, so `R(p, n) { r }` and `R { r, c: 1p }` are well formed. The tree keeps the authored form: a field without `:` is a shorthand field, and `r: r` is not.
 
@@ -309,7 +309,7 @@ The productions of B.3.2 differ from the design's listing in the places below. E
 | --- | --- | --- | --- |
 | 1 | `nature_decl`, `module_decl` | `attrs 'pub'?` in front | `pub module idt` (§8.3), the prelude exports of §22 |
 | 2 | `nature_decl` | no body: `;` after the name and generics, the capabilities written as impls (a body is `E0900`, its help naming each `impl`) | the declarations of §4 |
-| 3 | `fn_decl`, `fn_param` | optional `const`; `self` as a parameter; a named variadic `..name: F` (§3.2.11); an `attrs` on a parameter, `#[stage(S)]` alone (any other attribute, `#[doc]` included, is `E0904`, a doc comment `E0900`; an attribute on `self` is `E0904`; B.3.6) | `const fn` parsers (§20); `pub fn celsius(self)` (§3.1); §3 rule 10 |
+| 3 | `fn_decl`, `fn_param` | `self` as a parameter; a named variadic `..name: F` (§3.2.11); an `attrs` on a parameter, `#[stage(S)]` alone (any other attribute, `#[doc]` included, is `E0904`, a doc comment `E0900`; an attribute on `self` is `E0904`; B.3.6) | `pub fn celsius(self)` (§3.1); §3 rule 10 |
 | 4 | `impl_block`, `impl_item` | an `impl` may hold `const` items | `pub const Z: Logic` (§22.3) |
 | 5 | `method_call` | new: a method call takes named arguments too | §3.2: one rule covers methods |
 | 6 | `instance`, `callee` | the callee may be a call or a parenthesized expression | `nch(0.13u, 2u)(d, g, s, b)` (§8.4) |
@@ -361,6 +361,7 @@ The grammar of B.3.2 and B.3.7 is complete: a form it does not derive is a parse
 | `union` items | `E0900` | a `struct` or an `enum` |
 | `extern` blocks | `E0900` | an `extern "C" fn` item |
 | `extern crate` items | `E0900` | a dependency named under `[dependencies]` of the manifest |
+| `const fn` (`const` before `fn`) | `E0900` | `fn`: any function may be called in a const expression (§3.9.4) |
 
 Two forms that look absent are part of the language:
 

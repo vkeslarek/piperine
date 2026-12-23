@@ -22,6 +22,8 @@ enum AttributeSite {
     /// Where a doc comment attaches (A.4 rule 1): `#[doc = ".."]`, the form a doc comment stands for (A.1). A function
     /// parameter and `self` take no `#[doc]`, only the attributes whose row names them (`#[stage(S)]`).
     DocComment,
+    /// A `mod` item of `std`: `#[on_demand]` (§3.6.2).
+    StandardNamespace,
 }
 
 impl AttributeSite {
@@ -35,6 +37,7 @@ impl AttributeSite {
             AttributeSite::ExternModule => matches!(kind, DeclarationKind::Module(m) if m.abi.is_some()),
             AttributeSite::IntrinsicItem => Self::is_intrinsic_item(kind) || matches!(kind, DeclarationKind::Trait(_)) || Self::is_method_of_intrinsic_trait(design, decl) || Self::is_parameter_of_intrinsic(design, decl),
             AttributeSite::DocComment => kind.takes_doc_comment(),
+            AttributeSite::StandardNamespace => matches!(kind, DeclarationKind::Namespace(_)) && design.is_declared_in_std(decl),
         }
     }
 
@@ -67,6 +70,7 @@ impl AttributeSite {
             AttributeSite::ExternModule => "an `extern` module",
             AttributeSite::IntrinsicItem => "an `extern \"intrinsic\"` function, module or trait method, a parameter of one, or a trait",
             AttributeSite::DocComment => "a node that takes a doc comment (A.4 rule 1)",
+            AttributeSite::StandardNamespace => "a `mod` item of `std`",
         }
     }
 }
@@ -77,13 +81,14 @@ pub(super) struct AttributeCatalogue;
 
 impl AttributeCatalogue {
     /// The rows of A.1's table.
-    const ROWS: [(&'static str, AttributeSite); 6] = [
+    const ROWS: [(&'static str, AttributeSite); 7] = [
         ("derive", AttributeSite::Type),
         ("repr", AttributeSite::Enum),
         ("derivative", AttributeSite::ExternFunction),
         ("link", AttributeSite::ExternModule),
         ("doc", AttributeSite::DocComment),
         ("stage", AttributeSite::IntrinsicItem),
+        ("on_demand", AttributeSite::StandardNamespace),
     ];
 
     /// The kind of item the attribute `name` may sit on, or `None` when A.1 does not list it.

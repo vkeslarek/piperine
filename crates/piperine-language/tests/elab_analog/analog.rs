@@ -5,6 +5,7 @@
 
 use std::path::PathBuf;
 use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::arena_paths::ArenaPaths;
 use piperine_language_fixtures::observable_lines::ObservableLines;
 
 
@@ -61,7 +62,7 @@ fn a_lowered_expression_carries_its_type_and_the_origin_of_its_construct() {
     let piperine_ir::Statement::Let { initial_value: init, .. } = ir.statement(first) else { panic!("a `let`") };
     let call_col = src.lines().nth(1).unwrap().find("pnjlim").unwrap() as u32 + 1;
     let origin = ir.expression_origin(*init);
-    assert_eq!((origin.file.as_str(), origin.line, origin.column), ("top.msl", 2, call_col), "the start of the call");
+    assert_eq!((&*origin.file, origin.line, origin.column), ("top.msl", 2, call_col), "the start of the call");
     assert_eq!(ir.expression_type(*init), &piperine_ir::ValueType::F64);
 }
 
@@ -82,7 +83,10 @@ fn probes_and_environment_lower_to_their_nodes() {
     assert!(text.contains("let x = probe(a, gnd)"), "`v(a)` is a probe to ground: {text}");
     assert!(text.contains("let y = probe(a, k)"), "`v(a, k)` is between two body nodes: {text}");
     assert!(text.contains("let g = probe(k, gnd)"), "{text}");
-    assert!(text.contains("let e = (if temperature_given() { temperature() } else { 1.0 } + (gmin() * source_scale()))"), "the environment reads: {text}");
+    // re-pinned by T250 (C148): `temperature()` is the `Option<f64>` enum the run gives and `unwrap_or` the call of its `std` method
+    let text = ArenaPaths::named(&text);
+    let temperature = "if temperature_given() { (\"Option<f64>\"::Some(temperature()) : type \"std::option::Option<f64>\") } else { (\"Option<f64>\"::None() : type \"std::option::Option<f64>\") }";
+    assert!(text.contains(&format!("let e = (\"std::option::Option<T>.unwrap_or::<f64>\"({temperature}, 1.0) + (gmin() * source_scale()))")), "the environment reads: {text}");
 
     // The terminals are the body's node indices (ports in order), not names.
     let body = ir.bodies().find(|b| b.name() == "M").expect("body M");
@@ -316,6 +320,9 @@ fn the_device_bodies_equal_the_structural_goldens() {
     assert!(ir.check().is_empty(), "{:?}", ir.check());
     let (text, observables) = ObservableLines::split(&ir.print_structural());
     assert_eq!(observables, ObservableLines::diode(), "the named `let`s of the diode");
+    // a reference to the type arena is compared by the path of its type: the design holds the types of `std` its nets read
+    // before the `Option<f64>` of the diode, the hand-built golden only that one (T250, C148)
+    let text = ArenaPaths::named(&text);
     for (file, heads) in [
         ("resistor.txt", &["nature Electrical", "body Resistor"][..]),
         ("capacitor.txt", &["body Capacitor"][..]),
@@ -324,7 +331,7 @@ fn the_device_bodies_equal_the_structural_goldens() {
         ("diode.txt", &["body Diode", "fn pnjlim", "fn vt"][..]),
     ] {
         let golden_path: PathBuf = [env!("CARGO_MANIFEST_DIR"), "..", "piperine-ir", "tests", "golden", file].iter().collect();
-        let golden = std::fs::read_to_string(&golden_path).unwrap_or_else(|e| panic!("{}: {e}", golden_path.display()));
+        let golden = ArenaPaths::named(&std::fs::read_to_string(&golden_path).unwrap_or_else(|e| panic!("{}: {e}", golden_path.display())));
         for head in heads {
             assert_eq!(Block::of(&text, head), Block::of(&golden, head), "`{head}` of {file}");
         }
@@ -449,13 +456,24 @@ fn a_non_positive_abstol_is_e0204() {
 
 #[test]
 fn last_accepted_lowers_to_its_term() {
-    // §14.15, ABI §6.1.2: one call is one site, whose input is lowered standalone and whose value is the pin
+    // §14.15, ABI §6.1.2: one call is one site, whose input the block computes where the call stands and whose value is the pin
     // `last_accepted<k>.value`; the `Option` is present in a transient analysis away from the equilibrium solve
     let src = "module M(a: Electrical, o: Electrical) {}\nanalog for M { let y = last_accepted(v(a, gnd)); v(o, gnd) +> y.unwrap_or(0.0) + y.unwrap_or(1.0); }\nmodule Top() { signal a: Electrical; signal o: Electrical; let m = M {}(a, o); }";
     let ir = SourceElaboration::ir(src, "Top");
     let body = ir.bodies().find(|b| b.name() == "M").expect("the body M");
     assert_eq!(body.last_accepted().len(), 1);
     let text = ir.to_string();
-    assert!(text.contains("last_accepted0(probe(a, gnd)"), "{text}");
+    assert!(text.contains("last_accepted0(last_accepted0_input)") && text.contains("let last_accepted0_input$raw = probe(a, gnd)"), "{text}");
     assert!(text.contains("last_accepted0.value"), "{text}");
+}
+
+#[test]
+fn a_guarded_limit_reading_a_limit_let_makes_one_site_per_call() {
+    // §14.7.2a: the input of the second `limit` reads the first's result, its own site, never a second one
+    let src = "fn keep(new: f64, old: f64) -> f64 { new }\nmodule D(a: Electrical) { }\nanalog for D { if v(a) > 0.0 { let x = limit(v(a), |n, o| n); let y = limit(x - 1.0, keep); i(a) +> y; } else { let x = -limit(v(a), keep); let y = limit(x + 1.0, keep); i(a) +> y; } }\nmodule Top() { let d = D { }(gnd); }";
+    let ir = SourceElaboration::ir(src, "Top");
+    let body = ir.bodies().find(|b| b.name() == "D").expect("body D");
+    let names: Vec<&str> = body.limits().iter().map(|site| site.name.as_str()).collect();
+    assert_eq!(names, ["x", "y", "limit2", "y3"], "one site per `limit` written");
+    assert!(body.limits().iter().all(|site| site.enabled.is_some()), "each carries its condition");
 }

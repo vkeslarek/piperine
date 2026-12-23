@@ -138,6 +138,27 @@ impl PrintedLine {
             && col.is_some_and(|c| c.parse::<u32>().is_ok())
     }
 
+    /// Whether `line` is `/// MSL <path>, …, written at <file>:<line>:<col>.`, the doc line that locates a source type: the
+    /// type and the impls of the traits it derives (its `Carried` bytes and levels, its `Default`) are that one item.
+    fn locates_type(line: &str) -> bool {
+        let Some(body) = line.trim_start().strip_prefix("/// MSL `") else { return false };
+        let Some((_, origin)) = body.rsplit_once(" written at ") else { return false };
+        PrintedLine::locates(&format!("// {} @ {}", body, origin.trim_end_matches('.')))
+    }
+
+    /// The name of the source type a top-level `pub enum` or `pub struct` line declares, without its generic arguments.
+    fn type_name(line: &str) -> Option<&str> {
+        let rest = line.strip_prefix("pub enum ").or_else(|| line.strip_prefix("pub struct "))?;
+        rest.split(['<', ' ', '(', ';', '{']).next().filter(|name| !name.is_empty())
+    }
+
+    /// The source type a top-level `impl … for <type>` line implements a trait for, among `types`.
+    fn implemented_type<'t>(line: &str, types: &'t BTreeSet<String>) -> Option<&'t String> {
+        let (_, target) = line.strip_prefix("impl")?.rsplit_once(" for ")?;
+        let name = target.split(['<', ' ', '{']).next()?;
+        types.get(name)
+    }
+
     /// The kind of item a line opens, if it opens one the golden spec names.
     fn item(line: &str) -> Option<&'static str> {
         let t = line.trim_start();
@@ -269,8 +290,25 @@ fn every_item_sits_under_its_path_and_origin() {
         let text = PrintedSource::source(ir);
         let lines: Vec<&str> = text.lines().collect();
         let mut seen = std::collections::BTreeMap::new();
+        // the source types a `/// MSL` doc line locates (T250: the `Option<f64>` the diode reaches), and whether the line
+        // is inside one of their trait impls, whose methods are members of that located item
+        let mut types = BTreeSet::new();
+        let mut in_type_impl = false;
         for (i, line) in lines.iter().enumerate() {
+            if let Some(type_name) = PrintedLine::type_name(line) {
+                let doc = lines[..i].iter().rev().find(|l| !l.starts_with("#["));
+                assert!(doc.is_some_and(|l| PrintedLine::locates_type(l)), "{name}: the type on line {} has no `/// MSL path, written at file:line:col` above it: {line}", i + 1);
+                types.insert(type_name.to_string());
+            }
+            if PrintedLine::implemented_type(line, &types).is_some() {
+                in_type_impl = true;
+            } else if *line == "}" {
+                in_type_impl = false;
+            }
             let Some(kind) = PrintedLine::item(line) else { continue };
+            if in_type_impl && kind == "fn" {
+                continue;
+            }
             *seen.entry(kind).or_insert(0) += 1;
             // an attribute sits between an item and its comment
             let mut above = i.checked_sub(1).map(|j| lines[j]);
@@ -290,11 +328,12 @@ fn every_item_sits_under_its_path_and_origin() {
 fn each_function_is_a_generic_fn_and_each_body_a_device_mod() {
     let (_, diode) = GoldenDesigns::core().into_iter().find(|(n, _)| *n == "diode").expect("the diode");
     let text = PrintedSource::source(diode.clone());
-    // the two IR functions the diode reaches (std/analog.msl's vt and pnjlim), generic over Real
+    // the three IR functions the diode reaches (std/analog.msl's vt and pnjlim, and std/option.msl's `unwrap_or` at `f64`,
+    // T250), generic over Real, each under the Rust spelling of its name
     let fns: Vec<&str> = text.lines().filter(|l| l.starts_with("fn ")).collect();
     assert_eq!(fns.len(), diode.functions().count(), "{fns:?}");
     for f in diode.functions() {
-        let prefix = format!("fn {}<R: RuntimeReal>(", f.name());
+        let prefix = format!("fn {}<R: RuntimeReal>(", Text::identifier(f.name()));
         assert!(fns.iter().any(|l| l.starts_with(&prefix)), "no `{prefix}…` in {fns:?}");
     }
     // one module per running body, each with its type and its DeviceImplementation impl

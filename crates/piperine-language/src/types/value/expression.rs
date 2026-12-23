@@ -6,8 +6,9 @@ use crate::refusal::forms::ValueForm;
 use crate::refusal::RefusedForm;
 use crate::msl::lexer::NumberLiteral;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, StructClass, SyntaxUnaryOperator};
+use crate::pom::{DeclarationId, NumberFamily, BodyArgument, BinaryOperator, BlockNode, ExpressionNode, FileId, DeclarationKind, BodyExpressionId, BodyExpressionKind, FnParamData, GenericParamData, LanguageItem, LiteralKind, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind, PathId, StructClass, SyntaxUnaryOperator};
 use crate::stack::Stack;
+use crate::types::generics::GenericsSolver;
 
 use super::ExpressionTyping;
 use crate::types::traits::derives::DerivedTrait;
@@ -32,6 +33,9 @@ impl ExpressionTyping<'_, '_> {
             self.modules().handle_argument(expr, expected);
             return;
         }
+        if self.optional_reference_argument(expr, expected) {
+            return;
+        }
         self.lifted_argument(expr, expected);
     }
 
@@ -52,9 +56,19 @@ impl ExpressionTyping<'_, '_> {
                     return;
                 }
             }
+            // a position that names a reference type keeps the reference (§3.1.6, `references.rs`)
+            if self.reference_stands(expr, expected) {
+                return;
+            }
             let found = self.expected_flow(expr, &node, file, expected, code);
             self.report_found_mismatch(expr, file, node.span, found.clone(), expected, code);
-            self.settle_checked(expr, found, expected);
+            // the value of a branch or a block that stays a reference is read as what the carrier holds
+            match expected {
+                CheckedType::Carrier { .. } if matches!(node.kind, BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } | BodyExpressionKind::Block(_)) => {
+                    self.state.result.expressions[expr.index()] = Some(crate::types::module::ModuleTyping::handle_read_type(expected));
+                }
+                _ => self.settle_checked(expr, found, expected),
+            }
         })
     }
 
@@ -84,6 +98,7 @@ impl ExpressionTyping<'_, '_> {
             }
             BodyExpressionKind::Block(block) => self.statements_as(&block.statements, Some(expected), code),
             BodyExpressionKind::Closure { .. } => self.closure(expr, expected),
+            BodyExpressionKind::Path(_) if let CheckedType::Fn(params, result, _) = expected && let Some(function) = self.generic_function_named(expr) => self.expected_generic_function(expr, function, params, result),
             BodyExpressionKind::If { condition: cond, then, else_: Some(else_) } => self.if_as(*cond, then, *else_, expected, code),
             // `100` where an `f64` is required: an integer literal with no suffix never converts (§1 rule 7); a suffixed one has
             // its own type, which the mismatch names.
@@ -189,6 +204,9 @@ impl ExpressionTyping<'_, '_> {
         }
     }
 
+    /// The code of a committed value: the one place the mismatch of an elaboration value is worded by its missing `Repr`.
+    const COMMITTED_VALUE_CODE: &'static str = "E0432";
+
     /// `found`, the type `expr` was found to have where `expected` was wanted, is a mismatch of `expr` unless the two are
     /// compatible; an event read is the carrier concern's to report.
     pub(super) fn report_found_mismatch(&mut self, expr: BodyExpressionId, file: FileId, span: Span, found: Option<CheckedType>, expected: &CheckedType, code: &'static str) {
@@ -198,6 +216,10 @@ impl ExpressionTyping<'_, '_> {
         {
             if self.state.result.event_reads.contains(&expr) {
                 self.carriers().event_where_another_type_is_expected(expr, expected);
+            } else if code == Self::COMMITTED_VALUE_CODE && found.is_elaboration_value() && found != CheckedType::Event {
+                // `E0432` is the code of a committed value alone: an elaboration value has no `Repr` to be committed by
+                let message = format!("`{}` has no `Repr`: a carrier holds only a type that implements it (part I §2)", found.name(self.state.design));
+                self.coded(file, "E0112", span, message, "no `Repr`");
             } else {
                 let (expected_name, found_name) = (expected.name(self.state.design), found.name(self.state.design));
                 self.mismatch_coded(file, span, code, &expected_name, &found_name);
@@ -230,6 +252,22 @@ impl ExpressionTyping<'_, '_> {
         Some(CheckedType::Fn(params, Box::new(ret), Capture::nothing()))
     }
 
+    /// The generic function `expr` names, `None` for any other expression.
+    pub(super) fn generic_function_named(&self, expr: BodyExpressionId) -> Option<crate::pom::DeclarationId> {
+        self.function_named(expr).filter(|decl| self.state.design.declaration_data(*decl).generics_span.is_some())
+    }
+
+    /// A generic function's name where a function type is expected: its arguments are what the expected type gives
+    /// (§1.4.4, §3.8.6). `None` after a diagnostic.
+    fn expected_generic_function(&mut self, expr: BodyExpressionId, function: crate::pom::DeclarationId, params: &[CheckedType], result: &CheckedType) -> Option<CheckedType> {
+        self.require_visible_at(expr, function);
+        self.reach(function);
+        let params: Vec<Option<CheckedType>> = params.iter().cloned().map(Some).collect();
+        let found = self.generics().generic_function_value(expr, function, &params, Some(result))?;
+        self.state.result.expressions[expr.index()] = Some(found.clone());
+        Some(found)
+    }
+
     /// The type of `expr` from the expression alone; `None` after a diagnostic.
     pub(in crate::types) fn infer(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
         // a value part of a form typed at a `Lift` position is typed at that position
@@ -239,7 +277,7 @@ impl ExpressionTyping<'_, '_> {
         Stack::deep(|| {
             let in_event_position = self.state.values.event_slot == Some(expr);
             let mut ty = self.infer_kind(expr).map(|ty| self.resolved(&ty));
-            if ty == Some(CheckedType::Event) && !in_event_position {
+            if ty == Some(CheckedType::Event) && !in_event_position && !self.carriers().is_analog_event_placement(expr) {
                 ty = Some(self.carriers().event_out_of_place(expr));
             }
             self.modules().record_node_choice(expr, ty.as_ref());
@@ -348,6 +386,26 @@ impl ExpressionTyping<'_, '_> {
         Some(CheckedType::Str)
     }
 
+    /// Notes that the value of `expr`, an arithmetic expression through parentheses, is bound by a `let` with no type, so an
+    /// open integer literal in it stays open until a later use fixes it (§1.4.9): the choice of `Int<_>` an operator makes
+    /// for operands that are open literals is made where the value is read for a type, not where it is bound.
+    fn wait_for_use(&mut self, expr: BodyExpressionId) {
+        self.state.values.binding_results.insert(expr);
+        if let BodyExpressionKind::Parenthesized(inner) = self.state.design.expression_node(expr).kind {
+            self.wait_for_use(inner);
+        }
+    }
+
+    /// Whether the value of `whole` waits for a use, and so do its operands, which are noted before they are typed.
+    fn operands_wait_for_use(&mut self, whole: BodyExpressionId, lhs: BodyExpressionId, rhs: BodyExpressionId) -> bool {
+        let waits = self.state.values.binding_results.contains(&whole);
+        if waits {
+            self.wait_for_use(lhs);
+            self.wait_for_use(rhs);
+        }
+        waits
+    }
+
     /// The type of the binary operation `whole`, `lhs op rhs`: the operands are typed under the rule of `op` (§1.5).
     pub(super) fn binary(&mut self, whole: BodyExpressionId, op: BinaryOperator, lhs: BodyExpressionId, rhs: BodyExpressionId) -> Option<CheckedType> {
         let file = self.file_of_expression(lhs);
@@ -355,14 +413,15 @@ impl ExpressionTyping<'_, '_> {
         match op {
             BinaryOperator::Add | BinaryOperator::Sub | BinaryOperator::Mul | BinaryOperator::Div | BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual => {
                 let comparison = matches!(op, BinaryOperator::LessThan | BinaryOperator::LessEqual | BinaryOperator::GreaterThan | BinaryOperator::GreaterEqual);
+                let waits = self.operands_wait_for_use(whole, lhs, rhs);
                 let typed = match self.operator_by_trait(whole, op, lhs, rhs) {
                     OperatorTyping::Call(typed) => return typed,
                     OperatorTyping::BuiltIn(first_ty) => self.operands_of(first_ty, lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float() || t.is_open_float()),
                     OperatorTyping::Untouched => self.operands(lhs, rhs, comparison, |t| t.is_integer() || t.is_other_float() || t.is_open_float()),
                 };
                 let ty = match (typed, OperatorTrait::of_binary(op)) {
-                    (Some(t), Some(operator)) => self.operands_chosen_by_trait(operator, &t),
-                    (Some(t), None) => t,
+                    (Some(t), Some(operator)) if !waits => self.operands_chosen_by_trait(operator, &t),
+                    (Some(t), _) => t,
                     (None, _) => CheckedType::F64,
                 };
                 Some(if comparison { CheckedType::Bool } else { ty })
@@ -388,7 +447,8 @@ impl ExpressionTyping<'_, '_> {
                     Some(t @ (CheckedType::F64 | CheckedType::F32 | CheckedType::F16 | CheckedType::F128 | CheckedType::Bool | CheckedType::UnsignedInteger(_) | CheckedType::Integer(_) | CheckedType::GenericInteger { .. } | CheckedType::OpenInteger(_) | CheckedType::GenericFloat { .. } | CheckedType::Str)) => self.check(second, &t),
                     // §1.3.10, H.8 rule 7: an enum, a struct, a tuple, an array, `()` or an `Option` compares
                     // when it implements `PartialEq`.
-                    Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_) | CheckedType::Unit) => {
+                    // a function type has no `PartialEq` (§1.2.10, H.10): `E0180` by the same rule as any type that lacks it
+                    Some(t) if t.is_composite() || matches!(t, CheckedType::Param(_) | CheckedType::Unit | CheckedType::Fn(..)) => {
                         self.check(second, &t);
                         let span = self.state.design.expression_node(first).span;
                         self.trait_typing().require_trait(file, span, &t, DerivedTrait::PartialEq);
@@ -406,6 +466,7 @@ impl ExpressionTyping<'_, '_> {
             }
             BinaryOperator::Rem | BinaryOperator::BitXor | BinaryOperator::BitAnd | BinaryOperator::BitOr => {
                 let bitwise = op != BinaryOperator::Rem;
+                let waits = self.operands_wait_for_use(whole, lhs, rhs);
                 let (first, _) = self.literal_last(lhs, rhs);
                 // `%` of two floats of one width is the truncated remainder (§1.5.22); a struct, an enum or a type parameter takes the operator from the `impl` of its trait; a built-in type does when the
                 // project writes an `impl` of the trait for it and the right operand is no bare literal (Appendix H.10)
@@ -415,7 +476,7 @@ impl ExpressionTyping<'_, '_> {
                     OperatorTyping::Untouched => self.infer(first),
                 };
                 match self.operands_of(first_ty, lhs, rhs, false, |t| t.is_integer() || (bitwise && *t == CheckedType::Bool) || (!bitwise && t.is_float())) {
-                    Some(t) => Some(OperatorTrait::of_binary(op).map_or_else(|| t.clone(), |operator| self.operands_chosen_by_trait(operator, &t))),
+                    Some(t) => Some(OperatorTrait::of_binary(op).filter(|_| !waits).map_or_else(|| t.clone(), |operator| self.operands_chosen_by_trait(operator, &t))),
                     // `%` of operands that are not numbers of one type has its error already (`E0180`), and reads as the
                     // M1 operators do, an `f64`
                     None if !bitwise => Some(CheckedType::F64),
@@ -502,8 +563,9 @@ impl ExpressionTyping<'_, '_> {
         if lhs_read != rhs_read {
             return if lhs_read { (rhs, lhs) } else { (lhs, rhs) };
         }
-        // a form with no type until its position gives one (`None`, `[]`) takes the type of the other operand (§1.4.4)
-        let (lhs_waits, rhs_waits) = (self.waiting_form(lhs).is_some_and(|form| form.needs_its_expected_type()), self.waiting_form(rhs).is_some_and(|form| form.needs_its_expected_type()));
+        // a form with no type until its position gives one (`None`, `[]`, a `panic`) takes the type of the other operand (§1.4.4)
+        let waits = |this: &mut Self, e: BodyExpressionId| this.is_panic_call(e) || this.waiting_form(e).is_some_and(|form| form.needs_its_expected_type());
+        let (lhs_waits, rhs_waits) = (waits(self, lhs), waits(self, rhs));
         if lhs_waits != rhs_waits {
             return if lhs_waits { (rhs, lhs) } else { (lhs, rhs) };
         }
@@ -511,6 +573,28 @@ impl ExpressionTyping<'_, '_> {
         // a bare float literal takes the type of the other operand (`2.0 * b` with `b: f16`), unless that operand is a bare integer
         // literal: `1 + 1.0` is typed from the float, so the integer literal is the one that does not convert
         if bare(self, lhs) && !bare(self, rhs) || self.bare_float_literal(lhs) && !self.bare_float_literal(rhs) && !bare(self, rhs) { (rhs, lhs) } else { (lhs, rhs) }
+    }
+
+    /// Whether `expr` is a call of `panic`, whose result its position types.
+    fn is_panic_call(&self, expr: BodyExpressionId) -> bool {
+        self.panic_path(expr).is_some()
+    }
+
+    /// Whether `expr` is a call of `panic` that writes no `::<T>`.
+    fn is_panic_without_type(&self, expr: BodyExpressionId) -> bool {
+        self.panic_path(expr).is_some_and(|path| {
+            let segment = self.state.design.path_node(path).segments.last();
+            GenericsSolver::angle_arguments(segment.and_then(|segment| segment.arguments.clone())).is_empty()
+        })
+    }
+
+    /// The path the call `expr` names `panic` by; `None` for any other expression.
+    fn panic_path(&self, expr: BodyExpressionId) -> Option<PathId> {
+        let design = self.state.design;
+        let BodyExpressionKind::Call { callee, .. } = &design.expression_node(design.same_value(expr)).kind else { return None };
+        let BodyExpressionKind::Path(path) = &design.expression_node(*callee).kind else { return None };
+        let PomResolution::Declaration(declaration) = design.path_node(*path).segments.last()?.resolution else { return None };
+        (design.language_items().item(declaration) == Some(LanguageItem::Panic)).then_some(*path)
     }
 
     /// The right operand of `<<` or `>>`: any integer type; a bare literal there
@@ -541,6 +625,7 @@ impl ExpressionTyping<'_, '_> {
         if let Some(source) = &source
             && *source != target
             && !self.cast_has_impl(source, &target)
+            && !self.is_own_type_once_literals_meet(source, &target)
         {
             let file = self.file_of_expression(operand);
             let span = self.state.design.expression_node(operand).span;
@@ -553,6 +638,16 @@ impl ExpressionTyping<'_, '_> {
             self.convert_capture(operand, &source, &target);
         }
         Some(target)
+    }
+
+    /// Whether `source`, whose open literals (`(Float<_>, Float<_>)` of `(2.0, 1.0)`) take the types at their places in `target`,
+    /// is `target` itself: the cast is then to its own type, which gives the value (§1.4.4, §1.4.5). The literals are met only
+    /// when they admit the target.
+    fn is_own_type_once_literals_meet(&mut self, source: &CheckedType, target: &CheckedType) -> bool {
+        if !self.state.literals.admits(source, target) || self.state.literals.meet(source, target).is_err() {
+            return false;
+        }
+        self.resolved(source) == *target
     }
 
     /// Whether `source as target` is the function of an `impl As<target> for source` that `std` writes, one per row of §1.4.5: the
@@ -865,6 +960,11 @@ impl ExpressionTyping<'_, '_> {
         if self.read_before_assignment(file, span, decl) {
             return local;
         }
+        if self.state.values.pending_functions.contains_key(&decl) {
+            let message = "a generic function held by a `let` with no written type takes its arguments from its first call: call it before using it as a value (§1.4.4)".to_string();
+            self.coded(file, "E0181", span, message, "generic arguments unknown");
+            return None;
+        }
         if self.state.values.pending_closures.contains_key(&decl) {
             let message = "a closure whose parameters have no written type is typed by its first call: call it before using it as a value (§1.4.4)".to_string();
             self.coded(file, "E0181", span, message, "parameter type unknown");
@@ -873,8 +973,6 @@ impl ExpressionTyping<'_, '_> {
         if local.is_none() && self.state.modules.is_open_let(decl) {
             return self.modules().self_read(file, span, decl);
         }
-        // a continuous `let` read where no probe may be written is judged once every declaration is typed (§8.3.10)
-        self.modules().note_const_read(file, span, decl);
         // a `let` of a placement names an instance (§8.2.14); one of a template holds a value of the module's
         // type, read and placed as a `const` or a param template is (§8.4.1, §8.4.4)
         if let Some(CheckedType::Module(module)) = &local
@@ -984,6 +1082,18 @@ impl ExpressionTyping<'_, '_> {
             },
             None => None,
         };
+        // nothing tells what `panic` gives a `let` that writes no type, and no `::<T>` does
+        if annotated.is_none()
+            && let Some(init) = init
+            && self.is_panic_without_type(init)
+        {
+            self.infer(init);
+            let span = self.state.design.expression_node(init).span;
+            let message = "the type `panic` gives cannot be inferred: nothing here expects one, so write `panic::<T>` or the type of the `let` (§1 rule 11)".to_string();
+            self.coded(file, "E0181", span, message, "generic arguments unknown");
+            self.state.values.poisoned.insert(*binding);
+            return;
+        }
         if annotated.is_none()
             && let Some(init) = init
             && let Some(closure) = self.closure_expression(init)
@@ -993,13 +1103,32 @@ impl ExpressionTyping<'_, '_> {
             self.defer_closure(*binding, closure);
             return;
         }
+        // `let g = idf;` of a generic function waits for its first call as a closure does (§1.4.4)
+        if annotated.is_none()
+            && let Some(init) = init
+            && self.generic_function_named(init).is_some()
+        {
+            self.state.values.pending_functions.insert(*binding, init);
+            return;
+        }
+        // a reference is bound where it is declared: it names what it stands for and is never assigned (§3.1.5)
+        if init.is_none() && matches!(annotated, Some(CheckedType::Carrier { .. })) {
+            let span = self.state.design.pattern_node(pat).span;
+            self.coded(file, "E0133", span, "a `let` of a reference type binds its reference where it is declared".to_string(), "a reference with no initializer");
+            self.state.values.poisoned.insert(*binding);
+            return;
+        }
         let bound = match (annotated, init) {
             (Some(t), Some(init)) => {
                 self.check(init, &t);
+                self.modules().note_reference_binding(*binding, &t);
                 Some(t)
             }
             // the local is a place where every value assigned to it meets the first (§1.2.11)
-            (None, Some(init)) => self.infer(init).map(|found| self.opened(&found)),
+            (None, Some(init)) => {
+                self.wait_for_use(init);
+                self.infer(init).map(|found| self.opened(&found))
+            }
             (annotated, None) => {
                 self.state.values.deferred.insert(*binding);
                 if let Some(t) = annotated {

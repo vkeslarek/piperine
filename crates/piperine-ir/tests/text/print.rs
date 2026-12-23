@@ -74,6 +74,13 @@ impl Cases {
             .expect("an expression of the variant")
     }
 
+    /// `name` as the text writes an item's name: verbatim when it is made of letters, digits, `_`, `.` and `$`, quoted
+    /// otherwise (the instance of a generic method, `"std::option::Option<T>.unwrap_or::<f64>"`).
+    fn printed_name(name: &str) -> String {
+        let plain = name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '$'));
+        if plain { name.to_string() } else { format!("{name:?}") }
+    }
+
     /// The golden of `name`: the structural form under `tests/golden/`, the full text under
     /// `tests/golden/full/`.
     fn golden_path(name: &str, structural: bool) -> std::path::PathBuf {
@@ -176,6 +183,8 @@ impl Rewrite {
                 "Closure" => Rewrite::id(&mut fields["body"], expressions),
                 "Limit" => ["unlimited", "limiter", "seed"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
                 "Stimulus" => ["magnitude", "phase"].iter().for_each(|k| Rewrite::id(&mut fields[*k], expressions)),
+                "VariantOf" => Rewrite::ids(&mut fields["fields"], expressions),
+                "IsVariant" | "VariantField" => Rewrite::id(&mut fields["expression"], expressions),
                 _ => {}
             }
         }
@@ -222,7 +231,7 @@ fn printed_text_shows_every_item() {
             assert!(text.contains(&format!("body {}  @", body.name())), "{}: body {}", case.name, body.name());
         }
         for function in case.ir.functions() {
-            assert!(text.contains(&format!("fn {}(", function.name())), "{}: fn {}", case.name, function.name());
+            assert!(text.contains(&format!("fn {}(", Cases::printed_name(&function.name()))), "{}: fn {}", case.name, function.name());
         }
         for instance in case.ir.instances() {
             assert!(text.contains(&format!("instance {}: ", instance.path())), "{}: {}", case.name, instance.path());
@@ -391,7 +400,7 @@ fn structural_text_is_the_tree_with_types() {
             assert!(text.lines().any(|l| l == format!("body {}", body.name())), "{}: body {}", case.name, body.name());
         }
         for function in case.ir.functions() {
-            assert!(text.contains(&format!("fn {}(", function.name())), "{}: fn {}", case.name, function.name());
+            assert!(text.contains(&format!("fn {}(", Cases::printed_name(&function.name()))), "{}: fn {}", case.name, function.name());
         }
         for instance in case.ir.instances() {
             assert!(text.contains(&format!("instance {}: ", instance.path())), "{}: {}", case.name, instance.path());
@@ -405,7 +414,8 @@ fn structural_text_is_the_tree_with_types() {
     // what its form implies.
     let diode = Cases::all().into_iter().find(|c| c.name == "diode").expect("diode").ir.print_structural();
     for line in [
-        "    let nvt = (n * vt(if temperature_given() { temperature() } else { 300.15 }))",
+        // re-pinned by T250 (C148): `temperature()` is the `Option<f64>` enum and `unwrap_or` the call of its `std` method
+        "    let nvt = (n * vt(\"std::option::Option<T>.unwrap_or::<f64>\"(if temperature_given() { (\"Option<f64>\"::Some(temperature()) : t0) } else { (\"Option<f64>\"::None() : t0) }, 300.15)))",
         "    let vcrit = (nvt * ln((nvt / (sqrt(2.0) * is))))",
         "    let vd = limit L0 (probe(a, k), |new, old| pnjlim(new, old, nvt, vcrit), seed vcrit)",
         "    let id = (is * (exp((vd / nvt)) - 1.0))",
@@ -413,7 +423,8 @@ fn structural_text_is_the_tree_with_types() {
     ] {
         assert!(diode.lines().any(|l| l == line), "missing {line:?} in {diode}");
     }
-    assert!(!diode.contains(" : "), "{diode}");
+    // no type is written but where a variant of the enum is built or read
+    assert!(diode.lines().filter(|line| line.contains(" : ")).all(|line| line.contains("\"Option<f64>\"::") || line.contains(" as variant ")), "{diode}");
 }
 
 #[test]

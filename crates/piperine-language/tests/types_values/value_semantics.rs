@@ -152,3 +152,9 @@ fn clone_as_a_method_is_e0161() {
         assert_eq!(found[0].diagnostic.help.as_deref(), Some("every value is copied; delete the name"), "{src}");
     }
 }
+
+#[test]
+fn a_generic_function_held_and_never_called_is_e0181() {
+    // T599: nothing gives `T`: one `E0181`, at the name
+    CheckedSource::assert_refused(&CheckedSource::source("fn idf<T>(x: T) -> T { x }", "let g = idf;"), "E0181", "never called");
+}

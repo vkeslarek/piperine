@@ -164,7 +164,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// Types each element index of `place` as an integer, once (§1.5.9).
-    pub(super) fn element_indexes(&mut self, place: &BundlePlace) {
+    pub(in crate::types) fn element_indexes(&mut self, place: &BundlePlace) {
         for index in &place.elements {
             if self.state.result.expressions[index.index()].is_none() {
                 self.expressions().integer_index(*index);

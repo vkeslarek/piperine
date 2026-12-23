@@ -1,8 +1,9 @@
 //! The `arenas` section: one line per expression and statement, and the id-level references.
 
+use crate::differentiate::Variable;
 use crate::ids::{ExpressionId, StatementId};
 use crate::model::{
-    BinaryOp, BodyData, ChildValue, EmitField, ValueEnvironment, EventSource, Expression, LevelPart, MathFn, ValueMethod, NodeRef, Operator, Projection, QuantityRole, Statement, Terminal, UnaryOp,
+    BinaryOp, BodyData, ChildValue, EmitField, ValueEnvironment, EventSource, Expression, MathFn, PresencePart, ValueMethod, NodeRef, Operator, Projection, QuantityRole, Statement, Terminal, UnaryOp,
 };
 use crate::real::IrReal;
 
@@ -218,6 +219,10 @@ impl<'a> IrPrinter<'a> {
                 let params: Vec<String> = params.iter().map(u32::to_string).collect();
                 format!("closure ({}) {}", params.join(", "), e(body))
             }
+            Expression::Dispatch { value, arms } => {
+                let arms: Vec<String> = arms.iter().map(|arm| format!("({}) {}", arm.environment.iter().map(u32::to_string).collect::<Vec<_>>().join(", "), e(&arm.body))).collect();
+                format!("dispatch {} [{}]", e(value), arms.join("; "))
+            }
             Expression::Probe { plus, minus } => format!("probe {} {}", terminal(plus), terminal(minus)),
             Expression::Environment(ValueEnvironment::Analysis(kind)) => format!("env analysis {kind:?}"),
             Expression::Environment(environment) => format!("env {}", IrPrinter::environment_name(*environment)),
@@ -244,18 +249,19 @@ impl<'a> IrPrinter<'a> {
             Expression::Convolution(k) => format!("convolution {k}"),
             Expression::LastAccepted(k) => format!("last_accepted {k}"),
             Expression::Noise(k) => format!("noise {k}"),
-            Expression::SessionParameter { parameter } => format!("simparam {parameter}"),
+            Expression::SessionParameter { parameter, part } => format!("simparam {parameter} {}", IrPrinter::presence(*part)),
             Expression::ParamPrevious(i) => format!("param_previous {i}"),
             Expression::Fired(i) => format!("fired {i}"),
             Expression::Same { first: a, second: b } => format!("same {} {}", e(a), e(b)),
-            Expression::LevelCast { expression, to, tags } => match tags {
-                Some(tags) => format!("level_cast {} to {to} tags {tags:?}", e(expression)),
-                None => format!("level_cast {} to {to}", e(expression)),
+            Expression::LevelCast { expression, to, tags, part } => match tags {
+                Some(tags) => format!("level_cast {} to {to} tags {tags:?} {}", e(expression), IrPrinter::presence(*part)),
+                None => format!("level_cast {} to {to} {}", e(expression), IrPrinter::presence(*part)),
             },
-            Expression::Unwrap { is, value, message } => match message {
-                Some(message) => format!("expect {} {} {message:?}", e(is), e(value)),
-                None => format!("unwrap {} {}", e(is), e(value)),
+            Expression::Ddx { value, variable } => match variable {
+                Variable::Potential { plus, minus } => format!("ddx {} probe {} {}", e(value), terminal(plus), terminal(minus)),
+                Variable::Flow { branch } => format!("ddx {} flow b{branch}", e(value)),
             },
+            Expression::Unwrap { expression, variant, field, message } => format!("unwrap {} v{variant} .{field} {message:?}", e(expression)),
             Expression::Loop { body } => format!("loop ({})", IrPrinter::statement_ids(body)),
             Expression::While { condition: cond, body } => format!("while {} ({})", e(cond), IrPrinter::statement_ids(body)),
             Expression::ForRange { local, low, high, inclusive, reverse, body } => {
@@ -264,6 +270,7 @@ impl<'a> IrPrinter<'a> {
             }
             Expression::Break(value) => format!("break {}", opt(value)),
             Expression::Continue => "continue".to_string(),
+            Expression::Panic { message } => format!("panic {}", e(message)),
             Expression::Return(value) => format!("return {}", opt(value)),
             Expression::FunctionRef(function) => format!("function_ref fn {}", function.0),
             Expression::CallValue { callee, arguments: args } => format!("call_value {} ({})", e(callee), ids(args)),
@@ -277,9 +284,15 @@ impl<'a> IrPrinter<'a> {
             Expression::Length(expression) => format!("length {}", e(expression)),
             Expression::IsVariant { expression, variant } => format!("is_variant {} v{variant}", e(expression)),
             Expression::VariantField { expression, variant, field } => format!("variant_field {} v{variant} .{field}", e(expression)),
-            Expression::OptionPack { is, value } => format!("option_pack {} {}", e(is), e(value)),
-            Expression::OptionPart { option, part } => format!("option_part {} {}", e(option), if *part == LevelPart::Is { "is" } else { "value" }),
             Expression::Default(value_type) => format!("default {value_type}"),
+        }
+    }
+
+    /// The read a form whose value may be absent makes: `present` or `value`.
+    pub(super) fn presence(part: PresencePart) -> &'static str {
+        match part {
+            PresencePart::Present => "present",
+            PresencePart::Value => "value",
         }
     }
 

@@ -13,6 +13,8 @@ use crate::pom::{BodyArgument, DeclarationId, DeclarationKind, BodyExpressionId,
 
 use super::visibility::MemberVisibility;
 use super::ExpressionTyping;
+use super::lengths::EvaluatedInteger;
+use crate::evaluation::ConstPosition;
 use super::call::{CallParameters, PositionalCallee};
 use crate::types::{Capture, CheckedType, ConstTerm, Length, Nominal};
 
@@ -100,7 +102,7 @@ impl ExpressionTyping<'_, '_> {
         let data = self.state.design.declaration_data(decl).clone();
         let name = data.name.as_ref().map_or("", |n| n.text.as_str());
         if matches!(&data.kind, DeclarationKind::Struct(s) if s.bundle == Some(true)) || self.holds_carriers(decl) {
-            // the type of a handle: a bundle is named, never held (`bundle_handles.rs`)
+            // the type of a handle: a bundle is named, never held (`references.rs`)
             if self.state.modules.naming_bundle() {
                 return true;
             }
@@ -181,15 +183,30 @@ impl ExpressionTyping<'_, '_> {
         Some(CheckedType::Array(Box::new(element), length))
     }
 
+    /// The length `len` of an array type or an array repeat: a number the folder reads off it, a length over const
+    /// parameters, one that reads a module param, or the value the evaluator gives it in demand order (P3.2). `Some(None)`
+    /// when it has none and no diagnostic said so yet, `None` when one did.
+    fn constant_length(&mut self, file: FileId, len: BodyExpressionId) -> Option<Option<Length>> {
+        if let Some(length) = self.fold_length(len).map(Length::Fixed).or_else(|| self.generic_length(len)).or_else(|| self.module_param_length(len)) {
+            return Some(Some(length));
+        }
+        match self.evaluated_integer(file, len, ConstPosition::ArrayLength) {
+            EvaluatedInteger::Value(value) => Some(u64::try_from(value).ok().map(Length::Fixed)),
+            EvaluatedInteger::NotOne | EvaluatedInteger::Beyond | EvaluatedInteger::Negative(_) => Some(None),
+            EvaluatedInteger::Reported => None,
+        }
+    }
+
     /// The length `len` of an array type: a number the checker folds, a length over const parameters, or one that reads a
     /// module param; else `E0188` naming it (§1.2.5).
     pub(in crate::types) fn array_length(&mut self, file: FileId, span: Span, len: BodyExpressionId) -> Option<Length> {
-        let Some(length) = self.fold_length(len).map(Length::Fixed).or_else(|| self.generic_length(len)).or_else(|| self.module_param_length(len)) else {
+        // the position is noted first, so a length that is later than `const` is judged whether or not it types (`E0188` beside the type's own fault)
+        self.state.positions.note(len, 1, "the length of an array type");
+        let Some(length) = self.constant_length(file, len)? else {
             let what = self.expression_name(len);
             self.coded(file, "E0188", span, format!("the length of an array type is a constant, and {what} is not one the checker folds (§1.2.5)"), "not a constant");
             return None;
         };
-        self.state.positions.note(len, 1, "the length of an array type");
         Some(length)
     }
 
@@ -454,7 +471,7 @@ impl ExpressionTyping<'_, '_> {
         Some(CheckedType::array(element, items.len() as u64))
     }
 
-    /// `[x; N]` (§1.2.5): `x` is `Copy`; `N` a const expression the checker folds, else `E0180`
+    /// `[x; N]` (§1.2.5): `x` is `Copy`; `N` a const expression the checker folds or evaluates, else `E0180`
     /// naming it (the specification gives no code of its own, D6).
     pub(super) fn array_repeat(&mut self, expr: BodyExpressionId, element: BodyExpressionId, len: BodyExpressionId, expected: Option<&CheckedType>) -> Option<CheckedType> {
         let file = self.file_of_expression(expr);
@@ -466,7 +483,7 @@ impl ExpressionTyping<'_, '_> {
             _ => self.infer(element),
         };
         // `[x; N + 1]`: a length over const parameters is generic, folded at an instantiation (§3.8.3)
-        let Some(length) = self.fold_length(len).map(Length::Fixed).or_else(|| self.generic_length(len)).or_else(|| self.module_param_length(len)) else {
+        let Some(length) = self.constant_length(file, len)? else {
             let span = self.state.design.expression_node(len).span;
             let what = self.expression_name(len);
             self.mismatch_text(file, span, "a constant array length", &what);

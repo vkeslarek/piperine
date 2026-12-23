@@ -4,7 +4,7 @@
 //! (§3.7.8), and `Type::f` and `Type::NAME` name an associated function and a constant.
 
 use crate::msl::Span;
-use crate::pom::{BodyArgument, BodyExpressionKind, DeclarationId, DeclarationKind, BodyExpressionId, FileId, FnParamData};
+use crate::pom::{LanguageItem, BodyArgument, BodyExpressionKind, DeclarationId, DeclarationKind, BodyExpressionId, FileId, FnParamData};
 
 use crate::types::generics::bounds::BoundCheck;
 use super::visibility::MemberVisibility;
@@ -679,8 +679,10 @@ impl ExpressionTyping<'_, '_> {
     /// the elaborator lowers. An iterator a row yields has the reversibility H.7 rule 3 gives it, which `Iterator<T>` does
     /// not write. `None` after a refusal.
     pub(in crate::types) fn intrinsic_method_call(&mut self, expr: BodyExpressionId, recv: BodyExpressionId, recv_ty: &CheckedType, function: DeclarationId, row: CalleeMethod, args: &[BodyArgument]) -> Option<CheckedType> {
-        // H.7 rule 3: `rev` is no method of an iterator that cannot run backwards
-        if row == CalleeMethod::IteratorRev && matches!(recv_ty, CheckedType::Iterator { reversible: false, .. }) {
+        // H.6 rule 3: a range without both bounds is no iterator, so no method of one is its own; H.7 rule 3: `rev` is no method of an
+        // iterator that cannot run backwards
+        let open_range = row.is_iterator_row() && matches!(recv_ty, CheckedType::Range { iterable: false, .. });
+        if open_range || (row == CalleeMethod::IteratorRev && matches!(recv_ty, CheckedType::Iterator { reversible: false, .. })) {
             let node = self.state.design.expression_node(expr).clone();
             let file = self.file_of_expression(expr);
             return self.method_not_found(&node, recv_ty, file);
@@ -707,6 +709,9 @@ impl ExpressionTyping<'_, '_> {
         if row == CalleeMethod::ArrayContains {
             self.trait_typing().reach_part_equal_functions(recv_ty);
         }
+        if row == CalleeMethod::IteratorSum {
+            self.reach_sum_items(&result);
+        }
         let reversible = if row == CalleeMethod::IteratorZip { self.zip_can_run_backward(recv_ty, args) } else { recv_ty.iterator_result_can_run_backward(row) };
         Some(match (result, reversible) {
             (CheckedType::Iterator { element, .. }, Some(reversible)) => CheckedType::Iterator { element, reversible },
@@ -714,10 +719,25 @@ impl ExpressionTyping<'_, '_> {
         })
     }
 
+    /// Reaches the written `add` and `ZERO` a `sum` of elements of type `element` runs (H.7 rule 9), so that they are
+    /// checked before a const expression evaluates them.
+    fn reach_sum_items(&mut self, element: &CheckedType) {
+        if !matches!(element, CheckedType::Struct(_) | CheckedType::Enum(_) | CheckedType::Param(_)) {
+            return;
+        }
+        for item in [LanguageItem::AddFunction, LanguageItem::ZeroConstant] {
+            let written = match (element, self.state.design.language_items().declaration(item)) {
+                (CheckedType::Param(_), Some(declared)) => self.state.traits.implementations_of(declared),
+                _ => self.state.traits.library_functions(item, element),
+            };
+            written.into_iter().for_each(|declared| self.reach(declared));
+        }
+    }
+
     /// Whether the iterator `a.zip(b)` yields can run backwards (H.7 rule 3: `Reversible` is implemented for a `zip` of reversible
     /// sources): the receiver `recv_ty` and the argument `b`, an iterator, an integer range or an array, both can.
     fn zip_can_run_backward(&mut self, recv_ty: &CheckedType, args: &[BodyArgument]) -> Option<bool> {
-        let receiver = matches!(recv_ty, CheckedType::Iterator { reversible: true, .. });
+        let receiver = recv_ty.is_reversible_source();
         let other = match args.first().and_then(|argument| self.infer(argument.value))? {
             CheckedType::Array(..) | CheckedType::Range { iterable: true, .. } => true,
             CheckedType::Iterator { reversible, .. } => reversible,

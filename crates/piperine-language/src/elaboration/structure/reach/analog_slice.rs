@@ -1,0 +1,104 @@
+//! The part of an `analog` block that computes some of its `let`s: what a parent's read of `inst.analog.name` lowers (part III
+//! §8.2.8). A contribution, a call for its effect and a `let` nothing wanted reads are left out, so the reader places no site the
+//! value does not need; what is kept is lowered as written, under its own control flow.
+//!
+//! A slice is a work list run backwards over the block's [`BlockDependencies`]: a wanted binding wakes the statements that bind
+//! or assign it, a statement is kept once it is reached and the statement that holds it is kept, and what a kept statement reads is
+//! wanted in turn. It costs the statements it keeps, not the block.
+
+use std::collections::BTreeSet;
+use std::rc::Rc;
+
+use crate::pom::{BodyExpressionId, BodyStatementId, DeclarationId};
+
+use super::block_dependencies::BlockDependencies;
+
+/// The statements of an `analog` block left out when it is lowered for some of its `let`s.
+#[derive(Debug)]
+pub(in crate::elaboration) struct AnalogSlice {
+    /// The def-use table of the block sliced.
+    table: Rc<BlockDependencies>,
+    /// The statements kept, by their place in the table.
+    kept: BTreeSet<usize>,
+    /// The expressions of the statements kept, with those of every block inside them, in the order the block writes them.
+    kept_expressions: Vec<BodyExpressionId>,
+}
+
+impl AnalogSlice {
+    /// The slice of the block `table` describes that computes the `let`s `targets` bind.
+    pub(in crate::elaboration) fn of(table: Rc<BlockDependencies>, targets: &BTreeSet<DeclarationId>) -> Self {
+        let mut work = SliceWork { table: &table, wanted: targets.clone(), pending: targets.iter().copied().collect(), reached: BTreeSet::new(), kept: BTreeSet::new() };
+        work.run();
+        let kept = work.kept;
+        // the places are in the order of a walk of the block, so is this list
+        let kept_expressions = kept.iter().flat_map(|place| table.statement(*place).expressions.iter().copied()).collect();
+        AnalogSlice { table, kept, kept_expressions }
+    }
+
+    /// Whether `statement` is left out: a statement the table places, under no statement that is itself left out.
+    pub(in crate::elaboration) fn drops(&self, statement: BodyStatementId) -> bool {
+        self.table.place(statement).is_some_and(|place| !self.kept.contains(&place) && self.table.statement(place).parent.is_none_or(|parent| self.kept.contains(&parent)))
+    }
+
+    /// The expressions the kept statements write, at any depth of a control statement.
+    pub(in crate::elaboration) fn kept_expressions(&self) -> &[BodyExpressionId] {
+        &self.kept_expressions
+    }
+
+    /// How many statements the slice keeps: the steps its work list took.
+    pub(in crate::elaboration) fn steps(&self) -> usize {
+        self.kept.len()
+    }
+}
+
+/// The backward work list of one slice.
+struct SliceWork<'t> {
+    /// The def-use table of the block.
+    table: &'t BlockDependencies,
+    /// The bindings the targets depend on, the targets included.
+    wanted: BTreeSet<DeclarationId>,
+    /// The wanted bindings whose statements are not woken yet.
+    pending: Vec<DeclarationId>,
+    /// The statements that bind or assign a wanted binding, or leave a loop.
+    reached: BTreeSet<usize>,
+    /// The reached statements whose holding statement is kept too.
+    kept: BTreeSet<usize>,
+}
+
+impl SliceWork<'_> {
+    /// Wakes statements until no wanted binding is left.
+    fn run(&mut self) {
+        let table = self.table;
+        while let Some(binding) = self.pending.pop() {
+            for place in table.defining_places(binding) {
+                if self.reached.insert(*place) && table.statement(*place).parent.is_none_or(|parent| self.kept.contains(&parent)) {
+                    self.keep(*place);
+                }
+            }
+        }
+    }
+
+    /// Keeps the statement at `place`, wants what it reads, and keeps the statements inside it that were reached and waiting for it.
+    fn keep(&mut self, place: usize) {
+        let table = self.table;
+        let statement = table.statement(place);
+        if statement.effect || !self.kept.insert(place) {
+            return;
+        }
+        for binding in &statement.reads {
+            if self.wanted.insert(*binding) {
+                self.pending.push(*binding);
+            }
+        }
+        for child in &statement.children {
+            let inside = table.statement(*child);
+            // a `break`, a `continue` or a `return` of a kept loop is kept whatever is wanted
+            if inside.leaves_loop {
+                self.reached.insert(*child);
+            }
+            if self.reached.contains(child) {
+                self.keep(*child);
+            }
+        }
+    }
+}

@@ -4,7 +4,6 @@
 use piperine_ir::TypeConstant;
 
 use super::{Bindings, CompositeKind, ConstEval, ConstFault, ConstTree};
-use crate::refusal::forms::ConstantForm;
 use crate::elaboration::functions::instances::ConcreteValue;
 use crate::elaboration::structure::templates::{TemplateValue, Templates};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyFieldInitializer, PomResolution};
@@ -56,12 +55,17 @@ impl ConstEval<'_, '_> {
             GenericValue::Const(term) => match self.substitution.apply_term(term) {
                 ConstTerm::Value(number) => Ok(ConcreteValue::Const(number)),
                 ConstTerm::Bool(flag) => Ok(ConcreteValue::Bool(flag)),
-                ConstTerm::Expression(folded) => match self.value(folded, bindings)? {
-                    TypeConstant::Integer(number) => Ok(ConcreteValue::Const(number)),
-                    TypeConstant::Bool(flag) => Ok(ConcreteValue::Bool(flag)),
-                    _ => Err(ConstFault::refused(expr, ConstantForm::ConstArgumentOfTemplateThatIsNot)),
+                // an integer expression over the const parameters is folded as the argument of a call is (`substitution_here`):
+                // the check gives its literals no type of their own where the template is read as a value
+                ConstTerm::Expression(folded) => match self.integer(folded).and_then(|count| i128::try_from(count).ok()) {
+                    Some(count) => Ok(ConcreteValue::Const(count)),
+                    None => match self.value(folded, bindings)? {
+                        TypeConstant::Integer(number) => Ok(ConcreteValue::Const(number)),
+                        TypeConstant::Bool(flag) => Ok(ConcreteValue::Bool(flag)),
+                        _ => Err(ConstFault::mistyped(expr, "a const argument of a template that is not an integer or a `bool`")),
+                    },
                 },
-                ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => Err(ConstFault::refused(expr, ConstantForm::GenericArgumentOfTemplateThatIsStill)),
+                ConstTerm::Param(_) | ConstTerm::Width(_) | ConstTerm::Inferred(_) => Err(ConstFault::without_row(expr, "a generic argument of a template that is still a parameter")),
             },
         }
     }
@@ -72,15 +76,15 @@ impl ConstEval<'_, '_> {
     /// default of the module's param, folded over the params of the template so far (a default may read an earlier param).
     pub(in crate::elaboration) fn template_param(&mut self, expr: BodyExpressionId, number: TypeConstant, name: &str) -> Result<TypeConstant, ConstFault> {
         let Some(template) = self.templates.get(number).cloned() else {
-            return Err(ConstFault::refused(expr, ConstantForm::FieldReadOfValueThatIsNot));
+            return Err(ConstFault::mistyped(expr, "a field read of a value that is not a template"));
         };
         let Some(param) = self.design.declaration_data(template.module).children.iter().copied().find(|child| {
             let data = self.design.declaration_data(*child);
             matches!(data.kind, DeclarationKind::Param(_)) && data.name.as_ref().is_some_and(|own| own.text == name)
         }) else {
-            return Err(ConstFault::refused_with(expr, ConstantForm::ParamTemplateModuleDoesNotHave, [name.to_string()]));
+            return Err(ConstFault::mistyped(expr, &format!("a param `{}` the template's module does not have", name)));
         };
-        self.template_bindings(&template)?.get(param).ok_or(ConstFault::refused_with(expr, ConstantForm::ParamOfTemplateWhichHasNoValue, [name.to_string()]))
+        self.template_bindings(&template)?.get(param).ok_or(ConstFault::mistyped(expr, &format!("the param `{}` of a template, which has no value", name)))
     }
 
     /// The value of every param of the module of `template` that has one: what its block binds, else the default, folded over

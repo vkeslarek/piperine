@@ -143,7 +143,7 @@ followed before the answer came.
 | 23 | A seventh stage, `solve` (`now()`, `is_static()`, `freq()`, `gmin()`, `source_scale()`), below a probe | Confirm. Nothing a model writes changes; it lets T1 state §11 rule 3 | Confirm | Answered 2026-12-11: confirmed |
 | 24 | GAPS rows U2 and U9 ("no second implementation") | (a) Closed by statement: one implementation is the design since `interpreter-removal` (MD-92); EVAL-09's test is the standing cross-check (default). (b) Kept open under `conformance` | (a) | Answered 2026-12-11: (a), the recommendation |
 | 25 | CD-104: the default `etol` of `cross(e)` | (a) The `abstol` of the quantity of the probes `e` reads when they are all of one quantity, else the session default (default). (b) The entry's wording: the probe when `e` is `probe − constant`, a rule on the shape of an argument | (a) | Answered 2026-12-11: (a), the recommendation |
-| 26 | A text chosen at run time as a record field | (a) Add a text leaf to the ABI's record fields and an index to `EmitField::Text` (default). (b) Refuse a text with more than one leaf at an `emit` (`E0606`) | (a) | Answered 2026-12-11: (a), the recommendation |
+| 26 | A text chosen at run time as a record field | (a) Add a text leaf to the ABI's record fields and an index to `EmitField::Text` (default; in the IR the index is an `EmitField::Value` of `ValueType::Text`, PARA REVISAO 2026-12-22). (b) Refuse a text with more than one leaf at an `emit` (`E0606`) | (a) | Answered 2026-12-11: (a), the recommendation |
 | 27 | `ddx` through a captured value differentiates (`let k = v(a) * 3.0; let f = \|x: f64\| x * k; ddx(f(2.0), v(a))` is 6). `P0001` today, so nothing moves | Confirm | Confirm | Answered 2026-12-11: confirmed. The user's note: "ddx é operador analógico" (it agrees with exception 12, `ddx` written in `analog`) |
 
 ### The user's amendments of 2026-12-11
@@ -245,7 +245,7 @@ before the redesign of the front end, and their tests are final: a later phase m
 **Acceptance Criteria**:
 1. WHEN the host names `Top.g.id` and `id` is a named `let` at the top level of the body or of the `analog` block of `g`, of a type with `Repr` THEN `--print`, a table column and a record SHALL give its value at the accepted solution.
 2. IF the path names a `let` of a nested block or a `let` of an elaboration-value type THEN the system SHALL report `E0801`.
-3. WHEN an `analog` `let` has the name of a param, a port, a signal or a body `let` of its module THEN the path SHALL name the item of the body and the shadowing `let` SHALL NOT be listed in the metadata.
+3. WHEN an `analog` `let` has the name of a param, a port, a signal or a body `let` of its module THEN the path SHALL name the item of the body and the shadowing `let` SHALL be listed only under `<instance>.analog.<name>` (amended by SM-24, the coordinator's ruling of 2026-12-22).
 4. WHEN one block binds a name twice THEN the metadata SHALL list it once, with the value of its last binding.
 
 **SM-04. An array param of a placed module reads a param (SM-SC4, L101; T1).**
@@ -369,6 +369,71 @@ before the redesign of the front end, and their tests are final: a later phase m
 1. WHEN `Bjt`, `Capacitor`, `SemiconductorCapacitor`, `VoltageControlledCurrentSource`, `CurrentSource` or a resistor is run at `m = 3` THEN its twin SHALL match ngspice within `ToleranceContract`.
 2. The system SHALL hold, for every device of `std::spice` that does not implement `InstanceMultiplicity`, a row of §22.13 rule 11 with the reason.
 3. WHEN the parity suite runs at `m = 1` after the adoption THEN no number SHALL move.
+
+**SM-23. The analog intrinsics stand wherever a run-time value of the module is computed (SM-SC24; user-approved 2026-12-22).**
+
+The user's words: "ddx no let do corpo analog é ok!" and "os métodos intrinsec analog são permitidos em qualquer lugar do método". One rule replaces exception 12 of §14.2.1: the stage `linearized` (`ddx`, `ac_stim`, `bound_step`) is admitted wherever the module computes a run-time value, so rows 20 and 24 of Appendix B.2.1 admit it as row 23 does. A reaction body (row 22) still refuses it (`E0450`): a reaction runs at an event instant of a transient or an equilibrium, on a solution already solved, and no small-signal sweep exists at an event instant, so `ac_stim` has no value there and `ddx` and `bound_step` have no linearization to belong to *(PARA REVISÃO: the one position kept; accepted by the coordinator on that reason, 2026-12-22)*. The modules of `std::core::structure` in a `fn` or a closure are amendment A4.7's (HIST-01, sub-phase 7d) and are not restated here.
+
+**Acceptance Criteria**:
+1. WHEN `ddx(e, probe)` stands in a module-body `let` THEN the system SHALL check and elaborate it without `E0450`, and its value SHALL be the partial derivative of `e` against `probe` at the present iterate, equal to the same `ddx` written in the `analog` block.
+2. WHEN a body `let` that `last_accepted` carries reads such a `let` THEN the system SHALL accept it, and WHEN an outer `ddx` differentiates a value that reads it THEN the result SHALL be the second partial derivative.
+3. WHEN a `fn` whose body calls `ddx` against a probe of a carrier it receives is called from the `analog` block or from a body `let` THEN the system SHALL accept it and give the value the call written inline gives.
+4. WHEN a reaction reads an expression of stage `linearized`, written there or reached through a function or a `let` THEN the system SHALL report `E0450`.
+5. WHEN a module of `std::core::structure` or another placement stands in an arm of a conditional `if` or `match` whose condition is a body `let` THEN the system SHALL place it whatever the condition, which SHALL not be structural, and a generation `if` over a structural param SHALL place its arm alone (§8.3.4, the coordinator's relay of lane c, 2026-12-22, PARA REVISÃO).
+6. WHEN a function or a closure that holds `ac_stim` or `bound_step` is used as a value, and not only called or given as a function argument, THEN the system SHALL accept it and give the value and the sites that its call written inline gives.
+7. WHEN an `Option` argument of a module of `std::core` is written `Some(x)` or `None` THEN the system SHALL read it as it reads that argument given bare or left out: the `ac_stim` phase, the `ddt` abstol and the `limit` seed.
+
+**SM-24. A reported quantity that shares a param's name is read under `analog` (SM-SC22; the coordinator's ruling of 2026-12-22, PARA REVISÃO).**
+
+**Acceptance Criteria**:
+1. WHEN a top-level `let` of an `analog` block has the name of a param, a port, a signal or a body `let` of its module THEN the host SHALL read it at `<instance>.analog.<name>` (`--print`, a table column, a record), and `<instance>.<name>` SHALL still name the item of the body.
+2. WHEN a top-level `let` of an `analog` block shadows nothing THEN `<instance>.analog.<name>` and `<instance>.<name>` SHALL give the same value.
+3. WHEN a path names `<instance>.analog.<name>` and no `analog` block of the instance's module binds a top-level `let` `name` THEN the host SHALL report `E0801`.
+
+**SM-25. `delay` reads its history by the order the model names (SM-SC25).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare in `std::core` the enum `DelayInterpolation { Linear, Quadratic, Mixed }` and give `delay` the fourth parameter `#[stage(const)] order: Option<DelayInterpolation>`, left out `Linear`, the rule of `main`.
+2. WHEN `delay(x, td, max, Some(DelayInterpolation::Quadratic))` reads a time between accepted points THEN its value SHALL be the quadratic through the two neighbouring points and the point before them, so a quadratic input is read back exactly.
+3. WHEN the order is `Mixed` THEN the value SHALL be the quadratic one unless it leaves the range of the three points, and the linear one then.
+4. WHEN a `delay` leaves the order out, or gives `Linear` THEN no number SHALL move.
+
+**SM-26. A `convolve` kernel may have an unbounded first integral at lag 0 (SM-SC26).**
+
+**Acceptance Criteria**:
+1. WHEN `second_integral` is continuous on `[0, ∞)` with `K(0) = 0`, its derivative `K'` (the unit step response) integrable at 0 but unbounded there, such as `K(τ) = 2 sqrt(τ / π)`, and `steady = K'(∞)` THEN the system SHALL accept it and run a transient.
+2. WHEN such a kernel convolves a ramp of slope 1 that starts at the operating point THEN the result at `t` SHALL be `K(t)`.
+
+**SM-27. A general complex number type in `std` (SM-SC27).**
+
+**Acceptance Criteria**:
+1. The system SHALL declare in `std::complex`, re-exported by the prelude, the struct `Complex { re: f64, im: f64 }` with impls of `Add`, `Sub`, `Mul`, `Div` and `Neg`, the methods `new`, `from_polar`, `conj`, `abs`, `arg`, `scale`, `exp`, `ln` and `sqrt`, and the functions `matrix_product`, `matrix_inverse`, `matrix_square_root` and `matrix_exponential`.
+2. WHEN a model computes with the operators and the methods of `Complex`, on a value of the run or on one the elaborator folds THEN each result SHALL be the complex arithmetic of its operands, on the principal branch for `ln` and `sqrt`.
+3. WHEN a model calls the matrix functions THEN `matrix_inverse` SHALL give the inverse, or `None` for a singular matrix, `matrix_product` the product, `matrix_square_root` the principal square root (§22.14), and `matrix_exponential` the exponential.
+
+**SM-28. A module tells the operating point from a point of a DC sweep (SM-SC28).**
+
+**Acceptance Criteria**:
+1. WHEN a model reads `is_operating_point()` in the operating point of `op` THEN it SHALL be true, beside `analysis(Analysis::Dc)`.
+2. WHEN it reads it at a point of a DC sweep THEN it SHALL be false at every point, while `analysis(Analysis::Dc)` is true.
+3. WHEN it reads it in a transient THEN it SHALL be true in the operating point the transient starts from and false at every step.
+
+**SM-29. A parent reads a child's `analog` `let` by the host's path (SM-SC29).**
+
+**Acceptance Criteria**:
+1. WHEN a parent reads `inst.analog.name`, a top-level `let` of the `analog` block of a child it places THEN the value SHALL be the `let`'s at the iterate the child computes it, the value the host reads at `<instance>.analog.<name>`.
+2. WHEN the placement stands under a generation `if` THEN the read SHALL give the value where its arm is elaborated, and be the error of a missing item where it is not.
+3. WHEN the child is hoisted, or run in a fused unit THEN the read SHALL give the same value.
+4. The system SHALL name the `let` by one path for host and parent: a parent's `inst.analog.name` and the host's `<instance>.analog.<name>` read the same item, and no other spelling reads it from the parent.
+5. WHEN the placer's own `analog` block reads `inst.analog.name` THEN the value SHALL be the one AC 1 gives.
+6. WHEN a module places a copy of itself under a generation `if` over a structural param it gives the copy false THEN elaboration SHALL place the copy once and stop, and the parent SHALL read the copy's `analog` `let`.
+7. WHEN a host writes, after the session opened, a param of a child whose value a parent's read took at elaboration (a literal or a default one, under `pub let` as under `.analog.`) THEN the write (a `set`, a sweep, a `sens` of it) SHALL be refused with `E0803` naming the reader and saying to give it as a run param; a param the parent passes on SHALL follow the parent's.
+8. WHEN that param is given as a run param and the top reads it THEN the read SHALL be computed with the value given.
+9. WHEN the `let` read depends on a branch flow or `inflow()` of the child THEN the read SHALL give the flow of the child's branch.
+10. WHEN the `let` read places a module, a noise source or an `ac_stim` THEN the read SHALL give the child's value and the design SHALL hold one instance of what it places.
+11. WHEN the read stands in a `ddt` state, a `ddx` value or an operating-point variable and the `let`'s computation binds a local THEN the read SHALL give the value.
+12. WHEN the child is placed through a callable param THEN the read SHALL give its `let`.
+13. WHEN a run param names a param, or one leaf of a composite one, that an instance below the top read THEN the read SHALL be computed with the value given.
 
 **Independent Test**: one test from source per AC in the crate it exercises; the eighteen forms also run as the
 `spice-models` fixtures that asked for them.
@@ -581,7 +646,7 @@ half of the evaluator.
 **ELAB-03. A use that makes structure needs one leaf (P2.4).**
 
 **Acceptance Criteria**:
-1. IF the template at the head of a placement, a connection, the target of a contribution or of a definition, the head of an `on` or a stream name depends on a value later than `const` THEN the system SHALL report `E0133` naming the use and the value (`E0362` for the template, `E0188` for an index that does not fold).
+1. IF the template at the head of a placement, a connection, the target of a contribution or of a definition, the head of an `on` or a stream name depends on a value later than `const` THEN the system SHALL report `E0133` naming the use and the value (`E0362` for the template, `E0188` for an index that does not fold, `E0602` for the stream name, row 5 of B.2.1; PARA REVISAO).
 2. WHEN `let s = Sink(if p > 0.0 { a } else { b });` is written with `p` a param THEN the system SHALL accept it and `p` SHALL be structural.
 3. IF `Sink(if sig { a } else { a })` is written with `sig` a signal THEN the system SHALL report `E0133`, although both arms name one node.
 
@@ -801,11 +866,13 @@ what each position admits, so that "may I write this here" has one answer and on
 1. WHEN a param is read in a position that admits only `const` (a † row of T1) THEN the system SHALL mark it structural, and SHALL NOT mark it for any other read.
 2. WHEN every selector of a branch that has a potential contribution depends on params only THEN those params SHALL be structural (§11 rule 3), as today.
 
-**STAGE-06. `linearized` only as written in `analog` (P4.7; CD-64).**
+**STAGE-06. `linearized` wherever a run-time value of the module is computed (P4.7; CD-64, reversed by SM-23, user-approved 2026-12-22).**
+
+*Amended by SM-23 (user-approved 2026-12-22): the criteria first said "`linearized` only as written in `analog`"; exception 12 is gone.*
 
 **Acceptance Criteria**:
-1. IF `ddx`, `ac_stim` or `bound_step` is written in a body `let`, an operand, a definition, a reaction or the body of a `fn` THEN the system SHALL report `E0450`.
-2. WHEN `ddx`, `ac_stim` or `bound_step` is written in a statement of an `analog` block THEN the system SHALL accept it.
+1. IF `ddx`, `ac_stim` or `bound_step` is written in a reaction THEN the system SHALL report `E0450`, and in a definition `E0336`.
+2. WHEN `ddx`, `ac_stim` or `bound_step` is written in a statement of an `analog` block, a body `let`, an operand, an input of a core module or the body of a `fn` called from one of them THEN the system SHALL accept it.
 
 **POS-01. The `const` rows of T1.**
 
@@ -838,12 +905,12 @@ what each position admits, so that "may I write this here" has one answer and on
 **POS-04. The `continuous`, `linearized` and `fn` rows of T1 (CD-37, SC-13).**
 
 **Acceptance Criteria**:
-1. IF a body `let`, an operand of a module with a result, a result expression, the event head of an `on` or an input of a core module is `linearized` THEN the system SHALL report `E0450`.
+1. IF a reaction body is `linearized`, written there or reached through a function or a `let` THEN the system SHALL report `E0450`, and WHEN a body `let`, an operand of a module with a result, a result expression, the event head of an `on` or an input of a core module is `linearized` THEN the system SHALL accept it (amended by SM-23, user-approved 2026-12-22).
 2. IF a module is placed in a reaction body or in the body of a `fn`, a method or a closure, an event source included THEN the system SHALL report `E0350`.
 3. IF an expression stands at an `out` port THEN the system SHALL report `E0314`, and at a carrier port that is no `in` port `E0315`.
 4. IF a site reached from `analog` writes `sim` or `checks` THEN the system SHALL report `E0603`.
 5. IF `<-` or `+>` is written in a block of the wrong kind THEN the system SHALL report `E0404`, in a `fn` `E0121`, and a loose statement in a `digital` block SHALL be `E0434`.
-6. WHEN a function is called THEN its body SHALL admit what the call site admits, at most `continuous`, and an excess SHALL carry the code of the caller's position.
+6. WHEN a function is called THEN its body SHALL admit what the call site admits, `linearized` included where the call site admits it (amended by SM-23, user-approved 2026-12-22), and an excess SHALL carry the code of the caller's position.
 
 **Independent Test**: one test per row of T1 with an expression one stage too late, written in place and reached
 through a `fn`; both give the row's code.
@@ -1349,8 +1416,8 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | A closure that captures, chosen at run time by an `if` or a `match` and passed to a parameter of type `fn(..) -> R` or bound by a `let` of that type (`f` chosen by `if v(a) > 0.5` between a closure of `y` that gives `y * k`, with `let k = v(a) * v(a);`, and one that gives `y`, then `apply(f, 2.0)` with `fn apply(f: fn(f64) -> f64, y: f64) -> f64`; `let p: fn(f64) -> f64` bound to an `if` of that closure and `sq`; `apply` of a `match` of that closure and `sq`), which run today with the value of the closure chosen (0.98 for the first at `v(a)` = 0.7): only a closure that captures nothing has a type `fn(..) -> R`, so the value chosen is refused by name, `P0001` "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one) is not supported yet" (L85) | §1.2.10, §1.2.11; the orchestrator's ruling of 2026-12-12, the user AFK, pending the user's review | ELAB-10 |
 | A closure that captures that reaches a function-pointer type through another value, which runs today with the value of the closure: the field of a tuple passed to a parameter of type `fn(..) -> R` (`let t = (c, 1.0); apply(t.0, 2.0)`, `c` a closure of `y` that gives `y * k`), a tuple `let` annotated `(fn(f64) -> f64, f64)` bound to `(c, 1.0)`, a local bound to a closure that captures nothing and assigned `c` in a `while` after it is passed to such a parameter, and an `if` whose first arm is a named `fn` and whose other is `c` (0.98 each at `v(a)` = 0.7): whether a closure captures is part of its type, carried by every value it reaches and joined where values meet, so each is refused by name, `P0001` "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one) is not supported yet" (L85) | §1.2.10, §1.2.11; the orchestrator's ruling of 2026-12-12, the user AFK, pending the user's review | ELAB-10 |
 | A `fn` whose result type is `fn(..) -> R` and that returns a closure that captures (`fn scaled(k: f64) -> fn(f64) -> f64` giving a closure of `y` that gives `y * k`, then `scaled(v(a) * v(a))(2.0)`, 0.98 today at `v(a)` = 0.7; the callee form `scaler(4.0)(0.35)` of a template test, 1.4 today): the result is a function pointer, so the closure is refused by name where it is returned, `P0001` "a closure that captures where a function pointer `fn(..) -> R` is expected (only a closure that captures nothing coerces to one) is not supported yet" (L85); a closure that captures nothing is returned as before | §1.2.10, §1.2.11; the orchestrator's ruling of 2026-12-12, the user AFK, pending the user's review | ELAB-10 |
-| A `ddx` of a local that a `loop` assigns by its break value (`m = loop { n += 1; if n > 2 { break v(a) * v(a); } }` then `ddx(m, v(a))`; the `let m = loop { .. }` form is refused today with another `P0001`), which runs today and reads 0 whatever the break value (0 for `break 3.0`, a silent 0 where the derivative is 1.4): the replay after the loop does not carry break values yet, so it is refused by name, `P0001` "the break value of a `loop` read by a `ddx` is not supported yet" (GAPS L109, owner T506), with no `E0416` | §11 rule 12, Part IV §14.2; the orchestrator's ruling of 2026-12-13, the user AFK, pending the user's review | EVAL-08 |
 | A chain of derivatives that runs today, a differentiating `ddt` whose argument depends on the value of another differentiating `ddt`, whether its value is within the transient tolerance or not: a `ddt` of a `ddt` inline, through a node or a current, in a `for` with a constant trip count once unrolled or under `ddx` (at the default step `ddt(ddt(v(a) * 1u))` under the cubic `v(a)` = 1e9 t³ is off by 0.18 V of 6 V at 1 ms and `ddt(ddt(v(a) / ω²))` under a 1 kHz sine by 0.025 of 1); a differentiator whose output moves a node another differentiator reads, through any element, as a differentiator of 1 + 1e6 t² driving 1 kΩ into 100 nF with a second differentiator of the RC node, which runs today within `TRAN_VOLTAGE` (2·(1 − e^(−t/100 µs)) V); a chain through `delay` (`ddt(delay(ddt(x), 10u))`, up to about 1.4 % off today (−1.4 % to +2.0 % over the run)); and a `ddt` of a `ddt` read only by an `above` event, which fires today at 503.4 µs where its threshold is crossed at 500 µs: `E0512` before the operating point, at every step, naming the `ddt`s by instance and source position; a small-signal analysis runs it, and a `ddt(ddt(..))` of its own unknown, which integrates, runs as today | §17.2 Resolution "a derivative of a derivative", `E0512`; the orchestrator's ruling of 2026-12-13, the user AFK, pending the user's review | EVAL-05 |
+| A host write of a tag that names no variant of an enum or an `Option` (`--param Top.q.tag=2`, which reads `None` today) | PARA REVISÃO: the verification of T250 (V4), `E0802` | EVAL-01 |
 
 ### Runs today, behaves otherwise after
 
@@ -1378,6 +1445,8 @@ from the critics' probes. It is what was found; COMPAT-01 makes each phase re-ch
 | A `ddt` in a `for` with a constant trip count whose input reads a local the loop assigns (`let k = 1.0; for j in 0..2 { s = s + ddt(v(a) * 1m * k); k = k + 1.0; }`) reads, in each copy, the value its iteration left in the local (1 + 2 = 3 under the ramp `v(a)` = 1 + 1000 t), where today every copy runs with no diagnostic and reads the local as the expression that bound it (1 + 1 = 2) | §11 rule 12, §14.2.3; the orchestrator's ruling of 2026-12-12, the user AFK, pending the user's review | EVAL-08 |
 | The code of a diagnostic, for a program refused before and after: `_` in the signature of an item (the result or a parameter of a `fn`, a type inside one, the type of a `const`; `fn mku(k: f64) -> _`): `P0001` "inferred type `_` is not supported yet" becomes `E0181` "`_` in the signature of an item: an item's types are written (§1.2.12)" | §1.2.12; the orchestrator's ruling of 2026-12-12, the user AFK, pending the user's review | CALL-02 |
 | The code of a diagnostic, for a `ddt` of a `ddt` that fails its transient today (at the default step, `E0508` at the smallest step under the ramp `v(a)` = 1 + 1000 t, on a node held at 1 V and for `ddt(ddt(ddt(v(a) * 1n)))` under the ramp and the parabola; the step budget spent for `ddt(ddt(v(a) * 1u))` under the parabola `v(a)` = 1 + 1e6 t² and for the third derivative under the cubic and a 1 kHz sine; and a `slew` of a value a differentiator moves, whose own `ddt` differentiates it, the step budget spent at 2e-9 s): `E0512` before the operating point, naming the `ddt`s by instance and source position | §17.2 Resolution "a derivative of a derivative", `E0512`; the orchestrator's ruling of 2026-12-13, the user AFK, pending the user's review | EVAL-05 |
+| A `ddx` of a local that a `loop` assigns by its break value (`m = loop { n += 1; if n > 2 { break v(a) * v(a); } }` then `ddx(m, v(a))`), or of a `let` bound to such a `loop`, which on `main` runs and reads 0 whatever the break value (a silent 0 where the derivative is 1.4): the replay after the loop carries the break value, so the `ddx` reads the derivative of the value the loop gives | §11 rule 12, Part IV §14.2; PARA REVISAO (T506) | EVAL-08 |
+| A host names the leaves of an `Option` as every enum's (the variant column is the value's path, then `Some.0`; `tag` for `--param`), not `o.some` and `o.value`, and JSON Lines writes a `Some` of an `Option` as `{"Some": x}` | PARA REVISÃO: the verification of T250 (V4, V9) | EVAL-01 |
 
 ### Refused today, legal after, with no decision behind it
 
@@ -1439,11 +1508,14 @@ Each of the first six removes an exception (open question 14); the seventh row i
 | A call under `ddx` of a closure chosen at run time that forwards its constant argument to another chosen function value: a closure chosen by an `if` that calls a chosen closure or a chosen named `fn`, or an element of an array read at a run-time index that calls the chosen closure (`f` chosen by `if v(a) > 0.5` between a closure of `y` that gives `y * k`, with `let k = v(a) * v(a);`, and one that gives `y`, then `g` chosen by `if v(a) > 0.6` between a closure of `y` that gives `f(y) + k` and one that gives `y`, then `ddx(g(2.0), v(a))`; `P0001` "a closure or a call through a function value is not supported yet", or "a call inside a `ddx` that expands to no expression" for a chosen `fn`, today): the forwarded param has the tangent of the argument, 0 for a constant, so the call is the choice over the calls of its leaves (4.2 at `v(a)` = 0.7; 4, 2.8, 9.8 and 5.6 in the test); `E0459` stays only where an argument moves | §14.2.3; the orchestrator's ruling of 2026-12-12, the user AFK, pending the user's review | EVAL-08 |
 | A `ddx` after a `while` or a `loop` of the `analog` block that stays a loop and assigns a capturing closure (`f` bound to a closure of `y` that gives `y`, a `while n < 2` that assigns it a closure of `y` that gives `y * k`, with `let k = v(a) * v(a);`, then `ddx(f(2.0), v(a))`; `P0001` "a closure or a call through a function value is not supported yet" today): the loop is replayed where it ends, as for an `f64` it assigns, and the call reads the tangent of the closure it left (2.8 at `v(a)` = 0.7, also where the loop assigns it under an `if` in its body whose condition holds, after a `loop` and for a closure of a local the loop carries; 5.18 and 4.2 in the test); a moving argument through it is `E0459` | §14.2.3, §11 rule 12; the orchestrator's ruling of 2026-12-12, the user AFK, pending the user's review | EVAL-08 |
 | A function value held by a struct field or an enum payload: a named `fn` or a closure that captures nothing in a field of type `fn(..) -> R` (`struct Holder { f: fn(f64) -> f64 }`, then `let h = Holder { f: squared }; let g = h.f; g(2.0)`, or called straight through the field, `(h.f)(2.0)`, also in a digital reaction), a `Holder` nested in a struct, in an array or in an `Option`, passed to or returned by a `fn`, or whose field is assigned another `fn`, one assigned whole or field by field in a `while`, a `fn` in a variant (`enum Held { F(fn(f64) -> f64), Empty }`), and a closure in a struct or an enum generic over the type of its field (`struct Generic<T> { f: T }` holding a closure of `y` that gives `y * k`, with `let k = v(a) * v(a);`); `rustc` refuses the generated source today (`E0204` "the trait `Copy` cannot be implemented for this type", reported as a transpiler defect, or for a generic one a syntax error at the name printed for `Generic<fn(f64) -> f64>`, or for a call straight through the field `E0599` "no method named `f`"), and some of them under a `ddx` are `P0001` "a closure or a call through a function value is not supported yet": each runs, with and without `ddx` (4 for `g(2.0)` and 1.4 for `ddx(g(v(a)), v(a))` at `v(a)` = 0.7; 2.47, 8, 15, 8, 1.47, 4, 1.4, 9, 0.98, 2.8, 1.47, 8 and 9 in the test; 8, 8, 8, 9, 8, 16, 16 and 0.98 for the calls through the field and the holders assigned in a `while` in `a_function_value_called_through_a_struct_field_or_a_holder_assigned_in_a_loop_runs`, and 12, 15, 8 and 12 in a reaction in `a_function_value_called_directly_through_a_struct_field_runs_in_a_reaction`); a closure that captures stored in a field of type `fn(..) -> R` is refused by name, `P0001` (L85), where `rustc` refused it | §1.2.10, §1.2.11; the orchestrator's ruling of 2026-12-12, the user AFK, pending the user's review | EVAL-08 |
-| A cast to the type the value already has, for every type outside a constant context, where T505 brings it (`v(a) as f64` of an `f64`, `(v(a) > 0.5) as bool`, `3u8 as u8`, a tuple, a struct and a function pointer cast to their own types): `Unsupported` "a cast from f64 to f64" in the transpiler today and `E0182` "no `as` conversion from `bool` to `bool`" for the others; it gives the value, by the row "a type, the same type, the value" of §1.4.5 (2.1 in `a_closure_that_calls_its_parameter_or_reads_a_part_of_it_runs`, and every type in `a_cast_to_the_type_a_value_has_is_the_value`) | §1.4.5; the orchestrator's ruling of 2026-12-12, the user AFK, pending the user's review | NAME-10 |
+| A cast to the type the value already has, for every type, in a constant context too since T505 (`(true as bool) as u8`, `const KF: f64 = ((2.0, 1.0) as (f64, f64)).0`; `v(a) as f64` of an `f64`, `(v(a) > 0.5) as bool`, `3u8 as u8`, a tuple, a struct and a function pointer cast to their own types): `Unsupported` "a cast from f64 to f64" in the transpiler today and `E0182` "no `as` conversion from `bool` to `bool`" for the others; it gives the value, by the row "a type, the same type, the value" of §1.4.5 (2.1 in `a_closure_that_calls_its_parameter_or_reads_a_part_of_it_runs`, and every type in `a_cast_to_the_type_a_value_has_is_the_value`) | §1.4.5; the orchestrator's ruling of 2026-12-12, the user AFK, pending the user's review | NAME-10 |
+| `ddx`, `ac_stim` and `bound_step` in a module-body `let`, a value input, the input of a core module (`last_accepted` included) and the body of a `fn`, a method or a closure called from one of them (`let rate = ddx(n, v(g, s));`, `E0450` today, §14.2.1 exception 12) | the user, 2026-12-22 ("ddx no let do corpo analog é ok!"; "os métodos intrinsec analog são permitidos em qualquer lugar do método") | SM-23 |
+| A host path `<instance>.analog.<name>` to a top-level `let` of an `analog` block, one that shadows a param among them (`--print Top.m1.analog.rd`, `E0801` today) | the coordinator's ruling of 2026-12-22, PARA REVISÃO | SM-24 |
+| A fourth argument of `delay`, its order of interpolation (`delay(x, td, None, Some(DelayInterpolation::Quadratic))`, a call with too many arguments today) | SM-SC25 | SM-25 |
 
 ### Not a change
 
-`ddx`, `ac_stim` and `bound_step` in a body `let`, an operand or a `fn` are refused today and stay refused (CD-64).
+`ddx`, `ac_stim` and `bound_step` in a reaction are refused today and stay refused (`E0450`); in a body `let`, an operand or a `fn` they become legal (SM-23, a row of the table above).
 A field or a variant named `gnd` is legal and stays legal; an item named `gnd`, a `mod` included, is `E0457` and stays
 so. `Sink(if p > 0.0 { a } else { b })` with `p` a param is legal and stays legal, `p` structural. A commit to an
 element chosen at run time (`mem.msl`), an emitted struct or enum with `#[derive(Repr)]` (`rv.msl`), `ddx` of an
@@ -1556,7 +1628,9 @@ carried into the design's phase plan.
 
 SM-SC1 to SM-SC17 are SM-01 to SM-17, one to one (SM-SC3 is H4), and SM-SC21 is SM-18. Of the other rows of
 `spice-models`' table, SC18 is fixed on `main`, SC19 was withdrawn and SC20 is a parity choice of its T92 that stays
-there.
+there. SM-SC22, SM-SC24, SM-SC25, SM-SC26, SM-SC27, SM-SC28 and SM-SC29, written by the `spice-models` lanes after the plan,
+are SM-24, SM-23, SM-25, SM-26, SM-27, SM-28 and SM-29, delivered in sub-phase 6i (the coordinator's decisions of 2026-12-22); SC23 was
+withdrawn by `spice-models`.
 
 ### `GAPS.md` rows in scope (48)
 
@@ -1596,7 +1670,7 @@ there.
 | --- | --- | --- | --- |
 | CD decisions | 148 | 148 | 0 |
 | SC decisions | 31 | 31 | 0 |
-| `spice-models` needs | 21 | 18 | 3: SC18 fixed on `main`, SC19 withdrawn, SC20 stays in `spice-models` |
+| `spice-models` needs | 26 | 22 | 4: SC18 fixed on `main`, SC19 and SC23 withdrawn, SC20 stays in `spice-models` |
 | `GAPS.md` open rows | 83 | 48 | 35 |
 | Refusal-table rows | 522 | 518 emptied | 4 re-owned to `foreign-models` |
 | Census of special cases, spec | 96 | 63 subsumed, 5 in part, 26 kept (7 as exceptions, 9 grammar, 10 definitions) | 2 |
@@ -1632,6 +1706,13 @@ to a task: `tasks.md` is not written before approval.
 | SM-20 | P1: The device library is unblocked | 3b | Pending |
 | SM-21 | P1: The device library is unblocked | 4 | Pending |
 | SM-22 | P1: The device library is unblocked | 7 | Pending |
+| SM-23 | P1: The device library is unblocked | 6i | Pending |
+| SM-24 | P1: The device library is unblocked | 6i | Pending |
+| SM-25 | P1: The device library is unblocked | 6i | Pending |
+| SM-26 | P1: The device library is unblocked | 6i | Pending |
+| SM-27 | P1: The device library is unblocked | 6i | Pending |
+| SM-28 | P1: The device library is unblocked | 6i | Pending |
+| SM-29 | P1: The device library is unblocked | 6i | Pending |
 | NAME-01 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-02 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |
 | NAME-03 | P1: A name is a keyword or a declaration (P1) | 4 | Pending |

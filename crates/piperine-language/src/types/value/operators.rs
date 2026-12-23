@@ -207,6 +207,13 @@ impl ExpressionTyping<'_, '_> {
         }
         let found = self.infer(first);
         let Some(ty) = found else { return OperatorTyping::BuiltIn(None) };
+        // two function pointers are neither compared nor ordered (§1.2.10): no `impl` can be written for a function type
+        if matches!(ty, CheckedType::Fn(..)) && (operator.is_ordering() || matches!(operator, OperatorTrait::Eq | OperatorTrait::Ne)) {
+            let file = self.file_of_expression(lhs);
+            let span = self.state.design.expression_node(whole).span;
+            self.operator_refused(file, span, operator, &ty, Some(rhs), true);
+            return OperatorTyping::Call(Some(CheckedType::Bool));
+        }
         if operator.is_ordering() {
             if let Some(typed) = self.library_ordering(whole, operator, (lhs, &ty), rhs) {
                 return OperatorTyping::Call(typed);

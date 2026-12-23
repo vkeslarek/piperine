@@ -30,7 +30,8 @@ pub struct Derivative {
     /// Name of the derivative site.
     pub name: String,
     /// The differentiated quantity, an `f64`. It is evaluated at every accepted solution whatever
-    /// control flow surrounds the `ddt` (§14 rule 9), so it reads nothing a condition set.
+    /// control flow surrounds the `ddt` (§14 rule 9), so it is read where the `analog` block ends: a local it reads is
+    /// one a top-level `let` of the block binds.
     pub state: ExpressionId,
     /// `ddt(x, abstol)`: the absolute tolerance of the state, an `f64` that reads no probe,
     /// carrier or clock (a constant or a param expression).
@@ -58,8 +59,25 @@ pub struct DelaySite {
     /// `let`s): a `Local` read in them indexes this list, not the body's, as a convolution site's closures do.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub locals: Vec<Local>,
+    /// `delay(x, td, max, order)`: how the history is read between accepted points, folded at elaboration; `Linear` when the
+    /// order is left out (§14.6).
+    #[serde(default)]
+    pub interpolation: HistoryInterpolation,
     /// Source location of the delay site.
     pub origin: IrOrigin,
+}
+
+/// How a `delay` reads its history between two accepted points: the variant of `std::core::DelayInterpolation` its `order`
+/// names (§14.6).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum HistoryInterpolation {
+    /// The line through the two neighbouring points.
+    #[default]
+    Linear,
+    /// The quadratic through the two neighbouring points and the point before them.
+    Quadratic,
+    /// The quadratic, or the line where the quadratic value leaves the range of the three points.
+    Mixed,
 }
 
 /// A `convolve(x, K, steady, response, reltol, abstol)` (§14.14): its output is the private continuous

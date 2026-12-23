@@ -1,0 +1,308 @@
+//! Scope: the const positions (Part I §3.9, P3.5): a `const`, a param default, a `where`, an array length, a const
+//! generic argument, a discriminant and a width each evaluate any form or Appendix H method legal in a reaction, through the
+//! one evaluator. Each test elaborates a small design and reads the value the position gave.
+
+use piperine_language::elaboration::{Elaborator, FamilyLowering, FamilyTable, PositionFamily};
+use piperine_language::evaluation::{ConstPosition, PositionClass};
+use piperine_ir::TypeConstant;
+use piperine_language::pom::DesignDiagnostic;
+use piperine_language_fixtures::elaboration::SourceElaboration;
+use piperine_language_fixtures::elaboration_forms::{ElaborationForms, IrReading};
+use piperine_numbers::arithmetic::NativeFloats;
+
+/// A const position, written as the source of a `Top` whose param `p: usize` reads the value the position
+/// gave the form.
+#[derive(Debug, Clone, Copy)]
+enum WrittenPosition {
+    /// The initializer of a `const`.
+    Constant,
+    /// The default of a param.
+    ParamDefault,
+    /// The `where` of a param, which holds only for the value.
+    ParamWhere,
+    /// The `where` of a `fn`, which holds only for the value.
+    FunctionWhere,
+    /// The length of an array type.
+    ArrayLength,
+    /// The length of an array repeat.
+    RepeatLength,
+    /// A const generic argument.
+    ConstArgument,
+    /// The discriminant of an enum variant.
+    Discriminant,
+    /// The width of an integer type.
+    Width,
+}
+
+impl WrittenPosition {
+    /// Every position, in the order the requirement lists them.
+    const ALL: [WrittenPosition; 9] = [
+        WrittenPosition::Constant,
+        WrittenPosition::ParamDefault,
+        WrittenPosition::ParamWhere,
+        WrittenPosition::FunctionWhere,
+        WrittenPosition::ArrayLength,
+        WrittenPosition::RepeatLength,
+        WrittenPosition::ConstArgument,
+        WrittenPosition::Discriminant,
+        WrittenPosition::Width,
+    ];
+
+    /// The source of `Top` with `form`, an expression of type `usize` whose value is `value`, written at this position.
+    fn source(self, form: &str, value: usize) -> String {
+        match self {
+            WrittenPosition::Constant => format!("const K: usize = {form};\nmodule Top() {{ p: usize = K; }}"),
+            WrittenPosition::ParamDefault => format!("module Top() {{ p: usize = {form}; }}"),
+            WrittenPosition::ParamWhere => format!("module Top() {{ p: usize = {value} where p == {form}; }}"),
+            WrittenPosition::FunctionWhere => format!("fn w<const N: usize>() -> usize where N == {form} {{ N }}\nmodule Top() {{ p: usize = w::<{value}>(); }}"),
+            WrittenPosition::ArrayLength => format!("fn length(a: [u8; {form}]) -> usize {{ a.len() }}\nmodule Top() {{ p: usize = length([0; {value}]); }}"),
+            WrittenPosition::RepeatLength => format!("module Top() {{ p: usize = [0u8; {form}].len(); }}"),
+            WrittenPosition::ConstArgument => format!("fn w<const N: usize>() -> usize {{ N }}\nmodule Top() {{ p: usize = w::<{{ {form} }}>(); }}"),
+            WrittenPosition::Discriminant => format!("#[derive(Repr)]\n#[repr(u8)]\nenum E {{ A = {form}, B = 255 }}\nmodule Top() {{ p: usize = E::A as usize; }}"),
+            WrittenPosition::Width => format!("module Top() {{ p: usize = (0 as UInt<{{ {form} }}>).leading_zeros() as usize; }}"),
+        }
+    }
+
+    /// The value of `p` once `Top` of `source` is elaborated, or the codes and messages that kept it from one.
+    fn value_of(source: &str) -> Result<String, Vec<(String, String)>> {
+        let said = |found: &[DesignDiagnostic]| found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>();
+        let design = SourceElaboration::design(source);
+        if !design.diagnostics().is_empty() {
+            return Err(said(design.diagnostics()));
+        }
+        let ir = Elaborator::new(&design).run("Top").map_err(|found| said(&found))?;
+        let top = ir.instance_at("Top").expect("the top instance");
+        Ok(top.params().first().expect("the param p").to_string())
+    }
+}
+
+/// A form a reaction admits: the expression, of type `usize`, and the value a run gives it.
+struct Form {
+    /// What the form is.
+    name: &'static str,
+    /// The expression.
+    written: String,
+    /// The value, from 1 to 60 so it is a length, a discriminant and a width alike.
+    value: usize,
+}
+
+impl Form {
+    /// The forms the requirement names: an `if`, a block, `checked_add`, `bool::then`, and every `f64` method of Appendix
+    /// H.2.
+    fn all() -> Vec<Form> {
+        vec![
+            Form { name: "an `if`", written: "if 2u8 > 1u8 { 5 } else { 6 }".to_string(), value: 5 },
+            Form { name: "a block", written: "{ let a = 2usize; let b = a * 3; b + 1 }".to_string(), value: 7 },
+            // 200 + 100 overflows `u8` (`None`), 250 + 5 does not (H.1)
+            Form { name: "`checked_add`", written: "200u8.checked_add(100).map(|v| v as usize).unwrap_or(9) + 250u8.checked_add(5).map(|v| v as usize - 250).unwrap_or(0)".to_string(), value: 14 },
+            Form { name: "`bool::then`", written: "(3u8 > 2u8).then(|| 11usize).unwrap_or(0) + (3u8 < 2u8).then(|| 50usize).unwrap_or(1)".to_string(), value: 12 },
+            Form::float_methods(),
+        ]
+    }
+
+    /// Every method of `f64` in Appendix H.2, each read once, summed and brought into 1 to 60; the value is what the same
+    /// methods give in Rust.
+    fn float_methods() -> Form {
+        let (x, y) = (0.3f64, 1.7f64);
+        let terms: [(&str, f64); 40] = [
+            ("x.abs()", x.abs()), ("x.sqrt()", x.sqrt()), ("x.powf(y)", x.powf(y)), ("x.powi(3)", x.powi(3)), ("x.exp()", x.exp()),
+            ("x.ln()", x.ln()), ("x.log10()", x.log10()), ("x.log2()", x.log2()), ("x.sin()", x.sin()), ("x.cos()", x.cos()),
+            ("x.tan()", x.tan()), ("x.asin()", x.asin()), ("x.acos()", x.acos()), ("x.atan()", x.atan()), ("x.atan2(y)", x.atan2(y)),
+            ("x.sinh()", x.sinh()), ("x.cosh()", x.cosh()), ("x.tanh()", x.tanh()), ("y.floor()", y.floor()), ("y.ceil()", y.ceil()),
+            ("y.round()", y.round()), ("y.trunc()", y.trunc()), ("y.fract()", y.fract()), ("x.min(y)", x.min(y)), ("x.max(y)", x.max(y)),
+            ("y.clamp(0.0, 1.0)", y.clamp(0.0, 1.0)), ("x.signum()", x.signum()), ("y.rem_euclid(x)", y.rem_euclid(x)), ("x.hypot(y)", x.hypot(y)),
+            ("y.copysign(-1.0)", y.copysign(-1.0)), ("x.mul_add(y, 2.0)", x.mul_add(y, 2.0)), ("x.to_degrees()", x.to_degrees()),
+            ("x.to_radians()", x.to_radians()), ("y.div_euclid(x)", y.div_euclid(x)), ("x.cbrt()", x.cbrt()), ("x.exp_m1()", x.exp_m1()),
+            ("x.ln_1p()", x.ln_1p()), ("if x.is_nan() { 1.0 } else { 2.0 }", 2.0), ("if x.is_finite() { 3.0 } else { 4.0 }", 3.0),
+            ("if x.is_infinite() { 5.0 } else { 6.0 }", 6.0),
+        ];
+        let sum: f64 = terms.iter().map(|(_, value)| value).sum();
+        let written = terms.iter().map(|(text, _)| *text).collect::<Vec<_>>().join(" + ");
+        Form {
+            name: "the `f64` methods",
+            written: format!("{{ let x = 0.3f64; let y = 1.7f64; ((({written}) * 1000.0) as usize) % 60 + 1 }}"),
+            value: ((sum * 1000.0) as usize) % 60 + 1,
+        }
+    }
+}
+
+#[test]
+fn eval04_ac1_form_appendix_h_method_legal_reaction_written() {
+    // Each const position asks the one evaluator, so an `if`, a block, `checked_add`, `bool::then` and the
+    // methods of `f64` are evaluated wherever only `const` is admitted, with the value a run gives them. Before T253 an
+    // untyped literal in the arm of an `if` was refused at a length, a const argument and a discriminant, and `checked_add`
+    // and `bool::then` at every one of these positions (`P0001`).
+    // Each const position stands in a row that asks a known value, in the family that calls the evaluator (T253 flips it).
+    let family = FamilyTable::ROWS.iter().find(|row| row.family == PositionFamily::ConstContexts).expect("the const row");
+    assert_eq!(family.lowering, FamilyLowering::Evaluator);
+    for position in ConstPosition::ALL {
+        assert_eq!(PositionClass::of_row(position.row()), PositionClass::Required, "{}", position.described());
+        assert!(family.position_rows.contains(&position.row().number), "{} stands in the const family", position.described());
+    }
+    for form in Form::all() {
+        for position in WrittenPosition::ALL {
+            let source = position.source(&form.written, form.value);
+            match WrittenPosition::value_of(&source) {
+                Ok(value) => assert_eq!(value, form.value.to_string(), "{} at {position:?}:\n{source}", form.name),
+                Err(found) => panic!("{} at {position:?} is evaluated, got {found:?}:\n{source}", form.name),
+            }
+        }
+    }
+}
+
+
+#[test]
+fn an_ordinary_fn_is_called_in_a_const() {
+    // EVAL-04 (§3.9.3, §3.9.4): a function written with no modifier is called in a `const`, a length and a const argument; the
+    // same function called outside a const context gives the same value.
+    let items = "fn square(x: usize) -> usize { x * x }\nconst K: usize = square(3);\nfn width(a: [u8; square(2)]) -> usize { a.len() }\n\
+                 fn w<const N: usize>() -> usize { N }\nmodule Top() { p: usize = square(3) + width([0; 4]) + w::<{ square(2) }>() + K; }";
+    assert_eq!(WrittenPosition::value_of(items), Ok("26".to_string()));
+}
+
+#[test]
+fn a_discriminant_under_repr_is_the_value_a_cast_reads() {
+    // EVAL-04 AC 4 (§1.3.7): a sparse or a negative discriminant under `#[repr(uN)]` is the value `as` reads. A tag of more than 64
+    // levels checks (`N` up to 128), but no device lays it out, so a design that holds one is refused by name.
+    for (repr, variants, read, wanted) in [
+        ("u8", "A = -1, B = 0, C = 200", "Op::A as i32", "-1"),
+        ("u8", "A = -1, B = 0, C = 200", "Op::C as i32", "200"),
+        ("u64", "A = -5, B = 5", "Op::A as i32", "-5"),
+    ] {
+        let source = format!("#[derive(Repr)]\n#[repr({repr})]\nenum Op {{ {variants} }}\nconst V: i32 = {read};\nmodule Top() {{ p: i32 = V; }}");
+        assert_eq!(WrittenPosition::value_of(&source), Ok(wanted.to_string()), "{source}");
+    }
+    let wide = "#[derive(Repr)]\n#[repr(u100)]\nenum Op { A = 1 << 90, B = 3 }\nconst V: i32 = Op::B as i32;\nmodule Top() { p: i32 = V; }";
+    let Err(found) = WrittenPosition::value_of(wide) else { panic!("a tag of 100 levels is laid out by no device") };
+    assert_eq!(found, [("P0001".to_string(), "an enum whose tag has more than 64 levels, which no device lays out is not supported yet".to_string())]);
+}
+
+#[test]
+fn a_literal_open_through_two_lets_is_the_value_a_const_gives() {
+    // CALL-02 AC 3 (§1.4.4): `{ let a = 2; let b = a * 3; b + 1 }` is `usize` where a `usize` is expected, and the const is 7
+    let source = "const K: usize = { let a = 2; let b = a * 3; b + 1 };\nmodule Top() { p: usize = K; }";
+    assert_eq!(WrittenPosition::value_of(source), Ok("7".to_string()), "{source}");
+}
+
+#[test]
+fn an_f64_constant_uses_the_runtime_rounding() {
+    // EVAL-09 (P3.10, Appendix C.2.4): an `f64` method at elaboration goes through the path of the other float formats, the
+    // platform's routine the run calls, so a `const` holds the bits Rust's own `f64` gives on this machine. `clamp` keeps a NaN
+    // value and a `-0.0` inside its bounds (H.1 rule 3, H.2 rule 4), as Rust's `f64::clamp` does; `div_euclid` is the exact
+    // quotient `piperine-numbers` gives the run.
+    let (x, y) = (2.5f64, 0.7f64);
+    let rows: [(&str, f64); 16] = [
+        ("x.sin()", x.sin()), ("x.ln()", x.ln()), ("x.exp()", x.exp()), ("x.tan()", x.tan()), ("x.powf(y)", x.powf(y)),
+        ("x.powi(7)", x.powi(7)), ("x.atan2(y)", x.atan2(y)), ("x.hypot(y)", x.hypot(y)), ("x.mul_add(y, 0.1)", x.mul_add(y, 0.1)),
+        ("x.cbrt()", x.cbrt()), ("x.exp_m1()", x.exp_m1()), ("y.ln_1p()", y.ln_1p()), ("y.rem_euclid(0.3)", y.rem_euclid(0.3)),
+        ("y.div_euclid(0.3)", NativeFloats::div_euclid_f64(y, 0.3)), ("(-0.0).clamp(0.0, 1.0)", (-0.0f64).clamp(0.0, 1.0)),
+        ("x.sin() + x.ln() * y", x.sin() + x.ln() * y),
+    ];
+    for (written, wanted) in rows {
+        let source = ElaborationForms::with_params("const X: f64 = 2.5; const Y: f64 = 0.7;", &format!("p: f64 = {{ let x = X; let y = Y; {written} }};"));
+        let ir = SourceElaboration::ir(&source, "Top");
+        let TypeConstant::Real(value) = IrReading::default_of(&ir, "p") else { panic!("{written}: an f64 default") };
+        assert_eq!(value.get().to_bits(), wanted.to_bits(), "{written}: {} against {wanted}", value.get());
+    }
+    let source = ElaborationForms::with_params("const ZERO: f64 = 0.0;", "p: f64 = (ZERO / ZERO).clamp(0.0, 1.0);");
+    let TypeConstant::Real(value) = IrReading::default_of(&SourceElaboration::ir(&source, "Top"), "p") else { panic!("an f64 default") };
+    assert!(value.get().is_nan(), "a NaN value stays NaN through `clamp`, got {}", value.get());
+}
+
+#[test]
+fn a_cast_to_its_own_type_folds_in_a_const() {
+    // §1.4.5, the row "a type | the same type | the value" (T505, V23R11): a `bool`, an enum and a composite cast to their own
+    // types in a constant expression and in a `const` are the value: `(true as bool) as u8` is 1, `(E::B as E) as u8` is 1,
+    // `KB` is `true` and `KF` is 2.0, so `p` is 1 + 1 * 10 + 1 * 100 + 2 * 1000 = 2111 (each was `P0001` "this cast in a constant
+    // expression")
+    let source = "enum E { A, B }\nconst KB: bool = true as bool;\nconst KF: f64 = ((2.0, 1.0) as (f64, f64)).0;\n\
+                  module Top() { p: usize = ((true as bool) as u8) as usize + ((E::B as E) as u8) as usize * 10 + (KB as usize) * 100 + (KF as usize) * 1000; }";
+    assert_eq!(WrittenPosition::value_of(source), Ok("2111".to_string()), "{source}");
+    let constants = "enum E { A, B }\nconst K: usize = ((true as bool) as u8) as usize + ((E::B as E) as u8) as usize * 10;\nmodule Top() { p: usize = K; }";
+    assert_eq!(WrittenPosition::value_of(constants), Ok("11".to_string()), "{constants}");
+}
+
+#[test]
+fn ref01_ac1_row_constant_family_reached_evaluate_form_type() {
+    // REF-01 AC 1 (T264): the `Constant` family of the refusal table is gone; a form it refused is evaluated, a type error is
+    // `E0180`, a failure is a panic, `E0104`, and a run past the bound is `E0106`. One form per outcome: a cast of a value to its own type in a `const` folds (`u8` to `u8`, `usize` to
+    // `usize`); a `bool` added to an integer is `E0180`; an index past the array is `E0104`; a loop with no end is `E0106`.
+    let run = "const K: usize = { let three = (3u8 as u8) as usize; (three as usize) + 1 };\nmodule Top() { p: usize = K; }";
+    assert_eq!(WrittenPosition::value_of(run), Ok("4".to_string()), "{run}");
+    for (source, code) in [
+        ("const K: usize = true + 1;\nmodule Top() { p: usize = K; }", "E0180"),
+        ("fn at(k: usize) -> usize { [1usize, 2][k] }\nconst K: usize = at(5);\nmodule Top() { p: usize = K; }", "E0104"),
+        ("fn spin() -> usize { let s = 0usize; loop { s += 1; } }\nconst K: usize = spin();\nmodule Top() { p: usize = K; }", "E0106"),
+    ] {
+        let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+        let codes: Vec<&str> = found.iter().map(|(code, _)| code.as_str()).collect();
+        assert_eq!(codes, [code], "{source}: {found:?}");
+    }
+    let forms = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/refusal/forms.rs")).expect("the refusal table is readable");
+    assert!(!forms.contains("ConstantForm"), "the `Constant` family and its rows are deleted");
+}
+
+#[test]
+fn an_expect_of_a_none_says_its_message_at_elaboration() {
+    // H.4 rule 2 (T264): the diagnostic of `expect` carries its message, `E0104` at elaboration
+    let source = "fn o() -> u8? { None }\nconst K: u8 = o().expect(\"no tap\");\nmodule Top() { p: u8 = K; }";
+    let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+    assert!(found.iter().any(|(code, message)| code == "E0104" && message.contains("`expect` of a `None`: no tap")), "{found:?}");
+}
+
+#[test]
+fn a_str_literal_pattern_is_refused_by_name() {
+    // REF-01 (T264): a `str` literal pattern over a `str` inside a tuple is `P0001` naming the form, never a type mismatch
+    // of `str` with `str`
+    let source = "const K: i32 = match (\"on\", 2) { (\"on\", 1) => 1, _ => 3 };\nmodule Top() { p: i32 = K; }";
+    let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+    assert!(found.iter().any(|(code, message)| code == "P0001" && message.contains("`match` expression over `str`")), "{found:?}");
+    assert!(found.iter().all(|(code, _)| code != "E0180"), "{found:?}");
+}
+
+#[test]
+fn a_return_of_a_function_value_stays_in_its_fn() {
+    // §1.5 (T752): a `return f` inside a loop ends the `fn` that wrote it and no other: the caller goes on to its index past
+    // the array, `E0104`
+    let source = "fn double(x: f64) -> f64 { x * 2.0 }\nfn pick(n: i32) -> fn(f64) -> f64 { for i in 0..n { if i == 2 { return double; } } double }\nfn past() -> usize { 7 }\nfn check() { let f = pick(5); let a = [1, 2]; let b = a[past()]; }\nfn run() -> i32 { check(); 1 }\nconst K: i32 = run();\nmodule Top() { p: i32 = K; }";
+    let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+    assert!(found.iter().any(|(code, _)| code == "E0104"), "{found:?}");
+}
+
+#[test]
+fn a_method_in_a_generic_fn_reads_the_caller_under_the_callers_arguments() {
+    // §2, §3.8.5 (T264): a method of a generic `impl` called inside a generic `fn` leaves the arguments of that `fn` bound, so
+    // the receiver `[bool; N]` under a generic enum or an `Option` has the levels of its instance (each was `P0004` "an
+    // `encode` of a type with no layout")
+    let items = "#[derive(Repr)] enum E<const N: usize> { A, B([bool; N]) }\n\
+                 fn local<const N: usize>() -> bool { let e: E<N> = E::B([true; N]); e.encode()[N] }\n\
+                 fn given<const N: usize>(e: E<N>) -> bool { e.encode()[N] }\n\
+                 fn held<const N: usize>() -> bool { let e: Option<[bool; N]> = Some([true; N]); e.encode()[N] }\n";
+    let source = format!("{items}const K: usize = (local::<2>() as usize) + (given(E::B([true; 2])) as usize) * 10 + (held::<2>() as usize) * 100;\nmodule Top() {{ p: usize = K; }}");
+    assert_eq!(WrittenPosition::value_of(&source), Ok("111".to_string()), "{source}");
+}
+
+#[test]
+fn a_call_in_a_const_argument_over_a_generic_parameter_is_typed() {
+    // §3.8.5 (T264): a const argument kept for the elaborator is typed where it is written, so its literals have the types
+    // the evaluator reads them at (`{two() * N + 1}` was `P0004` "an integer literal the check gave no type")
+    let source = "fn two() -> usize { 2 }\nmodule R<const N: usize>(a: Electrical) { n: usize = N; }\n\
+                  module T<const N: usize>(a: Electrical) { let x = R::<{two() * N + 1}>(a); }\n\
+                  module Top() { signal a: Electrical; let t = T::<2>(a); }";
+    let ir = SourceElaboration::ir(source, "Top");
+    let held = ir.instance_at("Top.t.x").expect("the instance of R");
+    assert_eq!(held.params().first().expect("the param n").to_string(), "5", "{source}");
+}
+
+#[test]
+fn an_encode_of_a_str_or_a_function_is_a_type_error() {
+    // §2 (T264): a `str` or a function has no levels, the program's fault: `E0180`, not a defect of the compiler
+    for source in [
+        "const K: bool = Some(\"a\").encode()[0];\nmodule Top() { p: bool = K; }",
+        "#[derive(Repr)] struct P<F> { f: F }\nfn g() -> bool { P { f: |x: u8| x }.encode()[0] }\nconst K: bool = g();\nmodule Top() { p: bool = K; }",
+    ] {
+        let Err(found) = WrittenPosition::value_of(source) else { panic!("{source} is refused") };
+        assert!(found.iter().any(|(code, _)| code == "E0180"), "{source}: {found:?}");
+        assert!(found.iter().all(|(code, _)| code != "P0004"), "{source}: {found:?}");
+    }
+}

@@ -6,16 +6,52 @@
 //! The type of a handle is the type of the carrier: `CheckedType::Node` for a continuous nature, `CheckedType::Carrier` for a
 //! discrete one. [`Types::handle`](crate::types::Types::handle) says which parameters are handles.
 
+use std::collections::BTreeMap;
+use std::rc::Rc;
+
+use crate::evaluation::StructureUse;
 use crate::msl::Span;
-use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution, BodyStatementKind};
+use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyStatementId, Design, PomResolution, BodyStatementKind};
 
 use super::ModuleTyping;
 use crate::types::GenericBound;
 use crate::types::CheckedType;
 
+/// The expressions and statements of each declaration, in the order of the design's arenas, found by one walk of them: the
+/// uses of a function's handles are read from its own, not from every node of the design.
+#[derive(Debug, Default)]
+pub(in crate::types) struct OwnedNodes {
+    expressions: BTreeMap<DeclarationId, Vec<BodyExpressionId>>,
+    statements: BTreeMap<DeclarationId, Vec<BodyStatementId>>,
+}
+
+impl OwnedNodes {
+    /// The nodes of `design` by owner.
+    fn of(design: &Design) -> Self {
+        let mut owned = OwnedNodes::default();
+        for expression in (0..design.expression_count() as u32).map(BodyExpressionId) {
+            owned.expressions.entry(design.expression_node(expression).owner).or_default().push(expression);
+        }
+        for statement in (0..design.statement_count() as u32).map(BodyStatementId) {
+            owned.statements.entry(design.statement_node(statement).owner).or_default().push(statement);
+        }
+        owned
+    }
+
+    /// The expressions `owner` holds.
+    fn expressions(&self, owner: DeclarationId) -> &[BodyExpressionId] {
+        self.expressions.get(&owner).map_or(&[], Vec::as_slice)
+    }
+
+    /// The statements `owner` holds.
+    fn statements(&self, owner: DeclarationId) -> &[BodyStatementId] {
+        self.statements.get(&owner).map_or(&[], Vec::as_slice)
+    }
+}
+
 impl ModuleTyping<'_, '_> {
     /// What a read of a handle of type `ty` is: the value of a discrete carrier, the node itself.
-    pub(super) fn handle_read_type(ty: &CheckedType) -> CheckedType {
+    pub(in crate::types) fn handle_read_type(ty: &CheckedType) -> CheckedType {
         match ty {
             CheckedType::Carrier { value, .. } => (**value).clone(),
             other => other.clone(),
@@ -23,7 +59,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// Whether a parameter of type `ty` is a handle: the type is a node or a carrier of a nature.
-    pub(super) fn is_handle_type(ty: &CheckedType) -> bool {
+    pub(in crate::types) fn is_handle_type(ty: &CheckedType) -> bool {
         matches!(ty, CheckedType::Node(_) | CheckedType::Carrier { .. })
     }
 
@@ -35,7 +71,7 @@ impl ModuleTyping<'_, '_> {
     /// Records the parameter `param` of type `ty` as a handle when `ty` is one: a node or a carrier of a nature, or a
     /// type parameter bound by `Nature`.
     pub(in crate::types) fn note_handle(&mut self, param: DeclarationId, ty: &CheckedType) {
-        if Self::is_handle_type(ty) || self.is_nature_parameter(ty) || self.is_bundle_type(ty) {
+        if Self::is_handle_type(ty) || self.takes_reference(ty) || self.is_bundle_type(ty) {
             self.state.result.handles.insert(param);
         }
     }
@@ -54,7 +90,7 @@ impl ModuleTyping<'_, '_> {
     }
 
     /// The handle parameter `expr` names, through parentheses.
-    pub(super) fn handle_named(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
+    pub(in crate::types) fn handle_named(&self, expr: BodyExpressionId) -> Option<DeclarationId> {
         match &self.state.design.expression_node(expr).kind {
             BodyExpressionKind::Parenthesized(inner) => self.handle_named(*inner),
             BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
@@ -69,6 +105,11 @@ impl ModuleTyping<'_, '_> {
     /// A discrete carrier's read is its value (§3.1.6), so using it as a value is no handle kept.
     fn is_node_handle(&self, decl: DeclarationId) -> bool {
         !matches!(self.state.result.locals.get(&decl), Some(CheckedType::Carrier { .. }))
+    }
+
+    /// Whether the handle `expr` names is one of a bundle.
+    fn holds_bundle(&self, expr: BodyExpressionId) -> bool {
+        self.handle_named(expr).and_then(|decl| self.handle_type(decl)).is_some_and(|ty| self.is_bundle_type(&ty))
     }
 
     /// The expression of a handle that `expr` evaluates to: the handle's own path, or the one a block's tail, an
@@ -118,7 +159,7 @@ impl ModuleTyping<'_, '_> {
             _ => None,
         };
         match passed {
-            // the argument is read as the value the carrier holds; the elaborator binds the carrier itself (`elab/handles.rs`)
+            // the argument is read as the value the carrier holds; the elaborator binds the carrier itself (`digital/references.rs`)
             Some(found) if found == *expected => {
                 // an element `x[k]`: its base and its index are typed like any read
                 if matches!(self.state.design.expression_node(expr).kind, BodyExpressionKind::Index { .. }) {
@@ -130,36 +171,40 @@ impl ModuleTyping<'_, '_> {
         }
     }
 
-    /// The type of the port, signal or handle `expr` names; `None` for any other expression.
+    /// The type of the port, signal or handle `expr` names, or of the reference a call returns; `None` for any other
+    /// expression.
     pub(in crate::types) fn carrier_named(&mut self, expr: BodyExpressionId) -> Option<CheckedType> {
+        if let Some(returned) = self.state.values.reference_calls.get(&expr) {
+            return Some(returned.clone());
+        }
         match self.carriers().declared_port(expr) {
             Some((_, ty)) => Some(ty),
             None => self.handle_named(expr).and_then(|decl| self.handle_type(decl)),
         }
     }
 
-    /// `E0133` for every use of a handle in `function` that keeps it past a call (§3.1.5, D12): the result type of
-    /// the function is a handle, a `return` names one, a `let`, a struct field, a tuple or array element or a closure
-    /// holds one, or an assignment or a commit writes through one. Passing it as an argument is the use it is for.
-    pub(in crate::types) fn check_handle_uses(&mut self, function: DeclarationId) {
+    /// `E0133` for every use of a handle in `function` that stores it where a value is needed (§3.1.5, D12): a `return` of a
+    /// function whose result `ret` is no reference, a struct field, a tuple or array element or a closure holding one, or an
+    /// assignment or a commit writing through one. Passing it, returning it as a reference and binding it to a `let` keep it a
+    /// reference.
+    pub(in crate::types) fn check_handle_uses(&mut self, function: DeclarationId, ret: Option<&CheckedType>) {
+        let returns_reference = ret.is_some_and(Self::is_handle_type);
         if self.state.result.handles.is_empty() {
             return;
         }
         let file = self.state.design.declaration_data(function).file;
         let mut found: Vec<(Span, BodyExpressionId, &'static str)> = Vec::new();
         let mut written: Vec<BodyExpressionId> = Vec::new();
-        for index in 0..self.state.design.expression_count() as u32 {
-            let expr = BodyExpressionId(index);
+        let design = self.state.design;
+        let owned = Rc::clone(self.state.modules.owned_nodes.get_or_insert_with(|| Rc::new(OwnedNodes::of(design))));
+        for expr in owned.expressions(function).iter().copied() {
             let node = self.state.design.expression_node(expr);
-            if node.owner != function {
-                continue;
-            }
             match &node.kind {
                 BodyExpressionKind::Struct { fields, .. } => found.extend(fields.iter().filter(|field| self.handle_held(field.value).is_some()).map(|field| (field.span, field.value, "stored in a struct field"))),
                 BodyExpressionKind::Tuple(items) => found.extend(items.iter().filter(|item| self.handle_held(**item).is_some()).map(|item| (self.state.design.expression_node(*item).span, *item, "stored in a tuple element"))),
                 BodyExpressionKind::Array(items) => found.extend(items.iter().filter(|item| self.handle_held(**item).is_some()).map(|item| (self.state.design.expression_node(*item).span, *item, "stored in an array element"))),
                 BodyExpressionKind::ArrayRepeat { element: elem, .. } if self.handle_held(*elem).is_some() => found.push((self.state.design.expression_node(*elem).span, *elem, "stored in an array element")),
-                BodyExpressionKind::Return(Some(value)) if self.handle_held(*value).is_some() => found.push((self.state.design.expression_node(*value).span, *value, "returned")),
+                BodyExpressionKind::Return(Some(value)) if !returns_reference && self.handle_held(*value).is_some() => found.push((self.state.design.expression_node(*value).span, *value, "returned")),
                 BodyExpressionKind::Assign { left: lhs, .. } if self.handle_named(*lhs).is_some() => found.push((self.state.design.expression_node(*lhs).span, *lhs, "written through")),
                 BodyExpressionKind::Assign { left: lhs, .. } if self.bundle_handle_root(*lhs).is_some() => written.push(*lhs),
                 BodyExpressionKind::Closure { body, .. } => {
@@ -170,13 +215,11 @@ impl ModuleTyping<'_, '_> {
                 _ => {}
             }
         }
-        for index in 0..self.state.design.statement_count() as u32 {
-            let node = self.state.design.statement_node(crate::pom::BodyStatementId(index));
-            if node.owner != function {
-                continue;
-            }
+        for statement in owned.statements(function).iter().copied() {
+            let node = self.state.design.statement_node(statement);
             match &node.kind {
-                BodyStatementKind::Let { initial_value: Some(init), .. } if self.handle_held(*init).is_some() => found.push((self.state.design.expression_node(*init).span, *init, "stored in a `let`")),
+                // a bundle is named, never held: its reference is no `let`'s (§7 rule 9)
+                BodyStatementKind::Let { initial_value: Some(init), .. } if self.handle_held(*init).is_some_and(|held| self.holds_bundle(held)) => found.push((self.state.design.expression_node(*init).span, *init, "stored in a `let`")),
                 BodyStatementKind::Commit { place, .. } if self.handle_named(*place).is_some() => found.push((self.state.design.expression_node(*place).span, *place, "written through")),
                 BodyStatementKind::Commit { place, .. } if self.bundle_handle_root(*place).is_some() => written.push(*place),
                 _ => {}
@@ -208,21 +251,78 @@ impl ModuleTyping<'_, '_> {
     /// does. A choice over params, constants, generation indexes and `let`s of those is made at elaboration.
     pub(in crate::types) fn judge_node_choices(&mut self) {
         for expr in std::mem::take(&mut self.state.modules.node_choices) {
-            let (form, read) = match self.state.design.expression_node(expr).kind.clone() {
-                BodyExpressionKind::If { condition: cond, .. } => ("an `if`", self.run_read(cond, &mut Vec::new())),
-                BodyExpressionKind::Match { scrutinee, arms } => {
-                    let guards = arms.iter().filter_map(|arm| arm.guard).find_map(|guard| self.run_read(guard, &mut Vec::new()));
-                    ("a `match`", self.run_read(scrutinee, &mut Vec::new()).or(guards))
-                }
-                _ => continue,
-            };
-            let Some(read) = read else { continue };
+            let Some((form, read)) = self.run_choice(expr) else { continue };
+            // a probe makes no structure: of a node chosen at run time it is the probe of whichever arm is taken (§1.4.7)
+            if self.is_probe_choice(expr) {
+                self.state.result.probe_choices.insert(expr);
+                continue;
+            }
             let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+            let used = StructureUse::of(self.state.design, expr).described();
             let message = format!(
-                "{form} whose result is a node chooses it by {read}: a node is hardware, chosen at elaboration or named (§1.4.7)"
+                "{form} whose result is a node chooses it by {read}{used}: a node is hardware, chosen at elaboration or named (§1.4.7)"
             );
             self.coded(file, "E0133", span, message, "a node chosen at run time");
             self.state.modules.chosen_nodes.insert(expr);
+        }
+    }
+
+    /// Whether the choice `expr`, an `if` with an `else` or a `match`, stands as a node of a probe, itself or as an arm of
+    /// another such choice.
+    fn is_probe_choice(&self, expr: BodyExpressionId) -> bool {
+        let chooses = matches!(&self.state.design.expression_node(expr).kind, BodyExpressionKind::If { else_: Some(_), .. } | BodyExpressionKind::Match { .. });
+        chooses && self.stands_in_a_probe(expr)
+    }
+
+    /// Whether the value of `expr` is read by a probe and nothing else: it is its argument, through parentheses, blocks and
+    /// the arms of choices.
+    fn stands_in_a_probe(&self, expr: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        if design.enclosing_statement(expr).is_some_and(|statement| !matches!(design.statement_node(statement).kind, BodyStatementKind::Expression { semi: false, .. })) {
+            return false;
+        }
+        let Some(parent) = design.parent_expression(expr) else { return false };
+        match &design.expression_node(parent).kind {
+            BodyExpressionKind::Parenthesized(_) | BodyExpressionKind::Block(_) | BodyExpressionKind::If { .. } | BodyExpressionKind::Match { .. } => self.stands_in_a_probe(parent),
+            BodyExpressionKind::Call { callee, .. } if *callee != expr && !self.is_contributed_to(parent) => match &design.expression_node(*callee).kind {
+                BodyExpressionKind::Path(path) => design.path_node(*path).segments.last().is_some_and(|segment| design.probe_role(segment.resolution).is_some()),
+                _ => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Whether `call` is the target of a contribution, where a probe names the branch contributed to: structure, not a read.
+    fn is_contributed_to(&self, call: BodyExpressionId) -> bool {
+        let design = self.state.design;
+        design.enclosing_statement(call).is_some_and(|statement| matches!(&design.statement_node(statement).kind, BodyStatementKind::Contribution { left, .. } if *left == call))
+    }
+
+    /// `E0133` for an `on` head `head` whose event is a method of an `if` or a `match` of carriers the run chooses: the
+    /// head makes structure, so it names one carrier. `true` when reported, and the head is then not typed.
+    pub(in crate::types) fn refuse_chosen_event_head(&mut self, head: BodyExpressionId) -> bool {
+        let chosen: Vec<(BodyExpressionId, &'static str, String)> = StructureUse::event_receivers(self.state.design, head)
+            .into_iter()
+            .filter_map(|receiver| self.run_choice(receiver).map(|(form, read)| (receiver, form, read)))
+            .collect();
+        for (receiver, form, read) in &chosen {
+            let (file, span) = (self.file_of_expression(*receiver), self.state.design.expression_node(*receiver).span);
+            let message = format!("{form} chooses the carrier of an event by {read}, in the head of an `on`: a carrier is hardware, chosen at elaboration or named (§1.4.7)");
+            self.coded(file, "E0133", span, message, "a carrier chosen at run time");
+        }
+        !chosen.is_empty()
+    }
+
+    /// The form of the choice `expr` is (an `if` or a `match`) and what it reads of the run; `None` for any other expression and
+    /// for a choice made at elaboration.
+    fn run_choice(&self, expr: BodyExpressionId) -> Option<(&'static str, String)> {
+        match &self.state.design.expression_node(expr).kind {
+            BodyExpressionKind::If { condition: cond, .. } => self.run_read(*cond, &mut Vec::new()).map(|read| ("an `if`", read)),
+            BodyExpressionKind::Match { scrutinee, arms } => {
+                let guards = arms.iter().filter_map(|arm| arm.guard).find_map(|guard| self.run_read(guard, &mut Vec::new()));
+                self.run_read(*scrutinee, &mut Vec::new()).or(guards).map(|read| ("a `match`", read))
+            }
+            _ => None,
         }
     }
 
@@ -338,14 +438,30 @@ impl ModuleTyping<'_, '_> {
             .flat_map(|expr| self.conditions_of(&self.state.design.expression_node(expr).kind))
             .collect()
     }
+}
 
-    /// `E0133` for a function whose result type is a handle (a node or a carrier of a nature).
-    pub(in crate::types) fn check_handle_result(&mut self, function: DeclarationId, ret: Option<&CheckedType>) {
-        let Some(ret) = ret.filter(|ty| Self::is_handle_type(ty)) else { return };
-        let DeclarationKind::Fn(data) = &self.state.design.declaration_data(function).kind else { return };
-        let span = data.return_type.map_or(self.state.design.declaration_data(function).span, |ty| self.state.design.type_node(ty).span);
-        let file = self.state.design.declaration_data(function).file;
-        let message = format!("a function returns `{}`, a handle: a handle is never returned (§3.1.5)", ret.name(self.state.design));
-        self.coded(file, "E0133", span, message, "a handle returned");
+#[cfg(test)]
+mod tests {
+    use super::OwnedNodes;
+    use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, Design};
+
+    #[test]
+    fn a_function_reads_only_the_expressions_it_holds() {
+        // the handle uses of a function are read from this list: `x`, and `x`, `1.0` and their sum, whatever else the design holds
+        let design = Design::builder().source("top.msl", "fn one_node(x: f64) -> f64 { x }\nfn three_nodes(x: f64) -> f64 { x + 1.0 }\n").build();
+        let owned = OwnedNodes::of(&design);
+        let function = |name: &str| {
+            (0..design.declaration_count() as u32)
+                .map(DeclarationId)
+                .find(|decl| matches!(design.declaration_data(*decl).kind, DeclarationKind::Fn(_)) && design.declaration_data(*decl).name.as_ref().is_some_and(|n| n.text == name))
+                .expect("the function")
+        };
+        assert_eq!(owned.expressions(function("one_node")).len(), 1);
+        assert_eq!(owned.expressions(function("three_nodes")).len(), 3);
+        // every expression of the design stands in one list, that of its owner, in the order of the arena
+        let all: usize = (0..design.declaration_count() as u32).map(|index| owned.expressions(DeclarationId(index)).len()).sum();
+        assert_eq!(all, design.expression_count());
+        let ids: Vec<BodyExpressionId> = owned.expressions(function("three_nodes")).to_vec();
+        assert!(ids.windows(2).all(|pair| pair[0].0 < pair[1].0), "{ids:?}");
     }
 }

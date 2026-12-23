@@ -11,8 +11,8 @@ use crate::real::IrReal;
 use crate::dependencies::DependenciesMemo;
 use crate::model::reading::carrier_uses::CarrierUsesMemo;
 use crate::ids::{AggregateId, WideId, BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId};
-use crate::model::{ObservableNames, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
-    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach,
+use crate::model::{ObservableIndex, UnlistedObservable, UnlistedPlacement, ParamOrigin, AggregateData, WideData, CarrierWindow, EmptyArray, NodeAlias, NodeArray, 
+    BodyData, BodyNode, Branch, Carrier, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, Event, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, Expression, ExpressionData, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Merge, Reach, FrozenParam,
     Local, IrNatureData, NetData, NodeData, NodeRef, IrOrigin, BodyParam, IrQuantity, DigitalReaction, ReprForm, IrResolution, AnalogSite, Statement, Stream, Terminal, TypeData, ValueType,
 };
 
@@ -169,10 +169,15 @@ pub struct IrBuilder {
     aggregates: Vec<AggregateData>,
     /// The constants of integer types wider than 64 bits, by `WideId`.
     wides: Vec<WideData>,
+    texts: Vec<String>,
     /// The merges `merge_nodes` asked for, applied by `finish`.
     union: NodeUnion,
     /// The tangent function of each function the differentiation made or is making.
     tangents: BTreeMap<FunctionId, FunctionId>,
+    /// The function that gives the zero tangent of each enum that holds a value of itself.
+    zero_tangents: BTreeMap<IrTypeId, FunctionId>,
+    /// Where each name stands among the named `let`s of each body that lists one.
+    observable_indexes: BTreeMap<BodyId, ObservableIndex>,
 }
 
 impl IrBuilder {
@@ -207,6 +212,22 @@ impl IrBuilder {
     pub fn wide(&mut self, data: WideData) -> WideId {
         self.wides.push(data);
         WideId((self.wides.len() - 1) as u32)
+    }
+
+    /// The index of `text` in the design's text table, adding it when it is not there: the value a `str` chosen at
+    /// run time holds (`ValueType::Text`). Index 0 is the empty text, which the first call adds.
+    pub fn text(&mut self, text: &str) -> u32 {
+        if self.texts.is_empty() {
+            self.texts.push(String::new());
+        }
+        let at = match self.texts.iter().position(|held| held == text) {
+            Some(at) => at,
+            None => {
+                self.texts.push(text.to_string());
+                self.texts.len() - 1
+            }
+        };
+        at as u32
     }
 
     /// Adds a nature with its potential and optional flow quantity and returns its id.
@@ -254,21 +275,18 @@ impl IrBuilder {
             partial_derivatives: Vec::new(),
             whole_derivatives: Vec::new(),
             observables: Vec::new(),
+            observation: Vec::new(),
             unlisted_observables: Vec::new(),
             hoisted: Vec::new(),
             merges: Vec::new(),
             reaches: Vec::new(),
+            frozen_params: Vec::new(),
             inflows: Vec::new(),
             child_params: Vec::new(),
             child_carriers: Vec::new(),
             dependencies: DependenciesMemo::default(),
         });
         BodyId(self.bodies.len() as u32 - 1)
-    }
-
-    /// The locals of the body `id`, empty for an id this builder has not handed out.
-    pub(crate) fn body_locals(&self, id: BodyId) -> Vec<Local> {
-        self.bodies.get(id.index()).map(|body| body.locals.clone()).unwrap_or_default()
     }
 
     /// The body `id` added before; an id this builder never handed out is a [`BuildError`].
@@ -434,6 +452,12 @@ impl IrBuilder {
         Ok(list.len() as u32 - 1)
     }
 
+    /// Records that a read of `body` took the value of a child's param at elaboration.
+    pub fn frozen_param(&mut self, body: BodyId, frozen: FrozenParam) -> Result<(), BuildError> {
+        self.body_data(body)?.frozen_params.push(frozen);
+        Ok(())
+    }
+
     /// Records the ammeter of a `p.inflow()` of `body`: returns its index.
     pub fn inflow(&mut self, body: BodyId, inflow: Inflow) -> Result<u32, BuildError> {
         let list = &mut self.body_data(body)?.inflows;
@@ -445,14 +469,22 @@ impl IrBuilder {
     /// the new expression, the last binding; an `analog` `let` named as a param, a port, a signal, an array or a body `let`
     /// of the module is not listed (D-14). Returns whether the name is listed.
     pub fn observable(&mut self, body: BodyId, observable: Observable) -> Result<bool, BuildError> {
-        let data = self.body_data(body)?;
-        let mut reserved: Vec<&str> = data.params.iter().map(|param| param.name.as_str()).collect();
-        reserved.extend(data.nodes.iter().map(|node| node.name.as_str()));
-        reserved.extend(data.carriers.iter().map(|carrier| carrier.name.as_str()));
-        reserved.extend(data.node_arrays.iter().map(|array| array.name.as_str()));
-        reserved.extend(data.empty_arrays.iter().map(|array| array.name.as_str()));
-        let mut names = ObservableNames { reserved, listed: &mut data.observables };
-        Ok(names.list(observable))
+        let count = self.bodies.len();
+        let data = self.bodies.get_mut(body.index()).ok_or(BuildError::BodyOutOfRange { body, count })?;
+        let index = self.observable_indexes.entry(body).or_default();
+        index.reserve(data);
+        Ok(index.list(&mut data.observables, observable))
+    }
+
+    /// Gives `body` the statements its observables read, run after its `analog` block at an accepted solution (`Body::observation`).
+    pub fn observation(&mut self, body: BodyId, statements: Vec<StatementId>) -> Result<(), BuildError> {
+        self.body_data(body)?.observation = statements;
+        Ok(())
+    }
+
+    /// How many listed named `let`s the listings of [`observable`](Self::observable) read, over every body: the work they did.
+    pub fn observable_entries_read(&self) -> usize {
+        self.observable_indexes.values().map(ObservableIndex::entries_read).sum()
     }
 
     /// Records that the named `let` `name` of `body` is not listed as an operating-point variable, because its value makes `placement`.
@@ -503,6 +535,11 @@ impl IrBuilder {
         FunctionId(self.functions.len() as u32 - 1)
     }
 
+    /// How many structs and enums the type arena holds: the id the next one takes.
+    pub fn type_count(&self) -> usize {
+        self.types.len()
+    }
+
     /// How many functions the builder holds: the id the next one takes, a tangent function's included.
     pub fn function_count(&self) -> usize {
         self.functions.len()
@@ -529,6 +566,19 @@ impl IrBuilder {
         self.types[value_type.index()].repr = repr;
     }
 
+    /// Drops each derive of an instance of a generic struct or enum that does not hold at the instance's arguments, until every
+    /// one holds: a derive of a generic item states the trait where its parts have it (H.8 rule 6), so `Option<f64>`, an
+    /// instance of `#[derive(Eq, ..)] enum Option<T>`, has no `Eq`; and `Option<P>` has no `Repr` when `P` has none. Called
+    /// once every arena entry exists.
+    pub fn settle_instance_derives(&mut self) {
+        while let Some((index, which)) = crate::model::check::traits::TraitReach::new(&self.types).failing_instance_derive() {
+            which.clear(&mut self.types[index].derives);
+        }
+        while let Some(index) = crate::model::check::traits::TraitReach::new(&self.types).failing_instance_repr() {
+            self.types[index].derives.repr = false;
+        }
+    }
+
     /// The function already added under `name`, if any.
     /// Kept for the IR builders of the test support, which look a function up by name.
     pub fn find_function(&self, name: &str) -> Option<FunctionId> {
@@ -549,6 +599,18 @@ impl IrBuilder {
         match self.expressions.get_mut(id.index()) {
             Some(data) => {
                 data.kind = kind;
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Gives expression `id`, added before, the type `value_type`: a value the tangent pass gave one part more. `false` for an id this
+    /// builder never handed out.
+    pub(crate) fn retype_expression(&mut self, id: ExpressionId, value_type: ValueType) -> bool {
+        match self.expressions.get_mut(id.index()) {
+            Some(data) => {
+                data.value_type = value_type;
                 true
             }
             None => false,
@@ -605,6 +667,19 @@ impl IrBuilder {
     pub(crate) fn begin_tangent(&mut self, function: FunctionId, spec: BuildFunctionSpec) -> FunctionId {
         let reserved = self.function(spec);
         self.tangents.insert(function, reserved);
+        reserved
+    }
+
+    /// The function that gives the zero tangent of the enum `value` (`None` when none is made).
+    pub(crate) fn zero_tangent(&self, value: IrTypeId) -> Option<FunctionId> {
+        self.zero_tangents.get(&value).copied()
+    }
+
+    /// Begins the zero-tangent function of the enum `value` before its body is written, so that the body calls it on the
+    /// value of itself it holds: `spec` with a placeholder body, which [`IrBuilder::define_tangent`] replaces.
+    pub(crate) fn begin_zero_tangent(&mut self, value: IrTypeId, spec: BuildFunctionSpec) -> FunctionId {
+        let reserved = self.function(spec);
+        self.zero_tangents.insert(value, reserved);
         reserved
     }
 
@@ -820,6 +895,7 @@ impl IrBuilder {
             types: self.types,
             aggregates: self.aggregates,
             wides: self.wides,
+            texts: self.texts,
             carrier_uses: CarrierUsesMemo::default(),
         }
     }

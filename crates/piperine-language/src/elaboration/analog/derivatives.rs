@@ -8,19 +8,16 @@
 //! Every other `ddt` is a **derivative site**: its rate is the private pin `d<k>.rate` that every
 //! read lowers to (`Expr::Derivative(k)`) in the `analog` block, a body `let`, an event argument or
 //! a reaction. One `ddt` call of a frame is one site (`Frame::derivatives`), so a body `let` read in
-//! `analog` and in a reaction is one instance (§8.3.3). The state (and the `abstol`) of a site is
-//! lowered *standalone*, because a core module's inputs are evaluated at every accepted solution
-//! whatever control flow surrounds its placement (§14 rule 9): in a scope with no locals, a
-//! block-local `let` it reads inlined from its source expression (`ValueScope::let_sources`), a `match`
-//! scrutinee read again at each test.
+//! `analog` and in a reaction is one instance (§8.3.3). The state (and the `abstol`) of a site is lowered where the call
+//! stands and read at every accepted solution whatever control flow surrounds it (§14 rule 9, `site_shadow.rs`).
 
 use super::AnalogLowering;
+use super::site_shadow::MarkedSite;
 use std::collections::BTreeSet;
 
 use piperine_ir::{Derivative, Expression, ExpressionId as LoweredExpr, IrOrigin, ValueType};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::refusal::forms::AnalogForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, BodyPatternKind, PomResolution};
 
 /// What makes a `ddt` leaf of a contribution a whole addend: the contribution is unconditional,
@@ -98,65 +95,25 @@ impl AnalogLowering<'_, '_, '_> {
         }
     }
 
-    /// A `ddt` call that is no whole addend, as the site it is: `Expr::Derivative(k)`. The site is
-    /// made the first time the call is read in the frame and its state and `abstol` are lowered
-    /// standalone; `None` after a diagnostic.
+    /// A `ddt` call that is no whole addend, as the site it is: `Expr::Derivative(k)`. The site is made the first time the call
+    /// is read in the frame, its state and `abstol` the block's own values (`site_inputs.rs`); `None` after a diagnostic.
     pub(super) fn lower_derivative(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, args: &[BodyExpressionId], origin: IrOrigin) -> Option<LoweredExpr> {
         if let Some(site) = self.state.structure.frames[scope.values.frame].derivatives.get(&call).copied() {
             return Some(self.emit(Expression::Derivative(site), ValueType::F64, origin));
         }
-        let span = self.state.design.expression_node(call).span;
         let [state, rest @ ..] = args else { return None };
-        let mut standalone = Self::standalone_scope(scope);
-        standalone.analog.value_input = true;
-        let state = self.values().lower_expression(&mut standalone, *state)?;
-        let abstol = match rest {
-            [tolerance] => Some(self.values().lower_expression(&mut standalone, *tolerance)?),
-            _ => None,
-        };
-        scope.adopt_standalone(&mut standalone);
-        if !standalone.values.locals.is_empty() {
-            self.refuse(scope.values.file, span, AnalogForm::ClosureOrOptionBindingInsideDdtState);
-            return None;
-        }
+        let (state, abstol) = self.lower_site_inputs(scope, |this, scope| {
+            let state = this.lower_site_value(scope, *state)?;
+            let abstol = match rest {
+                [tolerance] => Some(this.values().lower_payload(scope, *tolerance)?),
+                _ => None,
+            };
+            Some((state, abstol))
+        })?;
         let site = self.state.digital.structure.derivatives.len() as u32;
         self.state.digital.structure.derivatives.push(Derivative { name: format!("d{site}"), state, abstol, origin: origin.clone() });
         self.state.structure.frames[scope.values.frame].derivatives.insert(call, site);
-        Some(self.emit(Expression::Derivative(site), ValueType::F64, origin))
-    }
-
-    /// A scope that reads what `scope` names but holds no local (§14 rule 9): a block-local `let`
-    /// is read as its source expression, a `match` scrutinee is read at each test.
-    pub(in crate::elaboration) fn standalone_scope(scope: &ElaboratorScope) -> ElaboratorScope {
-        let mut standalone = ElaboratorScope::sub_scope(scope);
-        standalone.digital.no_locals = true;
-        standalone.values.inline_lets = true;
-        standalone.analog.in_analog_code = scope.analog.in_analog_code;
-        standalone.analog.at_solution = scope.analog.at_solution;
-        standalone.analog.value_input = scope.analog.value_input;
-        standalone.analog.differentiated = scope.analog.differentiated;
-        standalone.values.keys = scope.values.keys.clone();
-        standalone.values.let_sources = scope.values.let_sources.clone();
-        standalone.values.assigned_values = scope.values.assigned_values.clone();
-        standalone.values.let_environment = scope.values.let_environment.clone();
-        standalone.values.unreadable = scope.values.unreadable.clone();
-        standalone.values.replay_held = scope.values.replay_held.clone();
-        standalone.values.pattern_values = scope.values.pattern_values.clone();
-        // the names of a `fn` being expanded are read in a value nested in it
-        standalone.analog.values = scope.analog.values.clone();
-        standalone.analog.limit_results = scope.analog.limit_results.clone();
-        standalone.analog.limit_calls = scope.analog.limit_calls.clone();
-        standalone.analog.read_limit_sites = scope.analog.read_limit_sites;
-        standalone.analog.option_values = scope.analog.option_values.clone();
-        standalone.digital.texts = scope.digital.texts.clone();
-        standalone.digital.handles = scope.digital.handles.clone();
-        standalone.values.unrolled = scope.values.unrolled.clone();
-        // the stimulus sites and the branches of the enclosing scope stay numbered as they are: one the code adds is the next
-        standalone.analog.stimuli = scope.analog.stimuli.clone();
-        standalone.analog.branches = scope.analog.branches.clone();
-        // the sums of the flows of branches with no potential contribution: the input of a core module reads them as the block does
-        standalone.analog.flow_sums = scope.analog.flow_sums.clone();
-        standalone.analog.flow_reads_pending = true;
-        standalone
+        let inputs = [state].into_iter().chain(abstol).collect();
+        Some(self.site_call(scope, MarkedSite::Derivative(site), inputs, Expression::Derivative(site), origin))
     }
 }

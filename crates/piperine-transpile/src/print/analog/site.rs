@@ -35,10 +35,7 @@ impl<'a> AnalogPrinter<'a> {
             guard.function.reads.iter().copied().enumerate().filter(|(_, s)| slice.sources.contains(s)).collect();
         t.comment(&format!("{}.analog, the condition of `{name}`", self.body.name()), origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> bool {{", self.block_params(&reads)?));
-        let mut lines = Vec::new();
-        for id in &slice.statements {
-            lines.push(self.values.statement(*id)?);
-        }
+        let mut lines = self.slice_lines(guard.mode, &slice)?;
         lines.push(self.values.expression(guard.condition)?);
         t.indented(|t| {
             for line in &lines {
@@ -108,10 +105,7 @@ impl<'a> AnalogPrinter<'a> {
         let returns = if phase.is_some() { "(R, R)" } else { "R" };
         t.comment(&format!("{}.analog, `ac_stim` site `{name}`: its magnitude and phase", self.body.name()), origin);
         t.line(&format!("fn {name}_stim_block<R: RuntimeReal>({}) -> {returns} {{", self.block_params(&reads)?));
-        let mut lines = Vec::new();
-        for id in &slice.statements {
-            lines.push(self.values.statement(*id)?);
-        }
+        let mut lines = self.slice_lines(PlanMode::Stimulus(site_index), &slice)?;
         lines.push(match phase {
             Some(p) => format!("({}, {})", self.values.expression(mag)?, self.values.expression(p)?),
             None => self.values.expression(mag)?,
@@ -247,10 +241,7 @@ impl<'a> AnalogPrinter<'a> {
         let mut t = Text::new();
         t.comment(&format!("{}.analog, `bound_step` site {site}: its value", self.body.name()), origin);
         t.line(&format!("fn cap{site}_block<R: RuntimeReal>({}) -> R {{", self.block_params(&reads)?));
-        let mut lines = Vec::new();
-        for id in &slice.statements {
-            lines.push(self.values.statement(*id)?);
-        }
+        let mut lines = self.slice_lines(PlanMode::Cap(site), &slice)?;
         lines.push(self.values.expression(value)?);
         t.indented(|t| {
             for l in &lines {

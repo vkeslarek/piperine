@@ -3,16 +3,14 @@
 //! (`[bool; WIDTH]` to `Option` of the type), so a carrier of it commits the levels `encode` gives and reads
 //! its value back by `decode`.
 //!
-//! An `Option` result is no IR value of elaboration, so the author's `decode` is two IR functions, one for each
-//! half (`T.decode.is`, `T.decode.val`); the IR's `decode` is the function that packs them again.
+//! The author's `decode` is the IR's `decode`; `present` names the variant of its `Option` result that holds the value.
 
 
 use super::ValueLowering;
-use piperine_ir::{Expression, FunctionId, BuildFunctionSpec, Local, IrTypeId, ValueType};
+use piperine_ir::{FunctionId, IrTypeId};
 
-use crate::elaboration::functions::variants::Half;
 use crate::pom::{DeclarationId, DeclarationKind};
-use crate::elaboration::functions::instances::{ConcreteValue, FunctionInstance};
+use crate::elaboration::functions::instances::ConcreteValue;
 use crate::types::{ImplTarget, Nominal, CheckedType};
 
 /// A hand-written layout whose functions exist, set on its type once they are in the IR.
@@ -25,6 +23,8 @@ pub(in crate::elaboration) struct HandWrittenRepr {
     encode: FunctionId,
     /// `T.decode`, the whole `Option` result.
     decode: FunctionId,
+    /// The variant of the result of `decode` that holds the value: the tag of `Some`.
+    present: u32,
 }
 
 impl ValueLowering<'_, '_, '_> {
@@ -64,15 +64,12 @@ impl ValueLowering<'_, '_, '_> {
     /// The layout the `impl Repr` `owner` gives the type `decl`.
     fn lower_hand_written_repr(&mut self, owner: DeclarationId, decl: DeclarationId) -> Option<HandWrittenRepr> {
         let ty = self.state.values.type_arena.id_of(decl)?;
-        let own = self.value_type(&Self::declared_type(self.state.design.declaration_data(decl).kind.clone(), decl))?;
         let width = self.hand_written_width(owner, &[])?;
         let encode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprEncode)?;
         let decode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprDecode)?;
-        let (encode, _) = self.functions().request(encode_item, Half::Whole)?;
-        let (presence, _) = self.functions().request(decode_item, Half::Presence)?;
-        let (payload, _) = self.functions().request(decode_item, Half::Payload)?;
-        let decode = self.pack_decode(decode_item, &[], &own, width, presence, payload);
-        Some(HandWrittenRepr { value_type: ty, width, encode, decode })
+        let (encode, _) = self.functions().request(encode_item)?;
+        let (decode, _) = self.functions().request(decode_item)?;
+        Some(HandWrittenRepr { value_type: ty, width, encode, decode, present: self.present_variant()? })
     }
 
     /// The layout the generic `impl Repr` `owner` gives the instance `nominal` of its type, registered as the arena
@@ -84,15 +81,12 @@ impl ValueLowering<'_, '_, '_> {
             _ => CheckedType::Struct(nominal.clone()),
         };
         let arguments = self.hand_written_arguments(owner, &instance)?;
-        let own = self.value_type(&instance)?;
         let width = self.hand_written_width(owner, &arguments)?;
         let encode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprEncode)?;
         let decode_item = self.state.impls.library_item(owner, crate::pom::LanguageItem::ReprDecode)?;
-        let (encode, _) = self.functions().request_instance(encode_item, arguments.clone(), Half::Whole)?;
-        let (presence, _) = self.functions().request_instance(decode_item, arguments.clone(), Half::Presence)?;
-        let (payload, _) = self.functions().request_instance(decode_item, arguments.clone(), Half::Payload)?;
-        let decode = self.pack_decode(decode_item, &arguments, &own, width, presence, payload);
-        Some(HandWrittenRepr { value_type: ty, width, encode, decode })
+        let (encode, _) = self.functions().request_instance(encode_item, arguments.clone())?;
+        let (decode, _) = self.functions().request_instance(decode_item, arguments.clone())?;
+        Some(HandWrittenRepr { value_type: ty, width, encode, decode, present: self.present_variant()? })
     }
 
     /// The checker's type of the struct or enum `decl`, not generic.
@@ -101,22 +95,6 @@ impl ValueLowering<'_, '_, '_> {
             DeclarationKind::Enum(_) => CheckedType::enumeration(decl),
             _ => CheckedType::structure(decl),
         }
-    }
-
-    /// The IR function `Type.decode` that gives the whole `Option` of the author's `decode`: it calls the
-    /// two halves with its one argument and packs their results.
-    fn pack_decode(&mut self, item: DeclarationId, arguments: &[ConcreteValue], own: &ValueType, width: u32, presence: FunctionId, payload: FunctionId) -> FunctionId {
-        let origin = self.state.locator.declaration(item);
-        let levels = ValueType::Array(Box::new(ValueType::Bool), u64::from(width));
-        let option = ValueType::Option(Box::new(own.clone()));
-        let is_args = vec![self.emit(Expression::Local(0), levels.clone(), origin.clone())];
-        let is = self.emit(Expression::Call { function: presence, arguments: is_args }, ValueType::Bool, origin.clone());
-        let val_args = vec![self.emit(Expression::Local(0), levels.clone(), origin.clone())];
-        let value = self.emit(Expression::Call { function: payload, arguments: val_args }, own.clone(), origin.clone());
-        let body = self.emit(Expression::OptionPack { is, value }, option.clone(), origin.clone());
-        let levels_param = Local { name: "levels".into(), value_type: levels, mutable: false };
-        let name = if arguments.is_empty() { self.impl_qualified_name(item) } else { FunctionInstance { item, arguments: arguments.to_vec() }.name(self) };
-        self.state.functions.variants.add_synthetic(BuildFunctionSpec { name, origin, params: vec![levels_param.clone()], return_type: option, locals: vec![levels_param], body })
     }
 
     /// The `encode` of the hand-written `Repr` of what the carrier `decl` holds, with the arguments its `impl` takes for
@@ -169,7 +147,7 @@ impl ValueLowering<'_, '_, '_> {
             return;
         }
         for layout in layouts {
-            self.state.builder.set_repr(layout.value_type, piperine_ir::ReprForm::HandWritten { width: layout.width, encode: layout.encode, decode: layout.decode });
+            self.state.builder.set_repr(layout.value_type, piperine_ir::ReprForm::HandWritten { width: layout.width, encode: layout.encode, decode: layout.decode, present: layout.present });
         }
     }
 }

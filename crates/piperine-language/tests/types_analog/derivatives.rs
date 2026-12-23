@@ -1,4 +1,4 @@
-//! Scope: the tangent of a call through a `fn` pointer under `ddx` (§14.2.3): the code `E0459`, raised by the
+//! Scope: what `ddx` refuses (§14.2.3): a call through a `fn` pointer and an order above the highest, both `E0459`, raised by the
 //! elaboration, and the tangent 0 of a call whose arguments do not move with the leaf.
 
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -24,4 +24,22 @@ fn eval08_ac5_argument_tangent_not_identically_zero_passes_through() {
     // an argument that is constant against the probe has the tangent 0: the call is a constant, and elaborates
     let constant = PointerSource::design("let f = if v(a, gnd) > 0.0 { sq } else { cube }; v(o, gnd) +> ddx(f(2.0) * v(a, gnd), v(a, gnd));");
     assert!(SourceElaboration::run(&constant, "Top").is_ok(), "a call through a pointer whose arguments do not move is constant");
+}
+
+#[test]
+fn a_ddx_above_the_highest_order_is_refused_with_its_order_and_its_pass() {
+    // §14.2.3, "The highest order": the unrolled `y = ddx(y) * v * y` forms the order `k` in its pass `k`: 8 passes stand, the ninth does not
+    let passes = |count: usize| PointerSource::design(&format!("let y = v(a, gnd); for k in 0..{count} {{ y = ddx(y, v(a, gnd)) * v(a, gnd) * y; }} v(o, gnd) +> y;"));
+    let taken = SourceElaboration::run(&passes(8), "Top").map(|_| ()).map_err(|refused| refused.iter().map(|found| found.diagnostic.message.clone()).collect::<Vec<_>>());
+    assert_eq!(taken, Ok(()), "the order 8 is taken");
+    let refused = SourceElaboration::run(&passes(9), "Top").map(|_| ()).expect_err("the order 9");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0459"]);
+    let message = &refused[0].diagnostic.message;
+    assert!(message.contains("order 9") && message.contains("in pass 9 of its loop") && message.contains("the highest order is 8"), "{message}");
+    // a `ddx` in no loop names its order alone
+    let nested = (0..9).fold("v(a, gnd) * v(a, gnd)".to_string(), |inner, _| format!("ddx({inner}, v(a, gnd))"));
+    let refused = SourceElaboration::run(&PointerSource::design(&format!("v(o, gnd) +> {nested};")), "Top").map(|_| ()).expect_err("nine nested `ddx`");
+    assert_eq!(SourceElaboration::codes(&refused), ["E0459"]);
+    let message = &refused[0].diagnostic.message;
+    assert!(message.contains("order 9") && !message.contains("pass"), "{message}");
 }

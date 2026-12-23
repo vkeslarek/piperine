@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use piperine_ir::TypeConstant;
 
 use crate::elaboration::constants::Bindings;
+use crate::evaluation::{ConstPosition, Evaluator};
 use crate::elaboration::elaborator::Elaboration;
 use crate::refusal::forms::StructureForm;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, FileId, GenericParamData};
@@ -117,9 +118,9 @@ impl FunctionLowering<'_, '_, '_> {
             ConstTerm::Expression(expr) if let Some(value) = self.state.types.fold_with(expr, self.enclosing_values()).and_then(|value| i128::try_from(value).ok()) => Some(ConcreteValue::Const(value)),
             ConstTerm::Expression(expr) => {
                 let bindings = self.enclosing_bindings();
-                match self.state.constants.value(expr, &bindings) {
-                    Ok(TypeConstant::Integer(value)) => Some(ConcreteValue::Const(value)),
-                    Ok(TypeConstant::Bool(value)) => Some(ConcreteValue::Bool(value)),
+                match ConstPosition::ConstArgument.evaluate_here(&mut Evaluator::over(&mut self.elaboration.state.constants), expr, &bindings).map(|known| known.scalar()) {
+                    Ok(Some(TypeConstant::Integer(value))) => Some(ConcreteValue::Const(value)),
+                    Ok(Some(TypeConstant::Bool(value))) => Some(ConcreteValue::Bool(value)),
                     Ok(_) => {
                         self.refuse(file, span, StructureForm::ConstArgumentThatIsNotIntegerOr);
                         None
@@ -213,9 +214,9 @@ impl FunctionLowering<'_, '_, '_> {
         let mut holds = true;
         for obligation in self.state.types.obligations(instance.item).to_vec() {
             match obligation {
-                Obligation::Where { item, condition } => match self.state.constants.value(condition, bindings) {
-                    Ok(TypeConstant::Bool(true)) => {}
-                    Ok(TypeConstant::Bool(false)) => {
+                Obligation::Where { item, condition } => match ConstPosition::FunctionWhere.evaluate_here(&mut Evaluator::over(&mut self.elaboration.state.constants), condition, bindings).map(|known| known.scalar()) {
+                    Ok(Some(TypeConstant::Bool(true))) => {}
+                    Ok(Some(TypeConstant::Bool(false))) => {
                         let data = self.state.design.declaration_data(item);
                         let span = self.state.design.expression_node(condition).span;
                         self.report(data.file, Diagnostic::new("E0127", format!("the `where` of `{name}` is false for these arguments (§3 rule 8)"), span, "a `where` that is false"));

@@ -52,7 +52,7 @@ impl BodyPlan {
             let fields = layout.fields();
             let abi = layout.layout(&fields);
             let at = Self::origin_text(&observable.origin);
-            s.operating_point_variable(k, OperatingPointVariableSpecification::new(&observable.name, &abi).origin(&at));
+            s.operating_point_variable(k, OperatingPointVariableSpecification::new(&observable.host_name(), &abi).origin(&at));
         }
     }
 

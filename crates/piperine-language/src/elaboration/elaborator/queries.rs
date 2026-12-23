@@ -3,7 +3,7 @@
 use crate::elaboration::constants::{Bindings};
 use crate::pom::{self, BlockNode, CallClass, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationData, BodyPatternKind, PomResolution, BodyStatementKind};
 use crate::types::{Callee};
-use super::Elaboration;
+use super::{Elaboration, ElaboratorScope};
 
 impl<'d, 't> Elaboration<'d, 't> {
     /// `expr` without the parentheses around it.
@@ -169,6 +169,16 @@ impl<'d, 't> Elaboration<'d, 't> {
         bindings
     }
 
+    /// The bindings the evaluator reads a value of the code being lowered in `scope` over: the params of the scope's frame,
+    /// the unrolled loop variables and, as `str` values (§1.2.9), the names a `str` param or `let` of the scope stands for.
+    pub(in crate::elaboration) fn scope_bindings(&mut self, scope: &ElaboratorScope) -> Bindings {
+        let mut bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+        for (name, text) in &scope.digital.texts {
+            self.state.constants.bind_text(&mut bindings, *name, std::sync::Arc::from(text.as_str()));
+        }
+        bindings
+    }
+
     /// The ordinals of the iteration `ordinals` the code being lowered sits in, for the generation `for`s around `decl` it is
     /// inside (a prefix of them, outermost first).
     pub(in crate::elaboration) fn implicit_ordinals(&self, decl: DeclarationId, ordinals: &[(DeclarationId, u32)]) -> Vec<u64> {
@@ -186,6 +196,11 @@ impl<'d, 't> Elaboration<'d, 't> {
     /// pattern, the matching component of a tuple pattern over a tuple expression.
     pub(in crate::elaboration) fn body_let_value(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
         crate::elaboration::constants::ConstEval::body_let_value(self.state.design, binding)
+    }
+
+    /// The expression a module-body `let` name is computed from: its value, or the whole its pattern takes it out of.
+    pub(in crate::elaboration) fn body_let_source(&self, binding: DeclarationId) -> Option<BodyExpressionId> {
+        crate::elaboration::constants::ConstEval::body_let_source(self.state.design, binding)
     }
 
     /// The generation `for`s around `decl`, outermost first.

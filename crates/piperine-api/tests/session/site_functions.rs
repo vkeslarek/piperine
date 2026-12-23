@@ -1,7 +1,8 @@
 //! A function where a site evaluates a value on its own, run (Appendix B.2.1, rows 15, 17 and 19): the tolerance of a
 //! `cross`, the `td` and `max` of a `delay`, the tolerances of a `convolve`, written in place and given through a value input,
 //! and a function of the solve in a delay's input. The generated design defines every function such a value calls, and
-//! the run gives the values the function computes.
+//! the run gives the values the function computes. A delay reads its history by the order it names, and a
+//! convolution kernel whose step response is unbounded at lag 0 runs.
 #![cfg(unix)]
 
 use std::cell::RefCell;
@@ -145,4 +146,101 @@ fn a_host_set_of_a_param_a_delay_bound_reads_takes_effect() {
     assert!((held - 0.75).abs() < 1e-9, "the default m: {held}");
     let set = DelayedRamp::run(top, vec![("h.m".into(), 62.5e-6)]);
     assert!((set - 0.875).abs() < 1e-9, "m set to 62.5 us: {set}");
+}
+
+#[test]
+fn sm25_ac4_delay_without_order_reads_as_before() {
+    // SM-25 AC 4: a `delay` that leaves the order out, gives `None` or gives `Linear` reads the ramp 0.25 ms back, 0.75 V at
+    // 1 ms, as `a_delay_whose_bound_is_a_function_delays_by_it` reads it with no order; the three read the same value, bit for bit
+    let values = ["delay(v(a), 0.25m)", "delay(v(a), 0.25m, None, None)", "delay(v(a), 0.25m, None, Some(DelayInterpolation::Linear))"];
+    let read: Vec<f64> = values.iter().map(|value| DelayedRamp::at_one_millisecond(value)).collect();
+    assert!((read[0] - 0.75).abs() < 1e-9, "{read:?}");
+    assert_eq!((read[0].to_bits(), read[0].to_bits()), (read[1].to_bits(), read[2].to_bits()), "{read:?}");
+}
+
+#[test]
+fn a_quadratic_delay_reads_a_quadratic_input_back_in_a_run() {
+    // SM-25 AC 2 in a run: `v(a)²` 0.25 ms back at 1 ms is 0.75² = 0.5625; the quadratic order reads it back to rounding from
+    // accepted points 10 us apart at most, where the line is off by up to `h²/4` of the curvature, 5e-5; `Mixed` keeps the
+    // quadratic, which never leaves the range of three points of a rising input
+    for order in ["Quadratic", "Mixed"] {
+        let found = DelayedRamp::at_one_millisecond(&format!("delay(v(a) * v(a), 0.25m, None, Some(DelayInterpolation::{order}))"));
+        assert!((found - 0.5625).abs() < 1e-9, "{order}: {found} at 1 ms, wanted 0.5625");
+    }
+}
+
+#[test]
+fn sm26_ac1_kernel_with_unbounded_step_response_runs() {
+    // SM-26 AC 1: the RC line's `h1'` kernel, `K(τ) = sqrt(4 cbyr τ / π)`, has the step response `K'` unbounded at lag 0 and
+    // `steady = K'(∞) = 0`; written with a param `cbyr` of a model, it is accepted and runs; on the ramp of 1 V/ms, slope 1000,
+    // it gives `1000 · K(1 ms)` at 1 ms
+    let top = "module Line(a: Electrical, b: Electrical) { cbyr: f64 = 4.0; }\n\
+        analog for Line { v(b) +> convolve(v(a), |lag| (4.0 * cbyr * lag / PI).sqrt(), 0.0, |f| { let w = PI * f * cbyr; (w.sqrt(), w.sqrt()) }); }\n\
+        module Top() { signal a: Electrical; signal b: Electrical; let line = Line(a, b); }\nanalog for Top { v(a) +> 1000.0 * now(); }\n";
+    let found = DelayedRamp::run(top, Vec::new());
+    let wanted = 1000.0 * (4.0 * 4.0 * 1e-3 / std::f64::consts::PI).sqrt();
+    assert!((found - wanted).abs() < 1e-9 * wanted, "{found} at 1 ms, wanted {wanted}");
+}
+
+#[test]
+fn sm26_ac2_square_root_kernel_on_a_ramp_is_k_of_t() {
+    // SM-26 AC 2: `K(τ) = 2 sqrt(τ / π)` convolves a ramp of slope 1 from the operating point (`v(a) / 1000`) into `K(t)`:
+    // `2 sqrt(1 ms / π)` at 1 ms
+    let found = DelayedRamp::at_one_millisecond("convolve(0.001 * v(a), |lag| 2.0 * (lag / PI).sqrt(), 0.0, |f| ((PI * f).sqrt(), (PI * f).sqrt()))");
+    let wanted = 2.0 * (1e-3 / std::f64::consts::PI).sqrt();
+    assert!((found - wanted).abs() < 1e-9 * wanted, "{found} at 1 ms, wanted {wanted}");
+}
+
+/// A ramp of `v(a) = 1e6 t^2` read 0.23 ms back at 1 ms, in steps of 0.1 ms, where the orders of a delay give different
+/// values: 0.595 between the accepted points by a line, 0.5929 = 0.77^2 by a parabola.
+struct DelayedSquare;
+
+impl DelayedSquare {
+    /// `v(o)` at 1 ms of the module `L`, its `analog` block driving `o` with `value` over `v(a)`.
+    fn at_one_millisecond(value: &str) -> f64 {
+        let source = format!(
+            "module L(a: Electrical, o: Electrical) {{ order: DelayInterpolation = DelayInterpolation::Quadratic; }}\nanalog for L {{ v(o) +> {value}; }}\n\
+             module Top() {{ signal a: Electrical; signal o: Electrical; let q = L(a, o); }}\nanalog for Top {{ v(a) +> 1e6 * now() * now(); }}\n\
+             digital for Top {{ on at(1m) {{ emit(\"read\", o: v(o)); }} }}\n"
+        );
+        let directory = tempfile::tempdir().expect("tmp");
+        let file = directory.path().join("delayed.msl");
+        std::fs::write(&file, &source).expect("write");
+        let project = ApiProject::file(&file).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let overrides = RequestOverrides { analysis: Some("transient".into()), top: Some("Top".into()), stop: Some(1e-3), max_step: Some(1e-4), ..RequestOverrides::default() };
+        let spec = project.request(None, &overrides).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let mut session = Session::open(&project, &spec, &CompileCache::shared().settings()).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let kept = Rc::new(RefCell::new(Kept(Vec::new())));
+        session.run(kept.clone()).unwrap_or_else(|f| panic!("{source}: {f}"));
+        let records = kept.borrow().0.clone();
+        let read = records.iter().find(|record| record.stream == "read").expect("the record at 1 ms");
+        match read.fields.iter().find(|(name, _)| name == "o") {
+            Some((_, ApiRecordField::Real(value))) => *value,
+            other => panic!("{source}: a real `o`, found {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn a_delay_reads_by_its_order_when_an_argument_before_it_is_left_out() {
+    // §3.2: an argument left out in the middle leaves every later one in its place, positional, named or mixed, and a plain
+    // variant is the `Some` of the `Option` order (§3.2.3)
+    let quadratic = DelayedSquare::at_one_millisecond("delay(v(a), 0.23m, None, Some(DelayInterpolation::Quadratic))");
+    assert!((quadratic - 0.5929).abs() < 1e-4, "{quadratic}");
+    for value in [
+        "delay(v(a), 0.23m, order: Some(DelayInterpolation::Quadratic))",
+        "delay(v(a), 0.23m, order: DelayInterpolation::Quadratic)",
+        "delay(v(a), 0.23m, order: order)",
+        "delay(v(a), 0.23m, None, DelayInterpolation::Quadratic)",
+        "delay(v(a), 0.23m, order: DelayInterpolation::Quadratic, max: 0.3m)",
+        "delay(v(a), 0.23m, 0.3m, order: DelayInterpolation::Quadratic)",
+        "delay(v(a), 0.23m, 0.3m, DelayInterpolation::Quadratic)",
+    ] {
+        assert_eq!(DelayedSquare::at_one_millisecond(value), quadratic, "{value}");
+    }
+    let linear = DelayedSquare::at_one_millisecond("delay(v(a), 0.23m)");
+    assert!((linear - 0.595).abs() < 1e-3, "{linear}");
+    for value in ["delay(v(a), 0.23m, order: None)", "delay(v(a), 0.23m, max: 0.3m)", "delay(v(a), 0.23m, order: DelayInterpolation::Linear)"] {
+        assert_eq!(DelayedSquare::at_one_millisecond(value), linear, "{value}");
+    }
 }

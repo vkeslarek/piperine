@@ -17,7 +17,9 @@
 
 pub mod carriers;
 pub mod chunks;
+pub mod inputs;
 pub mod limit;
+mod open_blocks;
 pub mod param_only;
 pub mod site;
 
@@ -31,9 +33,9 @@ use crate::TranspileError;
 use crate::print::expression::carrier_array::ElementNames;
 use crate::print::expression::ExpressionReads;
 use crate::print::frame::FrameAccess;
-use crate::print::delay::DelayStates;
-use crate::print::derivative::States;
+use inputs::InputBindings;
 use chunks::{BlockArm, BlockChunks, BlockParts, BlockUnit};
+use open_blocks::OpenBlocks;
 use param_only::ParamOnlyLets;
 use crate::print::{ContributionSums, ConvolutionPrinter, DelayPrinter, LastAcceptedPrinter, DerivativePrinter, TracePrinter, RealLift, Text, TypeItems, ExpressionPrinter, RecordPrinter};
 
@@ -44,6 +46,8 @@ pub struct AnalogPrinter<'a> {
     pub(crate) body: Body<'a>,
     pub(crate) plan: &'a BodyPlan,
     pub(crate) values: ExpressionPrinter<'a>,
+    /// As `values`, for the functions evaluated at a solution alone: a `limit` prints as its input.
+    settled: ExpressionPrinter<'a>,
     /// The accumulators of the structured form of `terms_block`; `None` for a body whose
     /// contributions are all top-level statements and that has no switch branch.
     pub(crate) sums: Option<ContributionSums>,
@@ -68,20 +72,33 @@ pub struct Slice {
 impl<'a> AnalogPrinter<'a> {
     /// A printer for the body's plan, with analog reads and contribution sums prepared.
     pub fn new(body: Body<'a>, plan: &'a BodyPlan) -> AnalogPrinter<'a> {
-        let reads = Self::expression_reads(body);
         let sums = ContributionSums::needed(body).then(|| ContributionSums::of(body));
-        let values = ExpressionPrinter::of_body(body.ir(), body).with_reads(reads);
-        let values = match &sums {
-            Some(sums) => values.with_contribution_sums(sums.clone()),
-            None => values,
+        let printer = |at_solution: bool| {
+            let values = ExpressionPrinter::of_body(body.ir(), body).with_reads(ExpressionReads { at_solution, ..Self::expression_reads(body) });
+            match &sums {
+                Some(sums) => values.with_contribution_sums(sums.clone()),
+                None => values,
+            }
         };
-        AnalogPrinter { ir: body.ir(), body, plan, values, sums, type_items: OnceCell::new(), block_bound: BlockChunks::BOUND }
+        let (values, settled) = (printer(false), printer(true));
+        AnalogPrinter { ir: body.ir(), body, plan, values, settled, sums, type_items: OnceCell::new(), block_bound: BlockChunks::BOUND }
     }
 
     /// The expression printer of a site's own code over `locals`, the site's table of locals (a delay's, a
     /// convolution's closures'): a `Local` read indexes it.
     pub(crate) fn site_values(&self, locals: &[piperine_ir::Local]) -> ExpressionPrinter<'a> {
         ExpressionPrinter::of_body(self.ir, self.body).with_reads(Self::expression_reads(self.body)).with_locals(self.body, locals)
+    }
+
+    /// The expression printer of the code of a function of `mode`.
+    pub(crate) fn values_in(&self, mode: PlanMode) -> &ExpressionPrinter<'a> {
+        if mode.is_at_solution() { &self.settled } else { &self.values }
+    }
+
+    /// The input `e` of a site as the code of a function of `mode` spells it, over the site's own table `locals` when it
+    /// has one, else over the locals of the body.
+    pub(crate) fn site_input(&self, mode: PlanMode, locals: &[piperine_ir::Local], e: ExpressionId) -> Result<String, TranspileError> {
+        if locals.is_empty() { self.values_in(mode).expression(e) } else { self.site_values(locals).expression(e) }
     }
 
     /// The names of the analog read forms of `body`'s expression printers: each site's output, pin or input variable.
@@ -102,6 +119,7 @@ impl<'a> AnalogPrinter<'a> {
             previous: (0..body.carriers().len() as u32).map(|c| Self::carrier_part(body, c, "previous")).collect(),
             others: (0..body.carriers().len() as u32).map(|c| Self::carrier_part(body, c, "others")).collect(),
             driving: (0..body.carriers().len() as u32).map(|c| ExpressionPrinter::driving_name(body, c)).collect(),
+            at_solution: false,
         }
     }
 
@@ -251,7 +269,7 @@ impl<'a> AnalogPrinter<'a> {
             PlanTarget::DerivativeAbstol(k) => format!("d{k}.abstol"),
             PlanTarget::NoiseDensity(k) => format!("noise:{k}.PSD"),
             PlanTarget::Trace(k) => format!("trace:{k}"),
-            PlanTarget::OperatingPointVariable(k) => self.body.observables().get(k as usize).map_or_else(|| format!("observable {k}"), |x| x.name.clone()),
+            PlanTarget::OperatingPointVariable(k) => self.body.observables().get(k as usize).map_or_else(|| format!("observable {k}"), |x| x.host_name()),
             PlanTarget::DelayTime(k) => format!("delay{k}.history.TIME"),
             PlanTarget::DelayMaximum(k) => format!("delay{k}.max"),
             PlanTarget::KernelValue(k) => format!("convolution{k}.history.KERNEL_VALUE"),
@@ -277,9 +295,50 @@ impl<'a> AnalogPrinter<'a> {
         self.slice_before(mode, exprs, before, |_| false)
     }
 
+    /// The slice of the inputs `exprs` of a site: the top-level statements of the whole block they reach, for an input is
+    /// read where the block ends (the elaborator binds one that reads the block's locals to a local of its own where the
+    /// call stands). An input that reads no local reaches none.
+    pub(crate) fn input_slice(&self, mode: PlanMode, exprs: &[ExpressionId]) -> Slice {
+        self.slice_before(mode, exprs, self.block(mode).len(), |_| false)
+    }
+
+    /// The statements a function of `mode` runs a slice of: the `analog` block, then, for the operating-point variables, the
+    /// statements of the body's observation.
+    fn block(&self, mode: PlanMode) -> Vec<StatementId> {
+        let mut block = self.body.analog().unwrap_or(&[]).to_vec();
+        if mode == PlanMode::OperatingPoint {
+            block.extend_from_slice(self.body.observation());
+        }
+        block
+    }
+
+    /// The lines of `slice` in a function of its own of `mode`: the sums, flags and trace buffer its statements name, then the
+    /// statements. A statement kept for a local may hold a contribution or a trace: they are the business of `terms`, so
+    /// what they write here nothing reads (ABI §6.6 rule 4).
+    pub(crate) fn slice_lines(&self, mode: PlanMode, slice: &Slice) -> Result<Vec<String>, TranspileError> {
+        let statements = slice.statements.iter().map(|id| self.values_in(mode).statement(*id)).collect::<Result<Vec<_>, _>>()?;
+        let declarations = self.sums.as_ref().map(ContributionSums::declarations).unwrap_or_default();
+        let mut lines: Vec<String> = declarations.into_iter().filter(|line| Text::declares_one_of(line, &statements)).collect();
+        let traces = self.body.traces().len();
+        if traces > 0 && statements.iter().any(|line| Text::names(line, RecordPrinter::TRACES)) {
+            lines.push(format!("let mut {}: [Option<Vec<u8>>; {traces}] = Default::default();", RecordPrinter::TRACES));
+        }
+        lines.extend(statements);
+        Ok(lines)
+    }
+
+    /// The body of the function of `mode` that gives `value`, the text of the site inputs `exprs`: the lines of their slice,
+    /// then the value.
+    pub(crate) fn input_block(&self, t: &mut Text, mode: PlanMode, exprs: &[ExpressionId], value: String) -> Result<(), TranspileError> {
+        let mut lines = self.slice_lines(mode, &self.input_slice(mode, exprs))?;
+        lines.push(value);
+        t.indented(|t| lines.iter().for_each(|line| t.line(line)));
+        Ok(())
+    }
+
     /// The backward slice of the selected roots and expressions before the given statement.
     pub(crate) fn slice_before(&self, mode: PlanMode, exprs: &[ExpressionId], before: usize, roots: impl Fn(StatementId) -> bool) -> Slice {
-        let block = self.body.analog().unwrap_or(&[]);
+        let block = self.block(mode);
         let mut needed = BTreeSet::new();
         let mut kept = Vec::new();
         let mut sources = BTreeSet::new();
@@ -289,7 +348,7 @@ impl<'a> AnalogPrinter<'a> {
         for id in block[..before.min(block.len())].iter().rev() {
             let stmt = self.ir.statement(*id);
             let keep = match stmt {
-                Statement::Let { local, .. } => needed.contains(local),
+                Statement::Let { local, .. } => needed.contains(local) || roots(*id),
                 // an assignment is kept for the later reads of the local it writes (§1.5.12); its
                 // operands, and for a compound one the local itself, feed the earlier statements
                 Statement::Assign { place, .. } => needed.contains(&place.local) || roots(*id),
@@ -323,11 +382,15 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The locals and the reads `e` uses in `mode`.
     pub(crate) fn reads(&self, e: ExpressionId, mode: PlanMode, locals: &mut BTreeSet<u32>, sources: &mut BTreeSet<PlanSource>) {
-        let mut stack = vec![e];
-        while let Some(e) = stack.pop() {
+        let mut blocks = OpenBlocks::default();
+        let mut open = vec![(e, None)];
+        while let Some((e, mut block)) = open.pop() {
+            let mut stack = Vec::new();
             match self.ir.expression(e) {
                 Expression::Local(i) => {
-                    locals.insert(*i);
+                    if !blocks.binds(block, *i) {
+                        locals.insert(*i);
+                    }
                 }
                 Expression::Param(p) => {
                     sources.insert(PlanSource::Param(*p));
@@ -343,6 +406,8 @@ impl<'a> AnalogPrinter<'a> {
                 Expression::Limit { site, unlimited: x, limiter: f, seed } => {
                     if mode == PlanMode::Limit(*site) {
                         stack.extend([*x, *f].into_iter().chain(*seed));
+                    } else if mode.is_at_solution() {
+                        stack.push(*x);
                     } else {
                         sources.insert(PlanSource::LimitValue(*site));
                     }
@@ -361,14 +426,14 @@ impl<'a> AnalogPrinter<'a> {
                 // a function used as a value reads the environment its closure passes on
                 Expression::FunctionRef(function) => sources.extend(ExpressionPrinter::environment_reads(self.ir, *function).into_iter().filter_map(Self::environment_source)),
                 Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => stack.push(*expr),
-                Expression::Unwrap { is, value, .. } => stack.extend([*is, *value]),
                 Expression::Same { first: a, second: b } => stack.extend([*a, *b]),
                 Expression::LevelCast { expression: expr, .. } => stack.push(*expr),
                 Expression::Method { receiver, arguments: args, .. } => stack.extend([*receiver].into_iter().chain(args.iter().copied())),
                 Expression::Binary { left: lhs, right: rhs, .. } => stack.extend([*lhs, *rhs]),
-                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
+                aggregate @ (Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Panic { .. } | Expression::Ddx { .. } | Expression::Default(_)) => stack.extend(aggregate.operands()),
                 Expression::If { condition: cond, then, otherwise } => stack.extend([*cond, *then, *otherwise]),
                 Expression::Block { statements: stmts, value } => {
+                    block = Some(blocks.enter(block, self.ir, stmts));
                     for s in stmts {
                         stack.extend(self.ir.statement(*s).operands());
                     }
@@ -377,7 +442,7 @@ impl<'a> AnalogPrinter<'a> {
                 Expression::Math { arguments: args, .. } => stack.extend(args),
                 Expression::Table { abscissa: x, .. } | Expression::TableSlope { abscissa: x, .. } | Expression::TableDerivative { abscissa: x, .. } => stack.push(*x),
                 Expression::Closure { body, .. } => stack.push(*body),
-                control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. }) => {
+                control @ (Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. } | Expression::Dispatch { .. }) => {
                     stack.extend(control.operands());
                     for s in control.statements() {
                         stack.extend(self.ir.statement(*s).operands());
@@ -391,7 +456,7 @@ impl<'a> AnalogPrinter<'a> {
                     sources.insert(PlanSource::Others(*c));
                 }
                 Expression::Resolve { drives, .. } => sources.extend(drives.iter().map(|c| PlanSource::Carrier(*c))),
-                Expression::SessionParameter { parameter } => {
+                Expression::SessionParameter { parameter, .. } => {
                     sources.insert(PlanSource::SessionParameter(*parameter));
                 }
                 Expression::Delay(k) => {
@@ -428,6 +493,7 @@ impl<'a> AnalogPrinter<'a> {
                     sources.insert(PlanSource::CarrierPrevious(*c));
                 }
             }
+            open.extend(stack.into_iter().map(|under| (under, block)));
         }
     }
 
@@ -519,7 +585,10 @@ impl<'a> AnalogPrinter<'a> {
                     let concrete = RealLift::new(self.body.ir(), self.type_items()).concrete_type(ty);
                     format!("let {name} = {};", FrameAccess::pin(&concrete, cx, i))
                 }
-                _ => format!("let {name} = {};", FrameAccess::real(cx, i)),
+                // a `str` param is the index of its text
+                Some(ty @ ValueType::Text) => format!("let {name} = {};", FrameAccess::pin(&self.values.pin_type(ty)?, cx, i)),
+                Some(ValueType::F64) | None => format!("let {name} = {};", FrameAccess::real(cx, i)),
+                Some(ty) => return Err(self.unsupported(&format!("a read of a param of type {ty}"))),
             },
             PlanSource::Carrier(c) | PlanSource::Others(c) | PlanSource::CarrierPrevious(c) => match self.body.carriers().get(c as usize) {
                 Some(carrier) => format!("let {name} = {};", FrameAccess::pin(&self.values.pin_type(&carrier.value_type)?, cx, i)),
@@ -549,15 +618,22 @@ impl<'a> AnalogPrinter<'a> {
 
     /// The inputs of every delay, convolution and last-accepted site, bound outside every condition (§14 rule 9), and the
     /// reads they use.
-    fn site_inputs(&self) -> Result<DelayStates, TranspileError> {
+    fn site_inputs(&self) -> Result<InputBindings, TranspileError> {
         let mut inputs = DelayPrinter::new(self).states()?;
-        let convolutions = ConvolutionPrinter::new(self).states()?;
-        inputs.lines.extend(convolutions.lines);
-        inputs.sources.extend(convolutions.sources);
-        let last_accepted = LastAcceptedPrinter::new(self).states()?;
-        inputs.lines.extend(last_accepted.lines);
-        inputs.sources.extend(last_accepted.sources);
+        inputs.extend(ConvolutionPrinter::new(self).states()?);
+        inputs.extend(LastAcceptedPrinter::new(self).states()?);
         Ok(inputs)
+    }
+
+    /// The expressions `terms` evaluates for its sites: each derivative state, delay input, time and bound, convolution
+    /// input and last-accepted input.
+    fn term_inputs(&self) -> Vec<ExpressionId> {
+        let body = self.body;
+        let mut inputs: Vec<ExpressionId> = body.derivatives().iter().map(|site| site.state).collect();
+        inputs.extend(body.delays().iter().flat_map(|site| [site.input, site.time].into_iter().chain(site.maximum)));
+        inputs.extend(body.convolutions().iter().map(|site| site.input));
+        inputs.extend(body.last_accepted().iter().map(|site| site.input));
+        inputs
     }
 
     /// `terms_block` and `terms`, for function `k` of the plan, which runs `PlanMode::Terms`.
@@ -568,7 +644,11 @@ impl<'a> AnalogPrinter<'a> {
         let mut holders = ContributionSums::holders(self.body);
         // a trace is kept as a contribution is: it writes what the block's conditions let it
         holders.extend(TracePrinter::holders(self.body));
-        let slice = self.slice(PlanMode::Terms, |id| holders.contains(&id));
+        // and a statement that can fault, a `let` no one reads included: it runs for that effect (§1 rule 11)
+        holders.extend(self.body.analog().unwrap_or(&[]).iter().copied().filter(|id| self.ir.statement_can_fault(*id)));
+        // the inputs of the sites that read locals of the block root it too: each is read where the block ends
+        let block_length = self.body.analog().map_or(0, <[StatementId]>::len);
+        let slice = self.slice_before(PlanMode::Terms, &self.term_inputs(), block_length, |id| holders.contains(&id));
         let states = DerivativePrinter::new(self).states()?;
         let delays = self.site_inputs()?;
         // the `let`s over params alone are computed once in `terms`, in `f64`; the block reads them (`param_only.rs`)
@@ -641,7 +721,7 @@ impl<'a> AnalogPrinter<'a> {
     }
 
     /// Writes the generic terms block, including state, delay and contribution calculations.
-    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &States, delays: &DelayStates, call: &TermsCall<'_>) -> Result<(), TranspileError> {
+    fn terms_block(&self, t: &mut Text, f: &FunctionPlan, slice: &Slice, states: &InputBindings, delays: &InputBindings, call: &TermsCall<'_>) -> Result<(), TranspileError> {
         let mut params: Vec<String> = Vec::with_capacity(call.block_reads.len());
         for (_, s) in call.block_reads {
             params.push(format!("{}: {}", self.read_name(*s), self.block_type(*s)?));
@@ -662,6 +742,8 @@ impl<'a> AnalogPrinter<'a> {
         let mut lines = states.lines.clone();
         // the input, time and bound of every delay site, outside every condition too (§14 rule 9)
         lines.extend(delays.lines.iter().cloned());
+        // an input that reads a local of the block comes after the block, which computes the local once
+        let after_block: Vec<String> = states.after_block.iter().chain(&delays.after_block).cloned().collect();
         // the structured form declares its sums and flags before the statements and checks `E0418` after them
         let (units, defined, declared, mut tail) = match &self.sums {
             Some(sums) => {
@@ -674,6 +756,7 @@ impl<'a> AnalogPrinter<'a> {
                 (units, defined, Vec::new(), Vec::new())
             }
         };
+        tail = after_block.into_iter().chain(tail).collect();
         let outputs = self.outputs(f, &defined, &mut tail)?;
         tail.push(if self.block_faults() { format!("Ok([{}])", outputs.join(", ")) } else { format!("[{}]", outputs.join(", ")) });
         // a block over the bound is printed in runs, each a function of its own (`chunks.rs`)
@@ -1129,6 +1212,7 @@ fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
     #[test]
     fn a_slice_holds_only_what_its_outputs_reach() {
         let (ir, [.., d]) = AnalogLibrary::library();
+        // re-pinned by T250 (C148): `temperature()` is the `Option<f64>` enum and `unwrap_or` the call of its `std` method
         // devices.msl:36-42. The terms read the limited `vd` (the site's held value, slot 0), not
         // `v(a, k)`; `vcrit` reaches only the `limit` site's seed and closure, so the terms' slice
         // has no `let vcrit`, and `limit(…)` is the held value `vd_limit_`. Reads in the plan's
@@ -1137,11 +1221,11 @@ fn terms(cx_: &mut FunctionFrameLens<'_>) -> Result<(), Fault> {
         let diode = "\
 // Diode.analog @ devices.msl:31:1
 fn terms_block<R: RuntimeReal>(vd_limit_: R, is: R, n: R, cj0: R, temperature_: R, temperature_given_: bool, gmin_: R) -> [R; 2] {
-    let nvt = n * vt(if temperature_given_ {
-        temperature_
+    let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e(if temperature_given_ {
+        OptionGf64E::<R>::Some_(temperature_)
     } else {
-        R::constant(300.15)
-    });
+        OptionGf64E::<R>::None_
+    }, R::constant(300.15)));
     let vd = vd_limit_;
     let id = is * ((vd / nvt).exp() - R::constant(1.0));
     // contribution to i(a, k), branch b0 @ devices.msl:41:17

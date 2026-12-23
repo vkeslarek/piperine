@@ -151,8 +151,9 @@ fn every_error_code_is_defined_exactly_once() {
 /// 2026-11-23, `simparam(name)` is an `Option<f64>`), is named by §14.4.6; `E0351`, retired by spec-closure phase 2 (§11 rule 12 is one
 /// rule with one code, `E0416`), is named by the Resolution under §8.3's errors; `E0205`, retired by spec-closure amendment A4 (a
 /// nature has no `access` name), is named by the Resolution of §4; `E0206`, retired by it too (a probe on a nature without the capability is an unsatisfied bound, `E0187`); `E0132` and `E0134`, retired by spec-closure (an `impl` holds any item its trait or its type allows), are named by the Resolution of §3.1; `E0122`, retired by spec-closure (a call later than its position has the code of that position), is
-/// named by §3 rule 0; `E0610`, retired by spec-closure (`include_str` stands wherever an expression is), is named by §20 rule 1.
-const RETIRED_CODES: [&str; 15] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456", "E0351", "E0205", "E0206", "E0132", "E0134", "E0122", "E0610"];
+/// named by §3 rule 0; `E0610`, retired by spec-closure (`include_str` stands wherever an expression is), is named by §20 rule 1;
+/// `E0443`, retired by spec-closure (a `cross` or an `at` is legal in `analog`), is named by §13 rule 10.
+const RETIRED_CODES: [&str; 16] = ["E0102", "E0331", "E0150", "E0151", "E0906", "E0908", "E0701", "E0456", "E0351", "E0205", "E0206", "E0132", "E0134", "E0122", "E0610", "E0443"];
 
 #[test]
 fn construct_counts_64_constructs() {
@@ -217,7 +218,7 @@ fn error_code_rows_carry_a_code_and_a_replacement() {
     // third, and no first cell is a code (the parse-phase fixture guard of
     // `msl_errors` scrapes first cells).
     let rows = SpecTables::table_rows(&Specification::removed_forms_section());
-    assert_eq!(rows.len(), 21);
+    assert_eq!(rows.len(), 22);
     for row in rows {
         assert_eq!(row.len(), 3, "Removed | Reported as | Write instead: {row:?}");
         assert!(!row[0].trim_matches('`').starts_with('E'), "first cell is a code: {row:?}");

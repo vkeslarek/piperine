@@ -44,6 +44,7 @@ use small_signal::SmallSignalRunner;
 use sweep::DcSweepRunner;
 use transient::TransientRunner;
 
+use crate::composite::OptionType;
 use crate::failure::Failure;
 use crate::fusion::{FusionDecision, FusionRunReport};
 use crate::noise::{NoiseProbe, NoiseReport};
@@ -173,6 +174,26 @@ impl ParamPath {
         ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.structural)).unwrap_or(false)
     }
 
+    /// Whether this param is a `str`, whose value is fixed at elaboration.
+    fn is_text(&self, ir: &Ir) -> bool {
+        ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.value_type == piperine_ir::ValueType::Text)).unwrap_or(false)
+    }
+
+    /// The path of the instance a read of which took this param's value at elaboration (§8.2.8), if any.
+    fn reader(&self, ir: &Ir) -> Option<String> {
+        let reads = |path: &str, frozen: &piperine_ir::FrozenParam| frozen.param == self.param && format!("{path}.{}", frozen.instance) == self.instance;
+        ir.instances().find(|instance| instance.body().frozen_params().iter().any(|frozen| reads(instance.path(), frozen))).map(|instance| instance.path().to_string())
+    }
+
+    /// `E0803` when a read took this param's value at elaboration: a write after the session opened (a `set`, a sweep, a
+    /// sensitivity) would reach the child and not that read.
+    pub fn refuse_read_at_elaboration(&self, ir: &Ir) -> Result<(), Failure> {
+        match self.reader(ir) {
+            Some(reader) => Err(Failure::Host { code: "E0803", message: format!("`{}` is read by `{reader}`, which took its value when the design was elaborated, so a write after the session opened would not reach that read: give it as a run param (before `open`), which elaborates anew", self.label()) }),
+            None => Ok(()),
+        }
+    }
+
     /// `E0803` when this param is structural: a structural param selects the body at elaboration,
     /// so a write of it after the session opened (a `set` at any time, a sweep of it) would run
     /// the variant of its old value; it is refused (§23.1 rule 7). Its value before the run is a
@@ -181,7 +202,7 @@ impl ParamPath {
         let structural = ir.instance_at(&self.instance).and_then(|i| i.body().params().iter().find(|p| p.name == self.param).map(|p| p.structural));
         match structural {
             Some(true) => Err(Failure::Host { code: "E0803", message: format!("`{}` is a structural param: its value selects the body at elaboration, so a write after the session opened would run the old variant: give it as a request param (before `open`) or re-elaborate", self.label()) }),
-            _ => Ok(()),
+            _ => self.refuse_read_at_elaboration(ir),
         }
     }
 
@@ -239,6 +260,16 @@ impl ParamTarget {
             Ok(param) => Ok(ParamTarget { param, leaf: None }),
             Err(named) => ParamTarget::leaf(ir, top, entry).ok_or(named),
         }
+    }
+
+    /// `E0803` for a run param the elaboration cannot hand to a read that took the value: one read by an instance below the
+    /// top, whose body its instances share, or one leaf of a composite param.
+    fn refuse_unreached_run_param(&self, ir: &Ir) -> Result<(), Failure> {
+        let Some(reader) = self.param.reader(ir) else { return Ok(()) };
+        if reader == ir.top().path() && self.leaf.is_none() {
+            return Ok(());
+        }
+        Err(Failure::Host { code: "E0803", message: format!("`{}` is read by `{reader}`, which took its value when the design was elaborated, and a run param reaches such a read only for a whole param read by the top: give the value in the source", self.param.label()) })
     }
 
     /// `entry` as `<instance>.<param><leaf>`: the longest instance path, then a composite param of
@@ -306,16 +337,13 @@ impl Session {
                 Some(value) => Session::set_param(table, derive, circuit, path, value),
                 None => Session::set_exact_integer(table, derive, circuit, path, scalar),
             },
-            ParamText::Option { .. } => {
-                let leaves = read.leaves().ok_or_else(|| Failure::Host { code: "E0802", message: format!("`{}` has no leaf to write", path.label()) })?;
-                Session::write_option(table, derive, circuit, path, &leaves, text)
-            }
+            ParamText::Option { leaves } => Session::write_option(table, derive, circuit, path, &leaves, text),
         }
     }
 
-    /// Writes the `some` and `value` leaves of the `Option` param `path` names (`text` is what the host gave): both on a copy of
-    /// the table, so the param changes once, whole.
-    fn write_option(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, leaves: &[(&'static str, LeafInput); 2], text: &str) -> Result<(), Failure> {
+    /// Writes the leaves of the `Option` param `path` names, each tag down to the payload (`text` is what the host gave): all on
+    /// a copy of the table, so the param changes once, whole.
+    fn write_option(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, path: &ParamPath, leaves: &[(String, LeafInput)], text: &str) -> Result<(), Failure> {
         let mut working = table.clone();
         let mut bytes = Vec::new();
         for (leaf, input) in leaves {
@@ -330,12 +358,16 @@ impl Session {
     /// it (§3.2.3: a value of `T` given where an `Option<T>` is expected is `Some` of it), so a source's `dc: Option<f64>` is
     /// swept as a real one is (§8.3).
     pub(crate) fn set_swept(table: &mut Params, derive: &dyn Derive, circuit: &mut dyn PinPins, ir: &Ir, path: &ParamPath, value: f64) -> Result<(), Failure> {
-        let optional = ir.instance_at(&path.instance).and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| matches!(param.value_type, piperine_ir::ValueType::Option(_))));
-        if optional != Some(true) {
-            return Session::set_param(table, derive, circuit, path, value);
+        let leaves = Session::param_type(ir, path).and_then(|ty| OptionType::some_leaves(ir, &ty, "", LeafInput::Number(value)));
+        match leaves {
+            Some(leaves) => Session::write_option(table, derive, circuit, path, &leaves, &format!("Some({value})")),
+            None => Session::set_param(table, derive, circuit, path, value),
         }
-        let leaves = [("some", LeafInput::Number(1.0)), ("value", LeafInput::Number(value))];
-        Session::write_option(table, derive, circuit, path, &leaves, &format!("Some({value})"))
+    }
+
+    /// The type of the param `path` names in `ir`; `None` when it names none.
+    fn param_type(ir: &Ir, path: &ParamPath) -> Option<piperine_ir::ValueType> {
+        ir.instance_at(&path.instance).and_then(|instance| instance.body().params().iter().find(|param| param.name == path.param).map(|param| param.value_type.clone()))
     }
 
     /// Writes the exact `bytes` of a param of a number width to its pin and into the table (`text` is what the host gave).
@@ -426,6 +458,9 @@ impl Session {
         // every param path resolves before anything compiles: a typo costs no `rustc`
         let texts = spec.param_texts.iter().map(|(entry, text)| Ok((ParamTarget::resolve_text(&ir, ir.top().path(), entry)?, text.as_str()))).collect::<Result<Vec<_>, Failure>>()?;
         let params = spec.params.iter().map(|(entry, value)| Ok((ParamTarget::resolve(&ir, ir.top().path(), entry)?, entry, *value))).collect::<Result<Vec<_>, Failure>>()?;
+        for target in texts.iter().map(|(target, _)| target).chain(params.iter().map(|(target, _, _)| target)) {
+            target.refuse_unreached_run_param(&ir)?;
+        }
         let mut context = Session::context_of(&spec.options);
         let nodeset = Session::nodeset_of(&ir, spec)?;
         let (transfer, wrt) = Session::small_signal_of(&ir, spec, &probes)?;
@@ -611,12 +646,17 @@ impl Session {
                 Ok((Some(Transfer { input: transfer_input, output: NodeIdentifier::Anonymous(node.id().index()) }), Vec::new()))
             }
             RequestAnalysis::Sensitivity { with_respect_to: wrt } => {
-                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => Some(path.clone()), Probe::Term { instance, .. } => Some(format!("i({instance})")), Probe::Variable { path, .. } => Some(path.clone()), _ => None }) {
+                if let Some(path) = probes.iter().find_map(|probe| match probe { Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } => Some(path.clone()), Probe::Term { instance, .. } => Some(format!("i({instance})")), Probe::Variable { path, .. } => Some(path.clone()), _ => None }) {
                     let message = format!("`{path}` is a discrete net, a param, a flow term or an operating-point variable: a `sens` run differentiates nodes and flows, not a discrete value");
                     return Err(Failure::Host { code: "P0010", message });
                 }
                 let params = wrt.iter().map(|entry| ParamPath::resolve(ir, top, entry)).collect::<Result<Vec<_>, Failure>>()?;
                 for param in &params {
+                    // a `str` param has no number to differentiate by, and no write moves it
+                    if param.is_text(ir) {
+                        return Err(Params::fixed_text(&param.label()));
+                    }
+                    param.refuse_read_at_elaboration(ir)?;
                     let derived = param.derived(ir);
                     if !derived.is_empty() {
                         let message = format!(
@@ -947,7 +987,7 @@ impl Session {
         let variable = match probe {
             Probe::Node { id, .. } => AnalogVariable::Node(id.clone()),
             Probe::Flow { branch, .. } => AnalogVariable::Branch(branch.clone()),
-            Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } => return Err(Failure::Backend(format!("`{path}` is a discrete net or a param: it has no solved analog net"))),
+            Probe::Net { path, .. } | Probe::Shaped { path, .. } | Probe::Param { path, .. } | Probe::Empty { path } | Probe::Constant { path, .. } => return Err(Failure::Backend(format!("`{path}` is a discrete net or a param: it has no solved analog net"))),
             Probe::Term { instance, .. } => return Err(Failure::Backend(format!("`i({instance})` is a flow term: it has no solved analog net"))),
             Probe::Variable { path, .. } => return Err(Failure::Backend(format!("`{path}` is an operating-point variable: it has no solved analog net"))),
         };
@@ -1055,7 +1095,7 @@ impl Session {
             .filter_map(|probe| match probe {
                 Probe::Variable { instance, name, .. } => {
                     let body = ir.instance_at(instance)?.body();
-                    body.observables().iter().position(|observable| observable.name == *name).map(|k| (body.id(), k))
+                    body.observables().iter().position(|observable| observable.host_name() == *name).map(|k| (body.id(), k))
                 }
                 _ => None,
             })

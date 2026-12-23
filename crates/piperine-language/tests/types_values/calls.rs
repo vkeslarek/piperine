@@ -100,8 +100,8 @@ fn call01_ac1_function_method_written_x_f_t_f() {
     // a core primitive: a core function and a core module
     assert_eq!(calls.slots("ac_stim(1.0)"), [bound("1.0"), None]);
     assert_eq!(calls.slots("ac_stim(1.0, phase: 0.5)"), [bound("1.0"), bound("0.5")]);
-    assert_eq!(calls.slots("delay(1.0, 2.0)"), [bound("1.0"), bound("2.0"), None]);
-    assert_eq!(calls.slots("delay(1.0, 2.0, max: 4.0)"), [bound("1.0"), bound("2.0"), bound("4.0")]);
+    assert_eq!(calls.slots("delay(1.0, 2.0)"), [bound("1.0"), bound("2.0"), None, None]);
+    assert_eq!(calls.slots("delay(1.0, 2.0, max: 4.0)"), [bound("1.0"), bound("2.0"), bound("4.0"), None]);
     // a placement of a module with a result
     assert_eq!(calls.slots("G(1.0)"), [bound("1.0"), None, None]);
     assert_eq!(calls.slots("G(1.0, j: 3.0)"), [bound("1.0"), None, bound("3.0")]);

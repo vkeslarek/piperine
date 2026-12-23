@@ -27,9 +27,18 @@ impl ModuleTyping<'_, '_> {
             self.element_indexes(&place);
             return self.item_type(place.declaration, file, node.span).and_then(|read| read.element_at(place.elements.len()));
         }
-        // a field of a bundle handle (`self.p`): read through the handle (`bundle_handles.rs`)
+        // a field of a bundle handle (`self.p`): read through the handle (`references.rs`)
         if let Some((_, ty)) = self.bundle_handle_field(expr) {
             return if self.is_bundle_type(&ty) && !self.state.design.is_method_receiver(expr) && !self.state.design.is_field_base(expr) { self.bundle_as_value(expr) } else { Some(Self::handle_read_type(&ty)) };
+        }
+        // the `analog` `let` of a child, at the host's path `inst.analog.name` (§8.2.8): typed as the `let` of its block
+        if let Some(read) = self.state.design.analog_let_read(expr) {
+            self.infer_receiver(read.instance)?;
+            return self.item_type(read.binding, file, node.span);
+        }
+        if self.is_analog_path_through_template(*receiver) {
+            self.refuse(file, node.span, StructureForm::AnalogLetThroughTemplate);
+            return None;
         }
         match res {
             // a node of an instance whose `let` is being typed (`let p = D2(q.sn); let q = D2(p.sn);`, `let p = D2(p.sn);`): a
@@ -60,6 +69,15 @@ impl ModuleTyping<'_, '_> {
                 Some(CheckedType::AnyNode)
             }
             _ => self.expressions().field_of_value(expr, *receiver, name),
+        }
+    }
+
+    /// Whether `receiver` is the `analog` component of an instance whose module only the folded template names: its
+    /// `analog` `let`s are not known while the module is typed.
+    fn is_analog_path_through_template(&mut self, receiver: BodyExpressionId) -> bool {
+        match self.state.design.expression_node(receiver).kind.clone() {
+            BodyExpressionKind::Field { expression: instance, name, .. } if name.text == crate::pom::Design::ANALOG_COMPONENT => self.placed_through_callable(instance),
+            _ => false,
         }
     }
 
@@ -265,8 +283,11 @@ impl ModuleTyping<'_, '_> {
     fn module_of_let(&self, binding: DeclarationId) -> Option<DeclarationId> {
         let mut at = self.state.design.declaration_data(binding).parent;
         while let Some(decl) = at {
-            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Module(_)) {
-                return Some(decl);
+            match &self.state.design.declaration_data(decl).kind {
+                DeclarationKind::Module(_) => return Some(decl),
+                // an `analog` `let` is in its behavior block, which names its module
+                DeclarationKind::Behavior(behavior) => return behavior.module,
+                _ => {}
             }
             at = self.state.design.declaration_data(decl).parent;
         }

@@ -42,12 +42,13 @@ impl IdCheck<'_> {
         }
     }
 
-    /// The observables table of `body`: each name is listed once, and each expression is in the arena.
+    /// The observables table of `body`: each host name is listed once (a shadowed `analog` `let` under `analog.<name>`, §21
+    /// rule 5), and each expression is in the arena.
     fn observable_references(&mut self, item: &str, body: &BodyData) {
         let mut names = BTreeSet::new();
         for observable in &body.observables {
-            if !names.insert(observable.name.as_str()) {
-                self.findings.report(item.to_string(), observable.origin.clone(), format!("observable `{}` is listed twice", observable.name));
+            if !names.insert(observable.host_name()) {
+                self.findings.report(item.to_string(), observable.origin.clone(), format!("observable `{}` is listed twice", observable.host_name()));
             }
             self.expression_id(item, &observable.origin, observable.expression);
         }
@@ -77,7 +78,7 @@ impl IdCheck<'_> {
             let item = format!("function {}", function.name);
             self.expression_id(&item, &function.origin, function.body);
             if let Some(instance) = &function.instance
-                && !instance.names(&function.name)
+                && function.name != instance.name()
             {
                 self.findings.report(item, function.origin.clone(), format!("a generic instance of `{}` is named `{}`, not `{}`", instance.item, instance.name(), function.name));
             }
@@ -119,7 +120,7 @@ impl IdCheck<'_> {
                 }
             }
         }
-        for &statement in body.analog.iter().flatten() {
+        for &statement in body.analog.iter().flatten().chain(&body.observation) {
             self.statement_id(&item, &origin, statement);
         }
         self.observable_references(&item, body);
@@ -395,7 +396,6 @@ impl IdCheck<'_> {
                     self.function_id(item, origin, *function);
                 }
             }
-            Expression::Unwrap { is, value, .. } => expressions.extend([*is, *value]),
             Expression::Same { first: a, second: b } => expressions.extend([*a, *b]),
             Expression::LevelCast { expression, .. } => expressions.push(*expression),
             Expression::Cast { expression, .. } => expressions.push(*expression),
@@ -418,7 +418,7 @@ impl IdCheck<'_> {
             }
             Expression::Math { arguments: args, .. } => expressions.extend(args),
             Expression::Closure { body, .. } => expressions.push(*body),
-            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
+            Expression::Loop { .. } | Expression::While { .. } | Expression::ForRange { .. } | Expression::Break(_) | Expression::Continue | Expression::Return(_) | Expression::CallValue { .. } | Expression::Dispatch { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Ddx { .. } | Expression::Panic { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } | Expression::CarrierElement { .. } | Expression::ElementPrevious { .. } | Expression::ElementChanged { .. } => {
                 for &s in kind.statements() {
                     self.statement_id(item, origin, s);
                 }

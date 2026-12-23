@@ -5,6 +5,8 @@
 //! through handles. The small leaf structs a builder caller assembles (`Param`, `BodyNode`,
 //! `Child`, ...) have public fields: they are inputs to [`IrBuilder`](crate::IrBuilder).
 
+use std::sync::Arc;
+
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{BodyId, InstanceId, NatureId, IrNetId, NodeId};
@@ -20,25 +22,27 @@ mod body;
 mod digital;
 mod function;
 mod function_names;
+mod leaf_enums;
 mod observables;
 mod types;
 mod value;
 
-pub use analog::{ConvolutionSite, DelaySite, LastAcceptedSite, Derivative, Hoisted, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite, WholeDerivative};
-pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, Inflow, Local, Merge, NodeRole, BodyParam, Reach, ReachedItem, Terminal};
+pub use analog::{ConvolutionSite, HistoryInterpolation, DelaySite, LastAcceptedSite, Derivative, Hoisted, NoiseSource, PartialDerivative, SessionParameter, AnalogSite, TraceSite, WholeDerivative};
+pub use body::{BodyData, BodyNode, Branch, BranchKind, Child, ChildValue, FrozenParam, Inflow, Local, Merge, NodeRole, BodyParam, Reach, ReachedItem, Terminal};
 pub use digital::{Carrier, CarrierRole, CarrierWindow, CommitTarget, Drive, EmitField, EmptyArray, Event, EventSource, NodeArray, DigitalReaction, Stream, StreamField};
-pub(crate) use observables::ObservableNames;
+pub(crate) use observables::ObservableIndex;
 pub use observables::{Observable, ObservableScope, UnlistedObservable, UnlistedPlacement};
 pub use function::{FunctionData, GenericInstance};
 pub use function_names::FunctionName;
-pub use types::{AggregateData, TypeConstant, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, ValueType, TypeVariantData, WideData};
-pub use value::{Addend, ValueAnalysisKind, BinaryOp, ValueEnvironment, Expression, ExpressionData, ValueExtrapolation, LevelPart, MathFn, ValueMethod, Operator, Place, Projection, QuantityRole, Statement, TableControl, TableDegree, UnaryOp};
+pub use leaf_enums::{DispatchArm, LeafEnum};
+pub use types::{AggregateData, TypeConstant, Derives, TypeFieldsForm, ReprForm, TypeData, ModelTypeKind, TypeReach, ValueType, TypeVariantData, WideData};
+pub use value::{Addend, ValueAnalysisKind, BinaryOp, ValueEnvironment, Expression, ExpressionData, ValueExtrapolation, PresencePart, MathFn, ValueMethod, Operator, Place, Projection, QuantityRole, Statement, TableControl, TableDegree, UnaryOp};
 
 /// A source position, printed `file:line:column`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct IrOrigin {
-    /// The source file containing the item.
-    pub file: String,
+    /// The source file containing the item, one text shared by every item of the file.
+    pub file: Arc<str>,
     /// The line within the source file.
     pub line: u32,
     /// The column within the source line.
@@ -72,6 +76,9 @@ pub struct Ir {
     /// The constants of integer types wider than 64 bits, named by constant and expression handles.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) wides: Vec<WideData>,
+    /// The texts a value of type `str` indexes (`ValueType::Text`): each once, the empty text first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) texts: Vec<String>,
     /// The memo of where each carrier is met by others (`Body::is_reached`, `Body::is_bound_by_child`): derived, so
     /// outside equality and serialization.
     #[serde(skip)]

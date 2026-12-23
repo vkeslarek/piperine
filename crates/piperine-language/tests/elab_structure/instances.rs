@@ -273,3 +273,15 @@ fn a_struct_operand_reads_its_fields_in_the_placed_body() {
     let text = ir.print_structural();
     assert!(text.contains("b0.potential +> direct ((1.0 * ((Environment(2.0, 3.0) : t0).0 : f64)) + ((Environment(2.0, 3.0) : t0).1 : f64))"), "{text}");
 }
+
+#[test]
+fn eval07_ac2_nesting_instances_passes_instance_depth_limit_c() {
+    // EVAL-07 AC 2, Appendix C.2: a module that places itself at a growing argument nests instances without end; the nesting
+    // past the instance depth is `E0341` naming the module, and the depth is the one the evaluation limits hold.
+    assert_eq!(piperine_language::evaluation::EvaluationLimits::default().instance_depth, 1024);
+    let src = "module Grow<const N: usize>(a: Electrical) { let next = Grow::<{ N + 1 }>(a); }\n\
+               module Top() { signal x: Electrical; let g = Grow::<1>(x); }\n";
+    let err = SourceElaboration::run(src, "Top").expect_err("the nesting never ends");
+    assert_eq!(SourceElaboration::codes(&err), ["E0341"]);
+    assert!(err[0].diagnostic.message.contains("Grow") && err[0].diagnostic.message.contains("1024"), "{}", err[0].diagnostic.message);
+}

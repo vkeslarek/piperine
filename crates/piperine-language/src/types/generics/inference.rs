@@ -351,6 +351,54 @@ impl GenericsSolver<'_, '_> {
         finished
     }
 
+    /// The type of the call `expr` of `function`, whose result `result` is a type parameter no parameter writes, so the
+    /// call gives no value: the argument `::<..>` writes, else the type the position expects, else `!`, which fits every
+    /// position (§1.5.16).
+    pub(in crate::types) fn diverging_result(&mut self, expr: BodyExpressionId, function: DeclarationId, result: &CheckedType) -> Option<CheckedType> {
+        let (file, span) = (self.file_of_expression(expr), self.state.design.expression_node(expr).span);
+        let signature = self.generic_signature(function);
+        let mut inference = Inference::new(&signature);
+        if let BodyExpressionKind::Call { callee, .. } = self.state.design.expression_node(expr).kind {
+            self.explicit_arguments(&mut inference, &signature, callee, function, file, span)?;
+        }
+        if self.substitute(inference.found(), result).has_param() {
+            self.learn_from_expected(&mut inference, expr, result);
+        } else {
+            // the written argument decides alone; a position that wants another type reports it once, where it stands
+            self.state.values.take_expected_call_type(expr);
+        }
+        let ty = self.substitute(inference.found(), result);
+        Some(if ty.has_param() { CheckedType::Never } else { ty })
+    }
+
+    /// The generic function `function` used as a value by the name `expr`: its arguments learnt from the types `params` of the
+    /// function type wanted or of the arguments of its first call, and from the `result` wanted. Records the instantiation
+    /// at `expr` and gives the function type. `None` when an argument cannot be found (`E0181`) or does not satisfy its
+    /// bound (`E0187`).
+    pub(in crate::types) fn generic_function_value(&mut self, expr: BodyExpressionId, function: DeclarationId, params: &[Option<CheckedType>], result: Option<&CheckedType>) -> Option<CheckedType> {
+        let file = self.file_of_expression(expr);
+        let span = self.state.design.expression_node(expr).span;
+        let signature = self.generic_signature(function);
+        let (declared, ret) = self.expressions().declared_signature(function)?;
+        let mut inference = Inference::new(&signature);
+        self.explicit_arguments(&mut inference, &signature, expr, function, file, span)?;
+        for (declared, given) in declared.iter().zip(params) {
+            if let Some(given) = given {
+                inference.unify(declared, given);
+            }
+        }
+        if let Some(result) = result {
+            inference.unify(&ret, result);
+        }
+        let substitution = self.complete_arguments(&mut inference, &signature, function, function, file, span)?;
+        let arguments: Vec<GenericValue> = signature.parameters().iter().filter_map(|parameter| substitution.get(parameter.declaration).cloned()).collect();
+        self.arguments_satisfy_bounds(&signature, &arguments, (function, &Substitution::new()), file, span)?;
+        self.state.result.instantiations.insert(expr, Instantiation { item: function, arguments });
+        let declared: Vec<CheckedType> = declared.iter().map(|param| self.substitute(&substitution, param)).collect();
+        let ret = self.substitute(&substitution, &ret);
+        Some(CheckedType::Fn(declared, Box::new(ret), Capture::nothing()))
+    }
+
     /// The arguments a call of the generic method `function` gives its own parameters (§3.8.5): learnt from the arguments
     /// `args` of the parameters `params` after `self` (the `impl`'s parameters already replaced, by `outer`) and from the type
     /// the call is expected to have, as for a generic function; a closure or a function passed for a parameter bounded by
@@ -501,7 +549,7 @@ impl GenericsSolver<'_, '_> {
                 if self.callable_bound_of(declared).is_some() || Self::closed(declared, &known) || (stage != ArgumentStage::Own && !self.mentions_open_parameter(declared, inference)) {
                     continue;
                 }
-                let found = if self.modules().is_nature_parameter(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
+                let found = if self.modules().takes_reference(declared) { self.modules().infer_carrier(*value) } else { self.expressions().infer(*value) };
                 if let Some(found) = found {
                     inference.unify(declared, &found);
                     if stage == ArgumentStage::Lifted {
@@ -582,6 +630,7 @@ impl GenericsSolver<'_, '_> {
             } else {
                 let given = self.expressions().infer(arg.value);
                 self.function_parameters_fit(arg.value, &expected, given.as_ref(), inference);
+                self.function_value_fixes_literals(&expected, given.as_ref(), inference);
                 given
             };
             if let Some(ty) = ty {
@@ -589,6 +638,18 @@ impl GenericsSolver<'_, '_> {
                 inference.unify(&wanted, &ty);
             }
         }
+    }
+
+    /// A function value of any form (a field read, a tuple part, an `if` that chooses one) fixes the open literals the bound
+    /// carries, as a function's name checked against the bound does: `fold(0.0, (t.0))` with `t.0` an `fn(f64, f64) -> f64` reads
+    /// the `0.0` as an `f64` (§1.4.4, §22.10). Met only where the two agree; a function value that does not is the bound's `E0187`.
+    fn function_value_fixes_literals(&mut self, expected: &CheckedType, given: Option<&CheckedType>, inference: &Inference<'_>) {
+        let Some(given @ CheckedType::Fn(..)) = given else { return };
+        if self.mentions_open_parameter(expected, inference) || !self.state.literals.takes_as(given, expected) {
+            return;
+        }
+        // `takes_as` met the two in a copy without a conflict: the same meet here cannot conflict
+        let _met = self.state.literals.meet(given, expected);
     }
 
     /// A function value (a function's name, a closure variable) whose parameters are not the ones the bound writes, with only

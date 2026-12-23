@@ -78,9 +78,9 @@ impl<'a> AnalogPrinter<'a> {
         let Some(site) = self.limit_site(site_index) else {
             return Err(self.unsupported(&format!("limit site {site_index}, found in no statement")));
         };
-        if !matches!(self.ir.expression(site.function), Expression::Closure { .. }) {
+        if !matches!(self.ir.expression(site.function), Expression::Closure { .. } | Expression::FunctionRef(_)) {
             return Err(TranspileError::Unsupported {
-                form: "a `limit` function that is not a closure".into(),
+                form: "a `limit` function that is neither a closure nor a named function".into(),
                 path: format!("body {} e{}", self.body.name(), site.function.index()),
                 origin: self.ir.expression_origin(site.function).clone(),
             });
@@ -107,11 +107,8 @@ impl<'a> AnalogPrinter<'a> {
         let returns = if site.seed.is_some() { "(R, impl Fn(R, R) -> R, R)" } else { "(R, impl Fn(R, R) -> R)" };
         t.comment(&format!("{}.analog, `limit` site `{name}`: its input, its function and its seed", self.body.name()), site_origin);
         t.line(&format!("fn {name}_limit_block<R: RuntimeReal>({}) -> {returns} {{", params));
-        let mut lines = Vec::new();
-        for id in &slice.statements {
-            lines.push(self.values.statement(*id)?);
-        }
-        let mut tuple = vec![self.values.expression(site.input)?, self.values.closure(site.function)?];
+        let mut lines = self.slice_lines(mode, &slice)?;
+        let mut tuple = vec![self.values.expression(site.input)?, self.values.limiter(site.function)?];
         if let Some(seed) = site.seed {
             tuple.push(self.values.expression(seed)?);
         }
@@ -296,6 +293,7 @@ mod tests {
         let d = Devices::diode(&mut b);
         let top = Devices::alone(&mut b, d, "D", 1, vec![1e-14, 1.0, 0.0]);
         let ir = b.finish(top);
+        // re-pinned by T250 (C148): `temperature()` is the `Option<f64>` enum and `unwrap_or` the call of its `std` method
         // devices.msl:37-39: `let vd = limit(v(a, k), |new, old| pnjlim(new, old, nvt, vcrit), vcrit);`
         // The site reads its dependency set (a, k: slots 0 and 1; is, n, temperature_ through
         // nvt and vcrit), then LAST, AGE and STATIC (ABI §6.2). `PROPOSED` is v(a, k) with its
@@ -303,11 +301,11 @@ mod tests {
         let diode = "\
 // Diode.analog, `limit` site `vd`: its input, its function and its seed @ devices.msl:39:17
 fn vd_limit_block<R: RuntimeReal>(a: R, k: R, is: R, n: R, temperature_: R, temperature_given_: bool) -> (R, impl Fn(R, R) -> R, R) {
-    let nvt = n * vt(if temperature_given_ {
-        temperature_
+    let nvt = n * vt(std_u3a_u3aoption_u3a_u3aoption_gt_e_dunwrap_or_gf64_e(if temperature_given_ {
+        OptionGf64E::<R>::Some_(temperature_)
     } else {
-        R::constant(300.15)
-    });
+        OptionGf64E::<R>::None_
+    }, R::constant(300.15)));
     let vcrit = nvt * (nvt / (R::constant(2.0).sqrt() * is)).ln();
     (a - k, move |new, old| pnjlim(new, old, nvt, vcrit), vcrit)
 }

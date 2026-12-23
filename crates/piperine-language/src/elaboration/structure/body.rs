@@ -5,6 +5,7 @@
 use super::StructureLowering;
 use piperine_ir::{BodyId, BodyNode, BodySpec, Carrier, Child, TypeConstant, NatureId, NodeRole, IrOrigin, Merge, BodyParam, IrReal, Terminal, ValueType};
 
+use crate::elaboration::analog::observables::BodyObservables;
 use crate::elaboration::digital::carriers::{CarrierFrame, Structure};
 use super::children::ChildPlan;
 use crate::elaboration::constants::{Bindings, ConstFault};
@@ -128,7 +129,7 @@ impl StructureLowering<'_, '_, '_> {
         let DeclarationKind::Port(port) = &data.kind else { return None };
         let written = self.typed_written(port.value_type)?;
         let default = if written.is_optional(self.state.design) {
-            let stored = self.values().stored_type(&written)?;
+            let stored = self.values().value_type(&written)?;
             self.digital().default_constant(&written, &stored)
         } else {
             None
@@ -177,7 +178,7 @@ impl StructureLowering<'_, '_, '_> {
         if crate::types::ParamRequirement::new(declared, self.is_omittable(&written)).is_required() {
             return None;
         }
-        let stored = self.values().stored_type(&written)?;
+        let stored = self.values().value_type(&written)?;
         self.digital().default_constant(&written, &stored)
     }
 
@@ -237,8 +238,8 @@ impl StructureLowering<'_, '_, '_> {
         scope.analog.merged = self.merged_branches(&scope, module);
         self.digital().lower_carriers(0, module);
         self.lower_nested_carrier_demands(&scope, module);
-        self.digital().lower_definitions(&scope);
-        self.hoist_placements(&scope);
+        self.digital().lower_definitions(&mut scope);
+        self.hoist_placements(&mut scope);
         scope.analog.addend_lets = self.analog().addend_only_ddt_lets(&scope, module);
         let mut analog = self.analog().lower_analog(&mut scope, module);
         if !ammeters.is_empty() {
@@ -247,6 +248,9 @@ impl StructureLowering<'_, '_, '_> {
         if let Some(hoisted) = self.lower_hoisted_analog(&mut scope) {
             analog.get_or_insert_with(Vec::new).extend(hoisted);
         }
+        let BodyObservables { listed: mut observables, unlisted, observation } = self.analog().body_observables(&mut scope, module);
+        // every `ddx` of the body's code is differentiated by one pass over the whole of it (`partial.rs`)
+        let (analog, observation) = self.analog().differentiate_body(&mut scope, analog, observation);
         self.join_deferred_conditions(&mut scope, &mut param_specs);
         self.analog().decide_branch_kinds(&mut scope);
         self.analog().check_selector_rule(&scope);
@@ -261,7 +265,6 @@ impl StructureLowering<'_, '_, '_> {
         let reaches = self.state.digital.structure.reaches.clone();
         let merged = scope.analog.merged.clone();
         let (node_specs, node_plans): (Vec<BodyNode>, Vec<NodePlan>) = std::mem::take(&mut self.state.digital.structure.nodes).into_iter().unzip();
-        let (mut observables, unlisted) = self.analog().body_observables(&scope, module);
         observables.append(&mut scope.analog.observables);
         let body = self.elaboration.state.builder.body(BodySpec {
             name,
@@ -282,6 +285,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         self.analog().list_observables(body, observables);
         self.analog().list_unlisted(body, unlisted);
+        let built = self.state.builder.observation(body, observation);
+        self.built(built);
         self.digital().finish_structure(body);
         for (plus, minus) in &merged {
             let built = self.state.builder.merge(body, Merge { plus: *plus, minus: *minus });
@@ -327,7 +332,8 @@ impl StructureLowering<'_, '_, '_> {
             Some(cond) => Some(self.values().lower_expression(scope, cond)?),
             None => None,
         };
-        let structural = self.state.structure.keys.is_key(module, param);
+        // a `str` param is fixed at elaboration (§8.1.19), so no host writes it, a key of its body or not
+        let structural = ty == ValueType::Text || self.state.structure.keys.is_key(module, param);
         // a default that reads earlier params reads key params only, which the body fixes (§8.1.16)
         let default = match self.default_at(&plan, &self.state.structure.body_keys.clone()) {
             Ok(default) => default,
@@ -355,10 +361,10 @@ impl StructureLowering<'_, '_, '_> {
         Some(BodyParam { name: plan.name, value_type, default: plan.default, check: None, check_label: None, structural, origin: self.state.locator.declaration(input) })
     }
 
-    /// The type a param of the declared type `ty` holds: one value, an `Option` kept whole as `ValueType::Option`
-    /// (its pin is `{ some, v }`, explicit-unknowns P5), unpacked into its halves where a read needs them.
+    /// The type a param of the declared type `ty` holds: one value, an `Option` being the arena enum like any other.
     fn lower_param_type(&mut self, file: crate::pom::FileId, ty: crate::pom::BodyTypeId) -> Option<ValueType> {
-        let stored = self.typed_written(ty).and_then(|t| self.values().stored_type(&t));
+        // a `str` param holds the index of its text in the design's table (`ValueType::Text`)
+        let stored = self.typed_written(ty).and_then(|t| if matches!(t, CheckedType::Str) { Some(ValueType::Text) } else { self.values().value_type(&t) });
         if stored.is_none() {
             let span = self.state.design.type_node(ty).span;
             self.refuse(file, span, StructureForm::ParamOfTypeThatHasNoValue);

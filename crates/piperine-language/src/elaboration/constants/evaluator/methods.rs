@@ -1,12 +1,11 @@
 //! Method calls of a const expression: a row of Appendix H applied to the constants of its receiver and arguments (§3.7).
 
 use super::{Bindings, ConstEval, ConstFault};
-use piperine_ir::{TypeConstant, IrReal};
-use crate::refusal::forms::{ConstantForm, ValueForm};
+use piperine_ir::TypeConstant;
+use crate::refusal::forms::{ValueForm};
 use crate::pom::{BodyExpressionId, BodyExpressionKind, DeclarationId, DeclarationKind};
 use crate::types::{Callee, CalleeMethod, GenericSignature, GenericValue, Substitution};
 use super::control::FnValue;
-use super::floats::Ieee754;
 
 impl ConstEval<'_, '_> {
     /// The function the method call `expr` on `recv` runs: a method of the project, or the `impl` a bound picks for the concrete
@@ -25,6 +24,9 @@ impl ConstEval<'_, '_> {
     pub(super) fn in_method_instance<R>(&mut self, expr: BodyExpressionId, function: DeclarationId, recv: BodyExpressionId, run: impl FnOnce(&mut Self) -> R) -> R {
         let own = self.trait_body_substitution(expr, function, recv).or_else(|| self.impl_body_substitution(expr, function, recv));
         let own = self.method_own_substitution(expr, function, own);
+        // the expressions of the caller are still read inside (`e` of `e.encode()`), so what the enclosing instance binds
+        // stays bound under what the method binds over it
+        let own = own.map(|own| own.compose(&self.substitution));
         let outer = own.map(|own| self.set_substitution(own));
         let result = run(self);
         if let Some(outer) = outer {
@@ -49,7 +51,10 @@ impl ConstEval<'_, '_> {
             if let Some(result) = self.sequence_row(expr, method, recv, args, bindings) {
                 return result;
             }
-            if let Some(result) = self.option_row(expr, method, recv, args, bindings) {
+            if let Some(result) = self.option_row(expr, method, recv, bindings) {
+                return result;
+            }
+            if let Some(result) = self.option_making_row(expr, method, recv, args, bindings) {
                 return result;
             }
         }
@@ -62,7 +67,7 @@ impl ConstEval<'_, '_> {
             values.push(self.fold(*arg, bindings));
         }
         if self.types.builtin(expr).is_some() {
-            return Err(ConstFault::refused(expr, ConstantForm::MethodInConstExpression));
+            return Err(ConstFault::without_row(expr, "this method in a const expression"));
         }
         let Some(method) = self.types.method(expr) else {
             return Err(ConstFault::refused(expr, ValueForm::MethodOutsideCatalogue));
@@ -104,7 +109,8 @@ impl ConstEval<'_, '_> {
         let arguments = self.types.impl_arguments(function, &receiver).or_else(|| {
             self.types.instantiation(expr).filter(|instantiation| instantiation.item == owner).map(|instantiation| instantiation.arguments.clone())
         }).or_else(|| self.bound_impl_arguments(expr, &receiver))?;
-        Some(Substitution::of(&GenericSignature::of(self.design, owner), &arguments))
+        // the arguments may be written over the parameters of the instance the call stands in (`M = N`): read here (§3.8.5)
+        Some(self.substitution_here(owner, &arguments))
     }
 
     /// `x.encode()` of a `T: Repr` parameter (§2 rules 2 and 3): the levels of the receiver in the layout of the type the instance
@@ -134,7 +140,7 @@ impl ConstEval<'_, '_> {
                 (CalleeMethod::RemEuclid, [0]) => Err(ConstFault::Panic { expression: expr, what: "a `rem_euclid` by zero".to_string() }),
                 (CalleeMethod::RemEuclid, [d]) => Ok(TypeConstant::Integer(x.rem_euclid(*d))),
                 (CalleeMethod::IntegerAbs | CalleeMethod::Signum | CalleeMethod::Pow | CalleeMethod::SaturatingAdd | CalleeMethod::SaturatingSub | CalleeMethod::SaturatingMul, _) => {
-                    let Some(width) = self.width(expr) else { return Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)) };
+                    let Some(width) = self.width(expr) else { return Err(ConstFault::without_row(expr, "this method of an integer")) };
                     match (method, ints.as_slice()) {
                         // Arithmetic wraps (§1): `(-128i8).abs()` is `-128`, `2u8.pow(9)` is 0.
                         (CalleeMethod::IntegerAbs, []) => Ok(width.wrap(x.abs())),
@@ -153,46 +159,35 @@ impl ConstEval<'_, '_> {
                         (CalleeMethod::SaturatingAdd, [y]) => Ok(TypeConstant::Integer(width.clamp(x + *y))),
                         (CalleeMethod::SaturatingSub, [y]) => Ok(TypeConstant::Integer(width.clamp(x - *y))),
                         (CalleeMethod::SaturatingMul, [y]) => Ok(TypeConstant::Integer(width.clamp(x.saturating_mul(*y)))),
-                        _ => Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)),
+                        _ => Err(ConstFault::without_row(expr, "this method of an integer")),
                     }
                 }
                 (CalleeMethod::AbsDiff | CalleeMethod::WrappingAdd | CalleeMethod::WrappingSub | CalleeMethod::WrappingMul | CalleeMethod::LeadingZeros | CalleeMethod::TrailingZeros | CalleeMethod::CountOnes | CalleeMethod::RotateLeft | CalleeMethod::RotateRight | CalleeMethod::DivEuclid, _) => {
                     self.surveyed_integer_method(expr, recv, method, x, &ints)
                 }
-                _ => Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)),
+                _ => Err(ConstFault::without_row(expr, "this method of an integer")),
             };
         }
-        let x = Self::real(recv, receiver)?;
-        if let Some(answer) = self.float_row_of_f64(expr, method, x, &values) {
-            return answer;
+        // an `f64` row goes through the path of the other float formats, the platform's routines the run calls (Appendix C.2.4)
+        let pattern = u128::from(Self::real(recv, receiver)?.to_bits());
+        let mut arguments = Vec::with_capacity(values.len());
+        for (arg, value) in args.iter().zip(&values) {
+            match value {
+                TypeConstant::Integer(_) if method == CalleeMethod::Powi => {}
+                _ => arguments.push(u128::from(Self::real(*arg, *value)?.to_bits())),
+            }
         }
-        let mut reals = Vec::with_capacity(values.len());
-        for (arg, value) in args.iter().zip(values) {
-            reals.push(Self::real(*arg, value)?);
-        }
-        let result = match (method, reals.as_slice()) {
-            (CalleeMethod::Exp, []) => x.exp(),
-            (CalleeMethod::Ln, []) => x.ln(),
-            (CalleeMethod::Sqrt, []) => x.sqrt(),
-            (CalleeMethod::Abs, []) => x.abs(),
-            (CalleeMethod::Floor, []) => x.floor(),
-            (CalleeMethod::Min, [y]) => x.min(*y),
-            (CalleeMethod::Max, [y]) => x.max(*y),
-            // `f64::clamp` panics on crossed or NaN bounds, as the compiled code does.
-            (CalleeMethod::Clamp, [lo, hi]) if lo.is_nan() || hi.is_nan() || lo > hi => return crossed(),
-            (CalleeMethod::Clamp, [lo, hi]) => x.clamp(*lo, *hi),
-            (_, []) => return Ieee754::unary(x, method).map(|value| TypeConstant::Real(IrReal::new(value))).ok_or_else(|| ConstFault::refused(expr, ConstantForm::MethodInConstExpression)),
-            (_, [other]) => return Ieee754::binary(x, method, *other).map(|value| TypeConstant::Real(IrReal::new(value))).ok_or_else(|| ConstFault::refused(expr, ConstantForm::MethodInConstExpression)),
-            (_, [first, second]) => return Ieee754::ternary(x, method, *first, *second).map(|value| TypeConstant::Real(IrReal::new(value))).ok_or_else(|| ConstFault::refused(expr, ConstantForm::MethodInConstExpression)),
-            _ => return Err(ConstFault::refused(expr, ConstantForm::MethodInConstExpression)),
+        let exponent = match values.as_slice() {
+            [TypeConstant::Integer(exponent)] => i32::try_from(*exponent).ok(),
+            _ => None,
         };
-        Ok(TypeConstant::Real(IrReal::new(result)))
+        Self::float_row::<f64>(expr, method, pattern, &arguments, exponent)
     }
 
     /// The integer rows of the survey (H.1 rules 9 to 13) over an integer of at most 64 bits: `abs_diff` to `div_euclid`, each
     /// computed on the pattern of the receiver's width, as the compiled code does.
     fn surveyed_integer_method(&self, expr: BodyExpressionId, recv: BodyExpressionId, method: CalleeMethod, x: i128, ints: &[i128]) -> Result<TypeConstant, ConstFault> {
-        let Some(width) = self.width(recv) else { return Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)) };
+        let Some(width) = self.width(recv) else { return Err(ConstFault::without_row(expr, "this method of an integer")) };
         let bits = width.bits;
         let pattern = x.rem_euclid(1i128 << bits) as u128;
         let rotated = |amount: u128| {
@@ -211,20 +206,7 @@ impl ConstEval<'_, '_> {
             (CalleeMethod::RotateRight, [n]) => Ok(rotated(u128::from(bits) - (*n as u128) % u128::from(bits))),
             (CalleeMethod::DivEuclid, [0]) => Err(ConstFault::Panic { expression: expr, what: "a `div_euclid` by zero".to_string() }),
             (CalleeMethod::DivEuclid, [d]) => Ok(width.wrap(x.div_euclid(*d))),
-            _ => Err(ConstFault::refused(expr, ConstantForm::MethodOfInteger)),
-        }
-    }
-
-    /// The rows of Appendix H.2 that give an `f64` method a result that is no `f64`, or take an integer argument: the three
-    /// tests of a float (`bool`) and `powi` (an `i32` exponent), `None` for any other row.
-    fn float_row_of_f64(&self, expr: BodyExpressionId, method: CalleeMethod, x: f64, values: &[TypeConstant]) -> Option<Result<TypeConstant, ConstFault>> {
-        match (method, values) {
-            (CalleeMethod::IsNan, []) => Some(Ok(TypeConstant::Bool(x.is_nan()))),
-            (CalleeMethod::IsFinite, []) => Some(Ok(TypeConstant::Bool(x.is_finite()))),
-            (CalleeMethod::IsInfinite, []) => Some(Ok(TypeConstant::Bool(x.is_infinite()))),
-            (CalleeMethod::Powi, [TypeConstant::Integer(exponent)]) => Some(i32::try_from(*exponent).map(|e| TypeConstant::Real(IrReal::new(x.powi(e)))).map_err(|_| ConstFault::refused(expr, ConstantForm::PowiByNonConstantExponent))),
-            (CalleeMethod::Powi, _) => Some(Err(ConstFault::refused(expr, ConstantForm::PowiByNonConstantExponent))),
-            _ => None,
+            _ => Err(ConstFault::without_row(expr, "this method of an integer")),
         }
     }
 }

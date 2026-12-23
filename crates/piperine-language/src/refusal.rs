@@ -8,7 +8,7 @@ pub mod forms;
 mod syntax;
 
 use crate::msl::{Diagnostic, Span};
-pub use forms::{AnalogForm, ConstantForm, DigitalForm, EventFunctionForm, ItemForm, PatternForm, StructureForm, ValueForm};
+pub use forms::{AnalogForm, DigitalForm, EventFunctionForm, ItemForm, PatternForm, StructureForm, ValueForm};
 
 /// One construct the front end refuses by name (`P0001`).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -54,8 +54,6 @@ pub enum RefusedForm {
     Digital(DigitalForm),
     /// A structure form: modules, children, instances, generation.
     Structure(StructureForm),
-    /// A form of the constant evaluator.
-    Constant(ConstantForm),
     /// A declaration kind the checker does not type where it is reached.
     Item(ItemForm),
     /// A form of a function that returns an `Event` the elaborator does not run.
@@ -71,7 +69,6 @@ impl RefusedForm {
             RefusedForm::Analog(form) => form.row().text,
             RefusedForm::Digital(form) => form.row().text,
             RefusedForm::Structure(form) => form.row().text,
-            RefusedForm::Constant(form) => form.row().text,
             RefusedForm::Item(form) => form.row().text,
             RefusedForm::EventFunction(form) => form.row().text,
         }

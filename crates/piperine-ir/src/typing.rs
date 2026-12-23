@@ -7,7 +7,7 @@
 //! or `bool`: these rules apply once an operand is an integer, or for the operators M1 does not
 //! have.
 
-use crate::model::{BinaryOp, Carrier, ValueMethod, TypeData, ModelTypeKind, UnaryOp, ValueType};
+use crate::model::{BinaryOp, Carrier, ValueMethod, TypeData, ModelTypeKind, PresencePart, UnaryOp, ValueType};
 
 /// Checks value-form operand types and derives their result types.
 pub(crate) struct Typing;
@@ -29,9 +29,9 @@ impl Typing {
         matches!(t, ValueType::Bool | ValueType::Enum(_)) || t.is_float() || t.is_integer()
     }
 
-    /// A scalar, tuple, array, struct or `Option` accepted as a laid-out value (§2).
+    /// A scalar, tuple, array or struct accepted as a laid-out value (§2).
     pub(crate) fn laid_out(t: &ValueType) -> bool {
-        Typing::scalar(t) || matches!(t, ValueType::Unit | ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Option(_))
+        Typing::scalar(t) || matches!(t, ValueType::Text | ValueType::Unit | ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_))
     }
 
     /// The type of a read of a carrier holding `held`: the value (a carrier always holds one, §3.3.4).
@@ -62,8 +62,10 @@ impl Typing {
             BinaryOp::Rem if same && (lb.is_integer() || lb.is_float()) => lb.clone(),
             BinaryOp::BitAnd | BinaryOp::BitOr | BinaryOp::BitXor if same && (lb.is_integer() || *lb == ValueType::Bool) => lb.clone(),
             BinaryOp::Shl | BinaryOp::Shr if lb.is_integer() && rb.is_integer() => lb.clone(),
-            BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual if same && (Typing::numeric(lb) || matches!(lb, ValueType::Enum(_))) => ValueType::Bool,
-            BinaryOp::Eq | BinaryOp::Ne if same && Typing::scalar(lb) => ValueType::Bool,
+            BinaryOp::LessThan | BinaryOp::LessEqual | BinaryOp::GreaterThan | BinaryOp::GreaterEqual if same && (Typing::numeric(lb) || matches!(lb, ValueType::Enum(_) | ValueType::Text)) => ValueType::Bool,
+            // two `str` of the design's table are equal when their indexes are: the table holds each text once. Their order is
+            // that of the texts (§1.2.9), which the back end reads in the table
+            BinaryOp::Eq | BinaryOp::Ne if same && (Typing::scalar(lb) || *lb == ValueType::Text) => ValueType::Bool,
             // `&&` and `||` decide control: their operands are plain `bool`.
             BinaryOp::And | BinaryOp::Or if *l == ValueType::Bool && *r == ValueType::Bool => ValueType::Bool,
             _ => return None,
@@ -115,7 +117,7 @@ impl Typing {
     }
 
     /// How many levels a value of this type has in the type arena `types` (§2 table): the scalars as
-    /// `levels`, a tuple, an array, an `Option` and a struct from their parts, an enum its tag then
+    /// `levels`, a tuple, an array and a struct from their parts, an enum its tag then
     /// its widest payload. `None` for an unsupported layout, invalid type reference or overflow.
     pub(crate) fn levels_in(t: &ValueType, types: &[TypeData]) -> Option<u32> {
         let sum = |parts: &[ValueType]| parts.iter().try_fold(0u32, |total, part| total.checked_add(Typing::levels_in(part, types)?));
@@ -124,7 +126,6 @@ impl Typing {
             ValueType::Unit => Some(0),
             ValueType::Tuple(parts) => sum(parts),
             ValueType::Array(element, length) => u32::try_from(*length).ok()?.checked_mul(Typing::levels_in(element, types)?),
-            ValueType::Option(inner) => Typing::levels_in(inner, types)?.checked_add(1),
             ValueType::Struct(id) => match &types.get(id.index())?.kind {
                 ModelTypeKind::Struct { fields, .. } => sum(&fields.iter().map(|(_, value_type)| value_type.clone()).collect::<Vec<_>>()),
                 ModelTypeKind::Enum { .. } => None,
@@ -147,11 +148,14 @@ impl Typing {
         fits.then_some(ValueType::Bool)
     }
 
-    /// `cast::<A, B>(value)`: `Option<to>`, when `to` has the level count of the value's type (§22.1.3
-    /// rule 3).
-    pub(crate) fn level_cast(value: &ValueType, to: &ValueType, types: &[TypeData]) -> Option<ValueType> {
+    /// One read of `cast::<A, B>(value)` (§22.1.3 rule 3), when `to` has the level count of the value's type: whether the
+    /// levels name a value (`bool`), or that value (`to`).
+    pub(crate) fn level_cast(value: &ValueType, to: &ValueType, part: PresencePart, types: &[TypeData]) -> Option<ValueType> {
         let fits = Typing::laid_out(to) && Typing::levels_in(value, types).is_some() && Typing::levels_in(value, types) == Typing::levels_in(to, types);
-        fits.then(|| ValueType::Option(Box::new(to.clone())))
+        fits.then(|| match part {
+            PresencePart::Present => ValueType::Bool,
+            PresencePart::Value => to.clone(),
+        })
     }
 
     /// The value method's result type, or `None` if the receiver or argument types do not fit.
@@ -220,7 +224,8 @@ impl Typing {
             | ValueMethod::ToRadians
             | ValueMethod::Cbrt
             | ValueMethod::ExpM1
-            | ValueMethod::Ln1p => float,
+            | ValueMethod::Ln1p
+            | ValueMethod::FiniteOrZero => float,
             ValueMethod::Atan2 | ValueMethod::Powf | ValueMethod::Hypot | ValueMethod::Copysign | ValueMethod::MulAdd => float && same,
             ValueMethod::LeadingZeros | ValueMethod::TrailingZeros | ValueMethod::CountOnes => base.is_integer(),
             ValueMethod::RotateLeft | ValueMethod::RotateRight => base.is_integer() && args.iter().all(|a| **a == ValueType::UnsignedInteger(32)),

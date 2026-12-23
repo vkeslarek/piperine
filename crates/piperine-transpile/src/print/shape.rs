@@ -12,7 +12,7 @@ use piperine_abi::layout::{BIT, BYTE, F64, NONE};
 use piperine_abi::raw::{ShapeField, ShapeLayout, leaf};
 use piperine_abi::shape::builder::{AuthoredPin, ShapeBuilder};
 use piperine_abi::shape::specification::{
-    Aspect, CommitSiteSpecification, ContinuousPinSpecification, FunctionSpecification, Linkage,
+    Aspect, CommitSiteSpecification, ContinuousPinSpecification, DelayInterpolation, FunctionSpecification, Linkage,
     LinkageKind, Read, ReactionSpecification, TermEnd, TermOperator, ToleranceSource, TypedRead, Write,
 };
 
@@ -220,6 +220,7 @@ impl ShapePrinter {
             LinkageKind::Start => "Linkage::start()".to_string(),
             LinkageKind::Settle => "Linkage::settle()".to_string(),
             LinkageKind::SessionParameter => "Linkage::session_parameter()".to_string(),
+            LinkageKind::AnalysisDcSweep => "Linkage::analysis_dc_sweep()".to_string(),
         };
         if linkage.is_optional() { format!("{made}.optional()") } else { made }
     }
@@ -243,6 +244,10 @@ impl ShapePrinter {
             }
             if term.compaction_absolute_tolerance != ToleranceSource::SessionDefault {
                 call.push_str(&format!(".compaction_absolute_tolerance({})", self.tolerance(term.compaction_absolute_tolerance)));
+            }
+            if term.interpolation != DelayInterpolation::Linear {
+                self.uses.insert("piperine_abi::shape::specification::DelayInterpolation");
+                call.push_str(&format!(".interpolation(DelayInterpolation::{:?})", term.interpolation));
             }
             t.line(&format!("s.term({call});"));
         }

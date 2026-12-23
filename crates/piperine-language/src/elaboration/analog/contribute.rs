@@ -22,7 +22,7 @@ use crate::pom::{self, BinaryOperator, BodyExpressionId, BodyExpressionKind, Lan
 
 /// A signed leaf of the top-level chain of a contribution's right side.
 #[derive(Clone, Copy)]
-struct Leaf {
+struct ChainTerm {
     negated: bool,
     expression: BodyExpressionId,
     ddt: bool,
@@ -62,13 +62,22 @@ impl AnalogLowering<'_, '_, '_> {
         let summed = role == QuantityRole::Flow && self.sums_flow(scope, (plus, minus));
         let rules = LeafRules { whole_addends: scope.analog.conditions.is_empty() && !summed, lets: &scope.analog.addend_lets.clone() };
         self.flatten(&rules, rhs, false, &mut leaves);
-        let Some(addends) = self.addends(scope, &leaves, reversed) else { return false };
+        let Some(mut addends) = self.addends(scope, &leaves, reversed) else { return false };
         if summed {
+            self.hold_addends(scope, out, &mut addends);
             self.accumulate_flow(scope, out, branch, &addends, span);
-            self.record_flow_term(scope, rhs, plus, minus, span);
         }
         out.push(self.statement(Statement::Contribute { branch, quantity: role, addends }));
         true
+    }
+
+    /// Makes the value of each of `addends` one that is computed once, by a `let` of `out` when it computes anything: the
+    /// contribution and the sum of the flow of its branch both read it.
+    fn hold_addends(&mut self, scope: &mut ElaboratorScope, out: &mut Vec<LoweredStmt>, addends: &mut [Addend]) {
+        for addend in addends {
+            let origin = self.state.values.expression_origins[addend.value.index()].clone();
+            addend.value = self.values().read_once(scope, out, "term", addend.value, &origin);
+        }
     }
 
     /// The quantity and the terminals the left side names: `i(a, b)`, `v(a)`, `flow(a, b)`.
@@ -101,14 +110,14 @@ impl AnalogLowering<'_, '_, '_> {
     }
 
     /// The signed leaves of `expr`, negated when `negated`, appended in source order.
-    fn flatten(&self, rules: &LeafRules, expr: BodyExpressionId, negated: bool, out: &mut Vec<Leaf>) {
+    fn flatten(&self, rules: &LeafRules, expr: BodyExpressionId, negated: bool, out: &mut Vec<ChainTerm>) {
         let inner = self.peel_parentheses(expr);
         if let Some(call) = self.whole_addend(rules, inner) {
-            out.push(Leaf { negated, expression: call, ddt: true });
+            out.push(ChainTerm { negated, expression: call, ddt: true });
             return;
         }
         if !self.holds_ddt_leaf(rules, inner) {
-            out.push(Leaf { negated, expression: inner, ddt: false });
+            out.push(ChainTerm { negated, expression: inner, ddt: false });
             return;
         }
         match &self.state.design.expression_node(inner).kind {
@@ -122,7 +131,7 @@ impl AnalogLowering<'_, '_, '_> {
             }
             BodyExpressionKind::Unary { op: SyntaxUnaryOperator::Neg, expression: operand } => self.flatten(rules, *operand, !negated, out),
             // `holds_ddt_leaf` is true only through the three forms above.
-            _ => out.push(Leaf { negated, expression: inner, ddt: false }),
+            _ => out.push(ChainTerm { negated, expression: inner, ddt: false }),
         }
     }
 
@@ -147,7 +156,7 @@ impl AnalogLowering<'_, '_, '_> {
 
     /// The addends of `leaves`: one per `ddt` leaf, one per maximal run of the others. Every
     /// addend is negated once more when the contribution names its branch reversed.
-    fn addends(&mut self, scope: &mut ElaboratorScope, leaves: &[Leaf], reversed: bool) -> Option<Vec<Addend>> {
+    fn addends(&mut self, scope: &mut ElaboratorScope, leaves: &[ChainTerm], reversed: bool) -> Option<Vec<Addend>> {
         let mut addends = Vec::new();
         let mut ok = true;
         let mut start = 0;
@@ -186,7 +195,7 @@ impl AnalogLowering<'_, '_, '_> {
     /// One run of non-`ddt` leaves re-joined in order, signed relative to its first leaf: the
     /// addend carries the first leaf's sign, a leaf of the same sign is added, of the other
     /// subtracted.
-    fn direct_run(&mut self, scope: &mut ElaboratorScope, run: &[Leaf]) -> Option<LoweredExpr> {
+    fn direct_run(&mut self, scope: &mut ElaboratorScope, run: &[ChainTerm]) -> Option<LoweredExpr> {
         let first = run[0];
         let origin = self.expression_origin(first.expression);
         let mut value = self.values().lower_expression(scope, first.expression);

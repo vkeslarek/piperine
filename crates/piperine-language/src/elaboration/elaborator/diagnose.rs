@@ -16,7 +16,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         let named = |decl: crate::pom::DeclarationId| self.state.design.declaration_data(decl).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         match fault {
             ConstFault::NoValue { declaration: decl } if !self.state.constants.is_trait_item(*decl) => Some((named(*decl), "it has no value".to_string())),
-            ConstFault::Cyclic { constant, .. } => Some((named(*constant), "it depends on itself".to_string())),
+            ConstFault::Cyclic { constant, chain, .. } => Some((named(*constant), format!("it depends on itself, {} (§3.9.5)", chain.spelled(self.state.design)))),
             ConstFault::NotConstant { constant, what, .. } => Some((named(*constant), format!("it reads {what}"))),
             _ => None,
         }
@@ -73,7 +73,7 @@ impl<'d, 't> Elaboration<'d, 't> {
         }
     }
 
-    /// Records `diagnostic`, once: a construct lowered in two halves (the `is` and the `val` of an `Option`)
+    /// Records `diagnostic`, once: a construct lowered more than once (a guard and its arm's body)
     /// reports the same refusal at the same place twice, which is one finding.
     pub(in crate::elaboration) fn report(&mut self, file: FileId, diagnostic: Diagnostic) {
         let found = DesignDiagnostic { file, diagnostic };

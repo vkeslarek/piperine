@@ -103,7 +103,7 @@ impl ShapeField<'_> {
         match constant {
             leaf::BOOL | leaf::U8 | leaf::I8 => Some(1),
             leaf::U16 | leaf::I16 => Some(2),
-            leaf::U32 | leaf::I32 | leaf::F32 => Some(4),
+            leaf::U32 | leaf::I32 | leaf::F32 | leaf::TEXT => Some(4),
             leaf::U64 | leaf::I64 | leaf::F64 => Some(8),
             _ => None,
         }

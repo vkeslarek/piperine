@@ -1,0 +1,2 @@
+# T280: `E0443` is retired (ELAB-06 AC 4).
+replace piperine-language/types_analog/events::cross_or_at_outside_an_event_position_is_e0443 piperine-language/types_analog/events::cross_or_at_as_a_value_outside_analog_is_e0441

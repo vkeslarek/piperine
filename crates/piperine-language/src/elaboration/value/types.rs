@@ -14,6 +14,7 @@ use piperine_ir::{AggregateData, TypeConstant, Derives, TypeFieldsForm, TypeData
 use crate::pom::{DeclarationId, DeclarationKind, DeclaredFieldsForm as SourceForm, LanguageItem};
 use crate::types::{FieldType, Length, Nominal, CheckedType, TypeSpelling};
 use crate::elaboration::constants::EqualityPlan;
+use crate::refusal::ValueForm;
 
 /// The entry of the IR's type arena each reached struct and enum declaration has.
 #[derive(Debug, Default)]
@@ -31,6 +32,11 @@ impl TypeArena {
     /// The arena over `decls`, numbered in their order.
     fn over(decls: &[DeclarationId]) -> TypeArena {
         TypeArena { ids: decls.iter().enumerate().map(|(index, decl)| (*decl, IrTypeId(index as u32))).collect(), instances: BTreeMap::new(), shapes: Vec::new() }
+    }
+
+    /// How many entries the arena holds, which names the next one apart from them all.
+    pub(super) fn entry_count(&self) -> usize {
+        self.shapes.len()
     }
 
     /// The entry of the instance `nominal` of a generic struct or enum, `None` before it is registered.
@@ -65,14 +71,19 @@ impl TypeArena {
         self.instances.iter().filter(|(nominal, _)| nominal.declaration == decl).map(|(nominal, id)| (nominal.clone(), *id)).collect()
     }
 
+    /// The declaration of the arena entry `id`: the struct or enum it is, or the generic one it is an instance of.
+    pub(in crate::elaboration) fn declaration_of(&self, id: IrTypeId) -> Option<DeclarationId> {
+        let own = self.ids.iter().find(|(_, entry)| **entry == id).map(|(decl, _)| *decl);
+        own.or_else(|| self.instances.iter().find(|(_, entry)| **entry == id).map(|(nominal, _)| nominal.declaration))
+    }
+
     /// The entry of the struct or enum `decl`, `None` when the check did not reach it.
     pub(super) fn id_of(&self, decl: DeclarationId) -> Option<IrTypeId> {
         self.ids.get(&decl).copied()
     }
 
     /// The IR type of `ty` where it is built of arena entries and scalars: a struct, an enum, a tuple
-    /// or an array of them. `None` for an `Option` (a pair of values in value code, §2 of
-    /// `compound.rs`) and for a type no value has.
+    /// or an array of them. `None` for a type no value has.
     pub(in crate::elaboration) fn of(&self, ty: &CheckedType, scalar: impl Fn(&CheckedType) -> Option<ValueType> + Copy) -> Option<ValueType> {
         match ty {
             CheckedType::Struct(nominal) => self.nominal_id(nominal).map(ValueType::Struct),
@@ -109,12 +120,24 @@ impl ValueLowering<'_, '_, '_> {
             self.state.values.type_arena.instances.insert(nominal.clone(), IrTypeId((decls.len() + position) as u32));
         }
         for decl in decls {
+            self.refuse_tag_wider_than_a_device(decl);
             let data = self.type_data(decl, &crate::types::Substitution::new());
             self.add_type_entry(data);
         }
         for nominal in &instances {
             let data = self.instance_data(nominal);
             self.add_type_entry(data);
+        }
+    }
+
+    /// An enum whose `#[repr(uN)]` tag has more than 64 levels is legal to declare and to read in a const (§1.3.7), but no
+    /// device lays out a tag of that width (ABI §3), so a design that holds one is refused by name.
+    fn refuse_tag_wider_than_a_device(&mut self, decl: DeclarationId) {
+        let wide = self.state.types.enum_tag(decl).is_some_and(|tag| tag.tag_levels > 64);
+        if wide {
+            let data = self.state.design.declaration_data(decl);
+            let (file, span) = (data.file, data.span);
+            self.refuse(file, span, ValueForm::EnumWhoseTagHasMoreThan64Levels);
         }
     }
 
@@ -134,9 +157,6 @@ impl ValueLowering<'_, '_, '_> {
             }
             next += 1;
         }
-        // the enum `T?` is lowered as a presence and a payload, never as an entry of the arena
-        let design = self.state.design;
-        found.retain(|nominal| !CheckedType::Enum(nominal.clone()).is_optional(design));
         found
     }
 
@@ -149,7 +169,7 @@ impl ValueLowering<'_, '_, '_> {
     }
 
     /// Adds the arena entry `data`, after the ones before it.
-    fn add_type_entry(&mut self, data: TypeData) -> IrTypeId {
+    pub(super) fn add_type_entry(&mut self, data: TypeData) -> IrTypeId {
         let shape = match &data.kind {
             ModelTypeKind::Struct { fields, .. } => vec![fields.iter().map(|(_, ty)| ty.clone()).collect()],
             ModelTypeKind::Enum { variants, .. } => variants.iter().map(|v| v.fields.iter().map(|(_, ty)| ty.clone()).collect()).collect(),
@@ -163,8 +183,7 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn register_instances(&mut self, ty: &CheckedType) {
         let mut found = Vec::new();
         ty.generic_instances(&mut found);
-        let design = self.state.design;
-        for nominal in found.into_iter().filter(|nominal| !CheckedType::Enum(nominal.clone()).is_optional(design)) {
+        for nominal in found {
             self.register_instance(&nominal);
         }
     }
@@ -219,25 +238,11 @@ impl ValueLowering<'_, '_, '_> {
         fields.iter().enumerate().map(|(index, field)| (field.name.clone().unwrap_or_else(|| index.to_string()), self.field_type(&substitution.apply(&field.value_type)))).collect()
     }
 
-    /// The IR type of a field: the type a value of it has, `Option` held as one value.
+    /// The IR type of a field: the type a value of it has.
     fn field_type(&self, ty: &CheckedType) -> ValueType {
-        match ty.optional_payload(self.state.design) {
-            Some(inner) => ValueType::Option(Box::new(self.field_type(inner))),
-            None => self.value_type(ty).unwrap_or(ValueType::Unit),
-        }
-    }
-
-    /// The IR type of a value held as one value, which a carrier, a param or a record field is: as
-    /// `value_type`, with an `Option` kept as `ValueType::Option` (the pair of value code is for
-    /// code that reads its halves) at any depth of a tuple or an array. `None` for a type no
-    /// value has.
-    pub(in crate::elaboration) fn stored_type(&self, ty: &CheckedType) -> Option<ValueType> {
         match ty {
-            CheckedType::Unit => Some(ValueType::Unit),
-            CheckedType::Enum(_) if let Some(inner) = ty.optional_payload(self.state.design) => self.stored_type(inner).map(|inner| ValueType::Option(Box::new(inner))),
-            CheckedType::Tuple(items) => items.iter().map(|item| self.stored_type(item)).collect::<Option<Vec<_>>>().map(ValueType::Tuple),
-            CheckedType::Array(element, Length::Fixed(length)) => self.stored_type(element).map(|element| ValueType::Array(Box::new(element), *length)),
-            other => self.value_type(other),
+            CheckedType::Str => ValueType::Text,
+            other => self.value_type(other).unwrap_or(ValueType::Unit),
         }
     }
 
@@ -266,9 +271,7 @@ impl ValueLowering<'_, '_, '_> {
     fn default_is_derived(&self, ty: &CheckedType) -> bool {
         match ty {
             CheckedType::Tuple(items) => items.iter().all(|item| self.default_is_derived(item)),
-            // the IR reads an `Option` by its payload, as it reads an array by its element
             CheckedType::Array(element, _) => self.default_is_derived(element),
-            CheckedType::Enum(_) if let Some(inner) = ty.optional_payload(self.state.design) => self.default_is_derived(inner),
             CheckedType::Struct(nominal) | CheckedType::Enum(nominal) => {
                 self.state.types.derives(nominal.declaration, LanguageItem::Default)
                     && self.state.types.instance_fields(nominal.declaration, nominal).iter().all(|field| self.default_is_derived(&field.value_type))

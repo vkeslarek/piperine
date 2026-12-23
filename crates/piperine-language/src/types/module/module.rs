@@ -71,6 +71,7 @@ impl ModuleTyping<'_, '_> {
             (Some(value), _) if !matches!(value, CheckedType::Node(_) | CheckedType::Carrier { .. }) => {
                 let span = self.state.design.expression_node(default).span;
                 self.coded(file, "E0311", span, "a value input takes no initial value (§8.1.7)".to_string(), "no initial value here");
+                self.state.positions.note_refused_input(decl);
                 self.expressions().infer(default);
             }
             // An `in` port of a top level starts at its written value too (§3.3.4, §23.1 rule 9).
@@ -89,7 +90,8 @@ impl ModuleTyping<'_, '_> {
     /// `name: T = default where cond;` — `T` is `f64`, `bool`, an integer, a unit enum, an `Option`, a module (its value a template `Name { params }`) or a struct, tuple or array of plain data; `where` is `bool` (`E0318`).
     pub(in crate::types) fn param(&mut self, decl: DeclarationId, param: &ParamData) {
         let ty = self.expressions().lower_type(param.value_type).and_then(|ty| match ty {
-            CheckedType::F64 | CheckedType::Bool | CheckedType::Module(_) => Some(ty),
+            // a `str` param is an elaboration value: its text is fixed at elaboration (§8.1.19)
+            CheckedType::F64 | CheckedType::Bool | CheckedType::Str | CheckedType::Module(_) => Some(ty),
             // an array of templates (`pair: [Cell; 2]`, §8.4.1): each element a template, the param structural as one template is
             CheckedType::Array(ref element, _) if matches!(**element, CheckedType::Module(_)) => Some(ty),
             // An integer, enum, `Option` or composite param (PI-01 to PI-03, CV-18).
@@ -112,6 +114,7 @@ impl ModuleTyping<'_, '_> {
                 _ => ty.clone(),
             };
             self.state.positions.note(default, 7, "the default of a param");
+            self.state.positions.note_default_owner(default, decl);
             self.within(TypeCheckContext::Const, |this| this.expressions().check(default, &expected));
         }
         if let Some(cond) = param.where_ {
@@ -240,10 +243,7 @@ impl ModuleTyping<'_, '_> {
             self.state.values.bind_closure(*binding, closure);
         }
         match ty {
-            Some(CheckedType::Str) => {
-                self.refuse(file, pat.span, StructureForm::StringLiteralBoundByLet);
-                self.state.values.poison(*binding);
-            }
+            // a `str` is bound as any value: its reads stand for its text (§20 rule 1, T607)
             Some(ty) => {
                 self.hold_accepted_feedback(file, pat.span, *binding, &ty);
                 // inside a generation `for` the binding is the array of its element (§8.2.23)
@@ -772,7 +772,7 @@ impl ModuleTyping<'_, '_> {
                 self.state.positions.note(field.value, 8, "a bound param value");
             }
             match declared {
-                Some(ty @ (CheckedType::F64 | CheckedType::Bool | CheckedType::Module(_))) => self.expressions().check(field.value, &ty),
+                Some(ty @ (CheckedType::F64 | CheckedType::Bool | CheckedType::Str | CheckedType::Module(_))) => self.expressions().check(field.value, &ty),
                 // a value of the block is an argument of the one rule: one that does not unify is lifted (§3.2.3, §8.1.18, PI-03 AC 2)
                 Some(plain) if self.expressions().is_param_type(&plain) => self.expressions().check_argument(field.value, &plain),
                 _ => {

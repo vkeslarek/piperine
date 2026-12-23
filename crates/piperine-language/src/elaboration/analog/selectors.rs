@@ -21,15 +21,12 @@
 
 use super::AnalogLowering;
 use std::collections::HashSet;
-use std::rc::Rc;
 
 use piperine_ir::{BranchKind, Condition, Expression, ExpressionId as LoweredExpr, QuantityRole, Terminal};
 
 use crate::elaboration::elaborator::ElaboratorScope;
-use crate::elaboration::value::environment::BoundEnvironment;
-use crate::refusal::forms::ValueForm;
 use crate::msl::{Diagnostic, Span};
-use crate::pom::{DeclarationKind, BodyExpressionId, FileId, PatternId};
+use crate::pom::{BodyArm, DeclarationKind, BodyExpressionId, FileId, PatternId};
 
 /// One contribution as lowered: its branch, its quantity, the conditions of the arms that enclose
 /// it (outermost first, empty when it is unconditional) and where it was written.
@@ -50,23 +47,20 @@ pub(super) struct SelectorReads {
     pub(in crate::elaboration) probe: Option<String>,
 }
 
-/// A condition of an enclosing arm as written, so a guarded site can lower it again with no local
-/// in reach (§14 rule 9): what its `enabled` or `when` is made of.
-#[derive(Clone)]
-pub(in crate::elaboration) enum ArmCondition {
-    /// The arm of `if condition` taken when `holds`, or the right operand of `&&` (`holds`) or `||`; the condition is read
-    /// again in `environment`, what the `let`s held where it was tested, not what an assignment in the arm left in them.
-    If { condition: BodyExpressionId, holds: bool, environment: Rc<BoundEnvironment> },
-    /// The arm of a `match` on `scrutinee` whose pattern is `pat` (`None`: the last arm), reached
-    /// when none of the patterns `earlier` matched; the scrutinee is read again in `environment`, where it was read.
-    MatchArm { scrutinee: BodyExpressionId, earlier: Vec<PatternId>, pattern: Option<PatternId>, environment: Rc<BoundEnvironment> },
-    /// The arm of a test already lowered, taken when it `holds`: the arm after a `break` or a `continue` of an unrolled loop that is
-    /// decided in the run, which a later iteration cannot lower again from the source (its loop variable has another value there).
-    Lowered { condition: piperine_ir::ExpressionId, holds: bool, origin: piperine_ir::IrOrigin },
-    /// An arm of `if let`, whose test is the pair of an `Option` read once.
-    IfLet,
-    /// An arm of a `match` with a guard: its test reads the names the pattern binds.
-    Guarded,
+/// What selects an arm of a `match`: its pattern and its guard.
+#[derive(Clone, Copy)]
+pub(in crate::elaboration) struct ArmSelector {
+    /// The pattern of the arm.
+    pub(in crate::elaboration) pattern: PatternId,
+    /// The guard of the arm, which reads the names the pattern binds.
+    pub(in crate::elaboration) guard: Option<BodyExpressionId>,
+}
+
+impl ArmSelector {
+    /// The selector of `arm` as written.
+    pub(in crate::elaboration) fn of(arm: &BodyArm) -> ArmSelector {
+        ArmSelector { pattern: arm.pattern, guard: arm.guard }
+    }
 }
 
 impl ContributionRecord {
@@ -191,8 +185,11 @@ impl AnalogLowering<'_, '_, '_> {
                 return reads;
             }
             open.extend(Self::operands_of(kind));
+            open.extend(kind.statements().iter().filter_map(|statement| self.state.builder.statement_kind(*statement)).flat_map(piperine_ir::Statement::operands));
             if let Expression::Local(local) = kind {
                 open.extend(scope.values.local_initializers.get(local).copied());
+                // the flag of an exit of an unrolled loop is set under the conditions the exit stands in (`control.rs`)
+                open.extend(scope.values.exit_conditions.get(local).into_iter().flatten().copied());
             }
         }
         reads
@@ -201,63 +198,13 @@ impl AnalogLowering<'_, '_, '_> {
     /// The operand expressions of the condition forms `selector_reads` follows.
     fn operands_of(kind: &Expression) -> Vec<LoweredExpr> {
         match kind {
-            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } => vec![*expr],
+            Expression::Unary { expression: expr, .. } | Expression::Cast { expression: expr, .. } | Expression::Unwrap { expression: expr, .. } => vec![*expr],
             Expression::Binary { left: lhs, right: rhs, .. } => vec![*lhs, *rhs],
-            Expression::Unwrap { is, value, .. } => vec![*is, *value],
             Expression::If { condition: cond, then, otherwise } => vec![*cond, *then, *otherwise],
             Expression::Call { arguments: args, .. } | Expression::Math { arguments: args, .. } => args.clone(),
             Expression::Method { receiver, arguments: args, .. } => [*receiver].into_iter().chain(args.iter().copied()).collect(),
+            Expression::Block { value, .. } => value.iter().copied().collect(),
             _ => Vec::new(),
         }
-    }
-}
-
-impl AnalogLowering<'_, '_, '_> {
-    /// The conjunction of the conditions of the arms `scope` sits in, lowered standalone (no local
-    /// in reach, §14 rule 9); `Some(None)` when nothing encloses the code, `None` after a diagnostic
-    /// (`P0001` for an `if let` arm).
-    pub(in crate::elaboration) fn standalone_guard(&mut self, scope: &ElaboratorScope, span: Span, what: &str) -> Option<Option<LoweredExpr>> {
-        if scope.analog.guards.is_empty() {
-            return Some(None);
-        }
-        let mut standalone = Self::standalone_scope(scope);
-        let mut tests: Vec<LoweredExpr> = Vec::new();
-        for guard in &scope.analog.guards.clone() {
-            match guard {
-                ArmCondition::If { condition, holds, environment } => {
-                    let entered = standalone.enter_environment(environment);
-                    let test = self.values().lower_expression(&mut standalone, *condition);
-                    standalone.restore_environment(Some(entered));
-                    let test = test?;
-                    let origin = self.expression_origin(*condition);
-                    tests.push(if *holds { test } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: test }, piperine_ir::ValueType::Bool, origin) });
-                }
-                ArmCondition::Lowered { condition, holds, origin } => {
-                    tests.push(if *holds { *condition } else { self.emit(Expression::Unary { operator: piperine_ir::UnaryOp::Not, expression: *condition }, piperine_ir::ValueType::Bool, origin.clone()) });
-                }
-                ArmCondition::MatchArm { scrutinee, earlier, pattern: pat, environment } => {
-                    let entered = standalone.enter_environment(environment);
-                    let arm_tests = self.values().standalone_arm_tests(&mut standalone, *scrutinee, earlier, *pat);
-                    standalone.restore_environment(Some(entered));
-                    tests.extend(arm_tests?);
-                }
-                ArmCondition::IfLet => {
-                    self.refuse_with(scope.values.file, span, ValueForm::UnderIfLet, [what.to_string()]);
-                    return None;
-                }
-                ArmCondition::Guarded => {
-                    self.refuse_with(scope.values.file, span, ValueForm::UnderMatchArmWithGuard, [what.to_string()]);
-                    return None;
-                }
-            }
-        }
-        if !standalone.values.locals.is_empty() {
-            self.refuse_with(scope.values.file, span, ValueForm::UnderConditionThatBindsLocal, [what.to_string()]);
-            return None;
-        }
-        let mut tests = tests.into_iter();
-        let Some(first) = tests.next() else { return Some(None) };
-        let origin = self.state.values.expression_origins[first.index()].clone();
-        Some(Some(tests.fold(first, |lhs, rhs| self.emit(Expression::Binary { operator: piperine_ir::BinaryOp::And, left: lhs, right: rhs }, piperine_ir::ValueType::Bool, origin.clone()))))
     }
 }

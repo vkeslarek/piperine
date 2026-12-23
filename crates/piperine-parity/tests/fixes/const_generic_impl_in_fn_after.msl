@@ -1,0 +1,36 @@
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+// The instance of an impl over `Int<M>` called from a generic function over `Int<N>` runs for `M = N` (§3.8.5, §3.7.8): through
+// a bound (`fk`), by the dot beside `Tk<u8>` and by the operator beside `Add<u8, f64>`, each `100 * M + n`. `w(7i8)` is
+// 807 + 8 070 and `w(7)` 3 207 + 32 070, so `w(7i8) + w(7) * 10000` is 352 778 877; `ov(7i8) + ov(7) * 10000` is 32 070 807.
+// Each row is a node `a<k>` of BenchP and BenchB and a net `lv<k>` of BenchD. The items after the modules.
+module P(p: Electrical) { level: f64 = 0.0; }
+analog for P { v(p, gnd) +> level; }
+module B1(p: Electrical) {}
+analog for B1 { v(p, gnd) +> row1(); }
+module B2(p: Electrical) {}
+analog for B2 { v(p, gnd) +> row2(); }
+module BenchP() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s1 = P { level: row1() }(a1); let s2 = P { level: row2() }(a2); }
+module BenchB() { signal a1: Electrical; let load1 = Resistor { r: 1k }(a1, gnd); signal a2: Electrical; let load2 = Resistor { r: 1k }(a2, gnd); let s1 = B1(a1); let s2 = B2(a2); }
+module Osc(out clk: Bit = false) {
+    f: f64 = 500M where f > 0.0;
+}
+digital for Osc { on clk.changed() { clk <- !clk after 0.5 / f; } }
+module Drive1(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive1 { on clk.rise() { lv <- row1(); } }
+module Drive2(in clk: Bit, out lv: Bit<f64> = 0.0) {}
+digital for Drive2 { on clk.rise() { lv <- row2(); } }
+module BenchD() { signal clk: Bit; let o = Osc(clk); signal lv1: Bit<f64>; let d1 = Drive1(clk, lv1); signal lv2: Bit<f64>; let d2 = Drive2(clk, lv2); }
+struct H { a: f64 }
+trait Tk<N> { fn tk(self, n: N) -> f64; }
+impl<const M: usize> Tk<Int<M>> for H { fn tk(self, n: Int<M>) -> f64 { (M as f64) * 100.0 + (n as f64) } }
+impl Tk<u8> for H { fn tk(self, n: u8) -> f64 { 8.0 } }
+impl<const M: usize> Add<Int<M>, f64> for H { fn add(self, n: Int<M>) -> f64 { (M as f64) * 100.0 + (n as f64) } }
+impl Add<u8, f64> for H { fn add(self, n: u8) -> f64 { 8.0 } }
+fn fk<N, T: Tk<N>>(x: T, n: N) -> f64 { x.tk(n) }
+fn w<const N: usize>(x: Int<N>) -> f64 { fk(H { a: 0.0 }, x) + (H { a: 0.0 }).tk(x) * 10.0 }
+fn ov<const N: usize>(x: Int<N>) -> f64 { H { a: 0.0 } + x }
+// the bound and the dot
+fn row1() -> f64 { w(7i8) + w(7) * 10000.0 }
+// the operator
+fn row2() -> f64 { ov(7i8) + ov(7) * 10000.0 }

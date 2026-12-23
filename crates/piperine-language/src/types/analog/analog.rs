@@ -175,7 +175,7 @@ impl AnalogTyping<'_, '_> {
 
     /// Record the placement of a core module as a position when `class` says it places instances: in a reaction body, a `fn` or
     /// a closure it is a position of row 22 or 24 of T1, which the judge reports (`E0350`). What a core primitive's stage
-    /// exceeds is the stage of the position it stands in, which the judge reports too (`E0450`, rows 20, 22 and 24).
+    /// exceeds is the stage of the position it stands in, which the judge reports too (`E0450` in a reaction, row 22).
     fn note_core_placement(&mut self, class: PlacementClass, expr: BodyExpressionId) {
         if class == PlacementClass::Structure {
             let context = self.state.values.context();
@@ -202,12 +202,11 @@ impl AnalogTyping<'_, '_> {
     }
 
     /// A placement of a core module of `std/core.msl` (§14): where it may stand is the placement its declared stage gives
-    /// it (`E0350`, `E0352`, `E0450`, `E0323`), a module with an `Event` result stands in an event position only (`E0443`,
-    /// §13 rule 10), and its arguments bind to the ports its declaration writes (§3.2). The arguments of a core module are
+    /// it (`E0350`, `E0352`, `E0450`, `E0323`). `cross` and `at`, the core modules with an `Event` result, are placed where a
+    /// module is (§13 rule 10): the event they give is then judged as any `Event` where it stands (`E0441`), and its arguments bind to the ports its declaration writes (§3.2). The arguments of a core module are
     /// read through a result with a direct dependence (§8.3.6): a `let` that reads itself through one is a cycle with no
     /// unknown in it, except through `last_accepted`, whose result has none (§14.15.3).
     pub(in crate::types) fn core_module_call(&mut self, expr: BodyExpressionId, module: DeclarationId, item: LanguageItem, args: &[BodyArgument]) -> Option<CheckedType> {
-        let name = self.state.design.declaration_data(module).name.as_ref().map_or_else(String::new, |name| name.text.clone());
         let (params, result) = self.core_module_signature(module)?;
         if result == CheckedType::Event && self.state.values.event_slot() != Some(expr) {
             // an event source in a reaction body or a function body is a placement there (`E0350`, rows 22 and 24 of T1); the
@@ -217,10 +216,11 @@ impl AnalogTyping<'_, '_> {
                 for arg in args {
                     self.expressions().infer(arg.value);
                 }
-            } else if !self.state.positions.holds_misplaced(expr) {
-                self.carriers().core_event_out_of_place(expr, &name, args);
+                return None;
             }
-            return None;
+            if self.state.positions.holds_misplaced(expr) {
+                return None;
+            }
         }
         let class = StageContract::of(self.state.design, module).placement();
         self.note_core_placement(class, expr);
@@ -239,7 +239,8 @@ impl AnalogTyping<'_, '_> {
             self.carriers().scheduled_time(args);
         }
         if item == LanguageItem::Delay {
-            DelayArguments::note(&mut self.state.positions, design, &bound);
+            let state = &mut self.state;
+            DelayArguments::note(&mut state.positions, design, state.analog.bindings(), (&state.result.expressions, &state.result.callees), &bound);
         }
         ContinuousInputs::note(&mut self.state.positions, design, context, module, &bound);
         Some(result)
@@ -291,6 +292,10 @@ impl AnalogTyping<'_, '_> {
         self.state.modules.end_placement();
         let (design, bound) = (self.state.design, bound?);
         ConstArguments::note(&mut self.state.positions, design, function, &bound);
+        // a result of a type parameter no parameter writes is a value the function never gives (`panic<T>`)
+        if matches!(result, CheckedType::Param(_)) && !params.contains(&result) {
+            return self.expressions().generics().diverging_result(expr, function, &result);
+        }
         Some(result)
     }
 

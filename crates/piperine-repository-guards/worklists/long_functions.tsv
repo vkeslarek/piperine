@@ -6,13 +6,9 @@ crates/piperine-ir/src/model/print/expression.rs::IrPrinter::statement	kept: one
 crates/piperine-ir/src/statements.rs::Statements::of	-
 crates/piperine-language/src/elaboration/structure/body.rs::StructureLowering::lower_body_under_substitution	kept: the pass order of one body, each step a call into its concern
 crates/piperine-language/src/elaboration/digital/carriers.rs::DigitalLowering::lower_carrier	kept: one carrier built in the order its parts depend on each other (role and initial value, nature, type, array shape, initializer, name), each stage reading the one before
-crates/piperine-language/src/elaboration/value/compound.rs::ValueLowering::lower_option	kept: an exhaustive match over the forms of an `Option` expression, one arm per form; the repeated unpacking of a packed read is `option_halves`, the long arms already methods
-crates/piperine-language/src/elaboration/value/compound.rs::ValueLowering::lower_option_row	kept: an exhaustive match over the Option rows of Appendix H.4, one arm per row
-crates/piperine-language/src/elaboration/constants/evaluator/methods.rs::ConstEval::known_method	kept: one arm per method row of Appendix H, each folding its constants
 crates/piperine-language/src/elaboration/constants/evaluator/sequences.rs::ConstEval::run_row	kept: one arm per sequence row of Appendix H.7
 crates/piperine-language/src/elaboration/digital/element_commits.rs::DigitalLowering::place_target	kept: one place read from its root outward (reached place, root, carrier, element, then each path step), the steps sharing the type being narrowed
 crates/piperine-language/src/elaboration/digital/elements.rs::DigitalLowering::node_run	kept: one name resolved to a run of nodes in order (peel the indexes, find the frame and declaration, the shape, the implicit generation ordinals, each index folded into the flat position), the stages sharing the shape's dims
-crates/piperine-language/src/elaboration/functions/declarations.rs::FunctionLowering::lower_function	kept: one variant in the order its IR function needs (name, parameters, declared result, body, half-specific locals), the stages sharing the scope and the flag the parameters set
 crates/piperine-language/src/elaboration/structure/hoist.rs::StructureLowering::hoist	kept: one hoisted placement in the order its frame needs (the callee and the cycle check, the params under the caller's substitution, the frame, the out and node ports, the lowering inside it), the substitution swapped around two of the stages
 crates/piperine-language/src/elaboration/value/iterators.rs::ValueLowering::prepare	kept: the source of the sequence, then each adaptor in order, the stages and the length built up by both
 crates/piperine-language/src/elaboration/value/expressions.rs::ValueLowering::lower_call	kept: the dispatch over the callee the checker resolved, one arm per callee kind
@@ -20,7 +16,6 @@ crates/piperine-language/src/elaboration/value/expressions.rs::ValueLowering::lo
 crates/piperine-language/src/elaboration/value/patterns.rs::ValueLowering::test_pattern	kept: an exhaustive match over the forms of a pattern, one arm per form
 crates/piperine-language/src/elaboration/structure/placement.rs::StructureLowering::bind_params	kept: the params of a placement in the order they depend on each other (host override, given value or default, each bound before the next default reads it; then the `where` of each and of the instance), the stages sharing the bindings
 crates/piperine-language/src/elaboration/structure/placement.rs::StructureLowering::place_instance	kept: one instance in the order the IR needs it (params and key, body plan, nodes, nets, resolved carriers, children), the stages sharing the plan and the nets
-crates/piperine-language/src/elaboration/value/returns.rs::ValueLowering::lower_inlined_option_call	kept: the inlined call of an `Option` function in the order its pair needs (arguments, tail, exit slots, statements, the two reads), the stages sharing the locals of the exit slots
 crates/piperine-language/src/elaboration/structure/structural.rs::StructureLowering::classify_key_params	kept: one rule per way a param becomes a key (initial values, array lengths, generation, const generic arguments, template heads, reaches), each a loop over the modules, then the fixed point of the last rule
 crates/piperine-language/src/msl/parser/check.rs::ParseCheck::expression_inner	kept: an exhaustive match over the expression kinds, one short arm per kind; splitting it would only scatter the arms
 crates/piperine-language/src/msl/parser/check.rs::ParseCheck::statement	kept: an exhaustive match over the statement kinds, one short arm per kind
@@ -64,3 +59,7 @@ crates/piperine-transpile/src/print/types.rs::TypeItems::enum_carried	-
 crates/piperine-transpile/src/print/types.rs::TypeItems::item	-
 crates/piperine-transpile/src/print/expression.rs::ExpressionPrinter::piece	kept: one arm per variant
 crates/piperine-language/src/pom/intrinsic_binding.rs::IntrinsicBinding::method	kept: one arm per variant
+crates/piperine-ir/src/differentiate/statements.rs::Differentiation::flatten	kept: one arm per statement kind, each appending the statement and its tangents in order
+crates/piperine-language/src/elaboration/value/expressions.rs::ValueLowering::lower_let	kept: one arm per kind of name a pattern binds, in the order the rules need (a text, a function, a sequence, an event, a reference, a node, a value)
+crates/piperine-language/src/elaboration/value/replays.rs::ValueLowering::replay_loop	kept: one replay in the order its parts depend on each other (the assigned names, the replay scope, the loop, the names bound back)
+crates/piperine-language/src/elaboration/value/bound_lets.rs::ValueLowering::lower_named_value	kept: the one decision on a read of a module-body let: its local, a new local, or the value lowered in place

@@ -15,6 +15,8 @@ use super::super::declaration::BehaviorData;
 use super::super::ids::{DeclarationId, BodyExpressionId, PatternId, PathId, BodyStatementId, BodyTypeId};
 use super::super::resolution::PomResolution;
 use super::behaviors::BehaviorBinding;
+use std::collections::HashMap;
+
 use super::imports::{Prefer, Visit, WalkError};
 use super::{ResolveContext, Output};
 
@@ -30,7 +32,7 @@ enum NameFrame {
     Module(DeclarationId),
     /// Names bound one after another (a block's `let`s, a binder's pattern,
     /// a function's parameters): the latest of a repeated name wins.
-    Locals(Vec<(String, DeclarationId)>),
+    Locals(LocalNames),
     /// The items written in one block: visible in the whole block.
     Items(Vec<(String, DeclarationId)>),
     /// The names the `use` items of one block bring in: visible in the whole
@@ -39,6 +41,34 @@ enum NameFrame {
     /// An item nested in a block does not see the locals and generics around
     /// it, only the items of the blocks it sits in.
     Barrier,
+}
+
+/// The names of one `Locals` frame, each with the declarations bound under it in the order they were bound: a name read costs
+/// the declarations of that name alone, whatever else the frame binds.
+#[derive(Debug, Clone, Default)]
+struct LocalNames {
+    by_name: HashMap<String, Vec<DeclarationId>>,
+}
+
+impl LocalNames {
+    /// The frame that binds `names`, in order.
+    fn of(names: Vec<(String, DeclarationId)>) -> Self {
+        let mut frame = LocalNames::default();
+        frame.bind(names);
+        frame
+    }
+
+    /// Binds `names` after what the frame binds, in order.
+    fn bind(&mut self, names: Vec<(String, DeclarationId)>) {
+        for (name, declaration) in names {
+            self.by_name.entry(name).or_default().push(declaration);
+        }
+    }
+
+    /// The declarations bound under `name`, the latest last: the latest one a reader accepts is the one `name` means.
+    fn bound(&self, name: &str) -> &[DeclarationId] {
+        self.by_name.get(name).map_or(&[], Vec::as_slice)
+    }
 }
 
 /// The walk that resolves the paths of one declaration tree.
@@ -100,7 +130,7 @@ impl Names<'_, '_> {
                 if let Some(ret) = f.return_type {
                     self.value_type(ret);
                 }
-                self.frames.push(NameFrame::Locals(params));
+                self.frames.push(NameFrame::Locals(LocalNames::of(params)));
                 if let Some(w) = f.where_ {
                     self.expression(w);
                 }
@@ -195,7 +225,7 @@ impl Names<'_, '_> {
                 self.pattern(*pat);
                 let mut names = Vec::new();
                 self.bindings(*pat, &mut names);
-                self.frames.push(NameFrame::Locals(names));
+                self.frames.push(NameFrame::Locals(LocalNames::of(names)));
                 self.children(id);
                 self.frames.pop();
             }
@@ -396,7 +426,7 @@ impl Names<'_, '_> {
                 // A local is a value, but for a generic parameter: only a generic starts a longer path.
                 NameFrame::Locals(names) => {
                     let head_ok = |d: &DeclarationId| prefer != Prefer::Head || matches!(self.context.design.declaration_data(*d).kind, DeclarationKind::GenericParam(_));
-                    if let Some((_, d)) = names.iter().rev().find(|(n, d)| n == name && head_ok(d)) {
+                    if let Some(d) = names.bound(name).iter().rev().find(|d| head_ok(d)) {
                         return Some(PomResolution::Declaration(*d));
                     }
                 }
@@ -513,7 +543,7 @@ impl Names<'_, '_> {
             _ => None,
         });
         if let Some(v) = frame {
-            v.extend(names);
+            v.bind(names);
         }
     }
 
@@ -668,7 +698,7 @@ impl Names<'_, '_> {
         let imports_at = self.frames.len();
         self.frames.push(NameFrame::Imports { named: Vec::new(), globs: Vec::new(), errored: Vec::new() });
         self.block_uses(stmts, imports_at);
-        self.frames.push(NameFrame::Locals(Vec::new()));
+        self.frames.push(NameFrame::Locals(LocalNames::default()));
         for s in stmts {
             match &design.statement_node(*s).kind {
                 BodyStatementKind::Let { pattern: pat, value_type: ty, initial_value: init, else_ } => {
@@ -841,7 +871,7 @@ impl Names<'_, '_> {
             }
             BodyExpressionKind::Block(b) | BodyExpressionKind::Loop { body: b } => self.block(b),
             BodyExpressionKind::If { condition: cond, then, else_ } => {
-                self.frames.push(NameFrame::Locals(Vec::new()));
+                self.frames.push(NameFrame::Locals(LocalNames::default()));
                 self.expression(*cond);
                 self.block(then);
                 self.frames.pop();
@@ -854,7 +884,7 @@ impl Names<'_, '_> {
             BodyExpressionKind::Match { scrutinee, arms } => {
                 self.expression(*scrutinee);
                 for arm in arms {
-                    self.frames.push(NameFrame::Locals(Vec::new()));
+                    self.frames.push(NameFrame::Locals(LocalNames::default()));
                     self.binder(arm.pattern);
                     self.optional_expression(arm.guard);
                     self.expression(arm.body);
@@ -862,21 +892,21 @@ impl Names<'_, '_> {
                 }
             }
             BodyExpressionKind::While { condition: cond, body } => {
-                self.frames.push(NameFrame::Locals(Vec::new()));
+                self.frames.push(NameFrame::Locals(LocalNames::default()));
                 self.expression(*cond);
                 self.block(body);
                 self.frames.pop();
             }
             BodyExpressionKind::For { pattern: pat, iter, body } => {
                 self.expression(*iter);
-                self.frames.push(NameFrame::Locals(Vec::new()));
+                self.frames.push(NameFrame::Locals(LocalNames::default()));
                 self.binder(*pat);
                 self.block(body);
                 self.frames.pop();
             }
             BodyExpressionKind::Break(v) | BodyExpressionKind::Return(v) => self.optional_expression(*v),
             BodyExpressionKind::Closure { params, return_type: ret, body, .. } => {
-                self.frames.push(NameFrame::Locals(Vec::new()));
+                self.frames.push(NameFrame::Locals(LocalNames::default()));
                 for p in params {
                     self.binder(p.pattern);
                     if let Some(t) = p.value_type {
@@ -918,7 +948,7 @@ impl Names<'_, '_> {
                     generic.map(|g| (n.text.clone(), g))
                 })
                 .collect();
-            self.frames.push(NameFrame::Locals(names));
+            self.frames.push(NameFrame::Locals(LocalNames::of(names)));
             pushed = 2;
         }
         // A block with no module, or with names that are not the module's, has its error already.
@@ -947,5 +977,22 @@ impl Names<'_, '_> {
         for _ in 0..pushed {
             self.frames.pop();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LocalNames;
+    use crate::pom::DeclarationId;
+
+    #[test]
+    fn a_name_read_visits_the_declarations_of_that_name_alone() {
+        // 4000 `let`s of one block: a read of one of them examines one declaration, not the block
+        let mut frame = LocalNames::of((0..4000).map(|i| (format!("x{i}"), DeclarationId(i))).collect());
+        assert_eq!((0..4000).map(|i| frame.bound(&format!("x{i}")).len()).sum::<usize>(), 4000);
+        // a name bound again keeps both, the latest last, which is the one a read takes
+        frame.bind(vec![("x7".to_string(), DeclarationId(4000))]);
+        assert_eq!(frame.bound("x7"), [DeclarationId(7), DeclarationId(4000)]);
+        assert!(frame.bound("y").is_empty());
     }
 }

@@ -36,6 +36,9 @@ pub mod leaf {
     pub const F32: u32 = 10;
     /// A 64-bit floating-point leaf.
     pub const F64: u32 = 11;
+    /// The text leaf of a record field: an unsigned 32-bit index into the texts the producer kept for the field
+    /// (ABI §1.7). The solvers and the owner deliver it unchanged and read none of it.
+    pub const TEXT: u32 = 12;
 }
 
 /// The status a call returns (ABI Annex A, concept 13).
@@ -97,6 +100,8 @@ pub mod linkage_kind {
     pub const SETTLE: u32 = 12;
     /// The session parameter whose name is the pin's name.
     pub const SESSION_PARAMETER: u32 = 13;
+    /// The analysis in course is a DC sweep: a DC analysis of more than its one operating point (§11.1.1).
+    pub const ANALYSIS_DC_SWEEP: u32 = 14;
 }
 
 /// `linkage_flag::*` (ABI §5.4).
@@ -117,6 +122,16 @@ pub mod term_operator {
     pub const CONVOLUTION: u32 = 4;
     /// Adds the value the term's function wrote at the last accepted solution, kept by the solver from there on (ABI §6.1.2).
     pub const LAST_ACCEPTED: u32 = 5;
+}
+
+/// `delay_interpolation::*` (ABI §6.1): how a `DELAY` term reads its history between two accepted points.
+pub mod delay_interpolation {
+    /// The line through the two neighbouring points.
+    pub const LINEAR: u32 = 1;
+    /// The quadratic through the two neighbouring points and the point before them.
+    pub const QUADRATIC: u32 = 2;
+    /// The quadratic, or the line where the quadratic value leaves the range of the three points.
+    pub const MIXED: u32 = 3;
 }
 
 /// `small_signal_source_kind::*` (ABI §6.3).

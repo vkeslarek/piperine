@@ -273,6 +273,12 @@ impl Nominal {
 }
 
 impl CheckedType {
+    /// Whether a value of this type is one of the elaboration alone, which no carrier holds (§1 rule 9, §13 rule 8): a
+    /// text, a range, an iterator, a module template or an `Event`.
+    pub fn is_elaboration_value(&self) -> bool {
+        matches!(self, CheckedType::Str | CheckedType::Range { .. } | CheckedType::Iterator { .. } | CheckedType::Module(_) | CheckedType::Event)
+    }
+
     /// Whether a value of this type may stand where `expected` is wanted: equal types, where an array
     /// length built from const parameters agrees with any other length until the item is instantiated
     /// ([`Length::fits`]); the arguments of a generic type are compared the same way.
@@ -331,14 +337,6 @@ impl CheckedType {
         match (self, own) {
             (CheckedType::Range { element: found, .. }, CheckedType::Range { element: wanted, .. }) | (CheckedType::Iterator { element: found, .. }, CheckedType::Iterator { element: wanted, .. }) => found.fits(wanted),
             _ => self.fits(own),
-        }
-    }
-
-    /// The iterator an integer range with both bounds is (H.6 rule 3), reversible (H.7 rule 3); `None` for any other type.
-    pub fn range_iterator(&self) -> Option<CheckedType> {
-        match self {
-            CheckedType::Range { element, iterable: true } => Some(CheckedType::Iterator { element: element.clone(), reversible: true }),
-            _ => None,
         }
     }
 
@@ -447,10 +445,15 @@ impl CheckedType {
     pub fn iterator_result_can_run_backward(&self, row: CalleeMethod) -> Option<bool> {
         match row {
             CalleeMethod::ArrayIter | CalleeMethod::IteratorRev => Some(true),
-            CalleeMethod::IteratorMap | CalleeMethod::IteratorEnumerate => Some(matches!(self, CheckedType::Iterator { reversible: true, .. })),
+            CalleeMethod::IteratorMap | CalleeMethod::IteratorEnumerate => Some(self.is_reversible_source()),
             CalleeMethod::IteratorFilter => Some(false),
             _ => None,
         }
+    }
+
+    /// Whether this is a source `rev` applies to (H.7 rule 3): an iterator known to be reversible, or an integer range with both bounds.
+    pub fn is_reversible_source(&self) -> bool {
+        matches!(self, CheckedType::Iterator { reversible: true, .. } | CheckedType::Range { iterable: true, .. })
     }
 
     /// The payload type when this is the optional enum `std` declares (`T?`); `None` for any other type.

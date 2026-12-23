@@ -22,7 +22,7 @@ struct Design;
 
 impl Design {
     fn origin(file: &str, line: u32, column: u32) -> IrOrigin {
-        IrOrigin { file: file.to_string(), line, column }
+        IrOrigin { file: file.into(), line, column }
     }
 
     /// `body` placed as the design, its nodes on nodes of their own and its carriers on nets of
@@ -51,6 +51,17 @@ impl Design {
             .enumerate()
             .map(|(i, name)| piperine_ir::BodyNode { name: (*name).into(), nature: el, role: piperine_ir::NodeRole::Port, initial_value: None, origin: Design::origin(file, 1, 10 + 8 * i as u32) })
             .collect()
+    }
+
+    /// `enum Option_bool { None, Some(bool) }`, the arena entry the front end makes of `Option<bool>` (H.4, C148).
+    fn option_of_bool(b: &mut IrBuilder) -> piperine_ir::IrTypeId {
+        let variants = vec![
+            piperine_ir::TypeVariantData { name: "None".into(), discriminant: 0, form: piperine_ir::TypeFieldsForm::Unit, fields: vec![] },
+            piperine_ir::TypeVariantData { name: "Some".into(), discriminant: 1, form: piperine_ir::TypeFieldsForm::Tuple, fields: vec![("0".into(), ValueType::Bool)] },
+        ];
+        let derives = piperine_ir::Derives { clone: true, copy: true, ..piperine_ir::Derives::default() };
+        let kind = piperine_ir::ModelTypeKind::Enum { tag_levels: 1, variants };
+        b.type_data(piperine_ir::TypeData { name: "Option_bool".into(), path: "std::option::Option<bool>".into(), origin: Design::origin("option.msl", 1, 1), kind, derives, instance: None, repr: Default::default() })
     }
 }
 
@@ -118,7 +129,9 @@ fn time_and_static_reads_print_and_check() {
     // form writes no type note: the form implies it.
     Printed::holds(&ir, &["  analog", "    b0.flow +> direct (probe(p, n) * if static() { 0.0 } else { time() })"]);
     Printed::holds(&ir, &["  reaction R0 on (E0)", "    q <- if static() { false } else { (time() > 1.0) }"]);
-    assert!(!ir.print_structural().contains(" : "), "a type note was written:\n{}", ir.print_structural());
+    // re-pinned by T250 (C148): the `Some` the unwrap reads is the `Option<bool>` enum's variant, whose type and the unwrap's the
+    // structural form writes; no other line has a type note
+    assert!(ir.print_structural().lines().filter(|line| line.contains(" : ")).all(|line| line.starts_with("    q <- ")), "a type note was written:\n{}", ir.print_structural());
     let full = ir.to_string();
     for line in ["env time", "env static"] {
         assert!(full.contains(line), "{line} missing from:\n{full}");
@@ -505,7 +518,9 @@ fn a_flow_read_and_a_potential_ddt_print_and_check() {
 
     // Printed as `flow(b0)`, typed `f64` by its form (no type note in the structural form).
     Printed::holds(&ir, &["  analog", "    b0.potential +> ddt (l * flow(b0)), direct (r * flow(b0))"]);
-    assert!(!ir.print_structural().contains(" : "), "a type note was written:\n{}", ir.print_structural());
+    // re-pinned by T250 (C148): the `Some` the unwrap reads is the `Option<bool>` enum's variant, whose type and the unwrap's the
+    // structural form writes; no other line has a type note
+    assert!(ir.print_structural().lines().filter(|line| line.contains(" : ")).all(|line| line.starts_with("    q <- ")), "a type note was written:\n{}", ir.print_structural());
     let full = ir.to_string();
     assert!(full.contains("flow b0"), "flow b0 missing from:\n{full}");
 
@@ -610,7 +625,9 @@ fn a_previous_value_read_prints_and_checks() {
             "  event E1 changed clk guard clk.prev()",
         ],
     );
-    assert!(!ir.print_structural().contains(" : "), "a type note was written:\n{}", ir.print_structural());
+    // re-pinned by T250 (C148): the `Some` the unwrap reads is the `Option<bool>` enum's variant, whose type and the unwrap's the
+    // structural form writes; no other line has a type note
+    assert!(ir.print_structural().lines().filter(|line| line.contains(" : ")).all(|line| line.starts_with("    q <- ")), "a type note was written:\n{}", ir.print_structural());
     assert!(ir.to_string().contains("previous 0"), "previous 0 missing from:\n{}", ir.to_string());
 
     // The previous value is read apart from the value: the first guard reads both, the second only
@@ -1023,6 +1040,7 @@ fn the_new_method_rows_type_their_operands_and_results() {
         (M::Cbrt, "cbrt", f.clone(), vec![], f.clone()),
         (M::ExpM1, "exp_m1", f.clone(), vec![], f.clone()),
         (M::Ln1p, "ln_1p", f.clone(), vec![], f.clone()),
+        (M::FiniteOrZero, "finite_or_zero", f.clone(), vec![], f.clone()),
     ];
     let value = |x: &mut DigitalExpressionBuilder<'_>, value_type: &ValueType| match value_type {
         ValueType::F64 => x.real(0.5),
@@ -1145,7 +1163,7 @@ fn the_new_method_rows_type_their_operands_and_results() {
 }
 
 /// The forms of msl-fixes (design C9 to C12, C6): `freq()` and `analysis(kind)` reads, a
-/// `bound_step` statement, a `fired` read, an `unwrap` and `expect` of an `Option` pair, and the
+/// `bound_step` statement, a `fired` read, an `unwrap` and `expect` of an `Option` (the arena enum it is, C148), and the
 /// tolerances of a `cross`.
 #[test]
 fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
@@ -1157,7 +1175,7 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     //            i(p, n) +> v(p, n) * if analysis(Analysis::Ac) { freq() } else { 0.0 }; }       // 3
     //   digital for Cmp {
     //       on cross(v(p, n), tt, et), flag.changed() {                                  // 5
-    //           q <- if fired(0) { flag.unwrap() } else { flag.expect("no flag") };      // 6
+    //           q <- if fired(0) { Some(flag).unwrap() } else { Some(flag).expect("no flag") };      // 6
     //       }
     //   }
     const F: &str = "ambient.msl";
@@ -1195,12 +1213,13 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     let flag = b.event(body, Event { source: EventSource::Changed(0), guard: None, origin: Design::origin(F, 5, 45) }).expect("a body this builder handed out");
     let mut x = DigitalExpressionBuilder::new(&mut b, F, 6, 17);
     let fired = x.builder.expression(Expression::Fired(0), ValueType::Bool, x.origin());
+    let option = Design::option_of_bool(x.builder);
     let c = x.carrier(0, ValueType::Bool);
-    let off = x.boolean(false);
-    let present = x.builder.expression(Expression::Unwrap { is: c, value: off, message: None }, ValueType::Bool, x.origin());
+    let some = x.builder.expression(Expression::VariantOf { value_type: option, variant: 1, fields: vec![c] }, ValueType::Enum(option), x.origin());
+    let present = x.builder.expression(Expression::Unwrap { expression: some, variant: 1, field: 0, message: "called `Option::unwrap()` on a `None` value".into() }, ValueType::Bool, x.origin());
     let c = x.carrier(0, ValueType::Bool);
-    let off = x.boolean(false);
-    let expected = x.builder.expression(Expression::Unwrap { is: c, value: off, message: Some("no flag".into()) }, ValueType::Bool, x.origin());
+    let some = x.builder.expression(Expression::VariantOf { value_type: option, variant: 1, fields: vec![c] }, ValueType::Enum(option), x.origin());
+    let expected = x.builder.expression(Expression::Unwrap { expression: some, variant: 1, field: 0, message: "no flag".into() }, ValueType::Bool, x.origin());
     let pick = x.if_(fired, present, expected, ValueType::Bool);
     let commit = x.commit(1, pick, None);
     Buck::reaction(&mut b, body, vec![cross, flag], vec![commit], vec![], F, 5);
@@ -1208,7 +1227,7 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     assert_eq!(ir.check(), vec![]);
 
     // Written as the source reads: `freq()`, `analysis(Ac)`, `bound_step(..)`, `fired(E0)`,
-    // `unwrap(..)` and `expect(.., "..")` of the pair, the tolerances after the watched value.
+    // `unwrap(..)` of the variant `Some` with its message, the tolerances after the watched value.
     Printed::holds(
         &ir,
         &["  analog", "    bound_step(2.0)", "    b0.flow +> direct (probe(p, n) * if analysis(Ac) { freq() } else { 0.0 })"],
@@ -1216,11 +1235,13 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     Printed::holds(&ir, &["  event E0 cross probe(p, n) ttol tt etol et", "  event E1 changed flag"]);
     Printed::holds(
         &ir,
-        &["  reaction R0 on (E0, E1)", "    q <- if fired(E0) { unwrap(flag, false) } else { expect(flag, false, \"no flag\") }"],
+        &["  reaction R0 on (E0, E1)", "    q <- if fired(E0) { (unwrap((Option_bool::Some(flag) : t0) as variant 1 .0, \"called `Option::unwrap()` on a `None` value\") : bool) } else { (unwrap((Option_bool::Some(flag) : t0) as variant 1 .0, \"no flag\") : bool) }"],
     );
-    assert!(!ir.print_structural().contains(" : "), "a type note was written:\n{}", ir.print_structural());
+    // re-pinned by T250 (C148): the `Some` the unwrap reads is the `Option<bool>` enum's variant, whose type and the unwrap's the
+    // structural form writes; no other line has a type note
+    assert!(ir.print_structural().lines().filter(|line| line.contains(" : ")).all(|line| line.starts_with("    q <- ")), "a type note was written:\n{}", ir.print_structural());
     let full = ir.to_string();
-    for line in ["bound_step B0 e", "env analysis Ac", "env freq", "fired 0", "unwrap e", "expect e", " ttol e"] {
+    for line in ["bound_step B0 e", "env analysis Ac", "env freq", "fired 0", "unwrap e", "\"no flag\"", " ttol e"] {
         assert!(full.contains(line), "{line} missing from:\n{full}");
     }
 
@@ -1230,7 +1251,7 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
 
     // Each form written outside its place or against its type is one entry: `bound_step` in a
     // reaction, with a `bool` step; `fired` in the analog block and out of range; an `unwrap`
-    // with an `f64` flag; the clock-typed reads of the new environment forms; a `cross`
+    // of an `f64`, which is not an enum; the clock-typed reads of the new environment forms; a `cross`
     // tolerance that is a `bool`, one that reads a probe; `freq()` read by a drive.
     let mut b = IrBuilder::new();
     let nodes = Design::ports(&mut b, F);
@@ -1257,8 +1278,7 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     let late_step_in_reaction = x.builder.statement(Statement::BoundStep { site: 2, value: late, when: None });
     let out_of_range = x.builder.expression(Expression::Fired(7), ValueType::Bool, x.origin());
     let flag_f64 = x.real(1.0);
-    let value = x.boolean(true);
-    let unwrapped = x.builder.expression(Expression::Unwrap { is: flag_f64, value, message: None }, ValueType::F64, x.origin());
+    let unwrapped = x.builder.expression(Expression::Unwrap { expression: flag_f64, variant: 1, field: 0, message: "none".into() }, ValueType::F64, x.origin());
     let o = x.commit(0, out_of_range, None);
     let u = x.statement(unwrapped);
     let reaction_stmts = vec![late_step_in_reaction, o, u];
@@ -1284,12 +1304,13 @@ fn the_environment_bound_step_fired_and_unwrap_forms_print_and_check() {
     one(5, "expression is typed bool, its form gives f64");
     one(6, "`bound_step` outside the top level of an analog block");
     one(6, "`fired` of event 7, out of range (1 events)");
-    one(6, "the presence flag of an `unwrap` must be bool, found f64");
-    one(6, "expression is typed f64, its form gives bool");
+    // T250 (C148): the `unwrap` reads a variant, so an `f64` operand is the one finding of a variant form on a value that is
+    // not an enum (the presence flag and its type note went with the pair)
+    one(6, "a variant of a value of type f64, which is not an enum");
     one(7, "the `ttol` of a `cross` is an `f64`, found bool");
     one(7, "the `etol` of a `cross` reads an input");
     one(8, "reads freq()");
-    assert_eq!(broken.len(), 11, "{broken:#?}");
+    assert_eq!(broken.len(), 10, "{broken:#?}");
 }
 
 #[test]

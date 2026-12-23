@@ -61,7 +61,12 @@ impl DigitalLowering<'_, '_, '_> {
                     scope.values.unrolled.bind(*variable, piperine_ir::TypeConstant::Integer(*value));
                 }
                 scope.digital.ordinals = iteration.ordinals.clone();
+                // a site a reaction is the first to read keeps its inputs over the body's locals, not the reaction's
+                self.state.digital.structure.parked_locals = Some(std::mem::take(&mut scope.values.locals));
+                let undifferentiated = std::mem::take(&mut self.state.analog.undifferentiated);
                 self.lower_reaction(scope, child);
+                self.state.analog.undifferentiated = undifferentiated;
+                scope.values.locals = self.state.digital.structure.parked_locals.take().unwrap_or_default();
                 scope.digital.ordinals.clear();
                 for (variable, _) in &iteration.values {
                     scope.values.unrolled.unbind(*variable);
@@ -110,6 +115,7 @@ impl DigitalLowering<'_, '_, '_> {
         }
         let guard = self.disjunction(&arms);
         let mut body = ElaboratorScope::sub_scope(scope);
+        body.values.position = crate::types::PositionRow::numbered(22);
         if let Some(stmts) = self.reaction_body_under(&mut body, &r.body.statements, |_| guard) {
             self.state.digital.structure.reactions.push(DigitalReaction { on, statements: stmts, locals: body.values.locals, origin });
         }
@@ -126,7 +132,9 @@ impl DigitalLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn conjunction(&mut self, operands: &[LoweredExpr]) -> Option<LoweredExpr> {
         let mut iter = operands.iter().copied();
         let first = iter.next()?;
+        let first = self.own_copy(first);
         Some(iter.fold(first, |acc, next| {
+            let next = self.own_copy(next);
             let origin = self.ir_origin(next);
             self.emit(Expression::Binary { operator: BinaryOp::And, left: acc, right: next }, ValueType::Bool, origin)
         }))
@@ -156,10 +164,14 @@ impl DigitalLowering<'_, '_, '_> {
     /// The body of a reaction in `scope`, under `if cond` when `condition`, run once the body is
     /// lowered, gives one. `None` after a diagnostic.
     fn reaction_body_under(&mut self, scope: &mut ElaboratorScope, stmts: &[BodyStatementId], condition: impl FnOnce(&mut Self) -> Option<LoweredExpr>) -> Option<Vec<piperine_ir::StatementId>> {
-        let (mut lowered, value) = self.values().lower_statements(scope, stmts)?;
+        scope.values.named.open_root(scope.values.locals.len());
+        let lowered = self.values().lower_statements(scope, stmts);
+        scope.values.named.close();
+        let (mut lowered, value) = lowered?;
         if let Some(value) = value {
             lowered.push(self.statement(Statement::Expression(value)));
         }
+        let lowered = self.analog().differentiate_statements(scope, lowered)?;
         let Some(cond) = condition(self) else { return Some(lowered) };
         let origin = self.ir_origin(cond);
         let then = self.emit(Expression::Block { statements: lowered, value: None }, ValueType::Unit, origin.clone());
@@ -191,17 +203,7 @@ impl DigitalLowering<'_, '_, '_> {
             }
             BodyExpressionKind::MethodCall { receiver: recv, .. } => self.method_event_disjuncts(scope, expr, *recv, origin, node.span),
             BodyExpressionKind::Call { arguments: args, .. } => self.call_event_disjuncts(scope, expr, args, origin, node.span),
-            // A module-body `let` of an event (`let tick = at(..); tick`): its value, in place.
-            BodyExpressionKind::Path(path) => match self.state.design.path_node(*path).segments.last().map(|s| s.resolution) {
-                Some(PomResolution::Declaration(decl)) if self.body_let_value(decl).is_some() => {
-                    let value = self.body_let_value(decl)?;
-                    self.disjuncts(scope, value)
-                }
-                _ => {
-                    self.refuse(scope.values.file, node.span, AnalogForm::NameAsEvent);
-                    None
-                }
-            },
+            BodyExpressionKind::Path(path) => self.named_event_disjuncts(scope, *path, node.span),
             _ => {
                 self.refuse(scope.values.file, node.span, AnalogForm::FormOfEvent);
                 None

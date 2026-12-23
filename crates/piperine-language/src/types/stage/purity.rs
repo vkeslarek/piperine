@@ -1,9 +1,8 @@
 //! What a position of the specification asks of a value that no row of T1 holds, judged once every declaration is typed, by
-//! the stage inference's answer: the purity of the `resolve` of an `impl Resolve` (§4 rule 8, `E0203`), and a continuous result
-//! read in a const context (§8.3.10, `E0354`).
+//! the stage inference's answer: the purity of the `resolve` of an `impl Resolve` (§4 rule 8, `E0203`). A continuous result read in
+//! a const context is the fault of the position it is read at (rows 1, 7 and 9 of T1), said there once.
 
-use crate::msl::Span;
-use crate::pom::{BodyExpressionId, BodyWalk, DeclarationId, DeclarationKind, Design, FileId};
+use crate::pom::{BodyExpressionId, BodyWalk, DeclarationId, DeclarationKind, Design};
 
 use super::inference::StageTable;
 
@@ -35,17 +34,4 @@ impl PureFunction {
             None => roots.iter().any(|root| table.emission(*root).is_some()).then(|| "emits".to_string()),
         }
     }
-}
-
-/// The read of a binding in a const context (§8.3.10): where it was written, and the binding.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(in crate::types) struct ConstRead {
-    /// The file the read is written in.
-    pub(in crate::types) file: FileId,
-    /// The read.
-    pub(in crate::types) span: Span,
-    /// The `let` it reads.
-    pub(in crate::types) binding: DeclarationId,
-    /// The expression the binding stands for: continuous when its stage reads the solve.
-    pub(in crate::types) value: BodyExpressionId,
 }

@@ -1,0 +1,22 @@
+//! A recursive function called in `analog` (§3 rule 12): it makes no structure, so it runs as a residual function, with a
+//! depth the code writes and with a depth read from a probe. The expected values are computed in `source_values/control.rs`.
+
+fn power(x: f64, n: u8) -> f64 { if n == 0 { 1.0 } else { x * power(x, n - 1) } }
+
+module Resistor(p: Electrical, n: Electrical) { r: f64 where r > 0.0; }
+analog for Resistor { i(p, n) +> v(p, n) / r; }
+module AcLevel(p: Electrical) { volts: f64 = 0.0; }
+analog for AcLevel { v(p, gnd) +> volts + ac_stim(1.0); }
+
+module Raised(a: Electrical, o: Electrical, p: Electrical) {}
+analog for Raised {
+    i(gnd, o) +> power(v(a), 3);
+    i(gnd, p) +> power(v(a), (v(a) * 2.0) as u8);
+}
+module RecursionBench() {
+    signal a: Electrical; signal o: Electrical; signal p: Electrical;
+    let source = AcLevel { volts: 1.5 }(a);
+    let raised = Raised(a, o, p);
+    let lo = Resistor { r: 1.0 }(o, gnd);
+    let lp = Resistor { r: 1.0 }(p, gnd);
+}

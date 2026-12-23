@@ -6,7 +6,7 @@
 use crate::devices::Devices;
 use piperine_ir::{
     Addend, BinaryOp, BodyId, BodyNode, BodySpec, Branch, BranchKind, Carrier, CarrierRole, TypeConstant, Drive, Event,
-    EventSource, Expression, ExpressionId, FunctionId, IrBuilder, LevelPart, MathFn, ValueMethod, NatureId, NodeRole, Operator, IrOrigin, BodyParam,
+    EventSource, Expression, ExpressionId, FunctionId, IrBuilder, PresencePart, MathFn, ValueMethod, NatureId, NodeRole, Operator, IrOrigin, BodyParam,
     QuantityRole, DigitalReaction, IrReal, Statement, StatementId, Terminal, UnaryOp, ValueType,
 };
 
@@ -45,7 +45,7 @@ impl<'b> DigitalExpressionBuilder<'b> {
 
     /// The origin of the current position.
     pub fn origin(&self) -> IrOrigin {
-        IrOrigin { file: self.file.to_string(), line: self.line, column: self.column }
+        IrOrigin { file: self.file.into(), line: self.line, column: self.column }
     }
 
     /// Moves the position the next nodes are attributed to.
@@ -140,14 +140,14 @@ impl<'b> DigitalExpressionBuilder<'b> {
         self.emit(Expression::Same { first: a, second: b }, ValueType::Bool)
     }
 
-    /// `cast::<_, to>(expr)`, with the tags `to` decodes when it is an enum; `ty` is the result, an `Option` of `to`.
-    pub fn level_cast(&mut self, expr: ExpressionId, to: ValueType, tags: Option<Vec<i128>>, ty: ValueType) -> ExpressionId {
-        self.emit(Expression::LevelCast { expression: expr, to, tags }, ty)
-    }
-
-    /// The payload of the `Option` `option` (`ty`, its payload type).
-    pub fn option_value(&mut self, option: ExpressionId, ty: ValueType) -> ExpressionId {
-        self.emit(Expression::OptionPart { option, part: LevelPart::Value }, ty)
+    /// The `part` of `cast::<_, to>(expr)`, with the tags `to` decodes when it is an enum: whether the levels name a value of
+    /// `to` (a `bool`), or that value (a `to`).
+    pub fn level_cast(&mut self, expr: ExpressionId, to: ValueType, tags: Option<Vec<i128>>, part: PresencePart) -> ExpressionId {
+        let ty = match part {
+            PresencePart::Present => ValueType::Bool,
+            PresencePart::Value => to.clone(),
+        };
+        self.emit(Expression::LevelCast { expression: expr, to, tags, part }, ty)
     }
 
     /// A math function of one argument.
@@ -191,7 +191,7 @@ impl Buck {
 
     /// The origin `file:line:column`.
     pub fn origin(file: &str, line: u32, column: u32) -> IrOrigin {
-        IrOrigin { file: file.to_string(), line, column }
+        IrOrigin { file: file.into(), line, column }
     }
 
     /// An empty body named `name`, declared at `file:line:1`.

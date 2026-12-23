@@ -374,11 +374,12 @@ impl Counting {
         let mut x = Shape::digital_expression_builder(b, 9);
         let (read, zero, one) = (x.local(0, ValueType::F64), x.real(0.0), x.real(1.0));
         let positive = x.bin(BinaryOp::GreaterThan, read, zero, ValueType::Bool);
-        let below = x.bin(BinaryOp::Sub, read, one, ValueType::F64);
+        let (from, last) = (x.local(0, ValueType::F64), x.local(0, ValueType::F64));
+        let below = x.bin(BinaryOp::Sub, from, one, ValueType::F64);
         let again = x.call(me, vec![below], ValueType::F64);
         let temperature = Shape::temperature(b, 9);
         let sum = Shape::digital_expression_builder(b, 9).bin(BinaryOp::Add, again, temperature, ValueType::F64);
-        let body = Shape::digital_expression_builder(b, 9).if_(positive, sum, read, ValueType::F64);
+        let body = Shape::digital_expression_builder(b, 9).if_(positive, sum, last, ValueType::F64);
         Shape::function(b, name, body)
     }
 }
@@ -428,22 +429,18 @@ fn recursion_is_accepted_outside_analog() {
 }
 
 #[test]
-fn recursion_reached_from_analog_is_refused() {
-    // The same recursive function, called from the contribution: §3 rule 12 has the elaborator
-    // unroll it, so the IR never carries it. Directly, and through a second function.
+fn recursion_reached_from_analog_is_accepted() {
+    // The same recursive function, called from the contribution: a recursion makes no structure, so it is a residual recursive
+    // function wherever it is called from (§3 rule 12). Directly, and through a second function.
     let ir = Shape::ir(|b| {
         let count = Counting::function(b, "count", FunctionId(0));
         let probe = Shape::probe(b, 3);
         let call = Shape::digital_expression_builder(b, 3).call(count, vec![probe], ValueType::F64);
         Written { locals: vec![], statements: vec![], value: call }
     });
-    let broken = ir.check();
-    let hits = Entries::with(&broken, "calls itself");
-    assert_eq!(hits.len(), 1, "{broken:?}");
-    assert_eq!(hits[0].item, "function count");
-    assert!(hits[0].what.contains("`analog` reaches it"), "the entry says why: {}", hits[0].what);
+    assert_eq!(ir.check(), vec![]);
 
-    // `outer` is not recursive but calls the recursive function: only `count` is named.
+    // `outer` is not recursive but calls the recursive function.
     let ir = Shape::ir(|b| {
         let count = Counting::function(b, "count", FunctionId(0));
         let read = Shape::digital_expression_builder(b, 8).local(0, ValueType::F64);
@@ -453,7 +450,5 @@ fn recursion_reached_from_analog_is_refused() {
         let call = Shape::digital_expression_builder(b, 3).call(outer, vec![probe], ValueType::F64);
         Written { locals: vec![], statements: vec![], value: call }
     });
-    let broken = ir.check();
-    let items: Vec<&str> = Entries::with(&broken, "calls itself").iter().map(|entry| entry.item.as_str()).collect();
-    assert_eq!(items, vec!["function count"], "{broken:?}");
+    assert_eq!(ir.check(), vec![]);
 }

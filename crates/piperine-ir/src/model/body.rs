@@ -75,6 +75,10 @@ pub struct BodyData {
     /// The named `let`s of the body and of its `analog` block the host reads by path (§21 rule 5): one per name.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) observables: Vec<Observable>,
+    /// The statements run after the `analog` block, at an accepted solution only, for the values the observables of the body
+    /// read: the `let`s that no `analog` statement reads. They write no branch and no site.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) observation: Vec<StatementId>,
     /// The named `let`s of the body the host cannot read by path, because their value places a primitive: named, so the refusal names them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) unlisted_observables: Vec<UnlistedObservable>,
@@ -96,6 +100,9 @@ pub struct BodyData {
     /// The `pub` nodes and carriers of children this body reads (`inst.name`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) reaches: Vec<Reach>,
+    /// The params of children whose value a read of this body took at elaboration.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) frozen_params: Vec<FrozenParam>,
     /// The ammeters `p.inflow()` adds, one per port read so.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) inflows: Vec<Inflow>,
@@ -250,6 +257,16 @@ pub struct Reach {
     pub child: u32,
     /// The local slot and child item it represents.
     pub item: ReachedItem,
+}
+
+/// A param of a child that a read of this body took the value of while the design was elaborated (§8.2.8): a later write
+/// of it would reach the child and not the read, so a host refuses it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FrozenParam {
+    /// The path of the child below the instance of this body, `load` or `p.mid.c0`.
+    pub instance: String,
+    /// The name of the param in the child.
+    pub param: String,
 }
 
 /// What a `Reach` names: the body's own node or carrier of role `Reached` or `Resolved` (`node`, `carrier`),

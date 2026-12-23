@@ -16,13 +16,15 @@
 use crate::pom::LanguageItem;
 use crate::types::{Callee, CheckedType, ConstTerm, GenericValue};
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use piperine_ir::TypeConstant;
 
 use super::{Bindings, CompositeKind, ConstEval, ConstFault, FaultExit};
 use super::arena_marks::ArenaMark;
+use super::open_branches::OpenArm;
 use super::kept_region::KeptRegion;
-use crate::refusal::forms::{ConstantForm, ValueForm};
+use crate::refusal::forms::ValueForm;
 use crate::pom::{BodyArm, BlockNode, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PatternId, BodyPatternKind, PomResolution, BodyStatementId, BodyStatementKind};
 
 /// The most iterations one loop runs in one evaluation (Q5, §1 rule 11).
@@ -35,8 +37,19 @@ const TRIPS: u64 = 1 << 24;
 pub(super) enum FnValue {
     /// A `fn` item.
     Named(DeclarationId),
+    /// A generic `fn` item at the arguments the check recorded where its name is written, `site`.
+    Instance { function: DeclarationId, site: BodyExpressionId },
     /// A closure: the patterns of its parameters, its body, and what it captured, the functions its locals held among them.
-    Closure { params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant> },
+    Closure { params: Vec<PatternId>, body: BodyExpressionId, captured: BTreeMap<DeclarationId, TypeConstant>, made: Arc<MadeIn> },
+}
+
+/// What a closure reads of the place it was written besides its captured locals (§1.5.14): the generic arguments of the
+/// instance that wrote it and the params bound there, which are the ones its body reads wherever it is called.
+pub(super) struct MadeIn {
+    /// The generic arguments of the instance.
+    substitution: crate::types::Substitution,
+    /// The params and const parameters bound there.
+    bindings: Bindings,
 }
 
 /// One argument of a call: its value, a function value as any other.
@@ -51,7 +64,17 @@ enum IterationOutcome {
     Done(Option<TypeConstant>),
 }
 
-impl ConstEval<'_, '_> {
+/// What the test of one arm of a `match` says of the subject.
+enum ArmPresence {
+    /// The arm is not taken.
+    Fails,
+    /// The arm is taken.
+    Holds,
+    /// The arm may be taken: its test or its guard read what the probe does not know (the fault that read it).
+    Unknown(ConstFault),
+}
+
+impl<'d, 't> ConstEval<'d, 't> {
     /// `expr` evaluated as a statement or a value: `Some` value, or `None` for `()`.
     pub(super) fn exec(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let kind = self.design.expression_node(expr).kind.clone();
@@ -80,9 +103,9 @@ impl ConstEval<'_, '_> {
         let receiver = ControlArgument { value: self.fold(operand, bindings)? };
         let flow = self.apply_function(expr, function, vec![receiver])?;
         let (kind, parts) = self.parts_of(expr, flow, "the result of `Try::branch`")?;
-        let payload = parts.first().copied().ok_or(ConstFault::refused(expr, ConstantForm::FormWithNoValueWhereValueIs))?;
+        let payload = parts.first().copied().ok_or(ConstFault::mistyped(expr, "a form with no value where a value is needed"))?;
         // `Continue` is read from the declaration of the enum `branch` returns, not assumed to come first
-        let continues_at = self.continue_position(function).ok_or(ConstFault::refused(expr, ConstantForm::FormWithNoValueWhereValueIs))?;
+        let continues_at = self.continue_position(function).ok_or(ConstFault::mistyped(expr, "a form with no value where a value is needed"))?;
         match kind {
             CompositeKind::Variant(at) if at == continues_at => Ok(payload),
             _ => {
@@ -101,7 +124,7 @@ impl ConstEval<'_, '_> {
 
     /// `expr` as a value, for the forms of `exec` that may have none.
     pub(super) fn exec_value(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
-        self.exec(expr, bindings)?.ok_or(ConstFault::refused(expr, ConstantForm::FormWithNoValueWhereValueIs))
+        self.exec(expr, bindings)?.ok_or(ConstFault::mistyped(expr, "a form with no value where a value is needed"))
     }
 
     /// `break`, `continue` or `return`, with its value evaluated: the fault the loop or function it
@@ -130,8 +153,14 @@ impl ConstEval<'_, '_> {
                         value = inner_value;
                     }
                 }
-                BodyStatementKind::Empty => {}
-                _ => return Err(ConstFault::refused(expr, ConstantForm::StatementInConstExpression)),
+                // an item declared in a block is in scope there, and running the block declares nothing (EVAL-05 AC 5)
+                BodyStatementKind::Empty | BodyStatementKind::Item(_) => {}
+                // a contribution and a commit act on the run
+                BodyStatementKind::Contribution { .. } => return Err(ConstFault::Dynamic { expression: expr, what: "a contribution".to_string() }),
+                BodyStatementKind::Commit { .. } => return Err(ConstFault::Dynamic { expression: expr, what: "a commit".to_string() }),
+                // a signal and a reaction a block declares are structure of the run
+                BodyStatementKind::Signal(_) => return Err(ConstFault::Dynamic { expression: expr, what: "a signal".to_string() }),
+                BodyStatementKind::Reaction(_) => return Err(ConstFault::Dynamic { expression: expr, what: "a reaction".to_string() }),
             }
         }
         Ok(value)
@@ -193,7 +222,7 @@ impl ConstEval<'_, '_> {
 
     /// `let pat = init;`, with `else { .. }` when the pattern may not match (§1.7.5, `let .. else`).
     fn exec_let(&mut self, expr: BodyExpressionId, pat: PatternId, init: BodyExpressionId, otherwise: Option<&BlockNode>, bindings: &Bindings) -> Result<(), ConstFault> {
-        let value = self.fold(init, bindings)?;
+        let value = self.carried(init, bindings)?;
         if self.matches(pat, value, init, bindings)? {
             return Ok(());
         }
@@ -201,9 +230,9 @@ impl ConstEval<'_, '_> {
             Some(block) => {
                 // the `else` diverges: its exit is the fault that leaves the enclosing form
                 self.exec_block(expr, &block.statements, bindings)?;
-                Err(ConstFault::refused(expr, ConstantForm::LetElseWhoseElseDoesNotLeave))
+                Err(ConstFault::mistyped(expr, "a `let .. else` whose `else` does not leave"))
             }
-            None => Err(ConstFault::refused(expr, ConstantForm::RefutablePatternInLetWithoutElse)),
+            None => Err(ConstFault::panicked(expr, "a `let` whose pattern does not match its value")),
         }
     }
 
@@ -220,10 +249,36 @@ impl ConstEval<'_, '_> {
     }
 
     /// `if cond { then } else { else_ }`: the arm the condition takes.
+    /// A condition the probe does not know explores both arms (`open_branches.rs`), the names an `if let` binds unknown.
     fn exec_if(&mut self, expr: BodyExpressionId, cond: BodyExpressionId, then: &BlockNode, else_: Option<BodyExpressionId>, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
-        if self.condition(cond, bindings)? {
+        let holds = match self.condition(cond, bindings) {
+            Ok(holds) => holds,
+            Err(fault) if self.opens_branch(&fault) => {
+                self.decided_by(&fault);
+                let bound = match &self.design.expression_node(cond).kind {
+                    BodyExpressionKind::Let { pattern, .. } => Some(*pattern),
+                    _ => None,
+                };
+                let cause = fault.clone();
+                let taken: OpenArm<'_, 'd, 't> = Box::new(move |this| {
+                    if let Some(pattern) = bound {
+                        this.bind_unknowns(pattern, &cause);
+                    }
+                    this.exec_block(expr, &then.statements, bindings)
+                });
+                let otherwise: OpenArm<'_, 'd, 't> = Box::new(move |this| this.else_arm(else_, bindings));
+                return self.run_every_arm(fault, vec![taken, otherwise]);
+            }
+            Err(fault) => return Err(fault),
+        };
+        if holds {
             return self.exec_block(expr, &then.statements, bindings);
         }
+        self.else_arm(else_, bindings)
+    }
+
+    /// The `else` of an `if` whose condition does not hold: its value, none when it has no `else`.
+    fn else_arm(&mut self, else_: Option<BodyExpressionId>, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         match else_ {
             Some(otherwise) => self.exec(otherwise, bindings),
             None => Ok(None),
@@ -231,21 +286,71 @@ impl ConstEval<'_, '_> {
     }
 
     /// `match scrutinee { arms }`: the first arm whose pattern matches and whose guard holds.
+    /// An arm whose test reads what the probe does not know may be taken: every such arm, up to the first that surely is, is
+    /// explored (`open_branches.rs`), its names unknown.
     fn exec_match(&mut self, expr: BodyExpressionId, scrutinee: BodyExpressionId, arms: &[BodyArm], bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
-        let subject = self.fold(scrutinee, bindings)?;
-        for arm in arms {
-            if !self.matches(arm.pattern, subject, scrutinee, bindings)? {
-                continue;
+        let subject = match self.fold(scrutinee, bindings) {
+            Ok(subject) => subject,
+            Err(fault) if self.opens_branch(&fault) => {
+                self.decided_by(&fault);
+                self.unknown_from(fault)
             }
-            if let Some(guard) = arm.guard {
-                let held = self.fold(guard, bindings)?;
-                if !Self::boolean(guard, held)? {
-                    continue;
+            Err(fault) => return Err(fault),
+        };
+        let (mut possible, mut cause) = (Vec::new(), None);
+        for arm in arms {
+            match self.arm_may_hold(arm, subject, scrutinee, bindings)? {
+                ArmPresence::Fails => continue,
+                ArmPresence::Holds => {
+                    possible.push(arm.body);
+                    break;
+                }
+                ArmPresence::Unknown(fault) => {
+                    cause.get_or_insert(fault);
+                    possible.push(arm.body);
                 }
             }
-            return self.exec(arm.body, bindings);
         }
-        Err(ConstFault::refused(expr, ConstantForm::MatchNoArmOfWhichMatches))
+        match (cause, possible.as_slice()) {
+            (_, []) => Err(ConstFault::panicked(expr, "a `match` no arm of which matches its value")),
+            (None, [body, ..]) => self.exec(*body, bindings),
+            (Some(cause), _) => {
+                let arms_open: Vec<OpenArm<'_, 'd, 't>> = possible.into_iter().map(|body| -> OpenArm<'_, 'd, 't> { Box::new(move |this| this.exec(body, bindings)) }).collect();
+                self.run_every_arm(cause, arms_open)
+            }
+        }
+    }
+
+    /// Whether `arm` is taken for `subject`: its pattern matches (binding its names) and its guard holds. A test or a guard
+    /// that reads what the probe does not know is a read that decides: the param it names is recorded and the arm may be
+    /// taken; a pattern that cannot be tested binds its names unknown and its guard is still read, so a param only the guard
+    /// reads is recorded too, and a guard that surely fails leaves the arm out.
+    fn arm_may_hold(&mut self, arm: &BodyArm, subject: TypeConstant, scrutinee: BodyExpressionId, bindings: &Bindings) -> Result<ArmPresence, ConstFault> {
+        let mut open = None;
+        match self.matches(arm.pattern, subject, scrutinee, bindings) {
+            Ok(false) => return Ok(ArmPresence::Fails),
+            Ok(true) => {}
+            Err(fault) if self.opens_branch(&fault) => {
+                self.decided_by(&fault);
+                self.bind_unknowns(arm.pattern, &fault);
+                open = Some(fault);
+            }
+            Err(fault) => return Err(fault),
+        }
+        let held = match arm.guard {
+            Some(guard) => self.fold(guard, bindings).and_then(|held| Self::boolean(guard, held)),
+            None => Ok(true),
+        };
+        match (held, open) {
+            (Ok(false), _) => Ok(ArmPresence::Fails),
+            (Ok(true), None) => Ok(ArmPresence::Holds),
+            (Ok(true), Some(fault)) => Ok(ArmPresence::Unknown(fault)),
+            (Err(fault), open) if self.opens_branch(&fault) => {
+                self.decided_by(&fault);
+                Ok(ArmPresence::Unknown(open.unwrap_or(fault)))
+            }
+            (Err(fault), _) => Err(fault),
+        }
     }
 
     // ---- loops -------------------------------------------------------------------------------
@@ -255,6 +360,8 @@ impl ConstEval<'_, '_> {
     /// loop holds no more than its locals do, however many times it runs (`arena_marks.rs`).
     fn iterate(&mut self, expr: BodyExpressionId, body: &BlockNode, trips: &mut u64, mark: ArenaMark, bindings: &Bindings) -> Result<IterationOutcome, ConstFault> {
         *trips += 1;
+        // the iteration is a step first: under the default step limit a loop that never ends is `E0106` (Appendix C.2.1)
+        self.take_step(expr)?;
         if *trips > TRIPS {
             return Err(ConstFault::Panic { expression: expr, what: "a loop that runs more than 2^24 iterations (§1 rule 11)".to_string() });
         }
@@ -301,8 +408,9 @@ impl ConstEval<'_, '_> {
     /// value. A `for` over anything but a range of integers is refused by name.
     fn exec_for(&mut self, expr: BodyExpressionId, pat: PatternId, iter: BodyExpressionId, body: &BlockNode, bindings: &Bindings) -> Result<Option<TypeConstant>, ConstFault> {
         let iter = self.peel(iter);
-        let BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive } = self.design.expression_node(iter).kind else {
-            // an array, a named range or an iterator chain: its elements in order (`composite.rs`)
+        let wide = self.range_element(iter).and_then(|element| element.integer_shape()).is_some_and(|(width, _)| width > 64);
+        let (false, &BodyExpressionKind::Range { low: Some(lo), high: Some(hi), inclusive }) = (wide, &self.design.expression_node(iter).kind) else {
+            // an array, a named range, an iterator chain or a range of integers past 64 bits: its elements in order (`composite.rs`)
             let sequence = self.fold(iter, bindings)?;
             let elements = self.elements_of(iter, sequence)?;
             let (mut trips, mark) = (0, self.arena_mark());
@@ -315,7 +423,7 @@ impl ConstEval<'_, '_> {
             return Ok(None);
         };
         let (TypeConstant::Integer(first), TypeConstant::Integer(last)) = (self.fold(lo, bindings)?, self.fold(hi, bindings)?) else {
-            return Err(ConstFault::refused(iter, ConstantForm::ForRangeWhoseBoundsAreNotIntegers));
+            return Err(ConstFault::mistyped(iter, "a `for` range whose bounds are not integers"));
         };
         let end = if inclusive { last + 1 } else { last };
         let (mut trips, mark) = (0, self.arena_mark());
@@ -336,7 +444,7 @@ impl ConstEval<'_, '_> {
             return result;
         }
         let BodyExpressionKind::Path(path) = &self.design.expression_node(target).kind else {
-            return Err(ConstFault::refused(expr, ConstantForm::AssignmentToSomethingThatIsNotLocal));
+            return Err(ConstFault::mistyped(expr, "an assignment to something that is not a local, a field or an element"));
         };
         let Some(PomResolution::Declaration(local)) = self.design.path_node(*path).segments.last().map(|s| s.resolution) else {
             return Err(ConstFault::refused(expr, ValueForm::AssignmentToNameThatIsNotLocal));
@@ -348,15 +456,28 @@ impl ConstEval<'_, '_> {
 
     // ---- patterns ----------------------------------------------------------------------------
 
+    /// Whether `pat` takes any value without testing it: `_`, or a name that binds it whole.
+    fn only_binds(&mut self, pat: PatternId) -> bool {
+        match &self.design.pattern_node(pat).kind {
+            BodyPatternKind::Wild => true,
+            BodyPatternKind::Identifier { resolution, sub: None, .. } => self.named_constant(*resolution).is_none(),
+            _ => false,
+        }
+    }
+
     /// Whether `value`, the value of `at`, matches `pat`; a match binds the names of the pattern
     /// into the locals.
     pub(super) fn matches(&mut self, pat: PatternId, value: TypeConstant, at: BodyExpressionId, bindings: &Bindings) -> Result<bool, ConstFault> {
+        // a pattern that tests the value reads it; a binder and `_` carry it (`presence.rs`)
+        if !self.only_binds(pat) {
+            self.read_known(at, value)?;
+        }
         if let Some(result) = self.matches_composite(pat, value, at, bindings) {
             return result;
         }
         let kind = self.design.pattern_node(pat).kind.clone();
         match &kind {
-            BodyPatternKind::Wild => Ok(true),
+            BodyPatternKind::Wild | BodyPatternKind::Rest => Ok(true),
             BodyPatternKind::Identifier { resolution: res, sub, binding, .. } => match self.named_constant(*res) {
                 Some((named, own)) => self.scalar_equal(own.as_ref(), value, named).ok_or_else(|| ConstFault::internal(at, "a pattern compared with no type that reads it")),
                 None => {
@@ -375,7 +496,7 @@ impl ConstEval<'_, '_> {
             }
             BodyPatternKind::Path(path) => match self.named_constant(self.design.path_node(*path).segments.last().map_or(PomResolution::Unresolved, |s| s.resolution)) {
                 Some((named, own)) => self.scalar_equal(own.as_ref(), value, named).ok_or_else(|| ConstFault::internal(at, "a pattern compared with no type that reads it")),
-                None => Err(ConstFault::refused(at, ConstantForm::PathPatternThatIsNotConstantOr)),
+                None => Err(ConstFault::mistyped(at, "a path pattern that is not a constant or a unit variant")),
             },
             BodyPatternKind::Or(alternatives) => {
                 for alternative in alternatives {
@@ -389,9 +510,9 @@ impl ConstEval<'_, '_> {
                 let own = lo.or(*hi).and_then(|bound| self.typed(bound));
                 let low = lo.map(|bound| self.fold(bound, bindings)).transpose()?;
                 let high = hi.map(|bound| self.fold(bound, bindings)).transpose()?;
-                self.in_pattern_range(own.as_ref(), value, (low, high), *inclusive).ok_or_else(|| ConstFault::refused(at, ConstantForm::RangePatternOverValuesThatAreNot))
+                self.in_pattern_range(own.as_ref(), value, (low, high), *inclusive).ok_or_else(|| ConstFault::mistyped(at, "a range pattern over values that are not both integers or both floats"))
             }
-            _ => Err(ConstFault::refused(at, ConstantForm::PatternInConstExpression)),
+            _ => Err(ConstFault::without_row(at, "this pattern in a const expression")),
         }
     }
 
@@ -420,12 +541,13 @@ impl ConstEval<'_, '_> {
 
     /// The function `expr` is when it is one: a closure (capturing the locals as they are now), the
     /// name of a `fn`, or a local that holds a function.
-    pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId) -> Option<FnValue> {
+    pub(super) fn fn_value_of(&mut self, expr: BodyExpressionId, bindings: &Bindings) -> Option<FnValue> {
         let expr = self.peel(expr);
         match &self.design.expression_node(expr).kind {
-            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr) }),
+            BodyExpressionKind::Closure { params, body, .. } => Some(FnValue::Closure { params: params.iter().map(|p| p.pattern).collect(), body: *body, captured: self.captured_by(expr), made: self.made_here(bindings) }),
             BodyExpressionKind::Path(path) => match self.design.path_node(*path).segments.last().map(|s| s.resolution) {
                 Some(PomResolution::Declaration(decl)) => match self.design.declaration_data(decl).kind {
+                    DeclarationKind::Fn(_) if self.types.instantiation(expr).is_some() => Some(FnValue::Instance { function: decl, site: expr }),
                     DeclarationKind::Fn(_) => Some(FnValue::Named(decl)),
                     DeclarationKind::Binding(_) | DeclarationKind::FnParam(_) => self.locals.get(&decl).and_then(|value| self.held_function(*value)),
                     _ => None,
@@ -434,6 +556,11 @@ impl ConstEval<'_, '_> {
             },
             _ => None,
         }
+    }
+
+    /// What a closure written here reads besides its locals.
+    pub(super) fn made_here(&self, bindings: &Bindings) -> Arc<MadeIn> {
+        Arc::new(MadeIn { substitution: self.substitution.clone(), bindings: bindings.clone() })
     }
 
     /// What the closure `expr` captures where it is written: the locals it reads, by value (§1.5.14). A closure the check
@@ -451,18 +578,28 @@ impl ConstEval<'_, '_> {
     pub(super) fn apply_value(&mut self, expr: BodyExpressionId, function: FnValue, arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
         match function {
             FnValue::Named(decl) => self.apply_function(expr, decl, arguments),
-            FnValue::Closure { params, body, captured } => {
+            FnValue::Instance { function, site } => {
+                let outer = self.enter_instance(site);
+                let result = self.apply_function(expr, function, arguments);
+                self.leave_instance(outer);
+                result
+            }
+            FnValue::Closure { params, body, captured, made } => {
                 self.enter(expr)?;
                 let mark = self.arena_mark();
                 let outer = std::mem::replace(&mut self.locals, captured);
-                let bound = self.bind_parameters(expr, &params, arguments, bindings);
+                // the generic arguments and params are those of where it was written, not of where it is called
+                let caller = self.set_substitution(made.substitution.clone());
+                let read = bindings.overlaid(&made.bindings);
+                let bound = self.bind_parameters(expr, &params, arguments, &read);
                 let result = match bound {
-                    Ok(()) => crate::stack::Stack::deep(|| self.exec(body, bindings)),
+                    Ok(()) => crate::stack::Stack::deep(|| self.exec(body, &read)),
                     Err(fault) => Err(fault),
                 };
+                self.set_substitution(caller);
                 self.depth -= 1;
                 self.locals = outer;
-                let value = self.returned(expr, result)?;
+                let value = self.returned(result)?;
                 Ok(self.released(mark, value))
             }
         }
@@ -472,7 +609,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn bind_parameters(&mut self, expr: BodyExpressionId, params: &[PatternId], arguments: Vec<ControlArgument>, bindings: &Bindings) -> Result<(), ConstFault> {
         for (pat, argument) in params.iter().zip(arguments) {
             if !self.matches(*pat, argument.value, expr, bindings)? {
-                return Err(ConstFault::refused(expr, ConstantForm::ClosureParameterPatternThatDoesNotMatch));
+                return Err(ConstFault::panicked(expr, "a closure parameter pattern that does not match its argument"));
             }
         }
         Ok(())
@@ -483,24 +620,29 @@ impl ConstEval<'_, '_> {
         if self.depth >= super::CALL_DEPTH {
             return Err(ConstFault::Panic { expression: expr, what: "a call nested deeper than 1 024 (§1 rule 11)".to_string() });
         }
+        self.take_step(expr)?;
         self.depth += 1;
         Ok(())
     }
 
     /// The value a function or closure body gave: what it evaluated to, or what its `return`
-    /// carried.
-    pub(super) fn returned(&mut self, expr: BodyExpressionId, result: Result<Option<TypeConstant>, ConstFault>) -> Result<TypeConstant, ConstFault> {
+    /// carried. A body that ends in a statement, or a bare `return;`, gives `()`: the check let it stand only where the result
+    /// is `()` (§1.5.14, §3.2.16), and the call ran it for its panics.
+    pub(super) fn returned(&mut self, result: Result<Option<TypeConstant>, ConstFault>) -> Result<TypeConstant, ConstFault> {
         let value = match result {
             Ok(value) => value,
             Err(ConstFault::Leaves { exit: FaultExit::Return, .. }) => self.leaving.take(),
             Err(fault) => return Err(fault),
         };
-        value.ok_or(ConstFault::refused(expr, ConstantForm::FunctionBodyWithNoValue))
+        Ok(value.unwrap_or_else(|| self.make(CompositeKind::Tuple, Vec::new())))
     }
 
     /// A call of a function of the reachable set, or of a function a local holds: its body
     /// evaluated over its arguments. Every other callee needs a run.
     pub(super) fn call(&mut self, expr: BodyExpressionId, args: &[BodyExpressionId], bindings: &Bindings) -> Result<TypeConstant, ConstFault> {
+        if let Some(path) = self.design.include_str_argument(expr) {
+            return self.include_str_value(expr, path, bindings);
+        }
         match self.text_reader(expr) {
             Some(parser @ (LanguageItem::ParseTable | LanguageItem::ParseHex)) => return self.parse_array(expr, parser, args, bindings),
             Some(LanguageItem::LogicFunction) => return self.logic_literal(expr, args),
@@ -531,6 +673,13 @@ impl ConstEval<'_, '_> {
         // method call `x.f(..)` does, as a body lowers it (§3.7.8)
         if let (Some(Callee::Method(_) | Callee::Bound { .. }), Some((receiver, rest))) = (self.types.callee(expr), args.split_first()) {
             return self.method(expr, *receiver, rest, bindings);
+        }
+        // `panic` on a path that runs at elaboration is the `E0104` of that path, with the text it names (§1 rule 11)
+        if let Some(Callee::Core(LanguageItem::Panic)) = self.types.callee(expr)
+            && let Some(message) = args.first()
+        {
+            let (_, text) = self.text_of_expression(*message, bindings)?;
+            return Err(ConstFault::Panic { expression: expr, what: text.to_string() });
         }
         let function = self.called_function(expr, bindings)?;
         let arguments = self.bound_arguments(expr, args, bindings)?;
@@ -604,7 +753,8 @@ impl ConstEval<'_, '_> {
                 },
                 // a function value is a value: an argument that holds one (`Y { g: |a| a * 2.0 }`) runs once, as any other
                 Some(arg) => {
-                    let value = self.fold(arg, bindings)?;
+                    // an argument the body may not read: a probe does not need it until it is read (`presence.rs`)
+                    let value = self.payload_of(|this| this.carried(arg, bindings))?;
                     let value = if self.types.implicit_some(arg) { self.make(CompositeKind::Option, vec![value]) } else { value };
                     ControlArgument { value }
                 }
@@ -618,7 +768,7 @@ impl ConstEval<'_, '_> {
     pub(super) fn apply_function(&mut self, expr: BodyExpressionId, function: DeclarationId, arguments: Vec<ControlArgument>) -> Result<TypeConstant, ConstFault> {
         let data = self.design.declaration_data(function);
         let DeclarationKind::Fn(f) = &data.kind else {
-            return Err(ConstFault::refused(expr, ConstantForm::CallOfNameThatIsNotFunction));
+            return Err(ConstFault::mistyped(expr, "a call of a name that is not a function"));
         };
         let Some(body) = &f.body else {
             // the `encode` and the `decode` of a derived or a built-in layout move levels (§2 rule 8, `levels.rs`)
@@ -631,10 +781,12 @@ impl ConstEval<'_, '_> {
         let mark = self.arena_mark();
         let frame = self.function_frame(function, arguments);
         let outer = std::mem::replace(&mut self.locals, frame);
+        self.open_demands.push(function);
         let result = crate::stack::Stack::deep(|| self.exec_block(expr, &body.statements, &Bindings::new()));
+        self.open_demands.pop();
         self.depth -= 1;
         self.locals = outer;
-        let value = self.returned(expr, result)?;
+        let value = self.returned(result)?;
         Ok(self.released(mark, value))
     }
 
@@ -689,14 +841,20 @@ impl ConstEval<'_, '_> {
     /// What the parameters of the item of `instantiation` are replaced by: each argument under the substitution of the
     /// instance being evaluated, a const expression folded to its value.
     pub(super) fn instantiation_substitution(&self, instantiation: &crate::types::Instantiation) -> crate::types::Substitution {
-        let arguments: Vec<GenericValue> = instantiation
-            .arguments
+        self.substitution_here(instantiation.item, &instantiation.arguments)
+    }
+
+    /// The substitution that gives the generic parameters of `item` the `arguments` the check recorded, each read under the
+    /// instance being evaluated: a const argument the check wrote over the enclosing instance's parameters (`M = N` of an `impl`
+    /// over `Int<M>` called inside `fn w<const N: usize>`) is the value it has here (§3.8.5).
+    pub(super) fn substitution_here(&self, item: DeclarationId, arguments: &[GenericValue]) -> crate::types::Substitution {
+        let arguments: Vec<GenericValue> = arguments
             .iter()
             .map(|argument| match self.substitution.apply_value(argument) {
                 GenericValue::Const(ConstTerm::Expression(expr)) => self.integer(expr).and_then(|count| i128::try_from(count).ok()).map_or(GenericValue::Const(ConstTerm::Expression(expr)), |count| GenericValue::Const(ConstTerm::Value(count))),
                 other => other,
             })
             .collect();
-        crate::types::Substitution::of(&crate::types::GenericSignature::of(self.design, instantiation.item), &arguments)
+        crate::types::Substitution::of(&crate::types::GenericSignature::of(self.design, item), &arguments)
     }
 }

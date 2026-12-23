@@ -38,7 +38,7 @@ impl<'a> DependencyWalk<'a> {
                 let value = self.pop();
                 SourceValue::nonlinear([&value])
             }
-            Expression::Unwrap { .. } | Expression::Same { .. } => {
+            Expression::Same { .. } => {
                 let values = self.pop_count(2);
                 SourceValue::nonlinear(&values)
             }
@@ -48,8 +48,8 @@ impl<'a> DependencyWalk<'a> {
             }
             // An element read is a read of its carrier (CV-24) and of what its index reads.
             Expression::CarrierElement { carrier, index } | Expression::ElementPrevious { carrier, index } | Expression::ElementChanged { carrier, index } => self.element_read(id, *carrier, *index),
-            // An aggregate and each of its projections read everything its parts read.
-            Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::OptionPack { .. } | Expression::OptionPart { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } => {
+            // An aggregate and each of its projections read everything its parts read; a dispatch, what its value and its arms read.
+            Expression::Dispatch { .. } | Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } | Expression::Length(_) | Expression::IsVariant { .. } | Expression::VariantField { .. } | Expression::Unwrap { .. } | Expression::Ddx { .. } | Expression::Panic { .. } | Expression::Default(_) | Expression::Table { .. } | Expression::TableSlope { .. } | Expression::TableDerivative { .. } => {
                 let values = self.pop_count(ir.expressions[id.index()].kind.operands().len());
                 SourceValue::nonlinear(&values)
             }
@@ -104,8 +104,12 @@ impl<'a> DependencyWalk<'a> {
     fn limit_read(&mut self, id: ExpressionId, site: u32, seeded: bool) -> SourceValue {
         self.site_depth -= 1;
         let mut own = Sources::default();
-        for value in self.pop_count(2 + usize::from(seeded)) {
+        let values = self.pop_count(2 + usize::from(seeded));
+        for value in &values {
             own.join(&value.sources);
+        }
+        if let (Some(input), Some(slot)) = (values.first(), self.limit_inputs.get_mut(site as usize)) {
+            slot.join(&input.sources);
         }
         match self.limits.get_mut(site as usize) {
             Some(slot) => slot.join(&own),

@@ -13,7 +13,7 @@ use piperine_abi::raw::RawShape;
 use piperine_abi::shape::index::{ContinuousPinIndex, DiscretePinIndex, EventPinIndex, FunctionIndex, WritePosition};
 use piperine_abi::function_kind::FunctionKind;
 use piperine_abi::shape::specification::{
-    Aspect, FunctionSpecification, LimitSpecification, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, ToleranceSource,
+    Aspect, DelayInterpolation, FunctionSpecification, LimitSpecification, Read, SmallSignalSourceKind, SmallSignalSourceSpecification, TermEnd, TermOperator, ToleranceSource,
 };
 use piperine_abi::shape::view::ShapeView;
 use piperine_abi::validate::Validator;
@@ -129,7 +129,7 @@ pub(crate) struct FnPlan {
     /// One byte per partial: 1 when a Newton solve seeds it (against a
     /// continuous pin or a held value; never against a param).
     pub seed: Vec<u8>,
-    /// Writes a term or a limit: needed by every Newton solve.
+    /// Writes a term or a limit, or is called for itself (ABI §7.2): needed by every Newton solve.
     pub rows: bool,
     /// Writes a limit's proposed or held value: runs before the readers.
     pub limits: bool,
@@ -170,6 +170,8 @@ pub(crate) struct TermPlan {
     pub delay: Option<(usize, usize)>,
     /// The discrete slot of a `DELAY` term's `max`; `None`: unbounded.
     pub max: Option<usize>,
+    /// How a `DELAY` term reads its history between accepted points (ABI §6.1).
+    pub interpolation: DelayInterpolation,
     /// The discrete slot of a `DDT` term's own `abstol`; `None`: the run's flow `abstol`.
     pub abstol: Option<usize>,
     /// What a `CONVOLUTION` term reads besides its value: where its kernel's three descriptions are
@@ -670,6 +672,7 @@ impl AnalogPlan {
                 value: None,
                 delay: None,
                 max: reading.slot(t.maximum_delay)?,
+                interpolation: t.interpolation,
                 abstol: reading.slot(t.state_tolerance)?,
                 kernel: KernelPlan {
                     relative_tolerance: reading.slot(t.compaction_relative_tolerance)?,
@@ -800,7 +803,7 @@ impl AnalogPlan {
     fn bind_functions(tables: &mut InstanceTables, reading: &ShapeReading<'_, '_>) -> Result<Vec<FnPlan>, AnalogError> {
         let mut functions = Vec::new();
         for (function, specification) in reading.view.functions() {
-            if !FunctionKind::is_called(specification) {
+            if FunctionKind::of(specification) != FunctionKind::Analog {
                 continue;
             }
             tables.claim_writes(reading, function, specification, functions.len())?;
@@ -859,7 +862,7 @@ impl AnalogPlan {
             reads,
             write_lengths: specification.writes.iter().map(|typed| typed.byte_length as usize).collect(),
             seed,
-            rows: limits || writes(&[Aspect::TermValue]),
+            rows: limits || writes(&[Aspect::TermValue]) || FunctionKind::is_called_for_itself(specification.writes.iter().map(|typed| typed.write.aspect())),
             limits,
             stimulus: source_writes(SmallSignalSourceKind::Stimulus),
             noise: source_writes(SmallSignalSourceKind::Noise),

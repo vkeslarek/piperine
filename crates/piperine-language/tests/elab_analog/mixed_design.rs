@@ -114,9 +114,11 @@ fn analog_reads_a_hoisted_result() {
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["PowerSwitch"], "module Top() { signal d: Electrical; signal s: Electrical; signal g: Bit = false; let p = PowerSwitch(d, s, g); }"), "Top");
     let ps = AnalogReading::body(&ir, "PowerSwitch");
     let lines = AnalogReading::analog_lines(&ir, "PowerSwitch");
-    assert_eq!(lines.len(), 2);
-    assert!(lines[0].starts_with("let gch = ((if static() { gate.x } else {"), "{}", lines[0]);
-    assert_eq!(lines[1], "b0.flow +> direct ((gch * probe(d, s)) - body_diode(probe(s, d), vf, rd)), ddt (coss * probe(d, s))");
+    // the result of the instance is bound where it is first read (T777), and the block reads the local
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(lines[0].starts_with("let y = if static() { gate.x } else {"), "{}", lines[0]);
+    assert!(lines[1].starts_with("let gch = ((y"), "{}", lines[1]);
+    assert_eq!(lines[2], "b0.flow +> direct ((gch * probe(d, s)) - body_diode(probe(s, d), vf, rd)), ddt (coss * probe(d, s))");
     let reads: Vec<Expression> = ps.analog().unwrap_or_default().iter().flat_map(|s| ir.statement(*s).operands()).flat_map(|e| AnalogReading::reach(&ir, e)).map(|e| ir.expression(e).clone()).collect();
     assert!(reads.contains(&Expression::Environment(ValueEnvironment::Time)) && reads.contains(&Expression::Environment(ValueEnvironment::Static)));
     // A carrier is read in `analog` like any value (§3.3.6): the reads of the block are plain `Carrier` reads.
@@ -125,9 +127,10 @@ fn analog_reads_a_hoisted_result() {
     // `Load` reads two hoisted results in one contribution.
     let ir = SourceElaboration::ir(&PowerStageSource::power(&["Load"], "module Top() { signal p: Electrical; signal a: Bit = false; signal b: Bit = false; let l = Load(p, a, b); }"), "Top");
     let lines = AnalogReading::analog_lines(&ir, "Load");
-    assert_eq!(lines.len(), 1);
-    assert!(lines[0].starts_with("b0.flow +> direct ((probe(p, gnd) * ((1.0 / r_base) + (if static() { k_step.x }"), "{}", lines[0]);
-    assert!(lines[0].contains("k_inject.x") && lines[0].ends_with("* i_inject))"), "{}", lines[0]);
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(lines[0].starts_with("let y = if static() { k_step.x }"), "{lines:?}");
+    assert!(lines[1].starts_with("let y = if static() { k_inject.x }"), "{lines:?}");
+    assert!(lines[2].starts_with("b0.flow +> direct ((probe(p, gnd) * ((1.0 / r_base) + (y") && lines[2].ends_with("* i_inject))"), "{lines:?}");
     // A carrier read, `now()` and `is_static()` written in `analog` itself.
     let src = "module M(p: Electrical, in g: Bit) { }\nanalog for M { i(p) +> if g && !is_static() { now() } else { 0.0 }; }\nmodule Top() { signal a: Electrical; signal g: Bit = false; let m = M(a, g); }";
     let ir = SourceElaboration::ir(src, "Top");

@@ -637,6 +637,7 @@ impl Assembly {
                             term: t,
                             linear,
                             history: &st.delay[ti],
+                            interpolation: t.interpolation,
                             now: amb.time,
                             delay: td,
                             max: slots.bound_of(t),

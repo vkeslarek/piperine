@@ -2,30 +2,20 @@
 //!
 //! A site's input, delay time and bound are the arguments of a core module, evaluated at every
 //! accepted solution whatever control flow surrounds the call (§14 rule 9). So `terms_block`
-//! binds them first, as `delay<k>_input_`, `delay<k>_time_` and `delay<k>_max_`, before the
-//! block and outside every condition. The site's two terms write the output pin `delay<k>.value`
+//! binds them as `delay<k>_input_`, `delay<k>_time_` and `delay<k>_max_`, outside every condition:
+//! before the block, or after it when one reads a local the block binds (`InputBindings`). The site's two terms write the output pin `delay<k>.value`
 //! (its own value `u`) and `-delay<k>_input_`; the `TIME` of the history term is
 //! `min(td, max)` (§14.6.4, D5). A negative `td` is the fault 453 of `terms`; a bound that is not
 //! positive (or, with no `max`, a negative `td`) is the fault 453 of the function `delay<k>.max`,
 //! a block over the params that writes the bound pin (`td` itself when the site gives no `max`,
 //! D4).
 
-use std::collections::BTreeSet;
-
 use piperine_plan::{PlanMode, PlanSource, PlanTarget};
 
 use crate::print::frame::FrameAccess;
 use crate::TranspileError;
+use crate::print::analog::inputs::InputBindings;
 use crate::print::{AnalogPrinter, Text};
-
-/// The bindings of a body's delay sites: the lines, and the reads they use.
-#[derive(Debug, Default)]
-pub struct DelayStates {
-    /// The `let`s of every site, in site order: input, time, then bound.
-    pub lines: Vec<String>,
-    /// The reads the bindings use.
-    pub sources: BTreeSet<PlanSource>,
-}
 
 /// Prints the delay sites of one body from its plan.
 #[derive(Debug)]
@@ -59,22 +49,14 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
         format!("{}.min({})", Self::time_name(k), Self::maximum_name(k))
     }
 
-    /// The `let`s of each site's input, time and bound, in site order, and what they read. None
-    /// reads a local of the body; the locals they bind are the site's own, printed over its table.
-    pub fn states(&self) -> Result<DelayStates, TranspileError> {
-        let body = self.printer.body;
-        let mut states = DelayStates::default();
-        for (k, site) in body.delays().iter().enumerate() {
+    /// The `let`s of each site's input, time and bound, in site order, and what they read.
+    pub fn states(&self) -> Result<InputBindings, TranspileError> {
+        let mut states = InputBindings::default();
+        for (k, site) in self.printer.body.delays().iter().enumerate() {
             let k = k as u32;
-            let mut locals = BTreeSet::new();
             let bound = site.maximum.unwrap_or(site.time);
-            for expr in [site.input, site.time, bound] {
-                self.printer.reads(expr, PlanMode::Terms, &mut locals, &mut states.sources);
-            }
-            let values = self.printer.site_values(&site.locals);
-            for (name, expr) in [(Self::input_name(k), site.input), (Self::time_name(k), site.time), (Self::maximum_name(k), bound)] {
-                let value = values.expression(expr)?;
-                states.lines.push(format!("let {name} = {value};"));
+            for (name, expression) in [(Self::input_name(k), site.input), (Self::time_name(k), site.time), (Self::maximum_name(k), bound)] {
+                states.bind(self.printer, &name, &site.locals, expression)?;
             }
         }
         Ok(states)
@@ -101,13 +83,14 @@ impl<'p, 'a> DelayPrinter<'p, 'a> {
             return Err(printer.unsupported(&format!("delay site {site}, which the body does not have")));
         };
         let explicit = delay.maximum.is_some();
-        let value = printer.site_values(&delay.locals).expression(delay.maximum.unwrap_or(delay.time))?;
+        let bound = delay.maximum.unwrap_or(delay.time);
+        let value = printer.site_input(f.mode, &delay.locals, bound)?;
         let name = format!("delay{site}_maximum");
         let reads: Vec<(usize, PlanSource)> = f.reads.iter().copied().enumerate().collect();
         let mut t = Text::new();
         t.comment(&format!("{}.delay {site}: its maximum", printer.body.name()), &delay.origin);
         t.line(&format!("fn {name}_block<R: RuntimeReal>({}) -> R {{", printer.block_params(&reads)?));
-        t.indented(|t| t.line(&value));
+        printer.input_block(&mut t, f.mode, &[bound], value)?;
         t.line("}");
         t.line("");
         let names: Vec<String> = f.reads.iter().map(|s| printer.read_name(*s)).collect();

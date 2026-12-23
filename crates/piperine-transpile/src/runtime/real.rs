@@ -57,7 +57,8 @@ pub trait RuntimeReal:
     /// The hyperbolic tangent, with its derivative.
     fn tanh(self) -> Self;
     /// `self` to the power `e`; the tangent is `e·x^(e−1)·dx + x^e·ln(x)·de`, a part whose
-    /// tangent is zero contributing nothing (a constant exponent never meets `ln` of a negative).
+    /// tangent is zero contributing nothing (a constant exponent never meets `ln` of a negative), and
+    /// the first part zero for `e = 0`, where `x^(e−1)` may be infinite.
     fn powf(self, e: Self) -> Self;
     /// `self` to the integer power `n`; the tangent is `n·x^(n−1)·dx`, zero for `n = 0`.
     fn powi(self, n: i32) -> Self;
@@ -98,6 +99,8 @@ pub trait RuntimeReal:
     fn exp_m1(self) -> Self;
     /// `ln(1 + x)`, accurate near zero; the tangent is `dx / (1 + x)`.
     fn ln_1p(self) -> Self;
+    /// The value where it and every partial of its tangent are finite, else `0.0` with no tangent.
+    fn finite_or_zero(self) -> Self;
     /// Whether the value is NaN, irrespective of its tangent.
     fn is_nan(self) -> bool;
     /// Whether the value is finite, irrespective of its tangent.
@@ -136,11 +139,11 @@ impl RuntimeReal for f64 {
     }
 
     fn min(self, other: f64) -> f64 {
-        f64::min(self, other)
+        NativeFloats::minimum_f64(self, other)
     }
 
     fn max(self, other: f64) -> f64 {
-        f64::max(self, other)
+        NativeFloats::maximum_f64(self, other)
     }
 
     fn clamp(self, lo: f64, hi: f64) -> f64 {
@@ -148,7 +151,9 @@ impl RuntimeReal for f64 {
         if !(lo <= hi) {
             panic!("`clamp` with a lower bound {lo:?} above the upper bound {hi:?}, or a NaN bound");
         }
-        f64::min(f64::max(self, lo), hi)
+        // H.1 rule 3 and H.2 rule 4: `lo` below, `hi` above, the value otherwise (a NaN value stays NaN), the routine elaboration
+        // calls too (Appendix C.2.4)
+        f64::clamp(self, lo, hi)
     }
 
     fn floor(self) -> f64 {
@@ -269,6 +274,10 @@ impl RuntimeReal for f64 {
 
     fn ln_1p(self) -> f64 {
         f64::ln_1p(self)
+    }
+
+    fn finite_or_zero(self) -> f64 {
+        if f64::is_finite(self) { self } else { 0.0 }
     }
 
     fn is_nan(self) -> bool {
@@ -393,18 +402,26 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
     }
 
     fn min(self, other: RealDual<N>) -> RealDual<N> {
-        if self.value <= other.value { self } else { other }
+        // `-0.0` is below `+0.0` (H.2 rule 3); the tangent is `self`'s on any other tie
+        if self.value < other.value || (self.value == other.value && (self.value.is_sign_negative() || !other.value.is_sign_negative())) { self } else { other }
     }
 
     fn max(self, other: RealDual<N>) -> RealDual<N> {
-        if self.value >= other.value { self } else { other }
+        if self.value > other.value || (self.value == other.value && (!self.value.is_sign_negative() || other.value.is_sign_negative())) { self } else { other }
     }
 
     fn clamp(self, lo: RealDual<N>, hi: RealDual<N>) -> RealDual<N> {
         if !(lo.value <= hi.value) {
             panic!("`clamp` with a lower bound {:?} above the upper bound {:?}, or a NaN bound", lo.value, hi.value);
         }
-        RuntimeReal::min(RuntimeReal::max(self, lo), hi)
+        // H.1 rule 3 and H.2 rule 4, with the tangent of the side taken: `dlo` below, `dhi` above, `dx` inside (a NaN value stays)
+        if self.value < lo.value {
+            lo
+        } else if self.value > hi.value {
+            hi
+        } else {
+            self
+        }
     }
 
     fn floor(self) -> RealDual<N> {
@@ -456,7 +473,8 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
 
     fn powf(self, e: RealDual<N>) -> RealDual<N> {
         let p = self.value.powf(e.value);
-        RealDual { value: p, derivatives: self.combine_known(e.value * self.value.powf(e.value - 1.0), e, p * self.value.ln()) }
+        let scale = if e.value == 0.0 { 0.0 } else { e.value * self.value.powf(e.value - 1.0) };
+        RealDual { value: p, derivatives: self.combine_known(scale, e, p * self.value.ln()) }
     }
 
     fn powi(self, n: i32) -> RealDual<N> {
@@ -539,6 +557,10 @@ impl<const N: usize> RuntimeReal for RealDual<N> {
 
     fn ln_1p(self) -> RealDual<N> {
         self.chain(self.value.ln_1p(), 1.0 / (1.0 + self.value))
+    }
+
+    fn finite_or_zero(self) -> RealDual<N> {
+        if self.value.is_finite() && self.derivatives.iter().all(|partial| partial.is_finite()) { self } else { RealDual::constant(0.0) }
     }
 
     fn is_nan(self) -> bool {
@@ -867,6 +889,25 @@ mod tests {
     }
 
     #[test]
+    fn a_power_of_exponent_zero_has_no_tangent_against_its_base() {
+        // `x^0` is 1 everywhere; `0 · 0^(-1)` is NaN, and so is `0 · x^(-1)` where `x^(-1)` overflows
+        for x in [0.0, -0.0, 1e-310, 0.7, -2.0] {
+            let base = RealDual::<2>::seeded(x, 0);
+            let integer = base.powi(0);
+            assert_eq!((integer.value, integer.derivatives), (1.0, [0.0, 0.0]), "powi at {x}");
+            let real = base.powf(RealDual::constant(0.0));
+            assert_eq!((real.value, real.derivatives), (1.0, [0.0, 0.0]), "powf at {x}");
+        }
+        // an exponent that moves keeps its own part: `ln(x) · x^0`
+        let moving = RealDual::<2>::seeded(0.5, 0).powf(RealDual::<2>::seeded(0.0, 1));
+        assert_eq!((moving.value, moving.derivatives), (1.0, [0.0, 0.5f64.ln()]));
+        // the other exponents at 0: 1, 2 and the infinite slopes of 0.5 and -1
+        for (exponent, slope) in [(1.0, 1.0), (2.0, 0.0), (0.5, f64::INFINITY), (-1.0, f64::NEG_INFINITY)] {
+            assert_eq!(RealDual::<1>::seeded(0.0, 0).powf(RealDual::constant(exponent)).derivatives, [slope], "0 to the {exponent}");
+        }
+    }
+
+    #[test]
     fn the_differentiable_rows_agree_with_finite_differences() {
         // Central differences with step H. The truncation error is H²/6 times the third
         // derivative and the rounding error is about ε·|f|/H; for the arguments below the
@@ -956,6 +997,20 @@ mod tests {
                 assert!(near(seeded.ln_1p().derivatives[0], central(f64::ln_1p)), "ln_1p at {point}");
             }
         }
+    }
+
+    #[test]
+    fn a_finite_value_stays_and_any_other_is_zero_with_no_tangent() {
+        for (point, kept) in [(2.5, 2.5), (-0.0, -0.0), (f64::NAN, 0.0), (f64::INFINITY, 0.0), (f64::NEG_INFINITY, 0.0)] {
+            assert_eq!(RuntimeReal::finite_or_zero(point).to_bits(), f64::to_bits(kept), "{point}");
+        }
+        let finite = RealDual::<2>::seeded(2.5, 1).finite_or_zero();
+        assert_eq!((finite.value, finite.derivatives), (2.5, [0.0, 1.0]));
+        let overflowed = RealDual::<2>::seeded(1.0e3, 0).exp().finite_or_zero();
+        assert_eq!((overflowed.value, overflowed.derivatives), (0.0, [0.0, 0.0]));
+        // the square root at zero has a value and no finite tangent
+        let vertical = RealDual::<2>::seeded(0.0, 0).sqrt().finite_or_zero();
+        assert_eq!((vertical.value, vertical.derivatives), (0.0, [0.0, 0.0]));
     }
 
     #[test]

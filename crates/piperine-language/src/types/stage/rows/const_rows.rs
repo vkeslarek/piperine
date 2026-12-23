@@ -6,7 +6,7 @@
 //! (`param_default.rs`, `param_rows.rs`), and are gone with these rules; what stays is a fault that is no stage (an expression
 //! the checker's folder does not reach, a width out of range, a generation range that reads a carrier).
 
-use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, Design};
+use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, Design, LanguageItem};
 
 use super::super::judge::PositionSites;
 use super::super::{Stage, StageContract};
@@ -38,7 +38,11 @@ pub(in crate::types) struct ConstArguments;
 impl ConstArguments {
     /// Record, for each parameter of `callee` whose declaration limits its argument to `const`, the argument `slots` holds for
     /// it: `slots` has one entry per parameter, in declaration order.
+    /// The stream of a function that writes a record is row 5, not row 1 (Appendix B.2.1, row 1: "a stream name excepted").
     pub(in crate::types) fn note(positions: &mut PositionSites, design: &Design, callee: DeclarationId, slots: &[Option<BodyExpressionId>]) {
+        if design.language_items().item(callee).is_some_and(LanguageItem::writes_record) {
+            return;
+        }
         let contract = StageContract::of(design, callee);
         let parameters = design.declaration_data(callee).children.iter().filter(|child| matches!(design.declaration_data(**child).kind, DeclarationKind::FnParam(_) | DeclarationKind::Port(_)));
         for (parameter, slot) in parameters.zip(slots) {

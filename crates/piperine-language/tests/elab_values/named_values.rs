@@ -1,6 +1,6 @@
-//! Scope: the module-body `let`s an `analog` block reads (§8.2, Appendix C.1.1): a `let` the block reads twice or more
-//! and whose value cannot fault is lowered once, so a chain of them elaborates in a number of expressions linear in its
-//! length; a `let` read once lowers as its inlined twin does, and is listed as an operating-point variable of the body.
+//! Scope: the module-body `let`s an `analog` block reads (§8.2, Appendix C.1.1): each is bound once per root, so
+//! a chain of them elaborates in a number of expressions linear in its length; a pattern takes each of its names out of one value;
+//! each is listed as an operating-point variable of the body.
 
 use piperine_ir::Ir;
 use piperine_language_fixtures::elaboration::SourceElaboration;
@@ -66,18 +66,50 @@ fn a_chain_of_body_lets_read_twice_elaborates_in_linear_expressions() {
 }
 
 #[test]
-fn a_body_let_read_once_lowers_as_before() {
-    // FS-25: a body `let` the block reads once (over params, over a probe, under a condition) is lowered where it is
-    // read: the design prints the IR of its twin that writes each expression at its read
-    let named = SourceElaboration::ir(&NamedValueSources::read_once(false), "Top");
-    let twin = SourceElaboration::ir(&NamedValueSources::read_once(true), "Top");
-    // the named design lists its three `let`s as operating-point variables (§21 rule 5), each its expression where it stands,
-    // which the twin, with no `let`, does not: the rest of the print is the twin's
-    let (named, observables) = ObservableLines::split(&named.print_structural());
-    let (twin, none) = ObservableLines::split(&twin.print_structural());
-    assert_eq!(named, twin, "a `let` read once lowers as its inlined twin");
+fn a_body_let_read_once_is_bound_once_where_the_block_reads_it() {
+    // T777: a body `let` the block reads once (over params, over a probe, under a condition) is a `let` of the block, bound once as
+    // one read twice is: the value its twin writes at the read stands in that `let`
+    let named = SourceElaboration::ir(&NamedValueSources::read_once(false), "Top").print_structural();
+    let twin = SourceElaboration::ir(&NamedValueSources::read_once(true), "Top").print_structural();
+    for name in ["k", "p", "q"] {
+        let bound: Vec<&str> = named.lines().filter_map(|line| line.trim().strip_prefix(&format!("let {name} = "))).collect();
+        assert_eq!(bound.len(), 1, "`{name}` is bound once: {named}");
+        assert!(twin.contains(bound[0]), "`{name}` is the value its twin writes: {twin}");
+    }
+    // the three `let`s are operating-point variables (§21 rule 5); the twin, with no `let`, has none
+    let (_, observables) = ObservableLines::split(&named);
+    let (_, none) = ObservableLines::split(&twin);
     assert!(none.is_empty(), "the twin has no `let`: {none:?}");
     let names: Vec<&str> = observables.iter().filter_map(|line| line.split('"').nth(1)).collect();
-    assert_eq!(names, ["k", "p", "q"], "each `let` read once is an operating-point variable of the body: {observables:?}");
-    assert!(observables.iter().all(|line| line.contains("\" Body = ")), "{observables:?}");
+    assert_eq!(names, ["k", "p", "q"], "{observables:?}");
+}
+
+#[test]
+fn a_body_let_pattern_takes_each_name_out_of_one_value() {
+    // §8.2.13 with T777: the value of `let (p, (q, _)) = parts(g);` is bound once, and each name is a part of it: in the `analog`
+    // block, in another `let`, in a param and in the list of the operating-point variables
+    let source = "\
+                  fn parts(x: f64) -> (f64, (f64, f64)) { (x * 2.0, (x * 3.0, x)) }\nfn pair(x: f64) -> (f64, f64) { (x + 1.0, x - 1.0) }\n\
+                  module M(a: Electrical) { g: f64 = 2.0; let (p, (q, _)) = parts(g); let ((left, r), scale) = (pair(p), g); let s = p + q; let inner = Load { k: q + left }(a); }\n\
+                  module Load(a: Electrical) { k: f64; }\nanalog for Load { i(a, gnd) +> v(a) * k; }\n\
+                  analog for M { i(a, gnd) +> v(a) * p * q + s * left + r; }\nmodule Top() { signal a: Electrical; let m = M(a); }";
+    let ir = SourceElaboration::ir(source, "Top");
+    let text = ir.print_structural();
+    // once in the `analog` block and once in what lists the variables at an accepted solution
+    assert_eq!((text.matches(" = parts(g)").count(), text.matches(" = ((pair(").count()), (2, 2), "each whole is computed once: {text}");
+    let load = ir.instance_at("Top.m.inner").expect("the instance").params().iter().map(|value| value.to_string()).collect::<Vec<_>>();
+    assert_eq!(load, ["11.0"], "q + left = 6 + 5");
+    let (_, observables) = ObservableLines::split(&text);
+    let names: Vec<&str> = observables.iter().filter_map(|line| line.split('"').nth(1)).collect();
+    assert_eq!(names, ["p", "q", "left", "r", "scale", "s"], "{observables:?}");
+}
+
+#[test]
+fn a_body_let_pattern_in_generation_gives_each_iteration_its_part() {
+    // §8.2.13 with §8.2.23: each iteration takes its names out of its own value
+    let source = "fn parts(x: f64) -> (f64, f64) { (x * 2.0, x * 3.0) }\n\
+                  module M(a: Electrical) { g: f64 = 2.0; for k in 0..3 { let (p, q) = parts(g + k as f64); let s = p * q; } }\n\
+                  analog for M { i(a, gnd) +> v(a) * s[2]; }\nmodule Top() { signal a: Electrical; let m = M(a); }";
+    let text = SourceElaboration::ir(source, "Top").print_structural();
+    assert!(text.contains("((parts((g + (2i32 as f64))).0 : f64) * (parts((g + (2i32 as f64))).1 : f64))"), "{text}");
 }

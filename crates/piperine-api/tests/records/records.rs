@@ -416,3 +416,55 @@ fn the_table_and_the_records_of_a_run_are_those_of_a_sink_that_reads_everything(
     let edges: Vec<&Record> = records.iter().filter(|record| record.stream == "edge").collect();
     assert_eq!(edges.len(), 2, "the rises at 0.5 and 1.5 us: {records:?}");
 }
+
+#[test]
+fn elab08_ac2_text_chosen_run_time_field_emit_m() {
+    // ELAB-08 AC 2 (§22.9.1 rule 3, ABI §1.7): a text chosen at run time is a field, written where it stands or returned by a
+    // function; the record carries the text of the leaf the selector names. `k` is 0 at the start and 5 from 1 us on
+    let text = "fn verdict(m: u8) -> str { if m > 3 { \"pass\" } else { \"fail\" } }\n\
+                module Top() { signal k: Bit<u8> = 0; }\n\
+                digital for Top { on at(1u) { k <- 5; } on k.changed() { emit(\"v\", here: if k > 3 { \"pass\" } else { \"fail\" }, there: verdict(k)); } }\n";
+    let records = RecordRun::records(text);
+    let fields: Vec<Vec<(&str, &ApiRecordField)>> = records.iter().map(|r| r.fields.iter().map(|(name, value)| (name.as_str(), value)).collect()).collect();
+    let fail = ApiRecordField::Text("fail".into());
+    let pass = ApiRecordField::Text("pass".into());
+    assert_eq!(fields, [vec![("here", &fail), ("there", &fail)], vec![("here", &pass), ("there", &pass)]]);
+}
+
+#[test]
+fn a_commit_through_a_reference_the_run_chooses_writes_the_chosen_carrier() {
+    // T690 (§3.1.6, P2.8): a reference bound by a `let`, chosen by an `if` or returned by a function, is the target of a
+    // commit; the choice is made where the reference is bound. `s` is 0 at 1 us, so `low` stands for `e`, and 1 at 3 us, so
+    // `high`, returned by `pick`, stands for `d`
+    let text = "fn pick(s: bool, c: Bit<u8>, e: Bit<u8>) -> Bit<u8> { if s { c } else { e } }\n\
+                module Top() { signal s: Bit<u8> = 0; signal d: Bit<u8> = 0; signal e: Bit<u8> = 0; }\n\
+                digital for Top { on at(1u) { let low: Bit<u8> = if s > 0 { d } else { e }; low <- 7; } on at(2u) { s <- 1; } on at(3u) { let high: Bit<u8> = pick(s > 0, d, e); high <- 9; } on at(4u) { emit(\"v\", d: d, e: e); } }\n";
+    let records = RecordRun::records(text);
+    let fields: Vec<Vec<(&str, &ApiRecordField)>> = records.iter().map(|r| r.fields.iter().map(|(name, value)| (name.as_str(), value)).collect()).collect();
+    assert_eq!(fields, [vec![("d", &ApiRecordField::Integer(9)), ("e", &ApiRecordField::Integer(7))]]);
+}
+
+#[test]
+fn elab08_ac3_record_field_enum_without_repr_enum_r() {
+    // ELAB-08 AC 3 (ABI §1.7): an enum that holds a text has no `Repr`; the record carries its tag and the leaves of the variant
+    let text = "enum R { T(str), N(u8) }\n\
+                module Top() { signal k: Bit<u8> = 0; }\n\
+                digital for Top { on at(1u) { k <- 5; } on k.changed() { emit(\"v\", r: if k > 3 { R::T(if k > 4 { \"big\" } else { \"small\" }) } else { R::N(k) }); } }\n";
+    let records = RecordRun::records(text);
+    let leaves: Vec<Vec<(String, TableCell)>> = records
+        .iter()
+        .map(|r| {
+            let [(name, ApiRecordField::Composite(value))] = r.fields.as_slice() else { panic!("one composite field: {:?}", r.fields) };
+            assert_eq!(name, "r");
+            value.leaves()
+        })
+        .collect();
+    let leaf = |path: &str, cell: TableCell| (path.to_string(), cell);
+    assert_eq!(
+        leaves,
+        [
+            vec![leaf("", TableCell::Text("N".into())), leaf("N.0", TableCell::Integer(0))],
+            vec![leaf("", TableCell::Text("T".into())), leaf("T.0", TableCell::Text("big".into()))],
+        ]
+    );
+}

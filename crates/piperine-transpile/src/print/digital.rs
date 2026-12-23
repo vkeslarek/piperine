@@ -52,6 +52,7 @@ impl<'a> DigitalPrinter<'a> {
             previous: (0..self.body.carriers().len() as u32).map(|c| AnalogPrinter::carrier_part(self.body, c, "previous")).collect(),
             others: (0..self.body.carriers().len() as u32).map(|c| AnalogPrinter::carrier_part(self.body, c, "others")).collect(),
             driving: (0..self.body.carriers().len() as u32).map(|c| ExpressionPrinter::driving_name(self.body, c)).collect(),
+            at_solution: false,
         }
     }
 
@@ -163,7 +164,10 @@ impl<'a> DigitalPrinter<'a> {
                 Some(ty) if ExpressionPrinter::is_number_width(ty) => format!("let {name} = {};", access.pin(&values.pin_type(ty)?, i)),
                 // a composite param is the bytes of a composite pin
                 Some(ty) if self.body.ir().is_composite_value(ty) || matches!(ty, ValueType::Enum(_)) => format!("let {name} = {};", access.pin(&values.pin_type(ty)?, i)),
-                _ => format!("let {name} = {};", access.real(i)),
+                // a `str` param is the index of its text
+                Some(ty @ ValueType::Text) => format!("let {name} = {};", access.pin(&values.pin_type(ty)?, i)),
+                Some(ValueType::F64) | None => format!("let {name} = {};", access.real(i)),
+                Some(ty) => return Err(self.unsupported(&format!("a read of a param of type {ty}"))),
             },
             // the pin of a session parameter holds an `Option<f64>`: known when the host gave it
             PlanSource::SessionParameter(_) => format!("let {name} = {};", held(access.decoded(i, "(pin_[8] != 0).then(|| f64::from_le_bytes([pin_[0], pin_[1], pin_[2], pin_[3], pin_[4], pin_[5], pin_[6], pin_[7]]))"))?),

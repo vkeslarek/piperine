@@ -27,6 +27,9 @@ use crate::elaboration::digital::element_commits::PlaceTarget;
 use crate::elaboration::elaborator::ElaboratorScope;
 use super::placement_params::{PlacementParams, PlacementSite};
 use super::demands::ReachedKind;
+use piperine_ir::TypeConstant;
+use crate::elaboration::structure::generation::Iteration;
+use super::analog_reads::AnalogLetSite;
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
 use crate::types::CheckedType;
 
@@ -43,7 +46,16 @@ impl StructureLowering<'_, '_, '_> {
             if self.placed_module(call, &self.state.structure.body_keys).is_some() && self.hoisted_callee(call).is_none() {
                 self.state.structure.child_indices.insert(call, next);
                 // a placement in generation is one child per iteration
-                next += self.state.structure.generated.of(self.state.design.expression_node(call).owner).map_or(1, |iterations| iterations.len() as u32);
+                let iterations = self.state.structure.generated.of(self.state.design.expression_node(call).owner).cloned().unwrap_or_else(|| vec![Iteration::default()]);
+                for iteration in iterations {
+                    let mut bindings = self.state.structure.body_keys.clone();
+                    for (variable, value) in &iteration.values {
+                        bindings.bind(*variable, TypeConstant::Integer(*value));
+                    }
+                    if !self.is_pruned(module, call, &bindings) {
+                        next += 1;
+                    }
+                }
             }
         }
     }
@@ -94,10 +106,13 @@ impl StructureLowering<'_, '_, '_> {
                     None
                 }
             },
+            DeclarationKind::Binding(_) if let Some(block) = self.state.design.analog_let_block(item) => self.lower_analog_let(scope, frame, AnalogLetSite { expression: expr, block, binding: item }, ty, origin),
             _ => {
-                let value = self.body_let_value(item)?;
                 let entry = self.enter_frame(scope, frame);
-                let lowered = self.lower_body_let(scope, value);
+                let lowered = match self.body_let_value(item) {
+                    Some(value) => self.lower_body_let(scope, value),
+                    None => self.values().lower_body_binding(scope, item, origin),
+                };
                 self.leave_frame(scope, entry);
                 lowered
             }
@@ -147,12 +162,15 @@ impl StructureLowering<'_, '_, '_> {
             self.refuse(scope.values.file, node.span, ValueForm::FieldAccessThatIsNotItemOf);
             return None;
         };
-        let frame = self.child_frame(scope, *receiver)?;
+        // `inst.analog.name` names its instance before the `analog` component
+        let receiver = self.state.design.analog_let_read(expr).map_or(*receiver, |read| read.instance);
+        let frame = self.child_frame(scope, receiver)?;
         let item = match res {
             PomResolution::Declaration(item) => *item,
             // a child placed through a callable param (`let c0 = cell(a)`, `cell: C`): the module is the folded template's (§8.4.8)
             _ => self.visible_item_of(scope, self.state.structure.frames[frame].module, &name.text, node.span)?,
         };
+        self.record_frozen_params(frame, item);
         Some((frame, item))
     }
 
@@ -269,6 +287,8 @@ impl StructureLowering<'_, '_, '_> {
         if child.is_none() {
             frame.placement = Some((binding, key.iteration.clone()));
         }
+        // a host's run param reaches the read where the reader is the top, whose paths are known (`frozen_params.rs`)
+        let host = self.host_path(&frame.prefix);
         // an instance of a generic module reads its names under its own arguments
         if self.is_generic_module(module) {
             let instance = self.placement_instance(within, call, module)?;
@@ -277,21 +297,27 @@ impl StructureLowering<'_, '_, '_> {
         // every param of the module is the value the placement (or its template) gives, else its default: what a `let` of the
         // child read in the parent's context reads (§8.2.25); one that does not fold is read in place, and what is wrong with the
         // placement is the placement's own diagnostic, not the frame's. A key param is the value that selects the child's body variant
-        let folded = self.reach_frame_params(within, call, module, &frame.substitution)?;
+        let folded = self.reach_frame_params(within, call, module, &frame.substitution, host.as_deref())?;
+        let from_host = folded.from_host;
         frame.params = folded.values;
         frame.deferred_params = folded.deferred;
         // a value deferred to the caller reads the loop variables and the iteration the placement sits in
         frame.unrolled = within.values.unrolled.clone();
         frame.ordinals = within.digital.ordinals.clone();
-        for key in self.state.structure.keys.of(module) {
-            if let Some(value) = values.get(*key) {
-                frame.params.insert(*key, value);
-            }
-        }
+        self.hold_key_values(&mut frame, &values, &from_host);
         self.state.structure.frames.push(frame);
         let index = self.state.structure.frames.len() - 1;
         self.state.structure.reach_frames.insert((scope.values.frame, key), index);
         Some(index)
+    }
+
+    /// Holds in `frame` each key param's value as the source gives it (`values`), except one a host's run param bound.
+    fn hold_key_values(&self, frame: &mut CarrierFrame, values: &Bindings, from_host: &std::collections::BTreeSet<DeclarationId>) {
+        for key in self.state.structure.keys.of(frame.module) {
+            if let Some(value) = values.get(*key).filter(|_| !from_host.contains(key)) {
+                frame.params.insert(*key, value);
+            }
+        }
     }
 
     /// The index among the body's children of the child the placement `key` makes: the first of its iterations, in generation.
@@ -320,13 +346,13 @@ impl StructureLowering<'_, '_, '_> {
     /// given value folds over the caller's constants (every param of the reading frame that folds, its loop variables) and generic
     /// arguments, a default over the params before it under the instance's own (`substitution`). `None` when the placement is
     /// written through a template that does not fold.
-    fn reach_frame_params(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, substitution: &crate::types::Substitution) -> Option<PlacementParams> {
+    fn reach_frame_params(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, substitution: &crate::types::Substitution, host: Option<&str>) -> Option<PlacementParams> {
         let BodyExpressionKind::Call { class, .. } = self.state.design.expression_node(call).kind.clone() else { return None };
         let Ok(through) = self.template_through(scope, call, &class) else { return None };
         let fields = self.placement_fields(call, module);
         let caller = scope.values.keys.overlaid(&scope.values.unrolled);
         let outer = self.state.constants.set_substitution(substitution.clone());
-        let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller, caller_substitution: &outer };
+        let site = PlacementSite { fields: &fields, template: through.as_ref(), caller: &caller, caller_substitution: &outer, host };
         let folded = self.fold_placement_params(module, &site);
         self.state.constants.set_substitution(outer);
         Some(folded)
@@ -479,6 +505,11 @@ impl StructureLowering<'_, '_, '_> {
         }
         let owner = self.state.design.expression_node(call).owner;
         let loops = self.generation_loops(owner).len();
+        // a placement under a generation `if` whose arm was not elaborated is no item
+        if self.state.structure.generated.of(owner).is_some_and(Vec::is_empty) && loops == 0 {
+            self.refer_outside_generation(scope.values.file, span, binding, None);
+            return None;
+        }
         if key.iteration.len() != loops {
             self.refuse(scope.values.file, span, ValueForm::PartOfArrayOfGeneratedInstancesAs);
             return None;
@@ -571,7 +602,7 @@ impl StructureLowering<'_, '_, '_> {
             self.internal_error("a drive of a reached resolved carrier picked no `impl Resolve`");
             return None;
         };
-        let Some(driven) = self.values().stored_type(&chosen.driven) else {
+        let Some(driven) = self.values().value_type(&chosen.driven) else {
             self.refuse(data.file, data.span, ValueForm::ResolvedCarrierWhoseDriveTypeHasNo);
             return None;
         };
@@ -590,8 +621,8 @@ impl StructureLowering<'_, '_, '_> {
         }
         let target = self.reached_item(scope, self.peel_parentheses(place)).and_then(|(frame, item)| {
             let carrier = self.drivable_reached_carrier(frame, item)?;
-            let CarrierRole::Resolved { driven: Some(driven), .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
-            Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new(), value_type: driven })
+            let CarrierRole::Resolved { driven: Some(_), .. } = self.state.digital.structure.carriers[carrier as usize].role.clone() else { return None };
+            Some(PlaceTarget { carrier, element: None, constant: None, path: Vec::new() })
         });
         Some(target)
     }
@@ -634,7 +665,7 @@ impl StructureLowering<'_, '_, '_> {
             match &self.state.design.declaration_data(*item).kind {
                 DeclarationKind::Param(_) => found.push((module, *item)),
                 DeclarationKind::Binding(_) => {
-                    if let Some(params) = self.body_let_value(*item).and_then(|value| crate::elaboration::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).of(value)) {
+                    if let Some(params) = self.body_let_source(*item).or_else(|| self.state.design.analog_let_initializer(*item)).and_then(|value| crate::elaboration::structure::structural::StructuralParamReads::new(self.state.design, self.state.types).of(value)) {
                         found.extend(params.into_iter().map(|p| (module, p)));
                     }
                 }
@@ -647,10 +678,12 @@ impl StructureLowering<'_, '_, '_> {
     /// The module that `decl` is in, or is.
     fn module_around(&self, mut decl: DeclarationId) -> Option<DeclarationId> {
         loop {
-            if matches!(self.state.design.declaration_data(decl).kind, DeclarationKind::Module(_)) {
-                return Some(decl);
+            match &self.state.design.declaration_data(decl).kind {
+                DeclarationKind::Module(_) => return Some(decl),
+                // an `analog` `let` is in its behavior block, which names its module
+                DeclarationKind::Behavior(behavior) => return behavior.module,
+                _ => decl = self.state.design.declaration_data(decl).parent?,
             }
-            decl = self.state.design.declaration_data(decl).parent?;
         }
     }
 }

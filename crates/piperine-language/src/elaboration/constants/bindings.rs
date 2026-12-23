@@ -74,7 +74,7 @@ impl Bindings {
     }
 
     /// Forgets the value of `decl`; the value it had, if any.
-    pub(in crate::elaboration) fn unbind(&mut self, decl: DeclarationId) -> Option<TypeConstant> {
+    pub(crate) fn unbind(&mut self, decl: DeclarationId) -> Option<TypeConstant> {
         self.trees.remove(&decl);
         self.values.remove(&decl)
     }

@@ -690,3 +690,74 @@ fn ref08_ac1_row_generics_family_reached_run_form_default() {
         assert!(found.len() == 1 && found[0].0 == code && found[0].1.contains(words), "{src}\nwanted one {code} saying {words:?}, found {found:?}");
     }
 }
+
+impl Declarations<'_> {
+    /// The `let` binding named `name`.
+    fn binding(&self, name: &str) -> DeclarationId {
+        (0..self.design.declaration_count())
+            .map(|i| DeclarationId(i as u32))
+            .find(|decl| matches!(self.design.declaration_data(*decl).kind, DeclarationKind::Binding(_)) && self.design.declaration_data(*decl).name.as_ref().is_some_and(|n| n.text == name))
+            .unwrap_or_else(|| panic!("no binding `{name}`"))
+    }
+}
+
+#[test]
+fn eval02_ac2_checker_needs_array_length_const_argument_call() {
+    // EVAL-02 AC 2: a length and a const argument the folder cannot read off the expression (a call of a function with a
+    // `let` and an `if`) are typed, then evaluated by the one evaluator, the functions they call checked first; the value is
+    // kept in the type the checker builds (`Types`), never in the POM.
+    let items = "fn four() -> usize { let n: usize = 2; if n > 1 { n * 2 } else { 1 } }\n\
+                 fn width<const N: usize>() -> usize { N }\n\
+                 fn use_it() -> f64 { let a: [f64; four()] = [1.0, 2.0, 3.0, 4.0]; a[3] + (width::<{ four() + 1 }>() as f64) }";
+    let src = ElaborationForms::with_params(items, "q: f64 = use_it();");
+    let design = SourceElaboration::design(&src);
+    assert!(design.diagnostics().is_empty(), "{:?}", SourceElaboration::codes(design.diagnostics()));
+    let types = Types::check(&design, "Top").unwrap_or_else(|found| panic!("{:?}", found.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>()));
+    let declarations = Declarations { design: &design };
+    assert_eq!(types.local(declarations.binding("a")), Some(&CheckedType::array(CheckedType::F64, 4)), "the length `four()` is 4 in the type");
+    // the const argument `{ four() + 1 }` is 5: `use_it()` gives 4.0 + 5
+    let ir = SourceElaboration::ir(&src, "Top");
+    assert_eq!(IrReading::default_of(&ir, "q"), piperine_ir::TypeConstant::Real(piperine_ir::IrReal::new(9.0)), "{}", ir.print_structural());
+
+    // the length is part of the type: an array of two elements is not an array of `four()`
+    let wrong = ElaborationForms::with_params("fn four() -> usize { let n: usize = 2; n * 2 }\nfn short() -> f64 { let a: [f64; four()] = [1.0, 2.0]; a[0] }", "q: f64 = short();");
+    let found = Types::check(&SourceElaboration::design(&wrong), "Top").expect_err("a length mismatch");
+    assert!(SourceElaboration::codes(&found).contains(&"E0180".to_string()), "{:?}", SourceElaboration::codes(&found));
+}
+
+/// A source whose `Top` reads `p` from the generic item the const argument `argument` is given to.
+struct ConstArgumentSource;
+
+impl ConstArgumentSource {
+    /// The source of a `Top` whose param `p` is `value`, with the constants and generic items every position uses.
+    fn with(value: &str) -> String {
+        format!(
+            "const K: usize = 4;\nconst L: usize = K + 1;\nmod sizes {{ pub const M: usize = 6; pub mod deeper {{ pub const D: usize = 7; }} }}\nuse sizes::M as ALIASED;\nstruct Buf<const N: usize> {{ cells: [u8; N] }}\n\
+             fn width<const N: usize>() -> usize {{ N }}\nfn size(b: Buf<K>) -> usize {{ b.cells.len() }}\n\
+             module Top() {{ p: usize = {value}; }}"
+        )
+    }
+}
+
+#[test]
+fn eval04_ac3_path_resolves_const_item_const_generic_argument() {
+    // EVAL-04 AC 3 (§3.8.5): a path that resolves to a `const` item is a const generic argument, a lone name or a longer path,
+    // in a call, in a type and next to a literal; it is read through the one evaluator, so a `const` that reads another is.
+    for (value, wanted) in [
+        ("width::<K>()", "4"),
+        ("width::<L>()", "5"),
+        ("size(Buf::<K> { cells: [0; 4] })", "4"),
+        ("width::<{ K * 2 }>()", "8"),
+        ("width::<self::K>()", "4"),
+        ("width::<sizes::M>()", "6"),
+        ("width::<sizes::deeper::D>()", "7"),
+        ("width::<ALIASED>()", "6"),
+        ("width::<crate::sizes::M>()", "6"),
+    ] {
+        let source = ConstArgumentSource::with(value);
+        let design = SourceElaboration::design(&source);
+        assert!(design.diagnostics().is_empty(), "{value}: {:?}", design.diagnostics().iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect::<Vec<_>>());
+        let ir = piperine_language::elaboration::Elaborator::new(&design).run("Top").unwrap_or_else(|found| panic!("{value}: {:?}", found.iter().map(|d| d.diagnostic.message.clone()).collect::<Vec<_>>()));
+        assert_eq!(ir.instance_at("Top").expect("the top instance").params().first().expect("the param p").to_string(), wanted, "{value}");
+    }
+}

@@ -141,12 +141,13 @@ fn equal_arguments_make_one_instance() {
 }
 
 #[test]
-fn an_endless_instantiation_chain_is_e0341() {
-    // D7: `deep::<(f64,)>`, `deep::<((f64,),)>`, ... never ends: past 1 024 open instantiations it is
-    // E0341 naming the function
+fn an_endless_instantiation_chain_is_e0106() {
+    // D7, re-pinned by EVAL-07 (Appendix C.2): `deep::<(f64,)>`, `deep::<((f64,),)>`, ... never ends: the 1 025th specialisation of
+    // one function is the specialisation limit, `E0106` naming the function. It was `E0341` while a chain of open instantiations
+    // was the bound; `E0341` is the instance depth of modules alone.
     let items = "fn deep<T>(x: T) -> f64 { deep((x,)) }";
     let found = GenericCall::found(items, "v(o) +> deep(1.0);");
-    assert!(found.iter().any(|(code, message)| code == "E0341" && message.contains("`deep`")), "{found:?}");
+    assert!(found.iter().any(|(code, message)| code == "E0106" && message.contains("`deep`")), "{found:?}");
 }
 
 /// The declarations of a design named `name`, with whether each writes a `<..>` list.
@@ -302,7 +303,7 @@ fn each_instance_of_a_generic_hand_written_repr_has_its_own_codec() {
     let ir = SourceElaboration::ir(HandWrittenPair::SOURCE, "Top");
     let mut found: Vec<(String, u32)> = Vec::new();
     for ty in ir.types() {
-        if let piperine_ir::ReprForm::HandWritten { width, encode, decode } = &ty.repr {
+        if let piperine_ir::ReprForm::HandWritten { width, encode, decode, .. } = &ty.repr {
             let instance = ty.instance.as_ref().expect("a hand-written instance is an instance").arguments.join(", ");
             assert!(ir.function(*encode).name().contains("encode") && ir.function(*encode).name().contains(&instance), "{}", ir.function(*encode).name());
             assert!(ir.function(*decode).name().contains("decode") && ir.function(*decode).name().contains(&instance), "{}", ir.function(*decode).name());
@@ -318,9 +319,9 @@ fn a_const_fn_and_a_generic_repeat_fold_in_a_const_context() {
     // GN-14 AC 2 (§3.8, §1.8): a `const fn` called as a param value folds with arrays and loops, and an array repeat whose
     // length reads a const generic folds in a generic `const fn` called with explicit arguments
     let src = "\
-        const fn poly_q(coefficients: [f64; 3]) -> f64 { let sum = 0.0; for k in 0..3 { sum += coefficients[k] * (k as f64 + 1.0); } sum }\n\
-        const fn zeros<const N: usize>() -> [f64; N + 1] { [0.0; N + 1] }\n\
-        const fn tail_sum<const N: usize>(xs: [f64; N]) -> f64 { let wide = [1.0; N + 1]; let sum = 0.0; for k in 0..N + 1 { sum += wide[k]; } sum + xs[N - 1] }\n\
+        fn poly_q(coefficients: [f64; 3]) -> f64 { let sum = 0.0; for k in 0..3 { sum += coefficients[k] * (k as f64 + 1.0); } sum }\n\
+        fn zeros<const N: usize>() -> [f64; N + 1] { [0.0; N + 1] }\n\
+        fn tail_sum<const N: usize>(xs: [f64; N]) -> f64 { let wide = [1.0; N + 1]; let sum = 0.0; for k in 0..N + 1 { sum += wide[k]; } sum + xs[N - 1] }\n\
         module Top() {\n\
             q: f64 = poly_q([1.0, 2.0, 3.0]);\n\
             z: f64 = zeros::<3>()[3] + 7.0;\n\

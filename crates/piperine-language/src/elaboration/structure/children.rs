@@ -7,7 +7,7 @@
 use super::StructureLowering;
 use std::collections::BTreeSet;
 
-use piperine_ir::{Child, ChildValue, TypeConstant, NodeRole, Terminal, ValueType};
+use piperine_ir::{Child, ChildValue, TypeConstant, NodeRole, Terminal};
 
 use super::bundles::PortBindings;
 use crate::elaboration::constants::{Bindings, ConstFault};
@@ -107,7 +107,12 @@ impl StructureLowering<'_, '_, '_> {
                     scope.values.unrolled.bind(*variable, TypeConstant::Integer(*value));
                 }
                 scope.digital.ordinals = iteration.ordinals.clone();
-                let lowered = self.lower_child(scope, call, child_module, ordinal, out.len() as u32);
+                // a placement in an arm a `const` condition does not take places nothing, and keeps its ordinal (`conditional_arms.rs`)
+                let bindings = self.frame_bindings(scope.values.frame).overlaid(&scope.values.unrolled);
+                let lowered = match self.is_pruned(module, call, &bindings) {
+                    true => None,
+                    false => self.lower_child(scope, call, child_module, ordinal, out.len() as u32),
+                };
                 scope.digital.ordinals.clear();
                 for (variable, _) in &iteration.values {
                     scope.values.unrolled.unbind(*variable);
@@ -267,7 +272,7 @@ impl StructureLowering<'_, '_, '_> {
 
     /// Lowers a module placement to a child and its plan, recording carrier bindings and windows.
     /// Returns `None` when the placement or its bindings cannot be lowered.
-    fn lower_child(&mut self, scope: &ElaboratorScope, call: BodyExpressionId, module: DeclarationId, ordinal: u32, index: u32) -> Option<(Child, ChildPlan)> {
+    fn lower_child(&mut self, scope: &mut ElaboratorScope, call: BodyExpressionId, module: DeclarationId, ordinal: u32, index: u32) -> Option<(Child, ChildPlan)> {
         let node = self.state.design.expression_node(call).clone();
         let file = self.state.design.declaration_data(node.owner).file;
         let BodyExpressionKind::Call { arguments: args, class, .. } = &node.kind else { return None };
@@ -324,7 +329,7 @@ impl StructureLowering<'_, '_, '_> {
     }
 
     /// The bindings of the child `name`'s `ports` to the placement's arguments, and whether every port bound (`false` after a diagnostic).
-    fn bind_child_ports(&mut self, scope: &ElaboratorScope, name: &str, ports: &[DeclarationId], args: &[crate::pom::BodyArgument]) -> (PortBindings, bool) {
+    fn bind_child_ports(&mut self, scope: &mut ElaboratorScope, name: &str, ports: &[DeclarationId], args: &[crate::pom::BodyArgument]) -> (PortBindings, bool) {
         let mut ok = true;
         let mut bound = PortBindings { terminals: Vec::new(), carriers: Vec::new(), windows: Vec::new() };
         for (port, arg) in ports.iter().zip(args) {
@@ -419,7 +424,7 @@ impl StructureLowering<'_, '_, '_> {
     /// The carrier of the parent an argument at the carrier port `port` of the placement
     /// `instance` is bound to: the carrier it names, or for an expression at an `in` port the
     /// carrier of its anonymous definition (§8.2.9). `None` after a diagnostic.
-    pub(super) fn lower_carrier_argument(&mut self, scope: &ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
+    pub(super) fn lower_carrier_argument(&mut self, scope: &mut ElaboratorScope, instance: &str, port: DeclarationId, arg: BodyExpressionId) -> Option<(u32, Option<piperine_ir::CarrierWindow>)> {
         let node = self.state.design.expression_node(arg).clone();
         // a carrier declared inside generation, named inside its loops, is the iteration's element (§8.2.23)
         let generated = !self.digital().generated_carrier_levels(scope, arg).is_empty();
@@ -530,7 +535,7 @@ impl StructureLowering<'_, '_, '_> {
             // shows the expression, the instance table the constant of each instance.
             Err(ConstFault::UnboundParam { .. }) => {
                 let mut sub = ElaboratorScope::sub_scope(scope);
-                match self.lower_param_expression(&mut sub, expr) {
+                match self.values().lower_expression(&mut sub, expr) {
                     Some(value) if sub.values.locals.is_empty() => {
                         self.state.digital.structure.child_params.push((child, index, ChildValue::Expression(value)));
                         Some((index, None, expr))
@@ -549,31 +554,4 @@ impl StructureLowering<'_, '_, '_> {
         }
     }
 
-    /// The value `expr` gives a param of the child when it reads the parent's params (§3.2.3): the expression itself, and for an
-    /// `Option` param a value of `T`, or `Some(value)` written out, as `Some` of it (`OptionPack`). `None` after a diagnostic.
-    fn lower_param_expression(&mut self, scope: &mut ElaboratorScope, expr: BodyExpressionId) -> Option<piperine_ir::ExpressionId> {
-        let payload = if self.state.types.implicit_some(expr) {
-            Some(expr)
-        } else if self.values().is_some_call(expr) {
-            match &self.state.design.expression_node(expr).kind {
-                BodyExpressionKind::Call { arguments: args, .. } => args.first().map(|arg| arg.value),
-                _ => None,
-            }
-        } else {
-            None
-        };
-        // an `Option` param of the parent passed on (`{ rs: rs }`): its two halves, packed again
-        if payload.is_none() && self.typed(expr).is_some_and(|ty| ty.is_optional(self.state.design)) {
-            let pair = self.values().lower_option(scope, expr)?;
-            let origin = self.expression_origin(expr);
-            let held = self.type_of(pair.value);
-            return Some(self.emit(piperine_ir::Expression::OptionPack { is: pair.is, value: pair.value }, ValueType::Option(Box::new(held)), origin));
-        }
-        let Some(payload) = payload else { return self.values().lower_expression(scope, expr) };
-        let value = self.values().lower_expression(scope, payload)?;
-        let origin = self.expression_origin(expr);
-        let is = self.emit(piperine_ir::Expression::Bool(true), ValueType::Bool, origin.clone());
-        let held = self.type_of(value);
-        Some(self.emit(piperine_ir::Expression::OptionPack { is, value }, ValueType::Option(Box::new(held)), origin))
-    }
 }

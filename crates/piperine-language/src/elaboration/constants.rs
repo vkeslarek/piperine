@@ -19,7 +19,7 @@
 //! (`E0321`, or `P0001` for a param of the parent).
 //!
 //! The forms of phase A (mutation, loops, exits, patterns, closures, recursion) are `control.rs`:
-//! a `const`, a `const fn`, a param default and a `where` evaluate them with their run-time value.
+//! a `const`, a `fn` called in one, a param default and a `where` evaluate them with their run-time value.
 //! The aggregates of phase B (tuples, arrays, structs, enum variants with fields, `Option`s, ranges
 //! and iterators, with their patterns, comparisons, field and element assignment and the rows of
 //! Appendix H) are `composite.rs`; the public `folded`, `value` and `constant` give a scalar only, a
@@ -31,6 +31,6 @@ mod evaluator;
 mod faults;
 
 pub use bindings::Bindings;
-pub use evaluator::{CompositeKind, ConstEval, ConstTree};
+pub use evaluator::{CompositeKind, ConstEval, ConstTree, ProbedTag};
 pub(in crate::elaboration) use evaluator::operator_plan::{EqualityPlan, OperatorImplementation};
 pub use faults::{ConstFault, FaultExit};

@@ -29,14 +29,15 @@ pub enum ValueType {
     Struct(IrTypeId),
     /// A source enum, named by its entry of the type arena.
     Enum(IrTypeId),
-    /// An `Option<T>` held as one value: a field, an element, an item, a carrier.
-    Option(Box<ValueType>),
     /// `f32` (`Float<32>`): IEEE 754 binary32, computed as Rust's `f32`.
     F32,
     /// `f16` (`Float<16>`): IEEE 754 binary16, correctly rounded.
     F16,
     /// `f128` (`Float<128>`): IEEE 754 binary128, correctly rounded.
     F128,
+    /// A `str` chosen at run time: the index of a text in the design's text table (`Ir::text`), held as a `u32`.
+    /// Index 0 is the empty text, the default.
+    Text,
 }
 
 /// How the fields of a struct or a variant are written in the source.
@@ -104,7 +105,8 @@ pub enum ReprForm {
     #[default]
     Derived,
     /// `impl Repr for T`: `width` levels, written to levels by the function `encode` (the type to
-    /// `[bool; width]`) and read back by `decode` (`[bool; width]` to `Option` of the type).
+    /// `[bool; width]`) and read back by `decode` (`[bool; width]` to an enum whose variant `present` holds the type as its
+    /// one field, and whose other variants say the levels name no value: the source's `Option` of the type).
     HandWritten {
         /// The number of Boolean levels in the representation.
         width: u32,
@@ -112,6 +114,8 @@ pub enum ReprForm {
         encode: FunctionId,
         /// The function decoding levels into an optional value of the type.
         decode: FunctionId,
+        /// The variant of `decode`'s result that holds the value.
+        present: u32,
     },
 }
 
@@ -155,11 +159,11 @@ pub struct TypeVariantData {
 }
 
 impl ValueType {
-    /// Whether this is a tuple, an array, a struct or an `Option`: a value of parts, which a
+    /// Whether this is a tuple, an array or a struct: a value of parts, which a
     /// param or a pin holds as bytes rather than as one scalar. An enum is not counted (its
     /// params belong to `params-and-io`).
     pub fn is_composite(&self) -> bool {
-        matches!(self, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_) | ValueType::Option(_))
+        matches!(self, ValueType::Tuple(_) | ValueType::Array(..) | ValueType::Struct(_))
     }
 
     /// Whether this is `UnsignedInteger<N>` or `Integer<N>`.
@@ -213,7 +217,7 @@ pub enum TypeConstant {
     /// An integer; its width and sign are the type of the param or carrier it initializes. For a type with a
     /// hand-written `Repr` it is the levels word: level `k` is bit `k`.
     Integer(i128),
-    /// A composite value (a tuple, an array, a struct, an enum variant, an `Option`): an entry of
+    /// A composite value (a tuple, an array, a struct, an enum variant): an entry of
     /// the arena of composite constants. The handle keeps `TypeConstant` `Copy`.
     Aggregate(AggregateId),
     /// A float of a width other than `f64` (`f32`, `f16`, `f128`): its IEEE 754 bit pattern, read by the type
@@ -236,11 +240,62 @@ pub struct WideData {
 /// itself a `TypeConstant`, so aggregates nest through `TypeConstant::Aggregate`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AggregateData {
-    /// The type of the value: a tuple, an array, a struct, an enum or an `Option`.
+    /// The type of the value: a tuple, an array, a struct or an enum.
     pub value_type: ValueType,
     /// The variant of an enum value; `None` for every other type.
     pub variant: Option<u32>,
-    /// The fields, the elements, or the fields of the variant. An `Option` has none (`None`) or
-    /// one (`Some`).
+    /// The fields, the elements, or the fields of the variant.
     pub parts: Vec<TypeConstant>,
+}
+
+/// Which payloads of the type arena are held indirectly (R-4): a field of a variant of an enum whose type reaches that enum.
+/// The enum over the leaves of a closure that captures a value of its own group holds itself in the environment of a leaf;
+/// the field that does is indirect (a transpiled design holds it behind an `Rc`), and no other field is. The rule reads the
+/// types alone, so it covers every enum that reaches itself the same way.
+pub struct TypeReach<'t> {
+    /// The type arena.
+    types: &'t [TypeData],
+}
+
+impl<'t> TypeReach<'t> {
+    /// The rule over the arena `types`.
+    pub fn new(types: &'t [TypeData]) -> Self {
+        TypeReach { types }
+    }
+
+    /// Whether a field of type `field` of a variant of the enum `owner` is held indirectly: its type reaches `owner`.
+    pub fn is_indirect(&self, owner: IrTypeId, field: &ValueType) -> bool {
+        matches!(self.types.get(owner.index()).map(|data| &data.kind), Some(ModelTypeKind::Enum { .. })) && self.reaches(field, owner)
+    }
+
+    /// Whether a value of `ty` holds a value of `target`: itself, or through the parts of tuples and arrays and the
+    /// fields of structs and of the variants of enums.
+    pub fn reaches(&self, ty: &ValueType, target: IrTypeId) -> bool {
+        let mut visited = std::collections::BTreeSet::new();
+        let mut stack = vec![ty.clone()];
+        while let Some(next) = stack.pop() {
+            match next {
+                ValueType::Struct(id) | ValueType::Enum(id) if id == target => return true,
+                ValueType::Struct(id) | ValueType::Enum(id) => {
+                    if visited.insert(id.index()) && let Some(data) = self.types.get(id.index()) {
+                        stack.extend(data.kind.field_types());
+                    }
+                }
+                ValueType::Tuple(parts) => stack.extend(parts),
+                ValueType::Array(element, _) => stack.push(*element),
+                _ => {}
+            }
+        }
+        false
+    }
+}
+
+impl ModelTypeKind {
+    /// The types of the fields of a struct, or of every variant of an enum, in order.
+    pub fn field_types(&self) -> Vec<ValueType> {
+        match self {
+            ModelTypeKind::Struct { fields, .. } => fields.iter().map(|(_, value_type)| value_type.clone()).collect(),
+            ModelTypeKind::Enum { variants, .. } => variants.iter().flat_map(|variant| variant.fields.iter().map(|(_, value_type)| value_type.clone())).collect(),
+        }
+    }
 }

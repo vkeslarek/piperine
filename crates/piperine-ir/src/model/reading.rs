@@ -2,12 +2,15 @@
 
 pub(crate) mod carrier_uses;
 pub(crate) mod dependencies;
+mod fault_reach;
+
+pub use fault_reach::FaultFree;
 
 use crate::real::IrReal;
 use crate::ids::{BodyId, ExpressionId, FunctionId, InstanceId, NatureId, IrNetId, NodeId, StatementId, IrTypeId, AggregateId, WideId};
 use crate::model::{ParamOrigin, UnlistedObservable, 
     CarrierWindow, EmptyArray, NodeArray,
-    BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, Inflow, Ir, Local, Merge, Reach,
+    BodyData, BodyNode, Branch, Carrier, CarrierRole, Child, ChildValue, ConvolutionSite, TypeConstant, DelaySite, LastAcceptedSite, Derivative, Drive, NoiseSource, Observable, SessionParameter, TraceSite, PartialDerivative, WholeDerivative, EmitField, Event, Expression, FunctionData, GenericInstance, Hoisted, InstanceData, FrozenParam, Inflow, Ir, Local, Merge, Reach,
     IrNatureData, NetData, NodeData, NodeRef, NodeRole, IrOrigin, BodyParam, IrQuantity, DigitalReaction, IrResolution, AnalogSite, Statement, Stream, ReprForm, TypeData, ModelTypeKind, ValueType, AggregateData, WideData,
 };
 use crate::contributions::{IrContribution, Contributions};
@@ -33,6 +36,44 @@ impl Ir {
     /// A constant of an integer type wider than 64 bits.
     pub fn wide(&self, id: WideId) -> &WideData {
         &self.wides[id.index()]
+    }
+
+    /// The texts a value of type `str` indexes, the empty text first (`ValueType::Text`).
+    pub fn texts(&self) -> &[String] {
+        &self.texts
+    }
+
+    /// The text a value of type `str` holding `index` stands for; `None` for an index past the table. Index 0 is the
+    /// empty text in a design that wrote none.
+    pub fn text(&self, index: u32) -> Option<&str> {
+        self.texts.get(index as usize).map(String::as_str).or((index == 0).then_some(""))
+    }
+
+    /// Whether the enum `id` has no `Repr`, neither derived nor written by hand: it is never on a net, and in a record
+    /// its variants' fields do not overlap (ABI §1.7).
+    pub fn lays_variants_apart(&self, id: IrTypeId) -> bool {
+        let data = self.type_data(id);
+        matches!(data.kind, ModelTypeKind::Enum { .. }) && !data.derives.repr && data.repr.is_derived()
+    }
+
+    /// Whether a value of `value_type` holds a `str` chosen at run time, directly or through a part.
+    pub fn holds_text(&self, value_type: &ValueType) -> bool {
+        let mut pending = vec![value_type];
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(at) = pending.pop() {
+            match at {
+                ValueType::Text => return true,
+                ValueType::Tuple(parts) => pending.extend(parts),
+                ValueType::Array(element, _) => pending.push(element),
+                ValueType::Struct(id) | ValueType::Enum(id) if seen.insert(id.index()) => match self.types.get(id.index()).map(|data| &data.kind) {
+                    Some(ModelTypeKind::Struct { fields, .. }) => pending.extend(fields.iter().map(|(_, field)| field)),
+                    Some(ModelTypeKind::Enum { variants, .. }) => pending.extend(variants.iter().flat_map(|variant| variant.fields.iter().map(|(_, field)| field))),
+                    None => {}
+                },
+                _ => {}
+            }
+        }
+        false
     }
 
     /// The constants of integer types wider than 64 bits, in id order.
@@ -72,7 +113,6 @@ impl Ir {
                 if parts.len() == 1 { format!("({},)", parts[0]) } else { format!("({})", parts.join(", ")) }
             }
             ValueType::Array(element, length) => format!("[{}; {length}]", self.written(element)),
-            ValueType::Option(inner) => format!("Option<{}>", self.written(inner)),
             ValueType::Struct(id) | ValueType::Enum(id) => self.types[id.index()].name.clone(),
             other => other.to_string(),
         }
@@ -323,6 +363,12 @@ impl<'a> Body<'a> {
         self.data().analog.as_deref()
     }
 
+    /// The statements run after the `analog` block, at an accepted solution only, for the observables of the body; empty when
+    /// none needs one.
+    pub fn observation(&self) -> &'a [StatementId] {
+        &self.data().observation
+    }
+
     /// Every contribution of the `analog` block, nested ones included, each with the conditions
     /// that enclose it, in source order. Empty for a body with no `analog` block.
     pub fn contributions(&self) -> Vec<IrContribution<'a>> {
@@ -342,6 +388,11 @@ impl<'a> Body<'a> {
     /// The `pub` nodes and carriers of children this body reads (`inst.name`).
     pub fn reaches(&self) -> &'a [Reach] {
         &self.data().reaches
+    }
+
+    /// The params of children whose value a read of this body took at elaboration.
+    pub fn frozen_params(&self) -> &'a [FrozenParam] {
+        &self.data().frozen_params
     }
 
     /// The `p.inflow()` ammeters, one per port.

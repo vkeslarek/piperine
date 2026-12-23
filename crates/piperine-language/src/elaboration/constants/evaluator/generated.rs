@@ -8,7 +8,7 @@ use piperine_ir::TypeConstant;
 
 use super::composite::CompositeKind;
 use super::{Bindings, ConstEval, ConstFault};
-use crate::refusal::forms::{ConstantForm, StructureForm};
+use crate::refusal::forms::{StructureForm};
 use crate::pom::{DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, GenerationElseNode, GenerationData, BodyPatternKind};
 
 /// One generation around a `let`, outermost first, as the evaluation needs it.
@@ -30,7 +30,7 @@ impl ConstEval<'_, '_> {
     /// The value of `value` under the generations `levels`, outermost first; `inside_for` when a `for` around them is being
     /// iterated here (an arm it skips is then a gap, not an item that does not exist).
     fn fold_level(&mut self, expr: BodyExpressionId, binding: DeclarationId, value: BodyExpressionId, levels: &[GenerationLevel], bindings: &Bindings, inside_for: bool) -> Result<TypeConstant, ConstFault> {
-        let Some((level, inner)) = levels.split_first() else { return self.fold(value, bindings) };
+        let Some((level, inner)) = levels.split_first() else { return self.body_let_part(binding, value, bindings) };
         match *level {
             // the reader is inside this `for`: its variable is the iteration's constant already
             GenerationLevel::For { variable: Some(variable), .. } if bindings.get(variable).is_some() => self.fold_level(expr, binding, value, inner, bindings, inside_for),
@@ -61,7 +61,7 @@ impl ConstEval<'_, '_> {
     fn integer_bound(&mut self, expr: BodyExpressionId, bound: BodyExpressionId, bindings: &Bindings) -> Result<i128, ConstFault> {
         match self.fold(bound, bindings)? {
             TypeConstant::Integer(value) => Ok(value),
-            _ => Err(ConstFault::refused(expr, ConstantForm::GenerationRangeWhoseBoundIsNotInteger)),
+            _ => Err(ConstFault::mistyped(expr, "a generation range whose bound is not an integer")),
         }
     }
 

@@ -3,7 +3,7 @@
 //! §14.14.2). What stands there is judged by its content stage (P2.6, `content.rs`): any expression constant during the
 //! analysis is legal, a function's result and the environment of the analysis included, and one whose content is later (a
 //! closure that reads the solve or a probe, a `steady` that probes, written there or reached through a `let` or a function)
-//! is `E0458` at the argument. A `linearized` read written in a closure there is the closure body's own `E0450` (row 24).
+//! is `E0458` at the argument. A `linearized` read written in a closure there is its content, so it is `E0458` too.
 
 use crate::pom::{BodyExpressionId, DeclarationId, DeclarationKind, Design};
 

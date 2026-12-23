@@ -35,8 +35,9 @@ impl Shape {
             let table: Vec<(IrReal, IrReal)> = samples.iter().map(|(a, v)| (IrReal::new(*a), IrReal::new(*v))).collect();
             let control = TableControl { degree: TableDegree::Linear, low: ValueExtrapolation::Constant, high: ValueExtrapolation::Constant };
             let value = b.expression(Expression::Table { abscissa: x, table: table.clone(), control }, ValueType::F64, Shape::origin());
-            let slope = b.expression(Expression::TableSlope { abscissa: x, table: table.clone(), control }, ValueType::F64, Shape::origin());
-            let curvature = b.expression(Expression::TableDerivative { abscissa: x, order: 2, table, control }, ValueType::F64, Shape::origin());
+            let (again, last) = (ExpressionBuilder::copy(b, x), ExpressionBuilder::copy(b, x));
+            let slope = b.expression(Expression::TableSlope { abscissa: again, table: table.clone(), control }, ValueType::F64, Shape::origin());
+            let curvature = b.expression(Expression::TableDerivative { abscissa: last, order: 2, table, control }, ValueType::F64, Shape::origin());
             let sum = Shape::expression_builder(b).binary(BinaryOp::Add, value, slope);
             let sum = Shape::expression_builder(b).binary(BinaryOp::Add, sum, curvature);
             (vec![], sum)
@@ -201,9 +202,10 @@ fn a_built_ir_checks_clean() {
     for terms in [300, 10_000] {
         assert_eq!(Shape::deep_sum(terms).check(), Vec::<Broken>::new(), "a sum of {terms} terms");
     }
-    // An expression id shared by both operands, 40 times over, is checked once per id.
+    // An expression id shared by both operands, 40 times over, is checked once per id: each is named once, for its second parent.
     let started = std::time::Instant::now();
-    assert_eq!(Shape::shared_sum(40).check(), Vec::<Broken>::new());
+    let shared = Shape::shared_sum(40).check();
+    assert_eq!((shared.len(), Entries::with(&shared, "has two parents").len()), (40, 40), "{shared:?}");
     assert!(started.elapsed() < std::time::Duration::from_secs(5), "took {:?}", started.elapsed());
 }
 
@@ -265,9 +267,9 @@ fn an_instance_with_wrong_arity_is_named() {
     assert_eq!(hits[0].item, "instance Divider.r2");
 }
 
-/// A result is a named value: one `ac_stim` node read by two parent expressions is one site, and the whole check is clean.
+/// A value used twice is a local: one `ac_stim` node under two parent expressions is one site, and is refused for its second parent.
 #[test]
-fn a_result_read_by_two_expressions_checks() {
+fn a_result_read_by_two_expressions_has_two_parents() {
     let clean = Json::broken(Corpus::value());
     assert_eq!(clean, Vec::new(), "the corpus itself checks clean");
     let mut v = Corpus::value();
@@ -276,7 +278,8 @@ fn a_result_read_by_two_expressions_checks() {
     // a second parent of the one `ac_stim` node: a negation of it stands where a real did
     Json::set_kind(&mut v, reals[0], json!({"Unary": {"operator": "Neg", "expression": stimulus}}));
     let broken = Json::broken(v);
-    assert_eq!(broken, Vec::new(), "{broken:?}");
+    assert_eq!(broken.len(), 1, "{broken:?}");
+    assert_eq!(broken[0].what, format!("expression {stimulus} has two parents: a value used twice is a local"));
 }
 
 #[test]
@@ -349,7 +352,13 @@ impl Observables {
         let origin = v["expressions"][0]["origin"].clone();
         v["bodies"][body]["observables"] = json!([]);
         for (name, scope, expression) in entries {
-            let entry = json!({"name": name, "scope": scope, "expression": expression, "origin": origin});
+            // an observable holds its own expression: a copy of the one named, when the arena has it
+            let arena = v["expressions"].as_array_mut().expect("the arena");
+            let place = arena.get(*expression).cloned().map_or(*expression, |own| {
+                arena.push(own);
+                arena.len() - 1
+            });
+            let entry = json!({"name": name, "scope": scope, "expression": place, "origin": origin});
             v["bodies"][body]["observables"].as_array_mut().expect("the table").push(entry);
         }
         Json::broken(v)
@@ -398,7 +407,7 @@ fn a_wrong_type_in_an_analog_position_is_named() {
     let line = v["expressions"][probe]["origin"]["line"].as_u64().expect("line");
     Json::value_type(&mut v, probe, "Bool");
     let broken = Json::broken(v);
-    let hits: Vec<&Broken> = broken.iter().filter(|b| b.origin.line as u64 == line && b.origin.file == "devices.msl").collect();
+    let hits: Vec<&Broken> = broken.iter().filter(|b| b.origin.line as u64 == line && &*b.origin.file == "devices.msl").collect();
     assert!(!hits.is_empty(), "{broken:?}");
     assert!(hits.iter().any(|b| b.what.contains("must be f64, found bool")), "{hits:?}");
 
@@ -410,7 +419,7 @@ fn a_wrong_type_in_an_analog_position_is_named() {
     Json::value_type(&mut v, value, "Bool");
     let broken = Json::broken(v);
     let hits = Entries::with(&broken, "must be f64, found bool");
-    assert!(hits.iter().any(|b| b.item == "body Vsource" && b.origin.file == "devices.msl" && b.origin.line == 21), "{broken:?}");
+    assert!(hits.iter().any(|b| b.item == "body Vsource" && &*b.origin.file == "devices.msl" && b.origin.line == 21), "{broken:?}");
 
     // The input of a `limit` that is not `f64`.
     let mut v = Corpus::value();
@@ -540,20 +549,17 @@ fn a_cyclic_expression_is_named_without_hanging() {
 
 #[test]
 fn a_recursive_call_or_an_unbound_local_is_named() {
-    // `fn f(x) = f(x)`, called from the addend: `f` is function 0 and calls itself.
+    // `fn f(x) = f(x)`, called from the addend: `f` is function 0 and calls itself, which makes no structure, so it is no
+    // finding (§3 rule 12).
     let ir = Shape::ir(0, |b| {
         let f = Shape::caller(b, "f", FunctionId(0));
         let mut e = Shape::expression_builder(b);
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
         (vec![], e.call(f, vec![v]))
     });
-    let broken = ir.check();
-    let hits = Entries::with(&broken, "calls itself");
-    assert_eq!(hits.len(), 1, "{broken:?}");
-    assert_eq!(hits[0].item, "function f");
-    assert_eq!(hits[0].origin, IrOrigin { file: "shape.msl".into(), line: 9, column: 1 });
+    assert_eq!(ir.check(), vec![]);
 
-    // `g` calls `h`, `h` calls `g`: both are named.
+    // `g` calls `h`, `h` calls `g`: a residual recursion too.
     let ir = Shape::ir(0, |b| {
         let g = Shape::caller(b, "g", FunctionId(1));
         Shape::caller(b, "h", FunctionId(0));
@@ -561,9 +567,7 @@ fn a_recursive_call_or_an_unbound_local_is_named() {
         let v = e.probe(Terminal::Node(0), Terminal::Node(1));
         (vec![], e.call(g, vec![v]))
     });
-    let broken = ir.check();
-    let items: Vec<&str> = Entries::with(&broken, "calls itself").iter().map(|b| b.item.as_str()).collect();
-    assert_eq!(items, ["function g", "function h"], "{broken:?}");
+    assert_eq!(ir.check(), vec![]);
 
     // A statement reads local 0, whose `let` comes after it.
     let ir = Shape::ir(1, |b| {
@@ -645,4 +649,29 @@ fn a_table_expression_is_built_checked_and_printed() {
         let broken = Shape::table_ir(bad).check();
         assert!(broken.iter().any(|entry| entry.what.contains("strictly increasing")), "{bad:?}: {broken:?}");
     }
+}
+
+#[test]
+fn an_expression_with_two_parents_is_refused() {
+    // `x + x` over one read of `x`: a value used twice is a local, and each read of it an expression of its own
+    let sum = |shared: bool| {
+        Shape::ir(1, |b| {
+            let probe = Shape::expression_builder(b).probe(Terminal::Node(0), Terminal::Node(1));
+            let bind = b.statement(Statement::Let { local: 0, initial_value: probe });
+            let left = Shape::expression_builder(b).local(0);
+            let right = if shared { left } else { Shape::expression_builder(b).local(0) };
+            (vec![bind], Shape::expression_builder(b).binary(BinaryOp::Add, left, right))
+        })
+    };
+    assert_eq!(sum(false).check(), vec![]);
+    let broken = sum(true).check();
+    assert_eq!(broken.len(), 1, "{broken:?}");
+    assert!(broken[0].what.contains("has two parents: a value used twice is a local"), "{}", broken[0].what);
+    // a statement of the block written twice stands in two places
+    let twice = Shape::ir(1, |b| {
+        let probe = Shape::expression_builder(b).probe(Terminal::Node(0), Terminal::Node(1));
+        let bind = b.statement(Statement::Let { local: 0, initial_value: probe });
+        (vec![bind, bind], Shape::expression_builder(b).local(0))
+    });
+    assert!(twice.check().iter().any(|found| found.what.contains("stands in two places")), "{:?}", twice.check());
 }

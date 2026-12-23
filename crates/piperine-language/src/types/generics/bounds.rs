@@ -81,11 +81,15 @@ impl<'c, 'd> BoundCheck<'c, 'd> {
             }
             GenericBound::Trait { declaration, arguments } => self.satisfies_trait(ty, bound, *declaration, arguments),
             GenericBound::Callable { inputs, output } => {
-                let wanted = self.checker.generics().callable_type(inputs, *output);
+                // the bound's own parameters stand for what the item it is written on is given (`under`), so a parameter `F: Fn(T) -> U`
+                // of a caller that forwards its callable meets the `Fn(T) -> U` the callee writes over its own parameters
+                let wanted = self.checker.generics().callable_type(inputs, *output).map(|wanted| self.under.apply(&wanted));
                 match (ty, wanted) {
                     (CheckedType::Param(param), Some(wanted)) => self.checker.generics().bounds_of(*param).iter().any(|own| matches!(own, GenericBound::Callable { inputs, output } if self.checker.generics().callable_type(inputs, *output).as_ref() == Some(&wanted))),
                     (CheckedType::Module(module), Some(_)) => self.checker.generics().first_differing_port(module, inputs, &Substitution::new()).is_none(),
-                    (found, Some(wanted)) => *found == wanted,
+                    // a literal the call fixed stands for its type: `fold(0.0, g)` with `g: fn(f64, f64) -> f64` asks `Fn(Float<_>, f64)`
+                    // of a literal that `g` made an `f64` (§1.4.4)
+                    (found, Some(wanted)) => *found == wanted || self.checker.state.literals.resolved(found) == self.checker.state.literals.resolved(&wanted),
                     (_, None) => false,
                 }
             }

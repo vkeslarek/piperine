@@ -874,6 +874,7 @@ disjunction
 disjuncts
 disk
 dispatch
+dispatched
 dispatches
 display
 displays
@@ -917,6 +918,7 @@ download
 downloaded
 drain
 drained
+drawn
 draws
 drift
 drivable
@@ -1002,6 +1004,7 @@ enumerate
 enumeration
 enums
 environment
+environments
 epoch
 epsilon
 equal
@@ -1083,6 +1086,7 @@ exports
 expose
 exposed
 exposes
+exposures
 expression
 expressions
 extend
@@ -1200,6 +1204,7 @@ floor
 floored
 flop
 flow
+flowed
 flows
 flush
 flushed
@@ -1318,6 +1323,7 @@ gridded
 gridless
 ground
 group
+grouped
 grouping
 groups
 grow
@@ -1467,6 +1473,7 @@ indexed
 indexes
 indexing
 indices
+indirect
 inductance
 inductor
 inductors
@@ -1665,6 +1672,7 @@ leaves
 leaving
 ledger
 left
+legal
 legend
 length
 lengths
@@ -2149,6 +2157,7 @@ payloads
 peak
 peek
 peel
+peeled
 pending
 per
 percent
@@ -2170,6 +2179,7 @@ pi
 pick
 picks
 piece
+pieces
 piecewise
 pin
 pinned
@@ -2302,6 +2312,7 @@ provided
 provider
 provision
 provisioned
+pruned
 pseudo
 public
 published
@@ -2322,6 +2333,7 @@ python
 quad
 quadrant
 quadratic
+qualification
 qualified
 quantities
 quantity
@@ -2389,6 +2401,7 @@ rearming
 rearms
 reason
 reasons
+reassigned
 rebase
 rebases
 rebind
@@ -2398,6 +2411,7 @@ rebuilds
 rebuilt
 received
 receiver
+receivers
 receives
 recently
 recipe
@@ -2415,6 +2429,7 @@ recover
 recovers
 recovery
 rectangle
+recurs
 recurse
 recursing
 recursion
@@ -2434,6 +2449,7 @@ reexport
 reexports
 refer
 reference
+referenced
 references
 referential
 referred
@@ -2473,8 +2489,11 @@ release
 released
 releases
 reloaded
+remain
 remainder
 remains
+remember
+remembered
 remote
 removal
 remove
@@ -2509,6 +2528,7 @@ reporting
 reports
 repositories
 repository
+represent
 representable
 representative
 reproduces
@@ -2522,6 +2542,7 @@ requirements
 requires
 reread
 reseeds
+reserve
 reserved
 reset
 reshape
@@ -2569,6 +2590,7 @@ retried
 retries
 retry
 return
+returnable
 returned
 returning
 returns
@@ -2842,6 +2864,8 @@ spared
 sparse
 spawns
 special
+specialisation
+specialise
 specialize
 specials
 specification
@@ -2957,7 +2981,9 @@ succeeds
 success
 successor
 successors
+such
 suffix
+suffixed
 suffixes
 sugar
 suite
@@ -3056,6 +3082,7 @@ that
 the
 their
 them
+themselves
 then
 there
 thermal
@@ -3155,6 +3182,7 @@ transresistance
 trapezoid
 trapezoidal
 travel
+treat
 tree
 trees
 trend
@@ -3194,6 +3222,7 @@ unaffected
 unambiguous
 unannounced
 unary
+unassigned
 unbind
 unbound
 uncalled
@@ -3276,6 +3305,7 @@ unresolvable
 unresolved
 unroll
 unrolled
+unrolling
 unrolls
 unsafe
 unsatisfied

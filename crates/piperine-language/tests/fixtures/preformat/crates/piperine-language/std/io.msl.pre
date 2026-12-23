@@ -37,7 +37,10 @@ pub fn target(name: str, margin: f64) {
 }
 
 /// The text of the file at `path`, read at elaboration (§20).
-pub const extern "intrinsic" fn include_str(path: str) -> str;
+pub extern "intrinsic" fn include_str(
+    #[stage(const)]
+    path: str,
+) -> str;
 
 /// The rows `parse_table` reads: the number types, `bool` and `Option<T>` by the impls below, and structurally (P1.12) a
 /// tuple, an array and a struct whose every part has it.
@@ -67,6 +70,12 @@ impl<const N: usize> Integer for UInt<N> {}
 /// A signed integer is an element of `parse_hex`.
 impl<const N: usize> Integer for Int<N> {}
 
-pub const extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(text: str) -> [Row; N];
+pub extern "intrinsic" fn parse_table<Row: TableRow, const N: usize>(
+    #[stage(const)]
+    text: str,
+) -> [Row; N];
 
-pub const extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(text: str) -> [T; N];
+pub extern "intrinsic" fn parse_hex<T: Integer, const N: usize>(
+    #[stage(const)]
+    text: str,
+) -> [T; N];

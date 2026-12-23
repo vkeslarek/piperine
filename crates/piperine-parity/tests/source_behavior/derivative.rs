@@ -213,10 +213,16 @@ fn a_closure_chosen_at_run_time_carries_the_tangent_of_what_it_captured() {
     for (node, value) in [("o1", 6.0), ("o2", 5.6), ("o3", 42.8), ("o4", 4.8)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("looped closure", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("LoopedClosureBench", node));
     }
-    // a moving argument through the capturing choice has no `f'` to be given to: `E0459`
-    let Err(refused) = DerivativeModels::project().compile("MovingChosenClosureBench") else { panic!("a tangent through a moving chosen closure runs") };
-    let found: Vec<(String, String)> = refused.diagnostics.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
-    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0459"], "{found:?}");
+    // a moving argument through the capturing choice: `f(x) = x k`, `x^3`, 3 x^2 = 1.47
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("moving closure", "v(o)", Coordinate::Time(0.0)), 1.47, DerivativeOperatingPoint::output_of("MovingChosenClosureBench", "o"));
+}
+
+#[test]
+fn a_ddx_through_a_function_given_a_closure_is_the_derivative_of_what_it_computes() {
+    // §14.2.3: at x = 0.7, `3 x^2`, 6 x = 4.2; `(x^3)^2`, 6 x^5 = 1.00842; `f(f(x))` with `f(q) = q^2 x` is `x^7`, 7 x^6 = 0.823543
+    for (node, value) in [("o1", 4.2), ("o2", 1.00842), ("o3", 0.823543)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("given closure", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("GivenClosureBench", node));
+    }
 }
 
 #[test]
@@ -238,10 +244,8 @@ fn a_ddx_after_a_loop_that_assigns_a_closure_reads_the_closure_the_loop_left() {
     for (node, value) in [("o1", 2.8), ("o2", 2.8), ("o3", 2.8), ("o4", 2.8), ("o5", 5.18), ("o6", 4.2)] {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("loop-assigned closure", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("LoopAssignedClosureBench", node));
     }
-    // a moving argument through the closure the loop left has no `f'` to be given to: `E0459`
-    let Err(refused) = DerivativeModels::project().compile("MovingLoopAssignedClosureBench") else { panic!("a tangent through a moving loop-assigned closure runs") };
-    let found: Vec<(String, String)> = refused.diagnostics.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
-    assert_eq!(found.iter().map(|(code, _)| code.as_str()).collect::<Vec<_>>(), ["E0459"], "{found:?}");
+    // a moving argument through the closure the loop left: `x^3`, 3 x^2 = 1.47
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("moving closure", "v(o)", Coordinate::Time(0.0)), 1.47, DerivativeOperatingPoint::output_of("MovingLoopAssignedClosureBench", "o"));
 }
 
 #[test]
@@ -268,8 +272,8 @@ fn a_call_of_a_function_value_reads_its_argument_and_callee_as_they_are_at_the_c
     for ((node, value), found) in nodes.iter().zip([3.8, 1.47, 1.47, 2.8]).zip(DerivativeOperatingPoint::outputs_of("RebindAtCallBench", &nodes)) {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("rebind at the call", &format!("v({node})"), Coordinate::Time(0.0)), value, found);
     }
-    // an argument assigned in an arm before the call may move there: `E0459`
-    assert_eq!(DerivativeOperatingPoint::refusal_codes(&DerivativeModels::project(), "ArmBeforeCallBench"), ["E0459"]);
+    // an argument an arm that did not run would have assigned: `f(2)`, `2 k`, 4 x = 2.8
+    ToleranceContract::DC_VOLTAGE.assert(&Point::new("arm before the call", "v(o)", Coordinate::Time(0.0)), 2.8, DerivativeOperatingPoint::output_of("ArmBeforeCallBench", "o"));
 }
 
 #[test]
@@ -284,8 +288,9 @@ fn a_function_value_held_by_a_struct_or_an_enum_runs_with_and_without_ddx() {
     for ((node, value), found) in nodes.iter().zip(values).zip(DerivativeOperatingPoint::outputs_of("HeldFunctionsBench", &nodes)) {
         ToleranceContract::DC_VOLTAGE.assert(&Point::new("held functions", &format!("v({node})"), Coordinate::Time(0.0)), value, found);
     }
-    // a closure that captures, stored in a `fn` field (a struct expression, chosen under `ddx`, a variant, an assignment): L85
-    assert_eq!(DerivativeOperatingPoint::refusal_codes(&DerivativeModels::refused_project(), "CapturingFunctionFieldsBench"), ["P0001", "P0001", "P0001", "P0001"]);
+    // a closure that captures, stored in a `fn` field (a struct expression, chosen under `ddx`, a variant, an assignment):
+    // `E0180`, re-pinned from `P0001` when T288 gave the refusal its code
+    assert_eq!(DerivativeOperatingPoint::refusal_codes(&DerivativeModels::refused_project(), "CapturingFunctionFieldsBench"), ["E0180", "E0180", "E0180", "E0180"]);
 }
 
 #[test]
@@ -326,13 +331,40 @@ fn a_ddx_through_a_cast_of_an_aggregate_to_its_own_type_passes_the_tangent() {
 }
 
 #[test]
-fn a_ddx_of_the_break_value_of_a_loop_is_refused_by_name() {
-    // GAPS L109: the replay after a `loop` does not carry the value it gives by `break`, so a `ddx` that reads it is refused by
-    // name, a local assigned the loop (`break v(a)^2`) and a `let` bound to it (`break 3.0`); `main` read 0 for both
-    for top in ["LoopBreakValueBench", "LoopBreakConstantBench"] {
-        let Err(refused) = DerivativeModels::project().compile(top) else { panic!("{top} compiles") };
-        let found: Vec<(String, String)> = refused.diagnostics.iter().map(|d| (d.diagnostic.code.to_string(), d.diagnostic.message.clone())).collect();
-        assert_eq!(found, [("P0001".to_string(), "the break value of a `loop` read by a `ddx` is not supported yet".to_string())], "{top}");
+fn a_ddx_of_the_break_value_of_a_loop_reads_the_replay() {
+    // §11 rule 12, §14.2.3 (T506): the replay after a `loop` carries the value it gives by `break`. At x = 0.7: a local assigned
+    // the loop (`break v(a)^2`) has the derivative 2 x = 1.4, under an arm too; a `let` bound to the loop too; `break 3.0` gives 0
+    for (top, expected) in [("LoopBreakValueBench", 1.4), ("LoopBreakArmBench", 1.4), ("LoopBreakLetBench", 1.4), ("LoopBreakConstantBench", 0.0)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::Time(0.0)), expected, DerivativeOperatingPoint::output(top));
+    }
+}
+
+#[test]
+fn a_ddx_under_a_condition_that_reads_a_loop_carried_local_reads_the_replay() {
+    // §11 rule 12, §14.2.3 (T507): a condition of an `if`, the scrutinee of a `match` and a guard that read a local a loop
+    // that stays a loop assigns read its replay. At x = 0.7 the loop leaves s = 1.4 > 0.5, so y = x^2 and ddx is 2 x = 1.4
+    for top in ["LoopConditionBench", "LoopScrutineeBench", "LoopGuardBench"] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new(top, "v(o)", Coordinate::Time(0.0)), 1.4, DerivativeOperatingPoint::output(top));
+    }
+}
+
+#[test]
+fn a_ddx_through_a_closure_that_wraps_itself_is_the_slope_of_every_pass() {
+    // §14.2.3: two passes of `g = |x| g(x) * y` over `x^2` leave `g(y) = y^4`, so at y = 0.7 the derivative is `4 y^3` =
+    // 1.372; with no pass `g(y) = y^2`, `2 y` = 1.4
+    let found = DerivativeOperatingPoint::outputs_of("SelfWrappedBench", &["o1", "o2"]);
+    for ((node, value), found) in ["o1", "o2"].iter().zip([1.372, 1.4]).zip(found) {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("self wrapped", &format!("v({node})"), Coordinate::Time(0.0)), value, found);
+    }
+}
+
+#[test]
+fn a_ddx_of_an_assignment_under_a_guarded_arm_follows_the_arm_taken() {
+    // T507: an assignment under an arm of a `match` with a guard. At x = 0.7 and k = 1: `n if n == 1` takes x^2 (2 x = 1.4);
+    // `n if n == 2` does not, so 3 x (3); `_ if x > 0.5` takes x^3 before the arm of `1` (3 x^2 = 1.47); `_ if x > 1.0` does
+    // not, so the arm of `1` takes x^2 (1.4)
+    for (node, value) in [("o1", 1.4), ("o2", 3.0), ("o3", 1.47), ("o4", 1.4)] {
+        ToleranceContract::DC_VOLTAGE.assert(&Point::new("guarded arms", &format!("v({node})"), Coordinate::Time(0.0)), value, DerivativeOperatingPoint::output_of("GuardedArmsBench", node));
     }
 }
 

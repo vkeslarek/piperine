@@ -105,8 +105,7 @@ impl ReactionBodies {
         let (a, bb) = (x.carrier(1, ValueAliases::unsigned(8)), x.carrier(2, ValueAliases::unsigned(8)));
         let same = x.same(a, bb);
         stmts.push(x.commit(4, same, None));
-        let recast = x.level_cast(a, ValueAliases::signed(8), None, ValueType::Option(Box::new(ValueAliases::signed(8))));
-        let recast = x.option_value(recast, ValueAliases::signed(8));
+        let recast = x.level_cast(a, ValueAliases::signed(8), None, piperine_ir::PresencePart::Value);
         stmts.push(x.commit(5, recast, None));
         let v = x.carrier(3, ValueType::F64);
         let exp = x.math(MathFn::Exp, v, ValueType::F64);
@@ -187,7 +186,7 @@ impl ReactionBodies {
         let mut x = DigitalExpressionBuilder::new(b, F, 41, 9);
         let (a, c) = (x.carrier(0, ValueAliases::unsigned(8)), x.carrier(1, ValueAliases::unsigned(8)));
         let quotient = x.bin(BinaryOp::Div, a, c, ValueAliases::unsigned(8));
-        let origin = IrOrigin { file: F.to_string(), line: 41, column: 5 };
+        let origin = IrOrigin { file: F.into(), line: 41, column: 5 };
         b.drive(body, Drive { carrier: 2, value: quotient, after: None, origin, element: None, path: vec![] }).expect("a body this builder handed out");
         body
     }

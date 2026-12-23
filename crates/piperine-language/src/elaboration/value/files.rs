@@ -10,7 +10,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use crate::pom::{ConstData, DeclarationId, DeclarationKind, BodyExpressionId, BodyExpressionKind, PomResolution};
+use crate::evaluation::Evaluator;
+use crate::pom::{ConstData, DeclarationId, DeclarationKind};
 
 /// Why a file has no text: `E0612` or `E0613` at elaboration (§20).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,26 +121,16 @@ impl ValueLowering<'_, '_, '_> {
     pub(in crate::elaboration) fn read_included_files(&mut self) {
         let consts: Vec<DeclarationId> = self.state.types.reached().iter().copied().filter(|decl| self.is_text_const(*decl)).collect();
         for decl in consts {
-            if let Err(fault) = self.state.constants.text(decl) {
+            if let Err(fault) = Evaluator::over(&mut self.elaboration.state.constants).constant_text(decl) {
                 self.const_fault(&fault, "an `include_str!`");
             }
-        }
-    }
-
-    /// Whether `expr` reads a `const` whose `include_str!` file has no text: its fault is already
-    /// reported (`read_included_files`), so the reader adds none.
-    pub(in crate::elaboration) fn names_unreadable_file(&mut self, expr: BodyExpressionId) -> bool {
-        let BodyExpressionKind::Path(path) = &self.state.design.expression_node(expr).kind else { return false };
-        match self.state.design.path_node(*path).segments.last().map(|segment| segment.resolution) {
-            Some(PomResolution::Declaration(decl)) if self.is_text_const(decl) => self.state.constants.text(decl).is_err(),
-            _ => false,
         }
     }
 
     /// Whether `decl` is a `const` item whose initializer is an `include_str!`.
     fn is_text_const(&self, decl: DeclarationId) -> bool {
         match &self.state.design.declaration_data(decl).kind {
-            DeclarationKind::Const(ConstData { value: Some(value), .. }) => self.state.design.included_path(*value).is_some(),
+            DeclarationKind::Const(ConstData { value: Some(value), .. }) => self.state.design.include_str_argument(*value).is_some(),
             _ => false,
         }
     }
