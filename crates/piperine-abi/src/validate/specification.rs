@@ -339,7 +339,7 @@ impl<'s> Validator<'s> {
     /// A use that gives an element to an aspect that takes none, or an index to an aspect with no table.
     fn use_where_zero_is_required(entry: &Entry<'s>) -> Option<String> {
         entry.uses().iter().find_map(|used| {
-            if used.element == WHOLE_ARRAY && used.aspect == aspect::DISCRETE_PIN_CHANGED {
+            if used.element == WHOLE_ARRAY && used.aspect == crate::raw::aspect::DISCRETE_PIN_CHANGED {
                 return Some(format!("{} asks for `WHOLE_ARRAY` of a discrete pin's change, which the view of its value answers", used.what));
             }
             if used.element != 0 && !AspectFacts::takes_element(used.aspect) {

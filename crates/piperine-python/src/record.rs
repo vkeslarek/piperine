@@ -61,10 +61,16 @@ impl NativeRecord {
 
 #[pymethods]
 impl NativeRecord {
-    /// The simulation time of the observation, in seconds.
+    /// The simulation time of the observation, in seconds; `None` at a point of a `dc` sweep.
     #[getter]
-    fn time(&self) -> f64 {
+    fn time(&self) -> Option<f64> {
         self.record.time
+    }
+
+    /// The swept param and its value at the point of the `dc` sweep that wrote the record.
+    #[getter]
+    fn point(&self) -> Option<(String, f64)> {
+        self.record.point.as_ref().map(|point| (point.name.to_string(), point.value))
     }
 
     /// The microstep of the instant in which the record was written.
@@ -105,7 +111,7 @@ impl NativeRecord {
 
     /// A readable summary of the record.
     fn __repr__(&self) -> String {
-        format!("Record(time={:?}, instance={:?}, stream={:?}, fields={})", self.record.time, self.record.instance, self.record.stream, self.record.fields.len())
+        format!("Record(at={:?}, instance={:?}, stream={:?}, fields={})", self.record.stamp(), self.record.instance, self.record.stream, self.record.fields.len())
     }
 }
 

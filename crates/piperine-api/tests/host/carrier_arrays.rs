@@ -163,6 +163,26 @@ fn an_array_of_resolved_carriers_is_one_net_per_element() {
     assert_eq!(Run::last(&table)[1..], [1.0, 1112.0, 10.5, 1112.0, 112.0].map(TableCell::Real));
 }
 
+/// A generated array of nets that sum their drives, with no element 1: `Cells` drives element `k` with `k` and hands it to `One`,
+/// reads and commits an element the run chooses, and `Bench` drives and reads elements of the array of its child.
+const GAPPED_RESOLVED_ARRAY: &str = "nature Total; impl Discrete<f64> for Total {}\n\
+impl Resolve<f64> for Total { fn resolve<const N: usize>(d: [f64; N]) -> f64 { d.iter().sum() } }\n\
+module One(a: Total) { a = 10.0; }\n\
+module Cells(out seen: Bit<f64>) { signal n: Bit<u8> = 3; for k in 0..4 { if k != 1 { pub signal net: Total; net = k as f64; let one = One(net); } } seen = net[n]; }\n\
+digital for Cells { on at(2n) { n <- 2; } }\n\
+module Bench() { signal seen: Bit<f64>; signal far: Bit<f64>; let cells = Cells(seen); cells.net[2] = 100.0; far = cells.net[3]; }\n";
+
+#[test]
+fn a_generated_array_of_resolved_carriers_with_a_gap_keeps_each_element_at_its_index() {
+    // §8.2.7, §5.2.1: element 0 is 0 + 10 of `One` = 10, element 2 is 2 + 10 + 100 of `Bench` = 112, element 3 is 3 + 10 = 13.
+    // `seen` reads the element 3, and from 2 ns the element 2; the name of the array is one column for each element there is
+    let session = Run::session_over(GAPPED_RESOLVED_ARRAY, "Bench", &["Bench.cells.net", "Bench.seen", "Bench.far"]).and_then(|mut session| session.run(Rc::new(RefCell::new(Ignore))));
+    let table = session.unwrap_or_else(|f| panic!("{f}"));
+    assert_eq!(table.columns[1..], ["Bench.cells.net[0]", "Bench.cells.net[2]", "Bench.cells.net[3]", "Bench.seen", "Bench.far"].map(String::from));
+    assert_eq!(table.rows[0][1..], [10.0, 112.0, 13.0, 13.0, 13.0].map(TableCell::Real));
+    assert_eq!(Run::last(&table)[1..], [10.0, 112.0, 13.0, 112.0, 13.0].map(TableCell::Real));
+}
+
 /// A pair whose fields are defined apart, one of them after a delay, an element of an array of pairs with a field defined, and a
 /// net of drives of another type than it reads, driven after a delay.
 const FIELD_DEFINITIONS: &str = "#[derive(Repr)] struct Pair { n: u8, m: u8 }\n\

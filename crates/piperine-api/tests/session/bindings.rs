@@ -78,7 +78,7 @@ impl BoundSession {
         }
         let kept = Rc::new(RefCell::new(All::default()));
         session.run(kept.clone()).unwrap_or_else(|f| panic!("{f}"));
-        let records = kept.borrow().0.iter().map(|r| (r.time, r.stream.clone(), r.fields.clone())).collect();
+        let records = kept.borrow().0.iter().map(|r| (r.time.expect("a time"), r.stream.clone(), r.fields.clone())).collect();
         records
     }
 

@@ -85,7 +85,7 @@ fn a_trace_writes_one_record_per_evaluation_with_path_analysis_instant_and_itera
     let (table, records) = Traced::run("DiodeBench", Traced::op());
     assert!(records.len() >= 3, "several evaluations: {records:?}");
     assert!(records.iter().all(|r| r.instance == "DiodeBench.d" && r.stream == "newton"), "{records:?}");
-    assert!(records.iter().all(|r| r.analysis == Some(piperine_solver::protocol::SideAnalysisKind::OperatingPoint) && r.time == 0.0), "{records:?}");
+    assert!(records.iter().all(|r| r.analysis == Some(piperine_solver::protocol::SideAnalysisKind::OperatingPoint) && r.time.expect("a time") == 0.0), "{records:?}");
     let iterations: Vec<u32> = records.iter().filter_map(|r| r.iteration).collect();
     assert_eq!(iterations, (0..records.len() as u32).collect::<Vec<_>>(), "one record per evaluation, numbered from 0");
     let last = Traced::real(records.last().expect("a record"), "v");
@@ -159,7 +159,7 @@ fn traces_of_a_rejected_step_stay() {
         TableCell::Real(t) => Some(t.to_bits()),
         _ => None,
     }).collect();
-    let instants: std::collections::BTreeSet<u64> = records.iter().map(|r| r.time.to_bits()).collect();
+    let instants: std::collections::BTreeSet<u64> = records.iter().map(|r| r.time.expect("a time").to_bits()).collect();
     let rejected_instants = instants.difference(&accepted).count();
     assert_eq!(rejected_instants, rejected, "each rejected attempt delivered its records at an instant no accepted row has");
     assert!(records.iter().all(|r| r.iteration.is_some() && r.analysis.is_some()));

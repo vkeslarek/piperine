@@ -64,7 +64,7 @@ impl Rows {
             .iter()
             .map(|record| {
                 let values: Vec<String> = fields.iter().map(|name| Self::text(Fields::of(record, name))).collect();
-                format!("{} {}", (record.time * 1e9).round(), values.join(" "))
+                format!("{} {}", (record.time.expect("a time") * 1e9).round(), values.join(" "))
             })
             .collect()
     }

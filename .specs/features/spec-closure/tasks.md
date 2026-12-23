@@ -2400,6 +2400,7 @@ T409 -> T412
 T394 -> T413
 T394 -> T414
 T400 -> T415
+T415 -> T792
 T398 -> T416
 T402 -> T416
 T403 -> T416
@@ -2414,17 +2415,18 @@ T412 -> T416
 T413 -> T416
 T414 -> T416
 T415 -> T416
+T792 -> T416
 ```
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| piperine-api | T404, T406, T407, T415 | — |
+| piperine-api | T404, T406, T407, T415 | T792 |
 | piperine-transpile | T405 | — |
 | piperine-project | T408 | — |
 | piperine-abi | T409, T410, T411 | — |
 | piperine-solver | T412, T413 | T409 |
 | piperine-analog-solver | T414 | — |
-| front-end tests and ledgers | T416 | T404, T405, T406, T407, T408, T410, T411, T412, T413, T414, T415 |
+| front-end tests and ledgers | T416 | T404, T405, T406, T407, T408, T410, T411, T412, T413, T414, T415, T792 |
 
 **Merge point 10b**: after T416, every lane of 10b is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -14928,22 +14930,22 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 ---
 
-#### T383: The simulator's own records on `sim`
+#### T383: The simulator's own records on `sim` (withdrawn)
 
-**What**: A `force` record is written on `sim`; the run-time warning is T366's. Lands the text of Part VI §19 rules 2, 4 and 14 (the simulator's own records, `force`/`release`, go to `sim`; draft `amendment/part_vi_io.md`), held back from phase 0.
-**Where**: `crates/piperine-api/src/records/sim.rs`
+**What**: Withdrawn (the orchestrator's ruling of 2026-12-23, PARA REVISAO by the user). The run-time warning is T366's, the text of Part VI §19 rules 2, 4 and 14 has landed with sub-phase 9a and 9c, and what was left, the record of a host `force` or `release` on `sim`, needs calls that only `host-iii` makes (H19): STRM-01 AC 5 and its check moved there, and this task builds nothing.
+**Where**: nothing
 **Depends on**: T379, T366
 **Requirement**: STRM-01
-**Touches**: host (api)
-**Executor**: Sonnet
+**Touches**: none
+**Executor**: none
 
 **Done when**:
 
-- [ ] C270 (STRM-01 AC 5): `streams::strm01_ac5_simulator_writes_record_own_force_record_run` passes (`api-records`)
+- [x] withdrawn: no check; C270 left with STRM-01 AC 5
 
-**Tests**: integration: `crates/piperine-api/tests/records/streams.rs`
-**Gate**: Build; Run api-records
-**Commit**: `feat(api): the simulator's records on sim`
+**Tests**: review: no code layer (Test Coverage Matrix row "amendment draft"); withdrawn, it changes only the records under `.specs/`
+**Gate**: Build
+**Commit**: none: withdrawn (the withdrawal is the commit `docs(specs): move strm-01 ac 5 to host-iii`)
 
 ---
 
@@ -15617,11 +15619,30 @@ A row of `text_decisions.tsv` forbids "value input" in each file it rewrites.
 
 ---
 
+#### T792: The stamp of a record of a `dc` sweep
+
+**What**: A record of a `dc` sweep is stamped with its point, not with time 0 (Part VI §19 rule 1, amended, PARA REVISAO): the host reads `time` absent and `point` the swept param and its value, the terminal line starts with `@<swept param>=<value>`, the JSON line with `"point"`, and a `finish` ends the sweep at its point (§19 rule 5).
+**Where**: `crates/piperine-api/src/record.rs`
+**Depends on**: T415
+**Requirement**: CORE-05
+**Touches**: host (api, cli, python), spec, Book
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] C771 (CORE-05 AC 4): `grid::a_record_of_a_dc_sweep_is_stamped_with_its_point` passes (`api-records`)
+
+**Tests**: integration: `crates/piperine-api/tests/records/grid.rs`, `crates/piperine-cli/tests/commands/commands.rs`
+**Gate**: Build; Run api-records
+**Commit**: `fix(api): stamp a sweep's records with the point`
+
+---
+
 #### T416: Close phase 10: what changed is what was listed
 
 **What**: Run every target the phase touched; each test whose outcome changed against the census is a row of `compat/phase-10.md` and of `compat_ledger.tsv` with its pinning test; the refusal rows the ledger gives this phase are gone and `unswept_count.txt` is re-pinned to the new count.
 **Where**: `crates/piperine-language/tests/support/compat_ledger.tsv`
-**Depends on**: T398, T402, T403, T404, T405, T406, T407, T408, T410, T411, T412, T413, T414, T415
+**Depends on**: T398, T402, T403, T404, T405, T406, T407, T408, T410, T411, T412, T413, T414, T415, T792
 **Requirement**: COMPAT-01, REF-10
 **Touches**: front end
 **Executor**: Sonnet
@@ -17433,9 +17454,6 @@ Proof: run lang-types-values | test streams::strm01_ac3_stream_name_identifiers_
 **C269** - WHEN `--stream <name>` names a stream that is also the name of a signal THEN the system SHALL decode and print the stream. (STRM-01, AC 4)
 Proof: run cli-commands | test run::strm01_ac4_stream_name_names_stream_also_name_signal ... ok
 
-**C270** - WHEN the simulator writes a record of its own (a `force` record, a run-time warning) THEN it SHALL write it on `sim`. (STRM-01, AC 5)
-Proof: run api-records | test streams::strm01_ac5_simulator_writes_record_own_force_record_run ... ok
-
 **C271** - WHEN a model writes `emit("log", ..)` THEN the system SHALL accept it; `log` SHALL NOT be reserved. (STRM-01, AC 6)
 Proof: run api-records | test streams::strm01_ac6_model_writes_emit_log_accept_log_not ... ok
 
@@ -17669,6 +17687,9 @@ Proof: run analog-boundary | test boundary::core05_ac2_switch_branch_joins_two_f
 
 **C348** - WHEN a `dc` sweep runs a design with a record stream THEN the system SHALL deliver the records, one group per point. (CORE-05, AC 3)
 Proof: run api-records | test grid::core05_ac3_dc_sweep_runs_design_record_stream_deliver ... ok
+
+**C771** - WHEN a `dc` sweep writes a record THEN the record SHALL carry the point (the swept param's path and value) and no time, a printed record SHALL start with `@<swept param>=<value>`, and a `finish` SHALL end the sweep at its point. (CORE-05, AC 4)
+Proof: run api-records | test grid::a_record_of_a_dc_sweep_is_stamped_with_its_point ... ok
 
 **C349** - The system SHALL declare `SFix<const N: usize, const F: usize>` and `UFix<N, F>` in `std::values` as structs over `Int<N>` and `UInt<N>` with `#[derive(Repr)]`, written in MSL with no intrinsic. (FIX-01, AC 1)
 Proof: run lang-std | test fixed_point::fix01_ac1_declare_sfix_const_n_usize_const_f ... ok
@@ -18190,7 +18211,7 @@ Proof: run api-memory | test parser_grammar::a_second_parse_keeps_the_live_heap_
 | OWN-01 | 6 | C245–C249, C636 | T336, T337, T338, T810, T811, T821 | 8a, 8b |
 | OWN-02 | 10 | C250–C259 | T337, T339, T340, T341, T342, T369 | 8a, 9a |
 | CHK-01 | 7 | C260–C265, C635 | T344, T346, T347, T348, T349, T350, T352, T820 | 8b |
-| STRM-01 | 6 | C266–C271 | T379, T380, T381, T382, T383 | 9c |
+| STRM-01 | 6 (AC 5 moved to `host-iii`) | C266–C269, C271 | T379, T380, T381, T382, T383 | 9c |
 | STRM-02 | 1 | C272–C272 | T384, T385 | 9c |
 | DIAG-01 | 4 | C273–C276 | T370, T371, T372, T509 | 4e, 9b |
 | DIAG-02 | 5 | C277–C281 | T373, T374, T375, T376, T600 | 9b |
@@ -18218,7 +18239,7 @@ Proof: run api-memory | test parser_grammar::a_second_parse_keeps_the_live_heap_
 | CORE-02 | 3 | C335–C337 | T404, T405 | 10b |
 | CORE-03 | 4 | C338–C341 | T406, T407, T408 | 10b |
 | CORE-04 | 4 | C342–C345 | T409, T410, T411, T412 | 10b |
-| CORE-05 | 3 | C346–C348 | T413, T414, T415 | 10b |
+| CORE-05 | 4 | C346–C348, C771 | T413, T414, T415, T792 | 10b |
 | FIX-01 | 6 | C349–C354 | T353, T354, T355, T356, T357 | 8c |
 | TEXT-01 | 2 | C355–C356 | T23, T24, T25, T26, T27, T28, T29, T30, T31, T32, T33, T34, T35, T36, T37, T38, T39, T43, T44, T119, T120, T121, T122, T123, T124, T125, T126, T203, T204, T205, T206, T207, T232, T233, T234, T235, T236, T237, T238, T239, T308, T309, T329, T330, T331, T332, T333, T334, T335, T360, T361, T362, T363, T395, T396, T441, T442, T443, T445, T463, T486, T494 | 0c, 0d, 0e, 4a, 5a, 6a, 7a, 7d, 8a, 9a, 10a, 11b |
 | TEXT-02 | 1 | C357–C357 | T40, T41, T45, T397 | 0c, 0d, 10a |
@@ -18231,7 +18252,7 @@ Proof: run api-memory | test parser_grammar::a_second_parse_keeps_the_live_heap_
 | COMPAT-02 | 2 | C375–C376 | T46, T252, T454 | 0d, 6b, 11b |
 | MEM-01 | 1 | C770–C770 | T771 | 6j |
 
-**Coverage:** 130 requirements, 472 criteria and 14 edge cases, 486 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522. Sub-phase 6j (2026-12-23) added MEM-01, one criterion and C770. Sub-phase 6i (2026-12-22) added SM-23 to SM-29, 35 criteria and the checks C600 to C634; T730 also re-pins C199, C200, C217 and C222, whose criteria SM-23 amends (user-approved 2026-12-22).
+**Coverage:** 130 requirements, 472 criteria and 14 edge cases, 487 checks, each owned by one task; every requirement is traced to at least one task. Amendment A4 added 12 requirements, 47 criteria and the checks C391 to C437; C49 moved from T132 to T474 and C56 from the removed T162 to T475. Its decision A4.7 added 2 requirements, 13 criteria and the checks C438 to C450; C33 moved from T97, C39 from T105 and C431 from T313 to T497. The orchestrator's ruling of 2026-12-12 (phase 3b) moved C394 and C423 from T481 to T519, C395 to C397 from the removed T482 to T518, and C425 to C427 from T484 to T522. Sub-phase 6j (2026-12-23) added MEM-01, one criterion and C770. Sub-phase 6i (2026-12-22) added SM-23 to SM-29, 35 criteria and the checks C600 to C634; T730 also re-pins C199, C200, C217 and C222, whose criteria SM-23 amends (user-approved 2026-12-22).
 
 ---
 

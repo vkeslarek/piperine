@@ -171,7 +171,7 @@ fn a_fault_or_a_finish_in_a_later_pass_comes_at_its_microstep() {
     let sim = finish.fused.stream("sim");
     assert_eq!(sim.len(), 1, "one `sim` record ends the run");
     assert!(sim[0].holds("finish"));
-    assert!((sim[0].time - 25e-9).abs() < 1e-12, "{}", sim[0].time);
+    assert!((sim[0].time.expect("a time") - 25e-9).abs() < 1e-12, "{}", sim[0].time.expect("a time"));
     let counts = finish.fused.changes("Top.q");
     assert_eq!(counts.last().map(|c| c.1.clone()), Some(vec![3]));
 }
@@ -182,7 +182,7 @@ fn a_fused_record_keeps_its_stream_site_instant_and_order_once() {
         let comparison = Scenario::of(file, 2e-7).identical();
         let records: Vec<&_> = comparison.fused.stream(stream);
         assert_eq!(records.len(), expected, "{file}: one record per rising edge, none twice");
-        let instants: Vec<f64> = records.iter().map(|record| record.time).collect();
+        let instants: Vec<f64> = records.iter().map(|record| record.time.expect("a time")).collect();
         assert!(instants.windows(2).all(|pair| pair[0] < pair[1]), "{file}: in order of time: {instants:?}");
         assert!(records.iter().all(|record| record.instance == instance), "{file}: the instance of the member");
     }

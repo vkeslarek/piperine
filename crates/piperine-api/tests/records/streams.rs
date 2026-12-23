@@ -10,7 +10,7 @@ struct StreamReading;
 impl StreamReading {
     /// `(tick, instance, stream)` of each record, in the order the host received them; a tick is a femtosecond.
     fn places(records: &[Record]) -> Vec<(i64, &str, &str)> {
-        records.iter().map(|r| ((r.time / 1e-15).round() as i64, r.instance.as_str(), r.stream.as_str())).collect()
+        records.iter().map(|r| ((r.time.expect("a time") / 1e-15).round() as i64, r.instance.as_str(), r.stream.as_str())).collect()
     }
 }
 

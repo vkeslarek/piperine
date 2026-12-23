@@ -45,7 +45,7 @@ impl Divider {
     fn crossing(ran: &Ran) -> f64 {
         let halves = ran.stream("half");
         assert_eq!(halves.len(), 1, "one record of the monitor: {:?}", ran.records);
-        halves[0].time
+        halves[0].time.expect("a time")
     }
 
     /// Where the middle node passes 2 V by the formula: `tau * ln 2`.

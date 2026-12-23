@@ -152,9 +152,9 @@ fn a_reaction_on_a_changed_carrier_emits_the_inputs() {
     let ran = Model::written("adder.msl", source).run(overrides).unwrap_or_else(|failure| panic!("{failure}"));
     let lost = ran.stream("lost");
     assert_eq!(lost.len(), 2, "one record at the start and one at the edge: {:?}", ran.records);
-    assert!(lost[0].time.abs() < 1e-12, "the first value is the first change: {}", lost[0].time);
+    assert!(lost[0].time.expect("a time").abs() < 1e-12, "the first value is the first change: {}", lost[0].time.expect("a time"));
     assert_eq!(lost[1].fields, [("a".to_string(), piperine::ApiRecordField::Integer(3)), ("b".to_string(), piperine::ApiRecordField::Integer(4))]);
-    assert!((lost[1].time - 1e-6).abs() < 1e-12, "at the clock edge: {}", lost[1].time);
+    assert!((lost[1].time.expect("a time") - 1e-6).abs() < 1e-12, "at the clock edge: {}", lost[1].time.expect("a time"));
 }
 
 #[test]

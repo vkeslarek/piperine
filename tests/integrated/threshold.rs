@@ -67,8 +67,8 @@ impl Edges {
             .map(|record| {
                 let field = |name: &str| record.fields.iter().find(|(label, _)| label == name).map(|(_, value)| value.clone()).unwrap_or_else(|| panic!("an `edges` record has `{name}`"));
                 match (field("rising"), field("n")) {
-                    (ApiRecordField::Bool(rising), ApiRecordField::Integer(count)) => (record.time, rising, count),
-                    other => panic!("an `edges` record at {:e} s: {other:?}", record.time),
+                    (ApiRecordField::Bool(rising), ApiRecordField::Integer(count)) => (record.time.expect("a time"), rising, count),
+                    other => panic!("an `edges` record at {:e} s: {other:?}", record.time.expect("a time")),
                 }
             })
             .collect()

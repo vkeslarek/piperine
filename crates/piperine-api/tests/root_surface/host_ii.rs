@@ -69,7 +69,7 @@ fn the_root_runs_tf_a_drive_and_a_timed_set() {
     let (table, records) = HostSurfaceRun::run(&mut transient);
     let edges: Vec<&Record> = records.iter().filter(|record| record.stream == "edge").collect();
     assert_eq!(edges.len(), 1, "{records:?}");
-    assert!((edges[0].time - 1e-6).abs() < 1e-12, "{:?}", edges[0]);
+    assert!((edges[0].time.expect("a time") - 1e-6).abs() < 1e-12, "{:?}", edges[0]);
     match table.rows.last().expect("rows")[1] {
         TableCell::Real(a) => assert!((a - 2.0).abs() < 1e-6, "a after the set: {a}"),
         ref other => panic!("a real, found {other:?}"),

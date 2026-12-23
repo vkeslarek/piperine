@@ -7,7 +7,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use piperine_api::{CsvTable, JsonRecord, RenderNumber, TableCell, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, Session, Settings, Table, ApiVerdict};
+use piperine_api::{CsvTable, JsonRecord, Failure, ApiRecordField, RequestOverrides, ApiProject, Record, RecordSink, RunSpec, Session, Settings, Table, ApiVerdict};
 
 use crate::cli::Out;
 use crate::commands::{Locate, Warnings};
@@ -119,13 +119,13 @@ impl LiveRecords {
 }
 
 impl RunCommand {
-    /// `fatal at <t:e>: <msg>`: what a run says of the `fatal` record that ended it.
+    /// `fatal at <t:e>: <msg>` (`at <swept param>=<value>` in a `dc` sweep): what a run says of the `fatal` record that ended it.
     pub(crate) fn fatal_line(record: &Record) -> String {
         let msg = record.fields.iter().find_map(|(name, field)| match field {
             ApiRecordField::Text(text) if name == "msg" => Some(text.as_str()),
             _ => None,
         });
-        format!("fatal at {}: {}", RenderNumber::text(&TableCell::Real(record.time)), msg.unwrap_or(""))
+        format!("fatal at {}: {}", record.stamp(), msg.unwrap_or(""))
     }
 
     /// Runs the command: exit 0 when the run completed, 1 for a failed design or run or a

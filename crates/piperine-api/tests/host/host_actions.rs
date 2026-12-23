@@ -108,7 +108,7 @@ fn a_drive_later_fires_a_reaction_at_its_time() {
     let (_, records) = ActionSession::run(&mut s).unwrap_or_else(|f| panic!("{f}"));
     let edges = ActionOutput::edges(&records);
     assert_eq!(edges.len(), 1, "{records:?}");
-    assert!((edges[0].time - 1e-6).abs() < 1e-12, "{:?}", edges[0]);
+    assert!((edges[0].time.expect("a time") - 1e-6).abs() < 1e-12, "{:?}", edges[0]);
     assert_eq!(ActionOutput::field(edges[0], "level"), &ApiRecordField::Integer(7));
     // the record reads `count` before its non-blocking assignment lands (the Book's Blinky prints
     // `count=0` at its first edge)

@@ -41,6 +41,7 @@ Every id the coverage map gives host-iii, with the requirement that closes it. N
 | --------------- | ---------- | --------- |
 | H1 | `force` and `release` of a discrete carrier | HIII-01, HIII-03, HIII-04 |
 | H1 | `force` and `release` of a node | HIII-02, HIII-04 |
+| H19 | the record of a host `force` or `release` on the stream `sim` (Part VI §19 rules 2, 4 and 14; `spec-closure` STRM-01 AC 5, its check C270 and the rest of its T383, moved here on 2026-12-23, PARA REVISAO) | HIII-03 (criterion 5 of the first story), whose stream is therefore `sim` and not `log`: WHEN a host forces or releases a carrier THEN the system SHALL write the record on `sim` |
 | H1 | a host wait on an event of the running design; `fork`/`join` | HIII-05, HIII-06, HIII-07 |
 | H1 | read at an instant | HIII-08 |
 | H1 | `drive` of a top port, `set` at a time (scheduled before the run) | `host-ii` HII-12, HII-13; during a suspended run: HIII-09 |

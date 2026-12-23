@@ -76,7 +76,7 @@ pub use metadata::{DeclaredAlias, AliasInfo, ItemInfo, Metadata, ParamInfo, Para
 pub use plot::Plot;
 pub use probe::{Column, Probe};
 pub use project::{Checked, ApiProject};
-pub use record::{ApiRecordField, Record, RecordSink, Streams};
+pub use record::{ApiRecordField, Record, RecordSink, Streams, SweptPoint};
 pub use request::{RequestAnalysis, RequestGrid, RequestOverrides, RunSpec};
 pub use compile_timing::{CompileStage, CompileTiming};
 pub use run_timing::RunTiming;

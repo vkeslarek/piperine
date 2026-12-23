@@ -84,7 +84,7 @@ block	values#6	2510252d7b6c6ec4	held	piperine-cli/book::every_cli_listing_of_the
 block	values#7	6472b527470b66fd	run	piperine/book::values::a_message_with_values_is_a_record_with_a_text_field	-	-
 block	values#8	e719e6647aab42d6	shown	-	-	-
 block	values#9	50314448f58636f7	held	piperine/book::host::the_python_listings_are_the_ones_the_installed_package_tests_run	-	-
-block	values#10	6506ba64860d3334	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
+block	values#10	b2e3c0fb2ebb8a4e	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	values#11	e7a809eeb73443df	held	piperine/book::host::the_rust_listings_build_and_print_what_the_book_shows	-	-
 block	values#12	775ff75685a16476	run	piperine/book::values::a_function_has_the_class_its_body_gives	-	-
 block	values#13	d9806c64bb24943b	fragment	values#14	-	-
@@ -775,7 +775,7 @@ claim	cli~993b8dc7	993b8dc7301bc164	binary	piperine-cli/commands::run::run_print
 claim	cli~57fa9eec	57fa9eecbe35f7a4	binary	piperine-cli/commands::run::a_failure_before_the_analysis_prints_nothing_on_stdout	-	If anything fails before the analysis starts, nothing is printed here at all, only the error.
 claim	cli~5037c701	5037c701b7f81875	binary	piperine-cli/commands::run::records_stay_when_the_analysis_fails	-	If the analysis fails midway, the records already printed stay and no table follows.
 claim	cli~24bdf414	24bdf414e5f014de	holds	piperine/book::cli::the_rc_project_of_the_chapter_runs_its_operating_point_and_its_step_response	-	one per printed signal
-claim	cli~1ce8caef	1ce8caef98a819e5	holds	piperine/book::cli::a_dc_run_of_a_design_that_writes_records_is_p0010	-	A design that writes records gives them point by point, in the order of the sweep, each stamped at time 0
+claim	cli~fbedeea3	fbedeea3b6367b49	holds	piperine/book::cli::a_dc_run_of_a_design_that_writes_records_is_p0010	-	A design that writes records gives them point by point, in the order of the sweep, each stamped with its point, as in @Step.v1.dc=5.000000e-1+0, since a point of a sweep has no time
 claim	cli~868f4e5f	868f4e5fbf23b874	holds	piperine/book::cli::from_trims_the_table_and_leaves_the_solver_and_the_records_alone	-	A long run with many unknowns would hold a great deal if it kept every step, so it does not: a run writes each row of its table as the solver reaches it and keeps none of the steps, which makes the memory of a run the size of its table, however long the run is. from trims the start of that table: the solver integrates from 0 as always, and the table starts at from.
 claim	cli~5f073732	5f073732127f44de	holds	piperine/book::cli::from_trims_the_table_and_leaves_the_solver_and_the_records_alone	-	Records are not affected; every one prints.
 claim	cli~418fd42b	418fd42bace6e7c2	binary	piperine-cli/buck::startup_prints_the_whole_start_on_its_grid	-	The buck converter at the end of this chapter prints its whole start on a grid, with no from at all.

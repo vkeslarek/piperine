@@ -84,6 +84,7 @@ Record	Record.analysis	test_records_keep_delivery_order_and_source_fields	the an
 Record	Record.fields	test_records_keep_delivery_order_and_source_fields	the ordered fields
 Record	Record.instance	test_records_keep_delivery_order_and_source_fields	the instance path
 Record	Record.iteration	test_records_keep_delivery_order_and_source_fields	the iteration
+Record	Record.point	test_a_dc_record_carries_its_point	the point of a sweep
 Record	Record.stream	test_records_keep_delivery_order_and_source_fields	the stream name
 Record	Record.time	test_records_keep_delivery_order_and_source_fields	the delivery time
 Record::holds	Record.field	test_record_fields_use_the_value_contract	field looks up the typed value
