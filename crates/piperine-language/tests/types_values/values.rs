@@ -243,9 +243,9 @@ fn the_std_pnjlim_checks_clean() {
 fn an_unsupported_form_does_not_hide_an_independent_error() {
     // A generic function held by a `let` and never called is `E0181` (§1.4.4), and its body is checked as well.
     let (src, d) = CheckedSource::body_diagnostics("fn g<T>(x: f64) -> f64 { x + true }", "let x = g;");
-    assert_eq!(CheckedSource::codes(&d), ["E0181", "E0180"]);
-    assert!(d[0].diagnostic.message.contains("generic function"));
-    assert_eq!(CheckedSource::snippet(&src, &d[1]), "true");
+    assert_eq!(CheckedSource::codes(&d), ["E0180", "E0181"]);
+    assert!(d[1].diagnostic.message.contains("generic function"));
+    assert_eq!(CheckedSource::snippet(&src, &d[0]), "true");
 
     // A body that ends in a statement lacks its result whatever else it got wrong.
     let (src, d) = CheckedSource::body_diagnostics("fn f(a: f64) -> f64 { let y = a + true; }", "let z = f(1.0);");

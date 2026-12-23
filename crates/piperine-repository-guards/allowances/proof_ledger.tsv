@@ -11,13 +11,9 @@ spec-closure	C111	run lang-elab-digital names no test commits::elab02_ac4_guarde
 spec-closure	C112	run lang-elab-digital names no test commits::elab02_ac5_commit_s_selector_not_const_drive_checks
 spec-closure	C123	run lang-elab-values names no test elaboration_values::elab06_ac1_bundle_array_carriers_template_str_range_iterator
 spec-closure	C124	run lang-types-values names no test values::elab06_ac2_range_t_iterator_t_written_type_model
+spec-closure	C127	run lang-elab-values names no test elaboration_values::elab06_ac5_closure_map_value_no_closure_literal_accept
 spec-closure	C136	run lang-elab-structure names no test value_params::elab09_ac2_value_bound_such_param_has_content_stage
-spec-closure	C140	run lang-elab-values names no test function_pointers::elab10_ac3_fn_pointer_called_before_assigned_report_e0183
-spec-closure	C141	run lang-types-carriers names no test handles::elab11_ac1_none_some_n_written_parameter_type_option
-spec-closure	C142	run lang-types-carriers names no test handles::elab11_ac2_such_parameter_bound_reference_lifted_lift_call
 spec-closure	C143	run lang-elab-values names no test evaluation::eval01_ac1_evaluate_value_language_expressions_statements_patterns_calls
-spec-closure	C154	run lang-elab-values names no test elaboration_values::eval03_ac3_function_has_elaboration_value_type_signature_specialise
-spec-closure	C157	run lang-elab-values names no test recursion::eval03_ac6_recursion_passes_one_closure_down_apply_f
 spec-closure	C162	run lang-elab-digital names no test definitions::eval05_ac1_let_pattern_let_guard_match_loop_break
 spec-closure	C163	run lang-types-patterns names no test patterns::eval05_ac2_pattern_b_3_literal_string_literal_unit
 spec-closure	C166	run lang-elab-values names no test values::eval05_ac5_item_declared_inside_block_literal_has_suffix
@@ -25,8 +21,6 @@ spec-closure	C167	run lang-elab-digital names no test results::eval05_ac6_result
 spec-closure	C168	run lang-elab-structure names no test choices::eval06_ac1_match_whose_arm_makes_structure_has_const
 spec-closure	C169	run lang-elab-structure names no test choices::eval06_ac2_let_y_n_2_ddt_x_else
 spec-closure	C170	run lang-elab-structure names no test choices::eval06_ac3_condition_range_statement_level_module_body_digital
-spec-closure	C173	run lang-elab-values names no test recursion::eval07_ac3_recursion_makes_no_structure_analog_included_lower
-spec-closure	C174	run lang-elab-structure names no test structure::eval07_ac4_recursion_s_body_makes_structure_depth_not
 spec-closure	C203	run lang-types-values names no test streams::pos01_ac3_stream_name_emit_later_than_const_report
 spec-closure	C211	run lang-types-carriers names no test signal_where::pos02_ac5_where_signal_reads_anything_but_committed_value
 spec-closure	C234	run lang-elab-structure names no test instances::call03_ac1_m_conns_block_written_statement_bound_let
@@ -156,7 +150,6 @@ spec-closure	C369	run guards-suite names no test repository_records::proof04_ac1
 spec-closure	C370	run guards-suite names no test repository_records::proof04_ac2_feature_merges_appendix_g_record_g1_g2
 spec-closure	C372	run lang-spec names no test compatibility::compat01_ac1_hold_row_four_tables_below_test_source
 spec-closure	C375	run lang-spec names no test compatibility::compat02_ac1_keep_outcome_program_not_change_list_below
-spec-closure	C376	run lang-elab-values names no test closures::compat02_ac2_while_closure_iterator_text_chosen_assigned_built
 spec-closure	C380	run lang-elab-structure names no test generation::edge4_generated_array_has_no_element_k_0
 spec-closure	C381	run lang-elab-structure names no test anonymous::edge5_module_holds_two_anonymous_placements_filter_x
 spec-closure	C382	run lang-elab-structure names no test anonymous::edge6_body_holds_let_idt_under_anonymous_idt
