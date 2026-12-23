@@ -95,9 +95,11 @@ const STABILITY_SETTLED: f64 = 0.25;
 /// .. over this factor of frequency above the fastest pole, past which every term of the fit falls.
 const STABILITY_SPAN: f64 = 3.0;
 
-/// The most frequencies of the check; a fit not shown stable within them is refused. The fits measured take 175 at
-/// most; two sweeps this long and two fits of eight lines stay under the step limit of Appendix C.2 (fix round 5, finding 74).
-const STABILITY_POINTS: u32 = 280;
+/// The most frequencies of the check of `N` lines, times `N * N`: 280 of them for eight lines, 1120 for four, 4480 for two. A
+/// check they do not end is a refusal that says so. Two sweeps this long and two fits of eight lines stay under the step
+/// limit of Appendix C.2 (fix round 5, finding 74), and a sweep this long of fewer lines takes fewer steps: 3.0M for two
+/// lines, 2.7M for four, 3.7M for eight (round 6, finding 79).
+const STABILITY_BUDGET: usize = 17920;
 
 /// The largest end-voltage error of the reference circuits the setup accepts [V], for a 1 V drive: the stated accuracy of
 /// a coupled loss, `ToleranceContract::COUPLED_LINE_FIT` (deviation CPL-5). Above it the setup is refused by name.
@@ -593,6 +595,24 @@ impl ReferenceLoad {
     }
 }
 
+/// Why a fit is not shown stable (`stability_doubt`).
+enum StabilityDoubt {
+    /// The check found a zero, or a turn it could not resolve, in the circuit of this load.
+    Circuit(ReferenceLoad),
+    /// The check did not end within its most frequencies, so it says nothing of the fit (round 6, finding 79).
+    Unfinished,
+}
+
+impl StabilityDoubt {
+    /// The refusal of a fit for this doubt.
+    pub fn message(self) -> str {
+        match self {
+            StabilityDoubt::Circuit(load) => load.unstable_message(),
+            StabilityDoubt::Unfinished => "cpl: the stability check of the fitted line ran out of frequencies before it ended, so the line may be stable or not, during setup of CPL",
+        }
+    }
+}
+
 /// The two choices of the extra poles of a fit.
 enum ExtraPoles {
     /// `WAVE_POLE_FACTORS`.
@@ -685,8 +705,8 @@ struct CheckedFit<const N: usize> {
     pub terms: FittedTerms<N>,
     /// Its largest end-voltage error in the reference circuits [V] (`reference_error`).
     pub error: f64,
-    /// The first reference circuit the fit is not shown stable in (`unstable_load`), asked of a fit within `FIT_BOUND`.
-    pub unstable: Option<ReferenceLoad>,
+    /// Why the fit is not shown stable, if it is not (`stability_doubt`), asked of a fit within `FIT_BOUND`.
+    pub unstable: Option<StabilityDoubt>,
 }
 
 /// The basis functions of one mode's poles at one frequency, as `basis_values` orders them.
@@ -1343,7 +1363,7 @@ fn rounding_cleared<const N: usize>(matrix: [[f64; N]; N]) -> [[f64; N]; N] {
 
 /// Refuses by name, `message`, a loss matrix that is not positive semidefinite, an eigenvalue below `-DEFINITE_TOLERANCE`
 /// of the largest (deviation CPL-6): a line with a negative loss is active, has no decaying equilibrium, and its
-/// high-frequency network is not the passive one the stability check rests on (`unstable_load`). Asked where the loss
+/// high-frequency network is not the passive one the stability check rests on (`stability_doubt`). Asked where the loss
 /// couples the modes; a loss the modes diagonalize runs as its modes, each a single lossy line, as `txl` runs it.
 fn refuse_indefinite<const N: usize>(loss: [[f64; N]; N], message: str) {
     let diagonalized = jacobi_diagonalization(loss);
@@ -1437,8 +1457,8 @@ fn coupled_line_approximation<const N: usize>(r: [[f64; N]; N], l: [[f64; N]; N]
 /// line's even admittance and odd impedance to first order there (`equilibrium_targets`). The fit whose poles suit the line
 /// (`preferred_poles`) is checked first, its reference error over the four reference circuits at most `FIT_BOUND` and stable
 /// in each; the other is made and checked only when that one is refused. A line neither fits is refused by name: by
-/// `refused_fit` with the smaller error, or for the circuit a fit within the bound is not shown stable in (fix rounds 4b and
-/// 5, findings 59 and 74). The fitted line is not passive at low frequency when `G = 0` or `R` is singular (deviation CPL-9).
+/// `refused_fit` with the smaller error, or by the reason a fit within the bound is not shown stable (fix rounds 4b and 5,
+/// findings 59 and 74). The fitted line is not passive at low frequency when `G = 0` or `R` is singular (deviation CPL-9).
 fn fitted_terms<const N: usize>(approximation: CoupledLineApproximation<N>, line: ModalLine<N>) -> CoupledLineApproximation<N> {
     // the equilibrium first: a line it refuses (deviation CPL-6) reaches no Padé form of a mode of negative conductance
     let equilibrium = equilibrium_terms(line);
@@ -1501,14 +1521,14 @@ fn least_eigenvalue<const N: usize>(matrix: [[f64; N]; N]) -> f64 {
     least
 }
 
-/// The fit of `sampled` with the extra poles `extra`, its reference error and, where that is within `FIT_BOUND`, the
-/// reference circuit it is not shown stable in, if any.
+/// The fit of `sampled` with the extra poles `extra`, its reference error and, where that is within `FIT_BOUND`, the reason it
+/// is not shown stable, if any.
 fn checked_fit<const N: usize>(modes: [[f64; N]; N], sampled: SampledLine<N>, extra: ExtraPoles, equilibrium: EquilibriumTerms<N>) -> CheckedFit<N> {
     let terms = fitted_terms_at(sampled, fit_poles(sampled.line, extra), equilibrium);
     let physical = line_terms(modes, terms);
     let error = reference_error(modes, sampled, physical);
     let unstable = if error <= FIT_BOUND {
-        unstable_load(physical, sampled.line)
+        stability_doubt(physical, sampled.line)
     } else {
         None
     };
@@ -1525,15 +1545,15 @@ impl<const N: usize> CheckedFit<N> {
     }
 }
 
-/// The refusal of a line neither fit of which is accepted: the circuit a fit within the bound is not shown stable in, else
-/// the smaller of the two errors.
+/// The refusal of a line neither fit of which is accepted: the reason a fit within the bound is not shown stable, else the
+/// smaller of the two errors.
 fn refused_line<const N: usize>(first: CheckedFit<N>, second: CheckedFit<N>) -> CoupledLineApproximation<N> {
     match first.unstable {
-        Some(load) => return panic(load.unstable_message()),
+        Some(doubt) => return panic(doubt.message()),
         None => {}
     }
     match second.unstable {
-        Some(load) => return panic(load.unstable_message()),
+        Some(doubt) => return panic(doubt.message()),
         None => {}
     }
     if first.error <= second.error || !(second.error == second.error) {
@@ -2481,7 +2501,7 @@ fn stability_ratios<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>, f
 }
 
 /// The moduli of the slowest and the fastest pole of the fitted terms. The stability of the fit rests on every pole of it in
-/// the left half plane (`unstable_load`); one that is not is refused by name (fix round 5, finding 69).
+/// the left half plane (`stability_doubt`); one that is not is refused by name (fix round 5, finding 69).
 fn pole_span<const N: usize>(terms: FittedTerms<N>) -> (f64, f64) {
     let slowest = terms.admittance.main[0][0][0].poles[0].abs();
     let fastest = slowest;
@@ -2501,8 +2521,9 @@ fn pole_span<const N: usize>(terms: FittedTerms<N>) -> (f64, f64) {
     (slowest, fastest)
 }
 
-/// The first reference circuit `terms`, in the coordinates of the lines, are not shown stable in, or `None` (fix round 4b,
-/// finding 59, deviation CPL-9), by the argument principle. The natural frequencies of a circuit are the zeros of
+/// The first reference circuit `terms`, in the coordinates of the lines, are not shown stable in, `Unfinished` where the
+/// check does not end within `STABILITY_BUDGET`, or `None` (fix round 4b, finding 59, deviation CPL-9), by the argument
+/// principle. The natural frequencies of a circuit are the zeros of
 /// `det M(s)`, whose only poles are the fit's, all in the left half plane (`pole_span` refuses another). `M_inf` is the same
 /// circuit of the line's high-frequency network, the constants of the fit and its delays: with `R` and `G` positive
 /// semidefinite it is a bundle of distortionless lines whose attenuation `exp(E0)` is a contraction in the power waves of its
@@ -2514,14 +2535,14 @@ fn pole_span<const N: usize>(terms: FittedTerms<N>) -> (f64, f64) {
 /// fastest pole, so turns no more. A step is at most a fraction of the frequency, which doubles up to `STABILITY_GROWTH` while
 /// `r` is calm and halves when a step turns it by `STABILITY_STEP_TURN`, and at most `STABILITY_TURN` of the longest round trip,
 /// wider by the loss of the least lossy one.
-fn unstable_load<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>) -> Option<ReferenceLoad> {
+fn stability_doubt<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>) -> Option<StabilityDoubt> {
     let (slowest, fastest) = pole_span(terms);
     let resolved = STABILITY_TURN * resonance_width(line);
     let loads = ReferenceLoad::all();
     let previous = stability_ratios(terms, line, 0.0);
     for l in 0..4 {
         if !(previous[l].real > 0.0) {
-            return Some(loads[l]);
+            return Some(StabilityDoubt::Circuit(loads[l]));
         }
     }
     let turned = [0.0; 4];
@@ -2529,7 +2550,7 @@ fn unstable_load<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>) -> O
     let step = STABILITY_START * slowest;
     let growth = STABILITY_GROWTH / (N as f64);
     let settled_from = 0.0;
-    let points = 0u32;
+    let points = 0usize;
     let halvings = 0u32;
     while settled_from == 0.0 || reached < STABILITY_SPAN * settled_from {
         let current = stability_ratios(terms, line, reached + step);
@@ -2547,8 +2568,11 @@ fn unstable_load<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>) -> O
             settled = settled && current[l].minus(Complex::real_number(1.0)).magnitude() < STABILITY_SETTLED;
         }
         points += 1;
-        if points > STABILITY_POINTS || halvings > STABILITY_HALVINGS {
-            return Some(loads[sharpest]);
+        if halvings > STABILITY_HALVINGS {
+            return Some(StabilityDoubt::Circuit(loads[sharpest]));
+        }
+        if points * N * N > STABILITY_BUDGET {
+            return Some(StabilityDoubt::Unfinished);
         }
         if sharpest_turn < STABILITY_STEP_TURN {
             halvings = 0;
@@ -2576,7 +2600,7 @@ fn unstable_load<const N: usize>(terms: FittedTerms<N>, line: ModalLine<N>) -> O
     }
     for l in 0..4 {
         if !(turned[l].abs() < QUARTER_TURN) {
-            return Some(loads[l]);
+            return Some(StabilityDoubt::Circuit(loads[l]));
         }
     }
     None

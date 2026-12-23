@@ -573,9 +573,8 @@ impl LineRefusal {
     fn outcome(placement: &str) -> Result<(), String> {
         let scratch = tempfile::tempdir().expect("a scratch directory");
         let path = scratch.path().join("refusal.msl");
-        let text = format!(
-            "use std::spice::line::{{CoupledTransmissionLines, SingleLossyTransmissionLine}};\nmodule Top() {{ signal a1: Electrical; signal a2: Electrical; signal a3: Electrical; signal b1: Electrical; signal b2: Electrical; signal b3: Electrical; {placement} }}\n"
-        );
+        let signals: String = (1..=8).map(|line| format!("signal a{line}: Electrical; signal b{line}: Electrical; ")).collect();
+        let text = format!("use std::spice::line::{{CoupledTransmissionLines, SingleLossyTransmissionLine}};\nmodule Top() {{ {signals}{placement} }}\n");
         std::fs::write(&path, text).expect("the design is written");
         ParityProject::new(&path).elaborate("Top").map(|_| ()).map_err(|refusal| refusal.to_string())
     }
@@ -695,7 +694,7 @@ fn the_square_root_of_a_shared_return_settles_at_the_lowest_samples() {
     LineRefusal::runs(&LineRefusal::three(r, l, c, "0.4206"));
 }
 
-/// A bundle of eight coupled lines: finding 74, the most the module admits.
+/// A bundle of eight coupled lines, the most the module admits: finding 74.
 struct EightLines;
 
 impl EightLines {
@@ -706,7 +705,7 @@ impl EightLines {
     }
 
     /// The bundle, 0.3 m long, its resistances `scale` times 5 to 12 ohm/m on the diagonal and 1 ohm/m between lines.
-    fn design(scale: f64) -> String {
+    fn scaled(scale: f64) -> String {
         let r = Self::matrix(|i, j| scale * if i == j { 5.0 + i as f64 } else { 1.0 });
         let l = Self::matrix(|i, j| if i == j { 3e-7 } else { 6e-8 / i.abs_diff(j) as f64 });
         let c = Self::matrix(|i, j| match i.abs_diff(j) {
@@ -715,24 +714,28 @@ impl EightLines {
             _ => -1e-12,
         });
         let g = Self::matrix(|_, _| 0.0);
-        let ends = |side: &str| (1..=8).map(|line| format!("{side}{line}")).collect::<Vec<_>>();
-        let signals: String = ends("a").iter().chain(&ends("b")).map(|node| format!("signal {node}: Electrical; ")).collect();
-        let (near, far) = (ends("a").join(", "), ends("b").join(", "));
-        format!("use std::spice::line::CoupledTransmissionLines;\nmodule Top() {{ {signals}let p1 = CoupledTransmissionLines::<8> {{ r: {r}, l: {l}, g: {g}, c: {c}, length: 0.3 }}([{near}], [{far}]); }}\n")
+        let ends = |side: &str| (1..=8).map(|line| format!("{side}{line}")).collect::<Vec<_>>().join(", ");
+        format!("let p1 = CoupledTransmissionLines::<8> {{ r: {r}, l: {l}, g: {g}, c: {c}, length: 0.3 }}([{}], [{}]);", ends("a"), ends("b"))
     }
 }
 
 #[test]
 fn eight_lines_with_a_coupled_loss_are_set_up_within_the_step_limit() {
     // finding 74: the setup of a coupled loss of eight lines, ten times the resistance of a cable, ends within Appendix C.2
-    let scratch = tempfile::tempdir().expect("a scratch directory");
-    let path = scratch.path().join("eight.msl");
-    std::fs::write(&path, EightLines::design(10.0)).expect("the design is written");
-    let outcome = ParityProject::new(&path).elaborate("Top").map(|_| ()).map_err(|refusal| refusal.to_string());
-    assert!(outcome.is_ok(), "refused with:\n{}", outcome.unwrap_err());
+    LineRefusal::runs(&EightLines::scaled(10.0));
 }
 
-/// The stability check of the fitted line (`unstable_load` of coupled.msl) on a fit moved away from the one the setup
+#[test]
+fn four_lines_whose_stability_check_is_long_run() {
+    // finding 79: the check of this line ends at 401 frequencies, of the 1120 four lines may take
+    let r = "[[1160.0, 78.3, -164.0, -531.0], [78.3, 296.0, -164.0, 21.4], [-164.0, -164.0, 889.0, -470.0], [-531.0, 21.4, -470.0, 3370.0]]";
+    let l = "[[2.24e-07, 6.98e-08, 3.38e-08, 2.69e-08], [6.98e-08, 2.99e-07, 8.08e-08, 2.78e-08], [3.38e-08, 8.08e-08, 2.36e-07, 8.45e-08], [2.69e-08, 2.78e-08, 8.45e-08, 2.02e-07]]";
+    let g = "[[0.00361, 0.00111, -0.000603, 0.000136], [0.00111, 0.0149, -0.00123, -0.000608], [-0.000603, -0.00123, 0.00839, -0.000431], [0.000136, -0.000608, -0.000431, 0.00395]]";
+    let c = "[[8.24e-11, -1.2e-11, -1.22e-11, -1.29e-12], [-1.2e-11, 9.59e-11, -1.16e-11, -1.72e-12], [-1.22e-11, -1.16e-11, 8.25e-11, -2.2e-11], [-1.29e-12, -1.72e-12, -2.2e-11, 8.88e-11]]";
+    LineRefusal::runs(&format!("let p1 = CoupledTransmissionLines::<4> {{ r: {r}, l: {l}, g: {g}, c: {c}, length: 0.293 }}([a1, a2, a3, a4], [b1, b2, b3, b4]);"));
+}
+
+/// The stability check of the fitted line (`stability_doubt` of coupled.msl) on a fit moved away from the one the setup
 /// keeps: a copy of coupled.msl with two functions that change the fit of the `cpl_mixed_ac` line and ask the check. No line of
 /// the measured domain fails it by itself.
 struct MovedFit;
@@ -773,8 +776,8 @@ fn probe_fit(line: ModalLine<2>) -> FittedTerms<2> {
 
 /// 1 when `terms` is shown stable, refused as the setup refuses it otherwise.
 fn probe_outcome(terms: FittedTerms<2>, line: ModalLine<2>) -> f64 {
-    match unstable_load(line_terms(probe_modes(), terms), line) {
-        Some(load) => return panic(load.unstable_message()),
+    match stability_doubt(line_terms(probe_modes(), terms), line) {
+        Some(doubt) => return panic(doubt.message()),
         None => {}
     }
     1.0
@@ -813,9 +816,17 @@ pub fn checked_with_a_pole_moved(scale: f64) -> f64 {
 
     /// The elaboration of a design that asks `function` of the copy with `argument`: nothing, or the text of its refusal.
     fn checked(function: &str, argument: f64) -> Result<(), String> {
+        Self::checked_in(&Self::source(), function, argument)
+    }
+
+    /// The text of coupled.msl.
+    fn source() -> String {
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-language/std/spice/line/coupled.msl")).expect("coupled.msl")
+    }
+
+    /// `checked` on a copy of the text `text`.
+    fn checked_in(text: &str, function: &str, argument: f64) -> Result<(), String> {
         let scratch = tempfile::tempdir().expect("a scratch directory");
-        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../piperine-language/std/spice/line/coupled.msl");
-        let text = std::fs::read_to_string(source).expect("coupled.msl");
         std::fs::write(scratch.path().join("coupled.msl"), format!("{text}{}", Self::PROBE)).expect("the copy is written");
         let path = scratch.path().join("moved.msl");
         let design = format!(
@@ -843,6 +854,17 @@ fn the_stability_check_refuses_a_term_with_a_pole_in_the_right_half_plane() {
     assert!(kept.is_ok(), "refused with:\n{}", kept.unwrap_err());
     let refused = MovedFit::checked("checked_with_a_pole_moved", -1.0).expect_err("a growing term is refused");
     assert!(refused.contains("cpl: a pole of the fitted line is not in the left half plane during setup of CPL"), "{refused}");
+}
+
+#[test]
+fn a_stability_check_that_runs_out_of_frequencies_says_so() {
+    // finding 79: a stable fit whose check may take 10 frequencies is refused for that, not as unstable
+    let budget = "const STABILITY_BUDGET: usize = 17920;";
+    let source = MovedFit::source();
+    assert!(source.contains(budget), "coupled.msl declares the budget of the check");
+    let shortened = source.replace(budget, "const STABILITY_BUDGET: usize = 40;");
+    let refused = MovedFit::checked_in(&shortened, "checked_with_a_pole_moved", 1.0).expect_err("an unfinished check is refused");
+    assert!(refused.contains("cpl: the stability check of the fitted line ran out of frequencies before it ended"), "{refused}");
 }
 
 #[test]

@@ -47,7 +47,7 @@ STABILITY_CALM = 0.1                   # coupled.msl: one that turns it by less 
 STABILITY_HALVINGS = 12                # coupled.msl: the halvings in a row that fail the check
 STABILITY_SETTLED = 0.25               # coupled.msl: the check ends with the ratio within this of 1 ..
 STABILITY_SPAN = 3.0                   # coupled.msl: .. over this factor of frequency above the fastest pole
-STABILITY_POINTS = 280                 # coupled.msl: the most frequencies of the check
+STABILITY_BUDGET = 17920               # coupled.msl: the most frequencies of the check of n lines, times n^2 (280 at 8)
 REFERENCE_RESISTANCE = 50.0            # coupled.msl: the terminations of the reference circuit of the self-check
 FIT_BOUND = 1.0e-2                     # coupled.msl: the largest end-voltage error of the reference circuits accepted [V]
 SINGULAR_PIVOT = 1.0e-300   # coupled.msl: below it a complex matrix is singular
@@ -651,8 +651,11 @@ class ReferenceCircuit:
         return worst
 
 
+UNFINISHED = "unfinished"
+
+
 class Stability:
-    """The stability of the fitted line in its four reference circuits (coupled.msl `refuse_unstable`), by the argument
+    """The stability of the fitted line in its four reference circuits (coupled.msl `stability_doubt`), by the argument
     principle. The circuit's natural frequencies are the zeros of det M(s), M entire but for the poles of the fit, all in
     the left half plane. M_inf is the same circuit of the line's high-frequency network, the constants of the fit and its
     delays: with R and G positive semidefinite a bundle of distortionless lines whose attenuation exp(E0) is a contraction
@@ -683,9 +686,9 @@ class Stability:
         fitted = ReferenceReduction(modal, *self.fit.parts(s)); wave = ReferenceReduction(modal, *self.asymptote(s))
         return np.array([fitted.determinant(load, s) / wave.determinant(load, s) for load in ReferenceCircuit.LOADS])
 
-    def unstable_load(self):
-        """The first reference circuit whose check fails, or None; a pole of the fit not in the left half plane, on which the
-        argument rests, is refused by name (finding 69)."""
+    def stability_doubt(self):
+        """The first reference circuit whose check fails, UNFINISHED where the check runs out of frequencies, or None; a pole
+        of the fit not in the left half plane, on which the argument rests, is refused by name (finding 69)."""
         f = self.fit; m = f.modal; loads = ReferenceCircuit.LOADS
         terms = [t for basis in [f.admittance_basis] + f.propagation_bases for t in basis.terms]
         if not all(a < 0.0 for _, a, _ in terms):
@@ -705,8 +708,10 @@ class Stability:
             current = self.ratios(reached + step); points += 1
             turns = np.angle(current / previous)
             sharpest = int(np.argmax(np.abs(turns)))        # the first that is not a number, if one is not
-            if points > STABILITY_POINTS or halvings > STABILITY_HALVINGS:
+            if halvings > STABILITY_HALVINGS:
                 return loads[sharpest]
+            if points * m.n * m.n > STABILITY_BUDGET:
+                return UNFINISHED
             if not abs(turns[sharpest]) < STABILITY_STEP_TURN:
                 halvings += 1; growth *= 0.5; step *= 0.5
                 continue
@@ -738,12 +743,14 @@ class FittedLine:
             fit = CoupledFit(r, l, g, c, length, low=low)
             error = ReferenceCircuit(fit).error()
             stability = Stability(fit)
-            load = stability.unstable_load() if error <= FIT_BOUND else None
+            load = stability.stability_doubt() if error <= FIT_BOUND else None
             checked.append((error, load))
             if error <= FIT_BOUND and load is None:
                 self.fit, self.reference_error, self.stability = fit, error, stability
                 return
         for _, load in checked:
+            if load == UNFINISHED:
+                raise ValueError("cpl: the stability check of the fitted line ran out of frequencies before it ended, so the line may be stable or not, during setup of CPL")
             if load is not None:
                 raise ValueError(f"cpl: the fitted line is not shown stable in the reference circuit with a {load} far end during setup of CPL")
         error = np.nanmin([error for error, _ in checked])
