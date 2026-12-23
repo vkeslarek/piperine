@@ -54,15 +54,15 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-abi` | 2 | 100 | 101 | 0 | 4861 | 0 |
 | `piperine-abi-macros` | 1 | 4 | 77 | 0 | 2817 | 0 |
 | `piperine-analog-solver` | 3 | 87 | 53 | 0 | 2818 | 0 |
-| `piperine-api` | 6 | 552 | 97 | 0 | 17493 | 172 |
-| `piperine-cli` | 3 | 151 | 10 | 0 | 4034 | 87 |
+| `piperine-api` | 6 | 562 | 97 | 0 | 17735 | 172 |
+| `piperine-cli` | 3 | 152 | 10 | 0 | 4049 | 87 |
 | `piperine-device-fixtures` | 1 | 4 | 0 | 0 | 545 | 0 |
-| `piperine-digital-solver` | 3 | 212 | 8 | 0 | 6687 | 0 |
+| `piperine-digital-solver` | 3 | 213 | 8 | 0 | 6715 | 0 |
 | `piperine-heap-fixtures` | 0 | 0 | 1 | 0 | 0 | 0 |
 | `piperine-interp` | 0 | 0 | 0 | 0 | 0 | 0 |
 | `piperine-ir` | 2 | 245 | 1 | 0 | 12676 | 0 |
 | `piperine-ir-fixtures` | 1 | 2 | 0 | 1 | 60 | 0 |
-| `piperine-language` | 17 | 2274 | 12 | 0 | 55125 | 249 |
+| `piperine-language` | 17 | 2283 | 12 | 0 | 55453 | 249 |
 | `piperine-language-fixtures` | 1 | 7 | 0 | 0 | 64 | 0 |
 | `piperine-mcu` | 1 | 21 | 57 | 0 | 1021 | 0 |
 | `piperine-mcu-fixtures` | 0 | 0 | 6 | 0 | 0 | 0 |
@@ -71,11 +71,11 @@ the crate `piperine-interp` was removed by the feature `interpreter-removal` (T3
 | `piperine-parity` | 12 | 1045 | 87 | 0 | 26443 | 472 |
 | `piperine-plan` | 2 | 127 | 7 | 0 | 5567 | 0 |
 | `piperine-project` | 1 | 54 | 0 | 0 | 1372 | 0 |
-| `piperine-repository-guards` | 9 | 137 | 93 | 1 | 4175 | 27 |
-| `piperine-solver` | 7 | 329 | 41 | 1 | 10821 | 1 |
+| `piperine-repository-guards` | 9 | 138 | 93 | 1 | 4198 | 27 |
+| `piperine-solver` | 7 | 332 | 41 | 1 | 10900 | 1 |
 | `piperine-transpile` | 6 | 237 | 88 | 1 | 13877 | 60 |
 | `piperine-python` | 0 | 0 | 5 | 0 | 0 | 0 |
-| **total** | **84** | **6119** | **744** | **5** | **190854** | **1377** |
+| **total** | **84** | **6144** | **744** | **5** | **191569** | **1377** |
 
 ## Difference
 
@@ -87,15 +87,15 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-abi` | -9 | +48 | +0 |
 | `piperine-abi-macros` | +1 | +4 | +0 |
 | `piperine-analog-solver` | -10 | +21 | +0 |
-| `piperine-api` | -20 | +324 | -211 |
-| `piperine-cli` | -7 | -44 | -72 |
+| `piperine-api` | -20 | +334 | -211 |
+| `piperine-cli` | -7 | -43 | -72 |
 | `piperine-device-fixtures` | +1 | +4 | +0 |
-| `piperine-digital-solver` | -13 | +48 | +0 |
+| `piperine-digital-solver` | -13 | +49 | +0 |
 | `piperine-heap-fixtures` | +0 | +0 | +0 |
 | `piperine-interp` | -7 | -57 | +0 |
 | `piperine-ir` | -13 | +83 | +0 |
 | `piperine-ir-fixtures` | +1 | +2 | +0 |
-| `piperine-language` | -64 | +754 | -39 |
+| `piperine-language` | -64 | +763 | -39 |
 | `piperine-language-fixtures` | +1 | +7 | +0 |
 | `piperine-mcu` | +1 | +21 | +0 |
 | `piperine-numbers` | -6 | +13 | -155 |
@@ -103,11 +103,11 @@ After minus before, for the three columns the feature set out to move: targets, 
 | `piperine-parity` | -50 | +449 | -152 |
 | `piperine-plan` | -7 | +66 | +0 |
 | `piperine-project` | -4 | +1 | +0 |
-| `piperine-repository-guards` | +9 | +137 | +27 |
-| `piperine-solver` | -49 | -15 | -2 |
+| `piperine-repository-guards` | +9 | +138 | +27 |
+| `piperine-solver` | -49 | -12 | -2 |
 | `piperine-transpile` | -23 | +120 | -85 |
 | `piperine-python` | +0 | +0 | +0 |
-| **total** | **-290** | **+2060** | **-825** |
+| **total** | **-290** | **+2085** | **-825** |
 
 The suite is 84 targets, not 374, with 6 119 integration tests, not 4 059, the unit tests rising from 306 to 744 (tests that
 moved into `src/`), and 5 targets of three tests or fewer, not 89 (every total is the sum of its rows, which the `suite` guard checks). The run time fell: 1 377 s against 2 202 s, 825 s (37 %) less.
