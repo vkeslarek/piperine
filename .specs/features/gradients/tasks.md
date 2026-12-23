@@ -170,8 +170,8 @@ T40 -> T41
 **Executor**: Sonnet implements, Opus verifies (Opus takes over after three failed verifications)
 
 **Done when**:
-- [ ] six sections, each with the command that produced it
-- [ ] the stop condition of (2) is answered in the first line
+- [x] six sections, each with the command that produced it
+- [x] the stop condition of (2) is answered in the first line
 
 **Tests**: review: every section names its command; read by T8
 **Gate**: none: no cargo in phase 1; compiled in T35
