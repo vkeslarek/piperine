@@ -8,6 +8,7 @@ use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::request::RunSpec;
+use crate::session::ParamTrial;
 use crate::table::Table;
 
 impl Sweep {
@@ -32,9 +33,11 @@ impl Sweep {
     /// path, then the columns of the first point that ran; each row of a point after the point's values. Every point reaches
     /// `sink`; one that failed, or whose columns are not the first one's (`P0010`), adds no row and the sweep goes on.
     ///
-    /// An axis of no param is `E0801` and an axis of no point `P0010`, before any point runs.
+    /// An axis of no param is `E0801`, an axis of no point `P0010` and a value its param cannot take `E0802`, before any point
+    /// runs. A value a `where` refuses is a point that is not simulated ([`Failure::is_refused_by_where`]).
     pub fn run(&self, design: &CompiledDesign, spec: &RunSpec, options: &BatchOptions, sink: &mut dyn BatchSink) -> Result<Table, Failure> {
         let mut grid = SweepGrid::of(self, design.ir(), design.ir().top().path())?;
+        grid.refuse_unreadable(&ParamTrial::of(design, &spec.point())?)?;
         let mut table = SweepTable::new(grid.labels());
         BatchRunner::new(design, spec, options).run(&mut grid, &mut |outcome: PointOutcome| {
             let shown = outcome.shown().and_then(|result| {

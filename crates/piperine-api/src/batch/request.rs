@@ -10,6 +10,7 @@ use crate::compiled_design::CompiledDesign;
 use crate::failure::Failure;
 use crate::host_value::HostValue;
 use crate::request::RunSpec;
+use crate::session::ParamTrial;
 
 impl Batch {
     /// The batch `spec` asks, `None` for a request with no batch key. `P0010` naming the keys for keys that do not go together,
@@ -119,6 +120,7 @@ impl SweptRun<'_> {
     fn run(&self, sink: &mut dyn BatchSink) -> Result<Vec<SweptReport>, Failure> {
         let ir = self.design.ir();
         let grid = SweepGrid::of(self.sweep, ir, ir.top().path())?;
+        grid.refuse_unreadable(&ParamTrial::of(self.design, &self.spec.point())?)?;
         let draws = self.monte_carlo.draws;
         // the sink numbers every draw of every point
         if u32::try_from(grid.len()).ok().and_then(|points| points.checked_mul(draws)).is_none() {
@@ -147,8 +149,9 @@ impl SweptRun<'_> {
         point: &BatchPoint,
         sink: &mut dyn BatchSink,
     ) -> Result<MonteCarloReport, Failure> {
-        let spec = self.spec.with_values(self.design, &point.values)?;
         let design = designs.design(self.spec, point)?;
+        let spec = point.request_on(&design, self.spec)?;
+        self.monte_carlo.opened(&design, &spec, self.options)?;
         let mut numbered = SweptSink { sink, first: point.index * self.monte_carlo.draws, values: &point.values };
         self.monte_carlo.run(&design, &spec, self.options, &mut numbered)
     }

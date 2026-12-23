@@ -1,5 +1,5 @@
 //! `piperine run` and `piperine test` of a batch: what each prints and the exit code, on the project
-//! `tests/projects/batches` (a swept RC low-pass, a Monte Carlo divider and the sizing of an RC).
+//! `tests/projects/batches` (a swept RC low-pass, a Monte Carlo divider, the sizing of an RC and the centring of a threshold).
 
 use std::process::Output;
 
@@ -121,5 +121,56 @@ fn a_sweep_plots_one_curve_for_each_point() {
     assert_eq!(svg.matches("<path class=\"series\"").count(), 6, "{svg}");
     for value in ["r1.r = 1000)", "r1.r = 2000)", "r1.r = 4000)"] {
         assert!(svg.contains(value), "`{value}` in\n{svg}");
+    }
+}
+
+#[test]
+fn a_batch_that_simulated_nothing_does_not_pass() {
+    // `r1.r` has `where r > 0.0`, and every value given it is negative
+    for run in ["refused_sweep", "refused_draws", "refused_swept_draws"] {
+        let out = BatchProject::piperine(&["test", run]);
+        let text = PiperineProcess::text(&out.stdout);
+        assert_eq!(out.status.code(), Some(1), "{text}\n{}", PiperineProcess::text(&out.stderr));
+        assert_eq!(text.lines().next(), Some(format!("FAIL {run} (nothing was simulated)").as_str()), "{text}");
+        assert!(text.contains("E0802"), "each value is reported:\n{text}");
+    }
+}
+
+#[test]
+fn a_candidate_of_a_yield_shows_its_yield_and_whether_a_draw_passes() {
+    // `centre` starts 10 mV off with a 10 mV offset, within the 15 mV window for some draws; `off_centre` starts 400 mV off,
+    // 40 deviations away, where no draw passes
+    let candidates = |run: &str| -> Vec<String> {
+        let out = PiperineProcess::text(&BatchProject::piperine(&["run", run]).stdout);
+        out.lines().filter(|line| line.starts_with("candidate ")).map(str::to_string).collect()
+    };
+    let near = candidates("centre");
+    assert!(near[0].starts_with("candidate 0: ") && near[0].contains(" | yield = ") && near[0].ends_with(" | feasible"), "{near:?}");
+    let far = candidates("off_centre");
+    assert!(far[0].contains(" | yield = 0.000000e0 | infeasible"), "{far:?}");
+    for line in near.iter().chain(&far) {
+        assert_eq!(line.contains("yield = 0.000000e0"), line.ends_with(" | infeasible"), "{line}");
+    }
+    // one iteration from there finds no design that works, which the run says and `test` does not pass
+    let out = BatchProject::piperine(&["test", "off_centre"]);
+    assert_eq!(out.status.code(), Some(1), "{}", PiperineProcess::text(&out.stdout));
+    assert!(PiperineProcess::text(&out.stderr).contains("`yield` is 0 at the best one"), "{}", PiperineProcess::text(&out.stderr));
+}
+
+#[test]
+fn smo08_ac16_test_passes_good_draws_and_fails_a_fatal_and_a_draw_that_did_not_run() {
+    let test = |run: &str| {
+        let out = BatchProject::piperine(&["test", run]);
+        (out.status.code(), PiperineProcess::text(&out.stdout).to_string())
+    };
+    // 1 ohm in 1 kohm moves `out` by 0.25 mV at most, well inside the 5 mV window
+    let (code, text) = test("steady");
+    assert_eq!((code, text.lines().next()), (Some(0), Some("PASS steady (4 draws)")), "{text}");
+    assert!(text.lines().any(|line| line == "yield: 100 % (4 of 4 draws)") && text.ends_with("1 runs, 1 passed, 0 failed\n"), "{text}");
+    // every draw calls `fatal`, its `require` passing; then every solve fails
+    for (run, why) in [("breaking", "broken"), ("stalling", "point 0 (Brittle.gain = ")] {
+        let (code, text) = test(run);
+        assert_eq!((code, text.lines().next()), (Some(1), Some(format!("FAIL {run} (4 of 4 draws failed)").as_str())), "{text}");
+        assert!(text.contains(why), "{text}");
     }
 }

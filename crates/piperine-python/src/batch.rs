@@ -489,6 +489,12 @@ impl NativePointResult {
     fn records(&self, py: Python<'_>) -> PyResult<Vec<Py<NativeRecord>>> {
         NativeRecords::of(py, &self.point.records)
     }
+
+    /// The yield of a candidate of a yield optimization, `None` for any other point.
+    #[getter]
+    fn yield_share(&self) -> Option<f64> {
+        self.point.yield_share
+    }
 }
 
 /// The native mirror of one draw of a Monte Carlo run.
@@ -499,7 +505,7 @@ pub(crate) struct NativeDraw {
     index: u32,
     /// The value drawn for each param, by full path.
     values: Vec<(String, f64)>,
-    /// The last margin of each target.
+    /// The last margin of each target, by its full path.
     targets: Vec<(String, f64)>,
     /// Whether every record of each `require` passed.
     requires: Vec<(String, bool)>,
@@ -527,7 +533,7 @@ impl NativeDraw {
         };
         match &draw.result {
             Ok(result) => {
-                mirror.targets = result.targets.clone();
+                mirror.targets = result.targets.iter().map(|target| (target.label(), target.margin)).collect();
                 mirror.requires = result.requires.iter().map(|(name, verdict)| (name.clone(), *verdict == CheckVerdict::Pass)).collect();
                 mirror.fatal = result.fatal;
             }
@@ -551,7 +557,7 @@ impl NativeDraw {
         self.values.clone()
     }
 
-    /// The last margin of each target.
+    /// The last margin of each target, by its full path.
     #[getter]
     fn targets(&self) -> Vec<(String, f64)> {
         self.targets.clone()

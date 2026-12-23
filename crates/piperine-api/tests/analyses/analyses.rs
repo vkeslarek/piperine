@@ -676,17 +676,17 @@ fn pss_takes_the_sessions_step_budget() {
 #[test]
 fn a_where_holds_at_equality_and_reads_the_other_params() {
     // Part III 8.1 and §0.3: `x >= 0.0` takes 0; `v_release < v_pick` is checked against the
-    // pick's value now. Each entry of a table is one host `set`, applied in order, and §8.1.23
-    // re-checks every dependent `where` at each: a table that passes through an invalid state is
-    // refused even when its end state is valid
+    // pick's value. The entries of a request are written together (Part VIII §23.1 rule 6): every
+    // `where` is judged on the values the run starts with, so the order of the entries decides
+    // nothing, and a table one `set` after another would refuse half way is taken in either order
     // `fixtures/bounded_params.msl`: a `Thresh` with a param bounded below by a constant
     // (`x >= 0.0`) and one bounded by another param (`v_release < v_pick`); the CLI tests share it
     let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/bounded_params.msl");
     let overrides = |params: &[(&str, f64)]| AnalysisOverrides::with_params(RequestOverrides { top: Some("Top".into()), ..AnalysisOverrides::op(&["a"]) }, params);
-    for accepted in [&[("Top.t.x", 0.0)][..], &[("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.2)], &[("Top.t.v_release", 0.5), ("Top.t.v_pick", 1.0)]] {
+    for accepted in [&[("Top.t.x", 0.0)][..], &[("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.2)], &[("Top.t.v_release", 0.5), ("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 0.5)]] {
         AnalysisRun::run(&file, overrides(accepted)).unwrap_or_else(|f| panic!("{accepted:?}: {f}"));
     }
-    for refused in [&[("Top.t.x", -1.0)][..], &[("Top.t.v_release", 2.0)], &[("Top.t.v_release", 2.5)], &[("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 0.5)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 1.5)]] {
+    for refused in [&[("Top.t.x", -1.0)][..], &[("Top.t.v_release", 2.0)], &[("Top.t.v_release", 2.5)], &[("Top.t.v_pick", 1.0)], &[("Top.t.v_pick", 1.0), ("Top.t.v_release", 1.5)], &[("Top.t.v_release", 1.5), ("Top.t.v_pick", 1.0)]] {
         match AnalysisRun::run(&file, overrides(refused)) {
             Err(Failure::Host { code: "E0802", .. }) => {}
             other => panic!("{refused:?}: expected E0802, found {other:?}"),

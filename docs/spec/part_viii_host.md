@@ -100,9 +100,17 @@ param path (PARA REVISAO). A **host drive** writes one of the drives the host ho
    is a host commit due at `(t, 0)`, collected at step 2 of §15 (§15.2).
 5. Monte Carlo is a host loop. It assigns a distribution to any param by path, draws per
    instance or globally, and sets the values before elaboration. A value of a non-structural
-   param is a `set` before the run, which rule 4 makes the same thing.
+   param is a `set` before the run, which rule 4 makes the same thing. A point of a sweep, a draw
+   or a candidate whose values a `where` refuses is **skipped**: it is not simulated, it is
+   reported with the code of the refusal, and the others go on; a structural value is skipped as
+   any other, though the `where` is judged at elaboration. A value the type of its param
+   does not hold, and a param that is not set (one a placement gives), is an error of the request,
+   given before any point runs; so is the param a `Dc` sweep of the same run steps, given again as
+   an axis, a draw or a searched param. A judged batch that simulated nothing does not pass.
 6. A `set` is checked against the param's `where` (§8.1.1). A `set` that fails is
-   refused (`E0802`) and changes nothing.
+   refused (`E0802`) and changes nothing. The params of a run request, and the values of a point of
+   a sweep, of a draw or of a candidate, are **one** write: every `where` is judged on the values the
+   run starts with, so the order they are given in never decides whether they are taken.
 7. A `set` of a structural param during a run is refused (`E0803`); the host re-elaborates
    (§8.1.2). A `set` that would change the structure of an extern module (§8.5.10) is
    refused the same way, with `E0803`; in a `Dc` sweep that point re-elaborates the instance.
@@ -219,7 +227,9 @@ The language already states an optimization problem; the host solves it.
 1. An **objective** is a `target` the host maximizes. A **constraint** is a `target` the host
    keeps at or above zero, or a `require`. Which role a `target` plays is the host's choice;
    the model writes only the margin.
-2. The host keeps each target's last record of a run (§22.6). That record is the value of the
+2. A target is one instance's: its path is the instance's, then its name. A bare name that
+   several instances write means the worst of theirs, and a path names one.
+   The host keeps each target's last record of a run (§22.6). That record is the value of the
    objective or constraint for the run.
 3. A `require` record is a pass or a fail (§19): its `pass` field is a `bool`, and there is
    no third verdict.
@@ -227,6 +237,8 @@ The language already states an optimization problem; the host solves it.
 5. The host reads a param's `where` as its bounds. A candidate that fails a `where` is never
    simulated (§23.1.6).
 6. Varying a structural param re-elaborates (§8.1.2); it has no gradient (§23.3.6).
+7. A candidate of a yield has its yield, the share of its draws that pass (§23.1.5), and is
+   feasible when one of them does. A search whose best yield is 0 found no design, and fails.
 
 > **Resolution.** Rules 3–4 state how a host counts records: each `require` is counted as a
 > pass or a fail, and a `fatal` ends the run.

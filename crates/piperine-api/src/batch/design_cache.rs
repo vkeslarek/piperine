@@ -24,7 +24,7 @@ impl DesignCache {
 
     /// The design of `point`: the base when the point sets no structural param to another value, else the one built for those
     /// values, built now when it is the first point to have them. A build that failed is not tried again: it is the
-    /// `Failure::Structure` of every point with those values.
+    /// `Failure::Structure` of every point with those values, or their `E0802` when a `where` of the design refused them.
     pub(crate) fn design(&mut self, spec: &RunSpec, point: &BatchPoint) -> Result<CompiledDesign, Failure> {
         let structural = StructuralValues::of(self.base.ir(), &point.values)?;
         if structural.is_empty() {
@@ -39,7 +39,10 @@ impl DesignCache {
                 made
             }
         };
-        known.map_err(|cause| Failure::Structure { values: DesignCache::shown(&key), cause })
+        known.map_err(|cause| {
+            let values = DesignCache::shown(&key);
+            cause.where_refusal(&values).unwrap_or(Failure::Structure { values, cause })
+        })
     }
 
     /// The design of `structural`, which no point asked before, or why it does not build. A request the values make malformed is

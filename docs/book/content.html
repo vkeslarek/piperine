@@ -5589,7 +5589,7 @@ r2 = 16 k, v1 = 10 V: b = 9.412 V</pre>
 
 <p>Three values times two values make six points. The first axis is the outer one, so <code>r2</code> holds still while <code>v1</code> goes through its values. The answer is one table, with a column for each axis, named by the param's full path, in front of the columns the analysis always gives. On the command line a <code>--sweeps</code> flag per axis says the same, for example <code>--sweeps r2.r=1e3,4e3,16e3</code>.</p>
 
-<p>What does the key save over your own loop? The design is compiled once, each point only writes its values into that compiled design, and the points run side by side on the cores of the machine. A point whose value breaks a <code>where</code> is not simulated; it is reported, and the others go on. A param that chooses the structure, such as the number of stages of a ladder, costs more: each distinct value is elaborated and compiled once. The number of points that run at once is the key <code>jobs</code>, or <code>--jobs</code>; without it there is one for each core (one alone for a design that places a firmware), and the results are the same whatever it is.</p>
+<p>What does the key save over your own loop? The design is compiled once, each point only writes its values into that compiled design, and the points run side by side on the cores of the machine. A point whose value breaks a <code>where</code> is not simulated; it is reported, and the others go on. A value its param cannot hold at all is a mistake in the request, and you hear of it before any point runs. The same goes for one param on two axes, and for an axis over the param a DC sweep already steps. If every point was left out, <code>piperine test</code> does not pass the sweep: nothing was simulated. A param that chooses the structure, such as the number of stages of a ladder, costs more: each distinct value is elaborated and compiled once, and one its <code>where</code> rules out is skipped like any other. The number of points that run at once is the key <code>jobs</code>, or <code>--jobs</code>; without it there is one for each core (one alone for a design that places a firmware). There are never more threads than points, nor more than 256, and the results are the same whatever it is.</p>
 
 <h4>Parts that are not exact: Monte Carlo</h4>
 
@@ -5683,7 +5683,7 @@ digital for Sizing {
     }
 }</pre>
 
-<p>Each wish is a margin again. <code>bw_margin</code> is zero when the corner is at 20&nbsp;kHz and grows as the corner falls; <code>area_margin</code> is zero when the area is used up. The run says which to make large and which to keep from going negative:</p>
+<p>Each wish is a margin again. <code>bw_margin</code> is zero when the corner is at 20&nbsp;kHz and grows as the corner falls; <code>area_margin</code> is zero when the area is used up. If two instances write a margin of one name, the name stands for the worse of the two, and a path such as <code>left.area_margin</code> picks one. The run says which to make large and which to keep from going negative:</p>
 
 <!-- cli-file: tune/Piperine.toml -->
 <pre data-lang="toml">[run.size_rc]
@@ -8187,7 +8187,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 <pre data-lang="sh">piperine run step --param r1.r=2200 --param c1.c=2.2e-9</pre>
 
-<p>The entries of the <code>params</code> key are applied first, then the flags, in the order given. A path that names nothing is E0801. A value the design refuses, such as one that fails the param's <code>where</code>, is E0802: no analysis runs. The same paths serve <code>--sweep</code> in a DC sweep.</p>
+<p>The entries of the <code>params</code> key are applied first, then the flags, in the order given. A path that names nothing is E0801. A value the design refuses, such as one that fails the param's <code>where</code>, is E0802: no analysis runs. The params go in together and each <code>where</code> is judged on their final values, so two params bound by one <code>where</code> can move in one command, in either order. The same paths serve <code>--sweep</code> in a DC sweep.</p>
 
 <h3>The solver's options</h3>
 
@@ -8486,7 +8486,7 @@ PASS step (1 checks)
 <tr><td><code>&lt;r&gt; runs, &lt;p&gt; passed, &lt;f&gt; failed</code></td><td>Always the last line.</td></tr>
 </tbody></table></div>
 
-<p>A <code>target</code> is an objective that reports and never fails. After the line of a run, <code>piperine test</code> prints one line per target, <code>  target &lt;name&gt; margin=&lt;value&gt;</code>, holding the last margin the run wrote, in the order the targets first wrote one; a negative margin is shown and does not turn the run red. A <code>require</code> is the constraint that fails.</p>
+<p>A <code>target</code> is an objective that reports and never fails. After the line of a run, <code>piperine test</code> prints one line per target, <code>  target &lt;name&gt; margin=&lt;value&gt;</code>, holding the last margin the run wrote, in the order the targets first wrote one; a negative margin is shown and does not turn the run red. The name is written with the path of the instance in front, as in <code>Top.mon.gain</code>, so two monitors of one kind have a line each. A <code>require</code> is the constraint that fails.</p>
 
 <p><strong><code>piperine py init</code></strong> prepares a project for the Python host of chapter 1. It creates the virtual environment <code>.venv</code> in the project, or reuses the one that is there, installs the <code>piperine</code> package and <code>pytest</code> into it, and writes a first test, <code>test_piperine.py</code> in the project's directory <code>tests</code>, unless the file exists. With <code>--run &lt;name&gt;</code> that test also runs the named run. It never changes <code>Piperine.toml</code> and never runs a test itself: <code>.venv/bin/python -m pytest</code> does. Chapter 23 has its other arguments.</p>
 
