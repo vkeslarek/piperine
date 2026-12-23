@@ -219,3 +219,12 @@ fn a_set_a_scheduled_one_would_break_is_refused_and_changes_nothing() {
     host.session.set("Top.r", HostValue::Real(3.0), At::Now).expect("the refused call left nothing behind");
     assert_eq!(host.seen()[..3], Reals::of(&[("low", 1.5), ("high", 2.0), ("r", 3.0)]));
 }
+
+#[test]
+fn of_two_sets_at_one_tick_the_last_given_stands() {
+    // the two times are 0.2 fs apart, one tick of 1 fs: the second call is the later write, though its time is the smaller number
+    let mut host = WhereHost::open(DESIGN);
+    host.session.set("Top.low", HostValue::Real(1.2), At::Time(8e-8 + 2e-16)).expect("low below high");
+    host.session.set("Top.low", HostValue::Real(1.4), At::Time(8e-8)).expect("low below high");
+    assert_eq!(host.seen()[..1], Reals::of(&[("low", 1.4)]));
+}

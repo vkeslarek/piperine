@@ -38,7 +38,7 @@ pub(crate) struct TimedSet {
     pub path: ParamPath,
     /// Its value.
     pub value: HostValue,
-    /// When, seconds.
+    /// When, seconds: the time of the tick it lands on, so that two sets of one tick are at one time.
     pub at: f64,
 }
 
@@ -289,8 +289,11 @@ impl Session {
     /// A `set` due at a later time: the values a timed set derives depend on every other set due before it, whatever the order
     /// the host gave them, so the whole schedule is derived again with this one in it, and the call is refused when any of it
     /// is.
-    fn set_later(&mut self, set: TimedSet) -> Result<(), Failure> {
+    fn set_later(&mut self, mut set: TimedSet) -> Result<(), Failure> {
         self.take_due_sets()?;
+        let resolution = self.digital_plan().ok_or_else(Session::ran)?.resolution;
+        let tick = resolution.tick_of(set.at).map_err(|error| Failure::Host { code: "E0806", message: format!("the set of `{}` is scheduled at {:e} s: {error}", set.path.label(), set.at) })?;
+        set.at = tick.0 as f64 * resolution.seconds_per_tick;
         let mut sets = self.timed_sets.clone();
         sets.push(set);
         let params = self.params.clone();
