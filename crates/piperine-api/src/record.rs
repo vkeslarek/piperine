@@ -84,6 +84,14 @@ impl Record {
         Record { time: Some(0.0), point: None, microstep: 0, instance: String::new(), stream: String::new(), fields: Vec::new(), iteration: None, analysis: None }
     }
 
+    /// The analysis that wrote the record, by the name a request has for it: `op` for any equilibrium solve, or `transient`.
+    pub fn analysis_name(&self) -> Option<&'static str> {
+        self.analysis.map(|analysis| match analysis {
+            SideAnalysisKind::OperatingPoint => "op",
+            SideAnalysisKind::Transient => "transient",
+        })
+    }
+
     /// Whether the field `name` is the `bool` true on this record: a `sim` record's `finish` or
     /// `failed`.
     pub fn holds(&self, name: &str) -> bool {

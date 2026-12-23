@@ -246,6 +246,7 @@ Record	Record.point	bound	a field of the delivered record
 Record	Record.stream	bound	a field of the delivered record
 Record	Record.time	bound	a field of the delivered record
 Record::holds	Record.field	bound	a Python mapping lookup over the ordered fields
+Record::analysis_name	Record.analysis	bound	the name of the analysis that wrote the record
 Record::stamp	-	exception	the text a record line starts with is the command line's; Python reads `time` and `point`
 Record::is_passing_check	-	exception	verdict judging is internal to Verdict
 RunSink	Session.records	bound	a sink is any object with `row`, `record` or `progress`; the records it is handed are kept here too
@@ -373,7 +374,7 @@ WideCell::nearest_f64	-	exception	wide integers are converted to exact Python in
 WideCell::parse	-	exception	wide integers are converted to exact Python ints
 WideCell::text	-	exception	wide integers are converted to exact Python ints
 WideCell::to_bytes	-	exception	wide integers are converted to exact Python ints
-SideAnalysisKind	-	exception	the record's analysis arrives as the name `op` or `transient`; the enum is matched in the binding
+SideAnalysisKind	-	exception	the record's analysis arrives as the name `op` or `transient`; `Record::analysis_name` gives it
 SweptPoint	-	exception	the point of a sweep arrives as the pair `Record.point`
 TypeFieldsForm	-	exception	a struct or variant's field form is matched in the binding: tuple or mapping
 MonteCarlo::DEFAULT_SEED	-	exception	the default of `seed=`, which the binding reads

@@ -8153,12 +8153,12 @@ time         Step.vin    Step.vout
 4.000000e-6  1.000000e0  9.816886e-1
 5.000000e-6  1.000000e0  9.932653e-1</pre>
 
-<p>A records file is JSON Lines: one object per record, with the keys <code>time</code>, <code>instance</code>, <code>stream</code> and <code>fields</code>. A real or an integer is a JSON number, a <code>bool</code> a JSON boolean, a text a string, a four-state <code>Logic</code> a string of its characters, and an absent <code>Option</code> the text <code>None</code>. A real is written with every digit it has, so a script reads back exactly the number the solver computed. The file holds every record, the passing checks included:</p>
+<p>A records file is JSON Lines: one object per record, with the keys <code>time</code>, <code>microstep</code>, <code>instance</code>, <code>stream</code>, <code>analysis</code> (<code>op</code> or <code>transient</code>) and <code>fields</code>; a record written in an <code>analog</code> block also has <code>iteration</code>, the Newton iteration that wrote it. A real or an integer is a JSON number, a <code>bool</code> a JSON boolean, a text a string, a four-state <code>Logic</code> a string of its characters, and an absent <code>Option</code> is <code>null</code>. A real is written with every digit it has, so a script reads back exactly the number the solver computed. The file holds every record, the passing checks included:</p>
 
 <pre data-lang="sh">piperine run step --records step.jsonl</pre>
 
-<pre data-lang="text" data-cli-output="piperine run step --records step.jsonl" data-cli-project="rc" data-cli-written="step.jsonl">{"time":6.931070840000001e-7,"instance":"Step.mon","stream":"checks","fields":{"kind":"require","name":"crossed_upward","pass":true}}
-{"time":6.931070840000001e-7,"instance":"Step.mon","stream":"trip","fields":{"v":0.5000000118411609}}</pre>
+<pre data-lang="text" data-cli-output="piperine run step --records step.jsonl" data-cli-project="rc" data-cli-written="step.jsonl">{"time":6.931070840000001e-7,"microstep":0,"instance":"Step.mon","stream":"checks","analysis":"transient","fields":{"kind":"require","name":"crossed_upward","pass":true}}
+{"time":6.931070840000001e-7,"microstep":0,"instance":"Step.mon","stream":"trip","analysis":"transient","fields":{"v":0.5000000118411609}}</pre>
 
 <h3>Tables and plots as files</h3>
 
