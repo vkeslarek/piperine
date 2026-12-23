@@ -9967,10 +9967,10 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
-#### T265: The constant evaluator and `IntegerFolder` go
+#### T265: One evaluator: `IntegerFolder` and every second path to a constant go
 
-**What**: Delete `elaboration/constants/evaluator*` (sixteen files) and `IntegerFolder` (`types/value/lengths.rs:72`); the tests of T109, T113 and T93 pass on the evaluator.
-**Where**: `crates/piperine-language/src/elaboration/constants/evaluator.rs`
+**What**: There is one evaluator: `elaboration/constants/evaluator*` stays as its implementation. Delete `IntegerFolder` (`types/value/lengths.rs`) and every second path to a constant, so a length, an argument and a tag are the value the evaluator gives, integer operators wrapping at their type; the tests of T109, T113 and T93 pass on it. **PARA REVISAO** (orchestrator ruling, 2026-12-23): the task first asked to delete the evaluator's files, which `evaluation/known.rs` runs on; the aim is one evaluator, not a file list.
+**Where**: `crates/piperine-language/src/types/value/lengths.rs`
 **Depends on**: T264, T263, T594, T595, T596, T597, T620, T751
 **Requirement**: EVAL-01
 **Touches**: front end
@@ -9984,7 +9984,7 @@ A function with no `self` and a constant of a trait reached through a type param
 
 **Tests**: the tests of phases 2 and 3 on the new path; `crates/piperine-language/tests/types_values/`
 **Gate**: Build; Run parity-values; Run lang-types-generics; Run lang-types-values
-**Commit**: `refactor(lang): delete the constant evaluator`
+**Commit**: `refactor(lang): one path to a constant`
 
 ---
 
