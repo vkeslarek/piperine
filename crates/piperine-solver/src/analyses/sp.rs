@@ -35,7 +35,7 @@ use piperine_analog_solver::math::newton_raphson::{NewtonRaphsonSolver, NonLinea
 use crate::prelude::DcAnalysisResult;
 use crate::circuit::result::SpResult;
 
-use ndarray::Array2;
+use ndarray::{Array1, Array2};
 use num_complex::Complex;
 
 // ── request/state ────────────────────────────────────────────────────────
@@ -211,20 +211,30 @@ impl<'a> SpSolver<'a> {
         Ok(resolved)
     }
 
+    /// The network's response at the system's frequency with port `driven` (a position in the port list) driven. A
+    /// solve that fails is an error naming the frequency, the port and, for a run failure, the unknowns it concerns.
+    fn solve_driven(&mut self, driven: usize) -> crate::circuit::result::Result<Array1<Complex<f64>>> {
+        self.system.driven = driven;
+        let max_iter = self.policy.max_iter;
+        self.solver.solve(&mut self.system, max_iter).map_err(|error| AnalogError::Scattering {
+            frequency: self.system.frequency,
+            port: self.ports[driven].spec.number,
+            cause: Box::new(self.system.circuit.name_error(error)),
+        })
+    }
+
     /// Sweeps every frequency, driving one port at a time, filling the `S`
     /// matrix column by column.
     pub fn solve_sweep(&mut self) -> crate::circuit::result::Result<SpResult> {
         let n_ports = self.ports.len();
         let frequencies = self.sweep.generate_frequencies();
-        let max_iter = self.policy.max_iter;
 
         let mut s_list = Vec::with_capacity(frequencies.len());
         for &f_hz in &frequencies {
             self.system.frequency = f_hz;
             let mut s = Array2::<Complex<f64>>::zeros((n_ports, n_ports));
             for j in 0..n_ports {
-                self.system.driven = j;
-                let solution = self.solver.solve(&mut self.system, max_iter)?;
+                let solution = self.solve_driven(j)?;
                 let z0_j = self.ports[j].spec.reference_impedance;
                 let a_j = Complex::new(1.0 / (2.0 * z0_j.sqrt()), 0.0);
                 for i in 0..n_ports {

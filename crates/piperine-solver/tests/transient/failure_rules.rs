@@ -359,6 +359,7 @@ impl FailureCircuit {
             AnalogError::WithCause { domain, detail, cause } => {
                 (*domain, format!("{detail}: {cause}"))
             }
+            AnalogError::Scattering { .. } => (SolverDomain::Sp, err.to_string()),
         };
         assert_eq!(actual, domain, "wrong domain for `{fragment}`: {err}");
         assert!(
