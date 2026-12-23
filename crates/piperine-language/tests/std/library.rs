@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use piperine_language::pom::{Design, BodyExpressionKind, ReflectedReference, Reflect, PomResolution};
+use piperine_language::pom::{Design, BodyExpressionKind, NatureKind, ReflectedReference, Reflect, PomResolution};
 use piperine_language_fixtures::checked::CheckedSource;
 use piperine_language_fixtures::elaboration::SourceElaboration;
 use piperine_language_fixtures::pom::PomSource;
@@ -440,6 +440,36 @@ fn root_params_carry_a_where() {
         }
     }
     assert_eq!(roots, 8, "the six root forms declare eight lists of roots");
+}
+
+#[test]
+fn hist02_ac6_declare_charge_flux_tracked_operators_keep_operands() {
+    // HIST-02 AC 6, §22.2.18: the three natures have a potential and no flow, so each is a signal-flow nature
+    let design = StdDesign::embedded();
+    for (nature, quantity) in [("Charge", "Coulomb"), ("Flux", "Weber"), ("Tracked", "Value")] {
+        let declaration = design.std_crate().find(&format!("analog::{nature}")).unwrap_or_else(|| panic!("std declares {nature}"));
+        assert_eq!(design.nature_kind(declaration.id()), NatureKind::SignalFlow, "{nature}");
+        assert!(design.std_crate().find(&format!("analog::{quantity}")).is_some(), "std declares {quantity}");
+    }
+    for probe in ["charge", "flux"] {
+        let function = design.std_crate().find(&format!("analog::{probe}")).and_then(|d| d.as_function()).unwrap_or_else(|| panic!("std declares {probe}"));
+        assert!(!function.is_intrinsic(), "{probe} has a body over `potential`");
+    }
+    // the operators that read the past of their operand keep it on a signal of `Tracked`, contributed once in one `analog` block
+    for (operator, held) in [
+        ("limexp", &["held"][..]),
+        ("above", &["watched"]),
+        ("absdelta", &["over", "under"]),
+        ("last_crossing", &["watched"]),
+        ("idtmod", &["over", "under"]),
+        ("slew", &["xin", "climb", "fall_away", "gap", "gap_back"]),
+        ("zi_nd", &["xin"]),
+    ] {
+        let module = design.std_crate().find(&format!("analog::{operator}")).and_then(|d| d.as_module()).unwrap_or_else(|| panic!("std declares {operator}"));
+        let tracked: Vec<String> = module.signals().iter().filter(|signal| signal.value_type().text() == "Tracked").map(|signal| signal.name().unwrap_or_default().to_string()).collect();
+        assert_eq!(tracked, held, "{operator}");
+        assert_eq!(module.analog_blocks().len(), 1, "{operator} contributes them in one block");
+    }
 }
 
 #[test]

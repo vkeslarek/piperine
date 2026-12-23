@@ -31,7 +31,7 @@ use crate::elaboration::elaborator::ElaboratorScope;
 use super::reach::placement_params::PlacementSite;
 use crate::refusal::forms::StructureForm;
 use crate::msl::Diagnostic;
-use crate::pom::{BehaviorKind, BindingOrigin, CallClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, LanguageItem, PomResolution, StructClass, SyntaxUnaryOperator};
+use crate::pom::{BindingOrigin, CallClass, DeclarationId, DeclarationKind, Design, BodyExpressionId, BodyExpressionKind, BodyFieldInitializer, BodyPatternKind, LanguageItem, PomResolution, StructClass, SyntaxUnaryOperator};
 use crate::types::{Callee, Types};
 
 /// Whether a placement of a module that takes a value input keeps an instance of its own instead of being hoisted into its
@@ -551,7 +551,7 @@ impl StructureLowering<'_, '_, '_> {
     /// Records the frame `frame` of `module`, placed by `call` under `name`, in `BodyData::hoisted`
     /// when it adds a node or an `analog` statement to the body (a reader of the IR sees what was placed where).
     fn record_hoisted(&mut self, frame: usize, module: DeclarationId, name: &str, call: BodyExpressionId, gained_nodes: usize) {
-        let has_analog = matches!(&self.state.design.declaration_data(module).kind, DeclarationKind::Module(m) if m.behaviors.iter().any(|b| matches!(&self.state.design.declaration_data(*b).kind, DeclarationKind::Behavior(bd) if bd.kind == BehaviorKind::Analog)));
+        let has_analog = self.analog().writes_statements(module);
         if gained_nodes == 0 && !has_analog {
             return;
         }
@@ -577,7 +577,8 @@ impl StructureLowering<'_, '_, '_> {
             let entry = self.enter_frame(scope, frame);
             let lowered = self.analog().lower_analog(scope, module);
             self.leave_frame(scope, entry);
-            if let Some(lowered) = lowered {
+            // the contribution that defines an explicit node leaves no statement (`explicit_nodes.rs`)
+            if let Some(lowered) = lowered.filter(|lowered| !lowered.is_empty()) {
                 stmts.get_or_insert_with(Vec::new).extend(lowered);
             }
             frame += 1;

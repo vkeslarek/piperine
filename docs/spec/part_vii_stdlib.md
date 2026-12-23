@@ -130,6 +130,9 @@ The **standard library** is the crate `std`, shipped with the implementation; it
 | `table_model` | `fn` | §22.2.15 | — |
 | `db10`, `db20` | `fn` | §22.2.16 | — |
 | `normal` | `fn` | §22.2.17 | — |
+| `Charge`, `Flux`, `Tracked` | nature | §22.2.18 | `Potential` |
+| `Coulomb`, `Weber` | quantity struct | §22.2.18 | — |
+| `charge`, `flux` | `fn` | §22.2.18 | `potential` |
 | `Strength`, `Driven` | value types | §22.3.1 | `Logic` |
 | `Driven::strongest` | `fn` | §22.3.2 | `same` |
 | `sum` | `fn` | §22.3.4 | — |
@@ -783,7 +786,12 @@ pub module noise_table<const N: usize>(name: Option<str>) -> f64 {
 
 ```rust
 pub module limexp(x: f64) -> f64 {
-    limit(x, |new, old| deltalim(new, old, 1.0)).exp()
+    signal held: Tracked; // the operand, over time: `limit` reads its last iterate
+    limit(potential(held), |new, old| deltalim(new, old, 1.0)).exp()
+}
+
+analog for limexp {
+    potential(held) +> x;
 }
 
 pub fn pnjlim(new: f64, old: f64, nvt: f64, vcrit: f64) -> f64 {
@@ -926,7 +934,12 @@ A rising crossing that is also right at the operating point.
 
 ```rust
 pub module above(e: f64, ttol: Option<f64>, etol: Option<f64>) -> Event {
-    cross(e, ttol, etol) || (init() && e > 0.0)
+    signal watched: Tracked; // the operand, over time: `cross` reads its last two solutions
+    cross(potential(watched), ttol, etol) || (init() && e > 0.0)
+}
+
+analog for above {
+    potential(watched) +> e;
 }
 ```
 
@@ -947,8 +960,15 @@ Fires at the start, and each time `e` has moved by `delta` since it last fired.
 ```rust
 pub module absdelta(e: f64, delta: f64) -> Event {
     signal last: Bit<f64> = 0.0;
-    let moved = init() || cross(e - last - delta) || cross(last - delta - e);
+    signal over: Tracked;
+    signal under: Tracked;
+    let moved = init() || cross(potential(over)) || cross(potential(under));
     moved
+}
+
+analog for absdelta {
+    potential(over) +> e - last - delta;
+    potential(under) +> last - delta - e;
 }
 
 digital for absdelta {
@@ -975,11 +995,16 @@ Time of the last rising crossing of `e`; `-1.0` before the first.
 ```rust
 pub module last_crossing(e: f64) -> f64 {
     signal t: Bit<f64> = -1.0;
+    signal watched: Tracked;
     t // a plain real, so analog may read it (§3.3.6)
 }
 
+analog for last_crossing {
+    potential(watched) +> e;
+}
+
 digital for last_crossing {
-    on cross(e) {
+    on cross(potential(watched)) {
         t <- now();
     }
 }
@@ -1058,18 +1083,25 @@ The integral of `x` wrapped into `[lo, lo + modulus)`, with `lo = offset.unwrap_
 pub module idtmod<S: Conservative = State>(x: f64, ic: Option<f64>, modulus: f64, offset: Option<f64>) -> f64 {
     signal base: Bit<Option<f64>>; // where the integral was last seated; None before the first wrap
     signal seat: Bit = false; // true for the one microstep that seats it
+    signal over: Tracked; // positive over the top of the interval
+    signal under: Tracked; // positive under its bottom
     let lo = offset.unwrap_or(0.0);
     let start = lo + (ic.unwrap_or(0.0) - lo).rem_euclid(modulus);
     let acc = idt::<S>(x, base.unwrap_or(start), reset: seat);
     acc
 }
 
+analog<S> for idtmod<S> {
+    potential(over) +> acc - lo - modulus;
+    potential(under) +> lo - acc;
+}
+
 digital<S> for idtmod<S> {
-    on cross(acc - lo - modulus) {
+    on cross(potential(over)) {
         base <- Some(acc - modulus);
         seat <- true;
     } // over the top
-    on cross(lo - acc) {
+    on cross(potential(under)) {
         base <- Some(acc + modulus);
         seat <- true;
     } // under the bottom
@@ -1117,12 +1149,22 @@ enum Slewing {
 pub module slew(x: f64, rise: Option<f64>, fall: Option<f64>) -> f64 {
     signal y: State;
     signal mode: Bit<Slewing> = Slewing::Track;
+    signal xin: Tracked; // the operand, over time
+    signal climb: Tracked; // positive while x runs away upward
+    signal fall_away: Tracked; // positive while x runs away downward
+    signal gap: Tracked; // the output less the operand
+    signal gap_back: Tracked;
     let (r, f) = (rise.unwrap_or(inf), fall.unwrap_or(inf));
-    let dx = ddt(x);
+    let dx = ddt(potential(xin));
     pos(y)
 }
 
 analog for slew {
+    potential(xin) +> x;
+    potential(climb) +> dx - r;
+    potential(fall_away) +> -dx - f;
+    potential(gap) +> pos(y) - x;
+    potential(gap_back) +> x - pos(y);
     match mode {
         Slewing::Track => {
             pos(y) +> x;
@@ -1137,13 +1179,13 @@ analog for slew {
 }
 
 digital for slew {
-    on above(dx - r) && mode == Slewing::Track {
+    on above(potential(climb)) && mode == Slewing::Track {
         mode <- Slewing::Up;
     } // x runs away upward
-    on above(-dx - f) && mode == Slewing::Track {
+    on above(potential(fall_away)) && mode == Slewing::Track {
         mode <- Slewing::Down;
     }
-    on (cross(pos(y) - x) || cross(x - pos(y))) && mode != Slewing::Track {   // caught up
+    on (cross(potential(gap)) || cross(potential(gap_back))) && mode != Slewing::Track {   // caught up
         mode <- if dx > r { Slewing::Up } else if dx < -f { Slewing::Down } else { Slewing::Track };
     }
 }
@@ -1252,6 +1294,7 @@ pub module zi_nd<const N: usize, const D: usize>(x: f64, period: f64) -> f64 {
     signal ys: [Bit<f64>; D] = [0.0; D]; // ys[k] = y[n−1−k]
     signal vout: Bit<f64> = 0.0; // the current sample y[n]
     signal y: State;
+    signal xin: Tracked; // the operand, over time: `delay` reads its past
     let sampled = analysis(Analysis::Transient) && !is_static();
     pos(y)
 }
@@ -1283,12 +1326,13 @@ digital<N, D> for zi_nd<N, D> {
 }
 
 analog<N, D> for zi_nd<N, D> {
+    potential(xin) +> x;
     if sampled {
         pos(y) +> vout;
     } else {
         let acc = 0.0;
         for k in 0..N {
-            acc += num[k] * delay(x, k as f64 * period);
+            acc += num[k] * delay(potential(xin), k as f64 * period);
         }
         for k in 0..D {
             acc -= den[k] * delay(pos(y), (k + 1) as f64 * period);
@@ -1600,6 +1644,64 @@ on clk.changed() {
 ```
 
 ---
+
+#### 22.2.18 `Charge`, `Flux`, `Tracked`
+
+The natures of a value kept over time: a value has no memory, a carrier has, and these are the carriers of a charge, of a flux
+linkage and of any other value.
+
+```rust
+/// The quantity of a charge.
+pub struct Coulomb;
+
+/// The quantity of a flux linkage.
+pub struct Weber;
+
+/// A charge, a signal-flow nature: one potential, no flow. A capacitor declares `signal q: Charge`, contributes its charge once,
+/// and reads the rate of that node (§6 rule 19).
+pub nature Charge;
+
+impl Potential<Coulomb> for Charge {
+    const UNITS: str = "C";
+    const ABSTOL: f64 = 1e-14;
+}
+
+/// A flux linkage, a signal-flow nature, for an inductor.
+pub nature Flux;
+
+impl Potential<Weber> for Flux {
+    const UNITS: str = "Wb";
+    const ABSTOL: f64 = 1e-14;
+}
+
+/// Any value kept over time: a threshold crossed, a limited junction voltage, a past kept for a model. `Value` is the quantity of
+/// `State` (§22.2.1).
+pub nature Tracked;
+
+impl Potential<Value> for Tracked {
+    const ABSTOL: f64 = 1u;
+}
+
+/// The charge of the node `a`, against `b` or, `b` left out, the reference (§14.1).
+pub fn charge<N: Potential<Coulomb>>(a: N, b: Option<N>) -> f64 {
+    potential(a, b)
+}
+
+/// The flux linkage of the node `a`, against `b` or, `b` left out, the reference (§14.1).
+pub fn flux<N: Potential<Weber>>(a: N, b: Option<N>) -> f64 {
+    potential(a, b)
+}
+```
+
+1. A node of these natures is a signal-flow node (§6 rule 2): `impl Flow` for them is absent, so `flow(q)` and `i(q)` are an
+   unsatisfied bound (`E0187`, §6 rule 10). It has one potential driver, and a contribution to it is `charge(q) +> expr;`,
+   `flux(phi) +> expr;` or `potential(t) +> expr;`.
+2. A node of these natures is explicit (§6 rule 19) whenever its expression does not read it: the usual case, so none of the
+   three adds an unknown.
+3. A model declares its own such natures and probes the same way (§22 rule 3): a `signal q: Charge` of a capacitor is nothing
+   `std` alone can write.
+4. `Tracked` is the nature of "the value of an expression kept over time": `signal over: Tracked; potential(over) +> v(inp) -
+   threshold;`. A `let` names a value at an instant; a `signal` names a value over time.
 
 ### 22.3 Strengths and ready-made net modules
 

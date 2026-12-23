@@ -22,3 +22,11 @@ top's in source order. Its column holds the value at the accepted solution, so i
 point, as a named `let` is (§21 rule 5). `info` lists no signal and no unknown of the solve, before and after. An explicit node of a
 module inlined into its placer has no path (`E0801`), as every item of an inlined placement (GAPS L104). Pinned by
 `explicit_nodes::hist02_ac4_host_names_explicit_node_reads_value`.
+
+**T490, `Charge`, `Flux`, `Tracked`.** The prelude exports five more types and two more functions (`Coulomb`, `Weber`, `Charge`, `Flux`,
+`Tracked`, `charge`, `flux`); an item of the program of the same name wins, as with every prelude name, so no program changes.
+`limexp`, `above`, `absdelta`, `last_crossing`, `idtmod`, `slew` and `zi_nd` hold their operand on a signal of `Tracked`. Each is an
+explicit node (§6 rule 19) that reads as a `let` of its module would, so the IR of a design that uses them has the nodes, the
+statements and the sites it had: a contribution that defines an explicit node leaves no statement, and a placement whose `analog`
+blocks hold nothing else is not listed among the hoisted ones. Pinned by
+`library::hist02_ac6_declare_charge_flux_tracked_operators_keep_operands`.

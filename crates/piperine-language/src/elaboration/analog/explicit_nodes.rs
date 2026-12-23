@@ -559,6 +559,19 @@ impl AnalogLowering<'_, '_, '_> {
         found
     }
 
+    /// Whether an `analog` block of `module` holds a statement other than the contributions that define its explicit nodes, which
+    /// give a body none.
+    pub(in crate::elaboration) fn writes_statements(&mut self, module: DeclarationId) -> bool {
+        let explicit = self.explicit_signals(module);
+        let design = self.state.design;
+        let DeclarationKind::Module(data) = &design.declaration_data(module).kind else { return false };
+        let defines = |statement: &BodyStatementId| matches!(&design.statement_node(*statement).kind, BodyStatementKind::Contribution { left, .. } if explicit.iter().any(|signal| signal.target == *left));
+        data.behaviors.iter().any(|block| match &design.declaration_data(*block).kind {
+            DeclarationKind::Behavior(behavior) => behavior.kind == BehaviorKind::Analog && (behavior.body.is_empty() || !behavior.body.iter().all(defines)),
+            _ => false,
+        })
+    }
+
     /// The `signal`s of `module` that are one node each of a signal-flow nature it names, with no initial value: a starting value
     /// is that of an unknown.
     fn signal_flow_signals(&self, module: DeclarationId) -> Vec<DeclarationId> {
