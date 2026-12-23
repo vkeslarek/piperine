@@ -1,6 +1,7 @@
 //! The documentation guards: every type, trait, function and method of product code carries a
 //! doc comment, and every crate root denies missing docs. Ratchets over `allowances/<crate>/<guard>.tsv`.
 
+mod batches;
 mod spice;
 
 use piperine_repository_guards::{AbiCiteRules, AbiSections, CitingFile, DocumentationRules, ItemScan, SectionMap, SourceTree};

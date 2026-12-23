@@ -1,5 +1,6 @@
 //! A run's memory under the counting allocator: the peak live heap of a run does not depend on its length, and an array of carriers costs what is written. The allocator is the whole process's, so these tests are a target of their own: no other test runs beside them. A loop folded at elaboration is bounded the same way. Each former target is a module of this one.
 
+mod batch;
 mod carrier_array_storage;
 mod loop_arena;
 mod memory;
