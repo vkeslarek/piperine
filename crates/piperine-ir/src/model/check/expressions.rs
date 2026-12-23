@@ -81,6 +81,7 @@ impl<'a> TypeCheck<'a> {
             Expression::Continue => self.leave_loop(walk, &visit.origin, visit.position, None, false),
             Expression::Return(value) => self.return_form(walk, visit, *value),
             Expression::Panic { message } => self.panic_form(walk, visit, *message),
+            Expression::Ddx { value, .. } => self.derivative_left(walk, visit, *value),
             Expression::FunctionRef(function) => self.function_reference(walk, visit, *function),
             Expression::CallValue { callee, arguments: args } => self.call_value(walk, visit, *callee, args),
             Expression::Tuple(_) | Expression::Array(_) | Expression::ArrayRepeat { .. } | Expression::StructOf { .. } | Expression::VariantOf { .. } | Expression::Field { .. } | Expression::Index { .. } => self.aggregate_form(walk, visit),
@@ -93,6 +94,14 @@ impl<'a> TypeCheck<'a> {
         if visit.first {
             self.own(walk, &visit.origin, visit.recorded_type, form_type);
         }
+    }
+
+    /// `ddx(value, ..)`: a finished IR holds none, the tangent pass of the body put an expression in its place.
+    fn derivative_left(&mut self, walk: &mut CodeWalk, visit: &ExpressionVisit, value: ExpressionId) {
+        if visit.first {
+            self.wrong(walk, visit.origin.clone(), "a `ddx` the tangent pass did not resolve".to_string());
+        }
+        walk.pending.push(WalkStep::Expression(value, visit.position));
     }
 
     /// A read of local `i`: a local of the owner, of its type, bound in this scope (reported once).

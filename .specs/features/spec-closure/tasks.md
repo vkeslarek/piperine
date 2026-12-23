@@ -53,7 +53,7 @@ Implement these tasks with the `tlc-spec-driven` skill: **activate it by name an
 **Run transpile-digital**: `cargo test -p piperine-transpile --test digital`
 **Run transpile-print**: `cargo test -p piperine-transpile --test print`
 
-**662 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
+**666 tasks in fifteen phase numbers** (the coordinator added sub-phase 6i, T730 to T738, 2026-12-22, for the `spice-models` needs SC22, SC24, SC25, SC26, SC27, SC28 and SC29; 462 as approved; amendment A4 added 39, T463 to T501, and removed T162; the phase 2 verification of 2026-12-13 added 6, T502 to T507, for finds outside phase 2; the phase 4a verification added T508, 2026-12-13; the phase 4b verification added T509, 2026-12-13; the verification of T156 and T157 added T524, 2026-12-15; the verification of phase 4e round 3 added T525 to T527 at its merge point, 2026-12-15; merge point 4f added T528 to T538, 2026-12-16 (T538 belongs to phase 12); merge point 4g added T539 to T576, 2026-12-18 and 2026-12-19 (T539 to T558 and T561 to T576 in phase 4h, T559 in 6h, T560 in 12; T561 and T562, two silent values, first in 4h); the verification of the 4h checker lane added T582, 2026-12-19, and its third round T583 and T584 (filed as T577 to T579 and renumbered at merge point 4h, whose T577 to T581 are the 4h elaboration lane's); merge point 4h added T585 to T592, 2026-12-19, and by its relocation rule (a pre-existing find goes to the earliest later phase that owns its area) moved T582 to T584 out of 4h (T583, T589, T590 and T592 in 5b; T582 and T588 in 6b; T584 in 6c; T585 to T587 and T591 in 6f); the verification of the elaboration lane of 4h added T577 to T580 and its round 3 T581, 2026-12-19, which the same rule moved (T579 and T581 to 5b, T577 to 6b, T578 to 6c, T580 to 6g), and its round 5 six tasks for finds outside 4h, filed as T582 to T587 and renumbered T593 to T598 at merge point 4h (T593 in 6g, T594 to T597 in 6c, T598 in 9d), and its round 6 T599 (6f) and T600 (9b), 2026-12-20, its third find folded into T592; the phase 5a verification added T601 (5b), 2026-12-20, and its round 2 T610 (5b) and T611 (6b), filed from T610 because T602 onward may be taken by the rows lane of 5b; the verification of phase 5b added T602 to T609, 2026-12-21 (T602 to T605 in 5c, T606 in 6g, T607 in 6c, T608 in 7c, T609 in 6a); the 5c verification added T643 (6a), 2026-12-21; the phase 5 integration added T651 to T655 (6a), 2026-12-22, from the 5a round 6 and T229 verifications (their trait-bound find folded into T601), and the merge-5 verification T656 (6a), 2026-12-22, three of its finds folded into T650 and T655, and the v6a-check verification T657 to T659 (T657 in 6f, T658 in 6b, T659 in 6g), 2026-12-22, for its finds L2, L3 and L4 outside 6a (its L1 closed by T650); the verification of 6a round 1 added T680 (6c), 2026-12-22, a pre-existing find moved to the earliest later phase that owns `std`, and its round 5 T660 (6g) and T661 (6b), 2026-12-22, two pre-existing finds moved the same way; T253 added T700 (6c), 2026-12-22, a pre-existing find of the checker; T248 left T690 and T691 (6b), 2026-12-22; the v6c verification added T715 (6h), T716 (6c) and T717 (9d), 2026-12-22; the T620 step of `sc-6c-rest` added T750 and T751 (6c), 2026-12-22, pre-existing finds of the evaluator and the `str` readers; the 6c verification added T752 (6c), 2026-12-23, a closure that read the generic arguments of its caller, and T753 (6c), the two forms it left refused by name; the needs of the SPICE models added T754 and T755 (6c), 2026-12-23, and their review T756, T758 and T759 (6c); the orchestrator's ruling of 2026-12-12 added phase 3b, T510–T523, and removed T482, whose work T518 does): the design's phases 0 to 11, then 12 (Fable simplification review), 13 (Fable correctness and bug review) and 14 (the full gate and the Verifier). The worktree is `~/Git/piperine-closure`, branch `feature/spec-closure`, planned at `780f8e8b8` on `main` `c4cb78069`.
 
 **Executors (user rule).** Sonnet implements every task unless the task names another executor; **Opus verifies**. After **three failed verifications of the same work**, the next fixes of that work are made by **Opus**. A task marked **Executor: Opus** is implemented by Opus from the start (the evaluator's core, the tangent rewrite, lookup, the binder, the solver's new term kind, the hard parity twins); a task marked **Fable** is a review by Fable and is never fixed by its author. An author never verifies their own work.
 
@@ -151,7 +151,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 6d | Structure: unrolling, required and residual | T266–T268, T506, T507 | 5 |
 | 6e | Reactions and definitions | T269–T278 | 10 |
 | 6f | Elaboration values stand everywhere; A4: closure params | T279–T289, T476–T478, T585–T587, T591, T599, T657 | 20 |
-| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T775–T778 | 17 |
+| 6g | `analog` and the body | T290–T296, T580, T593, T606, T659, T660, T757, T772–T778, T782, T886–T889, T892 | 26 |
 | 6h | The `Value` and `Analog` families; one evaluator | T297–T306, T559, T715 | 12 |
 | 6i | spice-models needs (SC22, SC24, SC25, SC26, SC27, SC28, SC29) | T730–T738 | 9 |
 | 7a | Phase 7 opens; instances without hoisting; A4: multiplicity | T307–T313, T479–T480 | 9 |
@@ -173,7 +173,7 @@ Phases run in order; a sub-phase (`4a`, `4b`, …) is the unit a worker batch ta
 | 13 | Fable correctness and bug review | T459–T460 | 2 |
 | 14 | Final verification | T461–T462 | 2 |
 
-**662 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 152, 7: 41, 8: 31, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
+**666 tasks.** By design phase: 0: 50, 1: 29, 2: 32, 3: 24 (3b: 14), 4: 149, 5: 41, 6: 156, 7: 41, 8: 31, 9: 41, 10: 23, 11: 41, 12: 4, 13: 2, 14: 2.
 
 ### Phase 0a: Ground
 
@@ -1740,11 +1740,15 @@ T230 -> T657
 Selectors, core-module inputs and `ddx` through the evaluator; the three language-side `ddx` files and the five inliners deleted; generation; the `Option` pair lowering deleted.
 
 ```
-starts: T290, T294, T295, T659, T660, T775
+starts: T290, T294, T295, T659, T660, T772, T775
 T269 -> T290
 T290 -> T291
 T291 -> T292
 T288 -> T292
+T772 -> T773
+T773 -> T774
+T774 -> T782
+T773 -> T292
 T292 -> T293
 T278 -> T293
 T282 -> T293
@@ -1762,6 +1766,11 @@ T776 -> T291
 T776 -> T777
 T292 -> T778
 T777 -> T778
+T777 -> T886
+T776 -> T887
+T887 -> T888
+T888 -> T889
+T889 -> T892
 T292 -> T580
 T230 -> T659
 T230 -> T660
@@ -1769,7 +1778,8 @@ T230 -> T660
 
 | Lane | Tasks, in order | Waits for (other lanes of this sub-phase) |
 | --- | --- | --- |
-| front end: elaboration | T290, T775, T776, T291, T777, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757, T778 | — |
+| front end: elaboration | T290, T775, T776, T291, T777, T292, T293, T294, T295, T593, T606, T296, T580, T659, T660, T757, T778, T886, T887, T888, T889, T892 | T773 (IR: tangents) |
+| IR: tangents | T772, T773, T774, T782 | — |
 
 **Merge point 6g**: after T296, T659 and T660, every lane of 6g is merged into `feature/spec-closure`, the shared ledgers (`code_owners.tsv`, `refusal_ledger.tsv`, `forms.rs`, `unswept_count.txt`, `compat_ledger.tsv`) reconciled row by row, and the sub-phase's `Run` lines pass on the merge.
 
@@ -3480,7 +3490,7 @@ T461 -> T462
 
 **Done when**:
 
-- [x] `check::a_result_read_by_two_expressions_checks` passes (`ir-model`)
+- [x] `check::a_result_read_by_two_expressions_has_two_parents` passes (`ir-model`; T778 amends the rule of this task)
 - [x] `cargo test -p piperine-transpile` passes (R-6: no other code leaned on the check)
 
 **Tests**: unit: `crates/piperine-ir/tests/model/check.rs`
@@ -11424,11 +11434,106 @@ A function with no `self` and a constant of a trait reached through a type param
 
 ---
 
+#### T886: A `let` that reads itself is lowered once per arm
+
+**What**: F1 of the sm-merge report: a body `let` that reads itself through `last_accepted`, first read in both arms of an `if`, was lowered without end: the second arm forgot the site of the first at every read of the `let` inside its own value. It forgets it once, before it lowers the value.
+**Where**: `crates/piperine-language/src/elaboration/value/bound_lets.rs`
+**Depends on**: T777
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `site_inputs::a_let_that_reads_itself_through_last_accepted_is_read_in_both_arms` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/site_inputs.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a let that reads itself is lowered once per arm`
+
+---
+
+#### T887: A reaction reads the flow of a potential branch
+
+**What**: F11: a guard, `on settle()` or a reaction that reads the flow of a potential branch had no code (`the flow of a potential branch`), and the read named the first branch of the body whatever branch it was. The discrete code now reads the unknown of the branch, by the branch table of the body.
+**Where**: `crates/piperine-transpile/src/print/digital.rs`
+**Depends on**: T776
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `reaction_flows::a_reaction_reads_the_flow_of_a_potential_branch` and `reaction_flows::a_guard_reads_the_flow_of_a_branch` pass (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/reaction_flows.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a reaction reads the flow of a potential branch`
+
+---
+
+#### T888: A reaction reads the flow of a flow or a switch branch
+
+**What**: F3: §11 rule 1 and §14.1.5 make legal the read of a flow that no unknown held (`E0353`, `P0004`). A branch whose flow a reaction or a guard reads keeps its flow unknown, with the flow equation of §11 rule 16; one no contribution reaches reads 0 (§11 rule 4). A flow the `analog` block alone reads stays a sum.
+**Where**: `crates/piperine-language/src/elaboration/analog/branch_flows.rs`
+**Depends on**: T887
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `reaction_flows::a_reaction_reads_the_flow_of_a_branch_that_flows_alone_contribute_to` and `reaction_flows::a_reaction_reads_the_flow_of_a_switch_branch` pass (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/reaction_flows.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a reaction reads the flow of any branch`
+
+---
+
+#### T889: The check of a deferred param is written once per param it reads
+
+**What**: F4 of the SPICE models: the `where` of a param of a hoisted module, which reads two params of the body that places it (`den: [1.0, r * c]`), was one expression in the checks of both, so `Ir::check` named two parents (`P0004`). It is lowered once for each.
+**Where**: `crates/piperine-language/src/elaboration/structure/hoist.rs`
+**Depends on**: T888
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `deferred_where::a_denominator_two_params_give_through_functions_is_checked_for_each` and `deferred_where::a_laplace_denominator_that_ends_in_zero_is_refused` pass (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/deferred_where.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a deferred check is written once per param`
+
+---
+
+#### T892: A `delay` in an arm keeps the time it was given
+
+**What**: F12: a `delay` is an instance, legal in an arm of a run-time `if` (Appendix B.2.1), and its time with no `max`, or its `max`, is fixed before the run (§14.6.2). The copy its site reads was made conditional on the arm, so the shape was refused (V8). A tolerance of a site is kept the same way.
+**Where**: `crates/piperine-language/src/elaboration/analog/site_shadow.rs`
+**Depends on**: T889
+**Requirement**: EVAL-03
+**Touches**: front end
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `site_inputs::a_delay_in_an_arm_keeps_the_time_it_was_given` passes (`api-session`)
+
+**Tests**: integration: `crates/piperine-api/tests/session/site_inputs.rs`
+**Gate**: Build; Run api-session
+**Commit**: `fix(lang): a delay in an arm keeps its fixed time`
+
+---
+
 #### T292: `ddx` of the residual
 
-**What**: `ddx` is taken of the evaluator's residual in `piperine-ir`; `analog/symbolic.rs`, `analog/expansion.rs` and `analog/partial.rs` are deleted, and the tangent tests of phase 2 pass.
+**What**: T292b, the elaborator half (T773 is the `piperine-ir` half): a `ddx` is lowered to `Expression::Ddx` and resolved by the pass of T773; `analog/symbolic.rs`, `analog/expansion.rs` and `analog/partial.rs` are deleted, and the tangent tests of phase 2 pass.
 **Where**: `crates/piperine-language/src/elaboration/analog/partial.rs`
-**Depends on**: T291, T288
+**Depends on**: T291, T288, T773
 **Requirement**: EVAL-08
 **Touches**: front end
 **Executor**: Opus
@@ -11437,10 +11542,103 @@ A function with no `self` and a constant of a trait reached through a type param
 
 - [ ] `derivative::*` pass (`parity-behavior`)
 - [ ] `tangents::*` pass (`ir-model`)
+- [ ] `tangent_pass::a_gradient_costs_the_same_for_each_variable` and `tangent_programs::a_program_of_two_variables_has_its_gradient_and_its_mixed_derivatives` pass (`ir-model`)
+- [ ] `tangent_pass::a_function_given_a_closure_is_written_where_it_is_called` passes (`ir-model`)
+- [ ] `derivative::a_ddx_through_a_function_given_a_closure_is_the_derivative_of_what_it_computes` passes (`parity-behavior`)
 
 **Tests**: the tests of phase 2
 **Gate**: Build; Run parity-behavior; Run ir-model
 **Commit**: `refactor(lang): ddx of the residual`
+
+---
+
+#### T772: The purity walks visit each expression once
+
+**What**: The three walks of the differentiator that ask whether an expression is pure, holds an exit or holds a `return` in a loop visited a shared expression once per path to it, 2 to the length of a chain. Each keeps the set of what it has visited.
+**Where**: `crates/piperine-ir/src/differentiate/statements.rs`
+**Depends on**: none
+**Requirement**: EVAL-08
+**Touches**: IR
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `tangents::*` pass (`ir-model`)
+
+**Tests**: unit: `crates/piperine-ir/tests/model/tangents.rs`
+**Gate**: Build; Run ir-model
+**Commit**: `fix(ir): the purity walks visit each expression once`
+
+---
+
+#### T773: One pass writes the tangent statements of a body
+
+**What**: T292a, the `piperine-ir` half of `ddx` of the residual. `Expression::Ddx { value, variable }` stands where the source wrote it; `Differentiation::of_block` (and `of_value`) resolves every one: `need` finds, backward, the statements whose tangent a `ddx` reads, and `forward` writes each tangent statement beside its statement, in place, once per variable, through `if`, loops with their exits, calls, dispatches, structs, enums and arrays. A value a rule reads again is bound to a local. A nested `ddx` is resolved by another walk. Function bodies are written by the same walk. `Ir::check` refuses a `Ddx` left in a finished design; a `ddx` in a closure and one of its own result in a loop that is not unrolled are refused by name.
+**Where**: `crates/piperine-ir/src/differentiate/block.rs`
+**Depends on**: T772
+**Requirement**: EVAL-08
+**Touches**: IR
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `tangent_pass::a_chain_gains_one_tangent_statement_a_link` passes (`ir-model`)
+- [ ] `tangent_pass::k_ddx_of_one_leaf_share_the_tangents` passes (`ir-model`)
+- [ ] `tangent_pass::a_let_no_ddx_reads_gains_no_tangent` passes (`ir-model`)
+- [ ] `tangent_pass::a_reassigned_local_costs_one_tangent_per_assignment` passes (`ir-model`)
+- [ ] `tangent_pass::a_loop_with_exits_is_differentiated_in_linear_size` passes: the loop of A4 with 8 and 10 passes included (`ir-model`)
+- [ ] `tangent_pass::a_statement_form_has_its_closed_derivatives` passes: first and second derivatives against closed forms and central differences (`ir-model`)
+- [ ] `tangents::*` pass, each value held to the same value through the pass (`ir-model`)
+
+**Tests**: unit: `crates/piperine-ir/tests/model/tangent_pass.rs`, `crates/piperine-ir/tests/model/tangents.rs`
+**Gate**: Build; Run ir-model
+**Commit**: `feat(ir): the tangents of a block stand beside its statements`
+
+---
+
+#### T774: Programs written at random hold the tangent pass
+
+**What**: 500 blocks written from fixed seeds, of every statement form that carries an `f64`, hold the first and the second derivative of the pass to central differences, and the value to the block before it. They found a power whose constant exponent the rules lowered to 0, NaN where the base is 0, and a capture that only an unread `let` of a closure reads; each has a test.
+**Where**: `crates/piperine-ir/tests/model/tangent_programs.rs`
+**Depends on**: T773
+**Requirement**: EVAL-08
+**Touches**: IR
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `tangent_programs::programs_written_at_random_have_the_derivatives_of_their_values` passes (`ir-model`)
+- [ ] `tangent_programs::programs_that_read_a_ddx_have_the_derivatives_of_their_values` passes (`ir-model`)
+- [ ] `tangent_programs::an_integer_power_lowered_to_nothing_has_no_tangent` passes (`ir-model`)
+- [ ] `tangent_programs::a_capture_only_an_unread_let_of_a_closure_reads_is_differentiated` passes (`ir-model`)
+- [ ] `tangent_powers::*` pass: a power whose exponent is 0 in the run has the derivative 0, at 0 and beside it, to the third order; one whose exponent is written carries no choice (`ir-model`)
+- [ ] `tangent_pass::a_third_derivative_costs_a_factor_that_does_not_grow_with_the_block` passes (`ir-model`)
+
+**Tests**: unit: `crates/piperine-ir/tests/model/tangent_programs.rs`, `crates/piperine-ir/tests/model/tangent_powers.rs`
+**Gate**: Build; Run ir-model
+**Commit**: `test(ir): programs written at random hold the tangent pass`
+
+---
+
+#### T782: A derivative of order above 8 is refused
+
+**What**: The size of the tangents doubles with the order, and an unrolled loop whose `ddx` reads its own result raises the order once a pass. A `ddx` of order 9 is refused where it stands, before a tangent is written: `Orders` walks the block forward and names the first one, with the pass in an unrolled loop. The form is `Differentiation::ORDER_ABOVE_HIGHEST`, reported as `E0459`; §14.2.3 says so (PARA REVISÃO). `RealDual::powf` has no tangent against its base at the exponent 0, as `powi`, and Appendix H.2 says it of both (PARA REVISÃO).
+**Where**: `crates/piperine-ir/src/differentiate/orders.rs`
+**Depends on**: T774
+**Requirement**: EVAL-08
+**Touches**: IR
+**Executor**: Opus
+
+**Done when**:
+
+- [ ] `tangent_orders::the_eighth_order_is_taken_in_every_form` passes (`ir-model`)
+- [ ] `tangent_orders::the_ninth_order_is_refused_at_the_ddx_that_forms_it` passes: no expression is built before the refusal (`ir-model`)
+- [ ] `tangent_orders::an_unrolled_loop_is_refused_at_the_pass_that_forms_the_ninth_order` passes, with 9 and with 2000 passes (`ir-model`)
+- [ ] `a_power_of_exponent_zero_has_no_tangent_against_its_base` passes (`cargo test -p piperine-transpile --lib`)
+
+**Tests**: unit: `crates/piperine-ir/tests/model/tangent_orders.rs`, `crates/piperine-transpile/src/runtime/real.rs`
+**Gate**: Build; Run ir-model
+**Commit**: `feat(ir): a derivative of order above 8 is refused`
 
 ---
 
@@ -17304,12 +17502,12 @@ Proof: run lang-elab-analog | test operators::an_option_argument_of_a_core_modul
 | ELAB-13 | 4 | C421–C424 | T519, T478 | 3b, 6f |
 | EVAL-01 | 6 | C143–C148 | T246, T250, T258, T259, T265, T293, T296, T305, T716, T752, T753 | 6a, 6b, 6c, 6g, 6h |
 | EVAL-02 | 3 | C149–C151 | T241, T244 | 6a |
-| EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754, T775, T776, T777, T778, T779, T850 | 6a, 6b, 6c, 6d, 6g |
+| EVAL-03 | 6 | C152–C157 | T242, T243, T251, T267, T268, T754, T775, T776, T777, T778, T779, T850, T886, T887, T888, T889, T892 | 6a, 6b, 6c, 6d, 6g |
 | EVAL-04 | 4 | C158–C161 | T253, T254, T255, T256, T257, T715, T750, T751, T755 | 6c, 6h |
 | EVAL-05 | 6 | C162–C167 | T269, T270, T271, T272, T273, T274, T290, T294 | 6e, 6g |
 | EVAL-06 | 3 | C168–C170 | T314 | 7b |
 | EVAL-07 | 5 | C171–C175 | T245, T260, T268 | 6a, 6c, 6d |
-| EVAL-08 | 9 | C176–C184 | T77, T78, T79, T80, T81, T82, T83, T84, T85, T86, T87, T88, T91, T292 | 2a, 2b, 6g |
+| EVAL-08 | 9 | C176–C184 | T77, T78, T79, T80, T81, T82, T83, T84, T85, T86, T87, T88, T91, T292, T772, T773, T774, T782 | 2a, 2b, 6g |
 | EVAL-09 | 2 | C185–C186 | T262, T263 | 6c |
 | STAGE-01 | 2 | C187–C188 | T208, T209 | 5a |
 | STAGE-02 | 2 | C189–C190 | T211, T601 | 5a, 5b |

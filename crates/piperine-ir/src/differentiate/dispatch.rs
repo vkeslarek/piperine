@@ -141,23 +141,33 @@ impl Differentiation<'_> {
     /// of a choice.
     pub(crate) fn call_through(&mut self, dispatch: &Dispatch, arguments: &[ExpressionId], value_type: &ValueType, origin: &IrOrigin) -> Result<ExpressionId, NotDifferentiable> {
         match dispatch {
-            Dispatch::Function(function) => Ok(self.add_expression(Expression::Call { function: *function, arguments: arguments.to_vec() }, value_type.clone(), origin)),
+            Dispatch::Function(function) => {
+                let arguments = arguments.iter().map(|argument| self.again(*argument)).collect();
+                Ok(self.add_expression(Expression::Call { function: *function, arguments }, value_type.clone(), origin))
+            }
             Dispatch::Closure { params, body } => {
                 if params.len() != arguments.len() {
-                    return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
+                    return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None });
                 }
-                let statements = params.iter().zip(arguments).map(|(param, argument)| self.builder.statement(Statement::Let { local: *param, initial_value: *argument })).collect();
-                let body = self.closure_exit(*body, value_type, origin)?;
+                let mut statements = Vec::with_capacity(params.len());
+                for (param, argument) in params.iter().zip(arguments) {
+                    let initial_value = self.again(*argument);
+                    statements.push(self.builder.statement(Statement::Let { local: *param, initial_value }));
+                }
+                let body = self.again(*body);
+                let body = self.closure_exit(body, value_type, origin)?;
                 Ok(self.add_expression(Expression::Block { statements, value: Some(body) }, value_type.clone(), origin))
             }
             Dispatch::Choice { condition, then, otherwise } => {
                 let then = self.call_through(then, arguments, value_type, origin)?;
                 let otherwise = self.call_through(otherwise, arguments, value_type, origin)?;
-                Ok(self.add_expression(Expression::If { condition: *condition, then, otherwise }, value_type.clone(), origin))
+                let condition = self.again(*condition);
+                Ok(self.add_expression(Expression::If { condition, then, otherwise }, value_type.clone(), origin))
             }
             Dispatch::Block { statements, value } => {
                 let value = self.call_through(value, arguments, value_type, origin)?;
-                Ok(self.add_expression(Expression::Block { statements: statements.clone(), value: Some(value) }, value_type.clone(), origin))
+                let statements = self.statements_again(statements, origin)?;
+                Ok(self.add_expression(Expression::Block { statements, value: Some(value) }, value_type.clone(), origin))
             }
             Dispatch::Element { index, elements } => self.element_call(*index, elements, arguments, value_type, origin),
         }
@@ -169,16 +179,18 @@ impl Differentiation<'_> {
         let index_type = self.type_of(index);
         let positions: Vec<ExpressionId> = (0..elements.len()).map(|position| self.add_expression(Expression::Integer(position as i128), index_type.clone(), origin)).collect();
         let table = self.add_expression(Expression::Array(positions.clone()), ValueType::Array(Box::new(index_type.clone()), elements.len() as u64), origin);
+        let index = self.again(index);
         let checked = self.add_expression(Expression::Index { expression: table, index }, index_type, origin);
         let Some((last, earlier)) = elements.split_last() else {
-            return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone() });
+            return Err(NotDifferentiable { form: Self::FN_POINTER_CALL, origin: origin.clone(), pass: None });
         };
         let mut call = self.call_through(last, arguments, value_type, origin)?;
         // one element still reads the index, so an index past the end faults
         let earlier = if earlier.is_empty() { elements } else { earlier };
         for (position, element) in earlier.iter().enumerate().rev() {
             let then = self.call_through(element, arguments, value_type, origin)?;
-            let condition = self.add_expression(Expression::Binary { operator: BinaryOp::Eq, left: checked, right: positions[position] }, ValueType::Bool, origin);
+            let (checked, at) = (self.again(checked), self.again(positions[position]));
+            let condition = self.add_expression(Expression::Binary { operator: BinaryOp::Eq, left: checked, right: at }, ValueType::Bool, origin);
             call = self.add_expression(Expression::If { condition, then, otherwise: call }, value_type.clone(), origin);
         }
         Ok(call)
