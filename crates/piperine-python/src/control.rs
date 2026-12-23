@@ -18,33 +18,20 @@ pub(crate) type StopSections = (f64, u32, &'static str, Option<usize>, Option<Py
 /// A `SessionState` as the facade reads it: its name and, when it has one, its instant.
 pub(crate) type StateSections = (&'static str, Option<(f64, u32)>);
 
-/// What a `str` given for a value is in Rust.
-#[derive(Clone, Copy)]
-pub(crate) enum TextValue {
-    /// A four-state pattern, as `drive` takes it.
-    Pattern,
-    /// A text the type of what is written reads.
-    Text,
-}
-
 /// The reader of the Python arguments of a run in pieces.
 pub(crate) struct ControlArguments;
 
 impl ControlArguments {
-    /// The `HostValue` a Python value spells: a bool, an integer, a real or a `str`, which is `text`. A NumPy scalar is the
-    /// Python scalar it is, so a cell read from a table is a value. `call` names the method in a refusal.
-    pub(crate) fn value(value: &Bound<'_, PyAny>, text: TextValue, call: &str) -> PyResult<HostValue> {
+    /// The `HostValue` a Python value spells: a bool, an integer, a real or a `str`, a text the type of what is written reads. A
+    /// NumPy scalar is the Python scalar it is, so a cell read from a table is a value. `call` names the method in a refusal.
+    pub(crate) fn value(value: &Bound<'_, PyAny>, call: &str) -> PyResult<HostValue> {
         let refused = || PyTypeError::new_err(format!("{call}() takes a bool, an integer, a real or a str"));
         let numpy_bool = value.get_type().name().is_ok_and(|name| name == "bool_" || name == "bool");
         if value.is_instance_of::<PyBool>() || numpy_bool {
             return value.is_truthy().map(HostValue::Bool);
         }
         if value.is_instance_of::<PyString>() {
-            let given: String = value.extract()?;
-            return Ok(match text {
-                TextValue::Pattern => HostValue::Pattern(given),
-                TextValue::Text => HostValue::Text(given),
-            });
+            return value.extract().map(HostValue::Text);
         }
         if value.hasattr("__index__")? {
             let index = value.call_method0("__index__")?;
@@ -80,7 +67,7 @@ impl ControlArguments {
             "change" => Wait::Change(name),
             "rise" => Wait::Rise(name),
             "fall" => Wait::Fall(name),
-            "equals" => Wait::Equals(name, ControlArguments::value(&value, TextValue::Text, "Wait.equals")?),
+            "equals" => Wait::Equals(name, ControlArguments::value(&value, "Wait.equals")?),
             "record" => Wait::Record(name),
             "time" => Wait::Time(number),
             "cross" => Wait::Cross { probe: name, level: number, direction: ControlArguments::direction(&direction)? },

@@ -268,7 +268,7 @@ Session	Session.closed	bound	the idempotent lifecycle property
 Session::built	Session.built	bound	a property of type Built
 Session::context	-	exception	the solver analysis context is internal
 Session::describe	-	exception	metadata without a session is the CLI info path
-Session::drive	Session.drive	bound	a drive of a top input or a sourced node port; a str is a four-state pattern
+Session::drive	Session.drive	bound	a drive of a top input or a sourced node port; a str is read as the port's type reads it
 Session::metadata	Session.metadata	bound	the Metadata view
 Session::noise_probe	-	exception	the probe is resolved by the run; Python reads the report
 Session::open	Session.__init__	bound	the Session(path, ...) shorthand
