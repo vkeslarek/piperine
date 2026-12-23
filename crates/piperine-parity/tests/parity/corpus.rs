@@ -7,6 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::fixture_twins::FixtureTwin;
+
 /// The checks, over text or a scenario handed in.
 struct Guard;
 
@@ -312,4 +314,10 @@ fn the_layout_guards_report_planted_trees() {
     let repaired = Scenario::read(&scenario_directory);
     let failures: Vec<String> = [Guard::twins_without_expected_output(&repaired), Guard::twins_without_command(&repaired), Guard::libraries_no_twin_loads(&repaired), Guard::benches_without_manifest(&repaired), Guard::the_old_home_exists(root.path())].concat();
     assert!(failures.is_empty(), "{failures:?}");
+}
+
+#[test]
+fn every_bjt_fixture_has_a_twin_within_the_contract() {
+    // PROOF-02 AC 1 (U1)
+    FixtureTwin::compare_family("bjt");
 }
